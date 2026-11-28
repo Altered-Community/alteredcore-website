@@ -28,7 +28,8 @@ jobs:
     name: Discover affected checks
     runs-on: ubuntu-latest
     outputs:
-      run_rebuilder: ${{ steps.plan.outputs.run_rebuilder }}
+      frontends: ${{ steps.plan.outputs.frontends }}
+      has_frontends: ${{ steps.plan.outputs.has_frontends }}
       e2e: ${{ steps.plan.outputs.e2e }}
       e2e_specs: ${{ steps.plan.outputs.e2e_specs }}
     steps:
@@ -46,7 +47,7 @@ jobs:
           fi
 
           shared=false
-          run_rebuilder=false
+          changed_frontends=()
           e2e=false
           specs=()
 
@@ -56,9 +57,11 @@ jobs:
             while IFS= read -r path; do
               [ -n "$path" ] || continue
               if [[ "$path" =~ ^(features|frontend)/([A-Za-z0-9_-]+)/ ]]; then
-                mod_root="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
-                if [ "$mod_root" = "frontend/rebuilder" ]; then
-                  run_rebuilder=true
+                kind="${BASH_REMATCH[1]}"
+                mod_id="${BASH_REMATCH[2]}"
+                mod_root="$kind/$mod_id"
+                if [ "$kind" = "frontend" ] && [ -f "$mod_root/app/package.json" ]; then
+                  changed_frontends+=("$mod_id")
                 fi
                 if [ -d "$mod_root/e2e" ]; then
                   specs+=("$mod_root/e2e/")
@@ -69,11 +72,18 @@ jobs:
             done < changed.txt
           fi
 
+          frontends=()
           if [ "$shared" = true ]; then
-            run_rebuilder=true
+            for app in frontend/*/app; do
+              [ -f "$app/package.json" ] || continue
+              frontends+=("$(basename "$(dirname "$app")")")
+            done
             e2e=true
             e2e_specs=""
           else
+            if [ "${#changed_frontends[@]}" -gt 0 ]; then
+              mapfile -t frontends < <(printf '%s\n' "${changed_frontends[@]}" | sort -u)
+            fi
             # Unique sorted e2e folders (if any)
             if [ "${#specs[@]}" -gt 0 ]; then
               mapfile -t uniq_specs < <(printf '%s\n' "${specs[@]}" | sort -u)
@@ -85,8 +95,17 @@ jobs:
             fi
           fi
 
+          if [ "${#frontends[@]}" -gt 0 ]; then
+            has_frontends=true
+            frontends_json="$(jq -c -n '$ARGS.positional' -- "${frontends[@]}")"
+          else
+            has_frontends=false
+            frontends_json="[]"
+          fi
+
           {
-            echo "run_rebuilder=$run_rebuilder"
+            echo "frontends=$frontends_json"
+            echo "has_frontends=$has_frontends"
             echo "e2e=$e2e"
             echo "e2e_specs=$e2e_specs"
           } | tee -a "$GITHUB_OUTPUT"
@@ -99,7 +118,7 @@ jobs:
               echo 'Only feature/frontend module files changed: scoped checks selected.'
             fi
             echo
-            echo "- Re:Builder front-end: \`$run_rebuilder\`"
+            echo "- SPA front-ends: \`$frontends_json\`"
             echo "- Playwright E2E: \`$e2e\` (${e2e_specs:-all suites})"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -140,28 +159,32 @@ jobs:
           fi
 
   frontend:
-    name: Front-end rebuilder
+    name: Front-end (${{ matrix.app }})
     needs: plan
-    if: needs.plan.outputs.run_rebuilder == 'true'
+    if: needs.plan.outputs.has_frontends == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.plan.outputs.frontends) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: frontend/rebuilder/app/.nvmrc
+          node-version-file: frontend/${{ matrix.app }}/app/.nvmrc
           cache: npm
-          cache-dependency-path: frontend/rebuilder/app/package-lock.json
+          cache-dependency-path: frontend/${{ matrix.app }}/app/package-lock.json
       - name: Install
-        working-directory: frontend/rebuilder/app
+        working-directory: frontend/${{ matrix.app }}/app
         run: npm ci
       - name: Lint
-        working-directory: frontend/rebuilder/app
+        working-directory: frontend/${{ matrix.app }}/app
         run: npm run lint
       - name: Unit tests
-        working-directory: frontend/rebuilder/app
+        working-directory: frontend/${{ matrix.app }}/app
         run: npm test
       - name: Build
-        working-directory: frontend/rebuilder/app
+        working-directory: frontend/${{ matrix.app }}/app
         run: npm run build
 
   e2e:
@@ -189,16 +212,17 @@ jobs:
           node-version-file: frontend/rebuilder/app/.nvmrc
           cache: npm
           cache-dependency-path: |
-            frontend/rebuilder/app/package-lock.json
+            frontend/*/app/package-lock.json
             tests/e2e/package-lock.json
-      - name: Build Re:Builder front-end (background)
+      - name: Build SPA front-ends (background)
         # The web container mounts the checkout: the bundles only have to exist before the tests.
         run: |
           cat > "$RUNNER_TEMP/frontends.sh" <<'EOF'
           set -euo pipefail
-          cd frontend/rebuilder/app
-          npm ci
-          npm run build
+          for app in frontend/*/app; do
+            [ -f "$app/package.json" ] || continue
+            (cd "$app" && npm ci && npm run build)
+          done
           EOF
           # shellcheck disable=SC2016 # expanded by the inner bash
           nohup bash -c 'bash "$RUNNER_TEMP/frontends.sh"; echo $? > "$RUNNER_TEMP/frontends.exit"' > "$RUNNER_TEMP/frontends.log" 2>&1 &

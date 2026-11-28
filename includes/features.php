@@ -60,6 +60,22 @@ function featureDefinitions(): array {
                 ],
             ],
         ],
+        'hero-tier-list' => [
+            'name' => 'Hero Tier List',
+            'icon' => 'list-ordered',
+            'dir'  => 'frontend/hero-tier-list',
+            'pages' => [
+                [
+                    'slug'      => 'hero-tier-list',
+                    'type'      => 'spa',
+                    'entry'     => 'dist/embed-manifest.json',
+                    'mount'     => 'shadow',
+                    'fullwidth' => true,
+                    'title_en'  => 'Hero tier list',
+                    'title_fr'  => 'Tier list des héros',
+                ],
+            ],
+        ],
         'ownership' => [
             'name' => 'Digital Ownership',
             'icon' => 'fa-solid fa-gift',

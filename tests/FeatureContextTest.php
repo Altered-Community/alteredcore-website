@@ -5,6 +5,7 @@ $root = dirname(__DIR__);
 if (!defined('BASE_URL')) {
     define('BASE_URL', '');
 }
+require_once $root . '/includes/spa.php';
 require_once $root . '/includes/features.php';
 
 // 1. acPageContext() defaults, patching, and merging without legacy $GLOBALS['_ac_*'] bags
@@ -68,10 +69,15 @@ assertSame(
     'decks page card-scan CSS matches card-scan collect/pages config'
 );
 
-// 3. Orphaned tr-card route was removed; core card route serves cards feature page
+// 3. Orphaned tr-card route was removed; core card route serves cards feature page; hero-tier-list SPA resolves
 assertSame(null, featureFindPage('tr-card'), 'tr-card page route no longer exists');
 $cardPage = featureFindPage('card');
 assertTrue(is_array($cardPage) && ($cardPage['feature_id'] ?? '') === 'cards', 'card page resolves to features/cards');
+$htlPage = featureFindPage('hero-tier-list');
+assertTrue(
+    is_array($htlPage) && ($htlPage['feature_id'] ?? '') === 'hero-tier-list' && ($htlPage['type'] ?? '') === 'spa',
+    'hero-tier-list page resolves to frontend/hero-tier-list SPA'
+);
 
 // 4. featureAdminSections() returns valid admin sections including altered-json and caches cleanly
 $sectionsA = featureAdminSections();

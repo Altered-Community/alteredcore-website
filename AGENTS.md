@@ -4,8 +4,8 @@ Instructions for coding agents (Codex, Cursor, Copilot, Claude Code…). Claude 
 through `CLAUDE.md`, which imports this file.
 
 PHP 8.4 site (no framework, Bootstrap 5 from a CDN) structured into core (`includes/`, `pages/`, `admin/`),
-domain features (`features/<domain>/`, registered in `includes/features.php`) and the Re:Builder SPA
-(`frontend/rebuilder/`, `"type": "spa"`, mounted in a Shadow DOM, contract `window.AlteredCore` in
+domain features (`features/<domain>/`, registered in `includes/features.php`) and built-in SPAs
+(`frontend/rebuilder/`, `frontend/hero-tier-list/`, `"type": "spa"`, mounted in a Shadow DOM, contract `window.AlteredCore` in
 `js/altered-core-host.js`). See `README.md` and `CONTRIBUTING.md`.
 
 ## Interface: always the design system
@@ -33,7 +33,7 @@ The rules that matter most:
 ## Checks
 
 - PHP tests: `php tests/run.php` (in Docker: `docker compose exec web php tests/run.php`; discovers core and `features/*/tests`), plus `node --test features/*/tests/*.test.mjs`.
-- Re:Builder SPA: in `frontend/rebuilder/app`, `npm run lint && npm test && npm run build`; e2e with Playwright in
+- SPA front-ends: in `frontend/rebuilder/app` and `frontend/hero-tier-list/app`, `npm run lint && npm test && npm run build`; e2e with Playwright in
   `tests/e2e`, `features/*/e2e`, and `frontend/*/e2e` against the full stack (`README.md` § Full stack).
 - Loading (skeletons, layout shifts): after any change to what a screen shows while it loads (placeholder, skeletons,
   data or images arriving after the first screen, the runtime), in `tests/e2e`:

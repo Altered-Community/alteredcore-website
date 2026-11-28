@@ -30,17 +30,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ─── Front-end SPA (frontend/rebuilder/app) ─────────────────────────────
-      # Le bundle n'est pas versionné : on le construit ici, puis on retire le
-      # dossier source (node_modules compris) pour n'envoyer que la sortie.
+      # ─── Front-end SPAs (frontend/*/app) ────────────────────────────────────
+      # Les bundles ne sont pas versionnés : on les construit ici, puis on retire
+      # chaque dossier source (node_modules compris) pour n'envoyer que la sortie.
       - uses: actions/setup-node@v4
         with:
           node-version: '22' # dernière 22.x (Angular 22 demande ≥ 22.22)
-      - name: Build Re:Builder front-end
+      - name: Build SPA front-ends
         run: |
           set -euo pipefail
-          (cd frontend/rebuilder/app && npm ci && npm run build)
-          rm -rf frontend/rebuilder/app
+          for app in frontend/*/app; do
+            [ -f "$app/package.json" ] || continue
+            (cd "$app" && npm ci && npm run build)
+            rm -rf "$app"
+          done
 
       # ─── Transfert (lftp : ftp / ftps / sftp) ───────────────────────────────
       # APPROCHE LISTE BLANCHE : on ne synchronise QUE les dossiers/fichiers

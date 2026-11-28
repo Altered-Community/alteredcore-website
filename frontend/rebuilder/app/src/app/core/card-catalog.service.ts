@@ -154,7 +154,7 @@ export class CardCatalogService {
     const q = params.q?.trim();
     if (q && /^ALT_[A-Z0-9_]+$/i.test(q)) {
       if (page > 1) return of({ member: [], totalItems: 0, currentPage: page, itemsPerPage: limit, lastPage: 1 });
-      return this.byReferenceV2OrEmpty(q).pipe(
+      return this.byReferenceV2OrEmpty(q, params.format).pipe(
         map((cards) => ({ member: cards, totalItems: cards.length, currentPage: page, itemsPerPage: limit, lastPage: 1 })),
       );
     }
@@ -355,7 +355,17 @@ export class CardCatalogService {
 
   // ── Internal V2 & legacy fallback adapters ─────────────────────────────────
 
-  private byReferenceV2OrEmpty(reference: string): Observable<Card[]> {
+  /**
+   * An exact reference. With a `format` (Frontier), through `GET /api/v2/search?ref[]=&format=`:
+   * `/api/v2/card/{ref}` has no `format` and would return a Unique off the season's list.
+   */
+  private byReferenceV2OrEmpty(reference: string, format?: string): Observable<Card[]> {
+    if (format) {
+      const params = new HttpParams().append('ref[]', reference.toUpperCase()).set('format', format).set('limit', '1');
+      return this.http.get<SearchResponse>(`${this.baseUrl}/api/v2/search`, { params }).pipe(
+        map((res) => (res.cards ?? []).map(toCard)),
+      );
+    }
     return this.http.get<CardV2>(`${this.baseUrl}/api/v2/card/${encodeURIComponent(reference.toUpperCase())}`).pipe(
       map((card) => [toCard(card)]),
       catchError((err: unknown) =>

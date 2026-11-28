@@ -5,7 +5,7 @@
 
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
-const SEED_VERSION = '3';
+const SEED_VERSION = '4';
 
 if (getSetting('stack_seed_version') === SEED_VERSION) {
     echo "[seed] already applied\n";
@@ -38,6 +38,7 @@ $menu = [
         ['Make a gift', 'Faire un don', 'https://www.helloasso.com/associations/altered-re-union/formulaires/1', 'fa-solid fa-hand-holding-heart'],
         ['FAQ', 'FAQ', '/pages/faq', 'fa-solid fa-circle-question'],
         ['Alteredle', 'Alteredle', 'https://fragileclick.github.io/Alteredle/', 'fa-solid fa-square-check'],
+        ['Hero tier list', 'Tier list des héros', '/pages/hero-tier-list', 'list-ordered'],
         ['Join Re:Union', 'Rejoindre Re:Union', '/pages/current-open-roles', 'fa-solid fa-user-plus'],
         ['Bugs', 'Bugs', '/pages/feedback', 'fa-solid fa-bug'],
         ['Wiki', 'Wiki', 'https://alteredtcg.wiki.gg/', 'fa-brands fa-wikipedia-w'],

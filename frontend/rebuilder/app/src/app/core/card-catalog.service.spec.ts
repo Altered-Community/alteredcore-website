@@ -155,6 +155,25 @@ describe('CardCatalogService', () => {
     expect(byRef?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_U_1']);
   });
 
+  it('looks an exact reference up in the format (Frontier) list via /api/v2/search: a Unique off the list is no result', () => {
+    let off: CardCollection | undefined;
+    catalog.search({ q: 'ALT_EOLE_B_AX_122_U_5274', format: 'frontier_s05', page: 1, itemsPerPage: 36 }).subscribe((r) => (off = r));
+    const offReq = http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`);
+    expect(offReq.request.params.getAll('ref[]')).toEqual(['ALT_EOLE_B_AX_122_U_5274']);
+    expect(offReq.request.params.get('format')).toBe('frontier_s05');
+    expect(offReq.request.params.get('limit')).toBe('1');
+    offReq.flush({ iter: { total: 0 }, cards: [] });
+    expect(off).toEqual({ member: [], totalItems: 0, currentPage: 1, itemsPerPage: 36, lastPage: 1 });
+
+    let on: CardCollection | undefined;
+    catalog.search({ q: 'ALT_CORE_B_AX_04_U_1', format: 'frontier_s05', page: 1, itemsPerPage: 36 }).subscribe((r) => (on = r));
+    http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`).flush({
+      iter: { total: 1 },
+      cards: [{ reference: 'ALT_CORE_B_AX_04_U_1' }],
+    });
+    expect(on?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_U_1']);
+  });
+
   it('hydrates batch via POST /api/v2/search and falls back to legacy /api/cards/batch only for missing refs', () => {
     let result: Card[] = [];
     catalog.batch(['ALT_CORE_B_AX_04_C', 'ALT_MISSING_01_C'], 'fr').subscribe((c) => (result = c));

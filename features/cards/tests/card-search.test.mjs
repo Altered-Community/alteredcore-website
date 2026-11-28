@@ -387,6 +387,10 @@ function eq(a, b, msg) {
   cs.filters.q = 'alt_core_b_ax_01_c';
   const refUrl = cs.buildApiUrl(1);
   ok(refUrl.startsWith('http://localhost:8005/api/v2/search?ref[]=ALT_CORE_B_AX_01_C'), 'ALT_ ref lookup routes to /api/v2/search?ref[]=');
+  cs.filters.format = 'frontier_s05';
+  const refFmtUrl = cs.buildApiUrl(1);
+  ok(refFmtUrl.includes('ref[]=ALT_CORE_B_AX_01_C') && refFmtUrl.includes('format=frontier_s05'), 'ALT_ ref lookup preserves Frontier format when active');
+  cs.filters.format = '';
 
   cs.filters.q = '';
   {

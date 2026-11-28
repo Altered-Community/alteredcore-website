@@ -428,6 +428,7 @@
         if (f.q && /^ALT_[A-Z0-9_]+$/i.test(f.q)) {
             if (ctx.uniquesApiBase) {
                 return ctx.uniquesApiBase + '/api/v2/search?ref[]=' + encodeURIComponent(f.q.toUpperCase())
+                    + (f.format ? '&format=' + encodeURIComponent(f.format) : '')
                     + '&page=' + page + '&limit=' + ctx.perPage;
             }
             return ctx.apiBase + '/api/cards?reference=' + encodeURIComponent(f.q.toUpperCase())

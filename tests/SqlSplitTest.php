@@ -44,16 +44,18 @@ assertSame(
 $schemaStmts = sqlSplitStatements((string)file_get_contents($root . '/sql/schema.sql'));
 $migStmts    = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_011_feature_tables.sql'));
 $mig12Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_012_consolidate_feature_settings.sql'));
+$mig13Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_013_hero_tier_list_nav.sql'));
 
 assertSame(true, count($schemaStmts) >= 40, 'schema.sql splits into all statements (' . count($schemaStmts) . ')');
 assertSame(true, count($migStmts) >= 10, 'migration_011_feature_tables.sql splits into all statements (' . count($migStmts) . ')');
 assertSame(3, count($mig12Stmts), 'migration_012_consolidate_feature_settings.sql splits into 3 INSERT statements');
+assertSame(2, count($mig13Stmts), 'migration_013_hero_tier_list_nav.sql splits into 2 statements');
 
 $badStarts = [];
-foreach (array_merge($schemaStmts, $migStmts, $mig12Stmts) as $stmt) {
+foreach (array_merge($schemaStmts, $migStmts, $mig12Stmts, $mig13Stmts) as $stmt) {
     $first = strtoupper(strtok(ltrim($stmt), " \t\r\n(") ?: '');
     if (!in_array($first, ['CREATE', 'INSERT', 'UPDATE', 'DELETE', 'ALTER', 'DROP', 'SET'], true)) {
         $badStarts[] = substr(ltrim($stmt), 0, 40);
     }
 }
-assertSame([], $badStarts, 'every statement in schema.sql, migration_011, and migration_012 starts with a SQL keyword');
+assertSame([], $badStarts, 'every statement in schema.sql, migration_011, migration_012, and migration_013 starts with a SQL keyword');

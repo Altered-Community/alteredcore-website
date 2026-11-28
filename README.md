@@ -95,12 +95,13 @@ Start with [design-system/README.md](design-system/README.md); designing with Cl
 
 Built-in domain features live under `features/<domain>/` and are declared in `includes/features.php`.
 
-The core stays build-free. The Re:Builder SPA (`frontend/rebuilder/`) is the exception: its bundle is built by CI and by the deploy workflow, never committed.
+The core stays build-free. The built-in SPAs (`frontend/rebuilder/` and `frontend/hero-tier-list/`) are the exception: their bundles are built by CI and by the deploy workflow, never committed.
 
-### Full stack (Keycloak, decks API, Re:Builder SPA)
+### Full stack (Keycloak, decks API, SPAs)
 
 ```bash
 (cd frontend/rebuilder/app && nvm use && npm ci && npm run build)
+(cd frontend/hero-tier-list/app && nvm use && npm ci && npm run build)
 docker compose -f docker-compose.yml -f docker-compose.stack.yml up -d --build --wait
 ```
 
