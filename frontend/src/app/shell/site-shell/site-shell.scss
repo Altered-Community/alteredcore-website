@@ -1,0 +1,61 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.site-wrapper {
+  flex: 1 0 auto;
+  width: 100%;
+}
+
+.site-main {
+  min-height: 50vh;
+}
+
+.shell-flash {
+  padding-bottom: 0;
+}
+
+.ac-pwa-toast {
+  position: fixed;
+  right: var(--ac-space-4);
+  bottom: var(--ac-space-4);
+  z-index: var(--ac-z-toast);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ac-space-3);
+  max-width: 360px;
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-card);
+  background: var(--ac-color-surface);
+  box-shadow: var(--ac-shadow-dialog);
+}
+
+.ac-pwa-toast-icon {
+  border-radius: var(--ac-radius-md);
+  flex-shrink: 0;
+}
+
+.ac-pwa-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1-5);
+  min-width: 0;
+}
+
+.ac-pwa-toast-title {
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+}
+
+.ac-pwa-toast-text {
+  font: var(--ac-font-small);
+  color: var(--ac-color-text-2);
+}
+
+.ac-pwa-toast-actions {
+  display: flex;
+  gap: var(--ac-space-2);
+}

@@ -1,0 +1,163 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Title } from '@angular/platform-browser';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { AcButton } from '../../../ui/buttons';
+import { AcIcon } from '../../../ui/icon';
+
+interface TournamentDeckCard {
+  reference: string;
+  quantity: number;
+  name?: string;
+}
+
+interface TournamentPlayer {
+  rank: number;
+  id: string | number;
+  name: string;
+  faction: string;
+  wins: number;
+  losses: number;
+  decks: { games: number; cards: TournamentDeckCard[] }[];
+}
+
+interface TournamentDetailResponse {
+  loggedIn: boolean;
+  tournamentId: string;
+  tournamentName?: string;
+  localization?: string;
+  description?: string;
+  totalGames?: number;
+  deckFormat?: string;
+  mode?: { label: string; color: string };
+  bgaUrl?: string;
+  players?: TournamentPlayer[];
+  error: string | null;
+}
+
+@Component({
+  selector: 'app-tournament-detail-page',
+  imports: [RouterLink, AcButton, AcIcon],
+  templateUrl: './tournament-detail.page.html',
+  styleUrl: './tournament-detail.page.scss',
+})
+export class TournamentDetailPage {
+  private readonly http = inject(HttpClient);
+  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly title = inject(Title);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly loading = signal(true);
+  protected readonly detail = signal<TournamentDetailResponse | null>(null);
+  protected readonly factionFilter = signal('');
+  protected readonly searchPlayer = signal('');
+  protected readonly selectedPlayerId = signal<string | number | null>(null);
+  protected readonly copying = signal(false);
+  protected readonly duplicating = signal(false);
+  protected readonly feedback = signal<string | null>(null);
+
+  protected readonly searchPh = $localize`:@@tournament.searchPh:Rechercher un joueur…`;
+
+  protected readonly factions = computed(() => {
+    const set = new Set<string>();
+    for (const p of this.detail()?.players ?? []) {
+      if (p.faction) set.add(p.faction);
+    }
+    return Array.from(set).sort();
+  });
+
+  protected readonly filteredPlayers = computed(() => {
+    const f = this.factionFilter();
+    const q = this.searchPlayer().trim().toLowerCase();
+    return (this.detail()?.players ?? [])
+      .filter((p) => !f || p.faction === f)
+      .filter((p) => !q || p.name.toLowerCase().includes(q));
+  });
+
+  protected readonly activePlayer = computed(() => {
+    const id = this.selectedPlayerId();
+    const list = this.filteredPlayers();
+    return list.find((p) => p.id === id) ?? list[0] ?? null;
+  });
+
+  constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const id = (params.get('id') ?? '').trim();
+      if (!id) {
+        void this.router.navigateByUrl('/pages/tournaments');
+        return;
+      }
+      void this.load(id);
+    });
+  }
+
+  private async load(id: string): Promise<void> {
+    this.loading.set(true);
+    this.feedback.set(null);
+    try {
+      const hp = new HttpParams().set('id', id);
+      const res = await firstValueFrom(this.http.get<TournamentDetailResponse>(this.bootstrap.siteUrl('/api/tournaments/detail'), { params: hp }));
+      this.detail.set(res);
+      if (res.tournamentName) {
+        this.title.setTitle(`${res.tournamentName} — ${this.bootstrap.siteName()}`);
+      }
+    } catch {
+      this.detail.set({ loggedIn: true, tournamentId: id, error: $localize`:@@tournament.notFound:Tournoi introuvable` });
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected onFactionChange(event: Event): void {
+    const el = event.target;
+    if (el instanceof HTMLSelectElement) this.factionFilter.set(el.value);
+  }
+
+  protected onSearchInput(event: Event): void {
+    const el = event.target;
+    if (el instanceof HTMLInputElement) this.searchPlayer.set(el.value);
+  }
+
+  protected selectPlayer(p: TournamentPlayer): void {
+    this.selectedPlayerId.set(p.id);
+    this.feedback.set(null);
+  }
+
+  protected copyDecklist(cards: TournamentDeckCard[]): void {
+    const lines = cards.map((c) => `${c.quantity} ${c.reference}`).join('\n');
+    void navigator.clipboard?.writeText(lines);
+    this.copying.set(true);
+    setTimeout(() => this.copying.set(false), 1800);
+  }
+
+  protected async duplicateDeck(player: TournamentPlayer, cards: TournamentDeckCard[]): Promise<void> {
+    const d = this.detail();
+    if (!d || this.duplicating()) return;
+    this.duplicating.set(true);
+    this.feedback.set(null);
+    try {
+      const res = await firstValueFrom(
+        this.http.post<{ ok: boolean; deckId?: string; id?: string; error?: string }>(this.bootstrap.siteUrl('/api/tournaments/detail'), {
+          name: `${d.tournamentName ?? d.tournamentId} — ${player.name}`,
+          format: d.deckFormat ?? 'standard',
+          cards,
+        }),
+      );
+      const newId = res.deckId ?? res.id;
+      if (res.ok && newId) {
+        void this.router.navigate(['/pages/deck'], { queryParams: { id: newId } });
+      } else {
+        this.feedback.set(res.error ?? $localize`:@@common.error:Une erreur est survenue.`);
+      }
+    } catch {
+      this.feedback.set($localize`:@@common.error:Une erreur est survenue.`);
+    } finally {
+      this.duplicating.set(false);
+    }
+  }
+}

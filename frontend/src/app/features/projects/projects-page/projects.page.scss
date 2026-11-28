@@ -1,0 +1,32 @@
+.projects-page {
+  display: grid;
+  gap: var(--ac-space-5);
+}
+
+.projects-grid {
+  display: grid;
+  gap: var(--ac-space-5);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.projects-skeleton {
+  height: 260px;
+}
+
+.project-media {
+  position: relative;
+}
+
+.project-cat {
+  position: absolute;
+  bottom: var(--ac-space-2);
+  right: var(--ac-space-2);
+}
+
+.project-author {
+  margin-top: auto;
+  margin-bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+}

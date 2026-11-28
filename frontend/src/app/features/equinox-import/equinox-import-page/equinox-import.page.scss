@@ -1,0 +1,65 @@
+.equinox-upload {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-md);
+  margin-bottom: var(--ac-space-lg);
+}
+
+.equinox-hint,
+.equinox-meta {
+  margin: 0;
+  color: var(--ac-text-muted);
+  font-size: var(--ac-font-size-sm);
+}
+
+.equinox-form-row,
+.equinox-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-sm);
+}
+
+.equinox-progress {
+  flex: 1;
+  min-width: 12rem;
+  height: 0.625rem;
+  border-radius: 999px;
+  background: var(--ac-surface-muted);
+  overflow: hidden;
+}
+
+.equinox-progress-bar {
+  height: 100%;
+  background: var(--ac-primary);
+  transition: width 0.2s ease;
+}
+
+.equinox-progress-text {
+  font-size: var(--ac-font-size-sm);
+  color: var(--ac-text-muted);
+}
+
+.equinox-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-sm);
+}
+
+.equinox-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-md);
+}
+
+.equinox-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-xs);
+}
+
+.equinox-err {
+  color: var(--ac-color-danger);
+  font-size: var(--ac-font-size-sm);
+}

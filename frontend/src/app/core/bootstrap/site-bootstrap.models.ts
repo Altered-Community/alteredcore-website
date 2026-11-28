@@ -1,0 +1,111 @@
+export type SiteLang = 'en' | 'fr' | 'es' | 'it' | 'de';
+export type UiLang = 'en' | 'fr';
+
+export interface SiteUser {
+  id: number;
+  username: string;
+  email: string | null;
+  sub: string | null;
+  isAdmin: boolean;
+}
+
+export interface SiteNavItem {
+  id: number;
+  label: string;
+  description?: string;
+  url: string;
+  icon: string;
+  hideLabel: boolean;
+  isBlank: boolean;
+  isIframe: boolean;
+  isFullwidth: boolean;
+  isSidebarToggle: boolean;
+  isSectionHeader: boolean;
+  isSeparator: boolean;
+  children?: SiteNavItem[];
+}
+
+export interface SiteSidebarItem {
+  id: number;
+  label: string;
+  url: string;
+  icon: string;
+  isBlank: boolean;
+  isSectionHeader: boolean;
+  isSeparator: boolean;
+}
+
+export interface SiteUserMenuItem {
+  type: 'system' | 'link';
+  systemKey?: string;
+  label: string;
+  url: string;
+  icon: string;
+}
+
+export interface SiteFooterLink {
+  id: number;
+  column: 1 | 2 | 3 | 4;
+  label: string;
+  url: string;
+  icon: string;
+}
+
+export interface SiteFooterColumn {
+  title: string;
+  content: string;
+  links: SiteFooterLink[];
+}
+
+export interface SiteFlash {
+  type: 'success' | 'error' | 'info' | 'warning';
+  msg: string;
+}
+
+export interface SiteBootstrapPayload {
+  version: number;
+  baseUrl: string;
+  siteName: string;
+  logoPath: string;
+  lang: SiteLang;
+  uiLang: UiLang;
+  user: SiteUser | null;
+  csrf: string;
+  auth: {
+    provider: 'local' | 'keycloak';
+    loginUrl: string;
+    logoutUrl: string;
+    allowRegister: boolean;
+  };
+  services: {
+    cards: string;
+    cdn: string;
+    uniques: string;
+    decks?: string;
+    collection?: string;
+    ownership?: string;
+  };
+  uniquesFrontierFormat: string;
+  flags: {
+    collectionMode: boolean;
+    ownershipActive: boolean;
+    showNewsletter: boolean;
+    cardScanPages: string[];
+    cardScanApiUrl?: string;
+    cardScanCollect?: boolean;
+    hiddenFeatureSlugs: string[];
+    maintenanceEnabled: boolean;
+  };
+  nav: SiteNavItem[];
+  sidebar: SiteSidebarItem[];
+  userMenu: SiteUserMenuItem[];
+  footer: {
+    columns: [SiteFooterColumn, SiteFooterColumn, SiteFooterColumn, SiteFooterColumn];
+    rights: string;
+  };
+  cookieConsent: {
+    needed: boolean;
+    message: string;
+  };
+  flash: SiteFlash | null;
+}

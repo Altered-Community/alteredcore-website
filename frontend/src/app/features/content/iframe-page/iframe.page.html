@@ -1,0 +1,42 @@
+@if (loading()) {
+  <div class="ac-page">
+    <span class="ac-skeleton ac-skeleton--panel iframe-skeleton" aria-hidden="true"></span>
+  </div>
+} @else if (notFound()) {
+  <div class="ac-page">
+    <div class="ac-empty">
+      <ac-icon name="circle-alert" [size]="28" />
+      <p class="ac-empty__title" i18n="@@notFound.title">Page introuvable</p>
+      <a routerLink="/" acButton size="sm" icon="house" i18n="@@notFound.backHome">Retour à l'accueil</a>
+    </div>
+  </div>
+} @else if (page(); as p) {
+  <div class="iframe-shell" [class.iframe-shell--contained]="!p.isFullwidth">
+    <div id="iframe-bar" class="iframe-bar">
+      <ac-icon name="external-link" [size]="16" />
+      <span class="iframe-bar__url">{{ p.iframeUrl }}</span>
+      <a [href]="p.iframeUrl" target="_blank" rel="noopener noreferrer" class="iframe-bar__link">
+        <ac-icon name="external-link" [size]="14" />
+        <span i18n="@@iframe.openNewTab">Ouvrir dans un nouvel onglet</span>
+      </a>
+    </div>
+
+    <div id="iframe-wrap" class="iframe-wrap">
+      @if (frameLoading()) {
+        <div id="iframe-loader" class="iframe-loader">
+          <span class="ac-spinner" aria-hidden="true"></span>
+          <span i18n="@@common.loading">Chargement…</span>
+        </div>
+      }
+      @if (safeUrl(); as src) {
+        <iframe
+          [src]="src"
+          [title]="p.title"
+          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+          referrerpolicy="no-referrer-when-downgrade"
+          (load)="onFrameLoad()"
+        ></iframe>
+      }
+    </div>
+  </div>
+}

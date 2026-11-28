@@ -2,27 +2,53 @@
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
-if (session_status() === PHP_SESSION_NONE) session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$wantsJson = stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
+    || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false
+    || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
+
+$respondError = static function (int $status, string $msg) use ($wantsJson): void {
+    if ($wantsJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        http_response_code($status);
+        echo json_encode(['ok' => false, 'error' => $msg], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    flash($msg, 'danger');
+    header('Location: ' . BASE_URL . '/pages/login');
+    exit;
+};
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    if ($wantsJson) {
+        $respondError(405, 'Method not allowed.');
+    }
     header('Location: ' . BASE_URL . '/pages/login');
     exit;
 }
 
-if (!csrfValid($_POST['csrf_token'] ?? '')) {
-    flash('Invalid form token.', 'danger');
-    header('Location: ' . BASE_URL . '/pages/login');
-    exit;
+$in = $_POST;
+if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false) {
+    $raw = json_decode((string)file_get_contents('php://input'), true);
+    if (is_array($raw)) {
+        $in = $raw;
+    }
 }
 
-$identifier = trim($_POST['identifier'] ?? '');
-$password   = $_POST['password'] ?? '';
-$remember   = !empty($_POST['remember_me']);
+$csrf = (string)($in['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+if (!csrfValid($csrf)) {
+    $respondError(403, 'Invalid form token.');
+}
+
+$identifier = trim((string)($in['identifier'] ?? ''));
+$password   = (string)($in['password'] ?? '');
+$remember   = !empty($in['remember_me']);
 
 if ($identifier === '' || $password === '') {
-    flash('Please fill in all fields.', 'danger');
-    header('Location: ' . BASE_URL . '/pages/login');
-    exit;
+    $respondError(422, 'Please fill in all fields.');
 }
 
 $db = getDB();
@@ -50,6 +76,22 @@ if ($adminUser && password_verify($password, $adminUser['admin_password_hash']))
     $_SESSION['local_logged_in']    = true;
     $_SESSION['local_logged_in_at'] = time();
     $_SESSION['user_id']            = (int)$adminUser['id'];
+    if ($wantsJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        echo json_encode([
+            'ok'        => true,
+            'returnUrl' => $returnUrl,
+            'csrf'      => csrfToken(),
+            'user'      => [
+                'id'       => (int)$adminUser['id'],
+                'username' => $identifier,
+                'email'    => null,
+                'sub'      => null,
+                'isAdmin'  => canViewAdminPanel(),
+            ],
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     header('Location: ' . $returnUrl);
     exit;
 }
@@ -65,9 +107,7 @@ $stmt->execute([':id1' => $identifier, ':id2' => $identifier]);
 $user = $stmt->fetch();
 
 if (!$user || !password_verify($password, $user['local_password_hash'])) {
-    flash('Incorrect credentials.', 'danger');
-    header('Location: ' . BASE_URL . '/pages/login');
-    exit;
+    $respondError(401, 'Incorrect credentials.');
 }
 
 if (password_needs_rehash($user['local_password_hash'], PASSWORD_BCRYPT)) {
@@ -99,6 +139,23 @@ $_SESSION['local_logged_in_at'] = time();
 $_SESSION['user_id']            = (int)$user['id'];
 $_SESSION['local_email']        = $user['email']    ?? '';
 $_SESSION['local_username']     = $user['username'] ?? '';
+
+if ($wantsJson) {
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+        'ok'        => true,
+        'returnUrl' => $returnUrl,
+        'csrf'      => csrfToken(),
+        'user'      => [
+            'id'       => (int)$user['id'],
+            'username' => (string)($user['username'] ?? ''),
+            'email'    => ($user['email'] ?? '') !== '' ? (string)$user['email'] : null,
+            'sub'      => null,
+            'isAdmin'  => canViewAdminPanel(),
+        ],
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 header('Location: ' . $returnUrl);
 exit;

@@ -1,0 +1,128 @@
+.card-detail-page {
+  display: grid;
+  gap: var(--ac-space-4);
+}
+
+.card-detail-grid {
+  display: grid;
+  gap: var(--ac-space-6);
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  align-items: start;
+
+  @media (max-width: 767px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card-detail-skel-img {
+  width: 100%;
+  aspect-ratio: 63 / 88;
+}
+
+.card-detail-skel-body {
+  height: 240px;
+}
+
+.card-detail-media {
+  display: grid;
+  gap: var(--ac-space-3);
+  justify-items: center;
+}
+
+.card-detail-art-btn {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--ac-radius-control);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.card-detail-account-actions {
+  display: grid;
+  gap: var(--ac-space-2);
+  justify-items: center;
+}
+
+.card-detail-coll-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.card-detail-main {
+  display: grid;
+  gap: var(--ac-space-4);
+  min-width: 0;
+}
+
+.card-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+}
+
+.card-detail-faction-badge {
+  color: var(--ac-color-on-strong);
+}
+
+.card-detail-badge-img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+.card-detail-badge-img--invert {
+  filter: brightness(10);
+}
+
+.card-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+}
+
+.card-effect-line {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.card-info-dl {
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) 1fr;
+  gap: var(--ac-space-2) var(--ac-space-4);
+  margin: 0;
+  font: var(--ac-font-small);
+
+  dt {
+    color: var(--ac-color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.card-rule-item + .card-rule-item {
+  border-top: 1px solid var(--ac-color-divider);
+  padding-top: var(--ac-space-3);
+}
+
+.card-prints-grid {
+  display: grid;
+  gap: var(--ac-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+
+.card-print-tile {
+  display: grid;
+  gap: var(--ac-space-1);
+  text-align: center;
+}
+
+.card-deck-item {
+  justify-content: space-between;
+}

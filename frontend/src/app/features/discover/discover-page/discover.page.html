@@ -1,0 +1,105 @@
+@if (loading()) {
+  <div class="ac-page ac-page--wide">
+    <span class="ac-skeleton ac-skeleton--panel discover-skeleton" aria-hidden="true"></span>
+  </div>
+} @else if (error()) {
+  <div class="ac-page ac-page--wide">
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <span i18n="@@common.error">Une erreur est survenue.</span>
+    </div>
+  </div>
+} @else if (data(); as d) {
+  <div #root class="discover ac-page ac-page--wide">
+    <header class="discover-header">
+      <h1 class="discover-header__title">{{ d.headerTitle }}</h1>
+    </header>
+
+    <div class="discover-body">
+      <nav class="discover-toc" id="discover-toc" [attr.aria-label]="d.toc.label">
+        <button
+          type="button"
+          class="discover-toc__toggle"
+          [attr.aria-expanded]="tocOpen()"
+          aria-controls="discover-toc-panel"
+          (click)="toggleToc()"
+        >
+          {{ d.toc.toggle }}
+          <ac-icon name="chevron-down" [size]="14" />
+        </button>
+
+        <div class="discover-toc__panel ac-toc" id="discover-toc-panel">
+          <p class="ac-toc__title">{{ d.toc.label }}</p>
+          <ul class="ac-toc__list">
+            @for (s of d.sections; track s.id) {
+              <li>
+                <a [href]="'#' + s.id" [attr.aria-current]="activeSection() === s.id ? 'true' : null" (click)="scrollToSection(s.id, $event)">
+                  {{ s.title }}
+                </a>
+              </li>
+            }
+          </ul>
+          <hr class="ac-divider" />
+          <ul class="discover-toc__outs">
+            <li>
+              <a class="discover-toc__out" routerLink="/pages/rules">
+                {{ d.toc.rules }} <ac-icon name="arrow-right" [size]="14" />
+              </a>
+            </li>
+            <li>
+              <a class="discover-toc__out" routerLink="/pages/faq">
+                {{ d.toc.faq }} <ac-icon name="arrow-right" [size]="14" />
+              </a>
+            </li>
+            <li>
+              <a class="discover-toc__out" href="https://boardgamearena.com/preferences?section=account" target="_blank" rel="noopener">
+                {{ d.toc.bgaLink }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ d.toc.external }})</span>
+              </a>
+            </li>
+            <li>
+              <a class="discover-toc__out" href="https://boardgamearena.com/gamepanel?game=altered" target="_blank" rel="noopener">
+                {{ d.toc.bga }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ d.toc.external }})</span>
+              </a>
+            </li>
+            <li>
+              <a class="discover-toc__out" href="https://discord.gg/pSA9HxB7Ky" target="_blank" rel="noopener">
+                {{ d.toc.discord }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ d.toc.external }})</span>
+              </a>
+            </li>
+            <li>
+              <a
+                class="discover-toc__out"
+                href="https://www.helloasso.com/associations/altered-re-union/formulaires/1"
+                target="_blank"
+                rel="noopener"
+              >
+                {{ d.toc.donate }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ d.toc.external }})</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </nav>
+
+      <div class="discover-content">
+        @for (s of d.sections; track s.id) {
+          <section class="discover-section" [id]="s.id" [attr.aria-labelledby]="s.id + '-title'">
+            @if (s.asideHtml) {
+              <ac-rich-content [html]="s.asideHtml" />
+            }
+            <div class="discover-section__main">
+              <h2 class="discover-section__title" [id]="s.id + '-title'">
+                <span>{{ s.title }}</span>
+              </h2>
+              <div class="discover-section__body">
+                <ac-rich-content [html]="s.bodyHtml" />
+              </div>
+            </div>
+            @if (s.afterHtml) {
+              <ac-rich-content [html]="s.afterHtml" />
+            }
+          </section>
+        }
+      </div>
+    </div>
+  </div>
+}

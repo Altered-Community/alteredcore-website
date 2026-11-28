@@ -1,0 +1,66 @@
+<div class="ac-page history-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@history.title">Historique</h1>
+  </header>
+
+  @if (!ownedEnabled()) {
+    <div class="ac-notice ac-notice--warning" role="status">
+      <ac-icon name="triangle-alert" />
+      <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
+    </div>
+  } @else {
+    <app-ownership-subnav active="history" />
+
+    @if (!isLoggedIn()) {
+      <div class="ac-card ac-stack">
+        <p class="ac-text-muted" i18n="@@history.loginPrompt">Connectez-vous pour consulter votre historique de propriété numérique.</p>
+        <div>
+          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/history' }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+            Se connecter
+          </a>
+        </div>
+      </div>
+    } @else {
+      @if (error(); as err) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <span>{{ err }}</span>
+        </div>
+      }
+
+      @if (loading()) {
+        <div class="ac-card ac-stack">
+          <span class="ac-skeleton ac-skeleton--text" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--text" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--text" aria-hidden="true"></span>
+        </div>
+      } @else {
+        <div class="ac-card ac-card--flush">
+          <ul class="ac-list">
+            @for (evt of events(); track evt.id) {
+              <li>
+                <button type="button" class="ac-list__item history-row" [disabled]="detailLoadingId() === evt.id" (click)="openDetail(evt)">
+                  <div class="history-row__main">
+                    <span class="ac-text-strong">{{ evt.name }}</span>
+                    <span class="ac-text-caption ac-text-muted">{{ formatDate(evt.occurredAt || evt.createdAt) }}</span>
+                  </div>
+                  <div class="history-row__meta">
+                    @if (evt.cardCount) {
+                      <span class="ac-count ac-count--soft">{{ evt.cardCount }}</span>
+                    }
+                    <ac-icon name="chevron-right" [size]="16" />
+                  </div>
+                </button>
+              </li>
+            } @empty {
+              <li class="ac-empty">
+                <ac-icon name="history" [size]="28" />
+                <p class="ac-empty__title" i18n="@@history.empty">Aucun événement pour le moment.</p>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    }
+  }
+</div>

@@ -5,14 +5,12 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
 
-    # Route all /pages/{slug} through the central router (core + feature pages)
-    RewriteRule ^pages/([a-z0-9_-]+)/?$ pages/_router.php [QSA,L]
+    # Raw endpoints served directly by PHP under /pages/
+    RewriteRule ^pages/rss/?$ pages/rss.php [QSA,L]
+    RewriteRule ^pages/re-bga-json-download/?$ features/events/pages/bga-json-download.php [QSA,L]
 
-    # Deep links inside SPA pages: /pages/{slug}/{rest…}. The router serves
-    # them only for pages declared 'type' => 'spa' (client-side routing) and 404s the rest.
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^pages/([a-z0-9_-]+)/(.+)$ pages/_router.php [QSA,L]
+    # Public SPA Site BFF API (/api/v1/site/{endpoint})
+    RewriteRule ^api/v1/site/([a-z0-9_-]+)/?$ api/v1/site/_router.php?_endpoint=$1 [QSA,L]
 
     # Authenticated service relay for SPA front-ends: /api/v1/services/{service}/{path}
     # No QSA: the relay forwards the client's query string as is, from REQUEST_URI.
@@ -26,10 +24,17 @@
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^api/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L]
 
-    # All other extensionless URLs get .php appended directly
+    # Route all public /pages/{slug} and deep links through the unified Angular 22 SPA shell
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^pages/([a-z0-9_-]+)/?$ spa-entry.php [QSA,L]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^pages/([a-z0-9_-]+)/(.+)$ spa-entry.php [QSA,L]
+
+    # All other extensionless URLs get .php appended directly (e.g. /auth/*, /admin/*)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^([^.]+?)/?$ $1.php [L]
 </IfModule>
-
-# ErrorDocument 404 /pages/404.php

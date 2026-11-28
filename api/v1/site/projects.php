@@ -1,0 +1,116 @@
+<?php
+require_once __DIR__ . '/_helpers.php';
+initLang();
+
+$lang = getLang();
+$uiLang = getUiLang();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $in = spaSiteReadInput();
+    $pTitle = trim((string)($in['title'] ?? $in['p_title'] ?? ''));
+    $pUrl = trim((string)($in['url'] ?? $in['p_url'] ?? ''));
+    $pDesc = trim((string)($in['description'] ?? $in['p_desc'] ?? ''));
+    $pContact = trim((string)($in['contact'] ?? $in['p_contact'] ?? ''));
+    $pScreenshot = trim((string)($in['screenshot'] ?? $in['p_screenshot'] ?? ''));
+
+    $errors = [];
+    if ($pTitle === '') {
+        $errors[] = $uiLang === 'fr' ? 'Le nom du projet est requis.' : 'Project name is required.';
+    }
+    if ($pUrl === '' || !filter_var($pUrl, FILTER_VALIDATE_URL)) {
+        $errors[] = $uiLang === 'fr' ? 'Une URL valide est requise.' : 'A valid URL is required.';
+    }
+    if ($pContact === '') {
+        $errors[] = $uiLang === 'fr' ? 'Veuillez indiquer un moyen de vous contacter.' : 'Please tell us how to reach you.';
+    }
+    if ($pScreenshot !== '' && !filter_var($pScreenshot, FILTER_VALIDATE_URL)) {
+        $errors[] = $lang === 'fr' ? 'L\'URL de la capture d\'écran n\'est pas valide.' : 'The screenshot URL is not valid.';
+    }
+
+    if ($errors) {
+        apiReply(422, ['ok' => false, 'error' => $errors[0], 'errors' => $errors]);
+    }
+
+    try {
+        getDB()->prepare(q(
+            "INSERT INTO {projects} (title, description, url, image, submitted_by, source, is_approved, is_visible)
+             VALUES (:title, :desc, :url, :image, :contact, 'user', 0, 0)"
+        ))->execute([
+            ':title'   => $pTitle,
+            ':desc'    => $pDesc !== '' ? $pDesc : null,
+            ':url'     => $pUrl,
+            ':image'   => $pScreenshot !== '' ? $pScreenshot : null,
+            ':contact' => $pContact,
+        ]);
+        apiReply(201, ['ok' => true]);
+    } catch (Exception $e) {
+        apiReply(500, ['ok' => false, 'error' => 'An error occurred. Please try again.']);
+    }
+}
+
+$projectCats = [];
+try {
+    $projectCats = array_map(
+        static fn(array $pc): array => [
+            'id'   => (int)($pc['id'] ?? 0),
+            'slug' => (string)($pc['slug'] ?? ''),
+            'name' => (string)($pc['name'] ?? ''),
+        ],
+        getProjectCategories()
+    );
+} catch (Exception $e) {
+}
+
+$catSlug = trim((string)($_GET['cat'] ?? ''));
+$activeCatId = null;
+foreach ($projectCats as $pc) {
+    if ($pc['slug'] === $catSlug) {
+        $activeCatId = $pc['id'];
+        break;
+    }
+}
+
+$projects = [];
+try {
+    $db = getDB();
+    $colName = 'name_' . $uiLang;
+    if ($activeCatId !== null) {
+        $stmt = $db->prepare(q(
+            "SELECT p.id, p.title, p.description, p.url, p.image, p.submitted_by,
+                    c.{$colName} AS category_name, c.slug AS category_slug
+             FROM {projects} p
+             LEFT JOIN {project_categories} c ON c.id = p.category_id
+             WHERE p.is_approved = 1 AND p.is_visible = 1 AND p.category_id = :cat
+             ORDER BY p.sort_order ASC, p.created_at ASC"
+        ));
+        $stmt->execute([':cat' => $activeCatId]);
+    } else {
+        $stmt = $db->query(q(
+            "SELECT p.id, p.title, p.description, p.url, p.image, p.submitted_by,
+                    c.{$colName} AS category_name, c.slug AS category_slug
+             FROM {projects} p
+             LEFT JOIN {project_categories} c ON c.id = p.category_id
+             WHERE p.is_approved = 1 AND p.is_visible = 1
+             ORDER BY p.sort_order ASC, p.created_at ASC"
+        ));
+    }
+    foreach ($stmt->fetchAll() as $p) {
+        $projects[] = [
+            'id'           => (int)($p['id'] ?? 0),
+            'title'        => (string)($p['title'] ?? ''),
+            'description'  => (string)($p['description'] ?? ''),
+            'url'          => (string)($p['url'] ?? ''),
+            'imageUrl'     => !empty($p['image']) ? assetUrl((string)$p['image']) : null,
+            'submittedBy'  => (string)($p['submitted_by'] ?? ''),
+            'categoryName' => (string)($p['category_name'] ?? ''),
+            'categorySlug' => (string)($p['category_slug'] ?? ''),
+        ];
+    }
+} catch (Exception $e) {
+}
+
+apiReply(200, [
+    'categories' => $projectCats,
+    'activeCat'  => $catSlug,
+    'projects'   => $projects,
+]);

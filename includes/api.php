@@ -50,6 +50,7 @@ function featureApiRoutes(): array
             'favorites-search'  => ['file' => 'features/cards/api/favorites-search.php',  'methods' => ['GET'],             'auth' => 'user'],
             'favorites-toggle'  => ['file' => 'features/cards/api/favorites-toggle.php',  'methods' => ['POST'],            'auth' => 'user'],
             'collection-qty'    => ['file' => 'features/cards/api/collection-qty.php',    'methods' => ['GET', 'POST'],     'auth' => 'user'],
+            'collection-import' => ['file' => 'features/cards/api/collection-import.php', 'methods' => ['GET', 'POST'],     'auth' => 'user', 'service' => 'collection'],
             'deck-add-card'     => ['file' => 'features/cards/api/deck-add-card.php',     'methods' => ['POST'],            'auth' => 'user', 'service' => 'decks'],
             'deck-alt-arts'     => ['file' => 'features/cards/api/deck-alt-arts.php',     'methods' => ['GET'],             'auth' => 'user', 'service' => 'ownership'],
             'deck-image'        => ['file' => 'features/cards/api/deck-image.php',        'methods' => ['GET', 'HEAD', 'POST'],    'auth' => null],
@@ -57,6 +58,7 @@ function featureApiRoutes(): array
             'frontier-format'   => ['file' => 'features/cards/api/frontier-format.php',   'methods' => ['GET', 'HEAD', 'OPTIONS'], 'auth' => null],
         ],
         'ownership' => [
+            'summary'                => ['file' => 'features/ownership/api/summary.php',                'methods' => ['GET'],  'auth' => null],
             'boosters-list'          => ['file' => 'features/ownership/api/boosters-list.php',          'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
             'boosters-open'          => ['file' => 'features/ownership/api/boosters-open.php',          'methods' => ['POST'], 'auth' => 'user', 'service' => 'ownership'],
             'history-list'           => ['file' => 'features/ownership/api/history-list.php',           'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
@@ -64,22 +66,29 @@ function featureApiRoutes(): array
             'alt-art-search'         => ['file' => 'features/ownership/api/alt-art-search.php',         'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
             'alt-art-set-preference' => ['file' => 'features/ownership/api/alt-art-set-preference.php', 'methods' => ['POST'], 'auth' => 'user', 'service' => 'ownership'],
         ],
+        'tournaments' => [
+            'list'   => ['file' => 'features/tournaments/api/list.php',   'methods' => ['GET'],         'auth' => null],
+            'detail' => ['file' => 'features/tournaments/api/detail.php', 'methods' => ['GET', 'POST'], 'auth' => null],
+        ],
         'rebuilder' => [
-            'community-builders' => ['file' => 'frontend/rebuilder/api/community-builders.php', 'methods' => ['GET'], 'auth' => null],
-            'my-deck-ids'        => ['file' => 'frontend/rebuilder/api/my-deck-ids.php',        'methods' => ['GET'], 'auth' => 'user', 'service' => 'decks'],
+            'community-builders' => ['file' => 'features/cards/api/community-builders.php', 'methods' => ['GET'], 'auth' => null],
+            'my-deck-ids'        => ['file' => 'features/cards/api/my-deck-ids.php',        'methods' => ['GET'], 'auth' => 'user', 'service' => 'decks'],
         ],
         'events' => [
-            'events' => ['file' => 'features/events/api/data.php', 'methods' => ['GET', 'HEAD'], 'auth' => null],
+            'state'  => ['file' => 'features/events/api/state.php', 'methods' => ['GET'],         'auth' => null],
+            'events' => ['file' => 'features/events/api/data.php',  'methods' => ['GET', 'HEAD'], 'auth' => null],
         ],
         'equinox-import' => [
             'parse-zip'   => ['file' => 'features/equinox-import/api/parse-zip.php',   'methods' => ['POST'], 'auth' => 'user', 'service' => 'decks'],
             'import-deck' => ['file' => 'features/equinox-import/api/import-deck.php', 'methods' => ['POST'], 'auth' => 'user', 'service' => 'decks'],
         ],
         'deck-vote' => [
-            'vote' => ['file' => 'features/deck-vote/api/vote.php', 'methods' => ['POST'], 'auth' => 'user'],
+            'state' => ['file' => 'features/deck-vote/api/state.php', 'methods' => ['GET'],  'auth' => null],
+            'vote'  => ['file' => 'features/deck-vote/api/vote.php',  'methods' => ['POST'], 'auth' => 'user'],
         ],
         'hidden-creatures' => [
-            'find' => ['file' => 'features/hidden-creatures/api/find.php', 'methods' => ['POST'], 'auth' => null],
+            'state' => ['file' => 'features/hidden-creatures/api/state.php', 'methods' => ['GET'],  'auth' => null],
+            'find'  => ['file' => 'features/hidden-creatures/api/find.php',  'methods' => ['POST'], 'auth' => null],
         ],
     ];
 }

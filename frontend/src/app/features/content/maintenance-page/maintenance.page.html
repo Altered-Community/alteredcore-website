@@ -1,0 +1,10 @@
+<div class="ac-page maintenance-page">
+  <div class="ac-card maintenance-box">
+    <img [src]="iconUrl()" alt="" class="maintenance-icon" loading="lazy" />
+    <h1 class="ac-text-title" i18n="@@maintenance.title">Maintenance en cours</h1>
+    <p class="ac-text-muted" i18n="@@maintenance.text">Le site est momentanément indisponible pour maintenance. Merci de réessayer dans quelques instants.</p>
+    @if (siteName()) {
+      <span class="ac-text-caption">{{ siteName() }}</span>
+    }
+  </div>
+</div>

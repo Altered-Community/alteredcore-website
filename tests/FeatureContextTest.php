@@ -5,7 +5,7 @@ $root = dirname(__DIR__);
 if (!defined('BASE_URL')) {
     define('BASE_URL', '');
 }
-require_once $root . '/includes/spa.php';
+require_once $root . '/includes/spa-shell.php';
 require_once $root . '/includes/features.php';
 
 // 1. acPageContext() defaults, patching, and merging without legacy $GLOBALS['_ac_*'] bags

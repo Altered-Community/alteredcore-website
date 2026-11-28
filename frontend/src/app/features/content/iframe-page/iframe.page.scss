@@ -1,0 +1,63 @@
+.iframe-skeleton {
+  height: 420px;
+}
+
+.iframe-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.iframe-shell--contained {
+  max-width: var(--ac-page-wide-width, 1280px);
+  margin: 0 auto;
+  padding: var(--ac-space-4);
+}
+
+.iframe-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-2) var(--ac-space-4);
+  background: var(--ac-color-surface);
+  border-bottom: 1px solid var(--ac-color-border);
+  font: var(--ac-font-small);
+}
+
+.iframe-bar__url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ac-color-text-muted);
+}
+
+.iframe-bar__link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  color: var(--ac-color-link);
+  white-space: nowrap;
+}
+
+.iframe-wrap {
+  position: relative;
+  min-height: 75dvh;
+}
+
+.iframe-wrap iframe {
+  display: block;
+  width: 100%;
+  height: 75dvh;
+  border: 0;
+}
+
+.iframe-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-2);
+  background: var(--ac-color-bg-app);
+}

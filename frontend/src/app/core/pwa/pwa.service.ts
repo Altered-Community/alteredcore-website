@@ -1,0 +1,69 @@
+import { DOCUMENT } from '@angular/common';
+import { Service, inject, signal } from '@angular/core';
+import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+@Service()
+export class PwaService {
+  private readonly doc = inject(DOCUMENT);
+  private readonly bootstrap = inject(SiteBootstrapService);
+  private deferredPrompt: BeforeInstallPromptEvent | null = null;
+
+  readonly installAvailable = signal(false);
+  readonly iosInstallHint = signal(false);
+
+  init(): void {
+    const win = this.doc.defaultView;
+    if (!win) return;
+
+    if ('serviceWorker' in win.navigator) {
+      const swUrl = this.bootstrap.siteUrl('/sw.php');
+      const scope = this.bootstrap.baseUrl() ? `${this.bootstrap.baseUrl().replace(/\/+$/, '')}/` : '/';
+      win.navigator.serviceWorker.register(swUrl, { scope }).catch(() => undefined);
+    }
+
+    win.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferredPrompt = e as BeforeInstallPromptEvent;
+      if (!this.isDismissed()) {
+        this.installAvailable.set(true);
+      }
+    });
+
+    win.addEventListener('appinstalled', () => {
+      this.deferredPrompt = null;
+      this.installAvailable.set(false);
+    });
+  }
+
+  async promptInstall(): Promise<void> {
+    if (!this.deferredPrompt) return;
+    await this.deferredPrompt.prompt();
+    await this.deferredPrompt.userChoice;
+    this.deferredPrompt = null;
+    this.installAvailable.set(false);
+  }
+
+  dismiss(): void {
+    this.installAvailable.set(false);
+    this.iosInstallHint.set(false);
+    try {
+      localStorage.setItem('acPwaDismissed', String(Date.now()));
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  private isDismissed(): boolean {
+    try {
+      const ts = Number(localStorage.getItem('acPwaDismissed') ?? 0);
+      return ts > 0 && Date.now() - ts < 14 * 86400 * 1000;
+    } catch {
+      return false;
+    }
+  }
+}

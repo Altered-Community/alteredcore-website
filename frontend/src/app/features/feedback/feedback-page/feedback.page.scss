@@ -1,0 +1,32 @@
+.feedback-page {
+  display: grid;
+  gap: var(--ac-space-5);
+  max-width: 680px;
+}
+
+.feedback-skeleton {
+  height: 260px;
+}
+
+.feedback-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+  flex: 1 1 auto;
+}
+
+.feedback-grid {
+  display: grid;
+  gap: var(--ac-space-4);
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.feedback-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}

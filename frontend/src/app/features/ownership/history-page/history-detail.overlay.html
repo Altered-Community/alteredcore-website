@@ -1,0 +1,39 @@
+<div class="ac-overlay-body ac-stack">
+  @if (data.received.length) {
+    <div class="ac-stack ac-stack--sm">
+      <h3 class="ac-text-overline" i18n="@@history.received">Cartes reçues</h3>
+      <ul class="ac-list">
+        @for (line of data.received; track line.reference + '-' + $index) {
+          <li class="hist-line">
+            <a routerLink="/pages/card" [queryParams]="{ ref: line.reference }" class="hist-line__link" (click)="close()">
+              <img [src]="thumb(line)" alt="" class="hist-line__thumb" loading="lazy" />
+              <span>{{ line.name || line.reference }}</span>
+            </a>
+            <span class="ac-count ac-count--success">+{{ line.quantity }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+
+  @if (data.given.length) {
+    <div class="ac-stack ac-stack--sm">
+      <h3 class="ac-text-overline" i18n="@@history.given">Cartes données</h3>
+      <ul class="ac-list">
+        @for (line of data.given; track line.reference + '-' + $index) {
+          <li class="hist-line">
+            <a routerLink="/pages/card" [queryParams]="{ ref: line.reference }" class="hist-line__link" (click)="close()">
+              <img [src]="thumb(line)" alt="" class="hist-line__thumb" loading="lazy" />
+              <span>{{ line.name || line.reference }}</span>
+            </a>
+            <span class="ac-count ac-count--danger">−{{ line.quantity }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</div>
+
+<div class="ac-overlay-footer">
+  <button type="button" acButton variant="secondary" (click)="close()" i18n="@@common.close">Fermer</button>
+</div>

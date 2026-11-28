@@ -9,9 +9,9 @@ const CardSearchEffects = require(path.join(ROOT, 'features/cards/assets/card-se
 
 const alteredData = JSON.parse(fs.readFileSync(path.join(ROOT, 'features/cards/data/altered.json'), 'utf8'));
 const searchSettings = JSON.parse(fs.readFileSync(path.join(ROOT, 'features/cards/data/search_settings.json'), 'utf8'));
-const rebuilderVocabSrc = fs.readFileSync(path.join(ROOT, 'frontend/rebuilder/app/src/app/core/card-vocabulary.ts'), 'utf8');
-const rebuilderFiltersSrc = fs.readFileSync(path.join(ROOT, 'frontend/rebuilder/app/src/app/core/card-filters.ts'), 'utf8');
-const rebuilderCardSearchSrc = fs.readFileSync(path.join(ROOT, 'frontend/rebuilder/app/src/app/features/search/card-search/card-search.ts'), 'utf8');
+const rebuilderVocabSrc = fs.readFileSync(path.join(ROOT, 'frontend/src/app/core/card-vocabulary.ts'), 'utf8');
+const rebuilderFiltersSrc = fs.readFileSync(path.join(ROOT, 'frontend/src/app/core/card-filters.ts'), 'utf8');
+const rebuilderCardSearchSrc = fs.readFileSync(path.join(ROOT, 'frontend/src/app/features/search/card-search/card-search.ts'), 'utf8');
 
 let pass = 0;
 function ok(cond, msg) {

@@ -2,29 +2,62 @@
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
-if (session_status() === PHP_SESSION_NONE) session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$wantsJson = stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
+    || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false
+    || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    if ($wantsJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        http_response_code(405);
+        echo json_encode(['ok' => false, 'error' => 'Method not allowed.']);
+        exit;
+    }
     header('Location: ' . BASE_URL . '/pages/register');
     exit;
 }
 
 if (!defined('LOCAL_ALLOW_REGISTER') || !LOCAL_ALLOW_REGISTER) {
+    if ($wantsJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Registration is currently disabled.']);
+        exit;
+    }
     flash('Registration is currently disabled.', 'danger');
     header('Location: ' . BASE_URL . '/pages/register');
     exit;
 }
 
-if (!csrfValid($_POST['csrf_token'] ?? '')) {
+$in = $_POST;
+if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false) {
+    $raw = json_decode((string)file_get_contents('php://input'), true);
+    if (is_array($raw)) {
+        $in = $raw;
+    }
+}
+
+$csrf = (string)($in['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+if (!csrfValid($csrf)) {
+    if ($wantsJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Invalid form token.']);
+        exit;
+    }
     flash('Invalid form token.', 'danger');
     header('Location: ' . BASE_URL . '/pages/register');
     exit;
 }
 
-$username = trim($_POST['username'] ?? '');
-$email    = trim($_POST['email']    ?? '');
-$password = $_POST['password']         ?? '';
-$confirm  = $_POST['password_confirm'] ?? '';
+$username = trim((string)($in['username'] ?? ''));
+$email    = trim((string)($in['email']    ?? ''));
+$password = (string)($in['password']         ?? '');
+$confirm  = (string)($in['password_confirm'] ?? '');
 
 $errors = [];
 
@@ -60,6 +93,12 @@ if (!$errors) {
 }
 
 if ($errors) {
+    if ($wantsJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => $errors[0], 'errors' => $errors], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
     $_SESSION['register_errors'] = $errors;
     $_SESSION['register_old']    = ['username' => $username, 'email' => $email];
     header('Location: ' . BASE_URL . '/pages/register');
@@ -77,6 +116,12 @@ $stmt->execute([':e' => $email]);
 $newId = (int)$stmt->fetchColumn();
 
 if (!$newId) {
+    if ($wantsJson) {
+        header('Content-Type: application/json; charset=UTF-8');
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'Account creation failed. Please try again.']);
+        exit;
+    }
     flash('Account creation failed. Please try again.', 'danger');
     header('Location: ' . BASE_URL . '/pages/register');
     exit;
@@ -90,6 +135,23 @@ $_SESSION['local_logged_in_at'] = time();
 $_SESSION['user_id']            = $newId;
 $_SESSION['local_email']        = $email;
 $_SESSION['local_username']     = $username;
+
+if ($wantsJson) {
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+        'ok'        => true,
+        'returnUrl' => BASE_URL . '/',
+        'csrf'      => csrfToken(),
+        'user'      => [
+            'id'       => $newId,
+            'username' => $username,
+            'email'    => $email,
+            'sub'      => null,
+            'isAdmin'  => false,
+        ],
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 header('Location: ' . BASE_URL . '/');
 exit;

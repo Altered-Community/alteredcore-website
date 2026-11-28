@@ -1,0 +1,210 @@
+@use '@angular/cdk/overlay-prebuilt.css';
+
+/* Base document & scrollbar styling for the unified Angular 22 Full-SPA. */
+html {
+  overflow-x: clip;
+}
+
+body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  background: var(--ac-color-bg-app);
+  color: var(--ac-color-text);
+  font: var(--ac-font-body);
+}
+
+a {
+  text-decoration: none;
+}
+
+button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+img {
+  max-width: 100%;
+}
+
+:where(*) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ac-color-scrollbar) transparent;
+}
+
+@supports not (scrollbar-color: auto) {
+  :where(::-webkit-scrollbar) {
+    width: 8px;
+    height: 8px;
+  }
+  :where(::-webkit-scrollbar-track) {
+    background: transparent;
+  }
+  :where(::-webkit-scrollbar-thumb) {
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background: var(--ac-color-scrollbar) padding-box;
+  }
+  @media (hover: hover) {
+    :where(::-webkit-scrollbar-thumb:hover) {
+      background-color: var(--ac-color-scrollbar-hover);
+    }
+  }
+}
+
+/* Placeholder hatching for card / hero / extension visuals while art loads. */
+.ac-hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ac-color-on-strong) 8%, transparent) 0 2px,
+    transparent 2px 11px
+  );
+}
+
+/* CDK overlay: scrim + panel classes used by AcOverlayService. */
+.ac-overlay-backdrop {
+  background: var(--ac-color-scrim);
+}
+
+.cdk-overlay-pane.ac-overlay-pane--sheet {
+  align-self: flex-end;
+}
+
+.ac-overlay-pane .cdk-dialog-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: inherit;
+  outline: none;
+}
+
+.ac-overlay-pane--dialog {
+  max-height: min(90dvh, 900px);
+}
+
+.ac-overlay-pane--dialog.ac-overlay-pane--fill {
+  max-height: none;
+}
+
+.ac-overlay-pane--sheet {
+  max-height: calc(100dvh - 48px);
+}
+
+.ac-overlay-pane ac-overlay-container {
+  flex: 1 1 auto;
+}
+
+/* Overlay content components: host + scrolling body + footer, identical in window and sheet. */
+.ac-overlay-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.ac-overlay-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ac-space-4) var(--ac-space-5);
+}
+
+.ac-overlay-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3) var(--ac-space-5);
+  border-top: 1px solid var(--ac-color-border);
+}
+
+.ac-overlay-footer .note {
+  font-size: var(--ac-font-size-small);
+  color: var(--ac-color-text-muted);
+  margin-right: auto;
+}
+
+.ac-overlay--sheet .ac-overlay-footer,
+.ac-overlay--fullscreen .ac-overlay-footer {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--ac-space-3) var(--ac-space-4) var(--ac-space-5);
+}
+
+.ac-overlay--sheet .ac-overlay-footer .note,
+.ac-overlay--fullscreen .ac-overlay-footer .note {
+  margin: 0;
+  text-align: center;
+}
+
+.ac-overlay--sheet .ac-overlay-footer .secondary-action,
+.ac-overlay--fullscreen .ac-overlay-footer .secondary-action {
+  order: 1;
+  height: var(--ac-control-lg);
+}
+
+/* Hero tier list drag-and-drop globals */
+.slot {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ac-radius-md);
+  background: none;
+  cursor: grab;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+
+  &[aria-pressed='true'] {
+    outline: 3px solid var(--ac-color-primary);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    &:hover ac-hero-tile {
+      box-shadow: var(--ac-shadow-e2);
+    }
+  }
+}
+
+ac-tier-row .zone > .slot.is-drag-source {
+  display: none;
+}
+
+.ac-hero-drag-preview {
+  z-index: var(--ac-z-overlay);
+  box-shadow: var(--ac-shadow-dialog);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.drop-slot {
+  width: var(--ac-hero-tile-width, 96px);
+  aspect-ratio: 3 / 4;
+  border: 2px dashed var(--ac-color-primary);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-primary-soft);
+}
+
+body:has(.ac-hero-drag-preview) {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+
+  .slot {
+    cursor: grabbing;
+  }
+}
+
+/* Legacy CMS shortcode card embed styling */
+.altered-card-embed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  cursor: pointer;
+}

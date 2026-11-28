@@ -1,0 +1,57 @@
+.qrscan-hero {
+  min-height: 55vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--ac-space-md);
+}
+
+.qrscan-hero-icon {
+  --ac-icon-size: 3.5rem;
+  color: var(--ac-primary);
+}
+
+.qrscan-hint {
+  margin: 0;
+  color: var(--ac-text-muted);
+}
+
+.qrscan-video-wrap {
+  position: relative;
+  width: min(24rem, 100%);
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: var(--ac-radius-md);
+  border: 2px solid var(--ac-border);
+  background: var(--ac-surface-muted);
+}
+
+.qrscan-video-wrap video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.qrscan-reticle {
+  position: absolute;
+  inset: 14%;
+  border: 2px solid var(--ac-primary);
+  border-radius: var(--ac-radius-sm);
+  pointer-events: none;
+}
+
+.qrscan-controls,
+.qrscan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-sm);
+}
+
+.qrscan-file-input {
+  display: none;
+}

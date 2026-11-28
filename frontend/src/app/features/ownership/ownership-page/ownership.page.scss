@@ -1,0 +1,22 @@
+.own-hub-page {
+  display: grid;
+  gap: var(--ac-space-5);
+}
+
+.own-skeleton {
+  height: 200px;
+}
+
+.own-hub-grid {
+  --ac-grid-min: 220px;
+}
+
+.own-hub-tile {
+  display: grid;
+  gap: var(--ac-space-2);
+  align-content: start;
+}
+
+.own-hub-icon {
+  color: var(--ac-color-primary);
+}

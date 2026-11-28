@@ -1,0 +1,12 @@
+.own-subnav {
+  margin-bottom: var(--ac-space-4);
+
+  a[role='tab'] {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ac-space-1-5);
+    text-decoration: none;
+    color: inherit;
+    padding: var(--ac-space-2) var(--ac-space-3);
+  }
+}

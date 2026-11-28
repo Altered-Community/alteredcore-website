@@ -1,0 +1,30 @@
+<div class="ac-page bgatester-page">
+  <div class="ac-card ac-stack ac-stack--lg bgatester-card">
+    <div class="bgatester-icon">
+      <ac-icon name="flask-conical" [size]="36" />
+    </div>
+    <h1 class="ac-text-title" i18n="@@bgatester.title">Équipe de tests</h1>
+    <p class="ac-text-muted" i18n="@@bgatester.welcome">
+      Bienvenue dans l'équipe de tests, pour activer le format de test dans le deckbuilder, cliquez sur le bouton suivant :
+    </p>
+
+    @if (!active()) {
+      <div>
+        <button type="button" acButton icon="flask-conical" (click)="activate()" i18n="@@bgatester.activate">
+          Activer le format de test
+        </button>
+      </div>
+    } @else {
+      <div class="ac-notice ac-notice--success" role="status">
+        <ac-icon name="circle-check" />
+        <span i18n="@@bgatester.activeMsg">Le format de test est activé pour cette session. Ouvrez le deckbuilder pour l'utiliser.</span>
+      </div>
+      <div class="ac-stack ac-stack--sm bgatester-actions">
+        <a routerLink="/pages/decks" acButton icon="layers" i18n="@@bgatester.openDeckbuilder">Ouvrir le deckbuilder</a>
+        <button type="button" acButton variant="secondary" size="sm" (click)="deactivate()" i18n="@@bgatester.deactivate">
+          Désactiver le format de test
+        </button>
+      </div>
+    }
+  </div>
+</div>

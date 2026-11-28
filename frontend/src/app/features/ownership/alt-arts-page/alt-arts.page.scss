@@ -1,0 +1,40 @@
+.alt-arts-page {
+  display: grid;
+  gap: var(--ac-space-4);
+}
+
+.alt-arts-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-3);
+}
+
+.alt-arts-skeleton {
+  height: 220px;
+}
+
+.alt-arts-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-3);
+}
+
+.alt-arts-opt {
+  display: grid;
+  gap: var(--ac-space-1-5);
+  width: 132px;
+  justify-items: center;
+}
+
+.alt-arts-thumb {
+  width: 100%;
+  border-radius: var(--ac-radius-md);
+  aspect-ratio: 63 / 88;
+  object-fit: cover;
+}
+
+.alt-arts-more {
+  display: flex;
+  justify-content: center;
+}

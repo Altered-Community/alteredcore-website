@@ -1,0 +1,91 @@
+<?php
+// GET /api/tournaments/list — live GameApi tournament index.
+require_once __DIR__ . '/../inc/functions.php';
+require_once __DIR__ . '/../config.php';
+
+$uiLang = getUiLang();
+$dateFormat = $uiLang === 'fr' ? 'd/m/Y' : 'Y-m-d';
+$playerThresholds = [0, 25, 50, 100];
+$pageSize = 20;
+
+$selectedMode = trim((string)($_GET['mode'] ?? ''));
+$selectedMinPlayers = (int)($_GET['minPlayers'] ?? 0);
+if (!in_array($selectedMinPlayers, $playerThresholds, true)) {
+    $selectedMinPlayers = 0;
+}
+$currentPage = max(1, (int)($_GET['page'] ?? 1));
+
+$userId = kcCurrentUserId();
+if (!$userId) {
+    apiReply(200, [
+        'loggedIn'    => false,
+        'modes'       => [],
+        'tournaments' => [],
+        'totalCount'  => 0,
+        'totalPages'  => 0,
+        'page'        => 1,
+        'error'       => null,
+    ]);
+}
+
+$modes = [];
+$modesResult = trFetchLiveTournamentModes($userId);
+if ($modesResult['ok']) {
+    foreach ((array)($modesResult['data']['modes'] ?? []) as $m) {
+        $d = trModeDisplay((string)$m, $uiLang);
+        $modes[] = [
+            'id'    => (string)$m,
+            'label' => (string)($d['label'] ?? $m),
+            'color' => (string)($d['color'] ?? ''),
+        ];
+    }
+}
+
+$index = trFetchLiveTournamentIndex($userId, [
+    'mode'       => $selectedMode,
+    'minPlayers' => $selectedMinPlayers,
+    'page'       => $currentPage,
+    'pageSize'   => $pageSize,
+]);
+
+if (!$index['ok']) {
+    apiReply(200, [
+        'loggedIn'    => true,
+        'modes'       => $modes,
+        'tournaments' => [],
+        'totalCount'  => 0,
+        'totalPages'  => 0,
+        'page'        => $currentPage,
+        'error'       => (string)($index['error'] ?? 'Unknown error'),
+    ]);
+}
+
+$totalCount = (int)($index['data']['totalCount'] ?? 0);
+$totalPages = $pageSize > 0 ? (int)ceil($totalCount / $pageSize) : 0;
+$tournaments = [];
+foreach ((array)($index['data']['tournaments'] ?? []) as $entry) {
+    $tid = (string)($entry['tournamentParentId'] ?? '');
+    if ($tid === '') {
+        continue;
+    }
+    $lastGameAt = $entry['lastGameAt'] ?? null;
+    $modeDisplay = trModeDisplay($entry['mode'] ?? null, $uiLang);
+    $tournaments[] = [
+        'id'         => $tid,
+        'name'       => (string)($entry['tournamentParentName'] ?? ''),
+        'players'    => (int)($entry['totalPlayers'] ?? 0),
+        'games'      => (int)($entry['totalGames'] ?? 0),
+        'mode'       => $modeDisplay,
+        'lastGameAt' => $lastGameAt ? date($dateFormat, (int)strtotime((string)$lastGameAt)) : null,
+    ];
+}
+
+apiReply(200, [
+    'loggedIn'    => true,
+    'modes'       => $modes,
+    'tournaments' => $tournaments,
+    'totalCount'  => $totalCount,
+    'totalPages'  => $totalPages,
+    'page'        => $currentPage,
+    'error'       => null,
+]);

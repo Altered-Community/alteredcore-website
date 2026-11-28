@@ -1,0 +1,25 @@
+<div class="ac-page content-page">
+  @if (loading()) {
+    <div class="ac-card ac-stack">
+      <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel content-skeleton" aria-hidden="true"></span>
+    </div>
+  } @else if (notFound()) {
+    <div class="ac-empty">
+      <ac-icon name="circle-alert" [size]="28" />
+      <p class="ac-empty__title" i18n="@@notFound.title">Page introuvable</p>
+      <p i18n="@@notFound.text">La page que vous recherchez n'existe pas ou n'est pas accessible.</p>
+    </div>
+  } @else if (page(); as p) {
+    <header class="ac-page-header">
+      <h1 class="ac-page-header__title">{{ p.title }}</h1>
+    </header>
+    @if (p.contentHtml) {
+      <div class="news-detail-content ac-prose">
+        <ac-rich-content [html]="p.contentHtml" />
+      </div>
+    } @else {
+      <p class="ac-text-muted" i18n="@@content.empty">Contenu à venir.</p>
+    }
+  }
+</div>

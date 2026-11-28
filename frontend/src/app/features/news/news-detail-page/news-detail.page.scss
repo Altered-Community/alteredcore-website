@@ -1,0 +1,21 @@
+.news-detail-page {
+  display: grid;
+  gap: var(--ac-space-5);
+  justify-items: start;
+}
+
+.news-detail {
+  width: 100%;
+  display: grid;
+  gap: var(--ac-space-5);
+}
+
+.news-detail-skeleton {
+  height: 320px;
+}
+
+.news-detail-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+}

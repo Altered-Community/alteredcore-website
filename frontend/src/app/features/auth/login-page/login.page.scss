@@ -1,0 +1,21 @@
+.login-page {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--ac-space-8);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 460px;
+}
+
+.login-head {
+  text-align: center;
+  display: grid;
+  gap: var(--ac-space-1);
+}
+
+.login-foot {
+  text-align: center;
+  margin: 0;
+}

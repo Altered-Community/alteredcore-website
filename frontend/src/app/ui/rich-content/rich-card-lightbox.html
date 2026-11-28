@@ -1,0 +1,14 @@
+<div class="ac-overlay-body rich-lightbox">
+  @if (data.unique) {
+    <div class="rich-lightbox__card">
+      @if (ready()) {
+        <altered-card [attr.ref]="data.ref" [attr.locale]="data.lang" />
+      }
+    </div>
+  } @else if (data.imgSrc) {
+    <img class="rich-lightbox__img" [src]="data.imgSrc" [alt]="data.ref" />
+  }
+  @if (data.detailUrl) {
+    <button acButton icon="info" [fullWidth]="true" (click)="openDetail()" i18n="@@cardZoom.detail">Accéder au détail</button>
+  }
+</div>

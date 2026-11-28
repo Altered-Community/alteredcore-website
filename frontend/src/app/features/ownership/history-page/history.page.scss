@@ -1,0 +1,24 @@
+.history-page {
+  display: grid;
+  gap: var(--ac-space-4);
+}
+
+.history-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-row__main {
+  display: grid;
+  gap: var(--ac-space-0-5);
+}
+
+.history-row__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}

@@ -1,0 +1,71 @@
+<div class="ac-page own-hub-page">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title" i18n="@@ownership.title">Propriété numérique</h1>
+      <p class="ac-page-header__subtitle" i18n="@@ownership.intro">
+        Gérez les cartes que vous possédez sur le service de propriété numérique d'Altered.
+      </p>
+    </div>
+  </header>
+
+  @if (loading()) {
+    <span class="ac-skeleton ac-skeleton--panel own-skeleton" aria-hidden="true"></span>
+  } @else if (summary(); as s) {
+    @if (!s.enabled) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" />
+        <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
+      </div>
+    } @else if (!s.loggedIn) {
+      <div class="ac-card ac-stack">
+        <p class="ac-text-muted" i18n="@@ownership.loginPrompt">Connectez-vous pour gérer votre propriété numérique.</p>
+        <div>
+          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/ownership' }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+            Se connecter
+          </a>
+        </div>
+      </div>
+    } @else {
+      <div class="ac-grid own-hub-grid">
+        <a routerLink="/pages/ownership-collection" [queryParams]="{ source: 'owned' }" class="ac-card ac-card--interactive own-hub-tile">
+          <span class="own-hub-icon"><ac-icon name="layers" [size]="28" /></span>
+          <div class="ac-card__title" i18n="@@ownership.tile.collectionTitle">Propriété numérique</div>
+          <div class="ac-card__meta" i18n="@@ownership.tile.collectionDesc">Parcourez les cartes que vous possédez numériquement.</div>
+        </a>
+
+        <a routerLink="/pages/boosters" class="ac-card ac-card--interactive own-hub-tile">
+          <span class="own-hub-icon"><ac-icon name="gift" [size]="28" /></span>
+          <div class="ac-card__title" i18n="@@ownership.tile.boostersTitle">Boosters</div>
+          <div class="ac-card__meta" i18n="@@ownership.tile.boostersDesc">Ouvrez les boosters numériques que vous avez reçus.</div>
+          @if (s.boosterCount !== null) {
+            <span class="ac-badge ac-badge--blue">{{ s.boosterCount }} <span i18n="@@ownership.tile.remaining">restant(s)</span></span>
+          }
+        </a>
+
+        <a routerLink="/pages/history" class="ac-card ac-card--interactive own-hub-tile">
+          <span class="own-hub-icon"><ac-icon name="history" [size]="28" /></span>
+          <div class="ac-card__title" i18n="@@ownership.tile.historyTitle">Historique</div>
+          <div class="ac-card__meta" i18n="@@ownership.tile.historyDesc">Consultez toutes les transactions qui ont modifié vos propriétés.</div>
+        </a>
+
+        <a routerLink="/pages/alt-arts" class="ac-card ac-card--interactive own-hub-tile">
+          <span class="own-hub-icon"><ac-icon name="palette" [size]="28" /></span>
+          <div class="ac-card__title" i18n="@@ownership.tile.altArtsTitle">Arts alternatifs par défaut</div>
+          <div class="ac-card__meta" i18n="@@ownership.tile.altArtsDesc">
+            Choisissez l'illustration que prend chaque exemplaire d'une carte quand vous l'ajoutez à un deck.
+          </div>
+        </a>
+
+        @if (s.importUrl) {
+          <a [href]="s.importUrl" target="_blank" rel="noopener" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="external-link" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.importTitle">Import Equinox</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.importDesc">
+              Demandez et/ou importez vos propriétés numériques du site d'Equinox (sur un site sécurisé).
+            </div>
+          </a>
+        }
+      </div>
+    }
+  }
+</div>

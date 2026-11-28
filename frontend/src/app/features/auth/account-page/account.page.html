@@ -1,0 +1,167 @@
+<div class="ac-page account-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@account.title">Mon compte</h1>
+  </header>
+
+  @if (notice(); as n) {
+    <div class="ac-notice" [class.ac-notice--success]="n.tone === 'success'" [class.ac-notice--danger]="n.tone === 'danger'" role="status">
+      <ac-icon [name]="n.tone === 'success' ? 'circle-check' : 'circle-alert'" />
+      <span>{{ n.text }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="ac-card ac-stack">
+      <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel account-skeleton" aria-hidden="true"></span>
+    </div>
+  } @else if (account(); as a) {
+    <section class="ac-card ac-stack">
+      <div class="account-profile-head">
+        <span class="account-profile-icon"><ac-icon name="circle-user" [size]="40" /></span>
+        <div>
+          <div class="ac-text-heading">{{ a.username }}</div>
+          @if (a.emailMasked) {
+            <div class="ac-text-small ac-text-muted">{{ a.emailMasked }}</div>
+          }
+        </div>
+      </div>
+
+      <hr class="ac-divider" />
+
+      <dl class="account-dl">
+        <dt i18n="@@account.type">Type de compte</dt>
+        <dd class="account-dl__val">
+          @switch (a.accountType) {
+            @case ('keycloak') {
+              <ac-icon name="lock" [size]="14" />
+              <span i18n="@@account.type.keycloak">Compte Altered.re</span>
+            }
+            @case ('local_admin') {
+              <ac-icon name="shield-half" [size]="14" />
+              <span i18n="@@account.type.localAdmin">Admin local</span>
+            }
+            @default {
+              <ac-icon name="user" [size]="14" />
+              <span i18n="@@account.type.localUser">Compte local</span>
+            }
+          }
+        </dd>
+
+        <dt i18n="@@account.memberSince">Membre depuis</dt>
+        <dd>{{ a.memberSince }}</dd>
+
+        @if (a.kcSub) {
+          <dt i18n="@@account.kcSub">Identifiant Keycloak</dt>
+          <dd class="account-kc-sub"><code>{{ a.kcSub }}</code></dd>
+        }
+      </dl>
+
+      @if (a.kcAccountUrl) {
+        <hr class="ac-divider" />
+        <div class="account-kc-actions">
+          <a [href]="a.kcAccountUrl" target="_blank" rel="noopener" acButton variant="secondary" size="sm" icon="square-pen" i18n="@@account.editProfile">
+            Modifier mon profil
+          </a>
+          <p class="ac-text-caption ac-text-muted" i18n="@@account.editProfileNote">
+            Changer votre pseudo, email ou mot de passe.
+          </p>
+        </div>
+      }
+    </section>
+
+    <section class="ac-card ac-stack">
+      <h2 class="ac-section-title" i18n="@@account.preferences">Préférences</h2>
+      <form class="ac-stack account-pref-form" (submit)="savePreferences($event)">
+        <div class="ac-field">
+          <label class="ac-field__label" for="account-lang" i18n="@@account.langPref">Langue</label>
+          <select id="account-lang" class="ac-select" [value]="langPref()" (change)="onLangChange($event)">
+            <option value="" i18n="@@account.langAuto">Auto (navigateur)</option>
+            <option value="en">🇬🇧 English</option>
+            <option value="fr">🇫🇷 Français</option>
+            <option value="es">🇪🇸 Español</option>
+            <option value="it">🇮🇹 Italiano</option>
+            <option value="de">🇩🇪 Deutsch</option>
+          </select>
+        </div>
+        <div>
+          <button type="submit" acButton icon="save" [disabled]="saving()" i18n="@@common.save">Enregistrer</button>
+        </div>
+      </form>
+    </section>
+
+    @if (a.newsletter.enabled) {
+      <section class="ac-card ac-stack">
+        <h2 class="ac-section-title account-nl-title">
+          <ac-icon name="mail" [size]="18" />
+          <span i18n="@@account.newsletter.title">Newsletter</span>
+        </h2>
+
+        @if (a.newsletter.unavailable) {
+          <p class="ac-text-small ac-text-muted" i18n="@@account.newsletter.unavailable">
+            Votre inscription à la newsletter ne peut pas être affichée pour le moment. Réessayez plus tard.
+          </p>
+        } @else if (a.newsletter.blocklisted) {
+          <p class="ac-text-small ac-text-muted" i18n="@@account.newsletter.blocked">
+            Cette adresse ne peut plus recevoir la newsletter. Contactez-nous s'il s'agit d'une erreur.
+          </p>
+        } @else if (a.newsletter.subscribed) {
+          <p class="ac-text-small">
+            <span i18n="@@account.newsletter.onPrefix">Vous recevez la newsletter d'Altered Re:Union à l'adresse</span>
+            <strong>{{ a.newsletter.emailMasked }}</strong>.
+          </p>
+          <div>
+            <button
+              type="button"
+              acButton
+              variant="secondary"
+              size="sm"
+              icon="bell"
+              [disabled]="nlBusy()"
+              (click)="toggleNewsletter(false)"
+              i18n="@@account.newsletter.unsubscribe"
+            >
+              Me désinscrire
+            </button>
+          </div>
+        } @else {
+          <p class="ac-text-small" i18n="@@account.newsletter.off">Vous ne recevez pas la newsletter d'Altered Re:Union.</p>
+          <div>
+            <button
+              type="button"
+              acButton
+              size="sm"
+              icon="bell"
+              [disabled]="nlBusy()"
+              (click)="toggleNewsletter(true)"
+              i18n="@@account.newsletter.subscribe"
+            >
+              M'inscrire
+            </button>
+          </div>
+        }
+      </section>
+    }
+
+    <section class="ac-card ac-stack">
+      <h2 class="ac-section-title" i18n="@@account.delete.title">Supprimer le compte</h2>
+      <p class="ac-text-small ac-text-muted" i18n="@@account.delete.confirm">
+        Cela supprimera définitivement votre compte sur ce site. Cette action est irréversible.
+      </p>
+      <div>
+        <button
+          type="button"
+          acButton
+          variant="danger"
+          size="sm"
+          icon="trash-2"
+          [disabled]="deleting()"
+          (click)="confirmDelete()"
+          i18n="@@account.delete.btn"
+        >
+          Supprimer mon compte
+        </button>
+      </div>
+    </section>
+  }
+</div>

@@ -1,0 +1,97 @@
+<div class="ac-page ac-page--wide projects-page">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title" i18n="@@projects.title">Projets communautaires</h1>
+    </div>
+    <div class="ac-page-header__actions">
+      <button type="button" acButton size="sm" icon="plus" (click)="openSubmitModal()" i18n="@@projects.submitBtn">
+        Soumettre votre projet
+      </button>
+    </div>
+  </header>
+
+  <div class="ac-notice" role="status">
+    <ac-icon name="rocket" />
+    <span i18n="@@projects.intro">
+      Découvrez les projets créés par la communauté Altered TCG. Outils, applications, ressources — tout ce que la communauté construit autour du jeu.
+    </span>
+  </div>
+
+  @if (submitted()) {
+    <div class="ac-notice ac-notice--success" role="status">
+      <ac-icon name="circle-check" />
+      <span i18n="@@projects.submitted">Votre projet a été soumis ! Nous l'examinerons prochainement.</span>
+    </div>
+  }
+
+  @if (data(); as d) {
+    @if (d.categories.length) {
+      <div class="cat-filter">
+        <button type="button" [class.active]="activeCat() === ''" (click)="selectCat('')" i18n="@@common.all">Tous</button>
+        @for (cat of d.categories; track cat.id) {
+          <button type="button" [class.active]="activeCat() === cat.slug" (click)="selectCat(cat.slug)">
+            {{ cat.name }}
+          </button>
+        }
+      </div>
+    }
+  }
+
+  @if (loading()) {
+    <div class="projects-grid">
+      <span class="ac-skeleton ac-skeleton--panel projects-skeleton" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel projects-skeleton" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel projects-skeleton" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel projects-skeleton" aria-hidden="true"></span>
+    </div>
+  } @else if (error()) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <span i18n="@@projects.loadError">Impossible de charger les projets.</span>
+    </div>
+  } @else if (!(data()?.projects?.length)) {
+    <div class="ac-empty">
+      <ac-icon name="rocket" [size]="28" />
+      <p class="ac-empty__title" i18n="@@projects.empty">Aucun projet pour l'instant. Soyez le premier à en soumettre un !</p>
+    </div>
+  } @else {
+    <div class="projects-grid">
+      @for (p of data()!.projects; track p.id) {
+        <article class="news-card">
+          <div class="project-media">
+            <a [href]="p.url" target="_blank" rel="noopener noreferrer" tabindex="-1">
+              @if (p.imageUrl) {
+                <img [src]="p.imageUrl" [alt]="p.title" class="news-card-img" loading="lazy" />
+              } @else {
+                <div class="news-card-img-placeholder"><ac-icon name="rocket" [size]="32" /></div>
+              }
+            </a>
+            @if (p.categoryName) {
+              <button type="button" class="badge-category project-cat" (click)="selectCat(p.categorySlug)">
+                {{ p.categoryName }}
+              </button>
+            }
+          </div>
+
+          <div class="news-card-body">
+            <h2 class="news-card-title">
+              <a [href]="p.url" target="_blank" rel="noopener noreferrer">
+                {{ p.title }}
+                <ac-icon name="external-link" [size]="14" />
+              </a>
+            </h2>
+            @if (p.description) {
+              <p class="news-card-excerpt">{{ p.description }}</p>
+            }
+            @if (p.submittedBy) {
+              <div class="news-card-meta project-author">
+                <ac-icon name="user" [size]="14" />
+                <span><span i18n="@@projects.submittedBy">Par</span> {{ p.submittedBy }}</span>
+              </div>
+            }
+          </div>
+        </article>
+      }
+    </div>
+  }
+</div>

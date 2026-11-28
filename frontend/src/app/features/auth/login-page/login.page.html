@@ -1,0 +1,53 @@
+<div class="ac-page login-page">
+  <div class="ac-card ac-stack ac-stack--lg login-card">
+    <div class="login-head">
+      <h1 class="ac-text-title" i18n="@@login.title">Connexion</h1>
+      <p class="ac-text-muted" i18n="@@login.subtitle">Accédez à vos decks, votre collection et vos préférences.</p>
+    </div>
+
+    @if (isKeycloak) {
+      <button type="button" acButton [fullWidth]="true" icon="log-in" (click)="signInKeycloak()" i18n="@@login.keycloakBtn">
+        Se connecter avec Altered.re
+      </button>
+    } @else {
+      @if (error(); as err) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <span>{{ err }}</span>
+        </div>
+      }
+
+      <form class="ac-stack" (submit)="submitLocal($event)" novalidate>
+        <div class="ac-field">
+          <label class="ac-field__label" for="login-id" i18n="@@login.identifier">Nom d'utilisateur ou e-mail</label>
+          <input id="login-id" class="ac-input" autocomplete="username" [value]="identifier()" (input)="onIdentifier($event)" required />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="login-pw" i18n="@@login.password">Mot de passe</label>
+          <input
+            id="login-pw"
+            type="password"
+            class="ac-input"
+            autocomplete="current-password"
+            [value]="password()"
+            (input)="onPassword($event)"
+            required
+          />
+        </div>
+
+        <ac-checkbox [label]="rememberLabel" [(checked)]="rememberMe" />
+
+        <button type="submit" acButton [fullWidth]="true" icon="log-in" [disabled]="busy()" i18n="@@login.submit">
+          Se connecter
+        </button>
+      </form>
+
+      @if (allowRegister) {
+        <p class="login-foot ac-text-small">
+          <a routerLink="/pages/register" i18n="@@login.registerLink">Pas encore de compte ? Créer un compte.</a>
+        </p>
+      }
+    }
+  </div>
+</div>

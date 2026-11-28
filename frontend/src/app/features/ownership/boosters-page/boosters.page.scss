@@ -1,0 +1,49 @@
+.boosters-page {
+  display: grid;
+  gap: var(--ac-space-4);
+}
+
+.boosters-grid {
+  --ac-grid-min: 200px;
+}
+
+.boosters-skeleton {
+  height: 240px;
+}
+
+.boosters-item {
+  justify-items: center;
+  text-align: center;
+}
+
+.boosters-cover {
+  max-height: 160px;
+  object-fit: contain;
+}
+
+.boosters-placeholder {
+  height: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ac-color-primary);
+}
+
+.boosters-pulled-grid {
+  display: grid;
+  gap: var(--ac-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+
+.boosters-pulled-card {
+  display: grid;
+  gap: var(--ac-space-1);
+  text-align: center;
+
+  img {
+    width: 100%;
+    border-radius: var(--ac-radius-sm);
+    aspect-ratio: 63 / 88;
+    object-fit: cover;
+  }
+}

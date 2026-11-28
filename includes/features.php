@@ -223,11 +223,6 @@ function featureBetaPages(): array {
  * The SPA page that serves $slug in beta mode (e.g. decks pages), at the same URL, with its own slug (`own_slug`).
  */
 function featureFindBetaPage(string $slug): ?array {
-    foreach (featureBetaPages() as [$app, $page]) {
-        if (in_array($slug, (array)$page['beta_slugs'], true)) {
-            return ['slug' => $slug, 'own_slug' => $page['slug'], 'base_path' => BASE_URL . '/pages/'] + spaResolvePage($app, $page);
-        }
-    }
     return null;
 }
 
@@ -237,20 +232,29 @@ function featureFindPage(string $slug): ?array {
         $dir = $root . '/' . $feature['dir'];
         foreach ($feature['pages'] ?? [] as $page) {
             if (($page['slug'] ?? '') !== $slug) continue;
-            if (($page['type'] ?? 'php') === 'spa') {
-                return spaResolvePage(['id' => $id, '_dir' => $dir], $page);
-            }
-            $abs = $dir . DIRECTORY_SEPARATOR . ltrim(str_replace('/', DIRECTORY_SEPARATOR, $page['file'] ?? ''), DIRECTORY_SEPARATOR);
-            if (!is_file($abs)) continue;
             $css = array_map(fn($f) => BASE_URL . '/' . ltrim($f, '/'), $feature['assets']['css'] ?? []);
             $js  = array_map(fn($f) => BASE_URL . '/' . ltrim($f, '/'), $feature['assets']['js'] ?? []);
+            $relFile = ltrim(str_replace('/', DIRECTORY_SEPARATOR, $page['file'] ?? ''), DIRECTORY_SEPARATOR);
+            $abs = $relFile !== '' ? $dir . DIRECTORY_SEPARATOR . $relFile : '';
+            if (($page['type'] ?? 'php') !== 'spa' && $abs !== '' && is_file($abs)) {
+                return [
+                    'slug'        => $slug,
+                    'type'        => 'php',
+                    'feature_id'  => $id,
+                    'abs_file'    => $abs,
+                    'feature_css' => $css,
+                    'feature_js'  => $js,
+                    'title_en'    => $page['title_en'] ?? '',
+                    'title_fr'    => $page['title_fr'] ?? '',
+                    'fullwidth'   => !empty($page['fullwidth']),
+                ];
+            }
             return [
                 'slug'        => $slug,
-                'type'        => 'php',
+                'type'        => 'spa',
                 'feature_id'  => $id,
-                'abs_file'    => $abs,
-                'feature_css' => $css,
-                'feature_js'  => $js,
+                'feature_css' => [],
+                'feature_js'  => [],
                 'title_en'    => $page['title_en'] ?? '',
                 'title_fr'    => $page['title_fr'] ?? '',
                 'fullwidth'   => !empty($page['fullwidth']),

@@ -91,17 +91,16 @@ Start with [design-system/README.md](design-system/README.md); designing with Cl
 
 ---
 
-## Features & SPA front-ends
+## Features & Unified Angular 22 SPA
 
 Built-in domain features live under `features/<domain>/` and are declared in `includes/features.php`.
 
-The core stays build-free. The built-in SPAs (`frontend/rebuilder/` and `frontend/hero-tier-list/`) are the exception: their bundles are built by CI and by the deploy workflow, never committed.
+The public front-end is a unified **Angular 22 Full-SPA** under `frontend/` backed by the PHP 8.4 JSON BFF (`/api/v1/site/*`, `/api/{domain}/*`, `/api/v1/services/*`) and bootstrapped via `spa-entry.php` + `includes/spa-shell.php`. Its production bundle (`frontend/dist/`) is built by CI and the deploy workflow (never committed) — zero Node.js is needed in production. The `/admin/*` back-office stays in PHP.
 
-### Full stack (Keycloak, decks API, SPAs)
+### Full stack (Keycloak, decks API, Angular SPA)
 
 ```bash
-(cd frontend/rebuilder/app && nvm use && npm ci && npm run build)
-(cd frontend/hero-tier-list/app && nvm use && npm ci && npm run build)
+(cd frontend && npm ci && npm run build)
 docker compose -f docker-compose.yml -f docker-compose.stack.yml up -d --build --wait
 ```
 

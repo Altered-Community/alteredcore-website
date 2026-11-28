@@ -1,0 +1,19 @@
+@for (item of released(); track item.spot.id) {
+  <button
+    type="button"
+    class="hc-creature"
+    [class.is-once]="item.once"
+    [attr.aria-label]="item.spot.creature.name"
+    (click)="capture(item)"
+  >
+    @if ((item.clicked ? item.spot.creature.clickUrl : item.spot.creature.normalUrl); as imgUrl) {
+      <img [src]="imgUrl" [alt]="item.spot.creature.name" />
+    } @else {
+      <span class="hc-fallback" aria-hidden="true">*</span>
+    }
+  </button>
+}
+
+@if (toastMessage()) {
+  <ac-toast [actionLabel]="toastAction()" (action)="copyCode()">{{ toastMessage() }}</ac-toast>
+}

@@ -2,7 +2,13 @@
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
-if (session_status() === PHP_SESSION_NONE) session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$wantsJson = stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
+    || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false
+    || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
 
 $secure = request_is_https();
 
@@ -42,13 +48,18 @@ foreach (['/', BASE_URL . '/'] as $_p) {
 }
 
 // Null the remember token in DB for this user so localRestoreSession() cannot re-login.
-// Also null it for ALL users sharing the same browser session (belt-and-suspenders):
-// the cookie value is unknown post-destroy, so we target the known userId only.
 if ($userId > 0) {
     try {
         getDB()->prepare(q("UPDATE {users} SET local_remember_token = NULL, local_remember_expiry = NULL WHERE id = :id"))
                ->execute([':id' => $userId]);
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) {
+    }
+}
+
+if ($wantsJson) {
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(['ok' => true]);
+    exit;
 }
 
 header('Location: ' . BASE_URL . '/');

@@ -1,0 +1,44 @@
+.playset-page {
+  display: grid;
+  gap: var(--ac-space-5);
+}
+
+.playset-guest {
+  max-width: 520px;
+}
+
+.playset-skeleton {
+  height: 160px;
+}
+
+.playset-summary-grid {
+  --ac-grid-min: 220px;
+}
+
+.playset-toolbar {
+  gap: var(--ac-space-3);
+}
+
+.playset-cards-grid {
+  display: grid;
+  gap: var(--ac-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.playset-card {
+  align-items: center;
+  text-align: center;
+}
+
+.playset-card__link {
+  display: grid;
+  gap: var(--ac-space-1-5);
+  color: inherit;
+
+  img {
+    width: 100%;
+    border-radius: var(--ac-radius-md);
+    aspect-ratio: 63 / 88;
+    object-fit: cover;
+  }
+}

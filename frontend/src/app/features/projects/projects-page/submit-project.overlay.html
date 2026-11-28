@@ -1,0 +1,58 @@
+<form class="submit-project-form" (submit)="submit($event)" novalidate>
+  <div class="ac-overlay-body ac-stack">
+    <p class="ac-text-muted" i18n="@@projects.modal.intro">
+      Partagez votre projet avec la communauté ! Remplissez le formulaire ci-dessous et nous l'examinerons avant de le publier.
+    </p>
+
+    @if (error(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <span>{{ err }}</span>
+      </div>
+    }
+
+    <div class="ac-field">
+      <label class="ac-field__label" for="proj-title">
+        <span i18n="@@projects.form.title">Nom du projet</span> <span class="ac-field__required">*</span>
+      </label>
+      <input id="proj-title" class="ac-input" [value]="title()" (input)="update(title, $event)" required />
+    </div>
+
+    <div class="ac-field">
+      <label class="ac-field__label" for="proj-url">
+        <span i18n="@@projects.form.url">URL du projet</span> <span class="ac-field__required">*</span>
+      </label>
+      <input id="proj-url" type="url" class="ac-input" [placeholder]="urlPh" [value]="url()" (input)="update(url, $event)" required />
+    </div>
+
+    <div class="ac-field">
+      <label class="ac-field__label" for="proj-desc" i18n="@@projects.form.desc">Description courte</label>
+      <textarea
+        id="proj-desc"
+        class="ac-textarea"
+        rows="3"
+        [placeholder]="descPh"
+        [value]="description()"
+        (input)="update(description, $event)"
+      ></textarea>
+    </div>
+
+    <div class="ac-field">
+      <label class="ac-field__label" for="proj-contact">
+        <span i18n="@@projects.form.contact">Votre nom, e-mail ou Discord</span> <span class="ac-field__required">*</span>
+      </label>
+      <input id="proj-contact" class="ac-input" [placeholder]="contactPh" [value]="contact()" (input)="update(contact, $event)" required />
+    </div>
+
+    <div class="ac-field">
+      <label class="ac-field__label" for="proj-shot" i18n="@@projects.form.screenshot">URL d'une capture d'écran</label>
+      <input id="proj-shot" type="url" class="ac-input" [placeholder]="screenshotPh" [value]="screenshot()" (input)="update(screenshot, $event)" />
+      <p class="ac-field__hint" i18n="@@projects.form.screenshotHint">Optionnel — lien vers une image illustrant votre outil.</p>
+    </div>
+  </div>
+
+  <div class="ac-overlay-footer">
+    <button type="button" acButton variant="secondary" (click)="cancel()" i18n="@@common.cancel">Annuler</button>
+    <button type="submit" acButton [disabled]="busy()" i18n="@@common.submit">Soumettre</button>
+  </div>
+</form>

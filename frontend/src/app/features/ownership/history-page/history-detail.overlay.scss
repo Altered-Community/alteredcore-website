@@ -1,0 +1,17 @@
+.hist-line {
+  justify-content: space-between;
+}
+
+.hist-line__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  color: inherit;
+}
+
+.hist-line__thumb {
+  width: 48px;
+  aspect-ratio: 63 / 88;
+  object-fit: cover;
+  border-radius: var(--ac-radius-xs);
+}

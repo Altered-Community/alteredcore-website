@@ -1,0 +1,27 @@
+<div class="ac-page ac-page--wide own-coll-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@ownership.coll.title">Collection numérique</h1>
+  </header>
+
+  @if (!ownedEnabled()) {
+    <div class="ac-notice ac-notice--warning" role="status">
+      <ac-icon name="triangle-alert" />
+      <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
+    </div>
+  } @else {
+    <app-ownership-subnav active="collection" />
+
+    @if (!isLoggedIn()) {
+      <div class="ac-card ac-stack">
+        <p class="ac-text-muted" i18n="@@ownership.loginPrompt">Connectez-vous pour gérer votre propriété numérique.</p>
+        <div>
+          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/ownership-collection?source=owned' }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+            Se connecter
+          </a>
+        </div>
+      </div>
+    } @else {
+      <app-card-search class="own-coll-search" [browse]="true" />
+    }
+  }
+</div>

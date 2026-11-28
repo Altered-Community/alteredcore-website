@@ -1,0 +1,133 @@
+.home-loading {
+  display: grid;
+  gap: var(--ac-space-6);
+}
+
+.home-skeleton-hero {
+  height: 220px;
+}
+
+.home-skeleton-grid {
+  --ac-grid-min: 260px;
+}
+
+.home-skeleton-card {
+  height: 280px;
+}
+
+.home-err-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-3);
+}
+
+.home-announcement-inner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ac-space-3);
+}
+
+.home-sections {
+  display: grid;
+  gap: var(--ac-space-8);
+}
+
+.home-newsletter {
+  display: grid;
+  gap: var(--ac-space-5);
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  align-items: center;
+}
+
+.home-newsletter__copy {
+  display: grid;
+  gap: var(--ac-space-2);
+}
+
+.home-newsletter__head {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  color: var(--ac-color-primary);
+}
+
+.home-newsletter__form-wrap {
+  display: grid;
+  gap: var(--ac-space-2);
+}
+
+.home-newsletter__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
+  align-items: center;
+
+  .ac-input {
+    flex: 1 1 220px;
+  }
+}
+
+.home-newsletter__privacy {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+  color: var(--ac-color-text-muted);
+  margin: 0;
+}
+
+.home-shop__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  align-items: center;
+}
+
+.home-shop__media {
+  position: relative;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
+.home-shop__caption {
+  margin: 0;
+  padding: var(--ac-space-2) var(--ac-space-3);
+  font: var(--ac-font-micro);
+  color: var(--ac-color-text-muted);
+}
+
+.home-shop__body {
+  padding: var(--ac-space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ac-space-4);
+}
+
+.home-news {
+  display: grid;
+  gap: var(--ac-space-5);
+}
+
+.home-news__header {
+  gap: var(--ac-space-3);
+}
+
+.home-news__grid {
+  display: grid;
+  gap: var(--ac-space-5);
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+.news-card-date {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+}
+
+.news-card-excerpt {
+  margin: 0;
+}

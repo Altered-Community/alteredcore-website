@@ -1,0 +1,373 @@
+<div class="ac-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@events.title">Événements</h1>
+  </header>
+
+  <nav class="ac-tabs events-tabs" role="tablist">
+    <button
+      type="button"
+      role="tab"
+      class="ac-tab"
+      [class.is-active]="activeTab() === 'calendar'"
+      [attr.aria-selected]="activeTab() === 'calendar'"
+      (click)="setTab('calendar')"
+    >
+      <ac-icon name="calendar-days" />
+      <span i18n="@@events.tabCalendar">Calendrier</span>
+      @if (unifiedCount() > 0) {
+        <span class="ac-count">{{ unifiedCount() }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="ac-tab"
+      [class.is-active]="activeTab() === 'physical'"
+      [attr.aria-selected]="activeTab() === 'physical'"
+      (click)="setTab('physical')"
+    >
+      <ac-icon name="map-pin" />
+      <span i18n="@@events.tabPhysical">Tournois physiques</span>
+      @if (physicalCount() > 0) {
+        <span class="ac-count">{{ physicalCount() }}</span>
+      }
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="ac-tab"
+      [class.is-active]="activeTab() === 'bga'"
+      [attr.aria-selected]="activeTab() === 'bga'"
+      (click)="setTab('bga')"
+    >
+      <ac-icon name="globe" />
+      <span i18n="@@events.tabBga">En ligne (BGA)</span>
+      @if (bgaCount() > 0) {
+        <span class="ac-count">{{ bgaCount() }}</span>
+      }
+    </button>
+  </nav>
+
+  @if (loading()) {
+    <div class="ac-card events-loading">
+      <div class="ac-spinner" role="status"></div>
+      <span i18n="@@events.loading">Chargement des événements…</span>
+    </div>
+  } @else if (payload(); as data) {
+    @if (activeTab() === 'calendar') {
+      <section class="events-section">
+        <div class="events-cal-toolbar">
+          <div class="events-source-filters" role="group">
+            <button
+              type="button"
+              class="ac-chip"
+              [class.is-active]="calendarSource() === 'all'"
+              (click)="calendarSource.set('all')"
+              i18n="@@events.filterAll"
+            >
+              Tous
+            </button>
+            <button
+              type="button"
+              class="ac-chip"
+              [class.is-active]="calendarSource() === 'physical'"
+              (click)="calendarSource.set('physical')"
+            >
+              <span class="events-dot events-dot--physical" aria-hidden="true"></span>
+              <span i18n="@@events.sourcePhysical">Physique</span>
+            </button>
+            <button
+              type="button"
+              class="ac-chip"
+              [class.is-active]="calendarSource() === 'bga'"
+              (click)="calendarSource.set('bga')"
+            >
+              <span class="events-dot events-dot--bga" aria-hidden="true"></span>
+              <span i18n="@@events.sourceBga">En ligne</span>
+            </button>
+          </div>
+
+          <div class="events-month-nav">
+            <button type="button" acIconButton="chevron-left" variant="ghost" [ariaLabel]="prevMonthLabel" (click)="shiftMonth(-1)"></button>
+            <strong class="events-month-label">{{ calendarMonthLabel() }}</strong>
+            <button type="button" acIconButton="chevron-right" variant="ghost" [ariaLabel]="nextMonthLabel" (click)="shiftMonth(1)"></button>
+          </div>
+        </div>
+
+        @if (data.frontierSeasons.length > 0) {
+          <div class="events-frontier-legend">
+            @if (data.frontierLogoUrl) {
+              <img class="events-frontier-logo" [src]="data.frontierLogoUrl" alt="Frontier" width="24" height="24" loading="lazy" />
+            }
+            <span class="events-frontier-title" i18n="@@events.frontierLegend">Saisons Frontier :</span>
+            @for (fs of data.frontierSeasons; track fs.id) {
+              <span class="events-frontier-item" [title]="fs.start_date + ' → ' + fs.end_date">
+                <span class="events-frontier-swatch" [style.background]="fs.color"></span>
+                {{ fs.name }}
+              </span>
+            }
+          </div>
+        }
+
+        <div class="ac-card events-calendar">
+          <div class="events-cal-grid events-cal-head">
+            @for (w of weekdayLabels(); track w) {
+              <div class="events-cal-weekday">{{ w }}</div>
+            }
+          </div>
+          <div class="events-cal-grid">
+            @for (cell of calendarCells(); track cell.dateKey) {
+              <button
+                type="button"
+                class="events-cal-day"
+                [class.is-outside]="!cell.inMonth"
+                [class.is-today]="cell.isToday"
+                [class.is-selected]="selectedDate() === cell.dateKey"
+                [style.border-top-color]="cell.frontierColor"
+                (click)="selectedDate.set(cell.dateKey)"
+              >
+                <span class="events-cal-day-num">{{ cell.dayNumber }}</span>
+                @if (cell.events.length > 0) {
+                  <span class="events-cal-dots">
+                    @for (ev of cell.events.slice(0, 4); track ev.id) {
+                      <span
+                        class="events-dot"
+                        [class.events-dot--physical]="ev.source === 'physical'"
+                        [class.events-dot--bga]="ev.source === 'bga'"
+                      ></span>
+                    }
+                  </span>
+                }
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="ac-card events-day-panel">
+          <h2 class="ac-section-title">{{ selectedDate() }}</h2>
+          @for (ev of selectedDayEvents(); track ev.id) {
+            <a class="events-day-item" [href]="ev.url" target="_blank" rel="noopener">
+              <span
+                class="events-dot"
+                [class.events-dot--physical]="ev.source === 'physical'"
+                [class.events-dot--bga]="ev.source === 'bga'"
+              ></span>
+              <div class="events-day-item-body">
+                <strong>{{ ev.name }}</strong>
+                <span class="events-meta">{{ ev.subtitle || ev.timeLabel }}</span>
+              </div>
+              <ac-icon name="external-link" />
+            </a>
+          } @empty {
+            <p class="events-meta" i18n="@@events.noDayEvents">Aucun événement prévu ce jour.</p>
+          }
+        </div>
+      </section>
+    } @else if (activeTab() === 'physical') {
+      <section class="events-section">
+        <div class="events-phys-actions">
+          <a href="https://altered-tournament-tools.com/tournaments/create" class="ac-button ac-button--sm" target="_blank" rel="noopener">
+            <ac-icon name="plus" />
+            <span i18n="@@events.createTournament">Créer un tournoi</span>
+          </a>
+        </div>
+
+        <form class="ac-card events-search-form" (ngSubmit)="searchPhysical()">
+          <h2 class="ac-section-title" i18n="@@events.searchTitle">Rechercher des événements</h2>
+          <div class="events-form-grid">
+            <div class="events-field events-field--city">
+              <label for="ev-city" i18n="@@events.searchCity">Ville</label>
+              <div class="events-city-row">
+                <input
+                  id="ev-city"
+                  type="text"
+                  class="ac-input"
+                  [ngModel]="city()"
+                  (ngModelChange)="city.set($event); coords.set(null)"
+                  name="city"
+                  placeholder="Entrez une ville…"
+                  i18n-placeholder="@@events.searchCityPlaceholder"
+                />
+                <button type="button" acIconButton="crosshair" variant="secondary" [ariaLabel]="geoAriaLabel" (click)="geolocate()"></button>
+              </div>
+            </div>
+
+            <div class="events-field">
+              <label for="ev-radius" i18n="@@events.searchRadius">Rayon (km)</label>
+              <select
+                id="ev-radius"
+                class="ac-select"
+                [ngModel]="radius()"
+                (ngModelChange)="radius.set(+$event)"
+                name="radius"
+              >
+                @for (r of radiusOptions; track r) {
+                  <option [value]="r">{{ r }} km</option>
+                }
+              </select>
+            </div>
+
+            <div class="events-field">
+              <label for="ev-from" i18n="@@events.dateFrom">Du</label>
+              <input id="ev-from" type="date" class="ac-input" [ngModel]="dateFrom()" (ngModelChange)="dateFrom.set($event)" name="dateFrom" />
+            </div>
+
+            <div class="events-field">
+              <label for="ev-to" i18n="@@events.dateTo">Au</label>
+              <input id="ev-to" type="date" class="ac-input" [ngModel]="dateTo()" (ngModelChange)="dateTo.set($event)" name="dateTo" />
+            </div>
+
+            <div class="events-form-btns">
+              <button acButton type="submit" i18n="@@events.searchBtn">Rechercher</button>
+              <button type="button" acIconButton="rotate-ccw" variant="secondary" [ariaLabel]="resetSearchLabel" (click)="resetPhysical()"></button>
+            </div>
+          </div>
+          @if (geoError()) {
+            <p class="events-error">{{ geoError() }}</p>
+          }
+        </form>
+
+        @if (data.error) {
+          <div class="ac-notice ac-notice--danger" role="alert">
+            <ac-icon name="circle-x" />
+            <span i18n="@@events.errorLoading">Impossible de charger les événements. Veuillez réessayer plus tard.</span>
+          </div>
+        } @else {
+          <div class="events-list">
+            @for (ev of data.physical; track ev.id) {
+              <a class="ac-card events-card" [href]="ev.url" target="_blank" rel="noopener">
+                <div class="events-card-main">
+                  <h3 class="events-card-title">
+                    <ac-icon name="trophy" />
+                    <span>{{ ev.name }}</span>
+                  </h3>
+                  <div class="events-card-details">
+                    @if (ev.formattedDate) {
+                      <span><ac-icon name="calendar" /> {{ ev.formattedDate }}</span>
+                    }
+                    @if (ev.location) {
+                      <span><ac-icon name="map-pin" /> {{ ev.location }}</span>
+                    }
+                    @if (ev.format) {
+                      <span><ac-icon name="layers" /> {{ ev.format }}</span>
+                    }
+                    @if (ev.players) {
+                      <span><ac-icon name="users" /> {{ ev.players }}</span>
+                    }
+                    @if (ev.distance !== null) {
+                      <span><ac-icon name="route" /> {{ ev.distance }} km</span>
+                    }
+                  </div>
+                  @if (ev.description) {
+                    <p class="events-card-desc">{{ ev.description.slice(0, 200) }}</p>
+                  }
+                </div>
+                <ac-icon name="external-link" />
+              </a>
+            } @empty {
+              <div class="ac-card ac-empty">
+                <ac-icon name="calendar-x" />
+                <p i18n="@@events.noPhysicalEvents">Aucun événement trouvé.</p>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    } @else {
+      <section class="events-section">
+        <div class="events-bga-top">
+          <div class="events-bga-stats">
+            <span class="ac-badge ac-badge--blue">{{ filteredBga().length }}</span>
+            @if (data.bgaExportedAt) {
+              <span class="events-meta">{{ data.bgaExportedAt | date: 'short' }}</span>
+            }
+          </div>
+          <a [href]="data.bgaListUrl" class="ac-button ac-button--secondary ac-button--sm" target="_blank" rel="noopener">
+            <ac-icon name="external-link" />
+            <span i18n="@@events.openBga">Voir sur BGA</span>
+          </a>
+        </div>
+
+        <div class="ac-card events-search-form">
+          <div class="events-form-grid">
+            <div class="events-field">
+              <label for="bga-fmt" i18n="@@events.bgaFormat">Format</label>
+              <select id="bga-fmt" class="ac-select" [ngModel]="bgaFormat()" (ngModelChange)="bgaFormat.set($event)" name="bgaFormat">
+                <option value="" i18n="@@events.filterAllOption">Tous</option>
+                @for (opt of data.bgaFilterOpts.formats; track opt) {
+                  <option [value]="opt">{{ opt }}</option>
+                }
+              </select>
+            </div>
+            <div class="events-field">
+              <label for="bga-deck" i18n="@@events.bgaDeck">Format de deck</label>
+              <select id="bga-deck" class="ac-select" [ngModel]="bgaDeck()" (ngModelChange)="bgaDeck.set($event)" name="bgaDeck">
+                <option value="" i18n="@@events.filterAllOptDeck">Tous</option>
+                @for (opt of data.bgaFilterOpts.decks; track opt) {
+                  <option [value]="opt">{{ opt }}</option>
+                }
+              </select>
+            </div>
+            <div class="events-field">
+              <label for="bga-pace" i18n="@@events.bgaPace">Rythme</label>
+              <select id="bga-pace" class="ac-select" [ngModel]="bgaPace()" (ngModelChange)="bgaPace.set($event)" name="bgaPace">
+                <option value="" i18n="@@events.filterAllOptPace">Tous</option>
+                @for (opt of data.bgaFilterOpts.paces; track opt) {
+                  <option [value]="opt">{{ opt }}</option>
+                }
+              </select>
+            </div>
+            <div class="events-form-btns">
+              <button type="button" acIconButton="rotate-ccw" variant="secondary" [ariaLabel]="resetSearchLabel" (click)="resetBgaFilters()"></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="events-list">
+          @for (b of filteredBga(); track b.id) {
+            <a
+              class="ac-card events-card"
+              [href]="b.url"
+              [style.border-left-color]="b.frontierColor"
+              target="_blank"
+              rel="noopener"
+            >
+              <div class="events-card-main">
+                <h3 class="events-card-title">
+                  <ac-icon name="globe" />
+                  <span>{{ b.name }}</span>
+                </h3>
+                <div class="events-card-details">
+                  @if (b.date) {
+                    <span><ac-icon name="calendar" /> {{ b.date }}</span>
+                  }
+                  @if (b.series) {
+                    <span><ac-icon name="award" /> {{ b.series }}</span>
+                  }
+                  @if (b.format) {
+                    <span><ac-icon name="trophy" /> {{ b.format }}</span>
+                  }
+                  @if (b.deck_format) {
+                    <span><ac-icon name="layers" /> {{ b.deck_format }}</span>
+                  }
+                  @if (b.game_pace) {
+                    <span><ac-icon name="clock" /> {{ b.game_pace }}</span>
+                  }
+                  @if (b.max_players) {
+                    <span><ac-icon name="users" /> {{ b.max_players }}</span>
+                  }
+                </div>
+              </div>
+              <ac-icon name="external-link" />
+            </a>
+          } @empty {
+            <div class="ac-card ac-empty">
+              <ac-icon name="funnel-x" />
+              <p i18n="@@events.noBgaEvents">Aucun tournoi BGA ne correspond à ces filtres.</p>
+            </div>
+          }
+        </div>
+      </section>
+    }
+  }
+</div>

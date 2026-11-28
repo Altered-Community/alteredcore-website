@@ -3,10 +3,16 @@
 Instructions for coding agents (Codex, Cursor, Copilot, Claude Code…). Claude Code reads them
 through `CLAUDE.md`, which imports this file.
 
-PHP 8.4 site (no framework, Bootstrap 5 from a CDN) structured into core (`includes/`, `pages/`, `admin/`),
-domain features (`features/<domain>/`, registered in `includes/features.php`) and built-in SPAs
-(`frontend/rebuilder/`, `frontend/hero-tier-list/`, `"type": "spa"`, mounted in a Shadow DOM, contract `window.AlteredCore` in
-`js/altered-core-host.js`). See `README.md` and `CONTRIBUTING.md`.
+PHP 8.4 JSON BFF / admin backend + unified **Angular 22 Full-SPA** public front-end:
+
+- **Public UI (`frontend/`)**: single unified Angular 22 standalone/signals SPA (zero Shadow DOM, zero Bootstrap 5), styled directly at document level with `design-system/` tokens and `ac-*` components. Served from `spa-entry.php` (index `frontend/dist/app-manifest.json`, `#ac-bootstrap` initial payload, server-side SEO/OG metadata) via `.htaccess` rewrites for `/`, `/pages/*`, and feature deep links.
+- **PHP Backend / Admin (`api/`, `auth/`, `admin/`, `features/`, `includes/`)**:
+  - Public Site BFF (`/api/v1/site/*`, `api/v1/site/_router.php`)
+  - Feature APIs (`/api/{domain}/{endpoint}`, `includes/api.php`)
+  - Service Proxy (`/api/v1/services/{service}/*`, `api/v1/services/proxy.php`)
+  - Admin panel (`/admin/*`, PHP 8.4)
+
+See `README.md` and `CONTRIBUTING.md`.
 
 ## Interface: always the design system
 
@@ -33,8 +39,8 @@ The rules that matter most:
 ## Checks
 
 - PHP tests: `php tests/run.php` (in Docker: `docker compose exec web php tests/run.php`; discovers core and `features/*/tests`), plus `node --test features/*/tests/*.test.mjs`.
-- SPA front-ends: in `frontend/rebuilder/app` and `frontend/hero-tier-list/app`, `npm run lint && npm test && npm run build`; e2e with Playwright in
-  `tests/e2e`, `features/*/e2e`, and `frontend/*/e2e` against the full stack (`README.md` § Full stack).
+- Unified Angular 22 SPA (`frontend/`): `npm run lint && npm test && npm run build`; e2e with Playwright in
+  `tests/e2e` and `features/*/e2e` against the full stack (`README.md` § Full stack).
 - Loading (skeletons, layout shifts): after any change to what a screen shows while it loads (placeholder, skeletons,
   data or images arriving after the first screen, the runtime), in `tests/e2e`:
   - `npm run loading`: every Re:Builder screen on a slow phone network, first and second visit, desktop and mobile

@@ -1,0 +1,231 @@
+@if (loading()) {
+  <div class="ac-page ac-page--wide home-loading">
+    <span class="ac-skeleton ac-skeleton--panel home-skeleton-hero" aria-hidden="true"></span>
+    <div class="ac-grid home-skeleton-grid">
+      <span class="ac-skeleton ac-skeleton--panel home-skeleton-card" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel home-skeleton-card" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel home-skeleton-card" aria-hidden="true"></span>
+    </div>
+  </div>
+} @else if (error()) {
+  <div class="ac-page ac-page--wide">
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <div class="home-err-body">
+        <span i18n="@@home.loadError">Impossible de charger l'accueil pour le moment.</span>
+        <button type="button" acButton variant="secondary" size="sm" (click)="load()" i18n="@@common.retry">Réessayer</button>
+      </div>
+    </div>
+  </div>
+} @else if (data(); as d) {
+  <div class="hero-stack" [class.has-announcement]="!!d.announcement">
+    <section
+      class="hero"
+      [class.hero--image]="!!d.banner.bgImageUrl"
+      [style.background-image]="d.banner.bgImageUrl ? 'url(' + d.banner.bgImageUrl + ')' : null"
+    >
+      @if (d.banner.bgImageUrl) {
+        <div class="hero-overlay"></div>
+      }
+      <div class="hero-content ac-page ac-page--wide">
+        <h1>{{ d.banner.title }}</h1>
+        <p>{{ d.banner.subtitle }}</p>
+        @if (d.banner.btnLabel && d.banner.btnUrl) {
+          @if (isExternal(d.banner.btnUrl)) {
+            <a [href]="d.banner.btnUrl" target="_blank" rel="noopener noreferrer" class="btn-hero">{{ d.banner.btnLabel }}</a>
+          } @else {
+            <a [routerLink]="toInternalRoute(d.banner.btnUrl)" class="btn-hero">{{ d.banner.btnLabel }}</a>
+          }
+        }
+      </div>
+    </section>
+
+    @if (d.announcement; as ann) {
+      <div class="hero-announcement" [class]="'hero-announcement alert-' + ann.color" role="alert">
+        <div class="ac-page ac-page--wide home-announcement-inner">
+          @if (ann.icon) {
+            <ac-icon [name]="ann.icon" [size]="20" />
+          }
+          <div>
+            @if (ann.title) {
+              <div class="hero-announcement-title">{{ ann.title }}</div>
+            }
+            @if (announcementParts(); as parts) {
+              <div class="hero-announcement-text">
+                {{ parts.before }}
+                @if (parts.linkUrl) {
+                  @if (parts.isBlank || isExternal(parts.linkUrl)) {
+                    <a [href]="parts.linkUrl" [target]="parts.isBlank ? '_blank' : null" [rel]="parts.isBlank ? 'noopener noreferrer' : null">{{
+                      parts.linkLabel
+                    }}</a>
+                  } @else {
+                    <a [routerLink]="toInternalRoute(parts.linkUrl)">{{ parts.linkLabel }}</a>
+                  }
+                }
+                {{ parts.after }}
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+
+  <div class="ac-page ac-page--wide home-sections">
+    @if (d.showNewsletter) {
+      <section class="ac-card home-newsletter" aria-labelledby="home-nl-title">
+        <div class="home-newsletter__copy">
+          <div class="home-newsletter__head">
+            <ac-icon name="mail" [size]="20" />
+            <h2 class="ac-section-title" id="home-nl-title" i18n="@@home.newsletter.title">Restez informé</h2>
+          </div>
+          <p class="ac-text-muted" i18n="@@home.newsletter.desc">
+            Abonnez-vous à la newsletter et recevez les dernières actualités d'Altered Re:Union directement dans votre boîte mail.
+          </p>
+        </div>
+        <div class="home-newsletter__form-wrap">
+          <form class="home-newsletter__form" (submit)="submitNewsletter($event, false)" novalidate>
+            <input
+              type="email"
+              class="ac-input"
+              autocomplete="off"
+              [value]="nlEmail()"
+              (input)="onEmailInput($event)"
+              [attr.aria-label]="emailPlaceholder"
+              [placeholder]="emailPlaceholder"
+              required
+            />
+            <button type="submit" acButton size="sm" icon="send" [disabled]="nlBusy()" i18n="@@home.newsletter.btn">S'abonner</button>
+            @if (d.hasAccountEmail) {
+              <button
+                type="button"
+                acButton
+                variant="ghost"
+                size="sm"
+                [disabled]="nlBusy()"
+                (click)="submitNewsletter($event, true)"
+                i18n="@@home.newsletter.useAccount"
+              >
+                Utiliser l'adresse de mon compte
+              </button>
+            }
+          </form>
+          <p class="ac-text-caption home-newsletter__privacy">
+            <ac-icon name="lock" [size]="14" />
+            <span i18n="@@home.newsletter.privacy">
+              Votre e-mail est uniquement utilisé pour vous envoyer les actualités. Pas de spam, désinscription à tout moment.
+            </span>
+          </p>
+          @if (nlFeedback(); as fb) {
+            <div class="ac-notice" [class.ac-notice--success]="fb.tone === 'success'" [class.ac-notice--danger]="fb.tone === 'danger'" role="status">
+              <ac-icon [name]="fb.tone === 'success' ? 'circle-check' : 'circle-alert'" />
+              <span>{{ fb.text }}</span>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    <section class="ac-card ac-card--flush home-shop">
+      <div class="home-shop__grid">
+        <div class="home-shop__media">
+          <a [href]="d.shop.url" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+            <img [src]="d.shop.imageUrl" width="878" height="386" [alt]="shopAlt" />
+          </a>
+          <p class="home-shop__caption" i18n="@@home.shop.disclaimer">
+            *Photo de prototypes des cartes jetons foil numérotées. Le produit final peut légèrement différer en couleur, finition foil et détails.
+          </p>
+        </div>
+        <div class="home-shop__body">
+          <h2 class="ac-text-title" i18n="@@home.shop.title">Votre Dotouffu vous attend dans la boutique !</h2>
+          <a acButton [href]="d.shop.url" target="_blank" rel="noopener noreferrer" icon="external-link" i18n="@@home.shop.link">
+            Aller à la boutique
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section class="home-news">
+      <div class="ac-row ac-row--between home-news__header">
+        <h2 class="ac-section-title" i18n="@@home.news.latest">Dernières actualités</h2>
+        <a routerLink="/pages/news" class="btn-read-more">
+          <span i18n="@@home.news.viewAll">Voir tout</span>
+          <ac-icon name="arrow-right" [size]="16" />
+        </a>
+      </div>
+
+      @if (!newsCards().length) {
+        <p class="ac-text-muted" i18n="@@home.news.empty">Aucune actualité pour le moment.</p>
+      } @else {
+        <div class="home-news__grid" [style.--home-cols]="d.perRow">
+          @for (item of newsCards(); track item.id) {
+            <article class="news-card">
+              @if (item.safeYoutube) {
+                <div class="news-card-video">
+                  <iframe [src]="item.safeYoutube" [title]="item.title" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>
+                </div>
+              } @else if (item.imageUrl) {
+                @if (item.isRss) {
+                  <a [href]="item.url" target="_blank" rel="noopener noreferrer" tabindex="-1">
+                    <img [src]="item.imageUrl" [alt]="item.title" class="news-card-img" loading="lazy" />
+                  </a>
+                } @else {
+                  <a [routerLink]="item.routePath" [queryParams]="item.routeQuery" tabindex="-1">
+                    <img [src]="item.imageUrl" [alt]="item.title" class="news-card-img" loading="lazy" />
+                  </a>
+                }
+              } @else {
+                <div class="news-card-img-placeholder"><ac-icon name="newspaper" [size]="32" /></div>
+              }
+
+              <div class="news-card-body">
+                <div class="news-card-meta">
+                  @if (item.isPinned) {
+                    <span class="badge-pinned" i18n-title="@@news.pinned" title="Épinglée"><ac-icon name="pin" [size]="12" /></span>
+                  }
+                  @if (item.categoryName && item.categoryId) {
+                    <a routerLink="/pages/news" [queryParams]="{ cat: item.categoryId }" class="badge-category">{{ item.categoryName }}</a>
+                  }
+                  <span class="news-card-date"><ac-icon name="calendar" [size]="14" /> {{ item.dateFormatted }}</span>
+                </div>
+
+                <h3 class="news-card-title">
+                  @if (item.isRss) {
+                    <a [href]="item.url" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
+                  } @else {
+                    <a [routerLink]="item.routePath" [queryParams]="item.routeQuery">{{ item.title }}</a>
+                  }
+                </h3>
+
+                @if (item.sourceName) {
+                  <div class="news-card-source">{{ item.sourceName }}</div>
+                }
+                @if (item.excerpt) {
+                  <p class="news-card-excerpt">{{ item.excerpt }}</p>
+                }
+
+                <div class="news-card-footer">
+                  @if (item.isRss) {
+                    <a [href]="item.url" target="_blank" rel="noopener noreferrer" class="btn-read-more">
+                      <span i18n="@@news.readMore">Lire la suite</span> →
+                    </a>
+                  } @else {
+                    <a [routerLink]="item.routePath" [queryParams]="item.routeQuery" class="btn-read-more">
+                      <span i18n="@@news.readMore">Lire la suite</span> →
+                    </a>
+                  }
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </section>
+
+    @if (d.contentHtml) {
+      <section class="home-custom">
+        <ac-rich-content [html]="d.contentHtml" />
+      </section>
+    }
+  </div>
+}

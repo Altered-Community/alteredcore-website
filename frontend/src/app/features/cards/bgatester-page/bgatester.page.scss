@@ -1,0 +1,20 @@
+.bgatester-page {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--ac-space-10);
+}
+
+.bgatester-card {
+  width: 100%;
+  max-width: 560px;
+  text-align: center;
+  align-items: center;
+}
+
+.bgatester-icon {
+  color: var(--ac-color-primary);
+}
+
+.bgatester-actions {
+  align-items: center;
+}
