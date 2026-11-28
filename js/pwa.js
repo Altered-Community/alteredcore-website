@@ -17,7 +17,7 @@
     var DISMISS_KEY  = 'acPwaInstallDismissedAt';
     var DISMISS_DAYS = 30;
     var SHOW_DELAY   = 3000; // ms — don't pop up while the page is still settling
-    // Fixed bottom bars the toast must sit above (plugins can opt in with data-ac-bottom-nav).
+    // Fixed bottom bars the toast must sit above (modules can opt in with data-ac-bottom-nav).
     var BOTTOM_BARS  = '.decks-tabs, .db-mobile-tabs, [data-ac-bottom-nav]';
 
     function readStore(key) {

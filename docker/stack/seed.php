@@ -1,7 +1,7 @@
 <?php
 // Local / CI stack only (docker/entrypoint.sh, AC_STACK_SEED=1): gives the site the name, logo and
 // main menu of production (altered.re, September 2026), so pages look like they do there. Runs once
-// per SEED_VERSION, before plugins are activated (they then add their own menu entries).
+// per SEED_VERSION.
 
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
@@ -60,7 +60,7 @@ $add = function (?int $parent, array $item, int $sort, array $flags = []) use ($
     ]);
     return (int)$db->lastInsertId();
 };
-// Entries every 10: plugins slot their entries in between, or last in a menu (rebuilder: in Decks).
+// Entries every 10 so custom menu items can slot between them.
 foreach ($menu as $i => $top) {
     $id = $add(null, $top, ($i + 1) * 10, $top[5] ?? []);
     foreach ($top[4] as $j => $child) {

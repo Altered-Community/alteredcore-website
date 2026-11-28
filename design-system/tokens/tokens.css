@@ -2,10 +2,10 @@
  * AlteredCore design system — tokens.
  *
  * The only file that holds raw values (colours, sizes, radii, shadows, fonts). Everything else —
- * css/components, the site's CSS, PHP plugins, SPA plugins — reads these variables.
+ * css/components, the site's CSS, feature modules, SPA bundles — reads these variables.
  *
  * Loaded by the shell in <head> (includes/header.php). Custom properties inherit through the
- * Shadow DOM, so SPA plugins mounted in a shadow root get the same values without importing
+ * Shadow DOM, so SPA modules mounted in a shadow root get the same values without importing
  * anything.
  *
  * Modes, both set on <html> by the shell:
@@ -236,12 +236,12 @@
   --ac-drawer-width: 320px;
   --ac-page-top: var(--ac-header-height);   /* top of the page content, under the site header */
   --ac-sticky-top: var(--ac-header-height); /* top edge of sticky panels */
-  --ac-scroll-top-offset: 0px;     /* sticky bar a plugin draws under the site header (Re:Builder app bar) */
+  --ac-scroll-top-offset: 0px;     /* sticky bar an SPA draws under the site header (Re:Builder app bar) */
 
-  /* ---------- Plugin-specific values (game data, artwork overlays…) ----------
-   * Only for values no semantic token covers. Name them --ac-<plugin>-<role> and give a dark
+  /* ---------- Feature-specific values (game data, artwork overlays…) ----------
+   * Only for values no semantic token covers. Name them --ac-<feature>-<role> and give a dark
    * value below when the value depends on the theme. */
-  /* core-altered-cards */
+  /* features/cards */
   --ac-cards-hero-text: var(--ac-color-on-strong);   /* deck title and meta over the hero art */
   --ac-cards-unique: #8f6310;               /* Unique accent (gem icon, nudge banner) on a surface */
   --ac-cards-favorite: #f5c518;             /* favourite star, drawn on a dark chip over artwork */
@@ -261,7 +261,7 @@
   --ac-cards-heatmap-line: rgba(255, 255, 255, 0.55);
   --ac-cards-partial: #71570a;              /* "partially available on BGA" pill */
   --ac-cards-partial-soft: #fdf1bd;
-  /* other PHP plugins */
+  /* features/card-scan, ownership, tournaments, events */
   /* card-scan: reticle drawn on the live camera feed (same in both themes) */
   --ac-card-scan-reticle: rgba(255, 255, 255, 0.85);
   --ac-card-scan-dim: rgba(0, 0, 0, 0.28);          /* dims the feed around the reticle */
@@ -275,24 +275,24 @@
   --ac-ownership-glare-light: rgba(255, 255, 255, 0.8);
   --ac-ownership-glare-mid: rgba(255, 255, 255, 0.4);
   --ac-ownership-glare-shade: rgba(0, 0, 0, 0.3);
-  /* tournament-reports: game-mode dots (Standard uses --ac-color-primary) */
-  --ac-tournament-reports-mode-frontier: #2ec4b6;
-  --ac-tournament-reports-mode-no-unique: #5b8cef;
-  --ac-tournament-reports-mode-singleton: #9b6edb;
-  --ac-tournament-reports-mode-sandbox: #e0cda9;
-  --ac-tournament-reports-mode-sealed: #e8a33d;
-  --ac-tournament-reports-mode-demo: #8a8f98;
-  /* tournament-reports: tint of a standings row painted with hero art */
-  --ac-tournament-reports-row-hover: rgba(0, 0, 0, 0.12);
-  --ac-tournament-reports-row-active: rgba(0, 0, 0, 0.22);
-  /* reunion-events: event source colours (white text), Frontier default, series logo plate */
-  --ac-reunion-events-physical: #8a6a1a;
-  --ac-reunion-events-physical-border: #6e5414;
-  --ac-reunion-events-online: #2563eb;
-  --ac-reunion-events-online-border: #1d4ed8;
-  --ac-reunion-events-frontier: #2f6fed;            /* season without a colour (RE_FRONTIER_DEFAULT_COLOR) */
-  --ac-reunion-events-logo-plate: rgba(6, 9, 16, 0.92); /* series logos are drawn for a dark plate */
-  --ac-reunion-events-branded: #1e3a5f;             /* left border of a branded series card */
+  /* tournaments: game-mode dots (Standard uses --ac-color-primary) */
+  --ac-tournaments-mode-frontier: #2ec4b6;
+  --ac-tournaments-mode-no-unique: #5b8cef;
+  --ac-tournaments-mode-singleton: #9b6edb;
+  --ac-tournaments-mode-sandbox: #e0cda9;
+  --ac-tournaments-mode-sealed: #e8a33d;
+  --ac-tournaments-mode-demo: #8a8f98;
+  /* tournaments: tint of a standings row painted with hero art */
+  --ac-tournaments-row-hover: rgba(0, 0, 0, 0.12);
+  --ac-tournaments-row-active: rgba(0, 0, 0, 0.22);
+  /* events: event source colours (white text), Frontier default, series logo plate */
+  --ac-events-physical: #8a6a1a;
+  --ac-events-physical-border: #6e5414;
+  --ac-events-online: #2563eb;
+  --ac-events-online-border: #1d4ed8;
+  --ac-events-frontier: #2f6fed;            /* season without a colour (RE_FRONTIER_DEFAULT_COLOR) */
+  --ac-events-logo-plate: rgba(6, 9, 16, 0.92); /* series logos are drawn for a dark plate */
+  --ac-events-branded: #1e3a5f;             /* left border of a branded series card */
   /* rebuilder */
 
   /* ---------- Z-index ---------- */
@@ -394,8 +394,8 @@
   --ac-color-placeholder-from: #243a5e;
   --ac-color-placeholder-to: #4a7fc4;
 
-  /* Plugin-specific dark values (see the light block) */
-  /* core-altered-cards */
+  /* Feature-specific dark values (see the light block) */
+  /* features/cards */
   --ac-cards-unique: #e0b23c;
   --ac-cards-heatmap-0: #2a303c;
   --ac-cards-heatmap-50: #7b5932;
@@ -404,8 +404,8 @@
   --ac-cards-heatmap-line: rgba(255, 255, 255, 0.12);
   --ac-cards-partial: #e6cf6a;
   --ac-cards-partial-soft: #332d10;
-  /* other PHP plugins */
-  --ac-reunion-events-branded: #5b86bd;
+  /* features/events */
+  --ac-events-branded: #5b86bd;
   /* rebuilder */
 
   --ac-shadow-e1: 0 1px 2px rgba(0, 0, 0, 0.5);

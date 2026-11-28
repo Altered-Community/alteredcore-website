@@ -15,8 +15,8 @@
 // "Pages" of type content, e.g. /pages/faq-like pages that no PHP file provides), side menu,
 // footer links. Images under /uploads/ are downloaded into uploads/ (ignored by git). Content pages
 // are served by pages/_router.php without the stub file the admin writes on the server.
-// Not copied: the main menu (docker/stack/seed.php), announcements, projects, users, plugin data and
-// plugin settings (events JSON, GameApi URL…), what needs a production login.
+// Not copied: the main menu (docker/stack/seed.php), announcements, projects, users, feature data and
+// feature settings (events JSON, GameApi URL…), what needs a production login.
 
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
@@ -262,9 +262,8 @@ foreach ($langs as $l) {
 
 // Content pages: internal /pages/<slug> links that no PHP file of this repo provides.
 $codeSlugs = array_map(function ($f) { return basename($f, '.php'); }, glob($root . '/pages/*.php'));
-foreach (glob($root . '/plugins/*/plugin.json') as $manifest) {
-    foreach (json_decode((string)file_get_contents($manifest), true)['pages'] ?? [] as $pg) $codeSlugs[] = $pg['slug'] ?? '';
-}
+require_once $root . '/includes/features.php';
+foreach (featureAllPages() as $pg) $codeSlugs[] = $pg['slug'] ?? '';
 $slugs = [];
 foreach ($home['en']->query('//a[starts-with(@href, "/pages/")]') as $a) {
     if (preg_match('#^/pages/([a-z0-9-]+)$#', $a->getAttribute('href'), $m) && !in_array($m[1], $codeSlugs, true)) $slugs[$m[1]] = true;

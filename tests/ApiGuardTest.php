@@ -1,0 +1,46 @@
+<?php
+// Tests for includes/api.php (apiEvaluateGuard runtime contract).
+require_once dirname(__DIR__) . '/includes/api.php';
+
+$passAll = [
+    'method'            => 'POST',
+    'csrfToken'         => 'good-csrf',
+    'csrfValid'         => static fn(?string $t): bool => $t === 'good-csrf',
+    'isLoggedIn'        => static fn(): bool => true,
+    'isAdmin'           => static fn(): bool => true,
+    'serviceConfigured' => static fn(string $s): bool => $s === 'decks',
+];
+
+$postRoute = ['methods' => ['POST'], 'auth' => 'user', 'service' => 'decks', 'csrf' => true];
+
+// 1. Valid request proceeds
+assertSame(null, apiEvaluateGuard($postRoute, $passAll), 'apiEvaluateGuard allows valid request');
+
+// 2. Method mismatch -> 405 + Allow header
+$res = apiEvaluateGuard($postRoute, array_merge($passAll, ['method' => 'GET']));
+assertSame([405, 'method_not_allowed', ['Allow: POST']], $res, 'apiEvaluateGuard rejects wrong method with 405 and Allow');
+
+// 3. Unconfigured upstream service -> 503
+$res = apiEvaluateGuard($postRoute, array_merge($passAll, ['serviceConfigured' => static fn(string $s): bool => false]));
+assertSame([503, 'Decks API not configured', []], $res, 'apiEvaluateGuard rejects unconfigured service with 503');
+
+// 4. Invalid CSRF on POST -> 403
+$res = apiEvaluateGuard($postRoute, array_merge($passAll, ['csrfToken' => 'bad']));
+assertSame([403, 'csrf', []], $res, 'apiEvaluateGuard rejects bad CSRF with 403');
+
+// 5. Safe method skips CSRF; csrf=false skips CSRF on POST
+$getRoute = ['methods' => ['GET'], 'auth' => 'user', 'service' => 'decks', 'csrf' => true];
+assertSame(null, apiEvaluateGuard($getRoute, array_merge($passAll, ['method' => 'GET', 'csrfToken' => null])), 'GET skips CSRF check');
+$noCsrfRoute = ['methods' => ['POST'], 'auth' => null, 'csrf' => false];
+assertSame(null, apiEvaluateGuard($noCsrfRoute, array_merge($passAll, ['csrfToken' => null, 'isLoggedIn' => static fn(): bool => false])), 'csrf=false skips CSRF check');
+
+// 6. Unauthenticated on auth=user -> 401 + X-Ac-Auth-State
+$res = apiEvaluateGuard($postRoute, array_merge($passAll, ['isLoggedIn' => static fn(): bool => false]));
+assertSame([401, 'unauthenticated', ['X-Ac-Auth-State: unauthenticated']], $res, 'auth=user returns 401 and X-Ac-Auth-State');
+
+// 7. auth=admin returns 403 for signed-in non-admin and 401 for signed-out
+$adminRoute = ['methods' => ['POST'], 'auth' => 'admin', 'csrf' => true];
+$res = apiEvaluateGuard($adminRoute, array_merge($passAll, ['isAdmin' => static fn(): bool => false]));
+assertSame([403, 'forbidden', []], $res, 'auth=admin returns 403 for signed-in non-admin');
+$res = apiEvaluateGuard($adminRoute, array_merge($passAll, ['isLoggedIn' => static fn(): bool => false, 'isAdmin' => static fn(): bool => false]));
+assertSame([401, 'unauthenticated', ['X-Ac-Auth-State: unauthenticated']], $res, 'auth=admin returns 401 for signed-out user');

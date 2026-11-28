@@ -18,7 +18,7 @@ if (isset($__corePages[$currentPage]) && !$__corePages[$currentPage]['public']) 
 
 // Block access to pages marked as hidden in the pages table (admin controls this via is_visible)
 // Core pages are managed by core-pages.php, not the DB — skip this check for them
-if ((empty($_SESSION['admin_logged_in']) || saIsPreviewingGroup()) && !($GLOBALS['_ac_is_plugin_page'] ?? false) && !isset($__corePages[$currentPage])) {
+if ((empty($_SESSION['admin_logged_in']) || saIsPreviewingGroup()) && empty(acPageContext()['is_feature']) && !isset($__corePages[$currentPage])) {
     try {
         $__pagesVisStmt = getDB()->prepare(q("SELECT is_visible FROM {pages} WHERE slug = :slug LIMIT 1"));
         $__pagesVisStmt->execute([':slug' => $currentPage]);
@@ -30,8 +30,8 @@ if ((empty($_SESSION['admin_logged_in']) || saIsPreviewingGroup()) && !($GLOBALS
     } catch (Exception $_hpv) { /* ignore if table doesn't exist yet */ }
 }
 
-// Block access to pages not in nav_items (unless public core page, plugin page, or visible admin-managed page)
-if ((empty($_SESSION['admin_logged_in']) || saIsPreviewingGroup()) && !($GLOBALS['_ac_is_plugin_page'] ?? false) && !(isset($__corePages[$currentPage]) && $__corePages[$currentPage]['public'])) {
+// Block access to pages not in nav_items (unless public core page, feature page, or visible admin-managed page)
+if ((empty($_SESSION['admin_logged_in']) || saIsPreviewingGroup()) && empty(acPageContext()['is_feature']) && !(isset($__corePages[$currentPage]) && $__corePages[$currentPage]['public'])) {
     try {
         // Pages managed via admin with is_visible=1 are accessible without a nav item
         $__pageAllowed = isset($__pagesVisRow) && $__pagesVisRow !== false && (int)$__pagesVisRow['is_visible'] === 1;
@@ -283,28 +283,27 @@ kcIsLoggedIn();
     <?php endif; ?>
 
     <?php
-    // Ensure plugins are initialised (no-op if _router.php already called this).
-    initPlugins();
-    $_acGlobalAssets = pluginsGetGlobalAssets();
-    $GLOBALS['_ac_global_plugin_js'] = $_acGlobalAssets['js'];
+    $_acGlobalAssets = featureGlobalAssets($currentPage);
+    acPageContext(['global_js' => $_acGlobalAssets['js']]);
+    $_headerCtx = acPageContext();
     ?>
-    <!-- Global plugin CSS (non-blocking — icons and floating UI, not layout-critical) -->
+    <!-- Global feature CSS (non-blocking — icons and floating UI, not layout-critical) -->
     <?php foreach ($_acGlobalAssets['css'] as $_gcss): ?>
     <link rel="preload" href="<?= h($_gcss) ?>" as="style" onload="this.onload=null;this.rel='stylesheet'">
     <noscript><link rel="stylesheet" href="<?= h($_gcss) ?>"></noscript>
     <?php endforeach; ?>
-    <?php if (!empty($GLOBALS['_ac_render_expect'])): ?>
+    <?php if (!empty($_headerCtx['render_expect'])): ?>
     <!-- SPA page: first paint once its skeleton is parsed (spaFirstPaintId()) -->
-    <link rel="expect" href="#<?= h($GLOBALS['_ac_render_expect']) ?>" blocking="render">
+    <link rel="expect" href="#<?= h($_headerCtx['render_expect']) ?>" blocking="render">
     <?php endif; ?>
-    <!-- Plugin page CSS (non-blocking — plugin controls own layout) -->
-    <?php foreach ($GLOBALS['_ac_plugin_css'] ?? [] as $_pcss): ?>
-    <link rel="preload" href="<?= h($_pcss) ?>" as="style" onload="this.onload=null;this.rel='stylesheet'">
-    <noscript><link rel="stylesheet" href="<?= h($_pcss) ?>"></noscript>
+    <!-- Feature page CSS (non-blocking — feature controls own layout) -->
+    <?php foreach ($_headerCtx['feature_css'] as $_fcss): ?>
+    <link rel="preload" href="<?= h($_fcss) ?>" as="style" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="<?= h($_fcss) ?>"></noscript>
     <?php endforeach; ?>
     <?php
-    // Global plugin PHP files (assets.global_php) — each file may output <script>, <link>,
-    // or <style> tags into <head>. Executed after all CSS so they can reference theme variables.
+    // Global feature PHP includes — each file may output <script>, <link>, or <style> tags into <head>.
+    // Executed after all CSS so they can reference theme variables.
     foreach ($_acGlobalAssets['php'] as $_gphp) { require $_gphp; }
     ?>
 
@@ -337,8 +336,8 @@ if (!$_pageFullwidth) {
         }
     }
 }
-// Pages created in Admin → Pages (neither core nor plugin pages) keep a reading-width column
-$_pageCms = !isset($__corePages[$currentPage]) && !($GLOBALS['_ac_is_plugin_page'] ?? false);
+// Pages created in Admin → Pages (neither core nor feature pages) keep a reading-width column
+$_pageCms = !isset($__corePages[$currentPage]) && empty($_headerCtx['is_feature']);
 $__bodyClass = array_filter([
     'page-fullwidth' => $_pageFullwidth,
     'page-cms'       => $_pageCms && !$_pageFullwidth,

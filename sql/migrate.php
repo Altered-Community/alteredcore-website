@@ -28,6 +28,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 require_once dirname(__DIR__) . '/includes/db.php';
+require_once __DIR__ . '/split.php';
 
 $baseline = in_array('--baseline', $argv, true);
 $pdo      = getDB();
@@ -58,11 +59,10 @@ foreach ($files as $file) {
     }
 
     if (!$baseline) {
-        // Substitute the {prefix} token (the SQL files use `{prefix}tablename`),
-        // strip `--` line comments, then run each remaining statement.
-        $sql   = str_replace('{prefix}', DB_PREFIX, file_get_contents($file));
-        $clean = preg_replace('/^\s*--.*$/m', '', $sql);
-        foreach (array_filter(array_map('trim', explode(';', $clean))) as $stmt) {
+        // Substitute the {prefix} token (the SQL files use `{prefix}tablename`)
+        // and split safely on `;` outside quoted strings.
+        $sql = str_replace('{prefix}', DB_PREFIX, file_get_contents($file));
+        foreach (sqlSplitStatements($sql) as $stmt) {
             $pdo->exec($stmt);
         }
         fwrite(STDERR, "[migrate] applied   $name\n");

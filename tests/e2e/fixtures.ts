@@ -33,7 +33,7 @@ export async function login(page: Page, user: keyof typeof USERS = 'alice', retu
   await page.waitForURL((url) => !url.pathname.includes('/realms/') && !url.pathname.includes('/auth/'));
 }
 
-/** Cookie of « Beta Deckbuilder » (AC_BETA_COOKIE, includes/plugins.php): the decks pages are Re:Builder's. */
+/** Cookie of « Beta Deckbuilder » (AC_BETA_COOKIE, includes/features.php): the decks pages are Re:Builder's. */
 export const BETA_COOKIE = 'ac_beta';
 
 /** Turns « Beta Deckbuilder » on or off in this browser (the account menu's cookie). */

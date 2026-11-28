@@ -9,12 +9,12 @@ their markup.
 
 **Rule: new code uses the `ac-*` classes.** The bridge exists for pages not migrated yet (and the
 admin panel). When you touch a page, you may keep its Bootstrap markup; when you write a new page,
-a new plugin screen or a new component, use `ac-*` components and `--ac-*` tokens. Bootstrap's
+a new feature screen or a new component, use `ac-*` components and `--ac-*` tokens. Bootstrap's
 grid (`row`, `col-*`), flex and spacing utilities (`d-flex`, `gap-2`, `mb-3`…) stay fine
 everywhere in PHP pages.
 
 The bridge is loaded by the shell after `bootstrap.min.css` (page and admin). It is **not**
-injected into SPA shadow roots: SPA plugins use the `ac-*` classes only.
+injected into SPA shadow roots: SPA bundles use the `ac-*` classes only.
 
 ## What is restyled
 
@@ -84,5 +84,5 @@ attributes Bootstrap documents (`aria-labelledby` on modals, `aria-expanded` on 
 
 ## Frameworks
 
-SPA plugins never see the bridge (it is not injected into shadow roots): Angular and React code
+SPA apps never see the bridge (it is not injected into shadow roots): Angular and React code
 uses the `ac-*` components documented on the other pages.

@@ -16,7 +16,7 @@ preg_match('/expanded:\s*(\d+)/', $ts, $te);
 assertSame('768', $sm[1] ?? null, 'breakpoints.scss: medium is 768px');
 assertSame('1200', $se[1] ?? null, 'breakpoints.scss: expanded is 1200px');
 assertSame([$sm[1] ?? null, $se[1] ?? null], [$tm[1] ?? null, $te[1] ?? null], 'breakpoints.ts matches breakpoints.scss');
-foreach (glob($root . '/plugins/*/app/src/app/core/breakpoints.ts') ?: [] as $copy) {
+foreach (glob($root . '/frontend/*/app/src/app/core/breakpoints.ts') ?: [] as $copy) {
     $c = (string)file_get_contents($copy);
     if (strpos($c, "design-system/tokens/breakpoints'") !== false) { assertSame(true, true, substr($copy, strlen($root) + 1) . ' imports the design system breakpoints'); continue; }
     preg_match('/medium:\s*(\d+)/', $c, $cm);
@@ -50,7 +50,18 @@ foreach (dsFaMap() as $fa => $target) {
 $shim = (string)file_get_contents($ds . '/icons/fa-shim.css');
 $modifiers = '/^(solid|regular|brands|kit|spin|pulse|fw|xs|sm|lg|[0-9]+x|beat|fade|flip|shake|bounce|inverse|border|pull-left|pull-right|stack|stack-1x|stack-2x|ul|li)$/';
 $missing = [];
-$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+$walkFiltered = static function (string $dir, array $skipDirs): RecursiveIteratorIterator {
+    $inner = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
+    $filter = new RecursiveCallbackFilterIterator($inner, static function (SplFileInfo $current) use ($skipDirs): bool {
+        if ($current->isDir() && in_array($current->getFilename(), $skipDirs, true)) {
+            return false;
+        }
+        return true;
+    });
+    return new RecursiveIteratorIterator($filter);
+};
+
+$it = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git']);
 foreach ($it as $file) {
     $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
     if (preg_match('#(^|/)(node_modules|dist|\.angular|tinymce|uploads|vendor|\.git)(/|$)#', $path) || strpos($path, 'design-system/icons') === 0) continue;
@@ -80,11 +91,13 @@ $cssFiles = array_merge(
     glob($ds . '/css/components/*.css') ?: [],
     glob($ds . '/css/bridges/*.css') ?: []
 );
-$pluginStyles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/plugins', FilesystemIterator::SKIP_DOTS));
-foreach ($pluginStyles as $file) {
-    $path = str_replace('\\', '/', $file->getPathname());
-    if (preg_match('#/(node_modules|dist|\.angular)/#', $path)) continue;
-    if (preg_match('/\.(css|scss)$/', $path)) $cssFiles[] = $path;
+foreach ([$root . '/features', $root . '/frontend'] as $moduleRoot) {
+    if (!is_dir($moduleRoot)) continue;
+    $moduleStyles = $walkFiltered($moduleRoot, ['node_modules', 'dist', '.angular']);
+    foreach ($moduleStyles as $file) {
+        $path = str_replace('\\', '/', $file->getPathname());
+        if (preg_match('/\.(css|scss)$/', $path)) $cssFiles[] = $path;
+    }
 }
 $found = [];
 foreach ($cssFiles as $f) {
@@ -95,23 +108,23 @@ foreach ($cssFiles as $f) {
         if (preg_match($colour, $code)) $found[] = substr($f, strlen($root) + 1) . ':' . ($n + 1);
     }
 }
-assertSame([], $found, 'no hex / rgb() / hsl() colour in page, theme, plugin or component CSS (use --ac-* tokens)');
+assertSame([], $found, 'no hex / rgb() / hsl() colour in page, theme, feature or component CSS (use --ac-* tokens)');
 
 // ---- Font sizes come from the tokens (--ac-font-size-*, --ac-font-*) ----
 // Checked in the design system and in Re:Builder. A size off the scale stays local to the screen
 // that needs it and is listed here; anything else uses a token.
 $fontSize = '/(?:font-size\s*:|\bfont\s*:[^;]*?)\s*[0-9.]+(?:px|rem)\b/';
 $offScale = [
-    'plugins/rebuilder/app/src/app/features/deck/deck-page/deck.page.scss' => ['24px'],
-    'plugins/rebuilder/app/src/app/features/deck/hand-stats/hand-stats.scss' => ['32px', '24px'],
-    'plugins/rebuilder/app/src/app/features/deck/test-hand/test-hand.scss' => ['22px'],
-    'plugins/rebuilder/app/src/app/features/decks/decks-page/decks.page.scss' => ['30px'],
-    'plugins/rebuilder/app/src/app/features/shared/alt-art-slots/alt-art-slots.scss' => ['10px'],
-    'plugins/rebuilder/app/src/app/ui/metier/cost-chart/cost-chart.scss' => ['10px', '10px'],
-    'plugins/rebuilder/app/src/app/ui/metier/deck-summary/deck-summary.scss' => ['19px'],
+    'frontend/rebuilder/app/src/app/features/deck/deck-page/deck.page.scss' => ['24px'],
+    'frontend/rebuilder/app/src/app/features/deck/hand-stats/hand-stats.scss' => ['32px', '24px'],
+    'frontend/rebuilder/app/src/app/features/deck/test-hand/test-hand.scss' => ['22px'],
+    'frontend/rebuilder/app/src/app/features/decks/decks-page/decks.page.scss' => ['30px'],
+    'frontend/rebuilder/app/src/app/features/shared/alt-art-slots/alt-art-slots.scss' => ['10px'],
+    'frontend/rebuilder/app/src/app/ui/metier/cost-chart/cost-chart.scss' => ['10px', '10px'],
+    'frontend/rebuilder/app/src/app/ui/metier/deck-summary/deck-summary.scss' => ['19px'],
 ];
 $sizeFiles = array_merge(glob($ds . '/css/*.css') ?: [], glob($ds . '/css/components/*.css') ?: [], glob($ds . '/css/bridges/*.css') ?: []);
-$rebuilderSrc = $root . '/plugins/rebuilder/app/src';
+$rebuilderSrc = $root . '/frontend/rebuilder/app/src';
 if (is_dir($rebuilderSrc)) {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($rebuilderSrc, FilesystemIterator::SKIP_DOTS)) as $file) {
         if (preg_match('/\.(css|scss)$/', $file->getFilename())) $sizeFiles[] = str_replace('\\', '/', $file->getPathname());
@@ -212,7 +225,18 @@ assertSame([], $stray, ':hover styles of the design system and Re:Builder sit in
 // ---- The look has no admin setting: nothing reads a colour, background, font or layout setting ----
 $lookKeys = '/getSetting\(\s*[\'"](theme_color|bg_color|bg_image|bg_image_mode|footer_bg_image|footer_bg_mode|footer_deco_[a-z_]+|font_[a-z_]+|active_theme|navbar_width|sidebar_side|sidebar_btn_position)[\'"]/';
 $reads = [];
-$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+$walkFiltered = static function (string $dir, array $skipDirs): RecursiveIteratorIterator {
+    $inner = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
+    $filter = new RecursiveCallbackFilterIterator($inner, static function (SplFileInfo $current) use ($skipDirs): bool {
+        if ($current->isDir() && in_array($current->getFilename(), $skipDirs, true)) {
+            return false;
+        }
+        return true;
+    });
+    return new RecursiveIteratorIterator($filter);
+};
+
+$it = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git']);
 foreach ($it as $file) {
     $path = str_replace('\\', '/', $file->getPathname());
     if (substr($path, -4) !== '.php' || preg_match('#/(node_modules|dist|\.angular|\.claude|tests)/#', $path)) continue;

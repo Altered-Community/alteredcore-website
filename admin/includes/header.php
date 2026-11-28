@@ -280,7 +280,7 @@ if (canPreviewGroups()) {
             <?php endif; ?>
             <?php endif; ?>
 
-            <?php if (adminHasSection('users') || adminHasSection('groups') || adminHasSection('maintenance') || adminHasSection('altered-json')): ?>
+            <?php if (adminHasSection('users') || adminHasSection('groups') || adminHasSection('maintenance')): ?>
             <hr class="admin-sidebar-divider">
             <?php endif; ?>
 
@@ -306,34 +306,25 @@ if (canPreviewGroups()) {
             <?php endif; ?>
 
             <?php
-            // Plugin admin sections
-            initPlugins();
-            $_pluginSections   = pluginsGetAdminSections();
-            $_hasPluginSection = false;
-            foreach ($_pluginSections as $_ps) {
-                if (adminHasSection($_ps['section'])) { $_hasPluginSection = true; break; }
+            // Feature admin sections
+            $_featureSections   = featureAdminSections();
+            $_hasFeatureSection = false;
+            foreach ($_featureSections as $_fs) {
+                if (adminHasSection($_fs['section'])) { $_hasFeatureSection = true; break; }
             }
-            if ($_hasPluginSection): ?>
+            if ($_hasFeatureSection): ?>
             <hr class="admin-sidebar-divider">
-            <?php foreach ($_pluginSections as $_ps):
-                if (!adminHasSection($_ps['section'])) continue;
-                if (!empty($_ps['hide_in_nav'])) continue;
-                $_pluginUrl    = BASE_URL . '/admin/plugin-page?plugin=' . urlencode($_ps['plugin_id']) . '&section=' . urlencode($_ps['section']);
-                $_pluginActive = ($currentAdmin === 'plugin-page' && ($_GET['section'] ?? '') === $_ps['section'] && ($_GET['plugin'] ?? '') === $_ps['plugin_id']);
+            <?php foreach ($_featureSections as $_fs):
+                if (!adminHasSection($_fs['section'])) continue;
+                if (!empty($_fs['hide_in_nav'])) continue;
+                $_featureUrl    = BASE_URL . '/admin/feature?section=' . urlencode($_fs['section']);
+                $_featureActive = ($currentAdmin === 'feature' && ($_GET['section'] ?? '') === $_fs['section']);
             ?>
-            <a href="<?= h($_pluginUrl) ?>" class="nav-link <?= $_pluginActive ? 'active' : '' ?>">
-                <?= ac_icon((string)($_ps['icon'] ?? 'puzzle')) ?>
-                <?= h($_ps['label_en'] ?? $_ps['section']) ?>
+            <a href="<?= h($_featureUrl) ?>" class="nav-link <?= $_featureActive ? 'active' : '' ?>">
+                <?= ac_icon((string)($_fs['icon'] ?? 'puzzle')) ?>
+                <?= h($_fs['label_en'] ?? $_fs['section']) ?>
             </a>
             <?php endforeach; ?>
-            <?php endif; ?>
-
-            <?php if (adminHasSection('plugins')): ?>
-            <hr class="admin-sidebar-divider">
-            <a href="<?= BASE_URL ?>/admin/plugins"
-               class="nav-link <?= $currentAdmin === 'plugins' ? 'active' : '' ?>">
-                <i class="fa-solid fa-puzzle-piece"></i> Plugins
-            </a>
             <?php endif; ?>
 
             <hr class="admin-sidebar-divider">

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../plugins/core-altered-cards/includes/collection-query.php';
+require_once __DIR__ . '/../features/cards/includes/collection-query.php';
 
 // Every value of a list filter reaches the collection API, in its array form; several card types stay with the proxy.
 assertSame(

@@ -15,9 +15,8 @@ run_migration() {
     fi
 }
 run_migration "DB migrations" migrate.php
-run_migration "plugin DB migrations" migrate_plugins.php
 
-# Local / CI stack only: production menu, site name and logo (once), before plugins add theirs,
+# Local / CI stack only: production menu, site name and logo (once),
 # and public decks for the community lists.
 if [ "${AC_STACK_SEED:-}" = "1" ]; then
     php /var/www/html/docker/stack/seed.php || echo "[entrypoint] WARNING: stack seed failed." >&2
@@ -29,19 +28,10 @@ if [ "${AC_STACK_MIRROR:-}" = "1" ]; then
     php /var/www/html/docker/stack/mirror-prod.php || echo "[entrypoint] WARNING: production mirror failed." >&2
 fi
 
-# Optional (local / CI stack): activate plugins listed in AC_ACTIVATE_PLUGINS, like the admin
-# "Activate" button (idempotent; also adds their suggested menu entries once).
-if [ -n "${AC_ACTIVATE_PLUGINS:-}" ]; then
-    echo "[entrypoint] activating plugins: ${AC_ACTIVATE_PLUGINS}"
-    # shellcheck disable=SC2086
-    php /var/www/html/bin/plugins.php activate ${AC_ACTIVATE_PLUGINS} \
-        || echo "[entrypoint] WARNING: plugin activation failed." >&2
-fi
-
-# Local / CI stack only: test spots of hidden-creatures for its e2e specs, when it is active (its real spots stay in
+# Local / CI stack only: test spots of hidden-creatures for its e2e specs (its real spots stay in
 # the admin, out of the repository).
 if [ "${AC_STACK_SEED:-}" = "1" ]; then
-    php /var/www/html/plugins/hidden-creatures/e2e/fixtures.php \
+    php /var/www/html/features/hidden-creatures/e2e/fixtures.php \
         || echo "[entrypoint] WARNING: hidden-creatures fixtures failed." >&2
 fi
 

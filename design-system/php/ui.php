@@ -1,6 +1,6 @@
 <?php
-// AlteredCore design system — PHP helpers for the shell and PHP plugins.
-// Loaded by includes/functions.php, so every page and plugin can call them.
+// AlteredCore design system — PHP helpers for the shell and feature pages.
+// Loaded by includes/functions.php, so every page can call them.
 // PHP 7.4 compatible (production runs php:7.4-apache).
 
 /** Absolute filesystem path of the design-system/ directory. */
@@ -35,7 +35,7 @@ function dsDocumentStylesheets(): array {
 }
 
 /**
- * Stylesheets injected into every SPA plugin's shadow root (js/altered-core-host.js): the
+ * Stylesheets injected into every SPA shadow root (js/altered-core-host.js): the
  * base rules and the ac-* components. Tokens and fonts are not needed there — custom
  * properties inherit from <html> and @font-face only works in the document.
  */

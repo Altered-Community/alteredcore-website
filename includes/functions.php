@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/url.php';
+require_once __DIR__ . '/altered-catalog.php';
 require_once __DIR__ . '/news-people.php';
 require_once __DIR__ . '/service-client.php';
 require_once __DIR__ . '/auth-session.php';
@@ -600,8 +601,14 @@ function adminSections(): array {
         'homepage'     => 'Homepage',
         'pages'        => 'Pages',
         'media'        => 'Media Library',
-        'plugins'      => 'Plugins',
     ];
+}
+
+function adminAllSectionKeys(): array {
+    return array_values(array_unique(array_merge(
+        array_keys(adminSections()),
+        array_column(featureAdminSections(), 'section')
+    )));
 }
 
 function adminSetSection(string $section): void {
@@ -875,66 +882,20 @@ function getActiveTheme(): string {
 }
 
 function themeFile(string $file): string {
-    $root   = dirname(__DIR__) . '/themes/';
-    $active = getActiveTheme();
-    $path   = $root . $active . '/' . $file;
-    if (file_exists($path)) return $path;
-    $fallback = $root . SITE_THEME_FALLBACK . '/' . $file;
-    if (file_exists($fallback)) return $fallback;
-    return $path;
+    return dirname(__DIR__) . '/themes/' . SITE_THEME_FALLBACK . '/' . $file;
 }
 
 function themeUrl(string $file): string {
-    $active = getActiveTheme();
-    $root   = dirname(__DIR__) . '/themes/';
-    if (file_exists($root . $active . '/' . $file)) {
-        return BASE_URL . '/themes/' . $active . '/' . $file;
-    }
-    if (file_exists($root . SITE_THEME_FALLBACK . '/' . $file)) {
-        return BASE_URL . '/themes/' . SITE_THEME_FALLBACK . '/' . $file;
-    }
-    return BASE_URL . '/themes/' . $active . '/' . $file;
+    return BASE_URL . '/themes/' . SITE_THEME_FALLBACK . '/' . $file;
 }
 
-function getThemeConfig(string $slug): array {
-    $file = dirname(__DIR__) . '/themes/' . $slug . '/config.json';
-    if (!file_exists($file)) return [];
-    $raw  = file_get_contents($file);
-    if ($raw === false) return [];
-    $data = json_decode($raw, true);
-    return is_array($data) ? $data : [];
-}
-
-function getAvailableThemes(): array {
-    $pattern = dirname(__DIR__) . '/themes/*/config.json';
-    $files   = glob($pattern) ?: [];
-    $active  = getActiveTheme();
-    $themes  = [];
-    foreach ($files as $file) {
-        $slug   = basename(dirname($file));
-        $config = getThemeConfig($slug);
-        if (empty($config)) continue;
-        $themes[] = [
-            'slug'        => $slug,
-            'name'        => $config['name']        ?? $slug,
-            'description' => $config['description'] ?? '',
-            'version'     => $config['version']     ?? '',
-            'author'      => $config['author']      ?? '',
-            'preview'     => $config['preview']     ?? '',
-            'is_active'   => $slug === $active,
-        ];
-    }
-    // Default always first, then alphabetically by slug
-    usort($themes, function ($a, $b) {
-        if ($a['slug'] === 'default') return -1;
-        if ($b['slug'] === 'default') return 1;
-        return strcmp($a['slug'], $b['slug']);
-    });
-    return $themes;
+function &_siteSettingsCache(): ?array {
+    static $cache = null;
+    return $cache;
 }
 
 function getSetting(string $key, string $default = ''): string {
-    static $cache = null;
+    $cache =& _siteSettingsCache();
     if ($cache === null) {
         try {
             $rows  = getDB()->query(q("SELECT `key`, `value` FROM {site_settings}"))->fetchAll();
@@ -951,6 +912,10 @@ function saveSetting(string $key, ?string $value): void {
         "INSERT INTO {site_settings} (`key`, `value`) VALUES (:k, :v)
          ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)"
     ))->execute([':k' => $key, ':v' => $value]);
+    $cache =& _siteSettingsCache();
+    if (is_array($cache)) {
+        $cache[$key] = (string)$value;
+    }
 }
 
 function getFooterLinks(): array {
@@ -1120,6 +1085,6 @@ function getUserMenuItems(): array {
     return $rows;
 }
 require_once __DIR__ . '/func.keycloak.php';
-require_once __DIR__ . '/plugins.php';
+require_once __DIR__ . '/features.php';
 require_once __DIR__ . '/spa.php';
 require_once __DIR__ . '/../design-system/php/ui.php';

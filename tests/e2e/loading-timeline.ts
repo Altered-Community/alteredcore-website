@@ -4,7 +4,7 @@
 // (tests/e2e/loading.ts: CLS, empty frame, unstyled frame, skeleton font, forbidden texts).
 //
 //   node tests/e2e/loading-timeline.ts <screen | /path> [options]
-//     <screen>          a Re:Builder screen (plugins/rebuilder/e2e/screens.ts): decks, deck, search, apercu, mon-deck,
+//     <screen>          a Re:Builder screen (frontend/rebuilder/e2e/screens.ts): decks, deck, search, apercu, mon-deck,
 //                       main, new; the screens of a deck use a new deck of the account
 //     --base <url>      site to load (default E2E_BASE_URL or http://localhost:8080)
 //     --compare <url>   a second site (another checkout's stack: before / after), drawn as a second row
@@ -22,8 +22,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
 import { VIEWPORTS, emptyCache, loadingReport, throttle, watchLoading, type LoadingReport, type Profile } from './loading.ts';
-import { createServerDeck } from '../../plugins/rebuilder/e2e/decks.ts';
-import { FORBIDDEN_TEXTS, SCREENS } from '../../plugins/rebuilder/e2e/screens.ts';
+import { createServerDeck } from '../../frontend/rebuilder/e2e/decks.ts';
+import { FORBIDDEN_TEXTS, SCREENS } from '../../frontend/rebuilder/e2e/screens.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -63,7 +63,7 @@ async function capture(browser: Browser, base: string): Promise<Run> {
     await page.locator('#password').fill(PASSWORD);
     await page.locator('#kc-login').click();
     await page.waitForURL((u) => u.pathname.startsWith('/pages/decks'));
-    await page.locator('[data-ac-plugin]').waitFor();
+    await page.locator('[data-ac-spa]').waitFor();
   }
   const id = screen?.deck ? await createServerDeck(page, `E2E timeline ${Date.now()}`) : '';
   const path = screen ? screen.path(id) : target;

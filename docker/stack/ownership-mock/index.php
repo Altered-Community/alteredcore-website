@@ -1,7 +1,7 @@
 <?php
 // Local stand-in for the AlteredOwnership service (OWNERSHIP_API_URL), for the local / CI stack only.
 // The real service is not public and only accepts altered.re Keycloak tokens. This mock answers the
-// alt-art endpoints the site proxies (plugins/ownership/api, plugins/core-altered-cards/api) and
+// alt-art endpoints the site proxies (features/ownership/api, features/cards/api) and
 // Re:Builder calls through /api/v1/services/ownership, with families built from the production cards
 // API: a card group's standard print plus its alt-art (`_A_`) and promo prints. Owned quantities are
 // made up (stable per user and print); preferences and the mode are kept in /tmp per token subject.

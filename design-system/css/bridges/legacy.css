@@ -1,6 +1,6 @@
 /*
  * Legacy bridge — DEPRECATED variable names, kept so that CSS written before the design system
- * (plugins outside this repo, pages not migrated yet) follows the new palette in both themes.
+ * (feature styles and pages not migrated yet) follows the new palette in both themes.
  * Do not use these names in new code: use the --ac-* tokens (tokens/tokens.css).
  *
  * Before the design system, the site had a sand/gold palette with dark text on the primary
@@ -28,7 +28,7 @@
   --neutral-200: var(--ac-color-border);
   --neutral-100: var(--ac-color-divider);
 
-  /* Plugin theming variables (plugins/README.html, before the design system) */
+  /* Legacy feature theming variables (before the design system) */
   --notice-warning-bg: var(--ac-color-warning-soft);
   --notice-warning-border: var(--ac-color-warning);
   --notice-warning-text: var(--ac-color-warning);
@@ -46,7 +46,7 @@
   --mobile-nav-bg: var(--ac-color-surface);
   --mobile-nav-border: var(--ac-color-border);
 
-  /* First public plugin contract (PR 106), superseded by the full token set */
+  /* First public token aliases (PR 106), superseded by the full token set */
   --ac-color-bg: var(--ac-color-bg-app);
   --ac-color-surface-2: var(--ac-color-track);
   --ac-radius: var(--ac-radius-control);

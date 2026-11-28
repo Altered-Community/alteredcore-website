@@ -1,0 +1,130 @@
+<?php
+// Architectural guardrails for feature API auth:
+// 1. Private API endpoints in cards & ownership must declare `'auth' => 'user'`
+//    and explicit `'methods'` in featureApiRoutes() so _api_router.php enforces
+//    session + auth before endpoint code runs.
+// 2. Feature/frontend PHP code must use kcCurrentUserId() rather than reading
+//    $_SESSION['user_id'] directly (which silently evaluates to 0 if session_start()
+//    hasn't run yet).
+
+$root = dirname(__DIR__);
+if (!defined('BASE_URL')) {
+    define('BASE_URL', '');
+}
+require_once $root . '/includes/features.php';
+
+$routes = featureApiRoutes();
+
+// 1. Static route table auth & method guard checks
+$expectedAuth = [
+    'cards' => [
+        'collection-search' => ['auth' => 'user', 'methods' => ['GET']],
+        'ownership-search'  => ['auth' => 'user', 'methods' => ['GET']],
+        'playset'           => ['auth' => 'user', 'methods' => ['GET']],
+        'playset-cards'     => ['auth' => 'user', 'methods' => ['GET']],
+        'favorites-search'  => ['auth' => 'user', 'methods' => ['GET']],
+        'favorites-toggle'  => ['auth' => 'user', 'methods' => ['POST']],
+        'collection-qty'    => ['auth' => 'user', 'methods' => ['GET', 'POST']],
+        'deck-add-card'     => ['auth' => 'user', 'methods' => ['POST']],
+        'deck-alt-arts'     => ['auth' => 'user', 'methods' => ['GET']],
+        'deck-image'        => ['auth' => null,   'methods' => ['GET', 'HEAD', 'POST']],
+        'deck-oembed'       => ['auth' => null,   'methods' => ['GET', 'HEAD']],
+        'frontier-format'   => ['auth' => null,   'methods' => ['GET', 'HEAD', 'OPTIONS']],
+    ],
+    'ownership' => [
+        'boosters-list'          => ['auth' => 'user', 'methods' => ['GET']],
+        'boosters-open'          => ['auth' => 'user', 'methods' => ['POST']],
+        'history-list'           => ['auth' => 'user', 'methods' => ['GET']],
+        'history-detail'         => ['auth' => 'user', 'methods' => ['GET']],
+        'alt-art-search'         => ['auth' => 'user', 'methods' => ['GET']],
+        'alt-art-set-preference' => ['auth' => 'user', 'methods' => ['POST']],
+    ],
+    'rebuilder' => [
+        'community-builders' => ['auth' => null,   'methods' => ['GET']],
+        'my-deck-ids'        => ['auth' => 'user', 'methods' => ['GET']],
+    ],
+    'events' => [
+        'events' => ['auth' => null, 'methods' => ['GET', 'HEAD']],
+    ],
+    'equinox-import' => [
+        'parse-zip'   => ['auth' => 'user', 'methods' => ['POST']],
+        'import-deck' => ['auth' => 'user', 'methods' => ['POST']],
+    ],
+    'deck-vote' => [
+        'vote' => ['auth' => 'user', 'methods' => ['POST']],
+    ],
+    'hidden-creatures' => [
+        'find' => ['auth' => null, 'methods' => ['POST']],
+    ],
+];
+
+foreach ($expectedAuth as $domain => $endpoints) {
+    assertSame(true, isset($routes[$domain]), "{$domain}: domain exists in featureApiRoutes()");
+    $byEndpoint = $routes[$domain] ?? [];
+
+    foreach ($endpoints as $ep => $rule) {
+        assertSame(true, isset($byEndpoint[$ep]), "{$domain}: endpoint {$ep} exists in featureApiRoutes()");
+        assertSame($rule['auth'], $byEndpoint[$ep]['auth'] ?? null, "{$domain}/{$ep}: route auth matches");
+        assertSame($rule['methods'], $byEndpoint[$ep]['methods'] ?? null, "{$domain}/{$ep}: route methods match");
+    }
+}
+
+foreach ($routes as $domain => $endpoints) {
+    foreach ($endpoints as $ep => $entry) {
+        assertSame(true, is_array($entry['methods'] ?? null) && !empty($entry['methods']), "{$domain}/{$ep}: explicit non-empty methods");
+        $file = $root . '/' . ($entry['file'] ?? '');
+        assertSame(true, is_file($file), "{$domain}/{$ep}: target file exists ({$entry['file']})");
+    }
+}
+
+// 2. Static guardrail: no executable PHP under features/ or frontend/ may read $_SESSION['user_id'] directly.
+$offenders = [];
+foreach ([$root . '/features', $root . '/frontend'] as $scanDir) {
+    if (!is_dir($scanDir)) {
+        continue;
+    }
+    $inner = new RecursiveDirectoryIterator($scanDir, FilesystemIterator::SKIP_DOTS);
+    $filter = new RecursiveCallbackFilterIterator($inner, static function (SplFileInfo $current): bool {
+        if ($current->isDir() && in_array($current->getFilename(), ['tests', 'vendor', 'node_modules', 'dist', '.angular'], true)) {
+            return false;
+        }
+        return true;
+    });
+    $it = new RecursiveIteratorIterator($filter);
+    foreach ($it as $file) {
+        if (!$file->isFile() || $file->getExtension() !== 'php') {
+            continue;
+        }
+        $rel = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
+        if (str_contains($rel, '/tests/') || str_contains($rel, '/vendor/') || str_contains($rel, '/node_modules/')) {
+            continue;
+        }
+        $tokens = token_get_all((string)file_get_contents($file->getPathname()));
+        $n = count($tokens);
+        for ($i = 0; $i < $n; $i++) {
+            $tok = $tokens[$i];
+            if (!is_array($tok) || $tok[0] !== T_VARIABLE || $tok[1] !== '$_SESSION') {
+                continue;
+            }
+            $j = $i + 1;
+            while ($j < $n && is_array($tokens[$j]) && $tokens[$j][0] === T_WHITESPACE) {
+                $j++;
+            }
+            if ($j >= $n || $tokens[$j] !== '[') {
+                continue;
+            }
+            $k = $j + 1;
+            while ($k < $n && is_array($tokens[$k]) && $tokens[$k][0] === T_WHITESPACE) {
+                $k++;
+            }
+            if ($k < $n && is_array($tokens[$k]) && $tokens[$k][0] === T_CONSTANT_ENCAPSED_STRING) {
+                $key = trim($tokens[$k][1], "'\"");
+                if ($key === 'user_id') {
+                    $offenders[] = "{$rel}:{$tok[2]}";
+                }
+            }
+        }
+    }
+}
+
+assertSame([], $offenders, 'no feature/frontend PHP file reads $_SESSION["user_id"] directly (use kcCurrentUserId())');

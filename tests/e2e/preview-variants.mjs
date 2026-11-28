@@ -2,7 +2,7 @@
 // Design variants in the real app, before a rule is written in the design system:
 //   node tests/e2e/preview-variants.mjs <scenario.mjs> [--out <dir>] [--only scene,scene]
 // The scenario module (see variants/*.mjs) gives the scenes (URL + steps up to the state to show) and the
-// variants (CSS added to the page and to every shadow root, so plugin styles can be overridden). For each scene
+// variants (CSS added to the page and to every shadow root, so SPA styles can be overridden). For each scene
 // and each viewport it writes <out>/<scenario>/<viewport>-<scene>.png: the variants side by side, under their
 // labels. The stack must be up (README § Full stack); E2E_BASE_URL as for the e2e tests.
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';

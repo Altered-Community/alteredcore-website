@@ -108,3 +108,26 @@ $multiRes = $multiClient->sendMulti([
 ], 9);
 assertSame(2, count($multiRes), 'sendMulti returns response per request');
 assertSame('multi-tok', $multiRes[1]->json()['tok'], 'sendMulti shares fetched token across handles');
+
+// ── acServiceJson / requestJson ──────────────────────────────────────────
+
+$jsonClient = new AcServiceClient(
+    static function (AcHttpRequest $req, ?string $token): AcHttpResponse {
+        if (str_ends_with($req->url, '/204')) {
+            return new AcHttpResponse(204, '');
+        }
+        if (str_ends_with($req->url, '/404')) {
+            return new AcHttpResponse(404, '{"error":"missing"}');
+        }
+        return new AcHttpResponse(200, json_encode(['ok' => true, 'ua_hdr' => in_array('User-Agent: CustomUA/1.0', $req->headers, true)]));
+    },
+    static fn(int $uid, bool $force): ?string => 'tok',
+    static function (bool $release): void {}
+);
+AcServiceClient::setDefault($jsonClient);
+
+$okJson = acServiceJson('GET', 'https://api.test/items', null, null, 'application/json', ['User-Agent: CustomUA/1.0']);
+assertSame(['ok' => true, 'ua_hdr' => true], $okJson, 'acServiceJson decodes 200 JSON array and preserves custom User-Agent header');
+assertSame(true, acServiceJson('POST', 'https://api.test/204', 7, ['x' => 1]), 'acServiceJson returns true on 204 No Content');
+assertSame(false, acServiceJson('GET', 'https://api.test/404'), 'acServiceJson returns false on 4xx error');
+AcServiceClient::setDefault(null);

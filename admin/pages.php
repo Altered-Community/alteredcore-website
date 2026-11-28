@@ -10,17 +10,17 @@ $pagesDir = dirname(__DIR__) . '/pages/';
 // quick-action handlers
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '')) {
     $pid = (int)($_POST['id'] ?? 0);
-    if (isset($_POST['toggle_plugin_page'])) {
+    if (isset($_POST['toggle_feature_page'])) {
         if (!adminCanPublish()) { flash('You do not have permission.', 'error'); redirect(BASE_URL . '/admin/pages'); }
-        $__pslug = trim($_POST['plugin_slug'] ?? '');
-        if ($__pslug !== '') {
+        $__fslug = trim($_POST['feature_slug'] ?? '');
+        if ($__fslug !== '') {
             $__hidden = json_decode(getSetting('plugin_pages_hidden', '[]'), true);
             if (!is_array($__hidden)) $__hidden = [];
-            $__idx = array_search($__pslug, $__hidden, true);
+            $__idx = array_search($__fslug, $__hidden, true);
             if ($__idx !== false) {
                 array_splice($__hidden, $__idx, 1);
             } else {
-                $__hidden[] = $__pslug;
+                $__hidden[] = $__fslug;
             }
             saveSetting('plugin_pages_hidden', json_encode(array_values($__hidden)));
             flash('Visibility updated.');
@@ -93,42 +93,27 @@ $coreRows   = array_values(array_filter($allRows, function ($r) use ($__corePage
 }));
 $total = count($customRows);
 
-// plugin pages (built here so the search filter can apply to them too)
-$__hiddenPluginSlugs = json_decode(getSetting('plugin_pages_hidden', '[]'), true);
-if (!is_array($__hiddenPluginSlugs)) $__hiddenPluginSlugs = [];
-$__activePluginIds = pluginsGetActiveIds();
-$__pluginPages     = [];
-foreach (pluginsGetAll() as $__pid => $__pm) {
-    if (!in_array($__pid, $__activePluginIds, true)) continue;
-    foreach ($__pm['pages'] ?? [] as $__pp) {
-        if (empty($__pp['slug'])) continue;
-        $__pluginPages[] = [
-            'plugin_id'   => $__pid,
-            'plugin_name' => $__pm['name'],
-            'plugin_icon' => $__pm['icon'] ?? 'puzzle',
-            'slug'        => $__pp['slug'],
-            'title_en'    => $__pp['title_en'] ?? '',
-            'title_fr'    => $__pp['title_fr'] ?? '',
-        ];
-    }
-}
+// Feature pages (built here so the search filter can apply to them too)
+$__hiddenFeatureSlugs = json_decode(getSetting('plugin_pages_hidden', '[]'), true);
+if (!is_array($__hiddenFeatureSlugs)) $__hiddenFeatureSlugs = [];
+$__featurePages = featureAllPages();
 // Apply search filter
 if ($search !== '') {
     $__sq = strtolower($search);
-    $__pluginPages = array_values(array_filter($__pluginPages, function ($pp) use ($__sq) {
-        return strpos(strtolower($pp['slug']),     $__sq) !== false
-            || strpos(strtolower($pp['title_en']), $__sq) !== false
-            || strpos(strtolower($pp['title_fr']), $__sq) !== false;
+    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__sq) {
+        return strpos(strtolower($fp['slug']),     $__sq) !== false
+            || strpos(strtolower($fp['title_en']), $__sq) !== false
+            || strpos(strtolower($fp['title_fr']), $__sq) !== false;
     }));
 }
 // Apply status filter
 if ($status === 'hidden') {
-    $__pluginPages = array_values(array_filter($__pluginPages, function ($pp) use ($__hiddenPluginSlugs) {
-        return in_array($pp['slug'], $__hiddenPluginSlugs, true);
+    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__hiddenFeatureSlugs) {
+        return in_array($fp['slug'], $__hiddenFeatureSlugs, true);
     }));
 } elseif ($status === 'visible') {
-    $__pluginPages = array_values(array_filter($__pluginPages, function ($pp) use ($__hiddenPluginSlugs) {
-        return !in_array($pp['slug'], $__hiddenPluginSlugs, true);
+    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__hiddenFeatureSlugs) {
+        return !in_array($fp['slug'], $__hiddenFeatureSlugs, true);
     }));
 }
 ?>
@@ -256,24 +241,24 @@ if ($status === 'hidden') {
 
 <?php
 $__noResults = ($search !== '' || $status !== '')
-    && empty($customRows) && empty($__pluginPages)
+    && empty($customRows) && empty($__featurePages)
     && (empty($coreRows) || empty($_SESSION['admin_logged_in']) || saIsPreviewingGroup());
 ?>
 <?php if ($__noResults): ?>
 <p class="text-muted text-center py-4">No pages match your search.</p>
 <?php endif; ?>
 
-<?php if (!empty($__pluginPages)): ?>
+<?php if (!empty($__featurePages)): ?>
 <div class="mt-4">
     <h6 class="text-muted mb-2" style="font-size:.8rem;letter-spacing:.05em;text-transform:uppercase">
-        <i class="fa-solid fa-puzzle-piece me-1"></i> Plugin pages
+        <i class="fa-solid fa-layer-group me-1"></i> Feature pages
     </h6>
     <div class="card-altered">
         <div class="table-responsive">
             <table class="table table-hover table-altered mb-0">
                 <thead>
                     <tr>
-                        <th>Plugin</th>
+                        <th>Feature</th>
                         <th>Slug</th>
                         <th>Title EN</th>
                         <th>Title FR</th>
@@ -282,19 +267,19 @@ $__noResults = ($search !== '' || $status !== '')
                     </tr>
                 </thead>
                 <tbody>
-                <?php foreach ($__pluginPages as $__pp):
-                    $__ppHidden = in_array($__pp['slug'], $__hiddenPluginSlugs, true);
+                <?php foreach ($__featurePages as $__fp):
+                    $__fpHidden = in_array($__fp['slug'], $__hiddenFeatureSlugs, true);
                 ?>
                 <tr>
                     <td style="white-space:nowrap">
-                        <?= ac_icon((string)($__pp['plugin_icon']), 'me-1 text-muted') ?>
-                        <?= h($__pp['plugin_name']) ?>
+                        <?= ac_icon((string)($__fp['feature_icon']), 'me-1 text-muted') ?>
+                        <?= h($__fp['feature_name']) ?>
                     </td>
-                    <td><code><?= h($__pp['slug']) ?></code></td>
-                    <td><?= h($__pp['title_en']) ?: '<span class="text-muted">—</span>' ?></td>
-                    <td><?= h($__pp['title_fr']) ?: '<span class="text-muted">—</span>' ?></td>
+                    <td><code><?= h($__fp['slug']) ?></code></td>
+                    <td><?= h($__fp['title_en']) ?: '<span class="text-muted">—</span>' ?></td>
+                    <td><?= h($__fp['title_fr']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td>
-                        <?php if ($__ppHidden): ?>
+                        <?php if ($__fpHidden): ?>
                             <span class="badge bg-secondary">Hidden</span>
                         <?php else: ?>
                             <span class="badge bg-success">Visible</span>
@@ -303,16 +288,16 @@ $__noResults = ($search !== '' || $status !== '')
                     <td class="text-end" style="white-space:nowrap">
                         <?php if (adminCanPublish()): ?>
                         <form method="post" class="d-inline">
-                            <input type="hidden" name="csrf_token"   value="<?= h(csrfToken()) ?>">
-                            <input type="hidden" name="plugin_slug"  value="<?= h($__pp['slug']) ?>">
-                            <button type="submit" name="toggle_plugin_page"
-                                    class="btn btn-sm <?= $__ppHidden ? 'btn-outline-warning' : 'btn-outline-secondary' ?>"
-                                    title="<?= $__ppHidden ? 'Show' : 'Hide' ?>">
-                                <i class="fa-solid <?= $__ppHidden ? 'fa-eye-slash' : 'fa-eye' ?>"></i>
+                            <input type="hidden" name="csrf_token"    value="<?= h(csrfToken()) ?>">
+                            <input type="hidden" name="feature_slug"  value="<?= h($__fp['slug']) ?>">
+                            <button type="submit" name="toggle_feature_page"
+                                    class="btn btn-sm <?= $__fpHidden ? 'btn-outline-warning' : 'btn-outline-secondary' ?>"
+                                    title="<?= $__fpHidden ? 'Show' : 'Hide' ?>">
+                                <i class="fa-solid <?= $__fpHidden ? 'fa-eye-slash' : 'fa-eye' ?>"></i>
                             </button>
                         </form>
                         <?php endif; ?>
-                        <a href="<?= BASE_URL ?>/pages/<?= h($__pp['slug']) ?>" target="_blank"
+                        <a href="<?= BASE_URL ?>/pages/<?= h($__fp['slug']) ?>" target="_blank"
                            class="btn btn-sm btn-outline-secondary" title="View page">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </a>

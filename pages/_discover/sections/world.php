@@ -24,13 +24,12 @@ foreach (@file(dirname(__DIR__) . '/world-cards.yaml', FILE_IGNORE_NEW_LINES) ?:
     elseif ($_ySection && $_yCode && preg_match('/^\s+-\s+(ALT_\w+)$/', $_line, $_m)) { $_curated[$_ySection][$_yCode][] = $_m[1]; }
 }
 $_setArt    = [];   // key art of six main sets (assets/img/discover/sets, all 729x409), one picked at random for the introduction tab
-$_setFile   = dirname(__DIR__, 3) . '/plugins/core-altered-cards/data/altered.json';
-$_setData   = is_file($_setFile) ? json_decode(ltrim((string)file_get_contents($_setFile), "ï»¿"), true) : [];
+$_setsData  = alteredData('sets');
 $_setFiles  = ['beyond-the-gates' => 'CORE', 'trial-by-frost' => 'ALIZE', 'whispers-from-the-maze' => 'BISE',
                'skybound-odyssey' => 'CYCLONE', 'seeds-of-unity' => 'DUSTER', 'roots-of-corruption' => 'EOLE'];
 foreach ($_setFiles as $_slug => $_k) {
     if (!is_file(dirname(__DIR__, 3) . '/assets/img/discover/sets/' . $_slug . '.webp')) continue;
-    $_n = $_setData['sets'][$_k][$_worldLang] ?? $_setData['sets'][$_k]['en'] ?? $_k;
+    $_n = $_setsData[$_k][$_worldLang] ?? $_setsData[$_k]['en'] ?? $_k;
     $_setArt[] = ['src' => BASE_URL . '/assets/img/discover/sets/' . $_slug . '.webp', 'name' => $_n];
 }
 $_setPick = $_setArt ? $_setArt[array_rand($_setArt)] : null;
@@ -52,7 +51,7 @@ $_setPick = $_setArt ? $_setArt[array_rand($_setArt)] : null;
         <?php foreach ($_factions as $i => $f): ?>
             <button type="button" class="discover-chip" role="tab" id="world-tab-<?= h($f['slug']) ?>"
                     aria-controls="world-panel-<?= h($f['slug']) ?>" aria-selected="false" tabindex="-1" data-faction="<?= h($f['slug']) ?>">
-                <img class="discover-chip__logo" src="<?= h(BASE_URL) ?>/plugins/core-altered-cards/assets/faction/<?= h($f['marker']) ?>.png" alt="" width="32" height="32">
+                <img class="discover-chip__logo" src="<?= h(BASE_URL) ?>/features/cards/assets/faction/<?= h($f['marker']) ?>.png" alt="" width="32" height="32">
                 <span class="discover-chip__name"><?= pageText($tx, 'world.faction.' . $f['code'] . '.name') ?></span>
             </button>
         <?php endforeach; ?>

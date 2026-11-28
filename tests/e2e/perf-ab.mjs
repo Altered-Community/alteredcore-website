@@ -2,7 +2,7 @@
 //
 //   node perf-ab.mjs <label> --deck <public deck id> [--ab A=https://localhost:8444,B=https://localhost:8443]
 //        [--runs 5] [--profiles 3g,4g,fast] [--scenarios decks,deck,editor] [--modes cold,warm,stale]
-//        [--dist A=<A's plugins/rebuilder/dist/browser>,B=…]   (stale mode only)
+//        [--dist A=<A's frontend/rebuilder/dist/browser>,B=…]   (stale mode only)
 //
 // Each variant is a full stack (docker-compose.stack.yml); behind an HTTP/2 proxy to match production (Chrome only
 // speaks HTTP/2 over TLS: a Caddy container with `tls internal` in front of each web container does it). The runs
@@ -16,7 +16,7 @@
 //
 // Metrics (ms from navigation start): fcp, lcp; drawn = the app replaced the server's skeleton; ready = the page's
 // content without any skeleton (editor: deck drawn and editable); visual = the images on screen loaded; tti
-// (Lighthouse-like: 5 s without long task after ready), tbt, cls; jsDone = last plugin module loaded; firstApi =
+// (Lighthouse-like: 5 s without long task after ready), tbt, cls; jsDone = last SPA module loaded; firstApi =
 // first data request; jsKB / totalKB transferred; requests.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -107,7 +107,7 @@ const INIT = (ready) => `
     const ph = document.querySelector('.ac-spa-placeholder');
     if (ph && !P.marks.placeholder) P.marks.placeholder = performance.now();
     if (P.marks.placeholder && !ph && !P.marks.drawn) P.marks.drawn = performance.now();
-    const host = document.querySelector('[data-ac-plugin="rebuilder"]');
+    const host = document.querySelector('[data-ac-spa="rebuilder"]');
     const root = host && host.shadowRoot;
     if (root && !P.marks.ready) { try { if (isReady(root)) P.marks.ready = performance.now(); } catch {} }
     if (P.marks.ready && !P.marks.visual) {
@@ -160,7 +160,7 @@ async function measure(browser, BASE, sc, prof, mode) {
   if (warm) {
     // Prime the cache with one unthrottled visit, then measure the repeat visit.
     await page.goto(BASE + sc.url, { waitUntil: 'load' });
-    await page.waitForFunction(`(() => { const r = document.querySelector('[data-ac-plugin="rebuilder"]')?.shadowRoot; return r && (${sc.ready})(r); })()`, null, { timeout: 60000 });
+    await page.waitForFunction(`(() => { const r = document.querySelector('[data-ac-spa="rebuilder"]')?.shadowRoot; return r && (${sc.ready})(r); })()`, null, { timeout: 60000 });
     await page.waitForTimeout(1500);
     await page.goto('about:blank');
   }
@@ -190,9 +190,9 @@ async function measure(browser, BASE, sc, prof, mode) {
   const rel = (ts) => Math.round((ts - t0) * 1000);
   const list = [...reqs.values()].filter((r) => r.end);
   const sum = (f) => list.filter(f).reduce((a, r) => a + (r.bytes || 0), 0);
-  const isOurJs = (r) => /\/plugins\/rebuilder\/.*\.js/.test(r.url);
+  const isOurJs = (r) => /\/frontend\/rebuilder\/.*\.js/.test(r.url);
   const jsEnd = Math.max(0, ...list.filter(isOurJs).map((r) => rel(r.end)));
-  const firstApi = Math.min(...list.filter((r) => /\/api\/v1\/services\/|cards\.alteredcore|search\.altered\.re|\/papi\//.test(r.url)).map((r) => rel(r.start)));
+  const firstApi = Math.min(...list.filter((r) => /\/api\/v1\/services\/|cards\.alteredcore|search\.altered\.re|\/api\/(?:cards|ownership|rebuilder|events|equinox-import|deck-vote|hidden-creatures)\//.test(r.url)).map((r) => rel(r.start)));
   const tbt = P.lt.filter(([s]) => s >= (P.fcp ?? 0) && s <= tti(P.lt, P.marks.ready, P.fcp ?? 0)).reduce((a, [, d]) => a + Math.max(0, d - 50), 0);
   const res = {
     ttfb: Math.round(P.ttfb), fcp: Math.round(P.fcp), lcp: Math.round(P.lcp), drawn: Math.round(P.marks.drawn), ready: Math.round(P.marks.ready),

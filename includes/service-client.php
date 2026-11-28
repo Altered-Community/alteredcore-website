@@ -273,6 +273,33 @@ final class AcServiceClient
         return ($this->multiTransport)($prepared);
     }
 
+    /**
+     * Convenience JSON call: returns decoded array on 2xx JSON, true on 204 or empty 2xx body, false on error.
+     *
+     * @param mixed $body
+     * @param array<int, string> $extraHeaders
+     * @return array<mixed>|bool
+     */
+    public function requestJson(
+        string $method,
+        string $url,
+        ?int $userId = null,
+        $body = null,
+        string $contentType = 'application/json',
+        array $extraHeaders = [],
+        int $timeout = 15
+    ) {
+        $res = $this->send(AcHttpRequest::json($method, $url, $body, $userId, $contentType, $extraHeaders, $timeout));
+        if (!$res->isOk()) {
+            return false;
+        }
+        if ($res->status === 204 || $res->body === '' || $res->body === null) {
+            return true;
+        }
+        $decoded = $res->json();
+        return is_array($decoded) ? $decoded : false;
+    }
+
     private static function buildHeaders(AcHttpRequest $req, ?string $token): array
     {
         $headers = $req->headers;
@@ -293,17 +320,27 @@ final class AcServiceClient
 
     private static function buildCurlOptions(AcHttpRequest $req, ?string $token): array
     {
+        $headers   = self::buildHeaders($req, $token);
+        $hasCustomUa = false;
+        foreach ($headers as $h) {
+            if (stripos($h, 'User-Agent:') === 0) {
+                $hasCustomUa = true;
+                break;
+            }
+        }
         $opts = [
             CURLOPT_CUSTOMREQUEST  => $req->method,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => self::buildHeaders($req, $token),
+            CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_FOLLOWLOCATION => $req->followLocation,
             CURLOPT_ENCODING       => '',
             CURLOPT_CONNECTTIMEOUT => $req->connectTimeout,
             CURLOPT_TIMEOUT        => $req->timeout,
-            CURLOPT_USERAGENT      => 'alteredcore.org/1.0',
             CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
         ];
+        if (!$hasCustomUa) {
+            $opts[CURLOPT_USERAGENT] = 'alteredcore.org/1.0';
+        }
         if ($req->body !== null) {
             $opts[CURLOPT_POSTFIELDS] = $req->body;
         }
@@ -419,4 +456,23 @@ function acServiceRequest(AcHttpRequest $req): AcHttpResponse
 function acServiceMulti(array $requests, ?int $userId = null): array
 {
     return AcServiceClient::default()->sendMulti($requests, $userId);
+}
+
+/**
+ * Procedural JSON facade over AcServiceClient::default()->requestJson().
+ *
+ * @param mixed $body
+ * @param array<int, string> $extraHeaders
+ * @return array<mixed>|bool
+ */
+function acServiceJson(
+    string $method,
+    string $url,
+    ?int $userId = null,
+    $body = null,
+    string $contentType = 'application/json',
+    array $extraHeaders = [],
+    int $timeout = 15
+) {
+    return AcServiceClient::default()->requestJson($method, $url, $userId, $body, $contentType, $extraHeaders, $timeout);
 }

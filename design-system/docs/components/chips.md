@@ -125,7 +125,7 @@ counts and avatars have fixed sizes: they are labels, not targets.
 
 ## Frameworks
 
-- **Angular** (`plugins/rebuilder/app/src/app/ui/chips/`, `nav/avatar/`):
+- **Angular** (`frontend/rebuilder/app/src/app/ui/chips/`, `nav/avatar/`):
 
 ```html
 <ac-chip label="Axiom" [dot]="'var(--ac-faction-axiom)'" [(selected)]="axiom" />

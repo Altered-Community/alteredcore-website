@@ -282,7 +282,7 @@ foreach ($__navItems as $__ni) {
         </div>
     </div>
 
-    <?php if (pluginBetaPages()): ?>
+    <?php if (featureBetaPages()): ?>
     <div class="az-am-section">
         <span class="az-am-label"><?= h($_hTxt['beta']) ?></span>
         <label class="ac-switch az-am-beta">
@@ -305,7 +305,7 @@ foreach ($__navItems as $__ni) {
 </div>
 <script>
 // Client-side auth expiry sync: when any same-origin fetch signals X-Ac-Auth-State: unauthenticated,
-// flip the header account button/menu to the guest state and notify window.AlteredCore (SPA plugins).
+// flip the header account button/menu to the guest state and notify window.AlteredCore (SPA pages).
 (function () {
     var downgraded = false;
     function switchHeaderToGuest() {

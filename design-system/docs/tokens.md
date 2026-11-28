@@ -2,10 +2,10 @@
 
 `tokens/tokens.css` holds every raw value of the site: colours, fonts, sizes, radii, shadows,
 durations, control heights, layout sizes, z-indexes. Everything else (component CSS, the site's
-CSS, PHP plugins, SPA plugins) reads them as `var(--ac-*)`.
+CSS, feature modules, SPA bundles) reads them as `var(--ac-*)`.
 
 The file is loaded once in the document `<head>`. Custom properties inherit through the Shadow
-DOM, so SPA plugins mounted in a shadow root get the same values without importing anything.
+DOM, so SPA bundles mounted in a shadow root get the same values without importing anything.
 
 This page says what each group is for. The values are in `tokens.css` (the reference page
 `/pages/design-system` shows them in both themes); they are not repeated here except where the
@@ -14,9 +14,9 @@ number matters for layout.
 ## Rules
 
 1. **No raw value outside `tokens/`.** A colour, radius, shadow, font size, spacing or control
-   height in a component or plugin comes from a token. Layout-only values (a grid template, a
+   height in a component or feature comes from a token. Layout-only values (a grid template, a
    `max-width` in `ch`, a percentage) are fine. `php tests/run.php` fails on hex colours in
-   `css/` and in plugins, and on raw font sizes in the design system and Re:Builder.
+   `css/`, `features/`, and `frontend/`, and on raw font sizes in the design system and Re:Builder.
 2. **Every colour has a light and a dark value.** The light value is in `:root`, the dark value
    in `:root[data-theme='dark']`. A token that does not change between themes (faction and terrain colours) is declared
    once, and that is a decision, not an omission.
@@ -29,8 +29,8 @@ number matters for layout.
    and `--ac-color-bg-subtle` in both themes; each `*-soft` background meets 4.5:1 with its strong
    counterpart (`--ac-color-success-soft` with `--ac-color-success`…). Check contrast when adding
    a pair.
-6. **Plugin-specific values** (game data, artwork overlays) go in the plugin section of
-   `tokens.css`, named `--ac-<plugin>-<role>`, only when no semantic token covers them.
+6. **Feature-specific values** (game data, artwork overlays) go in the feature section of
+   `tokens.css`, named `--ac-<feature>-<role>`, only when no semantic token covers them.
 
 ## Modes
 
@@ -140,7 +140,7 @@ Sizes alone: `--ac-font-size-display` (28), `-title` (20), `-title-sm` (18: dial
 `-body-strong` (15), `-body` (14), `-small` (13), `-caption` (12), `-micro` (11). The shorthands above
 are built from them. Use a size token when a component keeps its own weight or line height
 (`font-size: var(--ac-font-size-small)`); prefer the shorthand otherwise. A size off this scale
-needs a reason (artwork, a reproduced printed card) and stays local to its plugin.
+needs a reason (artwork, a reproduced printed card) and stays local to its module.
 
 ## Spacing
 
@@ -209,7 +209,7 @@ on touch screens.
 |---|---|
 | `--ac-header-height` | Height of the sticky site header, measured at runtime by `js/altered-core-host.js`. |
 | `--ac-page-top`, `--ac-sticky-top` | Top of the page content and of sticky panels (under the site header). |
-| `--ac-scroll-top-offset` | Height of a plugin's sticky bar under the site header, `0px` by default; set on `<html>` by the plugin (`components/layout.md` § Accessibility). |
+| `--ac-scroll-top-offset` | Height of an SPA sticky bar under the site header, `0px` by default; set on `<html>` by the SPA (`components/layout.md` § Accessibility). |
 | `--ac-page-max-width`, `--ac-page-max-width-wide` | Content column (1200 px), wide tools (1600 px). |
 | `--ac-site-max-width` | Header, footer and tool pages: they follow the screen width up to 2400 px. |
 | `--ac-app-bar-height`, `--ac-bottom-nav-height` | Re:Builder app bar and bottom navigation (add `env(safe-area-inset-bottom)` to the latter). |
@@ -228,16 +228,16 @@ Breakpoints are not tokens (CSS cannot read variables in `@media`): 768 px and 1
 | `--ac-z-overlay` | 1050 | Scrims, dialogs, drawers. |
 | `--ac-z-toast` | 1100 | Toasts and the blocking loader. |
 
-## Plugin-specific tokens
+## Feature-specific tokens
 
-At the end of the `:root` block (and of the dark block for their dark values), grouped by plugin
-(`core-altered-cards`, other PHP plugins, `rebuilder`). They cover values that only make sense for
-one plugin: playset status colours, heatmap stops, the favourite star over artwork, the card zoom
-backdrop. Name: `--ac-<plugin>-<role>`, with a comment saying where it is drawn.
+At the end of the `:root` block (and of the dark block for their dark values), grouped by feature
+(`cards`, `card-scan`, `ownership`, `tournaments`, `events`, `rebuilder`). They cover values that only make sense for
+one feature: playset status colours, heatmap stops, the favourite star over artwork, the card zoom
+backdrop. Name: `--ac-<feature>-<role>`, with a comment saying where it is drawn.
 
 ## Deprecated names
 
 `css/bridges/legacy.css` maps the variables used before the design system (`--sand-*`,
-`--primary-*`, `--neutral-*`, `--notice-*`, a few plugin variables) to tokens, so old CSS follows
+`--primary-*`, `--neutral-*`, `--notice-*`, legacy feature variables) to tokens, so old CSS follows
 the new palette. Do not use them in new code. When migrating: the old palette had dark text on
 the primary colour; the new one needs `var(--ac-color-on-primary)`.

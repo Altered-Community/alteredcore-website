@@ -5,23 +5,26 @@
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
 
-    # Route all /pages/{slug} through the central router (core + plugin pages)
+    # Route all /pages/{slug} through the central router (core + feature pages)
     RewriteRule ^pages/([a-z0-9_-]+)/?$ pages/_router.php [QSA,L]
 
-    # Deep links inside SPA plugin pages: /pages/{slug}/{rest…}. The router serves
-    # them only for pages declared "type": "spa" (client-side routing) and 404s the rest.
+    # Deep links inside SPA pages: /pages/{slug}/{rest…}. The router serves
+    # them only for pages declared 'type' => 'spa' (client-side routing) and 404s the rest.
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^pages/([a-z0-9_-]+)/(.+)$ pages/_router.php [QSA,L]
 
-    # Authenticated service relay for front-end plugins: /api/v1/services/{service}/{path}
+    # Authenticated service relay for SPA front-ends: /api/v1/services/{service}/{path}
     # No QSA: the relay forwards the client's query string as is, from REQUEST_URI.
     RewriteRule ^api/v1/services/([a-z0-9-]+)/(.*)$ api/v1/services/proxy.php?_service=$1&_path=$2 [B,L]
 
-    # Plugin API endpoints: /papi/{plugin-id}/{endpoint}
+    # Legacy alias for shared public deck-preview links (/papi/core-altered-cards/deck-image, deck-oembed)
+    RewriteRule ^papi/core-altered-cards/(deck-image|deck-oembed)/?$ includes/_api_router.php?_domain=cards&_endpoint=$1 [QSA,L]
+
+    # Feature API endpoints: /api/{domain}/{endpoint}
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^papi/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_plugin_router.php?_plugin=$1&_endpoint=$2 [QSA,L]
+    RewriteRule ^api/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L]
 
     # All other extensionless URLs get .php appended directly
     RewriteCond %{REQUEST_FILENAME} !-f

@@ -5,7 +5,7 @@
 //
 //   node tests/e2e/loading-matrix.ts [options]
 //     --base <url>        site to load (default E2E_BASE_URL or http://localhost:8080)
-//     --screens a,b       screens of plugins/rebuilder/e2e/screens.ts (default: all)
+//     --screens a,b       screens of frontend/rebuilder/e2e/screens.ts (default: all)
 //     --viewports a,b     sizes of VIEWPORTS in loading.ts (default: all)
 //     --visits a,b        first, second (default: both)
 //     --runs <n>          loads per cell (default 1)
@@ -17,8 +17,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { chromium, type Browser, type BrowserContextOptions } from '@playwright/test';
 import { VIEWPORTS, emptyCache, loadingReport, throttle, watchLoading, type LoadingReport, type Profile } from './loading.ts';
-import { createServerDeck } from '../../plugins/rebuilder/e2e/decks.ts';
-import { FORBIDDEN_TEXTS, SCREENS } from '../../plugins/rebuilder/e2e/screens.ts';
+import { createServerDeck } from '../../frontend/rebuilder/e2e/decks.ts';
+import { FORBIDDEN_TEXTS, SCREENS } from '../../frontend/rebuilder/e2e/screens.ts';
 
 const args = process.argv.slice(2);
 const option = (name: string, fallback?: string) => {
@@ -52,7 +52,7 @@ async function signIn(browser: Browser): Promise<{ state: State; deckId: string 
   await page.locator('#password').fill(PASSWORD);
   await page.locator('#kc-login').click();
   await page.waitForURL((u) => u.pathname.startsWith('/pages/decks'));
-  await page.locator('[data-ac-plugin]').waitFor();
+  await page.locator('[data-ac-spa]').waitFor();
   const deckId = screens.some((s) => s.deck) ? await createServerDeck(page, `E2E matrix ${Date.now()}`) : '';
   const state = await context.storageState();
   await context.close();

@@ -1,5 +1,5 @@
 // Secondary action of the overlay footers on mobile (PR 124): hidden before, stacked under the primary one now
-// (plugins/rebuilder/app/src/embed/embed.scss), side by side as the alternative that was looked at.
+// (frontend/rebuilder/app/src/embed/embed.scss), side by side as the alternative that was looked at.
 //   node tests/e2e/preview-variants.mjs tests/e2e/variants/sheet-secondary-action.mjs
 const SHEET = '.ac-overlay--sheet .ac-overlay-footer';
 

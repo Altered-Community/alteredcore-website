@@ -290,11 +290,12 @@ $__needConsent = empty($_COOKIE['alteredcore_consent']) ? 'true' : 'false';
 })();
 </script>
 
-<?php foreach ($GLOBALS['_ac_global_plugin_js'] ?? [] as $_pgjs): ?>
-<script src="<?= h($_pgjs) ?>"></script>
+<?php $_footerCtx = acPageContext(); ?>
+<?php foreach ($_footerCtx['global_js'] as $_fgjs): ?>
+<script src="<?= h($_fgjs) ?>"></script>
 <?php endforeach; ?>
-<?php foreach ($GLOBALS['_ac_plugin_js'] ?? [] as $_pjs): ?>
-<script src="<?= h($_pjs) ?>"></script>
+<?php foreach ($_footerCtx['feature_js'] as $_fjs): ?>
+<script src="<?= h($_fjs) ?>"></script>
 <?php endforeach; ?>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>

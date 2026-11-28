@@ -1,27 +1,27 @@
 /*
- * AlteredCore host runtime — the contract between the shell and front-end plugins
- * (plugin manifest v2, pages with "type": "spa"). Loaded by includes/spa.php before the
- * plugin's modules. Documented in plugins/README.html § "SPA plugins".
+ * AlteredCore host runtime — the contract between the shell and front-end SPA modules
+ * (pages with `"type": "spa"` in includes/features.php). Loaded by includes/spa.php before
+ * the SPA bundle.
  *
  * window.AlteredCore (version 1)
  *   version, baseUrl, siteName, lang ('en' | 'fr'), theme ('light' | 'dark'),
  *   user ({ id, username, sub } | null), csrf, services ({ cards, cdn, uniques, decks, collection, ownership }),
  *   uniquesFrontierFormat (format id of the Frontier list on services.uniques, e.g. 'frontier_s04'; optional),
- *   page ({ plugin, slug, basePath, subPath, assetsUrl, apiUrl, mount })
+ *   page ({ feature, slug, basePath, subPath, assetsUrl, apiUrl, mount })
  *   Design system: getMount() injects the design system's base and ac-* component stylesheets
- *   into the plugin's shadow root before the plugin's CSS; the --ac-* tokens inherit from
+ *   into the SPA shadow root before the SPA's CSS; the --ac-* tokens inherit from
  *   <html>, which carries data-theme and data-density (design-system/README.md).
  *   services.cards / .cdn / .uniques are public and called directly; services.decks / .collection / .ownership are
  *   the site's relay (/api/v1/services/…), which adds the session's Keycloak token server-side:
- *   the browser never holds a token. page.apiUrl is the plugin's own PHP endpoints
- *   (/papi/{plugin}/, manifest "api"). Writes to both send the header X-CSRF-Token: csrf.
+ *   the browser never holds a token. page.apiUrl is the module's own PHP endpoints
+ *   (/api/{domain}/). Writes to both send the header X-CSRF-Token: csrf.
  *   fetch(url, init)   window.fetch for same-origin calls: sends the session cookie, adds
  *                      X-CSRF-Token on writes and Accept: application/json by default
  *   login(returnTo?)   sends the user to the shell's login, then back to returnTo
  *   setTitle(title)    document title, suffixed with the site name
  *   setActiveNav(path) marks the menu entry of this client route as current, among the entries
  *                      that point inside the page's base (page.basePath); others keep their state
- *   getMount(pluginId) { host, root, container } — the element the plugin renders into
+ *   getMount(appId)    { host, root, container } — the element the SPA renders into
  *   on(type, fn)       'theme' | 'lang' | 'auth' events; returns an unsubscribe function
  */
 (function () {
@@ -101,24 +101,24 @@
             });
         },
 
-        getMount: function (pluginId) {
-            if (mounts[pluginId]) return mounts[pluginId];
-            var el = document.querySelector('[data-ac-plugin="' + pluginId + '"]');
-            if (!el) throw new Error('[AlteredCore] no mount point for plugin ' + pluginId);
+        getMount: function (appId) {
+            if (mounts[appId]) return mounts[appId];
+            var el = document.querySelector('[data-ac-spa="' + appId + '"]');
+            if (!el) throw new Error('[AlteredCore] no mount point for SPA ' + appId);
             var shadow = el.getAttribute('data-ac-mount') !== 'light';
             var mountRoot = shadow ? (el.shadowRoot || el.attachShadow({ mode: 'open' })) : el;
             var container = document.createElement('div');
-            container.className = 'ac-plugin-root';
+            container.className = 'ac-spa-root';
             container.setAttribute('data-theme', host.theme);
             container.setAttribute('lang', host.lang);
-            // The plugin's styles before its first screen: until the shadow root's stylesheets have loaded, the container
-            // is hidden (it keeps its place, layouts measure it) and the placeholder stays, so no frame shows the plugin
+            // The SPA's styles before its first screen: until the shadow root's stylesheets have loaded, the container
+            // is hidden (it keeps its place, layouts measure it) and the placeholder stays, so no frame shows the app
             // unstyled. The page requested them up front (includes/spa.php, spaPreloads()).
             var unstyled = 0;
             if (shadow) {
-                // Design system first (base + ac-* components), then the plugin's own styles.
+                // Design system first (base + ac-* components), then the SPA's own styles.
                 var ds = (config.designSystem && config.designSystem.css) || [];
-                ds.concat((host.page.plugin === pluginId && host.page.css) || []).forEach(function (href) {
+                ds.concat((host.page.feature === appId && host.page.css) || []).forEach(function (href) {
                     var link = document.createElement('link');
                     link.rel = 'stylesheet';
                     link.href = href;
@@ -139,7 +139,7 @@
             }
             mountRoot.appendChild(container);
             // The server's placeholder (skeleton of the page) stays in view, through a slot in a shadow root, until
-            // the plugin draws its first screen: until the container, without its min-height meanwhile, takes some height.
+            // the SPA draws its first screen: until the container, without its min-height meanwhile, takes some height.
             // After the container, so that the first screen sits at its place (layouts measure it) the frame both show.
             var placeholder = el.querySelector('.ac-spa-placeholder');
             var drawn = !placeholder, slot = null;
@@ -172,8 +172,8 @@
                 });
                 firstScreen.observe(container);
             }
-            mounts[pluginId] = { host: el, root: mountRoot, container: container };
-            return mounts[pluginId];
+            mounts[appId] = { host: el, root: mountRoot, container: container };
+            return mounts[appId];
         },
 
         on: function (type, fn) {
@@ -185,7 +185,7 @@
         },
     };
 
-    // Theme: the shell toggles data-theme on <html> (footer script); mirror it to plugins.
+    // Theme: the shell toggles data-theme on <html> (footer script); mirror it to SPA mounts.
     new MutationObserver(function () {
         var next = currentTheme();
         if (next === host.theme) return;
@@ -194,13 +194,13 @@
         emit('theme', { theme: next });
     }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
-    // A plugin module that fails to load (network, missing build): its page would show the server's placeholder
+    // An SPA module that fails to load (network, missing build): its page would show the server's placeholder
     // (skeleton) for ever. Script errors do not bubble: listened to in the capture phase, before the modules' tags
-    // (includes/spa.php marks them with their plugin).
+    // (includes/spa.php marks them with their SPA id).
     document.addEventListener('error', function (event) {
-        var plugin = event.target && event.target.tagName === 'SCRIPT' && event.target.getAttribute('data-ac-plugin-module');
-        if (!plugin) return;
-        document.querySelectorAll('[data-ac-plugin="' + plugin + '"] > .ac-spa-placeholder').forEach(function (placeholder) {
+        var appId = event.target && event.target.tagName === 'SCRIPT' && event.target.getAttribute('data-ac-spa-module');
+        if (!appId) return;
+        document.querySelectorAll('[data-ac-spa="' + appId + '"] > .ac-spa-placeholder').forEach(function (placeholder) {
             var alert = document.createElement('div');
             alert.className = 'ac-notice ac-notice--warning';
             alert.setAttribute('role', 'alert');
@@ -209,7 +209,7 @@
         });
     }, true);
 
-    // Sticky offset for plugin layouts: the site header is sticky at the top of the page.
+    // Sticky offset for SPA layouts: the site header is sticky at the top of the page.
     var header = document.querySelector('.site-header');
     function syncHeaderHeight() {
         var h = header ? header.getBoundingClientRect().height : 0;

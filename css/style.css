@@ -442,7 +442,7 @@ main { min-height: 50vh; }
 }
 .btn-theme-toggle:hover { background: var(--ac-color-bg-subtle); color: var(--ac-color-text); }
 
-/* ---- TomSelect (used by plugins' multi-selects) ---- */
+/* ---- TomSelect (used by feature multi-selects) ---- */
 .ts-wrapper.multi .ts-control {
     min-height: var(--ac-control-md);
     padding: var(--ac-space-1) var(--ac-space-2);
@@ -571,7 +571,7 @@ main { min-height: 50vh; }
 }
 .admin-header-bar h1 { font: var(--ac-font-display); font-size: 24px; letter-spacing: var(--ac-letter-spacing-display); color: var(--ac-color-text); margin: 0; }
 
-/* Plugin-specific styles live in each plugin's own CSS (plugins/<id>/assets/), built from the
+/* Feature-specific styles live in each feature's own CSS (features/<id>/assets/), built from the
    --ac-* tokens; see design-system/README.md. */
 
 /* ---- PWA: safe areas and install toast (js/pwa.js, includes/pwa.php) ----
@@ -592,7 +592,7 @@ body.page-fullwidth main {
     position: fixed;
     right: calc(var(--ac-space-4) + env(safe-area-inset-right, 0px));
     bottom: calc(var(--ac-space-4) + env(safe-area-inset-bottom, 0px) + var(--ac-pwa-bottom-offset, 0px));
-    z-index: calc(var(--ac-z-overlay) - 10); /* above the sticky header and plugin bottom tabs, below dialogs */
+    z-index: calc(var(--ac-z-overlay) - 10); /* above the sticky header and SPA bottom tabs, below dialogs */
     width: 22rem;
     max-width: calc(100vw - 2 * var(--ac-space-4) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
     display: flex;

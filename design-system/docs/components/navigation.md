@@ -157,7 +157,7 @@ panel around it).
 
 ## Frameworks
 
-- **Angular** (`plugins/rebuilder/app/src/app/ui/nav/`):
+- **Angular** (`frontend/rebuilder/app/src/app/ui/nav/`):
 
 ```html
 <ac-tabs ariaLabel="Sections" [tabs]="[{ id: 'cards', label: 'Cartes', count: 40 }, { id: 'stats', label: 'Stats' }]" [(active)]="tab" appearance="underline" />

@@ -1,0 +1,10 @@
+# AlteredCore Domain Glossary
+
+- **Altered Catalog**: Canonical static reference data describing Altered game entities (sets, factions, rarities, card types, subtypes, keywords, gameplay formats, and powers).
+- **Card Reference (`CardRef`)**: Structured identifier of a specific card print (`ALT_<SET>_<PRODUCT>_<FACTION>_<NUM>_<RARITY>[_<SERIAL>]`), encoding its set, faction, card family, rarity, and whether it is a Unique or serialized print.
+- **Hero Portrait Reference**: Canonical reference used to resolve a hero's cropped portrait image, mapping serialized Collector Booster hero prints onto their base alt-art print.
+- **Gameplay Format**: Named ruleset governing deck legality (allowed and forbidden sets, banned and suspended lists, Unique limits, and external Altered.gg format code).
+- **Frontier Allowlist Format**: Active format identifier selecting which Unique allowlist applies to Frontier searches.
+- **Deck**: Player-owned or public card list consisting of a hero, card lines, gameplay format, visibility, archive state, and optional deck-specific alt-art overrides.
+- **Upstream Service**: Remote backend serving Altered domain data (Decks, Collection, Ownership, Cards/Uniques, Tournaments/GameApi, Events).
+- **Feature Endpoint**: Site HTTP endpoint mediating browser calls to local storage or upstream services with session authentication and CSRF protection.

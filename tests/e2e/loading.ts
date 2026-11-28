@@ -1,14 +1,14 @@
 /**
- * Loading checks of SPA pages: the server's skeleton, then the plugin's first screen, then its data. Used by the e2e
- * tests (plugins/<id>/e2e/loading.spec.ts) and by tests/e2e/loading-timeline.ts (frame-by-frame evidence).
+ * Loading checks of SPA pages: the server's skeleton, then the SPA's first screen, then its data. Used by the e2e
+ * tests (frontend/<id>/e2e/loading.spec.ts) and by tests/e2e/loading-timeline.ts (frame-by-frame evidence).
  *
  * watchLoading() installs a recorder in the page before it loads. It notes:
- * - layout shifts (the browser's CLS entries), with the boxes that moved (a plugin's nodes sit in a shadow root, which
+ * - layout shifts (the browser's CLS entries), with the boxes that moved (a SPA's nodes sit in a shadow root, which
  *   the entries do not name);
  * - `empty-frame`: the first frame painted without the server's placeholder (the site header alone), or the
- *   placeholder taken away while the plugin shows nothing yet;
- * - `unstyled`: the plugin shown before its shadow root's stylesheets have loaded;
- * - `placeholder-font`: the placeholder losing the site's font (it shows through the plugin's shadow root);
+ *   placeholder taken away while the SPA shows nothing yet;
+ * - `unstyled`: the SPA shown before its shadow root's stylesheets have loaded;
+ * - `placeholder-font`: the placeholder losing the site's font (it shows through the SPA's shadow root);
  * - `text`: a text that must never show, in a given element (a « Chargement… » title its skeleton replaces).
  *
  * Self-contained (types only from Playwright): tests/e2e/loading-timeline.ts runs it with Node's type stripping.
@@ -38,7 +38,7 @@ export interface LoadingReport {
   /** When the placeholder went (ms from navigation start), null if it is still there. */
   placeholderGoneAt: number | null;
 }
-/** A text that must never show in the elements `selector` matches (in the plugin's shadow root or the page). */
+/** A text that must never show in the elements `selector` matches (in the SPA's shadow root or the page). */
 export interface ForbiddenText {
   selector: string;
   text: string;
@@ -162,11 +162,11 @@ function recorder(forbidden: ForbiddenText[]): void {
   };
 
   // The element now in a box that moved: the entry's node, or (a node of a shadow root, which the entry leaves out) the
-  // element at the box's centre in the plugin's shadow root. `ac-select.q < div.row`: the element and two ancestors.
+  // element at the box's centre in the SPA's shadow root. `ac-select.q < div.row`: the element and two ancestors.
   const describe = (node: Node | null | undefined, r: DOMRectReadOnly) => {
     let el = node instanceof Element ? node : (node?.parentElement ?? null);
     if (!el && r.width && r.height) {
-      const host = document.querySelector('[data-ac-plugin]');
+      const host = document.querySelector('[data-ac-spa]');
       el = (host?.shadowRoot ?? document).elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     }
     const names: string[] = [];
@@ -190,14 +190,14 @@ function recorder(forbidden: ForbiddenText[]): void {
     }
   }).observe({ type: 'layout-shift', buffered: true });
 
-  const hostOf = (el: Element | null) => el?.closest('[data-ac-plugin]') ?? document.querySelector('[data-ac-plugin]');
-  const rootOf = (host: Element | null) => (host?.shadowRoot ?? host)?.querySelector<HTMLElement>('.ac-plugin-root') ?? null;
+  const hostOf = (el: Element | null) => el?.closest('[data-ac-spa]') ?? document.querySelector('[data-ac-spa]');
+  const rootOf = (host: Element | null) => (host?.shadowRoot ?? host)?.querySelector<HTMLElement>('.ac-spa-root') ?? null;
   const unloadedSheets = (host: Element | null) =>
     [...(host?.shadowRoot?.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]') ?? [])].filter((l) => !l.sheet).map((l) => l.href.split('/').pop());
   const shows = (root: HTMLElement) => getComputedStyle(root).visibility !== 'hidden' && root.getBoundingClientRect().height >= 1
     && !!(root.querySelector('.ac-skeleton, img, svg, canvas') || root.innerText.trim());
 
-  // The placeholder goes: what the plugin shows in its place is what the next frame paints (a microtask, before paint).
+  // The placeholder goes: what the SPA shows in its place is what the next frame paints (a microtask, before paint).
   new MutationObserver((records) => {
     for (const r of records) {
       for (const node of r.removedNodes) {
@@ -205,27 +205,27 @@ function recorder(forbidden: ForbiddenText[]): void {
         state.placeholderGoneAt = now();
         const host = hostOf(r.target as Element);
         const root = rootOf(host);
-        if (!root || !shows(root)) issue('empty-frame', 'the placeholder went while the plugin showed nothing');
+        if (!root || !shows(root)) issue('empty-frame', 'the placeholder went while the SPA showed nothing');
         const pending = unloadedSheets(host);
         if (pending.length) issue('unstyled', `the placeholder went before ${pending.join(', ')} loaded`);
       }
     }
   }).observe(document, { childList: true, subtree: true });
 
-  // Every frame: the plugin shown unstyled, the placeholder's font, forbidden texts.
+  // Every frame: the SPA shown unstyled, the placeholder's font, forbidden texts.
   let first = true;
   const frame = () => {
     const placeholder = document.querySelector<HTMLElement>('.ac-spa-placeholder');
     // The first frame (an SPA page: the server renders the placeholder): it must show, at its size.
-    if (first && document.querySelector('[data-ac-plugin]') && !(placeholder && placeholder.getBoundingClientRect().height >= 1)) {
+    if (first && document.querySelector('[data-ac-spa]') && !(placeholder && placeholder.getBoundingClientRect().height >= 1)) {
       issue('empty-frame', 'the first frame was painted without the placeholder');
     }
-    if (document.querySelector('[data-ac-plugin]')) first = false;
+    if (document.querySelector('[data-ac-spa]')) first = false;
     const host = hostOf(placeholder);
     const root = rootOf(host);
     if (root && getComputedStyle(root).visibility !== 'hidden' && root.getBoundingClientRect().height >= 1) {
       const pending = unloadedSheets(host);
-      if (pending.length) issue('unstyled', `the plugin showed before ${pending.join(', ')} loaded`);
+      if (pending.length) issue('unstyled', `the SPA showed before ${pending.join(', ')} loaded`);
     }
     if (placeholder && document.body) {
       const font = getComputedStyle(placeholder).fontFamily;

@@ -1,7 +1,7 @@
 # AlteredCore design system
 
-One look for the whole site: the shell (header, menu, footer), the PHP pages, the PHP plugins and
-the SPA plugins (Angular today, React or others later). The design comes from Altered Re:Builder;
+One look for the whole site: the shell (header, menu, footer), core and feature PHP pages, and
+SPA modules (Angular today, React or others later). The design comes from Altered Re:Builder;
 the site has a light and a dark theme and two densities, nothing else to choose.
 
 - **Source of truth**: this folder; `/design` in Claude Code reads it from the repo (see
@@ -18,7 +18,7 @@ the site has a light and a dark theme and two densities, nothing else to choose.
 | `tokens/tokens.css` | **Every raw value**: colours (light and dark), typography, spacing, radii, shadows, control heights (pointer and touch), layout sizes. The only file with hex colours. |
 | `tokens/breakpoints.scss`, `tokens/breakpoints.ts` | The two breakpoints (768, 1200) for media queries and code. CSS cannot read variables in `@media`. |
 | `fonts/` | Figtree, self-hosted (OFL). The only site font: the admin has no font setting. |
-| `css/base.css` | Document defaults, text styles (`ac-text-*`, `ac-prose`), `ac-sr-only`, root of SPA plugins. |
+| `css/base.css` | Document defaults, text styles (`ac-text-*`, `ac-prose`), `ac-sr-only`, root of SPA pages. |
 | `css/components/*.css` | The `ac-*` components, one file per family. |
 | `css/bridges/bootstrap.css` | Bootstrap 5 components (`.btn`, `.form-control`, `.card`, `.dropdown-menu`…) drawn with the tokens, for existing pages. |
 | `css/bridges/legacy.css` | Deprecated variable names from before the design system (`--sand-*`, `--primary-*`, `--neutral-*`, `--notice-*`) mapped to tokens. |
@@ -35,7 +35,7 @@ the site has a light and a dark theme and two densities, nothing else to choose.
 |---|---|---|
 | Every page of the site | fonts, tokens, base, components, fa-shim, bridges | `includes/header.php` (`dsDocumentStylesheets()`) |
 | Admin panel | same, light theme only | `admin/includes/header.php` |
-| SPA plugin shadow root | base + components (tokens inherit from `<html>`) | `js/altered-core-host.js` → `getMount()` injects them before the plugin's CSS |
+| SPA shadow root | base + components (tokens inherit from `<html>`) | `js/altered-core-host.js` → `getMount()` injects them before the SPA's CSS |
 
 The shell sets two attributes on `<html>`:
 
@@ -56,8 +56,8 @@ same CSS works in the page and inside a shadow root.
 3. **Heights come from `--ac-control-sm | md | lg`**, never a pixel height: they change with the
    density.
 4. **Use an `ac-*` component when one exists.** If a screen needs something new and reusable, add
-   it here first (CSS + doc + reference page), then use it. Plugin-specific pieces (a card tile, a
-   deck row) stay in the plugin but are built from tokens.
+   it here first (CSS + doc + reference page), then use it. Domain-specific pieces (a card tile, a
+   deck row) stay in their feature/SPA folder but are built from tokens.
 5. **Icons are Lucide**, by name: `ac_icon('trash-2')`, `acIcon('trash-2')`, `<ac-icon name="trash-2" />`.
    The Altered game glyphs (`fak fa-collection`, `assets/font/alteredicons.css`) stay as they are.
 6. **Accessibility**: real `<button>` / `<a>` / `<input>`, `aria-label` on icon-only buttons,
@@ -68,7 +68,7 @@ same CSS works in the page and inside a shadow root.
 
 ## Using it
 
-### PHP page or PHP plugin
+### Core or feature PHP page
 
 Nothing to load: the shell does it. Use the classes and `ac_icon()`:
 
@@ -91,7 +91,7 @@ Nothing to load: the shell does it. Use the classes and `ac_icon()`:
 </div>
 ```
 
-Plugin CSS (`plugins/<id>/assets/*.css`) only lays things out and uses `var(--ac-*)`.
+Feature CSS (`features/<id>/assets/*.css`) only lays things out and uses `var(--ac-*)`.
 
 Scripts that build HTML use `acIcon()`:
 
@@ -99,10 +99,10 @@ Scripts that build HTML use `acIcon()`:
 button.innerHTML = acIcon('trash-2') + ' ' + label;   // label escaped beforehand
 ```
 
-### Angular plugin
+### Angular SPA
 
 The shell injects the component CSS into the shadow root; the Angular components only set the
-classes. See `plugins/rebuilder/app/src/app/ui/` (`AcButton`, `AcIcon`, `AcSegmented`…):
+classes. See `frontend/rebuilder/app/src/app/ui/` (`AcButton`, `AcIcon`, `AcSegmented`…):
 
 ```html
 <button acButton variant="secondary" icon="copy" (click)="duplicate()">Dupliquer</button>
@@ -110,12 +110,12 @@ classes. See `plugins/rebuilder/app/src/app/ui/` (`AcButton`, `AcIcon`, `AcSegme
 ```
 
 Component SCSS only holds what the `ac-*` classes do not cover, with tokens. Breakpoints in code:
-`import { BREAKPOINTS } from '…/design-system/tokens/breakpoints'` (or the plugin's copy, kept equal
+`import { BREAKPOINTS } from '…/design-system/tokens/breakpoints'` (or the module's copy, kept equal
 by tests).
 
-### React plugin (or any other framework)
+### React SPA (or any other framework)
 
-Declare the page as `"type": "spa"`, `"mount": "shadow"` in `plugin.json`: the shell injects the
+Declare the page as `"type": "spa"`, `"mount": "shadow"` in `includes/features.php`: the shell injects the
 design system into the shadow root. Write thin components that render the documented markup:
 
 ```tsx

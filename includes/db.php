@@ -17,16 +17,6 @@ function q(string $sql): string {
     }, $sql);
 }
 
-// Plugin table helper: {table} → `prefix_plugin_{plugin_prefix}_table`
-// The plugin prefix is set automatically by the router/admin dispatcher.
-function qp(string $sql): string {
-    $pluginPrefix = $GLOBALS['_ac_current_plugin_prefix'] ?? '';
-    $seg = 'plugin_' . ($pluginPrefix !== '' ? $pluginPrefix . '_' : '');
-    return preg_replace_callback('/\{([a-z_]+)\}/', function (array $m) use ($seg): string {
-        return '`' . DB_PREFIX . $seg . $m[1] . '`';
-    }, $sql);
-}
-
 function getDB(): PDO {
     static $pdo = null;
     if ($pdo === null) {
