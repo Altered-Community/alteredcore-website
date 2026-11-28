@@ -12,7 +12,7 @@
       [attr.aria-selected]="activeTab() === 'calendar'"
       (click)="setTab('calendar')"
     >
-      <ac-icon name="calendar-days" />
+      <ac-icon name="calendar-days" [size]="20" />
       <span i18n="@@events.tabCalendar">Calendrier</span>
       @if (unifiedCount() > 0) {
         <span class="ac-count">{{ unifiedCount() }}</span>
@@ -26,7 +26,7 @@
       [attr.aria-selected]="activeTab() === 'physical'"
       (click)="setTab('physical')"
     >
-      <ac-icon name="map-pin" />
+      <ac-icon name="map-pin" [size]="20" />
       <span i18n="@@events.tabPhysical">Tournois physiques</span>
       @if (physicalCount() > 0) {
         <span class="ac-count">{{ physicalCount() }}</span>
@@ -40,7 +40,7 @@
       [attr.aria-selected]="activeTab() === 'bga'"
       (click)="setTab('bga')"
     >
-      <ac-icon name="globe" />
+      <ac-icon name="globe" [size]="20" />
       <span i18n="@@events.tabBga">En ligne (BGA)</span>
       @if (bgaCount() > 0) {
         <span class="ac-count">{{ bgaCount() }}</span>
@@ -61,7 +61,8 @@
             <button
               type="button"
               class="ac-chip"
-              [class.is-active]="calendarSource() === 'all'"
+              [class.is-on]="calendarSource() === 'all'"
+              [attr.aria-pressed]="calendarSource() === 'all'"
               (click)="calendarSource.set('all')"
               i18n="@@events.filterAll"
             >
@@ -70,7 +71,8 @@
             <button
               type="button"
               class="ac-chip"
-              [class.is-active]="calendarSource() === 'physical'"
+              [class.is-on]="calendarSource() === 'physical'"
+              [attr.aria-pressed]="calendarSource() === 'physical'"
               (click)="calendarSource.set('physical')"
             >
               <span class="events-dot events-dot--physical" aria-hidden="true"></span>
@@ -79,25 +81,20 @@
             <button
               type="button"
               class="ac-chip"
-              [class.is-active]="calendarSource() === 'bga'"
+              [class.is-on]="calendarSource() === 'bga'"
+              [attr.aria-pressed]="calendarSource() === 'bga'"
               (click)="calendarSource.set('bga')"
             >
               <span class="events-dot events-dot--bga" aria-hidden="true"></span>
               <span i18n="@@events.sourceBga">En ligne</span>
             </button>
           </div>
-
-          <div class="events-month-nav">
-            <button type="button" acIconButton="chevron-left" variant="ghost" [ariaLabel]="prevMonthLabel" (click)="shiftMonth(-1)"></button>
-            <strong class="events-month-label">{{ calendarMonthLabel() }}</strong>
-            <button type="button" acIconButton="chevron-right" variant="ghost" [ariaLabel]="nextMonthLabel" (click)="shiftMonth(1)"></button>
-          </div>
         </div>
 
         @if (data.frontierSeasons.length > 0) {
           <div class="events-frontier-legend">
             @if (data.frontierLogoUrl) {
-              <img class="events-frontier-logo" [src]="data.frontierLogoUrl" alt="Frontier" width="24" height="24" loading="lazy" />
+              <img class="events-frontier-logo" [src]="data.frontierLogoUrl" alt="Frontier" width="48" height="48" loading="lazy" />
             }
             <span class="events-frontier-title" i18n="@@events.frontierLegend">Saisons Frontier :</span>
             @for (fs of data.frontierSeasons; track fs.id) {
@@ -109,7 +106,12 @@
           </div>
         }
 
-        <div class="ac-card events-calendar">
+        <div class="ac-card ac-card--flush events-calendar">
+          <div class="events-cal-header">
+            <button type="button" acIconButton="chevron-left" variant="ghost" [ariaLabel]="prevMonthLabel" (click)="shiftMonth(-1)"></button>
+            <strong class="events-month-label">{{ calendarMonthLabel() }}</strong>
+            <button type="button" acIconButton="chevron-right" variant="ghost" [ariaLabel]="nextMonthLabel" (click)="shiftMonth(1)"></button>
+          </div>
           <div class="events-cal-grid events-cal-head">
             @for (w of weekdayLabels(); track w) {
               <div class="events-cal-weekday">{{ w }}</div>
@@ -123,18 +125,29 @@
                 [class.is-outside]="!cell.inMonth"
                 [class.is-today]="cell.isToday"
                 [class.is-selected]="selectedDate() === cell.dateKey"
-                [style.border-top-color]="cell.frontierColor"
+                [class.has-events]="cell.hasEvents"
+                [class.has-frontier]="!!cell.frontierColor"
+                [class.has-frontier-start]="!!cell.frontierStartLabel"
+                [style.--re-frontier-color]="cell.frontierColor"
                 (click)="selectedDate.set(cell.dateKey)"
               >
+                @if (cell.frontierStartLabel) {
+                  <span class="events-cal-frontier-start-tag" [title]="cell.frontierStartLabel">{{ cell.frontierStartLabel }}</span>
+                }
                 <span class="events-cal-day-num">{{ cell.dayNumber }}</span>
-                @if (cell.events.length > 0) {
-                  <span class="events-cal-dots">
-                    @for (ev of cell.events.slice(0, 4); track ev.id) {
-                      <span
-                        class="events-dot"
-                        [class.events-dot--physical]="ev.source === 'physical'"
-                        [class.events-dot--bga]="ev.source === 'bga'"
-                      ></span>
+                @if (cell.physicalCount > 0 || cell.bgaCount > 0) {
+                  <span class="events-cal-marks">
+                    @if (cell.physicalCount > 0) {
+                      <span class="events-cal-chip events-cal-chip--physical">
+                        <ac-icon name="map-pin" [size]="11" />
+                        <span>{{ cell.physicalCount }}</span>
+                      </span>
+                    }
+                    @if (cell.bgaCount > 0) {
+                      <span class="events-cal-chip events-cal-chip--bga">
+                        <ac-icon name="globe" [size]="11" />
+                        <span>{{ cell.bgaCount }}</span>
+                      </span>
                     }
                   </span>
                 }
@@ -144,7 +157,7 @@
         </div>
 
         <div class="ac-card events-day-panel">
-          <h2 class="ac-section-title">{{ selectedDate() }}</h2>
+          <h2 class="ac-section-title events-day-title">{{ selectedDateFormatted() }}</h2>
           @for (ev of selectedDayEvents(); track ev.id) {
             <a class="events-day-item" [href]="ev.url" target="_blank" rel="noopener">
               <span
@@ -153,7 +166,14 @@
                 [class.events-dot--bga]="ev.source === 'bga'"
               ></span>
               <div class="events-day-item-body">
-                <strong>{{ ev.name }}</strong>
+                <div class="events-day-item-title">
+                  <strong>{{ ev.name }}</strong>
+                  @if (ev.source === 'physical') {
+                    <span class="events-source-badge events-source-badge--physical" i18n="@@events.sourcePhysical">Physique</span>
+                  } @else {
+                    <span class="events-source-badge events-source-badge--bga" i18n="@@events.sourceBga">En ligne</span>
+                  }
+                </div>
                 <span class="events-meta">{{ ev.subtitle || ev.timeLabel }}</span>
               </div>
               <ac-icon name="external-link" />
@@ -238,7 +258,7 @@
               <a class="ac-card events-card" [href]="ev.url" target="_blank" rel="noopener">
                 <div class="events-card-main">
                   <h3 class="events-card-title">
-                    <ac-icon name="trophy" />
+                    <ac-icon name="trophy" class="events-title-icon" />
                     <span>{{ ev.name }}</span>
                   </h3>
                   <div class="events-card-details">
@@ -327,8 +347,9 @@
           @for (b of filteredBga(); track b.id) {
             <a
               class="ac-card events-card"
+              [class.events-card--frontier]="!!b.frontierColor"
               [href]="b.url"
-              [style.border-left-color]="b.frontierColor"
+              [style.--re-frontier-color]="b.frontierColor"
               target="_blank"
               rel="noopener"
             >

@@ -2,6 +2,7 @@
   display: grid;
   gap: var(--ac-space-5);
   justify-items: start;
+  max-width: calc(820px + 2 * var(--ac-page-padding));
 }
 
 .news-detail {

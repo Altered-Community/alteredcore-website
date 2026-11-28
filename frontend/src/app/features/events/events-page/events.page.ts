@@ -84,6 +84,10 @@ interface CalendarCell {
   inMonth: boolean;
   isToday: boolean;
   frontierColor: string | null;
+  frontierStartLabel: string | null;
+  physicalCount: number;
+  bgaCount: number;
+  hasEvents: boolean;
   events: CalendarEventItem[];
 }
 
@@ -190,13 +194,24 @@ export class EventsPage implements OnInit {
       const cellDate = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
       const dateKey = this.toIsoDate(cellDate);
       const season = seasons.find((s) => dateKey >= s.start_date && dateKey <= s.end_date) ?? null;
+      const cellEvents = byDate.get(dateKey) ?? [];
+      let physical = 0;
+      let bga = 0;
+      for (const ev of cellEvents) {
+        if (ev.source === 'physical') physical++;
+        else bga++;
+      }
       cells.push({
         dateKey,
         dayNumber: cellDate.getDate(),
         inMonth: cellDate.getMonth() === month,
         isToday: dateKey === today,
         frontierColor: season?.color ?? null,
-        events: byDate.get(dateKey) ?? [],
+        frontierStartLabel: season && dateKey === season.start_date ? season.name : null,
+        physicalCount: physical,
+        bgaCount: bga,
+        hasEvents: cellEvents.length > 0,
+        events: cellEvents,
       });
     }
     return cells;
@@ -206,6 +221,16 @@ export class EventsPage implements OnInit {
     const dk = this.selectedDate();
     const match = this.calendarCells().find((c) => c.dateKey === dk);
     return match?.events ?? [];
+  });
+
+  protected readonly selectedDateFormatted = computed(() => {
+    const dk = this.selectedDate();
+    const [y, m, d] = dk.split('-').map(Number);
+    if (!y || !m || !d) return dk;
+    const lang = this.bootstrap.uiLang();
+    return new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(
+      new Date(y, m - 1, d),
+    );
   });
 
   protected readonly weekdayLabels = computed(() =>

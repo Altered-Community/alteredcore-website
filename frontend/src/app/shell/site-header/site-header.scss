@@ -161,7 +161,8 @@
     color: var(--ac-header-icon);
   }
 
-  &.active {
+  &.active,
+  &.show {
     color: var(--ac-header-active-text);
     border-bottom-color: var(--ac-header-active-line);
     font-weight: 700;
@@ -169,6 +170,10 @@
     ac-icon {
       color: currentColor;
     }
+  }
+
+  &.show:not(.active) {
+    border-bottom-color: var(--ac-color-primary-border);
   }
 
   @media (hover: hover) {
@@ -179,65 +184,88 @@
 }
 
 .az-mega {
-  margin-top: var(--ac-space-1);
-  padding: var(--ac-space-4);
-  border: 1px solid var(--ac-color-border);
-  border-radius: var(--ac-radius-dialog);
+  position: absolute;
+  inset: 100% 0 auto 0;
+  border-top: 1px solid var(--ac-color-border);
+  border-bottom: 1px solid var(--ac-color-border);
   background: var(--ac-color-surface);
-  box-shadow: var(--ac-shadow-dialog);
-  max-width: min(760px, calc(100vw - 2 * var(--ac-space-4)));
+  box-shadow: var(--ac-shadow-e2);
+  z-index: calc(var(--ac-z-header) - 1);
 }
 
 .az-mega-inner {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ac-space-5);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ac-space-6);
+  max-width: calc(var(--ac-site-max-width) + 2 * var(--ac-page-padding));
+  margin: 0 auto;
+  padding: var(--ac-space-6) var(--ac-page-padding) var(--ac-space-8);
+
+  @media (max-width: 1199.98px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .az-mega-col {
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-1);
-  min-width: 180px;
+  min-width: 0;
 }
 
 .az-mega-title {
-  padding: 0 var(--ac-space-2) var(--ac-space-1);
+  padding: 0 var(--ac-space-3) var(--ac-space-2);
   font: var(--ac-font-overline);
   letter-spacing: var(--ac-letter-spacing-overline);
   text-transform: uppercase;
-  color: var(--ac-color-text-muted);
+  color: var(--ac-color-primary-strong);
 }
 
 .az-mega-link {
   display: flex;
   align-items: center;
-  gap: var(--ac-space-2-5);
-  padding: var(--ac-space-2);
-  border-radius: var(--ac-radius-control);
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-2-5) var(--ac-space-3);
+  border-radius: var(--ac-radius-md);
   color: var(--ac-color-text);
 
   &.active {
-    background: var(--ac-color-primary-soft);
-    color: var(--ac-color-primary-strong);
+    background: var(--ac-color-bg-subtle);
+    color: var(--ac-color-text);
+
+    .az-mega-icon {
+      background: var(--ac-color-surface);
+    }
   }
 
   @media (hover: hover) {
     &:hover {
       background: var(--ac-color-bg-subtle);
-      color: var(--ac-color-primary-strong);
+      color: var(--ac-color-text);
+
+      .az-mega-icon {
+        background: var(--ac-color-surface);
+      }
     }
   }
 }
 
 .az-mega-icon {
   display: inline-flex;
-  color: var(--ac-color-primary);
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-primary-soft);
+  color: var(--ac-color-primary-strong);
 }
 
 .az-mega-text {
   display: flex;
   flex-direction: column;
+  gap: var(--ac-space-0-5);
 }
 
 .az-mega-label {
@@ -246,7 +274,60 @@
 
 .az-mega-desc {
   font: var(--ac-font-small);
+  font-weight: 400;
+  line-height: 1.35;
   color: var(--ac-color-text-muted);
+}
+
+@media (min-width: 768px) {
+  .az-site-header {
+    display: flex;
+    align-items: center;
+    gap: var(--ac-space-6);
+    min-height: var(--ac-app-bar-height);
+    padding: 0 var(--ac-page-padding);
+  }
+
+  .az-topbar,
+  .az-topbar-inner,
+  .az-navband-inner {
+    display: contents;
+  }
+
+  .az-site-header .az-navband {
+    order: 1;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    gap: var(--ac-space-6);
+    border-top: 0;
+  }
+
+  .az-navband::before {
+    content: '';
+    width: 1px;
+    height: var(--ac-control-sm);
+    background: var(--ac-header-divider);
+  }
+
+  .az-nav-list {
+    flex-wrap: nowrap;
+    align-self: stretch;
+    gap: 0;
+  }
+
+  .nav-link {
+    height: auto;
+  }
+
+  .az-account-btn {
+    order: 2;
+  }
+
+  .az-brand,
+  .az-navband {
+    flex-shrink: 0;
+  }
 }
 
 .az-am-backdrop {
@@ -276,6 +357,17 @@
   border-radius: var(--ac-radius-dialog);
   background: var(--ac-color-surface);
   box-shadow: var(--ac-shadow-dialog);
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    right: var(--ac-space-12);
+    width: 12px;
+    height: 12px;
+    background: var(--ac-color-surface);
+    transform: rotate(45deg);
+  }
 }
 
 .az-am-head {

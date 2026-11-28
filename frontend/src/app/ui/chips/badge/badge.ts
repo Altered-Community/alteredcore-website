@@ -15,6 +15,7 @@ import type { AcTone } from '../../fields';
     '[class.ac-badge--orange]': "tone() === 'orange'",
     '[class.ac-badge--lg]': 'size() === 28',
     '[class.ac-badge--dense]': 'dense()',
+    '[class.ac-badge--icon]': 'iconOnly()',
   },
   templateUrl: './badge.html',
 })

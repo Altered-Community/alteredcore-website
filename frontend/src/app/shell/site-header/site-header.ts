@@ -1,4 +1,3 @@
-import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, output, signal, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
@@ -46,9 +45,10 @@ function splitColumns(children: SiteNavItem[] = []): NavColumn[] {
 
 @Component({
   selector: 'ac-site-header',
-  imports: [RouterLink, RouterLinkActive, CdkMenu, CdkMenuItem, CdkMenuTrigger, AcButton, AcIcon, AcIconButton, AcSegmented],
+  imports: [RouterLink, RouterLinkActive, AcButton, AcIcon, AcIconButton, AcSegmented],
   host: {
     '(document:keydown.escape)': 'closePanels()',
+    '(document:click)': 'onDocumentClick($event)',
   },
   templateUrl: './site-header.html',
   styleUrl: './site-header.scss',
@@ -67,6 +67,10 @@ export class AcSiteHeader {
 
   protected readonly mobileMenuOpen = signal(false);
   protected readonly accountOpen = signal(false);
+  protected readonly openMegaId = signal<number | null>(null);
+  protected readonly openMegaItem = computed(
+    () => this.navItems().find((n) => n.id === this.openMegaId() && n.children?.length) ?? null,
+  );
 
   protected readonly siteName = this.bootstrap.siteName;
   protected readonly logoPath = this.bootstrap.logoPath;
@@ -146,17 +150,35 @@ export class AcSiteHeader {
     return isBlank || /^https?:\/\//i.test(url);
   }
 
+  protected toggleMega(id: number): void {
+    this.mobileMenuOpen.set(false);
+    this.accountOpen.set(false);
+    this.openMegaId.update((curr) => (curr === id ? null : id));
+  }
+
+  protected onDocumentClick(event: Event): void {
+    if (this.openMegaId() === null) return;
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (!this.headerEl()?.nativeElement.contains(target)) {
+      this.openMegaId.set(null);
+    }
+  }
+
   protected toggleMobileMenu(): void {
+    this.openMegaId.set(null);
     this.accountOpen.set(false);
     this.mobileMenuOpen.update((v) => !v);
   }
 
   protected toggleAccountMenu(): void {
+    this.openMegaId.set(null);
     this.mobileMenuOpen.set(false);
     this.accountOpen.update((v) => !v);
   }
 
   protected closePanels(): void {
+    this.openMegaId.set(null);
     this.mobileMenuOpen.set(false);
     this.accountOpen.set(false);
   }

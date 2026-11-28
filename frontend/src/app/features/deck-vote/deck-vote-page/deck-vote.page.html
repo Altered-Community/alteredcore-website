@@ -40,7 +40,7 @@
 
       <div class="vote-board">
         @for (tier of data.tiers; track tier.points) {
-          <section class="ac-card vote-tier">
+          <section class="vote-tier" [attr.data-tier]="tier.letter">
             <button type="button" class="vote-tier-label" (click)="onZoneClick(tier.points)">
               <span class="vote-tier-letter">{{ tier.letter }}</span>
             </button>
@@ -57,6 +57,7 @@
               @for (deck of decksInTier(tier.points); track deck.id) {
                 <div
                   class="vote-tile"
+                  [attr.data-faction]="deck.faction | lowercase"
                   [class.is-selected]="selectedDeckId() === deck.id"
                   [class.is-frustrating]="isFrustrating(deck.id)"
                   [attr.draggable]="canVote()"
@@ -97,7 +98,8 @@
             <button
               type="button"
               class="ac-chip"
-              [class.is-active]="factionFilter() === ''"
+              [class.is-on]="factionFilter() === ''"
+              [attr.aria-pressed]="factionFilter() === ''"
               (click)="factionFilter.set('')"
               i18n="@@vote.filterAllFactions"
             >
@@ -107,7 +109,8 @@
               <button
                 type="button"
                 class="ac-chip"
-                [class.is-active]="factionFilter() === f"
+                [class.is-on]="factionFilter() === f"
+                [attr.aria-pressed]="factionFilter() === f"
                 (click)="factionFilter.set(f)"
               >
                 {{ f }}
@@ -129,6 +132,7 @@
           @for (deck of poolDecks(); track deck.id) {
             <div
               class="vote-tile"
+              [attr.data-faction]="deck.faction | lowercase"
               [class.is-selected]="selectedDeckId() === deck.id"
               [attr.draggable]="canVote()"
               (dragstart)="onDragStart(deck.id, $event)"

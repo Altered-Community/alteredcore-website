@@ -101,3 +101,18 @@ assertTrue(count($matches[1]) >= 11, 'expected at least 11 site API routes');
 foreach ($matches[1] as $file) {
     assertTrue(is_file(__DIR__ . '/../api/v1/site/' . $file), "missing site API handler: {$file}");
 }
+
+// 6. Public and proxied service URL helpers used by spa-shell.php and api/v1/services/proxy.php
+if (!defined('TEST_SVC_URL')) {
+    define('TEST_SVC_URL', 'https://internal.example.test/');
+}
+if (!defined('TEST_SVC_PUBLIC_URL')) {
+    define('TEST_SVC_PUBLIC_URL', 'https://public.example.test/');
+}
+if (!defined('TEST_FALLBACK_URL')) {
+    define('TEST_FALLBACK_URL', 'https://fallback.example.test/');
+}
+assertSame('https://public.example.test', spaPublicServiceUrl('TEST_SVC'), 'PUBLIC_URL overrides internal URL and trims trailing slash');
+assertSame('https://fallback.example.test', spaPublicServiceUrl('TEST_FALLBACK'), 'falls back to _URL when _PUBLIC_URL absent');
+assertSame('', spaPublicServiceUrl('TEST_MISSING_SVC'), 'missing service constant returns empty string');
+assertTrue(is_array(spaProxyServices()), 'spaProxyServices returns an array');

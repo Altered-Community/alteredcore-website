@@ -31,13 +31,8 @@ interface FindReply {
   found?: string[];
 }
 
-interface ActiveCreature {
-  spot: HiddenCreatureSpot;
-  clicked: boolean;
-  once: boolean;
-}
-
 const STORAGE_KEY = 'acHiddenCreatures';
+let cottonFallLoadPromise: Promise<void> | null = null;
 
 @Component({
   selector: 'app-hidden-creatures-overlay',
@@ -51,14 +46,16 @@ export class HiddenCreaturesOverlay implements OnDestroy {
   private readonly router = inject(Router);
   private readonly bootstrap = inject(SiteBootstrapService);
 
-  protected readonly released = signal<ActiveCreature[]>([]);
   protected readonly toastMessage = signal('');
   protected readonly toastAction = signal('');
 
   private pendingScrollSpots: HiddenCreatureSpot[] = [];
+  private activeElements: HTMLElement[] = [];
+  private cleanups: (() => void)[] = [];
   private allSpotCount = 0;
   private lastCode = '';
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private pageLoadToken = 0;
 
   constructor() {
     this.router.events.pipe(takeUntilDestroyed()).subscribe((ev) => {
@@ -75,32 +72,158 @@ export class HiddenCreaturesOverlay implements OnDestroy {
     if (window.scrollY + window.innerHeight < de.scrollHeight - 100) return;
     const ready = this.pendingScrollSpots;
     this.pendingScrollSpots = [];
-    this.released.update((list) => [...list, ...ready.map((spot) => ({ spot, clicked: false, once: true }))]);
+    for (const spot of ready) {
+      void this.release(spot, true);
+    }
   }
 
   ngOnDestroy(): void {
+    this.clearPageState();
     if (this.toastTimer !== null) clearTimeout(this.toastTimer);
   }
 
-  protected async capture(item: ActiveCreature): Promise<void> {
-    if (item.clicked) return;
-    this.released.update((list) => list.map((x) => (x.spot.id === item.spot.id ? { ...x, clicked: true } : x)));
+  protected copyCode(): void {
+    if (this.lastCode && navigator.clipboard) {
+      void navigator.clipboard.writeText(this.lastCode).catch(() => undefined);
+    }
+  }
 
+  private async loadPage(url: string): Promise<void> {
+    const token = ++this.pageLoadToken;
+    this.clearPageState();
+    const slug = this.extractSlug(url);
+    try {
+      const data = await firstValueFrom(
+        this.http.get<HiddenCreaturesStatePayload>(this.bootstrap.siteUrl('/api/hidden-creatures/state'), {
+          params: { page: slug },
+        }),
+      );
+      if (token !== this.pageLoadToken) return;
+      this.allSpotCount = data.totalSpots || data.spots.length;
+      for (const spot of data.spots ?? []) {
+        this.armSpot(spot);
+      }
+    } catch {
+      // Disabled or unavailable: stay silent.
+    }
+  }
+
+  private armSpot(spot: HiddenCreatureSpot): void {
+    const when = spot.when || 'load';
+    if (when === 'load') {
+      void this.release(spot, false);
+    } else if (when === 'scroll-end') {
+      this.pendingScrollSpots.push(spot);
+    } else if (when.startsWith('event:')) {
+      const eventName = when.slice(6);
+      const onSpot = (ev: Event): void => {
+        if ((ev as CustomEvent).detail !== eventName) return;
+        window.removeEventListener('ac-hidden-spot', onSpot);
+        void this.release(spot, true);
+      };
+      window.addEventListener('ac-hidden-spot', onSpot);
+      this.cleanups.push(() => window.removeEventListener('ac-hidden-spot', onSpot));
+    } else if (when.startsWith('link:')) {
+      this.followLink(spot, when.slice(5));
+    }
+  }
+
+  /**
+   * `link:<url>`: a click on an external link stores a marker so the creature appears
+   * once when the visitor returns (or immediately if opened in a new tab).
+   */
+  private followLink(spot: HiddenCreatureSpot, url: string): void {
+    const key = `${STORAGE_KEY}:waiting:${spot.id}`;
+    const waiting = (): boolean => {
+      try {
+        return !!localStorage.getItem(key);
+      } catch {
+        return false;
+      }
+    };
+    const setWaiting = (on: boolean): void => {
+      try {
+        if (on) localStorage.setItem(key, '1');
+        else localStorage.removeItem(key);
+      } catch {
+        // Private mode: not kept.
+      }
+    };
+    let released = false;
+    const releaseOnce = (): void => {
+      if (released) return;
+      released = true;
+      setWaiting(false);
+      void this.release(spot, true);
+    };
+    if (waiting()) releaseOnce();
+
+    const onPageShow = (ev: PageTransitionEvent): void => {
+      if (ev.persisted && waiting()) releaseOnce();
+    };
+    const onDocClick = (ev: MouseEvent): void => {
+      const target = ev.target;
+      if (!(target instanceof Element)) return;
+      const link = target.closest<HTMLAnchorElement>('a[href]');
+      if (!link || !link.href.startsWith(url)) return;
+      if (link.target === '_blank') releaseOnce();
+      else if (!released) setWaiting(true);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    document.addEventListener('click', onDocClick, true);
+    this.cleanups.push(() => {
+      window.removeEventListener('pageshow', onPageShow);
+      document.removeEventListener('click', onDocClick, true);
+    });
+  }
+
+  private async release(spot: HiddenCreatureSpot, once: boolean): Promise<void> {
+    const token = this.pageLoadToken;
+    await this.ensureCottonFallLoaded();
+    if (token !== this.pageLoadToken) return;
+
+    const el = document.createElement('cotton-fall');
+    if (spot.creature.normalUrl) el.setAttribute('img-normal', spot.creature.normalUrl);
+    if (spot.creature.clickUrl) el.setAttribute('img-click', spot.creature.clickUrl);
+    el.setAttribute('density', '1000');
+    el.setAttribute('size', String(Math.round(Math.min(200, window.innerWidth * 0.3))));
+    el.setAttribute('min-count', '1');
+    if (spot.creature.name) el.setAttribute('aria-label', spot.creature.name);
+    if (once) {
+      el.setAttribute('once', '');
+      el.setAttribute('spawn', 'viewport');
+    }
+
+    let announced = false;
+    el.addEventListener('click', () => {
+      if (announced) return;
+      announced = true;
+      void this.capture(spot);
+    });
+    el.addEventListener('cotton-fall-end', () => {
+      this.activeElements = this.activeElements.filter((x) => x !== el);
+    });
+
+    document.body.appendChild(el);
+    this.activeElements.push(el);
+  }
+
+  private async capture(spot: HiddenCreatureSpot): Promise<void> {
     let reply: FindReply | null;
     try {
       reply = await firstValueFrom(
-        this.http.post<FindReply>(this.bootstrap.siteUrl('/api/hidden-creatures/find'), { spot: item.spot.id }),
+        this.http.post<FindReply>(this.bootstrap.siteUrl('/api/hidden-creatures/find'), { spot: spot.id }),
       );
     } catch {
       reply = null;
     }
 
     const accountFound = reply && Array.isArray(reply.found) ? reply.found : null;
-    const isNew = accountFound ? !!reply?.new : this.markLocalFound(item.spot.id);
-    if (accountFound) this.markLocalFound(item.spot.id, accountFound);
+    const isNew = accountFound ? !!reply?.new : this.markLocalFound(spot.id);
+    if (accountFound) this.markLocalFound(spot.id, accountFound);
 
     const count = accountFound ? accountFound.length : this.localFoundIds().length;
-    const name = item.spot.creature.name || item.spot.creature.id;
+    const name = spot.creature.name || spot.creature.id;
     let message = isNew
       ? $localize`:@@creatures.found:Vous avez trouvé ${name}:name: (${count}:count:/${this.allSpotCount}:total:) !`
       : $localize`:@@creatures.foundAgain:Vous avez déjà trouvé ${name}:name: (${count}:count:/${this.allSpotCount}:total:).`;
@@ -116,35 +239,28 @@ export class HiddenCreaturesOverlay implements OnDestroy {
     }
   }
 
-  protected copyCode(): void {
-    if (this.lastCode && navigator.clipboard) {
-      void navigator.clipboard.writeText(this.lastCode).catch(() => undefined);
-    }
+  private clearPageState(): void {
+    this.pendingScrollSpots = [];
+    for (const cleanup of this.cleanups) cleanup();
+    this.cleanups = [];
+    for (const el of this.activeElements) el.remove();
+    this.activeElements = [];
   }
 
-  private async loadPage(url: string): Promise<void> {
-    this.released.set([]);
-    this.pendingScrollSpots = [];
-    const slug = this.extractSlug(url);
-    try {
-      const data = await firstValueFrom(
-        this.http.get<HiddenCreaturesStatePayload>(this.bootstrap.siteUrl('/api/hidden-creatures/state'), {
-          params: { page: slug },
-        }),
-      );
-      this.allSpotCount = data.totalSpots || data.spots.length;
-      const immediate: ActiveCreature[] = [];
-      for (const spot of data.spots ?? []) {
-        if (spot.when === 'scroll-end') {
-          this.pendingScrollSpots.push(spot);
-        } else {
-          immediate.push({ spot, clicked: false, once: false });
-        }
-      }
-      this.released.set(immediate);
-    } catch {
-      // Disabled or unavailable: stay silent.
+  private ensureCottonFallLoaded(): Promise<void> {
+    if (typeof customElements !== 'undefined' && customElements.get('cotton-fall')) {
+      return Promise.resolve();
     }
+    if (cottonFallLoadPromise) return cottonFallLoadPromise;
+    cottonFallLoadPromise = new Promise<void>((resolve) => {
+      const script = document.createElement('script');
+      script.src = this.bootstrap.siteUrl('/features/hidden-creatures/assets/cotton-fall.js');
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => resolve();
+      document.head.appendChild(script);
+    });
+    return cottonFallLoadPromise;
   }
 
   private extractSlug(url: string): string {

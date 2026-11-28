@@ -141,8 +141,10 @@ $bootstrapJson = json_encode(
     <?php foreach (spaShellDocumentStylesheets() as $dsCss): ?>
     <link rel="stylesheet" href="<?= h(dsUrl($dsCss)) ?>">
     <?php endforeach; ?>
-    <link rel="preload" href="<?= BASE_URL ?>/assets/font/alteredicons.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
-    <noscript><link rel="stylesheet" href="<?= BASE_URL ?>/assets/font/alteredicons.css"></noscript>
+    <?php $siteStylePath = __DIR__ . '/css/style.css'; ?>
+    <link rel="stylesheet" href="<?= h(BASE_URL . '/css/style.css' . (is_file($siteStylePath) ? '?v=' . filemtime($siteStylePath) : '')) ?>">
+    <?php $alteredIconsPath = __DIR__ . '/assets/font/alteredicons.css'; ?>
+    <link rel="stylesheet" href="<?= h(BASE_URL . '/assets/font/alteredicons.css' . (is_file($alteredIconsPath) ? '?v=' . filemtime($alteredIconsPath) : '')) ?>">
 
     <?php foreach ($manifest['css'] as $cssHref): ?>
     <link rel="stylesheet" href="<?= h($cssHref) ?>">

@@ -90,7 +90,7 @@
       <div class="row factions" role="group" aria-label="Faction">
         <span class="overline">Faction</span>
         @for (f of factions; track f.code) {
-          <ac-chip [label]="f.name" [dot]="f.color" [selected]="filters().factions.includes(f.code)" (selectedChange)="toggleFaction(f.code, $event)" />
+          <ac-chip [label]="f.name" [image]="f.icon" [selected]="filters().factions.includes(f.code)" (selectedChange)="toggleFaction(f.code, $event)" />
         }
         <!-- In this row's free space, so that the list does not move when the loading ends. -->
         @if (tab() === 'mine' && mineLoading()) {

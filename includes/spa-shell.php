@@ -7,6 +7,7 @@
  */
 
 require_once __DIR__ . '/altered-catalog.php';
+require_once __DIR__ . '/service-client.php';
 
 const SPA_APP_CONTRACT_VERSION = 2;
 

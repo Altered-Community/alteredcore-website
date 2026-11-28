@@ -56,7 +56,14 @@
               }
             </button>
           } @else if (item.children?.length) {
-            <button type="button" class="nav-link" [title]="item.label" [cdkMenuTriggerFor]="megaMenu">
+            <button
+              type="button"
+              class="nav-link dropdown-toggle"
+              [class.show]="openMegaId() === item.id"
+              [attr.aria-expanded]="openMegaId() === item.id"
+              [title]="item.label"
+              (click)="toggleMega(item.id)"
+            >
               @if (item.icon) {
                 <ac-icon [name]="item.icon" [size]="18" />
               }
@@ -65,54 +72,15 @@
               }
               <ac-icon name="chevron-down" [size]="14" />
             </button>
-            <ng-template #megaMenu>
-              <div class="az-mega" cdkMenu>
-                <div class="az-mega-inner">
-                  @for (col of columnsOf(item); track $index) {
-                    <div class="az-mega-col">
-                      @if (col.title) {
-                        <div class="az-mega-title">{{ col.title }}</div>
-                      }
-                      @for (child of col.items; track child.id) {
-                        @if (routeOf(child); as route) {
-                          <a class="az-mega-link" cdkMenuItem [routerLink]="route" routerLinkActive="active">
-                            @if (child.icon) {
-                              <span class="az-mega-icon"><ac-icon [name]="child.icon" [size]="18" /></span>
-                            }
-                            <span class="az-mega-text">
-                              <span class="az-mega-label">{{ child.label }}</span>
-                              @if (child.description) {
-                                <span class="az-mega-desc">{{ child.description }}</span>
-                              }
-                            </span>
-                          </a>
-                        } @else {
-                          <a
-                            class="az-mega-link"
-                            cdkMenuItem
-                            [href]="child.url"
-                            [attr.target]="isExternal(child.url, child.isBlank) ? '_blank' : null"
-                            [attr.rel]="isExternal(child.url, child.isBlank) ? 'noopener noreferrer' : null"
-                          >
-                            @if (child.icon) {
-                              <span class="az-mega-icon"><ac-icon [name]="child.icon" [size]="18" /></span>
-                            }
-                            <span class="az-mega-text">
-                              <span class="az-mega-label">{{ child.label }}</span>
-                              @if (child.description) {
-                                <span class="az-mega-desc">{{ child.description }}</span>
-                              }
-                            </span>
-                          </a>
-                        }
-                      }
-                    </div>
-                  }
-                </div>
-              </div>
-            </ng-template>
           } @else if (routeOf(item); as route) {
-            <a class="nav-link" [routerLink]="route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: route === '/' }" [title]="item.label">
+            <a
+              class="nav-link"
+              [routerLink]="route"
+              routerLinkActive="active"
+              [routerLinkActiveOptions]="{ exact: route === '/' }"
+              [title]="item.label"
+              (click)="closePanels()"
+            >
               @if (item.icon) {
                 <ac-icon [name]="item.icon" [size]="18" />
               }
@@ -127,6 +95,7 @@
               [attr.target]="isExternal(item.url, item.isBlank) ? '_blank' : null"
               [attr.rel]="isExternal(item.url, item.isBlank) ? 'noopener noreferrer' : null"
               [title]="item.label"
+              (click)="closePanels()"
             >
               @if (item.icon) {
                 <ac-icon [name]="item.icon" [size]="18" />
@@ -140,6 +109,53 @@
       </nav>
     </div>
   </div>
+
+  @if (openMegaItem(); as activeItem) {
+    <div class="az-mega">
+      <div class="az-mega-inner">
+        @for (col of columnsOf(activeItem); track $index) {
+          <div class="az-mega-col">
+            @if (col.title) {
+              <div class="az-mega-title">{{ col.title }}</div>
+            }
+            @for (child of col.items; track child.id) {
+              @if (routeOf(child); as route) {
+                <a class="az-mega-link" [routerLink]="route" routerLinkActive="active" (click)="closePanels()">
+                  @if (child.icon) {
+                    <span class="az-mega-icon"><ac-icon [name]="child.icon" [size]="18" /></span>
+                  }
+                  <span class="az-mega-text">
+                    <span class="az-mega-label">{{ child.label }}</span>
+                    @if (child.description) {
+                      <span class="az-mega-desc">{{ child.description }}</span>
+                    }
+                  </span>
+                </a>
+              } @else {
+                <a
+                  class="az-mega-link"
+                  [href]="child.url"
+                  [attr.target]="isExternal(child.url, child.isBlank) ? '_blank' : null"
+                  [attr.rel]="isExternal(child.url, child.isBlank) ? 'noopener noreferrer' : null"
+                  (click)="closePanels()"
+                >
+                  @if (child.icon) {
+                    <span class="az-mega-icon"><ac-icon [name]="child.icon" [size]="18" /></span>
+                  }
+                  <span class="az-mega-text">
+                    <span class="az-mega-label">{{ child.label }}</span>
+                    @if (child.description) {
+                      <span class="az-mega-desc">{{ child.description }}</span>
+                    }
+                  </span>
+                </a>
+              }
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
 </header>
 
 @if (mobileMenuOpen()) {

@@ -20,6 +20,7 @@ export class LoginPage implements OnInit {
 
   protected readonly isKeycloak = this.bootstrap.auth().provider === 'keycloak';
   protected readonly allowRegister = this.bootstrap.auth().allowRegister;
+  protected readonly siteName = this.bootstrap.siteName;
   protected readonly identifier = signal('');
   protected readonly password = signal('');
   protected readonly rememberMe = signal(false);
@@ -39,6 +40,10 @@ export class LoginPage implements OnInit {
 
   protected signInKeycloak(): void {
     this.auth.login(this.returnTo);
+  }
+
+  protected registerKeycloak(): void {
+    this.auth.login(this.returnTo, 'register');
   }
 
   protected onIdentifier(event: Event): void {

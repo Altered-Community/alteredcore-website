@@ -62,7 +62,7 @@ export class AuthService extends AuthSession {
     return of(false);
   }
 
-  login(returnTo?: string): void {
+  login(returnTo?: string, action?: 'login' | 'register'): void {
     const win = this.doc.defaultView;
     if (!win) return;
     const auth = this.bootstrap.auth();
@@ -70,7 +70,7 @@ export class AuthService extends AuthSession {
     const sep = auth.loginUrl.includes('?') ? '&' : '?';
     const url =
       auth.provider === 'keycloak'
-        ? `${auth.loginUrl}${sep}return=${encodeURIComponent(target)}`
+        ? `${auth.loginUrl}${sep}return=${encodeURIComponent(target)}${action === 'register' ? '&action=register' : ''}`
         : `${auth.loginUrl}${sep}redirect=${encodeURIComponent(target)}`;
     win.location.assign(url);
   }

@@ -1,3 +1,11 @@
 .discover-skeleton {
   height: 460px;
 }
+
+.discover-aside-host {
+  display: contents;
+}
+
+.discover-after-host {
+  grid-column: 1 / -1;
+}

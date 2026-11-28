@@ -1,15 +1,43 @@
 <div class="ac-page login-page">
-  <div class="ac-card ac-stack ac-stack--lg login-card">
-    <div class="login-head">
-      <h1 class="ac-text-title" i18n="@@login.title">Connexion</h1>
-      <p class="ac-text-muted" i18n="@@login.subtitle">Accédez à vos decks, votre collection et vos préférences.</p>
-    </div>
+  @if (isKeycloak) {
+    <div class="login-kc-wrap">
+      <div class="login-head login-head--kc">
+        <h1 class="section-title"><span i18n="@@login.kcTitle">Mon compte</span></h1>
+        <p class="ac-text-muted" i18n="@@login.kcSubtitle">Connectez-vous ou créez votre compte Altered.re.</p>
+      </div>
 
-    @if (isKeycloak) {
-      <button type="button" acButton [fullWidth]="true" icon="log-in" (click)="signInKeycloak()" i18n="@@login.keycloakBtn">
-        Se connecter avec Altered.re
-      </button>
-    } @else {
+      <div class="login-options">
+        <button type="button" class="login-option" (click)="signInKeycloak()">
+          <span class="login-option-icon"><ac-icon name="log-in" [size]="20" /></span>
+          <span class="login-option-body">
+            <span class="login-option-title" i18n="@@login.title">Connexion</span>
+            <span class="login-option-desc" i18n="@@login.kcSignInDesc">Vous avez déjà un compte ? Connectez-vous.</span>
+          </span>
+          <ac-icon name="chevron-right" class="login-option-arrow" [size]="16" />
+        </button>
+
+        <button type="button" class="login-option login-option--register" (click)="registerKeycloak()">
+          <span class="login-option-icon"><ac-icon name="user-plus" [size]="20" /></span>
+          <span class="login-option-body">
+            <span class="login-option-title" i18n="@@login.kcRegisterTitle">Créer un compte</span>
+            <span class="login-option-desc" i18n="@@login.kcRegisterDesc">Nouveau sur {{ siteName() }} ? Rejoignez-nous gratuitement.</span>
+          </span>
+          <ac-icon name="chevron-right" class="login-option-arrow" [size]="16" />
+        </button>
+      </div>
+
+      <p class="login-kc-note ac-text-small ac-text-muted">
+        <ac-icon name="shield-half" [size]="14" />
+        <span i18n="@@login.kcNote">Authentification via la plateforme Altered.re.</span>
+      </p>
+    </div>
+  } @else {
+    <div class="ac-card ac-stack ac-stack--lg login-card">
+      <div class="login-head">
+        <h1 class="ac-text-title" i18n="@@login.title">Connexion</h1>
+        <p class="ac-text-muted" i18n="@@login.subtitle">Accédez à vos decks, votre collection et vos préférences.</p>
+      </div>
+
       @if (error(); as err) {
         <div class="ac-notice ac-notice--danger" role="alert">
           <ac-icon name="circle-alert" />
@@ -48,6 +76,6 @@
           <a routerLink="/pages/register" i18n="@@login.registerLink">Pas encore de compte ? Créer un compte.</a>
         </p>
       }
-    }
-  </div>
+    </div>
+  }
 </div>

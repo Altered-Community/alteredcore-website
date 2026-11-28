@@ -1,3 +1,4 @@
+import { LowerCasePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -52,7 +53,7 @@ const CARD_TYPE_ORDER = ['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION
 
 @Component({
   selector: 'app-deck-vote-page',
-  imports: [AcButton, AcIconButton, AcIcon],
+  imports: [LowerCasePipe, AcButton, AcIconButton, AcIcon],
   host: { '(document:keydown.escape)': 'onEscape()' },
   templateUrl: './deck-vote.page.html',
   styleUrl: './deck-vote.page.scss',

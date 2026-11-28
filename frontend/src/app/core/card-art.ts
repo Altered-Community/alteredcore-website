@@ -3,7 +3,9 @@ import { assetUrl } from './asset-url';
 import { contentLocale } from './locale';
 import type { Locale } from './models';
 
-const CDN = environment.cdnUrl.replace(/\/$/, '');
+function cdnBase(): string {
+  return environment.cdnUrl.replace(/\/$/, '');
+}
 
 /** Local fallback from `features/cards/assets/img`. */
 export const CARD_BACK = assetUrl('assets/img/cardback.webp');
@@ -25,7 +27,7 @@ export function uniqueCardId(ref: string): string | null {
 
 /** CDN card image, `{CDN_URL}/cards/{lang}/{SET}/{REFERENCE}.webp` (docs/backend-api.md). */
 export function cardImageUrl(ref: string, locale: Locale = contentLocale()): string {
-  return `${CDN}/cards/${locale}/${setOfReference(ref)}/${ref}.webp`;
+  return `${cdnBase()}/cards/${locale}/${setOfReference(ref)}/${ref}.webp`;
 }
 
 /**
@@ -38,10 +40,11 @@ export function cardImageUrl(ref: string, locale: Locale = contentLocale()): str
 export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
   const id = uniqueCardId(ref);
   if (!id) return [CARD_BACK];
+  const cdn = cdnBase();
   const set = setOfReference(ref);
-  const out = [`${CDN}/illustrations/${set}/${id}_U_FRAMELESS_${frame}.webp`];
-  if (set === 'COREKS') out.push(`${CDN}/illustrations/CORE/${id.replace('_COREKS_', '_CORE_')}_U_FRAMELESS_${frame}.webp`);
-  out.push(`${CDN}/cards/assets/${set}/${id}_U.webp`, CARD_BACK);
+  const out = [`${cdn}/illustrations/${set}/${id}_U_FRAMELESS_${frame}.webp`];
+  if (set === 'COREKS') out.push(`${cdn}/illustrations/CORE/${id.replace('_COREKS_', '_CORE_')}_U_FRAMELESS_${frame}.webp`);
+  out.push(`${cdn}/cards/assets/${set}/${id}_U.webp`, CARD_BACK);
   return out;
 }
 
@@ -50,8 +53,9 @@ export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
  * (`illustrations/`, every hero), then `cards/assets/` (the art with the Altered logo), then the card.
  */
 export function heroArtSources(ref: string, locale: Locale = contentLocale()): string[] {
+  const cdn = cdnBase();
   const set = setOfReference(ref);
-  return [`${CDN}/illustrations/${set}/${ref}_FRAMELESS_T1.webp`, `${CDN}/cards/assets/${set}/${ref}.webp`, cardImageUrl(ref, locale), CARD_BACK];
+  return [`${cdn}/illustrations/${set}/${ref}_FRAMELESS_T1.webp`, `${cdn}/cards/assets/${set}/${ref}.webp`, cardImageUrl(ref, locale), CARD_BACK];
 }
 
 /** Ordered sources for an <img>: the card image (the unique illustration for uniques), then the card back. */

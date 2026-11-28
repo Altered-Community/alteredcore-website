@@ -1,6 +1,12 @@
 @use '@angular/cdk/overlay-prebuilt.css';
 
-/* Base document & scrollbar styling for the unified Angular 22 Full-SPA. */
+/* Document reboot & scrollbar styling for the unified Angular 22 Full-SPA (replaces Bootstrap reboot). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html {
   overflow-x: clip;
 }
@@ -13,6 +19,25 @@ body {
   background: var(--ac-color-bg-app);
   color: var(--ac-color-text);
   font: var(--ac-font-body);
+  font-weight: 400;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+:where(button, [role='button']) {
+  cursor: pointer;
+}
+
+:where(button:disabled) {
+  cursor: default;
+}
+
+:where(h1, h2, h3, h4, h5, h6, p, figure, blockquote) {
+  margin-top: 0;
 }
 
 a {
@@ -27,6 +52,378 @@ button {
 img {
   max-width: 100%;
 }
+
+.ac-pagination button {
+  min-width: var(--ac-control-sm);
+  height: var(--ac-control-sm);
+  padding: 0 var(--ac-space-2);
+  border: 0;
+  border-radius: var(--ac-radius-md);
+  background: transparent;
+  color: var(--ac-color-text-2);
+  font: var(--ac-font-body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .ac-pagination button:hover {
+    background: var(--ac-color-track);
+    color: var(--ac-color-text);
+  }
+}
+
+button.badge-category {
+  border: 0;
+  cursor: pointer;
+}
+
+ac-icon > :is(.fak, .fa-kit) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 1em;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Category filter buttons (News & Projects templates use <button> rather than <a>) */
+.cat-filter button {
+  display: inline-flex;
+  align-items: center;
+  height: var(--ac-control-sm);
+  padding: 0 var(--ac-space-3);
+  border: 1px solid var(--ac-color-border-control);
+  border-radius: var(--ac-radius-pill);
+  background: var(--ac-color-surface);
+  color: var(--ac-color-text-2);
+  font: var(--ac-font-small);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .cat-filter button:hover {
+    color: var(--ac-color-text);
+  }
+}
+
+.cat-filter button.active {
+  border-color: var(--ac-color-primary-border);
+  background: var(--ac-color-primary-soft);
+  color: var(--ac-color-primary-strong);
+}
+
+/* Announcements (home) and alert blocks in rich content */
+.alert,
+.hero-announcement {
+  --ac-alert-bg: var(--ac-color-info-soft);
+  --ac-alert-color: var(--ac-color-info);
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ac-radius-lg);
+  background: var(--ac-alert-bg);
+  color: var(--ac-alert-color);
+  font: var(--ac-font-body);
+  font-weight: 500;
+
+  a {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+  }
+}
+
+.hero-announcement {
+  border-radius: 0;
+  padding: var(--ac-space-3) 0;
+}
+
+.alert-primary,
+.alert-info {
+  --ac-alert-bg: var(--ac-color-info-soft);
+  --ac-alert-color: var(--ac-color-info);
+}
+
+.alert-success {
+  --ac-alert-bg: var(--ac-color-success-soft);
+  --ac-alert-color: var(--ac-color-success);
+}
+
+.alert-warning {
+  --ac-alert-bg: var(--ac-color-warning-soft);
+  --ac-alert-color: var(--ac-color-warning);
+}
+
+.alert-danger {
+  --ac-alert-bg: var(--ac-color-danger-soft);
+  --ac-alert-color: var(--ac-color-danger);
+}
+
+.alert-secondary,
+.alert-light,
+.alert-dark {
+  --ac-alert-bg: var(--ac-color-track);
+  --ac-alert-color: var(--ac-color-text-2);
+}
+
+/* Compatibility styles for CMS pages, TinyMCE HTML, and [btn] / [section-title] shortcodes */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-1-5);
+  min-height: var(--ac-control-md);
+  padding: 0 var(--ac-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ac-radius-control);
+  background: transparent;
+  color: var(--ac-color-text);
+  font: var(--ac-font-body-strong);
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--ac-duration-fast), border-color var(--ac-duration-fast), color var(--ac-duration-fast);
+}
+
+.btn-sm {
+  min-height: var(--ac-control-sm);
+  padding: 0 var(--ac-space-3);
+  border-radius: var(--ac-radius-md);
+  font: var(--ac-font-small);
+  font-weight: 700;
+}
+
+.btn-lg {
+  min-height: var(--ac-control-lg);
+  padding: 0 var(--ac-space-5);
+}
+
+.btn-primary,
+.btn-primary-altered {
+  background: var(--ac-color-primary);
+  border-color: var(--ac-color-primary);
+  color: var(--ac-color-on-primary);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ac-color-primary-strong);
+      border-color: var(--ac-color-primary-strong);
+      color: var(--ac-color-on-primary);
+    }
+  }
+}
+
+.btn-secondary,
+.btn-light,
+.btn-outline-secondary,
+.btn-outline-dark {
+  background: var(--ac-color-surface);
+  border-color: var(--ac-color-border-control);
+  color: var(--ac-color-text);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ac-color-bg-subtle);
+      color: var(--ac-color-text);
+    }
+  }
+}
+
+.btn-outline-primary {
+  background: var(--ac-color-surface);
+  border-color: var(--ac-color-primary-border);
+  color: var(--ac-color-primary);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ac-color-primary-soft);
+      border-color: var(--ac-color-primary);
+      color: var(--ac-color-primary-strong);
+    }
+  }
+}
+
+.btn-danger,
+.btn-outline-danger {
+  background: var(--ac-color-surface);
+  border-color: var(--ac-color-border-control);
+  color: var(--ac-color-required);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ac-color-danger-soft);
+      border-color: var(--ac-color-required);
+      color: var(--ac-color-required);
+    }
+  }
+}
+
+.btn-link {
+  color: var(--ac-color-link);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--ac-color-surface);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-card);
+  color: var(--ac-color-text);
+}
+
+.card-header {
+  padding: var(--ac-space-3) var(--ac-space-4);
+  background: var(--ac-color-bg-subtle);
+  border-bottom: 1px solid var(--ac-color-divider);
+  border-radius: calc(var(--ac-radius-card) - 1px) calc(var(--ac-radius-card) - 1px) 0 0;
+  font-weight: 700;
+}
+
+.card-body {
+  flex: 1 1 auto;
+  padding: var(--ac-space-4);
+}
+
+.card-footer {
+  padding: var(--ac-space-3) var(--ac-space-4);
+  background: var(--ac-color-bg-subtle);
+  border-top: 1px solid var(--ac-color-divider);
+}
+
+.card-title {
+  margin-bottom: var(--ac-space-2);
+  font: var(--ac-font-heading);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: var(--ac-space-4);
+  color: var(--ac-color-text);
+
+  :is(th, td) {
+    padding: var(--ac-space-2) var(--ac-space-3);
+    border-bottom: 1px solid var(--ac-color-divider);
+    text-align: left;
+  }
+
+  > thead th {
+    color: var(--ac-color-text-muted);
+    font: var(--ac-font-overline);
+    text-transform: uppercase;
+    letter-spacing: var(--ac-letter-spacing-overline);
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  padding: var(--ac-space-1) var(--ac-space-2);
+  border-radius: var(--ac-radius-pill);
+  font: var(--ac-font-caption);
+  line-height: 1;
+}
+
+.container,
+.container-fluid {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--ac-page-padding);
+}
+
+.container {
+  max-width: var(--ac-site-max-width);
+}
+
+/* Lightweight layout & utility classes for admin-authored TinyMCE HTML */
+.row {
+  --ac-row-gap: var(--ac-space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-row-gap);
+}
+
+.row.g-0 { --ac-row-gap: 0px; }
+.row.g-1 { --ac-row-gap: var(--ac-space-1); }
+.row.g-2 { --ac-row-gap: var(--ac-space-2); }
+.row.g-3 { --ac-row-gap: var(--ac-space-3); }
+.row.g-4 { --ac-row-gap: var(--ac-space-4); }
+
+.row > .col { flex: 1 0 0%; min-width: 0; }
+.col-12 { flex: 0 0 auto; width: 100%; }
+
+$grid-cols: (3, 4, 6, 8, 9, 12);
+
+@mixin col-rules($prefix) {
+  @each $n in $grid-cols {
+    $pct: calc($n * 100% / 12);
+    .col-#{$prefix}-#{$n} {
+      flex: 1 1 calc(#{$pct} - var(--ac-row-gap, var(--ac-space-4)));
+      min-width: 0;
+    }
+  }
+}
+
+@media (min-width: 576px) { @include col-rules(sm); }
+@media (min-width: 768px) { @include col-rules(md); }
+@media (min-width: 992px) { @include col-rules(lg); }
+@media (min-width: 1200px) { @include col-rules(xl); }
+
+.d-flex { display: flex; }
+.d-block { display: block; }
+.d-inline-flex { display: inline-flex; }
+.flex-column { flex-direction: column; }
+.flex-wrap { flex-wrap: wrap; }
+.align-items-center { align-items: center; }
+.align-items-start { align-items: flex-start; }
+.justify-content-between { justify-content: space-between; }
+.justify-content-center { justify-content: center; }
+.gap-1 { gap: var(--ac-space-1); }
+.gap-2 { gap: var(--ac-space-2); }
+.gap-3 { gap: var(--ac-space-3); }
+.gap-4 { gap: var(--ac-space-4); }
+
+.m-0 { margin: 0; }
+.mt-1 { margin-top: var(--ac-space-1); }
+.mt-2 { margin-top: var(--ac-space-2); }
+.mt-3 { margin-top: var(--ac-space-3); }
+.mt-4 { margin-top: var(--ac-space-4); }
+.mt-5 { margin-top: var(--ac-space-6); }
+.mb-0 { margin-bottom: 0; }
+.mb-1 { margin-bottom: var(--ac-space-1); }
+.mb-2 { margin-bottom: var(--ac-space-2); }
+.mb-3 { margin-bottom: var(--ac-space-3); }
+.mb-4 { margin-bottom: var(--ac-space-4); }
+.mb-5 { margin-bottom: var(--ac-space-6); }
+.ms-1 { margin-left: var(--ac-space-1); }
+.ms-2 { margin-left: var(--ac-space-2); }
+.me-1 { margin-right: var(--ac-space-1); }
+.me-2 { margin-right: var(--ac-space-2); }
+.p-2 { padding: var(--ac-space-2); }
+.p-3 { padding: var(--ac-space-3); }
+.p-4 { padding: var(--ac-space-4); }
+.py-3 { padding-block: var(--ac-space-3); }
+.py-4 { padding-block: var(--ac-space-4); }
+.py-5 { padding-block: var(--ac-space-6); }
+.px-3 { padding-inline: var(--ac-space-3); }
+.px-4 { padding-inline: var(--ac-space-4); }
+
+.w-100 { width: 100%; }
+.h-auto { height: auto; }
+.img-fluid { max-width: 100%; height: auto; }
+.rounded { border-radius: var(--ac-radius-control); }
+.fw-bold { font-weight: 700; }
+.small { font-size: var(--ac-font-size-small); }
+.text-center { text-align: center; }
+.text-muted { color: var(--ac-color-text-muted); }
+.text-primary { color: var(--ac-color-primary); }
+.text-success { color: var(--ac-color-success); }
+.text-danger { color: var(--ac-color-required); }
+.text-warning { color: var(--ac-color-warning); }
 
 :where(*) {
   scrollbar-width: thin;

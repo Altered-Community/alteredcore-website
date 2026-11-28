@@ -1,4 +1,4 @@
-<div class="ac-page content-page">
+<div class="container py-4 content-page">
   @if (loading()) {
     <div class="ac-card ac-stack">
       <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
@@ -11,11 +11,13 @@
       <p i18n="@@notFound.text">La page que vous recherchez n'existe pas ou n'est pas accessible.</p>
     </div>
   } @else if (page(); as p) {
-    <header class="ac-page-header">
-      <h1 class="ac-page-header__title">{{ p.title }}</h1>
+    <header class="d-flex align-items-center justify-content-between mb-4">
+      <div class="section-title mb-0">
+        <h1 class="content-title">{{ p.title }}</h1>
+      </div>
     </header>
     @if (p.contentHtml) {
-      <div class="news-detail-content ac-prose">
+      <div class="content-body">
         <ac-rich-content [html]="p.contentHtml" />
       </div>
     } @else {

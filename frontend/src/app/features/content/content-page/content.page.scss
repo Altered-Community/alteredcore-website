@@ -1,6 +1,18 @@
 .content-page {
-  display: grid;
-  gap: var(--ac-space-5);
+  min-width: 0;
+}
+
+.content-title {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.content-body {
+  font: var(--ac-font-prose);
+  line-height: 1.75;
+  color: var(--ac-color-text-2);
+  min-width: 0;
 }
 
 .content-skeleton {

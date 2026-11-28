@@ -40,7 +40,7 @@
     <span class="label">Faction</span>
     <div class="chips">
       @for (f of factions; track f.code) {
-        <ac-chip [label]="f.name" [dot]="f.color" [selected]="draft().factions.includes(f.code)" (selectedChange)="toggle(f.code, $event)" />
+        <ac-chip [label]="f.name" [image]="f.icon" [selected]="draft().factions.includes(f.code)" (selectedChange)="toggle(f.code, $event)" />
       }
     </div>
   </div>

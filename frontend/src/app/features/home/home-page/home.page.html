@@ -27,7 +27,7 @@
       @if (d.banner.bgImageUrl) {
         <div class="hero-overlay"></div>
       }
-      <div class="hero-content ac-page ac-page--wide">
+      <div class="hero-content container">
         <h1>{{ d.banner.title }}</h1>
         <p>{{ d.banner.subtitle }}</p>
         @if (d.banner.btnLabel && d.banner.btnUrl) {
@@ -42,7 +42,7 @@
 
     @if (d.announcement; as ann) {
       <div class="hero-announcement" [class]="'hero-announcement alert-' + ann.color" role="alert">
-        <div class="ac-page ac-page--wide home-announcement-inner">
+        <div class="container home-announcement-inner">
           @if (ann.icon) {
             <ac-icon [name]="ann.icon" [size]="20" />
           }
@@ -71,7 +71,7 @@
     }
   </div>
 
-  <div class="ac-page ac-page--wide home-sections">
+  <div class="container home-sections">
     @if (d.showNewsletter) {
       <section class="ac-card home-newsletter" aria-labelledby="home-nl-title">
         <div class="home-newsletter__copy">

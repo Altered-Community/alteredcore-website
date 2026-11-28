@@ -9,7 +9,7 @@
 }
 
 .iframe-shell--contained {
-  max-width: var(--ac-page-wide-width, 1280px);
+  max-width: var(--ac-page-max-width-wide);
   margin: 0 auto;
   padding: var(--ac-space-4);
 }

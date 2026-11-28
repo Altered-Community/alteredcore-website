@@ -5,17 +5,17 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: var(--ac-space-md);
+  gap: var(--ac-space-4);
 }
 
 .qrscan-hero-icon {
   --ac-icon-size: 3.5rem;
-  color: var(--ac-primary);
+  color: var(--ac-color-primary);
 }
 
 .qrscan-hint {
   margin: 0;
-  color: var(--ac-text-muted);
+  color: var(--ac-color-text-muted);
 }
 
 .qrscan-video-wrap {
@@ -23,9 +23,9 @@
   width: min(24rem, 100%);
   aspect-ratio: 1 / 1;
   overflow: hidden;
-  border-radius: var(--ac-radius-md);
-  border: 2px solid var(--ac-border);
-  background: var(--ac-surface-muted);
+  border-radius: var(--ac-radius-lg);
+  border: 2px solid var(--ac-color-primary);
+  background: var(--ac-color-bg-subtle);
 }
 
 .qrscan-video-wrap video {
@@ -38,7 +38,7 @@
 .qrscan-reticle {
   position: absolute;
   inset: 14%;
-  border: 2px solid var(--ac-primary);
+  border: 2px solid var(--ac-card-scan-reticle);
   border-radius: var(--ac-radius-sm);
   pointer-events: none;
 }
@@ -49,7 +49,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: var(--ac-space-sm);
+  gap: var(--ac-space-2);
 }
 
 .qrscan-file-input {

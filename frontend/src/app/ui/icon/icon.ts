@@ -1,5 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
+import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 
 /**
  * Lucide icons (lucide-static, ISC) and Simple Icons (CC0) inlined for the Angular app
@@ -339,6 +340,8 @@ export const AC_ICONS = {
     '<path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>',
   'pencil-ruler':
     '<path d="M13 7 8.7 2.7a2.41 2.41 0 0 0-3.4 0L2.7 5.3a2.41 2.41 0 0 0 0 3.4L7 13"/><path d="m8 6 2-2"/><path d="m18 16 2-2"/><path d="m17 11 4.3 4.3c.94.94.94 2.46 0 3.4l-2.6 2.6c-.94.94-2.46.94-3.4 0L11 17"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  route:
+    '<circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/>',
 } as const;
 
 const BRAND_ICONS = new Set<string>([
@@ -487,35 +490,72 @@ const FA_ICON_MAP: Record<string, AcIconName> = {
 
 export type AcIconName = keyof typeof AC_ICONS;
 
+export type ResolvedIcon =
+  | { kind: 'glyph'; classes: string }
+  | { kind: 'inline'; name: AcIconName; spin: boolean }
+  | { kind: 'sprite'; name: string; spin: boolean };
+
+const FA_STYLE_OR_SIZE =
+  /^(fa|fas|far|fab|fa-(solid|regular|brands|light|thin|duotone|sharp|fw|xs|sm|lg|[0-9]+x|spin|pulse|beat|fade|flip|shake|bounce|inverse|border|pull-left|pull-right|stack|stack-1x|stack-2x|ul|li))$/i;
+const SAFE_CLASS_TOKEN = /^[a-z0-9_-]+$/i;
+const SAFE_ICON_NAME = /^[a-z0-9-]+$/;
+
 const cache = new Map<string, SafeHtml>();
 
 /**
- * Resolves a Lucide name or legacy Font Awesome class string (e.g. `fa-solid fa-house`)
- * stored in DB navigation/footer config to a known `AcIconName`.
+ * Resolves a Lucide name, a sprite symbol name, an Altered glyph (`fak fa-...`), or a legacy
+ * Font Awesome class string (`fa-solid fa-house`) stored in DB navigation/footer config.
  */
-export function resolveIconName(raw: string): AcIconName {
-  if (!raw) return 'link';
-  if (raw in AC_ICONS) return raw as AcIconName;
-  const cleaned =
-    raw
-      .trim()
+export function resolveIcon(raw: string): ResolvedIcon | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (/(^|\s)(fak|fa-kit)(\s|$)/i.test(trimmed)) {
+    const classes = trimmed
       .split(/\s+/)
-      .filter(
-        (token) =>
-          !/^fa-(solid|regular|brands|light|thin|duotone|sharp|fw|lg|sm|xs|xl|2xl)$/i.test(token),
-      )
-      .map((token) => token.replace(/^fa-/i, ''))
-      .find((token) => token.length > 0) ?? '';
-  if (cleaned in AC_ICONS) return cleaned as AcIconName;
-  const mapped = FA_ICON_MAP[cleaned];
-  if (mapped && mapped in AC_ICONS) return mapped;
-  return 'link';
+      .filter((t) => SAFE_CLASS_TOKEN.test(t))
+      .map((t) => (/^fa-(spin|pulse)$/i.test(t) ? 'ac-icon--spin' : t));
+    return classes.length ? { kind: 'glyph', classes: classes.join(' ') } : null;
+  }
+
+  if (!trimmed.includes(' ') && !trimmed.startsWith('fa-')) {
+    if (trimmed in AC_ICONS) return { kind: 'inline', name: trimmed as AcIconName, spin: false };
+    return SAFE_ICON_NAME.test(trimmed) ? { kind: 'sprite', name: trimmed, spin: false } : null;
+  }
+
+  const tokens = trimmed.split(/\s+/);
+  let spin = false;
+  let candidate: string | null = null;
+  for (const cls of tokens) {
+    if (/^fa-(spin|pulse)$/i.test(cls)) {
+      spin = true;
+      continue;
+    }
+    if (FA_STYLE_OR_SIZE.test(cls)) continue;
+    if (cls.startsWith('fa-') && candidate === null) {
+      const fa = cls.slice(3);
+      candidate = (FA_ICON_MAP as Record<string, string>)[fa] ?? fa;
+    }
+  }
+  if (!candidate) return null;
+  if (candidate in AC_ICONS) return { kind: 'inline', name: candidate as AcIconName, spin };
+  return SAFE_ICON_NAME.test(candidate) ? { kind: 'sprite', name: candidate, spin } : null;
 }
 
 /**
- * `<ac-icon name="trash-2" />`: renders `<svg class="ac-icon">` (design-system/css/components/icon.css).
- * The host element is `display: contents`, so the SVG is the box that layouts and selectors see;
- * `size` sets `--ac-icon-size`, `strokeWidth` sets `--ac-icon-stroke`.
+ * Resolves a Lucide name or legacy Font Awesome class string to a Lucide/Simple Icons name,
+ * or `null` when empty or unsafe.
+ */
+export function resolveIconName(raw: string): string | null {
+  const res = resolveIcon(raw);
+  return res && res.kind !== 'glyph' ? res.name : null;
+}
+
+/**
+ * `<ac-icon name="trash-2" />`: renders `<svg class="ac-icon">` (design-system/css/components/icon.css),
+ * falls back to `<use href=".../design-system/icons/sprite.svg#..." />` for the full Lucide set,
+ * and leaves Altered glyph font classes (`fak` / `fa-kit`) as `<i>` elements.
+ * The host element is `display: contents`, so the SVG or glyph is the box layouts see.
  */
 @Component({
   selector: 'ac-icon',
@@ -528,24 +568,45 @@ export function resolveIconName(raw: string): AcIconName {
 })
 export class AcIcon {
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly bootstrap = inject(SiteBootstrapService, { optional: true });
   readonly name = input.required<AcIconName | (string & {})>();
   readonly size = input<number>(16);
   readonly strokeWidth = input<number>(2);
 
   protected readonly svg = computed(() => {
-    const resolved = resolveIconName(this.name());
-    const key = `${resolved}|${this.size()}|${this.strokeWidth()}`;
+    const raw = this.name();
+    const size = this.size();
+    const strokeWidth = this.strokeWidth();
+    const base = (this.bootstrap?.baseUrl?.() ?? '').replace(/\/+$/, '');
+    const key = `${base}|${raw}|${size}|${strokeWidth}`;
     let out = cache.get(key);
-    if (!out) {
-      const brand = BRAND_ICONS.has(resolved);
+    if (out !== undefined) return out;
+
+    const resolved = resolveIcon(raw);
+    if (!resolved) {
+      out = this.sanitizer.bypassSecurityTrustHtml('');
+    } else if (resolved.kind === 'glyph') {
       out = this.sanitizer.bypassSecurityTrustHtml(
-        `<svg class="ac-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" ` +
+        `<i class="${resolved.classes}" aria-hidden="true" style="font-size: ${size}px"></i>`,
+      );
+    } else if (resolved.kind === 'inline') {
+      const brand = BRAND_ICONS.has(resolved.name);
+      const cls = resolved.spin ? 'ac-icon ac-icon--spin' : 'ac-icon';
+      out = this.sanitizer.bypassSecurityTrustHtml(
+        `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" ` +
           `fill="${brand ? 'currentColor' : 'none'}" stroke="${brand ? 'none' : 'currentColor'}" ` +
           `stroke-linecap="round" stroke-linejoin="round" ` +
-          `style="--ac-icon-size: ${this.size()}px; --ac-icon-stroke: ${this.strokeWidth()}px">${AC_ICONS[resolved]}</svg>`,
+          `style="--ac-icon-size: ${size}px; --ac-icon-stroke: ${strokeWidth}px">${AC_ICONS[resolved.name]}</svg>`,
       );
-      cache.set(key, out);
+    } else {
+      const cls = resolved.spin ? 'ac-icon ac-icon--spin' : 'ac-icon';
+      out = this.sanitizer.bypassSecurityTrustHtml(
+        `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" ` +
+          `style="--ac-icon-size: ${size}px; --ac-icon-stroke: ${strokeWidth}px">` +
+          `<use href="${base}/design-system/icons/sprite.svg#${resolved.name}"></use></svg>`,
+      );
     }
+    cache.set(key, out);
     return out;
   });
 }

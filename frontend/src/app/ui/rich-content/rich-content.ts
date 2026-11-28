@@ -13,6 +13,8 @@ import { RichCardLightboxOverlay, type RichCardLightboxData } from './rich-card-
   selector: 'ac-rich-content',
   host: {
     '(click)': 'onClick($event)',
+    '[class.ac-prose]': 'prose()',
+    '[innerHTML]': 'rendered()',
   },
   templateUrl: './rich-content.html',
   styleUrl: './rich-content.scss',
@@ -26,6 +28,7 @@ export class AcRichContent {
 
   readonly html = input('');
   readonly trusted = input(true);
+  readonly prose = input(false);
 
   protected readonly rendered = computed<SafeHtml>(() => {
     const raw = this.html();

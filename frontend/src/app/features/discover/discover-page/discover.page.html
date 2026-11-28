@@ -82,9 +82,13 @@
 
       <div class="discover-content">
         @for (s of d.sections; track s.id) {
-          <section class="discover-section" [id]="s.id" [attr.aria-labelledby]="s.id + '-title'">
+          <section
+            [class]="'discover-section' + (s.asideHtml ? ' discover-section--aside' : '') + (s.asideClass || '')"
+            [id]="s.id"
+            [attr.aria-labelledby]="s.id + '-title'"
+          >
             @if (s.asideHtml) {
-              <ac-rich-content [html]="s.asideHtml" />
+              <ac-rich-content class="discover-aside-host" [html]="s.asideHtml" />
             }
             <div class="discover-section__main">
               <h2 class="discover-section__title" [id]="s.id + '-title'">
@@ -95,7 +99,7 @@
               </div>
             </div>
             @if (s.afterHtml) {
-              <ac-rich-content [html]="s.afterHtml" />
+              <ac-rich-content class="discover-after-host" [html]="s.afterHtml" />
             }
           </section>
         }

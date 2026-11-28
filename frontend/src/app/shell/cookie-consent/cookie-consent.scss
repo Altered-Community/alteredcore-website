@@ -1,7 +1,7 @@
 .cookie-backdrop {
   position: fixed;
   inset: 0;
-  z-index: var(--ac-z-modal);
+  z-index: var(--ac-z-overlay);
   display: flex;
   align-items: center;
   justify-content: center;
