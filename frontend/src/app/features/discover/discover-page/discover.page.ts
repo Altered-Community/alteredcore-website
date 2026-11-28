@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, ElementRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnDestroy, OnInit, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -30,6 +30,17 @@ export class DiscoverPage implements OnInit, OnDestroy {
   private styleLink: HTMLLinkElement | null = null;
   private observer: IntersectionObserver | null = null;
   private videoTimers: ReturnType<typeof setTimeout>[] = [];
+  private boundRoot: HTMLElement | null = null;
+
+  constructor() {
+    effect(() => {
+      const el = this.rootEl()?.nativeElement;
+      const d = this.data();
+      if (!el || !d || el === this.boundRoot) return;
+      this.boundRoot = el;
+      untracked(() => this.bindInteractions(el));
+    });
+  }
 
   ngOnInit(): void {
     this.ensureStylesheet();
@@ -63,11 +74,6 @@ export class DiscoverPage implements OnInit, OnDestroy {
       if (res.metaTitle) {
         this.title.setTitle(`${res.metaTitle} — ${this.bootstrap.siteName()}`);
       }
-      queueMicrotask(() => {
-        if (!this.destroyRef.destroyed) {
-          this.bindInteractions();
-        }
-      });
     } catch {
       this.error.set(true);
     } finally {
@@ -86,10 +92,7 @@ export class DiscoverPage implements OnInit, OnDestroy {
     this.doc.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  private bindInteractions(): void {
-    const root = this.rootEl()?.nativeElement;
-    if (!root) return;
-
+  private bindInteractions(root: HTMLElement): void {
     this.observer?.disconnect();
     const sections = Array.from(root.querySelectorAll<HTMLElement>('.discover-section[id]'));
     if (sections.length && 'IntersectionObserver' in (this.doc.defaultView ?? {})) {
@@ -240,6 +243,8 @@ export class DiscoverPage implements OnInit, OnDestroy {
           );
         };
 
+        video.muted = true;
+        video.playsInline = true;
         video.loop = false;
         video.playbackRate = rate;
         video.addEventListener('timeupdate', update);

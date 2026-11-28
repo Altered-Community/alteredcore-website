@@ -561,10 +561,10 @@ export function resolveIconName(raw: string): string | null {
   selector: 'ac-icon',
   host: {
     'aria-hidden': 'true',
-    style: 'display: contents',
     '[innerHTML]': 'svg()',
   },
   templateUrl: './icon.html',
+  styleUrl: './icon.scss',
 })
 export class AcIcon {
   private readonly sanitizer = inject(DomSanitizer);

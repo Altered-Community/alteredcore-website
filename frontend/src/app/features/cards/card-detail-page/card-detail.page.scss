@@ -92,6 +92,83 @@
   line-height: 1.5;
 }
 
+.card-glyph {
+  font-family: 'Altered Icons', sans-serif;
+  display: inline-block;
+  line-height: 1;
+  vertical-align: -0.08em;
+}
+
+.card-cost-digit {
+  font-family: 'Altered Circled', sans-serif;
+  line-height: 1;
+}
+
+.card-effect-italic {
+  font-style: italic;
+}
+
+.card-effect-underline {
+  text-decoration: underline;
+}
+
+.card-effect-gold {
+  color: var(--ac-cards-unique);
+  font-weight: 700;
+}
+
+.card-detail-set-val {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}
+
+.card-detail-formats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-1-5) var(--ac-space-4);
+}
+
+.card-detail-format-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}
+
+.card-detail-format-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--ac-color-text-muted);
+}
+
+.card-detail-format-dot--blue {
+  background: var(--ac-color-primary);
+}
+
+.card-detail-format-dot--violet {
+  background: var(--ac-color-info);
+}
+
+.card-detail-format-dot--neutral {
+  background: var(--ac-color-text-muted);
+}
+
+.card-detail-format-illegal {
+  color: var(--ac-color-danger);
+  opacity: 0.78;
+}
+
+.card-lang-flag {
+  width: 16px;
+  height: 12px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
 .card-info-dl {
   display: grid;
   grid-template-columns: minmax(110px, 160px) 1fr;

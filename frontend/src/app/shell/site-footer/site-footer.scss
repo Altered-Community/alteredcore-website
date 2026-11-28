@@ -49,6 +49,10 @@
   color: var(--ac-color-text-2);
 }
 
+.footer-col--mobile .footer-col-content ::ng-deep img {
+  filter: var(--ac-footer-logo-filter, none);
+}
+
 .footer-links {
   list-style: none;
   margin: 0;

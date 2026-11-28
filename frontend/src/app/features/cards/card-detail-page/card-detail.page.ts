@@ -10,10 +10,15 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardImageSources } from '../../../core/card-art';
 import { CardCatalogService } from '../../../core/card-catalog.service';
+import { CARD_SETS, rarityOptionsFor } from '../../../core/card-filters';
 import { effectLines } from '../../../core/card-text';
+import { PROMO_SETS, termLabel } from '../../../core/card-vocabulary';
 import { CollectionService } from '../../../core/collection.service';
 import { DecksApiService } from '../../../core/decks-api.service';
 import { FavoritesService } from '../../../core/favorites.service';
+import { allowedInFormat } from '../../../core/format-rules';
+import { BGA_SETS, visibleFormats } from '../../../core/formats';
+import { FormatsService } from '../../../core/formats.service';
 import { uiLocale } from '../../../core/i18n';
 import { contentLocale } from '../../../core/locale';
 import { localizedText, type Card, type Deck, type Locale, type Localized } from '../../../core/models';
@@ -57,6 +62,30 @@ const RARITY_GEM: Record<string, string> = {
   UNIQUE: 'U',
 };
 
+const SET_ICONS: Readonly<Record<string, string>> = {
+  CORE: 'fa-kit fa-ext-coreset',
+  COREKS: 'fa-kit fa-ks-set-icon',
+  ALIZE: 'fa-kit fa-tbf',
+  BISE: 'fa-kit fa-wfm',
+  CYCLONE: 'fa-kit fa-sky',
+  DUSTER: 'fa-kit fa-sdu',
+  EOLE: 'fa-kit fa-roc',
+  FUGUE: 'fa-kit fa-nej',
+  DUSTEROP: 'trophy',
+  EOLEOP: 'trophy',
+  EOLETOP: 'trophy',
+  DUSTERTOP: 'box',
+  DUSTERCB: 'layers',
+  EOLECB: 'layers',
+  TCS3: 'shield-half',
+  WCQ25: 'fa-kit fa-alt-wchampion',
+  WCS25: 'fa-kit fa-alt-wchampion',
+  WCS26: 'fa-kit fa-alt-wchampion',
+  WCF25: 'fa-kit fa-alt-wchampion2',
+  JUDGE: 'scale',
+  MUSUBI: 'network',
+};
+
 @Component({
   selector: 'app-card-detail-page',
   imports: [UpperCasePipe, RouterLink, AcButton, AcIcon, AcCardArt, AcStepper, AcTabs],
@@ -75,6 +104,7 @@ export class CardDetailPage {
   protected readonly fav = inject(FavoritesService);
   protected readonly coll = inject(CollectionService);
   private readonly decksApi = inject(DecksApiService);
+  private readonly formats = inject(FormatsService);
 
   protected readonly ref = signal('');
   protected readonly cardLang = signal('en');
@@ -104,6 +134,27 @@ export class CardDetailPage {
     ocean: assetUrl('assets/biome/O.webp'),
   };
   protected readonly deckSearchPh = $localize`:@@cardDetail.deckSearchPh:Rechercher un deck…`;
+  protected readonly mainCostLabel = $localize`:@@cardDetail.mainCost:Main`;
+  protected readonly recallCostLabel = $localize`:@@cardDetail.recallCost:Réserve`;
+
+  protected readonly cardFormats = computed(() => {
+    const c = this.card();
+    if (!c) return { legal: [], illegal: [] };
+    const legal: { value: string; label: string; badgeTone: 'blue' | 'violet' | 'neutral' }[] = [];
+    const illegal: { value: string; label: string }[] = [];
+    for (const fmt of visibleFormats()) {
+      const rules = this.formats.rulesFor(fmt.value);
+      if (!rules) continue;
+      if (allowedInFormat(c, rules)) legal.push({ value: fmt.value, label: fmt.label, badgeTone: fmt.badgeTone });
+      else illegal.push({ value: fmt.value, label: fmt.label });
+    }
+    return { legal, illegal };
+  });
+
+  protected readonly bgaNotLegal = computed(() => {
+    const setRef = this.card()?.set?.reference ?? '';
+    return setRef !== '' && BGA_SETS[setRef] === false;
+  });
 
   protected readonly cardName = computed(() => {
     const c = this.card();
@@ -259,6 +310,36 @@ export class CardDetailPage {
   protected rarityGemUrl(rarityRef: string | undefined): string | null {
     const letter = RARITY_GEM[rarityRef ?? ''];
     return letter ? assetUrl(`assets/gems/${letter}.png`) : null;
+  }
+
+  protected rarityLabel(rarityRef: string | undefined): string {
+    if (!rarityRef) return '';
+    return rarityOptionsFor().find((r) => r.value === rarityRef)?.label ?? rarityRef;
+  }
+
+  protected setLabel(c: Card): string {
+    const ref = c.set?.reference ?? '';
+    if (ref) {
+      const mainSet = CARD_SETS.find((s) => s.reference === ref);
+      if (mainSet) return mainSet.name;
+      const promoSet = PROMO_SETS.find((s) => s.code === ref);
+      if (promoSet) return termLabel(promoSet);
+    }
+    return c.set?.name || ref;
+  }
+
+  protected setIcon(c: Card): string | null {
+    const ref = c.set?.reference ?? '';
+    return SET_ICONS[ref] ?? null;
+  }
+
+  protected biomeStat(c: Card, key: 'forest' | 'mountain' | 'ocean'): string | null {
+    const dp = c.displayPowers?.[key];
+    if (dp !== undefined && dp !== null) {
+      return String(dp).replace(/^#(.+)#$/, '$1');
+    }
+    const raw = key === 'forest' ? c.forestPower : key === 'mountain' ? c.mountainPower : c.oceanPower;
+    return raw !== undefined && raw !== null ? String(raw) : null;
   }
 
   protected factionIconUrl(code: string | undefined): string | null {

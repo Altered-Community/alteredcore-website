@@ -4,6 +4,7 @@ initLang();
 
 $discoverDir = dirname(__DIR__, 3) . '/pages/_discover';
 $tx = pageTexts($discoverDir . '/lang');
+$rawText = static fn(string $key): string => (string)($tx[$key] ?? $key);
 
 $sectionDefs = [
     ['id' => 'world'],
@@ -26,7 +27,7 @@ foreach ($sectionDefs as $s) {
     $bodyHtml = (string)ob_get_clean();
     $sections[] = [
         'id'         => $id,
-        'title'      => pageText($tx, 'nav.' . $id),
+        'title'      => $rawText('nav.' . $id),
         'asideHtml'  => $_aside,
         'asideClass' => $_asideClass,
         'bodyHtml'   => $bodyHtml,
@@ -37,17 +38,17 @@ foreach ($sectionDefs as $s) {
 apiReply(200, [
     'metaTitle'       => (string)($tx['meta.title'] ?? ''),
     'metaDescription' => (string)($tx['meta.description'] ?? ''),
-    'headerTitle'     => pageText($tx, 'header.title'),
+    'headerTitle'     => $rawText('header.title'),
     'toc'             => [
-        'label'    => pageText($tx, 'toc.label'),
-        'toggle'   => pageText($tx, 'toc.toggle'),
-        'rules'    => pageText($tx, 'toc.rules'),
-        'faq'      => pageText($tx, 'toc.faq'),
-        'bgaLink'  => pageText($tx, 'toc.bga_link'),
-        'bga'      => pageText($tx, 'toc.bga'),
-        'discord'  => pageText($tx, 'toc.discord'),
-        'donate'   => pageText($tx, 'toc.donate'),
-        'external' => pageText($tx, 'toc.external'),
+        'label'    => $rawText('toc.label'),
+        'toggle'   => $rawText('toc.toggle'),
+        'rules'    => $rawText('toc.rules'),
+        'faq'      => $rawText('toc.faq'),
+        'bgaLink'  => $rawText('toc.bga_link'),
+        'bga'      => $rawText('toc.bga'),
+        'discord'  => $rawText('toc.discord'),
+        'donate'   => $rawText('toc.donate'),
+        'external' => $rawText('toc.external'),
     ],
     'sections'        => $sections,
 ]);

@@ -27,7 +27,7 @@
       (click)="setTab('physical')"
     >
       <ac-icon name="map-pin" [size]="20" />
-      <span i18n="@@events.tabPhysical">Tournois physiques</span>
+      <span i18n="@@events.tabPhysical">Physique</span>
       @if (physicalCount() > 0) {
         <span class="ac-count">{{ physicalCount() }}</span>
       }
@@ -56,6 +56,11 @@
   } @else if (payload(); as data) {
     @if (activeTab() === 'calendar') {
       <section class="events-section">
+        <p class="events-cal-legend">
+          <ac-icon name="info" [size]="14" />
+          <span i18n="@@events.calLegend">Événements physiques et en ligne</span>
+        </p>
+
         <div class="events-cal-toolbar">
           <div class="events-source-filters" role="group">
             <button
@@ -119,69 +124,74 @@
           </div>
           <div class="events-cal-grid">
             @for (cell of calendarCells(); track cell.dateKey) {
-              <button
-                type="button"
-                class="events-cal-day"
-                [class.is-outside]="!cell.inMonth"
-                [class.is-today]="cell.isToday"
-                [class.is-selected]="selectedDate() === cell.dateKey"
-                [class.has-events]="cell.hasEvents"
-                [class.has-frontier]="!!cell.frontierColor"
-                [class.has-frontier-start]="!!cell.frontierStartLabel"
-                [style.--re-frontier-color]="cell.frontierColor"
-                (click)="selectedDate.set(cell.dateKey)"
-              >
-                @if (cell.frontierStartLabel) {
-                  <span class="events-cal-frontier-start-tag" [title]="cell.frontierStartLabel">{{ cell.frontierStartLabel }}</span>
-                }
-                <span class="events-cal-day-num">{{ cell.dayNumber }}</span>
-                @if (cell.physicalCount > 0 || cell.bgaCount > 0) {
-                  <span class="events-cal-marks">
-                    @if (cell.physicalCount > 0) {
-                      <span class="events-cal-chip events-cal-chip--physical">
-                        <ac-icon name="map-pin" [size]="11" />
-                        <span>{{ cell.physicalCount }}</span>
-                      </span>
-                    }
-                    @if (cell.bgaCount > 0) {
-                      <span class="events-cal-chip events-cal-chip--bga">
-                        <ac-icon name="globe" [size]="11" />
-                        <span>{{ cell.bgaCount }}</span>
-                      </span>
-                    }
-                  </span>
-                }
-              </button>
+              @if (!cell.inMonth) {
+                <div class="events-cal-day events-cal-day--empty" aria-hidden="true"></div>
+              } @else {
+                <button
+                  type="button"
+                  class="events-cal-day"
+                  [class.is-today]="cell.isToday"
+                  [class.is-selected]="selectedDate() === cell.dateKey"
+                  [class.has-events]="cell.hasEvents"
+                  [class.has-frontier]="!!cell.frontierColor"
+                  [class.has-frontier-start]="!!cell.frontierStartLabel"
+                  [style.--re-frontier-color]="cell.frontierColor"
+                  (click)="selectedDate.set(cell.dateKey)"
+                >
+                  @if (cell.frontierStartLabel) {
+                    <span class="events-cal-frontier-start-tag" [title]="cell.frontierStartLabel">{{ cell.frontierStartLabel }}</span>
+                  }
+                  <span class="events-cal-day-num">{{ cell.dayNumber }}</span>
+                  @if (cell.physicalCount > 0 || cell.bgaCount > 0) {
+                    <span class="events-cal-marks">
+                      @if (cell.physicalCount > 0) {
+                        <span class="events-cal-chip events-cal-chip--physical">
+                          <ac-icon name="map-pin" [size]="11" />
+                          <span>{{ cell.physicalCount }}</span>
+                        </span>
+                      }
+                      @if (cell.bgaCount > 0) {
+                        <span class="events-cal-chip events-cal-chip--bga">
+                          <ac-icon name="globe" [size]="11" />
+                          <span>{{ cell.bgaCount }}</span>
+                        </span>
+                      }
+                    </span>
+                  }
+                </button>
+              }
             }
           </div>
         </div>
 
-        <div class="ac-card events-day-panel">
-          <h2 class="ac-section-title events-day-title">{{ selectedDateFormatted() }}</h2>
-          @for (ev of selectedDayEvents(); track ev.id) {
-            <a class="events-day-item" [href]="ev.url" target="_blank" rel="noopener">
-              <span
-                class="events-dot"
-                [class.events-dot--physical]="ev.source === 'physical'"
-                [class.events-dot--bga]="ev.source === 'bga'"
-              ></span>
-              <div class="events-day-item-body">
-                <div class="events-day-item-title">
-                  <strong>{{ ev.name }}</strong>
-                  @if (ev.source === 'physical') {
-                    <span class="events-source-badge events-source-badge--physical" i18n="@@events.sourcePhysical">Physique</span>
-                  } @else {
-                    <span class="events-source-badge events-source-badge--bga" i18n="@@events.sourceBga">En ligne</span>
-                  }
+        @if (selectedDate()) {
+          <div class="ac-card events-day-panel">
+            <h2 class="ac-section-title events-day-title">{{ selectedDateFormatted() }}</h2>
+            @for (ev of selectedDayEvents(); track ev.id) {
+              <a class="events-day-item" [href]="ev.url" target="_blank" rel="noopener">
+                <span
+                  class="events-dot"
+                  [class.events-dot--physical]="ev.source === 'physical'"
+                  [class.events-dot--bga]="ev.source === 'bga'"
+                ></span>
+                <div class="events-day-item-body">
+                  <div class="events-day-item-title">
+                    <strong>{{ ev.name }}</strong>
+                    @if (ev.source === 'physical') {
+                      <span class="events-source-badge events-source-badge--physical" i18n="@@events.sourcePhysical">Physique</span>
+                    } @else {
+                      <span class="events-source-badge events-source-badge--bga" i18n="@@events.sourceBga">En ligne</span>
+                    }
+                  </div>
+                  <span class="events-meta">{{ ev.subtitle || ev.timeLabel }}</span>
                 </div>
-                <span class="events-meta">{{ ev.subtitle || ev.timeLabel }}</span>
-              </div>
-              <ac-icon name="external-link" />
-            </a>
-          } @empty {
-            <p class="events-meta" i18n="@@events.noDayEvents">Aucun événement prévu ce jour.</p>
-          }
-        </div>
+                <ac-icon name="external-link" />
+              </a>
+            } @empty {
+              <p class="events-meta" i18n="@@events.noDayEvents">Aucun événement prévu ce jour.</p>
+            }
+          </div>
+        }
       </section>
     } @else if (activeTab() === 'physical') {
       <section class="events-section">
@@ -391,4 +401,6 @@
       </section>
     }
   }
+
+  <p class="events-credit">Plugin by <strong>Benhol</strong> and <strong>Re:Union team</strong></p>
 </div>

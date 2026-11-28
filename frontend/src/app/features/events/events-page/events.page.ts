@@ -105,7 +105,7 @@ export class EventsPage implements OnInit {
   protected readonly payload = signal<EventsStatePayload | null>(null);
   protected readonly activeTab = signal<EventsTab>('calendar');
   protected readonly calendarSource = signal<SourceFilter>('all');
-  protected readonly selectedDate = signal<string>(this.todayIso());
+  protected readonly selectedDate = signal<string | null>(null);
   protected readonly currentMonth = signal<Date>(this.monthStart(new Date()));
 
   protected readonly city = signal('');
@@ -146,7 +146,7 @@ export class EventsPage implements OnInit {
     const year = start.getFullYear();
     const month = start.getMonth();
     const firstWeekday = (start.getDay() + 6) % 7; // Monday = 0
-    const gridStart = new Date(year, month, 1 - firstWeekday);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
     const today = this.todayIso();
     const sourceFilter = this.calendarSource();
 
@@ -190,8 +190,22 @@ export class EventsPage implements OnInit {
 
     const seasons = p?.frontierSeasons ?? [];
     const cells: CalendarCell[] = [];
-    for (let i = 0; i < 42; i++) {
-      const cellDate = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
+    for (let i = 0; i < firstWeekday; i++) {
+      cells.push({
+        dateKey: `blank-pre-${i}`,
+        dayNumber: 0,
+        inMonth: false,
+        isToday: false,
+        frontierColor: null,
+        frontierStartLabel: null,
+        physicalCount: 0,
+        bgaCount: 0,
+        hasEvents: false,
+        events: [],
+      });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const cellDate = new Date(year, month, d);
       const dateKey = this.toIsoDate(cellDate);
       const season = seasons.find((s) => dateKey >= s.start_date && dateKey <= s.end_date) ?? null;
       const cellEvents = byDate.get(dateKey) ?? [];
@@ -203,8 +217,8 @@ export class EventsPage implements OnInit {
       }
       cells.push({
         dateKey,
-        dayNumber: cellDate.getDate(),
-        inMonth: cellDate.getMonth() === month,
+        dayNumber: d,
+        inMonth: true,
         isToday: dateKey === today,
         frontierColor: season?.color ?? null,
         frontierStartLabel: season && dateKey === season.start_date ? season.name : null,
@@ -214,17 +228,36 @@ export class EventsPage implements OnInit {
         events: cellEvents,
       });
     }
+    const rem = cells.length % 7;
+    if (rem !== 0) {
+      for (let i = 0; i < 7 - rem; i++) {
+        cells.push({
+          dateKey: `blank-post-${i}`,
+          dayNumber: 0,
+          inMonth: false,
+          isToday: false,
+          frontierColor: null,
+          frontierStartLabel: null,
+          physicalCount: 0,
+          bgaCount: 0,
+          hasEvents: false,
+          events: [],
+        });
+      }
+    }
     return cells;
   });
 
   protected readonly selectedDayEvents = computed(() => {
     const dk = this.selectedDate();
+    if (!dk) return [];
     const match = this.calendarCells().find((c) => c.dateKey === dk);
     return match?.events ?? [];
   });
 
   protected readonly selectedDateFormatted = computed(() => {
     const dk = this.selectedDate();
+    if (!dk) return '';
     const [y, m, d] = dk.split('-').map(Number);
     if (!y || !m || !d) return dk;
     const lang = this.bootstrap.uiLang();
@@ -252,6 +285,7 @@ export class EventsPage implements OnInit {
 
   protected shiftMonth(delta: number): void {
     const cur = this.currentMonth();
+    this.selectedDate.set(null);
     this.currentMonth.set(new Date(cur.getFullYear(), cur.getMonth() + delta, 1));
   }
 

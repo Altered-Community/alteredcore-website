@@ -126,7 +126,7 @@ main { min-height: 50vh; }
 .hero-announcement { padding: var(--ac-space-3) 0; display: flex; align-items: center; border-radius: 0; margin: 0; }
 .hero-announcement-title { font: var(--ac-font-body-strong); }
 .hero-announcement-text { font: var(--ac-font-small); font-weight: 500; margin-top: var(--ac-space-0-5); }
-.hero {
+section.hero {
     position: relative;
     overflow: hidden;
     margin: var(--ac-space-4) var(--ac-page-padding);
@@ -137,16 +137,16 @@ main { min-height: 50vh; }
     text-align: center;
 }
 .hero-content { position: relative; z-index: 1; }
-.hero--image { background-size: cover; background-position: center; background-repeat: no-repeat; }
+section.hero--image { background-size: cover; background-position: center; background-repeat: no-repeat; }
 .hero-overlay { position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--ac-color-hero-scrim); }
-.hero h1 {
+section.hero h1 {
     font-size: clamp(32px, 5vw, 52px);
     font-weight: 800;
     letter-spacing: var(--ac-letter-spacing-display);
     color: var(--ac-color-on-hero);
     margin-bottom: var(--ac-space-4);
 }
-.hero p {
+section.hero p {
     font: var(--ac-font-prose);
     font-size: 18px;
     color: var(--ac-color-on-hero-muted);

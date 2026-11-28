@@ -8,6 +8,7 @@ export const appRoutes: Routes = [
   {
     path: '',
     pathMatch: 'full',
+    title: '',
     loadComponent: () => import('./features/home/home-page/home.page').then((m) => m.HomePage),
   },
   {
@@ -167,7 +168,7 @@ export const appRoutes: Routes = [
   },
   {
     path: 'pages/tournaments',
-    title: $localize`:@@title.tournaments:Tournois`,
+    title: $localize`:@@title.tournaments:Rapports de tournois`,
     loadComponent: () => import('./features/tournaments/tournaments-page/tournaments.page').then((m) => m.TournamentsPage),
   },
   {

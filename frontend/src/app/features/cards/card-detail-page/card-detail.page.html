@@ -31,7 +31,42 @@
 
           <div class="ac-segmented card-detail-langs" role="group" i18n-aria-label="@@cardDetail.langLabel" aria-label="Langue de la carte">
             @for (l of availableLangs(); track l) {
-              <button type="button" [attr.aria-pressed]="cardLang() === l" (click)="switchCardLang(l)">{{ l | uppercase }}</button>
+              <button type="button" [attr.aria-pressed]="cardLang() === l" (click)="switchCardLang(l)">
+                @if (l === 'en') {
+                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
+                    <rect width="16" height="12" fill="#012169" />
+                    <path d="M0 0L16 12M16 0L0 12" stroke="#ffffff" stroke-width="2.2" />
+                    <path d="M0 0L16 12M16 0L0 12" stroke="#C8102E" stroke-width="1.1" />
+                    <path d="M8 0V12M0 6H16" stroke="#ffffff" stroke-width="3.6" />
+                    <path d="M8 0V12M0 6H16" stroke="#C8102E" stroke-width="2" />
+                  </svg>
+                } @else if (l === 'fr') {
+                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
+                    <rect width="5.34" height="12" x="0" fill="#002395" />
+                    <rect width="5.34" height="12" x="5.33" fill="#ffffff" />
+                    <rect width="5.34" height="12" x="10.66" fill="#ED2939" />
+                  </svg>
+                } @else if (l === 'de') {
+                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
+                    <rect width="16" height="4" y="0" fill="#000000" />
+                    <rect width="16" height="4" y="4" fill="#DD0000" />
+                    <rect width="16" height="4" y="8" fill="#FFCE00" />
+                  </svg>
+                } @else if (l === 'it') {
+                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
+                    <rect width="5.34" height="12" x="0" fill="#009246" />
+                    <rect width="5.34" height="12" x="5.33" fill="#ffffff" />
+                    <rect width="5.34" height="12" x="10.66" fill="#CE2B37" />
+                  </svg>
+                } @else if (l === 'es') {
+                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
+                    <rect width="16" height="3" y="0" fill="#AA151B" />
+                    <rect width="16" height="6" y="3" fill="#F1BF00" />
+                    <rect width="16" height="3" y="9" fill="#AA151B" />
+                  </svg>
+                }
+                <span>{{ l | uppercase }}</span>
+              </button>
             }
           </div>
 
@@ -85,7 +120,7 @@
                 @if (rarityGemUrl(rRef); as gUrl) {
                   <img [src]="gUrl" [alt]="rRef" class="card-detail-badge-img" />
                 }
-                <span>{{ rRef }}</span>
+                <span>{{ rarityLabel(rRef) }}</span>
               </a>
             }
             @if (c.cardType?.reference; as tRef) {
@@ -242,19 +277,28 @@
                     <span class="ac-badge"><ac-icon name="castle" [size]="14" /> <span i18n="@@cardDetail.landmarkSize">Repères</span> {{ heroLandmarkLimit() }}</span>
                   } @else {
                     @if (c.mainCost !== null && c.mainCost !== undefined) {
-                      <span class="ac-badge"><span i18n="@@cardDetail.mainCost">Main</span> {{ c.mainCost }}</span>
+                      <span class="ac-badge" [attr.title]="mainCostLabel" [attr.aria-label]="mainCostLabel + ' ' + c.mainCost">
+                        <ac-icon name="fak fa-altered-h" [size]="14" />
+                        <span>{{ c.mainCost }}</span>
+                      </span>
                     }
                     @if (c.recallCost !== null && c.recallCost !== undefined) {
-                      <span class="ac-badge"><span i18n="@@cardDetail.recallCost">Réserve</span> {{ c.recallCost }}</span>
+                      <span class="ac-badge" [attr.title]="recallCostLabel" [attr.aria-label]="recallCostLabel + ' ' + c.recallCost">
+                        <ac-icon name="fak fa-altered-r" [size]="14" />
+                        <span>{{ c.recallCost }}</span>
+                      </span>
                     }
                   }
-                  @if (c.displayPowers?.forest ?? c.forestPower; as fPow) {
+                  @let fPow = biomeStat(c, 'forest');
+                  @if (fPow !== null) {
                     <span class="ac-badge"><img [src]="biomeIcons.forest" alt="F" class="card-detail-badge-img" /> {{ fPow }}</span>
                   }
-                  @if (c.displayPowers?.mountain ?? c.mountainPower; as mPow) {
+                  @let mPow = biomeStat(c, 'mountain');
+                  @if (mPow !== null) {
                     <span class="ac-badge"><img [src]="biomeIcons.mountain" alt="M" class="card-detail-badge-img" /> {{ mPow }}</span>
                   }
-                  @if (c.displayPowers?.ocean ?? c.oceanPower; as oPow) {
+                  @let oPow = biomeStat(c, 'ocean');
+                  @if (oPow !== null) {
                     <span class="ac-badge"><img [src]="biomeIcons.ocean" alt="O" class="card-detail-badge-img" /> {{ oPow }}</span>
                   }
                 </div>
@@ -267,13 +311,18 @@
                         @for (part of line; track $index) {
                           @switch (part.kind) {
                             @case ('icon') {
-                              <span class="alteredicons card-glyph" [title]="part.title">{{ part.glyph }}</span>
+                              <span class="alteredicons card-glyph" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
                             }
                             @case ('number') {
                               <span class="card-cost-digit">{{ part.glyph }}</span>
                             }
                             @default {
-                              <span [class.ac-text-strong]="part.bold">{{ part.text }}</span>
+                              <span
+                                [class.ac-text-strong]="part.bold"
+                                [class.card-effect-italic]="part.italic"
+                                [class.card-effect-underline]="part.underline"
+                                [class.card-effect-gold]="part.gold"
+                              >{{ part.text }}</span>
                             }
                           }
                         }
@@ -290,13 +339,18 @@
                         @for (part of line; track $index) {
                           @switch (part.kind) {
                             @case ('icon') {
-                              <span class="alteredicons card-glyph" [title]="part.title">{{ part.glyph }}</span>
+                              <span class="alteredicons card-glyph" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
                             }
                             @case ('number') {
                               <span class="card-cost-digit">{{ part.glyph }}</span>
                             }
                             @default {
-                              <span [class.ac-text-strong]="part.bold">{{ part.text }}</span>
+                              <span
+                                [class.ac-text-strong]="part.bold"
+                                [class.card-effect-italic]="part.italic"
+                                [class.card-effect-underline]="part.underline"
+                                [class.card-effect-gold]="part.gold"
+                              >{{ part.text }}</span>
                             }
                           }
                         }
@@ -308,9 +362,16 @@
                 <hr class="ac-divider" />
 
                 <dl class="card-info-dl">
-                  @if (c.set?.name || c.set?.reference) {
+                  @if (setLabel(c); as sLabel) {
                     <dt i18n="@@cardDetail.set">Set</dt>
-                    <dd>{{ c.set?.name || c.set?.reference }}</dd>
+                    <dd>
+                      <span class="card-detail-set-val">
+                        @if (setIcon(c); as sIcon) {
+                          <ac-icon [name]="sIcon" [size]="16" />
+                        }
+                        <span>{{ sLabel }}</span>
+                      </span>
+                    </dd>
                   }
                   <dt i18n="@@cardDetail.reference">Référence</dt>
                   <dd>
@@ -323,7 +384,33 @@
                     <dt i18n="@@cardDetail.artist">Illustration</dt>
                     <dd>{{ artists }}</dd>
                   }
+                  @let fmts = cardFormats();
+                  @if (fmts.legal.length) {
+                    <dt i18n="@@cardDetail.legalIn">Autorisée en</dt>
+                    <dd class="card-detail-formats">
+                      @for (fmt of fmts.legal; track fmt.value) {
+                        <span class="card-detail-format-item">
+                          <span class="card-detail-format-dot" [class]="'card-detail-format-dot card-detail-format-dot--' + fmt.badgeTone"></span>
+                          <span>{{ fmt.label }}</span>
+                        </span>
+                      }
+                    </dd>
+                  }
+                  @if (fmts.illegal.length) {
+                    <dt i18n="@@cardDetail.illegalIn">Non autorisée en</dt>
+                    <dd class="card-detail-formats">
+                      @for (fmt of fmts.illegal; track fmt.value) {
+                        <span class="card-detail-format-illegal">{{ fmt.label }}</span>
+                      }
+                    </dd>
+                  }
                 </dl>
+                @if (bgaNotLegal()) {
+                  <div class="ac-notice ac-notice--info">
+                    <ac-icon name="info" [size]="16" />
+                    <span i18n="@@cardDetail.bgaNotLegal">Cette extension n'est pas encore disponible sur Board Game Arena et ne peut pas être utilisée dans les parties BGA.</span>
+                  </div>
+                }
               </section>
             }
           }

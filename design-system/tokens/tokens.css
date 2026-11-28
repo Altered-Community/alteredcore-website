@@ -79,6 +79,7 @@
   /* ---------- Colours · site footer (themes/azure) ---------- */
   --ac-footer-bg: #ebf4ff;              /* a shade darker than the page */
   --ac-footer-border: #d6e8f8;
+  --ac-footer-logo-filter: none;
 
   /* ---------- Colours · semantic ---------- */
   --ac-color-success: #166534;
@@ -377,6 +378,7 @@
 
   --ac-footer-bg: #0c172a;              /* darker than the page */
   --ac-footer-border: #1d2f4c;
+  --ac-footer-logo-filter: brightness(0) invert(0.92);
 
   --ac-color-success: #6cc990;
   --ac-color-success-soft: #15301f;

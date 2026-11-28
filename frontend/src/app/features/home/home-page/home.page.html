@@ -138,8 +138,9 @@
         </div>
         <div class="home-shop__body">
           <h2 class="ac-text-title" i18n="@@home.shop.title">Votre Dotouffu vous attend dans la boutique !</h2>
-          <a acButton [href]="d.shop.url" target="_blank" rel="noopener noreferrer" icon="external-link" i18n="@@home.shop.link">
-            Aller à la boutique
+          <a acButton [href]="d.shop.url" target="_blank" rel="noopener noreferrer">
+            <span i18n="@@home.shop.link">Aller à la boutique</span>
+            <ac-icon name="external-link" [size]="16" />
           </a>
         </div>
       </div>
