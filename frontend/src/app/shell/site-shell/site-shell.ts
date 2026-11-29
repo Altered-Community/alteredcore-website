@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, NavigationStart, Router, RouterOutlet, type Route } from '@angular/router';
@@ -28,6 +29,7 @@ import { AcSiteSidebar } from '../site-sidebar/site-sidebar';
   styleUrl: './site-shell.scss',
 })
 export class AcSiteShell {
+  private readonly doc = inject(DOCUMENT);
   private readonly bootstrap = inject(SiteBootstrapService);
   protected readonly pwa = inject(PwaService);
   private readonly route = inject(ActivatedRoute);
@@ -52,7 +54,7 @@ export class AcSiteShell {
         while (r.firstChild) r = r.firstChild;
         const next = { component: r.routeConfig?.loadComponent, id: r.params['id'] };
         if (page && (next.component !== page.component || next.id !== page.id) && !popstate) {
-          window.scrollTo({ top: 0, behavior: 'instant' });
+          this.doc.defaultView?.scrollTo({ top: 0, behavior: 'instant' });
         }
         page = next;
       });

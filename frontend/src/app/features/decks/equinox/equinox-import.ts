@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, output, signal, viewChild } from '@angular/core';
 import { lastValueFrom } from 'rxjs';
-import { AuthSession } from '../../../core/auth-session';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { DecksApiService } from '../../../core/decks-api.service';
 import { deckLines, type Deck, type DeckFormat } from '../../../core/models';
 import { ZipError, readZipText } from '../../../core/zip';
@@ -9,7 +9,7 @@ import { AcButton } from '../../../ui/buttons';
 import { AcBadge } from '../../../ui/chips';
 import { AcProgressBar } from '../../../ui/containers';
 import { AcFileInput } from '../../../ui/fields';
-import { uiLocale } from '../../../core/i18n';
+import { uiLocale } from '../../../core/i18n/locale.service';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { type DeckCardRef, type EquinoxDeck, parseEquinoxCsv, sameDeck, withHero } from './equinox-csv';
 

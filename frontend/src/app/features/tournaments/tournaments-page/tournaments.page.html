@@ -14,9 +14,9 @@
         <div class="ac-empty">
           <ac-icon name="log-in" [size]="28" />
           <p class="ac-empty__title" i18n="@@tournaments.loginRequired">Connectez-vous pour voir les tournois synchronisés depuis GameApi.</p>
-          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/tournaments' }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+          <button type="button" (click)="auth.login('/pages/tournaments')" acButton size="sm" icon="log-in" i18n="@@login.submit">
             Se connecter
-          </a>
+          </button>
         </div>
       </div>
     } @else if (d.error) {

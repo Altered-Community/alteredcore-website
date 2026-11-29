@@ -4,7 +4,7 @@ import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AuthSession } from '../../../core/auth-session';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { DeckStore } from '../../../core/deck-store';
 import { GuestDeckService } from '../../../core/guest-deck.service';
 import { formatInfo } from '../../../core/formats';
@@ -14,7 +14,7 @@ import { AcSegmented, AcSwitch } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcDrawerHandle, AcDrawerState, AcDrawerTab, AcSkeleton, AcToast } from '../../../ui/containers';
 import { storedFlag } from '../../../core/stored-flag';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { localizedText, type Card } from '../../../core/models';
 import { AcCardArt, AcRarityLimits, AcSaveStatus, commonItem, rarityLimitItems } from '../../../ui/metier';
 import { AcBreakpointService } from '../../../ui/layout.services';
@@ -245,7 +245,7 @@ export class EditorPage {
       const change = this.deck.lastChange();
       if (!change || change === this.undone) return;
       untracked(() => {
-        this.toast.set({ ...change, name: localizedText(change.card.name, contentLocale()) || change.card.reference });
+        this.toast.set({ ...change, name: localizedText(change.card.name, cardLocale()) || change.card.reference });
         clearTimeout(this.toastTimer);
         this.toastTimer = setTimeout(() => this.toast.set(null), 2600);
       });
@@ -263,7 +263,7 @@ export class EditorPage {
     effect(() => {
       const id = this.id();
       if (!GuestDeckService.isGuestId(id) || this.deck.deckId() !== id || this.deck.loadError()) return;
-      if (!this.auth.isLoggedIn() || this.auth.sessionRestoring()) return;
+      if (!this.auth.isLoggedIn()) return;
       untracked(() => {
         if (takeShareAfterSignIn(id)) this.shareGuest();
       });

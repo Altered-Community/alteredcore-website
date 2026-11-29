@@ -4,7 +4,7 @@ import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import type { SiteLang, SiteNavItem } from '../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
-import { LocaleService } from '../../core/i18n/locale.service';
+import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { AcButton, AcIcon, AcIconButton, AcSegmented, type AcSegment } from '../../ui';
 import { resolveSiteRoute } from '../site-route';
@@ -13,14 +13,6 @@ interface NavColumn {
   title: string;
   items: SiteNavItem[];
 }
-
-const LANG_OPTIONS: AcSegment<SiteLang>[] = [
-  { value: 'en', label: 'EN' },
-  { value: 'fr', label: 'FR' },
-  { value: 'es', label: 'ES' },
-  { value: 'it', label: 'IT' },
-  { value: 'de', label: 'DE' },
-];
 
 export function maskEmail(email: string): string {
   const at = email.lastIndexOf('@');
@@ -106,7 +98,7 @@ export class AcSiteHeader {
     { value: 'dark', label: $localize`:@@shell.theme.dark:Sombre`, icon: 'moon' },
   ];
   protected readonly lang = this.locale.lang;
-  protected readonly langOptions = LANG_OPTIONS;
+  protected readonly langOptions = SITE_LANG_OPTIONS;
 
   protected readonly labels = {
     account: $localize`:@@shell.header.account:Compte et réglages`,

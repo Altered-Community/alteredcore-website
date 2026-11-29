@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { environment } from '../../environments/environment';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
 import {
   CardCatalogService,
   NO_CONDITION,
@@ -200,9 +200,7 @@ describe('CardCatalogService', () => {
   });
 
   it('falls back to legacy /api/cards when uniquesApiUrl is unconfigured', () => {
-    const env = environment as { uniquesApiUrl: string };
-    const saved = env.uniquesApiUrl;
-    env.uniquesApiUrl = '';
+    setRuntimeConfigForTests({ services: { uniques: '' } });
     try {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
@@ -216,7 +214,7 @@ describe('CardCatalogService', () => {
       expect(col?.member[0].reference).toBe('ALT_1');
       legacyHttp.verify();
     } finally {
-      env.uniquesApiUrl = saved;
+      resetRuntimeConfigForTests();
     }
   });
 });

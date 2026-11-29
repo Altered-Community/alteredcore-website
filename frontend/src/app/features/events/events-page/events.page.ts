@@ -6,90 +6,25 @@ import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
+import {
+  buildCalendarCells,
+  monthStart,
+  type CalendarCell,
+  type EventsStatePayload,
+  type EventsTab,
+  type SourceFilter,
+} from '../events-calendar';
 
-interface PhysicalEvent {
-  id: string;
-  name: string;
-  date: string;
-  formattedDate: string;
-  start_instant_iso: string | null;
-  start_has_time: boolean;
-  location: string;
-  format: string;
-  players: string;
-  distance: number | null;
-  description: string;
-  url: string;
-  source: 'physical';
-}
-
-interface BgaEvent {
-  id: string | number;
-  name: string;
-  series: string;
-  date: string;
-  start_instant_iso: string | null;
-  start_has_time: boolean;
-  format: string;
-  deck_format: string;
-  game_mode: string;
-  game_pace: string;
-  max_players: number | null;
-  url: string;
-  frontierColor: string | null;
-  source: 'bga';
-}
-
-interface FrontierSeason {
-  id: string;
-  name: string;
-  start_date: string;
-  end_date: string;
-  color: string;
-}
-
-interface EventsStatePayload {
-  error: boolean;
-  isSearch: boolean;
-  totalResults: number;
-  physical: PhysicalEvent[];
-  bga: BgaEvent[];
-  bgaExportedAt: string | null;
-  bgaFilterOpts: {
-    formats: string[];
-    decks: string[];
-    paces: string[];
-  };
-  bgaListUrl: string;
-  frontierSeasons: FrontierSeason[];
-  frontierLogoUrl: string;
-}
-
-type EventsTab = 'calendar' | 'physical' | 'bga';
-type SourceFilter = 'all' | 'physical' | 'bga';
-
-interface CalendarEventItem {
-  id: string;
-  name: string;
-  dateKey: string;
-  timeLabel: string;
-  subtitle: string;
-  url: string;
-  source: 'physical' | 'bga';
-}
-
-interface CalendarCell {
-  dateKey: string;
-  dayNumber: number;
-  inMonth: boolean;
-  isToday: boolean;
-  frontierColor: string | null;
-  frontierStartLabel: string | null;
-  physicalCount: number;
-  bgaCount: number;
-  hasEvents: boolean;
-  events: CalendarEventItem[];
-}
+export type {
+  BgaEvent,
+  CalendarCell,
+  CalendarEventItem,
+  EventsStatePayload,
+  EventsTab,
+  FrontierSeason,
+  PhysicalEvent,
+  SourceFilter,
+} from '../events-calendar';
 
 @Component({
   selector: 'app-events-page',
@@ -106,7 +41,7 @@ export class EventsPage implements OnInit {
   protected readonly activeTab = signal<EventsTab>('calendar');
   protected readonly calendarSource = signal<SourceFilter>('all');
   protected readonly selectedDate = signal<string | null>(null);
-  protected readonly currentMonth = signal<Date>(this.monthStart(new Date()));
+  protected readonly currentMonth = signal<Date>(monthStart(new Date()));
 
   protected readonly city = signal('');
   protected readonly radius = signal(50);
@@ -140,113 +75,9 @@ export class EventsPage implements OnInit {
     return new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(d);
   });
 
-  protected readonly calendarCells = computed<CalendarCell[]>(() => {
-    const p = this.payload();
-    const start = this.currentMonth();
-    const year = start.getFullYear();
-    const month = start.getMonth();
-    const firstWeekday = (start.getDay() + 6) % 7; // Monday = 0
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const today = this.todayIso();
-    const sourceFilter = this.calendarSource();
-
-    const byDate = new Map<string, CalendarEventItem[]>();
-    if (p) {
-      if (sourceFilter !== 'bga') {
-        for (const ev of p.physical) {
-          const dk = (ev.date || '').slice(0, 10);
-          if (!dk) continue;
-          const list = byDate.get(dk) ?? [];
-          list.push({
-            id: `p-${ev.id}`,
-            name: ev.name,
-            dateKey: dk,
-            timeLabel: ev.formattedDate,
-            subtitle: ev.location || ev.format,
-            url: ev.url,
-            source: 'physical',
-          });
-          byDate.set(dk, list);
-        }
-      }
-      if (sourceFilter !== 'physical') {
-        for (const ev of p.bga) {
-          const dk = (ev.date || '').slice(0, 10);
-          if (!dk) continue;
-          const list = byDate.get(dk) ?? [];
-          list.push({
-            id: `b-${String(ev.id)}`,
-            name: ev.name,
-            dateKey: dk,
-            timeLabel: ev.game_pace || ev.format,
-            subtitle: ev.deck_format || ev.series,
-            url: ev.url,
-            source: 'bga',
-          });
-          byDate.set(dk, list);
-        }
-      }
-    }
-
-    const seasons = p?.frontierSeasons ?? [];
-    const cells: CalendarCell[] = [];
-    for (let i = 0; i < firstWeekday; i++) {
-      cells.push({
-        dateKey: `blank-pre-${i}`,
-        dayNumber: 0,
-        inMonth: false,
-        isToday: false,
-        frontierColor: null,
-        frontierStartLabel: null,
-        physicalCount: 0,
-        bgaCount: 0,
-        hasEvents: false,
-        events: [],
-      });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      const cellDate = new Date(year, month, d);
-      const dateKey = this.toIsoDate(cellDate);
-      const season = seasons.find((s) => dateKey >= s.start_date && dateKey <= s.end_date) ?? null;
-      const cellEvents = byDate.get(dateKey) ?? [];
-      let physical = 0;
-      let bga = 0;
-      for (const ev of cellEvents) {
-        if (ev.source === 'physical') physical++;
-        else bga++;
-      }
-      cells.push({
-        dateKey,
-        dayNumber: d,
-        inMonth: true,
-        isToday: dateKey === today,
-        frontierColor: season?.color ?? null,
-        frontierStartLabel: season && dateKey === season.start_date ? season.name : null,
-        physicalCount: physical,
-        bgaCount: bga,
-        hasEvents: cellEvents.length > 0,
-        events: cellEvents,
-      });
-    }
-    const rem = cells.length % 7;
-    if (rem !== 0) {
-      for (let i = 0; i < 7 - rem; i++) {
-        cells.push({
-          dateKey: `blank-post-${i}`,
-          dayNumber: 0,
-          inMonth: false,
-          isToday: false,
-          frontierColor: null,
-          frontierStartLabel: null,
-          physicalCount: 0,
-          bgaCount: 0,
-          hasEvents: false,
-          events: [],
-        });
-      }
-    }
-    return cells;
-  });
+  protected readonly calendarCells = computed<CalendarCell[]>(() =>
+    buildCalendarCells(this.payload(), this.currentMonth(), this.calendarSource()),
+  );
 
   protected readonly selectedDayEvents = computed(() => {
     const dk = this.selectedDate();
@@ -366,18 +197,4 @@ export class EventsPage implements OnInit {
     }
   }
 
-  private monthStart(d: Date): Date {
-    return new Date(d.getFullYear(), d.getMonth(), 1);
-  }
-
-  private todayIso(): string {
-    return this.toIsoDate(new Date());
-  }
-
-  private toIsoDate(d: Date): string {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  }
 }

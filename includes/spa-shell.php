@@ -308,15 +308,26 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
 }
 
 /**
- * Resolves initial HTTP status & SEO/OpenGraph metadata for a public route before rendering `spa-entry.php`.
+ * Pure route-metadata resolver used by `spaResolveRouteMeta()` and unit-tested directly with an injected context.
  *
  * @param array<string, mixed> $query
+ * @param array{
+ *   lang: string,
+ *   uiLang: string,
+ *   baseUrl: string,
+ *   isAdmin: bool,
+ *   featurePages: array<int, array<string, mixed>>,
+ *   getBanner: callable(): array<string, mixed>,
+ *   fetchDeckMeta: callable(string, string): ?array<string, mixed>,
+ *   getNews: callable(?string, int): ?array<string, mixed>,
+ *   getContentPage: callable(string): ?array<string, mixed>,
+ * } $ctx
  * @return array{status: int, title: string, ogTitle: string, description: string, image: string, themeColor: string, oembedUrl: string, preloadImage: string, robots: string}
  */
-function spaResolveRouteMeta(string $requestPath, array $query): array
+function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx): array
 {
-    $lang   = getLang();
-    $uiLang = getUiLang();
+    $lang   = (string)$ctx['lang'];
+    $uiLang = (string)$ctx['uiLang'];
     $meta   = [
         'status'       => 200,
         'title'        => '',
@@ -329,16 +340,16 @@ function spaResolveRouteMeta(string $requestPath, array $query): array
         'robots'       => 'index, follow',
     ];
 
-    $base = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+    $base = rtrim((string)$ctx['baseUrl'], '/');
     $rel  = $base !== '' && strpos($requestPath, $base) === 0
         ? substr($requestPath, strlen($base))
         : $requestPath;
     $rel = '/' . ltrim($rel, '/');
 
-    if ($rel === '/' || $rel === '/index.php' || $rel === '/pages/index') {
-        $banner = getBanner();
+    if ($rel === '/' || $rel === '/index.php' || $rel === '/pages/index' || $rel === '/pages/home') {
+        $banner = ($ctx['getBanner'])();
         if (!empty($banner['bg_image'])) {
-            $meta['preloadImage'] = BASE_URL . '/' . ltrim((string)$banner['bg_image'], '/');
+            $meta['preloadImage'] = $base . '/' . ltrim((string)$banner['bg_image'], '/');
         }
         return $meta;
     }
@@ -346,40 +357,41 @@ function spaResolveRouteMeta(string $requestPath, array $query): array
     if (!preg_match('#^/pages/([a-z0-9_-]+)(?:/(.*))?$#', $rel, $m)) {
         return $meta;
     }
-    $slug = $m[1];
+    $slug    = $m[1];
+    $subPath = (string)($m[2] ?? '');
 
+    $deckId = '';
     if (in_array($slug, ['deck', 'deckbuilder'], true) && !empty($query['id'])) {
-        $preview = dirname(__DIR__) . '/features/cards/includes/deck-preview/preview.php';
-        if (is_file($preview)) {
-            require_once $preview;
-            $id = (string)$query['id'];
-            if (deckPreviewValidId($id)) {
-                $userId      = kcCurrentUserId();
-                $serviceUser = $userId > 0 && defined('KC_URL') && KC_URL !== '' ? $userId : null;
-                $deck        = deckPreviewFetch($id, $lang, null, 4, $status, $serviceUser);
-                if ($deck !== null && trim((string)($deck['name'] ?? '')) !== '') {
-                    $dm = deckPreviewMeta($deck, $lang);
-                    $meta['title']   = $dm['title'];
-                    $meta['ogTitle'] = $dm['title'];
-                    if ($dm['image'] !== null) {
-                        $meta['description'] = (string)$dm['description'];
-                        $meta['image']       = (string)$dm['image'];
-                        $meta['themeColor']  = (string)$dm['themeColor'];
-                        $meta['oembedUrl']   = (string)$dm['oembed'];
-                    }
-                    return $meta;
-                }
+        $deckId = (string)$query['id'];
+    } elseif ($slug === 'decks' && $subPath !== '') {
+        $firstSeg = explode('/', $subPath)[0];
+        if ($firstSeg !== '' && $firstSeg !== 'new') {
+            $deckId = rawurldecode($firstSeg);
+        }
+    }
+
+    if ($deckId !== '') {
+        $dm = ($ctx['fetchDeckMeta'])($deckId, $lang);
+        if ($dm !== null && trim((string)($dm['title'] ?? '')) !== '') {
+            $meta['title']   = (string)$dm['title'];
+            $meta['ogTitle'] = (string)$dm['title'];
+            if (!empty($dm['image'])) {
+                $meta['description'] = (string)($dm['description'] ?? '');
+                $meta['image']       = (string)$dm['image'];
+                $meta['themeColor']  = (string)($dm['themeColor'] ?? '');
+                $meta['oembedUrl']   = (string)($dm['oembed'] ?? '');
             }
+            return $meta;
         }
     }
 
     if ($slug === 'news-detail') {
-        $news = !empty($query['slug'])
-            ? getNewsBySlug((string)$query['slug'])
-            : (!empty($query['id']) ? getNewsById((int)$query['id']) : null);
+        $newsSlug = !empty($query['slug']) ? (string)$query['slug'] : null;
+        $newsId   = !empty($query['id']) ? (int)$query['id'] : 0;
+        $news     = ($ctx['getNews'])($newsSlug, $newsId);
         if ($news) {
-            $meta['title']       = (string)($news['title_' . $uiLang] ?? $news['title_en'] ?? '');
-            $meta['description'] = (string)($news['excerpt_' . $uiLang] ?? $news['excerpt_en'] ?? '');
+            $meta['title']       = (string)($news['title_' . $lang] ?? $news['title_' . $uiLang] ?? $news['title_en'] ?? '');
+            $meta['description'] = (string)($news['excerpt_' . $lang] ?? $news['excerpt_' . $uiLang] ?? $news['excerpt_en'] ?? '');
             if (!empty($news['image'])) {
                 $img = (string)$news['image'];
                 $meta['image'] = strpos($img, 'http') === 0 ? $img : assetUrl($img);
@@ -388,37 +400,32 @@ function spaResolveRouteMeta(string $requestPath, array $query): array
         return $meta;
     }
 
-    foreach (featureAllPages() as $fp) {
-        if ($fp['slug'] === $slug) {
-            $meta['title'] = (string)($fp['title_' . $uiLang] ?: $fp['title_en']);
+    foreach ($ctx['featurePages'] as $fp) {
+        if (($fp['slug'] ?? '') === $slug) {
+            $meta['title'] = (string)(($fp['title_' . $uiLang] ?? '') ?: ($fp['title_en'] ?? ''));
             return $meta;
         }
     }
 
     static $coreTitles = [
-        'home'          => ['fr' => 'Accueil', 'en' => 'Home'],
-        'news'          => ['fr' => 'Actualités', 'en' => 'News'],
-        'news-detail'   => ['fr' => 'Actualité', 'en' => 'Article'],
-        'projects'      => ['fr' => 'Projets', 'en' => 'Projects'],
-        'discover'      => ['fr' => 'Découvrir Altered', 'en' => 'Discover Altered'],
-        'account'       => ['fr' => 'Mon compte', 'en' => 'Account'],
-        'feedback'      => ['fr' => 'Retours & Bugs', 'en' => 'Feedback'],
-        'login'         => ['fr' => 'Connexion', 'en' => 'Sign in'],
-        'register'      => ['fr' => 'Inscription', 'en' => 'Register'],
-        'privacy'       => ['fr' => 'Confidentialité', 'en' => 'Privacy'],
-        'iframe'        => ['fr' => 'Contenu externe', 'en' => 'External content'],
-        'design-system' => ['fr' => 'Design system', 'en' => 'Design system'],
-        'maintenance'   => ['fr' => 'Maintenance', 'en' => 'Maintenance'],
-        'ownership-collection' => ['fr' => 'Ma collection Altered', 'en' => 'My Digital Collection'],
+        'home'                 => ['fr' => 'Accueil', 'en' => 'Home'],
+        'news'                 => ['fr' => 'Actualités', 'en' => 'News'],
+        'news-detail'          => ['fr' => 'Article', 'en' => 'Article'],
+        'projects'             => ['fr' => 'Projets communautaires', 'en' => 'Community Projects'],
+        'discover'             => ['fr' => 'Découvrir Altered', 'en' => 'Discover Altered'],
+        'account'              => ['fr' => 'Mon compte', 'en' => 'Account'],
+        'feedback'             => ['fr' => 'Feedback', 'en' => 'Feedback'],
+        'login'                => ['fr' => 'Connexion', 'en' => 'Sign in'],
+        'register'             => ['fr' => 'Créer un compte', 'en' => 'Register'],
+        'privacy'              => ['fr' => 'Politique de confidentialité', 'en' => 'Privacy Policy'],
+        'iframe'               => ['fr' => 'Contenu externe', 'en' => 'External content'],
+        'design-system'        => ['fr' => 'Design system', 'en' => 'Design system'],
+        'maintenance'          => ['fr' => 'Maintenance', 'en' => 'Maintenance'],
         'ownership-boosters'   => ['fr' => 'Mes boosters', 'en' => 'My Boosters'],
-        'ownership-history'    => ['fr' => 'Historique', 'en' => 'History'],
-        'ownership-alt-arts'   => ['fr' => 'Arts alternatifs', 'en' => 'Default Alt Arts'],
-        'boosters'             => ['fr' => 'Mes boosters', 'en' => 'My Boosters'],
         'history'              => ['fr' => 'Historique ownership', 'en' => 'Ownership History'],
         'alt-arts'             => ['fr' => 'Arts alternatifs', 'en' => 'Default Alt Arts'],
         'equinox-import'       => ['fr' => 'Import Equinox', 'en' => 'Equinox Import'],
         'vote'                 => ['fr' => 'Vote des decks', 'en' => 'Deck Vote'],
-        'rebuilder'            => ['fr' => 'Re:Builder', 'en' => 'Re:Builder'],
     ];
     if (isset($coreTitles[$slug])) {
         $meta['title'] = $coreTitles[$slug][$uiLang] ?? $coreTitles[$slug]['en'];
@@ -426,16 +433,14 @@ function spaResolveRouteMeta(string $requestPath, array $query): array
     }
 
     try {
-        $stmt = getDB()->prepare(q("SELECT title_en, title_fr, is_visible FROM {pages} WHERE slug = :slug AND type = 'content' LIMIT 1"));
-        $stmt->execute([':slug' => $slug]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $row = ($ctx['getContentPage'])($slug);
         if ($row) {
-            if ((int)$row['is_visible'] === 0 && (!function_exists('canViewAdminPanel') || !canViewAdminPanel())) {
+            if ((int)($row['is_visible'] ?? 1) === 0 && empty($ctx['isAdmin'])) {
                 $meta['status'] = 404;
                 $meta['robots'] = 'noindex, nofollow';
                 return $meta;
             }
-            $meta['title'] = (string)($row['title_' . $uiLang] ?: $row['title_en']);
+            $meta['title'] = (string)(($row['title_' . $uiLang] ?? '') ?: ($row['title_en'] ?? ''));
             return $meta;
         }
         $meta['status'] = 404;
@@ -445,4 +450,49 @@ function spaResolveRouteMeta(string $requestPath, array $query): array
     }
 
     return $meta;
+}
+
+/**
+ * Resolves initial HTTP status & SEO/OpenGraph metadata for a public route before rendering `spa-entry.php`.
+ *
+ * @param array<string, mixed> $query
+ * @return array{status: int, title: string, ogTitle: string, description: string, image: string, themeColor: string, oembedUrl: string, preloadImage: string, robots: string}
+ */
+function spaResolveRouteMeta(string $requestPath, array $query): array
+{
+    return spaResolveRouteMetaWith($requestPath, $query, [
+        'lang'           => getLang(),
+        'uiLang'         => getUiLang(),
+        'baseUrl'        => defined('BASE_URL') ? (string)BASE_URL : '',
+        'isAdmin'        => function_exists('canViewAdminPanel') && canViewAdminPanel(),
+        'featurePages'   => featureAllPages(),
+        'getBanner'      => static fn (): array => getBanner(),
+        'fetchDeckMeta'  => static function (string $id, string $lang): ?array {
+            $preview = dirname(__DIR__) . '/features/cards/includes/deck-preview/preview.php';
+            if (!is_file($preview)) {
+                return null;
+            }
+            require_once $preview;
+            if (!deckPreviewValidId($id)) {
+                return null;
+            }
+            $userId      = kcCurrentUserId();
+            $serviceUser = $userId > 0 && defined('KC_URL') && KC_URL !== '' ? $userId : null;
+            $status      = 0;
+            $deck        = deckPreviewFetch($id, $lang, null, 4, $status, $serviceUser);
+            if ($deck === null || trim((string)($deck['name'] ?? '')) === '') {
+                return null;
+            }
+            return deckPreviewMeta($deck, $lang);
+        },
+        'getNews'        => static fn (?string $slug, int $id): ?array => $slug !== null && $slug !== ''
+            ? getNewsBySlug($slug)
+            : ($id > 0 ? getNewsById($id) : null),
+        'getContentPage' => static function (string $slug): ?array {
+            $stmt = getDB()->prepare(q("SELECT title_en, title_fr, is_visible FROM {pages} WHERE slug = :slug AND type = 'content' LIMIT 1"));
+            $stmt->execute([':slug' => $slug]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            return $row ?: null;
+        },
+    ]);
 }

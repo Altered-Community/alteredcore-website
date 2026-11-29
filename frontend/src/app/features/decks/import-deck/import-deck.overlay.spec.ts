@@ -3,7 +3,7 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError, type Observable } from 'rxjs';
-import { AuthSession } from '../../../core/auth-session';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { CardCatalogService } from '../../../core/card-catalog.service';
 import { DecksApiService } from '../../../core/decks-api.service';
 import { GUEST_DECKS_KEY, GuestDeckService } from '../../../core/guest-deck.service';
@@ -16,16 +16,10 @@ const ZOU: Card = { reference: 'ALT_CORE_B_YZ_10_C', name: 'Zou !', cardType: { 
 
 class Session extends AuthSession {
   static signedIn = false;
-  readonly token = signal<string | null>(null).asReadonly();
   readonly isLoggedIn = signal(Session.signedIn).asReadonly();
   readonly username = signal<string | null>(Session.signedIn ? 'alice' : null).asReadonly();
-  readonly sessionRestoring = signal(false).asReadonly();
-  readonly sessionNotice = signal<string | null>(null).asReadonly();
-  ensureFresh(): Observable<void> {
-    return of(undefined);
-  }
-  refresh(): Observable<boolean> {
-    return of(false);
+  login(): void {
+    void 0;
   }
 }
 

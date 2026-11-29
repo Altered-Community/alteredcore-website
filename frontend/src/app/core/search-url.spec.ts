@@ -1,5 +1,5 @@
 import { convertToParamMap, type Params } from '@angular/router';
-import { environment } from '../../environments/environment';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
 import { defaultFilters } from './card-filters';
 import { SUBTYPES } from './card-vocabulary';
 import { filtersFromParams, filtersToParams, sourceFromParams } from './search-url';
@@ -69,13 +69,12 @@ describe('card browser URL', () => {
   it('accepts custom Frontier season format ids from ?format= URLs', () => {
     const map = convertToParamMap({ format: 'frontier' });
     expect(filtersFromParams(defaultFilters('all'), (k) => map.getAll(k), (k) => map.get(k)).environment).toBe('frontier');
-    const saved = environment.uniquesFrontierFormat;
-    environment.uniquesFrontierFormat = 'frontier_s04';
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s04' });
     try {
       const seasonMap = convertToParamMap({ format: 'frontier_s04' });
       expect(filtersFromParams(defaultFilters('all'), (k) => seasonMap.getAll(k), (k) => seasonMap.get(k)).environment).toBe('frontier');
     } finally {
-      environment.uniquesFrontierFormat = saved;
+      resetRuntimeConfigForTests();
     }
   });
 

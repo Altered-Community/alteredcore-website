@@ -2,23 +2,22 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { lastValueFrom } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
 import { OwnershipApiService } from './ownership-api.service';
 
 describe('OwnershipApiService', () => {
-  const env = environment as { ownershipApiUrl: string };
   let http: HttpTestingController;
   let api: OwnershipApiService;
 
   beforeEach(() => {
-    env.ownershipApiUrl = '/api/v1/services/ownership';
+    setRuntimeConfigForTests({ services: { ownership: '/api/v1/services/ownership' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     api = TestBed.inject(OwnershipApiService);
   });
   afterEach(() => {
     http.verify();
-    env.ownershipApiUrl = '';
+    resetRuntimeConfigForTests();
   });
 
   it('saves a family’s default alt arts (« partout ») on the ownership service', async () => {

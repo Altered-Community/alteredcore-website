@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError, type Observable } from 'rxjs';
-import { AuthSession } from '../../../core/auth-session';
+import { of, throwError } from 'rxjs';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { DecksApiService } from '../../../core/decks-api.service';
 import type { Deck, DeckWrite } from '../../../core/models';
 import { EquinoxImport } from './equinox-import';
@@ -34,16 +34,10 @@ function zipFile(name: string, text: string): File {
 const CSV = ['id;name;format;hero;x;ref;x;qty', 'd1;Alpha;standard;ALT_HERO;x;ALT_A;x;3', 'd2;Beta;nuc;ALT_HERO;x;ALT_B;x;2', 'd3;;standard;ALT_HERO;x;ALT_C;x;1'].join('\n');
 
 class SignedIn extends AuthSession {
-  readonly token = signal<string | null>(null).asReadonly();
   readonly isLoggedIn = signal(true).asReadonly();
   readonly username = signal<string | null>('alice').asReadonly();
-  readonly sessionRestoring = signal(false).asReadonly();
-  readonly sessionNotice = signal<string | null>(null).asReadonly();
-  ensureFresh(): Observable<void> {
-    return of(undefined);
-  }
-  refresh(): Observable<boolean> {
-    return of(true);
+  login(): void {
+    void 0;
   }
 }
 

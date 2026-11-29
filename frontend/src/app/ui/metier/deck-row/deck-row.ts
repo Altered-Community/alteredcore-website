@@ -5,7 +5,7 @@ import { localizedText } from '../../../core/models';
 import { AcStepper } from '../../buttons';
 import { AcBadge, rarityIcon } from '../../chips';
 import { AcIcon } from '../../icon';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 /** Deck row: rarity icon, name, rule marker, stepper (edit) or ×n + costs (read-only). */
 @Component({
@@ -34,7 +34,7 @@ export class AcDeckRow {
   /** Why the card cannot be added (`max` is 0), shown in place of the stepper. */
   readonly blockedReason = input<string | null>(null);
   readonly quantityChange = output<number>();
-  protected readonly name = computed(() => localizedText(this.card().name, contentLocale()) || this.card().reference);
+  protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
   protected readonly rarity = computed(() => rarityIcon(rarityOf(this.card())));
   protected readonly issuesLabel = computed(() => this.issues().join(' · '));
   protected readonly blocked = computed(() => !!this.blockedReason() && this.max() === 0 && this.quantity() === 0);

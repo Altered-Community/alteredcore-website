@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import { uiLocale } from '../../../core/i18n';
+import { uiLocale } from '../../../core/i18n/locale.service';
 import { AcIcon } from '../../icon';
 
 const compact = new Intl.NumberFormat(uiLocale(), { notation: 'compact', maximumFractionDigits: 1 });

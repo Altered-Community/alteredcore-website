@@ -3,8 +3,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { LocationStrategy, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { AuthSession } from '../../../core/auth-session';
-import { PageTitle } from '../../../core/page-title';
+import { AuthSession } from '../../../core/auth/auth.service';
+import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { factionSrc } from '../../../core/assets';
 import { DeckStore } from '../../../core/deck-store';
 import { groupByCost } from '../../../core/deck-view';
@@ -134,15 +134,12 @@ export class DeckPage {
       const id = this.id();
       if (id) untracked(() => this.deck.load(id));
     });
-    // The deck's name as the page title (as on the site's deck page), over the route's « Deck ». After the route's own
-    // title, which the router sets at the end of the navigation (tab change).
+    // The deck's name as the page title (as on the site's deck page), over the route's « Deck ».
     const pageTitle = inject(PageTitle);
-    effect((onCleanup) => {
+    effect(() => {
       const name = this.deck.deckId() === this.id() && !this.deck.loading() ? this.deck.name() : '';
       this.tab();
-      if (!name) return;
-      const timer = setTimeout(() => pageTitle.set(name));
-      onCleanup(() => clearTimeout(timer));
+      if (name) pageTitle.set(name);
     });
   }
 

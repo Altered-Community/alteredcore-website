@@ -2,7 +2,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { catchError, of, switchMap, tap } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -39,6 +40,7 @@ interface TournamentsListResponse {
   styleUrl: './tournaments.page.scss',
 })
 export class TournamentsPage {
+  protected readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly route = inject(ActivatedRoute);
@@ -58,30 +60,44 @@ export class TournamentsPage {
   });
 
   constructor() {
-    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const mode = (params.get('mode') ?? '').trim();
-      const mpRaw = Number(params.get('minPlayers') || '0');
-      const mp = this.thresholds.includes(mpRaw) ? mpRaw : 0;
-      const p = Math.max(1, Number(params.get('page') || '1') || 1);
-      this.selectedMode.set(mode);
-      this.minPlayers.set(mp);
-      this.currentPage.set(p);
-      void this.load(mode, mp, p);
-    });
-  }
-
-  private async load(mode: string, minPlayers: number, page: number): Promise<void> {
-    this.loading.set(true);
-    try {
-      let hp = new HttpParams().set('page', String(page));
-      if (mode) hp = hp.set('mode', mode);
-      if (minPlayers > 0) hp = hp.set('minPlayers', String(minPlayers));
-      this.data.set(await firstValueFrom(this.http.get<TournamentsListResponse>(this.bootstrap.siteUrl('/api/tournaments/list'), { params: hp })));
-    } catch {
-      this.data.set({ loggedIn: true, modes: [], tournaments: [], totalCount: 0, totalPages: 0, page: 1, error: 'Network error' });
-    } finally {
-      this.loading.set(false);
-    }
+    this.route.queryParamMap
+      .pipe(
+        tap((params) => {
+          const mode = (params.get('mode') ?? '').trim();
+          const mpRaw = Number(params.get('minPlayers') || '0');
+          const mp = this.thresholds.includes(mpRaw) ? mpRaw : 0;
+          const p = Math.max(1, Number(params.get('page') || '1') || 1);
+          this.selectedMode.set(mode);
+          this.minPlayers.set(mp);
+          this.currentPage.set(p);
+          this.loading.set(true);
+        }),
+        switchMap(() => {
+          let hp = new HttpParams().set('page', String(this.currentPage()));
+          const mode = this.selectedMode();
+          const minPlayers = this.minPlayers();
+          if (mode) hp = hp.set('mode', mode);
+          if (minPlayers > 0) hp = hp.set('minPlayers', String(minPlayers));
+          return this.http.get<TournamentsListResponse>(this.bootstrap.siteUrl('/api/tournaments/list'), { params: hp }).pipe(
+            catchError(() =>
+              of<TournamentsListResponse>({
+                loggedIn: true,
+                modes: [],
+                tournaments: [],
+                totalCount: 0,
+                totalPages: 0,
+                page: 1,
+                error: 'Network error',
+              }),
+            ),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((res) => {
+        this.data.set(res);
+        this.loading.set(false);
+      });
   }
 
   protected navigateFilters(mode: string, minPlayers: number, page = 1): void {

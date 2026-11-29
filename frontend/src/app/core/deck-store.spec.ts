@@ -2,8 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, type Observable } from 'rxjs';
-import { AuthSession } from './auth-session';
+import { of } from 'rxjs';
+import { AuthSession } from './auth/auth.service';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckCreateFailurePrompt, type DeckCreateFailureChoice } from './deck-create-failure';
 import { DeckStore } from './deck-store';
@@ -276,18 +276,12 @@ describe('DeckStore (guest mode)', () => {
 
 /** Given with `useValue`: `useClass` would go through the factory `AuthSession` declares (a guest). */
 class SignedIn extends AuthSession {
-  readonly token = signal<string | null>(null).asReadonly();
   /** Set to false to end the session (expired). */
   readonly loggedIn = signal(true);
   readonly isLoggedIn = this.loggedIn.asReadonly();
   readonly username = signal<string | null>('alice').asReadonly();
-  readonly sessionRestoring = signal(false).asReadonly();
-  readonly sessionNotice = signal<string | null>(null).asReadonly();
-  ensureFresh(): Observable<void> {
-    return of(undefined);
-  }
-  refresh(): Observable<boolean> {
-    return of(false);
+  login(): void {
+    void 0;
   }
 }
 
@@ -317,10 +311,10 @@ describe('DeckStore (signed in)', () => {
         { cardReference: 'ALT_CORE_B_LY_04_C', quantity: 2, name: 'Martengale', factionCode: 'LY', cardTypeReference: 'CHARACTER' },
       ],
     });
-    // The account list (ownership) is fetched once the deck is applied; answer it before settling.
+    // The account deck ids (ownership) are fetched once the deck is applied; answer before settling.
     await Promise.resolve();
     TestBed.tick();
-    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks')).flush([{ id: 'source' }, { id: 'other' }]);
+    http.expectOne('/api/rebuilder/my-deck-ids').flush({ ids: ['source', 'other'] });
     await settle();
   });
 
@@ -786,7 +780,7 @@ describe('DeckStore (signed in, deck prints)', () => {
     });
     await Promise.resolve();
     TestBed.tick();
-    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks')).flush(mine.map((id) => ({ id })));
+    http.expectOne('/api/rebuilder/my-deck-ids').flush({ ids: mine });
     await settle();
   }
 

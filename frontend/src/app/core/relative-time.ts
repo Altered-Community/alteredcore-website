@@ -1,4 +1,4 @@
-import { uiLocale } from './i18n';
+import { uiLocale } from './i18n/locale.service';
 
 const short = new Intl.RelativeTimeFormat(uiLocale(), { numeric: 'auto', style: 'short' });
 const long = new Intl.RelativeTimeFormat(uiLocale(), { numeric: 'auto' });

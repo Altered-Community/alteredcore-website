@@ -1,10 +1,11 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { catchError, firstValueFrom, of, switchMap, tap } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 
@@ -45,11 +46,12 @@ interface TournamentDetailResponse {
   styleUrl: './tournament-detail.page.scss',
 })
 export class TournamentDetailPage {
+  protected readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly title = inject(Title);
+  private readonly pageTitle = inject(PageTitle);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly loading = signal(true);
@@ -86,31 +88,40 @@ export class TournamentDetailPage {
   });
 
   constructor() {
-    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const id = (params.get('id') ?? '').trim();
-      if (!id) {
-        void this.router.navigateByUrl('/pages/tournaments');
-        return;
-      }
-      void this.load(id);
-    });
-  }
-
-  private async load(id: string): Promise<void> {
-    this.loading.set(true);
-    this.feedback.set(null);
-    try {
-      const hp = new HttpParams().set('id', id);
-      const res = await firstValueFrom(this.http.get<TournamentDetailResponse>(this.bootstrap.siteUrl('/api/tournaments/detail'), { params: hp }));
-      this.detail.set(res);
-      if (res.tournamentName) {
-        this.title.setTitle(`${res.tournamentName} — ${this.bootstrap.siteName()}`);
-      }
-    } catch {
-      this.detail.set({ loggedIn: true, tournamentId: id, error: $localize`:@@tournament.notFound:Tournoi introuvable` });
-    } finally {
-      this.loading.set(false);
-    }
+    this.route.queryParamMap
+      .pipe(
+        switchMap((params) => {
+          const id = (params.get('id') ?? '').trim();
+          if (!id) {
+            void this.router.navigateByUrl('/pages/tournaments');
+            return of<TournamentDetailResponse | null>(null);
+          }
+          this.loading.set(true);
+          this.feedback.set(null);
+          const hp = new HttpParams().set('id', id);
+          return this.http.get<TournamentDetailResponse>(this.bootstrap.siteUrl('/api/tournaments/detail'), { params: hp }).pipe(
+            tap((res) => {
+              if (res.tournamentName) {
+                this.pageTitle.set(res.tournamentName);
+              }
+            }),
+            catchError(() =>
+              of<TournamentDetailResponse>({
+                loggedIn: true,
+                tournamentId: id,
+                error: $localize`:@@tournament.notFound:Tournoi introuvable`,
+              }),
+            ),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((res) => {
+        if (res !== null) {
+          this.detail.set(res);
+          this.loading.set(false);
+        }
+      });
   }
 
   protected onFactionChange(event: Event): void {

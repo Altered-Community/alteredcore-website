@@ -1,9 +1,9 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DomSanitizer, Title, type SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { SiteApiService, type SitePagePayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -18,8 +18,7 @@ export class IframePage {
   private readonly api = inject(SiteApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly title = inject(Title);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly pageTitle = inject(PageTitle);
   private readonly destroyRef = inject(DestroyRef);
   private readonly doc = inject(DOCUMENT);
   private loadToken = 0;
@@ -29,18 +28,7 @@ export class IframePage {
   protected readonly notFound = signal(false);
   protected readonly page = signal<SitePagePayload | null>(null);
 
-  protected readonly safeHref = computed<string | null>(() => {
-    const raw = (this.page()?.iframeUrl ?? '').trim();
-    if (!/^https?:\/\//i.test(raw)) return null;
-    try {
-      const target = new URL(raw);
-      const origin = this.doc.location?.origin;
-      if (origin && target.origin === origin) return null;
-      return target.href;
-    } catch {
-      return null;
-    }
-  });
+  protected readonly safeHref = computed<string | null>(() => this.externalUrl(this.page()?.iframeUrl));
 
   protected readonly safeUrl = computed<SafeResourceUrl | null>(() => {
     const raw = this.safeHref();
@@ -70,19 +58,9 @@ export class IframePage {
       const res = await this.api.getPage({ nav });
       if (token !== this.loadToken) return;
       this.page.set(res);
-      const rawUrl = (res.iframeUrl ?? '').trim();
-      const origin = this.doc.location?.origin;
-      let urlValid = false;
-      if (/^https?:\/\//i.test(rawUrl)) {
-        try {
-          urlValid = !origin || new URL(rawUrl).origin !== origin;
-        } catch {
-          urlValid = false;
-        }
-      }
-      if (!urlValid) this.frameLoading.set(false);
+      if (!this.externalUrl(res.iframeUrl)) this.frameLoading.set(false);
       if (res.title) {
-        this.title.setTitle(`${res.title} — ${this.bootstrap.siteName()}`);
+        this.pageTitle.set(res.title);
       }
     } catch {
       if (token === this.loadToken) {
@@ -91,6 +69,19 @@ export class IframePage {
       }
     } finally {
       if (token === this.loadToken) this.loading.set(false);
+    }
+  }
+
+  private externalUrl(raw: string | null | undefined): string | null {
+    const trimmed = (raw ?? '').trim();
+    if (!/^https?:\/\//i.test(trimmed)) return null;
+    try {
+      const target = new URL(trimmed);
+      const origin = this.doc.location?.origin;
+      if (origin && target.origin === origin) return null;
+      return target.href;
+    } catch {
+      return null;
     }
   }
 

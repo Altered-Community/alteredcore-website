@@ -116,3 +116,48 @@ assertSame('https://public.example.test', spaPublicServiceUrl('TEST_SVC'), 'PUBL
 assertSame('https://fallback.example.test', spaPublicServiceUrl('TEST_FALLBACK'), 'falls back to _URL when _PUBLIC_URL absent');
 assertSame('', spaPublicServiceUrl('TEST_MISSING_SVC'), 'missing service constant returns empty string');
 assertTrue(is_array(spaProxyServices()), 'spaProxyServices returns an array');
+
+// 7. Pure route-meta resolution (spaResolveRouteMetaWith)
+$baseCtx = [
+    'lang'         => 'es',
+    'uiLang'       => 'en',
+    'baseUrl'      => '/sub',
+    'isAdmin'      => false,
+    'featurePages' => [
+        ['slug' => 'boosters', 'title_en' => 'My Boosters', 'title_fr' => 'Mes boosters'],
+    ],
+    'getBanner'    => static fn (): array => ['bg_image' => 'assets/hero-bg.webp'],
+    'fetchDeckMeta' => static fn (string $id, string $lang): ?array => $id === 'deck-42'
+        ? ['title' => "Deck {$id} ({$lang})", 'description' => 'OG desc', 'image' => 'https://cdn.test/d.jpg', 'themeColor' => '#123456', 'oembed' => '/oembed']
+        : null,
+    'getNews' => static fn (?string $slug, int $id): ?array => $slug === 'hello'
+        ? ['title_es' => 'Hola', 'title_en' => 'Hello', 'excerpt_es' => 'Resumen', 'excerpt_en' => 'Summary', 'image' => 'https://cdn.test/n.jpg']
+        : null,
+    'getContentPage' => static fn (string $slug): ?array => $slug === 'hidden-draft'
+        ? ['title_en' => 'Draft', 'title_fr' => 'Brouillon', 'is_visible' => 0]
+        : null,
+];
+
+$homeMeta = spaResolveRouteMetaWith('/sub/pages/home', [], $baseCtx);
+assertSame('/sub/assets/hero-bg.webp', $homeMeta['preloadImage'], '/pages/home preloads hero banner');
+
+$deckPathMeta = spaResolveRouteMetaWith('/sub/pages/decks/deck-42/description', [], $baseCtx);
+assertSame('Deck deck-42 (es)', $deckPathMeta['title'], '/pages/decks/:id resolves deck title');
+assertSame('https://cdn.test/d.jpg', $deckPathMeta['image'], '/pages/decks/:id resolves deck OG image');
+
+$newsMeta = spaResolveRouteMetaWith('/sub/pages/news-detail', ['slug' => 'hello'], $baseCtx);
+assertSame('Hola', $newsMeta['title'], 'news-detail uses 5-lang $lang before $uiLang');
+assertSame('Resumen', $newsMeta['description'], 'news-detail excerpt uses 5-lang $lang');
+
+$coreMeta = spaResolveRouteMetaWith('/sub/pages/projects', [], $baseCtx);
+assertSame('Community Projects', $coreMeta['title'], 'core route title aligned with SPA');
+
+$featureMeta = spaResolveRouteMetaWith('/sub/pages/boosters', [], $baseCtx);
+assertSame('My Boosters', $featureMeta['title'], 'feature page title resolved from featurePages');
+
+$hiddenGuest = spaResolveRouteMetaWith('/sub/pages/hidden-draft', [], $baseCtx);
+assertSame(404, $hiddenGuest['status'], 'invisible content page returns 404 to non-admin');
+
+$hiddenAdmin = spaResolveRouteMetaWith('/sub/pages/hidden-draft', [], ['isAdmin' => true] + $baseCtx);
+assertSame(200, $hiddenAdmin['status'], 'invisible content page returns 200 to admin');
+assertSame('Draft', $hiddenAdmin['title'], 'invisible content page exposes title to admin');

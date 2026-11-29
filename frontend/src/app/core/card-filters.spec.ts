@@ -1,4 +1,4 @@
-import { environment } from '../../environments/environment';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
 import { buildUnifiedSearchParams } from './card-catalog.service';
 import {
   cardTypeCodes,
@@ -152,14 +152,12 @@ describe('unified search effects & formats (toSearchParams + buildUnifiedSearchP
   });
 
   it('sends the site\'s current Frontier season id (AlteredCore.uniquesFrontierFormat)', () => {
-    const env = environment as { uniquesFrontierFormat: string };
-    const saved = env.uniquesFrontierFormat;
-    env.uniquesFrontierFormat = 'frontier_s04';
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s04' });
     try {
       const p = toSearchParams({ ...defaultFilters('all'), environment: 'frontier' as const }, null, 1, 36);
       expect(buildUnifiedSearchParams(p).get('format')).toBe('frontier_s04');
     } finally {
-      env.uniquesFrontierFormat = saved;
+      resetRuntimeConfigForTests();
     }
   });
 

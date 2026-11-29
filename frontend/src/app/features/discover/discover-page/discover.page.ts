@@ -1,8 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, ElementRef, OnDestroy, OnInit, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { SiteApiService, type SiteDiscoverPayload } from '../../../core/site-api/site-api.service';
 import { AcIcon } from '../../../ui/icon';
 import { AcRichContent } from '../../../ui/rich-content/rich-content';
@@ -16,7 +16,7 @@ import { AcRichContent } from '../../../ui/rich-content/rich-content';
 export class DiscoverPage implements OnInit, OnDestroy {
   private readonly api = inject(SiteApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly title = inject(Title);
+  private readonly pageTitle = inject(PageTitle);
   private readonly doc = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly rootEl = viewChild<ElementRef<HTMLElement>>('root');
@@ -72,7 +72,7 @@ export class DiscoverPage implements OnInit, OnDestroy {
       const res = await this.api.getDiscover();
       this.data.set(res);
       if (res.metaTitle) {
-        this.title.setTitle(`${res.metaTitle} — ${this.bootstrap.siteName()}`);
+        this.pageTitle.set(res.metaTitle);
       }
     } catch {
       this.error.set(true);

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { lastValueFrom } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
 import { DecksApiService } from './decks-api.service';
 import type { Deck } from './models';
 
@@ -60,39 +60,41 @@ describe('DecksApiService.listAllMine', () => {
 describe('DecksApiService.mineIds', () => {
   let http: HttpTestingController;
   let api: DecksApiService;
-  const apiUrl = environment.apiUrl;
 
   beforeEach(() => {
+    setRuntimeConfigForTests({ baseUrl: '' });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     api = TestBed.inject(DecksApiService);
   });
   afterEach(() => {
-    environment.apiUrl = apiUrl;
+    resetRuntimeConfigForTests();
     http.verify();
   });
 
   const listRequest = () => http.expectOne((r) => r.url === `${api.baseUrl}/api/decks` && r.params.get('itemsPerPage') === '1000');
 
   it('reads the ids from the feature endpoint in the site', async () => {
-    environment.apiUrl = '/api/rebuilder/';
     const ids = lastValueFrom(api.mineIds());
     http.expectOne('/api/rebuilder/my-deck-ids').flush({ ids: ['d1', 'd2', 3] });
     expect([...(await ids)]).toEqual(['d1', 'd2']);
   });
 
+  it('prefixes baseUrl when configured', async () => {
+    setRuntimeConfigForTests({ baseUrl: '/sub/' });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    api = TestBed.inject(DecksApiService);
+    const ids = lastValueFrom(api.mineIds());
+    http.expectOne('/sub/api/rebuilder/my-deck-ids').flush({ ids: ['d1'] });
+    expect([...(await ids)]).toEqual(['d1']);
+  });
+
   it('falls back to the account list when the endpoint fails', async () => {
-    environment.apiUrl = '/api/rebuilder';
     const ids = lastValueFrom(api.mineIds());
     http.expectOne('/api/rebuilder/my-deck-ids').flush({ error: 'service_unreachable' }, { status: 502, statusText: 'Bad Gateway' });
     listRequest().flush({ member: decks(1, 2) });
     expect([...(await ids)]).toEqual(['d1', 'd2']);
-  });
-
-  it('reads the account list outside the site', async () => {
-    environment.apiUrl = '';
-    const ids = lastValueFrom(api.mineIds());
-    listRequest().flush(decks(1, 3));
-    expect([...(await ids)]).toEqual(['d1', 'd2', 'd3']);
   });
 });

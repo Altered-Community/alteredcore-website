@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { AuthSession } from '../../../core/auth-session';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { CardCatalogService } from '../../../core/card-catalog.service';
 import { typeOf } from '../../../core/deck-rules';
 import { cardToLine, factionFromReference } from '../../../core/deck-view';
@@ -11,7 +11,7 @@ import { GuestDeckService } from '../../../core/guest-deck.service';
 import type { DeckCardLine, DeckFormat, DeckHero } from '../../../core/models';
 import { localizedText } from '../../../core/models';
 import { AcButton } from '../../../ui/buttons';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcInput, AcSegmented, AcSelect } from '../../../ui/fields';
 import { EquinoxImport } from '../equinox/equinox-import';
 import { AcBreakpointService } from '../../../ui/layout.services';
@@ -101,7 +101,7 @@ export class ImportDeckOverlay {
     }
     this.setBusy(true);
     this.error.set(null);
-    this.api.batch(rows.map((r) => r.reference), contentLocale()).subscribe({
+    this.api.batch(rows.map((r) => r.reference), cardLocale()).subscribe({
       error: () => {
         this.setBusy(false);
         this.error.set($localize`:@@decks.import.errCards:Impossible de vérifier les cartes de la liste. Réessayez.`);
@@ -121,7 +121,7 @@ export class ImportDeckOverlay {
           if (typeOf(card) === 'HERO' && !hero) {
             hero = {
               reference: card.reference,
-              name: localizedText(card.name, contentLocale()) || card.reference,
+              name: localizedText(card.name, cardLocale()) || card.reference,
               faction: card.faction?.code ?? factionFromReference(card.reference),
             };
           }

@@ -2,7 +2,7 @@ import { isUniqueReference } from './card-art';
 import { rarityOf, typeOf } from './deck-rules';
 import type { HydratedLine } from './models';
 import { localizedText } from './models';
-import { contentLocale } from './locale';
+import { cardLocale } from './i18n/locale.service';
 
 /**
  * Opening-hand odds, exact (hypergeometric), ported from the site's
@@ -181,7 +181,7 @@ export function oddsGroups(lines: HydratedLine[]): OddsGroup[] {
   for (const { card, quantity } of lines) {
     const type = typeOf(card);
     if (type === 'HERO' || quantity <= 0) continue;
-    const name = localizedText(card.name, contentLocale()) || card.reference;
+    const name = localizedText(card.name, cardLocale()) || card.reference;
     const rarity = rarityOf(card)[0];
     const unique = isUniqueReference(card.reference);
     const key = unique ? card.reference : `${name}|${rarity}`;
@@ -203,7 +203,7 @@ export function oddsGroups(lines: HydratedLine[]): OddsGroup[] {
   }
   const rank = (t: string) => (TYPE_ORDER.includes(t) ? TYPE_ORDER.indexOf(t) : TYPE_ORDER.length);
   return [...groups.values()].sort(
-    (a, b) => rank(a.type) - rank(b.type) || a.mainCost - b.mainCost || a.recallCost - b.recallCost || a.name.localeCompare(b.name, contentLocale()),
+    (a, b) => rank(a.type) - rank(b.type) || a.mainCost - b.mainCost || a.recallCost - b.recallCost || a.name.localeCompare(b.name, cardLocale()),
   );
 }
 

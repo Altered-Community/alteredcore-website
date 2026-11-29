@@ -2,6 +2,7 @@ import { Component, afterNextRender, computed, inject, signal } from '@angular/c
 import { DomSanitizer } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService, type SiteHomePayload, type SiteNewsItem } from '../../../core/site-api/site-api.service';
 import { toSafeYoutubeUrl } from '../../../core/youtube';
 import { AcButton } from '../../../ui/buttons';
@@ -105,10 +106,9 @@ export class HomePage {
       });
       if (res.ok && !useAccount) this.nlEmail.set('');
     } catch (err: unknown) {
-      const e = err as { error?: { error?: string } };
       this.nlFeedback.set({
         tone: 'danger',
-        text: e.error?.error ?? $localize`:@@home.newsletter.error:Une erreur est survenue.`,
+        text: extractApiError(err, $localize`:@@home.newsletter.error:Une erreur est survenue.`),
       });
     } finally {
       this.nlBusy.set(false);

@@ -1,5 +1,5 @@
 import type { Params } from '@angular/router';
-import { environment } from '../../environments/environment';
+import { runtimeConfig } from './bootstrap/site-bootstrap.service';
 import { ORDER_OPTIONS, typeOptionOf, type AltArtsMode, type CardSource, type SearchFilters } from './card-filters';
 import type { CardOrder } from './models';
 
@@ -96,7 +96,7 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   else f.altArts = legacyPrints(getAll('variation[]'), get('promo')) ?? f.altArts;
   const env = get('env') ?? get('format');
   if (env === 'all') f.environment = 'all';
-  else if (env === 'frontier' || (env && env === environment.uniquesFrontierFormat)) f.environment = 'frontier';
+  else if (env === 'frontier' || (env && env === runtimeConfig().uniquesFrontierFormat)) f.environment = 'frontier';
   const sort = get('sort');
   if (sort && ORDER_OPTIONS.some((o) => o.value === sort)) f.order = sort as CardOrder;
   return f;

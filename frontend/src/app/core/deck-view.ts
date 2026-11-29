@@ -5,13 +5,13 @@ import { formatInfo } from './formats';
 import { type DeckLegality, UNKNOWN_LEGALITY, legalityFromApi } from './deck-legality';
 import type { Card, Deck, DeckCardLine, DeckFormat, DeckHero, HydratedLine } from './models';
 import { deckLines, localizedText } from './models';
-import { contentLocale } from './locale';
+import { cardLocale } from './i18n/locale.service';
 
 /** Rich line → Card (decks API detail lines and guest lines carry name, type, costs, powers). */
 export function lineToCard(line: DeckCardLine): Card {
   return {
     reference: line.cardReference,
-    name: typeof line.name === 'string' ? line.name : localizedText(line.name, contentLocale()) || line.cardReference,
+    name: typeof line.name === 'string' ? line.name : localizedText(line.name, cardLocale()) || line.cardReference,
     cardType: line.cardTypeReference ? { reference: line.cardTypeReference } : undefined,
     faction: line.factionCode ? { code: line.factionCode, name: line.factionCode } : undefined,
     mainCost: line.mainCost ?? null,
@@ -28,7 +28,7 @@ export function lineToCard(line: DeckCardLine): Card {
 
 /** A unique whose deck line has no printed effect yet (guest reload, or a decks API line). */
 export function uniqueNeedsPrintedEffect(card: Card): boolean {
-  return isUniqueReference(card.reference) && !localizedText(card.mainEffect, contentLocale()) && !echoText(card.echoEffect);
+  return isUniqueReference(card.reference) && !localizedText(card.mainEffect, cardLocale()) && !echoText(card.echoEffect);
 }
 
 /**
@@ -38,17 +38,17 @@ export function uniqueNeedsPrintedEffect(card: Card): boolean {
 export function mergeUniqueFace(current: Card, full: Card): Card {
   return {
     ...current,
-    name: localizedText(current.name, contentLocale()) ? current.name : full.name ?? current.name,
+    name: localizedText(current.name, cardLocale()) ? current.name : full.name ?? current.name,
     faction: current.faction ?? full.faction,
     rarity: current.rarity ?? full.rarity,
-    cardType: localizedText(current.cardType?.name, contentLocale()) ? current.cardType : full.cardType ?? current.cardType,
+    cardType: localizedText(current.cardType?.name, cardLocale()) ? current.cardType : full.cardType ?? current.cardType,
     cardSubTypes: current.cardSubTypes?.length ? current.cardSubTypes : full.cardSubTypes,
     mainCost: current.mainCost ?? full.mainCost,
     recallCost: current.recallCost ?? full.recallCost,
     forestPower: current.forestPower ?? full.forestPower,
     mountainPower: current.mountainPower ?? full.mountainPower,
     oceanPower: current.oceanPower ?? full.oceanPower,
-    mainEffect: localizedText(current.mainEffect, contentLocale()) ? current.mainEffect : full.mainEffect,
+    mainEffect: localizedText(current.mainEffect, cardLocale()) ? current.mainEffect : full.mainEffect,
     echoEffect: echoText(current.echoEffect) ? current.echoEffect : full.echoEffect,
     collectorNumberFormatedId: current.collectorNumberFormatedId || full.collectorNumberFormatedId,
     artists: current.artists?.length ? current.artists : full.artists,
@@ -63,7 +63,7 @@ export function cardToLine(card: Card, quantity: number): DeckCardLine {
   return {
     cardReference: card.reference,
     quantity,
-    name: localizedText(card.name, contentLocale()) || card.reference,
+    name: localizedText(card.name, cardLocale()) || card.reference,
     factionCode: card.faction?.code ?? null,
     cardTypeReference: card.cardType?.reference ?? null,
     mainCost: card.mainCost ?? null,
@@ -89,7 +89,7 @@ export function heroOf(deck: Deck): DeckHero | null {
   if (line) {
     return {
       reference: line.cardReference,
-      name: typeof line.name === 'string' ? line.name : localizedText(line.name, contentLocale()),
+      name: typeof line.name === 'string' ? line.name : localizedText(line.name, cardLocale()),
       faction: line.factionCode || factionFromReference(line.cardReference),
     };
   }
@@ -252,7 +252,7 @@ export function groupIdOfType(t: string): DeckGroupId {
 
 /** Decklist order: main cost, then name in the content language. */
 export function compareLines(a: HydratedLine, b: HydratedLine): number {
-  const locale = contentLocale();
+  const locale = cardLocale();
   return (a.card.mainCost ?? 99) - (b.card.mainCost ?? 99) || localizedText(a.card.name, locale).localeCompare(localizedText(b.card.name, locale), locale);
 }
 

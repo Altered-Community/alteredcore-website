@@ -1,15 +1,18 @@
 import { UpperCasePipe } from '@angular/common';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { assetUrl } from '../../../core/asset-url';
+import { biomeIconSrc, factionSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardImageSources } from '../../../core/card-art';
-import { CardCatalogService } from '../../../core/card-catalog.service';
+import { cardArtworkSources, cardImageSources, isUniqueReference } from '../../../core/card-art';
+import {
+  CardCatalogService,
+  type CardGroupLore,
+  type CardGroupPrint,
+  type CardGroupRuling,
+} from '../../../core/card-catalog.service';
 import { CARD_SETS, rarityOptionsFor } from '../../../core/card-filters';
 import { effectLines } from '../../../core/card-text';
 import { PROMO_SETS, termLabel } from '../../../core/card-vocabulary';
@@ -19,72 +22,13 @@ import { FavoritesService } from '../../../core/favorites.service';
 import { allowedInFormat } from '../../../core/format-rules';
 import { BGA_SETS, visibleFormats } from '../../../core/formats';
 import { FormatsService } from '../../../core/formats.service';
-import { uiLocale } from '../../../core/i18n';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { localizedText, type Card, type Deck, type Locale, type Localized } from '../../../core/models';
+import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardArt, factionColor } from '../../../ui/metier';
 import { AcTabs, type AcTab } from '../../../ui/nav';
-
-interface CardGroupRuling {
-  id?: string;
-  question?: Record<string, string> | string;
-  answer?: Record<string, string> | string;
-  createdAt?: string;
-}
-
-interface CardGroupLore {
-  id?: string;
-  title?: Record<string, string> | string;
-  body?: Record<string, string> | string;
-}
-
-interface CardGroupPrint {
-  reference: string;
-  cardSet?: { reference?: string; name?: string };
-  rarity?: { reference?: string };
-  collectorNumberFormatedId?: string;
-}
-
-interface CardGroupsResponse {
-  member?: {
-    cardRulings?: CardGroupRuling[];
-    loreEntries?: CardGroupLore[];
-    cards?: CardGroupPrint[];
-  }[];
-}
-
-const RARITY_GEM: Record<string, string> = {
-  COMMON: 'C',
-  RARE: 'R',
-  EXALTED: 'E',
-  UNIQUE: 'U',
-};
-
-const SET_ICONS: Readonly<Record<string, string>> = {
-  CORE: 'fa-kit fa-ext-coreset',
-  COREKS: 'fa-kit fa-ks-set-icon',
-  ALIZE: 'fa-kit fa-tbf',
-  BISE: 'fa-kit fa-wfm',
-  CYCLONE: 'fa-kit fa-sky',
-  DUSTER: 'fa-kit fa-sdu',
-  EOLE: 'fa-kit fa-roc',
-  FUGUE: 'fa-kit fa-nej',
-  DUSTEROP: 'trophy',
-  EOLEOP: 'trophy',
-  EOLETOP: 'trophy',
-  DUSTERTOP: 'box',
-  DUSTERCB: 'layers',
-  EOLECB: 'layers',
-  TCS3: 'shield-half',
-  WCQ25: 'fa-kit fa-alt-wchampion',
-  WCS25: 'fa-kit fa-alt-wchampion',
-  WCS26: 'fa-kit fa-alt-wchampion',
-  WCF25: 'fa-kit fa-alt-wchampion2',
-  JUDGE: 'scale',
-  MUSUBI: 'network',
-};
 
 @Component({
   selector: 'app-card-detail-page',
@@ -95,11 +39,10 @@ const SET_ICONS: Readonly<Record<string, string>> = {
 export class CardDetailPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly http = inject(HttpClient);
-  private readonly title = inject(Title);
+  private readonly pageTitle = inject(PageTitle);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly auth = inject(AuthService);
+  protected readonly bootstrap = inject(SiteBootstrapService);
+  protected readonly auth = inject(AuthService);
   private readonly catalog = inject(CardCatalogService);
   protected readonly fav = inject(FavoritesService);
   protected readonly coll = inject(CollectionService);
@@ -126,12 +69,12 @@ export class CardDetailPage {
   protected readonly deckError = signal<string | null>(null);
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
-  protected readonly isUnique = computed(() => (this.ref().split('_')[5] ?? '').startsWith('U'));
+  protected readonly isUnique = computed(() => isUniqueReference(this.ref()) || (this.ref().split('_')[5] ?? '').startsWith('U'));
   protected readonly availableLangs = computed(() => (this.isUnique() ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es']));
   protected readonly biomeIcons = {
-    forest: assetUrl('assets/biome/F.webp'),
-    mountain: assetUrl('assets/biome/M.webp'),
-    ocean: assetUrl('assets/biome/O.webp'),
+    forest: biomeIconSrc('F'),
+    mountain: biomeIconSrc('M'),
+    ocean: biomeIconSrc('O'),
   };
   protected readonly deckSearchPh = $localize`:@@cardDetail.deckSearchPh:Rechercher un deck…`;
   protected readonly mainCostLabel = $localize`:@@cardDetail.mainCost:Main`;
@@ -167,14 +110,7 @@ export class CardDetailPage {
     const r = c?.reference || this.ref();
     if (!r) return null;
     const lang = this.cardLang() as Locale;
-    if (this.showArtwork()) {
-      const parts = r.split('_');
-      const setCode = parts[1] ?? '';
-      const assetRef = this.isUnique() ? r.replace(/_\d+$/, '') : r;
-      const cdn = this.bootstrap.services().cdn.replace(/\/+$/, '');
-      return [`${cdn}/cards/assets/${setCode}/${assetRef}.webp`, ...cardImageSources(r, lang)];
-    }
-    return cardImageSources(r, lang);
+    return this.showArtwork() ? cardArtworkSources(r, lang) : cardImageSources(r, lang);
   });
 
   protected printSources(ref: string): string[] {
@@ -227,7 +163,7 @@ export class CardDetailPage {
       const tId = (params.get('tournament') ?? '').trim();
       this.tournamentId.set(tId);
       const valid = r.split('_')[5]?.startsWith('U') ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es'];
-      const chosen = valid.includes(langParam) ? langParam : valid.includes(contentLocale()) ? contentLocale() : 'en';
+      const chosen = valid.includes(langParam) ? langParam : valid.includes(cardLocale()) ? cardLocale() : 'en';
       this.cardLang.set(chosen);
       this.showArtwork.set(false);
       if (r !== this.ref()) {
@@ -257,7 +193,7 @@ export class CardDetailPage {
       const c = await firstValueFrom(this.catalog.byReference(reference, lang));
       if (token !== this.loadToken) return;
       this.card.set(c);
-      this.title.setTitle(`${localizedText(c.name, lang as Locale) || reference} — ${this.bootstrap.siteName()}`);
+      this.pageTitle.set(localizedText(c.name, lang as Locale) || reference);
       void this.loadGroupDetails(reference, token);
       if (this.isLoggedIn() && !this.decksLoaded()) {
         void this.loadMyDecks();
@@ -270,24 +206,11 @@ export class CardDetailPage {
   }
 
   private async loadGroupDetails(reference: string, token: number): Promise<void> {
-    const cardsApi = this.bootstrap.services().cards.replace(/\/+$/, '');
-    if (!cardsApi) return;
-    try {
-      const resp = await firstValueFrom(
-        this.http.get<CardGroupsResponse>(`${cardsApi}/api/card_groups`, {
-          params: { 'cards.reference': reference, itemsPerPage: '1' },
-        }),
-      );
-      if (token !== this.loadToken) return;
-      const g = resp.member?.[0];
-      this.rulings.set(g?.cardRulings ?? []);
-      this.lore.set(g?.loreEntries ?? []);
-      this.prints.set(g?.cards ?? []);
-    } catch {
-      this.rulings.set([]);
-      this.lore.set([]);
-      this.prints.set([]);
-    }
+    const details = await firstValueFrom(this.catalog.groupDetails(reference));
+    if (token !== this.loadToken) return;
+    this.rulings.set(details.rulings);
+    this.lore.set(details.lore);
+    this.prints.set(details.prints);
   }
 
   private async loadMyDecks(): Promise<void> {
@@ -317,8 +240,7 @@ export class CardDetailPage {
   }
 
   protected rarityGemUrl(rarityRef: string | undefined): string | null {
-    const letter = RARITY_GEM[rarityRef ?? ''];
-    return letter ? assetUrl(`assets/gems/${letter}.png`) : null;
+    return rarityRef ? gemSrc(rarityRef) : null;
   }
 
   protected rarityLabel(rarityRef: string | undefined): string {
@@ -338,8 +260,7 @@ export class CardDetailPage {
   }
 
   protected setIcon(c: Card): string | null {
-    const ref = c.set?.reference ?? '';
-    return SET_ICONS[ref] ?? null;
+    return setIconClass(c.set?.reference);
   }
 
   protected biomeStat(c: Card, key: 'forest' | 'mountain' | 'ocean'): string | null {
@@ -352,7 +273,7 @@ export class CardDetailPage {
   }
 
   protected factionIconUrl(code: string | undefined): string | null {
-    return code ? assetUrl(`assets/faction/${code}.png`) : null;
+    return factionSrc(code);
   }
 
   protected isHero(c: Card): boolean {
@@ -398,17 +319,8 @@ export class CardDetailPage {
     this.deckBusyId.set(deckId);
     this.deckError.set(null);
     this.deckAddedId.set(null);
-    const body = new URLSearchParams({
-      csrf_token: this.bootstrap.csrf(),
-      deck_id: deckId,
-      card_ref: cardRef,
-    }).toString();
     try {
-      await firstValueFrom(
-        this.http.post(this.bootstrap.siteUrl('/api/cards/deck-add-card'), body, {
-          headers: new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }),
-        }),
-      );
+      await firstValueFrom(this.decksApi.addCardToDeck(deckId, cardRef));
       this.deckAddedId.set(deckId);
     } catch {
       this.deckError.set($localize`:@@cardDetail.deckAddErr:Impossible d'ajouter cette carte au deck.`);

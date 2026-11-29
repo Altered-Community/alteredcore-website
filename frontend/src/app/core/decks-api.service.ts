@@ -1,10 +1,10 @@
-import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { EMPTY, Observable, catchError, defer, expand, map, reduce, switchMap, throwError } from 'rxjs';
-import { environment } from '../../environments/environment';
-import { AuthSession } from './auth-session';
+import { EMPTY, Observable, catchError, defer, expand, map, reduce } from 'rxjs';
+import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
 import type { FormatRules } from './format-rules';
-import { uiLocale } from './i18n';
+import { deckApiUrl } from './http/prefetch';
+import { uiLocale } from './i18n/locale.service';
 import type { Deck, DeckWrite } from './models';
 
 export interface PublicDeckQuery {
@@ -49,21 +49,23 @@ export interface DeckUpvote {
 @Service()
 export class DecksApiService {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthSession);
-  readonly baseUrl = environment.decksApiUrl.replace(/\/$/, '');
+  private readonly bootstrap = inject(SiteBootstrapService);
+
+  get baseUrl(): string {
+    return this.bootstrap.decksApiUrl();
+  }
 
   /**
    * Ids of the caller's decks, to tell whether a deck is theirs. In the site, from the endpoint `my-deck-ids`,
    * which reads the account list server side and sends the ids only: `GET /api/decks` sends every deck of the
    * account in full, unpaginated (docs/api-limitations/decks-api.md), seconds of download on a slow network for a
-   * large account. Outside the site, or when the endpoint fails, from that list.
+   * large account. When the endpoint fails, falls back to that list.
    */
   mineIds(): Observable<Set<string>> {
     const fromList = defer(() => this.listMine(1, 1000)).pipe(
       map((body) => new Set((Array.isArray(body) ? body : (body.member ?? [])).map((d) => d.id))),
     );
-    if (!environment.apiUrl) return fromList;
-    const url = `${environment.apiUrl.replace(/\/?$/, '/')}my-deck-ids`;
+    const url = this.bootstrap.rebuilderApiUrl('my-deck-ids');
     return this.http.get<{ ids?: unknown }>(url, { headers: new HttpHeaders({ Accept: 'application/json' }) }).pipe(
       map((body) => {
         const ids = body?.ids;
@@ -75,17 +77,15 @@ export class DecksApiService {
   }
 
   listMine(page = 1, itemsPerPage = 30): Observable<Deck[] | { member: Deck[] }> {
-    return this.send(() =>
-      this.http.get<Deck[] | { member: Deck[] }>(`${this.baseUrl}/api/decks`, {
-        headers: this.headers(),
-        params: {
-          page,
-          itemsPerPage,
-          'order[updatedAt]': 'desc',
-          locale: uiLocale(),
-        },
-      }),
-    );
+    return this.http.get<Deck[] | { member: Deck[] }>(`${this.baseUrl}/api/decks`, {
+      headers: this.headers(),
+      params: {
+        page,
+        itemsPerPage,
+        'order[updatedAt]': 'desc',
+        locale: uiLocale(),
+      },
+    });
   }
 
   /**
@@ -113,8 +113,7 @@ export class DecksApiService {
   }
 
   /**
-   * `GET /api/decks/public` is anonymous; with a token, each deck's `hasUpvoted` is the caller's.
-   * An expired token gets a 401 there, so the list is then fetched again without it.
+   * `GET /api/decks/public` is anonymous; when signed in through the site relay, each deck's `hasUpvoted` reflects the caller.
    */
   listPublic(query: PublicDeckQuery = {}): Observable<PublicDeckPage> {
     const params: Record<string, string | number> = {
@@ -129,15 +128,7 @@ export class DecksApiService {
     if (query.cardReference) params['cardReference'] = query.cardReference;
     if (query.source) params['source'] = query.source;
     if (query.order) params[`order[${query.order}]`] = query.dir ?? (query.order === 'name' ? 'asc' : 'desc');
-    const url = `${this.baseUrl}/api/decks/public`;
-    const startedWithToken = !!this.auth.token();
-    const anonymous = () =>
-      this.http.get<PublicDeckPage>(url, { headers: new HttpHeaders({ Accept: 'application/json' }), params });
-    return this.send(() => this.http.get<PublicDeckPage>(url, { headers: this.headers(), params })).pipe(
-      catchError((err: unknown) =>
-        err instanceof HttpErrorResponse && err.status === 401 && startedWithToken ? anonymous() : throwError(() => err),
-      ),
-    );
+    return this.http.get<PublicDeckPage>(`${this.baseUrl}/api/decks/public`, { headers: this.headers(), params });
   }
 
   /** Heroes of the public decks, for the hero filter of the community tab (anonymous). */
@@ -155,75 +146,61 @@ export class DecksApiService {
   }
 
   /**
-   * Public decks are readable anonymously by UUID; private ones need the owner's token. `locale`: card names and the
+   * Public decks are readable anonymously by UUID; private ones need the owner's session. `locale`: card names and the
    * legality messages (`errors`).
    */
   get(id: string, locale: string = uiLocale()): Observable<Deck> {
-    return this.send(() =>
-      this.http.get<Deck>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}`, {
-        headers: this.headers(),
-        params: { locale },
-      }),
-    );
+    const [url, query] = deckApiUrl(this.baseUrl, id, locale).split('?');
+    return this.http.get<Deck>(url, {
+      headers: this.headers(),
+      params: new HttpParams({ fromString: query }),
+    });
   }
 
-  /** Toggles the caller's like on a public deck (401 without a token). */
+  /** Toggles the caller's like on a public deck (401 when signed out). */
   upvote(id: string): Observable<DeckUpvote> {
-    return this.send(() =>
-      this.http.post<DeckUpvote>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}/upvote`, {}, {
-        headers: this.headers(),
-      }),
-    );
+    return this.http.post<DeckUpvote>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}/upvote`, {}, {
+      headers: this.headers(),
+    });
   }
 
   /** The answer's legality messages (`errors`) are in the interface language. */
   create(body: DeckWrite): Observable<Deck> {
-    return this.send(() =>
-      this.http.post<Deck>(`${this.baseUrl}/api/decks`, body, {
-        headers: this.headers(false),
-        params: { locale: uiLocale() },
-      }),
-    );
+    return this.http.post<Deck>(`${this.baseUrl}/api/decks`, body, {
+      headers: this.headers(),
+      params: { locale: uiLocale() },
+    });
   }
 
   /**
    * `keepalive`: the request outlives the page (tab closed, site link followed), like `sendBeacon`
-   * but through the same client, so it keeps the relay's CSRF header (and the token outside the site). The answer's
+   * but through the same client, so it keeps the relay's CSRF header. The answer's
    * legality messages (`errors`) are in the interface language.
    */
   patch(id: string, body: Partial<DeckWrite>, options: { keepalive?: boolean } = {}): Observable<Deck> {
-    return this.send(() =>
-      this.http.patch<Deck>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}`, body, {
-        headers: this.headers(true),
-        params: { locale: uiLocale() },
-        keepalive: !!options.keepalive,
-      }),
-    );
+    return this.http.patch<Deck>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}`, body, {
+      headers: this.headers(true),
+      params: { locale: uiLocale() },
+      keepalive: !!options.keepalive,
+    });
   }
 
   delete(id: string): Observable<void> {
-    return this.send(() =>
-      this.http.delete<void>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}`, {
-        headers: this.headers(),
-      }),
-    );
+    return this.http.delete<void>(`${this.baseUrl}/api/decks/${encodeURIComponent(id)}`, {
+      headers: this.headers(),
+    });
   }
 
-  /** Refreshes a near-expired access token, then retries once after a 401. */
-  private send<T>(make: () => Observable<T>): Observable<T> {
-    return this.auth.ensureFresh().pipe(
-      switchMap(() => make()),
-      catchError((err: unknown) => {
-        if (!(err instanceof HttpErrorResponse) || err.status !== 401 || !this.auth.token()) return throwError(() => err);
-        return this.auth.refresh().pipe(switchMap((ok) => (ok ? make() : throwError(() => err))));
-      }),
-    );
+  /** Appends one copy of `cardRef` to `deckId` via the site's cards endpoint (CSRF handled by interceptor). */
+  addCardToDeck(deckId: string, cardRef: string): Observable<void> {
+    const body = new URLSearchParams({ deck_id: deckId, card_ref: cardRef }).toString();
+    return this.http.post<void>(this.bootstrap.siteUrl('/api/cards/deck-add-card'), body, {
+      headers: new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }),
+    });
   }
 
   private headers(mergePatch = false): HttpHeaders {
-    const token = this.auth.token();
     let h = new HttpHeaders({ Accept: 'application/json' });
-    if (token) h = h.set('Authorization', `Bearer ${token}`);
     if (mergePatch) h = h.set('Content-Type', 'application/merge-patch+json');
     return h;
   }

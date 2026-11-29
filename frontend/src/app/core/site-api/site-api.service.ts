@@ -214,27 +214,10 @@ export class SiteApiService {
     return firstValueFrom(this.http.get<SiteAccountPayload>(this.bootstrap.siteUrl('/api/v1/site/account'), { params: hp }));
   }
 
-  savePreferences(langPref: string): Promise<{ ok: boolean; langPref: string; lang: string; uiLang: string }> {
-    return firstValueFrom(
-      this.http.post<{ ok: boolean; langPref: string; lang: string; uiLang: string }>(this.bootstrap.siteUrl('/api/v1/site/account'), {
-        action: 'save_preferences',
-        lang_pref: langPref,
-      }),
-    );
-  }
-
   toggleNewsletterAccount(subscribe: boolean): Promise<{ ok: boolean; subscribed: boolean; error?: string }> {
     return firstValueFrom(
       this.http.post<{ ok: boolean; subscribed: boolean; error?: string }>(this.bootstrap.siteUrl('/api/v1/site/account'), {
         action: subscribe ? 'newsletter_subscribe' : 'newsletter_unsubscribe',
-      }),
-    );
-  }
-
-  deleteAccount(): Promise<{ ok: boolean }> {
-    return firstValueFrom(
-      this.http.post<{ ok: boolean }>(this.bootstrap.siteUrl('/api/v1/site/account'), {
-        action: 'delete_account',
       }),
     );
   }

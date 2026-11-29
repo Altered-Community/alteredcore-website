@@ -15,9 +15,9 @@
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@history.loginPrompt">Connectez-vous pour consulter votre historique de propriété numérique.</p>
         <div>
-          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/history' }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/history')" i18n="@@login.submit">
             Se connecter
-          </a>
+          </button>
         </div>
       </div>
     } @else {

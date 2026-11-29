@@ -1,7 +1,7 @@
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Component, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { uiLocale } from '../../../core/i18n';
-import { contentLocale } from '../../../core/locale';
+import { uiLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { localizedText } from '../../../core/models';
 import type { HydratedLine } from '../../../core/models';
 import {
@@ -150,7 +150,7 @@ export class TestHand {
   }
 
   protected cardLabel(c: DrawnCard): string {
-    const name = localizedText(c.card.name, contentLocale()) || c.card.reference;
+    const name = localizedText(c.card.name, cardLocale()) || c.card.reference;
     return this.setup() ? $localize`:@@deck.play.pickLabel:${name}:name: : mettre en mana` : $localize`:@@deck.play.cardLabel:${name}:name: : actions`;
   }
 

@@ -1,8 +1,10 @@
 <div class="ac-overlay-body rich-lightbox">
   @if (data.unique) {
     <div class="rich-lightbox__card">
-      @if (ready()) {
-        <altered-card [attr.ref]="data.ref" [attr.locale]="data.lang" />
+      @if (uniqueCard(); as card) {
+        <ac-card-tile [card]="card" [plain]="true" />
+      } @else if (data.imgSrc) {
+        <img class="rich-lightbox__img" [src]="data.imgSrc" [alt]="data.ref" />
       }
     </div>
   } @else if (data.imgSrc) {

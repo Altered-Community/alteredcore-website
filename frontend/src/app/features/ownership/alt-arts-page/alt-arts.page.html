@@ -20,9 +20,9 @@
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@altArts.loginPrompt">Connectez-vous pour gérer vos arts alternatifs par défaut.</p>
         <div>
-          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/alt-arts' }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/alt-arts')" i18n="@@login.submit">
             Se connecter
-          </a>
+          </button>
         </div>
       </div>
     } @else {
@@ -48,7 +48,7 @@
         </div>
       } @else {
         <div class="ac-stack">
-          @for (f of families(); track keyOf(f)) {
+          @for (f of families(); track familyKey(f)) {
             @if (dataOf(f); as optData) {
               <article class="ac-card ac-stack">
                 <div class="ac-row ac-row--between">
@@ -77,7 +77,7 @@
                                 class="ac-key ac-key--sm"
                                 [attr.aria-pressed]="slot.reference === opt.reference"
                                 [attr.aria-label]="slot.reference === opt.reference ? tokenSelectedLabel : tokenSelectLabel"
-                                [disabled]="isSlotDisabled(optData, opt, slot)"
+                                [disabled]="isSlotDisabled(f, optData, opt, slot)"
                                 (click)="pickSlot(f, slot.slotIndex, opt.reference)"
                               >
                                 <span class="ac-key__label">{{ slot.reference === opt.reference ? tokenSelectedLabel : tokenSelectLabel }}</span>
@@ -88,7 +88,7 @@
                                 class="ac-key ac-key--sm"
                                 [attr.aria-pressed]="slot.reference === opt.reference"
                                 [attr.aria-label]="cardSlotLabel(slot.slotIndex)"
-                                [disabled]="isSlotDisabled(optData, opt, slot)"
+                                [disabled]="isSlotDisabled(f, optData, opt, slot)"
                                 (click)="pickSlot(f, slot.slotIndex, opt.reference)"
                               >
                                 <span class="ac-key__num">{{ slot.slotIndex }}</span>
@@ -100,7 +100,7 @@
                           type="button"
                           class="alt-arts-thumb-btn"
                           [attr.aria-label]="zoomIllusLabel($index + 1)"
-                          (click)="openZoom(opt.reference)"
+                          (click)="openZoom(opt.reference, f.name)"
                         >
                           <img [src]="imgOf(opt.reference)" [alt]="opt.reference" class="alt-arts-thumb" loading="lazy" />
                         </button>
@@ -127,7 +127,7 @@
                           class="own-aa-fan__card"
                           [style.--i]="$index"
                           [attr.aria-label]="zoomFanLabel(slot, optData)"
-                          (click)="openZoom(slot.reference)"
+                          (click)="openZoom(slot.reference, f.name)"
                         >
                           <img [src]="imgOf(slot.reference)" [alt]="slot.reference" loading="lazy" />
                         </button>
@@ -159,16 +159,3 @@
     }
   }
 </div>
-
-@if (zoomRef(); as ref) {
-  <div id="card-modal" class="alt-arts-zoom" role="dialog" aria-modal="true" [attr.aria-label]="zoomName() || ref">
-    <button type="button" class="alt-arts-zoom__backdrop" tabindex="-1" [attr.aria-label]="closeZoomLabel" (click)="closeZoom()"></button>
-    <div class="ac-card ac-stack alt-arts-zoom__dialog">
-      <img [src]="imgOf(ref)" [alt]="zoomName() || ref" class="alt-arts-zoom__img" />
-      <div class="alt-arts-zoom__actions">
-        <a routerLink="/pages/card" [queryParams]="{ ref }" acButton icon="info" (click)="closeZoom()" i18n="@@cardZoom.detail">Accéder au détail</a>
-        <button id="alt-arts-zoom-close" type="button" acButton variant="secondary" (click)="closeZoom()">{{ closeZoomLabel }}</button>
-      </div>
-    </div>
-  </div>
-}

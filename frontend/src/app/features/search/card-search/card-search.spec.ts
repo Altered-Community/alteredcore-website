@@ -3,9 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
-import { AuthSession } from '../../../core/auth-session';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { AuthSession } from '../../../core/auth/auth.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import type { SiteBootstrapPayload } from '../../../core/bootstrap/site-bootstrap.models';
 import { flushFormats } from '../../../core/formats.testing';
 import { CardSearchStore } from '../card-search.store';
@@ -15,13 +14,9 @@ function makeAuth(loggedIn: boolean): AuthSession {
   const isLoggedIn = signal(loggedIn).asReadonly();
   const username = signal(loggedIn ? 'alice' : null).asReadonly();
   return {
-    token: signal<string | null>(null).asReadonly(),
     isLoggedIn,
     username,
-    sessionRestoring: signal(false).asReadonly(),
-    sessionNotice: signal<string | null>(null).asReadonly(),
-    ensureFresh: () => of(undefined),
-    refresh: () => of(false),
+    login: () => undefined,
   };
 }
 
@@ -48,6 +43,8 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
     globalThis.ResizeObserver = origResizeObserver;
   });
 
+  afterEach(() => resetRuntimeConfigForTests());
+
   async function setup(opts: { loggedIn: boolean; browse: boolean; url?: string; hostServices?: SiteBootstrapPayload['services'] }) {
     const services = opts.hostServices ?? {
       cards: 'https://cards.alteredcore.org',
@@ -56,13 +53,13 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
       collection: '/api/v1/services/collection',
       ownership: '/api/v1/services/ownership',
     };
+    setRuntimeConfigForTests({ services });
     const providers: unknown[] = [
       CardSearchStore,
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([{ path: '**', component: CardSearch }]),
       { provide: AuthSession, useValue: makeAuth(opts.loggedIn) },
-      { provide: SiteBootstrapService, useValue: { services: () => services } },
     ];
     TestBed.configureTestingModule({
       imports: [CardSearch],

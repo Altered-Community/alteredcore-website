@@ -1,5 +1,5 @@
 import { type DeckListItem } from '../../core/deck-view';
-import { uiLocale } from '../../core/i18n';
+import { uiLocale } from '../../core/i18n/locale.service';
 import type { AcOption } from '../../ui/fields';
 import { FACTIONS } from '../../ui/metier';
 

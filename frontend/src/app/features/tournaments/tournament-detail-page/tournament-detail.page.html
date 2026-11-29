@@ -14,9 +14,9 @@
         <div class="ac-empty">
           <ac-icon name="log-in" [size]="28" />
           <p class="ac-empty__title" i18n="@@tournament.loginTitle">Connectez-vous pour voir ce tournoi</p>
-          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/tournament?id=' + d.tournamentId }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+          <button type="button" (click)="auth.login('/pages/tournament?id=' + d.tournamentId)" acButton size="sm" icon="log-in" i18n="@@login.submit">
             Se connecter
-          </a>
+          </button>
         </div>
       </div>
     } @else if (d.error) {

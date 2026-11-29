@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import { AuthSession } from '../../../core/auth-session';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { DeckStore } from '../../../core/deck-store';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput } from '../../../ui/fields';

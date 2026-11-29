@@ -1,4 +1,4 @@
-import { environment } from '../../environments/environment';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
 import { deckImageFileName, deckImageSource } from './deck-image';
 import type { Deck } from './models';
 
@@ -19,16 +19,15 @@ describe('deckImageFileName', () => {
 });
 
 describe('deckImageSource', () => {
-  const saved = { ...environment };
-  afterEach(() => Object.assign(environment, saved));
+  afterEach(() => resetRuntimeConfigForTests());
 
   it('is the cards endpoint of the site, by the deck id', () => {
-    Object.assign(environment, { apiUrl: '/api/rebuilder/', siteUrl: '/site/' });
+    setRuntimeConfigForTests({ baseUrl: '/site/' });
     expect(deckImageSource('abc')).toEqual({ url: '/site/api/cards/deck-image?id=abc&lang=fr' });
   });
 
   it('sends a guest deck its hero and cards, without its id', () => {
-    Object.assign(environment, { apiUrl: '/api/rebuilder/', siteUrl: '/site/' });
+    setRuntimeConfigForTests({ baseUrl: '/site/' });
     const guest: Deck = {
       id: 'guest-1',
       name: 'Mon deck',
@@ -47,8 +46,7 @@ describe('deckImageSource', () => {
     });
   });
 
-  it('is null outside the site', () => {
-    Object.assign(environment, { apiUrl: '' });
-    expect(deckImageSource('abc')).toBeNull();
+  it('is null when the deck id is empty', () => {
+    expect(deckImageSource('')).toBeNull();
   });
 });

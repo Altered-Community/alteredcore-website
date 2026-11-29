@@ -4,6 +4,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { cardImageUrl, heroPortraitUrl } from '../../../core/card-art';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 
@@ -151,20 +153,11 @@ export class DeckVotePage implements OnInit {
   }
 
   protected heroImgUrl(heroRef: string): string {
-    if (!heroRef) return '';
-    const cdn = this.bootstrap.services().cdn.replace(/\/$/, '');
-    const p = heroRef.split('_');
-    if (p[2] === 'A' || p[2] === 'P') p[2] = 'B';
-    if (p[1] === 'BISE') p[1] = 'CORE';
-    if (p[1] && p[1].endsWith('TOP')) p[1] = p[1].slice(0, -3);
-    return `${cdn}/cards/hero/${encodeURIComponent(p.join('_'))}_1.webp`;
+    return heroPortraitUrl(heroRef);
   }
 
   protected cardImgUrl(ref: string): string {
-    const cdn = this.bootstrap.services().cdn.replace(/\/$/, '');
-    const lang = this.bootstrap.lang();
-    const set = ref.split('_')[1] || 'CORE';
-    return `${cdn}/cards/${encodeURIComponent(lang)}/${encodeURIComponent(set)}/${encodeURIComponent(ref)}.webp`;
+    return cardImageUrl(ref, cardLocale());
   }
 
   protected onTileClick(deck: VoteDeck): void {

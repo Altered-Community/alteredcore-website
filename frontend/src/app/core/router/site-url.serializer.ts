@@ -36,12 +36,17 @@ const REBUILDER_FORWARD_ROOTS = new Set([
   'collection',
   'boosters',
   'alt-arts',
+  'history',
+  'ownership',
   'playset',
   'tournaments',
+  'tournament',
   'hero-tier-list',
   'events',
   'vote',
   'equinox-import',
+  'qrscan',
+  'bgatester',
 ]);
 
 /** Site URLs (`/pages/deck?id=…`, `/pages/deckbuilder?id=…`, `/pages/rebuilder/…`) → internal router paths. */

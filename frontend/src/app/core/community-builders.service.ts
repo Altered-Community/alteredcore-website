@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
-import { environment } from '../../environments/environment';
-import { uiLocale } from './i18n';
+import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
+import { uiLocale } from './i18n/locale.service';
 
 /** A community deckbuilder of the site (admin › Community builders). */
 export interface CommunityBuilder {
@@ -13,33 +13,17 @@ export interface CommunityBuilder {
 }
 
 /**
- * The site's community deckbuilders (endpoint `community-builders`); none outside the site or on an error. On the
- * decks list opened from the server, the list its placeholder carries (placeholder.php): the banner is on the page's
- * first screen rather than pushing the page down when the list arrives.
+ * The site's community deckbuilders (endpoint `community-builders`); empty on an error.
  */
 @Service()
 export class CommunityBuildersService {
   private readonly http = inject(HttpClient);
-  private readonly fromServer = serverList();
+  private readonly bootstrap = inject(SiteBootstrapService);
 
   list(): Observable<CommunityBuilder[]> {
-    if (this.fromServer) return of(this.fromServer);
-    if (!environment.apiUrl) return of([]);
-    const base = environment.apiUrl.replace(/\/?$/, '/');
-    return this.http.get<CommunityBuilder[]>(`${base}community-builders`, { params: { locale: uiLocale() } }).pipe(
+    return this.http.get<CommunityBuilder[]>(this.bootstrap.rebuilderApiUrl('community-builders'), { params: { locale: uiLocale() } }).pipe(
       map((list) => (Array.isArray(list) ? list : [])),
       catchError(() => of([])),
     );
-  }
-}
-
-function serverList(): CommunityBuilder[] | null {
-  const json = typeof document === 'undefined' ? null : document.getElementById('rebuilder-community-builders')?.textContent;
-  if (!json) return null;
-  try {
-    const list: unknown = JSON.parse(json);
-    return Array.isArray(list) ? (list as CommunityBuilder[]) : null;
-  } catch {
-    return null;
   }
 }

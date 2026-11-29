@@ -1,13 +1,13 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, shareReplay, switchMap, throwError } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
 import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeReference, toSuggestions } from './card-suggestions';
 import { ICONS, richText } from './card-text';
 import { printKeywordCodes } from './card-vocabulary';
 import { uniqueNeedsPrintedEffect } from './deck-view';
-import { contentLocale } from './locale';
+import { cardLocale } from './i18n/locale.service';
 import type {
   Card,
   CardCollection,
@@ -113,6 +113,40 @@ interface RawCardGroup {
   cards?: { reference: string; variation?: string }[];
 }
 
+export interface CardGroupRuling {
+  id?: string;
+  question?: Record<string, string> | string;
+  answer?: Record<string, string> | string;
+  createdAt?: string;
+}
+
+export interface CardGroupLore {
+  id?: string;
+  title?: Record<string, string> | string;
+  body?: Record<string, string> | string;
+}
+
+export interface CardGroupPrint {
+  reference: string;
+  cardSet?: { reference?: string; name?: string };
+  rarity?: { reference?: string };
+  collectorNumberFormatedId?: string;
+}
+
+export interface CardGroupDetails {
+  rulings: CardGroupRuling[];
+  lore: CardGroupLore[];
+  prints: CardGroupPrint[];
+}
+
+interface CardGroupsDetailsResponse {
+  member?: {
+    cardRulings?: CardGroupRuling[];
+    loreEntries?: CardGroupLore[];
+    cards?: CardGroupPrint[];
+  }[];
+}
+
 /**
  * Single deep card catalog boundary for Re:Builder.
  *
@@ -124,8 +158,15 @@ interface RawCardGroup {
 @Service()
 export class CardCatalogService {
   private readonly http = inject(HttpClient);
-  readonly baseUrl = environment.uniquesApiUrl.replace(/\/$/, '');
-  readonly legacyBaseUrl = environment.cardsApiUrl.replace(/\/$/, '');
+  private readonly bootstrap = inject(SiteBootstrapService);
+
+  get baseUrl(): string {
+    return this.bootstrap.uniquesApiUrl();
+  }
+
+  get legacyBaseUrl(): string {
+    return this.bootstrap.cardsApiUrl();
+  }
 
   private readonly unifiedCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE);
   private readonly legacyCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE);
@@ -221,7 +262,7 @@ export class CardCatalogService {
    * cached for the session by `locale|reference`.
    */
   uniqueFaces(cards: Card[]): Observable<Map<string, Card>> {
-    const locale = contentLocale();
+    const locale = cardLocale();
     const refs = [...new Set(cards.filter(uniqueNeedsPrintedEffect).map((c) => c.reference))];
     const known = () =>
       new Map(refs.flatMap((r) => (this.faces.has(`${locale}|${r}`) ? [[r, this.faces.get(`${locale}|${r}`)!] as const] : [])));
@@ -253,6 +294,26 @@ export class CardCatalogService {
       this.heroes$ ??= legacy$.pipe(shareReplay(1));
     }
     return this.heroes$;
+  }
+
+  /** Rulings, lore entries, and sibling prints of a card's group (`GET /api/card_groups`). */
+  groupDetails(reference: string): Observable<CardGroupDetails> {
+    if (!this.legacyBaseUrl || !reference) return of({ rulings: [], lore: [], prints: [] });
+    return this.http
+      .get<CardGroupsDetailsResponse>(`${this.legacyBaseUrl}/api/card_groups`, {
+        params: { 'cards.reference': reference, itemsPerPage: '1' },
+      })
+      .pipe(
+        map((resp) => {
+          const g = resp.member?.[0];
+          return {
+            rulings: g?.cardRulings ?? [],
+            lore: g?.loreEntries ?? [],
+            prints: g?.cards ?? [],
+          };
+        }),
+        catchError(() => of({ rulings: [], lore: [], prints: [] })),
+      );
   }
 
   /** Cards per subtype for a search query (`GET /api/v2/search/facets`), LRU cached. */
@@ -459,7 +520,7 @@ const SORT_PARAM: Record<Exclude<CardOrder, 'random' | 'name-asc' | 'name-desc'>
   'oceanPower-desc': 'oceanPower:desc',
 };
 
-function sortParam(order: CardOrder | undefined, locale: Locale = contentLocale()): string | null {
+function sortParam(order: CardOrder | undefined, locale: Locale = cardLocale()): string | null {
   if (!order || order === 'random') return null;
   if (order === 'name-asc') return `name:${V2_LOCALE[locale]}:asc`;
   if (order === 'name-desc') return `name:${V2_LOCALE[locale]}:desc`;
@@ -495,7 +556,7 @@ export function buildUnifiedSearchParams(params: CardSearchParams): HttpParams {
   let hp = new HttpParams()
     .set('page', String(params.page ?? 1))
     .set('limit', String(params.itemsPerPage ?? 36));
-  const sort = sortParam(params.order, params.locale ?? contentLocale());
+  const sort = sortParam(params.order, params.locale ?? cardLocale());
   if (sort) hp = hp.set('sort', sort);
   hp = appendUnifiedCriteria(hp, params);
   const effects = (params.effects ?? []).filter(hasCriteria);
@@ -635,7 +696,7 @@ function toHeroGroup(g: RawCardGroup): HeroGroup | null {
   const reference = standard[0]?.reference ?? g.cards?.[0]?.reference;
   if (!faction || !reference) return null;
   const prints = (g.cards ?? []).map((c) => ({ reference: c.reference, variation: c.variation ?? '' }));
-  return { slug: g.slug, name: localizedText(g.name, contentLocale()) || reference, faction, reference, prints };
+  return { slug: g.slug, name: localizedText(g.name, cardLocale()) || reference, faction, reference, prints };
 }
 
 // ── CardV2 & AbilityV2 adaptation ────────────────────────────────────────────
@@ -676,7 +737,7 @@ function groupHeroesFromV2(cards: readonly CardV2[]): HeroGroup[] {
     const key = `${faction}:${keyName}`;
     let entry = byKey.get(key);
     if (!entry) {
-      entry = { faction, name: localizedText(names, contentLocale()) || c.reference, prints: [] };
+      entry = { faction, name: localizedText(names, cardLocale()) || c.reference, prints: [] };
       byKey.set(key, entry);
     }
     entry.prints.push({ reference: c.reference, variation: heroVariation(c) });
@@ -752,7 +813,7 @@ export function toAbilityRefs(
   const out: AbilityRef[] = [];
   let empty: AbilityRef | undefined;
   for (const row of rows) {
-    const raw = localizedText(row.text, contentLocale()).trim();
+    const raw = localizedText(row.text, cardLocale()).trim();
     if (raw === '[]') {
       if (emptyLabel && !empty) empty = { id: row.alteredId, text: emptyLabel };
       continue;
@@ -800,7 +861,7 @@ export function toAbilityRefs(
     seen.set(text, ref);
     out.push(ref);
   }
-  out.sort((a, b) => (a.typeRank ?? (a.spellOnly ? 1 : 0)) - (b.typeRank ?? (b.spellOnly ? 1 : 0)) || a.text.localeCompare(b.text, contentLocale()));
+  out.sort((a, b) => (a.typeRank ?? (a.spellOnly ? 1 : 0)) - (b.typeRank ?? (b.spellOnly ? 1 : 0)) || a.text.localeCompare(b.text, cardLocale()));
   return empty ? [empty, ...out] : out;
 }
 

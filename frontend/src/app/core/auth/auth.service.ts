@@ -1,36 +1,26 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal, type Signal } from '@angular/core';
-import { Observable, firstValueFrom, of } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
 import type { SiteUser } from '../bootstrap/site-bootstrap.models';
+import { extractApiError } from '../http/api-error';
 
 /**
- * Abstract session contract used by card/deck domain services (defaults to guest in unit tests).
+ * Abstract session contract used by card/deck domain modules (defaults to guest in unit tests).
  */
 @Service({ factory: () => new GuestSession() })
 export abstract class AuthSession {
-  abstract readonly token: Signal<string | null>;
   abstract readonly isLoggedIn: Signal<boolean>;
   abstract readonly username: Signal<string | null>;
-  abstract readonly sessionRestoring: Signal<boolean>;
-  abstract readonly sessionNotice: Signal<string | null>;
-  abstract ensureFresh(): Observable<void>;
-  abstract refresh(): Observable<boolean>;
-  login?(returnTo?: string, action?: 'login' | 'register'): void;
+  abstract login(returnTo?: string, action?: 'login' | 'register'): void;
 }
 
 class GuestSession extends AuthSession {
-  readonly token = signal<string | null>(null).asReadonly();
   readonly isLoggedIn = signal(false).asReadonly();
   readonly username = signal<string | null>(null).asReadonly();
-  readonly sessionRestoring = signal(false).asReadonly();
-  readonly sessionNotice = signal<string | null>(null).asReadonly();
-  ensureFresh(): Observable<void> {
-    return of(undefined);
-  }
-  refresh(): Observable<boolean> {
-    return of(false);
+  login(): void {
+    void 0;
   }
 }
 
@@ -48,20 +38,9 @@ export class AuthService extends AuthSession {
   private readonly doc = inject(DOCUMENT);
 
   readonly user = this.bootstrap.user;
-  readonly token = signal<string | null>(null).asReadonly();
   readonly isLoggedIn = computed(() => !!this.bootstrap.user());
   readonly username = computed(() => this.bootstrap.user()?.username ?? null);
   readonly isAdmin = this.bootstrap.isAdmin;
-  readonly sessionRestoring = signal(false).asReadonly();
-  readonly sessionNotice = signal<string | null>(null).asReadonly();
-
-  ensureFresh(): Observable<void> {
-    return of(undefined);
-  }
-
-  refresh(): Observable<boolean> {
-    return of(false);
-  }
 
   override login(returnTo?: string, action?: 'login' | 'register'): void {
     const win = this.doc.defaultView;
@@ -100,7 +79,6 @@ export class AuthService extends AuthSession {
           identifier,
           password,
           remember_me: rememberMe,
-          csrf_token: this.bootstrap.csrf(),
         }),
       );
       if (res.ok) {
@@ -109,8 +87,7 @@ export class AuthService extends AuthSession {
       }
       return res;
     } catch (err: unknown) {
-      const e = err as { error?: { error?: string } };
-      return { ok: false, error: e.error?.error ?? 'Login failed' };
+      return { ok: false, error: extractApiError(err, 'Login failed') };
     }
   }
 
@@ -123,7 +100,6 @@ export class AuthService extends AuthSession {
           email,
           password,
           password_confirm: passwordConfirm,
-          csrf_token: this.bootstrap.csrf(),
         }),
       );
       if (res.ok) {
@@ -132,9 +108,22 @@ export class AuthService extends AuthSession {
       }
       return res;
     } catch (err: unknown) {
-      const e = err as { error?: { error?: string } };
-      return { ok: false, error: e.error?.error ?? 'Registration failed' };
+      return { ok: false, error: extractApiError(err, 'Registration failed') };
     }
+  }
+
+  async deleteAccount(): Promise<{ ok: boolean }> {
+    if (!this.http) return { ok: false };
+    const res = await firstValueFrom(
+      this.http.post<{ ok: boolean }>(this.bootstrap.siteUrl('/api/v1/site/account'), {
+        action: 'delete_account',
+      }),
+    );
+    if (res.ok) {
+      this.bootstrap.setAuthState(null);
+      await this.bootstrap.refresh();
+    }
+    return res;
   }
 
   markUnauthenticated(): void {

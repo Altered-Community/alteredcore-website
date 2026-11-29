@@ -1,9 +1,9 @@
-import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { LocaleService } from '../../../core/i18n/locale.service';
 import { SiteApiService, type SiteAccountPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -20,10 +20,10 @@ export class AccountPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly api = inject(SiteApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly locale = inject(LocaleService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly overlay = inject(AcOverlayService);
-  private readonly doc = inject(DOCUMENT);
 
   protected readonly loading = signal(true);
   protected readonly account = signal<SiteAccountPayload | null>(null);
@@ -35,10 +35,6 @@ export class AccountPage implements OnInit {
   protected readonly userEmail = computed(() => this.bootstrap.user()?.email ?? '');
 
   ngOnInit(): void {
-    if (!this.auth.isLoggedIn()) {
-      void this.router.navigate(['/pages/login'], { queryParams: { redirect: '/pages/account' } });
-      return;
-    }
     const plus = this.route.snapshot.queryParamMap.has('plus');
     void this.load(plus);
   }
@@ -66,14 +62,8 @@ export class AccountPage implements OnInit {
     if (this.saving()) return;
     this.saving.set(true);
     this.notice.set(null);
-    const prevUi = this.bootstrap.uiLang();
     try {
-      const res = await this.api.savePreferences(this.langPref());
-      if (res.uiLang !== prevUi) {
-        this.doc.defaultView?.location.reload();
-        return;
-      }
-      await this.bootstrap.refresh();
+      await this.locale.saveAccountPreference(this.langPref());
       this.notice.set({ tone: 'success', text: $localize`:@@account.saved:Préférences enregistrées.` });
     } catch {
       this.notice.set({ tone: 'danger', text: $localize`:@@common.error:Une erreur est survenue.` });
@@ -128,8 +118,7 @@ export class AccountPage implements OnInit {
     if (!ok) return;
     this.deleting.set(true);
     try {
-      await this.api.deleteAccount();
-      this.bootstrap.setAuthState(null);
+      await this.auth.deleteAccount();
       void this.router.navigateByUrl('/');
     } catch {
       this.notice.set({ tone: 'danger', text: $localize`:@@common.error:Une erreur est survenue.` });

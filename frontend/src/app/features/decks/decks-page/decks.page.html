@@ -114,13 +114,13 @@
       }
     </div>
   }
-  @if (tab() === 'mine' && (serverError() || auth.sessionNotice())) {
-    <p class="notice" role="status">{{ serverError() || auth.sessionNotice() }}</p>
+  @if (tab() === 'mine' && serverError()) {
+    <p class="notice" role="status">{{ serverError() }}</p>
   }
-  @if (tab() === 'mine' && !auth.isLoggedIn() && !auth.sessionRestoring()) {
+  @if (tab() === 'mine' && !auth.isLoggedIn()) {
     <p class="notice guest" role="note" i18n="@@decks.page.guestNotice">
       <ac-icon name="lock" [size]="14" />
-      Mode invité : vos decks sont enregistrés sur cet appareil. <a routerLink="/pages/login">Se connecter</a>
+      Mode invité : vos decks sont enregistrés sur cet appareil. <a href="/pages/login" (click)="auth.login(); $event.preventDefault()">Se connecter</a>
     </p>
   }
 

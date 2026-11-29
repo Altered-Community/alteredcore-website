@@ -1,13 +1,13 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { map, of, switchMap, type Observable } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
 import { CardCatalogService } from './card-catalog.service';
 import { FACTION_OPTIONS, cardTypeCodes, filterSetsWithPromos, rarityOptionsFor, variationCodes, type SearchFilters } from './card-filters';
 import { encodeProxyStat } from './numeric-filter';
 import { uniquesForbidden, type FormatRules } from './format-rules';
 import { mergeUniqueFace } from './deck-view';
-import { contentLocale } from './locale';
+import { cardLocale } from './i18n/locale.service';
 import type { Card } from './models';
 
 /** The card lists of the site's account tabs, as the site's deck builder: favorites, physical collection, digital ownership. */
@@ -45,11 +45,12 @@ const ENDPOINT: Record<OwnedSource, string> = {
 export class OwnedCardsService {
   private readonly http = inject(HttpClient);
   private readonly catalog = inject(CardCatalogService);
+  private readonly bootstrap = inject(SiteBootstrapService);
 
   /** `rules`: the format the cards must be legal in (« légales »), `null` for every card. */
   search(source: OwnedSource, filters: SearchFilters, factions: string[], page: number, itemsPerPage: number, rules: FormatRules | null = null): Observable<OwnedPage> {
     if (!listedRarities(filters, rules).length) return of({ member: [], totalItems: 0, lastPage: 1 });
-    const url = `${environment.siteUrl.replace(/\/$/, '')}/api/cards/${ENDPOINT[source]}`;
+    const url = this.bootstrap.siteUrl(`/api/cards/${ENDPOINT[source]}`);
     return this.http.get<{ member?: (Card & CollectionItem)[]; totalItems?: number; lastPage?: number }>(url, { params: ownedParams(source, filters, factions, page, itemsPerPage, rules) }).pipe(
       map((res) => ({
         member: (res.member ?? []).map((c) => (source === 'favorites' ? c : collectionCard(c))).filter((c) => !!c.reference),
@@ -73,7 +74,7 @@ export function listedRarities(f: SearchFilters, rules: FormatRules | null): str
 
 /** Query of each endpoint (their names differ: `set[]` / `cardSet[]`…). Lists as `key[]`: PHP keeps the last value of a repeated `key=…`. */
 export function ownedParams(source: OwnedSource, f: SearchFilters, factions: string[], page: number, itemsPerPage: number, rules: FormatRules | null = null): HttpParams {
-  let p = new HttpParams().set('page', page).set('itemsPerPage', itemsPerPage).set('locale', contentLocale());
+  let p = new HttpParams().set('page', page).set('itemsPerPage', itemsPerPage).set('locale', cardLocale());
   const add = (key: string, values: readonly string[]) => values.forEach((v) => (p = p.append(key, v)));
   add('faction[]', factions);
   // Every rarity: no filter, so the cards without a rarity (favorites saved before it was) still show.

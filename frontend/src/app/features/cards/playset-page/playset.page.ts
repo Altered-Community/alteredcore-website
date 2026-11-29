@@ -1,44 +1,12 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardImageUrl } from '../../../core/card-art';
-import { CollectionService } from '../../../core/collection.service';
-import { contentLocale } from '../../../core/locale';
+import { CollectionService, type PlaysetCard, type PlaysetSummaryBucket } from '../../../core/collection.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
-
-interface PlaysetSummaryBucket {
-  faction: string;
-  cardSet: string;
-  total: number;
-  owned1?: number;
-  owned2?: number;
-  owned3?: number;
-  playsetComplete?: number;
-  zero?: number;
-  one?: number;
-  two?: number;
-  threePlus?: number;
-}
-
-interface PlaysetCard {
-  reference: string;
-  name?: string | Record<string, string>;
-  faction?: string | { code?: string };
-  cardSet?: string | { reference?: string };
-  rarity?: string | { reference?: string };
-  quantity?: number;
-}
-
-interface PlaysetCardsResponse {
-  member?: PlaysetCard[];
-  cards?: PlaysetCard[];
-  totalItems?: number;
-  iter?: { total?: number };
-}
 
 @Component({
   selector: 'app-playset-page',
@@ -47,8 +15,7 @@ interface PlaysetCardsResponse {
   styleUrl: './playset.page.scss',
 })
 export class PlaysetPage implements OnInit {
-  private readonly auth = inject(AuthService);
-  private readonly http = inject(HttpClient);
+  protected readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SiteBootstrapService);
   protected readonly coll = inject(CollectionService);
 
@@ -80,12 +47,7 @@ export class PlaysetPage implements OnInit {
     this.summaryLoading.set(true);
     this.error.set(false);
     try {
-      let hp = new HttpParams().set('locale', contentLocale());
-      const r = this.rarityFilter();
-      if (r) hp = hp.set('rarity', r);
-      const raw = await firstValueFrom(this.http.get<unknown>(this.bootstrap.siteUrl('/api/cards/playset'), { params: hp }));
-      const rows = this.extractBuckets(raw);
-      this.summaryRows.set(rows);
+      this.summaryRows.set(await this.coll.getPlaysetSummary(this.rarityFilter()));
     } catch {
       this.error.set(true);
     } finally {
@@ -96,17 +58,14 @@ export class PlaysetPage implements OnInit {
   protected async loadCards(): Promise<void> {
     this.cardsLoading.set(true);
     try {
-      let hp = new HttpParams().set('locale', contentLocale()).set('page', String(this.page())).set('itemsPerPage', '30');
-      const r = this.rarityFilter();
-      if (r) hp = hp.set('rarity', r);
-      const cp = this.copiesFilter();
-      if (cp) hp = hp.set('copies', cp);
-      const q = this.nameQuery().trim();
-      if (q) hp = hp.set('name', q);
-      const res = await firstValueFrom(this.http.get<PlaysetCardsResponse>(this.bootstrap.siteUrl('/api/cards/playset-cards'), { params: hp }));
-      const list = res.member ?? res.cards ?? [];
-      this.cards.set(list);
-      this.totalCards.set(res.totalItems ?? res.iter?.total ?? list.length);
+      const res = await this.coll.getPlaysetCards({
+        page: this.page(),
+        rarity: this.rarityFilter(),
+        copies: this.copiesFilter(),
+        name: this.nameQuery(),
+      });
+      this.cards.set(res.cards);
+      this.totalCards.set(res.totalItems);
     } catch {
       this.cards.set([]);
     } finally {
@@ -149,14 +108,14 @@ export class PlaysetPage implements OnInit {
   protected cardName(c: PlaysetCard): string {
     if (typeof c.name === 'string') return c.name;
     if (c.name && typeof c.name === 'object') {
-      const loc = contentLocale();
+      const loc = cardLocale();
       return c.name[loc] ?? c.name['en'] ?? c.reference;
     }
     return c.reference;
   }
 
   protected cardImg(ref: string): string {
-    return cardImageUrl(ref, contentLocale());
+    return cardImageUrl(ref, cardLocale());
   }
 
   protected qtyFor(c: PlaysetCard): number {
@@ -168,22 +127,11 @@ export class PlaysetPage implements OnInit {
   }
 
   protected completeCount(row: PlaysetSummaryBucket): number {
-    return row.playsetComplete ?? row.threePlus ?? 0;
+    return row.playsetComplete;
   }
 
   protected pct(row: PlaysetSummaryBucket): number {
     if (!row.total) return 0;
     return Math.min(100, Math.round((this.completeCount(row) / row.total) * 100));
-  }
-
-  private extractBuckets(raw: unknown): PlaysetSummaryBucket[] {
-    if (Array.isArray(raw)) return raw as PlaysetSummaryBucket[];
-    if (raw && typeof raw === 'object') {
-      const obj = raw as Record<string, unknown>;
-      for (const k of ['buckets', 'groups', 'member', 'sets']) {
-        if (Array.isArray(obj[k])) return obj[k] as PlaysetSummaryBucket[];
-      }
-    }
-    return [];
   }
 }

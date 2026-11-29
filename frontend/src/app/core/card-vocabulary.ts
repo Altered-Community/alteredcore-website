@@ -1,7 +1,7 @@
 // Vocabulary of the cards API filters, from the site's `features/cards/data/altered.json` (kept in step by
 // hand, as `formats.ts`): keywords, subtypes (`subTypes[]`), variations (`variation[]`) and the
 // promo editions (`set.reference[]`, sets of `subtype: sub` with their `parent`).
-import { uiLocale } from './i18n';
+import { uiLocale } from './i18n/locale.service';
 import { KEYWORD_CODES } from './keyword-codes';
 
 export interface Term {

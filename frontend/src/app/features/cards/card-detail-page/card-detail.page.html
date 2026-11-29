@@ -219,7 +219,7 @@
                 @if (!isLoggedIn()) {
                   <p class="ac-text-muted" i18n="@@cardDetail.deckSignIn">Connectez-vous pour ajouter cette carte à vos decks.</p>
                   <div>
-                    <a routerLink="/pages/login" acButton size="sm" icon="log-in" i18n="@@login.submit">Se connecter</a>
+                    <button type="button" (click)="auth.login()" acButton size="sm" icon="log-in" i18n="@@login.submit">Se connecter</button>
                   </div>
                 } @else {
                   <div class="ac-input-icon">

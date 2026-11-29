@@ -1,14 +1,17 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
-import { environment } from '../../environments/environment';
-import { contentLocale } from './locale';
+import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
+import { cardLocale } from './i18n/locale.service';
 
 /** A multi-art family of the ownership catalog. */
 export interface AltArtFamily {
   familyId: number;
   faction: string;
   rarity: string;
+  cardType?: string;
+  name?: string;
+  reference?: string;
 }
 
 /**
@@ -25,8 +28,26 @@ export interface AltArtChoice {
   options: AltArtOptions;
 }
 
+export interface AltArtSearchResult {
+  families: AltArtFamily[];
+  options: Record<string, AltArtOptions>;
+  hasMore: boolean;
+}
+
 export function familyKey(f: AltArtFamily): string {
   return `${f.familyId}:${f.faction}:${f.rarity}`;
+}
+
+/** Formats an HTTP 409 shortfall payload from alt-art preference updates into `"REF (req/owned), ..."`. */
+export function formatAltArtConflict(err: unknown): string | null {
+  if (!(err instanceof HttpErrorResponse) || err.status !== 409 || !Array.isArray(err.error)) return null;
+  const parts = err.error
+    .filter(
+      (x): x is { reference: string; requested: number; owned: number } =>
+        !!x && typeof x === 'object' && typeof x.reference === 'string',
+    )
+    .map((x) => `${x.reference} (${x.requested}/${x.owned})`);
+  return parts.length > 0 ? parts.join(', ') : null;
 }
 
 /**
@@ -37,8 +58,11 @@ export function familyKey(f: AltArtFamily): string {
 @Service()
 export class OwnershipApiService {
   private readonly http = inject(HttpClient);
-  readonly baseUrl = environment.ownershipApiUrl.replace(/\/$/, '');
-  private readonly site = environment.siteUrl.replace(/\/$/, '');
+  private readonly bootstrap = inject(SiteBootstrapService);
+
+  get baseUrl(): string {
+    return this.bootstrap.ownershipApiUrl();
+  }
 
   /**
    * Families and illustrations of `references`, by reference (none for a card with a single illustration), from the
@@ -47,7 +71,7 @@ export class OwnershipApiService {
   altArtChoices(references: string[]): Observable<Record<string, AltArtChoice>> {
     if (!this.baseUrl || !references.length) return of({});
     const params = references.reduce((p, r) => p.append('ref[]', r), new HttpParams());
-    const url = `${this.site}/api/cards/deck-alt-arts`;
+    const url = this.bootstrap.siteUrl('/api/cards/deck-alt-arts');
     return this.http.get<{ groups?: Record<string, AltArtFamily>; options?: Record<string, AltArtOptions> }>(url, { params }).pipe(
       map((res) => {
         const out: Record<string, AltArtChoice> = {};
@@ -70,23 +94,59 @@ export class OwnershipApiService {
     const params = ['TOKEN', 'TOKEN_LANDMARK_PERMANENT', 'TOKEN_MANA']
       .reduce((p, t) => p.append('type[]', t), new HttpParams())
       .set('hideNonChoices', 'false')
-      .set('locale', contentLocale());
-    const url = `${this.site}/api/ownership/alt-art-search`;
+      .set('locale', cardLocale());
+    const url = this.bootstrap.siteUrl('/api/ownership/alt-art-search');
     return this.http
       .get<{ families?: (AltArtFamily & { name?: string | Record<string, string> })[]; options?: Record<string, AltArtOptions> }>(url, { params })
       .pipe(
         map((res) =>
           (res?.families ?? []).flatMap((f) => {
             const options = res.options?.[familyKey(f)];
-            const name = typeof f.name === 'string' ? f.name : f.name?.[contentLocale()] ?? '';
+            const name = typeof f.name === 'string' ? f.name : f.name?.[cardLocale()] ?? '';
             return options?.options?.length ? [{ family: { familyId: f.familyId, faction: f.faction, rarity: f.rarity }, options, name }] : [];
           }),
         ),
       );
   }
 
+  /** Paginated multi-art families and slot options for the Alt-Arts page (`/api/ownership/alt-art-search`). */
+  searchAltArts(query: { name?: string; hideNonChoices?: boolean; skip?: number } = {}): Observable<AltArtSearchResult> {
+    let params = new HttpParams()
+      .set('locale', cardLocale())
+      .set('hideNonChoices', query.hideNonChoices === false ? 'false' : 'true')
+      .set('skip', String(query.skip ?? 0));
+    const q = query.name?.trim();
+    if (q) params = params.set('name', q);
+    return this.http
+      .get<{ families?: AltArtFamily[]; options?: Record<string, AltArtOptions>; hasMore?: boolean }>(
+        this.bootstrap.siteUrl('/api/ownership/alt-art-search'),
+        { params },
+      )
+      .pipe(
+        map((res) => {
+          const sortedOptions: Record<string, AltArtOptions> = {};
+          for (const [key, val] of Object.entries(res?.options ?? {})) {
+            sortedOptions[key] = {
+              options: val.options,
+              slots: [...val.slots].sort((a, b) => a.slotIndex - b.slotIndex),
+            };
+          }
+          return {
+            families: res?.families ?? [],
+            options: sortedOptions,
+            hasMore: !!res?.hasMore,
+          };
+        }),
+      );
+  }
+
   /** Which illustration each copy slot of a family shows (`PUT /api/alt-arts/preferences`); errors reach the caller. */
   setAltArtPreference(family: AltArtFamily, slotReferences: string[]): Observable<void> {
-    return this.http.put<void>(`${this.baseUrl}/api/alt-arts/preferences`, { ...family, slotReferences });
+    return this.http.put<void>(`${this.baseUrl}/api/alt-arts/preferences`, {
+      familyId: family.familyId,
+      faction: family.faction,
+      rarity: family.rarity,
+      slotReferences,
+    });
   }
 }

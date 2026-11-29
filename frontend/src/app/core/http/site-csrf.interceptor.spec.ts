@@ -1,0 +1,51 @@
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { lastValueFrom } from 'rxjs';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
+import { siteCsrfInterceptor } from './site-csrf.interceptor';
+
+describe('siteCsrfInterceptor', () => {
+  let http: HttpClient;
+  let ctrl: HttpTestingController;
+
+  beforeEach(() => {
+    setRuntimeConfigForTests({ baseUrl: '/sub', csrf: 'csrf-secret' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(withInterceptors([siteCsrfInterceptor])), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpClient);
+    ctrl = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    ctrl.verify();
+    resetRuntimeConfigForTests();
+  });
+
+  it('adds X-CSRF-Token and Accept on same-site write requests', async () => {
+    const p = lastValueFrom(http.post('/sub/api/cards/collection-qty', { qty: 1 }));
+    const req = ctrl.expectOne('/sub/api/cards/collection-qty');
+    expect(req.request.headers.get('X-CSRF-Token')).toBe('csrf-secret');
+    expect(req.request.headers.get('Accept')).toBe('application/json');
+    req.flush({ ok: true });
+    await p;
+  });
+
+  it('adds Accept without X-CSRF-Token on same-site GET requests', async () => {
+    const p = lastValueFrom(http.get('/sub/api/v1/site/home'));
+    const req = ctrl.expectOne('/sub/api/v1/site/home');
+    expect(req.request.headers.has('X-CSRF-Token')).toBe(false);
+    expect(req.request.headers.get('Accept')).toBe('application/json');
+    req.flush({});
+    await p;
+  });
+
+  it('never leaks X-CSRF-Token to external upstream services', async () => {
+    const p = lastValueFrom(http.post('https://search.altered.re/api/v2/search', {}));
+    const req = ctrl.expectOne('https://search.altered.re/api/v2/search');
+    expect(req.request.headers.has('X-CSRF-Token')).toBe(false);
+    req.flush({});
+    await p;
+  });
+});

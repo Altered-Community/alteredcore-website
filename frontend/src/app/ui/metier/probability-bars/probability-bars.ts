@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 import { formatPercent, formatPrecisePercent } from '../../../core/hand-odds';
-import { uiLocale } from '../../../core/i18n';
+import { uiLocale } from '../../../core/i18n/locale.service';
 
 export interface AcProbabilityBar {
   key: string;

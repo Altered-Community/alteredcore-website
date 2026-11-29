@@ -2,20 +2,26 @@ import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { environment } from '../../../environments/environment';
-import { setContentLocale } from '../locale';
+import { setSiteLocale } from '../i18n/locale.service';
 import type { SiteBootstrapPayload, SiteUser } from './site-bootstrap.models';
 
-function mergeBootstrapPayload(parsed: Partial<SiteBootstrapPayload>): SiteBootstrapPayload {
-  const fallback = defaultBootstrapPayload();
+export interface RuntimeConfigPatch extends Partial<Omit<SiteBootstrapPayload, 'auth' | 'services' | 'flags' | 'footer' | 'cookieConsent'>> {
+  auth?: Partial<SiteBootstrapPayload['auth']>;
+  services?: Partial<SiteBootstrapPayload['services']>;
+  flags?: Partial<SiteBootstrapPayload['flags']>;
+  footer?: Partial<SiteBootstrapPayload['footer']>;
+  cookieConsent?: Partial<SiteBootstrapPayload['cookieConsent']>;
+}
+
+function mergeBootstrapPayload(parsed: RuntimeConfigPatch, base: SiteBootstrapPayload = defaultBootstrapPayload()): SiteBootstrapPayload {
   return {
-    ...fallback,
+    ...base,
     ...parsed,
-    auth: { ...fallback.auth, ...parsed.auth },
-    services: { ...fallback.services, ...parsed.services },
-    flags: { ...fallback.flags, ...parsed.flags },
-    footer: { ...fallback.footer, ...parsed.footer },
-    cookieConsent: { ...fallback.cookieConsent, ...parsed.cookieConsent },
+    auth: { ...base.auth, ...parsed.auth },
+    services: { ...base.services, ...parsed.services },
+    flags: { ...base.flags, ...parsed.flags },
+    footer: { ...base.footer, ...parsed.footer },
+    cookieConsent: { ...base.cookieConsent, ...parsed.cookieConsent },
   };
 }
 
@@ -39,6 +45,8 @@ function defaultBootstrapPayload(): SiteBootstrapPayload {
       cards: 'https://cards.alteredcore.org',
       cdn: 'https://cdn.alteredcore.org',
       uniques: 'https://search.altered.re',
+      decks: 'https://decks.alteredcore.org',
+      ownership: '',
     },
     uniquesFrontierFormat: 'frontier',
     flags: {
@@ -73,18 +81,46 @@ export function readBootstrapPayload(doc: Document | null = typeof document !== 
   const el = doc?.getElementById('ac-bootstrap');
   if (!el?.textContent) return defaultBootstrapPayload();
   try {
-    const parsed = JSON.parse(el.textContent) as Partial<SiteBootstrapPayload>;
+    const parsed = JSON.parse(el.textContent) as RuntimeConfigPatch;
     return mergeBootstrapPayload(parsed);
   } catch {
     return defaultBootstrapPayload();
   }
 }
 
+let activePayload: SiteBootstrapPayload | null = null;
+
+/** Hydrates the runtime configuration snapshot from `#ac-bootstrap` before Angular bootstraps. */
+export function initRuntimeBootstrap(doc: Document | null = typeof document !== 'undefined' ? document : null): SiteBootstrapPayload {
+  activePayload = readBootstrapPayload(doc);
+  return activePayload;
+}
+
+/** Current runtime configuration snapshot for non-DI pure modules (`card-art`, `card-filters`, `search-url`, `deck-image`). */
+export function runtimeConfig(): Readonly<SiteBootstrapPayload> {
+  return (activePayload ??= readBootstrapPayload());
+}
+
+/** Overrides active runtime configuration in unit tests without mutating global `environment`. */
+export function setRuntimeConfigForTests(patch: RuntimeConfigPatch): SiteBootstrapPayload {
+  activePayload = mergeBootstrapPayload(patch, defaultBootstrapPayload());
+  return activePayload;
+}
+
+export function resetRuntimeConfigForTests(): void {
+  activePayload = null;
+}
+
+export function stripBaseUrl(url: string, baseUrl: string): string {
+  const base = baseUrl.replace(/\/+$/, '');
+  return base && url.startsWith(base) ? url.slice(base.length) : url;
+}
+
 @Service()
 export class SiteBootstrapService {
   private readonly doc = inject(DOCUMENT);
   private readonly http = inject(HttpClient, { optional: true });
-  private readonly state = signal<SiteBootstrapPayload>(readBootstrapPayload(this.doc));
+  private readonly state = signal<SiteBootstrapPayload>(activePayload ?? readBootstrapPayload(this.doc));
 
   readonly payload = this.state.asReadonly();
   readonly baseUrl = computed(() => this.state().baseUrl);
@@ -106,6 +142,12 @@ export class SiteBootstrapService {
   readonly cookieConsent = computed(() => this.state().cookieConsent);
   readonly flash = computed(() => this.state().flash);
 
+  readonly cardsApiUrl = computed(() => this.state().services.cards.replace(/\/+$/, ''));
+  readonly uniquesApiUrl = computed(() => this.state().services.uniques.replace(/\/+$/, ''));
+  readonly decksApiUrl = computed(() => (this.state().services.decks ?? '').replace(/\/+$/, ''));
+  readonly cdnUrl = computed(() => this.state().services.cdn.replace(/\/+$/, ''));
+  readonly ownershipApiUrl = computed(() => (this.state().services.ownership ?? '').replace(/\/+$/, ''));
+
   /** Build a same-site URL prefixed with baseUrl. */
   siteUrl(path: string): string {
     const base = this.state().baseUrl.replace(/\/+$/, '');
@@ -113,38 +155,59 @@ export class SiteBootstrapService {
     return `${base}${clean}`;
   }
 
+  /** Build a `/api/rebuilder/*` feature URL prefixed with baseUrl. */
+  rebuilderApiUrl(path: string): string {
+    const clean = path.replace(/^\/+/, '');
+    return this.siteUrl(`/api/rebuilder/${clean}`);
+  }
+
+  stripBaseUrl(url: string): string {
+    return stripBaseUrl(url, this.state().baseUrl);
+  }
+
   /** Update user + optional fresh CSRF token after login/logout/expiry. */
   setAuthState(user: SiteUser | null, csrf?: string): void {
     const nextCsrf = csrf ?? this.state().csrf;
-    (environment as { siteCsrf: string }).siteCsrf = nextCsrf;
-    this.state.update((prev) => ({
-      ...prev,
-      user,
-      csrf: nextCsrf,
-    }));
+    this.state.update((prev) => {
+      const next = {
+        ...prev,
+        user,
+        csrf: nextCsrf,
+      };
+      activePayload = next;
+      return next;
+    });
   }
 
   clearFlash(): void {
-    this.state.update((prev) => ({ ...prev, flash: null }));
+    this.state.update((prev) => {
+      const next = { ...prev, flash: null };
+      activePayload = next;
+      return next;
+    });
   }
 
   dismissCookieConsent(): void {
-    this.state.update((prev) => ({
-      ...prev,
-      cookieConsent: { ...prev.cookieConsent, needed: false },
-    }));
+    this.state.update((prev) => {
+      const next = {
+        ...prev,
+        cookieConsent: { ...prev.cookieConsent, needed: false },
+      };
+      activePayload = next;
+      return next;
+    });
   }
 
   async refresh(): Promise<void> {
     if (!this.http) return;
     try {
       const next = await firstValueFrom(
-        this.http.get<Partial<SiteBootstrapPayload>>(this.siteUrl('/api/v1/site/bootstrap')),
+        this.http.get<RuntimeConfigPatch>(this.siteUrl('/api/v1/site/bootstrap')),
       );
       if (next && typeof next === 'object') {
         const merged = mergeBootstrapPayload(next);
-        (environment as { siteCsrf: string }).siteCsrf = merged.csrf;
-        setContentLocale(merged.lang);
+        activePayload = merged;
+        setSiteLocale(merged.lang);
         this.state.set(merged);
       }
     } catch {

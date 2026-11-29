@@ -1,4 +1,6 @@
+import { stripBaseUrl } from '../bootstrap/site-bootstrap.service';
 import type { SiteBootstrapPayload } from '../bootstrap/site-bootstrap.models';
+import { toRouteUrl } from '../router/site-url.serializer';
 
 export interface PrefetchedAnswer {
   status: number;
@@ -41,16 +43,17 @@ export function deckApiUrl(base: string, id: string, locale: string): string {
 }
 
 /**
- * Prefetches the deck JSON immediately on startup when landing on `/pages/deck?id=…`
- * or `/pages/deckbuilder?id=…` while the lazy route chunk downloads.
+ * Prefetches the deck JSON immediately on startup when landing on a deck route
+ * (`/pages/decks/:id`, `/pages/deck?id=…`, `/pages/deckbuilder?id=…`, `/pages/rebuilder/deck?id=…`)
+ * while the lazy route chunk downloads.
  */
 export function prefetchInitialRoute(bootstrap: SiteBootstrapPayload, pathname: string, search: string): void {
   const decks = bootstrap.services.decks;
   if (!decks) return;
-  const base = bootstrap.baseUrl.replace(/\/+$/, '');
-  const rel = base && pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
-  if (!/^\/pages\/(deck|deckbuilder)(\/|$)/.test(rel)) return;
-  const id = new URLSearchParams(search).get('id');
-  if (!id || id.startsWith('guest-')) return;
+  const rel = stripBaseUrl(pathname, bootstrap.baseUrl);
+  const route = toRouteUrl(`${rel}${search}`);
+  const match = /^\/pages\/decks\/([^/?#]+)/.exec(route);
+  const id = match ? decodeURIComponent(match[1]) : '';
+  if (!id || id === 'new' || id.startsWith('guest-')) return;
   prefetch(deckApiUrl(decks, id, bootstrap.uiLang || 'fr'));
 }

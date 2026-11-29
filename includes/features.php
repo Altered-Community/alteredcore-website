@@ -1,13 +1,6 @@
 <?php
 // Static feature registry & API guard — loaded by includes/functions.php.
 
-/** Cookie of « Beta Deckbuilder » (account menu of the theme): '1' when the visitor turned it on, in this browser. */
-const AC_BETA_COOKIE = 'ac_beta';
-
-function betaModeOn(): bool {
-    return ($_COOKIE[AC_BETA_COOKIE] ?? '') === '1';
-}
-
 function ownershipIsActive(): bool {
     return defined('OWNERSHIP_API_URL') && OWNERSHIP_API_URL !== '';
 }
@@ -31,7 +24,7 @@ function featureDefinitions(): array {
                 ['slug' => 'deckbuilder', 'file' => 'pages/deckbuilder.php', 'title_en' => 'Deck Builder',     'title_fr' => 'Créateur de deck'],
                 ['slug' => 'deck',        'file' => 'pages/deck.php',        'title_en' => 'Deck',             'title_fr' => 'Deck'],
                 ['slug' => 'decks',       'file' => 'pages/decks.php',       'title_en' => 'Decks',            'title_fr' => 'Decks'],
-                ['slug' => 'collection',  'file' => 'pages/collection.php',  'title_en' => 'Collection',       'title_fr' => 'Collection'],
+                ['slug' => 'collection',  'file' => 'pages/collection.php',  'title_en' => 'Collection',       'title_fr' => 'Ma Collection Physique'],
                 ['slug' => 'playset',     'file' => 'pages/playset.php',     'title_en' => 'Physical Playset', 'title_fr' => 'Playset physique'],
                 ['slug' => 'bgatester',   'file' => 'pages/bgatester.php',   'title_en' => 'Test Team',        'title_fr' => 'Équipe de tests'],
             ],
@@ -92,11 +85,11 @@ function featureDefinitions(): array {
                 ],
             ],
             'pages' => [
-                ['slug' => 'ownership',            'file' => 'pages/ownership.php',  'title_en' => 'Digital Ownership', 'title_fr' => 'Propriété numérique'],
-                ['slug' => 'ownership-collection', 'file' => 'pages/collection.php', 'title_en' => 'Collection',        'title_fr' => 'Collection'],
-                ['slug' => 'boosters',             'file' => 'pages/boosters.php',   'title_en' => 'Boosters',          'title_fr' => 'Boosters'],
-                ['slug' => 'ownership-history',    'file' => 'pages/history.php',    'title_en' => 'History',           'title_fr' => 'Historique'],
-                ['slug' => 'ownership-alt-arts',   'file' => 'pages/alt-arts.php',   'title_en' => 'Default alt arts',  'title_fr' => 'Arts alternatifs par défaut'],
+                ['slug' => 'ownership',            'file' => 'pages/ownership.php',  'title_en' => 'Digital Ownership', 'title_fr' => 'Collection Altered'],
+                ['slug' => 'ownership-collection', 'file' => 'pages/collection.php', 'title_en' => 'My Digital Collection', 'title_fr' => 'Ma collection Altered'],
+                ['slug' => 'boosters',             'file' => 'pages/boosters.php',   'title_en' => 'My Boosters',       'title_fr' => 'Mes boosters'],
+                ['slug' => 'ownership-history',    'file' => 'pages/history.php',    'title_en' => 'Ownership History', 'title_fr' => 'Historique ownership'],
+                ['slug' => 'ownership-alt-arts',   'file' => 'pages/alt-arts.php',   'title_en' => 'Default alt arts',  'title_fr' => 'Arts alternatifs'],
             ],
         ],
         'card-scan' => [

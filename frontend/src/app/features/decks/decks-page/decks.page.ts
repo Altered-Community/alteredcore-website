@@ -1,14 +1,14 @@
 import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
-import { AuthSession } from '../../../core/auth-session';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { CommunityBuildersService } from '../../../core/community-builders.service';
 import { DeckStore } from '../../../core/deck-store';
 import type { DeckListItem } from '../../../core/deck-view';
 import { visibleFormats } from '../../../core/formats';
 import { GuestDeckService } from '../../../core/guest-deck.service';
-import { uiLocale } from '../../../core/i18n';
+import { uiLocale } from '../../../core/i18n/locale.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcSkeleton } from '../../../ui/containers';
 import { AcChip, AcCount } from '../../../ui/chips';
@@ -36,7 +36,7 @@ export { cardOption };
 @Component({
   selector: 'app-decks-page',
   providers: [DecksCatalogStore],
-  imports: [RouterLink, AcAppBar, AcBottomNav, AcTabs, AcButton, AcIconButton, AcInput, AcAutocomplete, AcSelect, AcSegmented, AcSwitch, AcChip, AcDeckCard, AcIcon, AcCount, AcInfiniteSentinel, AcSkeleton],
+  imports: [AcAppBar, AcBottomNav, AcTabs, AcButton, AcIconButton, AcInput, AcAutocomplete, AcSelect, AcSegmented, AcSwitch, AcChip, AcDeckCard, AcIcon, AcCount, AcInfiniteSentinel, AcSkeleton],
   templateUrl: './decks.page.html',
   styleUrl: './decks.page.scss',
 })
@@ -56,7 +56,7 @@ export class DecksPage {
   private readonly queryTab = toSignal(this.route.queryParamMap.pipe(map((q) => tabFromParam(q.get('tab')))), { initialValue: undefined });
   /** A guest without decks on this device lands on « Communauté », as on the site's decks page. */
   private readonly defaultTab = computed<Tab>(() =>
-    !this.auth.isLoggedIn() && !this.auth.sessionRestoring() && !this.guests.decks().length ? 'community' : 'mine',
+    !this.auth.isLoggedIn() && !this.guests.decks().length ? 'community' : 'mine',
   );
   protected readonly tab = computed<Tab>(() => this.queryTab() ?? this.defaultTab());
   /** « Mes decks »: a deck opens in the editor, on « Aperçu »; elsewhere on its page. */

@@ -3,7 +3,8 @@ import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { AcOverlayService } from '../overlay';
-import { RichCardLightboxOverlay, type RichCardLightboxData } from './rich-card-lightbox';
+import { RichCardLightboxOverlay } from './rich-card-lightbox';
+import { parseCardEmbedDataset, resolveRichLinkRoute } from './rich-links';
 
 /**
  * Renders trusted server-rendered CMS / shortcode HTML, wiring `.altered-card-embed` lightboxes
@@ -46,14 +47,7 @@ export class AcRichContent {
     const embed = target.closest<HTMLElement>('.altered-card-embed');
     if (embed && this.el.contains(embed)) {
       event.preventDefault();
-      const img = embed.querySelector('img');
-      const data: RichCardLightboxData = {
-        ref: embed.dataset['ref'] ?? '',
-        unique: embed.dataset['unique'] === '1',
-        lang: embed.dataset['lang'] || 'en',
-        imgSrc: img?.src ?? '',
-        detailUrl: embed.dataset['url'] ?? '',
-      };
+      const data = parseCardEmbedDataset(embed.dataset, embed.querySelector('img')?.src ?? '');
       this.overlay.open(RichCardLightboxOverlay, {
         title: data.ref || $localize`:@@cardZoom.detail:Accéder au détail`,
         width: 400,
@@ -68,14 +62,8 @@ export class AcRichContent {
     if (anchor.target === '_blank' || anchor.hasAttribute('download') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
-    const href = anchor.getAttribute('href') ?? '';
-    if (!href || href.startsWith('#') || /^https?:\/\//i.test(href)) return;
-
-    const base = this.bootstrap.baseUrl().replace(/\/+$/, '');
-    const path = base && href.startsWith(base) ? href.slice(base.length) : href;
-    if (path === '/' || path.startsWith('/pages/')) {
-      if (path.startsWith('/pages/rss') || path.startsWith('/pages/re-bga-json-download')) return;
-      const spaPath = path.replace(/^(\/pages\/[a-z0-9_-]+)\.php(?=[?#]|$)/i, '$1');
+    const spaPath = resolveRichLinkRoute(anchor.getAttribute('href') ?? '', this.bootstrap.baseUrl());
+    if (spaPath) {
       event.preventDefault();
       void this.router.navigateByUrl(spaPath);
     }

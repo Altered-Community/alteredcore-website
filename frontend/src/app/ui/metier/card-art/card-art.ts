@@ -1,7 +1,7 @@
 import { Component, ElementRef, Service, afterNextRender, afterRenderEffect, computed, inject, input, linkedSignal, signal, viewChild, type OnDestroy } from '@angular/core';
 import { cardImageSources } from '../../../core/card-art';
 import { factionColor } from '../factions';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 /**
  * Card / hero visual with lazy loading and a fallback chain; hatch placeholder in the faction colour,
@@ -37,7 +37,7 @@ export class AcCardArt implements OnDestroy {
   readonly sources = input<string[] | null>(null);
 
   /** Compared by value: a parent that rebuilds the same list must not retry sources that already failed. */
-  private readonly chain = computed(() => this.sources() ?? cardImageSources(this.reference(), contentLocale()), {
+  private readonly chain = computed(() => this.sources() ?? cardImageSources(this.reference(), cardLocale()), {
     equal: (a, b) => a.length === b.length && a.every((src, i) => src === b[i]),
   });
   private readonly attempt = linkedSignal({ source: this.chain, computation: () => 0 });

@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { cardImageUrl } from '../../../core/card-art';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcOverlayRef } from '../../../ui/overlay';
 
@@ -38,6 +38,6 @@ export class HistoryDetailOverlay {
   }
 
   protected thumb(line: HistoryLine): string {
-    return line.imagePath || cardImageUrl(line.reference, contentLocale());
+    return line.imagePath || cardImageUrl(line.reference, cardLocale());
   }
 }

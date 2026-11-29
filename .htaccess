@@ -22,8 +22,8 @@
 
     # Core SPA slugs: always redirect legacy .php links to extensionless URLs and serve via spa-entry.php,
     # even if obsolete pre-SPA pages/*.php files remain on disk on long-lived servers.
-    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|boosters|alt-arts|playset|tournaments|hero-tier-list|events|vote|equinox-import)\.php$ /pages/$1 [R=301,QSA,L]
-    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|boosters|alt-arts|playset|tournaments|hero-tier-list|events|vote|equinox-import)(?:/.*)?$ spa-entry.php [QSA,L]
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)\.php$ /pages/$1 [R=301,QSA,L]
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)(?:/.*)?$ spa-entry.php [QSA,L]
 
     # Legacy /pages/{slug}.php links (when not an existing physical .php endpoint) -> extensionless SPA URL
     RewriteCond %{REQUEST_FILENAME} !-f

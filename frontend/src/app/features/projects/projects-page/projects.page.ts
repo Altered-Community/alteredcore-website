@@ -1,7 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { catchError, firstValueFrom, from, of, switchMap, tap } from 'rxjs';
 import { SiteApiService, type SiteProjectsPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -28,23 +28,28 @@ export class ProjectsPage {
   protected readonly submitted = signal(false);
 
   constructor() {
-    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const cat = (params.get('cat') ?? '').trim();
-      this.activeCat.set(cat);
-      void this.load(cat);
-    });
-  }
-
-  protected async load(cat = this.activeCat()): Promise<void> {
-    this.loading.set(true);
-    this.error.set(false);
-    try {
-      this.data.set(await this.api.getProjects(cat));
-    } catch {
-      this.error.set(true);
-    } finally {
-      this.loading.set(false);
-    }
+    this.route.queryParamMap
+      .pipe(
+        tap((params) => {
+          const cat = (params.get('cat') ?? '').trim();
+          this.activeCat.set(cat);
+          this.loading.set(true);
+          this.error.set(false);
+        }),
+        switchMap(() =>
+          from(this.api.getProjects(this.activeCat())).pipe(
+            catchError(() => {
+              this.error.set(true);
+              return of(null);
+            }),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((res) => {
+        if (res !== null) this.data.set(res);
+        this.loading.set(false);
+      });
   }
 
   protected selectCat(slug: string): void {

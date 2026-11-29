@@ -7,7 +7,7 @@ import { localizedText } from '../../../core/models';
 import { EFFECT_Y, biomeVariants, collectorNumber, cqw, effectFontPx, qrModules, supportFontPx, typeLine, uniqueFrame } from '../../../core/unique-layout';
 import { AcCardArt } from '../card-art/card-art';
 import { assetUrl } from '../../../core/asset-url';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcUniqueSnapshot } from '../../../core/unique-snapshot';
 
 const ASSETS = assetUrl('assets/unique-card');
@@ -62,7 +62,7 @@ export class AcUniqueCard implements OnDestroy {
     const set = setOfReference(this.card().reference);
     return `${ASSETS}/logos/${SET_LOGOS.includes(set) ? set : 'Altered-Swirl'}.svg`;
   });
-  protected readonly name = computed(() => localizedText(this.card().name, contentLocale()) || this.card().reference);
+  protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
   protected readonly type = computed(() => typeLine(this.card()));
   protected readonly mainCostLabel = computed(() => $localize`:@@ui.uniqueCard.mainCost:Coût de main ${this.card().mainCost}:cost:`);
   protected readonly reserveCostLabel = computed(() => $localize`:@@ui.uniqueCard.reserveCost:Coût de réserve ${this.card().recallCost}:cost:`);
@@ -114,7 +114,7 @@ export class AcUniqueCard implements OnDestroy {
    */
   /** What the face prints: a card whose effect arrives later is drawn again. */
   private readonly snapshotKey = computed(() =>
-    JSON.stringify([contentLocale(), this.card().reference, this.name(), this.type(), this.card().mainCost, this.card().recallCost, this.biomes().map((b) => b.value), this.effects(), this.frame()]),
+    JSON.stringify([cardLocale(), this.card().reference, this.name(), this.type(), this.card().mainCost, this.card().recallCost, this.biomes().map((b) => b.value), this.effects(), this.frame()]),
   );
   protected readonly snapshot = linkedSignal<string, string | null>({ source: this.snapshotKey, computation: () => null });
   private timer?: ReturnType<typeof setTimeout>;

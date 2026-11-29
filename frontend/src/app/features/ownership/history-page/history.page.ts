@@ -1,10 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { uiLocale } from '../../../core/i18n';
+import { uiLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayService } from '../../../ui/overlay';
@@ -22,12 +21,12 @@ interface HistoryEventSummary {
 
 @Component({
   selector: 'app-history-page',
-  imports: [RouterLink, AcButton, AcIcon, OwnershipSubnav],
+  imports: [AcButton, AcIcon, OwnershipSubnav],
   templateUrl: './history.page.html',
   styleUrl: './history.page.scss',
 })
 export class HistoryPage implements OnInit {
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly overlay = inject(AcOverlayService);

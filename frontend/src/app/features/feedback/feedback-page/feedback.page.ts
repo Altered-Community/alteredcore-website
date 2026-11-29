@@ -1,6 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { AuthService } from '../../../core/auth/auth.service';
+import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService, type SiteFeedbackStatusPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -15,9 +14,7 @@ type FeedbackSvc = 'general' | 'card-search' | 'deckbuilder' | 'collection' | 'o
   styleUrl: './feedback.page.scss',
 })
 export class FeedbackPage implements OnInit {
-  private readonly auth = inject(AuthService);
   private readonly api = inject(SiteApiService);
-  private readonly router = inject(Router);
 
   protected readonly loading = signal(true);
   protected readonly status = signal<SiteFeedbackStatusPayload | null>(null);
@@ -46,10 +43,6 @@ export class FeedbackPage implements OnInit {
   protected readonly linkPlaceholder = $localize`:@@feedback.linkPh:URL, ID de deck, référence de carte… (optionnel)`;
 
   ngOnInit(): void {
-    if (!this.auth.isLoggedIn()) {
-      void this.router.navigate(['/pages/login'], { queryParams: { redirect: '/pages/feedback' } });
-      return;
-    }
     void this.loadStatus();
   }
 
@@ -129,8 +122,7 @@ export class FeedbackPage implements OnInit {
         this.error.set(res.error ?? $localize`:@@feedback.err.api:Une erreur est survenue lors de la soumission.`);
       }
     } catch (err: unknown) {
-      const e = err as { error?: { error?: string } };
-      this.error.set(e.error?.error ?? $localize`:@@feedback.err.api:Une erreur est survenue lors de la soumission.`);
+      this.error.set(extractApiError(err, $localize`:@@feedback.err.api:Une erreur est survenue lors de la soumission.`));
     } finally {
       this.busy.set(false);
     }

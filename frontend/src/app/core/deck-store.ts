@@ -3,7 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subscription, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, map, switchMap } from 'rxjs/operators';
-import { AuthSession } from './auth-session';
+import { AuthSession } from './auth/auth.service';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
 import { DeckCreateFailurePrompt } from './deck-create-failure';
@@ -27,8 +27,8 @@ import {
   deckLines,
   localizedText,
 } from './models';
-import { contentLocale } from './locale';
-import { uiLocale } from './i18n';
+import { cardLocale } from './i18n/locale.service';
+import { uiLocale } from './i18n/locale.service';
 import { heroArtSources } from './card-art';
 
 export type { DeckSaveState } from './deck-autosave-queue';
@@ -143,7 +143,7 @@ export class DeckStore {
 
   private readonly mineWanted = signal(false);
   private readonly mineIds = rxResource({
-    params: () => (this.mineWanted() && this.auth.isLoggedIn() ? { user: this.auth.username(), token: this.auth.token() } : undefined),
+    params: () => (this.mineWanted() && this.auth.isLoggedIn() ? { user: this.auth.username() } : undefined),
     stream: () => this.decksApi.mineIds(),
   });
   /** Decks created on the account from this tab: theirs before the account list is refetched. */
@@ -737,5 +737,5 @@ export function apiErrorMessage(err: unknown, head: (status: number) => string):
 }
 
 export function displayName(card: Card): string {
-  return localizedText(card.name, contentLocale()) || card.reference;
+  return localizedText(card.name, cardLocale()) || card.reference;
 }

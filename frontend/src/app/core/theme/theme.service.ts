@@ -16,7 +16,7 @@ export class ThemeService {
     if (dark) root.setAttribute('data-theme', 'dark');
     else root.removeAttribute('data-theme');
     try {
-      localStorage.setItem('acTheme', next);
+      this.doc.defaultView?.localStorage.setItem('acTheme', next);
     } catch {
       // Storage unavailable (private mode or tests).
     }
@@ -34,8 +34,9 @@ export class ThemeService {
 
   private syncThemeColor(): void {
     const meta = this.doc.querySelector('meta[name="theme-color"][data-ac-auto]');
-    if (!meta || typeof getComputedStyle === 'undefined') return;
-    const bg = getComputedStyle(this.doc.documentElement).getPropertyValue('--ac-header-bg').trim();
+    const getStyle = this.doc.defaultView?.getComputedStyle;
+    if (!meta || typeof getStyle !== 'function') return;
+    const bg = getStyle(this.doc.documentElement).getPropertyValue('--ac-header-bg').trim();
     if (bg) meta.setAttribute('content', bg);
   }
 }

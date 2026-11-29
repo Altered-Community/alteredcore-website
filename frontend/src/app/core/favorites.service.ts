@@ -1,9 +1,9 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { EMPTY, expand, map, reduce, type Observable } from 'rxjs';
-import { environment } from '../../environments/environment';
-import { AuthSession } from './auth-session';
-import { contentLocale } from './locale';
+import { AuthSession } from './auth/auth.service';
+import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
+import { cardLocale } from './i18n/locale.service';
 import type { Card } from './models';
 
 interface FavoritesPage {
@@ -19,17 +19,18 @@ interface FavoritesPage {
 export class FavoritesService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSession);
+  private readonly bootstrap = inject(SiteBootstrapService);
   private readonly refs = signal<ReadonlySet<string>>(new Set());
   private readonly pending = new Set<string>();
   /** Favorites can be read and changed: a signed-in user on the site. */
-  readonly enabled = computed(() => this.auth.isLoggedIn() && this.base() !== null);
+  readonly enabled = computed(() => this.auth.isLoggedIn());
 
   constructor() {
     effect(() => {
       const user = this.auth.isLoggedIn() ? this.auth.username() : null;
       untracked(() => {
         this.refs.set(new Set());
-        if (user && this.base() !== null) this.loadAll().subscribe({ next: (refs) => this.refs.set(new Set(refs)), error: () => undefined });
+        if (user) this.loadAll().subscribe({ next: (refs) => this.refs.set(new Set(refs)), error: () => undefined });
       });
     });
   }
@@ -40,19 +41,17 @@ export class FavoritesService {
 
   /** Adds or removes `card`; the star follows the site's answer. */
   toggle(card: Card): void {
-    const base = this.base();
     const ref = card.reference;
-    if (base === null || this.pending.has(ref)) return;
+    if (this.pending.has(ref)) return;
     this.pending.add(ref);
     const body = new URLSearchParams({
-      csrf_token: environment.siteCsrf,
       card_ref: ref,
       faction: card.faction?.code ?? '',
       rarity: card.rarity?.reference ?? '',
       card_set: card.set?.reference ?? ref.split('_')[1] ?? '',
     }).toString();
     this.http
-      .post<{ ok?: boolean; favorited?: boolean }>(`${base}/favorites-toggle`, body, {
+      .post<{ ok?: boolean; favorited?: boolean }>(`${this.base()}/favorites-toggle`, body, {
         headers: new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }),
       })
       .subscribe({
@@ -72,10 +71,10 @@ export class FavoritesService {
 
   /** Every favorite reference, page after page (200 a page, the batch limit of the endpoint). */
   private loadAll(): Observable<string[]> {
-    const base = this.base() ?? '';
+    const base = this.base();
     const page = (n: number) =>
       this.http
-        .get<FavoritesPage>(`${base}/favorites-search`, { params: { page: n, itemsPerPage: 200, locale: contentLocale() } })
+        .get<FavoritesPage>(`${base}/favorites-search`, { params: { page: n, itemsPerPage: 200, locale: cardLocale() } })
         .pipe(map((res) => ({ n, res })));
     return page(1).pipe(
       expand(({ n, res }) => (n < (res.lastPage ?? 1) && n < 50 ? page(n + 1) : EMPTY)),
@@ -83,8 +82,7 @@ export class FavoritesService {
     );
   }
 
-  /** The cards endpoints of the site; `null` outside the site. */
-  private base(): string | null {
-    return environment.apiUrl ? `${environment.siteUrl.replace(/\/$/, '')}/api/cards` : null;
+  private base(): string {
+    return this.bootstrap.siteUrl('/api/cards');
   }
 }

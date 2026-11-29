@@ -1,9 +1,9 @@
 import type { CardOrder, CardSearchParams, DeckFormat } from './models';
 import type { EffectSlot } from './card-catalog.service';
 import type { RichPart } from './card-text';
-import { environment } from '../../environments/environment';
+import { runtimeConfig } from './bootstrap/site-bootstrap.service';
 import { assetUrl } from './asset-url';
-import { contentLocale } from './locale';
+import { cardLocale } from './i18n/locale.service';
 import { parseCostExpression, parseNumericFilter } from './numeric-filter';
 import type { OwnedSource } from './owned-cards.service';
 import { PROMO_SETS, SUBTYPES, VARIATIONS, termLabel } from './card-vocabulary';
@@ -354,7 +354,7 @@ export function toSearchParams(
   return {
     page,
     itemsPerPage,
-    locale: contentLocale(),
+    locale: cardLocale(),
     q: filters.q.trim() || undefined,
     effectText: filters.text.trim() || undefined,
     // The editor searches the hero's faction, or the ones chosen in « Changer de faction ».
@@ -374,7 +374,7 @@ export function toSearchParams(
     hasNoEffect: filters.noEffect || undefined,
     hasZeroPower: filters.zeroPower || undefined,
     artists: filters.artists,
-    format: filters.environment === 'frontier' ? environment.uniquesFrontierFormat : undefined,
+    format: filters.environment === 'frontier' ? runtimeConfig().uniquesFrontierFormat : undefined,
     effects: filters.effects.map(effectIds),
     support: effectIds(filters.support),
   };

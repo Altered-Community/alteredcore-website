@@ -1,6 +1,6 @@
 import type { Card } from './models';
 import { localizedText } from './models';
-import { contentLocale } from './locale';
+import { cardLocale } from './i18n/locale.service';
 
 export interface TextStyle {
   bold?: boolean;
@@ -144,7 +144,7 @@ export function printedLength(lines: EffectLine[]): number {
 }
 
 /** `echoEffect` is a string, a locale map, or a list of either depending on the endpoint. */
-export function echoText(value: Card['echoEffect'], locale: 'fr' | 'en' = contentLocale()): string {
+export function echoText(value: Card['echoEffect'], locale: 'fr' | 'en' = cardLocale()): string {
   if (!value) return '';
   const list = Array.isArray(value) ? value : [value];
   return list.map((v) => localizedText(v, locale)).filter(Boolean).join('  ');
@@ -152,7 +152,7 @@ export function echoText(value: Card['echoEffect'], locale: 'fr' | 'en' = conten
 
 export function cardEffects(card: Card): { main: EffectLine[]; echo: EffectLine[] } {
   return {
-    main: effectLines(localizedText(card.mainEffect, contentLocale())),
+    main: effectLines(localizedText(card.mainEffect, cardLocale())),
     echo: effectLines(echoText(card.echoEffect)),
   };
 }

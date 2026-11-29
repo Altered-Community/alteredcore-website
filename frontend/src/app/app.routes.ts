@@ -1,4 +1,5 @@
 import type { Routes } from '@angular/router';
+import { authGuard } from './core/auth/auth.guard';
 
 const editor = () => import('./features/editor/editor-page/editor.page').then((m) => m.EditorPage);
 const deck = () => import('./features/deck/deck-page/deck.page').then((m) => m.DeckPage);
@@ -54,11 +55,13 @@ export const appRoutes: Routes = [
   {
     path: 'pages/account',
     title: $localize`:@@title.account:Mon compte`,
+    canActivate: [authGuard],
     loadComponent: () => import('./features/auth/account-page/account.page').then((m) => m.AccountPage),
   },
   {
     path: 'pages/feedback',
     title: $localize`:@@title.feedback:Feedback`,
+    canActivate: [authGuard],
     loadComponent: () => import('./features/feedback/feedback-page/feedback.page').then((m) => m.FeedbackPage),
   },
   {
@@ -120,6 +123,7 @@ export const appRoutes: Routes = [
   {
     path: 'pages/collection',
     title: $localize`:@@title.collection:Ma Collection Physique`,
+    canActivate: [authGuard],
     loadComponent: () => import('./features/cards/collection-page/collection.page').then((m) => m.CollectionPage),
   },
   {

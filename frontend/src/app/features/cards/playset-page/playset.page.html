@@ -18,9 +18,9 @@
     <div class="ac-card ac-stack playset-guest">
       <p class="ac-text-muted" i18n="@@playset.loginPrompt">Connectez-vous pour suivre votre playset physique.</p>
       <div>
-        <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/playset' }" acButton size="sm" icon="log-in" i18n="@@playset.loginBtn">
+        <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/playset')" i18n="@@playset.loginBtn">
           Se connecter
-        </a>
+        </button>
       </div>
     </div>
   } @else {

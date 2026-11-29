@@ -1,8 +1,8 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DomSanitizer, Title, type SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { SiteApiService, type SiteNewsDetailPayload } from '../../../core/site-api/site-api.service';
 import { toSafeYoutubeUrl } from '../../../core/youtube';
 import { AcButton } from '../../../ui/buttons';
@@ -19,8 +19,7 @@ export class NewsDetailPage {
   private readonly api = inject(SiteApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly sanitizer = inject(DomSanitizer);
-  private readonly title = inject(Title);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly pageTitle = inject(PageTitle);
   private readonly destroyRef = inject(DestroyRef);
   private loadToken = 0;
 
@@ -57,7 +56,7 @@ export class NewsDetailPage {
       });
       if (token !== this.loadToken) return;
       this.article.set(res);
-      this.title.setTitle(`${res.title} — ${this.bootstrap.siteName()}`);
+      this.pageTitle.set(res.title);
     } catch {
       if (token === this.loadToken) this.notFound.set(true);
     } finally {

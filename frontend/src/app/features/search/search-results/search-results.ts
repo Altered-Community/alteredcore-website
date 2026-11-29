@@ -4,7 +4,7 @@ import { isAccountSource } from '../../../core/card-filters';
 import { addBlockedReason } from '../../../core/format-rules';
 import { formatInfo } from '../../../core/formats';
 import { DeckStore } from '../../../core/deck-store';
-import { AuthSession } from '../../../core/auth-session';
+import { AuthSession } from '../../../core/auth/auth.service';
 import type { Card } from '../../../core/models';
 import { AcButton } from '../../../ui/buttons';
 import { AcSkeleton, AcVirtualGrid } from '../../../ui/containers';

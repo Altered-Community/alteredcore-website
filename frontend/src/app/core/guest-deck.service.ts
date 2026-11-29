@@ -1,5 +1,5 @@
 import { Service, computed, signal } from '@angular/core';
-import { contentLocale } from './locale';
+import { cardLocale } from './i18n/locale.service';
 import type { Deck, DeckCardLine, DeckFormat, DeckHero } from './models';
 
 export const GUEST_DECKS_KEY = 'arb.guest-decks';
@@ -148,7 +148,7 @@ export class GuestDeckService {
     if (!raw || done?.raw === raw) return;
     let input: GuestDeckInput | null;
     try {
-      input = fromSiteGuestDeck(JSON.parse(raw) as SiteGuestDeck, contentLocale());
+      input = fromSiteGuestDeck(JSON.parse(raw) as SiteGuestDeck, cardLocale());
     } catch {
       input = null;
     }

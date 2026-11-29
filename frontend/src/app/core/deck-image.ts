@@ -1,5 +1,5 @@
-import { environment } from '../../environments/environment';
-import { contentLocale } from './locale';
+import { runtimeConfig } from './bootstrap/site-bootstrap.service';
+import { cardLocale } from './i18n/locale.service';
 import type { Deck } from './models';
 
 /** The image could not be had (deck not found, decks API down): not the browser's fault. */
@@ -13,15 +13,16 @@ export interface DeckImageSource {
 
 /**
  * The deck's decklist image (its link preview's og:image, 2400×1260 JPEG), drawn by the site's cards API
- * (`/api/cards/deck-image`), the user's private decks included; `null` outside the site.
+ * (`/api/cards/deck-image`), the user's private decks included.
  *
  * A guest deck, kept on this device, is unknown to the decks API: its hero and cards are sent instead, and its image
  * has no QR code (the deck has no page).
  */
 export function deckImageSource(id: string, guest?: Deck | null): DeckImageSource | null {
-  if (!environment.apiUrl || !id) return null;
-  const params = new URLSearchParams(guest ? { lang: contentLocale() } : { id, lang: contentLocale() });
-  const url = `${environment.siteUrl.replace(/\/$/, '')}/api/cards/deck-image?${params}`;
+  if (!id) return null;
+  const params = new URLSearchParams(guest ? { lang: cardLocale() } : { id, lang: cardLocale() });
+  const base = runtimeConfig().baseUrl.replace(/\/$/, '');
+  const url = `${base}/api/cards/deck-image?${params}`;
   if (!guest) return { url };
   const body = { name: guest.name, format: guest.format ?? '', hero: guest.hero ?? null, cards: guest.deckCards ?? guest.cards ?? [] };
   return { url, body: JSON.stringify(body) };
@@ -47,7 +48,7 @@ async function fetchImage({ url, body }: DeckImageSource): Promise<Blob> {
       url,
       body === undefined
         ? { credentials: 'same-origin' }
-        : { method: 'POST', credentials: 'same-origin', body, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': environment.siteCsrf } },
+        : { method: 'POST', credentials: 'same-origin', body, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': runtimeConfig().csrf } },
     );
   } catch {
     throw new DeckImageUnavailable('network');

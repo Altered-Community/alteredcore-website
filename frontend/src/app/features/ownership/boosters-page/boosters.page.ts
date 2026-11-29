@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardImageUrl } from '../../../core/card-art';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
@@ -30,7 +30,7 @@ interface OpenedCard {
   styleUrl: './boosters.page.scss',
 })
 export class BoostersPage implements OnInit {
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
 
@@ -75,7 +75,7 @@ export class BoostersPage implements OnInit {
         this.http.post<OpenedCard[]>(this.bootstrap.siteUrl('/api/ownership/boosters-open'), {
           boosterTypeKey: item.boosterTypeKey,
           quantity: 1,
-          locale: contentLocale(),
+          locale: cardLocale(),
         }),
       );
       this.openedCards.set(Array.isArray(cards) ? cards : []);
@@ -92,7 +92,7 @@ export class BoostersPage implements OnInit {
   }
 
   protected cardImg(ref: string): string {
-    return cardImageUrl(ref, contentLocale());
+    return cardImageUrl(ref, cardLocale());
   }
 
   protected closeOpened(): void {

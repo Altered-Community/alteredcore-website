@@ -49,7 +49,7 @@
     }
     <div class="state-actions">
       @if (deck.loadError() === 'private' && !auth.isLoggedIn()) {
-        <a acButton routerLink="/pages/login" i18n="@@deck.page.signIn">Se connecter</a>
+        <button type="button" acButton (click)="auth.login()" i18n="@@deck.page.signIn">Se connecter</button>
       }
       <a acButton variant="secondary" routerLink="/pages/decks" i18n="@@deck.page.backToDecks">Retour à mes decks</a>
     </div>

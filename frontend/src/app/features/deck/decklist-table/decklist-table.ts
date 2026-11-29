@@ -2,7 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { rarityOf, typeOf } from '../../../core/deck-rules';
 import type { DeckGroup } from '../../../core/deck-view';
 import type { HydratedLine } from '../../../core/models';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { localizedText } from '../../../core/models';
 import { rarityIcon } from '../../../ui/chips';
 import { AcOverlayService } from '../../../ui/overlay';
@@ -32,7 +32,7 @@ function toRow(l: HydratedLine) {
   return {
     ref: l.card.reference,
     qty: l.quantity,
-    name: localizedText(l.card.name, contentLocale()) || l.card.reference,
+    name: localizedText(l.card.name, cardLocale()) || l.card.reference,
     icon: rarityIcon(rarityOf(l.card)),
     main: l.card.mainCost ?? '–',
     res: l.card.recallCost ?? '–',

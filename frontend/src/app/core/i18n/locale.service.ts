@@ -5,20 +5,33 @@ import { loadTranslations } from '@angular/localize';
 import { firstValueFrom } from 'rxjs';
 import type { SiteLang, UiLang } from '../bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
+import type { Locale } from '../models';
+
+export const SITE_LANG_OPTIONS: { value: SiteLang; label: string }[] = [
+  { value: 'en', label: 'EN' },
+  { value: 'fr', label: 'FR' },
+  { value: 'es', label: 'ES' },
+  { value: 'it', label: 'IT' },
+  { value: 'de', label: 'DE' },
+];
 
 let currentUi: UiLang = 'fr';
-let currentContent: SiteLang = 'fr';
+let currentSite: SiteLang = 'fr';
 
 export function uiLocale(): UiLang {
   return currentUi;
 }
 
-export function contentLocale(): SiteLang {
-  return currentContent;
+export function siteLocale(): SiteLang {
+  return currentSite;
 }
 
-export function setContentLocale(locale: SiteLang): void {
-  currentContent = locale;
+export function cardLocale(): Locale {
+  return currentSite === 'fr' ? 'fr' : 'en';
+}
+
+export function setSiteLocale(locale: SiteLang): void {
+  currentSite = locale;
 }
 
 /**
@@ -44,12 +57,36 @@ export class LocaleService {
 
   async switchLanguage(next: SiteLang): Promise<void> {
     if (next === this.lang()) return;
+    const prevUi = this.uiLang();
     if (this.http) {
       await firstValueFrom(
         this.http.post(this.bootstrap.siteUrl('/api/v1/site/lang'), { lang: next }),
       );
     }
-    // Reload so @angular/localize compiled templates + $localize module constants match the new UI locale.
-    this.doc.defaultView?.location.reload();
+    const nextUi: UiLang = next === 'fr' ? 'fr' : 'en';
+    if (nextUi !== prevUi) {
+      // Reload so @angular/localize compiled templates + $localize module constants match the new UI locale.
+      this.doc.defaultView?.location.reload();
+      return;
+    }
+    setSiteLocale(next);
+    await this.bootstrap.refresh();
+  }
+
+  async saveAccountPreference(langPref: string): Promise<void> {
+    if (!this.http) return;
+    const prevUi = this.uiLang();
+    const res = await firstValueFrom(
+      this.http.post<{ ok: boolean; langPref: string; lang: SiteLang; uiLang: UiLang }>(
+        this.bootstrap.siteUrl('/api/v1/site/account'),
+        { action: 'save_preferences', lang_pref: langPref },
+      ),
+    );
+    if (res.uiLang !== prevUi) {
+      this.doc.defaultView?.location.reload();
+      return;
+    }
+    setSiteLocale(res.lang);
+    await this.bootstrap.refresh();
   }
 }

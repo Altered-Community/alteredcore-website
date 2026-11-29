@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -58,8 +59,7 @@ export class SubmitProjectOverlay {
         this.error.set(res.error ?? $localize`:@@common.error:Une erreur est survenue.`);
       }
     } catch (err: unknown) {
-      const e = err as { error?: { error?: string } };
-      this.error.set(e.error?.error ?? $localize`:@@common.error:Une erreur est survenue.`);
+      this.error.set(extractApiError(err, $localize`:@@common.error:Une erreur est survenue.`));
     } finally {
       this.busy.set(false);
     }

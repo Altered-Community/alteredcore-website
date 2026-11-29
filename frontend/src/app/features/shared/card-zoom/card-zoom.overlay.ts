@@ -1,6 +1,6 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Card } from '../../../core/models';
 import { localizedText, type DeckHero } from '../../../core/models';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
@@ -57,7 +57,7 @@ export class CardZoomOverlay {
     return { card, ...this.initial.siblings?.controls?.(card) };
   });
   protected readonly quantity = linkedSignal(() => this.data().quantity?.value ?? 0);
-  protected readonly name = computed(() => localizedText(this.data().card.name, contentLocale()) || this.data().card.reference);
+  protected readonly name = computed(() => localizedText(this.data().card.name, cardLocale()) || this.data().card.reference);
   protected readonly labels = {
     previous: $localize`:@@cardZoom.previous:Carte précédente`,
     next: $localize`:@@cardZoom.next:Carte suivante`,
@@ -65,7 +65,7 @@ export class CardZoomOverlay {
   /** The site's card sheet (`/pages/card`, feature cards). */
   protected readonly detailQuery = computed(() => ({
     ref: this.data().card.reference,
-    card_lang: contentLocale(),
+    card_lang: cardLocale(),
   }));
 
   protected close(): void {
@@ -112,7 +112,7 @@ export class CardZoomOverlay {
 
 export function openCardZoom(overlay: AcOverlayService, data: CardZoomData): AcOverlayRef<void, CardZoomData> {
   return overlay.open<CardZoomOverlay, void, CardZoomData>(CardZoomOverlay, {
-    title: localizedText(data.card.name, contentLocale()) || data.card.reference,
+    title: localizedText(data.card.name, cardLocale()) || data.card.reference,
     data,
     // 360 px of card; with its siblings, the arrows beside it take 2 × (button + gap) more.
     width: data.siblings && data.siblings.cards.length > 1 ? 360 + 2 * ARROW_WIDTH : 360,

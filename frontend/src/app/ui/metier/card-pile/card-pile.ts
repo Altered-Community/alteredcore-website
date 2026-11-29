@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { isUniqueReference } from '../../../core/card-art';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Card } from '../../../core/models';
 import { localizedText } from '../../../core/models';
 import { AcStepper } from '../../buttons';
@@ -43,7 +43,7 @@ export class AcCardPile {
   readonly illustrations = input(false);
   readonly illustrate = output<void>();
 
-  protected readonly name = computed(() => localizedText(this.card().name, contentLocale()) || this.card().reference);
+  protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
   protected readonly unique = computed(() => isUniqueReference(this.card().reference));
   /** Copies behind the front one (a pile at 0 shows one card). */
   protected readonly behind = computed(() => Array.from({ length: Math.max(0, Math.min(this.quantity(), 3) - 1) }, (_, i) => i));

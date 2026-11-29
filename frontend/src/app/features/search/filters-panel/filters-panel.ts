@@ -2,13 +2,13 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input, model, output, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
-import { uiLocale } from '../../../core/i18n';
+import { uiLocale } from '../../../core/i18n/locale.service';
 import { subtypeFacetParams } from '../../../core/subtype-facets';
 import { SUPPORT_TITLE, ZERO_POWER_LABEL, emptySupport, hasEffectCriteria, isAccountSource, rarityOptionsFor, newEffectBlock, newEffectId, parseCostExpression, setsFor, supportsArtists, supportsTextSearch, supportsZeroPower, typeOptionsFor, withRarities, type AltArtsMode, type CardSource, type EffectBlock, type SearchFilters } from '../../../core/card-filters';
 import { CardCatalogService, type EffectSlot } from '../../../core/card-catalog.service';
 import { PROMO_SETS, SUBTYPES, termLabel } from '../../../core/card-vocabulary';
 import { formatInfo } from '../../../core/formats';
-import { assetUrl } from '../../../core/asset-url';
+import { biomeIconSrc } from '../../../core/assets';
 import { ICONS } from '../../../core/card-text';
 import type { DeckFormat } from '../../../core/models';
 import { AcButton } from '../../../ui/buttons';
@@ -55,9 +55,9 @@ export class FiltersPanel {
   protected readonly glyphs = { hand: ICONS['H'].glyph, reserve: ICONS['R'].glyph };
   /** In the power fields: the terrains. */
   protected readonly biomes = {
-    forest: assetUrl('assets/biome/F.webp'),
-    mountain: assetUrl('assets/biome/M.webp'),
-    ocean: assetUrl('assets/biome/O.webp'),
+    forest: biomeIconSrc('F'),
+    mountain: biomeIconSrc('M'),
+    ocean: biomeIconSrc('O'),
   };
   protected readonly factions = FACTIONS;
   protected readonly environments = [

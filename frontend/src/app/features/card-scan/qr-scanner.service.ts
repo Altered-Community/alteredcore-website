@@ -3,6 +3,7 @@ import { Service, inject } from '@angular/core';
 import jsQR from 'jsqr';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { extractDirectRef } from './qr-ref';
 
 @Service()
 export class QrScannerService {
@@ -37,7 +38,7 @@ export class QrScannerService {
   }
 
   async resolveRawQr(raw: string): Promise<{ ref: string | null; reason: 'qr' | 'resolve' | null }> {
-    const direct = this.extractDirectRef(raw);
+    const direct = extractDirectRef(raw);
     const apiUrl = this.bootstrap.flags().cardScanApiUrl || 'https://qr.altered.re/api.php';
     try {
       const res = await firstValueFrom(
@@ -50,20 +51,5 @@ export class QrScannerService {
       if (direct) return { ref: direct, reason: null };
       return { ref: null, reason: 'resolve' };
     }
-  }
-
-  private extractDirectRef(raw: string): string | null {
-    const direct = /^(ALT_[A-Z0-9_]+)$/.exec(raw.trim());
-    if (direct) return direct[1];
-    try {
-      const u = new URL(raw);
-      const r = u.searchParams.get('r');
-      if (r) return r;
-      const pathRef = /\/cards\/(ALT_[A-Z0-9_]+)/i.exec(u.pathname);
-      if (pathRef) return pathRef[1];
-    } catch {
-      // Not a URL
-    }
-    return null;
   }
 }

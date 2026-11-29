@@ -2,8 +2,8 @@ import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed,
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
-import { uiLocale } from '../../../core/i18n';
-import { AuthSession } from '../../../core/auth-session';
+import { uiLocale } from '../../../core/i18n/locale.service';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { ORDER_OPTIONS, activeFilterCount, defaultFilters, effectAt, hasInvalidNumericFilters, toSearchParams, withEditedEffect, type CardSource, type SearchFilters } from '../../../core/card-filters';
 import { CardCatalogService, type EffectSlot } from '../../../core/card-catalog.service';
 import { filtersFromParams, filtersToParams, sourceFromParams } from '../../../core/search-url';

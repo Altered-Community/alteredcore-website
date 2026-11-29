@@ -15,9 +15,9 @@
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@ownership.loginPrompt">Connectez-vous pour gérer votre propriété numérique.</p>
         <div>
-          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/ownership-collection?source=owned' }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/ownership-collection?source=owned')" i18n="@@login.submit">
             Se connecter
-          </a>
+          </button>
         </div>
       </div>
     } @else {

@@ -1,14 +1,16 @@
-import { environment } from '../../environments/environment';
 import { assetUrl } from './asset-url';
-import { contentLocale } from './locale';
+import { runtimeConfig } from './bootstrap/site-bootstrap.service';
+import { cardLocale } from './i18n/locale.service';
 import type { Locale } from './models';
 
 function cdnBase(): string {
-  return environment.cdnUrl.replace(/\/$/, '');
+  return runtimeConfig().services.cdn.replace(/\/$/, '');
 }
 
 /** Local fallback from `features/cards/assets/img`. */
-export const CARD_BACK = assetUrl('assets/img/cardback.webp');
+export function cardBackUrl(): string {
+  return assetUrl('assets/img/cardback.webp');
+}
 
 export function setOfReference(ref: string): string {
   return ref.split('_')[1] ?? '';
@@ -26,7 +28,7 @@ export function uniqueCardId(ref: string): string | null {
 }
 
 /** CDN card image, `{CDN_URL}/cards/{lang}/{SET}/{REFERENCE}.webp` (docs/backend-api.md). */
-export function cardImageUrl(ref: string, locale: Locale = contentLocale()): string {
+export function cardImageUrl(ref: string, locale: Locale = cardLocale()): string {
   return `${cdnBase()}/cards/${locale}/${setOfReference(ref)}/${ref}.webp`;
 }
 
@@ -39,12 +41,13 @@ export function cardImageUrl(ref: string, locale: Locale = contentLocale()): str
  */
 export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
   const id = uniqueCardId(ref);
-  if (!id) return [CARD_BACK];
+  const back = cardBackUrl();
+  if (!id) return [back];
   const cdn = cdnBase();
   const set = setOfReference(ref);
   const out = [`${cdn}/illustrations/${set}/${id}_U_FRAMELESS_${frame}.webp`];
   if (set === 'COREKS') out.push(`${cdn}/illustrations/CORE/${id.replace('_COREKS_', '_CORE_')}_U_FRAMELESS_${frame}.webp`);
-  out.push(`${cdn}/cards/assets/${set}/${id}_U.webp`, CARD_BACK);
+  out.push(`${cdn}/cards/assets/${set}/${id}_U.webp`, back);
   return out;
 }
 
@@ -52,15 +55,32 @@ export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
  * Hero illustration without the card frame, for small portraits: the frameless cut
  * (`illustrations/`, every hero), then `cards/assets/` (the art with the Altered logo), then the card.
  */
-export function heroArtSources(ref: string, locale: Locale = contentLocale()): string[] {
+export function heroArtSources(ref: string, locale: Locale = cardLocale()): string[] {
   const cdn = cdnBase();
   const set = setOfReference(ref);
-  return [`${cdn}/illustrations/${set}/${ref}_FRAMELESS_T1.webp`, `${cdn}/cards/assets/${set}/${ref}.webp`, cardImageUrl(ref, locale), CARD_BACK];
+  return [`${cdn}/illustrations/${set}/${ref}_FRAMELESS_T1.webp`, `${cdn}/cards/assets/${set}/${ref}.webp`, cardImageUrl(ref, locale), cardBackUrl()];
+}
+
+/** Canonical cropped Hero Portrait Reference URL (`cards/hero/{CANONICAL}_1.webp`). */
+export function heroPortraitUrl(heroRef: string): string {
+  if (!heroRef) return '';
+  const p = heroRef.split('_');
+  if (p[2] === 'A' || p[2] === 'P') p[2] = 'B';
+  if (p[1] === 'BISE') p[1] = 'CORE';
+  if (p[1]?.endsWith('TOP')) p[1] = p[1].slice(0, -3);
+  return `${cdnBase()}/cards/hero/${encodeURIComponent(p.join('_'))}_1.webp`;
 }
 
 /** Ordered sources for an <img>: the card image (the unique illustration for uniques), then the card back. */
-export function cardImageSources(ref: string, locale: Locale = contentLocale()): string[] {
-  return isUniqueReference(ref) ? uniqueArtSources(ref) : [cardImageUrl(ref, locale), CARD_BACK];
+export function cardImageSources(ref: string, locale: Locale = cardLocale()): string[] {
+  return isUniqueReference(ref) ? uniqueArtSources(ref) : [cardImageUrl(ref, locale), cardBackUrl()];
+}
+
+/** Full artwork sources (`cards/assets/` first, falling back to standard card image sources). */
+export function cardArtworkSources(ref: string, locale: Locale = cardLocale()): string[] {
+  const setCode = setOfReference(ref);
+  const assetRef = isUniqueReference(ref) ? ref.replace(/_\d+$/, '') : ref;
+  return [`${cdnBase()}/cards/assets/${setCode}/${assetRef}.webp`, ...cardImageSources(ref, locale)];
 }
 
 /**

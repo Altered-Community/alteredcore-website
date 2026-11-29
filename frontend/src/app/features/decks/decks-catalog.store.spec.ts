@@ -2,23 +2,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, type Observable } from 'rxjs';
-import { AuthSession } from '../../core/auth-session';
+import { AuthSession } from '../../core/auth/auth.service';
 import { GuestDeckService } from '../../core/guest-deck.service';
 import { DecksCatalogStore } from './decks-catalog.store';
 
 class TestAuthSession extends AuthSession {
-  readonly token = signal<string | null>(null).asReadonly();
   readonly loggedIn = signal(true);
   readonly isLoggedIn = this.loggedIn.asReadonly();
   readonly username = signal<string | null>('alice').asReadonly();
-  readonly sessionRestoring = signal(false).asReadonly();
-  readonly sessionNotice = signal<string | null>(null).asReadonly();
-  ensureFresh(): Observable<void> {
-    return of(undefined);
-  }
-  refresh(): Observable<boolean> {
-    return of(false);
+  login(): void {
+    void 0;
   }
 }
 

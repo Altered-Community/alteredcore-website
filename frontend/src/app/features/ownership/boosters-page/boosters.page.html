@@ -15,9 +15,9 @@
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@boosters.loginPrompt">Connectez-vous pour consulter et ouvrir vos boosters numériques.</p>
         <div>
-          <a routerLink="/pages/login" [queryParams]="{ redirect: '/pages/boosters' }" acButton size="sm" icon="log-in" i18n="@@login.submit">
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/boosters')" i18n="@@login.submit">
             Se connecter
-          </a>
+          </button>
         </div>
       </div>
     } @else {

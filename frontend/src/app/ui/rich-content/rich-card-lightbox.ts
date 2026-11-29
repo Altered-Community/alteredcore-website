@@ -1,31 +1,13 @@
 import { DOCUMENT } from '@angular/common';
-import { CUSTOM_ELEMENTS_SCHEMA, Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { catchError, of } from 'rxjs';
+import { CardCatalogService } from '../../core/card-catalog.service';
+import type { Card } from '../../core/models';
 import { AcButton } from '../buttons';
+import { AcCardTile } from '../metier';
 import { AcOverlayRef } from '../overlay';
-
-const RENDERER_SRC = 'https://cdn.jsdelivr.net/gh/PolluxTroy0/Altered-Card-Renderer@main/altered-card-renderer-minified.js';
-let rendererPromise: Promise<void> | null = null;
-
-function ensureCardRendererLoaded(doc: Document): Promise<void> {
-  if (typeof customElements !== 'undefined' && customElements.get('altered-card')) {
-    return Promise.resolve();
-  }
-  if (!rendererPromise) {
-    rendererPromise = new Promise<void>((resolve) => {
-      const s = doc.createElement('script');
-      s.src = RENDERER_SRC;
-      s.crossOrigin = 'anonymous';
-      s.onload = () => resolve();
-      s.onerror = () => {
-        rendererPromise = null;
-        resolve();
-      };
-      doc.head.appendChild(s);
-    });
-  }
-  return rendererPromise;
-}
 
 export interface RichCardLightboxData {
   ref: string;
@@ -37,8 +19,7 @@ export interface RichCardLightboxData {
 
 @Component({
   selector: 'ac-rich-card-lightbox',
-  imports: [AcButton],
-  schemas: [CUSTOM_ELEMENTS_SCHEMA],
+  imports: [AcButton, AcCardTile],
   host: { class: 'ac-overlay-content' },
   templateUrl: './rich-card-lightbox.html',
   styleUrl: './rich-card-lightbox.scss',
@@ -47,15 +28,21 @@ export class RichCardLightboxOverlay {
   private readonly ref = inject<AcOverlayRef<void, RichCardLightboxData>>(AcOverlayRef);
   private readonly router = inject(Router);
   private readonly doc = inject(DOCUMENT);
+  private readonly catalog = inject(CardCatalogService);
+  private readonly destroyRef = inject(DestroyRef);
+
   protected readonly data = this.ref.data;
-  private readonly rendererLoaded = signal(false);
-  protected readonly ready = computed(() => !this.data.unique || this.rendererLoaded());
+  protected readonly uniqueCard = signal<Card | null>(null);
 
   constructor() {
-    if (this.data.unique) {
-      void ensureCardRendererLoaded(this.doc).then(() => {
-        this.rendererLoaded.set(true);
-      });
+    if (this.data.unique && this.data.ref) {
+      this.catalog
+        .byReference(this.data.ref, this.data.lang)
+        .pipe(
+          catchError(() => of<Card>({ reference: this.data.ref, name: this.data.ref })),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((card) => this.uniqueCard.set(card));
     }
   }
 

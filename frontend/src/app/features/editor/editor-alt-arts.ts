@@ -1,7 +1,7 @@
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { EMPTY, type Observable, filter, map, of, switchMap, take, tap } from 'rxjs';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { AuthSession } from '../../core/auth-session';
+import { AuthSession } from '../../core/auth/auth.service';
 import { basePrint, familyCopies, familyPrints, rankPrints, withRanks } from '../../core/alt-art-defaults';
 import { DeckStore } from '../../core/deck-store';
 import { isUniqueReference } from '../../core/card-art';

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { Subject, of, throwError } from 'rxjs';
-import { AuthSession } from '../../core/auth-session';
+import { AuthSession } from '../../core/auth/auth.service';
 import { DeckStore } from '../../core/deck-store';
 import { printKey } from '../../core/deck-prints';
 import type { Card, HydratedLine } from '../../core/models';

@@ -1,15 +1,15 @@
 import { Service, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { concatMap, finalize, from, map, of, switchMap, timer, toArray } from 'rxjs';
-import { AuthSession } from '../../core/auth-session';
+import { AuthSession } from '../../core/auth/auth.service';
 import { CardCatalogService } from '../../core/card-catalog.service';
 import type { CardSuggestion } from '../../core/card-suggestions';
 import { guestDeckToWrite } from '../../core/deck-print-model';
 import { factionFromReference, toDeckListItem, type DeckListItem } from '../../core/deck-view';
 import { DecksApiService, type PublicDeckPage } from '../../core/decks-api.service';
 import { GuestDeckService } from '../../core/guest-deck.service';
-import { uiLocale } from '../../core/i18n';
-import { contentLocale } from '../../core/locale';
+import { uiLocale } from '../../core/i18n/locale.service';
+import { cardLocale } from '../../core/i18n/locale.service';
 import { rarityIcon } from '../../ui/chips/rarity';
 import type { AcSuggestion } from '../../ui/fields';
 import { addCommunityPage, EMPTY_COMMUNITY, toCommunityQuery, type CommunityQuery, type CommunityState } from './community-pages';
@@ -54,7 +54,7 @@ export class DecksCatalogStore {
    * there is no token in the browser (the relay adds it), hence the user name as the key.
    */
   private readonly serverRes = rxResource({
-    params: () => (this.auth.isLoggedIn() ? { token: this.auth.token(), user: this.auth.username() } : undefined),
+    params: () => (this.auth.isLoggedIn() ? { user: this.auth.username() } : undefined),
     stream: () => this.decksApi.listAllMine(),
   });
   /** Account decks on their way (first load, or another session): skeletons instead of the empty state. A reload keeps the list. */
@@ -153,7 +153,7 @@ export class DecksCatalogStore {
 
   /** Likes toggled on this page, over what the API listed; dropped when the account changes. */
   private readonly likes = linkedSignal<string | null, Record<string, LikeState>>({
-    source: () => this.auth.token() ?? this.auth.username(),
+    source: () => this.auth.username(),
     computation: () => ({}),
   });
   private readonly pendingLikes = new Set<string>();
@@ -168,7 +168,7 @@ export class DecksCatalogStore {
 
   /** Heroes that have public decks, loaded the first time the community tab opens. */
   private readonly publicHeroesRes = rxResource({
-    params: () => (this.tab() === 'community' ? contentLocale() : undefined),
+    params: () => (this.tab() === 'community' ? cardLocale() : undefined),
     stream: ({ params }) => this.decksApi.publicHeroes(params),
   });
   private readonly publicHeroes = linkedSignal<HeroChoice[] | undefined, HeroChoice[]>({
@@ -185,7 +185,7 @@ export class DecksCatalogStore {
   private readonly cardSuggestRes = rxResource({
     params: () => {
       const q = this.cardQuery().trim();
-      return this.tab() === 'community' && q.length >= 2 ? { q, locale: contentLocale() } : undefined;
+      return this.tab() === 'community' && q.length >= 2 ? { q, locale: cardLocale() } : undefined;
     },
     stream: ({ params }) => timer(SUGGEST_DEBOUNCE_MS).pipe(switchMap(() => this.uniques.suggestCards(params.q, params.locale))),
   });
@@ -201,7 +201,7 @@ export class DecksCatalogStore {
       const ref = this.filters().card;
       return ref && this.pickedCard()?.value !== ref ? ref : undefined;
     },
-    stream: ({ params }) => this.uniques.suggestionOf(params, contentLocale()).pipe(map((s) => (s ? cardOption(s) : null))),
+    stream: ({ params }) => this.uniques.suggestionOf(params, cardLocale()).pipe(map((s) => (s ? cardOption(s) : null))),
   });
   readonly cardChoice = computed<AcSuggestion | null>(() => {
     const ref = this.filters().card;
@@ -265,7 +265,7 @@ export class DecksCatalogStore {
   }
 
   suggestCards(q: string) {
-    return q.trim().length >= 2 ? this.uniques.suggestCards(q, contentLocale()).pipe(map((list) => list.map(cardOption))) : of([]);
+    return q.trim().length >= 2 ? this.uniques.suggestCards(q, cardLocale()).pipe(map((list) => list.map(cardOption))) : of([]);
   }
 
   /** The hero filter is dropped when the other set has no deck with that hero. */

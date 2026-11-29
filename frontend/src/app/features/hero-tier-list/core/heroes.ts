@@ -1,4 +1,5 @@
-import { environment } from '../../../../environments/environment';
+import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
+import { setOfReference } from '../../../core/card-art';
 import type { Locale } from '../../../core/models';
 
 export const FACTIONS = ['AX', 'BR', 'LY', 'MU', 'OR', 'YZ'] as const;
@@ -53,10 +54,6 @@ export interface RawHeroGroup {
   cards?: { reference: string; variation?: string; set?: { reference?: string } }[];
 }
 
-export function setOfReference(ref: string): string {
-  return ref.split('_')[1] ?? '';
-}
-
 export function toHero(group: RawHeroGroup, locale: Locale): Hero | null {
   const faction = group.faction?.code as Faction | undefined;
   if (!group.slug || !faction || !FACTIONS.includes(faction)) return null;
@@ -91,7 +88,7 @@ export function compareHeroes(a: Hero, b: Hero): number {
  * the PNG export needs to draw them on a canvas.
  */
 export function heroArtSources(hero: Pick<Hero, 'reference' | 'set'>): string[] {
-  const cdn = environment.cdnUrl.replace(/\/$/, '');
+  const cdn = runtimeConfig().services.cdn.replace(/\/$/, '');
   const { reference: ref, set } = hero;
   return [
     `${cdn}/illustrations/${set}/${ref}_FRAMELESS_T1.webp`,
@@ -101,7 +98,7 @@ export function heroArtSources(hero: Pick<Hero, 'reference' | 'set'>): string[] 
 }
 
 export async function fetchHeroes(locale: Locale, fetchFn: typeof fetch = fetch): Promise<Hero[]> {
-  const base = environment.cardsApiUrl.replace(/\/$/, '');
+  const base = runtimeConfig().services.cards.replace(/\/$/, '');
   const res = await fetchFn(`${base}/api/card_groups?cardType=HERO&itemsPerPage=100`, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`cards API: HTTP ${res.status}`);
   const body = (await res.json()) as RawHeroGroup[] | { member?: RawHeroGroup[] };

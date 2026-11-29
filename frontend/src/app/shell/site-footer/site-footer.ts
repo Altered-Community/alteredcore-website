@@ -1,20 +1,12 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import type { SiteLang } from '../../core/bootstrap/site-bootstrap.models';
-import { LocaleService } from '../../core/i18n/locale.service';
+import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
-import { AcIcon, AcIconButton, AcSegmented, type AcSegment } from '../../ui';
+import { AcIcon, AcIconButton, AcSegmented } from '../../ui';
 import { AcRichContent } from '../../ui/rich-content/rich-content';
 import { resolveSiteRoute } from '../site-route';
-
-const LANG_OPTIONS: AcSegment<SiteLang>[] = [
-  { value: 'en', label: 'EN' },
-  { value: 'fr', label: 'FR' },
-  { value: 'es', label: 'ES' },
-  { value: 'it', label: 'IT' },
-  { value: 'de', label: 'DE' },
-];
 
 @Component({
   selector: 'ac-site-footer',
@@ -32,7 +24,7 @@ export class AcSiteFooter {
   protected readonly footer = this.bootstrap.footer;
   protected readonly isDark = computed(() => this.theme.theme() === 'dark');
   protected readonly lang = this.locale.lang;
-  protected readonly langOptions = LANG_OPTIONS;
+  protected readonly langOptions = SITE_LANG_OPTIONS;
   protected readonly columns = computed(() =>
     this.footer().columns.map((col, idx) => ({
       ...col,

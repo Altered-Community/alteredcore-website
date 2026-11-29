@@ -1,8 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Title } from '@angular/platform-browser';
 import { ActivatedRoute } from '@angular/router';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { SiteApiService, type SitePagePayload } from '../../../core/site-api/site-api.service';
 import { AcIcon } from '../../../ui/icon';
 import { AcRichContent } from '../../../ui/rich-content/rich-content';
@@ -16,8 +15,7 @@ import { AcRichContent } from '../../../ui/rich-content/rich-content';
 export class ContentPage {
   private readonly api = inject(SiteApiService);
   private readonly route = inject(ActivatedRoute);
-  private readonly title = inject(Title);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly pageTitle = inject(PageTitle);
   private readonly destroyRef = inject(DestroyRef);
   private loadToken = 0;
 
@@ -46,7 +44,7 @@ export class ContentPage {
       if (token !== this.loadToken) return;
       this.page.set(res);
       if (res.title) {
-        this.title.setTitle(`${res.title} — ${this.bootstrap.siteName()}`);
+        this.pageTitle.set(res.title);
       }
     } catch {
       if (token === this.loadToken) this.notFound.set(true);

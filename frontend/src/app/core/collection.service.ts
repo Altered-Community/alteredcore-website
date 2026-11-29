@@ -1,10 +1,97 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
-import { environment } from '../../environments/environment';
-import { AuthSession } from './auth-session';
+import { firstValueFrom } from 'rxjs';
+import { AuthSession } from './auth/auth.service';
+import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
+import type { CollectionImportEntry } from './collection-csv';
+import { cardLocale } from './i18n/locale.service';
 
 /** Most copies of a card in the collection (the site's `set_qty` caps at 99). */
 export const COLLECTION_MAX = 99;
+
+export interface CollectionSummary {
+  enabled: boolean;
+  lineCount: number;
+  totalQty: number;
+  byRarity: { C: number; R: number; E: number; U: number };
+  updatedAt: string | null;
+  text: string;
+}
+
+export interface PlaysetSummaryBucket {
+  faction: string;
+  cardSet: string;
+  total: number;
+  owned1: number;
+  owned2: number;
+  owned3: number;
+  playsetComplete: number;
+  zero?: number;
+  one?: number;
+  two?: number;
+}
+
+export interface PlaysetCard {
+  reference: string;
+  name?: string | Record<string, string>;
+  faction?: string | { code?: string };
+  cardSet?: string | { reference?: string };
+  rarity?: string | { reference?: string };
+  quantity?: number;
+}
+
+export interface PlaysetCardsPage {
+  cards: PlaysetCard[];
+  totalItems: number;
+}
+
+interface RawPlaysetBucket {
+  faction: string;
+  cardSet: string;
+  total: number;
+  owned1?: number;
+  owned2?: number;
+  owned3?: number;
+  playsetComplete?: number;
+  zero?: number;
+  one?: number;
+  two?: number;
+  threePlus?: number;
+}
+
+interface RawPlaysetCardsResponse {
+  member?: PlaysetCard[];
+  cards?: PlaysetCard[];
+  totalItems?: number;
+  iter?: { total?: number };
+}
+
+function normalizeBuckets(raw: unknown): PlaysetSummaryBucket[] {
+  let rows: RawPlaysetBucket[] = [];
+  if (Array.isArray(raw)) {
+    rows = raw as RawPlaysetBucket[];
+  } else if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    for (const k of ['buckets', 'groups', 'member', 'sets']) {
+      if (Array.isArray(obj[k])) {
+        rows = obj[k] as RawPlaysetBucket[];
+        break;
+      }
+    }
+  }
+  return rows.map((b) => ({
+    faction: b.faction,
+    cardSet: b.cardSet,
+    total: b.total,
+    owned1: b.owned1 ?? b.one ?? 0,
+    owned2: b.owned2 ?? b.two ?? 0,
+    owned3: b.owned3 ?? b.threePlus ?? 0,
+    playsetComplete: b.playsetComplete ?? b.threePlus ?? 0,
+    zero: b.zero,
+    one: b.one,
+    two: b.two,
+  }));
+}
 
 /**
  * The user's physical collection, the site's (feature cards: `collection-qty`, the collection API behind it):
@@ -15,6 +102,7 @@ export const COLLECTION_MAX = 99;
 export class CollectionService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSession);
+  private readonly bootstrap = inject(SiteBootstrapService);
   private readonly quantities = signal<ReadonlyMap<string, number>>(new Map());
   private readonly on = signal(false);
   /** Cards whose request runs. */
@@ -30,9 +118,8 @@ export class CollectionService {
       untracked(() => {
         this.on.set(false);
         this.quantities.set(new Map());
-        const url = this.url();
-        if (!user || !url) return;
-        this.http.get<{ enabled?: boolean; quantities?: Record<string, number> }>(url).subscribe({
+        if (!user) return;
+        this.http.get<{ enabled?: boolean; quantities?: Record<string, number> }>(this.url()).subscribe({
           next: (res) => {
             this.quantities.set(new Map(Object.entries(res?.quantities ?? {})));
             this.on.set(!!res?.enabled);
@@ -49,18 +136,17 @@ export class CollectionService {
 
   /** Shown at once; back to the site's quantity if the change fails. Changes made while one runs: the last one is sent next. */
   set(reference: string, quantity: number): void {
-    const url = this.url();
-    if (!url || !this.enabled()) return;
+    if (!this.enabled()) return;
     const qty = Math.max(0, Math.min(COLLECTION_MAX, Math.round(quantity)));
     const before = this.quantity(reference);
     this.write(reference, qty);
     if (this.inFlight.has(reference)) this.queued.set(reference, qty);
-    else this.send(url, reference, qty, before);
+    else this.send(this.url(), reference, qty, before);
   }
 
   private send(url: string, reference: string, qty: number, before: number): void {
     this.inFlight.add(reference);
-    const body = new URLSearchParams({ csrf_token: environment.siteCsrf, ref: reference, qty: String(qty) }).toString();
+    const body = new URLSearchParams({ ref: reference, qty: String(qty) }).toString();
     const done = (saved: number) => {
       this.inFlight.delete(reference);
       const next = this.queued.get(reference);
@@ -82,8 +168,61 @@ export class CollectionService {
     });
   }
 
-  /** The endpoint of the site's cards API; `null` outside the site. */
-  private url(): string | null {
-    return environment.apiUrl ? `${environment.siteUrl.replace(/\/$/, '')}/api/cards/collection-qty` : null;
+  /** Fetches the physical collection summary and editable text (`/api/cards/collection-import`). */
+  getSummary(): Promise<CollectionSummary> {
+    return firstValueFrom(this.http.get<CollectionSummary>(this.importUrl()));
+  }
+
+  /** Saves the edited physical collection text. */
+  saveText(collection: string): Promise<CollectionSummary & { ok: boolean }> {
+    return firstValueFrom(this.http.post<CollectionSummary & { ok: boolean }>(this.importUrl(), { action: 'save', collection }));
+  }
+
+  /** Clears the physical collection. */
+  clearAll(): Promise<CollectionSummary & { ok: boolean }> {
+    return firstValueFrom(this.http.post<CollectionSummary & { ok: boolean }>(this.importUrl(), { action: 'clear' }));
+  }
+
+  /** Replaces the physical collection in batched 100-card chunks (`import_prepare` → `import_batch` → `import_finish`). */
+  async importEntries(entries: readonly CollectionImportEntry[]): Promise<CollectionSummary & { ok: boolean }> {
+    const url = this.importUrl();
+    await firstValueFrom(this.http.post(url, { action: 'import_prepare' }));
+    for (let i = 0; i < entries.length; i += 100) {
+      await firstValueFrom(this.http.post(url, { action: 'import_batch', cards: entries.slice(i, i + 100) }));
+    }
+    return firstValueFrom(this.http.post<CollectionSummary & { ok: boolean }>(url, { action: 'import_finish' }));
+  }
+
+  /** Playset progress buckets (`/api/cards/playset`). */
+  async getPlaysetSummary(rarity = ''): Promise<PlaysetSummaryBucket[]> {
+    let hp = new HttpParams().set('locale', cardLocale());
+    if (rarity) hp = hp.set('rarity', rarity);
+    const raw = await firstValueFrom(this.http.get<unknown>(this.bootstrap.siteUrl('/api/cards/playset'), { params: hp }));
+    return normalizeBuckets(raw);
+  }
+
+  /** Paginated playset cards (`/api/cards/playset-cards`). */
+  async getPlaysetCards(query: { page: number; itemsPerPage?: number; rarity?: string; copies?: string; name?: string }): Promise<PlaysetCardsPage> {
+    let hp = new HttpParams()
+      .set('locale', cardLocale())
+      .set('page', String(query.page))
+      .set('itemsPerPage', String(query.itemsPerPage ?? 30));
+    if (query.rarity) hp = hp.set('rarity', query.rarity);
+    if (query.copies) hp = hp.set('copies', query.copies);
+    const q = query.name?.trim();
+    if (q) hp = hp.set('name', q);
+    const res = await firstValueFrom(
+      this.http.get<RawPlaysetCardsResponse>(this.bootstrap.siteUrl('/api/cards/playset-cards'), { params: hp }),
+    );
+    const cards = res.member ?? res.cards ?? [];
+    return { cards, totalItems: res.totalItems ?? res.iter?.total ?? cards.length };
+  }
+
+  private url(): string {
+    return this.bootstrap.siteUrl('/api/cards/collection-qty');
+  }
+
+  private importUrl(): string {
+    return this.bootstrap.siteUrl('/api/cards/collection-import');
   }
 }

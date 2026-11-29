@@ -9,7 +9,7 @@ import { AcBadge } from '../../chips';
 import { AcIcon } from '../../icon';
 import { AcCardArt } from '../card-art/card-art';
 import { AcUniqueCard } from '../unique-card/unique-card';
-import { contentLocale } from '../../../core/locale';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 /** Search / preview / consultation tile — ac-card-tile (DS-Metier). */
 @Component({
@@ -45,7 +45,7 @@ export class AcCardTile {
   readonly illustrate = output<void>();
 
   protected readonly blockedShort = $localize`:@@ui.deckRow.blocked:Interdite`;
-  protected readonly name = computed(() => localizedText(this.card().name, contentLocale()) || this.card().reference);
+  protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
   protected readonly favoriteLabel = computed(() =>
     this.favorite() ? $localize`:@@ui.cardTile.unfavorite:Retirer ${this.name()}:name: des favoris` : $localize`:@@ui.cardTile.favorite:Ajouter ${this.name()}:name: aux favoris`,
   );

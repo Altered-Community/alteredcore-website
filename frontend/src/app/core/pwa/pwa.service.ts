@@ -66,7 +66,7 @@ export class PwaService {
     this.installAvailable.set(false);
     this.iosInstallHint.set(false);
     try {
-      localStorage.setItem('acPwaDismissed', String(Date.now()));
+      this.doc.defaultView?.localStorage.setItem('acPwaDismissed', String(Date.now()));
     } catch {
       // Ignore storage errors.
     }
@@ -74,7 +74,7 @@ export class PwaService {
 
   private isDismissed(): boolean {
     try {
-      const ts = Number(localStorage.getItem('acPwaDismissed') ?? 0);
+      const ts = Number(this.doc.defaultView?.localStorage.getItem('acPwaDismissed') ?? 0);
       return ts > 0 && Date.now() - ts < 14 * 86400 * 1000;
     } catch {
       return false;
