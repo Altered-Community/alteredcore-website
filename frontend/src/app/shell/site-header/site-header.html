@@ -75,9 +75,10 @@
           } @else if (routeOf(item); as route) {
             <a
               class="nav-link"
-              [routerLink]="route"
+              [routerLink]="route.path"
+              [queryParams]="route.queryParams"
               routerLinkActive="active"
-              [routerLinkActiveOptions]="{ exact: route === '/' }"
+              [routerLinkActiveOptions]="{ exact: route.path === '/' && !route.queryParams }"
               [title]="item.label"
               (click)="closePanels()"
             >
@@ -120,7 +121,7 @@
             }
             @for (child of col.items; track child.id) {
               @if (routeOf(child); as route) {
-                <a class="az-mega-link" [routerLink]="route" routerLinkActive="active" (click)="closePanels()">
+                <a class="az-mega-link" [routerLink]="route.path" [queryParams]="route.queryParams" routerLinkActive="active" (click)="closePanels()">
                   @if (child.icon) {
                     <span class="az-mega-icon"><ac-icon [name]="child.icon" [size]="18" /></span>
                   }
@@ -165,7 +166,7 @@
         <div class="az-mm-links">
           @for (item of mobileLinks(); track item.id) {
             @if (routeOf(item); as route) {
-              <a class="az-mm-pill" [routerLink]="route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: route === '/' }" (click)="closePanels()">
+              <a class="az-mm-pill" [routerLink]="route.path" [queryParams]="route.queryParams" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: route.path === '/' && !route.queryParams }" (click)="closePanels()">
                 @if (item.icon) {
                   <ac-icon [name]="item.icon" [size]="18" />
                 }
@@ -194,7 +195,7 @@
           <div class="az-mm-tiles">
             @for (child of sec.flatChildren; track child.id) {
               @if (routeOf(child); as route) {
-                <a class="az-mm-tile" [routerLink]="route" routerLinkActive="active" (click)="closePanels()">
+                <a class="az-mm-tile" [routerLink]="route.path" [queryParams]="route.queryParams" routerLinkActive="active" (click)="closePanels()">
                   @if (child.icon) {
                     <ac-icon [name]="child.icon" [size]="20" />
                   }
@@ -248,7 +249,7 @@
             </a>
           } @else if (mi.type === 'link' && mi.label) {
             @if (routeOfUrl(mi.url); as route) {
-              <a class="az-am-link" [routerLink]="route" (click)="closePanels()">
+              <a class="az-am-link" [routerLink]="route.path" [queryParams]="route.queryParams" (click)="closePanels()">
                 <ac-icon [name]="mi.icon || 'link'" [size]="18" />
                 <span>{{ mi.label }}</span>
                 <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />

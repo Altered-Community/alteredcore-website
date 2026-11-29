@@ -1,15 +1,14 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DomSanitizer } from '@angular/platform-browser';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { SiteApiService, type SiteNewsListPayload } from '../../../core/site-api/site-api.service';
-import { toSafeYoutubeUrl } from '../../../core/youtube';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
+import { NewsCardComponent } from '../news-card/news-card';
 
 @Component({
   selector: 'app-news-list-page',
-  imports: [RouterLink, AcButton, AcIcon],
+  imports: [AcButton, AcIcon, NewsCardComponent],
   templateUrl: './news-list.page.html',
   styleUrl: './news-list.page.scss',
 })
@@ -17,7 +16,6 @@ export class NewsListPage {
   private readonly api = inject(SiteApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
-  private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
   private loadToken = 0;
 
@@ -28,13 +26,7 @@ export class NewsListPage {
   protected readonly searchQuery = signal('');
   protected readonly payload = signal<SiteNewsListPayload | null>(null);
 
-  protected readonly items = computed(() =>
-    (this.payload()?.items ?? []).map((item) => ({
-      ...item,
-      safeYoutube: toSafeYoutubeUrl(this.sanitizer, item.youtubeEmbedUrl),
-      routeQuery: item.slug ? { slug: item.slug } : { id: item.id },
-    })),
-  );
+  protected readonly items = computed(() => this.payload()?.items ?? []);
 
   protected readonly pages = computed(() => {
     const total = this.payload()?.totalPages ?? 1;

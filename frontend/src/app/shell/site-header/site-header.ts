@@ -7,7 +7,7 @@ import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.servic
 import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { AcButton, AcIcon, AcIconButton, AcSegmented, type AcSegment } from '../../ui';
-import { resolveSiteRoute } from '../site-route';
+import { resolveSiteRouteTarget, type SiteRouteTarget } from '../site-route';
 
 interface NavColumn {
   title: string;
@@ -126,12 +126,15 @@ export class AcSiteHeader {
     });
   }
 
-  protected routeOf(item: SiteNavItem): string | null {
-    return item.isBlank ? null : resolveSiteRoute(item.url, this.baseUrl());
+  protected routeOf(item: SiteNavItem): SiteRouteTarget | null {
+    if (item.isIframe && item.id > 0) {
+      return { path: '/pages/iframe', queryParams: { nav: String(item.id) } };
+    }
+    return item.isBlank ? null : resolveSiteRouteTarget(item.url, this.baseUrl());
   }
 
-  protected routeOfUrl(url: string): string | null {
-    return resolveSiteRoute(url, this.baseUrl());
+  protected routeOfUrl(url: string): SiteRouteTarget | null {
+    return resolveSiteRouteTarget(url, this.baseUrl());
   }
 
   protected columnsOf(item: SiteNavItem): NavColumn[] {

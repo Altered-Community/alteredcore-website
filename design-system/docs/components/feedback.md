@@ -8,14 +8,14 @@ progress bar, table.
 | Notice `ac-notice` | A message inside the page: result of a form, a warning about the current item, an explanation. | Messages that must interrupt the user (use a dialog). |
 | Toast `ac-toast` | A short confirmation of an action that just happened, optionally with "Undo". Disappears by itself. | Errors or anything the user must read (use a notice or a dialog). |
 | Dialog `ac-dialog` | A task or a confirmation that needs an answer before going on. | Long content or navigation (use a page). |
-| Scrim `ac-scrim` | The dimmed layer behind a dialog, drawer or loader. | â€” |
+| Scrim `ac-scrim` | The dimmed layer behind a dialog, drawer or loader. | — |
 | Spinner `ac-spinner` | A short wait inside a component (button, panel). | Waits the user should not interrupt (use the loader). |
-| Skeleton `ac-skeleton` | Content that is loading, in the place and shape it will take: the page stays readable and nothing jumps when it arrives. | An empty state or a Â« 0 Â»: never show them before the data is there. |
+| Skeleton `ac-skeleton` | Content that is loading, in the place and shape it will take: the page stays readable and nothing jumps when it arrives. | An empty state or a « 0 »: never show them before the data is there. |
 | Loader `ac-loader` | A blocking wait with a message (import, generation), optionally with progress. | Background loading of part of a page. |
-| Progress `ac-progress` | Known progress of a task (0â€“100 %). | Unknown duration (use the spinner). |
+| Progress `ac-progress` | Known progress of a task (0–100 %). | Unknown duration (use the spinner). |
 | Table `ac-table` | Tabular data with columns to compare. | Layout; lists of items with one or two values (use a [list](card.md)). |
 
-## Notice â€” `ac-notice`
+## Notice — `ac-notice`
 
 Row with an optional icon (18 px) and a content block, 12 px radius, soft background and strong
 text of the same colour. Default is information (primary-soft / primary-strong).
@@ -45,7 +45,7 @@ button's colours; the last paragraph or list has no bottom margin.
 Roles: `role="status"` for a message that appears after an action; `role="alert"` only for an
 error that needs immediate attention; no role for a message present on page load.
 
-## Toast â€” `ac-toast`
+## Toast — `ac-toast`
 
 Dark pill-shaped bar (`--ac-color-inverse`) centred at the bottom of the screen, 14 px semibold
 text, an optional primary action. It sits at `--ac-z-toast`, above dialogs. One at a time.
@@ -72,7 +72,7 @@ Markup, for reference or for a SPA:
 | `ac-toast__action` | Primary button, `--ac-control-sm` tall. |
 | `--ac-toast-offset` | Set it (on the toast or an ancestor) to lift the toast above a fixed bottom bar, e.g. `var(--ac-bottom-nav-height)`. |
 
-## Dialog â€” `ac-dialog`, `ac-scrim`
+## Dialog — `ac-dialog`, `ac-scrim`
 
 Use the native `<dialog>`: `showModal()` gives the backdrop (drawn with `--ac-color-scrim`),
 focus trapping and Escape.
@@ -105,7 +105,7 @@ focus trapping and Escape.
 
 Under 768 px the dialog becomes a bottom sheet: full width, stuck to the bottom, only the top
 corners rounded (`--ac-radius-sheet`), `--ac-shadow-sheet`. Its actions stack full width at
-`--ac-control-lg`, the primary one on top and Â« Cancel Â» (or Â« Reset Â»â€¦) under it: the secondary
+`--ac-control-lg`, the primary one on top and « Cancel » (or « Reset »…) under it: the secondary
 action stays visible, the close button is not its only replacement.
 
 Confirm with this dialog, never with the browser's `confirm()` / `alert()` / `prompt()`: they
@@ -123,14 +123,14 @@ actions in `ac-overlay-footer`, primary last, the secondary one with the `second
 ```ts
 openConfirm(this.overlay, {
   title: $localize`:@@deck.page.deleteTitle:Supprimer le deck ?`,
-  message: $localize`:@@deck.page.deleteConfirm:Â« ${name}:name: Â» sera supprimÃ©. Cette action est irrÃ©versible.`,
+  message: $localize`:@@deck.page.deleteConfirm:« ${name}:name: » sera supprimé. Cette action est irréversible.`,
   confirmLabel: $localize`:@@deck.page.deleteAction:Supprimer`,
   icon: 'trash-2',
   danger: true,
 }).subscribe((confirmed) => { if (confirmed) this.delete(); });
 ```
 
-## Spinner â€” `ac-spinner`
+## Spinner — `ac-spinner`
 
 20 px ring, track colour with a primary arc, one turn every 0.8 s.
 
@@ -139,7 +139,7 @@ openConfirm(this.overlay, {
 <span class="ac-sr-only" role="status"><?= h(t('common.loading')) ?></span>
 ```
 
-## Skeleton â€” `ac-skeleton`
+## Skeleton — `ac-skeleton`
 
 A track-coloured shape that pulses (still with `prefers-reduced-motion`). It takes the size the
 layout gives it: width 100 % by default (or `--ac-skeleton-width`), height from the variant, the
@@ -174,7 +174,7 @@ for screen readers; the shapes themselves are `aria-hidden`.
 SPA pages: `includes/features.php` can declare a `placeholder` that renders a skeleton of the page from the server,
 shown until the SPA draws its first screen.
 
-## Blocking loader â€” `ac-loader`
+## Blocking loader — `ac-loader`
 
 A scrim with a centred panel: spinner, label and an optional progress bar. Put `ac-loader` on
 the same element as `ac-scrim`; it sits at `--ac-z-toast`, above dialogs.
@@ -183,8 +183,8 @@ The shell provides one on every page (`includes/footer.php`, `#ac-spinner`); use
 than adding another:
 
 ```js
-window.acSpinner.show('Importing the collectionâ€¦');
-window.acSpinner.progress(40, 'Importing the collectionâ€¦ 40 %');
+window.acSpinner.show('Importing the collection…');
+window.acSpinner.progress(40, 'Importing the collection… 40 %');
 window.acSpinner.hide();
 ```
 
@@ -208,7 +208,7 @@ Markup, for reference or for a SPA that needs its own:
 | `ac-loader__row` | Spinner and label side by side. |
 | `ac-loader__label` | Body text. |
 
-## Progress bar â€” `ac-progress`
+## Progress bar — `ac-progress`
 
 6 px track, primary bar with rounded ends. Set the bar's width inline in percent; it animates
 over 0.3 s.
@@ -228,7 +228,7 @@ A bar measured against a cap (cards of a rarity against the format's maximum) ta
 | `ac-progress--success` | Green bar: the cap is reached. |
 | `ac-progress--danger` | Red bar: the cap is exceeded. |
 
-## Table â€” `ac-table`
+## Table — `ac-table`
 
 Wrap the table in `ac-table-wrap` (border, 14 px radius, surface, horizontal scroll on narrow
 screens).
@@ -248,7 +248,7 @@ screens).
 </div>
 ```
 
-Header cells: overline style (12 px, uppercase, muted) on the subtle background. Rows: 10 px Ã—
+Header cells: overline style (12 px, uppercase, muted) on the subtle background. Rows: 10 px ×
 16 px padding, divider between rows, subtle background on hover (devices that can hover). `ac-table__num` right-aligns a
 column with tabular figures.
 
@@ -275,7 +275,7 @@ dialog footer follow `--ac-control-*`).
 
 ## Frameworks
 
-- **Angular**: `<ac-toast actionLabel="Annuler" (action)="undo()">Deck supprimÃ©.</ac-toast>`
+- **Angular**: `<ac-toast actionLabel="Annuler" (action)="undo()">Deck supprimé.</ac-toast>`
   (`frontend/src/app/ui/containers/toast/`): the host is the `ac-toast`; Re:Builder
   sets `--ac-toast-offset` to its bottom navigation on phones.
 - **Angular**: Re:Builder opens dialogs and sheets with its overlay service

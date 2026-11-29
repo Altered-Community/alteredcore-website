@@ -17,7 +17,7 @@
         } @else if (item.isSectionHeader) {
           <div class="sidebar-section-title">{{ item.label }}</div>
         } @else if (item.route; as route) {
-          <a [routerLink]="route" class="sidebar-link" (click)="close()">
+          <a [routerLink]="route.path" [queryParams]="route.queryParams" class="sidebar-link" (click)="close()">
             @if (item.icon) {
               <ac-icon [name]="item.icon" [size]="18" />
             }

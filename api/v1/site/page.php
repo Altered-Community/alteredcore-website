@@ -35,7 +35,7 @@ if ($navId > 0 || $slug === 'iframe') {
         'type'        => 'iframe',
         'navId'       => $navId,
         'title'       => (string)($navItem['label_' . $lang] ?? $navItem['label_en'] ?? ''),
-        'iframeUrl'   => (string)($navItem['url'] ?? ''),
+        'iframeUrl'   => resolveUrlLang((string)($navItem['url'] ?? '')),
         'isFullwidth' => !empty($navItem['is_fullwidth']),
     ]);
 }

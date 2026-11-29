@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import type { SiteSidebarItem } from '../../core/bootstrap/site-bootstrap.models';
 import { AcIcon, AcIconButton } from '../../ui';
-import { resolveSiteRoute } from '../site-route';
+import { resolveSiteRouteTarget } from '../site-route';
 
 @Component({
   selector: 'ac-site-sidebar',
@@ -23,7 +23,7 @@ export class AcSiteSidebar {
   protected readonly items = computed(() =>
     this.bootstrap.sidebar().map((item) => ({
       ...item,
-      route: item.isBlank ? null : resolveSiteRoute(item.url, this.bootstrap.baseUrl()),
+      route: item.isBlank ? null : resolveSiteRouteTarget(item.url, this.bootstrap.baseUrl()),
     })),
   );
   protected readonly closeLabel = $localize`:@@shell.sidebar.close:Fermer le menu latéral`;

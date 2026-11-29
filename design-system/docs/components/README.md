@@ -41,7 +41,7 @@ Tokens (colours, type scale, spacing, radii, shadows, density, layout, z-index):
 - **PHP pages and features**: write the classes directly, icons with `ac_icon()`.
 - **Site scripts** building HTML: the same classes, icons with `acIcon(name)`.
 - **Angular** (Re:Builder, `frontend/src/app/ui/`): components set the `ac-*`
-  classes (`<button acButton>`, `<ac-segmented>`, `<ac-icon>`â€¦). Each page lists the matching
+  classes (`<button acButton>`, `<ac-segmented>`, `<ac-icon>`…). Each page lists the matching
   component.
   Some Re:Builder components have no design-system class, on purpose: they belong to its app shell
   or its card search, and nothing else needs them: `ac-combobox` (PHP pages have the

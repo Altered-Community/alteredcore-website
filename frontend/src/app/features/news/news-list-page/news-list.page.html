@@ -23,11 +23,11 @@
 
   @if (payload(); as d) {
     <div class="cat-filter">
-      <button type="button" [class.active]="activeCat() === null" (click)="selectCategory(null)" i18n="@@news.allCategories">
+      <button type="button" class="ac-chip" [attr.aria-pressed]="activeCat() === null" (click)="selectCategory(null)" i18n="@@news.allCategories">
         Toutes les catégories
       </button>
       @for (cat of d.categories; track cat.id) {
-        <button type="button" [class.active]="activeCat() === cat.id" (click)="selectCategory(cat.id)">
+        <button type="button" class="ac-chip" [attr.aria-pressed]="activeCat() === cat.id" (click)="selectCategory(cat.id)">
           {{ cat.name }}
         </button>
       }
@@ -56,64 +56,7 @@
   } @else {
     <div class="news-grid">
       @for (item of items(); track item.id) {
-        <article class="news-card">
-          @if (item.safeYoutube) {
-            <div class="news-card-video">
-              <iframe [src]="item.safeYoutube" [title]="item.title" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>
-            </div>
-          } @else if (item.imageUrl) {
-            @if (item.isRss) {
-              <a [href]="item.url" target="_blank" rel="noopener noreferrer" tabindex="-1">
-                <img [src]="item.imageUrl" [alt]="item.title" class="news-card-img" loading="lazy" />
-              </a>
-            } @else {
-              <a routerLink="/pages/news-detail" [queryParams]="item.routeQuery" tabindex="-1">
-                <img [src]="item.imageUrl" [alt]="item.title" class="news-card-img" loading="lazy" />
-              </a>
-            }
-          } @else {
-            <div class="news-card-img-placeholder"><ac-icon name="newspaper" [size]="32" /></div>
-          }
-
-          <div class="news-card-body">
-            <div class="news-card-meta">
-              @if (item.isPinned) {
-                <span class="badge-pinned" i18n-title="@@news.pinned" title="Épinglée"><ac-icon name="pin" [size]="12" /></span>
-              }
-              @if (item.categoryName && item.categoryId) {
-                <button type="button" class="badge-category" (click)="selectCategory(item.categoryId)">{{ item.categoryName }}</button>
-              }
-              <span class="news-card-date"><ac-icon name="calendar" [size]="14" /> {{ item.dateFormatted }}</span>
-            </div>
-
-            <h2 class="news-card-title">
-              @if (item.isRss) {
-                <a [href]="item.url" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
-              } @else {
-                <a routerLink="/pages/news-detail" [queryParams]="item.routeQuery">{{ item.title }}</a>
-              }
-            </h2>
-
-            @if (item.sourceName) {
-              <div class="news-card-source">{{ item.sourceName }}</div>
-            }
-            @if (item.excerpt) {
-              <p class="news-card-excerpt">{{ item.excerpt }}</p>
-            }
-
-            <div class="news-card-footer">
-              @if (item.isRss) {
-                <a [href]="item.url" target="_blank" rel="noopener noreferrer" class="btn-read-more">
-                  <span i18n="@@news.readMore">Lire la suite</span> →
-                </a>
-              } @else {
-                <a routerLink="/pages/news-detail" [queryParams]="item.routeQuery" class="btn-read-more">
-                  <span i18n="@@news.readMore">Lire la suite</span> →
-                </a>
-              }
-            </div>
-          </div>
-        </article>
+        <app-news-card [item]="item" [headingLevel]="2" categoryMode="button" (categorySelect)="selectCategory($event)" />
       }
     </div>
 

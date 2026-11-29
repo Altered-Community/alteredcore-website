@@ -43,7 +43,7 @@ describe('SiteBootstrapService', () => {
     expect(bootstrap.cardsApiUrl()).toBe('https://c.test');
     expect(bootstrap.uniquesFrontierFormat()).toBe('frontier_s06');
     expect(bootstrap.siteUrl('/api/v1/site/home')).toBe('/altered/api/v1/site/home');
-    expect(bootstrap.rebuilderApiUrl('my-deck-ids')).toBe('/altered/api/rebuilder/my-deck-ids');
+    expect(bootstrap.siteUrl('/api/rebuilder/my-deck-ids')).toBe('/altered/api/rebuilder/my-deck-ids');
     expect(bootstrap.stripBaseUrl('/altered/pages/decks')).toBe('/pages/decks');
     expect(stripBaseUrl('/pages/decks', '')).toBe('/pages/decks');
     expect(runtimeConfig().csrf).toBe('tok-1');

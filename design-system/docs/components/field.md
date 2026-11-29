@@ -9,7 +9,7 @@ Do not use a select for 2 to 5 options that the user switches between often: a [
 control](segmented.md) shows them all. Do not use a switch inside a form that is saved with a
 button: a switch applies at once; use a checkbox.
 
-## Field wrapper â€” `ac-field`
+## Field wrapper — `ac-field`
 
 Column with a 6 px gap: label, control, hint or error.
 
@@ -31,7 +31,7 @@ Column with a 6 px gap: label, control, hint or error.
 | `ac-field__hint` | Help text, muted. Link it with `aria-describedby`. |
 | `ac-field__error` | Error message in `--ac-color-required`. Replaces or follows the hint. |
 
-## Input and textarea â€” `ac-input`, `ac-textarea`
+## Input and textarea — `ac-input`, `ac-textarea`
 
 Height `--ac-control-md`, font size `--ac-field-font-size` (14 px, 16 px in touch density so
 that iOS does not zoom on focus). The textarea is 2.5 control heights tall at least and resizes
@@ -55,7 +55,7 @@ Error state:
 </div>
 ```
 
-### Input with a leading icon â€” `ac-input-icon`
+### Input with a leading icon — `ac-input-icon`
 
 ```php
 <div class="ac-input-icon">
@@ -75,11 +75,11 @@ glyph in `--ac-color-text-2`), the input then gets a 36 px left padding. With no
 ```php
 <div class="ac-input-icon">
   <span class="ac-input-icon__lead"><img src="<?= h($biome) ?>/F.webp" alt=""></span>
-  <input class="ac-input" aria-label="ForÃªt" title="ForÃªt" placeholder="3, 1-3, <4">
+  <input class="ac-input" aria-label="Forêt" title="Forêt" placeholder="3, 1-3, <4">
 </div>
 ```
 
-## Select â€” `ac-select`
+## Select — `ac-select`
 
 Write a native `<select>`: on the site's pages `js/ac.js` draws it as a [listbox](listbox.md)
 (list drawn by the design system, search from 8 options, groups, colour dots) and keeps the
@@ -99,7 +99,7 @@ height `--ac-control-md`, font size `--ac-select-font-size` (13 px, 15 px touch)
 
 Focus: primary border and ring. Invalid and disabled states: see [listbox.md](listbox.md).
 
-## Checkbox and radio â€” `ac-check`
+## Checkbox and radio — `ac-check`
 
 Native inputs, 18 px, coloured with `accent-color: var(--ac-color-primary)`. The label wraps the
 input so the whole line is clickable; it is at least `--ac-hit-min` tall.
@@ -117,7 +117,7 @@ input so the whole line is clickable; it is at least `--ac-hit-min` tall.
 </fieldset>
 ```
 
-## Radio card â€” `ac-radio-card`
+## Radio card — `ac-radio-card`
 
 A rich radio choice: title, description and an optional `ac-tag`, in a bordered card that turns
 primary when its input is checked. Group several in a `role="radiogroup"` with a name.
@@ -145,7 +145,7 @@ primary when its input is checked. Group several in a `role="radiogroup"` with a
 | `ac-radio-card--stacked` | Roomier, input at the top; put the tag after the description. |
 | `ac-radio-card--compact` | Tighter, one-line description with an ellipsis (give it a `title`); put the tag after `__body`, it is centred on the right. |
 
-## File input â€” `ac-file-input`
+## File input — `ac-file-input`
 
 A real `<input type="file">`, transparent and stretched over a dashed control that shows the chosen
 file name: a click anywhere opens the file dialog, and keyboard and screen readers get the native
@@ -165,9 +165,9 @@ control.
 `js/ac.js` writes the file name into `ac-file-input__name` (and removes `--empty`) when a file is
 chosen. Disabled: `disabled` on the input. Focus: 2 px primary border.
 
-## Switch â€” `ac-switch`
+## Switch — `ac-switch`
 
-A checkbox drawn as a 36 Ã— 20 px switch: off in the control border colour, on in primary.
+A checkbox drawn as a 36 × 20 px switch: off in the control border colour, on in primary.
 
 ```php
 <label class="ac-switch">
@@ -178,7 +178,7 @@ A checkbox drawn as a 36 Ã— 20 px switch: off in the control border colour, o
 
 Use it for a setting that applies immediately (the page saves it on `change`).
 
-## Slider â€” `ac-slider`
+## Slider — `ac-slider`
 
 A native `<input type="range">` with a 4 px track (primary up to the thumb, control border colour
 after it) and a 16 px thumb. The line is `--ac-hit-min` high (32 px, 44 px on touch).

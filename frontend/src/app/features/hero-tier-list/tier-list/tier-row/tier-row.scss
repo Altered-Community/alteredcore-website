@@ -1,3 +1,5 @@
+@use '../drag-slots';
+
 /*
  * A tier: label column (its colour) + wrapping zone of hero tiles. Tile size from the board
  * (--ac-hero-tile-width), label width from --ac-tier-label-width.
@@ -110,6 +112,10 @@ button.label {
 
   :host(.is-over) & {
     background: var(--ac-color-primary-tint);
+  }
+
+  > .slot.is-drag-source {
+    display: none;
   }
 }
 

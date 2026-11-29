@@ -65,7 +65,7 @@ export class DecksApiService {
     const fromList = defer(() => this.listMine(1, 1000)).pipe(
       map((body) => new Set((Array.isArray(body) ? body : (body.member ?? [])).map((d) => d.id))),
     );
-    const url = this.bootstrap.rebuilderApiUrl('my-deck-ids');
+    const url = this.bootstrap.siteUrl('/api/rebuilder/my-deck-ids');
     return this.http.get<{ ids?: unknown }>(url, { headers: new HttpHeaders({ Accept: 'application/json' }) }).pipe(
       map((body) => {
         const ids = body?.ids;

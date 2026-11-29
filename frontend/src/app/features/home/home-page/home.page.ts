@@ -1,24 +1,24 @@
 import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
-import { DomSanitizer } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { extractApiError } from '../../../core/http/api-error';
-import { SiteApiService, type SiteHomePayload, type SiteNewsItem } from '../../../core/site-api/site-api.service';
-import { toSafeYoutubeUrl } from '../../../core/youtube';
+import { SiteApiService, type SiteHomePayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcRichContent } from '../../../ui/rich-content/rich-content';
+import { NewsCardComponent } from '../../news/news-card/news-card';
+
+export type AnnouncementTone = 'info' | 'success' | 'warning' | 'danger' | 'neutral';
 
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink, AcButton, AcIcon, AcRichContent],
+  imports: [RouterLink, AcButton, AcIcon, AcRichContent, NewsCardComponent],
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',
 })
 export class HomePage {
   private readonly api = inject(SiteApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly sanitizer = inject(DomSanitizer);
 
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
@@ -28,15 +28,7 @@ export class HomePage {
   protected readonly nlBusy = signal(false);
   protected readonly nlFeedback = signal<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
-  protected readonly newsCards = computed(() => {
-    const items = this.data()?.news ?? [];
-    return items.map((item) => ({
-      ...item,
-      safeYoutube: toSafeYoutubeUrl(this.sanitizer, item.youtubeEmbedUrl),
-      routePath: item.isRss ? item.url : `/pages/news-detail`,
-      routeQuery: item.isRss ? undefined : item.slug ? { slug: item.slug } : { id: item.id },
-    }));
-  });
+  protected readonly newsCards = computed(() => this.data()?.news ?? []);
 
   protected readonly announcementParts = computed(() => {
     const ann = this.data()?.announcement;
@@ -115,7 +107,19 @@ export class HomePage {
     }
   }
 
-  protected trackNews(item: SiteNewsItem): number {
-    return item.id;
+  protected announcementTone(color: string): AnnouncementTone {
+    switch (color) {
+      case 'success':
+      case 'warning':
+      case 'danger':
+        return color;
+      case 'secondary':
+      case 'light':
+      case 'dark':
+      case 'neutral':
+        return 'neutral';
+      default:
+        return 'info';
+    }
   }
 }

@@ -126,20 +126,49 @@ function spaShellPreloads(array $manifest, string $uiLang): array
     return $out;
 }
 
+function spaResolveNavUrl(string $rawUrl, int $id, bool $isIframe): string
+{
+    $base = defined('BASE_URL') ? (string)BASE_URL : '';
+    if ($isIframe && $id > 0) {
+        return $base . '/pages/iframe?nav=' . $id;
+    }
+    if ($rawUrl === '' || $rawUrl === '#') {
+        return $rawUrl;
+    }
+    if (function_exists('resolveUrlLang')) {
+        $resolved = resolveUrlLang($rawUrl);
+    } else {
+        $lang     = function_exists('getLang') ? (string)getLang() : 'en';
+        $fullMap  = ['en' => 'en-us', 'fr' => 'fr-fr', 'es' => 'es-es', 'it' => 'it-it', 'de' => 'de-de'];
+        $langFull = $fullMap[$lang] ?? 'en-us';
+        $resolved = str_replace(
+            ['{lang}', '{LANG}', '{langfull}', '{LANGFULL}'],
+            [$lang, strtoupper($lang), $langFull, strtoupper($langFull)],
+            $rawUrl
+        );
+    }
+    if ($base !== '' && $resolved[0] === '/' && strpos($resolved, $base . '/') !== 0 && $resolved !== $base) {
+        return $base . $resolved;
+    }
+    return $resolved;
+}
+
 /** @return array<int, array<string, mixed>> */
 function spaSerializeNavItems(array $items): array
 {
     $out = [];
     foreach ($items as $item) {
+        $id       = (int)($item['id'] ?? 0);
+        $isIframe = !empty($item['is_iframe']);
         $entry = [
-            'id'              => (int)($item['id'] ?? 0),
+            'id'              => $id,
             'label'           => (string)($item['label'] ?? ''),
             'description'     => (string)($item['description'] ?? ''),
-            'url'             => (string)($item['url'] ?? ''),
+            'url'             => spaResolveNavUrl((string)($item['url'] ?? ''), $id, $isIframe),
             'icon'            => (string)($item['icon'] ?? ''),
             'hideLabel'       => !empty($item['hide_label']),
             'isBlank'         => !empty($item['is_blank']),
-            'isIframe'        => !empty($item['is_iframe']),
+            'isIframe'        => $isIframe,
             'isFullwidth'     => !empty($item['is_fullwidth']),
             'isSidebarToggle' => !empty($item['is_sidebar_toggle']),
             'isSectionHeader' => !empty($item['is_section_header']),
@@ -256,33 +285,28 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
 
     $flagsBase = [
         'collectionMode'     => defined('COLLECTION_MODE') && (bool)COLLECTION_MODE,
-        'ownershipActive'    => false,
         'showNewsletter'     => defined('SHOW_NEWSLETTER') && (bool)SHOW_NEWSLETTER,
-        'cardScanPages'      => [],
-        'cardScanApiUrl'     => '',
-        'cardScanCollect'    => false,
         'hiddenFeatureSlugs' => $hiddenFeatureSlugs,
         'maintenanceEnabled' => getSetting('maintenance_enabled') === '1',
     ];
 
     $payload = [
-        'version'               => SPA_APP_CONTRACT_VERSION,
-        'baseUrl'               => BASE_URL,
-        'siteName'              => getSiteName(),
-        'logoPath'              => getSetting('logo_path') ? assetUrl(getSetting('logo_path')) : '',
-        'lang'                  => $lang,
-        'uiLang'                => $uiLang,
-        'user'                  => $user,
-        'csrf'                  => csrfToken(),
-        'auth'                  => [
+        'version'       => SPA_APP_CONTRACT_VERSION,
+        'baseUrl'       => BASE_URL,
+        'siteName'      => getSiteName(),
+        'logoPath'      => getSetting('logo_path') ? assetUrl(getSetting('logo_path')) : '',
+        'lang'          => $lang,
+        'uiLang'        => $uiLang,
+        'user'          => $user,
+        'csrf'          => csrfToken(),
+        'auth'          => [
             'provider'      => $kcMode ? 'keycloak' : 'local',
             'loginUrl'      => $kcMode ? BASE_URL . '/auth/keycloak-login' : BASE_URL . '/pages/login',
             'logoutUrl'     => $kcMode ? BASE_URL . '/auth/keycloak-logout' : BASE_URL . '/auth/local-logout',
             'allowRegister' => !defined('LOCAL_ALLOW_REGISTER') || (bool)LOCAL_ALLOW_REGISTER,
         ],
-        'services'              => $services,
-        'uniquesFrontierFormat' => '',
-        'flags'                 => array_merge($flagsBase, $spaHooks['flags']),
+        'services'      => $services,
+        'flags'         => array_merge($flagsBase, $spaHooks['flags']),
         'nav'                   => spaSerializeNavItems(getNavItems()),
         'sidebar'               => $sidebar,
         'userMenu'              => $userMenu,
@@ -436,32 +460,29 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
         return $meta;
     }
 
+    $slugCandidates = spaHiddenFeatureSlugSet([$slug], $aliasGroups);
     foreach ($ctx['featurePages'] as $fp) {
-        if (($fp['slug'] ?? '') === $slug) {
+        $fpSlug = (string)($fp['slug'] ?? '');
+        if ($fpSlug !== '' && isset($slugCandidates[$fpSlug])) {
             $meta['title'] = (string)(($fp['title_' . $uiLang] ?? '') ?: ($fp['title_en'] ?? ''));
             return $meta;
         }
     }
 
     static $coreTitles = [
-        'home'                 => ['fr' => 'Accueil', 'en' => 'Home'],
-        'news'                 => ['fr' => 'Actualités', 'en' => 'News'],
-        'news-detail'          => ['fr' => 'Article', 'en' => 'Article'],
-        'projects'             => ['fr' => 'Projets communautaires', 'en' => 'Community Projects'],
-        'discover'             => ['fr' => 'Découvrir Altered', 'en' => 'Discover Altered'],
-        'account'              => ['fr' => 'Mon compte', 'en' => 'Account'],
-        'feedback'             => ['fr' => 'Feedback', 'en' => 'Feedback'],
-        'login'                => ['fr' => 'Connexion', 'en' => 'Sign in'],
-        'register'             => ['fr' => 'Créer un compte', 'en' => 'Register'],
-        'privacy'              => ['fr' => 'Politique de confidentialité', 'en' => 'Privacy Policy'],
-        'iframe'               => ['fr' => 'Contenu externe', 'en' => 'External content'],
-        'design-system'        => ['fr' => 'Design system', 'en' => 'Design system'],
-        'maintenance'          => ['fr' => 'Maintenance', 'en' => 'Maintenance'],
-        'ownership-boosters'   => ['fr' => 'Mes boosters', 'en' => 'My Boosters'],
-        'history'              => ['fr' => 'Historique ownership', 'en' => 'Ownership History'],
-        'alt-arts'             => ['fr' => 'Arts alternatifs', 'en' => 'Default Alt Arts'],
-        'equinox-import'       => ['fr' => 'Import Equinox', 'en' => 'Equinox Import'],
-        'vote'                 => ['fr' => 'Vote des decks', 'en' => 'Deck Vote'],
+        'home'          => ['fr' => 'Accueil', 'en' => 'Home'],
+        'news'          => ['fr' => 'Actualités', 'en' => 'News'],
+        'news-detail'   => ['fr' => 'Article', 'en' => 'Article'],
+        'projects'      => ['fr' => 'Projets communautaires', 'en' => 'Community Projects'],
+        'discover'      => ['fr' => 'Découvrir Altered', 'en' => 'Discover Altered'],
+        'account'       => ['fr' => 'Mon compte', 'en' => 'Account'],
+        'feedback'      => ['fr' => 'Feedback', 'en' => 'Feedback'],
+        'login'         => ['fr' => 'Connexion', 'en' => 'Sign in'],
+        'register'      => ['fr' => 'Créer un compte', 'en' => 'Register'],
+        'privacy'       => ['fr' => 'Politique de confidentialité', 'en' => 'Privacy Policy'],
+        'iframe'        => ['fr' => 'Contenu externe', 'en' => 'External content'],
+        'design-system' => ['fr' => 'Design system', 'en' => 'Design system'],
+        'maintenance'   => ['fr' => 'Maintenance', 'en' => 'Maintenance'],
     ];
     if (isset($coreTitles[$slug])) {
         $meta['title'] = $coreTitles[$slug][$uiLang] ?? $coreTitles[$slug]['en'];

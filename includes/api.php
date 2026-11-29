@@ -92,7 +92,11 @@ function featureApiRoutes(): array
 function featureFindApi(string $domain, string $endpoint): ?array
 {
     static $legacyDomains = [
-        'core-altered-cards' => 'cards',
+        'core-altered-cards'  => 'cards',
+        'reunion-events'      => 'events',
+        'deck-contest-vote'   => 'deck-vote',
+        'equinox-deck-import' => 'equinox-import',
+        'tournament-reports'  => 'tournaments',
     ];
     $domain = $legacyDomains[$domain] ?? $domain;
 

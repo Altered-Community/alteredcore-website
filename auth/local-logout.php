@@ -17,10 +17,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     exit;
 }
 
-$raw = file_get_contents('php://input');
-$jsonBody = (is_string($raw) && $raw !== '') ? json_decode($raw, true) : null;
+$json = apiJsonBody();
 $csrf = (string)(
-    (is_array($jsonBody) ? ($jsonBody['csrf_token'] ?? null) : null)
+    ($json['csrf_token'] ?? null)
     ?? $_POST['csrf_token']
     ?? $_SERVER['HTTP_X_CSRF_TOKEN']
     ?? ''

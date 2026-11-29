@@ -75,7 +75,7 @@ assertTrue($badManifest['error'] !== null, 'traversal path must fail manifest pa
 @unlink($manifestFile);
 @rmdir($tmpDir);
 
-// 4. Nav serialization preserves hierarchy and flags
+// 4. Nav serialization preserves hierarchy, rewrites is_iframe to /pages/iframe?nav=<id>, and resolves {lang}
 $serialized = spaSerializeNavItems([
     [
         'id'          => 7,
@@ -86,6 +86,8 @@ $serialized = spaSerializeNavItems([
         'is_blank'    => 1,
         'children'    => [
             ['id' => 8, 'label' => 'New', 'url' => '/pages/decks/new', 'icon' => 'plus'],
+            ['id' => 9, 'label' => 'Embedded', 'url' => 'https://ext.example/{lang}', 'icon' => 'globe', 'is_iframe' => 1],
+            ['id' => 10, 'label' => 'Localized', 'url' => 'https://altered.gg/{lang}/cards', 'icon' => 'link'],
         ],
     ],
 ]);
@@ -93,6 +95,9 @@ assertSame(7, $serialized[0]['id'], 'nav id preserved');
 assertSame(true, $serialized[0]['isBlank'], 'is_blank converted to bool');
 assertSame(false, $serialized[0]['isSeparator'], 'missing flag defaults false');
 assertSame('New', $serialized[0]['children'][0]['label'], 'children serialized recursively');
+assertSame('/pages/iframe?nav=9', $serialized[0]['children'][1]['url'], 'is_iframe nav item rewrites url to /pages/iframe?nav=<id>');
+assertSame(true, $serialized[0]['children'][1]['isIframe'], 'is_iframe flag preserved');
+assertSame(false, strpos($serialized[0]['children'][2]['url'], '{lang}'), '{lang} placeholder resolved in nav item url');
 
 // 5. All declared routes in api/v1/site/_router.php map to existing PHP files
 $routerSrc = (string)file_get_contents(__DIR__ . '/../api/v1/site/_router.php');
@@ -125,6 +130,7 @@ $baseCtx = [
     'isAdmin'      => false,
     'featurePages' => [
         ['slug' => 'boosters', 'title_en' => 'My Boosters', 'title_fr' => 'Mes boosters'],
+        ['slug' => 'ownership-history', 'title_en' => 'Ownership History', 'title_fr' => 'Historique ownership'],
     ],
     'getBanner'          => static fn (): array => ['bg_image' => 'assets/hero-bg.webp'],
     'routeMetaResolvers' => [
@@ -159,6 +165,13 @@ assertSame('Community Projects', $coreMeta['title'], 'core route title aligned w
 
 $featureMeta = spaResolveRouteMetaWith('/sub/pages/boosters', [], $baseCtx);
 assertSame('My Boosters', $featureMeta['title'], 'feature page title resolved from featurePages');
+
+$aliasMeta = spaResolveRouteMetaWith(
+    '/sub/pages/custom-alias',
+    [],
+    ['slugAliasGroups' => [['boosters', 'custom-alias']]] + $baseCtx
+);
+assertSame('My Boosters', $aliasMeta['title'], 'feature page alias resolves title via slugAliasGroups against featurePages');
 
 $hiddenGuest = spaResolveRouteMetaWith('/sub/pages/hidden-draft', [], $baseCtx);
 assertSame(404, $hiddenGuest['status'], 'invisible content page returns 404 to non-admin');

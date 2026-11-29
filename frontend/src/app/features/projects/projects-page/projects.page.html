@@ -27,9 +27,9 @@
   @if (data(); as d) {
     @if (d.categories.length) {
       <div class="cat-filter">
-        <button type="button" [class.active]="activeCat() === ''" (click)="selectCat('')" i18n="@@common.all">Tous</button>
+        <button type="button" class="ac-chip" [attr.aria-pressed]="activeCat() === ''" (click)="selectCat('')" i18n="@@common.all">Tous</button>
         @for (cat of d.categories; track cat.id) {
-          <button type="button" [class.active]="activeCat() === cat.slug" (click)="selectCat(cat.slug)">
+          <button type="button" class="ac-chip" [attr.aria-pressed]="activeCat() === cat.slug" (click)="selectCat(cat.slug)">
             {{ cat.name }}
           </button>
         }

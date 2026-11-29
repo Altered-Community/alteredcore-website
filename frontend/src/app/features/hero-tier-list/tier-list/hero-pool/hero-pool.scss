@@ -1,3 +1,5 @@
+@use '../drag-slots';
+
 :host {
   display: flex;
   transition: border-color 0.15s ease;

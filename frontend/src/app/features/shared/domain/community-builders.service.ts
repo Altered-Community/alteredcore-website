@@ -21,7 +21,7 @@ export class CommunityBuildersService {
   private readonly bootstrap = inject(SiteBootstrapService);
 
   list(): Observable<CommunityBuilder[]> {
-    return this.http.get<CommunityBuilder[]>(this.bootstrap.rebuilderApiUrl('community-builders'), { params: { locale: uiLocale() } }).pipe(
+    return this.http.get<CommunityBuilder[]>(this.bootstrap.siteUrl('/api/rebuilder/community-builders'), { params: { locale: uiLocale() } }).pipe(
       map((list) => (Array.isArray(list) ? list : [])),
       catchError(() => of([])),
     );

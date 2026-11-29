@@ -7,11 +7,11 @@ import { AuthService, AuthSession } from './core/auth/auth.service';
 import { SiteBootstrapService } from './core/bootstrap/site-bootstrap.service';
 import { DeckCreateFailurePrompt } from './features/shared/domain/deck-create-failure';
 import { authExpiryInterceptor } from './core/http/auth-expiry.interceptor';
-import { cardsSetFallbackInterceptor } from './core/http/cards-set-fallback.interceptor';
 import { prefetchInterceptor } from './core/http/prefetch.interceptor';
 import { siteCsrfInterceptor } from './core/http/site-csrf.interceptor';
 import { AcTitleStrategy } from './core/router/ac-title.strategy';
 import { SiteUrlSerializer } from './core/router/site-url.serializer';
+import { cardsSetFallbackInterceptor } from './features/cards/cards-set-fallback.interceptor';
 import { DecksListReuseStrategy } from './features/decks/decks-list-reuse';
 import { OverlayDeckCreateFailurePrompt } from './features/shared/create-deck-failed/create-deck-failed.overlay';
 

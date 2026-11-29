@@ -226,17 +226,6 @@ assertSame([], $stray, ':hover styles of the design system and frontend sit in @
 // ---- The look has no admin setting: nothing reads a colour, background, font or layout setting ----
 $lookKeys = '/getSetting\(\s*[\'"](theme_color|bg_color|bg_image|bg_image_mode|footer_bg_image|footer_bg_mode|footer_deco_[a-z_]+|font_[a-z_]+|active_theme|navbar_width|sidebar_side|sidebar_btn_position)[\'"]/';
 $reads = [];
-$walkFiltered = static function (string $dir, array $skipDirs): RecursiveIteratorIterator {
-    $inner = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
-    $filter = new RecursiveCallbackFilterIterator($inner, static function (SplFileInfo $current) use ($skipDirs): bool {
-        if ($current->isDir() && in_array($current->getFilename(), $skipDirs, true)) {
-            return false;
-        }
-        return true;
-    });
-    return new RecursiveIteratorIterator($filter);
-};
-
 $it = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git']);
 foreach ($it as $file) {
     $path = str_replace('\\', '/', $file->getPathname());

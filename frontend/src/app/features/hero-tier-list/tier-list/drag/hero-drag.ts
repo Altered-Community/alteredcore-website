@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Injector, Service, afterNextRender, inject, signal } from '@angular/core';
+import { DestroyRef, Injector, Service, afterNextRender, inject, signal } from '@angular/core';
 import { moveHero, tierOf, type Ranking } from '../../core/ranking';
 import { TierListStore } from '../../core/tier-list.store';
 
@@ -81,6 +81,11 @@ export class HeroDrag {
   private press: Press | null = null;
   private session: Session | null = null;
   private settling = false;
+  private savedBodyStyles: { cursor: string; userSelect: string; webkitUserSelect: string; dragCursor: string } | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.restoreBodyDragStyles());
+  }
 
   register(zone: Zone): () => void {
     this.zones.add(zone);
@@ -175,9 +180,21 @@ export class HeroDrag {
     const preview = (tile ?? p.slot).cloneNode(true) as HTMLElement;
     preview.classList.add('ac-hero-drag-preview');
     preview.setAttribute('aria-hidden', 'true');
-    // Inline: the tile's own `position: relative` would win over a stylesheet rule of the same weight.
-    Object.assign(preview.style, { position: 'fixed', top: '0', left: '0', margin: '0', width: `${rect.width}px` });
+    // Inline: the tile's own `position: relative` would win over a stylesheet rule of the same weight,
+    // and keeps drag-preview presentation inside the hero-tier-list feature instead of global styles.scss.
+    Object.assign(preview.style, {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      margin: '0',
+      width: `${rect.width}px`,
+      zIndex: 'var(--ac-z-overlay)',
+      boxShadow: 'var(--ac-shadow-dialog)',
+      pointerEvents: 'none',
+      willChange: 'transform',
+    });
     this.doc.body.appendChild(preview);
+    this.setBodyDragStyles();
     // Grab point: where the button went down on the tile, not where the pointer is now (a quick gesture is already
     // far from it at its first move), so the art stays under the finger at the spot it was taken by.
     this.session = { ...p, preview, dx: p.x0 - rect.left, dy: p.y0 - rect.top };
@@ -308,7 +325,15 @@ export class HeroDrag {
       }
       this.dragging.set(null);
       this.target.set(null);
-      afterNextRender({ write: () => s.preview.remove() }, { injector: this.injector });
+      afterNextRender(
+        {
+          write: () => {
+            s.preview.remove();
+            this.restoreBodyDragStyles();
+          },
+        },
+        { injector: this.injector },
+      );
       this.settling = false;
     };
 
@@ -349,6 +374,34 @@ export class HeroDrag {
     clearTimeout(this.press.timer);
     this.removeListeners(this.press.slot);
     this.press = null;
+  }
+
+  private setBodyDragStyles(): void {
+    if (this.savedBodyStyles) return;
+    const style = this.doc.body.style;
+    this.savedBodyStyles = {
+      cursor: style.cursor,
+      userSelect: style.userSelect,
+      webkitUserSelect: style.getPropertyValue('-webkit-user-select'),
+      dragCursor: style.getPropertyValue('--ac-hero-drag-cursor'),
+    };
+    style.cursor = 'grabbing';
+    style.userSelect = 'none';
+    style.setProperty('-webkit-user-select', 'none');
+    style.setProperty('--ac-hero-drag-cursor', 'grabbing');
+  }
+
+  private restoreBodyDragStyles(): void {
+    const saved = this.savedBodyStyles;
+    if (!saved) return;
+    this.savedBodyStyles = null;
+    const style = this.doc.body.style;
+    style.cursor = saved.cursor;
+    style.userSelect = saved.userSelect;
+    if (saved.webkitUserSelect) style.setProperty('-webkit-user-select', saved.webkitUserSelect);
+    else style.removeProperty('-webkit-user-select');
+    if (saved.dragCursor) style.setProperty('--ac-hero-drag-cursor', saved.dragCursor);
+    else style.removeProperty('--ac-hero-drag-cursor');
   }
 
   private removeListeners(slot: HTMLElement): void {

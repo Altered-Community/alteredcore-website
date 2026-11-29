@@ -4,11 +4,11 @@
 
 Icons are [Lucide](https://lucide.dev/icons/) stroke icons, drawn as inline SVG in the current
 text colour, plus brand logos (filled) named `brand-<slug>` (`brand-github`, `brand-discord`,
-`brand-bluesky`â€¦). Use them in buttons, menu items, notices and empty states, next to a text
+`brand-bluesky`…). Use them in buttons, menu items, notices and empty states, next to a text
 label in most cases.
 
 Do not use an icon as the only way to convey a state or an action without a text alternative
-(see Accessibility). Do not use the Altered game glyphs (`fak fa-â€¦`) for interface actions: they
+(see Accessibility). Do not use the Altered game glyphs (`fak fa-…`) for interface actions: they
 represent game concepts (factions, card types, collection).
 
 ## Markup
@@ -39,7 +39,7 @@ button.innerHTML = acIcon('trash-2') + ' ' + escapedLabel;
 el.innerHTML = acIcon('check', 'ac-icon--16', 'Saved');   // name, extra class, label
 ```
 
-`acIcon()` uses `icons/sprite.svg` (`<svg><use href="â€¦#name">`). It takes Lucide and brand names
+`acIcon()` uses `icons/sprite.svg` (`<svg><use href="…#name">`). It takes Lucide and brand names
 only, not Font Awesome class lists.
 
 Legacy markup `<i class="fa-solid fa-house"></i>` still renders: `icons/fa-shim.css` draws the

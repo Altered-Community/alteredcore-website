@@ -48,3 +48,16 @@ assertSame([401, 'unauthenticated', ['X-Ac-Auth-State: unauthenticated']], $res,
 $legacyApi = featureFindApi('core-altered-cards', 'deck-image');
 assertSame('cards', $legacyApi['domain'] ?? null, 'featureFindApi maps legacy core-altered-cards domain to cards');
 assertSame('deck-image', $legacyApi['endpoint'] ?? null, 'featureFindApi resolves legacy deck-image endpoint');
+
+$legacyEvents = featureFindApi('reunion-events', 'events');
+assertSame('events', $legacyEvents['domain'] ?? null, 'featureFindApi maps legacy reunion-events domain to events');
+assertSame('events', $legacyEvents['endpoint'] ?? null, 'featureFindApi resolves legacy reunion-events/events endpoint');
+
+$legacyVote = featureFindApi('deck-contest-vote', 'vote');
+assertSame('deck-vote', $legacyVote['domain'] ?? null, 'featureFindApi maps legacy deck-contest-vote domain to deck-vote');
+
+$legacyImport = featureFindApi('equinox-deck-import', 'parse-zip');
+assertSame('equinox-import', $legacyImport['domain'] ?? null, 'featureFindApi maps legacy equinox-deck-import domain to equinox-import');
+
+$legacyTournaments = featureFindApi('tournament-reports', 'list');
+assertSame('tournaments', $legacyTournaments['domain'] ?? null, 'featureFindApi maps legacy tournament-reports domain to tournaments');

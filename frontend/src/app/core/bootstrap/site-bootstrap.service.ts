@@ -109,6 +109,7 @@ export function setRuntimeConfigForTests(patch: RuntimeConfigPatch): SiteBootstr
 
 export function resetRuntimeConfigForTests(): void {
   activePayload = null;
+  setSiteLocale('fr');
 }
 
 export function stripBaseUrl(url: string, baseUrl: string): string {
@@ -153,12 +154,6 @@ export class SiteBootstrapService {
     const base = this.state().baseUrl.replace(/\/+$/, '');
     const clean = path.startsWith('/') ? path : `/${path}`;
     return `${base}${clean}`;
-  }
-
-  /** Build a `/api/rebuilder/*` feature URL prefixed with baseUrl. */
-  rebuilderApiUrl(path: string): string {
-    const clean = path.replace(/^\/+/, '');
-    return this.siteUrl(`/api/rebuilder/${clean}`);
   }
 
   stripBaseUrl(url: string): string {

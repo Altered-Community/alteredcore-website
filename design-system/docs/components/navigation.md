@@ -5,11 +5,11 @@
 | Component | Use | Not for |
 |---|---|---|
 | Tabs `ac-tabs` | Switch between sections of the same page or between sibling pages (Deck / Stats / Export). | One choice that filters the same content: use a [segmented control](segmented.md). |
-| Breadcrumb `ac-breadcrumb` | Show where a detail page sits (Decks â€º My deck) and go back up. | The only way back on a phone: add a back button too. |
+| Breadcrumb `ac-breadcrumb` | Show where a detail page sits (Decks › My deck) and go back up. | The only way back on a phone: add a back button too. |
 | Pagination `ac-pagination` | Move through pages of a long server-rendered list. | Lists that load more on scroll. |
 | Menu `ac-menu` | A floating panel of actions or links (account menu, "more" menu of a card). | Primary navigation of the site (the shell provides it). |
 
-## Tabs â€” `ac-tabs`
+## Tabs — `ac-tabs`
 
 Two appearances, each set with a modifier on the container; the tabs are its direct `<button>`
 or `<a>` children.
@@ -28,21 +28,21 @@ In-page tabs (ARIA tab pattern):
   <button type="button" role="tab" id="tab-cards" aria-controls="panel-cards" aria-selected="true">Cards</button>
   <button type="button" role="tab" id="tab-stats" aria-controls="panel-stats" aria-selected="false" tabindex="-1">Stats</button>
 </div>
-<div role="tabpanel" id="panel-cards" aria-labelledby="tab-cards">â€¦</div>
-<div role="tabpanel" id="panel-stats" aria-labelledby="tab-stats" hidden>â€¦</div>
+<div role="tabpanel" id="panel-cards" aria-labelledby="tab-cards">…</div>
+<div role="tabpanel" id="panel-stats" aria-labelledby="tab-stats" hidden>…</div>
 ```
 
 | Class | Look |
 |---|---|
 | `ac-tabs--underline` | 44 px tabs on a bottom border; the active tab has a 2 px primary underline, primary-strong bold text. Scrolls horizontally (scrollbar hidden) when it overflows. |
 | `ac-tabs--pill` | `--ac-control-sm` pills with a control border; the active pill is inverse (dark in light theme). Scrolls horizontally. Suited to compact screens. |
-| `ac-tabs--fill` | With `--underline`: the tabs share the row (centred labels, 8 px side padding) instead of scrolling. On a phone, keep 4 short labels and put the others in a Â« Plus Â» tab (`chevron-down` icon) that opens an `ac-menu`; when one of them is active, the Â« Plus Â» tab shows its label and the active style. |
+| `ac-tabs--fill` | With `--underline`: the tabs share the row (centred labels, 8 px side padding) instead of scrolling. On a phone, keep 4 short labels and put the others in a « Plus » tab (`chevron-down` icon) that opens an `ac-menu`; when one of them is active, the « Plus » tab shows its label and the active style. |
 | `ac-tabs__count` | Muted number after the label (tabular figures). |
-| `ac-tabs__count-value` | The number in `ac-tabs__count`, at least three digits wide: a count that loads (Â« â€¦ Â») or changes does not move the next tabs. |
+| `ac-tabs__count-value` | The number in `ac-tabs__count`, at least three digits wide: a count that loads (« … ») or changes does not move the next tabs. |
 
 Active tab: `aria-selected="true"` (tab pattern), `aria-current` (links), or `.is-active`. Disabled tab (`<button disabled>`): 45% opacity, `not-allowed` cursor, skipped by keyboard navigation.
 
-## Breadcrumb â€” `ac-breadcrumb`
+## Breadcrumb — `ac-breadcrumb`
 
 Wrapping row of links, 13 px muted; the current page in the text colour.
 
@@ -54,9 +54,9 @@ Wrapping row of links, 13 px muted; the current page in the text colour.
 </nav>
 ```
 
-## Pagination â€” `ac-pagination`
+## Pagination — `ac-pagination`
 
-Centred list; items are `<a>` (other pages) or `<span>` (current page, ellipsis), each
+Centred list; items are `<a>` or `<button>` (other pages) or `<span>` (current page, ellipsis), each
 `--ac-control-sm` square at least. The current page is inverse and bold.
 
 ```php
@@ -75,9 +75,9 @@ Centred list; items are `<a>` (other pages) or `<span>` (current page, ellipsis)
 </nav>
 ```
 
-Links get the track background on hover (devices that can hover).
+Links and buttons get the track background on hover (devices that can hover).
 
-## Menu â€” `ac-menu`
+## Menu — `ac-menu`
 
 Surface panel, border, 12 px radius, `--ac-shadow-e2`, at least 200 px wide. Positioning and
 opening are up to the page (a `<details>`, a popover, a script); the class only draws the panel.
@@ -85,8 +85,8 @@ opening are up to the page (a `<details>`, a popover, a script); the class only 
 ```php
 <div class="ac-menu" id="account-menu" role="menu" aria-label="<?= h(t('nav.account')) ?>">
   <div class="ac-menu__label"><?= h($user['name']) ?></div>
-  <a class="ac-menu__item" role="menuitem" href="â€¦" aria-current="page"><?= ac_icon('user') ?> <?= h(t('nav.profile')) ?></a>
-  <a class="ac-menu__item" role="menuitem" href="â€¦"><?= ac_icon('settings') ?> <?= h(t('nav.settings')) ?></a>
+  <a class="ac-menu__item" role="menuitem" href="…" aria-current="page"><?= ac_icon('user') ?> <?= h(t('nav.profile')) ?></a>
+  <a class="ac-menu__item" role="menuitem" href="…"><?= ac_icon('settings') ?> <?= h(t('nav.settings')) ?></a>
   <hr class="ac-menu__divider">
   <button type="button" class="ac-menu__item ac-menu__item--danger" role="menuitem"><?= ac_icon('log-out') ?> <?= h(t('nav.logout')) ?></button>
 </div>
@@ -103,7 +103,7 @@ opening are up to the page (a `<details>`, a popover, a script); the class only 
 The Bootstrap `.dropdown-menu` is restyled to look the same (see
 [bootstrap-bridge.md](bootstrap-bridge.md)); new code uses `ac-menu`.
 
-## Contents â€” `ac-toc`
+## Contents — `ac-toc`
 
 Panel of in-page links for a long page: a title, a list, optional sub-links. The link of the
 section being read carries `aria-current` (set it from a scroll observer); the list has no numbers

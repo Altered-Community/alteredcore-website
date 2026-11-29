@@ -105,7 +105,7 @@
             @if (c.faction?.code; as fCode) {
               <a
                 routerLink="/pages/cards"
-                [queryParams]="{ faction: fCode }"
+                [queryParams]="{ 'faction[]': fCode }"
                 class="ac-badge card-detail-faction-badge"
                 [style.background]="factionBg(fCode)"
               >
@@ -116,7 +116,7 @@
               </a>
             }
             @if (c.rarity?.reference; as rRef) {
-              <a routerLink="/pages/cards" [queryParams]="{ rarity: rRef }" class="ac-badge">
+              <a routerLink="/pages/cards" [queryParams]="{ 'rarity[]': rRef }" class="ac-badge">
                 @if (rarityGemUrl(rRef); as gUrl) {
                   <img [src]="gUrl" [alt]="rRef" class="card-detail-badge-img" />
                 }
@@ -124,13 +124,13 @@
               </a>
             }
             @if (c.cardType?.reference; as tRef) {
-              <a routerLink="/pages/cards" [queryParams]="{ type: tRef }" class="ac-badge">
+              <a routerLink="/pages/cards" [queryParams]="{ 'type[]': tRef }" class="ac-badge">
                 {{ locField(c.cardType?.name) || tRef }}
               </a>
             }
             @for (st of c.cardSubTypes ?? []; track st.reference ?? $index) {
               @if (st.reference; as stRef) {
-                <a routerLink="/pages/cards" [queryParams]="{ subtype: stRef }" class="ac-badge">{{ locField(st.name) || stRef }}</a>
+                <a routerLink="/pages/cards" [queryParams]="{ 'subtype[]': stRef }" class="ac-badge">{{ locField(st.name) || stRef }}</a>
               }
             }
           </div>
@@ -176,7 +176,7 @@
                 <div class="ac-row">
                   <a
                     routerLink="/pages/cards"
-                    [queryParams]="{ q: cardName(), rarity: 'UNIQUE' }"
+                    [queryParams]="{ q: cardName(), 'rarity[]': 'UNIQUE' }"
                     acButton
                     variant="secondary"
                     size="sm"

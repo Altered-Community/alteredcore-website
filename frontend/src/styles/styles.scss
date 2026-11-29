@@ -53,28 +53,6 @@ img {
   max-width: 100%;
 }
 
-.ac-pagination button {
-  min-width: var(--ac-control-sm);
-  height: var(--ac-control-sm);
-  padding: 0 var(--ac-space-2);
-  border: 0;
-  border-radius: var(--ac-radius-md);
-  background: transparent;
-  color: var(--ac-color-text-2);
-  font: var(--ac-font-body);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .ac-pagination button:hover {
-    background: var(--ac-color-track);
-    color: var(--ac-color-text);
-  }
-}
-
 button.badge-category {
   border: 0;
   cursor: pointer;
@@ -90,35 +68,8 @@ ac-icon > :is(.fak, .fa-kit) {
   flex-shrink: 0;
 }
 
-/* Category filter buttons (News & Projects templates use <button> rather than <a>) */
-.cat-filter button {
-  display: inline-flex;
-  align-items: center;
-  height: var(--ac-control-sm);
-  padding: 0 var(--ac-space-3);
-  border: 1px solid var(--ac-color-border-control);
-  border-radius: var(--ac-radius-pill);
-  background: var(--ac-color-surface);
-  color: var(--ac-color-text-2);
-  font: var(--ac-font-small);
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .cat-filter button:hover {
-    color: var(--ac-color-text);
-  }
-}
-
-.cat-filter button.active {
-  border-color: var(--ac-color-primary-border);
-  background: var(--ac-color-primary-soft);
-  color: var(--ac-color-primary-strong);
-}
-
-/* Announcements (home) and alert blocks in rich content */
-.alert,
-.hero-announcement {
+/* Alert blocks in admin-authored TinyMCE rich content */
+.alert {
   --ac-alert-bg: var(--ac-color-info-soft);
   --ac-alert-color: var(--ac-color-info);
   padding: var(--ac-space-3) var(--ac-space-4);
@@ -134,11 +85,6 @@ ac-icon > :is(.fak, .fa-kit) {
     font-weight: 700;
     text-decoration: underline;
   }
-}
-
-.hero-announcement {
-  border-radius: 0;
-  padding: var(--ac-space-3) 0;
 }
 
 .alert-primary,
@@ -577,61 +523,6 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 .ac-overlay--fullscreen .ac-overlay-footer .secondary-action {
   order: 1;
   height: var(--ac-control-lg);
-}
-
-/* Hero tier list drag-and-drop globals */
-.slot {
-  display: block;
-  padding: 0;
-  border: 0;
-  border-radius: var(--ac-radius-md);
-  background: none;
-  cursor: grab;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  -webkit-touch-callout: none;
-  user-select: none;
-  -webkit-user-select: none;
-
-  &[aria-pressed='true'] {
-    outline: 3px solid var(--ac-color-primary);
-    outline-offset: 2px;
-  }
-
-  @media (hover: hover) {
-    &:hover ac-hero-tile {
-      box-shadow: var(--ac-shadow-e2);
-    }
-  }
-}
-
-ac-tier-row .zone > .slot.is-drag-source {
-  display: none;
-}
-
-.ac-hero-drag-preview {
-  z-index: var(--ac-z-overlay);
-  box-shadow: var(--ac-shadow-dialog);
-  pointer-events: none;
-  will-change: transform;
-}
-
-.drop-slot {
-  width: var(--ac-hero-tile-width, 96px);
-  aspect-ratio: 3 / 4;
-  border: 2px dashed var(--ac-color-primary);
-  border-radius: var(--ac-radius-md);
-  background: var(--ac-color-primary-soft);
-}
-
-body:has(.ac-hero-drag-preview) {
-  cursor: grabbing;
-  user-select: none;
-  -webkit-user-select: none;
-
-  .slot {
-    cursor: grabbing;
-  }
 }
 
 /* Legacy CMS shortcode card embed styling */

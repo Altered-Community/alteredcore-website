@@ -41,7 +41,15 @@
     </section>
 
     @if (d.announcement; as ann) {
-      <div class="hero-announcement" [class]="'hero-announcement alert-' + ann.color" role="alert">
+      @let tone = announcementTone(ann.color);
+      <div
+        class="ac-notice hero-announcement"
+        [class.ac-notice--success]="tone === 'success'"
+        [class.ac-notice--warning]="tone === 'warning'"
+        [class.ac-notice--danger]="tone === 'danger'"
+        [class.ac-notice--neutral]="tone === 'neutral'"
+        role="alert"
+      >
         <div class="container home-announcement-inner">
           @if (ann.icon) {
             <ac-icon [name]="ann.icon" [size]="20" />
@@ -162,64 +170,7 @@
       } @else {
         <div class="home-news__grid" [style.--home-cols]="d.perRow">
           @for (item of newsCards(); track item.id) {
-            <article class="news-card">
-              @if (item.safeYoutube) {
-                <div class="news-card-video">
-                  <iframe [src]="item.safeYoutube" [title]="item.title" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>
-                </div>
-              } @else if (item.imageUrl) {
-                @if (item.isRss) {
-                  <a [href]="item.url" target="_blank" rel="noopener noreferrer" tabindex="-1">
-                    <img [src]="item.imageUrl" [alt]="item.title" class="news-card-img" loading="lazy" />
-                  </a>
-                } @else {
-                  <a [routerLink]="item.routePath" [queryParams]="item.routeQuery" tabindex="-1">
-                    <img [src]="item.imageUrl" [alt]="item.title" class="news-card-img" loading="lazy" />
-                  </a>
-                }
-              } @else {
-                <div class="news-card-img-placeholder"><ac-icon name="newspaper" [size]="32" /></div>
-              }
-
-              <div class="news-card-body">
-                <div class="news-card-meta">
-                  @if (item.isPinned) {
-                    <span class="badge-pinned" i18n-title="@@news.pinned" title="Épinglée"><ac-icon name="pin" [size]="12" /></span>
-                  }
-                  @if (item.categoryName && item.categoryId) {
-                    <a routerLink="/pages/news" [queryParams]="{ cat: item.categoryId }" class="badge-category">{{ item.categoryName }}</a>
-                  }
-                  <span class="news-card-date"><ac-icon name="calendar" [size]="14" /> {{ item.dateFormatted }}</span>
-                </div>
-
-                <h3 class="news-card-title">
-                  @if (item.isRss) {
-                    <a [href]="item.url" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
-                  } @else {
-                    <a [routerLink]="item.routePath" [queryParams]="item.routeQuery">{{ item.title }}</a>
-                  }
-                </h3>
-
-                @if (item.sourceName) {
-                  <div class="news-card-source">{{ item.sourceName }}</div>
-                }
-                @if (item.excerpt) {
-                  <p class="news-card-excerpt">{{ item.excerpt }}</p>
-                }
-
-                <div class="news-card-footer">
-                  @if (item.isRss) {
-                    <a [href]="item.url" target="_blank" rel="noopener noreferrer" class="btn-read-more">
-                      <span i18n="@@news.readMore">Lire la suite</span> →
-                    </a>
-                  } @else {
-                    <a [routerLink]="item.routePath" [queryParams]="item.routeQuery" class="btn-read-more">
-                      <span i18n="@@news.readMore">Lire la suite</span> →
-                    </a>
-                  }
-                </div>
-              </div>
-            </article>
+            <app-news-card [item]="item" [headingLevel]="3" />
           }
         </div>
       }

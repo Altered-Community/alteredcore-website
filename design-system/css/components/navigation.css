@@ -105,7 +105,7 @@
   margin: var(--ac-space-6) 0 0;
   padding: 0;
 }
-.ac-pagination :is(a, span) {
+.ac-pagination :is(a, button, span) {
   min-width: var(--ac-control-sm);
   height: var(--ac-control-sm);
   padding: 0 var(--ac-space-2);
@@ -117,7 +117,12 @@
   justify-content: center;
   text-decoration: none;
 }
-@media (hover: hover) { .ac-pagination a:hover { background: var(--ac-color-track); color: var(--ac-color-text); } }
+.ac-pagination button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+@media (hover: hover) { .ac-pagination :is(a, button):hover { background: var(--ac-color-track); color: var(--ac-color-text); } }
 .ac-pagination [aria-current] {
   background: var(--ac-color-inverse);
   color: var(--ac-color-on-inverse);
