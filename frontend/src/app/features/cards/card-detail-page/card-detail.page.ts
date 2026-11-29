@@ -177,6 +177,10 @@ export class CardDetailPage {
     return cardImageSources(r, lang);
   });
 
+  protected printSources(ref: string): string[] {
+    return cardImageSources(ref, this.cardLang() as Locale);
+  }
+
   protected readonly mainEffectLines = computed(() => {
     const raw = localizedText(this.card()?.mainEffect, this.cardLang() as Locale);
     return raw ? effectLines(raw) : [];
@@ -238,7 +242,10 @@ export class CardDetailPage {
     });
   }
 
+  private loadToken = 0;
+
   private async loadCard(reference: string, lang: string): Promise<void> {
+    const token = ++this.loadToken;
     if (!/^[A-Za-z0-9_-]+$/.test(reference)) {
       this.loading.set(false);
       this.notFound.set(true);
@@ -248,20 +255,21 @@ export class CardDetailPage {
     this.notFound.set(false);
     try {
       const c = await firstValueFrom(this.catalog.byReference(reference, lang));
+      if (token !== this.loadToken) return;
       this.card.set(c);
       this.title.setTitle(`${localizedText(c.name, lang as Locale) || reference} — ${this.bootstrap.siteName()}`);
-      void this.loadGroupDetails(reference);
+      void this.loadGroupDetails(reference, token);
       if (this.isLoggedIn() && !this.decksLoaded()) {
         void this.loadMyDecks();
       }
     } catch {
-      this.notFound.set(true);
+      if (token === this.loadToken) this.notFound.set(true);
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken) this.loading.set(false);
     }
   }
 
-  private async loadGroupDetails(reference: string): Promise<void> {
+  private async loadGroupDetails(reference: string, token: number): Promise<void> {
     const cardsApi = this.bootstrap.services().cards.replace(/\/+$/, '');
     if (!cardsApi) return;
     try {
@@ -270,6 +278,7 @@ export class CardDetailPage {
           params: { 'cards.reference': reference, itemsPerPage: '1' },
         }),
       );
+      if (token !== this.loadToken) return;
       const g = resp.member?.[0];
       this.rulings.set(g?.cardRulings ?? []);
       this.lore.set(g?.loreEntries ?? []);

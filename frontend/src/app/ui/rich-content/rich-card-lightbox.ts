@@ -15,8 +15,12 @@ function ensureCardRendererLoaded(doc: Document): Promise<void> {
     rendererPromise = new Promise<void>((resolve) => {
       const s = doc.createElement('script');
       s.src = RENDERER_SRC;
+      s.crossOrigin = 'anonymous';
       s.onload = () => resolve();
-      s.onerror = () => resolve();
+      s.onerror = () => {
+        rendererPromise = null;
+        resolve();
+      };
       doc.head.appendChild(s);
     });
   }

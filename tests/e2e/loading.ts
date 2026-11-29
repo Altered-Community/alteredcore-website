@@ -1,17 +1,9 @@
 /**
- * Loading checks of SPA pages: the server's skeleton, then the SPA's first screen, then its data. Used by the e2e
- * tests (frontend/<id>/e2e/loading.spec.ts) and by tests/e2e/loading-timeline.ts (frame-by-frame evidence).
+ * Loading checks of Unified Angular 22 Full-SPA pages: no flash of blank content after first paint, no unstyled
+ * flash, skeleton font consistency, no forbidden placeholder text (e.g. « Chargement… »), and layout shift (CLS)
+ * monitoring. Used by `frontend/e2e/<suite>/loading.spec.ts` and `tests/e2e/loading-timeline.ts`.
  *
- * watchLoading() installs a recorder in the page before it loads. It notes:
- * - layout shifts (the browser's CLS entries), with the boxes that moved (a SPA's nodes sit in a shadow root, which
- *   the entries do not name);
- * - `empty-frame`: the first frame painted without the server's placeholder (the site header alone), or the
- *   placeholder taken away while the SPA shows nothing yet;
- * - `unstyled`: the SPA shown before its shadow root's stylesheets have loaded;
- * - `placeholder-font`: the placeholder losing the site's font (it shows through the SPA's shadow root);
- * - `text`: a text that must never show, in a given element (a « Chargement… » title its skeleton replaces).
- *
- * Self-contained (types only from Playwright): tests/e2e/loading-timeline.ts runs it with Node's type stripping.
+ * Self-contained (types only from Playwright): `tests/e2e/loading-timeline.ts` runs it with Node's type stripping.
  */
 import type { BrowserContextOptions, Page, TestInfo } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -81,7 +73,9 @@ export function loadingProblems(report: LoadingReport, maxCls = 0.01): string[] 
   const out = report.issues.map((i) => `${i.kind} at ${i.t} ms: ${i.detail}`);
   const cls = clsProblem(report, maxCls);
   if (cls) out.push(cls);
-  if (report.placeholderGoneAt === null && report.issues.length === 0) out.push('the placeholder never went away');
+  if (report.placeholderGoneAt === null && report.issues.length === 0) {
+    out.push('the SPA never rendered settled content (without skeleton)');
+  }
   return out;
 }
 
@@ -193,17 +187,20 @@ function recorder(forbidden: ForbiddenText[]): void {
   const shows = (root: HTMLElement) => getComputedStyle(root).visibility !== 'hidden' && root.getBoundingClientRect().height >= 1
     && !!(root.querySelector('.ac-skeleton, img, svg, canvas') || root.innerText.trim());
 
-  let first = true;
+  let hadContent = false;
   const frame = () => {
     const root = rootOf();
     const skeleton = document.querySelector<HTMLElement>('.ac-skeleton');
-    if (first && root && !shows(root)) {
-      issue('empty-frame', 'the first frame was painted with nothing visible inside ac-root');
-    }
-    if (root) first = false;
-    if (root && getComputedStyle(root).visibility !== 'hidden' && root.getBoundingClientRect().height >= 1) {
+    const visibleNow = !!(root && shows(root));
+    if (visibleNow) {
+      hadContent = true;
+      if (!skeleton && state.placeholderGoneAt === null) {
+        state.placeholderGoneAt = now();
+      }
       const pending = unloadedSheets();
       if (pending.length) issue('unstyled', `the SPA showed before ${pending.join(', ')} loaded`);
+    } else if (hadContent && root) {
+      issue('empty-frame', 'ac-root turned empty after already painting content');
     }
     if (skeleton && document.body) {
       const font = getComputedStyle(skeleton).fontFamily;

@@ -191,7 +191,7 @@ async function measure(browser, BASE, sc, prof, mode) {
   const rel = (ts) => Math.round((ts - t0) * 1000);
   const list = [...reqs.values()].filter((r) => r.end);
   const sum = (f) => list.filter(f).reduce((a, r) => a + (r.bytes || 0), 0);
-  const isOurJs = (r) => /\/frontend\/rebuilder\/.*\.js/.test(r.url);
+  const isOurJs = (r) => /\/frontend\/dist\/.*\.js/.test(r.url);
   const jsEnd = Math.max(0, ...list.filter(isOurJs).map((r) => rel(r.end)));
   const firstApi = Math.min(...list.filter((r) => /\/api\/v1\/services\/|cards\.alteredcore|search\.altered\.re|\/api\/(?:cards|ownership|rebuilder|events|equinox-import|deck-vote|hidden-creatures)\//.test(r.url)).map((r) => rel(r.start)));
   const tbt = P.lt.filter(([s]) => s >= (P.fcp ?? 0) && s <= tti(P.lt, P.marks.ready, P.fcp ?? 0)).reduce((a, [, d]) => a + Math.max(0, d - 50), 0);

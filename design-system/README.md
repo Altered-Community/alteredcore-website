@@ -101,8 +101,7 @@ button.innerHTML = acIcon('trash-2') + ' ' + label;   // label escaped beforehan
 
 ### Angular SPA
 
-The shell injects the component CSS into the shadow root; the Angular components only set the
-classes. See `frontend/rebuilder/app/src/app/ui/` (`AcButton`, `AcIcon`, `AcSegmented`…):
+The unified Full-SPA shell (`spa-entry.php`) loads the design-system CSS globally; Angular components set the `ac-*` classes directly. See `frontend/src/app/ui/` (`AcButton`, `AcIcon`, `AcSegmented`…):
 
 ```html
 <button acButton variant="secondary" icon="copy" (click)="duplicate()">Dupliquer</button>
@@ -135,7 +134,7 @@ Icons: `lucide-react` (same names as `ac_icon()`), with `className="ac-icon"`.
 
 See [WORKFLOW.md](WORKFLOW.md). In short: design with `/design` in Claude Code, then update
 `tokens/` and `css/components/`, the doc in `docs/components/`, the reference page
-(`pages/design-system.php`), and the framework components that render it. Run
+(`/pages/design-system` in `frontend/src/app/features/design-system/`), and the framework components that render it. Run
 `php tests/run.php` (checks breakpoints, icons and hard-coded colours).
 
 Icons: to add a Font Awesome name used by legacy markup, add it to `icons/fa-map.json` if Lucide

@@ -58,7 +58,7 @@ function featureApiRoutes(): array
             'frontier-format'   => ['file' => 'features/cards/api/frontier-format.php',   'methods' => ['GET', 'HEAD', 'OPTIONS'], 'auth' => null],
         ],
         'ownership' => [
-            'summary'                => ['file' => 'features/ownership/api/summary.php',                'methods' => ['GET'],  'auth' => null],
+            'summary'                => ['file' => 'features/ownership/api/summary.php',                'methods' => ['GET'],  'auth' => null, 'no_store' => true],
             'boosters-list'          => ['file' => 'features/ownership/api/boosters-list.php',          'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
             'boosters-open'          => ['file' => 'features/ownership/api/boosters-open.php',          'methods' => ['POST'], 'auth' => 'user', 'service' => 'ownership'],
             'history-list'           => ['file' => 'features/ownership/api/history-list.php',           'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
@@ -67,8 +67,8 @@ function featureApiRoutes(): array
             'alt-art-set-preference' => ['file' => 'features/ownership/api/alt-art-set-preference.php', 'methods' => ['POST'], 'auth' => 'user', 'service' => 'ownership'],
         ],
         'tournaments' => [
-            'list'   => ['file' => 'features/tournaments/api/list.php',   'methods' => ['GET'],         'auth' => null],
-            'detail' => ['file' => 'features/tournaments/api/detail.php', 'methods' => ['GET', 'POST'], 'auth' => null],
+            'list'   => ['file' => 'features/tournaments/api/list.php',   'methods' => ['GET'],         'auth' => null, 'no_store' => true],
+            'detail' => ['file' => 'features/tournaments/api/detail.php', 'methods' => ['GET', 'POST'], 'auth' => null, 'no_store' => true],
         ],
         'rebuilder' => [
             'community-builders' => ['file' => 'features/cards/api/community-builders.php', 'methods' => ['GET'], 'auth' => null],
@@ -83,11 +83,11 @@ function featureApiRoutes(): array
             'import-deck' => ['file' => 'features/equinox-import/api/import-deck.php', 'methods' => ['POST'], 'auth' => 'user', 'service' => 'decks'],
         ],
         'deck-vote' => [
-            'state' => ['file' => 'features/deck-vote/api/state.php', 'methods' => ['GET'],  'auth' => null],
+            'state' => ['file' => 'features/deck-vote/api/state.php', 'methods' => ['GET'],  'auth' => null, 'no_store' => true],
             'vote'  => ['file' => 'features/deck-vote/api/vote.php',  'methods' => ['POST'], 'auth' => 'user'],
         ],
         'hidden-creatures' => [
-            'state' => ['file' => 'features/hidden-creatures/api/state.php', 'methods' => ['GET'],  'auth' => null],
+            'state' => ['file' => 'features/hidden-creatures/api/state.php', 'methods' => ['GET'],  'auth' => null, 'no_store' => true],
             'find'  => ['file' => 'features/hidden-creatures/api/find.php',  'methods' => ['POST'], 'auth' => null],
         ],
     ];

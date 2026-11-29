@@ -127,8 +127,7 @@ function checkMaintenance(): void {
               : 'The site is temporarily unavailable. Please come back soon.');
     http_response_code(503);
     header('Retry-After: 3600');
-    $siteName = getSiteName();
-    require dirname(__FILE__) . '/../pages/maintenance.php';
+    require dirname(__FILE__) . '/../spa-entry.php';
     exit;
 }
 

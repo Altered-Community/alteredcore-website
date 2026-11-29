@@ -3,7 +3,21 @@ import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { setContentLocale } from '../locale';
 import type { SiteBootstrapPayload, SiteUser } from './site-bootstrap.models';
+
+function mergeBootstrapPayload(parsed: Partial<SiteBootstrapPayload>): SiteBootstrapPayload {
+  const fallback = defaultBootstrapPayload();
+  return {
+    ...fallback,
+    ...parsed,
+    auth: { ...fallback.auth, ...parsed.auth },
+    services: { ...fallback.services, ...parsed.services },
+    flags: { ...fallback.flags, ...parsed.flags },
+    footer: { ...fallback.footer, ...parsed.footer },
+    cookieConsent: { ...fallback.cookieConsent, ...parsed.cookieConsent },
+  };
+}
 
 function defaultBootstrapPayload(): SiteBootstrapPayload {
   return {
@@ -60,16 +74,7 @@ export function readBootstrapPayload(doc: Document | null = typeof document !== 
   if (!el?.textContent) return defaultBootstrapPayload();
   try {
     const parsed = JSON.parse(el.textContent) as Partial<SiteBootstrapPayload>;
-    const fallback = defaultBootstrapPayload();
-    return {
-      ...fallback,
-      ...parsed,
-      auth: { ...fallback.auth, ...parsed.auth },
-      services: { ...fallback.services, ...parsed.services },
-      flags: { ...fallback.flags, ...parsed.flags },
-      footer: { ...fallback.footer, ...parsed.footer },
-      cookieConsent: { ...fallback.cookieConsent, ...parsed.cookieConsent },
-    };
+    return mergeBootstrapPayload(parsed);
   } catch {
     return defaultBootstrapPayload();
   }
@@ -110,15 +115,13 @@ export class SiteBootstrapService {
 
   /** Update user + optional fresh CSRF token after login/logout/expiry. */
   setAuthState(user: SiteUser | null, csrf?: string): void {
-    this.state.update((prev) => {
-      const nextCsrf = csrf ?? prev.csrf;
-      (environment as { siteCsrf: string }).siteCsrf = nextCsrf;
-      return {
-        ...prev,
-        user,
-        csrf: nextCsrf,
-      };
-    });
+    const nextCsrf = csrf ?? this.state().csrf;
+    (environment as { siteCsrf: string }).siteCsrf = nextCsrf;
+    this.state.update((prev) => ({
+      ...prev,
+      user,
+      csrf: nextCsrf,
+    }));
   }
 
   clearFlash(): void {
@@ -136,11 +139,13 @@ export class SiteBootstrapService {
     if (!this.http) return;
     try {
       const next = await firstValueFrom(
-        this.http.get<SiteBootstrapPayload>(this.siteUrl('/api/v1/site/bootstrap')),
+        this.http.get<Partial<SiteBootstrapPayload>>(this.siteUrl('/api/v1/site/bootstrap')),
       );
       if (next && typeof next === 'object') {
-        (environment as { siteCsrf: string }).siteCsrf = next.csrf ?? '';
-        this.state.set(next);
+        const merged = mergeBootstrapPayload(next);
+        (environment as { siteCsrf: string }).siteCsrf = merged.csrf;
+        setContentLocale(merged.lang);
+        this.state.set(merged);
       }
     } catch {
       // Keep current bootstrap snapshot when offline or unreachable.

@@ -32,7 +32,7 @@ your fork / feature branch  →  PR  →  dev  →  PR  →  main
 
 ## Contributing a feature module
 
-Domain features live under `features/<domain>/` and are wired in `includes/features.php`. Front-end SPAs live under `frontend/<name>/`.
+Domain features live under `features/<domain>/` and are wired in `includes/features.php`. The unified Angular 22 Full-SPA lives under `frontend/`.
 
 ### Workflow
 

@@ -1,4 +1,4 @@
-import { Component, ElementRef, SecurityContext, computed, inject, input } from '@angular/core';
+import { Component, ElementRef, computed, inject, input } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
@@ -36,7 +36,7 @@ export class AcRichContent {
     if (this.trusted()) {
       return this.sanitizer.bypassSecurityTrustHtml(raw);
     }
-    return this.sanitizer.sanitize(SecurityContext.HTML, raw) ?? '';
+    return raw;
   });
 
   protected onClick(event: MouseEvent): void {
@@ -75,8 +75,9 @@ export class AcRichContent {
     const path = base && href.startsWith(base) ? href.slice(base.length) : href;
     if (path === '/' || path.startsWith('/pages/')) {
       if (path.startsWith('/pages/rss') || path.startsWith('/pages/re-bga-json-download')) return;
+      const spaPath = path.replace(/^(\/pages\/[a-z0-9_-]+)\.php(?=[?#]|$)/i, '$1');
       event.preventDefault();
-      void this.router.navigateByUrl(path);
+      void this.router.navigateByUrl(spaPath);
     }
   }
 }

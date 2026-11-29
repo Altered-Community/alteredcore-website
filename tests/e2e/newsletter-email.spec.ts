@@ -23,7 +23,7 @@ test('the homepage newsletter field is empty, and the account address subscribes
   expect(await visibleText(page)).not.toContain(EMAIL);
 
   await page.locator('button[name="nl_use_account"]').click();
-  await expect(page.getByRole('alert')).toContainText(/Subscription confirmed|already subscribed|Inscription confirmée|déjà inscrite/);
+  await expect(page.locator('.home-newsletter [role="status"], .home-newsletter [role="alert"]')).toContainText(/Subscription confirmed|already subscribed|Inscription confirmée|déjà inscrite/);
 });
 
 test('the account menu and page show the address masked, in full in a tooltip', async ({ page }, testInfo) => {

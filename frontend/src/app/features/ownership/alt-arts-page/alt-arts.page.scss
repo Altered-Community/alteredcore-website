@@ -11,7 +11,8 @@
 }
 
 .alt-arts-skeleton {
-  height: 220px;
+  aspect-ratio: 3 / 2;
+  height: auto;
 }
 
 .alt-arts-row {
@@ -90,7 +91,6 @@
   cursor: zoom-in;
   transform: rotate(calc((var(--i, 0) - (var(--n, 1) - 1) / 2) * 6deg));
   transform-origin: 50% 120%;
-  transition: transform var(--ac-duration-fast);
 
   img {
     display: block;
@@ -111,7 +111,7 @@
 .alt-arts-zoom {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--ac-z-overlay);
   display: grid;
   place-items: center;
   padding: var(--ac-space-4);
@@ -122,7 +122,7 @@
   inset: 0;
   border: 0;
   padding: 0;
-  background: var(--ac-color-scrim, rgba(0, 0, 0, 0.72));
+  background: var(--ac-color-scrim);
 }
 
 .alt-arts-zoom__dialog {

@@ -12,13 +12,16 @@ export class PwaService {
   private readonly doc = inject(DOCUMENT);
   private readonly bootstrap = inject(SiteBootstrapService);
   private deferredPrompt: BeforeInstallPromptEvent | null = null;
+  private initialized = false;
 
   readonly installAvailable = signal(false);
   readonly iosInstallHint = signal(false);
 
   init(): void {
+    if (this.initialized) return;
     const win = this.doc.defaultView;
     if (!win) return;
+    this.initialized = true;
 
     if ('serviceWorker' in win.navigator) {
       const swUrl = this.bootstrap.siteUrl('/sw.php');
@@ -27,7 +30,8 @@ export class PwaService {
     }
 
     const ua = win.navigator.userAgent ?? '';
-    const isIos = /iPhone|iPad|iPod/i.test(ua);
+    const isIpadOs = /Macintosh/i.test(ua) && (win.navigator.maxTouchPoints ?? 0) > 1;
+    const isIos = /iPhone|iPad|iPod/i.test(ua) || isIpadOs;
     const isStandalone =
       win.matchMedia?.('(display-mode: standalone)').matches === true ||
       Boolean((win.navigator as Navigator & { standalone?: boolean }).standalone);
@@ -46,6 +50,7 @@ export class PwaService {
     win.addEventListener('appinstalled', () => {
       this.deferredPrompt = null;
       this.installAvailable.set(false);
+      this.iosInstallHint.set(false);
     });
   }
 

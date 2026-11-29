@@ -161,13 +161,13 @@
 </div>
 
 @if (zoomRef(); as ref) {
-  <div id="card-modal" class="alt-arts-zoom" role="dialog" aria-modal="true">
-    <button type="button" class="alt-arts-zoom__backdrop" [attr.aria-label]="closeZoomLabel" (click)="closeZoom()"></button>
+  <div id="card-modal" class="alt-arts-zoom" role="dialog" aria-modal="true" [attr.aria-label]="zoomName() || ref">
+    <button type="button" class="alt-arts-zoom__backdrop" tabindex="-1" [attr.aria-label]="closeZoomLabel" (click)="closeZoom()"></button>
     <div class="ac-card ac-stack alt-arts-zoom__dialog">
-      <img [src]="imgOf(ref)" [alt]="ref" class="alt-arts-zoom__img" />
+      <img [src]="imgOf(ref)" [alt]="zoomName() || ref" class="alt-arts-zoom__img" />
       <div class="alt-arts-zoom__actions">
         <a routerLink="/pages/card" [queryParams]="{ ref }" acButton icon="info" (click)="closeZoom()" i18n="@@cardZoom.detail">Accéder au détail</a>
-        <button type="button" acButton variant="secondary" (click)="closeZoom()">{{ closeZoomLabel }}</button>
+        <button id="alt-arts-zoom-close" type="button" acButton variant="secondary" (click)="closeZoom()">{{ closeZoomLabel }}</button>
       </div>
     </div>
   </div>

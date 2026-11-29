@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { toSiteUrl } from '../../../core/router/site-url.serializer';
 import { AcToast } from '../../../ui/containers';
 
 interface HiddenCreatureSpot {
@@ -63,7 +64,6 @@ export class HiddenCreaturesOverlay implements OnDestroy {
         void this.loadPage(ev.urlAfterRedirects);
       }
     });
-    void this.loadPage(this.router.url);
   }
 
   protected onScroll(): void {
@@ -264,7 +264,8 @@ export class HiddenCreaturesOverlay implements OnDestroy {
   }
 
   private extractSlug(url: string): string {
-    const clean = url.split('?')[0]?.split('#')[0] ?? '/';
+    const publicUrl = toSiteUrl(url);
+    const clean = publicUrl.split('?')[0]?.split('#')[0] ?? '/';
     const match = /^\/pages\/([a-z0-9_-]+)/i.exec(clean);
     if (!match) return 'index';
     return match[1] === 'home' ? 'index' : match[1];

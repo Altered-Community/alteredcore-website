@@ -61,8 +61,8 @@ real components, data and CSS.
    - `tokens/tokens.css` if a new value is needed (light **and** dark);
    - `css/components/<family>.css`;
    - `docs/components/<family>.md` (markup, variants, accessibility);
-   - `pages/design-system.php` (the reference page);
-   - the framework components that render it (Angular: `frontend/rebuilder/app/src/app/ui/`).
+   - `frontend/src/app/features/design-system/` (the reference page);
+   - the framework components that render it (Angular: `frontend/src/app/ui/`).
 3. `php tests/run.php` (in Docker: `docker compose exec web php tests/run.php`): it fails when a
    class of `css/components/` is missing from the docs or the reference page, or when a `:hover`
    sits outside `@media (hover: hover)`. The mobile e2e checks the tap areas of Re:Builder's

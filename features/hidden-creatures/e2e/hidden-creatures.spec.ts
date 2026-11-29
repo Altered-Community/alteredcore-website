@@ -13,13 +13,13 @@ const NAME = 'Créature E2E';
 
 /** Skips the test when test spots are missing on this stack. */
 async function skipWithoutFixtures(page: Page): Promise<void> {
-  const all = await page.evaluate(async (stateUrl) => {
-    const r = await fetch(stateUrl, { credentials: 'same-origin' });
-    if (!r.ok) return [] as string[];
-    const data = (await r.json()) as { all?: string[] };
-    return data.all ?? [];
+  const hasLoadFixture = await page.evaluate(async (stateUrl) => {
+    const r = await fetch(`${stateUrl}?page=news`, { credentials: 'same-origin' });
+    if (!r.ok) return false;
+    const data = (await r.json()) as { spots?: { id: string }[] };
+    return (data.spots ?? []).some((s) => s.id === 'e2e-load');
   }, STATE);
-  test.skip(!all.includes('e2e-load'), 'hidden-creatures or its e2e fixtures are not on this stack');
+  test.skip(!hasLoadFixture, 'hidden-creatures or its e2e fixtures are not on this stack');
 }
 
 /** The creature of the page: an <img> in <cotton-fall>'s shadow DOM. Clicked by event, it never stops moving. */
@@ -127,9 +127,9 @@ test('a signed-in player finds the Test hand creature, then another: recorded on
   const fromNews = await clickCreature(page);
   expect(fromNews.found).toEqual(expect.arrayContaining(['e2e-load', 'e2e-test-hand']));
   const total = await page.evaluate(async (stateUrl) => {
-    const r = await fetch(stateUrl, { credentials: 'same-origin' });
-    const data = (await r.json()) as { all?: string[] };
-    return (data.all ?? []).length;
+    const r = await fetch(`${stateUrl}?page=news`, { credentials: 'same-origin' });
+    const data = (await r.json()) as { totalSpots?: number };
+    return data.totalSpots ?? 0;
   }, STATE);
   await expect(page.locator('.ac-toast__message')).toHaveText(new RegExp(`\\(${fromNews.found!.length}/${total}\\)[.!].*Code : E2E-CODE$`));
 });

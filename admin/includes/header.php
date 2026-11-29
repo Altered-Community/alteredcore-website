@@ -16,9 +16,8 @@ if (canPreviewGroups() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST[
             unset($_SESSION['sa_preview_group_id']);
         }
     }
-    $back = (string)($_POST['_back'] ?? '');
-    // Only allow same-site redirects (must start with BASE_URL/ and never protocol-relative //)
-    if ($back === '' || strpos($back, BASE_URL . '/') !== 0 || strpos($back, '//') === 0 || preg_match('#^[a-z][a-z+\-.]*://#i', $back)) {
+    $back = safeReturnUrl((string)($_POST['_back'] ?? ''), BASE_URL);
+    if (strpos($back, BASE_URL . '/admin/') !== 0) {
         $back = BASE_URL . '/admin/';
     }
     redirect($back);

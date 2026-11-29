@@ -159,6 +159,9 @@ if ($action === 'import_batch') {
         if ($res->isOk()) {
             apiReply(200, ['ok' => true]);
         }
+        if ($res->authExpired || $res->status === 401) {
+            apiAuthExpiredReply(['ok' => false, 'error' => 'Unauthorized']);
+        }
         if ($attempt < 2) {
             sleep(1);
         }
@@ -204,11 +207,16 @@ if ($action === 'save') {
                 $ok = true;
                 break;
             }
+            if ($res->authExpired || $res->status === 401) {
+                _collInvalidateSessionCache($userId);
+                apiAuthExpiredReply(['ok' => false, 'error' => 'Unauthorized']);
+            }
             if ($i < 2) {
                 sleep(1);
             }
         }
         if (!$ok) {
+            _collInvalidateSessionCache($userId);
             apiReply(502, ['ok' => false, 'error' => 'Collection API error']);
         }
     }

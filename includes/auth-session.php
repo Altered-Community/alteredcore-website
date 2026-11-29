@@ -233,7 +233,7 @@ final class AuthSessionManager
             'admin_logged_in', 'admin_logged_in_at', 'admin_username',
             'local_logged_in', 'local_logged_in_at', 'local_email', 'local_username',
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email', 'kc_username', 'kc_id_token',
-            'kc_access_token', 'kc_access_token_exp', 'kc_is_admin', 'user_id',
+            'kc_access_token', 'kc_access_token_exp', 'kc_is_admin', 'kc_return_url', 'user_id',
         ] as $key) {
             unset($session[$key]);
         }
@@ -489,8 +489,14 @@ final class AuthSessionManager
             return false;
         }
 
+        $tokenIat       = (int)$data['exp'] - self::REMEMBER_TTL_SECS;
         $globalLogoutAt = (int)($cookies['ac_global_logout'] ?? 0);
-        if ($globalLogoutAt > 0 && ((int)$data['exp'] - self::REMEMBER_TTL_SECS) <= $globalLogoutAt) {
+        if ($globalLogoutAt > 0 && $tokenIat <= $globalLogoutAt) {
+            $this->clearKcSession();
+            return false;
+        }
+        $forceLogoutAt = (int)($this->settingReader)('kc_force_logout_at', '0');
+        if ($forceLogoutAt > 0 && $tokenIat <= $forceLogoutAt) {
             $this->clearKcSession();
             return false;
         }
@@ -692,13 +698,13 @@ final class AuthSessionManager
             return false;
         }
 
-        $logoutAt = (int)($cookies['ac_global_logout'] ?? 0);
-        if ($logoutAt > 0) {
-            $lifetimeDays = (int)$this->cfg('SESSION_LIFETIME_DAYS', 1);
-            $tokenIat     = (int)$user['local_remember_expiry'] - $lifetimeDays * 86400;
-            if ($tokenIat <= $logoutAt) {
-                return false;
-            }
+        $lifetimeDays  = (int)$this->cfg('SESSION_LIFETIME_DAYS', 1);
+        $tokenIat      = (int)$user['local_remember_expiry'] - $lifetimeDays * 86400;
+        $logoutAt      = (int)($cookies['ac_global_logout'] ?? 0);
+        $forceLogoutAt = (int)($this->settingReader)('kc_force_logout_at', '0');
+        if (($logoutAt > 0 && $tokenIat <= $logoutAt) || ($forceLogoutAt > 0 && $tokenIat <= $forceLogoutAt)) {
+            $this->clearLocalSession();
+            return false;
         }
 
         ($this->sessionRegenerator)();

@@ -119,7 +119,7 @@
             </span>
           </p>
           @if (nlFeedback(); as fb) {
-            <div class="ac-notice" [class.ac-notice--success]="fb.tone === 'success'" [class.ac-notice--danger]="fb.tone === 'danger'" role="alert">
+            <div class="ac-notice" [class.ac-notice--success]="fb.tone === 'success'" [class.ac-notice--danger]="fb.tone === 'danger'" [attr.role]="fb.tone === 'success' ? 'status' : 'alert'">
               <ac-icon [name]="fb.tone === 'success' ? 'circle-check' : 'circle-alert'" />
               <span>{{ fb.text }}</span>
             </div>

@@ -19,6 +19,7 @@ export class NewsListPage {
   private readonly router = inject(Router);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly destroyRef = inject(DestroyRef);
+  private loadToken = 0;
 
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
@@ -57,6 +58,7 @@ export class NewsListPage {
   }
 
   protected async load(): Promise<void> {
+    const token = ++this.loadToken;
     this.loading.set(true);
     this.error.set(false);
     try {
@@ -65,11 +67,12 @@ export class NewsListPage {
         page: this.activePage(),
         q: this.searchQuery(),
       });
+      if (token !== this.loadToken) return;
       this.payload.set(res);
     } catch {
-      this.error.set(true);
+      if (token === this.loadToken) this.error.set(true);
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken) this.loading.set(false);
     }
   }
 

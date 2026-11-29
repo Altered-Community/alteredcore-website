@@ -38,6 +38,11 @@
           referrerpolicy="no-referrer-when-downgrade"
           (load)="onFrameLoad()"
         ></iframe>
+      } @else {
+        <div class="ac-empty">
+          <ac-icon name="circle-alert" [size]="28" />
+          <p class="ac-empty__title" i18n="@@notFound.title">Page introuvable</p>
+        </div>
       }
     </div>
   </div>

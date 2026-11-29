@@ -27,17 +27,37 @@ function join({ path, query, hash }: Parts): string {
   return `/${path.map(encodeURIComponent).join('/')}${q ? `?${q}` : ''}${hash}`;
 }
 
+const REBUILDER_FORWARD_ROOTS = new Set([
+  'decks',
+  'deck',
+  'deckbuilder',
+  'cards',
+  'card',
+  'collection',
+  'boosters',
+  'alt-arts',
+  'playset',
+  'tournaments',
+  'hero-tier-list',
+  'events',
+  'vote',
+  'equinox-import',
+]);
+
 /** Site URLs (`/pages/deck?id=…`, `/pages/deckbuilder?id=…`, `/pages/rebuilder/…`) → internal router paths. */
 export function toRouteUrl(url: string): string {
   if (/^\/pages\/rebuilder(\/|$|\?)/.test(url)) {
     const parts = split(url);
-    const sub = parts.path.slice(2).join('/');
+    const tail = parts.path.slice(2);
+    const sub = tail.join('/');
     const id = parts.query.get('id') ?? '';
     parts.query.delete('id');
     if (!sub && id) return join({ ...parts, path: ['pages', 'decks', id, 'edit'] });
     if (sub === 'deck' && id) return join({ ...parts, path: ['pages', 'decks', id] });
     if (sub === 'decks/new') return join({ ...parts, path: ['pages', 'decks', 'new'] });
-    if (sub) return join({ ...parts, path: ['pages', ...parts.path.slice(2)] });
+    if (tail.length > 0 && REBUILDER_FORWARD_ROOTS.has(tail[0])) {
+      return join({ ...parts, path: ['pages', ...tail] });
+    }
     return join({ ...parts, path: ['pages', 'decks'] });
   }
   if (!/^\/pages\/deck(builder)?([?#]|$)/.test(url)) return url;

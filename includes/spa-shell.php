@@ -432,6 +432,8 @@ function spaResolveRouteMeta(string $requestPath, array $query): array
         if ($row) {
             if ((int)$row['is_visible'] === 0 && (!function_exists('canViewAdminPanel') || !canViewAdminPanel())) {
                 $meta['status'] = 404;
+                $meta['robots'] = 'noindex, nofollow';
+                return $meta;
             }
             $meta['title'] = (string)($row['title_' . $uiLang] ?: $row['title_en']);
             return $meta;

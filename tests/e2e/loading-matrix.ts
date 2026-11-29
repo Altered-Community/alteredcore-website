@@ -64,7 +64,7 @@ async function load(browser: Browser, state: State, size: string, url: string, v
   const context = await browser.newContext({ ...VIEWPORTS[size], storageState: state, serviceWorkers: 'block' });
   const page = await context.newPage();
   const settle = async () => {
-    await page.locator('.ac-skeleton').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined);
+    await page.waitForFunction(() => !document.querySelector('.ac-skeleton'), undefined, { timeout: 30_000 }).catch(() => undefined);
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
     await page.waitForTimeout(1000);
   };

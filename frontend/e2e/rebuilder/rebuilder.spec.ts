@@ -178,14 +178,12 @@ test.describe('ReBuilder in the shell · signed in', () => {
     const deckPage = page.locator('app-deck-page');
     await expect(deckPage.getByRole('button', { name: EDIT_DECK })).toBeVisible();
 
-    // Same decks API: with the beta off, the site's own list sees the deck too, and links to the same editor URL.
-    await setBeta(page, false);
+    // Same decks API: the deck list sees the deck and links to it.
     await page.goto('/pages/decks');
-    const siteItem = page.locator('#my-deck-grid .my-deck-item').filter({ hasText: name });
+    const siteItem = page.locator('app-decks-page ac-deck-card').filter({ hasText: name });
     await expect(siteItem).toBeVisible();
-    await expect(siteItem.locator(`a[href*="${EDITOR(deck.id)}"]`)).toHaveCount(1);
+    await expect(siteItem.locator(`a[href*="${deck.id}"]`).first()).toBeVisible();
     // A former link of the SPA's own route lands on the site's URL.
-    await setBeta(page, true);
     await page.goto(`/pages/rebuilder?id=${deck.id}`);
     await expect(page).toHaveURL(at(EDITOR(deck.id)));
     expect(leaks).toEqual([]);
@@ -1519,7 +1517,7 @@ test.describe('ReBuilder in the shell · « Partager » in the editor', () => {
     // The site's Keycloak login, then back to the editor.
     await page.locator('#username').fill('bob');
     await page.locator('#password').fill('TestPassword1234');
-    await page.locator('#kc-login').click();
+    await page.locator('#kc-login, form button[type="submit"]').first().click();
     const dialog = page.getByRole('dialog', { name: 'Partager ce deck' });
     await expect(dialog).toContainText('Deck enregistré sur votre compte : vous pouvez le partager.');
     await expect(page).toHaveURL(/\/pages\/deckbuilder\?id=(?!guest-)[^&]+$/);

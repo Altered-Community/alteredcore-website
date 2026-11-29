@@ -1,11 +1,7 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Skip real files and real directories
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-
-    # Raw endpoints served directly by PHP under /pages/
+    # Raw PHP endpoints under /pages/ (must win even if stale files exist)
     RewriteRule ^pages/rss/?$ pages/rss.php [QSA,L]
     RewriteRule ^pages/re-bga-json-download/?$ features/events/pages/bga-json-download.php [QSA,L]
 
@@ -24,15 +20,26 @@
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^api/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L]
 
+    # Core SPA slugs: always redirect legacy .php links to extensionless URLs and serve via spa-entry.php,
+    # even if obsolete pre-SPA pages/*.php files remain on disk on long-lived servers.
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|boosters|alt-arts|playset|tournaments|hero-tier-list|events|vote|equinox-import)\.php$ /pages/$1 [R=301,QSA,L]
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|boosters|alt-arts|playset|tournaments|hero-tier-list|events|vote|equinox-import)(?:/.*)?$ spa-entry.php [QSA,L]
+
     # Legacy /pages/{slug}.php links (when not an existing physical .php endpoint) -> extensionless SPA URL
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^pages/([a-z0-9_-]+)\.php$ /pages/$1 [R=301,QSA,L]
 
-    # Admin-created code pages backed by a physical pages/{slug}.php file
+    # Admin-created code pages backed by a physical pages/{slug}.php file (handles optional trailing slash)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{DOCUMENT_ROOT}/pages/$1.php -f
+    RewriteRule ^pages/([a-z0-9_-]+)/?$ pages/$1.php [QSA,L]
+
+    # Fallback when DOCUMENT_ROOT differs (e.g. Alias / subdirectory)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME}.php -f
-    RewriteRule ^pages/([a-z0-9_-]+)/?$ pages/$1.php [QSA,L]
+    RewriteRule ^pages/([a-z0-9_-]+)$ pages/$1.php [QSA,L]
 
     # Route all public /pages/{slug} and deep links through the unified Angular 22 SPA shell
     RewriteCond %{REQUEST_FILENAME} !-f

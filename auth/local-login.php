@@ -63,6 +63,7 @@ if ($adminUser && password_verify($password, $adminUser['admin_password_hash']))
            ->execute([':h' => password_hash($password, PASSWORD_BCRYPT), ':id' => $adminUser['id']]);
     }
     $returnUrl = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
+    unset($_SESSION['kc_return_url']);
     clearAuthSession();
     session_regenerate_id(true);
     $_SESSION['admin_logged_in']    = true;
@@ -111,6 +112,7 @@ if (password_needs_rehash($user['local_password_hash'], PASSWORD_BCRYPT)) {
 }
 
 $returnUrl = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
+unset($_SESSION['kc_return_url']);
 clearAuthSession();
 session_regenerate_id(true);
 

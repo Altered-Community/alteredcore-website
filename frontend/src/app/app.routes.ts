@@ -17,6 +17,11 @@ export const appRoutes: Routes = [
     pathMatch: 'full',
   },
   {
+    path: 'pages/index',
+    redirectTo: '',
+    pathMatch: 'full',
+  },
+  {
     path: 'pages/news',
     title: $localize`:@@title.news:Actualités`,
     loadComponent: () => import('./features/news/news-list-page/news-list.page').then((m) => m.NewsListPage),
@@ -88,7 +93,6 @@ export const appRoutes: Routes = [
   },
   { path: 'pages/rebuilder/decks/new', redirectTo: '/pages/decks/new', pathMatch: 'full' },
   { path: 'pages/rebuilder', redirectTo: '/pages/decks', pathMatch: 'full' },
-  { path: 'pages/rebuilder/**', redirectTo: '/pages/decks' },
   {
     path: 'pages/decks/new',
     title: $localize`:@@title.newDeck:Nouveau deck`,

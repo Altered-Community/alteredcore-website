@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, Title, type SafeResourceUrl } from '@angular/platform-browser';
@@ -20,6 +21,8 @@ export class IframePage {
   private readonly title = inject(Title);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly doc = inject(DOCUMENT);
+  private loadToken = 0;
 
   protected readonly loading = signal(true);
   protected readonly frameLoading = signal(true);
@@ -27,8 +30,16 @@ export class IframePage {
   protected readonly page = signal<SitePagePayload | null>(null);
 
   protected readonly safeHref = computed<string | null>(() => {
-    const raw = this.page()?.iframeUrl ?? '';
-    return /^https?:\/\//i.test(raw) ? raw : null;
+    const raw = (this.page()?.iframeUrl ?? '').trim();
+    if (!/^https?:\/\//i.test(raw)) return null;
+    try {
+      const target = new URL(raw);
+      const origin = this.doc.location?.origin;
+      if (origin && target.origin === origin) return null;
+      return target.href;
+    } catch {
+      return null;
+    }
   });
 
   protected readonly safeUrl = computed<SafeResourceUrl | null>(() => {
@@ -45,8 +56,10 @@ export class IframePage {
   }
 
   private async load(nav: number): Promise<void> {
+    const token = ++this.loadToken;
     if (!nav || nav <= 0) {
       this.loading.set(false);
+      this.frameLoading.set(false);
       this.notFound.set(true);
       return;
     }
@@ -55,14 +68,29 @@ export class IframePage {
     this.notFound.set(false);
     try {
       const res = await this.api.getPage({ nav });
+      if (token !== this.loadToken) return;
       this.page.set(res);
+      const rawUrl = (res.iframeUrl ?? '').trim();
+      const origin = this.doc.location?.origin;
+      let urlValid = false;
+      if (/^https?:\/\//i.test(rawUrl)) {
+        try {
+          urlValid = !origin || new URL(rawUrl).origin !== origin;
+        } catch {
+          urlValid = false;
+        }
+      }
+      if (!urlValid) this.frameLoading.set(false);
       if (res.title) {
         this.title.setTitle(`${res.title} — ${this.bootstrap.siteName()}`);
       }
     } catch {
-      this.notFound.set(true);
+      if (token === this.loadToken) {
+        this.frameLoading.set(false);
+        this.notFound.set(true);
+      }
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken) this.loading.set(false);
     }
   }
 

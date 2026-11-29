@@ -22,6 +22,7 @@ export class NewsDetailPage {
   private readonly title = inject(Title);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly destroyRef = inject(DestroyRef);
+  private loadToken = 0;
 
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
@@ -40,6 +41,7 @@ export class NewsDetailPage {
   }
 
   private async load(slug: string, id: number, preview: boolean): Promise<void> {
+    const token = ++this.loadToken;
     if (!slug && !id) {
       this.loading.set(false);
       this.notFound.set(true);
@@ -53,12 +55,13 @@ export class NewsDetailPage {
         id: id > 0 ? id : undefined,
         preview,
       });
+      if (token !== this.loadToken) return;
       this.article.set(res);
       this.title.setTitle(`${res.title} — ${this.bootstrap.siteName()}`);
     } catch {
-      this.notFound.set(true);
+      if (token === this.loadToken) this.notFound.set(true);
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken) this.loading.set(false);
     }
   }
 }

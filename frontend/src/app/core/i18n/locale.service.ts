@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Service, inject, signal } from '@angular/core';
+import { Service, computed, inject } from '@angular/core';
 import { loadTranslations } from '@angular/localize';
 import { firstValueFrom } from 'rxjs';
 import type { SiteLang, UiLang } from '../bootstrap/site-bootstrap.models';
@@ -39,8 +39,8 @@ export class LocaleService {
   private readonly http = inject(HttpClient, { optional: true });
   private readonly doc = inject(DOCUMENT);
 
-  readonly lang = signal<SiteLang>(this.bootstrap.lang());
-  readonly uiLang = signal<UiLang>(this.bootstrap.uiLang());
+  readonly lang = computed<SiteLang>(() => this.bootstrap.lang());
+  readonly uiLang = computed<UiLang>(() => this.bootstrap.uiLang());
 
   async switchLanguage(next: SiteLang): Promise<void> {
     if (next === this.lang()) return;

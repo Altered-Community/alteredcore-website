@@ -188,7 +188,7 @@
                 <div class="card-prints-grid">
                   @for (pr of prints(); track pr.reference) {
                     <a routerLink="/pages/card" [queryParams]="{ ref: pr.reference, card_lang: cardLang() }" class="ac-card ac-card--interactive ac-card--sm card-print-tile">
-                      <span class="card-print-art"><ac-card-art [reference]="pr.reference" [faction]="c.faction?.code" /></span>
+                      <span class="card-print-art"><ac-card-art [reference]="pr.reference" [faction]="c.faction?.code" [sources]="printSources(pr.reference)" /></span>
                       <span class="ac-text-caption">{{ pr.cardSet?.name || pr.reference }}</span>
                     </a>
                   }

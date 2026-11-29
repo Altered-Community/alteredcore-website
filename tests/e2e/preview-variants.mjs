@@ -57,7 +57,7 @@ async function login(page, user) {
   await page.goto(`/auth/keycloak-login?return=${encodeURIComponent('/pages/index')}`);
   await page.locator('#username').fill(USERS[user]);
   await page.locator('#password').fill(PASSWORD);
-  await page.locator('#kc-login').click();
+  await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((url) => !url.pathname.includes('/realms/') && !url.pathname.includes('/auth/'));
 }
 

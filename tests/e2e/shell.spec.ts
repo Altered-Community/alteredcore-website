@@ -1,4 +1,4 @@
-import { BETA_COOKIE, csrfOf, expect, login, setBeta, test } from './fixtures';
+import { csrfOf, expect, login, setBeta, test } from './fixtures';
 
 /**
  * The shell's side of the unified Angular 22 Full-SPA: routing, `#ac-bootstrap` contract,

@@ -28,8 +28,9 @@ if (preg_match('#/pages/qrscan/?$#', $requestPath) && !empty($_GET['r'])) {
     $ql   = rawurlencode(!empty($_GET['l']) ? (string)$_GET['l'] : 'en');
     redirect(rtrim((string)BASE_URL, '/') . '/pages/card?ref=' . $ref . '&card_lang=' . $ql);
 }
+$isAdmin     = canViewAdminPanel();
 $routeMeta   = spaResolveRouteMeta($requestPath, $_GET);
-if ($routeMeta['status'] === 404 && !$isMaintenance) {
+if ($routeMeta['status'] === 404 && (!$isMaintenance || $isAdmin)) {
     http_response_code(404);
 }
 

@@ -4,8 +4,8 @@ name: Plugins CI
 #   • php -l on all PHP (8.4, the production version);
 #   • Core PHP tests (tests/run.php) and feature PHP tests (features/*/tests/run.php);
 #   • Feature Node tests (features/*/tests/*.test.mjs);
-#   • Re:Builder front-end (frontend/rebuilder/app): install, lint, unit tests, build;
-#   • Playwright (tests/e2e + features/*/e2e + frontend/*/e2e) against the full stack (docker-compose.stack.yml);
+#   • Unified Angular 22 Full-SPA (frontend/): install, lint, i18n, unit tests, build;
+#   • Playwright (tests/e2e + features/*/e2e + frontend/e2e) against the full stack (docker-compose.stack.yml);
 #   • a CLS over budget in the loading specs does not fail: the job "CLS warnings" posts it, with a screenshot, as a
 #     pull request comment.
 # A pull request that only changes files under features/<id>/ or frontend/<id>/ scopes Re:Builder and Playwright E2E
@@ -153,7 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          tests=(features/*/tests/*.test.mjs frontend/*/tests/*.test.mjs)
+          tests=(features/*/tests/*.test.mjs frontend/tests/*.test.mjs)
           if [ "${#tests[@]}" -gt 0 ]; then
             node --test "${tests[@]}"
           fi

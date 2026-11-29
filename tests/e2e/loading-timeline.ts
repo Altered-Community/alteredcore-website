@@ -69,7 +69,7 @@ async function capture(browser: Browser, base: string): Promise<Run> {
   const path = screen ? screen.path(id) : target;
   const url = new URL(path, base).href;
   const settle = async () => {
-    await page.locator('.ac-skeleton').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined);
+    await page.waitForFunction(() => !document.querySelector('.ac-skeleton'), undefined, { timeout: 30_000 }).catch(() => undefined);
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
     await page.waitForTimeout(1000);
   };

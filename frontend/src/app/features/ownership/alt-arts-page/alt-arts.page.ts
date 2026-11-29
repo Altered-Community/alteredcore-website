@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -54,6 +55,10 @@ export class AltArtsPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly doc = inject(DOCUMENT);
+  private searchToken = 0;
+  private readonly pickSeq = new Map<string, number>();
+  private lastFocusedBeforeZoom: HTMLElement | null = null;
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly ownedEnabled = computed(() => this.bootstrap.flags().ownershipActive);
@@ -68,6 +73,11 @@ export class AltArtsPage implements OnInit {
   protected readonly families = signal<AltArtFamily[]>([]);
   protected readonly optionsMap = signal<Record<string, AltArtOptionsData>>({});
   protected readonly zoomRef = signal<string | null>(null);
+  protected readonly zoomName = computed(() => {
+    const ref = this.zoomRef();
+    if (!ref) return '';
+    return this.families().find((f) => f.reference === ref)?.name ?? '';
+  });
 
   protected readonly searchPh = $localize`:@@altArts.searchPh:Rechercher par nom…`;
   protected readonly hideLabel = $localize`:@@altArts.hideNonChoices:Masquer les non-choix`;
@@ -102,7 +112,9 @@ export class AltArtsPage implements OnInit {
     } else {
       this.loading.set(true);
       this.error.set(null);
+      this.familyErrors.set({});
     }
+    const token = ++this.searchToken;
     try {
       let hp = new HttpParams()
         .set('locale', contentLocale())
@@ -111,20 +123,32 @@ export class AltArtsPage implements OnInit {
       const q = this.nameQuery().trim();
       if (q) hp = hp.set('name', q);
       const res = await firstValueFrom(this.http.get<AltArtSearchResponse>(this.bootstrap.siteUrl('/api/ownership/alt-art-search'), { params: hp }));
+      if (token !== this.searchToken) return;
       const nextFams = res.families ?? [];
+      const sortedOptions: Record<string, AltArtOptionsData> = {};
+      for (const [key, val] of Object.entries(res.options ?? {})) {
+        sortedOptions[key] = {
+          options: val.options,
+          slots: [...val.slots].sort((a, b) => a.slotIndex - b.slotIndex),
+        };
+      }
       if (append) {
         this.families.update((prev) => [...prev, ...nextFams]);
-        this.optionsMap.update((prev) => ({ ...prev, ...(res.options ?? {}) }));
+        this.optionsMap.update((prev) => ({ ...prev, ...sortedOptions }));
       } else {
         this.families.set(nextFams);
-        this.optionsMap.set(res.options ?? {});
+        this.optionsMap.set(sortedOptions);
       }
       this.hasMore.set(!!res.hasMore);
     } catch {
-      this.error.set($localize`:@@altArts.loadError:Impossible de charger les illustrations alternatives.`);
+      if (token === this.searchToken) {
+        this.error.set($localize`:@@altArts.loadError:Impossible de charger les illustrations alternatives.`);
+      }
     } finally {
-      this.loading.set(false);
-      this.loadingMore.set(false);
+      if (token === this.searchToken) {
+        this.loading.set(false);
+        this.loadingMore.set(false);
+      }
     }
   }
 
@@ -177,17 +201,33 @@ export class AltArtsPage implements OnInit {
   }
 
   protected openZoom(ref: string): void {
+    const active = this.doc.activeElement;
+    this.lastFocusedBeforeZoom = active instanceof HTMLElement ? active : null;
     this.zoomRef.set(ref);
+    queueMicrotask(() => {
+      this.doc.getElementById('alt-arts-zoom-close')?.focus();
+    });
   }
 
   protected closeZoom(): void {
+    if (!this.zoomRef()) return;
     this.zoomRef.set(null);
+    const prev = this.lastFocusedBeforeZoom;
+    this.lastFocusedBeforeZoom = null;
+    queueMicrotask(() => {
+      if (prev && prev.isConnected) prev.focus();
+    });
   }
 
   protected async pickSlot(f: AltArtFamily, slotIndex: number, reference: string): Promise<void> {
     const k = this.keyOf(f);
     const cur = this.optionsMap()[k];
     if (!cur) return;
+    const currentSlot = cur.slots.find((s) => s.slotIndex === slotIndex);
+    if (currentSlot?.reference === reference) return;
+
+    const seq = (this.pickSeq.get(k) ?? 0) + 1;
+    this.pickSeq.set(k, seq);
     const prevSlots = cur.slots.map((s) => ({ ...s }));
     const nextSlots = prevSlots
       .map((s) => (s.slotIndex === slotIndex ? { ...s, reference } : s))
@@ -210,6 +250,7 @@ export class AltArtsPage implements OnInit {
         }),
       );
     } catch (err: unknown) {
+      if (this.pickSeq.get(k) !== seq) return;
       this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: prevSlots } }));
       let msg = $localize`:@@altArts.saveError:Impossible d'enregistrer votre choix.`;
       if (err instanceof HttpErrorResponse && err.status === 409 && Array.isArray(err.error)) {

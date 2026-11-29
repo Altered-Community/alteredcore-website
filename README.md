@@ -2,15 +2,13 @@
 
 Unofficial community website for the [Altered TCG](https://www.altered.gg/) card game.
 
-Built with plain PHP — no framework, no build step, no Composer. Runs on any standard shared hosting with Apache and PHP 8.4.
+PHP 8.4 back-end + unified Angular 22 Full-SPA (`frontend/`). Runs on standard shared hosting (Apache + PHP 8.4 + MariaDB) once built.
 
 ---
 
 ## Philosophy
 
-This project runs on plain PHP, plain SQL, and nothing else — no framework, no build step, no package manager. That is a deliberate choice, not a technical limitation. The goal is that any community member can deploy, fork, or contribute without specialized infrastructure or server access beyond a standard shared hosting plan.
-
-Pull requests that introduce external dependencies or non-standard server requirements go against this principle and will not be merged.
+Zero-framework server core in plain PHP and SQL, paired with the Angular 22 public SPA built into `frontend/dist/`. Feature modules under `features/<domain>/` wire cleanly via `includes/features.php` and `includes/api.php`.
 
 ---
 

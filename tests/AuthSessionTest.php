@@ -230,7 +230,7 @@ $mgr9 = new AuthSessionManager(
 );
 assertSame(0, $mgr9->currentUserId(), 'currentUserId returns 0 in local auth mode when not logged in');
 
-// 6. clearAuthSession() wipes access token, expiry, and remember cookies
+// 7. clearAuthSession() wipes access token, expiry, and remember cookies
 $s10 = [
     'kc_logged_in'        => true,
     'kc_access_token'     => 'secret-at',
@@ -261,3 +261,74 @@ assertSame(false, isset($c10['kc_remember']), 'clearAuthSession unsets kc_rememb
 assertSame(false, isset($c10['local_remember']), 'clearAuthSession unsets local_remember');
 assertSame(true, isset($expiredCookies['kc_remember']) && $expiredCookies['kc_remember'][1] < $now, 'clearAuthSession expires kc_remember cookie');
 assertSame(true, isset($expiredCookies['local_remember']) && $expiredCookies['local_remember'][1] < $now, 'clearAuthSession expires local_remember cookie');
+
+// 8. restoreKcSession() rejects remember cookies issued before kc_force_logout_at
+$sForceKcTmp = [];
+$cForceKcTmp = [];
+$mgrForceKcHelper = new AuthSessionManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
+    static fn() => null,
+    static fn(string $k, string $d = ''): string => $d,
+    static fn(): int => $now - 100,
+    null, null,
+    static function (string $n, string $v, array $o): void {},
+    static function (): void {},
+    static fn(): bool => true,
+    static fn(string $sql): string => $sql,
+    $sForceKcTmp, $cForceKcTmp
+);
+$mgrForceKcHelper->setRememberCookie(5);
+$sForceKc = [];
+$cForceKc = ['kc_remember' => $cForceKcTmp['kc_remember']];
+$mgrForceKc = new AuthSessionManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
+    static fn() => $db2,
+    static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? (string)($now - 10) : $d,
+    static fn(): int => $now,
+    null, null,
+    static function (string $n, string $v, array $o): void {},
+    static function (): void {},
+    static fn(): bool => true,
+    static fn(string $sql): string => $sql,
+    $sForceKc, $cForceKc
+);
+assertSame(false, $mgrForceKc->restoreKcSession(), 'restoreKcSession rejects remember cookie older than kc_force_logout_at');
+assertSame(false, isset($cForceKc['kc_remember']), 'restoreKcSession clears rejected kc_remember cookie');
+
+// 9. restoreLocalSession() rejects remember cookies issued before kc_force_logout_at
+$localForcePdo = new class($now) {
+    private int $now;
+    public function __construct(int $now) { $this->now = $now; }
+    public function prepare(string $sql): object {
+        $now = $this->now;
+        return new class($now) {
+            private int $now;
+            public function __construct(int $now) { $this->now = $now; }
+            public function execute(array $p = []): bool { return true; }
+            public function fetch(): array {
+                return [
+                    'id'                    => 42,
+                    'email'                 => 'alice@example.test',
+                    'username'              => 'alice',
+                    'local_remember_expiry' => ($this->now - 100) + 86400,
+                ];
+            }
+        };
+    }
+};
+$sForceLocal = [];
+$cForceLocal = ['local_remember' => str_repeat('b', 64)];
+$mgrForceLocal = new AuthSessionManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => ''],
+    static fn() => $localForcePdo,
+    static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? (string)($now - 10) : $d,
+    static fn(): int => $now,
+    null, null,
+    static function (string $n, string $v, array $o): void {},
+    static function (): void {},
+    static fn(): bool => true,
+    static fn(string $sql): string => $sql,
+    $sForceLocal, $cForceLocal
+);
+assertSame(false, $mgrForceLocal->restoreLocalSession(), 'restoreLocalSession rejects remember cookie older than kc_force_logout_at');
+assertSame(false, isset($cForceLocal['local_remember']), 'restoreLocalSession clears rejected local_remember cookie');

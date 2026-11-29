@@ -81,9 +81,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         apiReply(422, ['ok' => false, 'error' => $errors[0], 'errors' => $errors]);
     }
 
-    // Reserve the rate-limit slot before calling GitHub to prevent concurrent TOCTOU bypass.
-    $db->prepare(q('INSERT INTO {feedback_rate_limit} (kc_sub, last_at) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_at = VALUES(last_at)'))
-       ->execute([$kcSub, time()]);
+    // Atomically reserve the rate-limit slot before calling GitHub to prevent concurrent TOCTOU bypass.
+    $now = time();
+    $cutoff = $now - $rateLimitSecs;
+    $insStmt = $db->prepare(q('INSERT IGNORE INTO {feedback_rate_limit} (kc_sub, last_at) VALUES (?, ?)'));
+    $insStmt->execute([$kcSub, $now]);
+    $reserved = $insStmt->rowCount() === 1;
+    if (!$reserved) {
+        $updStmt = $db->prepare(q('UPDATE {feedback_rate_limit} SET last_at = ? WHERE kc_sub = ? AND last_at <= ?'));
+        $updStmt->execute([$now, $kcSub, $cutoff]);
+        $reserved = $updStmt->rowCount() === 1;
+    }
+    if (!$reserved) {
+        $rlStmt->execute([$kcSub]);
+        $curRow = $rlStmt->fetch();
+        $curLast = $curRow ? (int)$curRow['last_at'] : $now;
+        $rem = max(1, $rateLimitSecs - max(0, $now - $curLast));
+        apiReply(429, [
+            'ok'              => false,
+            'error'           => $uiLang === 'fr'
+                ? 'Vous avez soumis trop de demandes récemment. Veuillez patienter avant de réessayer.'
+                : 'You have submitted too many requests recently. Please wait before trying again.',
+            'waitSecondsLeft' => $rem,
+        ]);
+    }
 
     $issueUrl = spaFeedbackCreateGitHubIssue($type, $service, $title, $desc, $link, $typeMap, $serviceMap, $kcUsername);
     if ($issueUrl === null) {

@@ -202,4 +202,9 @@ jobs:
           script_stop: true # échoue le job si une commande échoue
           script: |
             cd "${{ vars.DEPLOY_SERVER_DIR || '~/' }}"
+            # Supprime les anciennes pages PHP cœur remplacées par la Full-SPA (préserve pages/rss.php et code pages)
+            rm -f pages/index.php pages/home.php pages/news.php pages/news-detail.php pages/login.php \
+                  pages/register.php pages/account.php pages/projects.php pages/discover.php \
+                  pages/feedback.php pages/privacy.php pages/iframe.php pages/design-system.php \
+                  pages/maintenance.php pages/404.php pages/_router.php pages/template*.php
             ${{ vars.PHP_BIN || 'php' }} sql/bootstrap.php

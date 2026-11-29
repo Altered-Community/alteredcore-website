@@ -22,17 +22,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pScreenshot = trim((string)($in['screenshot'] ?? $in['p_screenshot'] ?? ''));
 
     $errors = [];
-    if ($pTitle === '') {
-        $errors[] = $uiLang === 'fr' ? 'Le nom du projet est requis.' : 'Project name is required.';
+    if ($pTitle === '' || mb_strlen($pTitle) > 200) {
+        $errors[] = $uiLang === 'fr' ? 'Le nom du projet est requis (200 caractères max).' : 'Project name is required (max 200 characters).';
     }
-    if (!$isHttpUrl($pUrl)) {
-        $errors[] = $uiLang === 'fr' ? 'Une URL http(s) valide est requise.' : 'A valid http(s) URL is required.';
+    if (mb_strlen($pDesc) > 4000) {
+        $errors[] = $uiLang === 'fr' ? 'La description ne doit pas dépasser 4000 caractères.' : 'Description must not exceed 4000 characters.';
     }
-    if ($pContact === '') {
-        $errors[] = $uiLang === 'fr' ? 'Veuillez indiquer un moyen de vous contacter.' : 'Please tell us how to reach you.';
+    if (mb_strlen($pUrl) > 500 || !$isHttpUrl($pUrl)) {
+        $errors[] = $uiLang === 'fr' ? 'Une URL http(s) valide est requise (500 caractères max).' : 'A valid http(s) URL is required (max 500 characters).';
     }
-    if ($pScreenshot !== '' && !$isHttpUrl($pScreenshot)) {
-        $errors[] = $uiLang === 'fr' ? 'L\'URL de la capture d\'écran n\'est pas valide.' : 'The screenshot URL is not valid.';
+    if ($pContact === '' || mb_strlen($pContact) > 200) {
+        $errors[] = $uiLang === 'fr' ? 'Veuillez indiquer un moyen de vous contacter (200 caractères max).' : 'Please tell us how to reach you (max 200 characters).';
+    }
+    if ($pScreenshot !== '' && (mb_strlen($pScreenshot) > 500 || !$isHttpUrl($pScreenshot))) {
+        $errors[] = $uiLang === 'fr' ? 'L\'URL de la capture d\'écran n\'est pas valide (500 caractères max).' : 'The screenshot URL is not valid (max 500 characters).';
     }
 
     if ($errors) {
