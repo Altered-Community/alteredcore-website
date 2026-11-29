@@ -159,12 +159,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h6 class="fw-bold mb-3">Description</h6>
         <div class="row g-3">
             <div class="col-md-6">
-                <label class="form-label"><span class="badge bg-primary me-1" style="font-size:.7rem">EN</span> English</label>
+                <label class="form-label"><span class="ac-badge ac-badge--blue me-1">EN</span> English</label>
                 <textarea name="desc_en" class="form-control" rows="3"
                           maxlength="500"><?= h($entry['desc_en'] ?? '') ?></textarea>
             </div>
             <div class="col-md-6">
-                <label class="form-label"><span class="badge text-bg-primary me-1" style="font-size:.7rem">FR</span> Français</label>
+                <label class="form-label"><span class="ac-badge ac-badge--blue me-1">FR</span> Français</label>
                 <textarea name="desc_fr" class="form-control" rows="3"
                           maxlength="500"><?= h($entry['desc_fr'] ?? '') ?></textarea>
             </div>

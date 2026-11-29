@@ -1,4 +1,4 @@
-import { UpperCasePipe } from '@angular/common';
+import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -32,7 +32,7 @@ import { AcTabs, type AcTab } from '../../../ui/nav';
 
 @Component({
   selector: 'app-card-detail-page',
-  imports: [UpperCasePipe, RouterLink, AcButton, AcIcon, AcCardArt, AcStepper, AcTabs],
+  imports: [NgTemplateOutlet, UpperCasePipe, RouterLink, AcButton, AcIcon, AcCardArt, AcStepper, AcTabs],
   templateUrl: './card-detail.page.html',
   styleUrl: './card-detail.page.scss',
 })

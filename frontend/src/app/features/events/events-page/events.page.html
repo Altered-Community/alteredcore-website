@@ -3,50 +3,44 @@
     <h1 class="ac-page-header__title" i18n="@@events.title">Événements</h1>
   </header>
 
-  <nav class="ac-tabs events-tabs" role="tablist">
+  <div class="ac-tabs ac-tabs--underline ac-tabs--fill events-tabs" role="tablist">
     <button
       type="button"
       role="tab"
-      class="ac-tab"
-      [class.is-active]="activeTab() === 'calendar'"
       [attr.aria-selected]="activeTab() === 'calendar'"
       (click)="setTab('calendar')"
     >
-      <ac-icon name="calendar-days" [size]="20" />
+      <ac-icon name="calendar-days" [size]="18" />
       <span i18n="@@events.tabCalendar">Calendrier</span>
       @if (unifiedCount() > 0) {
-        <span class="ac-count">{{ unifiedCount() }}</span>
+        <span class="ac-count ac-count--soft">{{ unifiedCount() }}</span>
       }
     </button>
     <button
       type="button"
       role="tab"
-      class="ac-tab"
-      [class.is-active]="activeTab() === 'physical'"
       [attr.aria-selected]="activeTab() === 'physical'"
       (click)="setTab('physical')"
     >
-      <ac-icon name="map-pin" [size]="20" />
+      <ac-icon name="map-pin" [size]="18" />
       <span i18n="@@events.tabPhysical">Physique</span>
       @if (physicalCount() > 0) {
-        <span class="ac-count">{{ physicalCount() }}</span>
+        <span class="ac-count ac-count--soft">{{ physicalCount() }}</span>
       }
     </button>
     <button
       type="button"
       role="tab"
-      class="ac-tab"
-      [class.is-active]="activeTab() === 'bga'"
       [attr.aria-selected]="activeTab() === 'bga'"
       (click)="setTab('bga')"
     >
-      <ac-icon name="globe" [size]="20" />
+      <ac-icon name="globe" [size]="18" />
       <span i18n="@@events.tabBga">En ligne (BGA)</span>
       @if (bgaCount() > 0) {
-        <span class="ac-count">{{ bgaCount() }}</span>
+        <span class="ac-count ac-count--soft">{{ bgaCount() }}</span>
       }
     </button>
-  </nav>
+  </div>
 
   @if (loading()) {
     <div class="ac-card events-loading">
@@ -66,7 +60,6 @@
             <button
               type="button"
               class="ac-chip"
-              [class.is-on]="calendarSource() === 'all'"
               [attr.aria-pressed]="calendarSource() === 'all'"
               (click)="calendarSource.set('all')"
               i18n="@@events.filterAll"
@@ -76,7 +69,6 @@
             <button
               type="button"
               class="ac-chip"
-              [class.is-on]="calendarSource() === 'physical'"
               [attr.aria-pressed]="calendarSource() === 'physical'"
               (click)="calendarSource.set('physical')"
             >
@@ -86,7 +78,6 @@
             <button
               type="button"
               class="ac-chip"
-              [class.is-on]="calendarSource() === 'bga'"
               [attr.aria-pressed]="calendarSource() === 'bga'"
               (click)="calendarSource.set('bga')"
             >
@@ -131,7 +122,7 @@
                   type="button"
                   class="events-cal-day"
                   [class.is-today]="cell.isToday"
-                  [class.is-selected]="selectedDate() === cell.dateKey"
+                  [attr.aria-pressed]="selectedDate() === cell.dateKey"
                   [class.has-events]="cell.hasEvents"
                   [class.has-frontier]="!!cell.frontierColor"
                   [class.has-frontier-start]="!!cell.frontierStartLabel"

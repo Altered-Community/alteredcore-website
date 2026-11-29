@@ -158,7 +158,7 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
         <!-- English -->
         <div class="col-lg-6">
             <div class="card-altered p-3">
-                <h6 class="fw-bold mb-3"><span class="badge bg-primary me-1" style="font-size:.7rem">EN</span> English</h6>
+                <h6 class="fw-bold mb-3"><span class="ac-badge ac-badge--blue me-1">EN</span> English</h6>
                 <div class="mb-3">
                     <label class="form-label">Title <span class="text-danger">*</span></label>
                     <input type="text" name="title_en" class="form-control" value="<?= h($news['title_en']) ?>" required>
@@ -184,7 +184,7 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
         <!-- French -->
         <div class="col-lg-6">
             <div class="card-altered p-3">
-                <h6 class="fw-bold mb-3"><span class="badge text-bg-primary me-1" style="font-size:.7rem">FR</span> French</h6>
+                <h6 class="fw-bold mb-3"><span class="ac-badge ac-badge--blue me-1">FR</span> French</h6>
                 <div class="mb-3">
                     <label class="form-label">Title <span class="text-danger">*</span></label>
                     <input type="text" name="title_fr" class="form-control" value="<?= h($news['title_fr']) ?>" required>

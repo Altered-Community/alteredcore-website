@@ -3,6 +3,41 @@
     <h1 class="ac-page-header__title" i18n="@@vote.title">Vote des decks</h1>
   </header>
 
+  <ng-template #deckTile let-deck let-showFrustrating="showFrustrating">
+    <div
+      class="vote-tile"
+      [attr.data-faction]="deck.faction | lowercase"
+      [class.is-frustrating]="showFrustrating && isFrustrating(deck.id)"
+      [attr.draggable]="canVote()"
+      (dragstart)="onDragStart(deck.id, $event)"
+      (dragend)="onDragEnd()"
+    >
+      <button
+        type="button"
+        class="vote-tile-main"
+        [attr.aria-pressed]="canVote() ? selectedDeckId() === deck.id : null"
+        (click)="onTileClick(deck)"
+      >
+        @if (deck.heroRef) {
+          <img [src]="heroImgUrl(deck.heroRef)" [alt]="deck.hero" loading="lazy" />
+        } @else {
+          <span class="vote-tile-noimg">{{ deck.hero }}</span>
+        }
+        <span class="vote-tile-badges" aria-hidden="true">{{ badges(deck) }}</span>
+        <span class="vote-tile-author">{{ deck.author }}</span>
+      </button>
+      <button
+        type="button"
+        acIconButton="info"
+        size="sm"
+        variant="ghost"
+        class="vote-tile-info"
+        [ariaLabel]="infoLabel"
+        (click)="openDetail(deck)"
+      ></button>
+    </div>
+  </ng-template>
+
   @if (loading()) {
     <div class="ac-card vote-loading">
       <div class="ac-spinner" role="status"></div>
@@ -46,45 +81,30 @@
             </button>
             <div
               class="vote-drop"
-              tabindex="0"
               [class.is-over]="dragOverZone() === 't-' + tier.points"
-              (click)="onZoneClick(tier.points)"
-              (keydown.enter)="onZoneClick(tier.points)"
               (dragover)="onDragOver('t-' + tier.points, $event)"
               (dragleave)="onDragLeave('t-' + tier.points)"
               (drop)="onDrop(tier.points, $event)"
             >
               @for (deck of decksInTier(tier.points); track deck.id) {
-                <div
-                  class="vote-tile"
-                  [attr.data-faction]="deck.faction | lowercase"
-                  [class.is-selected]="selectedDeckId() === deck.id"
-                  [class.is-frustrating]="isFrustrating(deck.id)"
-                  [attr.draggable]="canVote()"
-                  (dragstart)="onDragStart(deck.id, $event)"
-                  (dragend)="onDragEnd()"
-                >
-                  <button type="button" class="vote-tile-main" (click)="onTileClick(deck); $event.stopPropagation()">
-                    @if (deck.heroRef) {
-                      <img [src]="heroImgUrl(deck.heroRef)" [alt]="deck.hero" loading="lazy" />
-                    } @else {
-                      <span class="vote-tile-noimg">{{ deck.hero }}</span>
-                    }
-                    <span class="vote-tile-badges" aria-hidden="true">{{ badges(deck) }}</span>
-                    <span class="vote-tile-author">{{ deck.author }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    acIconButton="info"
-                    size="sm"
-                    variant="ghost"
-                    class="vote-tile-info"
-                    [ariaLabel]="infoLabel"
-                    (click)="detailDeck.set(deck); $event.stopPropagation()"
-                  ></button>
-                </div>
+                <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck, showFrustrating: true }" />
               } @empty {
-                <span class="vote-drop-hint" i18n="@@vote.dropHere">Déposer ici</span>
+                @if (!selectedDeckId()) {
+                  <span class="vote-drop-hint" i18n="@@vote.dropHere">Déposer ici</span>
+                }
+              }
+              @if (selectedDeckId() && canVote()) {
+                <button
+                  type="button"
+                  acButton
+                  variant="ghost"
+                  size="sm"
+                  class="vote-place-btn"
+                  (click)="onZoneClick(tier.points)"
+                  i18n="@@vote.dropHere"
+                >
+                  Déposer ici
+                </button>
               }
             </div>
           </section>
@@ -98,7 +118,6 @@
             <button
               type="button"
               class="ac-chip"
-              [class.is-on]="factionFilter() === ''"
               [attr.aria-pressed]="factionFilter() === ''"
               (click)="factionFilter.set('')"
               i18n="@@vote.filterAllFactions"
@@ -109,7 +128,6 @@
               <button
                 type="button"
                 class="ac-chip"
-                [class.is-on]="factionFilter() === f"
                 [attr.aria-pressed]="factionFilter() === f"
                 (click)="factionFilter.set(f)"
               >
@@ -121,104 +139,33 @@
 
         <div
           class="vote-drop"
-          tabindex="0"
           [class.is-over]="dragOverZone() === 'pool'"
-          (click)="onZoneClick(null)"
-          (keydown.enter)="onZoneClick(null)"
           (dragover)="onDragOver('pool', $event)"
           (dragleave)="onDragLeave('pool')"
           (drop)="onDrop(null, $event)"
         >
           @for (deck of poolDecks(); track deck.id) {
-            <div
-              class="vote-tile"
-              [attr.data-faction]="deck.faction | lowercase"
-              [class.is-selected]="selectedDeckId() === deck.id"
-              [attr.draggable]="canVote()"
-              (dragstart)="onDragStart(deck.id, $event)"
-              (dragend)="onDragEnd()"
-            >
-              <button type="button" class="vote-tile-main" (click)="onTileClick(deck); $event.stopPropagation()">
-                @if (deck.heroRef) {
-                  <img [src]="heroImgUrl(deck.heroRef)" [alt]="deck.hero" loading="lazy" />
-                } @else {
-                  <span class="vote-tile-noimg">{{ deck.hero }}</span>
-                }
-                <span class="vote-tile-badges" aria-hidden="true">{{ badges(deck) }}</span>
-                <span class="vote-tile-author">{{ deck.author }}</span>
-              </button>
-              <button
-                type="button"
-                acIconButton="info"
-                size="sm"
-                variant="ghost"
-                class="vote-tile-info"
-                [ariaLabel]="infoLabel"
-                (click)="detailDeck.set(deck); $event.stopPropagation()"
-              ></button>
-            </div>
+            <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck, showFrustrating: false }" />
           } @empty {
-            <span class="vote-drop-hint" i18n="@@vote.poolEmpty">Tous les decks de ce filtre sont classés.</span>
+            @if (!selectedDeckId()) {
+              <span class="vote-drop-hint" i18n="@@vote.poolEmpty">Tous les decks de ce filtre sont classés.</span>
+            }
+          }
+          @if (selectedDeckId() && canVote()) {
+            <button
+              type="button"
+              acButton
+              variant="ghost"
+              size="sm"
+              class="vote-place-btn"
+              (click)="onZoneClick(null)"
+              i18n="@@vote.dropHere"
+            >
+              Déposer ici
+            </button>
           }
         </div>
       </section>
     }
-  }
-
-  @if (detailDeck(); as deck) {
-    <div class="vote-modal-backdrop" role="dialog" aria-modal="true">
-      <button type="button" class="vote-modal-scrim" [attr.aria-label]="closeLabel" (click)="detailDeck.set(null)"></button>
-      <div class="ac-card vote-modal">
-        <header class="vote-modal-head">
-          <h2>{{ deck.hero }} — {{ deck.faction }}</h2>
-          <button type="button" acIconButton="x" variant="ghost" [ariaLabel]="closeLabel" (click)="detailDeck.set(null)"></button>
-        </header>
-        <div class="vote-modal-meta">
-          <span>{{ deck.author }}</span>
-          <span class="ac-badge">{{ deck.difficulty }}</span>
-          @for (a of deck.archetypes; track a) {
-            <span class="ac-badge ac-badge--blue">{{ a }}</span>
-          }
-          @if (deck.url) {
-            <a class="ac-button ac-button--sm ac-button--secondary" [href]="deck.url" target="_blank" rel="noopener">
-              <ac-icon name="external-link" />
-              <span i18n="@@vote.openDeck">Ouvrir le deck</span>
-            </a>
-          }
-          @if (canVote()) {
-            <button
-              type="button"
-              acButton
-              size="sm"
-              [variant]="isFrustrating(deck.id) ? 'primary' : 'secondary'"
-              (click)="toggleFrustrating(deck.id)"
-              i18n="@@vote.toggleFrustrating"
-            >
-              Frustrant
-            </button>
-          }
-        </div>
-
-        @if (deck.explanation) {
-          <p class="vote-explanation">{{ deck.explanation }}</p>
-        }
-
-        @for (grp of detailCardGroups(); track grp.type) {
-          <h3 class="vote-group-title">{{ grp.type }} ({{ grp.count }})</h3>
-          <div class="vote-cards-grid">
-            @for (c of grp.cards; track c.ref) {
-              <figure class="vote-card-fig">
-                <img [src]="cardImgUrl(c.ref)" [alt]="c.name" loading="lazy" />
-                @if (c.qty > 1) {
-                  <figcaption class="vote-card-qty">×{{ c.qty }}</figcaption>
-                }
-              </figure>
-            }
-          </div>
-        } @empty {
-          <p class="vote-drop-hint" i18n="@@vote.noCards">Decklist indisponible.</p>
-        }
-      </div>
-    </div>
   }
 </div>

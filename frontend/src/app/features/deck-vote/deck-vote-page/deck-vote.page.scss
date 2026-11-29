@@ -137,13 +137,17 @@
   &[data-faction='yzmir'] { --dcv-faction: var(--ac-faction-yzmir); }
 }
 
-.vote-tile.is-selected {
+.vote-tile:has(.vote-tile-main[aria-pressed='true']) {
   outline: 3px solid var(--ac-color-primary);
   outline-offset: 2px;
 }
 
 .vote-tile.is-frustrating {
   outline: 2px solid var(--ac-color-danger);
+}
+
+.vote-place-btn {
+  border: 1px dashed var(--ac-color-primary-border);
 }
 
 .vote-tile-main {
@@ -210,99 +214,4 @@
   right: var(--ac-space-1);
   background: var(--ac-color-overlay-chip);
   color: var(--ac-color-on-strong);
-}
-
-.vote-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--ac-z-overlay);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--ac-space-4);
-}
-
-.vote-modal-scrim {
-  position: absolute;
-  inset: 0;
-  border: 0;
-  padding: 0;
-  background: var(--ac-color-scrim);
-}
-
-.vote-modal {
-  position: relative;
-  z-index: 1;
-  width: min(56rem, 100%);
-  max-height: 90dvh;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ac-space-4);
-  box-shadow: var(--ac-shadow-dialog);
-}
-
-.vote-modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ac-space-2);
-}
-
-.vote-modal-head h2 {
-  margin: 0;
-  font: var(--ac-font-title);
-}
-
-.vote-modal-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ac-space-1-5);
-}
-
-.vote-explanation {
-  margin: 0;
-  white-space: pre-wrap;
-  color: var(--ac-color-text-muted);
-}
-
-.vote-group-title {
-  margin: 0;
-  font: var(--ac-font-body-strong);
-}
-
-.vote-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
-  gap: var(--ac-space-2);
-}
-
-.vote-card-fig {
-  position: relative;
-  margin: 0;
-  aspect-ratio: 5 / 7;
-  border-radius: var(--ac-radius-sm);
-  overflow: hidden;
-  background: var(--ac-color-bg-subtle);
-}
-
-.vote-card-fig img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.vote-card-qty {
-  position: absolute;
-  bottom: var(--ac-space-1);
-  right: var(--ac-space-1);
-  background: var(--ac-color-primary);
-  color: var(--ac-color-on-strong);
-  border-radius: var(--ac-radius-pill);
-  padding: 0 var(--ac-space-1-5);
-  font: var(--ac-font-caption);
-  font-weight: 700;
-  box-shadow: var(--ac-shadow-e3);
 }

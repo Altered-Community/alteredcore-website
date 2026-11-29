@@ -303,59 +303,42 @@
                   }
                 </div>
 
+                <ng-template #effectBlock let-lines>
+                  @for (line of lines; track $index) {
+                    <p class="card-effect-line">
+                      @for (part of line; track $index) {
+                        @switch (part.kind) {
+                          @case ('icon') {
+                            <span class="alteredicons card-glyph" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
+                          }
+                          @case ('number') {
+                            <span class="card-cost-digit">{{ part.glyph }}</span>
+                          }
+                          @default {
+                            <span
+                              [class.ac-text-strong]="part.bold"
+                              [class.card-effect-italic]="part.italic"
+                              [class.card-effect-underline]="part.underline"
+                              [class.card-effect-gold]="part.gold"
+                            >{{ part.text }}</span>
+                          }
+                        }
+                      }
+                    </p>
+                  }
+                </ng-template>
+
                 @if (mainEffectLines().length) {
                   <div class="ac-stack ac-stack--sm">
                     <div class="ac-text-overline" i18n="@@cardDetail.mainEffect">Effet principal</div>
-                    @for (line of mainEffectLines(); track $index) {
-                      <p class="card-effect-line">
-                        @for (part of line; track $index) {
-                          @switch (part.kind) {
-                            @case ('icon') {
-                              <span class="alteredicons card-glyph" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
-                            }
-                            @case ('number') {
-                              <span class="card-cost-digit">{{ part.glyph }}</span>
-                            }
-                            @default {
-                              <span
-                                [class.ac-text-strong]="part.bold"
-                                [class.card-effect-italic]="part.italic"
-                                [class.card-effect-underline]="part.underline"
-                                [class.card-effect-gold]="part.gold"
-                              >{{ part.text }}</span>
-                            }
-                          }
-                        }
-                      </p>
-                    }
+                    <ng-container *ngTemplateOutlet="effectBlock; context: { $implicit: mainEffectLines() }" />
                   </div>
                 }
 
                 @if (echoEffectLines().length) {
                   <div class="ac-stack ac-stack--sm">
                     <div class="ac-text-overline" i18n="@@cardDetail.echoEffect">Effet de réserve</div>
-                    @for (line of echoEffectLines(); track $index) {
-                      <p class="card-effect-line">
-                        @for (part of line; track $index) {
-                          @switch (part.kind) {
-                            @case ('icon') {
-                              <span class="alteredicons card-glyph" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
-                            }
-                            @case ('number') {
-                              <span class="card-cost-digit">{{ part.glyph }}</span>
-                            }
-                            @default {
-                              <span
-                                [class.ac-text-strong]="part.bold"
-                                [class.card-effect-italic]="part.italic"
-                                [class.card-effect-underline]="part.underline"
-                                [class.card-effect-gold]="part.gold"
-                              >{{ part.text }}</span>
-                            }
-                          }
-                        }
-                      </p>
-                    }
+                    <ng-container *ngTemplateOutlet="effectBlock; context: { $implicit: echoEffectLines() }" />
                   </div>
                 }
 

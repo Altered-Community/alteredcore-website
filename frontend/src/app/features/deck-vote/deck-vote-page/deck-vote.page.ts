@@ -1,34 +1,14 @@
-import { LowerCasePipe } from '@angular/common';
+import { LowerCasePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardImageUrl, heroPortraitUrl } from '../../shared/domain/card-art';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { heroPortraitUrl } from '../../shared/domain/card-art';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
-
-interface DeckCardEntry {
-  ref: string;
-  name: string;
-  qty: number;
-  type: string;
-  rarity: string;
-}
-
-interface VoteDeck {
-  id: string;
-  faction: string;
-  author: string;
-  difficulty: string;
-  archetypes: string[];
-  url: string;
-  explanation: string;
-  hero: string;
-  heroRef: string;
-  cards: DeckCardEntry[];
-}
+import { AcOverlayService } from '../../../ui/overlay';
+import { DeckVoteDetailOverlay, type DeckVoteDetailData, type VoteDeck } from './deck-vote-detail.overlay';
 
 interface VoteTier {
   points: number;
@@ -51,11 +31,9 @@ interface DeckVoteStatePayload {
   emoji: Record<string, string>;
 }
 
-const CARD_TYPE_ORDER = ['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT'];
-
 @Component({
   selector: 'app-deck-vote-page',
-  imports: [LowerCasePipe, AcButton, AcIconButton, AcIcon],
+  imports: [LowerCasePipe, NgTemplateOutlet, AcButton, AcIconButton, AcIcon],
   host: { '(document:keydown.escape)': 'onEscape()' },
   templateUrl: './deck-vote.page.html',
   styleUrl: './deck-vote.page.scss',
@@ -63,6 +41,7 @@ const CARD_TYPE_ORDER = ['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION
 export class DeckVotePage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly overlay = inject(AcOverlayService);
   protected readonly auth = inject(AuthService);
 
   protected readonly loading = signal(true);
@@ -75,9 +54,7 @@ export class DeckVotePage implements OnInit {
   protected readonly factionFilter = signal<string>('');
   protected readonly statusMessage = signal('');
   protected readonly statusError = signal(false);
-  protected readonly detailDeck = signal<VoteDeck | null>(null);
 
-  protected readonly closeLabel = $localize`:@@vote.closeDialog:Fermer`;
   protected readonly infoLabel = $localize`:@@vote.deckDetails:Détails du deck`;
 
   protected readonly canVote = computed(() => {
@@ -103,32 +80,8 @@ export class DeckVotePage implements OnInit {
     });
   });
 
-  protected readonly detailCardGroups = computed(() => {
-    const deck = this.detailDeck();
-    if (!deck) return [];
-    const groups = new Map<string, DeckCardEntry[]>();
-    for (const c of deck.cards) {
-      const list = groups.get(c.type) ?? [];
-      list.push(c);
-      groups.set(c.type, list);
-    }
-    return [...groups.entries()]
-      .sort(([a], [b]) => {
-        const ia = CARD_TYPE_ORDER.indexOf(a);
-        const ib = CARD_TYPE_ORDER.indexOf(b);
-        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-      })
-      .map(([type, cards]) => ({
-        type,
-        count: cards.reduce((n, c) => n + c.qty, 0),
-        cards,
-      }));
-  });
-
   protected onEscape(): void {
-    if (this.detailDeck()) {
-      this.detailDeck.set(null);
-    } else if (this.selectedDeckId()) {
+    if (this.selectedDeckId()) {
       this.selectedDeckId.set(null);
     }
   }
@@ -156,13 +109,22 @@ export class DeckVotePage implements OnInit {
     return heroPortraitUrl(heroRef);
   }
 
-  protected cardImgUrl(ref: string): string {
-    return cardImageUrl(ref, cardLocale());
+  protected openDetail(deck: VoteDeck): void {
+    this.overlay.open<DeckVoteDetailOverlay, void, DeckVoteDetailData>(DeckVoteDetailOverlay, {
+      title: `${deck.hero} — ${deck.faction}`,
+      width: 896,
+      data: {
+        deck,
+        canVote: this.canVote(),
+        isFrustrating: () => this.isFrustrating(deck.id),
+        toggleFrustrating: () => this.toggleFrustrating(deck.id),
+      },
+    });
   }
 
   protected onTileClick(deck: VoteDeck): void {
     if (!this.canVote()) {
-      this.detailDeck.set(deck);
+      this.openDetail(deck);
       return;
     }
     this.selectedDeckId.update((cur) => (cur === deck.id ? null : deck.id));

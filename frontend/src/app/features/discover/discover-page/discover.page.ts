@@ -112,60 +112,8 @@ export class DiscoverPage implements OnInit, OnDestroy {
       for (const s of sections) this.observer.observe(s);
     }
 
-    // Wire faction chip tabs inside `#discover-world` rendered from CMS section HTML.
-    const world = root.querySelector<HTMLElement>('#discover-world');
-    if (world) {
-      const tabs = Array.from(world.querySelectorAll<HTMLButtonElement>('.discover-chip[role=tab]'));
-      const panels = Array.from(world.querySelectorAll<HTMLElement>('.discover-faction[role=tabpanel]'));
-      const activate = (faction: string) => {
-        for (const t of tabs) {
-          const active = t.dataset['faction'] === faction;
-          t.setAttribute('aria-selected', active ? 'true' : 'false');
-          t.tabIndex = active ? 0 : -1;
-        }
-        for (const p of panels) {
-          const active = p.dataset['faction'] === faction;
-          p.hidden = !active;
-        }
-      };
-      for (const t of tabs) {
-        t.addEventListener('click', () => {
-          const f = t.dataset['faction'];
-          if (f) activate(f);
-        });
-      }
-      const m = /^#world-([a-z]+)$/.exec(this.doc.defaultView?.location.hash ?? '');
-      if (m && panels.some((p) => p.dataset['faction'] === m[1])) {
-        activate(m[1]);
-      }
-    }
-
-    // Wire format chip tabs inside `#discover-formats`.
-    const formats = root.querySelector<HTMLElement>('#discover-formats');
-    if (formats) {
-      const fTabs = Array.from(formats.querySelectorAll<HTMLButtonElement>('[role=tab]'));
-      const fPanels = Array.from(formats.querySelectorAll<HTMLElement>('[role=tabpanel]'));
-      const activateFormat = (slug: string) => {
-        for (const t of fTabs) {
-          const on = t.dataset['format'] === slug;
-          t.setAttribute('aria-selected', on ? 'true' : 'false');
-          t.tabIndex = on ? 0 : -1;
-        }
-        for (const p of fPanels) {
-          p.hidden = p.dataset['format'] !== slug;
-        }
-      };
-      for (const t of fTabs) {
-        t.addEventListener('click', () => {
-          const slug = t.dataset['format'];
-          if (slug) activateFormat(slug);
-        });
-      }
-      const fm = /^#decks-([a-z_]+)$/.exec(this.doc.defaultView?.location.hash ?? '');
-      if (fm && fPanels.some((p) => p.dataset['format'] === fm[1])) {
-        activateFormat(fm[1]);
-      }
-    }
+    this.wireTabGroup(root.querySelector<HTMLElement>('#discover-world'), '.discover-chip[role=tab]', '.discover-faction[role=tabpanel]', 'faction', /^#world-([a-z]+)$/);
+    this.wireTabGroup(root.querySelector<HTMLElement>('#discover-formats'), '[role=tab]', '[role=tabpanel]', 'format', /^#decks-([a-z_]+)$/);
 
     // Wire gameplay day-phase loop & cues.
     const video = root.querySelector<HTMLVideoElement>('.discover-visual__video');
@@ -254,6 +202,38 @@ export class DiscoverPage implements OnInit, OnDestroy {
         video.pause();
         restart();
       }
+    }
+  }
+
+  private wireTabGroup(
+    container: HTMLElement | null,
+    tabSelector: string,
+    panelSelector: string,
+    datasetKey: string,
+    hashPattern: RegExp,
+  ): void {
+    if (!container) return;
+    const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>(tabSelector));
+    const panels = Array.from(container.querySelectorAll<HTMLElement>(panelSelector));
+    const activate = (value: string) => {
+      for (const t of tabs) {
+        const active = t.dataset[datasetKey] === value;
+        t.setAttribute('aria-selected', active ? 'true' : 'false');
+        t.tabIndex = active ? 0 : -1;
+      }
+      for (const p of panels) {
+        p.hidden = p.dataset[datasetKey] !== value;
+      }
+    };
+    for (const t of tabs) {
+      t.addEventListener('click', () => {
+        const value = t.dataset[datasetKey];
+        if (value) activate(value);
+      });
+    }
+    const match = hashPattern.exec(this.doc.defaultView?.location.hash ?? '');
+    if (match && panels.some((p) => p.dataset[datasetKey] === match[1])) {
+      activate(match[1]);
     }
   }
 }
