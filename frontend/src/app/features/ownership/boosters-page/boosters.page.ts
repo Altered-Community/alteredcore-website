@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardImageUrl } from '../../../core/card-art';
+import { cardImageUrl } from '../../shared/domain/card-art';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';

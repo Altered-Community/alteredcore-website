@@ -8,12 +8,15 @@
  * (`v2:` prefix) with transparent legacy AES-256-CBC read fallback.
  */
 
+require_once __DIR__ . '/auth-token-cipher.php';
 require_once __DIR__ . '/service-client.php';
 
 final class AuthSessionManager
 {
-    public const GCM_PREFIX = 'v2:';
+    public const GCM_PREFIX = AuthTokenCipher::GCM_PREFIX;
     public const REMEMBER_TTL_SECS = 15 * 86400;
+
+    private AuthTokenCipher $cipher;
 
     /** @var callable(): ?PDO */
     private $dbProvider;
@@ -58,33 +61,37 @@ final class AuthSessionManager
 
     /**
      * @param array<string, mixed> $config
+     * @param array{
+     *   db?: ?callable(): ?PDO,
+     *   setting?: ?callable(string, string): string,
+     *   clock?: ?callable(): int,
+     *   httpPost?: ?callable(string, array<string, mixed>): array{status: int, body: ?string, error: string},
+     *   httpGetBearer?: ?callable(string, string): array{status: int, body: ?string, error: string},
+     *   cookieWriter?: ?callable(string, string, array<string, mixed>): void,
+     *   sessionRegenerator?: ?callable(): void,
+     *   isHttps?: ?callable(): bool,
+     *   sqlRewriter?: ?callable(string): string
+     * } $deps
      * @param array<string, mixed>|null $sessionOverride
      * @param array<string, mixed>|null $cookiesOverride
      */
     public function __construct(
         array $config = [],
-        ?callable $dbProvider = null,
-        ?callable $settingReader = null,
-        ?callable $clock = null,
-        ?callable $httpPost = null,
-        ?callable $httpGetBearer = null,
-        ?callable $cookieWriter = null,
-        ?callable $sessionRegenerator = null,
-        ?callable $isHttps = null,
-        ?callable $sqlRewriter = null,
+        array $deps = [],
         ?array &$sessionOverride = null,
         ?array &$cookiesOverride = null
     ) {
         $this->config             = $config;
-        $this->dbProvider         = $dbProvider         ?? static fn() => function_exists('getDB') ? getDB() : null;
-        $this->settingReader      = $settingReader      ?? static fn(string $k, string $d = ''): string => function_exists('getSetting') ? getSetting($k, $d) : $d;
-        $this->clock              = $clock              ?? static fn(): int => time();
-        $this->httpPost           = $httpPost           ?? [self::class, 'defaultHttpPost'];
-        $this->httpGetBearer      = $httpGetBearer      ?? [self::class, 'defaultHttpGetBearer'];
-        $this->cookieWriter       = $cookieWriter       ?? [self::class, 'defaultCookieWriter'];
-        $this->sessionRegenerator = $sessionRegenerator ?? [self::class, 'defaultSessionRegenerator'];
-        $this->isHttps            = $isHttps            ?? static fn(): bool => function_exists('request_is_https') ? request_is_https() : false;
-        $this->sqlRewriter        = $sqlRewriter        ?? static fn(string $sql): string => function_exists('q') ? q($sql) : $sql;
+        $this->cipher             = new AuthTokenCipher((string)$this->cfg('ENCRYPTION_KEY', ''));
+        $this->dbProvider         = $deps['db']                 ?? static fn() => function_exists('getDB') ? getDB() : null;
+        $this->settingReader      = $deps['setting']            ?? static fn(string $k, string $d = ''): string => function_exists('getSetting') ? getSetting($k, $d) : $d;
+        $this->clock              = $deps['clock']              ?? static fn(): int => time();
+        $this->httpPost           = $deps['httpPost']           ?? [self::class, 'defaultHttpPost'];
+        $this->httpGetBearer      = $deps['httpGetBearer']      ?? [self::class, 'defaultHttpGetBearer'];
+        $this->cookieWriter       = $deps['cookieWriter']       ?? [self::class, 'defaultCookieWriter'];
+        $this->sessionRegenerator = $deps['sessionRegenerator'] ?? [self::class, 'defaultSessionRegenerator'];
+        $this->isHttps            = $deps['isHttps']            ?? static fn(): bool => function_exists('request_is_https') ? request_is_https() : false;
+        $this->sqlRewriter        = $deps['sqlRewriter']        ?? static fn(string $sql): string => function_exists('q') ? q($sql) : $sql;
 
         if ($sessionOverride !== null) {
             $this->sessionRef = &$sessionOverride;
@@ -151,57 +158,17 @@ final class AuthSessionManager
         return ($this->clock)();
     }
 
-    private function encryptionKey(): string
-    {
-        return (string)$this->cfg('ENCRYPTION_KEY', '');
-    }
-
-    // ── Authenticated Encryption (AES-256-GCM + legacy CBC fallback) ────────
+    // ── Authenticated Encryption (delegated to AuthTokenCipher) ──────────────
 
     public function encrypt(string $plaintext): string
     {
-        $rawKey = hash('sha256', $this->encryptionKey(), true);
-        $iv     = random_bytes(12);
-        $tag    = '';
-        $cipher = openssl_encrypt($plaintext, 'aes-256-gcm', $rawKey, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
-        if ($cipher === false || strlen($tag) !== 16) {
-            throw new RuntimeException('AES-256-GCM encryption failed');
-        }
-        return self::GCM_PREFIX . base64_encode($iv . $tag . $cipher);
+        return $this->cipher->encrypt($plaintext);
     }
 
-    /**
-     * Decrypt `v2:` AES-256-GCM payloads (verifying authenticity tag) or fall back
-     * transparently to legacy AES-256-CBC ciphertexts written before the upgrade.
-     *
-     * @return string|false
-     */
+    /** @return string|false */
     public function decrypt(string $ciphertext)
     {
-        if ($ciphertext === '') {
-            return false;
-        }
-        if (str_starts_with($ciphertext, self::GCM_PREFIX)) {
-            $raw = base64_decode(substr($ciphertext, strlen(self::GCM_PREFIX)), true);
-            if ($raw === false || strlen($raw) < 28) {
-                return false;
-            }
-            $iv     = substr($raw, 0, 12);
-            $tag    = substr($raw, 12, 16);
-            $cipher = substr($raw, 28);
-            $rawKey = hash('sha256', $this->encryptionKey(), true);
-            return openssl_decrypt($cipher, 'aes-256-gcm', $rawKey, OPENSSL_RAW_DATA, $iv, $tag);
-        }
-
-        // Legacy AES-256-CBC fallback for pre-upgrade DB tokens / remember cookies.
-        $raw   = base64_decode($ciphertext, true);
-        $ivLen = openssl_cipher_iv_length('aes-256-cbc');
-        if ($raw === false || $ivLen === false || strlen($raw) <= $ivLen) {
-            return false;
-        }
-        $iv     = substr($raw, 0, $ivLen);
-        $cipher = substr($raw, $ivLen);
-        return openssl_decrypt($cipher, 'aes-256-cbc', $this->encryptionKey(), 0, $iv);
+        return $this->cipher->decrypt($ciphertext);
     }
 
     // ── Session Clearing & Global Logout ────────────────────────────────────

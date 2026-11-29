@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
-import { BGA_LABEL, bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../../../core/formats';
+import { BGA_LABEL, bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../domain/formats';
 import { AcButton } from '../../../ui/buttons';
 import { AcChip } from '../../../ui/chips';
 import { AcInput, AcRadioCard, AcSegmented, AcTextarea } from '../../../ui/fields';

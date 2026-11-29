@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { of, throwError, type Observable } from 'rxjs';
-import type { AbilityRef, EffectBlock } from '../../../core/card-filters';
-import { CardCatalogService, NO_CONDITION, toAbilityRefs, type AbilityKind } from '../../../core/card-catalog.service';
-import type { CardSearchParams, EffectFilterBlock } from '../../../core/models';
+import type { AbilityRef, EffectBlock } from '../../shared/domain/card-filters';
+import { CardCatalogService, NO_CONDITION, toAbilityRefs, type AbilityKind } from '../../shared/domain/card-catalog.service';
+import type { CardSearchParams, EffectFilterBlock } from '../../shared/domain/models';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcOverlayRef, type AcStepConfig } from '../../../ui/overlay';
 import type { AbilityPickerData } from '../ability-picker/ability-picker.overlay';

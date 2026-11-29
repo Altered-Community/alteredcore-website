@@ -3,8 +3,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
-import { DecksApiService } from '../../../core/decks-api.service';
-import type { Deck, DeckWrite } from '../../../core/models';
+import { DecksApiService } from '../../shared/domain/decks-api.service';
+import type { Deck, DeckWrite } from '../../shared/domain/models';
 import { EquinoxImport } from './equinox-import';
 
 /** A ZIP with one stored entry. */

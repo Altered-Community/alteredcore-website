@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { Card } from '../../../core/models';
+import type { Card } from '../../../features/shared/domain/models';
 import { AcCardTile } from '../card-tile/card-tile';
 import { AcUniqueCard } from './unique-card';
 

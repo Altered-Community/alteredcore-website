@@ -11,11 +11,7 @@ require_once __DIR__ . '/service-client.php';
 
 function apiServiceUrl(string $service): ?string
 {
-    static $map = [
-        'decks'      => 'DECKS_API_URL',
-        'collection' => 'COLLECTION_API_URL',
-        'ownership'  => 'OWNERSHIP_API_URL',
-    ];
+    $map   = acProxyServiceEnvMap();
     $const = $map[$service] ?? null;
     if ($const === null || !defined($const)) {
         return null;

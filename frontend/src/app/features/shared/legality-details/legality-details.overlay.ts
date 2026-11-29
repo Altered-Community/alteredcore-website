@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { legalityCheckLabel, legalityRuleLabel, type DeckLegality } from '../../../core/deck-legality';
+import { legalityCheckLabel, legalityRuleLabel, type DeckLegality } from '../domain/deck-legality';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 

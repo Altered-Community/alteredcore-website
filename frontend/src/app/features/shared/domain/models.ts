@@ -1,6 +1,7 @@
+import type { Locale } from '../../../core/i18n/locale.service';
 import type { NumericFilterInput } from './numeric-filter';
 
-export type Locale = 'en' | 'fr';
+export type { Locale };
 
 export type RarityRef = 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED' | string;
 export type CardTypeRef =

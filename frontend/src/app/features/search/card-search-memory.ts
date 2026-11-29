@@ -1,6 +1,6 @@
 import { Service } from '@angular/core';
-import { defaultEnvironment, type CardSource, type SearchFilters } from '../../core/card-filters';
-import type { DeckFormat } from '../../core/models';
+import { defaultEnvironment, type CardSource, type SearchFilters } from '../shared/domain/card-filters';
+import type { DeckFormat } from '../shared/domain/models';
 
 /** The editor's search of one deck: the last tab, and the filters of each tab. */
 interface RememberedSearch {

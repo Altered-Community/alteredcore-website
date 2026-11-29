@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal } from '@angular/core';
-import { DeckStore, displayName } from '../../../core/deck-store';
-import type { Card, HydratedLine } from '../../../core/models';
-import { familyKey } from '../../../core/ownership-api.service';
+import { DeckStore, displayName } from '../../shared/domain/deck-store';
+import type { Card, HydratedLine } from '../../shared/domain/models';
+import { familyKey } from '../../shared/domain/ownership-api.service';
 import { AcCardPile } from '../../../ui/metier';
 import { AcSkeleton } from '../../../ui/containers';
 import { AcOverlayService } from '../../../ui/overlay';

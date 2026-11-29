@@ -5,7 +5,7 @@ import { RouteReuseStrategy, TitleStrategy, UrlSerializer, provideRouter, withCo
 import { appRoutes } from './app.routes';
 import { AuthService, AuthSession } from './core/auth/auth.service';
 import { SiteBootstrapService } from './core/bootstrap/site-bootstrap.service';
-import { DeckCreateFailurePrompt } from './core/deck-create-failure';
+import { DeckCreateFailurePrompt } from './features/shared/domain/deck-create-failure';
 import { authExpiryInterceptor } from './core/http/auth-expiry.interceptor';
 import { cardsSetFallbackInterceptor } from './core/http/cards-set-fallback.interceptor';
 import { prefetchInterceptor } from './core/http/prefetch.interceptor';

@@ -1,5 +1,5 @@
-import { factionFromReference, toDeckListItem, type DeckListItem } from '../../../core/deck-view';
-import type { Deck } from '../../../core/models';
+import { factionFromReference, toDeckListItem, type DeckListItem } from '../../shared/domain/deck-view';
+import type { Deck } from '../../shared/domain/models';
 
 /**
  * Starter Deck Contest entries: a snapshot bundled with the SPA (`starter-deck-contest.json`, the

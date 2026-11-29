@@ -1,6 +1,6 @@
 import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
-import { setOfReference } from '../../../core/card-art';
-import type { Locale } from '../../../core/models';
+import { setOfReference } from '../../shared/domain/card-art';
+import type { Locale } from '../../shared/domain/models';
 
 export const FACTIONS = ['AX', 'BR', 'LY', 'MU', 'OR', 'YZ'] as const;
 export type Faction = (typeof FACTIONS)[number];

@@ -12,14 +12,20 @@
   }
 
   <main class="site-main">
-    <router-outlet />
+    @if (showMaintenance()) {
+      <app-maintenance-page />
+    } @else {
+      <router-outlet />
+    }
   </main>
 </div>
 
 <ac-site-footer />
 <ac-cookie-consent />
-<app-card-scan-fab />
-<app-hidden-creatures-overlay />
+@if (!showMaintenance()) {
+  <app-card-scan-fab />
+  <app-hidden-creatures-overlay />
+}
 
 @if (pwa.installAvailable()) {
   <div class="ac-pwa-toast" role="dialog" aria-labelledby="ac-pwa-title">

@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import {
   CardCatalogService,
   NO_CONDITION,

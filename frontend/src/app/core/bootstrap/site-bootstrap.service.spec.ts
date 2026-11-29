@@ -78,10 +78,10 @@ describe('SiteBootstrapService', () => {
     http.verify();
   });
 
-  it('enforces hiddenFeatureSlugs with alias groups for non-admins and bypasses for admins', () => {
+  it('enforces server-expanded hiddenFeatureSlugs for non-admins and bypasses for admins', () => {
     mountBootstrapScript({
       baseUrl: '',
-      flags: { hiddenFeatureSlugs: ['ownership-history', 'rebuilder'] },
+      flags: { hiddenFeatureSlugs: ['ownership-history', 'history', 'rebuilder', 'decks'] },
       user: null,
     });
     initRuntimeBootstrap(document);

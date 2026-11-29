@@ -101,6 +101,7 @@ jobs:
           for d in "${MIRROR_DIRS[@]}"; do UNITS+=("$d|$d|$RP/$d|mirror"); done
           for d in "${PUSH_DIRS[@]}"; do UNITS+=("$d|$d|$RP/$d|push"); done
           for d in features/*/; do n="$(basename "$d")"; UNITS+=("feature_$n|${d%/}|$RP/features/$n|mirror"); done
+          UNITS+=("data_discover|data/discover|$RP/data/discover|mirror")
           UNITS+=("frontend_dist|frontend/dist|$RP/frontend/dist|mirror")
 
           # Préambule de connexion (identifiants par stdin, jamais loggés).

@@ -1,5 +1,5 @@
 import { CdkListbox, CdkOption, type ListboxValueChangeEvent } from '@angular/cdk/listbox';
-import type { RichPart } from '../../../core/card-text';
+import type { RichPart } from '../../../features/shared/domain/card-text';
 import { CdkConnectedOverlay, CdkOverlayOrigin, createRepositionScrollStrategy, type ConnectedPosition } from '@angular/cdk/overlay';
 import { _getEventTarget } from '@angular/cdk/platform';
 import { NgTemplateOutlet } from '@angular/common';

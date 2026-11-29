@@ -1,10 +1,10 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { AuthSession } from './auth/auth.service';
-import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
+import { AuthSession } from '../../../core/auth/auth.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { CollectionImportEntry } from './collection-csv';
-import { cardLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 /** Most copies of a card in the collection (the site's `set_qty` caps at 99). */
 export const COLLECTION_MAX = 99;

@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import type { AbilityRef, EffectBlock } from '../../../core/card-filters';
+import type { AbilityRef, EffectBlock } from '../../../features/shared/domain/card-filters';
 import { AcIcon } from '../../icon';
 import { AcRichLabel } from '../../fields';
 

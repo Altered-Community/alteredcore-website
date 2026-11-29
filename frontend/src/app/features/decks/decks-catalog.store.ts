@@ -2,12 +2,12 @@ import { Service, computed, effect, inject, linkedSignal, signal, untracked } fr
 import { rxResource } from '@angular/core/rxjs-interop';
 import { concatMap, finalize, from, map, of, switchMap, timer, toArray } from 'rxjs';
 import { AuthSession } from '../../core/auth/auth.service';
-import { CardCatalogService } from '../../core/card-catalog.service';
-import type { CardSuggestion } from '../../core/card-suggestions';
-import { guestDeckToWrite } from '../../core/deck-print-model';
-import { factionFromReference, toDeckListItem, type DeckListItem } from '../../core/deck-view';
-import { DecksApiService, type PublicDeckPage } from '../../core/decks-api.service';
-import { GuestDeckService } from '../../core/guest-deck.service';
+import { CardCatalogService } from '../shared/domain/card-catalog.service';
+import type { CardSuggestion } from '../shared/domain/card-suggestions';
+import { guestDeckToWrite } from '../shared/domain/deck-print-model';
+import { factionFromReference, toDeckListItem, type DeckListItem } from '../shared/domain/deck-view';
+import { DecksApiService, type PublicDeckPage } from '../shared/domain/decks-api.service';
+import { GuestDeckService } from '../shared/domain/guest-deck.service';
 import { uiLocale } from '../../core/i18n/locale.service';
 import { cardLocale } from '../../core/i18n/locale.service';
 import { rarityIcon } from '../../ui/chips/rarity';

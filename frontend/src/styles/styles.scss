@@ -370,9 +370,9 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
   }
 }
 
-@media (min-width: 576px) { @include col-rules(sm); }
+@media (min-width: 768px) { @include col-rules(sm); }
 @media (min-width: 768px) { @include col-rules(md); }
-@media (min-width: 992px) { @include col-rules(lg); }
+@media (min-width: 1200px) { @include col-rules(lg); }
 @media (min-width: 1200px) { @include col-rules(xl); }
 
 .d-flex { display: flex; }
@@ -476,7 +476,7 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
   }
   :where(::-webkit-scrollbar-thumb) {
     border: 2px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--ac-radius-sm);
     background: var(--ac-color-scrollbar) padding-box;
   }
   @media (hover: hover) {

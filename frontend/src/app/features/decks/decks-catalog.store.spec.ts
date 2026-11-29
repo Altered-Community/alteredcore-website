@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthSession } from '../../core/auth/auth.service';
-import { GuestDeckService } from '../../core/guest-deck.service';
+import { GuestDeckService } from '../shared/domain/guest-deck.service';
 import { DecksCatalogStore } from './decks-catalog.store';
 
 class TestAuthSession extends AuthSession {

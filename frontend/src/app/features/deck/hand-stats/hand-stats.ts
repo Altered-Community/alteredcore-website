@@ -1,8 +1,8 @@
 import { Component, computed, input } from '@angular/core';
-import { formatPercent, formatPrecisePercent, handStats, oddsCards } from '../../../core/hand-odds';
+import { formatPercent, formatPrecisePercent, handStats, oddsCards } from '../../shared/domain/hand-odds';
 import { uiLocale } from '../../../core/i18n/locale.service';
-import type { HydratedLine } from '../../../core/models';
-import { HAND_SIZE } from '../../../core/test-hand';
+import type { HydratedLine } from '../../shared/domain/models';
+import { HAND_SIZE } from '../../shared/domain/test-hand';
 import { AcCardSurface, AcCollapsible } from '../../../ui/containers';
 import { AcDonutChart, AcProbabilityBars, type AcDonutSegment, type AcProbabilityBar } from '../../../ui/metier';
 

@@ -1,7 +1,7 @@
 import { Component, afterNextRender, inject } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
-import { DeckStore } from '../../../core/deck-store';
+import { DeckStore } from '../../shared/domain/deck-store';
 import { AcNavigationHistory } from '../../../ui/nav';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openNewDeck } from '../../shared/new-deck/new-deck.overlay';

@@ -1,10 +1,10 @@
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { illegalLabel, problemCount, type DeckLegality } from '../../../core/deck-legality';
-import { cardCount, rarityLimits } from '../../../core/format-rules';
-import { DeckStore } from '../../../core/deck-store';
-import { formatInfo } from '../../../core/formats';
+import { illegalLabel, problemCount, type DeckLegality } from '../../shared/domain/deck-legality';
+import { cardCount, rarityLimits } from '../../shared/domain/format-rules';
+import { DeckStore } from '../../shared/domain/deck-store';
+import { formatInfo } from '../../shared/domain/formats';
 import { AcIconButton } from '../../../ui/buttons';
 import { AcBadge, AcTerrainTotals } from '../../../ui/chips';
 import { AcSkeleton } from '../../../ui/containers';

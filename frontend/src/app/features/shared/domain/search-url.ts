@@ -1,5 +1,5 @@
 import type { Params } from '@angular/router';
-import { runtimeConfig } from './bootstrap/site-bootstrap.service';
+import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
 import { ORDER_OPTIONS, typeOptionOf, type AltArtsMode, type CardSource, type SearchFilters } from './card-filters';
 import type { CardOrder } from './models';
 

@@ -499,6 +499,20 @@ function spaPublicServiceUrl(string $name): string
 }
 
 /**
+ * Canonical mapping of proxy service slugs to their environment constant names.
+ *
+ * @return array<string, string>
+ */
+function acProxyServiceEnvMap(): array
+{
+    return [
+        'decks'      => 'DECKS_API_URL',
+        'collection' => 'COLLECTION_API_URL',
+        'ownership'  => 'OWNERSHIP_API_URL',
+    ];
+}
+
+/**
  * Services relayed by `/api/v1/services/{name}/...` (`api/v1/services/proxy.php`): the ones that need
  * the user's Keycloak token. Server-side URLs, never sent to the browser.
  *
@@ -507,7 +521,7 @@ function spaPublicServiceUrl(string $name): string
 function spaProxyServices(): array
 {
     $out = [];
-    foreach (['decks' => 'DECKS_API_URL', 'collection' => 'COLLECTION_API_URL', 'ownership' => 'OWNERSHIP_API_URL'] as $name => $const) {
+    foreach (acProxyServiceEnvMap() as $name => $const) {
         if (defined($const) && (string)constant($const) !== '') {
             $out[$name] = rtrim((string)constant($const), '/');
         }

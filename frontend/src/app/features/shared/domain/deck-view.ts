@@ -5,7 +5,7 @@ import { formatInfo } from './formats';
 import { type DeckLegality, UNKNOWN_LEGALITY, legalityFromApi } from './deck-legality';
 import type { Card, Deck, DeckCardLine, DeckFormat, DeckHero, HydratedLine } from './models';
 import { deckLines, localizedText } from './models';
-import { cardLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 /** Rich line → Card (decks API detail lines and guest lines carry name, type, costs, powers). */
 export function lineToCard(line: DeckCardLine): Card {

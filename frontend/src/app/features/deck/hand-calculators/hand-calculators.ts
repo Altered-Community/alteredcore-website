@@ -1,9 +1,9 @@
 import { Component, computed, input, signal } from '@angular/core';
-import { bestFraction, oddsGroups, pAtLeast, pAtLeastOne, pComboBoth, type OddsGroup } from '../../../core/hand-odds';
-import type { HydratedLine } from '../../../core/models';
-import { cardImageSources } from '../../../core/card-art';
-import { GROUP_LABELS, groupIdOfType } from '../../../core/deck-view';
-import { HAND_SIZE } from '../../../core/test-hand';
+import { bestFraction, oddsGroups, pAtLeast, pAtLeastOne, pComboBoth, type OddsGroup } from '../../shared/domain/hand-odds';
+import type { HydratedLine } from '../../shared/domain/models';
+import { cardImageSources } from '../../shared/domain/card-art';
+import { GROUP_LABELS, groupIdOfType } from '../../shared/domain/deck-view';
+import { HAND_SIZE } from '../../shared/domain/test-hand';
 import { AcCardSurface } from '../../../ui/containers';
 import { AcCombobox, AcInput, type ComboOption } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';

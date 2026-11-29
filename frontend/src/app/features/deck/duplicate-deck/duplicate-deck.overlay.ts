@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { AuthSession } from '../../../core/auth/auth.service';
-import { DeckStore } from '../../../core/deck-store';
+import { DeckStore } from '../../shared/domain/deck-store';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput } from '../../../ui/fields';
 import { AcBreakpointService } from '../../../ui/layout.services';

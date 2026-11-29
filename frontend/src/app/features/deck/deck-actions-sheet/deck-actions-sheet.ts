@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import type { DeckImageSource } from '../../../core/deck-image';
+import type { DeckImageSource } from '../../shared/domain/deck-image';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayRef } from '../../../ui/overlay';
 import { runDeckImageAction, type DeckImageAction } from '../deck-image-actions';

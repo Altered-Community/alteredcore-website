@@ -1,4 +1,4 @@
-import { type DeckListItem } from '../../core/deck-view';
+import { type DeckListItem } from '../shared/domain/deck-view';
 import { uiLocale } from '../../core/i18n/locale.service';
 import type { AcOption } from '../../ui/fields';
 import { FACTIONS } from '../../ui/metier';

@@ -1,4 +1,4 @@
-import type { DeckListItem } from '../../core/deck-view';
+import type { DeckListItem } from '../shared/domain/deck-view';
 import { EMPTY_DECK_FILTERS, filterDecks, matchDecks } from './deck-filters';
 import { parseDecklist } from './import-deck/import-deck.overlay';
 

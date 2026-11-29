@@ -1,4 +1,4 @@
-import type { Deck } from '../../core/models';
+import type { Deck } from '../shared/domain/models';
 import { EMPTY_COMMUNITY, addCommunityPage, toCommunityQuery } from './community-pages';
 import { EMPTY_DECK_FILTERS } from './deck-filters';
 

@@ -15,11 +15,16 @@ assertSame(true, isset($bySlug['hero-tier-list']), 'hero-tier-list page slug is 
 assertSame(false, array_key_exists('file', $bySlug['cards']), 'legacy file key is stripped from feature pages');
 assertSame(false, array_key_exists('type', $bySlug['hero-tier-list']), 'legacy embed type key is stripped');
 
-// 2. featureSpaHooks() collects card-scan bootstrap config and cards deck_meta callback declaratively
+// 2. featureSpaHooks() collects flags, bootstrap extensions, route_meta, redirects, and slug_aliases declaratively
 $hooks = featureSpaHooks();
 assertSame(true, is_array($hooks['bootstrap']), 'featureSpaHooks returns bootstrap array');
-assertSame(true, isset($hooks['bootstrap']['cardScanApiUrl']), 'card-scan contributes cardScanApiUrl via spa-hooks');
-assertSame(true, is_callable($hooks['deck_meta']), 'cards contributes deck_meta callback via spa-hooks');
+assertSame(true, is_array($hooks['flags']), 'featureSpaHooks returns flags array');
+assertSame(true, array_key_exists('uniquesFrontierFormat', $hooks['bootstrap']), 'cards contributes uniquesFrontierFormat via spa-hooks');
+assertSame(true, isset($hooks['flags']['cardScanApiUrl']), 'card-scan contributes cardScanApiUrl via spa-hooks');
+assertSame(true, array_key_exists('ownershipActive', $hooks['flags']), 'ownership contributes ownershipActive via spa-hooks');
+assertSame(true, count($hooks['route_meta']) >= 1, 'cards contributes route_meta resolver via spa-hooks');
+assertSame(true, count($hooks['redirects']) >= 1, 'card-scan contributes redirect resolver via spa-hooks');
+assertSame(true, count($hooks['slug_aliases']) >= 5, 'features contribute slug_aliases declaratively');
 
 // 3. featureAdminSections() returns valid admin sections including altered-json and caches cleanly
 $sectionsA = featureAdminSections();

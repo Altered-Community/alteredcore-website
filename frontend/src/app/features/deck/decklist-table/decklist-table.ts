@@ -1,9 +1,9 @@
 import { Component, computed, inject, input } from '@angular/core';
-import { rarityOf, typeOf } from '../../../core/deck-rules';
-import type { DeckGroup } from '../../../core/deck-view';
-import type { HydratedLine } from '../../../core/models';
+import { rarityOf, typeOf } from '../../shared/domain/deck-rules';
+import type { DeckGroup } from '../../shared/domain/deck-view';
+import type { HydratedLine } from '../../shared/domain/models';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { localizedText } from '../../../core/models';
+import { localizedText } from '../../shared/domain/models';
 import { rarityIcon } from '../../../ui/chips';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';

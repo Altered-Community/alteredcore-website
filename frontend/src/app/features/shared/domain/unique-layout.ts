@@ -2,7 +2,7 @@ import qrcode from 'qrcode-generator';
 import { echoText } from './card-text';
 import type { Card } from './models';
 import { localizedText } from './models';
-import { cardLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 /**
  * Layout of a unique character card, from the Altered-Card-Renderer configuration

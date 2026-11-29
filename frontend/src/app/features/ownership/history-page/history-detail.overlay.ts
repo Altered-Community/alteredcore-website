@@ -1,6 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { cardImageUrl } from '../../../core/card-art';
+import { cardImageUrl } from '../../shared/domain/card-art';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcOverlayRef } from '../../../ui/overlay';

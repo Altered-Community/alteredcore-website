@@ -1,6 +1,6 @@
-import { lineIssuesOf, type DeckLegality } from '../../core/deck-legality';
-import type { DeckStore } from '../../core/deck-store';
-import { formatInfo } from '../../core/formats';
+import { lineIssuesOf, type DeckLegality } from '../shared/domain/deck-legality';
+import type { DeckStore } from '../shared/domain/deck-store';
+import { formatInfo } from '../shared/domain/formats';
 import type { AcOverlayService } from '../../ui/overlay';
 import { openLegalityDetails } from '../shared/legality-details/legality-details.overlay';
 

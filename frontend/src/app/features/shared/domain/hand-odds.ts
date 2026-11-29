@@ -2,7 +2,7 @@ import { isUniqueReference } from './card-art';
 import { rarityOf, typeOf } from './deck-rules';
 import type { HydratedLine } from './models';
 import { localizedText } from './models';
-import { cardLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 /**
  * Opening-hand odds, exact (hypergeometric), ported from the site's

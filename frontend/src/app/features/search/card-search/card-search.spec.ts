@@ -6,7 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import type { SiteBootstrapPayload } from '../../../core/bootstrap/site-bootstrap.models';
-import { flushFormats } from '../../../core/formats.testing';
+import { flushFormats } from '../../shared/domain/formats.testing';
 import { CardSearchStore } from '../card-search.store';
 import { CardSearch } from './card-search';
 

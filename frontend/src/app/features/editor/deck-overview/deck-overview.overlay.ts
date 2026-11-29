@@ -1,8 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
-import { illegalLabel, legalityRuleLabel, problemCount } from '../../../core/deck-legality';
-import { rarityLimits } from '../../../core/format-rules';
-import { DeckStore } from '../../../core/deck-store';
-import { formatInfo } from '../../../core/formats';
+import { illegalLabel, legalityRuleLabel, problemCount } from '../../shared/domain/deck-legality';
+import { rarityLimits } from '../../shared/domain/format-rules';
+import { DeckStore } from '../../shared/domain/deck-store';
+import { formatInfo } from '../../shared/domain/formats';
 import { AcButton } from '../../../ui/buttons';
 import { AcBadge } from '../../../ui/chips';
 import { AcProgressBar } from '../../../ui/containers';

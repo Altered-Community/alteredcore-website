@@ -128,3 +128,31 @@ foreach ([$root . '/features', $root . '/frontend'] as $scanDir) {
 }
 
 assertSame([], $offenders, 'no feature/frontend PHP file reads $_SESSION["user_id"] directly (use kcCurrentUserId())');
+
+// 3. Security & hygiene guardrails across auth/admin endpoints
+$localLogoutSrc = (string)file_get_contents($root . '/auth/local-logout.php');
+assertTrue(strpos($localLogoutSrc, "!== 'POST'") !== false && strpos($localLogoutSrc, 'csrfValid') !== false, 'auth/local-logout.php enforces POST + CSRF');
+
+$adminLogoutSrc = (string)file_get_contents($root . '/admin/logout.php');
+assertTrue(strpos($adminLogoutSrc, "!== 'POST'") !== false && strpos($adminLogoutSrc, 'csrfValid') !== false, 'admin/logout.php enforces POST + CSRF');
+
+$adminLoginSrc = (string)file_get_contents($root . '/admin/login.php');
+assertTrue(strpos($adminLoginSrc, 'session_start()') !== false && strpos($adminLoginSrc, '?redirect=') !== false, 'admin/login.php initializes session and forwards ?redirect=');
+
+require_once $root . '/includes/functions.php';
+if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+    @session_start();
+}
+require_once $root . '/auth/_local-helpers.php';
+$_SESSION = [];
+if (!defined('KC_URL')) {
+    define('KC_URL', '');
+}
+localAuthEstablishSession(99, 'superadmin', '', ['admin_logged_in' => true]);
+assertSame('superadmin', $_SESSION['local_username'] ?? null, 'localAuthEstablishSession always sets local_username even for admin without email');
+$_SESSION = [];
+
+$listmonkSrc = (string)file_get_contents($root . '/includes/listmonk.php');
+$translateSrc = (string)file_get_contents($root . '/admin/translate.php');
+assertTrue(strpos($listmonkSrc, 'curl_init') === false && strpos($listmonkSrc, 'AcServiceClient') !== false, 'includes/listmonk.php uses AcServiceClient');
+assertTrue(strpos($translateSrc, 'curl_init') === false && strpos($translateSrc, 'AcServiceClient') !== false, 'admin/translate.php uses AcServiceClient');

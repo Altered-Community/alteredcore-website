@@ -6,7 +6,6 @@
  * - Resolves server-side SEO / OpenGraph / oEmbed metadata and HTTP status codes
  */
 
-require_once dirname(__DIR__) . '/features/cards/includes/altered-catalog.php';
 require_once __DIR__ . '/features.php';
 require_once __DIR__ . '/service-client.php';
 
@@ -187,13 +186,10 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
     $uiLang = getUiLang();
     $lang   = getLang();
 
-    $spaHooks        = featureSpaHooks();
-    $bootstrapExt    = $spaHooks['bootstrap'];
-    $cardScanPages   = array_values(array_map('strval', (array)($bootstrapExt['cardScanPages'] ?? [])));
-    $cardScanApiUrl  = (string)($bootstrapExt['cardScanApiUrl'] ?? 'https://qr.altered.re/api.php');
-    $cardScanCollect = !empty($bootstrapExt['cardScanCollect']);
-
-    $hiddenFeatureSlugs = spaHiddenFeatureSlugsFromSettings();
+    $spaHooks           = featureSpaHooks();
+    $hiddenFeatureSlugs = array_values(array_keys(
+        spaHiddenFeatureSlugSet(spaHiddenFeatureSlugsFromSettings(), $spaHooks['slug_aliases'])
+    ));
 
     $sidebar = [];
     foreach (getSidebarItems() as $si) {
@@ -258,7 +254,18 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
     $rightsDefault = $uiLang === 'fr' ? 'Tous droits réservés.' : 'All rights reserved.';
     $flash = $consumeFlash ? getFlash() : ($_SESSION['flash'] ?? null);
 
-    return [
+    $flagsBase = [
+        'collectionMode'     => defined('COLLECTION_MODE') && (bool)COLLECTION_MODE,
+        'ownershipActive'    => false,
+        'showNewsletter'     => defined('SHOW_NEWSLETTER') && (bool)SHOW_NEWSLETTER,
+        'cardScanPages'      => [],
+        'cardScanApiUrl'     => '',
+        'cardScanCollect'    => false,
+        'hiddenFeatureSlugs' => $hiddenFeatureSlugs,
+        'maintenanceEnabled' => getSetting('maintenance_enabled') === '1',
+    ];
+
+    $payload = [
         'version'               => SPA_APP_CONTRACT_VERSION,
         'baseUrl'               => BASE_URL,
         'siteName'              => getSiteName(),
@@ -274,17 +281,8 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
             'allowRegister' => !defined('LOCAL_ALLOW_REGISTER') || (bool)LOCAL_ALLOW_REGISTER,
         ],
         'services'              => $services,
-        'uniquesFrontierFormat' => alteredUniquesFrontierFormat(),
-        'flags'                 => [
-            'collectionMode'     => defined('COLLECTION_MODE') && (bool)COLLECTION_MODE,
-            'ownershipActive'    => ownershipIsActive(),
-            'showNewsletter'     => defined('SHOW_NEWSLETTER') && (bool)SHOW_NEWSLETTER,
-            'cardScanPages'      => $cardScanPages,
-            'cardScanApiUrl'     => $cardScanApiUrl,
-            'cardScanCollect'    => $cardScanCollect,
-            'hiddenFeatureSlugs' => array_values(array_map('strval', $hiddenFeatureSlugs)),
-            'maintenanceEnabled' => getSetting('maintenance_enabled') === '1',
-        ],
+        'uniquesFrontierFormat' => '',
+        'flags'                 => array_merge($flagsBase, $spaHooks['flags']),
         'nav'                   => spaSerializeNavItems(getNavItems()),
         'sidebar'               => $sidebar,
         'userMenu'              => $userMenu,
@@ -298,6 +296,8 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
         ],
         'flash'                 => $flash,
     ];
+
+    return array_merge($payload, $spaHooks['bootstrap']);
 }
 
 /**
@@ -318,30 +318,13 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
  * @return array{status: int, title: string, ogTitle: string, description: string, image: string, themeColor: string, oembedUrl: string, preloadImage: string, robots: string}
  */
 /**
- * Slug groups whose members refer to the same toggleable feature page between admin settings,
- * SSR meta routes, and Angular SPA routes.
- *
- * @return array<int, array<int, string>>
- */
-function spaFeatureSlugAliasGroups(): array
-{
-    return [
-        ['ownership-history', 'history'],
-        ['ownership-alt-arts', 'alt-arts'],
-        ['equinox-deck-import', 'equinox-import'],
-        ['deck-vote', 'vote'],
-        ['boosters', 'ownership-boosters'],
-        ['rebuilder', 'decks', 'deck', 'deckbuilder'],
-    ];
-}
-
-/**
  * Expand configured hidden feature slugs with their canonical/legacy aliases into a lookup set.
  *
  * @param array<int, mixed> $rawSlugs
+ * @param array<int, array<int, string>>|null $aliasGroups
  * @return array<string, true>
  */
-function spaHiddenFeatureSlugSet(array $rawSlugs): array
+function spaHiddenFeatureSlugSet(array $rawSlugs, ?array $aliasGroups = null): array
 {
     $set = [];
     foreach ($rawSlugs as $slug) {
@@ -353,7 +336,8 @@ function spaHiddenFeatureSlugSet(array $rawSlugs): array
     if ($set === []) {
         return [];
     }
-    foreach (spaFeatureSlugAliasGroups() as $group) {
+    $groups = $aliasGroups ?? featureSpaHooks()['slug_aliases'];
+    foreach ($groups as $group) {
         foreach ($group as $candidate) {
             if (isset($set[$candidate])) {
                 foreach ($group as $alias) {
@@ -411,33 +395,27 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     $slug    = $m[1];
     $subPath = (string)($m[2] ?? '');
 
-    $hiddenSet = spaHiddenFeatureSlugSet((array)($ctx['hiddenFeatureSlugs'] ?? []));
+    $aliasGroups = array_key_exists('slugAliasGroups', $ctx) ? $ctx['slugAliasGroups'] : null;
+    $hiddenSet   = spaHiddenFeatureSlugSet((array)($ctx['hiddenFeatureSlugs'] ?? []), $aliasGroups);
     if (isset($hiddenSet[$slug]) && empty($ctx['isAdmin'])) {
         $meta['status'] = 404;
         $meta['robots'] = 'noindex, nofollow';
         return $meta;
     }
 
-    $deckId = '';
-    if (in_array($slug, ['deck', 'deckbuilder'], true) && !empty($query['id'])) {
-        $deckId = (string)$query['id'];
-    } elseif ($slug === 'decks' && $subPath !== '') {
-        $firstSeg = explode('/', $subPath)[0];
-        if ($firstSeg !== '' && $firstSeg !== 'new') {
-            $deckId = rawurldecode($firstSeg);
+    foreach ((array)($ctx['routeMetaResolvers'] ?? []) as $resolver) {
+        if (!is_callable($resolver)) {
+            continue;
         }
-    }
-
-    if ($deckId !== '') {
-        $dm = ($ctx['fetchDeckMeta'])($deckId, $lang);
-        if ($dm !== null && trim((string)($dm['title'] ?? '')) !== '') {
-            $meta['title']   = (string)$dm['title'];
-            $meta['ogTitle'] = (string)$dm['title'];
-            if (!empty($dm['image'])) {
-                $meta['description'] = (string)($dm['description'] ?? '');
-                $meta['image']       = (string)$dm['image'];
-                $meta['themeColor']  = (string)($dm['themeColor'] ?? '');
-                $meta['oembedUrl']   = (string)($dm['oembed'] ?? '');
+        $rm = $resolver($slug, $subPath, $query, $lang);
+        if (is_array($rm) && trim((string)($rm['title'] ?? '')) !== '') {
+            $meta['title']   = (string)$rm['title'];
+            $meta['ogTitle'] = (string)$rm['title'];
+            if (!empty($rm['image'])) {
+                $meta['description'] = (string)($rm['description'] ?? '');
+                $meta['image']       = (string)$rm['image'];
+                $meta['themeColor']  = (string)($rm['themeColor'] ?? '');
+                $meta['oembedUrl']   = (string)($rm['oembed'] ?? '');
             }
             return $meta;
         }
@@ -516,19 +494,20 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
  * @param array<string, mixed> $query
  * @return array{status: int, title: string, ogTitle: string, description: string, image: string, themeColor: string, oembedUrl: string, preloadImage: string, robots: string}
  */
-function spaResolveRouteMeta(string $requestPath, array $query): array
+function spaResolveRouteMeta(string $requestPath, array $query, ?array $spaHooks = null): array
 {
-    $spaHooks = featureSpaHooks();
+    $hooks = $spaHooks ?? featureSpaHooks();
 
     return spaResolveRouteMetaWith($requestPath, $query, [
-        'lang'           => getLang(),
-        'uiLang'         => getUiLang(),
-        'baseUrl'        => defined('BASE_URL') ? (string)BASE_URL : '',
+        'lang'               => getLang(),
+        'uiLang'             => getUiLang(),
+        'baseUrl'            => defined('BASE_URL') ? (string)BASE_URL : '',
         'isAdmin'            => function_exists('canViewAdminPanel') && canViewAdminPanel(),
         'featurePages'       => featureAllPages(),
         'hiddenFeatureSlugs' => spaHiddenFeatureSlugsFromSettings(),
-        'getBanner'      => static fn (): array => getBanner(),
-        'fetchDeckMeta'  => $spaHooks['deck_meta'] ?? static fn (string $id, string $lang): ?array => null,
+        'slugAliasGroups'    => $hooks['slug_aliases'] ?? [],
+        'getBanner'          => static fn (): array => getBanner(),
+        'routeMetaResolvers' => $hooks['route_meta'] ?? [],
         'getNews'        => static fn (?string $slug, int $id): ?array => $slug !== null && $slug !== ''
             ? getNewsBySlug($slug)
             : ($id > 0 ? getNewsById($id) : null),

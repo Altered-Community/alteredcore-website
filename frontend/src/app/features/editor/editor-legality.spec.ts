@@ -2,8 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { DeckStore } from '../../core/deck-store';
-import type { Card, Deck } from '../../core/models';
+import { DeckStore } from '../shared/domain/deck-store';
+import type { Card, Deck } from '../shared/domain/models';
 import { editorLegality, lineIssues } from './editor-legality';
 
 const moyo = { reference: 'ALT_CORE_B_YZ_65_C', name: 'Moyo', faction: 'YZ' };

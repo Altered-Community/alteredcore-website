@@ -49,9 +49,9 @@ function localAuthEstablishSession(int $userId, string $username, string $email 
     foreach ($extraSession as $k => $v) {
         $_SESSION[$k] = $v;
     }
+    $_SESSION['local_username'] = $username;
     if ($email !== '' || !array_key_exists('admin_logged_in', $extraSession)) {
-        $_SESSION['local_email']    = $email;
-        $_SESSION['local_username'] = $username;
+        $_SESSION['local_email'] = $email;
     }
 }
 

@@ -1,6 +1,6 @@
-import { assetUrl } from './asset-url';
-import { runtimeConfig } from './bootstrap/site-bootstrap.service';
-import { cardLocale } from './i18n/locale.service';
+import { assetUrl } from '../../../core/asset-url';
+import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Locale } from './models';
 
 function cdnBase(): string {

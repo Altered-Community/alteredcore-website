@@ -2,8 +2,8 @@ import { CdkDrag, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, type CdkDra
 import { Component, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { localizedText } from '../../../core/models';
-import type { HydratedLine } from '../../../core/models';
+import { localizedText } from '../../shared/domain/models';
+import type { HydratedLine } from '../../shared/domain/models';
 import {
   HAND_SIZE,
   STARTING_MANA,
@@ -18,7 +18,7 @@ import {
   type DrawnCard,
   type PlayState,
   type PlayZone,
-} from '../../../core/test-hand';
+} from '../../shared/domain/test-hand';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardTile } from '../../../ui/metier';

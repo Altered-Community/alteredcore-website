@@ -1,8 +1,8 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
-import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
-import { cardLocale } from './i18n/locale.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 /** A multi-art family of the ownership catalog. */
 export interface AltArtFamily {

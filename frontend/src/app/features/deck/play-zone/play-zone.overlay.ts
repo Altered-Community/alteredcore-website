@@ -1,5 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
-import type { DrawnCard } from '../../../core/test-hand';
+import type { DrawnCard } from '../../shared/domain/test-hand';
 import { AcButton } from '../../../ui/buttons';
 import { AcCardTile } from '../../../ui/metier';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';

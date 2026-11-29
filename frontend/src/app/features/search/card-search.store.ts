@@ -1,7 +1,7 @@
 import { Service, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { map, type Observable } from 'rxjs';
-import { CardCatalogService } from '../../core/card-catalog.service';
+import { CardCatalogService } from '../shared/domain/card-catalog.service';
 import {
   defaultEnvironment,
   defaultFilters,
@@ -12,11 +12,11 @@ import {
   toSearchParams,
   type CardSource,
   type SearchFilters,
-} from '../../core/card-filters';
-import type { Card, DeckFormat } from '../../core/models';
-import { allowedInFormat } from '../../core/format-rules';
-import { FormatsService } from '../../core/formats.service';
-import { OwnedCardsService } from '../../core/owned-cards.service';
+} from '../shared/domain/card-filters';
+import type { Card, DeckFormat } from '../shared/domain/models';
+import { allowedInFormat } from '../shared/domain/format-rules';
+import { FormatsService } from '../shared/domain/formats.service';
+import { OwnedCardsService } from '../shared/domain/owned-cards.service';
 import { AuthSession } from '../../core/auth/auth.service';
 
 export const PAGE_SIZE: Record<CardSource, number> = { all: 36, collection: 36, owned: 36, favorites: 36 };

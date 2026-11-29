@@ -1,5 +1,5 @@
 import type { ParamMap } from '@angular/router';
-import { visibleFormats } from '../../core/formats';
+import { visibleFormats } from '../shared/domain/formats';
 import { FACTIONS } from '../../ui/metier';
 import type { ContestSet } from './contest/contest-decks';
 import { EMPTY_DECK_FILTERS, type DeckFilters, type DeckSort, type Visibility } from './deck-filters';

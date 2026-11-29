@@ -1,5 +1,5 @@
-import { runtimeConfig } from './bootstrap/site-bootstrap.service';
-import { cardLocale } from './i18n/locale.service';
+import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Deck } from './models';
 
 /** The image could not be had (deck not found, decks API down): not the browser's fault. */

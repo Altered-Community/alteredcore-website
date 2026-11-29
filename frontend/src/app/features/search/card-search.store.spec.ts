@@ -1,8 +1,8 @@
-import { flushFormats } from '../../core/formats.testing';
+import { flushFormats } from '../shared/domain/formats.testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, type TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import type { Card } from '../../core/models';
+import type { Card } from '../shared/domain/models';
 import { CardSearchStore, PAGE_SIZE, SLOW_MS } from './card-search.store';
 
 const page = (n: number, size: number): Card[] =>

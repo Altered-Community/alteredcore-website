@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { lastValueFrom } from 'rxjs';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
 import type { SiteBootstrapPayload } from '../bootstrap/site-bootstrap.models';
-import { DecksApiService } from '../decks-api.service';
+import { DecksApiService } from '../../features/shared/domain/decks-api.service';
 import { clearPrefetched, deckApiUrl, prefetchInitialRoute } from './prefetch';
 import { prefetchInterceptor } from './prefetch.interceptor';
 

@@ -2,12 +2,12 @@ import { Service, computed, effect, inject, signal, untracked } from '@angular/c
 import { EMPTY, type Observable, filter, map, of, switchMap, take, tap } from 'rxjs';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../core/auth/auth.service';
-import { basePrint, familyCopies, familyPrints, rankPrints, withRanks } from '../../core/alt-art-defaults';
-import { DeckStore } from '../../core/deck-store';
-import { isUniqueReference } from '../../core/card-art';
+import { basePrint, familyCopies, familyPrints, rankPrints, withRanks } from '../shared/domain/alt-art-defaults';
+import { DeckStore } from '../shared/domain/deck-store';
+import { isUniqueReference } from '../shared/domain/card-art';
 import { storedFlag } from '../../core/stored-flag';
-import type { Card } from '../../core/models';
-import { OwnershipApiService, familyKey, type AltArtChoice } from '../../core/ownership-api.service';
+import type { Card } from '../shared/domain/models';
+import { OwnershipApiService, familyKey, type AltArtChoice } from '../shared/domain/ownership-api.service';
 import type { AltArtPickerData, AltArtScope } from './alt-art-picker/alt-art-picker.overlay';
 import { openConfirm } from '../shared/confirm/confirm.overlay';
 import type { AcOverlayService } from '../../ui/overlay';

@@ -3,7 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subscription, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, map, switchMap } from 'rxjs/operators';
-import { AuthSession } from './auth/auth.service';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
 import { DeckCreateFailurePrompt } from './deck-create-failure';
@@ -27,8 +27,8 @@ import {
   deckLines,
   localizedText,
 } from './models';
-import { cardLocale } from './i18n/locale.service';
-import { uiLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
+import { uiLocale } from '../../../core/i18n/locale.service';
 import { heroArtSources } from './card-art';
 
 export type { DeckSaveState } from './deck-autosave-queue';

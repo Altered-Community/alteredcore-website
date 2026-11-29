@@ -1,5 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import { deckImageFileName, type DeckImageSource } from '../../../core/deck-image';
+import { deckImageFileName, type DeckImageSource } from '../../shared/domain/deck-image';
 import { AcSplitButton, type AcSplitButtonItem } from '../../../ui/buttons';
 import { deckImageBusyMessage, runDeckImageAction, type DeckImageAction } from '../deck-image-actions';
 

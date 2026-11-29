@@ -1,8 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { defaultFilters, type SearchFilters } from '../../../core/card-filters';
-import { PROMO_SETS } from '../../../core/card-vocabulary';
+import { defaultFilters, type SearchFilters } from '../../shared/domain/card-filters';
+import { PROMO_SETS } from '../../shared/domain/card-vocabulary';
 import { FiltersPanel } from './filters-panel';
 
 describe('FiltersPanel (promo editions & builder/browse modes)', () => {

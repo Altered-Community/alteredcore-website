@@ -1,9 +1,9 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { EMPTY, expand, map, reduce, type Observable } from 'rxjs';
-import { AuthSession } from './auth/auth.service';
-import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
-import { cardLocale } from './i18n/locale.service';
+import { AuthSession } from '../../../core/auth/auth.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Card } from './models';
 
 interface FavoritesPage {

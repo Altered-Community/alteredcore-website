@@ -2,10 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { Subject, of, throwError } from 'rxjs';
 import { AuthSession } from '../../core/auth/auth.service';
-import { DeckStore } from '../../core/deck-store';
-import { printKey } from '../../core/deck-prints';
-import type { Card, HydratedLine } from '../../core/models';
-import { OwnershipApiService, type AltArtChoice } from '../../core/ownership-api.service';
+import { DeckStore } from '../shared/domain/deck-store';
+import { printKey } from '../shared/domain/deck-prints';
+import type { Card, HydratedLine } from '../shared/domain/models';
+import { OwnershipApiService, type AltArtChoice } from '../shared/domain/ownership-api.service';
 import { EditorAltArts } from './editor-alt-arts';
 
 const BASE = 'ALT_CORE_B_AX_04_C';

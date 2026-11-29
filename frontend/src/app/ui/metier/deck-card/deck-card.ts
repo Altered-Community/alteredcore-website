@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { factionSrc } from '../../../core/assets';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { relativeTime } from '../../../core/relative-time';
-import type { DeckListItem } from '../../../core/deck-view';
+import type { DeckListItem } from '../../../features/shared/domain/deck-view';
 import { AcLikeButton } from '../../buttons';
 import { AcBadge, AcRaritySummary } from '../../chips';
 import { AcIcon } from '../../icon';

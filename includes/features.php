@@ -3,11 +3,6 @@
 // Declares admin settings sections, toggleable page slugs (`admin/pages.php`, `includes/spa-shell.php`),
 // and optional declarative SPA hooks (`spa_hooks`).
 
-function ownershipIsActive(): bool {
-    return defined('OWNERSHIP_API_URL') && OWNERSHIP_API_URL !== '';
-}
-
-/** @return array<string, array<string, mixed>> */
 function featureDefinitions(): array {
     return [
         'cards' => [
@@ -33,7 +28,6 @@ function featureDefinitions(): array {
         'rebuilder' => [
             'name'  => 'Re:Builder',
             'icon'  => 'pencil-ruler',
-            'dir'   => 'frontend/rebuilder',
             'pages' => [
                 ['slug' => 'rebuilder', 'title_en' => 'Re:Builder', 'title_fr' => 'Re:Builder'],
             ],
@@ -41,16 +35,16 @@ function featureDefinitions(): array {
         'hero-tier-list' => [
             'name'  => 'Hero Tier List',
             'icon'  => 'list-ordered',
-            'dir'   => 'frontend/hero-tier-list',
             'pages' => [
                 ['slug' => 'hero-tier-list', 'title_en' => 'Hero tier list', 'title_fr' => 'Tier list des héros'],
             ],
         ],
         'ownership' => [
-            'name'  => 'Digital Ownership',
-            'icon'  => 'gift',
-            'dir'   => 'features/ownership',
-            'pages' => [
+            'name'      => 'Digital Ownership',
+            'icon'      => 'gift',
+            'dir'       => 'features/ownership',
+            'spa_hooks' => 'spa-hooks.php',
+            'pages'     => [
                 ['slug' => 'ownership',            'title_en' => 'Digital Ownership',     'title_fr' => 'Collection Altered'],
                 ['slug' => 'ownership-collection', 'title_en' => 'My Digital Collection', 'title_fr' => 'Ma collection Altered'],
                 ['slug' => 'boosters',             'title_en' => 'My Boosters',           'title_fr' => 'Mes boosters'],
@@ -94,18 +88,20 @@ function featureDefinitions(): array {
             ],
         ],
         'equinox-import' => [
-            'name'  => 'Equinox Deck Import',
-            'icon'  => 'file-import',
-            'dir'   => 'features/equinox-import',
-            'pages' => [
+            'name'         => 'Equinox Deck Import',
+            'icon'         => 'file-import',
+            'dir'          => 'features/equinox-import',
+            'slug_aliases' => [['equinox-deck-import', 'equinox-import']],
+            'pages'        => [
                 ['slug' => 'equinox-deck-import', 'title_en' => 'Import Decks from the Altered Site Export', 'title_fr' => "Importer des decks depuis l'export du site Altered"],
             ],
         ],
         'deck-vote' => [
-            'name'  => 'Deck contest vote',
-            'icon'  => 'vote',
-            'dir'   => 'features/deck-vote',
-            'pages' => [
+            'name'         => 'Deck contest vote',
+            'icon'         => 'vote',
+            'dir'          => 'features/deck-vote',
+            'slug_aliases' => [['deck-vote', 'vote']],
+            'pages'        => [
                 ['slug' => 'deck-vote', 'title_en' => 'Decks contest: vote', 'title_fr' => 'Concours de decks : vote'],
             ],
             'admin' => [
@@ -142,16 +138,33 @@ function featureAllPages(): array {
 }
 
 /**
- * Collect SPA bootstrap extensions and route-metadata hooks declared by features via `spa_hooks`.
+ * Collect SPA bootstrap extensions, feature flags, route-metadata resolvers,
+ * pre-render redirects, and slug alias groups declared by features via `spa_hooks`.
  *
- * @return array{bootstrap: array<string, mixed>, deck_meta: ?callable}
+ * @return array{
+ *   bootstrap: array<string, mixed>,
+ *   flags: array<string, mixed>,
+ *   route_meta: array<int, callable(string, string, array<string, mixed>, string): ?array>,
+ *   redirects: array<int, callable(string, array<string, mixed>): ?string>,
+ *   slug_aliases: array<int, array<int, string>>
+ * }
  */
 function featureSpaHooks(): array {
-    $root      = dirname(__DIR__);
-    $bootstrap = [];
-    $deckMeta  = null;
+    $root        = dirname(__DIR__);
+    $bootstrap   = [];
+    $flags       = [];
+    $routeMeta   = [];
+    $redirects   = [];
+    $slugAliases = [];
 
     foreach (featureDefinitions() as $feature) {
+        if (!empty($feature['slug_aliases']) && is_array($feature['slug_aliases'])) {
+            foreach ($feature['slug_aliases'] as $group) {
+                if (is_array($group)) {
+                    $slugAliases[] = array_values(array_map('strval', $group));
+                }
+            }
+        }
         $hookRel = $feature['spa_hooks'] ?? null;
         $dir     = $feature['dir'] ?? null;
         if (!is_string($hookRel) || $hookRel === '' || !is_string($dir) || $dir === '') {
@@ -165,17 +178,37 @@ function featureSpaHooks(): array {
         if (!is_array($loaded)) {
             continue;
         }
-        if (isset($loaded['bootstrap']) && is_array($loaded['bootstrap'])) {
-            $bootstrap = array_merge($bootstrap, $loaded['bootstrap']);
+        foreach (['bootstrap' => &$bootstrap, 'flags' => &$flags] as $key => &$bucket) {
+            if (!isset($loaded[$key])) {
+                continue;
+            }
+            $val = is_callable($loaded[$key]) ? ($loaded[$key])() : $loaded[$key];
+            if (is_array($val)) {
+                $bucket = array_merge($bucket, $val);
+            }
         }
-        if ($deckMeta === null && isset($loaded['deck_meta']) && is_callable($loaded['deck_meta'])) {
-            $deckMeta = $loaded['deck_meta'];
+        unset($bucket);
+        if (isset($loaded['route_meta']) && is_callable($loaded['route_meta'])) {
+            $routeMeta[] = $loaded['route_meta'];
+        }
+        if (isset($loaded['redirects']) && is_callable($loaded['redirects'])) {
+            $redirects[] = $loaded['redirects'];
+        }
+        if (!empty($loaded['slug_aliases']) && is_array($loaded['slug_aliases'])) {
+            foreach ($loaded['slug_aliases'] as $group) {
+                if (is_array($group)) {
+                    $slugAliases[] = array_values(array_map('strval', $group));
+                }
+            }
         }
     }
 
     return [
-        'bootstrap' => $bootstrap,
-        'deck_meta' => $deckMeta,
+        'bootstrap'    => $bootstrap,
+        'flags'        => $flags,
+        'route_meta'   => $routeMeta,
+        'redirects'    => $redirects,
+        'slug_aliases' => $slugAliases,
     ];
 }
 
@@ -187,7 +220,11 @@ function featureAdminSections(): array {
     $root     = dirname(__DIR__);
     $sections = [];
     foreach (featureDefinitions() as $id => $feature) {
-        $dir = $root . '/' . $feature['dir'];
+        $featDir = $feature['dir'] ?? null;
+        if (!is_string($featDir) || $featDir === '') {
+            continue;
+        }
+        $dir = $root . '/' . $featDir;
         foreach ($feature['admin'] ?? [] as $section) {
             $abs = $dir . DIRECTORY_SEPARATOR . ltrim(str_replace('/', DIRECTORY_SEPARATOR, $section['file']), DIRECTORY_SEPARATOR);
             if (!file_exists($abs)) continue;

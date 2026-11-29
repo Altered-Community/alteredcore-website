@@ -1,7 +1,7 @@
-import { isUniqueReference } from '../../../core/card-art';
-import { typeOf } from '../../../core/deck-rules';
-import { GROUP_LABELS, compareLines, groupIdOf, type DeckGroupId } from '../../../core/deck-view';
-import type { HydratedLine } from '../../../core/models';
+import { isUniqueReference } from '../../shared/domain/card-art';
+import { typeOf } from '../../shared/domain/deck-rules';
+import { GROUP_LABELS, compareLines, groupIdOf, type DeckGroupId } from '../../shared/domain/deck-view';
+import type { HydratedLine } from '../../shared/domain/models';
 
 export type BoardGroupId = DeckGroupId | 'uniques';
 

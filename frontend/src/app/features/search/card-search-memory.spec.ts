@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { defaultFilters } from '../../core/card-filters';
+import { defaultFilters } from '../shared/domain/card-filters';
 import { CardSearchMemory } from './card-search-memory';
 
 describe('CardSearchMemory', () => {

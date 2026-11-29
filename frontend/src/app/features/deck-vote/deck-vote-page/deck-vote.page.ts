@@ -4,7 +4,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardImageUrl, heroPortraitUrl } from '../../../core/card-art';
+import { cardImageUrl, heroPortraitUrl } from '../../shared/domain/card-art';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';

@@ -1,10 +1,10 @@
 import { Component, computed, inject, signal, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
-import { CardCatalogService, type HeroGroup } from '../../../core/card-catalog.service';
-import { heroOnBga } from '../../../core/formats';
+import { CardCatalogService, type HeroGroup } from '../domain/card-catalog.service';
+import { heroOnBga } from '../domain/formats';
 import { AcChip } from '../../../ui/chips';
-import type { DeckHero } from '../../../core/models';
+import type { DeckHero } from '../domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { AcFactionTabs, AcHeroSelector, factionName, type AcHeroOption } from '../../../ui/metier';
 import { AcBreakpointService } from '../../../ui/layout.services';

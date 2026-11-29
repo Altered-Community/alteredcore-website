@@ -1,4 +1,4 @@
-import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { buildUnifiedSearchParams } from './card-catalog.service';
 import {
   cardTypeCodes,

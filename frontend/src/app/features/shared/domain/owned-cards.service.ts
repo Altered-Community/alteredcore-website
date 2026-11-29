@@ -1,13 +1,13 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { map, of, switchMap, type Observable } from 'rxjs';
-import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { CardCatalogService } from './card-catalog.service';
 import { FACTION_OPTIONS, cardTypeCodes, filterSetsWithPromos, rarityOptionsFor, variationCodes, type SearchFilters } from './card-filters';
 import { encodeProxyStat } from './numeric-filter';
 import { uniquesForbidden, type FormatRules } from './format-rules';
 import { mergeUniqueFace } from './deck-view';
-import { cardLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Card } from './models';
 
 /** The card lists of the site's account tabs, as the site's deck builder: favorites, physical collection, digital ownership. */

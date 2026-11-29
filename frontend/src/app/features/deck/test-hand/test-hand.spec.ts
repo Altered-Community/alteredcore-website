@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { HydratedLine } from '../../../core/models';
+import type { HydratedLine } from '../../shared/domain/models';
 import { TestHand } from './test-hand';
 
 const lines: HydratedLine[] = [

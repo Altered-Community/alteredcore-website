@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
-import { rarityOf } from '../../../core/deck-rules';
-import type { Card } from '../../../core/models';
-import { localizedText } from '../../../core/models';
+import { rarityOf } from '../../../features/shared/domain/deck-rules';
+import type { Card } from '../../../features/shared/domain/models';
+import { localizedText } from '../../../features/shared/domain/models';
 import { AcStepper } from '../../buttons';
 import { AcBadge, rarityIcon } from '../../chips';
 import { AcIcon } from '../../icon';

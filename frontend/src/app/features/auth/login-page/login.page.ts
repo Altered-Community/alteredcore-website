@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -15,6 +16,7 @@ import { AcIcon } from '../../../ui/icon';
 export class LoginPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly doc = inject(DOCUMENT);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -29,13 +31,28 @@ export class LoginPage implements OnInit {
   protected readonly rememberLabel = $localize`:@@login.remember:Rester connecté`;
 
   private returnTo = '/';
+  private hasExplicitRedirect = false;
 
   ngOnInit(): void {
-    const redir = this.route.snapshot.queryParamMap.get('redirect') ?? this.route.snapshot.queryParamMap.get('return') ?? '/';
-    this.returnTo = redir.startsWith('/') && !redir.startsWith('//') ? redir : '/';
-    if (this.auth.isLoggedIn()) {
-      void this.router.navigateByUrl(this.returnTo);
+    const raw =
+      this.route.snapshot.queryParamMap.get('redirect') ??
+      this.route.snapshot.queryParamMap.get('return');
+    if (raw && raw.startsWith('/') && !raw.startsWith('//')) {
+      this.returnTo = raw;
+      this.hasExplicitRedirect = true;
     }
+    if (this.auth.isLoggedIn()) {
+      this.navigateAfterLogin(this.returnTo);
+    }
+  }
+
+  private navigateAfterLogin(target: string): void {
+    const safe = target.startsWith('/') && !target.startsWith('//') ? target : '/';
+    if (/(?:^|\/)admin(?:\/|$)/.test(safe) || /\.php(?:[?#]|$)/.test(safe)) {
+      this.doc.defaultView?.location.assign(safe);
+      return;
+    }
+    void this.router.navigateByUrl(safe);
   }
 
   protected signInKeycloak(): void {
@@ -70,7 +87,8 @@ export class LoginPage implements OnInit {
     try {
       const res = await this.auth.localLogin(id, pw, this.rememberMe());
       if (res.ok) {
-        void this.router.navigateByUrl(this.returnTo);
+        const target = this.hasExplicitRedirect ? this.returnTo : (res.returnUrl || this.returnTo);
+        this.navigateAfterLogin(target);
       } else {
         this.error.set(res.error ?? $localize`:@@login.error.invalid:Identifiants incorrects.`);
       }

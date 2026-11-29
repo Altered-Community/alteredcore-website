@@ -8,6 +8,26 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $wantsJson = localAuthWantsJson();
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    if ($wantsJson) {
+        localAuthJson(405, ['ok' => false, 'error' => 'Method not allowed.']);
+    }
+    http_response_code(405);
+    header('Allow: POST');
+    exit;
+}
+
+$raw = file_get_contents('php://input');
+$jsonBody = (is_string($raw) && $raw !== '') ? json_decode($raw, true) : null;
+$csrf = (string)(
+    (is_array($jsonBody) ? ($jsonBody['csrf_token'] ?? null) : null)
+    ?? $_POST['csrf_token']
+    ?? $_SERVER['HTTP_X_CSRF_TOKEN']
+    ?? ''
+);
+if (!csrfValid($csrf)) {
+    localAuthFail($wantsJson, 403, 'Invalid form token.', '/');
+}
 
 $secure = request_is_https();
 

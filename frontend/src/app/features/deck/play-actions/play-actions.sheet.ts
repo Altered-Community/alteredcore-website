@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import type { PlayZone } from '../../../core/test-hand';
+import type { PlayZone } from '../../shared/domain/test-hand';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayRef } from '../../../ui/overlay';
 

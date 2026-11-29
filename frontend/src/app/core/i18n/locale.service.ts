@@ -5,7 +5,8 @@ import { loadTranslations } from '@angular/localize';
 import { firstValueFrom } from 'rxjs';
 import type { SiteLang, UiLang } from '../bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
-import type { Locale } from '../models';
+
+export type Locale = UiLang;
 
 export const SITE_LANG_OPTIONS: { value: SiteLang; label: string }[] = [
   { value: 'en', label: 'EN' },

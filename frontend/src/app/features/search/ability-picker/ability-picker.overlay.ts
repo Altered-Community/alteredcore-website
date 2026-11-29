@@ -1,5 +1,5 @@
 import { Component, inject, type Signal, type WritableSignal } from '@angular/core';
-import type { AbilityRef } from '../../../core/card-filters';
+import type { AbilityRef } from '../../shared/domain/card-filters';
 import { AcButton } from '../../../ui/buttons';
 import { AcCheckList } from '../../../ui/fields';
 import { AcOverlayRef } from '../../../ui/overlay';

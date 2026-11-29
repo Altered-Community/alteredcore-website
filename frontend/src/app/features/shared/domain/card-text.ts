@@ -1,6 +1,6 @@
 import type { Card } from './models';
 import { localizedText } from './models';
-import { cardLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 
 export interface TextStyle {
   bold?: boolean;

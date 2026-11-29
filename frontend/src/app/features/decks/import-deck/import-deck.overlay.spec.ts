@@ -4,10 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError, type Observable } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
-import { CardCatalogService } from '../../../core/card-catalog.service';
-import { DecksApiService } from '../../../core/decks-api.service';
-import { GUEST_DECKS_KEY, GuestDeckService } from '../../../core/guest-deck.service';
-import type { Card, Deck, DeckFormat, DeckWrite } from '../../../core/models';
+import { CardCatalogService } from '../../shared/domain/card-catalog.service';
+import { DecksApiService } from '../../shared/domain/decks-api.service';
+import { GUEST_DECKS_KEY, GuestDeckService } from '../../shared/domain/guest-deck.service';
+import type { Card, Deck, DeckFormat, DeckWrite } from '../../shared/domain/models';
 import { AcOverlayRef } from '../../../ui/overlay';
 import { ImportDeckOverlay, parseDecklist, type ImportResult } from './import-deck.overlay';
 

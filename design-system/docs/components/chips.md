@@ -16,7 +16,7 @@ Do not use a badge or a tag as a button or link; do not use a chip for a single 
 (use a [switch](field.md)) or for one choice among a few options (use a [segmented
 control](segmented.md)).
 
-## Chip — `ac-chip`
+## Chip â€” `ac-chip`
 
 Pill, `--ac-control-sm` tall, surface with a control border, 13 px text. Its tap area reaches `--ac-hit-min` (44 px in touch density) above and below the drawn pill: leave at least `--ac-space-2` between rows of chips.
 
@@ -50,7 +50,7 @@ Active filter with a remove button (the whole chip removes the filter):
 | `ac-chip--icon` | The picture alone (`ac-chip__img`, 22 px), no text: the name goes in `aria-label` and `title`. For a row that must fit on one line (the six factions). |
 | `ac-chip__remove` | Muted remove icon at the end. |
 
-## Badge — `ac-badge`
+## Badge â€” `ac-badge`
 
 Pill, 24 px tall (`ac-badge--lg`: 28 px), 12 px bold text, soft background with the matching
 text colour. `ac-badge--dense` tightens the padding and the gap, for a row of badges where room is short
@@ -71,7 +71,7 @@ is tall: the meaning goes in `aria-label` and `title` (a deck card's legality: g
 | `ac-badge--orange` | warning-soft / warning | Pending, incomplete |
 | `ac-badge--red` | danger-soft / danger | Invalid, banned |
 
-## Tag — `ac-tag`
+## Tag â€” `ac-tag`
 
 Square (6 px radius), 22 px tall, 11 px bold text. Default neutral; `ac-tag--green`,
 `ac-tag--violet`, `ac-tag--orange`, `ac-tag--red` with the same colours as the badges (there is
@@ -81,7 +81,7 @@ no blue tag).
 <span class="ac-tag ac-tag--violet">Frontier</span>
 ```
 
-## Count — `ac-count`
+## Count â€” `ac-count`
 
 Number bubble, 20 px tall, at least 20 px wide, 11 px extra-bold.
 
@@ -93,11 +93,11 @@ Number bubble, 20 px tall, at least 20 px wide, 11 px extra-bold.
 | `ac-count--danger` | danger / on-strong |
 
 ```php
-<a class="ac-menu__item" href="…"><?= ac_icon('bell') ?> <?= h(t('nav.notifications')) ?>
+<a class="ac-menu__item" href="â€¦"><?= ac_icon('bell') ?> <?= h(t('nav.notifications')) ?>
   <span class="ac-count" aria-label="<?= h(t('nav.unread', ['n' => $unread])) ?>"><?= (int)$unread ?></span></a>
 ```
 
-## Avatar — `ac-avatar`
+## Avatar â€” `ac-avatar`
 
 28 px circle (`ac-avatar--lg`: 32 px), initials in primary-strong on primary-soft, or a picture.
 
@@ -116,7 +116,7 @@ counts and avatars have fixed sizes: they are labels, not targets.
 - Chips are `<button type="button">` with `aria-pressed`, grouped in an element with
   `role="group"` and `aria-label`. A chip that is a link uses `<a>` and `aria-current`.
 - A remove-only chip needs a label that says what it removes ("Remove filter Axiom").
-- Badges and tags are text; do not rely on their colour alone to convey the status — the word
+- Badges and tags are text; do not rely on their colour alone to convey the status â€” the word
   is the status.
 - A count next to a label should be read with it: give the count an `aria-label` ("3 unread")
   or put the full sentence in `ac-sr-only`.
@@ -126,11 +126,11 @@ counts and avatars have fixed sizes: they are labels, not targets.
 
 ## Frameworks
 
-- **Angular** (`frontend/rebuilder/app/src/app/ui/chips/`, `nav/avatar/`):
+- **Angular** (`frontend/src/app/ui/chips/`, `nav/avatar/`):
 
 ```html
 <ac-chip label="Axiom" [dot]="'var(--ac-faction-axiom)'" [(selected)]="axiom" />
-<ac-chip label="Coût 3" [removable]="true" (remove)="clearCost()" />
+<ac-chip label="CoÃ»t 3" [removable]="true" (remove)="clearCost()" />
 <ac-badge tone="green" icon="globe">Public</ac-badge>
 <ac-tag tone="violet">Frontier</ac-tag>
 <ac-count [value]="unread" tone="dark" />

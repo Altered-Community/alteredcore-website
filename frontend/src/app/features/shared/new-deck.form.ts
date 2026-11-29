@@ -1,5 +1,5 @@
 import { computed, signal } from '@angular/core';
-import type { DeckFormat, DeckHero } from '../../core/models';
+import type { DeckFormat, DeckHero } from './domain/models';
 
 export interface NewDeckResult {
   name: string;

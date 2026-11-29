@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import type { DeckSaveState } from '../../../core/deck-store';
+import type { DeckSaveState } from '../../../features/shared/domain/deck-store';
 import { AcIcon } from '../../icon';
 
 /**

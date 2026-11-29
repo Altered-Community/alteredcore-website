@@ -126,10 +126,15 @@ $baseCtx = [
     'featurePages' => [
         ['slug' => 'boosters', 'title_en' => 'My Boosters', 'title_fr' => 'Mes boosters'],
     ],
-    'getBanner'    => static fn (): array => ['bg_image' => 'assets/hero-bg.webp'],
-    'fetchDeckMeta' => static fn (string $id, string $lang): ?array => $id === 'deck-42'
-        ? ['title' => "Deck {$id} ({$lang})", 'description' => 'OG desc', 'image' => 'https://cdn.test/d.jpg', 'themeColor' => '#123456', 'oembed' => '/oembed']
-        : null,
+    'getBanner'          => static fn (): array => ['bg_image' => 'assets/hero-bg.webp'],
+    'routeMetaResolvers' => [
+        static function (string $slug, string $subPath, array $query, string $lang): ?array {
+            $id = $slug === 'decks' ? explode('/', $subPath)[0] : '';
+            return $id === 'deck-42'
+                ? ['title' => "Deck {$id} ({$lang})", 'description' => 'OG desc', 'image' => 'https://cdn.test/d.jpg', 'themeColor' => '#123456', 'oembed' => '/oembed']
+                : null;
+        },
+    ],
     'getNews' => static fn (?string $slug, int $id): ?array => $slug === 'hello'
         ? ['title_es' => 'Hola', 'title_en' => 'Hello', 'excerpt_es' => 'Resumen', 'excerpt_en' => 'Summary', 'image' => 'https://cdn.test/n.jpg']
         : null,
@@ -183,3 +188,23 @@ $hiddenFeatureAdmin = spaResolveRouteMetaWith(
     ['isAdmin' => true, 'hiddenFeatureSlugs' => ['ownership-history']] + $baseCtx
 );
 assertSame(200, $hiddenFeatureAdmin['status'], 'hidden feature slug stays 200 for admin');
+
+// 8. Generalized featureSpaHooks slug_aliases & redirects + discover data / shim hygiene
+$expandedAliases = spaHiddenFeatureSlugSet(['ownership-history']);
+assertTrue(isset($expandedAliases['history']), 'spaHiddenFeatureSlugSet expands ownership aliases via featureSpaHooks');
+
+$hooks = featureSpaHooks();
+$qrTarget = null;
+foreach ($hooks['redirects'] as $redirectFn) {
+    $qrTarget = $redirectFn('/pages/qrscan/', ['r' => 'ALT_CORE_B_AX_01_C', 'l' => 'fr']);
+    if ($qrTarget !== null) {
+        break;
+    }
+}
+assertTrue(is_string($qrTarget) && str_ends_with($qrTarget, '/pages/card?ref=ALT_CORE_B_AX_01_C&card_lang=fr'), 'card-scan redirect hook resolves /pages/qrscan/');
+assertSame(null, $hooks['redirects'][0]('/pages/cards', []), 'card-scan redirect hook returns null on non-qrscan paths');
+
+$rootDir = dirname(__DIR__);
+assertTrue(is_dir($rootDir . '/data/discover') && is_file($rootDir . '/data/discover/sections/world.php'), 'discover data moved to data/discover');
+assertTrue(is_file($rootDir . '/includes/header.php') && is_file($rootDir . '/includes/footer.php'), 'legacy code-page DS shims exist');
+assertTrue(!is_file($rootDir . '/js/pwa.js') && !is_file($rootDir . '/js/discover.js'), 'dead legacy JS files deleted');

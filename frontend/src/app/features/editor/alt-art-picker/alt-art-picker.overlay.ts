@@ -1,9 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
-import { canRank, rankPrints } from '../../../core/alt-art-defaults';
-import { cardImageUrl } from '../../../core/card-art';
-import type { AltArtChoice } from '../../../core/ownership-api.service';
+import { canRank, rankPrints } from '../../shared/domain/alt-art-defaults';
+import { cardImageUrl } from '../../shared/domain/card-art';
+import type { AltArtChoice } from '../../shared/domain/ownership-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcSegmented, type AcSegment } from '../../../ui/fields';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';

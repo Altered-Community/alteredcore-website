@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { CardCatalogService, type HeroGroup } from '../../core/card-catalog.service';
+import { CardCatalogService, type HeroGroup } from './domain/card-catalog.service';
 import { AcOverlayRef } from '../../ui/overlay';
 import { NewDeckForm } from './new-deck.form';
 import { NewDeckOverlay, type NewDeckResult } from './new-deck/new-deck.overlay';

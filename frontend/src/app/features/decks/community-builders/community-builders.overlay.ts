@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import type { CommunityBuilder } from '../../../core/community-builders.service';
+import type { CommunityBuilder } from '../../shared/domain/community-builders.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcCardSurface } from '../../../ui/containers';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';

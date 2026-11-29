@@ -1,5 +1,5 @@
 import { convertToParamMap, type Params } from '@angular/router';
-import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from './bootstrap/site-bootstrap.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { defaultFilters } from './card-filters';
 import { SUBTYPES } from './card-vocabulary';
 import { filtersFromParams, filtersToParams, sourceFromParams } from './search-url';

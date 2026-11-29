@@ -1,5 +1,5 @@
-import { toDeckListItem, type DeckListItem } from '../../core/deck-view';
-import type { PublicDeckPage, PublicDeckQuery } from '../../core/decks-api.service';
+import { toDeckListItem, type DeckListItem } from '../shared/domain/deck-view';
+import type { PublicDeckPage, PublicDeckQuery } from '../shared/domain/decks-api.service';
 import type { DeckFilters, DeckSort } from './deck-filters';
 
 export const COMMUNITY_PAGE_SIZE = 24;

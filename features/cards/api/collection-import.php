@@ -1,6 +1,7 @@
 <?php
 // Physical collection bulk import/export endpoint — /api/cards/collection-import
-require_once dirname(__DIR__) . '/includes/functions.php';
+require_once dirname(__DIR__, 3) . '/includes/functions.php';
+require_once dirname(__DIR__) . '/includes/altered-catalog.php';
 
 $userId  = kcCurrentUserId();
 $enabled = defined('COLLECTION_MODE') && COLLECTION_MODE && defined('COLLECTION_API_URL') && COLLECTION_API_URL && $userId > 0;
@@ -27,7 +28,8 @@ function _collTextFromEntries(array $entries): array
     foreach ($collMap as $ref => $qty) {
         $lines[] = $qty . ' ' . $ref;
         $totalQty += $qty;
-        $r = explode('_', $ref)[5] ?? '';
+        $parsed = CardRef::parse((string)$ref);
+        $r      = $parsed !== null ? $parsed->normalizedRarity : '';
         if ($r === 'C') {
             $byRarity['C'] += $qty;
         } elseif ($r === 'R1') {

@@ -1,5 +1,5 @@
 import { Component, ElementRef, Service, afterNextRender, afterRenderEffect, computed, inject, input, linkedSignal, signal, viewChild, type OnDestroy } from '@angular/core';
-import { cardImageSources } from '../../../core/card-art';
+import { cardImageSources } from '../../../features/shared/domain/card-art';
 import { factionColor } from '../factions';
 import { cardLocale } from '../../../core/i18n/locale.service';
 

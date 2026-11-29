@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { DeckStore } from '../../../core/deck-store';
-import { formatInfo } from '../../../core/formats';
+import { DeckStore } from '../../shared/domain/deck-store';
+import { formatInfo } from '../../shared/domain/formats';
 import { AcCollapsible, AcSkeleton } from '../../../ui/containers';
 import { AcDeckRow, AcDeckSection, AcDeckStats, AcDeckSummary } from '../../../ui/metier';
 import { AcOverlayService } from '../../../ui/overlay';

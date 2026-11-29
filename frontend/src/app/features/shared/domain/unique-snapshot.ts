@@ -1,5 +1,5 @@
 import { Service } from '@angular/core';
-import { assetUrl } from './asset-url';
+import { assetUrl } from '../../../core/asset-url';
 
 /** Size of a printed card image (Altered-Card-Renderer, the CDN's card images). */
 export const SNAPSHOT_WIDTH = 744;

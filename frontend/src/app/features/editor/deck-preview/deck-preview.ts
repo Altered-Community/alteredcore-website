@@ -3,10 +3,10 @@ import { AcButton } from '../../../ui/buttons';
 import { AcSkeleton } from '../../../ui/containers';
 import { AcCardTile, AcDeckSection } from '../../../ui/metier';
 import { AcOverlayService } from '../../../ui/overlay';
-import { FavoritesService } from '../../../core/favorites.service';
+import { FavoritesService } from '../../shared/domain/favorites.service';
 import { EditorAltArts } from '../editor-alt-arts';
-import type { Card } from '../../../core/models';
-import { DeckStore, displayName } from '../../../core/deck-store';
+import type { Card } from '../../shared/domain/models';
+import { DeckStore, displayName } from '../../shared/domain/deck-store';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { openAltArtPicker } from '../alt-art-picker/alt-art-picker.overlay';
 

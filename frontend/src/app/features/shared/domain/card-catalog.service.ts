@@ -1,13 +1,13 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, shareReplay, switchMap, throwError } from 'rxjs';
-import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeReference, toSuggestions } from './card-suggestions';
 import { ICONS, richText } from './card-text';
 import { printKeywordCodes } from './card-vocabulary';
 import { uniqueNeedsPrintedEffect } from './deck-view';
-import { cardLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import type {
   Card,
   CardCollection,

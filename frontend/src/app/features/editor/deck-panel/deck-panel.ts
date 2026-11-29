@@ -1,5 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { DeckStore } from '../../../core/deck-store';
+import { DeckStore } from '../../shared/domain/deck-store';
 import { AcDeckRow } from '../../../ui/metier';
 import { EditorAltArts } from '../editor-alt-arts';
 import { lineIssues } from '../editor-legality';

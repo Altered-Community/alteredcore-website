@@ -2,7 +2,7 @@
 require_once dirname(__DIR__, 3) . '/includes/page-lang.php';
 initLang();
 
-$discoverDir = dirname(__DIR__, 3) . '/pages/_discover';
+$discoverDir = dirname(__DIR__, 3) . '/data/discover';
 $tx = pageTexts($discoverDir . '/lang');
 $rawText = static fn(string $key): string => (string)($tx[$key] ?? $key);
 

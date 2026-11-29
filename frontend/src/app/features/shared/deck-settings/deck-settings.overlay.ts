@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { heroArtSources } from '../../../core/card-art';
-import { BGA_LABEL, bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../../../core/formats';
-import type { DeckFormat, DeckHero } from '../../../core/models';
+import { heroArtSources } from '../domain/card-art';
+import { BGA_LABEL, bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../domain/formats';
+import type { DeckFormat, DeckHero } from '../domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput, AcRadioCard, AcSegmented, AcTextarea } from '../../../ui/fields';
 import { AcBreakpointService } from '../../../ui/layout.services';

@@ -1,4 +1,4 @@
-import { copyDeckImage, DeckImageUnavailable, downloadDeckImage, openDeckImage, type DeckImageSource } from '../../core/deck-image';
+import { copyDeckImage, DeckImageUnavailable, downloadDeckImage, openDeckImage, type DeckImageSource } from '../shared/domain/deck-image';
 
 /** « Copier en image » (deck page) and its menu: copy to the clipboard, save, open in a new tab. */
 export type DeckImageAction = 'copy' | 'save' | 'open';

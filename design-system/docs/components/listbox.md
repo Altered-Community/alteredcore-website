@@ -26,7 +26,7 @@ including those added later by scripts. The `<select>` stays in the form, invisi
 - it gets `ac-listbox__native` (invisible, over the trigger);
 - its value is submitted with the form, `required` still blocks the submit;
 - picking an option sets it and dispatches `input` and `change`, so existing listeners run;
-- what other scripts do to it is shown on the trigger: `sel.value = …`, `selectedIndex`, options
+- what other scripts do to it is shown on the trigger: `sel.value = â€¦`, `selectedIndex`, options
   rebuilt, `disabled`, `aria-invalid`, form reset;
 - `<label for>` and `aria-label` name the trigger.
 
@@ -49,9 +49,9 @@ including those added later by scripts. The `<select>` stays in the form, invisi
 | Attribute | On | Effect |
 |---|---|---|
 | `data-faction="axiom"` | `<optgroup>`, `<option>` | Dot in `--ac-faction-axiom`. |
-| `data-color="…"` | `<optgroup>`, `<option>` | Dot in any CSS colour (a token, or a colour chosen by a user). |
+| `data-color="â€¦"` | `<optgroup>`, `<option>` | Dot in any CSS colour (a token, or a colour chosen by a user). |
 | `data-ac-search="true" \| "false"` | `<select>` | Force the search field on or off (default: from 8 options). |
-| `data-ac-search-placeholder` | `<select>` | Placeholder of the search field (default "Rechercher…" / "Search…"). |
+| `data-ac-search-placeholder` | `<select>` | Placeholder of the search field (default "Rechercherâ€¦" / "Searchâ€¦"). |
 | `data-ac-native` | `<select>` or an ancestor | Keep the browser's select. |
 | `class="form-select-sm"` / `ac-select--sm` | `<select>` | Trigger at `--ac-control-sm`. |
 
@@ -63,10 +63,10 @@ Scripts that build a select in a container that is not in the page yet can call
 
 ## Angular: `<ac-select>`
 
-`frontend/rebuilder/app/src/app/ui/fields/select/`. Same markup and CSS, panel in the CDK overlay.
+`frontend/src/app/ui/fields/select/`. Same markup and CSS, panel in the CDK overlay.
 
 ```html
-<ac-select ariaLabel="Héros" [options]="heroes()" [value]="filters().hero" (valueChange)="patch({ hero: $event })" />
+<ac-select ariaLabel="HÃ©ros" [options]="heroes()" [value]="filters().hero" (valueChange)="patch({ hero: $event })" />
 ```
 
 | Input | Type | Default | |
@@ -76,7 +76,7 @@ Scripts that build a select in a container that is not in the page yet can call
 | `label` / `ariaLabel` | `string` | `''` | Visible label, or the accessible name when there is none. |
 | `inlineLabel` | `boolean` | `false` | Label on the left of the field, muted. |
 | `searchable` | `'auto' \| boolean` | `'auto'` | Search field from 8 options. |
-| `searchPlaceholder` | `string` | "Rechercher…" | |
+| `searchPlaceholder` | `string` | "Rechercherâ€¦" | |
 | `disabled` | `boolean` | `false` | Also set by a disabled form control. |
 
 `color` is any CSS colour, usually `var(--ac-faction-<id>)`. When all the options of a group have
@@ -101,7 +101,7 @@ the same colour, the dot is on the group header only.
     <div class="ac-listbox__divider" role="presentation"></div>
     <div class="ac-listbox__group" role="group" aria-labelledby="lb-g0">
       <div class="ac-listbox__group-label" id="lb-g0">{dot}<span>Muna</span><span class="ac-listbox__count">1</span></div>
-      <div class="ac-listbox__option is-active" role="option" id="lb-o3" aria-selected="true">…</div>
+      <div class="ac-listbox__option is-active" role="option" id="lb-o3" aria-selected="true">â€¦</div>
     </div>
   </div>
 </div>
@@ -110,14 +110,14 @@ the same colour, the dot is on the group header only.
 | Class / attribute | Role |
 |---|---|
 | `ac-listbox--sm` | Trigger at `--ac-control-sm`. |
-| `ac-listbox__value--empty` | Trigger text in `--ac-color-text-2` when the empty-value option ("All …") is selected. |
+| `ac-listbox__value--empty` | Trigger text in `--ac-color-text-2` when the empty-value option ("All â€¦") is selected. |
 | `aria-invalid="true"` on the trigger | Border in `--ac-color-required`. |
 | `ac-listbox__panel` | Positioned by the script (`position: fixed`, in the top layer via `popover` on PHP pages). Below the trigger, above it when there is more room there; 360 px high at most. |
 | `aria-selected="true"` | Selected option: primary text, check. |
 | `is-active` | Option under the pointer or the keyboard (`aria-activedescendant`). |
 | `aria-disabled="true"` | Disabled option, skipped by the keyboard. |
 | `ac-listbox__label mark` | Letters that match the search. |
-| `ac-listbox__empty` | "No match for …". |
+| `ac-listbox__empty` | "No match for â€¦". |
 
 ## Suggestions (autocomplete)
 
@@ -141,23 +141,23 @@ filter of the community decks). Same panel and options, with `ac-listbox__panel-
 <div class="ac-listbox__panel ac-listbox__panel--suggestions">
   <div class="ac-listbox__list" id="card-list" role="listbox">
     <div class="ac-listbox__option is-active" role="option" id="card-o0" aria-selected="false">
-      <img class="ac-listbox__thumb" src="…" alt=""><span class="ac-listbox__label"><mark>Kélon</mark> Elemental</span>
+      <img class="ac-listbox__thumb" src="â€¦" alt=""><span class="ac-listbox__label"><mark>KÃ©lon</mark> Elemental</span>
       <span class="ac-listbox__meta">Rare</span>
     </div>
   </div>
 </div>
 ```
 
-Focus stays in the text field: <kbd>↓</kbd> <kbd>↑</kbd> move the active option
+Focus stays in the text field: <kbd>â†“</kbd> <kbd>â†‘</kbd> move the active option
 (`aria-activedescendant`), <kbd>Enter</kbd> picks it (the first one when none is active),
 <kbd>Esc</kbd> closes the panel. Angular: `<ac-autocomplete>`
-(`frontend/rebuilder/app/src/app/ui/fields/autocomplete/`).
+(`frontend/src/app/ui/fields/autocomplete/`).
 
 ## Keyboard
 
 | Key | Closed | Open |
 |---|---|---|
-| <kbd>↓</kbd> <kbd>↑</kbd> <kbd>Enter</kbd> <kbd>Space</kbd> | Opens | Moves / picks (<kbd>Space</kbd> picks when there is no search field) |
+| <kbd>â†“</kbd> <kbd>â†‘</kbd> <kbd>Enter</kbd> <kbd>Space</kbd> | Opens | Moves / picks (<kbd>Space</kbd> picks when there is no search field) |
 | Letter | Opens and types in the search field, or jumps to the next option starting with it | Same |
 | <kbd>Home</kbd> <kbd>End</kbd> | | First / last option (no search field) |
 | <kbd>Esc</kbd> | | Closes, focus back on the trigger |

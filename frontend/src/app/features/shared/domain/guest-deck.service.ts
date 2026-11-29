@@ -1,5 +1,5 @@
 import { Service, computed, signal } from '@angular/core';
-import { cardLocale } from './i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Deck, DeckCardLine, DeckFormat, DeckHero } from './models';
 
 export const GUEST_DECKS_KEY = 'arb.guest-decks';

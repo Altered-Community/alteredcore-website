@@ -6,24 +6,24 @@ import { firstValueFrom } from 'rxjs';
 import { biomeIconSrc, factionSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardArtworkSources, cardImageSources, isUniqueReference } from '../../../core/card-art';
+import { cardArtworkSources, cardImageSources, isUniqueReference } from '../../shared/domain/card-art';
 import {
   CardCatalogService,
   type CardGroupLore,
   type CardGroupPrint,
   type CardGroupRuling,
-} from '../../../core/card-catalog.service';
-import { CARD_SETS, rarityOptionsFor } from '../../../core/card-filters';
-import { effectLines } from '../../../core/card-text';
-import { PROMO_SETS, termLabel } from '../../../core/card-vocabulary';
-import { CollectionService } from '../../../core/collection.service';
-import { DecksApiService } from '../../../core/decks-api.service';
-import { FavoritesService } from '../../../core/favorites.service';
-import { allowedInFormat } from '../../../core/format-rules';
-import { BGA_SETS, visibleFormats } from '../../../core/formats';
-import { FormatsService } from '../../../core/formats.service';
+} from '../../shared/domain/card-catalog.service';
+import { CARD_SETS, rarityOptionsFor } from '../../shared/domain/card-filters';
+import { effectLines } from '../../shared/domain/card-text';
+import { PROMO_SETS, termLabel } from '../../shared/domain/card-vocabulary';
+import { CollectionService } from '../../shared/domain/collection.service';
+import { DecksApiService } from '../../shared/domain/decks-api.service';
+import { FavoritesService } from '../../shared/domain/favorites.service';
+import { allowedInFormat } from '../../shared/domain/format-rules';
+import { BGA_SETS, visibleFormats } from '../../shared/domain/formats';
+import { FormatsService } from '../../shared/domain/formats.service';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
-import { localizedText, type Card, type Deck, type Locale, type Localized } from '../../../core/models';
+import { localizedText, type Card, type Deck, type Locale, type Localized } from '../../shared/domain/models';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';

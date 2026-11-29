@@ -164,7 +164,7 @@
 .card-lang-flag {
   width: 16px;
   height: 12px;
-  border-radius: 2px;
+  border-radius: var(--ac-radius-xs);
   flex-shrink: 0;
   display: inline-block;
 }

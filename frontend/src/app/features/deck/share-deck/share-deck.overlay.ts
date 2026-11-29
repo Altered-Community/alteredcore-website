@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import qrcode from 'qrcode-generator';
-import { DeckStore } from '../../../core/deck-store';
+import { DeckStore } from '../../shared/domain/deck-store';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';

@@ -1,9 +1,9 @@
 import type { CardOrder, CardSearchParams, DeckFormat } from './models';
 import type { EffectSlot } from './card-catalog.service';
 import type { RichPart } from './card-text';
-import { runtimeConfig } from './bootstrap/site-bootstrap.service';
-import { assetUrl } from './asset-url';
-import { cardLocale } from './i18n/locale.service';
+import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
+import { assetUrl } from '../../../core/asset-url';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { parseCostExpression, parseNumericFilter } from './numeric-filter';
 import type { OwnedSource } from './owned-cards.service';
 import { PROMO_SETS, SUBTYPES, VARIATIONS, termLabel } from './card-vocabulary';

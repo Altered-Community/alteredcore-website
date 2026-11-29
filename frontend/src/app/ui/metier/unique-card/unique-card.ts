@@ -1,14 +1,14 @@
 import { Component, ElementRef, computed, inject, input, linkedSignal, type OnDestroy } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { setOfReference, uniqueArtSources } from '../../../core/card-art';
-import { PEN_GLYPH, cardEffects, linesHtml, printedLength } from '../../../core/card-text';
-import type { Card } from '../../../core/models';
-import { localizedText } from '../../../core/models';
-import { EFFECT_Y, biomeVariants, collectorNumber, cqw, effectFontPx, qrModules, supportFontPx, typeLine, uniqueFrame } from '../../../core/unique-layout';
+import { setOfReference, uniqueArtSources } from '../../../features/shared/domain/card-art';
+import { PEN_GLYPH, cardEffects, linesHtml, printedLength } from '../../../features/shared/domain/card-text';
+import type { Card } from '../../../features/shared/domain/models';
+import { localizedText } from '../../../features/shared/domain/models';
+import { EFFECT_Y, biomeVariants, collectorNumber, cqw, effectFontPx, qrModules, supportFontPx, typeLine, uniqueFrame } from '../../../features/shared/domain/unique-layout';
 import { AcCardArt } from '../card-art/card-art';
 import { assetUrl } from '../../../core/asset-url';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { AcUniqueSnapshot } from '../../../core/unique-snapshot';
+import { AcUniqueSnapshot } from '../../../features/shared/domain/unique-snapshot';
 
 const ASSETS = assetUrl('assets/unique-card');
 const FACTIONS = ['AX', 'BR', 'LY', 'MU', 'OR', 'YZ'];

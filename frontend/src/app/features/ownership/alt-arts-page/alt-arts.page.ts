@@ -1,9 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { canRank } from '../../../core/alt-art-defaults';
+import { canRank } from '../../shared/domain/alt-art-defaults';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardImageUrl } from '../../../core/card-art';
+import { cardImageUrl } from '../../shared/domain/card-art';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import {
   OwnershipApiService,
@@ -11,7 +11,7 @@ import {
   formatAltArtConflict,
   type AltArtFamily,
   type AltArtOptions,
-} from '../../../core/ownership-api.service';
+} from '../../shared/domain/ownership-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcCheckbox } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';

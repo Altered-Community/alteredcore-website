@@ -1,4 +1,4 @@
-import type { Card, HydratedLine } from '../../../core/models';
+import type { Card, HydratedLine } from '../../shared/domain/models';
 import { boardRows, deckBoard, fitColumns } from './board-layout';
 
 const line = (reference: string, type: string, mainCost: number, quantity = 1): HydratedLine => ({

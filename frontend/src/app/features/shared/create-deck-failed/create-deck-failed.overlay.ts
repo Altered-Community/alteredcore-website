@@ -1,6 +1,6 @@
 import { Component, Service, inject } from '@angular/core';
 import { map, type Observable } from 'rxjs';
-import { DeckCreateFailurePrompt, type DeckCreateFailureChoice } from '../../../core/deck-create-failure';
+import { DeckCreateFailurePrompt, type DeckCreateFailureChoice } from '../domain/deck-create-failure';
 import { AcButton } from '../../../ui/buttons';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';

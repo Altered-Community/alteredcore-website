@@ -29,6 +29,7 @@ export interface LocalLoginResult {
   error?: string;
   user?: SiteUser | null;
   csrf?: string;
+  returnUrl?: string;
 }
 
 @Service()

@@ -1,8 +1,8 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import type { Card } from '../../../core/models';
-import { localizedText, type DeckHero } from '../../../core/models';
+import type { Card } from '../domain/models';
+import { localizedText, type DeckHero } from '../domain/models';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
 import { AcCardTile } from '../../../ui/metier';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';

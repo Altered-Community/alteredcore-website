@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { AbilityRef } from '../../../core/card-filters';
+import type { AbilityRef } from '../../shared/domain/card-filters';
 import { AcOverlayRef } from '../../../ui/overlay';
 import { AbilityPickerStep, type AbilityPickerData } from './ability-picker.overlay';
 

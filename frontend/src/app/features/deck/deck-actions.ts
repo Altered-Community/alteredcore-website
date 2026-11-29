@@ -1,8 +1,8 @@
 import { Observable, map, of, switchMap } from 'rxjs';
-import { deckImageSource, type DeckImageSource } from '../../core/deck-image';
-import type { DeckStore } from '../../core/deck-store';
-import { decklistText } from '../../core/deck-view';
-import { GuestDeckService } from '../../core/guest-deck.service';
+import { deckImageSource, type DeckImageSource } from '../shared/domain/deck-image';
+import type { DeckStore } from '../shared/domain/deck-store';
+import { decklistText } from '../shared/domain/deck-view';
+import { GuestDeckService } from '../shared/domain/guest-deck.service';
 import type { AcOverlayService } from '../../ui/overlay';
 import { openConfirm } from '../shared/confirm/confirm.overlay';
 

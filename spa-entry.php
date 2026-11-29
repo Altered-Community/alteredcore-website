@@ -23,13 +23,15 @@ if ($isMaintenance && !canViewAdminPanel()) {
 }
 
 $requestPath = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-if (preg_match('#/pages/qrscan/?$#', $requestPath) && !empty($_GET['r'])) {
-    $ref  = rawurlencode((string)$_GET['r']);
-    $ql   = rawurlencode(!empty($_GET['l']) ? (string)$_GET['l'] : 'en');
-    redirect(rtrim((string)BASE_URL, '/') . '/pages/card?ref=' . $ref . '&card_lang=' . $ql);
+$spaHooks    = featureSpaHooks();
+foreach ($spaHooks['redirects'] as $redirectHook) {
+    $targetUrl = $redirectHook($requestPath, $_GET);
+    if (is_string($targetUrl) && $targetUrl !== '') {
+        redirect($targetUrl);
+    }
 }
 $isAdmin     = canViewAdminPanel();
-$routeMeta   = spaResolveRouteMeta($requestPath, $_GET);
+$routeMeta   = spaResolveRouteMeta($requestPath, $_GET, $spaHooks);
 if ($routeMeta['status'] === 404 && (!$isMaintenance || $isAdmin)) {
     http_response_code(404);
 }

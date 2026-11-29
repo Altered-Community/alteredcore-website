@@ -1,10 +1,10 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { EMPTY, Observable, catchError, defer, expand, map, reduce } from 'rxjs';
-import { SiteBootstrapService } from './bootstrap/site-bootstrap.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { FormatRules } from './format-rules';
-import { deckApiUrl } from './http/prefetch';
-import { uiLocale } from './i18n/locale.service';
+import { deckApiUrl } from '../../../core/http/prefetch';
+import { uiLocale } from '../../../core/i18n/locale.service';
 import type { Deck, DeckWrite } from './models';
 
 export interface PublicDeckQuery {
