@@ -139,16 +139,21 @@ assertTrue(strpos($adminLogoutSrc, "!== 'POST'") !== false && strpos($adminLogou
 $adminLoginSrc = (string)file_get_contents($root . '/admin/login.php');
 assertTrue(strpos($adminLoginSrc, 'session_start()') !== false && strpos($adminLoginSrc, '?redirect=') !== false, 'admin/login.php initializes session and forwards ?redirect=');
 
-require_once $root . '/includes/functions.php';
-if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
-    @session_start();
+// Load AuthSessionManager standalone (without includes/functions.php -> db.php -> config.local.php)
+// so unit tests remain runnable without config.local.php or MySQL and keep getSetting() undefined for FeatureContextTest.
+require_once $root . '/includes/auth-session.php';
+if (!function_exists('clearAuthSession')) {
+    function clearAuthSession(): void
+    {
+        AuthSessionManager::default()->clearAuthSession();
+    }
 }
 require_once $root . '/auth/_local-helpers.php';
 $_SESSION = [];
 if (!defined('KC_URL')) {
     define('KC_URL', '');
 }
-localAuthEstablishSession(99, 'superadmin', '', ['admin_logged_in' => true]);
+@localAuthEstablishSession(99, 'superadmin', '', ['admin_logged_in' => true]);
 assertSame('superadmin', $_SESSION['local_username'] ?? null, 'localAuthEstablishSession always sets local_username even for admin without email');
 $_SESSION = [];
 
