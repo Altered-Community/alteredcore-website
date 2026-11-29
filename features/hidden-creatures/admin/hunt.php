@@ -76,7 +76,7 @@ $editSpot       = $spots[$editSpotId] ?? null;
 
 // Players per spot.
 $perSpot = array_fill_keys($spotIds, 0);
-foreach ($db->query(hcq("SELECT spot, COUNT(*) AS n FROM {finds} GROUP BY spot")) as $row) {
+foreach ($db->query(q("SELECT spot, COUNT(*) AS n FROM {plugin_hc_finds} GROUP BY spot")) as $row) {
     if (isset($perSpot[$row['spot']])) $perSpot[$row['spot']] = (int)$row['n'];
 }
 
@@ -84,8 +84,8 @@ foreach ($db->query(hcq("SELECT spot, COUNT(*) AS n FROM {finds} GROUP BY spot")
 $complete = [];
 if ($spotIds) {
     $in   = implode(',', array_fill(0, count($spotIds), '?'));
-    $stmt = $db->prepare(hcq(
-        "SELECT user_id, MAX(found_at) AS done_at, COUNT(*) AS n FROM {finds}"
+    $stmt = $db->prepare(q(
+        "SELECT user_id, MAX(found_at) AS done_at, COUNT(*) AS n FROM {plugin_hc_finds}"
         . " WHERE spot IN ($in) GROUP BY user_id HAVING n = ? ORDER BY done_at"
     ));
     $stmt->execute(array_merge($spotIds, [count($spotIds)]));

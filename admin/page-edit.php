@@ -34,9 +34,12 @@ $page = [
 if (!$id) {
     $page['sort_order'] = (int)$db->query(q("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM {pages}"))->fetchColumn();
 }
-$fileContent = file_get_contents(dirname(__DIR__) . '/pages/template_code.php');
-$fileExists  = false;
-$errors      = [];
+$_tplCodePath = dirname(__DIR__) . '/pages/template_code.php';
+$fileContent  = is_file($_tplCodePath)
+    ? (string)file_get_contents($_tplCodePath)
+    : "<?php\nrequire_once dirname(__DIR__) . '/config.php';\nrequire_once dirname(__DIR__) . '/includes/functions.php';\n";
+$fileExists   = false;
+$errors       = [];
 
 if ($id) {
     $stmt = $db->prepare(q("SELECT * FROM {pages} WHERE id = :id"));
@@ -93,27 +96,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        if (!$errors) {
+        if (!$errors && $type === 'code') {
             // Security: derive file path from slug only, validate it stays within pages/
             $absTarget = $realDir . DIRECTORY_SEPARATOR . $slug . '.php';
             if (!$realDir || strpos($absTarget, $realDir . DIRECTORY_SEPARATOR) !== 0) {
                 $errors[] = 'Invalid slug — path traversal detected.';
             } elseif (file_exists($absTarget) && !($page['id'] > 0 && $slug === $origSlug)) {
                 $errors[] = 'File pages/' . $slug . '.php already exists on disk. Choose a different slug.';
-            }
-        }
-
-        if (!$errors) {
-            $fileBody = ($type === 'content')
-                ? "<?php require_once dirname(__DIR__) . '/includes/content-page.php';\n"
-                : $code;
-            if (file_put_contents($absTarget, $fileBody) === false) {
+            } elseif (file_put_contents($absTarget, $code) === false) {
                 $errors[] = 'Could not write to pages/' . $slug . '.php — check server write permissions.';
             }
         }
 
         if (!$errors) {
-            $newFilePath = 'pages/' . $slug . '.php';
+            $newFilePath = ($type === 'code') ? ('pages/' . $slug . '.php') : '';
 
             if ($page['id']) {
                 $db->prepare(q(
@@ -168,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
     </h1>
     <div class="d-flex gap-2">
-        <?php if ($page['id'] && $fileExists): ?>
+        <?php if ($page['id'] && ($type === 'content' || $fileExists)): ?>
         <a href="<?= BASE_URL ?>/pages/<?= h($page['slug']) ?>" target="_blank"
            class="btn btn-sm btn-outline-secondary">
             <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> View
@@ -186,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </div>
 <?php endif; ?>
 
-<?php if ($page['id'] && !$fileExists): ?>
+<?php if ($page['id'] && $type === 'code' && !$fileExists): ?>
 <div class="alert alert-warning">
     <i class="fa-solid fa-triangle-exclamation me-1"></i>
     File <code>pages/<?= h($page['slug']) ?>.php</code> does not exist on disk yet.
@@ -203,11 +199,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="col-md-3">
             <label class="form-label fw-semibold">Slug <span class="text-danger">*</span></label>
             <div class="input-group">
-                <span class="input-group-text text-muted" style="font-size:.85rem">pages/</span>
+                <span class="input-group-text text-muted" style="font-size:.85rem"><?= $type === 'content' ? '/pages/' : 'pages/' ?></span>
                 <input type="text" name="slug" class="form-control font-monospace"
                        value="<?= h($page['slug']) ?>" placeholder="my-page" required
                        pattern="[a-z0-9][a-z0-9\-]*">
+                <?php if ($type === 'code'): ?>
                 <span class="input-group-text text-muted" style="font-size:.85rem">.php</span>
+                <?php endif; ?>
             </div>
             <div class="form-text">Lowercase letters, digits, hyphens.</div>
         </div>

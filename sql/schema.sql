@@ -912,7 +912,14 @@ INSERT INTO `{prefix}group_permissions` (`id`, `group_id`, `section`) VALUES
 (25, 1, 'user-menu'),
 (26, 1, 'users'),
 (27, 1, 'rss'),
-(28, 1, 'shortcodes');
+(28, 1, 'shortcodes'),
+(29, 1, 'uniques-format'),
+(30, 1, 'events-settings'),
+(31, 1, 'tournament-manage'),
+(32, 1, 'tournament-settings'),
+(33, 1, 'tournament-ranking'),
+(34, 1, 'deck-vote'),
+(35, 1, 'hidden-creatures');
 
 INSERT INTO `{prefix}nav_items` (`id`, `parent_id`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `is_iframe`, `is_blank`, `is_fullwidth`, `hide_label`, `is_sidebar_toggle`, `is_separator`, `is_section_header`, `created_at`) VALUES
 (1, NULL, 'Home', 'Accueil', '/pages/index', 'fa-solid fa-house', 10, 1, 0, 0, 0, 0, 0, 0, 0, '2026-05-13 14:21:02'),

@@ -168,24 +168,31 @@ if ($status === 'hidden') {
                 <tr><td colspan="7" class="text-center text-muted py-4">No pages found.</td></tr>
             <?php else: ?>
                 <?php foreach ($customRows as $row): ?>
-                <?php $fileExists = file_exists($pagesDir . $row['slug'] . '.php'); ?>
+                <?php
+                    $isContent  = ($row['type'] ?? 'code') === 'content';
+                    $fileExists = file_exists($pagesDir . $row['slug'] . '.php');
+                ?>
                 <tr>
                     <td style="color:var(--ac-color-text-muted);font-size:.85rem"><?= $row['id'] ?></td>
                     <td>
                         <code><?= h($row['slug']) ?></code>
-                        <?php if (($row['type'] ?? 'code') === 'content'): ?>
+                        <?php if ($isContent): ?>
                         <span class="ac-badge ac-badge--blue ms-1">Content</span>
                         <?php endif; ?>
                     </td>
                     <td><?= h($row['title_en']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td><?= h($row['title_fr']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td style="font-size:.8rem;color:var(--ac-color-text-muted)">
-                        <?php if ($fileExists): ?>
+                        <?php if ($isContent): ?>
+                            <i class="fa-solid fa-circle-check text-success me-1" title="Served by SPA from database"></i>
+                            /pages/<?= h($row['slug']) ?>
+                        <?php elseif ($fileExists): ?>
                             <i class="fa-solid fa-circle-check text-success me-1" title="File exists"></i>
+                            pages/<?= h($row['slug']) ?>.php
                         <?php else: ?>
                             <i class="fa-solid fa-circle-xmark text-danger me-1" title="File missing"></i>
+                            pages/<?= h($row['slug']) ?>.php
                         <?php endif; ?>
-                        pages/<?= h($row['slug']) ?>.php
                     </td>
                     <td>
                         <?php if ($row['is_visible']): ?>
@@ -206,7 +213,7 @@ if ($status === 'hidden') {
                             </button>
                         </form>
                         <?php endif; ?>
-                        <?php if ($fileExists): ?>
+                        <?php if ($isContent || $fileExists): ?>
                         <a href="<?= BASE_URL ?>/pages/<?= h($row['slug']) ?>" target="_blank"
                            class="btn btn-sm btn-outline-secondary" title="View page">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
@@ -223,7 +230,7 @@ if ($status === 'hidden') {
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="id" value="<?= $row['id'] ?>">
                             <button type="submit" name="delete" class="btn btn-sm btn-outline-danger" title="Delete"
-                                    onclick="return confirm('Delete page &quot;<?= h(addslashes($row['slug'])) ?>&quot; and its PHP file?\nThis cannot be undone.')">
+                                    onclick="return confirm('Delete page &quot;<?= h(addslashes($row['slug'])) ?>&quot;<?= $isContent ? '' : ' and its PHP file' ?>?\nThis cannot be undone.')">
                                 <i class="fa-solid fa-trash"></i>
                             </button>
                         </form>
@@ -333,6 +340,7 @@ $__noResults = ($search !== '' || $status !== '')
                 <tbody>
                 <?php foreach ($coreRows as $row):
                     $fileExists = file_exists($pagesDir . $row['slug'] . '.php');
+                    $isSpaCore  = !empty($__corePages[$row['slug']]['public']);
                 ?>
                 <tr>
                     <td style="color:var(--ac-color-text-muted);font-size:.85rem"><?= $row['id'] ?></td>
@@ -342,10 +350,14 @@ $__noResults = ($search !== '' || $status !== '')
                     <td style="font-size:.8rem;color:var(--ac-color-text-muted)">
                         <?php if ($fileExists): ?>
                             <i class="fa-solid fa-circle-check text-success me-1" title="File exists"></i>
+                            pages/<?= h($row['slug']) ?>.php
+                        <?php elseif ($isSpaCore): ?>
+                            <i class="fa-solid fa-circle-check text-success me-1" title="SPA route"></i>
+                            /pages/<?= h($row['slug']) ?>
                         <?php else: ?>
                             <i class="fa-solid fa-circle-xmark text-danger me-1" title="File missing"></i>
+                            pages/<?= h($row['slug']) ?>.php
                         <?php endif; ?>
-                        pages/<?= h($row['slug']) ?>.php
                     </td>
                     <td>
                         <?php if ($row['is_visible']): ?>
@@ -366,7 +378,7 @@ $__noResults = ($search !== '' || $status !== '')
                             </button>
                         </form>
                         <?php endif; ?>
-                        <?php if ($fileExists): ?>
+                        <?php if ($fileExists || $isSpaCore): ?>
                         <a href="<?= BASE_URL ?>/pages/<?= h($row['slug']) ?>" target="_blank"
                            class="btn btn-sm btn-outline-secondary" title="View page">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>

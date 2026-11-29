@@ -174,7 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div id="row-url" class="col-md-8">
                 <label class="form-label">URL</label>
                 <input type="text" name="url" class="form-control"
-                       placeholder="/pages/cards.php or https://... (use # for dropdown parent)"
+                       placeholder="/pages/cards or https://... (use # for dropdown parent)"
                        value="<?= h($row['url']) ?>"
                        <?= !empty($row['is_sidebar_toggle']) ? 'disabled title="The sidebar toggle button always uses #"' : '' ?>>
                 <?php if (!empty($row['is_sidebar_toggle'])): ?>

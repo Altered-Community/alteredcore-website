@@ -132,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="col-md-6">
                         <label class="form-label">Button URL</label>
                         <input type="text" name="btn_url" class="form-control"
-                               placeholder="/pages/news.php"
+                               placeholder="/pages/news"
                                value="<?= h($row['btn_url']) ?>">
                         <div class="form-text">Relative or absolute URL.</div>
                     </div>

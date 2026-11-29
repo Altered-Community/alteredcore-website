@@ -98,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="col-md-8">
                 <label class="form-label">URL <span class="text-danger">*</span></label>
                 <input type="text" name="url" class="form-control"
-                       placeholder="/pages/news.php or https://..." value="<?= h($row['url']) ?>">
+                       placeholder="/pages/news or https://..." value="<?= h($row['url']) ?>">
             </div>
             <div class="col-md-2">
                 <label class="form-label">Column</label>
