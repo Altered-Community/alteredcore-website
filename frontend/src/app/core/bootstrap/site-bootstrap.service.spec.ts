@@ -77,4 +77,28 @@ describe('SiteBootstrapService', () => {
     expect(runtimeConfig().uniquesFrontierFormat).toBe('frontier_s07');
     http.verify();
   });
+
+  it('enforces hiddenFeatureSlugs with alias groups for non-admins and bypasses for admins', () => {
+    mountBootstrapScript({
+      baseUrl: '',
+      flags: { hiddenFeatureSlugs: ['ownership-history', 'rebuilder'] },
+      user: null,
+    });
+    initRuntimeBootstrap(document);
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+    });
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+
+    expect(bootstrap.isFeatureHidden('ownership-history')).toBe(true);
+    expect(bootstrap.isFeatureHidden('history')).toBe(true);
+    expect(bootstrap.isFeatureHidden('decks')).toBe(true);
+    expect(bootstrap.isFeatureHidden('rebuilder')).toBe(true);
+    expect(bootstrap.isFeatureHidden('cards')).toBe(false);
+
+    bootstrap.setAuthState({ id: 1, username: 'Admin', email: null, sub: null, isAdmin: true });
+    expect(bootstrap.isFeatureHidden('history')).toBe(false);
+    expect(bootstrap.isFeatureHidden('decks')).toBe(false);
+  });
 });

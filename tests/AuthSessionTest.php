@@ -332,3 +332,52 @@ $mgrForceLocal = new AuthSessionManager(
 );
 assertSame(false, $mgrForceLocal->restoreLocalSession(), 'restoreLocalSession rejects remember cookie older than kc_force_logout_at');
 assertSame(false, isset($cForceLocal['local_remember']), 'restoreLocalSession clears rejected local_remember cookie');
+
+// 10. kc_force_logout_at works identically with Unix timestamp strings (isLoggedIn) and legacy datetime strings (restoreKcSession / restoreLocalSession)
+$sUnix = ['kc_logged_in' => true, 'kc_logged_in_at' => $now - 100, 'user_id' => 8, 'kc_access_token' => 'tok', 'kc_access_token_exp' => $now + 300];
+$cUnix = [];
+$mgrUnix = new AuthSessionManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
+    static fn() => $db5,
+    static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? (string)($now - 20) : $d,
+    static fn(): int => $now,
+    null, null,
+    static function (string $n, string $v, array $o): void {},
+    static function (): void {},
+    static fn(): bool => true,
+    static fn(string $sql): string => $sql,
+    $sUnix, $cUnix
+);
+assertSame(false, $mgrUnix->isLoggedIn(), 'kc_force_logout_at Unix timestamp invalidates older session');
+
+$sDtKc = [];
+$cDtKc = ['kc_remember' => $cForceKcTmp['kc_remember']];
+$mgrDtKc = new AuthSessionManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
+    static fn() => $dbForceKc,
+    static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? gmdate('Y-m-d H:i:s', $now - 10) : $d,
+    static fn(): int => $now,
+    null, null,
+    static function (string $n, string $v, array $o): void {},
+    static function (): void {},
+    static fn(): bool => true,
+    static fn(string $sql): string => $sql,
+    $sDtKc, $cDtKc
+);
+assertSame(false, $mgrDtKc->restoreKcSession(), 'restoreKcSession rejects remember cookie older than datetime kc_force_logout_at');
+
+$sDtLocal = [];
+$cDtLocal = ['local_remember' => str_repeat('b', 64)];
+$mgrDtLocal = new AuthSessionManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => ''],
+    static fn() => $localForcePdo,
+    static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? gmdate('Y-m-d H:i:s', $now - 10) : $d,
+    static fn(): int => $now,
+    null, null,
+    static function (string $n, string $v, array $o): void {},
+    static function (): void {},
+    static fn(): bool => true,
+    static fn(string $sql): string => $sql,
+    $sDtLocal, $cDtLocal
+);
+assertSame(false, $mgrDtLocal->restoreLocalSession(), 'restoreLocalSession rejects remember cookie older than datetime kc_force_logout_at');

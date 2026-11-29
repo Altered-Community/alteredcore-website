@@ -264,3 +264,13 @@ assertSame(true, strpos($masked, 'a&lt;b&gt;@x.fr') !== false && strpos($masked,
 // ---- The newsletter field is never filled with the account's address ----
 $nl = (string)file_get_contents($root . '/frontend/src/app/features/home/home-page/home.page.html');
 assertSame(0, preg_match('/type="email"[^>]*account/i', $nl), 'the homepage newsletter field never prefills the account email');
+
+// Sync check: design-system/icons/inline-icons.json stays in lockstep with frontend/src/app/ui/icon/icon-data.generated.ts
+$inlineJson = json_decode((string)file_get_contents($root . '/design-system/icons/inline-icons.json'), true);
+assertSame(true, is_array($inlineJson) && !empty($inlineJson['icons']), 'inline-icons.json contains icons map');
+$generatedTs = (string)file_get_contents($root . '/frontend/src/app/ui/icon/icon-data.generated.ts');
+assertSame(true, $generatedTs !== '', 'icon-data.generated.ts exists and is non-empty');
+foreach (array_keys($inlineJson['icons']) as $iconName) {
+    $needle = preg_match('/^[A-Za-z_$][A-Za-z0-9_$]*$/', $iconName) ? ($iconName . ':') : ("'" . $iconName . "':");
+    assertSame(true, strpos($generatedTs, $needle) !== false, 'icon-data.generated.ts exports inline icon ' . $iconName);
+}

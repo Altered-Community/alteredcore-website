@@ -1,7 +1,7 @@
 <?php
 // Tests for collapsed ImportDeck use case + DeckService::fetchAllUserDecks / fetchByIds.
 
-require_once dirname(__DIR__, 3) . '/includes/deck-service.php';
+require_once dirname(__DIR__, 2) . '/cards/includes/deck-service.php';
 
 use AlteredCore\EquinoxDeckImport\Application\UseCase\ImportDeck;
 use AlteredCore\EquinoxDeckImport\Presentation\Translations;

@@ -6,7 +6,8 @@
  * - Resolves server-side SEO / OpenGraph / oEmbed metadata and HTTP status codes
  */
 
-require_once __DIR__ . '/altered-catalog.php';
+require_once dirname(__DIR__) . '/features/cards/includes/altered-catalog.php';
+require_once __DIR__ . '/features.php';
 require_once __DIR__ . '/service-client.php';
 
 const SPA_APP_CONTRACT_VERSION = 2;
@@ -186,21 +187,13 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
     $uiLang = getUiLang();
     $lang   = getLang();
 
-    $cardScanPages   = [];
-    $cardScanApiUrl  = 'https://qr.altered.re/api.php';
-    $cardScanCollect = false;
-    $scanCfgFile     = dirname(__DIR__) . '/features/card-scan/config.php';
-    if (is_file($scanCfgFile)) {
-        $cfg             = (array)require $scanCfgFile;
-        $cardScanPages   = array_values(array_map('strval', (array)($cfg['pages'] ?? [])));
-        $cardScanApiUrl  = (string)($cfg['api_url'] ?? $cardScanApiUrl);
-        $cardScanCollect = !empty($cfg['collect']['enabled']);
-    }
+    $spaHooks        = featureSpaHooks();
+    $bootstrapExt    = $spaHooks['bootstrap'];
+    $cardScanPages   = array_values(array_map('strval', (array)($bootstrapExt['cardScanPages'] ?? [])));
+    $cardScanApiUrl  = (string)($bootstrapExt['cardScanApiUrl'] ?? 'https://qr.altered.re/api.php');
+    $cardScanCollect = !empty($bootstrapExt['cardScanCollect']);
 
-    $hiddenFeatureSlugs = json_decode(getSetting('plugin_pages_hidden', '[]'), true);
-    if (!is_array($hiddenFeatureSlugs)) {
-        $hiddenFeatureSlugs = [];
-    }
+    $hiddenFeatureSlugs = spaHiddenFeatureSlugsFromSettings();
 
     $sidebar = [];
     foreach (getSidebarItems() as $si) {
@@ -324,6 +317,64 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
  * } $ctx
  * @return array{status: int, title: string, ogTitle: string, description: string, image: string, themeColor: string, oembedUrl: string, preloadImage: string, robots: string}
  */
+/**
+ * Slug groups whose members refer to the same toggleable feature page between admin settings,
+ * SSR meta routes, and Angular SPA routes.
+ *
+ * @return array<int, array<int, string>>
+ */
+function spaFeatureSlugAliasGroups(): array
+{
+    return [
+        ['ownership-history', 'history'],
+        ['ownership-alt-arts', 'alt-arts'],
+        ['equinox-deck-import', 'equinox-import'],
+        ['deck-vote', 'vote'],
+        ['boosters', 'ownership-boosters'],
+        ['rebuilder', 'decks', 'deck', 'deckbuilder'],
+    ];
+}
+
+/**
+ * Expand configured hidden feature slugs with their canonical/legacy aliases into a lookup set.
+ *
+ * @param array<int, mixed> $rawSlugs
+ * @return array<string, true>
+ */
+function spaHiddenFeatureSlugSet(array $rawSlugs): array
+{
+    $set = [];
+    foreach ($rawSlugs as $slug) {
+        $s = (string)$slug;
+        if ($s !== '') {
+            $set[$s] = true;
+        }
+    }
+    if ($set === []) {
+        return [];
+    }
+    foreach (spaFeatureSlugAliasGroups() as $group) {
+        foreach ($group as $candidate) {
+            if (isset($set[$candidate])) {
+                foreach ($group as $alias) {
+                    $set[$alias] = true;
+                }
+                break;
+            }
+        }
+    }
+    return $set;
+}
+
+/**
+ * @return array<int, string>
+ */
+function spaHiddenFeatureSlugsFromSettings(): array
+{
+    $raw = json_decode(getSetting('plugin_pages_hidden', '[]'), true);
+    return is_array($raw) ? array_values(array_map('strval', $raw)) : [];
+}
+
 function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx): array
 {
     $lang   = (string)$ctx['lang'];
@@ -359,6 +410,13 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     }
     $slug    = $m[1];
     $subPath = (string)($m[2] ?? '');
+
+    $hiddenSet = spaHiddenFeatureSlugSet((array)($ctx['hiddenFeatureSlugs'] ?? []));
+    if (isset($hiddenSet[$slug]) && empty($ctx['isAdmin'])) {
+        $meta['status'] = 404;
+        $meta['robots'] = 'noindex, nofollow';
+        return $meta;
+    }
 
     $deckId = '';
     if (in_array($slug, ['deck', 'deckbuilder'], true) && !empty($query['id'])) {
@@ -460,31 +518,17 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
  */
 function spaResolveRouteMeta(string $requestPath, array $query): array
 {
+    $spaHooks = featureSpaHooks();
+
     return spaResolveRouteMetaWith($requestPath, $query, [
         'lang'           => getLang(),
         'uiLang'         => getUiLang(),
         'baseUrl'        => defined('BASE_URL') ? (string)BASE_URL : '',
-        'isAdmin'        => function_exists('canViewAdminPanel') && canViewAdminPanel(),
-        'featurePages'   => featureAllPages(),
+        'isAdmin'            => function_exists('canViewAdminPanel') && canViewAdminPanel(),
+        'featurePages'       => featureAllPages(),
+        'hiddenFeatureSlugs' => spaHiddenFeatureSlugsFromSettings(),
         'getBanner'      => static fn (): array => getBanner(),
-        'fetchDeckMeta'  => static function (string $id, string $lang): ?array {
-            $preview = dirname(__DIR__) . '/features/cards/includes/deck-preview/preview.php';
-            if (!is_file($preview)) {
-                return null;
-            }
-            require_once $preview;
-            if (!deckPreviewValidId($id)) {
-                return null;
-            }
-            $userId      = kcCurrentUserId();
-            $serviceUser = $userId > 0 && defined('KC_URL') && KC_URL !== '' ? $userId : null;
-            $status      = 0;
-            $deck        = deckPreviewFetch($id, $lang, null, 4, $status, $serviceUser);
-            if ($deck === null || trim((string)($deck['name'] ?? '')) === '') {
-                return null;
-            }
-            return deckPreviewMeta($deck, $lang);
-        },
+        'fetchDeckMeta'  => $spaHooks['deck_meta'] ?? static fn (string $id, string $lang): ?array => null,
         'getNews'        => static fn (?string $slug, int $id): ?array => $slug !== null && $slug !== ''
             ? getNewsBySlug($slug)
             : ($id > 0 ? getNewsById($id) : null),

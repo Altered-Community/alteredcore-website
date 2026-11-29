@@ -9,7 +9,7 @@
   grid-template-columns: minmax(220px, 300px) 1fr;
   align-items: start;
 
-  @media (max-width: 767px) {
+  @media (max-width: 767.98px) {
     grid-template-columns: 1fr;
   }
 }

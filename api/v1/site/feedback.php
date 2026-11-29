@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/_helpers.php';
+require_once dirname(__DIR__, 3) . '/includes/service-client.php';
 initLang();
 
 $uiLang = getUiLang();
@@ -135,6 +136,39 @@ apiReply(200, [
     'githubRepo'      => defined('GITHUB_REPO') ? (string)GITHUB_REPO : '',
 ]);
 
+/**
+ * Send an authenticated POST to GitHub's REST API without releasing the PHP session lock
+ * and decode the 201 Created JSON payload (or null on transport/status failure).
+ *
+ * @return ?array<string, mixed>
+ */
+function spaFeedbackGitHubPost(string $url, string $payload, string $bearer): ?array
+{
+    $res = acServiceRequest(new AcHttpRequest(
+        'POST',
+        $url,
+        [
+            'Accept: application/vnd.github+json',
+            'Content-Type: application/json',
+            'User-Agent: alteredcore-website',
+            'X-GitHub-Api-Version: 2022-11-28',
+        ],
+        $payload,
+        10,
+        5,
+        false,
+        null,
+        $bearer,
+        false,
+        false
+    ));
+    if ($res->status !== 201 || $res->body === null) {
+        return null;
+    }
+    $data = json_decode($res->body, true);
+    return is_array($data) ? $data : null;
+}
+
 function spaFeedbackGetGitHubToken(): ?string
 {
     if (!defined('GITHUB_APP_ID') || !defined('GITHUB_APP_INSTALLATION_ID') || !defined('GITHUB_APP_PRIVATE_KEY') || GITHUB_APP_PRIVATE_KEY === '') {
@@ -153,28 +187,11 @@ function spaFeedbackGetGitHubToken(): ?string
     openssl_sign($header . '.' . $payload, $sig, $key, OPENSSL_ALGO_SHA256);
     $jwt = $header . '.' . $payload . '.' . $b64url($sig);
 
-    $ch = curl_init('https://api.github.com/app/installations/' . GITHUB_APP_INSTALLATION_ID . '/access_tokens');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => '{}',
-        CURLOPT_HTTPHEADER     => [
-            'Accept: application/vnd.github+json',
-            'Authorization: Bearer ' . $jwt,
-            'Content-Type: application/json',
-            'User-Agent: alteredcore-website',
-            'X-GitHub-Api-Version: 2022-11-28',
-        ],
-        CURLOPT_TIMEOUT        => 10,
-    ]);
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($httpCode !== 201 || $response === false) {
-        return null;
-    }
-    $data = json_decode((string)$response, true);
+    $data = spaFeedbackGitHubPost(
+        'https://api.github.com/app/installations/' . GITHUB_APP_INSTALLATION_ID . '/access_tokens',
+        '{}',
+        $jwt
+    );
     return isset($data['token']) ? (string)$data['token'] : null;
 }
 
@@ -221,29 +238,10 @@ function spaFeedbackCreateGitHubIssue(
         'labels' => [$typeMap[$type]['gh_label'], $serviceMap[$service]['gh_label']],
     ]);
 
-    $ch = curl_init('https://api.github.com/repos/' . GITHUB_REPO . '/issues');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => $payload,
-        CURLOPT_HTTPHEADER     => [
-            'Accept: application/vnd.github+json',
-            'Authorization: Bearer ' . $token,
-            'Content-Type: application/json',
-            'User-Agent: alteredcore-website',
-            'X-GitHub-Api-Version: 2022-11-28',
-        ],
-        CURLOPT_TIMEOUT        => 10,
-    ]);
-
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($httpCode !== 201 || $response === false) {
-        return null;
-    }
-
-    $data = json_decode((string)$response, true);
+    $data = spaFeedbackGitHubPost(
+        'https://api.github.com/repos/' . GITHUB_REPO . '/issues',
+        (string)$payload,
+        $token
+    );
     return isset($data['html_url']) ? (string)$data['html_url'] : null;
 }

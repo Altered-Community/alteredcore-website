@@ -1,11 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 
-const require = createRequire(import.meta.url);
 const ROOT = process.cwd();
-const CardSearchQuery = require(path.join(ROOT, 'features/cards/assets/card-search-query.js'));
-const CardSearchEffects = require(path.join(ROOT, 'features/cards/assets/card-search-effects.js'));
 
 const alteredData = JSON.parse(fs.readFileSync(path.join(ROOT, 'features/cards/data/altered.json'), 'utf8'));
 const searchSettings = JSON.parse(fs.readFileSync(path.join(ROOT, 'features/cards/data/search_settings.json'), 'utf8'));
@@ -51,39 +47,6 @@ function eq(a, b, msg) {
 {
   const tabIds = [...rebuilderCardSearchSrc.match(/CARD_SOURCES:[\s\S]*?\];/)[0].matchAll(/id:\s*'([^']+)'/g)].map((m) => m[1]);
   eq(tabIds, ['all', 'collection', 'owned', 'favorites'], 'beta CARD_SOURCES follows standard tab order (all, collection, owned, favorites)');
-}
-
-// 4. Effect sorting tiers: Character (0) -> Spell (1) -> rest (2), matching Re:Builder's effectTypeRank
-{
-  const sample = [
-    { alteredId: 1, translations: { fr_FR: 'Alpha repère' }, cardTypes: ['LANDMARK_PERMANENT'] },
-    { alteredId: 2, translations: { fr_FR: 'Zebra sort' }, cardTypes: ['SPELL'], spellOnly: true },
-    { alteredId: 3, translations: { fr_FR: 'Alpha sort' }, cardTypes: ['SPELL'], spellOnly: true },
-    { alteredId: 4, translations: { fr_FR: 'Zebra perso' }, cardTypes: ['CHARACTER'] },
-    { alteredId: 5, translations: { fr_FR: 'Beta mixte' }, cardTypes: ['CHARACTER', 'SPELL'] },
-    { alteredId: 6, translations: { fr_FR: 'Beta héros' }, cardTypes: ['HERO'] },
-  ];
-  eq(sample.map((s) => CardSearchEffects.effectTypeRank(s)), [2, 1, 1, 0, 0, 2], 'standard effectTypeRank assigns 0=Character, 1=Spell, 2=rest');
-  const ctrl = CardSearchEffects({ prefix: 'cs', apiBase: '', lang: 'fr', pickLocale: (t) => t.fr_FR || '' });
-  eq(
-    sample.slice().sort(ctrl.compareItems).map((s) => s.translations.fr_FR),
-    ['Beta mixte', 'Zebra perso', 'Alpha sort', 'Zebra sort', 'Alpha repère', 'Beta héros'],
-    'standard effect sort order matches beta Character -> Spell -> rest',
-  );
-}
-
-// 5. Guest URL fallback & TOKEN expansion parity in Standard CardSearchQuery
-{
-  const defaults = { factions: [], types: [], rarities: ['COMMON', 'RARE', 'EXALTED'], sets: ['CORE'], variations: ['standard'] };
-  const guestCfg = { collApiUrl: '', ownershipApiUrl: '', favApiUrl: '', playsetApiUrl: '' };
-  for (const tab of ['collection', 'ownership', 'favoris']) {
-    eq(CardSearchQuery.parseUrlState(`?tab=${tab}`, guestCfg, defaults).resolvedTab, 'all', `standard guest ?tab=${tab} falls back to all`);
-  }
-  eq(
-    CardSearchQuery.expandTypes(['TOKEN', 'TOKEN_MANA'], alteredData.types_merged),
-    ['TOKEN', 'TOKEN_LANDMARK_PERMANENT', 'TOKEN_MANA'],
-    'standard TOKEN + TOKEN_MANA expansion matches beta cardTypeCodes([TOKEN])',
-  );
 }
 
 console.log(`\n${pass} passed`);

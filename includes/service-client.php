@@ -24,6 +24,7 @@ final class AcHttpRequest
     public ?int $userId;
     public ?string $bearerToken;
     public bool $retryOn401;
+    public bool $releaseSessionLock;
 
     /**
      * @param array<int, string> $headers
@@ -38,18 +39,20 @@ final class AcHttpRequest
         bool $followLocation = false,
         ?int $userId = null,
         ?string $bearerToken = null,
-        bool $retryOn401 = true
+        bool $retryOn401 = true,
+        bool $releaseSessionLock = true
     ) {
-        $this->method         = strtoupper($method);
-        $this->url            = $url;
-        $this->headers        = $headers;
-        $this->body           = $body;
-        $this->timeout        = $timeout;
-        $this->connectTimeout = $connectTimeout;
-        $this->followLocation = $followLocation;
-        $this->userId         = $userId;
-        $this->bearerToken    = $bearerToken;
-        $this->retryOn401     = $retryOn401;
+        $this->method             = strtoupper($method);
+        $this->url                = $url;
+        $this->headers            = $headers;
+        $this->body               = $body;
+        $this->timeout            = $timeout;
+        $this->connectTimeout     = $connectTimeout;
+        $this->followLocation     = $followLocation;
+        $this->userId             = $userId;
+        $this->bearerToken        = $bearerToken;
+        $this->retryOn401         = $retryOn401;
+        $this->releaseSessionLock = $releaseSessionLock;
     }
 
     /**
@@ -216,13 +219,17 @@ final class AcServiceClient
             }
         }
 
-        ($this->sessionLock)(true);
+        if ($req->releaseSessionLock) {
+            ($this->sessionLock)(true);
+        }
         $res = ($this->transport)($req, $token);
 
         if ($res->status === 401 && $req->retryOn401 && $req->userId !== null && $req->userId > 0 && $req->bearerToken === null) {
             ($this->sessionLock)(false);
             $renewed = ($this->tokenProvider)($req->userId, true);
-            ($this->sessionLock)(true);
+            if ($req->releaseSessionLock) {
+                ($this->sessionLock)(true);
+            }
             if ($renewed !== null) {
                 $res = ($this->transport)($req, $renewed);
             } else {

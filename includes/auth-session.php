@@ -8,6 +8,8 @@
  * (`v2:` prefix) with transparent legacy AES-256-CBC read fallback.
  */
 
+require_once __DIR__ . '/service-client.php';
+
 final class AuthSessionManager
 {
     public const GCM_PREFIX = 'v2:';
@@ -215,15 +217,7 @@ final class AuthSessionManager
             unset($session[$key]);
         }
         $this->verifiedUserId = null;
-        ($this->cookieWriter)('kc_remember', '', [
-            'expires'  => $this->now() - 3600,
-            'path'     => '/',
-            'secure'   => ($this->isHttps)(),
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-        $cookies = &$this->cookies();
-        unset($cookies['kc_remember']);
+        $this->expireAuthCookie('kc_remember');
     }
 
     public function clearAuthSession(): void
@@ -495,7 +489,7 @@ final class AuthSessionManager
             $this->clearKcSession();
             return false;
         }
-        $forceLogoutAt = (int)($this->settingReader)('kc_force_logout_at', '0');
+        $forceLogoutAt = self::parseTimestampSetting((string)($this->settingReader)('kc_force_logout_at', '0'));
         if ($forceLogoutAt > 0 && $tokenIat <= $forceLogoutAt) {
             $this->clearKcSession();
             return false;
@@ -618,8 +612,8 @@ final class AuthSessionManager
             return false;
         }
 
-        $forceAt = ($this->settingReader)('kc_force_logout_at', '');
-        if ($forceAt !== '' && (int)($session['kc_logged_in_at'] ?? 0) <= strtotime($forceAt)) {
+        $forceAt = self::parseTimestampSetting((string)($this->settingReader)('kc_force_logout_at', ''));
+        if ($forceAt > 0 && (int)($session['kc_logged_in_at'] ?? 0) <= $forceAt) {
             $this->clearKcSession();
             return false;
         }
@@ -701,7 +695,7 @@ final class AuthSessionManager
         $lifetimeDays  = (int)$this->cfg('SESSION_LIFETIME_DAYS', 1);
         $tokenIat      = (int)$user['local_remember_expiry'] - $lifetimeDays * 86400;
         $logoutAt      = (int)($cookies['ac_global_logout'] ?? 0);
-        $forceLogoutAt = (int)($this->settingReader)('kc_force_logout_at', '0');
+        $forceLogoutAt = self::parseTimestampSetting((string)($this->settingReader)('kc_force_logout_at', '0'));
         if (($logoutAt > 0 && $tokenIat <= $logoutAt) || ($forceLogoutAt > 0 && $tokenIat <= $forceLogoutAt)) {
             $this->clearLocalSession();
             return false;
@@ -731,8 +725,8 @@ final class AuthSessionManager
             return false;
         }
 
-        $forceAt = ($this->settingReader)('kc_force_logout_at', '');
-        if ($forceAt !== '' && (int)($session['local_logged_in_at'] ?? 0) <= strtotime($forceAt)) {
+        $forceAt = self::parseTimestampSetting((string)($this->settingReader)('kc_force_logout_at', ''));
+        if ($forceAt > 0 && (int)($session['local_logged_in_at'] ?? 0) <= $forceAt) {
             $this->clearLocalSession();
             return false;
         }
@@ -758,49 +752,66 @@ final class AuthSessionManager
 
     // ── Default Production Ports ────────────────────────────────────────────
 
+    /**
+     * Parse a persisted timestamp setting that may be stored either as a Unix
+     * epoch integer string or a legacy `Y-m-d H:i:s` datetime string.
+     */
+    private static function parseTimestampSetting(string $raw): int
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return 0;
+        }
+        if (ctype_digit($trimmed)) {
+            return (int)$trimmed;
+        }
+        $parsed = strtotime($trimmed);
+        return $parsed !== false ? $parsed : 0;
+    }
+
     /** @return array{status: int, body: ?string, error: string} */
     public static function defaultHttpPost(string $url, array $fields): array
     {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST           => true,
-            CURLOPT_POSTFIELDS     => http_build_query($fields),
-            CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded'],
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT        => 10,
-            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        ]);
-        $body   = curl_exec($ch);
-        $err    = curl_error($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        $res = acServiceRequest(new AcHttpRequest(
+            'POST',
+            $url,
+            ['Content-Type: application/x-www-form-urlencoded'],
+            http_build_query($fields),
+            10,
+            5,
+            false,
+            null,
+            null,
+            true,
+            false
+        ));
         return [
-            'status' => $status,
-            'body'   => $body === false ? null : (string)$body,
-            'error'  => $err,
+            'status' => $res->status,
+            'body'   => $res->body,
+            'error'  => $res->curlError,
         ];
     }
 
     /** @return array{status: int, body: ?string, error: string} */
     public static function defaultHttpGetBearer(string $url, string $token): array
     {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $token],
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_TIMEOUT        => 10,
-            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        ]);
-        $body   = curl_exec($ch);
-        $err    = curl_error($ch);
-        $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
+        $res = acServiceRequest(new AcHttpRequest(
+            'GET',
+            $url,
+            [],
+            null,
+            10,
+            5,
+            false,
+            null,
+            $token,
+            false,
+            false
+        ));
         return [
-            'status' => $status,
-            'body'   => $body === false ? null : (string)$body,
-            'error'  => $err,
+            'status' => $res->status,
+            'body'   => $res->body,
+            'error'  => $res->curlError,
         ];
     }
 

@@ -1,6 +1,6 @@
 <?php
 // Tests for features/cards/includes/deck-service.php (DeckService).
-require_once dirname(__DIR__, 3) . '/includes/deck-service.php';
+require_once dirname(__DIR__) . '/includes/deck-service.php';
 
 // 1. parseDecklist
 $parsed = DeckService::parseDecklist("# Comment\n\n1 ALT_CORE_B_AX_01_C\r\n3 ALT_CORE_B_AX_02_C\ninvalid line\n");

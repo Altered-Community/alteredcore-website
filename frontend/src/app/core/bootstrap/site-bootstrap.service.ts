@@ -161,8 +161,35 @@ export class SiteBootstrapService {
     return this.siteUrl(`/api/rebuilder/${clean}`);
   }
 
+  private static readonly FEATURE_ALIAS_GROUPS: readonly (readonly string[])[] = [
+    ['ownership-history', 'history'],
+    ['ownership-alt-arts', 'alt-arts'],
+    ['equinox-deck-import', 'equinox-import'],
+    ['deck-vote', 'vote'],
+    ['boosters', 'ownership-boosters'],
+    ['rebuilder', 'decks', 'deck', 'deckbuilder'],
+  ];
+
   stripBaseUrl(url: string): string {
     return stripBaseUrl(url, this.state().baseUrl);
+  }
+
+  /** Whether a feature slug (or any of its aliases) is hidden for the current user. */
+  isFeatureHidden(slug: string): boolean {
+    if (this.isAdmin()) {
+      return false;
+    }
+    const rawHidden = this.flags().hiddenFeatureSlugs;
+    if (rawHidden.length === 0) {
+      return false;
+    }
+    const hidden = new Set(rawHidden);
+    if (hidden.has(slug)) {
+      return true;
+    }
+    return SiteBootstrapService.FEATURE_ALIAS_GROUPS.some(
+      (group) => group.includes(slug) && group.some((alias) => hidden.has(alias)),
+    );
   }
 
   /** Update user + optional fresh CSRF token after login/logout/expiry. */

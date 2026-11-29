@@ -95,6 +95,11 @@ function featureApiRoutes(): array
 
 function featureFindApi(string $domain, string $endpoint): ?array
 {
+    static $legacyDomains = [
+        'core-altered-cards' => 'cards',
+    ];
+    $domain = $legacyDomains[$domain] ?? $domain;
+
     $routes = featureApiRoutes();
     $entry  = $routes[$domain][$endpoint] ?? null;
     if ($entry === null) {
@@ -224,12 +229,12 @@ function apiAuthExpiredReply(array $body = ['error' => 'Unauthorized']): void
 /**
  * Relay a JSON upstream AcHttpResponse uniformly, translating 401 / optional 404 / 502.
  */
-function apiRelayJson(AcHttpResponse $res, string $errorLabel = 'Upstream API error', ?int $notFoundStatus = null): void
+function apiRelayJson(AcHttpResponse $res, string $errorLabel = 'Upstream API error', bool $relayNotFound = false): void
 {
     if ($res->status === 401) {
         apiAuthExpiredReply(['error' => 'Unauthorized']);
     }
-    if ($notFoundStatus !== null && $res->status === 404) {
+    if ($relayNotFound && $res->status === 404) {
         apiReply(404, ['error' => 'Not found']);
     }
     $data = $res->isOk() ? $res->json() : null;

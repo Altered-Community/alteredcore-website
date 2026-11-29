@@ -130,4 +130,19 @@ $okJson = acServiceJson('GET', 'https://api.test/items', null, null, 'applicatio
 assertSame(['ok' => true, 'ua_hdr' => true], $okJson, 'acServiceJson decodes 200 JSON array and preserves custom User-Agent header');
 assertSame(true, acServiceJson('POST', 'https://api.test/204', 7, ['x' => 1]), 'acServiceJson returns true on 204 No Content');
 assertSame(false, acServiceJson('GET', 'https://api.test/404'), 'acServiceJson returns false on 4xx error');
+
+// releaseSessionLock: false skips sessionLock callback while default true invokes it
+$lockEvents = [];
+$lockClient = new AcServiceClient(
+    static fn(AcHttpRequest $req, ?string $token): AcHttpResponse => new AcHttpResponse(200, '{}', 'application/json'),
+    static fn(int $uid, bool $force): ?string => 'tok',
+    static function (bool $release) use (&$lockEvents): void {
+        $lockEvents[] = $release;
+    },
+    static fn(array $prepared): array => []
+);
+$lockClient->send(new AcHttpRequest('GET', 'https://kc.test/userinfo', [], null, 10, 5, false, null, 'tok', false, false));
+assertSame([], $lockEvents, 'releaseSessionLock=false leaves session lock untouched');
+$lockClient->send(new AcHttpRequest('GET', 'https://kc.test/userinfo', [], null, 10, 5, false, null, 'tok', false, true));
+assertSame([true], $lockEvents, 'releaseSessionLock=true releases session lock before HTTP transport');
 AcServiceClient::setDefault(null);

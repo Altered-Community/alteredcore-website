@@ -13,16 +13,33 @@
   grid-template-columns: 1.2fr 1fr;
   align-items: start;
 
-  @media (max-width: 900px) {
+  @media (max-width: 767.98px) {
     grid-template-columns: 1fr;
   }
 }
 
 .tr-standing-row {
-  cursor: pointer;
-
   &.is-active {
     background: var(--ac-color-primary-soft);
+  }
+}
+
+.tr-standing-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  border-radius: var(--ac-radius-sm);
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--ac-focus-ring);
   }
 }
 

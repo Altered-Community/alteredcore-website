@@ -202,8 +202,8 @@
   }
 }
 
-/* 300 px up to 1440 px: the search results keep three columns of cards from 1332 px (1366 px laptops). */
-@media (min-width: 1440px) {
+/* Desktop wide layout: keep the side deck panel at fixed width from large breakpoint up. */
+@media (min-width: 1200px) {
   .panel {
     width: var(--ac-deck-panel-width);
   }

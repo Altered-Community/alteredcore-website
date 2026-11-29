@@ -2,7 +2,7 @@
 // API endpoint: parse an uploaded Equinox ZIP into decks + dedup candidates.
 // Thin controller — wires dependencies and runs the ParseUpload use case.
 require_once __DIR__ . '/../inc/bootstrap.php';
-require_once dirname(__DIR__, 3) . '/includes/deck-service.php';
+require_once dirname(__DIR__, 2) . '/cards/includes/deck-service.php';
 
 use AlteredCore\EquinoxDeckImport\Application\UseCase\ParseUpload;
 use AlteredCore\EquinoxDeckImport\Domain\DeckParser;

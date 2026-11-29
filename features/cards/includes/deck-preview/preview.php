@@ -11,7 +11,7 @@
 //
 // A private deck keeps the site's default preview: bots fetch the page without a session.
 require_once dirname(__DIR__) . '/functions.php';
-require_once dirname(__DIR__, 4) . '/includes/deck-service.php';
+require_once dirname(__DIR__) . '/deck-service.php';
 
 /** The cards feature directory and the site root. */
 const DECK_PREVIEW_DIR  = __DIR__ . '/../..';

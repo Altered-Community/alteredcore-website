@@ -1,6 +1,6 @@
 <?php
 // Deck contest vote: shared helpers.
-require_once dirname(__DIR__, 3) . '/includes/altered-catalog.php';
+require_once dirname(__DIR__, 2) . '/cards/includes/altered-catalog.php';
 require_once dirname(__DIR__, 3) . '/includes/service-client.php';
 
 const DCV_TZ = 'Europe/Paris';

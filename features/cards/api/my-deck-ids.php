@@ -4,7 +4,7 @@
 // decks API only gives them through GET /api/decks, which sends every deck of the account with its stats, unpaginated
 // (app/docs/api-limitations/decks-api.md): fetched here, server side, so that the browser downloads ids only.
 // Route guard (includes/features.php): "auth": "user".
-require_once dirname(__DIR__, 3) . '/includes/deck-service.php';
+require_once dirname(__DIR__) . '/includes/deck-service.php';
 
 $userId = kcCurrentUserId();
 if (!defined('KC_URL') || KC_URL === '' || $userId <= 0) {

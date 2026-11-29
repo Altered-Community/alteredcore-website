@@ -1,5 +1,5 @@
 <?php
-// Tests for includes/altered-catalog.php (CardRef & catalog helpers).
+// Tests for features/cards/includes/altered-catalog.php (CardRef & catalog helpers).
 require_once dirname(__DIR__) . '/includes/altered-catalog.php';
 
 // 1. CardRef::parse valid references

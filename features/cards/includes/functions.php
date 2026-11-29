@@ -2,9 +2,9 @@
 // Card/collection helpers for features/cards.
 // Required by cards pages and the collection-search API endpoint.
 require_once __DIR__ . '/numeric-filter.php';
-require_once dirname(__DIR__, 3) . '/includes/altered-catalog.php';
+require_once __DIR__ . '/altered-catalog.php';
 require_once dirname(__DIR__, 3) . '/includes/service-client.php';
-require_once dirname(__DIR__, 3) . '/includes/deck-service.php';
+require_once __DIR__ . '/deck-service.php';
 
 function loadSearchSettings(): array {
     static $cfg = null;

@@ -161,3 +161,25 @@ assertSame(404, $hiddenGuest['status'], 'invisible content page returns 404 to n
 $hiddenAdmin = spaResolveRouteMetaWith('/sub/pages/hidden-draft', [], ['isAdmin' => true] + $baseCtx);
 assertSame(200, $hiddenAdmin['status'], 'invisible content page returns 200 to admin');
 assertSame('Draft', $hiddenAdmin['title'], 'invisible content page exposes title to admin');
+
+$hiddenFeatureGuest = spaResolveRouteMetaWith(
+    '/sub/pages/history',
+    [],
+    ['hiddenFeatureSlugs' => ['ownership-history']] + $baseCtx
+);
+assertSame(404, $hiddenFeatureGuest['status'], 'hidden feature alias slug returns 404 to non-admin');
+assertSame('noindex, nofollow', $hiddenFeatureGuest['robots'], 'hidden feature alias slug sets noindex');
+
+$hiddenDeckGuest = spaResolveRouteMetaWith(
+    '/sub/pages/decks/abc',
+    [],
+    ['hiddenFeatureSlugs' => ['rebuilder']] + $baseCtx
+);
+assertSame(404, $hiddenDeckGuest['status'], 'hidden rebuilder slug blocks /pages/decks/:id for non-admin');
+
+$hiddenFeatureAdmin = spaResolveRouteMetaWith(
+    '/sub/pages/history',
+    [],
+    ['isAdmin' => true, 'hiddenFeatureSlugs' => ['ownership-history']] + $baseCtx
+);
+assertSame(200, $hiddenFeatureAdmin['status'], 'hidden feature slug stays 200 for admin');

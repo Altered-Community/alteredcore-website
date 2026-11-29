@@ -44,3 +44,7 @@ $res = apiEvaluateGuard($adminRoute, array_merge($passAll, ['isAdmin' => static 
 assertSame([403, 'forbidden', []], $res, 'auth=admin returns 403 for signed-in non-admin');
 $res = apiEvaluateGuard($adminRoute, array_merge($passAll, ['isLoggedIn' => static fn(): bool => false, 'isAdmin' => static fn(): bool => false]));
 assertSame([401, 'unauthenticated', ['X-Ac-Auth-State: unauthenticated']], $res, 'auth=admin returns 401 for signed-out user');
+
+$legacyApi = featureFindApi('core-altered-cards', 'deck-image');
+assertSame('cards', $legacyApi['domain'] ?? null, 'featureFindApi maps legacy core-altered-cards domain to cards');
+assertSame('deck-image', $legacyApi['endpoint'] ?? null, 'featureFindApi resolves legacy deck-image endpoint');

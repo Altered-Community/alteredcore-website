@@ -2,13 +2,12 @@
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once __DIR__ . '/_local-helpers.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$wantsJson = stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
-    || stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false
-    || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
+$wantsJson = localAuthWantsJson();
 
 $secure = request_is_https();
 
@@ -57,9 +56,7 @@ if ($userId > 0) {
 }
 
 if ($wantsJson) {
-    header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode(['ok' => true]);
-    exit;
+    localAuthJson(200, ['ok' => true]);
 }
 
 header('Location: ' . BASE_URL . '/');

@@ -8,7 +8,7 @@
  * add-card/rename/visibility/archive/delete/duplicate, and upvotes behind one seam.
  */
 
-require_once __DIR__ . '/service-client.php';
+require_once dirname(__DIR__, 3) . '/includes/service-client.php';
 require_once __DIR__ . '/altered-catalog.php';
 
 final class DeckService

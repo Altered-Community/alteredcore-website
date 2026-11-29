@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/url.php';
-require_once __DIR__ . '/altered-catalog.php';
+require_once dirname(__DIR__) . '/features/cards/includes/altered-catalog.php';
 require_once __DIR__ . '/news-people.php';
 require_once __DIR__ . '/service-client.php';
 require_once __DIR__ . '/auth-session.php';

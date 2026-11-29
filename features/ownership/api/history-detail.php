@@ -11,4 +11,4 @@ if ($id < 1) {
 $userId = kcCurrentUserId();
 $loc    = is_string($_GET['locale'] ?? null) && $_GET['locale'] !== '' ? $_GET['locale'] : getUiLang();
 $url    = apiServiceUrl('ownership') . '/api/history/' . $id . '?locale=' . rawurlencode($loc);
-apiRelayJson(acServiceRequest(AcHttpRequest::json('GET', $url, null, $userId)), 'Ownership API error', 404);
+apiRelayJson(acServiceRequest(AcHttpRequest::json('GET', $url, null, $userId)), 'Ownership API error', true);

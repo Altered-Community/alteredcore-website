@@ -109,7 +109,7 @@ final class CardRef
 
 function alteredCatalogPath(): string
 {
-    return dirname(__DIR__) . '/features/cards/data/altered.json';
+    return dirname(__DIR__) . '/data/altered.json';
 }
 
 /**

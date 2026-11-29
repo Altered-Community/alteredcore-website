@@ -12,8 +12,10 @@
     # No QSA: the relay forwards the client's query string as is, from REQUEST_URI.
     RewriteRule ^api/v1/services/([a-z0-9-]+)/(.*)$ api/v1/services/proxy.php?_service=$1&_path=$2 [B,L]
 
-    # Legacy alias for shared public deck-preview links (/papi/core-altered-cards/deck-image, deck-oembed)
-    RewriteRule ^papi/core-altered-cards/(deck-image|deck-oembed)/?$ includes/_api_router.php?_domain=cards&_endpoint=$1 [QSA,L]
+    # Legacy /papi/ plugin API alias: preserve shared links while routing any domain/endpoint
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^papi/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L]
 
     # Feature API endpoints: /api/{domain}/{endpoint}
     RewriteCond %{REQUEST_FILENAME} !-f

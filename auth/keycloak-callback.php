@@ -3,6 +3,7 @@ require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/func.keycloak.php';
+require_once dirname(__DIR__) . '/includes/service-client.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 // Validate anti-CSRF state
@@ -26,28 +27,30 @@ if (!$code) {
 $redirectUri = request_scheme() . '://' . $_SERVER['HTTP_HOST'] . BASE_URL . '/auth/keycloak-callback.php';
 
 // Exchange authorisation code for tokens
-$ch = curl_init(KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/token');
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => http_build_query([
+$tokenRes = acServiceRequest(new AcHttpRequest(
+    'POST',
+    KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/token',
+    ['Content-Type: application/x-www-form-urlencoded'],
+    http_build_query([
         'grant_type'    => 'authorization_code',
         'code'          => $code,
         'redirect_uri'  => $redirectUri,
         'client_id'     => KC_CLIENT_ID,
         'client_secret' => KC_CLIENT_SECRET,
     ]),
-    CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
-    CURLOPT_TIMEOUT    => 10,
-]);
-$response = curl_exec($ch);
-$curlErr  = curl_error($ch);
-curl_close($ch);
+    10,
+    5,
+    false,
+    null,
+    null,
+    false,
+    false
+));
 
-if ($curlErr || !$response) {
-    die('Token exchange failed: ' . htmlspecialchars($curlErr));
+if ($tokenRes->curlError !== '' || $tokenRes->body === null || $tokenRes->body === '') {
+    die('Token exchange failed: ' . htmlspecialchars($tokenRes->curlError));
 }
-$tokens = json_decode($response, true);
+$tokens = json_decode($tokenRes->body, true);
 
 if (empty($tokens['access_token'])) {
     $err = $tokens['error_description'] ?? $tokens['error'] ?? 'No access token';
@@ -55,14 +58,20 @@ if (empty($tokens['access_token'])) {
 }
 
 // Fetch user identity from KC
-$ch2 = curl_init(KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/userinfo');
-curl_setopt_array($ch2, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $tokens['access_token']],
-    CURLOPT_TIMEOUT        => 10,
-]);
-$userInfo = json_decode(curl_exec($ch2), true);
-curl_close($ch2);
+$userRes = acServiceRequest(new AcHttpRequest(
+    'GET',
+    KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/userinfo',
+    [],
+    null,
+    10,
+    5,
+    false,
+    null,
+    (string)$tokens['access_token'],
+    false,
+    false
+));
+$userInfo = $userRes->body !== null ? json_decode($userRes->body, true) : null;
 
 if (empty($userInfo['sub'])) {
     die('Could not retrieve user info from Keycloak.');
