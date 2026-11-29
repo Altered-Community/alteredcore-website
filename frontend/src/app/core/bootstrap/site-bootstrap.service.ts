@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import type { SiteBootstrapPayload, SiteUser } from './site-bootstrap.models';
 
 function defaultBootstrapPayload(): SiteBootstrapPayload {
@@ -109,11 +110,15 @@ export class SiteBootstrapService {
 
   /** Update user + optional fresh CSRF token after login/logout/expiry. */
   setAuthState(user: SiteUser | null, csrf?: string): void {
-    this.state.update((prev) => ({
-      ...prev,
-      user,
-      csrf: csrf ?? prev.csrf,
-    }));
+    this.state.update((prev) => {
+      const nextCsrf = csrf ?? prev.csrf;
+      (environment as { siteCsrf: string }).siteCsrf = nextCsrf;
+      return {
+        ...prev,
+        user,
+        csrf: nextCsrf,
+      };
+    });
   }
 
   clearFlash(): void {
@@ -134,6 +139,7 @@ export class SiteBootstrapService {
         this.http.get<SiteBootstrapPayload>(this.siteUrl('/api/v1/site/bootstrap')),
       );
       if (next && typeof next === 'object') {
+        (environment as { siteCsrf: string }).siteCsrf = next.csrf ?? '';
         this.state.set(next);
       }
     } catch {

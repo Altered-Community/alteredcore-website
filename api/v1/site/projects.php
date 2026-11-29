@@ -5,6 +5,14 @@ initLang();
 $lang = getLang();
 $uiLang = getUiLang();
 
+$isHttpUrl = static function (string $url): bool {
+    if ($url === '' || !filter_var($url, FILTER_VALIDATE_URL)) {
+        return false;
+    }
+    $scheme = strtolower((string)parse_url($url, PHP_URL_SCHEME));
+    return in_array($scheme, ['http', 'https'], true);
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $in = spaSiteReadInput();
     $pTitle = trim((string)($in['title'] ?? $in['p_title'] ?? ''));
@@ -17,14 +25,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($pTitle === '') {
         $errors[] = $uiLang === 'fr' ? 'Le nom du projet est requis.' : 'Project name is required.';
     }
-    if ($pUrl === '' || !filter_var($pUrl, FILTER_VALIDATE_URL)) {
-        $errors[] = $uiLang === 'fr' ? 'Une URL valide est requise.' : 'A valid URL is required.';
+    if (!$isHttpUrl($pUrl)) {
+        $errors[] = $uiLang === 'fr' ? 'Une URL http(s) valide est requise.' : 'A valid http(s) URL is required.';
     }
     if ($pContact === '') {
         $errors[] = $uiLang === 'fr' ? 'Veuillez indiquer un moyen de vous contacter.' : 'Please tell us how to reach you.';
     }
-    if ($pScreenshot !== '' && !filter_var($pScreenshot, FILTER_VALIDATE_URL)) {
-        $errors[] = $lang === 'fr' ? 'L\'URL de la capture d\'écran n\'est pas valide.' : 'The screenshot URL is not valid.';
+    if ($pScreenshot !== '' && !$isHttpUrl($pScreenshot)) {
+        $errors[] = $uiLang === 'fr' ? 'L\'URL de la capture d\'écran n\'est pas valide.' : 'The screenshot URL is not valid.';
     }
 
     if ($errors) {
@@ -95,13 +103,16 @@ try {
         ));
     }
     foreach ($stmt->fetchAll() as $p) {
+        $rawUrl = (string)($p['url'] ?? '');
+        $rawSubmitted = trim((string)($p['submitted_by'] ?? ''));
         $projects[] = [
             'id'           => (int)($p['id'] ?? 0),
             'title'        => (string)($p['title'] ?? ''),
             'description'  => (string)($p['description'] ?? ''),
-            'url'          => (string)($p['url'] ?? ''),
+            'url'          => $isHttpUrl($rawUrl) ? $rawUrl : '',
             'imageUrl'     => !empty($p['image']) ? assetUrl((string)$p['image']) : null,
-            'submittedBy'  => (string)($p['submitted_by'] ?? ''),
+            // Never expose raw email addresses collected as private contact info.
+            'submittedBy'  => ($rawSubmitted !== '' && strpos($rawSubmitted, '@') !== false) ? '' : $rawSubmitted,
             'categoryName' => (string)($p['category_name'] ?? ''),
             'categorySlug' => (string)($p['category_slug'] ?? ''),
         ];

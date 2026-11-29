@@ -1,5 +1,4 @@
 import type { SiteBootstrapPayload } from '../bootstrap/site-bootstrap.models';
-import { contentLocale } from '../i18n/locale.service';
 
 export interface PrefetchedAnswer {
   status: number;
@@ -53,5 +52,5 @@ export function prefetchInitialRoute(bootstrap: SiteBootstrapPayload, pathname: 
   if (!/^\/pages\/(deck|deckbuilder)(\/|$)/.test(rel)) return;
   const id = new URLSearchParams(search).get('id');
   if (!id || id.startsWith('guest-')) return;
-  prefetch(deckApiUrl(decks, id, contentLocale()));
+  prefetch(deckApiUrl(decks, id, bootstrap.uiLang || 'fr'));
 }

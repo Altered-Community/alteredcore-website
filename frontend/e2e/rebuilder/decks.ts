@@ -6,10 +6,24 @@ import type { Page } from '@playwright/test';
  * why), plus `extra` references, `copies` of each. */
 export async function createServerDeck(page: Page, name: string, extra: string[] = [], copies = 1): Promise<string> {
   return page.evaluate(async ([deckName, more, n]) => {
-    const host = (window as unknown as { AlteredCore: { csrf: string; services: { decks: string } } }).AlteredCore;
-    const res = await fetch(`${host.services.decks}/api/decks`, {
+    let csrf = '';
+    let decksBase = '/api/v1/services/decks';
+    try {
+      const raw = document.getElementById('ac-bootstrap')?.textContent ?? '';
+      const boot = JSON.parse(raw) as { csrf?: string; services?: { decks?: string } };
+      csrf = boot.csrf ?? '';
+      if (boot.services?.decks) decksBase = boot.services.decks;
+    } catch {
+      // Fallback to bootstrap endpoint below.
+    }
+    if (!csrf) {
+      const b = (await (await fetch('/api/v1/site/bootstrap', { credentials: 'same-origin' })).json()) as { csrf?: string; services?: { decks?: string } };
+      csrf = b.csrf ?? '';
+      if (b.services?.decks) decksBase = b.services.decks;
+    }
+    const res = await fetch(`${decksBase}/api/decks`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': host.csrf },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf },
       body: JSON.stringify({
         name: deckName,
         description: 'Première ligne\nDeuxième ligne',

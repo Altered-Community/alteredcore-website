@@ -44,9 +44,9 @@ The rules that matter most:
 - Loading (skeletons, layout shifts): after any change to what a screen shows while it loads (placeholder, skeletons,
   data or images arriving after the first screen, the runtime), in `tests/e2e`:
   - `npm run loading`: every Re:Builder screen on a slow phone network, first and second visit, desktop and mobile
-    (`frontend/rebuilder/e2e/loading.spec.ts`, also run by the CI). It fails on an empty frame, the app shown unstyled,
+    (`frontend/e2e/rebuilder/loading.spec.ts`, also run by the CI). It fails on an empty frame, the app shown unstyled,
     the skeleton losing the site's font or a « Chargement… » title. A CLS over the screen's budget
-    (`frontend/rebuilder/e2e/loading-budgets.json`: 0.01, or today's value for a known shift; lower a budget when a fix
+    (`frontend/e2e/rebuilder/loading-budgets.json`: 0.01, or today's value for a known shift; lower a budget when a fix
     lands, never raise one to pass) is a warning, not a failure: on the CI, a pull request comment with a screenshot of
     the boxes that moved (job « CLS warnings »).
   - `npm run loading:timeline -- <screen> [--viewport <size> | --desktop] [--first-visit] [--frames] [--compare <other stack>]`:
@@ -57,5 +57,5 @@ The rules that matter most:
     tablet, laptops, desktops: `VIEWPORTS` in `tests/e2e/loading.ts`), on both sides of the breakpoints, in one table
     with what moved. Run it after a layout change that depends on the width (a breakpoint, a container query, a skeleton
     whose size is set for one width).
-  - A new screen or a new loading state: add it to `frontend/rebuilder/e2e/screens.ts`; the recorder
-    (`tests/e2e/loading.ts`) works for any SPA module.
+  - A new screen or a new loading state: add it to `frontend/e2e/rebuilder/screens.ts`; the recorder
+    (`tests/e2e/loading.ts`) works for any SPA route.

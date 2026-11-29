@@ -17,9 +17,9 @@ import { FORBIDDEN_TEXTS, SCREENS } from './screens';
  */
 type Budgets = { default: number; screens: Record<string, { max: number; why: string }> };
 
-/** Waits until the page is done: placeholder gone, network quiet (bounded: card art keeps coming on a slow network). */
+/** Waits until the page is done: skeletons gone, network quiet (bounded: card art keeps coming on a slow network). */
 async function settle(page: Page): Promise<void> {
-  await expect(page.locator('.ac-spa-placeholder')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator('.ac-skeleton')).toHaveCount(0, { timeout: 30_000 });
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
   await page.waitForTimeout(1000);
 }

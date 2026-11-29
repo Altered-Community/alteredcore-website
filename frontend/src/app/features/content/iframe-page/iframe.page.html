@@ -15,10 +15,12 @@
     <div id="iframe-bar" class="iframe-bar">
       <ac-icon name="external-link" [size]="16" />
       <span class="iframe-bar__url">{{ p.iframeUrl }}</span>
-      <a [href]="p.iframeUrl" target="_blank" rel="noopener noreferrer" class="iframe-bar__link">
-        <ac-icon name="external-link" [size]="14" />
-        <span i18n="@@iframe.openNewTab">Ouvrir dans un nouvel onglet</span>
-      </a>
+      @if (safeHref(); as href) {
+        <a [href]="href" target="_blank" rel="noopener noreferrer" class="iframe-bar__link">
+          <ac-icon name="external-link" [size]="14" />
+          <span i18n="@@iframe.openNewTab">Ouvrir dans un nouvel onglet</span>
+        </a>
+      }
     </div>
 
     <div id="iframe-wrap" class="iframe-wrap">

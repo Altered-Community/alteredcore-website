@@ -929,6 +929,17 @@ INSERT INTO `{prefix}nav_items` (`id`, `parent_id`, `label_en`, `label_fr`, `url
 (5, NULL, 'Menu', 'Menu', '#', 'fa-solid fa-bars-staggered', 999, 1, 0, 0, 0, 1, 1, 0, 0, '2026-05-13 15:57:57'),
 (6, NULL, 'Bugs', 'Bugs', '/pages/feedback', 'fa-solid fa-bug', 1001, 1, 0, 0, 0, 1, 0, 0, 0, '2026-05-17 20:39:11');
 
+-- Consolidated Deck Contest Vote settings in {prefix}site_settings (matches migration_012)
+INSERT IGNORE INTO `{prefix}site_settings` (`key`, `value`) VALUES
+    ('dcv_opens_at',      '2026-11-05 12:00:00'),
+    ('dcv_closes_at',     '2026-11-09 23:59:59'),
+    ('dcv_decks_api_url', 'https://decks.alteredcore.org');
+
+-- Consolidated Hero Tier List nav item (matches migration_013)
+INSERT INTO `{prefix}nav_items` (`parent_id`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`)
+SELECT NULL, 'Hero tier list', 'Tier list des héros', '/pages/hero-tier-list', 'list-ordered', 35, 1 FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM `{prefix}nav_items` x WHERE x.`url` = '/pages/hero-tier-list');
+
 INSERT INTO `{prefix}news` (`id`, `category_id`, `slug`, `title_en`, `title_fr`, `content_en`, `content_fr`, `excerpt_en`, `excerpt_fr`, `image`, `youtube_url`, `published_at`, `is_published`, `created_at`, `updated_at`) VALUES
 (1, 1, 'demo-news-article', 'Demo news article', 'Article de démo', '<p>This is a demo news article. Replace this content from the admin panel.</p>', '<p>Ceci est un article de démo. Remplacez ce contenu depuis le panneau d''administration.</p>', 'Demo news article excerpt.', 'Extrait de l''article de démo.', NULL, NULL, '2026-01-01 12:00:00', 1, '2026-01-01 12:00:00', '2026-01-01 12:00:00');
 

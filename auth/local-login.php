@@ -30,13 +30,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$in = $_POST;
-if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false) {
-    $raw = json_decode((string)file_get_contents('php://input'), true);
-    if (is_array($raw)) {
-        $in = $raw;
-    }
-}
+$json = apiJsonBody();
+$in = $json !== [] ? $json : $_POST;
 
 $csrf = (string)($in['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
 if (!csrfValid($csrf)) {
@@ -115,6 +110,10 @@ if (password_needs_rehash($user['local_password_hash'], PASSWORD_BCRYPT)) {
        ->execute([':h' => password_hash($password, PASSWORD_BCRYPT), ':id' => $user['id']]);
 }
 
+$returnUrl = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
+clearAuthSession();
+session_regenerate_id(true);
+
 if ($remember) {
     $token  = bin2hex(random_bytes(32));
     $expiry = time() + SESSION_LIFETIME_DAYS * 86400;
@@ -129,10 +128,6 @@ if ($remember) {
         'samesite' => 'Lax',
     ]);
 }
-
-$returnUrl = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
-clearAuthSession();
-session_regenerate_id(true);
 
 $_SESSION['local_logged_in']    = true;
 $_SESSION['local_logged_in_at'] = time();

@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -44,6 +44,9 @@ interface AltArtSearchResponse {
 @Component({
   selector: 'app-alt-arts-page',
   imports: [RouterLink, AcButton, AcCheckbox, AcIcon, OwnershipSubnav],
+  host: {
+    '(document:keydown.escape)': 'closeZoom()',
+  },
   templateUrl: './alt-arts.page.html',
   styleUrl: './alt-arts.page.scss',
 })
@@ -61,12 +64,16 @@ export class AltArtsPage implements OnInit {
   protected readonly loadingMore = signal(false);
   protected readonly hasMore = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly saveError = signal<string | null>(null);
+  protected readonly familyErrors = signal<Record<string, string>>({});
   protected readonly families = signal<AltArtFamily[]>([]);
   protected readonly optionsMap = signal<Record<string, AltArtOptionsData>>({});
+  protected readonly zoomRef = signal<string | null>(null);
 
   protected readonly searchPh = $localize`:@@altArts.searchPh:Rechercher par nom…`;
   protected readonly hideLabel = $localize`:@@altArts.hideNonChoices:Masquer les non-choix`;
+  protected readonly tokenSelectedLabel = $localize`:@@altArts.tokenSelected:Choisie`;
+  protected readonly tokenSelectLabel = $localize`:@@altArts.tokenSelect:Choisir`;
+  protected readonly closeZoomLabel = $localize`:@@common.close:Fermer`;
 
   ngOnInit(): void {
     if (!this.ownedEnabled() || !this.isLoggedIn()) return;
@@ -129,8 +136,52 @@ export class AltArtsPage implements OnInit {
     return this.optionsMap()[this.keyOf(f)] ?? null;
   }
 
+  protected familyErrorOf(f: AltArtFamily): string | null {
+    return this.familyErrors()[this.keyOf(f)] ?? null;
+  }
+
   protected imgOf(ref: string): string {
     return cardImageUrl(ref, contentLocale());
+  }
+
+  protected isSlotDisabled(optData: AltArtOptionsData, opt: AltArtOption, slot: AltArtSlot): boolean {
+    if (slot.reference === opt.reference) return false;
+    if (opt.ownedQuantity === null) return false;
+    const usedCount = optData.slots.filter((s) => s.reference === opt.reference).length;
+    return usedCount >= opt.ownedQuantity;
+  }
+
+  protected groupLabel(illustrationNum: number): string {
+    return $localize`:@@altArts.illusGroup:Cartes de Illustration ${illustrationNum}:n:`;
+  }
+
+  protected cardSlotLabel(slotIndex: number): string {
+    if (slotIndex === 1) return $localize`:@@altArts.card1:1ère carte`;
+    if (slotIndex === 2) return $localize`:@@altArts.card2:2ème carte`;
+    if (slotIndex === 3) return $localize`:@@altArts.card3:3ème carte`;
+    return $localize`:@@altArts.cardN:${slotIndex}:n:ème carte`;
+  }
+
+  protected zoomIllusLabel(illustrationNum: number): string {
+    return $localize`:@@altArts.zoomIllus:Agrandir Illustration ${illustrationNum}:n:`;
+  }
+
+  protected zoomFanLabel(slot: AltArtSlot, optData: AltArtOptionsData): string {
+    const idx = optData.options.findIndex((o) => o.reference === slot.reference);
+    const n = idx >= 0 ? idx + 1 : 1;
+    if (optData.slots.length === 1) {
+      return this.zoomIllusLabel(n);
+    }
+    const slotLabel = this.cardSlotLabel(slot.slotIndex);
+    return $localize`:@@altArts.zoomCardIllus:Agrandir ${slotLabel}:slot: : Illustration ${n}:n:`;
+  }
+
+  protected openZoom(ref: string): void {
+    this.zoomRef.set(ref);
+  }
+
+  protected closeZoom(): void {
+    this.zoomRef.set(null);
   }
 
   protected async pickSlot(f: AltArtFamily, slotIndex: number, reference: string): Promise<void> {
@@ -142,7 +193,11 @@ export class AltArtsPage implements OnInit {
       .map((s) => (s.slotIndex === slotIndex ? { ...s, reference } : s))
       .sort((a, b) => a.slotIndex - b.slotIndex);
 
-    this.saveError.set(null);
+    this.familyErrors.update((errs) => {
+      const next = { ...errs };
+      delete next[k];
+      return next;
+    });
     this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: nextSlots } }));
 
     try {
@@ -154,9 +209,19 @@ export class AltArtsPage implements OnInit {
           slotReferences: nextSlots.map((s) => s.reference),
         }),
       );
-    } catch {
+    } catch (err: unknown) {
       this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: prevSlots } }));
-      this.saveError.set($localize`:@@altArts.saveError:Impossible d'enregistrer votre choix.`);
+      let msg = $localize`:@@altArts.saveError:Impossible d'enregistrer votre choix.`;
+      if (err instanceof HttpErrorResponse && err.status === 409 && Array.isArray(err.error)) {
+        const parts = err.error
+          .filter(
+            (x): x is { reference: string; requested: number; owned: number } =>
+              !!x && typeof x === 'object' && typeof x.reference === 'string',
+          )
+          .map((x) => `${x.reference} (${x.requested}/${x.owned})`);
+        if (parts.length > 0) msg = `${msg} ${parts.join(', ')}`;
+      }
+      this.familyErrors.update((errs) => ({ ...errs, [k]: msg }));
     }
   }
 }

@@ -88,18 +88,18 @@
             [attr.aria-labelledby]="s.id + '-title'"
           >
             @if (s.asideHtml) {
-              <ac-rich-content class="discover-aside-host" [html]="s.asideHtml" />
+              <ac-rich-content class="discover-aside-host" [html]="s.asideHtml" [trusted]="true" />
             }
             <div class="discover-section__main">
               <h2 class="discover-section__title" [id]="s.id + '-title'">
                 <span>{{ s.title }}</span>
               </h2>
               <div class="discover-section__body">
-                <ac-rich-content [html]="s.bodyHtml" />
+                <ac-rich-content [html]="s.bodyHtml" [trusted]="true" />
               </div>
             </div>
             @if (s.afterHtml) {
-              <ac-rich-content class="discover-after-host" [html]="s.afterHtml" />
+              <ac-rich-content class="discover-after-host" [html]="s.afterHtml" [trusted]="true" />
             }
           </section>
         }

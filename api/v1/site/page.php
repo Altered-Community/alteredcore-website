@@ -55,7 +55,7 @@ try {
     $cp = null;
 }
 
-if (!$cp || ((int)$cp['is_visible'] === 0 && empty($_SESSION['admin_logged_in']))) {
+if (!$cp || ((int)$cp['is_visible'] === 0 && !canViewAdminPanel())) {
     apiReply(404, ['error' => 'Page not found.']);
 }
 

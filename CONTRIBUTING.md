@@ -88,11 +88,11 @@ git push origin dev:main
 ## Code conventions
 
 - **PHP 8.4.** Production and preprod run PHP 8.4.27 (Docker image php:8.4.27-apache). PHP 8 syntax is fine; keep new code free of PHP 8.5-only features.
-- **No framework, no Composer.** No build step, no external dependencies. The project is intentionally plain PHP — keep it that way.
+- **Plain PHP, no Composer.** Backend PHP uses zero Composer dependencies and deploys directly via FTP/SFTP; the public front-end is the unified Angular 22 Full-SPA (`frontend/`), built in CI (`npm ci && npm run build`) into `frontend/dist/`.
 - **Comments in English.**
-- **Interface: the design system.** Every screen uses `design-system/` (read its `README.md`): colours, sizes, radii and shadows come from the `--ac-*` tokens (`design-system/tokens/tokens.css`, the only file with raw values), components are the `ac-*` classes, icons are Lucide (`ac_icon('name')`). Light/dark and pointer/touch are handled by the tokens: no `[data-theme]` rule in page, theme or feature CSS. CSS files: (1) `design-system/`: tokens and shared components; (2) `css/style.css`: shell and core pages; (3) `themes/azure/`: header, menu and footer templates and their CSS; (4) `features/*/assets/*.css`: feature-specific layout, built from tokens. `php tests/run.php` rejects hard-coded colours. Designing with Claude (`/design`): `design-system/WORKFLOW.md`.
-- **Keep domain code in `features/`.** Only put genuinely site-wide infrastructure (auth, routing, theming) in core (`includes/`, `admin/`, `pages/`). Domain pages, admin sections, and `/api/<domain>/` endpoints belong in `features/<domain>/`.
-- **Keep it simple.** The goal is a site anyone can run on basic shared hosting — no root access, no CLI tools beyond PHP, just FTP and a database panel.
+- **Interface: the design system.** Every screen uses `design-system/` (read its `README.md`): colours, sizes, radii and shadows come from the `--ac-*` tokens (`design-system/tokens/tokens.css`, the only file with raw values), components are the `ac-*` classes, icons are Lucide (`ac_icon('name')` in PHP, `<ac-icon>` in Angular). Light/dark and pointer/touch are handled by the tokens: no `[data-theme]` rule in page or feature CSS. `php tests/run.php` rejects hard-coded colours.
+- **Keep domain code in `features/` and `frontend/src/app/features/`.** Only put genuinely site-wide infrastructure (auth, routing, BFF site endpoints, admin) in core (`includes/`, `admin/`, `api/v1/site/`). Domain API endpoints and feature business logic belong in `features/<domain>/`, with their UI in `frontend/src/app/features/<domain>/`.
+- **Keep it simple.** The PHP backend runs on standard PHP hosting (or shared hosting) with MariaDB/MySQL — no root access needed.
 
 ---
 

@@ -8,13 +8,13 @@
       </p>
     </div>
     <div class="ac-page-header__actions ds-toolbar">
-      <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="toggleTheme()">
+      <button type="button" class="ac-button ac-button--secondary ac-button--sm" data-theme-toggle (click)="toggleTheme()">
         <ac-icon [name]="isDark() ? 'sun' : 'moon'" />
         <span>{{ isDark() ? 'Light theme' : 'Dark theme' }}</span>
       </button>
-      <div class="ac-segmented" role="group" aria-label="Density">
-        <button type="button" [attr.aria-pressed]="currentDensity() === 'pointer'" (click)="setDensity('pointer')">Pointer</button>
-        <button type="button" [attr.aria-pressed]="currentDensity() === 'touch'" (click)="setDensity('touch')">Touch</button>
+      <div class="ac-segmented" id="ds-density" role="group" aria-label="Density">
+        <button type="button" data-density="pointer" [attr.aria-pressed]="currentDensity() === 'pointer'" (click)="setDensity('pointer')">Pointer</button>
+        <button type="button" data-density="touch" [attr.aria-pressed]="currentDensity() === 'touch'" (click)="setDensity('touch')">Touch</button>
       </div>
     </div>
   </header>

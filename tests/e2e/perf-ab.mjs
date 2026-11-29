@@ -57,17 +57,19 @@ async function loginAlice(browser, BASE) {
   await page.goto(`${BASE}/auth/keycloak-login?return=${encodeURIComponent('/pages/index')}`);
   await page.locator('#username').fill('alice');
   await page.locator('#password').fill('TestPassword1234');
-  await page.locator('#kc-login').click();
+  await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((u) => !u.pathname.includes('/realms/') && !u.pathname.includes('/auth/'));
   // A copy of a 39-card public deck, owned by alice, for the editor.
   if (!existsSync(editorDeckFile)) {
     await page.goto(`${BASE}/pages/decks`);
     const id = await page.evaluate(async (src) => {
-      const ac = window.AlteredCore;
-      const d = await (await ac.fetch(`${ac.services.decks}/api/decks/${src}`)).json();
+      const boot = JSON.parse(document.getElementById('ac-bootstrap')?.textContent ?? '{}');
+      const decksBase = boot.services?.decks || '/api/v1/services/decks';
+      const csrf = boot.csrf || '';
+      const d = await (await fetch(`${decksBase}/api/decks/${src}`, { credentials: 'same-origin' })).json();
       const body = { name: 'Perf editor deck', format: d.format, isPublic: false, isDraft: false,
         deckCards: d.cards.map((c) => ({ cardReference: c.cardReference, quantity: c.quantity })) };
-      const r = await ac.fetch(`${ac.services.decks}/api/decks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await fetch(`${decksBase}/api/decks`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body) });
       const j = await r.json(); if (!j.id) throw new Error(r.status + " " + JSON.stringify(j).slice(0, 300));
       return j.id;
     }, DECK_SOURCE);
@@ -104,11 +106,10 @@ const INIT = (ready) => `
   const isReady = ${ready};
   function inView(img) { const r = img.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0 && r.height > 0; }
   function tick() {
-    const ph = document.querySelector('.ac-spa-placeholder');
-    if (ph && !P.marks.placeholder) P.marks.placeholder = performance.now();
-    if (P.marks.placeholder && !ph && !P.marks.drawn) P.marks.drawn = performance.now();
-    const host = document.querySelector('[data-ac-spa="rebuilder"]');
-    const root = host && host.shadowRoot;
+    const sk = document.querySelector('.ac-skeleton');
+    if (sk && !P.marks.placeholder) P.marks.placeholder = performance.now();
+    if (P.marks.placeholder && !sk && !P.marks.drawn) P.marks.drawn = performance.now();
+    const root = document.querySelector('ac-root');
     if (root && !P.marks.ready) { try { if (isReady(root)) P.marks.ready = performance.now(); } catch {} }
     if (P.marks.ready && !P.marks.visual) {
       const imgs = [...root.querySelectorAll('img')].filter(inView);
@@ -160,7 +161,7 @@ async function measure(browser, BASE, sc, prof, mode) {
   if (warm) {
     // Prime the cache with one unthrottled visit, then measure the repeat visit.
     await page.goto(BASE + sc.url, { waitUntil: 'load' });
-    await page.waitForFunction(`(() => { const r = document.querySelector('[data-ac-spa="rebuilder"]')?.shadowRoot; return r && (${sc.ready})(r); })()`, null, { timeout: 60000 });
+    await page.waitForFunction(`(() => { const r = document.querySelector('ac-root'); return r && (${sc.ready})(r); })()`, null, { timeout: 60000 });
     await page.waitForTimeout(1500);
     await page.goto('about:blank');
   }

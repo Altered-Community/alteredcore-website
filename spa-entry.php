@@ -17,7 +17,7 @@ $siteName = getSiteName();
 
 // Maintenance mode check (503 for non-admins; admins pass through cleanly).
 $isMaintenance = getSetting('maintenance_enabled') === '1';
-if ($isMaintenance && empty($_SESSION['admin_logged_in'])) {
+if ($isMaintenance && !canViewAdminPanel()) {
     http_response_code(503);
     header('Retry-After: 3600');
 }
@@ -171,7 +171,7 @@ $bootstrapJson = json_encode(
     <div class="ac-page">
         <div class="ac-notice ac-notice--warning" role="alert">
             <?= h($uiLang === 'fr' ? 'Le front-end n’est pas encore compilé.' : 'The front-end bundle has not been built yet.') ?>
-            <?php if (!empty($_SESSION['admin_logged_in'])): ?>
+            <?php if (canViewAdminPanel()): ?>
             <br><small><?= h($manifest['error']) ?></small>
             <?php endif; ?>
         </div>

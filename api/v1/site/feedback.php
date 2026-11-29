@@ -63,18 +63,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? 'Le titre doit contenir entre 5 et 100 caractères.'
             : 'Title must be between 5 and 100 characters.';
     }
-    if ($desc === '' || mb_strlen($desc) < 20) {
+    if ($desc === '' || mb_strlen($desc) < 20 || mb_strlen($desc) > 5000) {
         $errors[] = $uiLang === 'fr'
-            ? 'La description doit contenir au moins 20 caractères.'
-            : 'Description must be at least 20 characters.';
+            ? 'La description doit contenir entre 20 et 5000 caractères.'
+            : 'Description must be between 20 and 5000 characters.';
+    }
+    if ($link !== '') {
+        $linkScheme = strtolower((string)parse_url($link, PHP_URL_SCHEME));
+        if (mb_strlen($link) > 500 || !filter_var($link, FILTER_VALIDATE_URL) || !in_array($linkScheme, ['http', 'https'], true)) {
+            $errors[] = $uiLang === 'fr'
+                ? 'Le lien associé doit être une URL http(s) valide (500 caractères max).'
+                : 'Related link must be a valid http(s) URL (max 500 characters).';
+        }
     }
 
     if ($errors) {
         apiReply(422, ['ok' => false, 'error' => $errors[0], 'errors' => $errors]);
     }
 
+    // Reserve the rate-limit slot before calling GitHub to prevent concurrent TOCTOU bypass.
+    $db->prepare(q('INSERT INTO {feedback_rate_limit} (kc_sub, last_at) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_at = VALUES(last_at)'))
+       ->execute([$kcSub, time()]);
+
     $issueUrl = spaFeedbackCreateGitHubIssue($type, $service, $title, $desc, $link, $typeMap, $serviceMap, $kcUsername);
     if ($issueUrl === null) {
+        // Restore previous timestamp (or remove row) so transient upstream errors don't lock the user out.
+        if ($lastAt > 0) {
+            $db->prepare(q('UPDATE {feedback_rate_limit} SET last_at = ? WHERE kc_sub = ?'))->execute([$lastAt, $kcSub]);
+        } else {
+            $db->prepare(q('DELETE FROM {feedback_rate_limit} WHERE kc_sub = ?'))->execute([$kcSub]);
+        }
         apiReply(502, [
             'ok'    => false,
             'error' => $uiLang === 'fr'
@@ -82,9 +100,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 : 'An error occurred while submitting your request. Please try again later.',
         ]);
     }
-
-    $db->prepare(q('INSERT INTO {feedback_rate_limit} (kc_sub, last_at) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_at = VALUES(last_at)'))
-       ->execute([$kcSub, time()]);
 
     apiReply(201, [
         'ok'              => true,

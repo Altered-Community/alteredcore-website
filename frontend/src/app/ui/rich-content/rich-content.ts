@@ -27,7 +27,7 @@ export class AcRichContent {
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly html = input('');
-  readonly trusted = input(true);
+  readonly trusted = input(false);
   readonly prose = input(false);
 
   protected readonly rendered = computed<SafeHtml>(() => {

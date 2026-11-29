@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 /**
  * Shell and feature end-to-end tests, run against the full stack (docker-compose.stack.yml):
  *   tests/e2e/*.spec.ts                            the shell (routing, host contract, session token)
- *   features/<id>/e2e/*.spec.ts, frontend/*/e2e/   each module, discovered by convention
+ *   features/<id>/e2e/*.spec.ts, frontend/e2e/     each module, discovered by convention
  * Module specs import `test` / `expect` from tests/e2e/fixtures.ts (one Playwright install).
  *
  * E2E_BASE_URL (default http://localhost:8080) · E2E_EVIDENCE_DIR: named screenshots for review.
@@ -14,7 +14,7 @@ const escape = (path: string) => path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export default defineConfig({
   testDir: ROOT,
-  testMatch: ['tests/e2e/**/*.spec.ts', 'features/*/e2e/**/*.spec.ts', 'frontend/*/e2e/**/*.spec.ts'],
+  testMatch: ['tests/e2e/**/*.spec.ts', 'features/*/e2e/**/*.spec.ts', 'frontend/e2e/**/*.spec.ts'],
   // <root>/.claude/worktrees: other checkouts of the repo (agent worktrees), with their own specs. Matched from this
   // checkout's root only, so that a run from inside a worktree still finds its own specs.
   testIgnore: ['**/node_modules/**', new RegExp(`^${escape(join(ROOT, '.claude'))}[\\\\/]`)],

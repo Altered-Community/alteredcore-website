@@ -1,16 +1,11 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { SiteApiService, type SiteNewsListPayload } from '../../../core/site-api/site-api.service';
+import { toSafeYoutubeUrl } from '../../../core/youtube';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
-
-function toSafeYoutubeUrl(sanitizer: DomSanitizer, url: string | null): SafeResourceUrl | null {
-  if (!url) return null;
-  if (!/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[A-Za-z0-9_-]+/.test(url)) return null;
-  return sanitizer.bypassSecurityTrustResourceUrl(url);
-}
 
 @Component({
   selector: 'app-news-list-page',

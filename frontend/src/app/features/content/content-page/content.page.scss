@@ -2,6 +2,17 @@
   min-width: 0;
 }
 
+.content-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--ac-space-4);
+}
+
+.content-header__title {
+  margin-bottom: 0;
+}
+
 .content-title {
   margin: 0;
   font: inherit;

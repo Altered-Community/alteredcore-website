@@ -34,7 +34,7 @@ test.describe('hero tier list', () => {
   test('is in the « Communauté & Aide » menu', async ({ page, compact }) => {
     test.skip(compact, 'the desktop menu');
     await page.goto('/pages/index?lang=fr');
-    await page.getByRole('link', { name: 'Communauté & Aide' }).first().click();
+    await page.getByRole('button', { name: 'Communauté & Aide' }).first().click();
     await expect(page.getByRole('link', { name: 'Tier list des héros' })).toHaveAttribute('href', /\/pages\/hero-tier-list$/);
   });
 

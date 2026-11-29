@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -32,6 +32,7 @@ export class AccountPage implements OnInit {
   protected readonly nlBusy = signal(false);
   protected readonly deleting = signal(false);
   protected readonly notice = signal<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  protected readonly userEmail = computed(() => this.bootstrap.user()?.email ?? '');
 
   ngOnInit(): void {
     if (!this.auth.isLoggedIn()) {

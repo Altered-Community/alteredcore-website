@@ -184,13 +184,13 @@ if ($status === 'hidden') {
                     <td><?= h($row['title_fr']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td style="font-size:.8rem;color:var(--ac-color-text-muted)">
                         <?php if ($isContent): ?>
-                            <i class="fa-solid fa-circle-check text-success me-1" title="Served by SPA from database"></i>
+                            <?= ac_icon('circle-check', 'text-success me-1') ?>
                             /pages/<?= h($row['slug']) ?>
                         <?php elseif ($fileExists): ?>
-                            <i class="fa-solid fa-circle-check text-success me-1" title="File exists"></i>
+                            <?= ac_icon('circle-check', 'text-success me-1') ?>
                             pages/<?= h($row['slug']) ?>.php
                         <?php else: ?>
-                            <i class="fa-solid fa-circle-xmark text-danger me-1" title="File missing"></i>
+                            <?= ac_icon('circle-x', 'text-danger me-1') ?>
                             pages/<?= h($row['slug']) ?>.php
                         <?php endif; ?>
                     </td>
@@ -258,7 +258,7 @@ $__noResults = ($search !== '' || $status !== '')
 <?php if (!empty($__featurePages)): ?>
 <div class="mt-4">
     <h6 class="text-muted mb-2" style="font-size:.8rem;letter-spacing:.05em;text-transform:uppercase">
-        <i class="fa-solid fa-layer-group me-1"></i> Feature pages
+        <?= ac_icon('layers', 'me-1') ?> Feature pages
     </h6>
     <div class="card-altered">
         <div class="table-responsive">
@@ -300,13 +300,13 @@ $__noResults = ($search !== '' || $status !== '')
                             <button type="submit" name="toggle_feature_page"
                                     class="btn btn-sm <?= $__fpHidden ? 'btn-outline-warning' : 'btn-outline-secondary' ?>"
                                     title="<?= $__fpHidden ? 'Show' : 'Hide' ?>">
-                                <i class="fa-solid <?= $__fpHidden ? 'fa-eye-slash' : 'fa-eye' ?>"></i>
+                                <?= ac_icon($__fpHidden ? 'eye-off' : 'eye') ?>
                             </button>
                         </form>
                         <?php endif; ?>
                         <a href="<?= BASE_URL ?>/pages/<?= h($__fp['slug']) ?>" target="_blank"
                            class="btn btn-sm btn-outline-secondary" title="View page">
-                            <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                            <?= ac_icon('external-link') ?>
                         </a>
                     </td>
                 </tr>
@@ -349,13 +349,13 @@ $__noResults = ($search !== '' || $status !== '')
                     <td><?= h($row['title_fr']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td style="font-size:.8rem;color:var(--ac-color-text-muted)">
                         <?php if ($fileExists): ?>
-                            <i class="fa-solid fa-circle-check text-success me-1" title="File exists"></i>
+                            <?= ac_icon('circle-check', 'text-success me-1') ?>
                             pages/<?= h($row['slug']) ?>.php
                         <?php elseif ($isSpaCore): ?>
-                            <i class="fa-solid fa-circle-check text-success me-1" title="SPA route"></i>
+                            <?= ac_icon('circle-check', 'text-success me-1') ?>
                             /pages/<?= h($row['slug']) ?>
                         <?php else: ?>
-                            <i class="fa-solid fa-circle-xmark text-danger me-1" title="File missing"></i>
+                            <?= ac_icon('circle-x', 'text-danger me-1') ?>
                             pages/<?= h($row['slug']) ?>.php
                         <?php endif; ?>
                     </td>

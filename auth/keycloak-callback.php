@@ -97,17 +97,16 @@ if (!$localUserId) {
     die('User record could not be found after upsert.');
 }
 
-// Persist tokens (encrypted refresh → DB, access → session)
-kc_save_tokens($localUserId, $tokens);
-kc_set_remember_cookie($localUserId);
-
-// Read values to carry over BEFORE regenerating (session data is preserved across
-// regeneration, but reading first makes the intent explicit)
+// Read values to carry over BEFORE clearing and regenerating the session
 $returnUrl = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
 unset($_SESSION['kc_return_url']);
 
 clearAuthSession();
 session_regenerate_id(true);
+
+// Persist tokens (encrypted refresh → DB, access → session) and remember cookie after session reset
+kc_save_tokens($localUserId, $tokens);
+kc_set_remember_cookie($localUserId);
 
 $_SESSION['kc_logged_in']    = true;
 $_SESSION['kc_logged_in_at'] = time();

@@ -87,6 +87,7 @@
           <form class="home-newsletter__form" (submit)="submitNewsletter($event, false)" novalidate>
             <input
               type="email"
+              name="nl_email"
               class="ac-input"
               autocomplete="off"
               [value]="nlEmail()"
@@ -99,6 +100,7 @@
             @if (d.hasAccountEmail) {
               <button
                 type="button"
+                name="nl_use_account"
                 acButton
                 variant="ghost"
                 size="sm"
@@ -117,7 +119,7 @@
             </span>
           </p>
           @if (nlFeedback(); as fb) {
-            <div class="ac-notice" [class.ac-notice--success]="fb.tone === 'success'" [class.ac-notice--danger]="fb.tone === 'danger'" role="status">
+            <div class="ac-notice" [class.ac-notice--success]="fb.tone === 'success'" [class.ac-notice--danger]="fb.tone === 'danger'" role="alert">
               <ac-icon [name]="fb.tone === 'success' ? 'circle-check' : 'circle-alert'" />
               <span>{{ fb.text }}</span>
             </div>
@@ -225,7 +227,7 @@
 
     @if (d.contentHtml) {
       <section class="home-custom">
-        <ac-rich-content [html]="d.contentHtml" />
+        <ac-rich-content [html]="d.contentHtml" [trusted]="true" />
       </section>
     }
   </div>

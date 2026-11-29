@@ -6,15 +6,8 @@
 /** @return array<string, mixed> */
 function spaSiteReadInput(): array
 {
-    $ct = (string)($_SERVER['CONTENT_TYPE'] ?? '');
-    if (stripos($ct, 'application/json') !== false) {
-        $raw = (string)file_get_contents('php://input');
-        $decoded = json_decode($raw, true);
-        if (is_array($decoded)) {
-            return $decoded;
-        }
-    }
-    return $_POST;
+    $json = apiJsonBody();
+    return $json !== [] ? $json : $_POST;
 }
 
 /** @return array<string, mixed> */

@@ -4,7 +4,7 @@
 // (tests/e2e/loading.ts: CLS, empty frame, unstyled frame, skeleton font, forbidden texts).
 //
 //   node tests/e2e/loading-timeline.ts <screen | /path> [options]
-//     <screen>          a Re:Builder screen (frontend/rebuilder/e2e/screens.ts): decks, deck, search, apercu, mon-deck,
+//     <screen>          a Re:Builder screen (frontend/e2e/rebuilder/screens.ts): decks, deck, search, apercu, mon-deck,
 //                       main, new; the screens of a deck use a new deck of the account
 //     --base <url>      site to load (default E2E_BASE_URL or http://localhost:8080)
 //     --compare <url>   a second site (another checkout's stack: before / after), drawn as a second row
@@ -22,8 +22,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
 import { VIEWPORTS, emptyCache, loadingReport, throttle, watchLoading, type LoadingReport, type Profile } from './loading.ts';
-import { createServerDeck } from '../../frontend/rebuilder/e2e/decks.ts';
-import { FORBIDDEN_TEXTS, SCREENS } from '../../frontend/rebuilder/e2e/screens.ts';
+import { createServerDeck } from '../../frontend/e2e/rebuilder/decks.ts';
+import { FORBIDDEN_TEXTS, SCREENS } from '../../frontend/e2e/rebuilder/screens.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -61,15 +61,15 @@ async function capture(browser: Browser, base: string): Promise<Run> {
     await page.goto(`${base}/auth/keycloak-login?return=${encodeURIComponent('/pages/decks')}`);
     await page.locator('#username').fill(user);
     await page.locator('#password').fill(PASSWORD);
-    await page.locator('#kc-login').click();
+    await page.locator('#kc-login, form button[type="submit"]').first().click();
     await page.waitForURL((u) => u.pathname.startsWith('/pages/decks'));
-    await page.locator('[data-ac-spa]').waitFor();
+    await page.locator('ac-root').waitFor();
   }
   const id = screen?.deck ? await createServerDeck(page, `E2E timeline ${Date.now()}`) : '';
   const path = screen ? screen.path(id) : target;
   const url = new URL(path, base).href;
   const settle = async () => {
-    await page.locator('.ac-spa-placeholder').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined);
+    await page.locator('.ac-skeleton').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined);
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
     await page.waitForTimeout(1000);
   };

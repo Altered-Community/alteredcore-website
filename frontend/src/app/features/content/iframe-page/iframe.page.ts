@@ -26,9 +26,14 @@ export class IframePage {
   protected readonly notFound = signal(false);
   protected readonly page = signal<SitePagePayload | null>(null);
 
-  protected readonly safeUrl = computed<SafeResourceUrl | null>(() => {
+  protected readonly safeHref = computed<string | null>(() => {
     const raw = this.page()?.iframeUrl ?? '';
-    if (!/^https?:\/\//i.test(raw)) return null;
+    return /^https?:\/\//i.test(raw) ? raw : null;
+  });
+
+  protected readonly safeUrl = computed<SafeResourceUrl | null>(() => {
+    const raw = this.safeHref();
+    if (!raw) return null;
     return this.sanitizer.bypassSecurityTrustResourceUrl(raw);
   });
 

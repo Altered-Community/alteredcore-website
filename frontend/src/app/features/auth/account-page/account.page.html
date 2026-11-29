@@ -22,7 +22,12 @@
         <div>
           <div class="ac-text-heading">{{ a.username }}</div>
           @if (a.emailMasked) {
-            <div class="ac-text-small ac-text-muted">{{ a.emailMasked }}</div>
+            <span class="ac-text-small ac-text-muted ac-masked ac-tooltip-host" tabindex="0">
+              {{ a.emailMasked }}
+              @if (userEmail(); as fullEmail) {
+                <span class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ fullEmail }}</span>
+              }
+            </span>
           }
         </div>
       </div>

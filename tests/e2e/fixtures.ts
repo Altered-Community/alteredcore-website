@@ -29,7 +29,7 @@ export async function login(page: Page, user: keyof typeof USERS = 'alice', retu
   await page.goto(`/auth/keycloak-login?return=${encodeURIComponent(returnTo)}`);
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(password);
-  await page.locator('#kc-login').click();
+  await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((url) => !url.pathname.includes('/realms/') && !url.pathname.includes('/auth/'));
 }
 
@@ -42,9 +42,22 @@ export async function setBeta(page: Page, on: boolean): Promise<void> {
   else await page.context().clearCookies({ name: BETA_COOKIE });
 }
 
-/** CSRF token of the current page (window.AlteredCore on SPA pages). */
+/** CSRF token of the current page (`#ac-bootstrap` JSON payload or `/api/v1/site/bootstrap`). */
 export async function csrfOf(page: Page): Promise<string> {
-  return page.evaluate(() => (window as unknown as { AlteredCore: { csrf: string } }).AlteredCore.csrf);
+  return page.evaluate(async () => {
+    try {
+      const raw = document.getElementById('ac-bootstrap')?.textContent ?? '';
+      if (raw) {
+        const parsed = JSON.parse(raw) as { csrf?: string };
+        if (parsed.csrf) return parsed.csrf;
+      }
+    } catch {
+      // Fallback to bootstrap API when DOM payload is unavailable.
+    }
+    const r = await fetch('/api/v1/site/bootstrap', { credentials: 'same-origin' });
+    const data = (await r.json()) as { csrf?: string };
+    return data.csrf ?? '';
+  });
 }
 
 /**

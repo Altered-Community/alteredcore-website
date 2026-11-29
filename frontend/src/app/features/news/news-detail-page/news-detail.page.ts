@@ -4,15 +4,10 @@ import { DomSanitizer, Title, type SafeResourceUrl } from '@angular/platform-bro
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { SiteApiService, type SiteNewsDetailPayload } from '../../../core/site-api/site-api.service';
+import { toSafeYoutubeUrl } from '../../../core/youtube';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcRichContent } from '../../../ui/rich-content/rich-content';
-
-function toSafeYoutubeUrl(sanitizer: DomSanitizer, url: string | null): SafeResourceUrl | null {
-  if (!url) return null;
-  if (!/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[A-Za-z0-9_-]+/.test(url)) return null;
-  return sanitizer.bypassSecurityTrustResourceUrl(url);
-}
 
 @Component({
   selector: 'app-news-detail-page',

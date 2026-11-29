@@ -1,20 +1,24 @@
 // Hidden creatures: a creature on its page, a click that counts (server side when signed in), a spot that only counts
 // once its page was shown, the event and link triggers. Runs against the test spots of fixtures.php (the real ones live
 // in the admin), created by the stack when AC_STACK_SEED=1; skipped otherwise.
-import { createServerDeck } from '../../../frontend/rebuilder/e2e/decks';
-import { evidence, expect, login, setBeta, test, type Page } from '../../../tests/e2e/fixtures';
+import { createServerDeck } from '../../../frontend/e2e/rebuilder/decks';
+import { csrfOf, evidence, expect, login, setBeta, test, type Page } from '../../../tests/e2e/fixtures';
 
 /** Test spots (fixtures.php): their pages and triggers. */
 const LOAD_PAGE = '/pages/news?lang=fr'; // e2e-load, code E2E-CODE
 const EVENT_PAGE = '/pages/privacy?lang=fr'; // e2e-event: event « e2e »; e2e-link: link to https://example.test
 const FIND = '/api/hidden-creatures/find';
+const STATE = '/api/hidden-creatures/state';
 const NAME = 'Créature E2E';
-
-type Config = { spots: { id: string }[]; all: string[]; csrf: string };
 
 /** Skips the test when test spots are missing on this stack. */
 async function skipWithoutFixtures(page: Page): Promise<void> {
-  const all = await page.evaluate(() => (window as unknown as { acHiddenCreatures?: Config }).acHiddenCreatures?.all ?? []);
+  const all = await page.evaluate(async (stateUrl) => {
+    const r = await fetch(stateUrl, { credentials: 'same-origin' });
+    if (!r.ok) return [] as string[];
+    const data = (await r.json()) as { all?: string[] };
+    return data.all ?? [];
+  }, STATE);
   test.skip(!all.includes('e2e-load'), 'hidden-creatures or its e2e fixtures are not on this stack');
 }
 
@@ -40,7 +44,7 @@ test('a visitor finds a creature, counted in their browser, with the spot\'s cod
   const reply = await clickCreature(page);
   expect(reply).toEqual({ code: 'E2E-CODE' });
   const toast = page.locator('.ac-toast');
-  await expect(toast).toContainText(new RegExp(`^Trouvé : ${NAME} ! 1/\\d+ · Code : E2E-CODE Connecte-toi`));
+  await expect(toast).toContainText(new RegExp(`Vous avez trouvé ${NAME} \\(1/\\d+\\) ! Code : E2E-CODE \\(Connectez-vous`));
   await expect(toast.getByRole('button', { name: 'Copier' })).toBeVisible();
   // The clicked image (here the cotton ball's own).
   await expect(creature(page)).not.toHaveAttribute('src', normal!);
@@ -49,21 +53,21 @@ test('a visitor finds a creature, counted in their browser, with the spot\'s cod
   // Again on the next visit: already found, same count.
   await page.reload();
   await clickCreature(page);
-  await expect(toast).toContainText(new RegExp(`^${NAME}, déjà trouvé \\(1/\\d+\\)`));
+  await expect(toast).toContainText(new RegExp(`Vous avez déjà trouvé ${NAME} \\(1/\\d+\\)\\.`));
 });
 
 test('a spot only counts once its page was shown', async ({ page }) => {
   await page.goto(LOAD_PAGE);
   await skipWithoutFixtures(page);
-  const status = await page.evaluate(async (url) => {
-    const { csrf } = (window as unknown as { acHiddenCreatures: Config }).acHiddenCreatures;
+  const csrf = await csrfOf(page);
+  const status = await page.evaluate(async ([url, token]) => {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
       body: JSON.stringify({ spot: 'e2e-test-hand' }),
     });
     return res.status;
-  }, FIND);
+  }, [FIND, csrf] as const);
   expect(status).toBe(409);
 });
 
@@ -122,7 +126,10 @@ test('a signed-in player finds the Test hand creature, then another: recorded on
   await page.goto(LOAD_PAGE);
   const fromNews = await clickCreature(page);
   expect(fromNews.found).toEqual(expect.arrayContaining(['e2e-load', 'e2e-test-hand']));
-  const total = await page.evaluate(() => (window as unknown as { acHiddenCreatures: Config }).acHiddenCreatures.all.length);
-  // « Trouvé : … ! 2/4 · Code » the first time, « …, déjà trouvé (2/4) · Code » on a later run (alice keeps her finds).
-  await expect(page.locator('.ac-toast__message')).toHaveText(new RegExp(`${fromNews.found!.length}/${total}\\)? · Code : E2E-CODE$`));
+  const total = await page.evaluate(async (stateUrl) => {
+    const r = await fetch(stateUrl, { credentials: 'same-origin' });
+    const data = (await r.json()) as { all?: string[] };
+    return (data.all ?? []).length;
+  }, STATE);
+  await expect(page.locator('.ac-toast__message')).toHaveText(new RegExp(`\\(${fromNews.found!.length}/${total}\\)[.!].*Code : E2E-CODE$`));
 });

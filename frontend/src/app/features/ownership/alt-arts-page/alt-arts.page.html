@@ -35,12 +35,6 @@
         <button type="submit" acButton variant="secondary" size="sm" i18n="@@common.search">Rechercher</button>
       </form>
 
-      @if (saveError(); as serr) {
-        <div class="ac-notice ac-notice--danger" role="alert">
-          <ac-icon name="circle-alert" />
-          <span>{{ serr }}</span>
-        </div>
-      }
       @if (error(); as err) {
         <div class="ac-notice ac-notice--danger" role="alert">
           <ac-icon name="circle-alert" />
@@ -64,34 +58,85 @@
                   </div>
                 </div>
 
-                <div class="alt-arts-strip">
-                  @for (opt of optData.options; track opt.reference) {
-                    <div class="alt-arts-opt">
-                      <div class="ac-keys">
-                        @for (slot of optData.slots; track slot.slotIndex) {
-                          <button
-                            type="button"
-                            class="ac-key ac-key--sm"
-                            [attr.aria-pressed]="slot.reference === opt.reference"
-                            [disabled]="opt.ownedQuantity === 0"
-                            (click)="pickSlot(f, slot.slotIndex, opt.reference)"
-                          >
-                            <span class="ac-key__num">{{ slot.slotIndex + 1 }}</span>
-                          </button>
-                        }
+                @if (familyErrorOf(f); as famErr) {
+                  <div class="ac-notice ac-notice--danger" role="alert">
+                    <ac-icon name="circle-alert" />
+                    <span>{{ famErr }}</span>
+                  </div>
+                }
+
+                <div class="alt-arts-row">
+                  <div class="alt-arts-strip">
+                    @for (opt of optData.options; track opt.reference) {
+                      <div class="alt-arts-opt">
+                        <div class="ac-keys" role="group" [attr.aria-label]="groupLabel($index + 1)" [style.--ac-keys-count]="optData.slots.length">
+                          @for (slot of optData.slots; track slot.slotIndex) {
+                            @if ($count === 1) {
+                              <button
+                                type="button"
+                                class="ac-key ac-key--sm"
+                                [attr.aria-pressed]="slot.reference === opt.reference"
+                                [attr.aria-label]="slot.reference === opt.reference ? tokenSelectedLabel : tokenSelectLabel"
+                                [disabled]="isSlotDisabled(optData, opt, slot)"
+                                (click)="pickSlot(f, slot.slotIndex, opt.reference)"
+                              >
+                                <span class="ac-key__label">{{ slot.reference === opt.reference ? tokenSelectedLabel : tokenSelectLabel }}</span>
+                              </button>
+                            } @else {
+                              <button
+                                type="button"
+                                class="ac-key ac-key--sm"
+                                [attr.aria-pressed]="slot.reference === opt.reference"
+                                [attr.aria-label]="cardSlotLabel(slot.slotIndex)"
+                                [disabled]="isSlotDisabled(optData, opt, slot)"
+                                (click)="pickSlot(f, slot.slotIndex, opt.reference)"
+                              >
+                                <span class="ac-key__num">{{ slot.slotIndex }}</span>
+                              </button>
+                            }
+                          }
+                        </div>
+                        <button
+                          type="button"
+                          class="alt-arts-thumb-btn"
+                          [attr.aria-label]="zoomIllusLabel($index + 1)"
+                          (click)="openZoom(opt.reference)"
+                        >
+                          <img [src]="imgOf(opt.reference)" [alt]="opt.reference" class="alt-arts-thumb" loading="lazy" />
+                        </button>
+                        <span class="ac-text-caption ac-text-muted">
+                          @if (opt.ownedQuantity === null) {
+                            <span i18n="@@altArts.unlimited">Illimitée</span>
+                          } @else {
+                            {{ opt.ownedQuantity }}
+                          }
+                        </span>
                       </div>
-                      <a routerLink="/pages/card" [queryParams]="{ ref: opt.reference }">
-                        <img [src]="imgOf(opt.reference)" [alt]="opt.reference" class="alt-arts-thumb" loading="lazy" />
-                      </a>
-                      <span class="ac-text-caption ac-text-muted">
-                        @if (opt.ownedQuantity === null) {
-                          <span i18n="@@altArts.unlimited">Illimitée</span>
-                        } @else {
-                          {{ opt.ownedQuantity }}
-                        }
-                      </span>
+                    }
+                  </div>
+
+                  <div class="alt-arts-summary">
+                    <div
+                      class="own-aa-fan"
+                      [class.own-aa-fan--single]="optData.slots.length === 1"
+                      [style.--n]="optData.slots.length"
+                    >
+                      @for (slot of optData.slots; track slot.slotIndex) {
+                        <button
+                          type="button"
+                          class="own-aa-fan__card"
+                          [style.--i]="$index"
+                          [attr.aria-label]="zoomFanLabel(slot, optData)"
+                          (click)="openZoom(slot.reference)"
+                        >
+                          <img [src]="imgOf(slot.reference)" [alt]="slot.reference" loading="lazy" />
+                        </button>
+                      }
                     </div>
-                  }
+                    <p class="ac-text-caption ac-text-muted" i18n="@@altArts.defaultNote">
+                      Tous vos decks utilisent ces illustrations par défaut (les choix faits dans le deckbuilder priment).
+                    </p>
+                  </div>
                 </div>
               </article>
             }
@@ -114,3 +159,16 @@
     }
   }
 </div>
+
+@if (zoomRef(); as ref) {
+  <div id="card-modal" class="alt-arts-zoom" role="dialog" aria-modal="true">
+    <button type="button" class="alt-arts-zoom__backdrop" [attr.aria-label]="closeZoomLabel" (click)="closeZoom()"></button>
+    <div class="ac-card ac-stack alt-arts-zoom__dialog">
+      <img [src]="imgOf(ref)" [alt]="ref" class="alt-arts-zoom__img" />
+      <div class="alt-arts-zoom__actions">
+        <a routerLink="/pages/card" [queryParams]="{ ref }" acButton icon="info" (click)="closeZoom()" i18n="@@cardZoom.detail">Accéder au détail</a>
+        <button type="button" acButton variant="secondary" (click)="closeZoom()">{{ closeZoomLabel }}</button>
+      </div>
+    </div>
+  </div>
+}

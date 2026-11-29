@@ -86,6 +86,9 @@ export const appRoutes: Routes = [
     title: $localize`:@@title.decks:Decks`,
     loadComponent: () => import('./features/decks/decks-page/decks.page').then((m) => m.DecksPage),
   },
+  { path: 'pages/rebuilder/decks/new', redirectTo: '/pages/decks/new', pathMatch: 'full' },
+  { path: 'pages/rebuilder', redirectTo: '/pages/decks', pathMatch: 'full' },
+  { path: 'pages/rebuilder/**', redirectTo: '/pages/decks' },
   {
     path: 'pages/decks/new',
     title: $localize`:@@title.newDeck:Nouveau deck`,
@@ -183,11 +186,13 @@ export const appRoutes: Routes = [
     loadComponent: () =>
       import('./features/equinox-import/equinox-import-page/equinox-import.page').then((m) => m.EquinoxImportPage),
   },
+  { path: 'pages/equinox-deck-import', redirectTo: '/pages/equinox-import', pathMatch: 'full' },
   {
     path: 'pages/vote',
     title: $localize`:@@title.deckVote:Vote des decks`,
     loadComponent: () => import('./features/deck-vote/deck-vote-page/deck-vote.page').then((m) => m.DeckVotePage),
   },
+  { path: 'pages/deck-vote', redirectTo: '/pages/vote', pathMatch: 'full' },
   {
     path: 'pages/qrscan',
     title: $localize`:@@title.qrscan:Scanner une carte`,

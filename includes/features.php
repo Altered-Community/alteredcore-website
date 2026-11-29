@@ -20,7 +20,7 @@ function featureDefinitions(): array {
     return [
         'cards' => [
             'name' => 'Altered Cards',
-            'icon' => 'fa-solid fa-layer-group',
+            'icon' => 'layers',
             'dir'  => 'features/cards',
             'assets' => [
                 'css' => ['features/cards/assets/style.css'],
@@ -36,13 +36,13 @@ function featureDefinitions(): array {
                 ['slug' => 'bgatester',   'file' => 'pages/bgatester.php',   'title_en' => 'Test Team',        'title_fr' => 'Équipe de tests'],
             ],
             'admin' => [
-                ['section' => 'altered-json',   'file' => 'admin/altered-json.php',   'label_en' => 'Altered JSON',   'label_fr' => 'Altered JSON',       'icon' => 'fa-solid fa-code'],
-                ['section' => 'uniques-format', 'file' => 'admin/uniques-format.php', 'label_en' => 'Uniques format', 'label_fr' => 'Format des Uniques', 'icon' => 'fa-solid fa-map'],
+                ['section' => 'altered-json',   'file' => 'admin/altered-json.php',   'label_en' => 'Altered JSON',   'label_fr' => 'Altered JSON',       'icon' => 'code'],
+                ['section' => 'uniques-format', 'file' => 'admin/uniques-format.php', 'label_en' => 'Uniques format', 'label_fr' => 'Format des Uniques', 'icon' => 'map'],
             ],
         ],
         'rebuilder' => [
             'name' => 'Re:Builder',
-            'icon' => 'fa-solid fa-pen-ruler',
+            'icon' => 'pencil-ruler',
             'dir'  => 'frontend/rebuilder',
             'pages' => [
                 [
@@ -78,7 +78,7 @@ function featureDefinitions(): array {
         ],
         'ownership' => [
             'name' => 'Digital Ownership',
-            'icon' => 'fa-solid fa-gift',
+            'icon' => 'gift',
             'dir'  => 'features/ownership',
             'assets' => [
                 'css' => ['features/ownership/assets/style.css'],
@@ -101,7 +101,7 @@ function featureDefinitions(): array {
         ],
         'card-scan' => [
             'name' => 'Card Scan',
-            'icon' => 'fa-solid fa-qrcode',
+            'icon' => 'qr-code',
             'dir'  => 'features/card-scan',
             'pages' => [
                 ['slug' => 'qrscan', 'file' => 'pages/qrscan.php', 'title_en' => 'Card Scanner', 'title_fr' => 'Scanner de cartes'],
@@ -109,7 +109,7 @@ function featureDefinitions(): array {
         ],
         'events' => [
             'name' => 'Réunion Events',
-            'icon' => 'fa-solid fa-calendar-days',
+            'icon' => 'calendar-days',
             'dir'  => 'features/events',
             'assets' => [
                 'css' => ['features/events/assets/style.css'],
@@ -120,12 +120,12 @@ function featureDefinitions(): array {
                 ['slug' => 're-bga-json-download', 'file' => 'pages/bga-json-download.php', 'title_en' => 'BGA JSON download', 'title_fr' => 'Téléchargement JSON BGA'],
             ],
             'admin' => [
-                ['section' => 'events-settings', 'file' => 'admin/settings.php', 'label_en' => 'Events Settings', 'label_fr' => 'Paramètres Événements', 'icon' => 'fa-solid fa-gear'],
+                ['section' => 'events-settings', 'file' => 'admin/settings.php', 'label_en' => 'Events Settings', 'label_fr' => 'Paramètres Événements', 'icon' => 'settings'],
             ],
         ],
         'tournaments' => [
             'name' => 'Tournament Reports',
-            'icon' => 'fa-solid fa-trophy',
+            'icon' => 'trophy',
             'dir'  => 'features/tournaments',
             'assets' => [
                 'css' => ['features/tournaments/assets/style.css'],
@@ -136,14 +136,14 @@ function featureDefinitions(): array {
                 ['slug' => 'tournament',  'file' => 'pages/tournament.php',  'title_en' => 'Tournament Report',  'title_fr' => 'Rapport de tournoi'],
             ],
             'admin' => [
-                ['section' => 'tournament-manage',   'file' => 'admin/tournaments.php', 'label_en' => 'Tournaments',           'label_fr' => 'Tournois',               'icon' => 'fa-solid fa-trophy'],
-                ['section' => 'tournament-settings', 'file' => 'admin/settings.php',    'label_en' => 'Tournament Settings',   'label_fr' => 'Paramètres tournois',    'icon' => 'fa-solid fa-gear'],
-                ['section' => 'tournament-ranking',  'file' => 'admin/ranking.php',     'label_en' => 'Players & corrections', 'label_fr' => 'Joueurs et corrections', 'icon' => 'fa-solid fa-ranking-star', 'hide_in_nav' => true],
+                ['section' => 'tournament-manage',   'file' => 'admin/tournaments.php', 'label_en' => 'Tournaments',           'label_fr' => 'Tournois',               'icon' => 'trophy'],
+                ['section' => 'tournament-settings', 'file' => 'admin/settings.php',    'label_en' => 'Tournament Settings',   'label_fr' => 'Paramètres tournois',    'icon' => 'settings'],
+                ['section' => 'tournament-ranking',  'file' => 'admin/ranking.php',     'label_en' => 'Players & corrections', 'label_fr' => 'Joueurs et corrections', 'icon' => 'medal', 'hide_in_nav' => true],
             ],
         ],
         'equinox-import' => [
             'name' => 'Equinox Deck Import',
-            'icon' => 'fa-solid fa-file-zipper',
+            'icon' => 'file-archive',
             'dir'  => 'features/equinox-import',
             'assets' => [
                 'css' => ['features/equinox-import/assets/style.css'],
@@ -202,28 +202,6 @@ function featureAllPages(): array {
         }
     }
     return $out;
-}
-
-/** SPA pages with `beta_slugs`, as [appMeta, page] pairs: the theme shows « Beta Deckbuilder » when non-empty. */
-function featureBetaPages(): array {
-    $root = dirname(__DIR__);
-    $out  = [];
-    foreach (featureDefinitions() as $id => $feature) {
-        $app = ['id' => $id, '_dir' => $root . '/' . $feature['dir']];
-        foreach ($feature['pages'] ?? [] as $page) {
-            if (($page['type'] ?? 'php') === 'spa' && !empty($page['beta_slugs'])) {
-                $out[] = [$app, $page];
-            }
-        }
-    }
-    return $out;
-}
-
-/**
- * The SPA page that serves $slug in beta mode (e.g. decks pages), at the same URL, with its own slug (`own_slug`).
- */
-function featureFindBetaPage(string $slug): ?array {
-    return null;
 }
 
 function featureFindPage(string $slug): ?array {

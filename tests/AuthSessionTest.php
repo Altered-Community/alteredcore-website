@@ -39,7 +39,7 @@ final class FakeAuthDb
     }
 }
 
-$key = 'test-super-secret-encryption-key-32bytes';
+$key = str_repeat('a', 32);
 $now = 1700000000;
 
 // 1. AES-256-GCM round-trip + tamper rejection + legacy CBC fallback
@@ -229,3 +229,35 @@ $mgr9 = new AuthSessionManager(
     $s9, $c9
 );
 assertSame(0, $mgr9->currentUserId(), 'currentUserId returns 0 in local auth mode when not logged in');
+
+// 6. clearAuthSession() wipes access token, expiry, and remember cookies
+$s10 = [
+    'kc_logged_in'        => true,
+    'kc_access_token'     => 'secret-at',
+    'kc_access_token_exp' => $now + 300,
+    'local_logged_in'     => true,
+    'user_id'             => 12,
+];
+$c10 = ['kc_remember' => 'rem-kc', 'local_remember' => 'rem-local'];
+$expiredCookies = [];
+$mgr10 = new AuthSessionManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
+    static fn() => null,
+    static fn(string $k, string $d = ''): string => $d,
+    static fn(): int => $now,
+    null, null,
+    static function (string $n, string $v, array $o) use (&$expiredCookies): void {
+        $expiredCookies[$n] = [$v, $o['expires'] ?? 0];
+    },
+    static function (): void {},
+    static fn(): bool => true,
+    static fn(string $sql): string => $sql,
+    $s10, $c10
+);
+$mgr10->clearAuthSession();
+assertSame(false, isset($s10['kc_access_token']), 'clearAuthSession clears kc_access_token');
+assertSame(false, isset($s10['kc_access_token_exp']), 'clearAuthSession clears kc_access_token_exp');
+assertSame(false, isset($c10['kc_remember']), 'clearAuthSession unsets kc_remember');
+assertSame(false, isset($c10['local_remember']), 'clearAuthSession unsets local_remember');
+assertSame(true, isset($expiredCookies['kc_remember']) && $expiredCookies['kc_remember'][1] < $now, 'clearAuthSession expires kc_remember cookie');
+assertSame(true, isset($expiredCookies['local_remember']) && $expiredCookies['local_remember'][1] < $now, 'clearAuthSession expires local_remember cookie');

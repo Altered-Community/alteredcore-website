@@ -413,6 +413,11 @@ function spaResolveRouteMeta(string $requestPath, array $query): array
         'ownership-boosters'   => ['fr' => 'Mes boosters', 'en' => 'My Boosters'],
         'ownership-history'    => ['fr' => 'Historique', 'en' => 'History'],
         'ownership-alt-arts'   => ['fr' => 'Arts alternatifs', 'en' => 'Default Alt Arts'],
+        'boosters'             => ['fr' => 'Mes boosters', 'en' => 'My Boosters'],
+        'history'              => ['fr' => 'Historique ownership', 'en' => 'Ownership History'],
+        'alt-arts'             => ['fr' => 'Arts alternatifs', 'en' => 'Default Alt Arts'],
+        'equinox-import'       => ['fr' => 'Import Equinox', 'en' => 'Equinox Import'],
+        'vote'                 => ['fr' => 'Vote des decks', 'en' => 'Deck Vote'],
         'rebuilder'            => ['fr' => 'Re:Builder', 'en' => 'Re:Builder'],
     ];
     if (isset($coreTitles[$slug])) {
@@ -425,7 +430,7 @@ function spaResolveRouteMeta(string $requestPath, array $query): array
         $stmt->execute([':slug' => $slug]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row) {
-            if ((int)$row['is_visible'] === 0 && empty($_SESSION['admin_logged_in'])) {
+            if ((int)$row['is_visible'] === 0 && (!function_exists('canViewAdminPanel') || !canViewAdminPanel())) {
                 $meta['status'] = 404;
             }
             $meta['title'] = (string)($row['title_' . $uiLang] ?: $row['title_en']);

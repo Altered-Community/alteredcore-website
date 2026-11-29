@@ -161,16 +161,13 @@ function recorder(forbidden: ForbiddenText[]): void {
     state.issues.push({ t: now(), kind, detail });
   };
 
-  // The element now in a box that moved: the entry's node, or (a node of a shadow root, which the entry leaves out) the
-  // element at the box's centre in the SPA's shadow root. `ac-select.q < div.row`: the element and two ancestors.
   const describe = (node: Node | null | undefined, r: DOMRectReadOnly) => {
     let el = node instanceof Element ? node : (node?.parentElement ?? null);
     if (!el && r.width && r.height) {
-      const host = document.querySelector('[data-ac-spa]');
-      el = (host?.shadowRoot ?? document).elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     }
     const names: string[] = [];
-    for (let e = el; e && names.length < 3; e = e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)) {
+    for (let e = el; e && names.length < 3; e = e.parentElement) {
       names.push(e.localName + [...e.classList].slice(0, 2).map((c) => `.${c}`).join(''));
     }
     return names.length ? ` (${names.join(' < ')})` : '';
@@ -190,49 +187,30 @@ function recorder(forbidden: ForbiddenText[]): void {
     }
   }).observe({ type: 'layout-shift', buffered: true });
 
-  const hostOf = (el: Element | null) => el?.closest('[data-ac-spa]') ?? document.querySelector('[data-ac-spa]');
-  const rootOf = (host: Element | null) => (host?.shadowRoot ?? host)?.querySelector<HTMLElement>('.ac-spa-root') ?? null;
-  const unloadedSheets = (host: Element | null) =>
-    [...(host?.shadowRoot?.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]') ?? [])].filter((l) => !l.sheet).map((l) => l.href.split('/').pop());
+  const rootOf = () => document.querySelector<HTMLElement>('main.az-main') ?? document.querySelector<HTMLElement>('ac-root');
+  const unloadedSheets = () =>
+    [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop());
   const shows = (root: HTMLElement) => getComputedStyle(root).visibility !== 'hidden' && root.getBoundingClientRect().height >= 1
     && !!(root.querySelector('.ac-skeleton, img, svg, canvas') || root.innerText.trim());
 
-  // The placeholder goes: what the SPA shows in its place is what the next frame paints (a microtask, before paint).
-  new MutationObserver((records) => {
-    for (const r of records) {
-      for (const node of r.removedNodes) {
-        if (!(node instanceof HTMLElement) || !node.classList.contains('ac-spa-placeholder') || node.isConnected) continue;
-        state.placeholderGoneAt = now();
-        const host = hostOf(r.target as Element);
-        const root = rootOf(host);
-        if (!root || !shows(root)) issue('empty-frame', 'the placeholder went while the SPA showed nothing');
-        const pending = unloadedSheets(host);
-        if (pending.length) issue('unstyled', `the placeholder went before ${pending.join(', ')} loaded`);
-      }
-    }
-  }).observe(document, { childList: true, subtree: true });
-
-  // Every frame: the SPA shown unstyled, the placeholder's font, forbidden texts.
   let first = true;
   const frame = () => {
-    const placeholder = document.querySelector<HTMLElement>('.ac-spa-placeholder');
-    // The first frame (an SPA page: the server renders the placeholder): it must show, at its size.
-    if (first && document.querySelector('[data-ac-spa]') && !(placeholder && placeholder.getBoundingClientRect().height >= 1)) {
-      issue('empty-frame', 'the first frame was painted without the placeholder');
+    const root = rootOf();
+    const skeleton = document.querySelector<HTMLElement>('.ac-skeleton');
+    if (first && root && !shows(root)) {
+      issue('empty-frame', 'the first frame was painted with nothing visible inside ac-root');
     }
-    if (document.querySelector('[data-ac-spa]')) first = false;
-    const host = hostOf(placeholder);
-    const root = rootOf(host);
+    if (root) first = false;
     if (root && getComputedStyle(root).visibility !== 'hidden' && root.getBoundingClientRect().height >= 1) {
-      const pending = unloadedSheets(host);
+      const pending = unloadedSheets();
       if (pending.length) issue('unstyled', `the SPA showed before ${pending.join(', ')} loaded`);
     }
-    if (placeholder && document.body) {
-      const font = getComputedStyle(placeholder).fontFamily;
-      if (font !== getComputedStyle(document.body).fontFamily) issue('placeholder-font', `the placeholder turned to « ${font} »`);
+    if (skeleton && document.body) {
+      const font = getComputedStyle(skeleton).fontFamily;
+      if (font !== getComputedStyle(document.body).fontFamily) issue('placeholder-font', `the skeleton font turned to « ${font} »`);
     }
     for (const f of forbidden) {
-      for (const el of [...((host?.shadowRoot ?? document).querySelectorAll<HTMLElement>(f.selector))]) {
+      for (const el of [...document.querySelectorAll<HTMLElement>(f.selector)]) {
         if (el.innerText.includes(f.text)) issue('text', `« ${f.text} » in ${f.selector}`);
       }
     }

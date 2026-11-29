@@ -24,6 +24,16 @@
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^api/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L]
 
+    # Legacy /pages/{slug}.php links (when not an existing physical .php endpoint) -> extensionless SPA URL
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^pages/([a-z0-9_-]+)\.php$ /pages/$1 [R=301,QSA,L]
+
+    # Admin-created code pages backed by a physical pages/{slug}.php file
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^pages/([a-z0-9_-]+)/?$ pages/$1.php [QSA,L]
+
     # Route all public /pages/{slug} and deep links through the unified Angular 22 SPA shell
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

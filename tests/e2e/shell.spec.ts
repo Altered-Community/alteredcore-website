@@ -1,97 +1,68 @@
 import { BETA_COOKIE, csrfOf, expect, login, setBeta, test } from './fixtures';
 
 /**
- * The shell's side of SPA hosting: routing, host contract, session token. The SPA page under test is Re:Builder's,
- * served on the site's decks pages with « Beta Deckbuilder » on.
+ * The shell's side of the unified Angular 22 Full-SPA: routing, `#ac-bootstrap` contract,
+ * `/api/v1/site/*`, service relay, CSRF enforcement, and session remember restore.
  */
-test.describe('Shell · SPA pages', () => {
+test.describe('Shell · Full-SPA pages', () => {
   test.beforeEach(async ({ page }) => setBeta(page, true));
 
-  test('deep paths reach SPA pages only; PHP pages keep a single URL', async ({ request }) => {
-    // The SPA's own page answers deep paths (its former links, redirected to the site's URLs by its meta.php).
-    for (const [path, to] of [['/pages/rebuilder', '/pages/decks'], ['/pages/rebuilder/decks/new', '/pages/deckbuilder'], ['/pages/rebuilder/any/deep/path', '/pages/decks']]) {
-      const res = await request.get(path, { maxRedirects: 0 });
-      expect(res.status(), path).toBe(302);
-      expect(new URL(res.headers()['location']!, 'http://x').pathname, path).toBe(to);
-    }
-    expect((await request.get('/pages/decks/anything')).status()).toBe(404);
-    expect((await request.get('/pages/news/anything')).status()).toBe(404);
-    // Without the beta, the site's own decks pages and deck builder.
-    for (const path of ['/pages/decks', '/pages/deckbuilder']) {
-      const res = await request.get(path, { headers: { Cookie: '' } });
-      expect(res.status(), path).toBe(200);
-      expect(await res.text(), path).not.toContain('data-ac-spa="rebuilder"');
-    }
-  });
-
-  test('« Beta Deckbuilder »: the SPA page serves its beta_slugs at their URLs, the site page keeps its calls', async ({ playwright, baseURL }) => {
-    const beta = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Cookie: `${BETA_COOKIE}=1` } });
-    for (const path of ['/pages/decks', '/pages/deck?id=00000000-0000-0000-0000-000000000000', '/pages/deckbuilder']) {
-      const res = await beta.get(path);
+  test('routes public /pages/* slugs and legacy aliases cleanly without PHP fatal or false 404s', async ({ request }) => {
+    for (const path of ['/pages/decks', '/pages/deckbuilder', '/pages/equinox-import', '/pages/vote', '/pages/history', '/pages/alt-arts']) {
+      const res = await request.get(path);
       expect(res.status(), path).toBe(200);
       const html = await res.text();
-      expect(html, path).toContain('data-ac-spa="rebuilder"');
-      expect(html, path).toContain('"basePath":"/pages/"');
+      expect(html, path).toContain('<ac-root></ac-root>');
+      expect(html, path).toContain('id="ac-bootstrap"');
+      expect(html, path).not.toContain('noindex, nofollow');
     }
-    // ?ajax=… calls of the site's pages still reach them (JSON), deep paths stay PHP-only.
-    const heroes = await beta.get('/pages/decks?ajax=heroes');
-    expect(heroes.headers()['content-type']).toContain('application/json');
-    expect((await beta.get('/pages/decks/anything')).status()).toBe(404);
-    await beta.dispose();
+
+    // Legacy .php URL redirects cleanly to extensionless SPA path.
+    const legacyPhp = await request.get('/pages/faq.php', { maxRedirects: 0 });
+    expect(legacyPhp.status()).toBe(301);
+    expect(new URL(legacyPhp.headers()['location']!, 'http://x').pathname).toBe('/pages/faq');
+
+    // Admin raw download endpoint handles unauthenticated requests cleanly (no undefined-function crash).
+    const bga = await request.get('/pages/re-bga-json-download', { maxRedirects: 0 });
+    expect(bga.status()).toBeLessThan(500);
   });
 
-  test('publishes window.AlteredCore v1 and isolates the SPA in a shadow root', async ({ page }) => {
+  test('publishes #ac-bootstrap v2 at document level with design system tokens and no shadow DOM isolation', async ({ page }) => {
     await page.goto('/pages/decks?lang=fr');
-    // The SPA asks for its mount (and the shell attaches the shadow root) once its modules load.
-    await expect(page.locator('app-rebuilder-embed')).toBeAttached();
-    const host = await page.evaluate(() => {
-      const ac = (window as unknown as { AlteredCore: Record<string, unknown> & { page: Record<string, string> } }).AlteredCore;
-      const el = document.querySelector('[data-ac-spa="rebuilder"]') as HTMLElement;
-      return {
-        version: ac['version'],
-        lang: ac['lang'],
-        user: ac['user'],
-        basePath: ac.page['basePath'],
-        // Frontier season id for the Uniques search (admin setting, 'frontier' by default).
-        uniquesFrontierFormat: ac['uniquesFrontierFormat'],
-        methods: ['fetch', 'login', 'setTitle', 'getMount', 'on'].filter((m) => typeof ac[m] === 'function'),
-        shadow: !!el.shadowRoot,
-      };
-    });
-    expect(host).toMatchObject({ version: 1, lang: 'fr', user: null, basePath: '/pages/', uniquesFrontierFormat: 'frontier', shadow: true });
-    expect(host.methods).toHaveLength(5);
-    // No token API: authenticated services are reached through the site's relay.
-    expect(await page.evaluate(() => 'getAccessToken' in (window as unknown as { AlteredCore: object }).AlteredCore)).toBe(false);
-    expect(await page.evaluate(() => (window as unknown as { AlteredCore: { services: Record<string, string> } }).AlteredCore.services['decks'])).toBe('/api/v1/services/decks');
+    await expect(page.locator('ac-root')).toBeAttached();
+    await expect(page.locator('app-decks-page')).toBeVisible();
 
-    // The SPA renders inside its shadow root; none of its styles land in the site's <head>.
-    // Component styles arrive with the first routed screen (the root component has none).
-    await expect
-      .poll(() => page.evaluate(() => document.querySelector('[data-ac-spa="rebuilder"]')!.shadowRoot!.querySelectorAll('style').length))
-      .toBeGreaterThan(0);
-    const styles = await page.evaluate(() => ({
-      head: [...document.head.querySelectorAll('style')].filter((s) => /_ng(host|content)-/.test(s.textContent ?? '')).length,
-      shadow: document.querySelector('[data-ac-spa="rebuilder"]')!.shadowRoot!.querySelectorAll('style').length,
-    }));
-    expect(styles.head).toBe(0);
-    expect(styles.shadow).toBeGreaterThan(0);
-
-    // Design system: the shell injects its base and ac-* component CSS into the shadow root,
-    // before the SPA's own styles; the --ac-* tokens inherit from <html> (both themes).
     const probe = await page.evaluate(() => {
-      const shadow = document.querySelector('[data-ac-spa="rebuilder"]')!.shadowRoot!;
-      const root = shadow.querySelector('.ac-spa-root') as HTMLElement;
-      const links = [...shadow.querySelectorAll('link[rel="stylesheet"]')].map((l) => new URL((l as HTMLLinkElement).href).pathname);
+      const raw = document.getElementById('ac-bootstrap')?.textContent ?? '{}';
+      const boot = JSON.parse(raw) as Record<string, unknown> & { services?: Record<string, string> };
       return {
-        primary: getComputedStyle(root).getPropertyValue('--ac-color-primary').trim().toLowerCase(),
-        site: getComputedStyle(document.documentElement).getPropertyValue('--ac-color-primary').trim().toLowerCase(),
-        firstLink: links[0] ?? '',
-        components: links.some((l) => l.startsWith('/design-system/css/components/')),
+        version: boot['version'],
+        lang: boot['lang'],
+        user: boot['user'],
+        uniquesFrontierFormat: boot['uniquesFrontierFormat'],
+        decksService: boot.services?.['decks'],
+        hasGetAccessToken: 'getAccessToken' in boot,
+        sitePrimary: getComputedStyle(document.documentElement).getPropertyValue('--ac-color-primary').trim().toLowerCase(),
+        baseCssLoaded: [...document.querySelectorAll('link[rel="stylesheet"]')].some((l) =>
+          (l as HTMLLinkElement).href.includes('/design-system/css/base.css'),
+        ),
+        componentsLoaded: [...document.querySelectorAll('link[rel="stylesheet"]')].some((l) =>
+          (l as HTMLLinkElement).href.includes('/design-system/css/components/'),
+        ),
       };
     });
-    expect(probe.primary).toBe(probe.site);
-    expect(probe.firstLink).toBe('/design-system/css/base.css');
-    expect(probe.components).toBe(true);
+
+    expect(probe).toMatchObject({
+      version: 2,
+      lang: 'fr',
+      user: null,
+      uniquesFrontierFormat: 'frontier',
+      decksService: '/api/v1/services/decks',
+      hasGetAccessToken: false,
+      baseCssLoaded: true,
+      componentsLoaded: true,
+    });
+    expect(probe.sitePrimary).not.toBe('');
   });
 
   test('service relay: listed services, api/ paths, CSRF on writes', async ({ page, request }) => {
@@ -134,7 +105,9 @@ test.describe('Shell · SPA pages', () => {
 
   test('legacy deck oEmbed alias stays reachable without CSRF on GET', async ({ request }) => {
     const oembed = await request.get('/papi/core-altered-cards/deck-oembed');
-    expect(oembed.status()).not.toBe(404);
+    // Reaches features/cards/api/deck-oembed.php (404 "Deck not found"), not CSRF 403 or router 404.
+    expect(oembed.status()).toBe(404);
+    await expect(oembed.json()).resolves.toMatchObject({ error: 'Deck not found' });
   });
 
   test('a signed-in session reaches the decks API through the relay, without a token in the browser', async ({ page }) => {
@@ -161,7 +134,7 @@ test.describe('Shell · session', () => {
 
     const res = await page.goto('/pages/index');
     expect(await res!.text()).not.toContain('headers already sent');
-    await expect(page.locator('#azAccountBtn .az-account-initial')).toHaveText('A');
+    await expect(page.locator('.az-account-btn .az-account-initial')).toHaveText('A');
     // The restored session (session_name AC_…) reached the browser: the next page needs no restore.
     expect((await context.cookies()).some((c) => c.name.startsWith('AC_'))).toBe(true);
   });

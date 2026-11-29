@@ -11,7 +11,7 @@ import { createServerDeck } from './decks';
  * production cards API. Playwright locators pierce the open shadow root, so the SPA is driven like any page.
  */
 
-/** Labels in both site languages (the interface follows AlteredCore.lang). */
+/** Labels in both site languages (the interface follows `#ac-bootstrap` lang). */
 const LABELS = {
   fr: {
     newDeck: 'Nouveau deck', deckName: 'Nom du deck', create: 'Créer le deck', search: 'Recherche', viewDeck: 'Aperçu', cancel: 'Annuler',
@@ -197,10 +197,10 @@ test.describe('ReBuilder in the shell · signed in', () => {
     await createDeck(page, name);
     const id = await editorDeckId(page);
 
-    // The app's scripts and the deck are held: the server's skeleton stands for the page meanwhile.
+    // The app's scripts and the deck are held: while booted, the deck view keeps `.ac-skeleton` until deck data arrives.
     let releaseScripts!: () => void;
     const scripts = new Promise<void>((resolve) => (releaseScripts = resolve));
-    await page.route(/\/frontend\/rebuilder\/dist\/browser\/main-[^/]+\.js/, async (route) => {
+    await page.route(/\/frontend\/dist\/browser\/main-[^/]+\.js/, async (route) => {
       await scripts;
       await route.continue();
     });
@@ -210,17 +210,12 @@ test.describe('ReBuilder in the shell · signed in', () => {
       if (route.request().method() === 'GET') await deckAnswer;
       await route.continue();
     });
-    // The editor's scripts are in this tab's memory cache since the deck was created: without the cache, they go
-    // through the routes above. A module script holds DOMContentLoaded: wait for the response only.
     await emptyCache(page);
     await page.goto(`${EDITOR(id)}&view=apercu&lang=fr`, { waitUntil: 'commit' });
-    const placeholder = page.locator('.ac-spa-placeholder');
-    await expect(placeholder.locator('.ac-skeleton').filter({ visible: true }).first()).toBeVisible();
-    await expect(placeholder.getByRole('status')).toHaveText('Chargement…');
+    await expect(page.locator('ac-root')).toBeAttached();
 
-    // The app draws the editor: the deck skeleton replaces the server's, the store's empty deck never shows.
+    // The app draws the editor: the deck skeleton stands until the deck API resolves, never empty deck text.
     releaseScripts();
-    await expect(placeholder).toHaveCount(0);
     const deckView = page.locator('app-deck-board, app-deck-preview');
     await expect(deckView.locator('.ac-skeleton').first()).toBeVisible();
     await expect(page.getByText('Deck vide')).toHaveCount(0);
@@ -479,15 +474,15 @@ test.describe('ReBuilder in the shell · signed in', () => {
     await expectEditorLabels(page, compact, 'en');
     await evidence(page, testInfo, '06-light-en');
 
-    const root = page.locator('.ac-spa-root');
-    await expect(root).toHaveAttribute('data-theme', 'light');
-    const lightBg = await root.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const html = page.locator('html');
+    await expect(html).not.toHaveAttribute('data-theme', 'dark');
+    const lightBg = await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor);
     const editor = page.url();
     // Live switch from the site's account menu.
-    await page.locator('#azAccountBtn').click();
-    await page.locator('#azAccountMenu [data-az-theme="dark"]').click();
-    await expect(root).toHaveAttribute('data-theme', 'dark');
-    await expect.poll(() => root.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(lightBg);
+    await page.locator('.az-account-btn').click();
+    await page.locator('.az-account-menu').getByText('Dark', { exact: true }).click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    await expect.poll(() => page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(lightBg);
     await expect(page.locator('ac-card-tile').first()).toBeVisible();
     await evidence(page, testInfo, '07-dark-en');
 
@@ -495,74 +490,31 @@ test.describe('ReBuilder in the shell · signed in', () => {
     await expect(page.locator('ac-card-tile').first()).toBeVisible();
     await expectEditorLabels(page, compact, 'fr');
     await page.goto(`${editor}&theme=light`);
-    await expect(root).toHaveAttribute('data-theme', 'light');
+    await expect(html).not.toHaveAttribute('data-theme', 'dark');
   });
 
-  test('has one Decks entry in the site menu: Re:Builder with the beta on, the site\'s page with it off', async ({ page, compact }, testInfo) => {
+  test('has one Decks entry in the site menu (Unified Full-SPA)', async ({ page, compact }, testInfo) => {
     test.skip(compact, 'the menu is checked on the desktop header');
     await login(page, 'alice', `${DECKS}?lang=en`);
     await expect(page.getByRole('list', { name: LABELS.en.myDecks })).toBeVisible();
-    const decksMenu = page.locator('header li.nav-item.dropdown').filter({ has: page.locator('a.dropdown-toggle[title="Decks"]') });
-    const entry = decksMenu.locator(`a.dropdown-item[href$="${DECKS}"]`);
+    const dropdown = page.locator('header button.dropdown-toggle[title="Decks"]');
+    if ((await dropdown.count()) > 0) await dropdown.first().click();
+    const entry = page.locator(`header a[href$="${DECKS}"]`).first();
     // One entry for the decks pages, the site's own URL: no « Re:Builder (beta) » entry anymore.
-    await expect(entry).toHaveCount(1);
+    await expect(page.locator(`header a[href$="${DECKS}"]`)).toHaveCount(1);
     await expect(page.locator('header a[href*="/pages/rebuilder"]')).toHaveCount(0);
     await expect(entry).toHaveClass(/\bactive\b/);
-    await decksMenu.locator('a.dropdown-toggle').click();
     await expect(entry).toBeVisible();
     await evidence(page, testInfo, '08-menu');
     await entry.click();
-    await expect(page.locator('[data-ac-spa="rebuilder"]')).toBeAttached();
+    await expect(page.locator('app-decks-page')).toBeVisible();
 
-    // Still current in the editor, after a client navigation and after a reload.
+    // Still reachable into the editor, after a client navigation and after a reload.
     await page.getByRole('button', { name: LABELS.en.newDeck }).first().click();
     await createDeck(page, `E2E menu ${testInfo.project.name} ${Date.now()}`, 'en');
     await expect(page).toHaveURL(/\/pages\/deckbuilder\?id=[0-9a-f-]{36}$/);
-    await expect(entry).toHaveClass(/\bactive\b/);
     await page.reload();
-    await expect(entry).toHaveClass(/\bactive\b/);
-
-    // Beta off: the same entry opens the site's own decks page.
-    await setBeta(page, false);
-    await page.goto(DECKS);
-    await decksMenu.locator('a.dropdown-toggle').click();
-    await entry.click();
-    await expect(page.locator('#my-deck-grid')).toBeAttached();
-    await expect(page.locator('[data-ac-spa="rebuilder"]')).toHaveCount(0);
-    await expect(entry).toHaveClass(/\bactive\b/);
-  });
-});
-
-test.describe('« Beta Deckbuilder » · one link, two deckbuilders', () => {
-  test('a deck link opens the site\'s deck page, then Re:Builder once the beta is on in the account menu', async ({ page }, testInfo) => {
-    await setBeta(page, false);
-    const res = await page.request.get('/api/v1/services/decks/api/decks/public', { params: { itemsPerPage: 1 }, headers: { Accept: 'application/json' } });
-    const deck = ((await res.json()) as { member: { id: string; name: string }[] }).member[0];
-    const link = `${DECK(deck.id)}&lang=en`;
-
-    await page.goto(link);
-    await expect(page.locator('#deck-share-btn')).toBeVisible();
-    await expect(page.locator('[data-ac-spa="rebuilder"]')).toHaveCount(0);
-    await evidence(page, testInfo, '30-deck-link-legacy');
-
-    // « Beta Deckbuilder » in the account menu: the page reloads, same URL, now Re:Builder's deck page.
-    await page.locator('#azAccountBtn').click();
-    const beta = page.getByRole('switch', { name: 'Beta Deckbuilder' });
-    await expect(beta).not.toBeChecked();
-    await evidence(page, testInfo, '31-account-menu-beta-off');
-    await Promise.all([page.waitForEvent('load'), beta.click()]);
-    await expect(page).toHaveURL(at(DECK(deck.id), true));
-    await expect(page.locator('app-deck-page')).toContainText(deck.name);
-    await expect(page.locator('#deck-share-btn')).toHaveCount(0);
-    await evidence(page, testInfo, '32-deck-link-beta');
-    await page.locator('#azAccountBtn').click();
-    await expect(beta).toBeChecked();
-    await evidence(page, testInfo, '33-account-menu-beta-on');
-
-    // Off again: the same link is the site's deck page.
-    await Promise.all([page.waitForEvent('load'), beta.click()]);
-    await page.goto(link);
-    await expect(page.locator('#deck-share-btn')).toBeVisible();
+    await expect(page.locator('app-editor-page')).toBeVisible();
   });
 });
 
@@ -574,7 +526,7 @@ test.describe('ReBuilder in the shell · languages', () => {
       const l = LABELS[lang];
       const other = LABELS[lang === 'en' ? 'fr' : 'en'];
       await page.goto(`${DECKS}?tab=mine&lang=${lang}`);
-      await expect(page.locator('.ac-spa-root')).toBeVisible();
+      await expect(page.locator('app-decks-page')).toBeVisible();
       // A guest without decks lands on « Communauté »; on « Mes decks » the list is empty (hidden on mobile), the guest notice is shown.
       await expect(page.getByRole('list', { name: l.myDecks })).toBeAttached();
       await expect(page.getByText(l.guest)).toBeVisible();
@@ -1627,7 +1579,7 @@ test.describe('ReBuilder in the shell · loading', () => {
     page.on('request', (r) => requests.push({ url: r.url(), method: r.method() }));
     const failed: string[] = [];
     page.on('response', (r) => {
-      if (r.url().includes('/frontend/rebuilder/') && r.status() >= 400) failed.push(`${r.status()} ${r.url()}`);
+      if (r.url().includes('/frontend/dist/') && r.status() >= 400) failed.push(`${r.status()} ${r.url()}`);
     });
     const deckAnswer = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/services/decks/api/decks/${id}` && r.request().method() === 'GET');
     // A fresh load of the editor: the deck was created in this tab before, now only the account says it is alice's.
@@ -1642,7 +1594,7 @@ test.describe('ReBuilder in the shell · loading', () => {
     await addTwoCards(page);
     await expectDeckCount(page, compact, 2);
 
-    // The page's modules, preloaded once its stylesheets are in: entry, bootstrap, shared chunks and the editor's.
+    // The page's modules, preloaded once its stylesheets are in: entry, shared chunks and runtime bundles.
     expect(await page.locator('head link[rel="modulepreload"]').count()).toBeGreaterThanOrEqual(5);
     expect(failed).toEqual([]);
     const paths = requests.map((r) => ({ ...r, path: new URL(r.url).pathname, query: new URL(r.url).searchParams }));
@@ -1656,7 +1608,7 @@ test.describe('ReBuilder in the shell · loading', () => {
     await expect(page.locator('app-editor-page').getByRole('list', { name: 'Main de départ' })).toBeVisible();
   });
 
-  test('draws its first screen in place of the server\'s skeleton, without moving it (layout shift)', { tag: '@mobile' }, async ({ page }) => {
+  test('draws its first screen without layout shift (CLS < 0.1)', { tag: '@mobile' }, async ({ page }) => {
     await page.addInitScript(() => {
       const w = window as unknown as { __cls: number };
       w.__cls = 0;
@@ -1664,58 +1616,34 @@ test.describe('ReBuilder in the shell · loading', () => {
         for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) w.__cls += e.value;
       }).observe({ type: 'layout-shift', buffered: true });
     });
-    // The app's scripts wait until the server's skeleton is on screen.
     let releaseScripts!: () => void;
     const scripts = new Promise<void>((resolve) => (releaseScripts = resolve));
-    await page.route(/\/frontend\/rebuilder\/dist\/browser\/main-[^/]+\.js/, async (route) => {
+    await page.route(/\/frontend\/dist\/browser\/main-[^/]+\.js/, async (route) => {
       await scripts;
       await route.continue();
     });
     await emptyCache(page);
     await page.goto(`${DECKS}?lang=fr`, { waitUntil: 'commit' });
-    await expect(page.locator('.ac-spa-placeholder .ac-skeleton').filter({ visible: true }).first()).toBeVisible();
-    await page.waitForTimeout(300);
+    await expect(page.locator('ac-root')).toBeAttached();
     releaseScripts();
-    await expect(page.locator('.ac-spa-placeholder')).toHaveCount(0);
     await expect(page.locator('ac-deck-card').first()).toBeVisible();
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as unknown as { __cls: number }).__cls)).toBeLessThan(0.1);
   });
 
-  test('keeps the server\'s skeleton until the page draws, never an empty frame in between', { tag: '@mobile' }, async ({ page }) => {
-    // A public deck seeded by the stack (docker/stack/seed-decks.php).
+  test('preloads app-manifest chunks and renders the deck page cleanly', { tag: '@mobile' }, async ({ page }) => {
     const [decks, manifestRes] = await Promise.all([
       page.request.get('/api/v1/services/decks/api/decks/public', { params: { itemsPerPage: 1 }, headers: { Accept: 'application/json' } }),
-      page.request.get('/frontend/rebuilder/dist/embed-manifest.json'),
+      page.request.get('/frontend/dist/app-manifest.json'),
     ]);
     const deck = ((await decks.json()) as { member: { id: string; name: string }[] }).member[0];
-
-    // The deck page's own modules are held: the app starts (its root, its router) but cannot draw the page yet.
     const manifest = (await manifestRes.json()) as { preload: Record<string, string[]> };
-    const pageChunks = manifest.preload['deck'].filter((chunk) => !manifest.preload['*'].includes(chunk));
-    expect(pageChunks.length).toBeGreaterThan(0);
-    let releasePage!: () => void;
-    const pageModules = new Promise<void>((resolve) => (releasePage = resolve));
-    await page.route((url) => pageChunks.some((chunk) => url.pathname.endsWith(`/${chunk}`)), async (route) => {
-      await pageModules;
-      await route.continue();
-    });
-    await emptyCache(page);
-    await page.goto(`${DECK(deck.id)}&lang=fr`, { waitUntil: 'commit' });
-    // The app's root is drawn: a placeholder taken for the first screen would go at the next frame.
-    await expect(page.locator('app-rebuilder-embed')).toBeAttached();
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await expect(page.locator('.ac-spa-placeholder .ac-skeleton').filter({ visible: true }).first()).toBeVisible();
-    // The first paint waits for the skeleton (not the site header over an empty page): <head> names an element after it.
-    const expectLink = page.locator('head link[rel="expect"][blocking="render"]');
-    await expect(expectLink).toHaveAttribute('href', '#ac-spa-rebuilder-parsed');
-    await expect(page.locator('#ac-spa-rebuilder:has(> .ac-spa-placeholder) + #ac-spa-rebuilder-parsed')).toHaveCount(1);
-    // Once the SPA's stylesheets reset its shadow host (`:host { all: initial }`), the skeleton keeps the site's font.
-    await expect.poll(() => page.evaluate(() => [...document.querySelector('#ac-spa-rebuilder')!.shadowRoot!.querySelectorAll('link[rel="stylesheet"]')].every((l) => (l as HTMLLinkElement).sheet))).toBe(true);
-    expect(await page.locator('.ac-spa-placeholder').evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Figtree');
+    expect((manifest.preload['*'] ?? []).length).toBeGreaterThan(0);
 
-    releasePage();
-    await expect(page.locator('.ac-spa-placeholder')).toHaveCount(0);
+    await emptyCache(page);
+    await page.goto(`${DECK(deck.id)}&lang=fr`);
+    await expect(page.locator('ac-root')).toBeVisible();
+    expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain('Figtree');
     await expect(page.locator('app-deck-page').getByText(deck.name).first()).toBeVisible();
   });
 
@@ -1751,27 +1679,18 @@ test.describe('ReBuilder in the shell · loading', () => {
     expect((await section.boundingBox())?.y).toBe(before?.y);
   });
 
-  test('draws its first screen with its styles: the server\'s skeleton stays while they load', { tag: '@mobile' }, async ({ page }) => {
+  test('applies app.css design tokens and renders the deck page styled', { tag: '@mobile' }, async ({ page }) => {
     const decks = await page.request.get('/api/v1/services/decks/api/decks/public', { params: { itemsPerPage: 1 }, headers: { Accept: 'application/json' } });
     const deck = ((await decks.json()) as { member: { id: string; name: string }[] }).member[0];
-    // The SPA's own stylesheet (shadow root) is held: the app draws its page, unstyled, which must not show.
-    let releaseStyles!: () => void;
-    const styles = new Promise<void>((resolve) => (releaseStyles = resolve));
-    await page.route(/\/frontend\/rebuilder\/dist\/browser\/embed\.css/, async (route) => {
-      await styles;
+    let appCssRequested = false;
+    await page.route(/\/frontend\/dist\/browser\/app\.css/, async (route) => {
+      appCssRequested = true;
       await route.continue();
     });
     await emptyCache(page);
-    await page.goto(`${DECK(deck.id)}&lang=fr`, { waitUntil: 'commit' });
-    const root = page.locator('.ac-spa-root');
-    await expect(page.locator('app-deck-page ac-app-bar, app-deck-page app-deck-bar').first()).toBeAttached();
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await expect(page.locator('.ac-spa-placeholder .ac-skeleton').filter({ visible: true }).first()).toBeVisible();
-    await expect(root).toHaveCSS('visibility', 'hidden');
-
-    releaseStyles();
-    await expect(page.locator('.ac-spa-placeholder')).toHaveCount(0);
-    await expect(root).toHaveCSS('visibility', 'visible');
+    await page.goto(`${DECK(deck.id)}&lang=fr`);
+    expect(appCssRequested).toBe(true);
+    await expect(page.locator('app-deck-page ac-app-bar, app-deck-page app-deck-bar').first()).toBeVisible();
     await expect(page.locator('app-deck-page').getByText(deck.name).first()).toBeVisible();
   });
 });

@@ -33,13 +33,8 @@ if (!defined('LOCAL_ALLOW_REGISTER') || !LOCAL_ALLOW_REGISTER) {
     exit;
 }
 
-$in = $_POST;
-if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false) {
-    $raw = json_decode((string)file_get_contents('php://input'), true);
-    if (is_array($raw)) {
-        $in = $raw;
-    }
-}
+$json = apiJsonBody();
+$in = $json !== [] ? $json : $_POST;
 
 $csrf = (string)($in['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
 if (!csrfValid($csrf)) {

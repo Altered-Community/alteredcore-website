@@ -7,7 +7,7 @@
             <div class="footer-col-title">{{ col.title }}</div>
           }
           @if (col.content && col.index !== 4) {
-            <ac-rich-content class="footer-col-content" [html]="col.content" />
+            <ac-rich-content class="footer-col-content" [html]="col.content" [trusted]="true" />
           }
           @if (col.links.length) {
             <ul class="footer-links">
@@ -33,7 +33,7 @@
             </ul>
           }
           @if (col.content && col.index === 4) {
-            <ac-rich-content class="footer-col-content" [html]="col.content" />
+            <ac-rich-content class="footer-col-content" [html]="col.content" [trusted]="true" />
           }
         </div>
       }

@@ -56,11 +56,11 @@ export class RichCardLightboxOverlay {
   }
 
   protected openDetail(): void {
-    const url = this.data.detailUrl;
+    const url = this.data.detailUrl.trim();
     this.ref.close();
-    if (url.startsWith('/')) {
+    if (url.startsWith('/') && !url.startsWith('//')) {
       void this.router.navigateByUrl(url);
-    } else if (url) {
+    } else if (/^https?:\/\//i.test(url)) {
       this.doc.defaultView?.location.assign(url);
     }
   }

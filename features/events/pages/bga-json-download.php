@@ -1,9 +1,11 @@
 <?php
 /**
  * Admin download for bga-tournaments.json — GET /pages/re-bga-json-download
- * Included by pages/_router.php before site header (safe for attachment headers).
+ * Routed directly by .htaccess before any SPA shell HTML output (safe for attachment headers).
  */
 
+require_once dirname(__DIR__, 3) . '/config.php';
+require_once dirname(__DIR__, 3) . '/includes/functions.php';
 require_once __DIR__ . '/../inc/functions.php';
 
 requireAdmin();

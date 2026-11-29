@@ -26,6 +26,15 @@ export class PwaService {
       win.navigator.serviceWorker.register(swUrl, { scope }).catch(() => undefined);
     }
 
+    const ua = win.navigator.userAgent ?? '';
+    const isIos = /iPhone|iPad|iPod/i.test(ua);
+    const isStandalone =
+      win.matchMedia?.('(display-mode: standalone)').matches === true ||
+      Boolean((win.navigator as Navigator & { standalone?: boolean }).standalone);
+    if (isIos && !isStandalone && !this.isDismissed()) {
+      this.iosInstallHint.set(true);
+    }
+
     win.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       this.deferredPrompt = e as BeforeInstallPromptEvent;

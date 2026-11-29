@@ -769,6 +769,9 @@ export function toAbilityRefs(
         out.push(ref);
         seen.set(icon.title, ref);
       } else {
+        if (row.alteredId !== existingIcon.id && !existingIcon.extraIds?.includes(row.alteredId)) {
+          existingIcon.extraIds = [...(existingIcon.extraIds ?? []), row.alteredId];
+        }
         if (!row.spellOnly) delete existingIcon.spellOnly;
         const merged = Math.min(existingIcon.typeRank ?? 0, rank) as 0 | 1 | 2;
         if (merged === 0) delete existingIcon.typeRank;

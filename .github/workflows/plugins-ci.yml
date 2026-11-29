@@ -58,6 +58,9 @@ jobs:
               [ -n "$path" ] || continue
               if [[ "$path" =~ ^frontend/ ]]; then
                 changed_frontends=("site")
+                if [ -d "frontend/e2e" ]; then
+                  specs+=("frontend/e2e/")
+                fi
               elif [[ "$path" =~ ^features/([A-Za-z0-9_-]+)/ ]]; then
                 mod_id="${BASH_REMATCH[1]}"
                 mod_root="features/$mod_id"

@@ -117,10 +117,21 @@ if (!$enabled) {
     apiReply(403, ['ok' => false, 'error' => 'Collection disabled']);
 }
 
+function _collInvalidateSessionCache(int $userId): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        @session_start();
+    }
+    unset($_SESSION['_coll_' . $userId], $_SESSION['_coll_ts_' . $userId]);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+}
+
 $in = $_POST;
 if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== false) {
-    $raw = json_decode((string)file_get_contents('php://input'), true);
-    if (is_array($raw)) {
+    $raw = apiJsonBody();
+    if ($raw !== []) {
         $in = $raw;
     }
 }
@@ -131,6 +142,7 @@ if ($action === 'import_prepare') {
     if (!_collDeleteAllExisting(COLLECTION_API_URL, $userId)) {
         apiReply(502, ['ok' => false, 'error' => 'api_delete']);
     }
+    _collInvalidateSessionCache($userId);
     apiReply(200, ['ok' => true]);
 }
 
@@ -155,7 +167,7 @@ if ($action === 'import_batch') {
 }
 
 if ($action === 'import_finish') {
-    unset($_SESSION['_coll_' . $userId], $_SESSION['_coll_ts_' . $userId]);
+    _collInvalidateSessionCache($userId);
     $entries = collApiRequest(COLLECTION_API_URL, 'GET', '/api/collection', $userId);
     apiReply(200, ['ok' => true] + (is_array($entries) ? _collTextFromEntries($entries) : []));
 }
@@ -164,7 +176,7 @@ if ($action === 'clear') {
     if (!_collDeleteAllExisting(COLLECTION_API_URL, $userId)) {
         apiReply(502, ['ok' => false, 'error' => 'Collection API error']);
     }
-    unset($_SESSION['_coll_' . $userId], $_SESSION['_coll_ts_' . $userId]);
+    _collInvalidateSessionCache($userId);
     apiReply(200, [
         'ok'        => true,
         'lineCount' => 0,
@@ -200,7 +212,7 @@ if ($action === 'save') {
             apiReply(502, ['ok' => false, 'error' => 'Collection API error']);
         }
     }
-    unset($_SESSION['_coll_' . $userId], $_SESSION['_coll_ts_' . $userId]);
+    _collInvalidateSessionCache($userId);
     $entries = collApiRequest(COLLECTION_API_URL, 'GET', '/api/collection', $userId);
     apiReply(200, ['ok' => true] + (is_array($entries) ? _collTextFromEntries($entries) : []));
 }

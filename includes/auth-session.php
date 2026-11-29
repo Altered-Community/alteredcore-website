@@ -233,9 +233,12 @@ final class AuthSessionManager
             'admin_logged_in', 'admin_logged_in_at', 'admin_username',
             'local_logged_in', 'local_logged_in_at', 'local_email', 'local_username',
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email', 'kc_username', 'kc_id_token',
-            'kc_is_admin', 'user_id',
+            'kc_access_token', 'kc_access_token_exp', 'kc_is_admin', 'user_id',
         ] as $key) {
             unset($session[$key]);
+        }
+        foreach (['kc_remember', 'local_remember'] as $cookieName) {
+            $this->expireAuthCookie($cookieName);
         }
         $this->verifiedUserId = null;
     }
@@ -246,7 +249,12 @@ final class AuthSessionManager
         foreach (['local_logged_in', 'local_logged_in_at', 'local_email', 'local_username', 'user_id'] as $key) {
             unset($session[$key]);
         }
-        ($this->cookieWriter)('local_remember', '', [
+        $this->expireAuthCookie('local_remember');
+    }
+
+    private function expireAuthCookie(string $cookieName): void
+    {
+        ($this->cookieWriter)($cookieName, '', [
             'expires'  => $this->now() - 3600,
             'path'     => '/',
             'secure'   => ($this->isHttps)(),
@@ -254,7 +262,7 @@ final class AuthSessionManager
             'samesite' => 'Lax',
         ]);
         $cookies = &$this->cookies();
-        unset($cookies['local_remember']);
+        unset($cookies[$cookieName]);
     }
 
     public function globalLogoutSessionIsValid(): bool
