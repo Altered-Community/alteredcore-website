@@ -89,7 +89,8 @@ export class ImportDeckOverlay {
 
   protected signIn(): void {
     this.ref.close();
-    void this.router.navigateByUrl('/pages/login');
+    if (this.auth.login) this.auth.login();
+    else void this.router.navigateByUrl('/pages/login');
   }
 
   run(): void {

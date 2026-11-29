@@ -17,6 +17,7 @@ export abstract class AuthSession {
   abstract readonly sessionNotice: Signal<string | null>;
   abstract ensureFresh(): Observable<void>;
   abstract refresh(): Observable<boolean>;
+  login?(returnTo?: string, action?: 'login' | 'register'): void;
 }
 
 class GuestSession extends AuthSession {
@@ -62,7 +63,7 @@ export class AuthService extends AuthSession {
     return of(false);
   }
 
-  login(returnTo?: string, action?: 'login' | 'register'): void {
+  override login(returnTo?: string, action?: 'login' | 'register'): void {
     const win = this.doc.defaultView;
     if (!win) return;
     const auth = this.bootstrap.auth();

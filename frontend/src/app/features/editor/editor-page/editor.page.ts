@@ -309,7 +309,8 @@ export class EditorPage {
       openSignInToShare(this.overlay).afterClosed.subscribe((signIn) => {
         if (!signIn) return;
         rememberShareAfterSignIn(id);
-        void this.router.navigateByUrl('/pages/login');
+        if (this.auth.login) this.auth.login();
+        else void this.router.navigateByUrl('/pages/login');
       });
       return;
     }

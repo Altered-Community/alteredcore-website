@@ -39,7 +39,7 @@ import { HandSkeleton } from '../../shared/hand-skeleton/hand-skeleton';
 
 type DeckTab = 'cartes' | 'decklist' | 'description' | 'main';
 
-/** Path of each tab under `/decks/:id` (`cartes` is the deck page itself). */
+/** Path of each tab under `/pages/decks/:id` (`cartes` is the deck page itself). */
 const TAB_PATHS: Record<DeckTab, string | null> = { cartes: null, decklist: 'deck', description: 'description', main: 'main' };
 
 /**
@@ -123,10 +123,10 @@ export class DeckPage {
   protected readonly groups = computed(() => (this.grouping() === 'type' ? this.deck.groups() : groupByCost(this.deck.lines())));
   protected readonly loadingLabel = $localize`:@@deck.page.loading:Chargement du deck…`;
   protected readonly navItems = computed<AcBottomNavItem[]>(() => [
-    { route: `/decks/${this.id()}`, icon: 'eye', label: $localize`:@@deck.page.navPreview:Aperçu` },
-    { route: `/decks/${this.id()}/deck`, icon: 'layers', label: 'Deck', badge: this.deck.opening() ? undefined : this.deck.total(), badgeTone: this.legal() ? 'success' : 'dark' },
-    { route: `/decks/${this.id()}/description`, icon: 'text', label: $localize`:@@deck.page.navDescription:Infos` },
-    { route: `/decks/${this.id()}/main`, icon: 'hand', label: $localize`:@@deck.page.navHand:Main` },
+    { route: `/pages/decks/${this.id()}`, icon: 'eye', label: $localize`:@@deck.page.navPreview:Aperçu` },
+    { route: `/pages/decks/${this.id()}/deck`, icon: 'layers', label: 'Deck', badge: this.deck.opening() ? undefined : this.deck.total(), badgeTone: this.legal() ? 'success' : 'dark' },
+    { route: `/pages/decks/${this.id()}/description`, icon: 'text', label: $localize`:@@deck.page.navDescription:Infos` },
+    { route: `/pages/decks/${this.id()}/main`, icon: 'hand', label: $localize`:@@deck.page.navHand:Main` },
   ]);
 
   constructor() {

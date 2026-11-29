@@ -328,7 +328,10 @@ export class DecksPage {
   }
 
   protected toggleLike(deck: DeckListItem): void {
-    this.catalog.toggleLike(deck, () => void this.router.navigateByUrl('/pages/login'));
+    this.catalog.toggleLike(deck, () => {
+      if (this.auth.login) this.auth.login();
+      else void this.router.navigateByUrl('/pages/login');
+    });
   }
 
   protected onSentinel(visible: boolean): void {

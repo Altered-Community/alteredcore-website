@@ -131,5 +131,5 @@ test('a signed-in player finds the Test hand creature, then another: recorded on
     const data = (await r.json()) as { totalSpots?: number };
     return data.totalSpots ?? 0;
   }, STATE);
-  await expect(page.locator('.ac-toast__message')).toHaveText(new RegExp(`\\(${fromNews.found!.length}/${total}\\)[.!].*Code : E2E-CODE$`));
+  await expect(page.locator('.ac-toast__message')).toHaveText(new RegExp(`\\(${fromNews.found!.length}/${total}\\)\\s*[.!].*Code : E2E-CODE$`));
 });
