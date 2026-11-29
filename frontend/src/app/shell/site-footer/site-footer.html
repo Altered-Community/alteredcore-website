@@ -14,7 +14,7 @@
               @for (link of col.links; track link.id) {
                 <li>
                   @if (link.route; as route) {
-                    <a [routerLink]="route">
+                    <a [routerLink]="route.path" [queryParams]="route.queryParams">
                       @if (link.icon) {
                         <ac-icon [name]="link.icon" [size]="15" />
                       }

@@ -61,3 +61,7 @@ assertSame('equinox-import', $legacyImport['domain'] ?? null, 'featureFindApi ma
 
 $legacyTournaments = featureFindApi('tournament-reports', 'list');
 assertSame('tournaments', $legacyTournaments['domain'] ?? null, 'featureFindApi maps legacy tournament-reports domain to tournaments');
+
+// Runtime bootstrap includes/functions.php must require includes/api.php so all API routers & local auth have apiGuard/apiReply/apiJsonBody
+$functionsSrc = (string)file_get_contents(dirname(__DIR__) . '/includes/functions.php');
+assertSame(true, strpos($functionsSrc, "require_once __DIR__ . '/api.php';") !== false, 'includes/functions.php requires includes/api.php at runtime');

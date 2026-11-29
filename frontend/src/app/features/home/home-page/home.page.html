@@ -31,10 +31,10 @@
         <h1>{{ d.banner.title }}</h1>
         <p>{{ d.banner.subtitle }}</p>
         @if (d.banner.btnLabel && d.banner.btnUrl) {
-          @if (isExternal(d.banner.btnUrl)) {
-            <a [href]="d.banner.btnUrl" target="_blank" rel="noopener noreferrer" class="btn-hero">{{ d.banner.btnLabel }}</a>
+          @if (routeOf(d.banner.btnUrl); as route) {
+            <a [routerLink]="route.path" [queryParams]="route.queryParams" class="btn-hero">{{ d.banner.btnLabel }}</a>
           } @else {
-            <a [routerLink]="toInternalRoute(d.banner.btnUrl)" class="btn-hero">{{ d.banner.btnLabel }}</a>
+            <a [href]="d.banner.btnUrl" target="_blank" rel="noopener noreferrer" class="btn-hero">{{ d.banner.btnLabel }}</a>
           }
         }
       </div>
@@ -62,12 +62,12 @@
               <div class="hero-announcement-text">
                 {{ parts.before }}
                 @if (parts.linkUrl) {
-                  @if (parts.isBlank || isExternal(parts.linkUrl)) {
-                    <a [href]="parts.linkUrl" [target]="parts.isBlank ? '_blank' : null" [rel]="parts.isBlank ? 'noopener noreferrer' : null">{{
-                      parts.linkLabel
-                    }}</a>
+                  @if (parts.isBlank) {
+                    <a [href]="parts.linkUrl" target="_blank" rel="noopener noreferrer">{{ parts.linkLabel }}</a>
+                  } @else if (routeOf(parts.linkUrl); as route) {
+                    <a [routerLink]="route.path" [queryParams]="route.queryParams">{{ parts.linkLabel }}</a>
                   } @else {
-                    <a [routerLink]="toInternalRoute(parts.linkUrl)">{{ parts.linkLabel }}</a>
+                    <a [href]="parts.linkUrl">{{ parts.linkLabel }}</a>
                   }
                 }
                 {{ parts.after }}

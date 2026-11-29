@@ -219,5 +219,8 @@ assertSame(null, $hooks['redirects'][0]('/pages/cards', []), 'card-scan redirect
 
 $rootDir = dirname(__DIR__);
 assertTrue(is_dir($rootDir . '/data/discover') && is_file($rootDir . '/data/discover/sections/world.php'), 'discover data moved to data/discover');
+$discoverWorldSrc = (string)file_get_contents($rootDir . '/data/discover/sections/world.php');
+assertTrue(strpos($discoverWorldSrc, 'altered-catalog.php') !== false, 'data/discover/sections/world.php requires altered-catalog.php before calling alteredData()');
+assertSame('https://external.example/en', spaResolveNavUrl('https://external.example/{lang}', 0, false), 'spaResolveNavUrl preserves external URLs without prepending BASE_URL');
 assertTrue(is_file($rootDir . '/includes/header.php') && is_file($rootDir . '/includes/footer.php'), 'legacy code-page DS shims exist');
 assertTrue(!is_file($rootDir . '/js/pwa.js') && !is_file($rootDir . '/js/discover.js'), 'dead legacy JS files deleted');

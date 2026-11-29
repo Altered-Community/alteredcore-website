@@ -94,7 +94,7 @@ opening are up to the page (a `<details>`, a popover, a script); the class only 
 
 | Class | Effect |
 |---|---|
-| `ac-menu__item` | Row `--ac-control-md` tall, 18 px muted icon, 8 px radius. Hover and focus: subtle background. Works on `<a>` and `<button>`. |
+| `ac-menu__item` | Row `--ac-control-md` tall, 18 px muted icon, 8 px radius. Hover and focus: subtle background. Works on `<a>` and `<button>`; disabled `<button>` items dim to 0.45 opacity with `cursor: not-allowed` and no hover fill. |
 | `aria-current` / `.is-active` on an item | Primary-soft background, primary-strong text and icon. |
 | `ac-menu__item--danger` | Text and icon in `--ac-color-required`. |
 | `ac-menu__label` | Overline heading of a group. |

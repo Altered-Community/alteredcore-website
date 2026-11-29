@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__, 3) . '/features/cards/includes/altered-catalog.php';
 // Discover, section 2: The world and its art (specifications/discover-02-world.md). Included by pages/discover.php.
 // One panel per faction, all in the HTML (readable without script); js/discover.js shows the selected one, keeps the
 // URL hash (#world-axiom) and draws the two illustrations from the cards API.

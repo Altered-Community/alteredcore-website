@@ -6,6 +6,7 @@ import { SiteApiService, type SiteHomePayload } from '../../../core/site-api/sit
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcRichContent } from '../../../ui/rich-content/rich-content';
+import { resolveSiteRouteTarget, type SiteRouteTarget } from '../../../shell/site-route';
 import { NewsCardComponent } from '../../news/news-card/news-card';
 
 export type AnnouncementTone = 'info' | 'success' | 'warning' | 'danger' | 'neutral';
@@ -70,14 +71,8 @@ export class HomePage {
     }
   }
 
-  protected isExternal(url: string): boolean {
-    return /^https?:\/\//i.test(url);
-  }
-
-  protected toInternalRoute(url: string): string {
-    const base = this.bootstrap.baseUrl().replace(/\/+$/, '');
-    if (base && url.startsWith(base)) return url.slice(base.length) || '/';
-    return url.startsWith('/') ? url : `/${url}`;
+  protected routeOf(url: string): SiteRouteTarget | null {
+    return resolveSiteRouteTarget(url, this.bootstrap.baseUrl());
   }
 
   protected onEmailInput(event: Event): void {

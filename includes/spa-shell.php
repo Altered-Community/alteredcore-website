@@ -222,10 +222,11 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
 
     $sidebar = [];
     foreach (getSidebarItems() as $si) {
+        $rawSidebarUrl = (string)($si['url'] ?? '');
         $sidebar[] = [
             'id'              => (int)($si['id'] ?? 0),
             'label'           => (string)($si['label'] ?? ''),
-            'url'             => !empty($si['url']) && $si['url'] !== '#' ? BASE_URL . resolveUrlLang((string)$si['url']) : '#',
+            'url'             => $rawSidebarUrl !== '' ? spaResolveNavUrl($rawSidebarUrl, 0, false) : '#',
             'icon'            => (string)($si['icon'] ?? ''),
             'isBlank'         => !empty($si['is_blank']),
             'isSectionHeader' => !empty($si['is_section_header']),
@@ -239,11 +240,12 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
         if ($type !== 'system' && $type !== 'link') {
             continue;
         }
+        $rawMenuUrl = (string)($mi['url'] ?? '');
         $userMenu[] = [
             'type'      => $type,
             'systemKey' => $mi['system_key'] ?? null,
             'label'     => (string)($mi['label'] ?? ''),
-            'url'       => !empty($mi['url']) ? BASE_URL . resolveUrlLang((string)$mi['url']) : '#',
+            'url'       => $rawMenuUrl !== '' ? spaResolveNavUrl($rawMenuUrl, 0, false) : '#',
             'icon'      => (string)($mi['icon'] ?? ''),
         ];
     }

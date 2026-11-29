@@ -6,7 +6,7 @@ import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service
 import { ThemeService } from '../../core/theme/theme.service';
 import { AcIcon, AcIconButton, AcSegmented } from '../../ui';
 import { AcRichContent } from '../../ui/rich-content/rich-content';
-import { resolveSiteRoute } from '../site-route';
+import { resolveSiteRouteTarget } from '../site-route';
 
 @Component({
   selector: 'ac-site-footer',
@@ -31,7 +31,7 @@ export class AcSiteFooter {
       index: idx + 1,
       links: col.links.map((link) => ({
         ...link,
-        route: resolveSiteRoute(link.url, this.bootstrap.baseUrl()),
+        route: resolveSiteRouteTarget(link.url, this.bootstrap.baseUrl()),
         external: /^https?:\/\//i.test(link.url),
       })),
     })),
