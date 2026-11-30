@@ -10,7 +10,10 @@ foreach ($pages as $pg) {
     $bySlug[$pg['slug']] = $pg;
 }
 assertSame(true, isset($bySlug['cards']), 'cards page slug is registered');
+assertSame('cards', $bySlug['cards']['feature_id'] ?? null, 'cards page belongs to cards feature');
 assertSame(true, isset($bySlug['rebuilder']), 'rebuilder page slug is registered');
+assertSame('rebuilder', $bySlug['rebuilder']['feature_id'] ?? null, 'rebuilder page belongs to rebuilder feature');
+assertSame('rebuilder', $bySlug['decks']['feature_id'] ?? null, 'decks page belongs to rebuilder feature');
 assertSame(true, isset($bySlug['hero-tier-list']), 'hero-tier-list page slug is registered');
 assertSame(false, array_key_exists('file', $bySlug['cards']), 'legacy file key is stripped from feature pages');
 assertSame(false, array_key_exists('type', $bySlug['hero-tier-list']), 'legacy embed type key is stripped');
@@ -35,3 +38,68 @@ assertSame(
     in_array('altered-json', array_column($sectionsA, 'section'), true),
     'altered-json remains registered in featureAdminSections'
 );
+
+// 4. Every feature declares English and French descriptions for Admin -> Features
+foreach (featureDefinitions() as $fid => $fdef) {
+    assertSame(true, trim((string)($fdef['description_en'] ?? '')) !== '', "{$fid}: description_en is non-empty");
+    assertSame(true, trim((string)($fdef['description_fr'] ?? '')) !== '', "{$fid}: description_fr is non-empty");
+}
+
+// 5. Feature activation helpers (`featureDisabledIds`, `featureIsActive`, `featureDisabledPageSlugs`)
+assertSame(['hidden-creatures', 'ownership'], featureDisabledIds(['ownership', 'unknown-id', 'hidden-creatures', 'ownership']), 'featureDisabledIds filters unknown IDs, deduplicates, and sorts');
+assertSame(true, featureIsActive('cards', ['ownership']), 'active feature reports true');
+assertSame(false, featureIsActive('ownership', ['ownership']), 'disabled feature reports false');
+assertSame(false, featureIsActive('nonexistent', []), 'unknown feature reports false');
+
+$disabledSlugs = featureDisabledPageSlugs(['ownership']);
+assertSame(true, in_array('boosters', $disabledSlugs, true), 'featureDisabledPageSlugs includes disabled feature pages');
+assertSame(false, in_array('cards', $disabledSlugs, true), 'featureDisabledPageSlugs excludes active feature pages');
+
+// 6. featureAllPages, featureServiceAvailable, and featureAdminSections honor deactivated features
+$allPages = featureAllPages(['rebuilder', 'ownership']);
+$bySlugDisabled = [];
+foreach ($allPages as $p) {
+    $bySlugDisabled[$p['slug']] = $p;
+}
+assertSame(false, $bySlugDisabled['boosters']['feature_active'] ?? true, 'featureAllPages marks disabled ownership page inactive');
+assertSame(false, $bySlugDisabled['decks']['feature_active'] ?? true, 'featureAllPages marks disabled rebuilder decks page inactive');
+assertSame(false, $bySlugDisabled['deckbuilder']['feature_active'] ?? true, 'featureAllPages marks disabled rebuilder deckbuilder page inactive');
+assertSame(true, $bySlugDisabled['cards']['feature_active'] ?? false, 'featureAllPages keeps active cards page active');
+
+assertSame(false, featureServiceAvailable('decks', ['rebuilder']), 'featureServiceAvailable disables decks proxy when rebuilder is inactive');
+assertSame(true, featureServiceAvailable('decks', ['cards']), 'featureServiceAvailable keeps decks proxy active when only cards is inactive');
+assertSame(false, featureServiceAvailable('collection', ['cards']), 'featureServiceAvailable disables collection proxy when cards is inactive');
+assertSame(false, featureServiceAvailable('ownership', ['ownership']), 'featureServiceAvailable disables ownership proxy when ownership is inactive');
+assertSame(true, featureServiceAvailable('ownership', []), 'featureServiceAvailable allows ownership proxy when ownership is active');
+assertSame(true, featureServiceAvailable('unowned-service', ['cards', 'rebuilder', 'ownership']), 'featureServiceAvailable allows unowned services');
+
+$activeAdminSecs = featureAdminSections(true, ['hidden-creatures']);
+assertSame(false, in_array('hidden-creatures', array_column($activeAdminSecs, 'section'), true), 'featureAdminSections(true) hides deactivated feature from sidebar');
+$allAdminSecs = featureAdminSections(false, ['hidden-creatures']);
+$hcSec = null;
+foreach ($allAdminSecs as $s) {
+    if ($s['section'] === 'hidden-creatures') {
+        $hcSec = $s;
+        break;
+    }
+}
+assertSame(false, $hcSec['feature_active'] ?? true, 'featureAdminSections(false) keeps deactivated section for ACL with feature_active=false');
+
+// 7. featureSpaHooks emits declarative disabled_flags for disabled features and keeps slug_aliases so route guards block aliases
+$hooksOff = featureSpaHooks(['ownership', 'card-scan', 'rebuilder']);
+assertSame(false, $hooksOff['flags']['ownershipActive'] ?? null, 'disabled ownership emits ownershipActive=false via disabled_flags');
+assertSame([], $hooksOff['flags']['cardScanPages'] ?? null, 'disabled card-scan emits cardScanPages=[] via disabled_flags');
+assertSame(false, $hooksOff['flags']['cardScanCollect'] ?? null, 'disabled card-scan emits cardScanCollect=false via disabled_flags');
+assertSame(false, array_key_exists('cardScanApiUrl', $hooksOff['flags']), 'disabled card-scan does not emit cardScanApiUrl flag');
+assertSame(0, count($hooksOff['redirects']), 'disabled card-scan does not register redirect hook');
+$flatAliases = array_merge(...$hooksOff['slug_aliases']);
+assertSame(true, in_array('history', $flatAliases, true), 'slug_aliases stay collected for disabled ownership so aliases are blocked');
+assertSame(true, in_array('rebuilder', $flatAliases, true), 'slug_aliases stay collected for disabled rebuilder so aliases are blocked');
+
+// 8. featureServiceStatuses merges core upstream services and feature-declared service_status hooks
+$trStatuses = featureServiceStatuses('tournaments');
+assertSame(true, in_array('GameApi', array_column($trStatuses, 'label'), true), 'tournaments reports GameApi readiness via spa-hooks service_status');
+$evStatuses = featureServiceStatuses('events');
+assertSame(true, in_array('ATT API key', array_column($evStatuses, 'label'), true), 'events reports ATT API key readiness via spa-hooks service_status');
+$rbStatuses = featureServiceStatuses('rebuilder');
+assertSame(true, count($rbStatuses) >= 1, 'rebuilder reports core decks service readiness');

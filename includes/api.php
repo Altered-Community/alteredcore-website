@@ -40,17 +40,17 @@ function featureApiRoutes(): array
     return [
         'cards' => [
             'collection-search' => ['file' => 'features/cards/api/collection-search.php', 'methods' => ['GET'],             'auth' => 'user'],
-            'ownership-search'  => ['file' => 'features/cards/api/ownership-search.php',  'methods' => ['GET'],             'auth' => 'user', 'service' => 'ownership'],
+            'ownership-search'  => ['file' => 'features/cards/api/ownership-search.php',  'methods' => ['GET'],             'auth' => 'user', 'service' => 'ownership', 'requires_features' => ['ownership']],
             'playset'           => ['file' => 'features/cards/api/playset.php',           'methods' => ['GET'],             'auth' => 'user', 'service' => 'collection'],
             'playset-cards'     => ['file' => 'features/cards/api/playset-cards.php',     'methods' => ['GET'],             'auth' => 'user', 'service' => 'collection'],
             'favorites-search'  => ['file' => 'features/cards/api/favorites-search.php',  'methods' => ['GET'],             'auth' => 'user'],
             'favorites-toggle'  => ['file' => 'features/cards/api/favorites-toggle.php',  'methods' => ['POST'],            'auth' => 'user'],
             'collection-qty'    => ['file' => 'features/cards/api/collection-qty.php',    'methods' => ['GET', 'POST'],     'auth' => 'user'],
             'collection-import' => ['file' => 'features/cards/api/collection-import.php', 'methods' => ['GET', 'POST'],     'auth' => 'user', 'service' => 'collection'],
-            'deck-add-card'     => ['file' => 'features/cards/api/deck-add-card.php',     'methods' => ['POST'],            'auth' => 'user', 'service' => 'decks'],
-            'deck-alt-arts'     => ['file' => 'features/cards/api/deck-alt-arts.php',     'methods' => ['GET'],             'auth' => 'user', 'service' => 'ownership'],
-            'deck-image'        => ['file' => 'features/cards/api/deck-image.php',        'methods' => ['GET', 'HEAD', 'POST'],    'auth' => null],
-            'deck-oembed'       => ['file' => 'features/cards/api/deck-oembed.php',       'methods' => ['GET', 'HEAD'],            'auth' => null],
+            'deck-add-card'     => ['file' => 'features/cards/api/deck-add-card.php',     'methods' => ['POST'],            'auth' => 'user', 'service' => 'decks',     'requires_features' => ['rebuilder']],
+            'deck-alt-arts'     => ['file' => 'features/cards/api/deck-alt-arts.php',     'methods' => ['GET'],             'auth' => 'user', 'service' => 'ownership', 'requires_features' => ['rebuilder', 'ownership']],
+            'deck-image'        => ['file' => 'features/cards/api/deck-image.php',        'methods' => ['GET', 'HEAD', 'POST'],    'auth' => null, 'requires_features' => ['rebuilder']],
+            'deck-oembed'       => ['file' => 'features/cards/api/deck-oembed.php',       'methods' => ['GET', 'HEAD'],            'auth' => null, 'requires_features' => ['rebuilder']],
             'frontier-format'   => ['file' => 'features/cards/api/frontier-format.php',   'methods' => ['GET', 'HEAD', 'OPTIONS'], 'auth' => null],
         ],
         'ownership' => [
@@ -110,15 +110,20 @@ function featureFindApi(string $domain, string $endpoint): ?array
         return null;
     }
     $auth = in_array($entry['auth'] ?? null, ['user', 'admin'], true) ? $entry['auth'] : null;
+    $reqFeatures = array_values(array_filter(array_map('strval', (array)($entry['requires_features'] ?? []))));
+    if (!empty($entry['requires_feature'])) {
+        $reqFeatures[] = (string)$entry['requires_feature'];
+    }
     return [
-        'domain'   => $domain,
-        'endpoint' => $endpoint,
-        'abs_file' => $abs,
-        'methods'  => isset($entry['methods']) ? array_map('strtoupper', (array)$entry['methods']) : null,
-        'auth'     => $auth,
-        'service'  => $entry['service'] ?? null,
-        'csrf'     => ($entry['csrf'] ?? true) !== false,
-        'no_store' => (bool)($entry['no_store'] ?? ($auth !== null)),
+        'domain'            => $domain,
+        'endpoint'          => $endpoint,
+        'abs_file'          => $abs,
+        'methods'           => isset($entry['methods']) ? array_map('strtoupper', (array)$entry['methods']) : null,
+        'auth'              => $auth,
+        'service'           => $entry['service'] ?? null,
+        'requires_features' => array_values(array_unique($reqFeatures)),
+        'csrf'              => ($entry['csrf'] ?? true) !== false,
+        'no_store'          => (bool)($entry['no_store'] ?? ($auth !== null)),
     ];
 }
 
@@ -156,6 +161,27 @@ function apiJsonBody(): array
  */
 function apiEvaluateGuard(array $api, array $ctx): ?array
 {
+    if (isset($ctx['featureActive']) && is_callable($ctx['featureActive'])) {
+        $required = [];
+        $domain   = (string)($api['domain'] ?? '');
+        if ($domain !== '') {
+            $required[] = $domain;
+        }
+        foreach ((array)($api['requires_features'] ?? []) as $rf) {
+            $rf = (string)$rf;
+            if ($rf !== '') {
+                $required[] = $rf;
+            }
+        }
+        if (!empty($api['requires_feature'])) {
+            $required[] = (string)$api['requires_feature'];
+        }
+        foreach (array_unique($required) as $featureId) {
+            if (!($ctx['featureActive'])($featureId)) {
+                return [404, 'feature_disabled', []];
+            }
+        }
+    }
     $method = strtoupper((string)($ctx['method'] ?? 'GET'));
     if (($api['methods'] ?? null) !== null && !in_array($method, $api['methods'], true)) {
         return [405, 'method_not_allowed', ['Allow: ' . implode(', ', $api['methods'])]];
@@ -196,6 +222,7 @@ function apiGuard(array $api): ?array
         'isLoggedIn'        => static fn(): bool => kcIsLoggedIn(),
         'isAdmin'           => static fn(): bool => isAdminUser(),
         'serviceConfigured' => static fn(string $s): bool => apiServiceUrl($s) !== null,
+        'featureActive'     => static fn(string $id): bool => !function_exists('featureIsActive') || featureIsActive($id),
     ]);
 }
 

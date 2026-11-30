@@ -10,9 +10,6 @@ return [
             'uniquesFrontierFormat' => alteredUniquesFrontierFormat(),
         ];
     },
-    'slug_aliases' => [
-        ['rebuilder', 'decks', 'deck', 'deckbuilder'],
-    ],
     'route_meta' => static function (string $slug, string $subPath, array $query, string $lang): ?array {
         $deckId = '';
         if (in_array($slug, ['deck', 'deckbuilder'], true) && !empty($query['id'])) {

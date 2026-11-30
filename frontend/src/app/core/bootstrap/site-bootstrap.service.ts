@@ -55,6 +55,8 @@ function defaultBootstrapPayload(): SiteBootstrapPayload {
       showNewsletter: false,
       cardScanPages: [],
       hiddenFeatureSlugs: [],
+      disabledFeatures: [],
+      disabledFeatureSlugs: [],
       maintenanceEnabled: false,
     },
     nav: [],
@@ -160,8 +162,21 @@ export class SiteBootstrapService {
     return stripBaseUrl(url, this.state().baseUrl);
   }
 
-  /** Whether a feature slug (or any of its server-expanded aliases) is hidden for the current user. */
+  /** Whether a feature module is currently active site-wide. */
+  isFeatureActive(featureId: string): boolean {
+    const disabled = this.flags().disabledFeatures ?? [];
+    return !disabled.includes(featureId);
+  }
+
+  /**
+   * Whether a feature slug (or any of its server-expanded aliases) is unavailable.
+   * Deactivated features are blocked for everyone; per-page hidden slugs remain previewable by admins.
+   */
   isFeatureHidden(slug: string): boolean {
+    const disabledSlugs = this.flags().disabledFeatureSlugs ?? [];
+    if (disabledSlugs.length > 0 && disabledSlugs.includes(slug)) {
+      return true;
+    }
     if (this.isAdmin()) {
       return false;
     }

@@ -8,6 +8,11 @@ require_once dirname(__DIR__, 3) . '/config.php';
 require_once dirname(__DIR__, 3) . '/includes/functions.php';
 require_once __DIR__ . '/../inc/functions.php';
 
+if (!featureIsActive('events')) {
+    http_response_code(404);
+    exit('Feature disabled.');
+}
+
 requireAdmin();
 
 if (!adminHasSection('events-settings')) {

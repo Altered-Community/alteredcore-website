@@ -10,6 +10,7 @@ require_once __DIR__ . '/includes/spa-shell.php';
 
 initLang();
 trackPageView();
+header('Cache-Control: private, no-store, max-age=0');
 
 $uiLang   = getUiLang();
 $lang     = getLang();

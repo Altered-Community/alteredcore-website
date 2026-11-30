@@ -101,4 +101,28 @@ describe('SiteBootstrapService', () => {
     expect(bootstrap.isFeatureHidden('history')).toBe(false);
     expect(bootstrap.isFeatureHidden('decks')).toBe(false);
   });
+
+  it('blocks deactivated features and their slugs even for admins', () => {
+    mountBootstrapScript({
+      baseUrl: '',
+      flags: {
+        disabledFeatures: ['hidden-creatures', 'ownership'],
+        disabledFeatureSlugs: ['ownership', 'boosters', 'history'],
+      },
+      user: { id: 1, username: 'Admin', email: null, sub: null, isAdmin: true },
+    });
+    initRuntimeBootstrap(document);
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+    });
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+
+    expect(bootstrap.isFeatureActive('hidden-creatures')).toBe(false);
+    expect(bootstrap.isFeatureActive('ownership')).toBe(false);
+    expect(bootstrap.isFeatureActive('cards')).toBe(true);
+    expect(bootstrap.isFeatureHidden('boosters')).toBe(true);
+    expect(bootstrap.isFeatureHidden('history')).toBe(true);
+    expect(bootstrap.isFeatureHidden('cards')).toBe(false);
+  });
 });

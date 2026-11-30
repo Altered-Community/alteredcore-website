@@ -22,8 +22,10 @@
 
 <ac-site-footer />
 <ac-cookie-consent />
-@if (!showMaintenance()) {
+@if (showCardScanFab()) {
   <app-card-scan-fab />
+}
+@if (showHiddenCreatures()) {
   <app-hidden-creatures-overlay />
 }
 

@@ -94,6 +94,8 @@ export interface SiteBootstrapPayload {
     cardScanApiUrl?: string;
     cardScanCollect?: boolean;
     hiddenFeatureSlugs: string[];
+    disabledFeatures?: string[];
+    disabledFeatureSlugs?: string[];
     maintenanceEnabled: boolean;
   };
   nav: SiteNavItem[];

@@ -29,6 +29,9 @@ $service  = preg_replace('/[^a-z0-9-]/', '', (string)($_GET['_service'] ?? ''));
 $path     = (string)($_GET['_path'] ?? '');
 $services = spaProxyServices();
 if (!isset($services[$service])) apiReply(404, ['error' => 'unknown_service']);
+if (function_exists('featureServiceAvailable') && !featureServiceAvailable($service)) {
+    apiReply(404, ['error' => 'feature_disabled']);
+}
 
 // Strict segments: letters, digits, `._~-` only, never `.` / `..`. No `%` either, so an
 // (double-)encoded `..` or `/` cannot reach the service and be decoded there.

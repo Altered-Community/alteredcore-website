@@ -599,6 +599,7 @@ function adminSections(): array {
         'homepage'     => 'Homepage',
         'pages'        => 'Pages',
         'media'        => 'Media Library',
+        'features'     => 'Features',
     ];
 }
 

@@ -305,21 +305,28 @@ if (canPreviewGroups()) {
             <?php endif; ?>
 
             <?php
-            // Feature admin sections
-            $_featureSections   = featureAdminSections();
+            // Feature management & active feature admin sections
+            $_featureSections   = featureAdminSections(true);
             $_hasFeatureSection = false;
             foreach ($_featureSections as $_fs) {
-                if (adminHasSection($_fs['section'])) { $_hasFeatureSection = true; break; }
+                if (adminHasSection($_fs['section']) && empty($_fs['hide_in_nav'])) { $_hasFeatureSection = true; break; }
             }
-            if ($_hasFeatureSection): ?>
+            $_showFeaturesMenu = adminHasSection('features') || $_hasFeatureSection;
+            if ($_showFeaturesMenu): ?>
             <hr class="admin-sidebar-divider">
+            <?php if (adminHasSection('features')): ?>
+            <a href="<?= BASE_URL ?>/admin/features"
+               class="nav-link <?= $currentAdmin === 'features' ? 'active' : '' ?>">
+                <?= ac_icon('blocks') ?> Features
+            </a>
+            <?php endif; ?>
             <?php foreach ($_featureSections as $_fs):
                 if (!adminHasSection($_fs['section'])) continue;
                 if (!empty($_fs['hide_in_nav'])) continue;
                 $_featureUrl    = BASE_URL . '/admin/feature?section=' . urlencode($_fs['section']);
                 $_featureActive = ($currentAdmin === 'feature' && ($_GET['section'] ?? '') === $_fs['section']);
             ?>
-            <a href="<?= h($_featureUrl) ?>" class="nav-link <?= $_featureActive ? 'active' : '' ?>">
+            <a href="<?= h($_featureUrl) ?>" class="nav-link<?= $_featureActive ? ' active' : '' ?><?= adminHasSection('features') ? ' nav-link--sub' : '' ?>">
                 <?= ac_icon((string)($_fs['icon'] ?? 'puzzle')) ?>
                 <?= h($_fs['label_en'] ?? $_fs['section']) ?>
             </a>

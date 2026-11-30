@@ -49,6 +49,11 @@ export class AcSiteShell {
     return !/^\/(?:pages\/)?(?:login|register|forgot-password|reset-password)(?:\/|$)/.test(path);
   });
 
+  protected readonly showCardScanFab = computed(() => !this.showMaintenance() && this.bootstrap.isFeatureActive('card-scan'));
+  protected readonly showHiddenCreatures = computed(
+    () => !this.showMaintenance() && this.bootstrap.isFeatureActive('hidden-creatures'),
+  );
+
   constructor() {
     inject(AcNavigationHistory);
     this.pwa.init();

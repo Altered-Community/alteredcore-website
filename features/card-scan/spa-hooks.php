@@ -11,6 +11,10 @@ return [
         'cardScanApiUrl'  => (string)($cfg['api_url'] ?? 'https://qr.altered.re/api.php'),
         'cardScanCollect' => !empty($cfg['collect']['enabled']),
     ],
+    'disabled_flags' => [
+        'cardScanPages'   => [],
+        'cardScanCollect' => false,
+    ],
     'redirects' => static function (string $requestPath, array $query): ?string {
         if (preg_match('#/pages/qrscan/?$#', $requestPath) && !empty($query['r'])) {
             $ref = rawurlencode((string)$query['r']);

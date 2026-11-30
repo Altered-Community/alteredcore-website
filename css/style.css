@@ -564,6 +564,7 @@ section.hero p {
 }
 .admin-sidebar .nav-link:hover { background: var(--ac-color-bg-subtle); color: var(--ac-color-text); }
 .admin-sidebar .nav-link.active { background: var(--ac-color-primary-soft); color: var(--ac-color-primary-strong); }
+.admin-sidebar .nav-link.nav-link--sub { padding-left: var(--ac-space-8); font-size: var(--ac-font-size-small); }
 .admin-sidebar .nav-link :is(i, .ac-icon) { width: 18px; text-align: center; color: inherit; }
 .admin-sidebar-divider { margin: var(--ac-space-3) var(--ac-space-4); border: 0; border-top: 1px solid var(--ac-color-divider); opacity: 1; }
 .admin-sidebar-preview {

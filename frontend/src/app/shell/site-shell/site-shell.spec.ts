@@ -16,10 +16,11 @@ describe('AcSiteShell maintenance mode', () => {
     url: string,
     maintenanceEnabled: boolean,
     isAdmin = false,
+    disabledFeatures: string[] = [],
   ) {
     setRuntimeConfigForTests({
       user: isAdmin ? { id: 1, username: 'Admin', email: null, sub: null, isAdmin: true } : null,
-      flags: { maintenanceEnabled },
+      flags: { maintenanceEnabled, disabledFeatures },
     });
     TestBed.configureTestingModule({
       providers: [
@@ -58,5 +59,12 @@ describe('AcSiteShell maintenance mode', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('app-maintenance-page')).toBeNull();
     expect(el.querySelector('.dummy-route')).not.toBeNull();
+  });
+
+  it('omits card-scan FAB and hidden-creatures overlay when those features are deactivated', async () => {
+    const fixture = await mountAt('/', false, true, ['card-scan', 'hidden-creatures']);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-card-scan-fab')).toBeNull();
+    expect(el.querySelector('app-hidden-creatures-overlay')).toBeNull();
   });
 });

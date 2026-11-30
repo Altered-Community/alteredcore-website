@@ -10,12 +10,13 @@ $sections = adminSections();
 
 // Feature admin sections — grouped by feature for display, flat for POST validation
 $featureSectionsGrouped = [];
-foreach (featureAdminSections() as $_fs) {
+foreach (featureAdminSections(false) as $_fs) {
     $_fid = $_fs['feature_id'];
     if (!isset($featureSectionsGrouped[$_fid])) {
         $featureSectionsGrouped[$_fid] = [
             'name'     => $_fs['feature_name'] ?? $_fid,
             'icon'     => $_fs['feature_icon'] ?? 'puzzle',
+            'active'   => (bool)($_fs['feature_active'] ?? true),
             'sections' => [],
         ];
     }
@@ -260,6 +261,9 @@ $fSections    = $groupSections;
                 <div class="small text-muted mb-1" style="font-size:.8rem;letter-spacing:.02em">
                     <?= ac_icon((string)$_fg['icon'], 'me-1') ?>
                     <strong><?= h($_fg['name']) ?></strong>
+                    <?php if (empty($_fg['active'])): ?>
+                        <span class="badge bg-secondary ms-1">inactive</span>
+                    <?php endif; ?>
                 </div>
                 <div class="d-flex flex-column gap-1 ms-3">
                     <?php foreach ($_fg['sections'] as $_fs): ?>

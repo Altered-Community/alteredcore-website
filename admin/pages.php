@@ -109,11 +109,11 @@ if ($search !== '') {
 // Apply status filter
 if ($status === 'hidden') {
     $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__hiddenFeatureSlugs) {
-        return in_array($fp['slug'], $__hiddenFeatureSlugs, true);
+        return empty($fp['feature_active']) || in_array($fp['slug'], $__hiddenFeatureSlugs, true);
     }));
 } elseif ($status === 'visible') {
     $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__hiddenFeatureSlugs) {
-        return !in_array($fp['slug'], $__hiddenFeatureSlugs, true);
+        return !empty($fp['feature_active']) && !in_array($fp['slug'], $__hiddenFeatureSlugs, true);
     }));
 }
 ?>
@@ -276,38 +276,50 @@ $__noResults = ($search !== '' || $status !== '')
                 <tbody>
                 <?php foreach ($__featurePages as $__fp):
                     $__fpHidden = in_array($__fp['slug'], $__hiddenFeatureSlugs, true);
+                    $__fpActive = (bool)($__fp['feature_active'] ?? true);
                 ?>
-                <tr>
+                <tr <?= !$__fpActive ? 'style="opacity:.7"' : '' ?>>
                     <td style="white-space:nowrap">
                         <?= ac_icon((string)($__fp['feature_icon']), 'me-1 text-muted') ?>
                         <?= h($__fp['feature_name']) ?>
+                        <?php if (!$__fpActive): ?>
+                            <span class="badge bg-warning text-dark ms-1">Inactive</span>
+                        <?php endif; ?>
                     </td>
                     <td><code><?= h($__fp['slug']) ?></code></td>
                     <td><?= h($__fp['title_en']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td><?= h($__fp['title_fr']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td>
-                        <?php if ($__fpHidden): ?>
+                        <?php if (!$__fpActive): ?>
+                            <span class="badge bg-warning text-dark">Feature inactive</span>
+                        <?php elseif ($__fpHidden): ?>
                             <span class="badge bg-secondary">Hidden</span>
                         <?php else: ?>
                             <span class="badge bg-success">Visible</span>
                         <?php endif; ?>
                     </td>
                     <td class="text-end" style="white-space:nowrap">
-                        <?php if (adminCanPublish()): ?>
-                        <form method="post" class="d-inline">
-                            <input type="hidden" name="csrf_token"    value="<?= h(csrfToken()) ?>">
-                            <input type="hidden" name="feature_slug"  value="<?= h($__fp['slug']) ?>">
-                            <button type="submit" name="toggle_feature_page"
-                                    class="btn btn-sm <?= $__fpHidden ? 'btn-outline-warning' : 'btn-outline-secondary' ?>"
-                                    title="<?= $__fpHidden ? 'Show' : 'Hide' ?>">
-                                <?= ac_icon($__fpHidden ? 'eye-off' : 'eye') ?>
-                            </button>
-                        </form>
+                        <?php if ($__fpActive): ?>
+                            <?php if (adminCanPublish()): ?>
+                            <form method="post" class="d-inline">
+                                <input type="hidden" name="csrf_token"    value="<?= h(csrfToken()) ?>">
+                                <input type="hidden" name="feature_slug"  value="<?= h($__fp['slug']) ?>">
+                                <button type="submit" name="toggle_feature_page"
+                                        class="btn btn-sm <?= $__fpHidden ? 'btn-outline-warning' : 'btn-outline-secondary' ?>"
+                                        title="<?= $__fpHidden ? 'Show' : 'Hide' ?>">
+                                    <?= ac_icon($__fpHidden ? 'eye-off' : 'eye') ?>
+                                </button>
+                            </form>
+                            <?php endif; ?>
+                            <a href="<?= BASE_URL ?>/pages/<?= h($__fp['slug']) ?>" target="_blank"
+                               class="btn btn-sm btn-outline-secondary" title="View page">
+                                <?= ac_icon('external-link') ?>
+                            </a>
+                        <?php elseif (adminHasSection('features')): ?>
+                            <a href="<?= BASE_URL ?>/admin/features" class="btn btn-sm btn-outline-secondary" title="Manage features">
+                                <?= ac_icon('blocks') ?>
+                            </a>
                         <?php endif; ?>
-                        <a href="<?= BASE_URL ?>/pages/<?= h($__fp['slug']) ?>" target="_blank"
-                           class="btn btn-sm btn-outline-secondary" title="View page">
-                            <?= ac_icon('external-link') ?>
-                        </a>
                     </td>
                 </tr>
                 <?php endforeach; ?>

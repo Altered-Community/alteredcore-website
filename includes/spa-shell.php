@@ -209,14 +209,21 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
         'uniques' => spaPublicServiceUrl('UNIQUES_API'),
     ];
     foreach (array_keys(spaProxyServices()) as $name) {
+        if (!featureServiceAvailable($name)) {
+            continue;
+        }
         $services[$name] = BASE_URL . '/api/v1/services/' . $name;
     }
 
     $uiLang = getUiLang();
     $lang   = getLang();
 
-    $spaHooks           = featureSpaHooks();
-    $hiddenFeatureSlugs = array_values(array_keys(
+    $spaHooks             = featureSpaHooks();
+    $disabledFeatures     = featureDisabledIds();
+    $disabledFeatureSlugs = array_values(array_keys(
+        spaHiddenFeatureSlugSet(featureDisabledPageSlugs($disabledFeatures), $spaHooks['slug_aliases'])
+    ));
+    $hiddenFeatureSlugs   = array_values(array_keys(
         spaHiddenFeatureSlugSet(spaHiddenFeatureSlugsFromSettings(), $spaHooks['slug_aliases'])
     ));
 
@@ -286,10 +293,12 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
     $flash = $consumeFlash ? getFlash() : ($_SESSION['flash'] ?? null);
 
     $flagsBase = [
-        'collectionMode'     => defined('COLLECTION_MODE') && (bool)COLLECTION_MODE,
-        'showNewsletter'     => defined('SHOW_NEWSLETTER') && (bool)SHOW_NEWSLETTER,
-        'hiddenFeatureSlugs' => $hiddenFeatureSlugs,
-        'maintenanceEnabled' => getSetting('maintenance_enabled') === '1',
+        'collectionMode'       => defined('COLLECTION_MODE') && (bool)COLLECTION_MODE,
+        'showNewsletter'       => defined('SHOW_NEWSLETTER') && (bool)SHOW_NEWSLETTER,
+        'hiddenFeatureSlugs'   => $hiddenFeatureSlugs,
+        'disabledFeatures'     => $disabledFeatures,
+        'disabledFeatureSlugs' => $disabledFeatureSlugs,
+        'maintenanceEnabled'   => getSetting('maintenance_enabled') === '1',
     ];
 
     $payload = [
@@ -422,6 +431,12 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     $subPath = (string)($m[2] ?? '');
 
     $aliasGroups = array_key_exists('slugAliasGroups', $ctx) ? $ctx['slugAliasGroups'] : null;
+    $disabledSet = spaHiddenFeatureSlugSet((array)($ctx['disabledFeatureSlugs'] ?? []), $aliasGroups);
+    if (isset($disabledSet[$slug])) {
+        $meta['status'] = 404;
+        $meta['robots'] = 'noindex, nofollow';
+        return $meta;
+    }
     $hiddenSet   = spaHiddenFeatureSlugSet((array)($ctx['hiddenFeatureSlugs'] ?? []), $aliasGroups);
     if (isset($hiddenSet[$slug]) && empty($ctx['isAdmin'])) {
         $meta['status'] = 404;
@@ -526,8 +541,9 @@ function spaResolveRouteMeta(string $requestPath, array $query, ?array $spaHooks
         'uiLang'             => getUiLang(),
         'baseUrl'            => defined('BASE_URL') ? (string)BASE_URL : '',
         'isAdmin'            => function_exists('canViewAdminPanel') && canViewAdminPanel(),
-        'featurePages'       => featureAllPages(),
-        'hiddenFeatureSlugs' => spaHiddenFeatureSlugsFromSettings(),
+        'featurePages'         => featureAllPages(),
+        'disabledFeatureSlugs' => featureDisabledPageSlugs(),
+        'hiddenFeatureSlugs'   => spaHiddenFeatureSlugsFromSettings(),
         'slugAliasGroups'    => $hooks['slug_aliases'] ?? [],
         'getBanner'          => static fn (): array => getBanner(),
         'routeMetaResolvers' => $hooks['route_meta'] ?? [],
