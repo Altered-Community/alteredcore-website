@@ -124,5 +124,140 @@ describe('SiteBootstrapService', () => {
     expect(bootstrap.isFeatureHidden('boosters')).toBe(true);
     expect(bootstrap.isFeatureHidden('history')).toBe(true);
     expect(bootstrap.isFeatureHidden('cards')).toBe(false);
+    expect(bootstrap.isUrlHidden('/pages/boosters')).toBe(true);
+    expect(bootstrap.isUrlHidden('/pages/history?page=2')).toBe(true);
+    expect(bootstrap.isUrlHidden('/pages/cards')).toBe(false);
+    expect(bootstrap.isUrlHidden('https://example.org/pages/boosters')).toBe(false);
+  });
+
+  it('filters nav, sidebar, userMenu, and footer links targeting disabled features and prunes empty sections', () => {
+    mountBootstrapScript({
+      baseUrl: '',
+      flags: {
+        disabledFeatures: ['events', 'tournaments'],
+        disabledFeatureSlugs: ['events', 're-bga-json-download', 'tournaments', 'tournament'],
+      },
+      user: { id: 1, username: 'Admin', email: null, sub: null, isAdmin: true },
+      nav: [
+        {
+          id: 1,
+          label: 'Événements',
+          url: '/pages/events',
+          icon: 'calendar',
+          hideLabel: false,
+          isBlank: false,
+          isIframe: false,
+          isFullwidth: false,
+          isSidebarToggle: false,
+          isSectionHeader: false,
+          isSeparator: false,
+        },
+        {
+          id: 2,
+          label: 'Decks',
+          url: '/pages/decks',
+          icon: 'layers',
+          hideLabel: false,
+          isBlank: false,
+          isIframe: false,
+          isFullwidth: false,
+          isSidebarToggle: false,
+          isSectionHeader: false,
+          isSeparator: false,
+          children: [
+            {
+              id: 21,
+              label: 'Decks',
+              url: '#',
+              icon: '',
+              hideLabel: false,
+              isBlank: false,
+              isIframe: false,
+              isFullwidth: false,
+              isSidebarToggle: false,
+              isSectionHeader: true,
+              isSeparator: false,
+            },
+            {
+              id: 22,
+              label: 'Decks',
+              url: '/pages/decks',
+              icon: 'layers',
+              hideLabel: false,
+              isBlank: false,
+              isIframe: false,
+              isFullwidth: false,
+              isSidebarToggle: false,
+              isSectionHeader: false,
+              isSeparator: false,
+            },
+            {
+              id: 23,
+              label: 'Compétition',
+              url: '#',
+              icon: '',
+              hideLabel: false,
+              isBlank: false,
+              isIframe: false,
+              isFullwidth: false,
+              isSidebarToggle: false,
+              isSectionHeader: true,
+              isSeparator: false,
+            },
+            {
+              id: 24,
+              label: 'Listes de tournoi',
+              url: '/pages/tournaments',
+              icon: 'trophy',
+              hideLabel: false,
+              isBlank: false,
+              isIframe: false,
+              isFullwidth: false,
+              isSidebarToggle: false,
+              isSectionHeader: false,
+              isSeparator: false,
+            },
+          ],
+        },
+      ],
+      sidebar: [
+        { id: 1, label: 'Calendrier', url: '#', icon: '', isBlank: false, isSectionHeader: true, isSeparator: false },
+        { id: 2, label: 'Événements', url: '/pages/events', icon: '', isBlank: false, isSectionHeader: false, isSeparator: false },
+        { id: 3, label: 'Aide', url: '#', icon: '', isBlank: false, isSectionHeader: true, isSeparator: false },
+        { id: 4, label: 'FAQ', url: '/pages/faq', icon: '', isBlank: false, isSectionHeader: false, isSeparator: false },
+      ],
+      userMenu: [
+        { type: 'system', systemKey: 'account', label: 'Mon compte', url: '#', icon: '' },
+        { type: 'link', label: 'Tournois', url: '/pages/tournaments', icon: 'trophy' },
+      ],
+      footer: {
+        columns: [
+          { title: '', content: '', links: [] },
+          {
+            title: 'Site',
+            content: '',
+            links: [
+              { id: 1, column: 2, label: 'Événements', url: '/pages/events', icon: '' },
+              { id: 2, column: 2, label: 'Actualités', url: '/pages/news', icon: '' },
+            ],
+          },
+          { title: '', content: '', links: [] },
+          { title: '', content: '', links: [] },
+        ],
+        rights: '',
+      },
+    });
+    initRuntimeBootstrap(document);
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+    });
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+
+    expect(bootstrap.nav().map((n) => n.id)).toEqual([2]);
+    expect(bootstrap.nav()[0].children?.map((c) => c.id)).toEqual([21, 22]);
+    expect(bootstrap.sidebar().map((s) => s.id)).toEqual([3, 4]);
+    expect(bootstrap.userMenu().map((m) => m.label)).toEqual(['Mon compte']);
+    expect(bootstrap.footer().columns[1].links.map((l) => l.label)).toEqual(['Actualités']);
   });
 });

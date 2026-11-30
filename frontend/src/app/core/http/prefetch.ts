@@ -1,5 +1,6 @@
 import { stripBaseUrl } from '../bootstrap/site-bootstrap.service';
 import type { SiteBootstrapPayload } from '../bootstrap/site-bootstrap.models';
+import { isBootstrapRouteVisible } from '../features/feature-manifest';
 import { toRouteUrl } from '../router/site-url.serializer';
 
 export interface PrefetchedAnswer {
@@ -51,7 +52,9 @@ export function prefetchInitialRoute(bootstrap: SiteBootstrapPayload, pathname: 
   const decks = bootstrap.services.decks;
   if (!decks) return;
   const rel = stripBaseUrl(pathname, bootstrap.baseUrl);
+  if (!isBootstrapRouteVisible(bootstrap, rel)) return;
   const route = toRouteUrl(`${rel}${search}`);
+  if (!isBootstrapRouteVisible(bootstrap, route)) return;
   const match = /^\/pages\/decks\/([^/?#]+)/.exec(route);
   const id = match ? decodeURIComponent(match[1]) : '';
   if (!id || id === 'new' || id.startsWith('guest-')) return;

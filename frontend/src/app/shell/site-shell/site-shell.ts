@@ -3,6 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, NavigationStart, Router, RouterOutlet, type Route } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../core/features/feature-access.service';
 import { PwaService } from '../../core/pwa/pwa.service';
 import { AcButton, AcIconButton, AcNavigationHistory } from '../../ui';
 import { CardScanFab } from '../../features/card-scan/card-scan-fab/card-scan-fab';
@@ -33,6 +34,7 @@ import { AcSiteSidebar } from '../site-sidebar/site-sidebar';
 export class AcSiteShell {
   private readonly doc = inject(DOCUMENT);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
   protected readonly pwa = inject(PwaService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -49,9 +51,11 @@ export class AcSiteShell {
     return !/^\/(?:pages\/)?(?:login|register|forgot-password|reset-password)(?:\/|$)/.test(path);
   });
 
-  protected readonly showCardScanFab = computed(() => !this.showMaintenance() && this.bootstrap.isFeatureActive('card-scan'));
+  protected readonly showCardScanFab = computed(
+    () => !this.showMaintenance() && this.features.isActive('card-scan') && this.features.isPageVisible('qrscan'),
+  );
   protected readonly showHiddenCreatures = computed(
-    () => !this.showMaintenance() && this.bootstrap.isFeatureActive('hidden-creatures'),
+    () => !this.showMaintenance() && this.features.isActive('hidden-creatures'),
   );
 
   constructor() {

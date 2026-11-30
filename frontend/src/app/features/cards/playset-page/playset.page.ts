@@ -2,21 +2,24 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import { CollectionService, type PlaysetCard, type PlaysetSummaryBucket } from '../../shared/domain/collection.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton, AcStepper } from '../../../ui/buttons';
+import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 
 @Component({
   selector: 'app-playset-page',
-  imports: [RouterLink, AcButton, AcIcon, AcStepper],
+  imports: [RouterLink, AcButton, AcFeatureLink, AcIcon, AcStepper],
   templateUrl: './playset.page.html',
   styleUrl: './playset.page.scss',
 })
 export class PlaysetPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SiteBootstrapService);
+  protected readonly features = inject(FeatureAccess);
   protected readonly coll = inject(CollectionService);
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;

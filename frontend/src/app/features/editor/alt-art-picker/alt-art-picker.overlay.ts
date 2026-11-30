@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { canRank, rankPrints } from '../../shared/domain/alt-art-defaults';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import type { AltArtChoice } from '../../shared/domain/ownership-api.service';
@@ -45,6 +46,8 @@ export interface AltArtPickerData {
 })
 export class AltArtPickerOverlay {
   protected readonly ref = inject<AcOverlayRef<void, AltArtPickerData>>(AcOverlayRef);
+  private readonly features = inject(FeatureAccess, { optional: true });
+  protected readonly altArtsPageAvailable = computed(() => this.features?.isPageVisible('ownership-alt-arts') ?? true);
   private readonly data = this.ref.data!;
   private readonly choice = this.data.choice;
   /** Where the next choice applies: this deck by default. */

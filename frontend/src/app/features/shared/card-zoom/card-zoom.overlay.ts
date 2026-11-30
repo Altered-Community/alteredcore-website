@@ -1,5 +1,6 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Card } from '../domain/models';
 import { localizedText, type DeckHero } from '../domain/models';
@@ -43,6 +44,8 @@ const ARROW_WIDTH = 56;
 export class CardZoomOverlay {
   private readonly ref = inject<AcOverlayRef<void, CardZoomData>>(AcOverlayRef);
   private readonly overlay = inject(AcOverlayService);
+  private readonly features = inject(FeatureAccess, { optional: true });
+  protected readonly cardDetailAvailable = computed(() => this.features?.isPageVisible('card') ?? true);
   private readonly initial = this.ref.data;
   private readonly cards = this.initial.siblings?.cards ?? [];
   /** Position of the card shown among `cards`; -1 when the card is not in the list (no navigation). */

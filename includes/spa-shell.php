@@ -153,33 +153,20 @@ function spaResolveNavUrl(string $rawUrl, int $id, bool $isIframe): string
     return $resolved;
 }
 
-/** @return array<int, array<string, mixed>> */
-function spaSerializeNavItems(array $items): array
+function spaUrlPageSlug(string $url, string $baseUrl = ''): ?string
 {
-    $out = [];
-    foreach ($items as $item) {
-        $id       = (int)($item['id'] ?? 0);
-        $isIframe = !empty($item['is_iframe']);
-        $entry = [
-            'id'              => $id,
-            'label'           => (string)($item['label'] ?? ''),
-            'description'     => (string)($item['description'] ?? ''),
-            'url'             => spaResolveNavUrl((string)($item['url'] ?? ''), $id, $isIframe),
-            'icon'            => (string)($item['icon'] ?? ''),
-            'hideLabel'       => !empty($item['hide_label']),
-            'isBlank'         => !empty($item['is_blank']),
-            'isIframe'        => $isIframe,
-            'isFullwidth'     => !empty($item['is_fullwidth']),
-            'isSidebarToggle' => !empty($item['is_sidebar_toggle']),
-            'isSectionHeader' => !empty($item['is_section_header']),
-            'isSeparator'     => !empty($item['is_separator']),
-        ];
-        if (!empty($item['children'])) {
-            $entry['children'] = spaSerializeNavItems($item['children']);
-        }
-        $out[] = $entry;
-    }
-    return $out;
+    return FeaturePolicy::extractUrlPageSlug($url, $baseUrl);
+}
+
+/**
+ * @param array<string, true> $blockedSlugSet
+ * @return array<int, array<string, mixed>>
+ */
+function spaSerializeNavItems(array $items, array $blockedSlugSet = [], ?string $baseUrl = null): array
+{
+    $base   = $baseUrl ?? (defined('BASE_URL') ? (string)BASE_URL : '');
+    $policy = FeaturePolicy::fromSnapshot([], array_keys($blockedSlugSet), false, $base);
+    return $policy->filterNavItems($items, 'spaResolveNavUrl');
 }
 
 /**
@@ -218,44 +205,15 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
     $uiLang = getUiLang();
     $lang   = getLang();
 
-    $spaHooks             = featureSpaHooks();
-    $disabledFeatures     = featureDisabledIds();
-    $disabledFeatureSlugs = array_values(array_keys(
-        spaHiddenFeatureSlugSet(featureDisabledPageSlugs($disabledFeatures), $spaHooks['slug_aliases'])
-    ));
-    $hiddenFeatureSlugs   = array_values(array_keys(
-        spaHiddenFeatureSlugSet(spaHiddenFeatureSlugsFromSettings(), $spaHooks['slug_aliases'])
-    ));
+    $isAdmin              = !empty($user['isAdmin']);
+    $policy               = FeaturePolicy::current($isAdmin);
+    $spaHooks             = $policy->spaHooks();
+    $disabledFeatures     = $policy->disabledFeatureIds();
+    $disabledFeatureSlugs = array_values(array_keys($policy->disabledSlugSet()));
+    $hiddenFeatureSlugs   = array_values(array_keys($policy->hiddenSlugSet()));
 
-    $sidebar = [];
-    foreach (getSidebarItems() as $si) {
-        $rawSidebarUrl = (string)($si['url'] ?? '');
-        $sidebar[] = [
-            'id'              => (int)($si['id'] ?? 0),
-            'label'           => (string)($si['label'] ?? ''),
-            'url'             => $rawSidebarUrl !== '' ? spaResolveNavUrl($rawSidebarUrl, 0, false) : '#',
-            'icon'            => (string)($si['icon'] ?? ''),
-            'isBlank'         => !empty($si['is_blank']),
-            'isSectionHeader' => !empty($si['is_section_header']),
-            'isSeparator'     => !empty($si['is_separator']),
-        ];
-    }
-
-    $userMenu = [];
-    foreach (getUserMenuItems() as $mi) {
-        $type = (string)($mi['type'] ?? 'link');
-        if ($type !== 'system' && $type !== 'link') {
-            continue;
-        }
-        $rawMenuUrl = (string)($mi['url'] ?? '');
-        $userMenu[] = [
-            'type'      => $type,
-            'systemKey' => $mi['system_key'] ?? null,
-            'label'     => (string)($mi['label'] ?? ''),
-            'url'       => $rawMenuUrl !== '' ? spaResolveNavUrl($rawMenuUrl, 0, false) : '#',
-            'icon'      => (string)($mi['icon'] ?? ''),
-        ];
-    }
+    $sidebar  = $policy->filterSidebarItems(getSidebarItems(), 'spaResolveNavUrl');
+    $userMenu = $policy->filterUserMenuItems(getUserMenuItems(), 'spaResolveNavUrl');
 
     $footerCols = [
         ['title' => '', 'content' => '', 'links' => []],
@@ -265,9 +223,10 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
     ];
     for ($col = 1; $col <= 4; $col++) {
         $footerCols[$col - 1]['title']   = (string)(getSetting('footer_col' . $col . '_title_' . $uiLang) ?: '');
-        $footerCols[$col - 1]['content'] = (string)(getSetting('footer_col' . $col . '_content_' . $uiLang) ?: '');
+        $colContent                      = (string)(getSetting('footer_col' . $col . '_content_' . $uiLang) ?: '');
+        $footerCols[$col - 1]['content'] = $policy->sanitizeHtmlLinks($colContent);
     }
-    foreach (getFooterLinks() as $fl) {
+    foreach ($policy->filterFooterLinks(getFooterLinks()) as $fl) {
         $c = (int)($fl['column_num'] ?? 2);
         if ($c < 1 || $c > 4) {
             $c = 2;
@@ -293,7 +252,7 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
     $flash = $consumeFlash ? getFlash() : ($_SESSION['flash'] ?? null);
 
     $flagsBase = [
-        'collectionMode'       => defined('COLLECTION_MODE') && (bool)COLLECTION_MODE,
+        'collectionMode'       => false,
         'showNewsletter'       => defined('SHOW_NEWSLETTER') && (bool)SHOW_NEWSLETTER,
         'hiddenFeatureSlugs'   => $hiddenFeatureSlugs,
         'disabledFeatures'     => $disabledFeatures,
@@ -318,7 +277,7 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
         ],
         'services'      => $services,
         'flags'         => array_merge($flagsBase, $spaHooks['flags']),
-        'nav'                   => spaSerializeNavItems(getNavItems()),
+        'nav'                   => $policy->filterNavItems(getNavItems(), 'spaResolveNavUrl'),
         'sidebar'               => $sidebar,
         'userMenu'              => $userMenu,
         'footer'                => [
@@ -361,28 +320,7 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
  */
 function spaHiddenFeatureSlugSet(array $rawSlugs, ?array $aliasGroups = null): array
 {
-    $set = [];
-    foreach ($rawSlugs as $slug) {
-        $s = (string)$slug;
-        if ($s !== '') {
-            $set[$s] = true;
-        }
-    }
-    if ($set === []) {
-        return [];
-    }
-    $groups = $aliasGroups ?? featureSpaHooks()['slug_aliases'];
-    foreach ($groups as $group) {
-        foreach ($group as $candidate) {
-            if (isset($set[$candidate])) {
-                foreach ($group as $alias) {
-                    $set[$alias] = true;
-                }
-                break;
-            }
-        }
-    }
-    return $set;
+    return FeaturePolicy::expandSlugs($rawSlugs, $aliasGroups);
 }
 
 /**
@@ -390,8 +328,7 @@ function spaHiddenFeatureSlugSet(array $rawSlugs, ?array $aliasGroups = null): a
  */
 function spaHiddenFeatureSlugsFromSettings(): array
 {
-    $raw = json_decode(getSetting('plugin_pages_hidden', '[]'), true);
-    return is_array($raw) ? array_values(array_map('strval', $raw)) : [];
+    return FeaturePolicy::current()->hiddenPageSlugs();
 }
 
 function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx): array

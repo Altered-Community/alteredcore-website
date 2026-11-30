@@ -1,4 +1,5 @@
 import { DefaultUrlSerializer, type UrlTree } from '@angular/router';
+import { FEATURE_ALL_SPA_SLUGS } from '../features/feature-manifest';
 
 const PAGES = {
   deck: { key: 'tab', subs: new Set(['deck', 'description', 'main']), base: [] as string[], none: ['pages', 'decks'] },
@@ -27,27 +28,7 @@ function join({ path, query, hash }: Parts): string {
   return `/${path.map(encodeURIComponent).join('/')}${q ? `?${q}` : ''}${hash}`;
 }
 
-const REBUILDER_FORWARD_ROOTS = new Set([
-  'decks',
-  'deck',
-  'deckbuilder',
-  'cards',
-  'card',
-  'collection',
-  'boosters',
-  'alt-arts',
-  'history',
-  'ownership',
-  'playset',
-  'tournaments',
-  'tournament',
-  'hero-tier-list',
-  'events',
-  'vote',
-  'equinox-import',
-  'qrscan',
-  'bgatester',
-]);
+const REBUILDER_FORWARD_ROOTS = FEATURE_ALL_SPA_SLUGS;
 
 /** Site URLs (`/pages/deck?id=…`, `/pages/deckbuilder?id=…`, `/pages/rebuilder/…`) → internal router paths. */
 export function toRouteUrl(url: string): string {

@@ -1,5 +1,6 @@
 import { Component, ElementRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { QrScannerService } from '../qr-scanner.service';
@@ -14,6 +15,7 @@ export class QrscanPage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly scanner = inject(QrScannerService);
+  private readonly features = inject(FeatureAccess);
 
   private readonly videoRef = viewChild<ElementRef<HTMLVideoElement>>('videoEl');
 
@@ -37,11 +39,15 @@ export class QrscanPage implements OnInit, OnDestroy {
     const qp = this.route.snapshot.queryParamMap;
     const legacyRef = qp.get('r');
     if (legacyRef) {
-      const lang = qp.get('l') || 'en';
-      void this.router.navigate(['/pages/card'], {
-        queryParams: { ref: legacyRef, card_lang: lang },
-        replaceUrl: true,
-      });
+      if (this.features.isPageVisible('card')) {
+        const lang = qp.get('l') || 'en';
+        void this.router.navigate(['/pages/card'], {
+          queryParams: { ref: legacyRef, card_lang: lang },
+          replaceUrl: true,
+        });
+        return;
+      }
+      this.errorMsg.set(legacyRef);
       return;
     }
     void this.startCamera();
@@ -164,7 +170,11 @@ export class QrscanPage implements OnInit, OnDestroy {
     try {
       const res = await this.scanner.resolveRawQr(raw);
       if (res.ref) {
-        await this.router.navigate(['/pages/card'], { queryParams: { ref: res.ref } });
+        if (this.features.isPageVisible('card')) {
+          await this.router.navigate(['/pages/card'], { queryParams: { ref: res.ref } });
+        } else {
+          this.errorMsg.set(res.ref);
+        }
         return;
       }
       this.errorMsg.set(

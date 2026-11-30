@@ -2,8 +2,13 @@ import { DOCUMENT } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import {
+  extractPageSlug as extractFeaturePageSlug,
+  isBootstrapSlugHidden,
+  stripBaseUrlFromPath,
+} from '../features/feature-manifest';
 import { setSiteLocale } from '../i18n/locale.service';
-import type { SiteBootstrapPayload, SiteUser } from './site-bootstrap.models';
+import type { SiteBootstrapPayload, SiteFooterColumn, SiteNavItem, SiteUser } from './site-bootstrap.models';
 
 export interface RuntimeConfigPatch extends Partial<Omit<SiteBootstrapPayload, 'auth' | 'services' | 'flags' | 'footer' | 'cookieConsent'>> {
   auth?: Partial<SiteBootstrapPayload['auth']>;
@@ -115,8 +120,60 @@ export function resetRuntimeConfigForTests(): void {
 }
 
 export function stripBaseUrl(url: string, baseUrl: string): string {
-  const base = baseUrl.replace(/\/+$/, '');
-  return base && url.startsWith(base) ? url.slice(base.length) : url;
+  return stripBaseUrlFromPath(url, baseUrl);
+}
+
+/** Drop empty section headers and leading/trailing/consecutive separators after link filtering. */
+export function pruneOrphanStructuralItems<T extends { isSectionHeader?: boolean; isSeparator?: boolean }>(items: readonly T[]): T[] {
+  const pass1: T[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.isSectionHeader) {
+      let hasContent = false;
+      for (let j = i + 1; j < items.length; j++) {
+        if (items[j].isSectionHeader || items[j].isSeparator) break;
+        hasContent = true;
+        break;
+      }
+      if (!hasContent) continue;
+    }
+    pass1.push(item);
+  }
+  const out: T[] = [];
+  for (const item of pass1) {
+    if (item.isSeparator && (out.length === 0 || out[out.length - 1].isSeparator)) continue;
+    out.push(item);
+  }
+  while (out.length > 0 && out[out.length - 1].isSeparator) out.pop();
+  return out;
+}
+
+/** Recursively remove nav items pointing to blocked features and prune emptied dropdowns/sections. */
+export function filterNavItemsByUrl(items: readonly SiteNavItem[], isBlocked: (url: string) => boolean): SiteNavItem[] {
+  const out: SiteNavItem[] = [];
+  for (const item of items) {
+    const hadChildren = !!item.children?.length;
+    const children = hadChildren ? filterNavItemsByUrl(item.children!, isBlocked) : [];
+    const structural = item.isSectionHeader || item.isSeparator || item.isSidebarToggle;
+    const urlBlocked = !structural && isBlocked(item.url);
+
+    let url = item.url;
+    if (hadChildren) {
+      if (children.length === 0) {
+        if (urlBlocked || !url || url === '#') continue;
+      } else if (urlBlocked) {
+        url = '#';
+      }
+    } else if (urlBlocked) {
+      continue;
+    }
+
+    const next: SiteNavItem = { ...item, url };
+    if (children.length > 0) next.children = children;
+    else delete next.children;
+    out.push(next);
+  }
+  return pruneOrphanStructuralItems(out);
 }
 
 @Service()
@@ -138,10 +195,22 @@ export class SiteBootstrapService {
   readonly services = computed(() => this.state().services);
   readonly uniquesFrontierFormat = computed(() => this.state().uniquesFrontierFormat);
   readonly flags = computed(() => this.state().flags);
-  readonly nav = computed(() => this.state().nav);
-  readonly sidebar = computed(() => this.state().sidebar);
-  readonly userMenu = computed(() => this.state().userMenu);
-  readonly footer = computed(() => this.state().footer);
+  readonly nav = computed(() => filterNavItemsByUrl(this.state().nav, (url) => this.isUrlHidden(url)));
+  readonly sidebar = computed(() =>
+    pruneOrphanStructuralItems(
+      this.state().sidebar.filter((item) => item.isSectionHeader || item.isSeparator || !this.isUrlHidden(item.url)),
+    ),
+  );
+  readonly userMenu = computed(() =>
+    this.state().userMenu.filter((item) => item.type !== 'link' || !this.isUrlHidden(item.url)),
+  );
+  readonly footer = computed(() => ({
+    ...this.state().footer,
+    columns: this.state().footer.columns.map((col) => ({
+      ...col,
+      links: col.links.filter((link) => !this.isUrlHidden(link.url)),
+    })) as [SiteFooterColumn, SiteFooterColumn, SiteFooterColumn, SiteFooterColumn],
+  }));
   readonly cookieConsent = computed(() => this.state().cookieConsent);
   readonly flash = computed(() => this.state().flash);
 
@@ -169,19 +238,18 @@ export class SiteBootstrapService {
   }
 
   /**
-   * Whether a feature slug (or any of its server-expanded aliases) is unavailable.
+   * Whether a feature slug (or any of its manifest/server-expanded aliases) is unavailable.
    * Deactivated features are blocked for everyone; per-page hidden slugs remain previewable by admins.
    */
   isFeatureHidden(slug: string): boolean {
-    const disabledSlugs = this.flags().disabledFeatureSlugs ?? [];
-    if (disabledSlugs.length > 0 && disabledSlugs.includes(slug)) {
-      return true;
-    }
-    if (this.isAdmin()) {
-      return false;
-    }
-    const rawHidden = this.flags().hiddenFeatureSlugs;
-    return rawHidden.length > 0 && rawHidden.includes(slug);
+    return isBootstrapSlugHidden(this.state(), slug);
+  }
+
+  /** Whether a same-site URL points to a disabled feature or hidden feature page. */
+  isUrlHidden(url: string): boolean {
+    const origin = this.doc?.defaultView?.location?.origin;
+    const slug = extractFeaturePageSlug(url, this.state().baseUrl, origin);
+    return slug !== null && this.isFeatureHidden(slug);
   }
 
   /** Update user + optional fresh CSRF token after login/logout/expiry. */

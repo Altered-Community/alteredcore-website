@@ -36,10 +36,10 @@
           </div>
           <div class="boosters-pulled-grid">
             @for (c of pulled; track c.reference + '-' + $index) {
-              <a routerLink="/pages/card" [queryParams]="{ ref: c.reference }" class="ac-card ac-card--sm boosters-pulled-card">
+              <ac-feature-link path="/pages/card" [queryParams]="{ ref: c.reference }" linkClass="ac-card ac-card--sm boosters-pulled-card" fallbackTag="div">
                 <img [src]="cardImg(c.reference)" [alt]="c.name || c.reference" loading="lazy" />
                 <span class="ac-text-caption ac-text-strong">{{ c.name || c.reference }}</span>
-              </a>
+              </ac-feature-link>
             }
           </div>
         </section>

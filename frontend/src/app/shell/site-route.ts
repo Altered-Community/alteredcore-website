@@ -1,3 +1,5 @@
+import { isRawPhpPagePath } from '../core/features/feature-manifest';
+
 export interface SiteRouteTarget {
   path: string;
   queryParams?: Record<string, string>;
@@ -9,7 +11,7 @@ export function resolveSiteRoute(url: string, baseUrl: string): string | null {
   const base = baseUrl.replace(/\/+$/, '');
   const rel = base && url.startsWith(base) ? url.slice(base.length) : url;
   if (!rel.startsWith('/')) return `/${rel}`;
-  if (rel.startsWith('/pages/rss') || rel.startsWith('/pages/re-bga-json-download') || rel.startsWith('/admin') || rel.startsWith('/auth/')) {
+  if (isRawPhpPagePath(rel) || rel.startsWith('/admin') || rel.startsWith('/auth/')) {
     return null;
   }
   return rel;

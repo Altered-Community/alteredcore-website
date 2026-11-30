@@ -33,5 +33,7 @@
       }
     </div>
   }
-  <a acButton class="detail" icon="info" [fullWidth]="true" routerLink="/pages/card" [queryParams]="detailQuery()" (click)="close()" i18n="@@cardZoom.detail">Accéder au détail</a>
+  @if (cardDetailAvailable()) {
+    <a acButton class="detail" icon="info" [fullWidth]="true" routerLink="/pages/card" [queryParams]="detailQuery()" (click)="close()" i18n="@@cardZoom.detail">Accéder au détail</a>
+  }
 </div>

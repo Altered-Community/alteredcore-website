@@ -1,8 +1,8 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcOverlayRef } from '../../../ui/overlay';
 
 export interface HistoryLine {
@@ -24,7 +24,7 @@ export interface HistoryDetailData {
 
 @Component({
   selector: 'app-history-detail-overlay',
-  imports: [RouterLink, AcButton],
+  imports: [AcButton, AcFeatureLink],
   host: { class: 'ac-overlay-content' },
   templateUrl: './history-detail.overlay.html',
   styleUrl: './history-detail.overlay.scss',

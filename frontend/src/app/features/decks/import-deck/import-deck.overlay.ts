@@ -1,7 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthSession } from '../../../core/auth/auth.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { typeOf } from '../../shared/domain/deck-rules';
 import { cardToLine, factionFromReference } from '../../shared/domain/deck-view';
@@ -57,6 +58,7 @@ export class ImportDeckOverlay {
   private readonly guests = inject(GuestDeckService);
   private readonly decksApi = inject(DecksApiService);
   private readonly auth = inject(AuthSession);
+  private readonly features = inject(FeatureAccess, { optional: true });
   protected readonly bp = inject(AcBreakpointService);
   protected readonly name = signal('');
   protected readonly format = signal<DeckFormat>('standard');
@@ -65,11 +67,17 @@ export class ImportDeckOverlay {
   protected readonly text = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly mode = signal<ImportMode>(this.ref.data.mode);
-  protected readonly modes = [
-    { value: 'list' as ImportMode, label: $localize`:@@decks.import.modeList:Liste de cartes` },
-    { value: 'equinox' as ImportMode, label: $localize`:@@decks.import.modeEquinox:Export altered.gg` },
-  ];
+  protected readonly equinoxEnabled = computed(() => this.features?.isActive('equinox-import') ?? true);
+  protected readonly mode = signal<ImportMode>(
+    this.ref.data.mode === 'equinox' && !(this.features?.isActive('equinox-import') ?? true) ? 'list' : this.ref.data.mode,
+  );
+  protected readonly modes = computed(() => {
+    const list = [{ value: 'list' as ImportMode, label: $localize`:@@decks.import.modeList:Liste de cartes` }];
+    if (this.equinoxEnabled()) {
+      list.push({ value: 'equinox' as ImportMode, label: $localize`:@@decks.import.modeEquinox:Export altered.gg` });
+    }
+    return list;
+  });
 
   /** During an import, a close by the user (cross, Escape, backdrop, Back) asks to cancel it first. */
   protected guardClose(busy: boolean, equinox: EquinoxImport): void {

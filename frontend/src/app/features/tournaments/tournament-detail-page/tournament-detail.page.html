@@ -1,7 +1,9 @@
 <div class="ac-page ac-page--wide tr-detail-page">
-  <nav class="ac-breadcrumb" i18n-aria-label="@@common.breadcrumb" aria-label="Fil d'Ariane">
-    <a routerLink="/pages/tournaments" i18n="@@tournaments.backToList">← Retour aux tournois</a>
-  </nav>
+  @if (features.isPageVisible('tournaments')) {
+    <nav class="ac-breadcrumb" i18n-aria-label="@@common.breadcrumb" aria-label="Fil d'Ariane">
+      <a routerLink="/pages/tournaments" i18n="@@tournaments.backToList">← Retour aux tournois</a>
+    </nav>
+  }
 
   @if (loading()) {
     <div class="ac-card ac-stack">
@@ -116,9 +118,11 @@
                       <span i18n="@@tournament.copy">Copier</span>
                     }
                   </button>
-                  <button type="button" acButton size="sm" icon="copy-plus" [disabled]="duplicating()" (click)="duplicateDeck(pl, deck.cards)" i18n="@@tournament.duplicate">
-                    Dupliquer
-                  </button>
+                  @if (canDuplicateToDeck()) {
+                    <button type="button" acButton size="sm" icon="copy-plus" [disabled]="duplicating()" (click)="duplicateDeck(pl, deck.cards)" i18n="@@tournament.duplicate">
+                      Dupliquer
+                    </button>
+                  }
                 </div>
               }
             </div>
@@ -135,9 +139,9 @@
                 @for (card of deck.cards; track card.reference) {
                   <li class="tr-deck-card">
                     <span class="ac-count ac-count--soft">{{ card.quantity }}×</span>
-                    <a routerLink="/pages/card" [queryParams]="{ ref: card.reference, tournament: d.tournamentId }" class="ac-text-strong">
+                    <ac-feature-link path="/pages/card" [queryParams]="{ ref: card.reference, tournament: d.tournamentId }" linkClass="ac-text-strong">
                       {{ card.name || card.reference }}
-                    </a>
+                    </ac-feature-link>
                   </li>
                 }
               </ul>

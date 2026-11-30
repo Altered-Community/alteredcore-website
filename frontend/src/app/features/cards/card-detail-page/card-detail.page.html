@@ -1,5 +1,5 @@
 <div class="ac-page card-detail-page">
-  @if (tournamentId()) {
+  @if (tournamentId() && features.isPageVisible('tournament')) {
     <div>
       <a routerLink="/pages/tournament" [queryParams]="{ id: tournamentId() }" acButton variant="ghost" size="sm" icon="arrow-left" i18n="@@cardDetail.backTournament">
         Retour au tournoi
@@ -246,7 +246,7 @@
                     <ul class="ac-list card-deck-list">
                       @for (d of filteredDecks(); track d.id) {
                         <li class="card-deck-item">
-                          <a routerLink="/pages/deck" [queryParams]="{ id: d.id }" class="ac-text-strong">{{ d.name }}</a>
+                          <ac-feature-link path="/pages/deck" [queryParams]="{ id: d.id }" linkClass="ac-text-strong">{{ d.name }}</ac-feature-link>
                           <button
                             type="button"
                             acButton

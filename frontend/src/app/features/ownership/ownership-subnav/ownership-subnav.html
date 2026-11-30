@@ -1,5 +1,5 @@
 <nav class="ac-tabs ac-tabs--underline own-subnav" [attr.aria-label]="ariaLabel">
-  @for (item of links; track item.id) {
+  @for (item of links(); track item.id) {
     <a [routerLink]="item.path" [queryParams]="item.queryParams ?? null" [attr.aria-current]="active() === item.id ? 'page' : null">
       <ac-icon [name]="item.icon" [size]="16" />
       <span>{{ item.label }}</span>

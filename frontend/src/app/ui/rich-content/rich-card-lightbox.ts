@@ -1,8 +1,9 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { catchError, of } from 'rxjs';
+import { FeatureAccess } from '../../core/features/feature-access.service';
 import { CardCatalogService } from '../../features/shared/domain/card-catalog.service';
 import type { Card } from '../../features/shared/domain/models';
 import { AcButton } from '../buttons';
@@ -29,9 +30,13 @@ export class RichCardLightboxOverlay {
   private readonly router = inject(Router);
   private readonly doc = inject(DOCUMENT);
   private readonly catalog = inject(CardCatalogService);
+  private readonly features = inject(FeatureAccess, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly data = this.ref.data;
+  protected readonly showDetail = computed(
+    () => !!this.data.detailUrl && (this.features?.isUrlVisible(this.data.detailUrl) ?? true),
+  );
   protected readonly uniqueCard = signal<Card | null>(null);
 
   constructor() {

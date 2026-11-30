@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { biomeIconSrc, factionSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardArtworkSources, cardImageSources, isUniqueReference } from '../../shared/domain/card-art';
 import {
   CardCatalogService,
@@ -26,13 +27,14 @@ import { siteLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { localizedText, type Card, type Deck, type Locale, type Localized } from '../../shared/domain/models';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcStepper } from '../../../ui/buttons';
+import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardArt, factionColor } from '../../../ui/metier';
 import { AcTabs, type AcTab } from '../../../ui/nav';
 
 @Component({
   selector: 'app-card-detail-page',
-  imports: [NgTemplateOutlet, UpperCasePipe, RouterLink, AcButton, AcIcon, AcCardArt, AcStepper, AcTabs],
+  imports: [NgTemplateOutlet, UpperCasePipe, RouterLink, AcButton, AcFeatureLink, AcIcon, AcCardArt, AcStepper, AcTabs],
   templateUrl: './card-detail.page.html',
   styleUrl: './card-detail.page.scss',
 })
@@ -42,6 +44,7 @@ export class CardDetailPage {
   private readonly pageTitle = inject(PageTitle);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly bootstrap = inject(SiteBootstrapService);
+  protected readonly features = inject(FeatureAccess);
   protected readonly auth = inject(AuthService);
   private readonly catalog = inject(CardCatalogService);
   protected readonly fav = inject(FavoritesService);
@@ -138,7 +141,9 @@ export class CardDetailPage {
       list.push({ id: 'prints', label: $localize`:@@cardDetail.tab.prints:Éditions`, icon: 'layers', count: this.prints().length });
     }
     list.push({ id: 'lore', label: $localize`:@@cardDetail.tab.lore:Lore`, icon: 'sparkles', count: this.lore().length });
-    list.push({ id: 'deck', label: $localize`:@@cardDetail.tab.deck:Deck`, icon: 'plus' });
+    if (this.features.canUse('rebuilder', 'decks')) {
+      list.push({ id: 'deck', label: $localize`:@@cardDetail.tab.deck:Deck`, icon: 'plus' });
+    }
     return list;
   });
 
@@ -195,7 +200,7 @@ export class CardDetailPage {
       this.card.set(c);
       this.pageTitle.set(localizedText(c.name, lang as Locale) || reference);
       void this.loadGroupDetails(reference, token);
-      if (this.isLoggedIn() && !this.decksLoaded()) {
+      if (this.isLoggedIn() && !this.decksLoaded() && this.features.canUse('rebuilder', 'decks')) {
         void this.loadMyDecks();
       }
     } catch {

@@ -5,8 +5,10 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, of, switchMap, tap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton } from '../../../ui/buttons';
+import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 
 interface TournamentDeckCard {
@@ -41,7 +43,7 @@ interface TournamentDetailResponse {
 
 @Component({
   selector: 'app-tournament-detail-page',
-  imports: [RouterLink, AcButton, AcIcon],
+  imports: [RouterLink, AcButton, AcFeatureLink, AcIcon],
   templateUrl: './tournament-detail.page.html',
   styleUrl: './tournament-detail.page.scss',
 })
@@ -49,6 +51,7 @@ export class TournamentDetailPage {
   protected readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
+  protected readonly features = inject(FeatureAccess);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly pageTitle = inject(PageTitle);
@@ -64,6 +67,7 @@ export class TournamentDetailPage {
   protected readonly feedback = signal<string | null>(null);
 
   protected readonly searchPh = $localize`:@@tournament.searchPh:Rechercher un joueur…`;
+  protected readonly canDuplicateToDeck = computed(() => this.features.canUse('rebuilder', 'decks'));
 
   protected readonly factions = computed(() => {
     const set = new Set<string>();
@@ -93,7 +97,7 @@ export class TournamentDetailPage {
         switchMap((params) => {
           const id = (params.get('id') ?? '').trim();
           if (!id) {
-            void this.router.navigateByUrl('/pages/tournaments');
+            void this.router.navigateByUrl(this.features.isPageVisible('tournaments') ? '/pages/tournaments' : '/');
             return of<TournamentDetailResponse | null>(null);
           }
           this.loading.set(true);
@@ -161,7 +165,9 @@ export class TournamentDetailPage {
       );
       const newId = res.deckId ?? res.id;
       if (res.ok && newId) {
-        void this.router.navigate(['/pages/deck'], { queryParams: { id: newId } });
+        if (this.features.isPageVisible('deck')) {
+          void this.router.navigate(['/pages/deck'], { queryParams: { id: newId } });
+        }
       } else {
         this.feedback.set(res.error ?? $localize`:@@common.error:Une erreur est survenue.`);
       }

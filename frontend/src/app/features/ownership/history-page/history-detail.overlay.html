@@ -5,10 +5,10 @@
       <ul class="ac-list">
         @for (line of data.received; track line.reference + '-' + $index) {
           <li class="hist-line">
-            <a routerLink="/pages/card" [queryParams]="{ ref: line.reference }" class="hist-line__link" (click)="close()">
+            <ac-feature-link path="/pages/card" [queryParams]="{ ref: line.reference }" linkClass="hist-line__link" (linkClick)="close()">
               <img [src]="thumb(line)" alt="" class="hist-line__thumb" loading="lazy" />
               <span>{{ line.name || line.reference }}</span>
-            </a>
+            </ac-feature-link>
             <span class="ac-count ac-count--success">+{{ line.quantity }}</span>
           </li>
         }
@@ -22,10 +22,10 @@
       <ul class="ac-list">
         @for (line of data.given; track line.reference + '-' + $index) {
           <li class="hist-line">
-            <a routerLink="/pages/card" [queryParams]="{ ref: line.reference }" class="hist-line__link" (click)="close()">
+            <ac-feature-link path="/pages/card" [queryParams]="{ ref: line.reference }" linkClass="hist-line__link" (linkClick)="close()">
               <img [src]="thumb(line)" alt="" class="hist-line__thumb" loading="lazy" />
               <span>{{ line.name || line.reference }}</span>
-            </a>
+            </ac-feature-link>
             <span class="ac-count ac-count--danger">−{{ line.quantity }}</span>
           </li>
         }

@@ -1,4 +1,5 @@
 import { stripBaseUrl } from '../../core/bootstrap/site-bootstrap.service';
+import { isRawPhpPagePath } from '../../core/features/feature-manifest';
 import type { RichCardLightboxData } from './rich-card-lightbox';
 
 /** Reads card lightbox metadata from an `.altered-card-embed` element's dataset. */
@@ -17,6 +18,6 @@ export function resolveRichLinkRoute(href: string, baseUrl: string): string | nu
   if (!href || href.startsWith('#') || /^https?:\/\//i.test(href)) return null;
   const path = stripBaseUrl(href, baseUrl);
   if (path !== '/' && !path.startsWith('/pages/')) return null;
-  if (path.startsWith('/pages/rss') || path.startsWith('/pages/re-bga-json-download')) return null;
+  if (isRawPhpPagePath(path)) return null;
   return path.replace(/^(\/pages\/[a-z0-9_-]+)\.php(?=[?#]|$)/i, '$1');
 }

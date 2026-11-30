@@ -1,17 +1,21 @@
 <?php
 // Renders shortcodes embedded in TinyMCE content.
 
-function renderShortcodes(string $html): string {
-    $html = _sc_render_btn($html);
-    $html = _sc_render_card($html);
+function renderShortcodes(string $html, ?FeaturePolicy $policy = null): string {
+    $p    = $policy ?? (class_exists('FeaturePolicy') ? FeaturePolicy::current() : null);
+    $html = _sc_render_btn($html, $p);
+    $html = _sc_render_card($html, $p);
     $html = _sc_render_section_title($html);
     $html = _sc_render_altered_card($html);
-    $html = _sc_render_altered_card_unique($html);
+    $html = _sc_render_altered_card_unique($html, $p);
+    if ($p !== null) {
+        $html = $p->sanitizeHtmlLinks($html);
+    }
     return $html;
 }
 
 // [btn url="..." text="..." style="primary_sm" icon="fa-solid fa-eye" iconpos="after" newtab="1"]
-function _sc_render_btn(string $html): string {
+function _sc_render_btn(string $html, ?FeaturePolicy $policy = null): string {
     static $styleMap = [
         'primary_sm'   => 'btn btn-primary-altered btn-sm',
         'primary'      => 'btn btn-primary-altered',
@@ -20,10 +24,13 @@ function _sc_render_btn(string $html): string {
         'danger_sm'    => 'btn btn-outline-danger btn-sm',
         'none'         => '',
     ];
-    return preg_replace_callback('/\[btn\s([^\]]+)\]/i', function ($m) use ($styleMap) {
+    return preg_replace_callback('/\[btn\s([^\]]+)\]/i', function ($m) use ($styleMap, $policy) {
         $attrs   = _sc_attrs($m[1]);
         $url     = $attrs['url'] ?? '';
         if ($url === '') return $m[0];
+        if ($policy !== null && $policy->isUrlBlocked($url)) {
+            return '';
+        }
         $text    = html_entity_decode($attrs['text'] ?? $url, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $style   = $attrs['style'] ?? 'primary_sm';
         $iconCls = trim($attrs['icon'] ?? '');
@@ -62,9 +69,14 @@ function _sc_render_section_title(string $html): string {
     }, $html);
 }
 
+function _sc_card_detail_url(string $ref, string $lang, ?FeaturePolicy $policy): string {
+    $url = BASE_URL . '/pages/card?ref=' . rawurlencode($ref) . '&card_lang=' . $lang;
+    return ($policy !== null && $policy->isUrlBlocked($url)) ? '' : $url;
+}
+
 // [card ref="ALT_CORE_B_AX_01_C" lang="en"]
-function _sc_render_card(string $html): string {
-    return preg_replace_callback('/\[card\s([^\]]+)\]/i', function ($m) {
+function _sc_render_card(string $html, ?FeaturePolicy $policy = null): string {
+    return preg_replace_callback('/\[card\s([^\]]+)\]/i', function ($m) use ($policy) {
         $attrs = _sc_attrs($m[1]);
         $ref   = trim($attrs['ref'] ?? '');
         if (!preg_match('/^[A-Za-z0-9_-]+$/', $ref)) return $m[0];
@@ -76,7 +88,7 @@ function _sc_render_card(string $html): string {
         $set    = $parts[1] ?? '';
         $unique = isset($parts[5][0]) && $parts[5][0] === 'U' ? '1' : '0';
         $imgUrl = CDN_URL . '/cards/' . $lang . '/' . $set . '/' . $ref . '.webp';
-        $detUrl = BASE_URL . '/pages/card?ref=' . rawurlencode($ref) . '&card_lang=' . $lang;
+        $detUrl = _sc_card_detail_url($ref, $lang, $policy);
 
         return '<span class="altered-card-embed"'
              . ' data-ref="'    . h($ref)    . '"'
@@ -114,8 +126,8 @@ function _sc_render_altered_card(string $html): string {
 // [altered-card-unique ref="ALT_CORE_B_01_U_1" width="166" height="230"]
 // Unique card: uses the JS card renderer (altered-card-embed, data-unique="1").
 // The CDN image is the fallback; the JS renderer overlays/replaces it for unique renders.
-function _sc_render_altered_card_unique(string $html): string {
-    return preg_replace_callback('/\[altered-card-unique\s([^\]]+)\]/i', function ($m) {
+function _sc_render_altered_card_unique(string $html, ?FeaturePolicy $policy = null): string {
+    return preg_replace_callback('/\[altered-card-unique\s([^\]]+)\]/i', function ($m) use ($policy) {
         $attrs  = _sc_attrs($m[1]);
         $ref    = trim($attrs['ref'] ?? '');
         if (!preg_match('/^[A-Za-z0-9_-]+$/', $ref)) return $m[0];
@@ -126,7 +138,7 @@ function _sc_render_altered_card_unique(string $html): string {
         $width  = max(1, (int)($attrs['width']  ?? 166));
         $height = max(1, (int)($attrs['height'] ?? 230));
         $imgUrl = CDN_URL . '/cards/' . $lang . '/' . $set . '/' . $ref . '.webp';
-        $detUrl = BASE_URL . '/pages/card?ref=' . rawurlencode($ref) . '&card_lang=' . $lang;
+        $detUrl = _sc_card_detail_url($ref, $lang, $policy);
         return '<span class="altered-card-embed"'
              . ' data-ref="'    . h($ref)    . '"'
              . ' data-unique="1"'

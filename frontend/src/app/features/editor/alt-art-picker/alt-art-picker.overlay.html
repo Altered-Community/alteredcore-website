@@ -63,7 +63,9 @@
   </div>
 </div>
 <div class="ac-overlay-footer">
-  <a class="settings" routerLink="/pages/ownership-alt-arts" (click)="ref.close()" i18n="@@editor.altArtPicker.settings">Modifier mes arts par défaut</a>
+  @if (altArtsPageAvailable()) {
+    <a class="settings" routerLink="/pages/ownership-alt-arts" (click)="ref.close()" i18n="@@editor.altArtPicker.settings">Modifier mes arts par défaut</a>
+  }
   <button acButton variant="secondary" class="secondary-action" icon="wand-sparkles" [disabled]="followsDefaults()" (click)="resetToDefaults()" i18n="@@editor.altArtPicker.useDefaults">Utiliser mes arts par défaut</button>
   <button acButton (click)="ref.close()" i18n="@@editor.altArtPicker.close">Fermer</button>
 </div>

@@ -8,6 +8,7 @@ import { ORDER_OPTIONS, activeFilterCount, defaultFilters, effectAt, hasInvalidN
 import { CardCatalogService, type EffectSlot } from '../../shared/domain/card-catalog.service';
 import { filtersFromParams, filtersToParams, sourceFromParams } from '../../shared/domain/search-url';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import type { CardOrder, DeckFormat } from '../../shared/domain/models';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcCount, AcFilterBar } from '../../../ui/chips';
@@ -82,6 +83,7 @@ export class CardSearch {
   private readonly catalog = inject(CardCatalogService);
   private readonly auth = inject(AuthSession);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
   protected readonly bp = inject(AcBreakpointService);
   protected readonly search = inject(CardSearchStore);
   private readonly memory = inject(CardSearchMemory);
@@ -96,15 +98,22 @@ export class CardSearch {
    */
   protected readonly displayedSources = computed<CardSourceTab[]>(() => {
     const loggedIn = this.auth.isLoggedIn();
-    const services = this.bootstrap.services();
-    const hasCollection = loggedIn && !!services.collection;
-    const hasOwnership = loggedIn && !!services.ownership;
-    return this.sources().map((tab) => {
-      if (tab.id === 'favorites') return { ...tab, disabled: tab.disabled || !loggedIn };
-      if (tab.id === 'collection') return { ...tab, disabled: tab.disabled || !hasCollection };
-      if (tab.id === 'owned') return { ...tab, disabled: tab.disabled || !hasOwnership };
-      return tab;
-    });
+    const cardsActive = this.features.isActive('cards');
+    const ownershipActive = this.features.isActive('ownership');
+    const hasCollection = loggedIn && cardsActive && this.features.isServiceReady('collection');
+    const hasOwnership = loggedIn && this.features.canUse('ownership', 'ownership');
+    return this.sources()
+      .filter((tab) => {
+        if (tab.id === 'owned') return ownershipActive;
+        if (tab.id === 'favorites' || tab.id === 'collection') return cardsActive;
+        return true;
+      })
+      .map((tab) => {
+        if (tab.id === 'favorites') return { ...tab, disabled: tab.disabled || !loggedIn };
+        if (tab.id === 'collection') return { ...tab, disabled: tab.disabled || !hasCollection };
+        if (tab.id === 'owned') return { ...tab, disabled: tab.disabled || !hasOwnership };
+        return tab;
+      });
   });
   protected readonly compactSourceTabs = COMPACT_SOURCE_TABS;
   readonly faction = input<string | null>(null);

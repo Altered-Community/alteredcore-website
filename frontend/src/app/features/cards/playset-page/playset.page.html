@@ -4,8 +4,12 @@
       <h1 class="ac-page-header__title" i18n="@@playset.title">Playset physique</h1>
     </div>
     <div class="ac-page-header__actions">
-      <a routerLink="/pages/cards" acButton variant="secondary" size="sm" icon="arrow-left" i18n="@@playset.backCards">Cartes</a>
-      <a routerLink="/pages/collection" acButton variant="secondary" size="sm" icon="archive" i18n="@@playset.collectionLink">Collection</a>
+      @if (features.isPageVisible('cards')) {
+        <a routerLink="/pages/cards" acButton variant="secondary" size="sm" icon="arrow-left" i18n="@@playset.backCards">Cartes</a>
+      }
+      @if (features.isPageVisible('collection')) {
+        <a routerLink="/pages/collection" acButton variant="secondary" size="sm" icon="archive" i18n="@@playset.collectionLink">Collection</a>
+      }
     </div>
   </header>
 
@@ -93,10 +97,10 @@
         <div class="playset-cards-grid">
           @for (c of cards(); track c.reference) {
             <article class="ac-card ac-card--sm ac-stack ac-stack--sm playset-card">
-              <a routerLink="/pages/card" [queryParams]="{ ref: c.reference }" class="playset-card__link">
+              <ac-feature-link path="/pages/card" [queryParams]="{ ref: c.reference }" linkClass="playset-card__link" fallbackTag="div">
                 <img [src]="cardImg(c.reference)" [alt]="cardName(c)" loading="lazy" />
                 <span class="ac-text-small ac-text-strong">{{ cardName(c) }}</span>
-              </a>
+              </ac-feature-link>
               @if (coll.enabled()) {
                 <ac-stepper
                   [value]="qtyFor(c)"

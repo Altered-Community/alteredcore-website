@@ -1,11 +1,12 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, of, switchMap, tap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 
 interface TournamentMode {
@@ -35,7 +36,7 @@ interface TournamentsListResponse {
 
 @Component({
   selector: 'app-tournaments-page',
-  imports: [RouterLink, AcButton, AcIcon],
+  imports: [AcButton, AcFeatureLink, AcIcon],
   templateUrl: './tournaments.page.html',
   styleUrl: './tournaments.page.scss',
 })

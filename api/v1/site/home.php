@@ -3,11 +3,12 @@ require_once dirname(__DIR__, 3) . '/includes/shortcodes.php';
 require_once __DIR__ . '/_helpers.php';
 initLang();
 
-$uiLang = getUiLang();
-$banner = getBanner();
-$announcement = getAnnouncement($uiLang);
-$newsCount = defined('HOME_NEWS_COUNT') ? (int)HOME_NEWS_COUNT : 6;
-$newsList = array_map('spaSerializeNewsItem', getNewsList($newsCount));
+$uiLang       = getUiLang();
+$policy       = FeaturePolicy::current();
+$banner       = $policy->sanitizeBanner(getBanner());
+$announcement = $policy->sanitizeAnnouncement(getAnnouncement($uiLang));
+$newsCount    = defined('HOME_NEWS_COUNT') ? (int)HOME_NEWS_COUNT : 6;
+$newsList     = array_map('spaSerializeNewsItem', getNewsList($newsCount));
 
 $homeHtml = $uiLang === 'fr'
     ? (getSetting('homepage_content_fr') ?: getSetting('homepage_content_en') ?: '')

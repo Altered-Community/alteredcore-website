@@ -3,6 +3,7 @@ import { Service, computed, effect, inject, signal, untracked } from '@angular/c
 import { EMPTY, expand, map, reduce, type Observable } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import type { Card } from './models';
 
@@ -20,14 +21,15 @@ export class FavoritesService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSession);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
   private readonly refs = signal<ReadonlySet<string>>(new Set());
   private readonly pending = new Set<string>();
-  /** Favorites can be read and changed: a signed-in user on the site. */
-  readonly enabled = computed(() => this.auth.isLoggedIn());
+  /** Favorites can be read and changed: a signed-in user on the site while cards feature is active. */
+  readonly enabled = computed(() => this.auth.isLoggedIn() && this.features.isActive('cards'));
 
   constructor() {
     effect(() => {
-      const user = this.auth.isLoggedIn() ? this.auth.username() : null;
+      const user = this.enabled() ? this.auth.username() : null;
       untracked(() => {
         this.refs.set(new Set());
         if (user) this.loadAll().subscribe({ next: (refs) => this.refs.set(new Set(refs)), error: () => undefined });

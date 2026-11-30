@@ -1,12 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 
@@ -25,7 +25,7 @@ interface OpenedCard {
 
 @Component({
   selector: 'app-boosters-page',
-  imports: [RouterLink, AcButton, AcIcon, OwnershipSubnav],
+  imports: [AcButton, AcFeatureLink, AcIcon, OwnershipSubnav],
   templateUrl: './boosters.page.html',
   styleUrl: './boosters.page.scss',
 })

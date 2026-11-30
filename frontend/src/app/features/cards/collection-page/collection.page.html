@@ -4,8 +4,12 @@
       <h1 class="ac-page-header__title" i18n="@@collection.title">Ma Collection Physique</h1>
     </div>
     <div class="ac-page-header__actions">
-      <a routerLink="/pages/cards" acButton variant="secondary" size="sm" icon="arrow-left" i18n="@@collection.backCards">Cartes</a>
-      <a routerLink="/pages/playset" acButton variant="secondary" size="sm" icon="grid-3x3" i18n="@@collection.playsetLink">Playset</a>
+      @if (features.isPageVisible('cards')) {
+        <a routerLink="/pages/cards" acButton variant="secondary" size="sm" icon="arrow-left" i18n="@@collection.backCards">Cartes</a>
+      }
+      @if (features.isPageVisible('playset')) {
+        <a routerLink="/pages/playset" acButton variant="secondary" size="sm" icon="grid-3x3" i18n="@@collection.playsetLink">Playset</a>
+      }
     </div>
   </header>
 
@@ -123,17 +127,19 @@
                   <button type="button" acButton variant="danger" size="sm" icon="trash-2" [disabled]="busy()" (click)="clear()" i18n="@@collection.clearBtn">
                     Vider la collection
                   </button>
-                  <a
-                    routerLink="/pages/cards"
-                    [queryParams]="{ source: 'collection' }"
-                    acButton
-                    variant="secondary"
-                    size="sm"
-                    icon="search"
-                    i18n="@@collection.browseColl"
-                  >
-                    Parcourir ma collection
-                  </a>
+                  @if (features.isPageVisible('cards')) {
+                    <a
+                      routerLink="/pages/cards"
+                      [queryParams]="{ source: 'collection' }"
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      icon="search"
+                      i18n="@@collection.browseColl"
+                    >
+                      Parcourir ma collection
+                    </a>
+                  }
                 }
               </div>
 

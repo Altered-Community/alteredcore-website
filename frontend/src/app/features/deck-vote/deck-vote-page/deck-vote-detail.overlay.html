@@ -5,7 +5,7 @@
     @for (a of data.deck.archetypes; track a) {
       <span class="ac-badge ac-badge--blue">{{ a }}</span>
     }
-    @if (data.deck.url) {
+    @if (showDeckLink()) {
       <a class="ac-button ac-button--sm ac-button--secondary" [href]="data.deck.url" target="_blank" rel="noopener noreferrer">
         <ac-icon name="external-link" />
         <span i18n="@@vote.openDeck">Ouvrir le deck</span>

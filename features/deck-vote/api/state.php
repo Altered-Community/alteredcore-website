@@ -7,16 +7,19 @@ $userId = kcCurrentUserId();
 $state = dcvState();
 [$opens] = dcvWindow();
 
-$decks = [];
+$policy = FeaturePolicy::current();
+$decks  = [];
 foreach (dcvFillMissingDecks(dcvDecks()) as $d) {
-    $data = json_decode((string)($d['data'] ?? ''), true)[$lang] ?? null;
+    $data   = json_decode((string)($d['data'] ?? ''), true)[$lang] ?? null;
+    $rawUrl = (string)$d['url'];
+    $url    = ($rawUrl !== '' && $policy->isUrlBlocked($rawUrl)) ? '' : $rawUrl;
     $decks[] = [
         'id'          => (string)$d['id'],
         'faction'     => (string)$d['faction'],
         'author'      => (string)$d['author'],
         'difficulty'  => (string)$d['difficulty'],
         'archetypes'  => dcvArchetypes($d['archetype']),
-        'url'         => (string)$d['url'],
+        'url'         => $url,
         'explanation' => (string)$d['explanation'],
         'hero'        => ($data['hero'] ?? '') !== '' ? (string)$data['hero'] : (string)$d['hero'],
         'heroRef'     => (string)($data['hero_ref'] ?? ''),

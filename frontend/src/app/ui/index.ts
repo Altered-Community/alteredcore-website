@@ -10,3 +10,4 @@ export * from './nav';
 export * from './overlay';
 export * from './rich-content/rich-content';
 export * from './rich-content/rich-card-lightbox';
+export * from './feature-link/feature-link';

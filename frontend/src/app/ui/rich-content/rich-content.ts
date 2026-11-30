@@ -3,6 +3,7 @@ import { Component, ElementRef, OnDestroy, afterRenderEffect, computed, inject, 
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../core/features/feature-access.service';
 import { AcOverlayService } from '../overlay';
 import { RichCardLightboxOverlay } from './rich-card-lightbox';
 import { parseCardEmbedDataset, resolveRichLinkRoute } from './rich-links';
@@ -27,6 +28,7 @@ export class AcRichContent implements OnDestroy {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly router = inject(Router);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
   private readonly overlay = inject(AcOverlayService);
   private readonly doc = inject(DOCUMENT);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -49,6 +51,8 @@ export class AcRichContent implements OnDestroy {
   constructor() {
     afterRenderEffect(() => {
       const raw = this.html();
+      this.bootstrap.flags();
+      this.neutralizeBlockedAnchors();
       const run = this.trusted() && this.executeScripts() && !!raw;
       if (run) {
         void this.scripts.run(this.el, this.doc);
@@ -56,6 +60,18 @@ export class AcRichContent implements OnDestroy {
         this.scripts.cleanup();
       }
     });
+  }
+
+  private neutralizeBlockedAnchors(): void {
+    const anchors = Array.from(this.el.querySelectorAll<HTMLAnchorElement>('a[href]'));
+    for (const anchor of anchors) {
+      const href = anchor.getAttribute('href') ?? '';
+      if (!this.features.isUrlVisible(href)) {
+        const span = this.doc.createElement('span');
+        while (anchor.firstChild) span.appendChild(anchor.firstChild);
+        anchor.replaceWith(span);
+      }
+    }
   }
 
   ngOnDestroy(): void {
@@ -84,7 +100,12 @@ export class AcRichContent implements OnDestroy {
     if (anchor.target === '_blank' || anchor.hasAttribute('download') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
-    const spaPath = resolveRichLinkRoute(anchor.getAttribute('href') ?? '', this.bootstrap.baseUrl());
+    const href = anchor.getAttribute('href') ?? '';
+    if (!this.features.isUrlVisible(href)) {
+      event.preventDefault();
+      return;
+    }
+    const spaPath = resolveRichLinkRoute(href, this.bootstrap.baseUrl());
     if (spaPath) {
       event.preventDefault();
       void this.router.navigateByUrl(spaPath);

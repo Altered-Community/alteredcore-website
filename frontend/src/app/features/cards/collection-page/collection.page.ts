@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { parseCollectionCsv } from '../../shared/domain/collection-csv';
 import { CollectionService, type CollectionSummary } from '../../shared/domain/collection.service';
 import { storedFlag } from '../../../core/stored-flag';
@@ -22,6 +23,7 @@ const MAX_ZIP_BYTES = 500 * 1024;
 })
 export class CollectionPage implements OnInit {
   private readonly coll = inject(CollectionService);
+  protected readonly features = inject(FeatureAccess);
   private readonly overlay = inject(AcOverlayService);
   private readonly doc = inject(DOCUMENT);
 

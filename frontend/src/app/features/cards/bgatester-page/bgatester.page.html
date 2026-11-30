@@ -20,7 +20,9 @@
         <span i18n="@@bgatester.activeMsg">Le format de test est activé pour cette session. Ouvrez le deckbuilder pour l'utiliser.</span>
       </div>
       <div class="ac-stack ac-stack--sm bgatester-actions">
-        <a routerLink="/pages/decks" acButton icon="layers" i18n="@@bgatester.openDeckbuilder">Ouvrir le deckbuilder</a>
+        @if (decksAvailable()) {
+          <a routerLink="/pages/decks" acButton icon="layers" i18n="@@bgatester.openDeckbuilder">Ouvrir le deckbuilder</a>
+        }
         <button type="button" acButton variant="secondary" size="sm" (click)="deactivate()" i18n="@@bgatester.deactivate">
           Désactiver le format de test
         </button>

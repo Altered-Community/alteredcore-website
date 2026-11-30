@@ -13,17 +13,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '
     if (isset($_POST['toggle_feature_page'])) {
         if (!adminCanPublish()) { flash('You do not have permission.', 'error'); redirect(BASE_URL . '/admin/pages'); }
         $__fslug = trim($_POST['feature_slug'] ?? '');
-        if ($__fslug !== '') {
-            $__hidden = json_decode(getSetting('plugin_pages_hidden', '[]'), true);
-            if (!is_array($__hidden)) $__hidden = [];
-            $__idx = array_search($__fslug, $__hidden, true);
-            if ($__idx !== false) {
-                array_splice($__hidden, $__idx, 1);
-            } else {
-                $__hidden[] = $__fslug;
-            }
-            saveSetting('plugin_pages_hidden', json_encode(array_values($__hidden)));
+        if ($__fslug !== '' && FeaturePolicy::toggleHiddenPageSlug($__fslug)) {
             flash('Visibility updated.');
+        } elseif ($__fslug !== '') {
+            flash('Unknown feature page.', 'error');
         }
     } elseif ($pid) {
         $__slugRow = $db->prepare(q("SELECT slug FROM {pages} WHERE id = :id LIMIT 1"));
@@ -94,9 +87,8 @@ $coreRows   = array_values(array_filter($allRows, function ($r) use ($__corePage
 $total = count($customRows);
 
 // Feature pages (built here so the search filter can apply to them too)
-$__hiddenFeatureSlugs = json_decode(getSetting('plugin_pages_hidden', '[]'), true);
-if (!is_array($__hiddenFeatureSlugs)) $__hiddenFeatureSlugs = [];
-$__featurePages = featureAllPages();
+$__hiddenFeatureSlugs = FeaturePolicy::current()->hiddenPageSlugs();
+$__featurePages       = FeaturePolicy::current()->allPages();
 // Apply search filter
 if ($search !== '') {
     $__sq = strtolower($search);

@@ -17,6 +17,9 @@ return [
     ],
     'redirects' => static function (string $requestPath, array $query): ?string {
         if (preg_match('#/pages/qrscan/?$#', $requestPath) && !empty($query['r'])) {
+            if (class_exists('FeaturePolicy') && FeaturePolicy::current()->isPageBlocked('card')) {
+                return null;
+            }
             $ref = rawurlencode((string)$query['r']);
             $ql  = rawurlencode(!empty($query['l']) ? (string)$query['l'] : 'en');
             return rtrim((string)BASE_URL, '/') . '/pages/card?ref=' . $ref . '&card_lang=' . $ql;

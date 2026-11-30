@@ -178,7 +178,7 @@ if (canPreviewGroups()) {
                 <i class="fa-solid fa-tags"></i> Categories
             </a>
             <?php endif; ?>
-            <?php if (adminHasSection('community-builders')): ?>
+            <?php if (adminHasSection('community-builders') && FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')): ?>
             <a href="<?= BASE_URL ?>/admin/community-builders"
                class="nav-link <?= in_array($currentAdmin, ['community-builders','community-builders-edit']) ? 'active' : '' ?>">
                 <i class="fa-solid fa-screwdriver-wrench"></i> Community Builders

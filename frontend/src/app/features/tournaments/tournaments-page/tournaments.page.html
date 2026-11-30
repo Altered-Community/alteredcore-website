@@ -77,7 +77,7 @@
         <ul class="ac-list">
           @for (t of d.tournaments; track t.id) {
             <li>
-              <a routerLink="/pages/tournament" [queryParams]="{ id: t.id }" class="ac-list__item tr-row">
+              <ac-feature-link path="/pages/tournament" [queryParams]="{ id: t.id }" linkClass="ac-list__item tr-row" fallbackTag="div">
                 <div class="tr-row__main">
                   <div class="tr-row__title">
                     <span class="ac-text-strong">{{ t.name || 'Tournament #' + t.id }}</span>
@@ -101,7 +101,7 @@
                   </div>
                 </div>
                 <ac-icon name="chevron-right" [size]="16" />
-              </a>
+              </ac-feature-link>
             </li>
           } @empty {
             <li class="ac-empty">

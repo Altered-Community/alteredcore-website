@@ -1,4 +1,5 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import { AcButton } from '../../../ui/buttons';
@@ -44,7 +45,11 @@ const CARD_TYPE_ORDER = ['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION
 })
 export class DeckVoteDetailOverlay {
   private readonly ref = inject<AcOverlayRef<void, DeckVoteDetailData>>(AcOverlayRef);
+  private readonly features = inject(FeatureAccess, { optional: true });
   protected readonly data = this.ref.data;
+  protected readonly showDeckLink = computed(
+    () => !!this.data.deck.url && (this.features?.isUrlVisible(this.data.deck.url) ?? true),
+  );
 
   protected readonly cardGroups = groupCardsByType(this.data.deck.cards);
 

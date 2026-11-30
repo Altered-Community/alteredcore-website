@@ -10,7 +10,7 @@
   } @else if (data.imgSrc) {
     <img class="rich-lightbox__img" [src]="data.imgSrc" [alt]="data.ref" />
   }
-  @if (data.detailUrl) {
+  @if (showDetail()) {
     <button acButton icon="info" [fullWidth]="true" (click)="openDetail()" i18n="@@cardZoom.detail">Accéder au détail</button>
   }
 </div>

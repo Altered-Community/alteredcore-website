@@ -12,7 +12,9 @@
     "importHelpers": true,
     "target": "ES2022",
     "module": "preserve",
+    "resolveJsonModule": true,
     "paths": {
+      "@ac/features-manifest": ["../includes/features-manifest.json"],
       "@ac/core/*": ["./src/app/core/*"],
       "@ac/ui": ["./src/app/ui/index.ts"],
       "@ac/ui/*": ["./src/app/ui/*"],

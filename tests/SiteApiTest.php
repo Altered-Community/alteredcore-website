@@ -99,6 +99,62 @@ assertSame('/pages/iframe?nav=9', $serialized[0]['children'][1]['url'], 'is_ifra
 assertSame(true, $serialized[0]['children'][1]['isIframe'], 'is_iframe flag preserved');
 assertSame(false, strpos($serialized[0]['children'][2]['url'], '{lang}'), '{lang} placeholder resolved in nav item url');
 
+// 4b. Feature link filtering removes disabled tabs, children, orphan section headers/separators, and emptied dropdowns
+assertSame('playset', spaUrlPageSlug('/pages/playset?tab=playset'), 'spaUrlPageSlug strips query string');
+assertSame('decks', spaUrlPageSlug('/sub/pages/decks/abc/edit', '/sub'), 'spaUrlPageSlug strips baseUrl and sub-path');
+assertSame(null, spaUrlPageSlug('https://altered.gg/pages/cards', 'https://alteredcore.org'), 'spaUrlPageSlug ignores external hosts');
+
+$blocked = spaHiddenFeatureSlugSet(featureDisabledPageSlugs(['events', 'tournaments', 'ownership']));
+$filteredNav = spaSerializeNavItems([
+    ['id' => 1, 'label' => 'Events', 'url' => '/pages/events'],
+    [
+        'id'       => 2,
+        'label'    => 'Decks',
+        'url'      => '/pages/decks',
+        'children' => [
+            ['id' => 21, 'label' => 'Decks', 'url' => '#', 'is_section_header' => 1],
+            ['id' => 22, 'label' => 'Decks', 'url' => '/pages/decks'],
+            ['id' => 23, 'label' => 'Competition', 'url' => '#', 'is_section_header' => 1],
+            ['id' => 24, 'label' => 'Tournaments', 'url' => '/pages/tournaments'],
+        ],
+    ],
+    [
+        'id'       => 3,
+        'label'    => 'Digital',
+        'url'      => '/pages/ownership',
+        'children' => [
+            ['id' => 31, 'label' => 'Boosters', 'url' => '/pages/boosters'],
+            ['id' => 32, 'label' => 'Alt arts', 'url' => '/pages/alt-arts'],
+        ],
+    ],
+    ['id' => 4, 'label' => 'News', 'url' => '/pages/news'],
+], $blocked, '');
+assertSame(2, count($filteredNav), 'disabled leaf tab and emptied dropdown are both removed');
+assertSame(2, $filteredNav[0]['id'], 'Decks dropdown remains');
+assertSame(2, count($filteredNav[0]['children']), 'orphan Competition section header pruned along with disabled Tournaments child');
+assertSame(22, $filteredNav[0]['children'][1]['id'], 'active Decks child preserved');
+assertSame(4, $filteredNav[1]['id'], 'unrelated News tab preserved');
+
+// Parent dropdown with blocked own URL keeps remaining active children and neutralizes parent URL
+$rebuilderBlocked = spaHiddenFeatureSlugSet(featureDisabledPageSlugs(['rebuilder']));
+$partialNav = spaSerializeNavItems([
+    [
+        'id'       => 2,
+        'label'    => 'Decks',
+        'url'      => '/pages/decks',
+        'children' => [
+            ['id' => 21, 'label' => 'Decks', 'url' => '#', 'is_section_header' => 1],
+            ['id' => 22, 'label' => 'Decks', 'url' => '/pages/decks'],
+            ['id' => 23, 'label' => 'Competition', 'url' => '#', 'is_section_header' => 1],
+            ['id' => 24, 'label' => 'Tournaments', 'url' => '/pages/tournaments'],
+        ],
+    ],
+], $rebuilderBlocked, '');
+assertSame(1, count($partialNav), 'parent dropdown kept when active children remain');
+assertSame('#', $partialNav[0]['url'], 'parent own blocked URL neutralized to #');
+assertSame(2, count($partialNav[0]['children']), 'only active Competition section + Tournaments remain');
+assertSame(24, $partialNav[0]['children'][1]['id'], 'Tournaments child kept');
+
 // 5. All declared routes in api/v1/site/_router.php map to existing PHP files
 $routerSrc = (string)file_get_contents(__DIR__ . '/../api/v1/site/_router.php');
 preg_match_all("/'file' => '([^']+)'/", $routerSrc, $matches);

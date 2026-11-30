@@ -3,6 +3,7 @@ import { Service, computed, effect, inject, signal, untracked } from '@angular/c
 import { firstValueFrom } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import type { CollectionImportEntry } from './collection-csv';
 import { cardLocale } from '../../../core/i18n/locale.service';
 
@@ -103,6 +104,7 @@ export class CollectionService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSession);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
   private readonly quantities = signal<ReadonlyMap<string, number>>(new Map());
   private readonly on = signal(false);
   /** Cards whose request runs. */
@@ -110,11 +112,12 @@ export class CollectionService {
   /** Last quantity asked per card while its request runs: sent once it ends. */
   private readonly queued = new Map<string, number>();
   /** Copies can be read and changed. */
-  readonly enabled = computed(() => this.on() && this.auth.isLoggedIn());
+  readonly enabled = computed(() => this.on() && this.auth.isLoggedIn() && this.features.isActive('cards'));
 
   constructor() {
     effect(() => {
-      const user = this.auth.isLoggedIn() ? this.auth.username() : null;
+      const active = this.auth.isLoggedIn() && this.features.isActive('cards');
+      const user = active ? this.auth.username() : null;
       untracked(() => {
         this.on.set(false);
         this.quantities.set(new Map());

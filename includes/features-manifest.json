@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "features": {
+    "cards": {
+      "name": "Altered Cards",
+      "description_en": "Card catalog browser, card details, physical collection, playset tracker, and Frontier Uniques format.",
+      "description_fr": "Catalogue de cartes, fiche carte, collection physique, suivi de playset et format Uniques Frontier.",
+      "icon": "layers",
+      "dir": "features/cards",
+      "core": true,
+      "services": ["cards", "collection"],
+      "proxy_services": ["collection"],
+      "spa_hooks": "spa-hooks.php",
+      "pages": [
+        { "slug": "cards", "title_en": "Cards", "title_fr": "Cartes" },
+        { "slug": "card", "title_en": "Card", "title_fr": "Carte" },
+        { "slug": "collection", "title_en": "Collection", "title_fr": "Ma Collection Physique" },
+        { "slug": "playset", "title_en": "Physical Playset", "title_fr": "Playset physique" },
+        { "slug": "bgatester", "title_en": "Test Team", "title_fr": "Équipe de tests" }
+      ],
+      "admin": [
+        { "section": "altered-json", "file": "admin/altered-json.php", "label_en": "Altered JSON", "label_fr": "Altered JSON", "icon": "code" },
+        { "section": "uniques-format", "file": "admin/uniques-format.php", "label_en": "Uniques format", "label_fr": "Format des Uniques", "icon": "map" }
+      ]
+    },
+    "rebuilder": {
+      "name": "Re:Builder",
+      "description_en": "Deck list (/pages/decks), deck viewer (/pages/deck), and deck editor (/pages/deckbuilder), plus community builders and user deck endpoints.",
+      "description_fr": "Liste de decks (/pages/decks), aperçu (/pages/deck) et éditeur de deck (/pages/deckbuilder), ainsi que les endpoints community builders.",
+      "icon": "pencil-ruler",
+      "dir": "features/rebuilder",
+      "core": true,
+      "services": ["decks"],
+      "proxy_services": ["decks"],
+      "spa_hooks": "spa-hooks.php",
+      "core_admin_sections": ["community-builders"],
+      "slug_aliases": [["rebuilder", "decks", "deck", "deckbuilder"]],
+      "pages": [
+        { "slug": "decks", "title_en": "Decks", "title_fr": "Decks" },
+        { "slug": "deck", "title_en": "Deck", "title_fr": "Deck" },
+        { "slug": "deckbuilder", "title_en": "Deck Builder", "title_fr": "Créateur de deck" },
+        { "slug": "rebuilder", "title_en": "Re:Builder", "title_fr": "Re:Builder" }
+      ]
+    },
+    "hero-tier-list": {
+      "name": "Hero Tier List",
+      "description_en": "Interactive drag-and-drop tier list maker for Altered heroes with PNG export.",
+      "description_fr": "Créateur interactif de tier list des héros Altered avec export PNG.",
+      "icon": "list-ordered",
+      "pages": [
+        { "slug": "hero-tier-list", "title_en": "Hero tier list", "title_fr": "Tier list des héros" }
+      ]
+    },
+    "ownership": {
+      "name": "Digital Ownership",
+      "description_en": "Altered digital collection, unopened boosters, ownership history, and default alternate art preferences.",
+      "description_fr": "Collection numérique Altered, boosters à ouvrir, historique ownership et préférences d'arts alternatifs.",
+      "icon": "gift",
+      "dir": "features/ownership",
+      "services": ["ownership"],
+      "proxy_services": ["ownership"],
+      "spa_hooks": "spa-hooks.php",
+      "slug_aliases": [
+        ["ownership-history", "history"],
+        ["ownership-alt-arts", "alt-arts"],
+        ["boosters", "ownership-boosters"]
+      ],
+      "pages": [
+        { "slug": "ownership", "title_en": "Digital Ownership", "title_fr": "Collection Altered" },
+        { "slug": "ownership-collection", "title_en": "My Digital Collection", "title_fr": "Ma collection Altered" },
+        { "slug": "boosters", "title_en": "My Boosters", "title_fr": "Mes boosters" },
+        { "slug": "ownership-history", "title_en": "Ownership History", "title_fr": "Historique ownership" },
+        { "slug": "ownership-alt-arts", "title_en": "Default alt arts", "title_fr": "Arts alternatifs" }
+      ]
+    },
+    "card-scan": {
+      "name": "Card Scan",
+      "description_en": "QR code scanner for Altered cards (/pages/qrscan), optional floating button, and deck scan collect mode.",
+      "description_fr": "Scanner QR de cartes Altered (/pages/qrscan), bouton flottant optionnel et mode scan de deck.",
+      "icon": "qr-code",
+      "dir": "features/card-scan",
+      "spa_hooks": "spa-hooks.php",
+      "pages": [
+        { "slug": "qrscan", "title_en": "Card Scanner", "title_fr": "Scanner de cartes" }
+      ]
+    },
+    "events": {
+      "name": "Events",
+      "description_en": "Unified calendar combining Frontier seasons, physical tournaments (ATT), and BGA tournaments.",
+      "description_fr": "Calendrier unifié combinant saisons Frontier, tournois physiques (ATT) et tournois BGA.",
+      "icon": "calendar",
+      "dir": "features/events",
+      "spa_hooks": "spa-hooks.php",
+      "pages": [
+        { "slug": "events", "title_en": "Events", "title_fr": "Événements" },
+        { "slug": "re-bga-json-download", "title_en": "BGA JSON download", "title_fr": "Téléchargement JSON BGA", "raw_php": true }
+      ],
+      "admin": [
+        { "section": "events-settings", "file": "admin/settings.php", "label_en": "Events Settings", "label_fr": "Paramètres Événements", "icon": "settings" }
+      ]
+    },
+    "tournaments": {
+      "name": "Tournament Reports",
+      "description_en": "Tournament reports backed live by GameApi with decklist decoding and player score adjustments.",
+      "description_fr": "Rapports de tournois alimentés en direct par GameApi avec décodage des decklists et corrections.",
+      "icon": "trophy",
+      "dir": "features/tournaments",
+      "spa_hooks": "spa-hooks.php",
+      "pages": [
+        { "slug": "tournaments", "title_en": "Tournament Reports", "title_fr": "Rapports de tournois" },
+        { "slug": "tournament", "title_en": "Tournament Report", "title_fr": "Rapport de tournoi" }
+      ],
+      "admin": [
+        { "section": "tournament-manage", "file": "admin/tournaments.php", "label_en": "Tournaments", "label_fr": "Tournois", "icon": "trophy" },
+        { "section": "tournament-settings", "file": "admin/settings.php", "label_en": "Tournament Settings", "label_fr": "Paramètres tournois", "icon": "settings" },
+        { "section": "tournament-ranking", "file": "admin/ranking.php", "label_en": "Players & corrections", "label_fr": "Joueurs et corrections", "icon": "medal", "hide_in_nav": true }
+      ]
+    },
+    "equinox-import": {
+      "name": "Equinox Deck Import",
+      "description_en": "Import decklists from official Altered site ZIP/CSV exports directly into user decks.",
+      "description_fr": "Importation de decklists depuis les exports ZIP/CSV du site officiel Altered.",
+      "icon": "file-input",
+      "dir": "features/equinox-import",
+      "services": ["decks"],
+      "slug_aliases": [["equinox-deck-import", "equinox-import"]],
+      "pages": [
+        { "slug": "equinox-deck-import", "title_en": "Import Decks from the Altered Site Export", "title_fr": "Importer des decks depuis l'export du site Altered" }
+      ]
+    },
+    "deck-vote": {
+      "name": "Deck contest vote",
+      "description_en": "Community tier-list voting for the starter decks contest with voting window and results admin.",
+      "description_fr": "Vote communautaire en tier list pour le concours de decks de démarrage, avec fenêtre de vote et résultats.",
+      "icon": "vote",
+      "dir": "features/deck-vote",
+      "services": ["decks"],
+      "slug_aliases": [["deck-vote", "vote"]],
+      "pages": [
+        { "slug": "deck-vote", "title_en": "Decks contest: vote", "title_fr": "Concours de decks : vote" }
+      ],
+      "admin": [
+        { "section": "deck-vote", "file": "admin/results.php", "label_en": "Deck contest vote", "label_fr": "Vote concours de decks", "icon": "vote" }
+      ]
+    },
+    "hidden-creatures": {
+      "name": "Hidden Creatures",
+      "description_en": "Site-wide treasure hunt overlay displaying hidden creatures and secret contest codes on configured pages.",
+      "description_fr": "Chasse au trésor globale affichant des créatures cachées et des codes concours sur les pages configurées.",
+      "icon": "sparkles",
+      "dir": "features/hidden-creatures",
+      "admin": [
+        { "section": "hidden-creatures", "file": "admin/hunt.php", "label_en": "Hidden creatures", "label_fr": "Créatures cachées", "icon": "sparkles" }
+      ]
+    }
+  }
+}

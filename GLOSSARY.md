@@ -8,3 +8,6 @@
 - **Deck**: Player-owned or public card list consisting of a hero, card lines, gameplay format, visibility, archive state, and optional deck-specific alt-art overrides.
 - **Upstream Service**: Remote backend serving Altered domain data (Decks, Collection, Ownership, Cards/Uniques, Tournaments/GameApi, Events).
 - **Feature Endpoint**: Site HTTP endpoint mediating browser calls to local storage or upstream services with session authentication and CSRF protection.
+- **Feature Module**: Self-contained vertical capability of the site (such as Cards, Re:Builder, Digital Ownership, Events, Tournament Reports, Card Scan, Hero Tier List, Equinox Deck Import, Deck Contest Vote, or Hidden Creatures) that can be activated or deactivated site-wide without losing data or group permissions.
+- **Feature Manifest**: Shared declarative catalog listing every Feature Module, its pages, legacy slug aliases, and Upstream Service ownership across server and client.
+- **Feature Policy**: Authoritative rules determining which Feature Modules, pages, Upstream Services, navigation entries, and cross-feature links are accessible for a given visitor.

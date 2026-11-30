@@ -1,6 +1,7 @@
 import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService, type SiteHomePayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
@@ -20,6 +21,7 @@ export type AnnouncementTone = 'info' | 'success' | 'warning' | 'danger' | 'neut
 export class HomePage {
   private readonly api = inject(SiteApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
 
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
@@ -35,7 +37,8 @@ export class HomePage {
     const ann = this.data()?.announcement;
     if (!ann) return null;
     const text = ann.text ?? '';
-    const linkUrl = ann.linkUrl ?? '';
+    const rawLinkUrl = ann.linkUrl ?? '';
+    const linkUrl = rawLinkUrl && this.features.isUrlVisible(rawLinkUrl) ? rawLinkUrl : '';
     if (linkUrl && text.includes('{link}')) {
       const idx = text.indexOf('{link}');
       return {
@@ -46,7 +49,13 @@ export class HomePage {
         after: text.slice(idx + 6),
       };
     }
-    return { before: text, linkLabel: '', linkUrl: '', isBlank: false, after: '' };
+    const cleanText = rawLinkUrl && !linkUrl && text.includes('{link}') ? text.replace('{link}', ann.linkLabel || '') : text;
+    return { before: cleanText, linkLabel: '', linkUrl: '', isBlank: false, after: '' };
+  });
+
+  protected readonly showBannerCta = computed(() => {
+    const b = this.data()?.banner;
+    return !!b?.btnLabel && !!b?.btnUrl && this.features.isUrlVisible(b.btnUrl);
   });
 
   protected readonly emailPlaceholder = $localize`:@@home.newsletter.placeholder:Votre adresse e-mail`;

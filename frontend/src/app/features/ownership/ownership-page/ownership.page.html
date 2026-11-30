@@ -27,34 +27,42 @@
       </div>
     } @else {
       <div class="ac-grid own-hub-grid">
-        <a routerLink="/pages/ownership-collection" [queryParams]="{ source: 'owned' }" class="ac-card ac-card--interactive own-hub-tile">
-          <span class="own-hub-icon"><ac-icon name="layers" [size]="28" /></span>
-          <div class="ac-card__title" i18n="@@ownership.tile.collectionTitle">Propriété numérique</div>
-          <div class="ac-card__meta" i18n="@@ownership.tile.collectionDesc">Parcourez les cartes que vous possédez numériquement.</div>
-        </a>
+        @if (features.isPageVisible('ownership-collection')) {
+          <a routerLink="/pages/ownership-collection" [queryParams]="{ source: 'owned' }" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="layers" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.collectionTitle">Propriété numérique</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.collectionDesc">Parcourez les cartes que vous possédez numériquement.</div>
+          </a>
+        }
 
-        <a routerLink="/pages/boosters" class="ac-card ac-card--interactive own-hub-tile">
-          <span class="own-hub-icon"><ac-icon name="gift" [size]="28" /></span>
-          <div class="ac-card__title" i18n="@@ownership.tile.boostersTitle">Boosters</div>
-          <div class="ac-card__meta" i18n="@@ownership.tile.boostersDesc">Ouvrez les boosters numériques que vous avez reçus.</div>
-          @if (s.boosterCount !== null) {
-            <span class="ac-badge ac-badge--blue">{{ s.boosterCount }} <span i18n="@@ownership.tile.remaining">restant(s)</span></span>
-          }
-        </a>
+        @if (features.isPageVisible('boosters')) {
+          <a routerLink="/pages/boosters" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="gift" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.boostersTitle">Boosters</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.boostersDesc">Ouvrez les boosters numériques que vous avez reçus.</div>
+            @if (s.boosterCount !== null) {
+              <span class="ac-badge ac-badge--blue">{{ s.boosterCount }} <span i18n="@@ownership.tile.remaining">restant(s)</span></span>
+            }
+          </a>
+        }
 
-        <a routerLink="/pages/history" class="ac-card ac-card--interactive own-hub-tile">
-          <span class="own-hub-icon"><ac-icon name="history" [size]="28" /></span>
-          <div class="ac-card__title" i18n="@@ownership.tile.historyTitle">Historique</div>
-          <div class="ac-card__meta" i18n="@@ownership.tile.historyDesc">Consultez toutes les transactions qui ont modifié vos propriétés.</div>
-        </a>
+        @if (features.isPageVisible('history')) {
+          <a routerLink="/pages/history" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="history" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.historyTitle">Historique</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.historyDesc">Consultez toutes les transactions qui ont modifié vos propriétés.</div>
+          </a>
+        }
 
-        <a routerLink="/pages/alt-arts" class="ac-card ac-card--interactive own-hub-tile">
-          <span class="own-hub-icon"><ac-icon name="palette" [size]="28" /></span>
-          <div class="ac-card__title" i18n="@@ownership.tile.altArtsTitle">Arts alternatifs par défaut</div>
-          <div class="ac-card__meta" i18n="@@ownership.tile.altArtsDesc">
-            Choisissez l'illustration que prend chaque exemplaire d'une carte quand vous l'ajoutez à un deck.
-          </div>
-        </a>
+        @if (features.isPageVisible('alt-arts')) {
+          <a routerLink="/pages/alt-arts" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="palette" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.altArtsTitle">Arts alternatifs par défaut</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.altArtsDesc">
+              Choisissez l'illustration que prend chaque exemplaire d'une carte quand vous l'ajoutez à un deck.
+            </div>
+          </a>
+        }
 
         @if (s.importUrl) {
           <a [href]="s.importUrl" target="_blank" rel="noopener" class="ac-card ac-card--interactive own-hub-tile">
