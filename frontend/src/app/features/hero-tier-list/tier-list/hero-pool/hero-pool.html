@@ -26,12 +26,7 @@
     }
   </div>
   @if (sets().length > 1) {
-    <select #set class="ac-select" [value]="setFilter()" (change)="setFilter.set(set.value)" i18n-aria-label="@@pool.sets" aria-label="Extensions">
-      <option value="" i18n="@@pool.sets.all">Toutes les extensions</option>
-      @for (s of sets(); track s.id) {
-        <option [value]="s.id">{{ s.name }}</option>
-      }
-    </select>
+    <ac-select [options]="setOptions()" [value]="setFilter()" (valueChange)="setFilter.set($event ?? '')" i18n-ariaLabel="@@pool.sets" ariaLabel="Extensions" />
   }
 </div>
 

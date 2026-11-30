@@ -24,11 +24,12 @@ describe('LocaleService & cardLocale', () => {
     expect(SITE_LANG_OPTIONS.map((o) => o.value)).toEqual(['en', 'fr', 'es', 'it', 'de']);
   });
 
-  it('switchLanguage refreshes bootstrap without reloading when uiLang stays en (en -> es)', async () => {
+  it('switchLanguage reloads even when uiLang stays en (en -> es) and updates html lang', async () => {
     let reloaded = false;
     const fakeDoc = {
+      documentElement: { lang: 'en' },
       getElementById: () => null,
-      defaultView: { location: { reload: () => { reloaded = true; } } },
+      defaultView: { location: { pathname: '/pages/cards', search: '', hash: '', reload: () => { reloaded = true; }, replace: () => undefined } },
     };
     setRuntimeConfigForTests({ lang: 'en', uiLang: 'en' });
     TestBed.configureTestingModule({
@@ -40,24 +41,30 @@ describe('LocaleService & cardLocale', () => {
     const p = locale.switchLanguage('es');
     const langReq = http.expectOne('/api/v1/site/lang');
     expect(langReq.request.body).toEqual({ lang: 'es' });
-    langReq.flush({ ok: true });
-
-    await Promise.resolve();
-    const bootReq = http.expectOne('/api/v1/site/bootstrap');
-    bootReq.flush({ lang: 'es', uiLang: 'en' });
+    langReq.flush({ ok: true, lang: 'es', uiLang: 'en' });
     await p;
 
-    expect(reloaded).toBe(false);
-    expect(locale.lang()).toBe('es');
+    expect(reloaded).toBe(true);
     expect(siteLocale()).toBe('es');
+    expect(fakeDoc.documentElement.lang).toBe('es');
     http.verify();
   });
 
-  it('switchLanguage reloads when uiLang flips (fr -> en)', async () => {
+  it('switchLanguage strips ?lang= from URL before reloading so initLang does not revert it', async () => {
+    let replacedWith: string | null = null;
     let reloaded = false;
     const fakeDoc = {
+      documentElement: { lang: 'fr' },
       getElementById: () => null,
-      defaultView: { location: { reload: () => { reloaded = true; } } },
+      defaultView: {
+        location: {
+          pathname: '/pages/news',
+          search: '?lang=fr&cat=2',
+          hash: '#top',
+          reload: () => { reloaded = true; },
+          replace: (url: string) => { replacedWith = url; },
+        },
+      },
     };
     setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr' });
     TestBed.configureTestingModule({
@@ -67,10 +74,98 @@ describe('LocaleService & cardLocale', () => {
     const http = TestBed.inject(HttpTestingController);
 
     const p = locale.switchLanguage('en');
-    http.expectOne('/api/v1/site/lang').flush({ ok: true });
+    http.expectOne('/api/v1/site/lang').flush({ ok: true, lang: 'en', uiLang: 'en' });
+    await p;
+
+    expect(reloaded).toBe(false);
+    expect(replacedWith).toBe('/pages/news?cat=2#top');
+    http.verify();
+  });
+
+  it('switchLanguage refreshes CSRF and retries once after HTTP 403', async () => {
+    let reloaded = false;
+    const fakeDoc = {
+      documentElement: { lang: 'fr' },
+      getElementById: () => null,
+      defaultView: { location: { pathname: '/', search: '', hash: '', reload: () => { reloaded = true; }, replace: () => undefined } },
+    };
+    setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr', csrf: 'stale' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+    });
+    const locale = TestBed.inject(LocaleService);
+    const http = TestBed.inject(HttpTestingController);
+
+    const p = locale.switchLanguage('en');
+    http.expectOne('/api/v1/site/lang').flush({ error: 'csrf' }, { status: 403, statusText: 'Forbidden' });
+    await new Promise((r) => setTimeout(r, 0));
+    http.expectOne('/api/v1/site/bootstrap').flush({ lang: 'fr', uiLang: 'fr', csrf: 'fresh' });
+    await new Promise((r) => setTimeout(r, 0));
+    http.expectOne('/api/v1/site/lang').flush({ ok: true, lang: 'en', uiLang: 'en' });
     await p;
 
     expect(reloaded).toBe(true);
+    http.verify();
+  });
+
+  it('selectLanguage rolls back selection cleanly on HTTP error and on concurrent switch', async () => {
+    const fakeDoc = {
+      documentElement: { lang: 'fr' },
+      getElementById: () => null,
+      defaultView: { location: { pathname: '/', search: '', hash: '', reload: () => undefined, replace: () => undefined } },
+    };
+    setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+    });
+    const locale = TestBed.inject(LocaleService);
+    const http = TestBed.inject(HttpTestingController);
+
+    expect(locale.selection()).toBe('fr');
+
+    // Start first switch: selection optimistically moves to 'en'
+    const first = locale.selectLanguage('en');
+    expect(locale.selection()).toBe('en');
+
+    // Concurrent second switch while first is in flight returns false and rolls selection back to 'fr'
+    const concurrent = await locale.selectLanguage('de');
+    expect(concurrent).toBe(false);
+    expect(locale.selection()).toBe('fr');
+
+    // First switch fails with 500 -> returns false and keeps selection at 'fr'
+    http.expectOne('/api/v1/site/lang').flush({ error: 'server' }, { status: 500, statusText: 'Server Error' });
+    expect(await first).toBe(false);
+    expect(locale.selection()).toBe('fr');
+    http.verify();
+  });
+
+  it('saveAccountPreference retries once on HTTP 403 and reloads when language changes', async () => {
+    let reloaded = false;
+    const fakeDoc = {
+      documentElement: { lang: 'fr' },
+      getElementById: () => null,
+      defaultView: { location: { pathname: '/pages/account', search: '', hash: '', reload: () => { reloaded = true; }, replace: () => undefined } },
+    };
+    setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr', csrf: 'stale' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+    });
+    const locale = TestBed.inject(LocaleService);
+    const http = TestBed.inject(HttpTestingController);
+
+    const p = locale.saveAccountPreference('en');
+    http.expectOne('/api/v1/site/account').flush({ error: 'csrf' }, { status: 403, statusText: 'Forbidden' });
+    await new Promise((r) => setTimeout(r, 0));
+    http.expectOne('/api/v1/site/bootstrap').flush({ lang: 'fr', uiLang: 'fr', csrf: 'fresh' });
+    await new Promise((r) => setTimeout(r, 0));
+    const retry = http.expectOne('/api/v1/site/account');
+    expect(retry.request.body).toEqual({ action: 'save_preferences', lang_pref: 'en' });
+    retry.flush({ ok: true, langPref: 'en', lang: 'en', uiLang: 'en' });
+    await p;
+
+    expect(reloaded).toBe(true);
+    expect(siteLocale()).toBe('en');
+    expect(fakeDoc.documentElement.lang).toBe('en');
     http.verify();
   });
 });

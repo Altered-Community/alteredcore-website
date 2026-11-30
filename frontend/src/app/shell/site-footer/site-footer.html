@@ -41,7 +41,7 @@
 
     <div class="footer-mobile-controls">
       <button type="button" [acIconButton]="isDark() ? 'sun' : 'moon'" [ariaLabel]="themeLabel()" (click)="toggleTheme()"></button>
-      <ac-segmented [ariaLabel]="langLabel" [options]="langOptions" [value]="lang()" (valueChange)="setLang($event)" />
+      <ac-segmented [ariaLabel]="langLabel" [options]="langOptions" [value]="langSelection()" (valueChange)="setLang($event)" />
     </div>
 
     <div class="footer-bottom">

@@ -60,7 +60,7 @@
     @if (deck.opening()) {
       <span class="ac-sr-only" role="status">{{ loadingLabel }}</span>
     }
-    <main class="main">
+    <div class="main">
       @if (!bp.compact()) {
         <app-deck-bar [legality]="legality()" (showLegality)="showLegality()">
           <div barActions class="bar-actions">
@@ -198,7 +198,7 @@
         }
         @default never;
       }
-    </main>
+    </div>
 
   </div>
 

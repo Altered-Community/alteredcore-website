@@ -202,6 +202,14 @@ $hiddenFeatureAdmin = spaResolveRouteMetaWith(
 );
 assertSame(200, $hiddenFeatureAdmin['status'], 'hidden feature slug stays 200 for admin');
 
+$disabledFeatureAdmin = spaResolveRouteMetaWith(
+    '/sub/pages/history',
+    [],
+    ['isAdmin' => true, 'disabledFeatureSlugs' => ['ownership-history']] + $baseCtx
+);
+assertSame(404, $disabledFeatureAdmin['status'], 'deactivated feature alias returns 404 even for admin');
+assertSame('noindex, nofollow', $disabledFeatureAdmin['robots'], 'deactivated feature alias sets noindex');
+
 // 8. Generalized featureSpaHooks slug_aliases & redirects + discover data / shim hygiene
 $expandedAliases = spaHiddenFeatureSlugSet(['ownership-history']);
 assertTrue(isset($expandedAliases['history']), 'spaHiddenFeatureSlugSet expands ownership aliases via featureSpaHooks');

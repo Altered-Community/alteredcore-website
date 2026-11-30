@@ -75,6 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ?: (strpos((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''), 'fr') !== false ? 'fr' : DEFAULT_LANG);
     $newLang = getLang();
     $newUiLang = getUiLang();
+    session_write_close();
     apiReply(200, [
         'ok'       => true,
         'langPref' => $langPref ?? '',

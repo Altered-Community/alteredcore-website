@@ -190,7 +190,7 @@
       </div>
     }
 
-    <main class="main">
+    <div class="main">
       @if (deck.saveError(); as saveError) {
         <div class="banner error" role="alert">
           <span class="message">
@@ -243,7 +243,7 @@
         }
         @default never;
       }
-    </main>
+    </div>
 
     @if (!bp.compact()) {
       @let drawer = deckDrawer();

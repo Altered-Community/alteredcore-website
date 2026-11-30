@@ -70,12 +70,18 @@ export class AcUniqueSnapshot {
     const [{ toBlob }, fontEmbedCSS] = await Promise.all([import('html-to-image'), this.fonts()]);
     const box = document.createElement('div');
     box.setAttribute('aria-hidden', 'true');
-    box.style.cssText = `position:fixed;left:-${2 * SNAPSHOT_WIDTH}px;top:0;width:${SNAPSHOT_WIDTH}px;height:${SNAPSHOT_HEIGHT}px;pointer-events:none;`;
+    box.style.cssText =
+      `position:fixed;left:-10000px;top:0;width:${SNAPSHOT_WIDTH}px;height:${SNAPSHOT_HEIGHT}px;` +
+      'overflow:hidden;opacity:0;z-index:-1;pointer-events:none;contain:layout paint;';
     const copy = node.cloneNode(true) as HTMLElement;
     copy.querySelector('.snapshot')?.remove();
     box.append(copy);
-    // Same shadow root as the card: its (emulated) component styles apply to the copy.
-    (node.parentNode ?? document.body).appendChild(box);
+    // Attach to document.body (or the enclosing ShadowRoot if any), never inside a card tile whose
+    // CSS transform / containment turns `position: fixed` into a local containing block and flashes
+    // the full-size 744x1039 clone on the left side of the viewport.
+    const root = node.getRootNode();
+    const mount = root instanceof ShadowRoot ? root : document.body;
+    mount.appendChild(box);
     try {
       await Promise.all([...copy.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined)));
       // html-to-image copies an <svg> as is, without its children's computed styles: the QR code's class fills.

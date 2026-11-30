@@ -8,7 +8,9 @@ $slug = trim((string)($_GET['slug'] ?? ''));
 $navId = (int)($_GET['nav'] ?? 0);
 
 if ($slug === 'privacy') {
-    $content = getSetting('privacy_content_' . $lang);
+    $content = getSetting('privacy_content_' . $lang)
+        ?: getSetting('privacy_content_' . $uiLang)
+        ?: getSetting('privacy_content_en');
     apiReply(200, [
         'type'        => 'privacy',
         'slug'        => 'privacy',

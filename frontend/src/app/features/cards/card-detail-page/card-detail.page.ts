@@ -22,7 +22,7 @@ import { FavoritesService } from '../../shared/domain/favorites.service';
 import { allowedInFormat } from '../../shared/domain/format-rules';
 import { BGA_SETS, visibleFormats } from '../../shared/domain/formats';
 import { FormatsService } from '../../shared/domain/formats.service';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { siteLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { localizedText, type Card, type Deck, type Locale, type Localized } from '../../shared/domain/models';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcStepper } from '../../../ui/buttons';
@@ -163,7 +163,7 @@ export class CardDetailPage {
       const tId = (params.get('tournament') ?? '').trim();
       this.tournamentId.set(tId);
       const valid = r.split('_')[5]?.startsWith('U') ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es'];
-      const chosen = valid.includes(langParam) ? langParam : valid.includes(cardLocale()) ? cardLocale() : 'en';
+      const chosen = valid.includes(langParam) ? langParam : valid.includes(siteLocale()) ? siteLocale() : 'en';
       this.cardLang.set(chosen);
       this.showArtwork.set(false);
       if (r !== this.ref()) {

@@ -14,6 +14,7 @@
       </a>
 
       <button
+        #accountBtn
         type="button"
         class="az-account-btn"
         [attr.aria-expanded]="accountOpen()"
@@ -44,7 +45,7 @@
 
   <div class="az-navband">
     <div class="az-navband-inner">
-      <nav class="az-nav-list" [attr.aria-label]="labels.menu">
+      <nav #navList class="az-nav-list" [attr.aria-label]="labels.menu">
         @for (item of navItems(); track item.id) {
           @if (item.isSidebarToggle) {
             <button type="button" class="nav-link" [title]="item.label" (click)="openSidebar.emit()">
@@ -59,6 +60,7 @@
             <button
               type="button"
               class="nav-link dropdown-toggle"
+              [class.active]="isDropdownActive(item)"
               [class.show]="openMegaId() === item.id"
               [attr.aria-expanded]="openMegaId() === item.id"
               [title]="item.label"
@@ -225,7 +227,7 @@
 
 @if (accountOpen()) {
   <button type="button" class="az-am-backdrop" [attr.aria-label]="labels.closeMenu" (click)="closePanels()"></button>
-  <div class="az-account-menu" role="dialog" [attr.aria-label]="labels.account">
+  <div class="az-account-menu" role="dialog" [attr.aria-label]="labels.account" [style.--az-am-caret]="accountCaretRight()">
     @if (isLoggedIn()) {
       <div class="az-am-head">
         <span class="ac-avatar az-am-avatar is-user" aria-hidden="true">{{ userInitial() }}</span>
@@ -288,7 +290,7 @@
 
     <div class="az-am-section">
       <span class="az-am-label">{{ labels.language }}</span>
-      <ac-segmented [ariaLabel]="labels.language" [fullWidth]="true" [options]="langOptions" [value]="lang()" (valueChange)="setLang($event)" />
+      <ac-segmented [ariaLabel]="labels.language" [fullWidth]="true" [options]="langOptions" [value]="langSelection()" (valueChange)="setLang($event)" />
     </div>
 
     @if (isLoggedIn()) {

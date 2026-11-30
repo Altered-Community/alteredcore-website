@@ -1,6 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { SiteLang } from '../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
@@ -23,7 +22,7 @@ export class AcSiteFooter {
   protected readonly siteName = this.bootstrap.siteName;
   protected readonly footer = this.bootstrap.footer;
   protected readonly isDark = computed(() => this.theme.theme() === 'dark');
-  protected readonly lang = this.locale.lang;
+  protected readonly langSelection = this.locale.selection;
   protected readonly langOptions = SITE_LANG_OPTIONS;
   protected readonly columns = computed(() =>
     this.footer().columns.map((col, idx) => ({
@@ -46,6 +45,6 @@ export class AcSiteFooter {
   }
 
   protected setLang(lang: string | undefined): void {
-    if (lang) void this.locale.switchLanguage(lang as SiteLang);
+    void this.locale.selectLanguage(lang);
   }
 }

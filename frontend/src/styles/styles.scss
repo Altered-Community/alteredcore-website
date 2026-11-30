@@ -264,6 +264,20 @@ ac-icon > :is(.fak, .fa-kit) {
   }
 }
 
+.table-sm :is(th, td) {
+  padding: var(--ac-space-1-5) var(--ac-space-2);
+}
+
+.table-dark {
+  color: inherit;
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .badge {
   display: inline-flex;
   align-items: center;
@@ -285,49 +299,105 @@ ac-icon > :is(.fak, .fa-kit) {
   max-width: var(--ac-site-max-width);
 }
 
-/* Lightweight layout & utility classes for admin-authored TinyMCE HTML */
+/* Lightweight Bootstrap-compatible 12-column grid & utility classes for admin-authored CMS HTML.
+   Uses Bootstrap's negative-margin + column-padding gutter model (not flex column-gap) so CMS/plugin
+   stylesheets that override column percentages summing to 100% (e.g. 22.5% + 77.5% on Quick Rules)
+   stay side-by-side instead of wrapping onto a second line. */
 .row {
-  --ac-row-gap: var(--ac-space-4);
+  --ac-gutter-x: var(--ac-space-6);
+  --ac-gutter-y: 0px;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ac-row-gap);
+  margin-inline: calc(-0.5 * var(--ac-gutter-x));
+  row-gap: var(--ac-gutter-y);
 }
 
-.row.g-0 { --ac-row-gap: 0px; }
-.row.g-1 { --ac-row-gap: var(--ac-space-1); }
-.row.g-2 { --ac-row-gap: var(--ac-space-2); }
-.row.g-3 { --ac-row-gap: var(--ac-space-3); }
-.row.g-4 { --ac-row-gap: var(--ac-space-4); }
+.row > * {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 100%;
+  padding-inline: calc(0.5 * var(--ac-gutter-x));
+  min-width: 0;
+}
 
-.row > .col { flex: 1 0 0%; min-width: 0; }
-.col-12 { flex: 0 0 auto; width: 100%; }
+.row.g-0 { --ac-gutter-x: 0px; --ac-gutter-y: 0px; }
+.row.g-1 { --ac-gutter-x: var(--ac-space-1); --ac-gutter-y: var(--ac-space-1); }
+.row.g-2 { --ac-gutter-x: var(--ac-space-2); --ac-gutter-y: var(--ac-space-2); }
+.row.g-3 { --ac-gutter-x: var(--ac-space-4); --ac-gutter-y: var(--ac-space-4); }
+.row.g-4 { --ac-gutter-x: var(--ac-space-6); --ac-gutter-y: var(--ac-space-6); }
+.row.gx-0 { --ac-gutter-x: 0px; }
+.row.gx-2 { --ac-gutter-x: var(--ac-space-2); }
+.row.gx-3 { --ac-gutter-x: var(--ac-space-4); }
+.row.gx-4 { --ac-gutter-x: var(--ac-space-6); }
+.row.gy-2 { --ac-gutter-y: var(--ac-space-2); }
+.row.gy-3 { --ac-gutter-y: var(--ac-space-4); }
+.row.gy-4 { --ac-gutter-y: var(--ac-space-6); }
+
+.row > .col { flex: 1 0 0%; width: auto; }
+.row > .col-auto { flex: 0 0 auto; width: auto; }
 
 $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 
-@mixin col-rules($prefix) {
+@mixin col-base-rules {
   @each $n in $grid-cols {
-    $pct: calc($n * 100% / 12);
-    $gap-factor: calc((12 - $n) / 12);
-    .col-#{$prefix}-#{$n} {
+    .col-#{$n} {
       flex: 0 0 auto;
-      width: calc(#{$pct} - var(--ac-row-gap, var(--ac-space-4)) * #{$gap-factor});
-      min-width: 0;
+      width: calc(#{$n} * 100% / 12);
     }
   }
 }
 
+@mixin col-rules($prefix) {
+  .row > .col-#{$prefix} {
+    flex: 1 0 0%;
+    width: auto;
+  }
+  .row > .col-#{$prefix}-auto {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  @each $n in $grid-cols {
+    .col-#{$prefix}-#{$n} {
+      flex: 0 0 auto;
+      width: calc(#{$n} * 100% / 12);
+    }
+  }
+}
+
+@include col-base-rules;
 @media (min-width: 768px) { @include col-rules(sm); }
 @media (min-width: 768px) { @include col-rules(md); }
 @media (min-width: 1200px) { @include col-rules(lg); }
 @media (min-width: 1200px) { @include col-rules(xl); }
 
+.d-none { display: none; }
 .d-flex { display: flex; }
 .d-block { display: block; }
+.d-inline { display: inline; }
+.d-inline-block { display: inline-block; }
 .d-inline-flex { display: inline-flex; }
+
+@media (min-width: 768px) {
+  .d-md-none { display: none; }
+  .d-md-block { display: block; }
+  .d-md-flex { display: flex; }
+  .d-md-inline-flex { display: inline-flex; }
+}
+
+@media (min-width: 1200px) {
+  .d-lg-none { display: none; }
+  .d-lg-block { display: block; }
+  .d-lg-flex { display: flex; }
+  .d-lg-inline-flex { display: inline-flex; }
+}
+
 .flex-column { flex-direction: column; }
 .flex-wrap { flex-wrap: wrap; }
+.flex-shrink-0 { flex-shrink: 0; }
 .align-items-center { align-items: center; }
 .align-items-start { align-items: flex-start; }
+.align-items-end { align-items: flex-end; }
+.align-items-baseline { align-items: baseline; }
 .justify-content-between { justify-content: space-between; }
 .justify-content-center { justify-content: center; }
 .gap-1 { gap: var(--ac-space-1); }
@@ -336,6 +406,10 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 .gap-4 { gap: var(--ac-space-4); }
 
 .m-0 { margin: 0; }
+.mx-auto { margin-inline: auto; }
+.my-2 { margin-block: var(--ac-space-2); }
+.my-3 { margin-block: var(--ac-space-3); }
+.my-4 { margin-block: var(--ac-space-4); }
 .mt-1 { margin-top: var(--ac-space-1); }
 .mt-2 { margin-top: var(--ac-space-2); }
 .mt-3 { margin-top: var(--ac-space-3); }
@@ -351,13 +425,18 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 .ms-2 { margin-left: var(--ac-space-2); }
 .me-1 { margin-right: var(--ac-space-1); }
 .me-2 { margin-right: var(--ac-space-2); }
+.p-0 { padding: 0; }
 .p-2 { padding: var(--ac-space-2); }
 .p-3 { padding: var(--ac-space-3); }
 .p-4 { padding: var(--ac-space-6); }
 .p-5 { padding: var(--ac-space-12); }
+.pt-3 { padding-top: var(--ac-space-3); }
+.py-2 { padding-block: var(--ac-space-2); }
 .py-3 { padding-block: var(--ac-space-3); }
 .py-4 { padding-block: var(--ac-space-4); }
 .py-5 { padding-block: var(--ac-space-6); }
+.px-0 { padding-inline: 0; }
+.px-2 { padding-inline: var(--ac-space-2); }
 .px-3 { padding-inline: var(--ac-space-3); }
 .px-4 { padding-inline: var(--ac-space-4); }
 
@@ -367,12 +446,16 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 }
 
 .w-100 { width: 100%; }
+.h-100 { height: 100%; }
 .h-auto { height: auto; }
+.float-right { float: right; }
+.list-unstyled { list-style: none; padding-left: 0; }
 .img-fluid { max-width: 100%; height: auto; }
 .rounded { border-radius: var(--ac-radius-control); }
 .rounded-circle { border-radius: 50%; }
 .rounded-pill { border-radius: var(--ac-radius-pill); }
 .fw-bold { font-weight: 700; }
+.fs-5 { font-size: var(--ac-font-size-title-sm); }
 .small { font-size: var(--ac-font-size-small); }
 .lead { font-size: var(--ac-font-size-title); font-weight: 300; line-height: 1.5; }
 .h1, .h2, .h3 { font: var(--ac-font-display); }
@@ -383,7 +466,7 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 .text-lowercase { text-transform: lowercase; }
 .text-capitalize { text-transform: capitalize; }
 .text-center { text-align: center; }
-.text-muted { color: var(--ac-color-text-muted); }
+.text-muted, .text-secondary { color: var(--ac-color-text-muted); }
 .text-primary { color: var(--ac-color-primary); }
 .text-success { color: var(--ac-color-success); }
 .text-danger { color: var(--ac-color-required); }
@@ -399,12 +482,19 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 :where(ac-rich-content h2, ac-rich-content h3) {
   font: var(--ac-font-display);
   letter-spacing: var(--ac-letter-spacing-display);
-  color: var(--ac-color-text);
 }
 
 :where(ac-rich-content h4) {
   font: var(--ac-font-heading);
+}
+
+:where(ac-rich-content > :is(h1, h2, h3, h4, h5, h6), ac-rich-content.ac-prose :is(h1, h2, h3, h4, h5, h6)) {
   color: var(--ac-color-text);
+}
+
+/* Custom-themed CMS sections (e.g. dark dashboard wrappers like .sdu-wrap) inherit their container text color. */
+:where(ac-rich-content * :is(h1, h2, h3, h4, h5, h6)) {
+  color: inherit;
 }
 
 :where(*) {

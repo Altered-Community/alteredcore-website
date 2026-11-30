@@ -4,7 +4,7 @@
   </ac-app-bar>
 }
 
-<main class="page" [class.with-nav]="bp.compact()">
+<div class="page" [class.with-nav]="bp.compact()">
   @if (!bp.compact()) {
     <div class="head">
       <h1>Decks</h1>
@@ -177,7 +177,7 @@
   @if (bp.compact() && tab() === 'mine') {
     <button acButton variant="secondary" size="lg" icon="upload" [fullWidth]="true" (click)="importDeck()" i18n="@@decks.page.importDeck">Importer un deck</button>
   }
-</main>
+</div>
 
 @if (bp.compact()) {
   <ac-bottom-nav ariaLabel="Decks" [items]="navItems()" />

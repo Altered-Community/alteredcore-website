@@ -26,6 +26,10 @@
   min-width: 0;
 }
 
+.content-body :where(ac-rich-content > .container, ac-rich-content > .container-fluid) {
+  padding-inline: 0;
+}
+
 .content-skeleton {
   height: 260px;
 }

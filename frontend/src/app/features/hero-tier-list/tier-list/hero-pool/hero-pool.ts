@@ -1,6 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { FACTIONS, FACTION_NAMES, FACTION_TOKENS, HERO_SET_NAMES, type Faction } from '../../core/heroes';
 import { TierListStore } from '../../core/tier-list.store';
+import { AcSelect, type AcOption } from '../../../../ui/fields';
 import { AcIcon } from '../../../../ui/icon';
 import { dragItems } from '../drag/drag-items';
 import { HeroDrag, POOL_LIST } from '../drag/hero-drag';
@@ -12,7 +13,7 @@ import { HeroTile } from '../hero-tile/hero-tile';
  */
 @Component({
   selector: 'ac-hero-pool',
-  imports: [HeroTile, AcIcon],
+  imports: [HeroTile, AcIcon, AcSelect],
   host: {
     '[class.is-over]': 'isOver()',
   },
@@ -42,6 +43,11 @@ export class HeroPool {
       .filter((s) => present.has(s))
       .map((s) => ({ id: s, name: HERO_SET_NAMES[s] }));
   });
+
+  protected readonly setOptions = computed<AcOption[]>(() => [
+    { value: '', label: $localize`:@@pool.sets.all:Toutes les extensions` },
+    ...this.sets().map((s) => ({ value: s.id, label: s.name })),
+  ]);
 
   protected readonly visible = computed(() => {
     const q = normalize(this.query());

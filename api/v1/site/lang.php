@@ -17,4 +17,6 @@ if ($userId > 0) {
         // Ignore DB errors when updating optional user preference.
     }
 }
-apiReply(200, ['ok' => true, 'lang' => $lang, 'uiLang' => getUiLang()]);
+$uiLang = getUiLang();
+session_write_close();
+apiReply(200, ['ok' => true, 'lang' => $lang, 'uiLang' => $uiLang]);
