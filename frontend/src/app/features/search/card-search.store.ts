@@ -169,8 +169,11 @@ export class CardSearchStore {
 
   constructor() {
     // Keeps loading pages while the sentinel stays visible.
+    // Reading `state()` tracks query transitions even when page 1 resolves synchronously from the
+    // session cache (`loading()` stays false and `page()` stays 1, e.g. clearing an artist filter).
     effect(() => {
-      if (!this.wantMore() || this.loading() || this.page() === 0) return;
+      const s = this.state();
+      if (!this.wantMore() || this.loading() || s.page === 0 || s.next === null) return;
       this.loadMore();
     });
 

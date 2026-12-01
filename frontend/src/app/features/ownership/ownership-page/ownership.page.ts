@@ -5,6 +5,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { OwnershipApiService } from '../../shared/domain/ownership-api.service';
+import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 
@@ -17,7 +18,7 @@ interface OwnershipSummaryPayload {
 
 @Component({
   selector: 'app-ownership-page',
-  imports: [RouterLink, AcButton, AcIcon],
+  imports: [RouterLink, AcButton, AcIcon, OwnershipSubnav],
   templateUrl: './ownership.page.html',
   styleUrl: './ownership.page.scss',
 })

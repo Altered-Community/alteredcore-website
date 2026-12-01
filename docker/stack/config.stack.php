@@ -26,7 +26,7 @@ define('TINYMCE_API_KEY', '');
 define('GITHUB_APP_ID',              '');
 define('GITHUB_APP_INSTALLATION_ID', '');
 define('GITHUB_APP_PRIVATE_KEY', '');
-define('GITHUB_REPO', 'owner/community-feedback');
+define('GITHUB_REPO', 'Altered-Community/community-feedback');
 
 // Cards, Uniques search and CDN stay on production (read-only). Decks run locally; Re:Builder SPA
 // reaches them through the site's relay (/api/v1/services/decks), never directly.

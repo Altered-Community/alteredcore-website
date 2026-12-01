@@ -29,7 +29,7 @@ h2 {
   display: flex;
   align-items: center;
 }
-.row {
+.tbl-row {
   display: flex;
   align-items: center;
   gap: var(--ac-space-2-5);
@@ -37,10 +37,10 @@ h2 {
   padding: 0 var(--ac-space-3);
   border-bottom: 1px solid var(--ac-color-divider);
 }
-.row:last-child {
+.tbl-row:last-child {
   border-bottom: none;
 }
-.row.cols {
+.tbl-row.cols {
   height: 32px;
   font-size: var(--ac-font-size-caption);
   font-weight: 700;

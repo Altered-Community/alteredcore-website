@@ -1,11 +1,6 @@
 <div class="ac-page ac-page--wide alt-arts-page">
   <header class="ac-page-header">
-    <div>
-      <h1 class="ac-page-header__title" i18n="@@altArts.title">Arts alternatifs par défaut</h1>
-      <p class="ac-page-header__subtitle" i18n="@@altArts.intro">
-        Choisissez l'illustration des 1ère, 2ème et 3ème copies de chaque carte : vos choix s'appliquent à tous vos decks.
-      </p>
-    </div>
+    <h1 class="ac-page-header__title" i18n="@@altArts.title">Arts alternatifs par défaut</h1>
   </header>
 
   @if (!ownedEnabled()) {
@@ -15,6 +10,9 @@
     </div>
   } @else {
     <app-ownership-subnav active="alt-arts" />
+    <p class="ac-text-muted alt-arts-intro" i18n="@@altArts.intro">
+      Choisissez l'illustration des 1ère, 2ème et 3ème copies de chaque carte : vos choix s'appliquent à tous vos decks.
+    </p>
 
     @if (!isLoggedIn()) {
       <div class="ac-card ac-stack">

@@ -70,9 +70,9 @@
           <select class="ac-select" [value]="copiesFilter()" (change)="onCopiesChange($event)" i18n-aria-label="@@playset.copiesFilter" aria-label="Exemplaires">
             <option value="" i18n="@@playset.copiesAll">Toutes quantités</option>
             <option value="0">0</option>
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3+</option>
+            <option value="1-2">1–2</option>
+            <option value="3">3</option>
+            <option value="4plus">4+</option>
           </select>
           <div class="ac-input-icon">
             <ac-icon name="search" />
@@ -95,20 +95,29 @@
         </div>
       } @else {
         <div class="playset-cards-grid">
-          @for (c of cards(); track c.reference) {
+          @for (c of cards(); track c.baseReference ?? c.reference) {
             <article class="ac-card ac-card--sm ac-stack ac-stack--sm playset-card">
               <ac-feature-link path="/pages/card" [queryParams]="{ ref: c.reference }" linkClass="playset-card__link" fallbackTag="div">
-                <img [src]="cardImg(c.reference)" [alt]="cardName(c)" loading="lazy" />
+                <img [src]="cardImg(c)" [alt]="cardName(c)" loading="lazy" />
                 <span class="ac-text-small ac-text-strong">{{ cardName(c) }}</span>
               </ac-feature-link>
-              @if (coll.enabled()) {
-                <ac-stepper
-                  [value]="qtyFor(c)"
-                  [min]="0"
-                  [max]="99"
-                  (valueChange)="onStepperChange(c.reference, $event)"
-                />
-              }
+              <div class="playset-versions">
+                @for (v of c.versions; track v.reference) {
+                  <div class="playset-version">
+                    <span class="ac-tag">{{ versionTag(v) }}</span>
+                    @if (coll.enabled()) {
+                      <ac-stepper
+                        [value]="qtyForVersion(v)"
+                        [min]="0"
+                        [max]="99"
+                        (valueChange)="onStepperChange(v.reference, $event)"
+                      />
+                    } @else {
+                      <span class="ac-count ac-count--soft">{{ qtyForVersion(v) }}</span>
+                    }
+                  </div>
+                }
+              </div>
             </article>
           }
         </div>

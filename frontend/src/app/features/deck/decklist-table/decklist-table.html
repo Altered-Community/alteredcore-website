@@ -2,7 +2,7 @@
   <h2>{{ group().label }}</h2>
   <span class="count">{{ group().count }}</span>
 </div>
-<div class="row cols" aria-hidden="true">
+<div class="tbl-row cols" aria-hidden="true">
   <span class="q" i18n="@@deck.table.qty">Qté</span>
   <span class="n" i18n="@@deck.table.card">Carte</span>
   <span class="c" i18n="@@deck.table.cost">Coût</span>
@@ -11,7 +11,7 @@
   <span class="p" title="Océan" i18n-title="@@deck.table.water"><i class="sq ocean"></i></span>
 </div>
 @for (r of rows(); track r.ref) {
-  <div class="row">
+  <div class="tbl-row">
     <span class="q qty">×{{ r.qty }}</span>
     <span class="n"><img [src]="r.icon.src" [alt]="r.icon.label" [title]="r.icon.label" [width]="r.icon.width" [height]="r.icon.height" /><button type="button" class="name" aria-haspopup="dialog" (click)="zoom(r.ref)">{{ r.name }}</button></span>
     <span class="c">

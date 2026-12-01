@@ -1,14 +1,10 @@
-<div class="ac-page own-hub-page">
+<div class="ac-page ac-page--wide own-hub-page">
   <header class="ac-page-header">
-    <div>
-      <h1 class="ac-page-header__title" i18n="@@ownership.title">Propriété numérique</h1>
-      <p class="ac-page-header__subtitle" i18n="@@ownership.intro">
-        Gérez les cartes que vous possédez sur le service de propriété numérique d'Altered.
-      </p>
-    </div>
+    <h1 class="ac-page-header__title" i18n="@@ownership.title">Propriété numérique</h1>
   </header>
 
   @if (loading()) {
+    <app-ownership-subnav active="hub" />
     <span class="ac-skeleton ac-skeleton--panel own-skeleton" aria-hidden="true"></span>
   } @else if (summary(); as s) {
     @if (!s.enabled) {
@@ -16,24 +12,30 @@
         <ac-icon name="triangle-alert" />
         <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
       </div>
-    } @else if (!s.loggedIn) {
-      <div class="ac-card ac-stack">
-        <p class="ac-text-muted" i18n="@@ownership.loginPrompt">Connectez-vous pour gérer votre propriété numérique.</p>
-        <div>
-          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/ownership')" i18n="@@login.submit">
-            Se connecter
-          </button>
-        </div>
-      </div>
     } @else {
-      <div class="ac-grid own-hub-grid">
-        @if (features.isPageVisible('ownership-collection')) {
-          <a routerLink="/pages/ownership-collection" [queryParams]="{ source: 'owned' }" class="ac-card ac-card--interactive own-hub-tile">
-            <span class="own-hub-icon"><ac-icon name="layers" [size]="28" /></span>
-            <div class="ac-card__title" i18n="@@ownership.tile.collectionTitle">Propriété numérique</div>
-            <div class="ac-card__meta" i18n="@@ownership.tile.collectionDesc">Parcourez les cartes que vous possédez numériquement.</div>
-          </a>
-        }
+      <app-ownership-subnav active="hub" />
+      <p class="ac-text-muted own-hub-intro" i18n="@@ownership.intro">
+        Gérez les cartes que vous possédez sur le service de propriété numérique d'Altered.
+      </p>
+
+      @if (!s.loggedIn) {
+        <div class="ac-card ac-stack">
+          <p class="ac-text-muted" i18n="@@ownership.loginPrompt">Connectez-vous pour gérer votre propriété numérique.</p>
+          <div>
+            <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/ownership')" i18n="@@login.submit">
+              Se connecter
+            </button>
+          </div>
+        </div>
+      } @else {
+        <div class="ac-grid own-hub-grid">
+          @if (features.isPageVisible('ownership-collection')) {
+            <a routerLink="/pages/ownership-collection" [queryParams]="{ source: 'owned' }" class="ac-card ac-card--interactive own-hub-tile">
+              <span class="own-hub-icon"><ac-icon name="layers" [size]="28" /></span>
+              <div class="ac-card__title" i18n="@@ownership.tile.collectionTitle">Collection numérique</div>
+              <div class="ac-card__meta" i18n="@@ownership.tile.collectionDesc">Parcourez les cartes que vous possédez numériquement.</div>
+            </a>
+          }
 
         @if (features.isPageVisible('boosters')) {
           <a routerLink="/pages/boosters" class="ac-card ac-card--interactive own-hub-tile">
@@ -73,7 +75,8 @@
             </div>
           </a>
         }
-      </div>
+        </div>
+      }
     }
   }
 </div>

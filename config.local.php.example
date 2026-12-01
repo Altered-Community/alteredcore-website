@@ -63,7 +63,7 @@ define('GITHUB_APP_PRIVATE_KEY', '-----BEGIN RSA PRIVATE KEY-----
 <paste your private key content here>
 -----END RSA PRIVATE KEY-----
 ');
-define('GITHUB_REPO', 'owner/community-feedback'); // repo where the App opens issues
+define('GITHUB_REPO', 'Altered-Community/community-feedback'); // repo where the App opens issues
 
 // ─── External APIs ────────────────────────────────────────────────────────────
 define('CARDS_API_URL',     'https://cards.alteredcore.org');

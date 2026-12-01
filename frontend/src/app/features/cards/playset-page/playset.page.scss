@@ -22,12 +22,24 @@
 .playset-cards-grid {
   display: grid;
   gap: var(--ac-space-3);
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
 }
 
 .playset-card {
-  align-items: center;
+  align-items: stretch;
   text-align: center;
+}
+
+.playset-versions {
+  display: grid;
+  gap: var(--ac-space-1-5);
+}
+
+.playset-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-1-5);
 }
 
 .playset-card__link {

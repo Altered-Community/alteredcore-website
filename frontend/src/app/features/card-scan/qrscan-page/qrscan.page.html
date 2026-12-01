@@ -25,9 +25,13 @@
     </div>
   } @else {
     <div class="qrscan-actions">
-      <button type="button" acButton [disabled]="busy()" (click)="startCamera()">
+      <button type="button" acButton [disabled]="busy() || starting()" (click)="startCamera()">
         <ac-icon name="camera" />
-        <span i18n="@@qrscan.startBtn">Démarrer le scan</span>
+        @if (starting()) {
+          <span i18n="@@qrscan.starting">Ouverture de la caméra…</span>
+        } @else {
+          <span i18n="@@qrscan.startBtn">Démarrer le scan</span>
+        }
       </button>
       <label class="ac-button ac-button--secondary">
         <ac-icon name="upload" />

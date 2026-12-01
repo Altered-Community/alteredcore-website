@@ -173,4 +173,31 @@ describe('CardSearchStore (infinite scroll)', () => {
     expect(store.filters()).toMatchObject({ q: '', mainCost: '', environment: 'all' });
     expect(store.filters().rarities).toContain('UNIQUE');
   });
+
+  it('resumes auto-loading page 2 when clearing a single-page filter restores a cached page 1 while sentinel stays visible', async () => {
+    // 1. Initial unfiltered search loads page 1 (cached in CardCatalogService)
+    store.configure('all', null);
+    await answer(pending()[0], 1, 3);
+    expect(store.page()).toBe(1);
+    expect(store.hasMore()).toBe(true);
+
+    // 2. Apply an artist filter returning a single page while the sentinel is visible
+    store.patch({ artists: ['Aaron Ming'] });
+    store.setWantMore(true);
+    const artistReq = pending().find((r) => r.request.params.getAll('artist[]')?.includes('Aaron Ming'))!;
+    artistReq.flush({ iter: { total: 9, page: 1 }, cards: page(1, 9) });
+    await settle();
+    expect(store.cards().length).toBe(9);
+    expect(store.hasMore()).toBe(false);
+
+    // 3. Clear the artist filter: page 1 resolves synchronously from cache (page stays 1, wantMore stays true)
+    store.patch({ artists: [] });
+    await settle();
+    const page2Reqs = pending();
+    expect(page2Reqs).toHaveLength(1);
+    expect(page2Reqs[0].request.params.get('page')).toBe('2');
+    store.setWantMore(false);
+    await answer(page2Reqs[0], 2, 3);
+    expect(store.cards().length).toBe(PAGE_SIZE.all * 2);
+  });
 });

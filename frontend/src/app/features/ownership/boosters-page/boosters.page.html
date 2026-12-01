@@ -1,4 +1,4 @@
-<div class="ac-page boosters-page">
+<div class="ac-page ac-page--wide boosters-page">
   <header class="ac-page-header">
     <h1 class="ac-page-header__title" i18n="@@boosters.title">Boosters</h1>
   </header>
@@ -9,7 +9,7 @@
       <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
     </div>
   } @else {
-    <app-ownership-subnav active="boosters" [boosterCount]="isLoggedIn() ? totalCount() : null" />
+    <app-ownership-subnav active="boosters" />
 
     @if (!isLoggedIn()) {
       <div class="ac-card ac-stack">

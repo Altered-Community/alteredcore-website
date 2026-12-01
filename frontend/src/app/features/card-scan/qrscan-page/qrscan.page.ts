@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
@@ -20,6 +20,7 @@ export class QrscanPage implements OnInit, OnDestroy {
   private readonly videoRef = viewChild<ElementRef<HTMLVideoElement>>('videoEl');
 
   protected readonly scanning = signal(false);
+  protected readonly starting = signal(false);
   protected readonly busy = signal(false);
   protected readonly errorMsg = signal('');
   protected readonly torchSupported = signal(false);
@@ -34,6 +35,18 @@ export class QrscanPage implements OnInit, OnDestroy {
   private track: MediaStreamTrack | null = null;
   private rafId: number | null = null;
   private canvas: HTMLCanvasElement | null = null;
+
+  constructor() {
+    effect(() => {
+      const video = this.videoRef()?.nativeElement;
+      if (!video || !this.stream || !this.scanning()) return;
+      if (video.srcObject !== this.stream) {
+        video.srcObject = this.stream;
+        void video.play().catch(() => undefined);
+      }
+      if (this.rafId === null) this.scheduleTick();
+    });
+  }
 
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap;
@@ -58,12 +71,18 @@ export class QrscanPage implements OnInit, OnDestroy {
   }
 
   protected async startCamera(): Promise<void> {
+    if (this.starting()) return;
     this.errorMsg.set('');
     this.stopCamera();
     if (!navigator.mediaDevices?.getUserMedia) {
-      this.errorMsg.set($localize`:@@qrscan.cameraUnavailable:Accès à la caméra refusé ou indisponible.`);
+      this.errorMsg.set(
+        typeof window !== 'undefined' && !window.isSecureContext
+          ? $localize`:@@qrscan.cameraHttps:La caméra nécessite une connexion sécurisée (HTTPS ou localhost). Utilisez « Importer une photo » à la place.`
+          : $localize`:@@qrscan.cameraUnavailable:Accès à la caméra refusé ou indisponible.`,
+      );
       return;
     }
+    this.starting.set(true);
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -72,17 +91,25 @@ export class QrscanPage implements OnInit, OnDestroy {
       const caps = this.track?.getCapabilities?.() as MediaTrackCapabilities & { torch?: boolean } | undefined;
       this.torchSupported.set(!!caps?.torch);
       this.scanning.set(true);
-      queueMicrotask(() => {
-        const video = this.videoRef()?.nativeElement;
-        if (video && this.stream) {
-          video.srcObject = this.stream;
-          void video.play().catch(() => undefined);
-          this.scheduleTick();
-        }
-      });
-    } catch {
-      this.errorMsg.set($localize`:@@qrscan.cameraUnavailable:Accès à la caméra refusé ou indisponible.`);
+    } catch (err: unknown) {
+      this.errorMsg.set(this.cameraErrorMessage(err));
+    } finally {
+      this.starting.set(false);
     }
+  }
+
+  private cameraErrorMessage(err: unknown): string {
+    const name = err instanceof DOMException || err instanceof Error ? err.name : '';
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return $localize`:@@qrscan.cameraNotFound:Aucune caméra détectée sur cet appareil. Utilisez « Importer une photo ».`;
+    }
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return $localize`:@@qrscan.cameraDenied:Accès à la caméra refusé par le navigateur. Autorisez la caméra dans les paramètres du site puis réessayez.`;
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      return $localize`:@@qrscan.cameraBusy:La caméra est déjà utilisée par une autre application.`;
+    }
+    return $localize`:@@qrscan.cameraUnavailable:Accès à la caméra refusé ou indisponible.`;
   }
 
   protected stopCamera(): void {

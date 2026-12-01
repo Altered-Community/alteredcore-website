@@ -112,13 +112,26 @@ export interface PlaysetSummaryBucket {
   two?: number;
 }
 
+export interface PlaysetCardVersion {
+  reference: string;
+  collectorNumberFormatedId?: string;
+  faction?: string | null;
+  rarity?: string | null;
+  transfuge?: boolean;
+  owned: number;
+  imagePath?: string | null;
+}
+
 export interface PlaysetCard {
   reference: string;
+  baseReference?: string;
   name?: string | Record<string, string>;
   faction?: string | { code?: string };
   cardSet?: string | { reference?: string };
   rarity?: string | { reference?: string };
   quantity?: number;
+  imagePath?: string | null;
+  versions: PlaysetCardVersion[];
 }
 
 export interface PlaysetCardsPage {
@@ -129,7 +142,8 @@ export interface PlaysetCardsPage {
 interface RawPlaysetBucket {
   faction: string;
   cardSet: string;
-  total: number;
+  total?: number;
+  quantities?: { '0'?: number; '1'?: number; '2'?: number; '3+'?: number };
   owned1?: number;
   owned2?: number;
   owned3?: number;
@@ -140,9 +154,29 @@ interface RawPlaysetBucket {
   threePlus?: number;
 }
 
+interface RawPlaysetCardItem {
+  baseReference?: string;
+  reference?: string;
+  name?: string | Record<string, string>;
+  faction?: string | { code?: string };
+  cardSet?: string | { reference?: string };
+  rarity?: string | { reference?: string };
+  quantity?: number;
+  versions?: {
+    reference: string;
+    collectorNumberFormatedId?: string;
+    faction?: string | null;
+    rarity?: string | null;
+    transfuge?: boolean;
+    owned?: number;
+    imagePath?: string | null;
+  }[];
+}
+
 interface RawPlaysetCardsResponse {
-  member?: PlaysetCard[];
-  cards?: PlaysetCard[];
+  items?: RawPlaysetCardItem[];
+  member?: RawPlaysetCardItem[];
+  cards?: RawPlaysetCardItem[];
   totalItems?: number;
   iter?: { total?: number };
 }
@@ -153,25 +187,70 @@ function normalizeBuckets(raw: unknown): PlaysetSummaryBucket[] {
     rows = raw as RawPlaysetBucket[];
   } else if (raw && typeof raw === 'object') {
     const obj = raw as Record<string, unknown>;
-    for (const k of ['buckets', 'groups', 'member', 'sets']) {
+    for (const k of ['byFactionAndSet', 'buckets', 'groups', 'member', 'sets']) {
       if (Array.isArray(obj[k])) {
         rows = obj[k] as RawPlaysetBucket[];
         break;
       }
     }
   }
-  return rows.map((b) => ({
-    faction: b.faction,
-    cardSet: b.cardSet,
-    total: b.total,
-    owned1: b.owned1 ?? b.one ?? 0,
-    owned2: b.owned2 ?? b.two ?? 0,
-    owned3: b.owned3 ?? b.threePlus ?? 0,
-    playsetComplete: b.playsetComplete ?? b.threePlus ?? 0,
-    zero: b.zero,
-    one: b.one,
-    two: b.two,
-  }));
+  return rows.map((b) => {
+    const q = b.quantities;
+    const zero = q?.['0'] ?? b.zero ?? 0;
+    const owned1 = q?.['1'] ?? b.owned1 ?? b.one ?? 0;
+    const owned2 = q?.['2'] ?? b.owned2 ?? b.two ?? 0;
+    const owned3 = q?.['3+'] ?? b.owned3 ?? b.threePlus ?? b.playsetComplete ?? 0;
+    const total = b.total ?? zero + owned1 + owned2 + owned3;
+    return {
+      faction: b.faction,
+      cardSet: b.cardSet,
+      total,
+      owned1,
+      owned2,
+      owned3,
+      playsetComplete: q?.['3+'] ?? b.playsetComplete ?? b.threePlus ?? 0,
+      zero,
+      one: owned1,
+      two: owned2,
+    };
+  });
+}
+
+function normalizePlaysetCard(item: RawPlaysetCardItem): PlaysetCard {
+  const versions: PlaysetCardVersion[] =
+    Array.isArray(item.versions) && item.versions.length > 0
+      ? item.versions.map((v) => ({
+          reference: v.reference,
+          collectorNumberFormatedId: v.collectorNumberFormatedId,
+          faction: v.faction ?? null,
+          rarity: v.rarity ?? null,
+          transfuge: v.transfuge,
+          owned: Number(v.owned ?? 0),
+          imagePath: v.imagePath ?? null,
+        }))
+      : item.reference
+        ? [
+            {
+              reference: item.reference,
+              faction: typeof item.faction === 'string' ? item.faction : item.faction?.code ?? null,
+              rarity: typeof item.rarity === 'string' ? item.rarity : item.rarity?.reference ?? null,
+              owned: Number(item.quantity ?? 0),
+              imagePath: null,
+            },
+          ]
+        : [];
+  const primary = versions[0];
+  return {
+    reference: primary?.reference ?? item.reference ?? item.baseReference ?? '',
+    baseReference: item.baseReference,
+    name: item.name,
+    faction: item.faction ?? primary?.faction ?? undefined,
+    cardSet: item.cardSet,
+    rarity: item.rarity ?? primary?.rarity ?? undefined,
+    quantity: primary?.owned ?? item.quantity ?? 0,
+    imagePath: primary?.imagePath ?? null,
+    versions,
+  };
 }
 
 /**
@@ -430,7 +509,8 @@ export class CollectionService {
     const res = await firstValueFrom(
       this.http.get<RawPlaysetCardsResponse>(`${base}/api/collection/playset/cards`, { params: hp }),
     );
-    const cards = res.member ?? res.cards ?? [];
+    const rawItems = res.items ?? res.member ?? res.cards ?? [];
+    const cards = rawItems.map(normalizePlaysetCard).filter((c) => !!c.reference);
     return { cards, totalItems: res.totalItems ?? res.iter?.total ?? cards.length };
   }
 }

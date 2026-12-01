@@ -4,11 +4,18 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardImageUrl } from '../../shared/domain/card-art';
-import { CollectionService, type PlaysetCard, type PlaysetSummaryBucket } from '../../shared/domain/collection.service';
+import {
+  CollectionService,
+  type PlaysetCard,
+  type PlaysetCardVersion,
+  type PlaysetSummaryBucket,
+} from '../../shared/domain/collection.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
+
+type PlaysetCopiesFilter = '' | '0' | '1-2' | '3' | '4plus';
 
 @Component({
   selector: 'app-playset-page',
@@ -26,7 +33,7 @@ export class PlaysetPage implements OnInit {
   protected readonly collectionEnabled = computed(() => this.bootstrap.flags().collectionMode);
 
   protected readonly rarityFilter = signal<'' | 'COMMON' | 'RARE' | 'EXALTED'>('');
-  protected readonly copiesFilter = signal<'' | '0' | '1' | '2' | '3'>('');
+  protected readonly copiesFilter = signal<PlaysetCopiesFilter>('');
   protected readonly nameQuery = signal('');
   protected readonly page = signal(1);
 
@@ -36,6 +43,7 @@ export class PlaysetPage implements OnInit {
   protected readonly cards = signal<PlaysetCard[]>([]);
   protected readonly totalCards = signal(0);
   protected readonly error = signal(false);
+  private readonly editedQty = signal<Record<string, number>>({});
 
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCards() / 30)));
   protected readonly searchPh = $localize`:@@playset.searchPh:Filtrer par nom…`;
@@ -86,7 +94,7 @@ export class PlaysetPage implements OnInit {
   protected onCopiesChange(event: Event): void {
     const el = event.target;
     if (el instanceof HTMLSelectElement) {
-      this.copiesFilter.set(el.value as '' | '0' | '1' | '2' | '3');
+      this.copiesFilter.set(el.value as PlaysetCopiesFilter);
       this.page.set(1);
       void this.loadCards();
     }
@@ -117,15 +125,27 @@ export class PlaysetPage implements OnInit {
     return c.reference;
   }
 
-  protected cardImg(ref: string): string {
-    return cardImageUrl(ref, cardLocale());
+  protected cardImg(c: PlaysetCard): string {
+    return c.imagePath || cardImageUrl(c.reference, cardLocale());
   }
 
-  protected qtyFor(c: PlaysetCard): number {
-    return this.coll.enabled() ? this.coll.quantity(c.reference) : (c.quantity ?? 0);
+  protected versionTag(v: PlaysetCardVersion): string {
+    const suffix = v.reference.split('_')[5];
+    if (suffix === 'C' || suffix === 'R1' || suffix === 'R2' || suffix === 'E') return suffix;
+    if (v.rarity === 'COMMON') return 'C';
+    if (v.rarity === 'RARE') return v.transfuge ? 'R2' : 'R1';
+    if (v.rarity === 'EXALTED') return 'E';
+    return v.rarity ?? '';
+  }
+
+  protected qtyForVersion(v: PlaysetCardVersion): number {
+    const edited = this.editedQty()[v.reference];
+    if (edited !== undefined) return edited;
+    return v.owned;
   }
 
   protected onStepperChange(ref: string, qty: number): void {
+    this.editedQty.update((m) => ({ ...m, [ref]: qty }));
     this.coll.set(ref, qty);
   }
 

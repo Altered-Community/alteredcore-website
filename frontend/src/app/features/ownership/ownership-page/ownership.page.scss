@@ -1,6 +1,10 @@
 .own-hub-page {
   display: grid;
-  gap: var(--ac-space-5);
+  gap: var(--ac-space-4);
+}
+
+.own-hub-intro {
+  margin: 0;
 }
 
 .own-skeleton {
