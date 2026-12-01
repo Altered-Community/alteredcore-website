@@ -1,8 +1,32 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, catchError, map, of, switchMap } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { ALL_CARDS_SETS } from './card-filters';
+import { PROMO_SETS } from './card-vocabulary';
+
+export interface BoosterItem {
+  boosterTypeKey: string;
+  name?: string;
+  quantity: number;
+  imagePath: string | null;
+}
+
+export interface OpenedCard {
+  reference: string;
+  name?: string;
+  rarity?: string;
+}
+
+export interface HistoryEventSummary {
+  id: number;
+  name: string;
+  type?: string;
+  occurredAt?: string;
+  createdAt?: string;
+  cardCount?: number;
+}
 
 /** A multi-art family of the ownership catalog. */
 export interface AltArtFamily {
@@ -50,6 +74,55 @@ export function formatAltArtConflict(err: unknown): string | null {
   return parts.length > 0 ? parts.join(', ') : null;
 }
 
+interface RawAltArtOptionsGroup extends AltArtOptions {
+  familyId: number;
+  faction: string;
+  rarity: string;
+}
+
+interface RawAltArtSearchResponse {
+  families?: (AltArtFamily & { name?: string | Record<string, string> })[];
+  options?: RawAltArtOptionsGroup[] | Record<string, AltArtOptions>;
+  hasMore?: boolean;
+}
+
+const TOKEN_CARD_TYPES = ['TOKEN', 'TOKEN_LANDMARK_PERMANENT', 'TOKEN_MANA'] as const;
+
+function normalizeAltArtOptions(val: AltArtOptions): AltArtOptions {
+  return {
+    options: val.options ?? [],
+    slots: [...(val.slots ?? [])].sort((a, b) => a.slotIndex - b.slotIndex),
+  };
+}
+
+function indexAltArtOptions(raw: RawAltArtSearchResponse['options']): Record<string, AltArtOptions> {
+  const out: Record<string, AltArtOptions> = {};
+  if (!raw) return out;
+  if (Array.isArray(raw)) {
+    for (const g of raw) {
+      if (g) out[familyKey(g)] = normalizeAltArtOptions(g);
+    }
+    return out;
+  }
+  for (const [key, val] of Object.entries(raw)) {
+    out[key] = normalizeAltArtOptions(val);
+  }
+  return out;
+}
+
+interface RawResolvedReference {
+  reference?: string;
+  familyId?: number;
+  faction?: string;
+  rarity?: string;
+}
+
+function isValidResolvedRef(g: RawResolvedReference | null | undefined): g is Required<RawResolvedReference> {
+  return !!g && typeof g.reference === 'string' && g.familyId != null && !!g.faction && !!g.rarity;
+}
+
+const KNOWN_SET_CODES: readonly string[] = [...new Set([...ALL_CARDS_SETS, ...PROMO_SETS.map((s) => s.code)])];
+
 /**
  * Digital ownership (`OWNERSHIP_API_URL`, through the site's relay `AlteredCore.services.ownership`): the families of
  * illustrations, the copies the player owns and their default alt arts (`core/alt-art-defaults.ts`). Any error leaves
@@ -65,21 +138,91 @@ export class OwnershipApiService {
   }
 
   /**
-   * Families and illustrations of `references`, by reference (none for a card with a single illustration), from the
-   * site's `deck-alt-arts` (feature cards), which also finds the family of a reprint.
+   * Families and illustrations of `references`, by reference (none for a card with a single illustration), directly
+   * via the ownership service relay (`POST /api/alt-arts/resolve-references` + `POST /api/alt-arts/options`), with
+   * set-code reprint fallback for cards catalogued under another printing.
    */
   altArtChoices(references: string[]): Observable<Record<string, AltArtChoice>> {
-    if (!this.baseUrl || !references.length) return of({});
-    const params = references.reduce((p, r) => p.append('ref[]', r), new HttpParams());
-    const url = this.bootstrap.siteUrl('/api/cards/deck-alt-arts');
-    return this.http.get<{ groups?: Record<string, AltArtFamily>; options?: Record<string, AltArtOptions> }>(url, { params }).pipe(
-      map((res) => {
-        const out: Record<string, AltArtChoice> = {};
-        for (const [ref, family] of Object.entries(res?.groups ?? {})) {
-          const options = res.options?.[familyKey(family)];
-          if (options?.options?.length) out[ref] = { family, options };
+    const unique = [...new Set(references.filter((r): r is string => typeof r === 'string' && r !== ''))];
+    if (!this.baseUrl || !unique.length) return of({});
+    const base = this.baseUrl;
+    const requestedSet = new Set(unique);
+
+    return this.http.post<RawResolvedReference[]>(`${base}/api/alt-arts/resolve-references`, unique).pipe(
+      switchMap((resolved) => {
+        const groups: Record<string, AltArtFamily> = {};
+        if (Array.isArray(resolved)) {
+          for (const g of resolved) {
+            if (isValidResolvedRef(g)) {
+              groups[g.reference] = { familyId: g.familyId, faction: g.faction, rarity: g.rarity };
+            }
+          }
         }
-        return out;
+
+        const unresolved = unique.filter((r) => !(r in groups));
+        const candidateToOriginal = new Map<string, string[]>();
+        for (const ref of unresolved) {
+          const parts = ref.split('_');
+          if (parts.length !== 6) continue;
+          const origSet = parts[1];
+          for (const setCode of KNOWN_SET_CODES) {
+            if (setCode === origSet) continue;
+            const candidateParts = [...parts];
+            candidateParts[1] = setCode;
+            const candidate = candidateParts.join('_');
+            if (requestedSet.has(candidate)) continue;
+            const list = candidateToOriginal.get(candidate) ?? [];
+            list.push(ref);
+            candidateToOriginal.set(candidate, list);
+          }
+        }
+
+        const resolveFallback$: Observable<Record<string, AltArtFamily>> = candidateToOriginal.size
+          ? this.http
+              .post<RawResolvedReference[]>(`${base}/api/alt-arts/resolve-references`, [...candidateToOriginal.keys()])
+              .pipe(
+                map((altResolved) => {
+                  if (Array.isArray(altResolved)) {
+                    for (const g of altResolved) {
+                      if (!isValidResolvedRef(g)) continue;
+                      for (const origRef of candidateToOriginal.get(g.reference) ?? []) {
+                        if (origRef in groups) continue;
+                        groups[origRef] = { familyId: g.familyId, faction: g.faction, rarity: g.rarity };
+                      }
+                    }
+                  }
+                  return groups;
+                }),
+                catchError(() => of(groups)),
+              )
+          : of(groups);
+
+        return resolveFallback$.pipe(
+          switchMap((allGroups) => {
+            const seen = new Set<string>();
+            const groupKeys: { familyId: number; faction: string; rarity: string }[] = [];
+            for (const g of Object.values(allGroups)) {
+              const key = familyKey(g);
+              if (!seen.has(key)) {
+                seen.add(key);
+                groupKeys.push({ familyId: g.familyId, faction: g.faction, rarity: g.rarity });
+              }
+            }
+            if (!groupKeys.length) return of<Record<string, AltArtChoice>>({});
+
+            return this.http.post<RawAltArtOptionsGroup[]>(`${base}/api/alt-arts/options`, groupKeys).pipe(
+              map((optionGroups) => {
+                const optionsByKey = indexAltArtOptions(optionGroups);
+                const out: Record<string, AltArtChoice> = {};
+                for (const [ref, family] of Object.entries(allGroups)) {
+                  const options = optionsByKey[familyKey(family)];
+                  if (options?.options?.length) out[ref] = { family, options };
+                }
+                return out;
+              }),
+            );
+          }),
+        );
       }),
       catchError(() => of({})),
     );
@@ -87,57 +230,48 @@ export class OwnershipApiService {
 
   /**
    * The token families with several illustrations (their prints: the player's preference, or a deck's own choice in its
-   * `altArtOverrides.tokens`), from the site's `alt-art-search` (feature ownership).
+   * `altArtOverrides.tokens`), directly via the ownership service relay (`GET /api/alt-arts/search`).
    */
   tokenAltArts(): Observable<(AltArtChoice & { name: string })[]> {
     if (!this.baseUrl) return of([]);
-    const params = ['TOKEN', 'TOKEN_LANDMARK_PERMANENT', 'TOKEN_MANA']
+    const params = TOKEN_CARD_TYPES
       .reduce((p, t) => p.append('type[]', t), new HttpParams())
       .set('hideNonChoices', 'false')
-      .set('locale', cardLocale());
-    const url = this.bootstrap.siteUrl('/api/ownership/alt-art-search');
-    return this.http
-      .get<{ families?: (AltArtFamily & { name?: string | Record<string, string> })[]; options?: Record<string, AltArtOptions> }>(url, { params })
-      .pipe(
-        map((res) =>
-          (res?.families ?? []).flatMap((f) => {
-            const options = res.options?.[familyKey(f)];
-            const name = typeof f.name === 'string' ? f.name : f.name?.[cardLocale()] ?? '';
-            return options?.options?.length ? [{ family: { familyId: f.familyId, faction: f.faction, rarity: f.rarity }, options, name }] : [];
-          }),
-        ),
-      );
+      .set('locale', cardLocale())
+      .set('skip', '0')
+      .set('take', '25');
+    return this.http.get<RawAltArtSearchResponse>(`${this.baseUrl}/api/alt-arts/search`, { params }).pipe(
+      map((res) => {
+        const optionsByKey = indexAltArtOptions(res?.options);
+        const families = (res?.families ?? []).filter(
+          (f) => !f.cardType || (TOKEN_CARD_TYPES as readonly string[]).includes(f.cardType),
+        );
+        return families.flatMap((f) => {
+          const options = optionsByKey[familyKey(f)];
+          const name = typeof f.name === 'string' ? f.name : f.name?.[cardLocale()] ?? '';
+          return options?.options?.length ? [{ family: { familyId: f.familyId, faction: f.faction, rarity: f.rarity }, options, name }] : [];
+        });
+      }),
+    );
   }
 
-  /** Paginated multi-art families and slot options for the Alt-Arts page (`/api/ownership/alt-art-search`). */
+  /** Paginated multi-art families and slot options for the Alt-Arts page (`GET /api/alt-arts/search`). */
   searchAltArts(query: { name?: string; hideNonChoices?: boolean; skip?: number } = {}): Observable<AltArtSearchResult> {
+    if (!this.baseUrl) return of({ families: [], options: {}, hasMore: false });
     let params = new HttpParams()
       .set('locale', cardLocale())
       .set('hideNonChoices', query.hideNonChoices === false ? 'false' : 'true')
-      .set('skip', String(query.skip ?? 0));
+      .set('skip', String(Math.max(0, query.skip ?? 0)))
+      .set('take', '25');
     const q = query.name?.trim();
     if (q) params = params.set('name', q);
-    return this.http
-      .get<{ families?: AltArtFamily[]; options?: Record<string, AltArtOptions>; hasMore?: boolean }>(
-        this.bootstrap.siteUrl('/api/ownership/alt-art-search'),
-        { params },
-      )
-      .pipe(
-        map((res) => {
-          const sortedOptions: Record<string, AltArtOptions> = {};
-          for (const [key, val] of Object.entries(res?.options ?? {})) {
-            sortedOptions[key] = {
-              options: val.options,
-              slots: [...val.slots].sort((a, b) => a.slotIndex - b.slotIndex),
-            };
-          }
-          return {
-            families: res?.families ?? [],
-            options: sortedOptions,
-            hasMore: !!res?.hasMore,
-          };
-        }),
-      );
+    return this.http.get<RawAltArtSearchResponse>(`${this.baseUrl}/api/alt-arts/search`, { params }).pipe(
+      map((res) => ({
+        families: (res?.families ?? []) as AltArtFamily[],
+        options: indexAltArtOptions(res?.options),
+        hasMore: !!res?.hasMore,
+      })),
+    );
   }
 
   /** Which illustration each copy slot of a family shows (`PUT /api/alt-arts/preferences`); errors reach the caller. */
@@ -148,5 +282,49 @@ export class OwnershipApiService {
       rarity: family.rarity,
       slotReferences,
     });
+  }
+
+  /** Lists unopened boosters (`GET /api/boosters`) with local cover image mapping. */
+  listBoosters(): Observable<BoosterItem[]> {
+    if (!this.baseUrl) return of([]);
+    return this.http.get<BoosterItem[]>(`${this.baseUrl}/api/boosters`).pipe(
+      map((list) =>
+        (Array.isArray(list) ? list : []).map((b) => ({
+          ...b,
+          imagePath: this.mapBoosterImage(b.imagePath),
+        })),
+      ),
+    );
+  }
+
+  /** Opens `quantity` boosters of `boosterTypeKey` (`POST /api/boosters/{key}/open`). */
+  openBooster(boosterTypeKey: string, quantity = 1): Observable<OpenedCard[]> {
+    if (!this.baseUrl) return of([]);
+    const params = new HttpParams().set('locale', cardLocale());
+    return this.http
+      .post<OpenedCard[]>(`${this.baseUrl}/api/boosters/${encodeURIComponent(boosterTypeKey)}/open`, { quantity }, { params })
+      .pipe(map((cards) => (Array.isArray(cards) ? cards : [])));
+  }
+
+  /** Lists ownership history events (`GET /api/history`). */
+  listHistory(): Observable<HistoryEventSummary[]> {
+    if (!this.baseUrl) return of([]);
+    const params = new HttpParams().set('locale', uiLocale());
+    return this.http
+      .get<HistoryEventSummary[]>(`${this.baseUrl}/api/history`, { params })
+      .pipe(map((res) => (Array.isArray(res) ? res : [])));
+  }
+
+  /** Loads details of a single ownership history event (`GET /api/history/{id}`). */
+  historyDetail<T>(id: number): Observable<T> {
+    const params = new HttpParams().set('locale', uiLocale());
+    return this.http.get<T>(`${this.baseUrl}/api/history/${id}`, { params });
+  }
+
+  private mapBoosterImage(rawPath: string | null | undefined): string | null {
+    if (!rawPath) return null;
+    const file = rawPath.split('/').pop()?.trim() ?? '';
+    if (!file || !/^[A-Za-z0-9._-]+$/.test(file)) return null;
+    return this.bootstrap.siteUrl(`/features/ownership/assets/boosters/${file}`);
   }
 }

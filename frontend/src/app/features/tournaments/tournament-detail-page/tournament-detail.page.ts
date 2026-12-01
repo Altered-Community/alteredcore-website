@@ -7,6 +7,8 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { DecksApiService } from '../../shared/domain/decks-api.service';
+import { formatInfo } from '../../shared/domain/formats';
 import { AcButton } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
@@ -51,6 +53,7 @@ export class TournamentDetailPage {
   protected readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly decksApi = inject(DecksApiService);
   protected readonly features = inject(FeatureAccess);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -152,24 +155,30 @@ export class TournamentDetailPage {
 
   protected async duplicateDeck(player: TournamentPlayer, cards: TournamentDeckCard[]): Promise<void> {
     const d = this.detail();
-    if (!d || this.duplicating()) return;
+    if (!d || this.duplicating() || !this.decksApi.baseUrl) return;
+    const deckCards = cards
+      .filter((c) => !!c.reference)
+      .map((c) => ({ cardReference: c.reference, quantity: Math.max(1, Math.round(c.quantity || 1)) }));
+    if (!deckCards.length) return;
+    const fmt = formatInfo(d.deckFormat).value;
     this.duplicating.set(true);
     this.feedback.set(null);
     try {
-      const res = await firstValueFrom(
-        this.http.post<{ ok: boolean; deckId?: string; id?: string; error?: string }>(this.bootstrap.siteUrl('/api/tournaments/detail'), {
-          name: `${d.tournamentName ?? d.tournamentId} — ${player.name}`,
-          format: d.deckFormat ?? 'standard',
-          cards,
+      const created = await firstValueFrom(
+        this.decksApi.create({
+          name: `${d.tournamentName ?? d.tournamentId} — ${player.name}`.trim() || 'Deck',
+          format: fmt,
+          isPublic: false,
+          isDraft: false,
+          deckCards,
         }),
       );
-      const newId = res.deckId ?? res.id;
-      if (res.ok && newId) {
+      if (created?.id) {
         if (this.features.isPageVisible('deck')) {
-          void this.router.navigate(['/pages/deck'], { queryParams: { id: newId } });
+          void this.router.navigate(['/pages/deck'], { queryParams: { id: created.id } });
         }
       } else {
-        this.feedback.set(res.error ?? $localize`:@@common.error:Une erreur est survenue.`);
+        this.feedback.set($localize`:@@common.error:Une erreur est survenue.`);
       }
     } catch {
       this.feedback.set($localize`:@@common.error:Une erreur est survenue.`);

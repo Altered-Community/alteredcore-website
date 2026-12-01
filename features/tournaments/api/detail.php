@@ -1,23 +1,9 @@
 <?php
-// GET /api/tournaments/detail?id=... & POST deck duplication.
+// GET /api/tournaments/detail?id=... — live GameApi tournament report with decoded decklists.
 require_once __DIR__ . '/../inc/functions.php';
 require_once __DIR__ . '/../config.php';
 
 $userId = kcCurrentUserId();
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if ($userId <= 0) {
-        apiAuthExpiredReply(['ok' => false, 'error' => 'Authentication required.']);
-    }
-    $body = apiJsonBody();
-    $cards = $body['cards'] ?? [];
-    if (!is_array($cards)) {
-        $cards = [];
-    }
-    $name = trim((string)($body['name'] ?? ''));
-    $format = trim((string)($body['format'] ?? ''));
-    apiReply(200, trDuplicateDeckToAccount($cards, $name, $format));
-}
 
 $tournamentId = trim((string)($_GET['id'] ?? ''));
 if ($tournamentId === '') {

@@ -54,8 +54,8 @@
         <div class="ac-grid boosters-grid">
           @for (b of boosters(); track b.boosterTypeKey) {
             <article class="ac-card ac-stack boosters-item">
-              @if (b.imagePath) {
-                <img [src]="b.imagePath" [alt]="b.name || b.boosterTypeKey" class="boosters-cover" loading="lazy" />
+              @if (b.imagePath && !brokenImages().has(b.boosterTypeKey)) {
+                <img [src]="b.imagePath" [alt]="b.name || b.boosterTypeKey" class="boosters-cover" loading="lazy" (error)="markImageBroken(b.boosterTypeKey)" />
               } @else {
                 <div class="boosters-placeholder"><ac-icon name="gift" [size]="40" /></div>
               }

@@ -1,0 +1,113 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { AuthService, AuthSession } from '../../../core/auth/auth.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { CollectionService, parseCollectionText, summarizeCollectionEntries } from './collection.service';
+
+describe('CollectionService pure helpers', () => {
+  it('parses text lines, ignores foilers and clamps to 99', () => {
+    const parsed = parseCollectionText('3 alt_core_b_ax_01_c\n120 ALT_CORE_B_AX_02_R1\n2 ALT_CORE_B_FOILER_01_C\ninvalid');
+    expect(parsed.get('ALT_CORE_B_AX_01_C')).toBe(3);
+    expect(parsed.get('ALT_CORE_B_AX_02_R1')).toBe(99);
+    expect(parsed.has('ALT_CORE_B_FOILER_01_C')).toBe(false);
+    expect(parsed.size).toBe(2);
+  });
+
+  it('computes rarity totals, updatedAt, and sorted text from entries', () => {
+    const summary = summarizeCollectionEntries([
+      { id: 1, cardReference: 'ALT_CORE_B_AX_02_R', quantity: 2, updatedAt: '2026-05-01T10:00:00Z' },
+      { id: 2, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 3, updatedAt: '2026-05-02T10:00:00Z' },
+      { id: 3, cardReference: 'ALT_CORE_B_AX_03_R2', quantity: 1 },
+      { id: 4, cardReference: 'ALT_CORE_B_AX_04_U_1', quantity: 1 },
+    ]);
+    expect(summary.lineCount).toBe(4);
+    expect(summary.totalQty).toBe(7);
+    expect(summary.byRarity).toEqual({ C: 3, R: 2, E: 1, U: 1 });
+    expect(summary.updatedAt).toBe('2026-05-02T10:00:00Z');
+    expect(summary.text).toBe(
+      ['1 ALT_CORE_B_AX_03_R2', '1 ALT_CORE_B_AX_04_U_1', '2 ALT_CORE_B_AX_02_R', '3 ALT_CORE_B_AX_01_C'].join('\n'),
+    );
+  });
+});
+
+describe('CollectionService relay operations', () => {
+  let http: HttpTestingController;
+  let service: CollectionService;
+
+  beforeEach(() => {
+    setRuntimeConfigForTests({
+      user: { id: 1, username: 'alice', email: null, sub: 'sub-1', isAdmin: false },
+      services: { collection: '/api/v1/services/collection' },
+      flags: { collectionMode: true },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useExisting: AuthService }],
+    });
+    http = TestBed.inject(HttpTestingController);
+    service = TestBed.inject(CollectionService);
+    TestBed.flushEffects();
+    http.expectOne('/api/v1/services/collection/api/collection').flush([
+      { id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 },
+    ]);
+  });
+
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
+
+  it('creates, updates, and deletes individual collection entries via the relay', () => {
+    expect(service.enabled()).toBe(true);
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(2);
+
+    // PATCH existing entry
+    service.set('ALT_CORE_B_AX_01_C', 3);
+    const patchReq = http.expectOne('/api/v1/services/collection/api/collection/11');
+    expect(patchReq.request.method).toBe('PATCH');
+    expect(patchReq.request.body).toEqual({ quantity: 3 });
+    patchReq.flush({ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 3 });
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(3);
+
+    // DELETE when quantity drops to 0
+    service.set('ALT_CORE_B_AX_01_C', 0);
+    const delReq = http.expectOne('/api/v1/services/collection/api/collection/11');
+    expect(delReq.request.method).toBe('DELETE');
+    delReq.flush(null);
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(0);
+
+    // POST new entry
+    service.set('ALT_CORE_B_AX_02_C', 1);
+    const postReq = http.expectOne('/api/v1/services/collection/api/collection');
+    expect(postReq.request.method).toBe('POST');
+    expect(postReq.request.body).toEqual({ cardReference: 'ALT_CORE_B_AX_02_C', quantity: 1, isFoil: false });
+    postReq.flush({ id: 22, cardReference: 'ALT_CORE_B_AX_02_C', quantity: 1 });
+    expect(service.quantity('ALT_CORE_B_AX_02_C')).toBe(1);
+  });
+
+  it('fetches playset summary and cards directly from the collection relay with array params', async () => {
+    const sumP = service.getPlaysetSummary('RARE');
+    const sumReq = http.expectOne(
+      (r) => r.url === '/api/v1/services/collection/api/collection/playset' && r.params.get('rarity[]') === 'RARE',
+    );
+    sumReq.flush([{ faction: 'AX', cardSet: 'CORE', total: 10, one: 2, two: 3, threePlus: 4 }]);
+    const buckets = await sumP;
+    expect(buckets).toHaveLength(1);
+    expect(buckets[0].playsetComplete).toBe(4);
+
+    const cardsP = service.getPlaysetCards({ page: 2, itemsPerPage: 20, rarity: 'COMMON', copies: '0', name: 'Robin' });
+    const cardsReq = http.expectOne(
+      (r) =>
+        r.url === '/api/v1/services/collection/api/collection/playset/cards' &&
+        r.params.get('page') === '2' &&
+        r.params.get('itemsPerPage') === '20' &&
+        r.params.get('rarity[]') === 'COMMON' &&
+        r.params.get('copies[]') === '0' &&
+        r.params.get('name') === 'Robin',
+    );
+    cardsReq.flush({ member: [{ reference: 'ALT_CORE_B_AX_01_C', quantity: 0 }], totalItems: 1 });
+    const page = await cardsP;
+    expect(page.totalItems).toBe(1);
+    expect(page.cards[0].reference).toBe('ALT_CORE_B_AX_01_C');
+  });
+});

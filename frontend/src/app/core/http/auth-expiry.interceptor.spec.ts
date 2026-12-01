@@ -30,8 +30,8 @@ describe('authExpiryInterceptor', () => {
 
   it('marks client unauthenticated on same-origin responses with X-Ac-Auth-State: unauthenticated', async () => {
     expect(auth.isLoggedIn()).toBe(true);
-    const p = lastValueFrom(http.get('/api/cards/collection-qty'));
-    ctrl.expectOne('/api/cards/collection-qty').flush(
+    const p = lastValueFrom(http.get('/api/v1/services/collection/api/collection'));
+    ctrl.expectOne('/api/v1/services/collection/api/collection').flush(
       { ok: false },
       { headers: new HttpHeaders({ 'X-Ac-Auth-State': 'unauthenticated' }) },
     );

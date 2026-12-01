@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { lastValueFrom } from 'rxjs';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
-import { DecksApiService } from './decks-api.service';
+import { DecksApiService, buildAddCardPatch } from './decks-api.service';
 import type { Deck } from './models';
 
 const decks = (from: number, count: number): Deck[] => Array.from({ length: count }, (_, i) => ({ id: `d${from + i}`, name: `Deck ${from + i}` }));
@@ -96,5 +96,53 @@ describe('DecksApiService.mineIds', () => {
     http.expectOne('/api/rebuilder/my-deck-ids').flush({ error: 'service_unreachable' }, { status: 502, statusText: 'Bad Gateway' });
     listRequest().flush({ member: decks(1, 2) });
     expect([...(await ids)]).toEqual(['d1', 'd2']);
+  });
+});
+
+describe('DecksApiService.addCardToDeck', () => {
+  let http: HttpTestingController;
+  let api: DecksApiService;
+
+  beforeEach(() => {
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    api = TestBed.inject(DecksApiService);
+  });
+  afterEach(() => {
+    resetRuntimeConfigForTests();
+    http.verify();
+  });
+
+  it('builds a patch preserving canonicalCards and altArtOverrides', () => {
+    const patch = buildAddCardPatch(
+      {
+        id: 'd1',
+        name: 'Test',
+        canonicalCards: [{ cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 }],
+        altArtOverrides: { cards: { ALT_CORE_B_AX_01_C: [{ reference: 'ALT_CORE_A_AX_01_C', quantity: 1 }] }, tokens: [] },
+      },
+      'ALT_CORE_B_AX_01_C',
+    );
+    expect(patch).toEqual({
+      deckCards: [{ cardReference: 'ALT_CORE_B_AX_01_C', quantity: 3 }],
+      altArtOverrides: { cards: { ALT_CORE_B_AX_01_C: [{ reference: 'ALT_CORE_A_AX_01_C', quantity: 1 }] }, tokens: [] },
+    });
+  });
+
+  it('fetches the deck and patches it directly via the decks relay', async () => {
+    const done = lastValueFrom(api.addCardToDeck('d42', 'ALT_CORE_B_AX_02_C'), { defaultValue: undefined });
+    const getReq = http.expectOne((r) => r.method === 'GET' && r.url === '/api/v1/services/decks/api/decks/d42');
+    getReq.flush({ id: 'd42', name: 'Deck', canonicalCards: [{ cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 }] });
+
+    const patchReq = http.expectOne((r) => r.method === 'PATCH' && r.url === '/api/v1/services/decks/api/decks/d42');
+    expect(patchReq.request.body).toEqual({
+      deckCards: [
+        { cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 },
+        { cardReference: 'ALT_CORE_B_AX_02_C', quantity: 1 },
+      ],
+    });
+    patchReq.flush({ id: 'd42', name: 'Deck' });
+    await done;
   });
 });

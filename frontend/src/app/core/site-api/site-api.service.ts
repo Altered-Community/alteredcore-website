@@ -114,31 +114,6 @@ export interface SitePagePayload {
   isFullwidth?: boolean;
 }
 
-export interface SiteDiscoverPayload {
-  metaTitle: string;
-  metaDescription: string;
-  headerTitle: string;
-  toc: {
-    label: string;
-    toggle: string;
-    rules: string;
-    faq: string;
-    bgaLink: string;
-    bga: string;
-    discord: string;
-    donate: string;
-    external: string;
-  };
-  sections: {
-    id: string;
-    title: string;
-    asideHtml: string;
-    asideClass: string;
-    bodyHtml: string;
-    afterHtml: string;
-  }[];
-}
-
 export interface SiteAccountPayload {
   username: string;
   emailMasked: string;
@@ -203,10 +178,6 @@ export class SiteApiService {
     if (params.slug) hp = hp.set('slug', params.slug);
     if (params.nav) hp = hp.set('nav', String(params.nav));
     return firstValueFrom(this.http.get<SitePagePayload>(this.bootstrap.siteUrl('/api/v1/site/page'), { params: hp }));
-  }
-
-  getDiscover(): Promise<SiteDiscoverPayload> {
-    return firstValueFrom(this.http.get<SiteDiscoverPayload>(this.bootstrap.siteUrl('/api/v1/site/discover')));
   }
 
   getAccount(plus = false): Promise<SiteAccountPayload> {

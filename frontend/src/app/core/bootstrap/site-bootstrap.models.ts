@@ -86,6 +86,7 @@ export interface SiteBootstrapPayload {
     ownership?: string;
   };
   uniquesFrontierFormat: string;
+  ownershipWebUrl?: string;
   flags: {
     collectionMode: boolean;
     ownershipActive: boolean;

@@ -19,7 +19,6 @@ $routes = [
     'news-detail' => ['file' => 'news-detail.php', 'methods' => ['GET'],      'auth' => null],
     'projects'  => ['file' => 'projects.php',  'methods' => ['GET', 'POST'],  'auth' => null],
     'page'      => ['file' => 'page.php',      'methods' => ['GET'],          'auth' => null],
-    'discover'  => ['file' => 'discover.php',  'methods' => ['GET'],          'auth' => null],
     'account'   => ['file' => 'account.php',   'methods' => ['GET', 'POST'],  'auth' => 'user'],
     'newsletter' => ['file' => 'newsletter.php', 'methods' => ['POST'],       'auth' => null],
     'feedback'  => ['file' => 'feedback.php',  'methods' => ['GET', 'POST'],  'auth' => 'user'],

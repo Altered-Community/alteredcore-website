@@ -1,11 +1,44 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { EMPTY, Observable, catchError, defer, expand, map, reduce } from 'rxjs';
+import { EMPTY, Observable, catchError, defer, expand, map, reduce, switchMap } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { FormatRules } from './format-rules';
 import { deckApiUrl } from '../../../core/http/prefetch';
 import { uiLocale } from '../../../core/i18n/locale.service';
-import type { Deck, DeckWrite } from './models';
+import type { AltArtOverrides, Deck, DeckWrite } from './models';
+
+/** Builds the PATCH payload that increments or appends one copy of `cardRef` while preserving `altArtOverrides`. */
+export function buildAddCardPatch(deck: Deck, cardRef: string): Partial<DeckWrite> {
+  const normalize = (lines: readonly { cardReference?: string; quantity?: number }[] | null | undefined) =>
+    (lines ?? [])
+      .filter((l): l is { cardReference: string; quantity?: number } => typeof l?.cardReference === 'string' && l.cardReference !== '')
+      .map((l) => ({ cardReference: l.cardReference, quantity: Math.max(1, Math.round(l.quantity ?? 1)) }));
+
+  const canonical = normalize(deck.canonicalCards);
+  let deckCards: { cardReference: string; quantity: number }[];
+  let altArtOverrides: AltArtOverrides | null = null;
+
+  if (canonical.length > 0) {
+    deckCards = canonical;
+    if (deck.altArtOverrides != null) {
+      altArtOverrides = {
+        cards: deck.altArtOverrides.cards ? { ...deck.altArtOverrides.cards } : {},
+        tokens: Array.isArray(deck.altArtOverrides.tokens) ? [...deck.altArtOverrides.tokens] : [],
+      };
+    }
+  } else {
+    const prints = normalize(deck.cards);
+    deckCards = prints.length > 0 ? prints : normalize(deck.deckCards);
+  }
+
+  const existing = deckCards.find((line) => line.cardReference === cardRef);
+  if (existing) existing.quantity += 1;
+  else deckCards.push({ cardReference: cardRef, quantity: 1 });
+
+  const patch: Partial<DeckWrite> = { deckCards };
+  if (altArtOverrides !== null) patch.altArtOverrides = altArtOverrides;
+  return patch;
+}
 
 export interface PublicDeckQuery {
   page?: number;
@@ -191,12 +224,12 @@ export class DecksApiService {
     });
   }
 
-  /** Appends one copy of `cardRef` to `deckId` via the site's cards endpoint (CSRF handled by interceptor). */
+  /** Appends one copy of `cardRef` to `deckId` directly via GET + PATCH on the decks service relay. */
   addCardToDeck(deckId: string, cardRef: string): Observable<void> {
-    const body = new URLSearchParams({ deck_id: deckId, card_ref: cardRef }).toString();
-    return this.http.post<void>(this.bootstrap.siteUrl('/api/cards/deck-add-card'), body, {
-      headers: new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }),
-    });
+    return this.get(deckId).pipe(
+      switchMap((deck) => this.patch(deckId, buildAddCardPatch(deck, cardRef))),
+      map(() => undefined),
+    );
   }
 
   private headers(mergePatch = false): HttpHeaders {

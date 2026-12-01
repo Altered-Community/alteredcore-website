@@ -20,24 +20,11 @@ $expectedAuth = [
     'cards' => [
         'collection-search' => ['auth' => 'user', 'methods' => ['GET']],
         'ownership-search'  => ['auth' => 'user', 'methods' => ['GET']],
-        'playset'           => ['auth' => 'user', 'methods' => ['GET']],
-        'playset-cards'     => ['auth' => 'user', 'methods' => ['GET']],
         'favorites-search'  => ['auth' => 'user', 'methods' => ['GET']],
         'favorites-toggle'  => ['auth' => 'user', 'methods' => ['POST']],
-        'collection-qty'    => ['auth' => 'user', 'methods' => ['GET', 'POST']],
-        'deck-add-card'     => ['auth' => 'user', 'methods' => ['POST']],
-        'deck-alt-arts'     => ['auth' => 'user', 'methods' => ['GET']],
         'deck-image'        => ['auth' => null,   'methods' => ['GET', 'HEAD', 'POST']],
         'deck-oembed'       => ['auth' => null,   'methods' => ['GET', 'HEAD']],
         'frontier-format'   => ['auth' => null,   'methods' => ['GET', 'HEAD', 'OPTIONS']],
-    ],
-    'ownership' => [
-        'boosters-list'          => ['auth' => 'user', 'methods' => ['GET']],
-        'boosters-open'          => ['auth' => 'user', 'methods' => ['POST']],
-        'history-list'           => ['auth' => 'user', 'methods' => ['GET']],
-        'history-detail'         => ['auth' => 'user', 'methods' => ['GET']],
-        'alt-art-search'         => ['auth' => 'user', 'methods' => ['GET']],
-        'alt-art-set-preference' => ['auth' => 'user', 'methods' => ['POST']],
     ],
     'rebuilder' => [
         'community-builders' => ['auth' => null,   'methods' => ['GET']],
@@ -45,10 +32,6 @@ $expectedAuth = [
     ],
     'events' => [
         'events' => ['auth' => null, 'methods' => ['GET', 'HEAD']],
-    ],
-    'equinox-import' => [
-        'parse-zip'   => ['auth' => 'user', 'methods' => ['POST']],
-        'import-deck' => ['auth' => 'user', 'methods' => ['POST']],
     ],
     'deck-vote' => [
         'vote' => ['auth' => 'user', 'methods' => ['POST']],

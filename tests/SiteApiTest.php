@@ -158,7 +158,7 @@ assertSame(24, $partialNav[0]['children'][1]['id'], 'Tournaments child kept');
 // 5. All declared routes in api/v1/site/_router.php map to existing PHP files
 $routerSrc = (string)file_get_contents(__DIR__ . '/../api/v1/site/_router.php');
 preg_match_all("/'file' => '([^']+)'/", $routerSrc, $matches);
-assertTrue(count($matches[1]) >= 11, 'expected at least 11 site API routes');
+assertTrue(count($matches[1]) >= 10, 'expected at least 10 site API routes');
 foreach ($matches[1] as $file) {
     assertTrue(is_file(__DIR__ . '/../api/v1/site/' . $file), "missing site API handler: {$file}");
 }
@@ -282,9 +282,7 @@ assertTrue(is_string($qrTarget) && str_ends_with($qrTarget, '/pages/card?ref=ALT
 assertSame(null, $hooks['redirects'][0]('/pages/cards', []), 'card-scan redirect hook returns null on non-qrscan paths');
 
 $rootDir = dirname(__DIR__);
-assertTrue(is_dir($rootDir . '/data/discover') && is_file($rootDir . '/data/discover/sections/world.php'), 'discover data moved to data/discover');
-$discoverWorldSrc = (string)file_get_contents($rootDir . '/data/discover/sections/world.php');
-assertTrue(strpos($discoverWorldSrc, 'altered-catalog.php') !== false, 'data/discover/sections/world.php requires altered-catalog.php before calling alteredData()');
+assertTrue(!is_dir($rootDir . '/data/discover') && !is_file($rootDir . '/api/v1/site/discover.php'), 'discover migrated natively into Angular');
 assertSame('https://external.example/en', spaResolveNavUrl('https://external.example/{lang}', 0, false), 'spaResolveNavUrl preserves external URLs without prepending BASE_URL');
 assertTrue(is_file($rootDir . '/includes/header.php') && is_file($rootDir . '/includes/footer.php'), 'legacy code-page DS shims exist');
 assertTrue(!is_file($rootDir . '/js/pwa.js') && !is_file($rootDir . '/js/discover.js'), 'dead legacy JS files deleted');

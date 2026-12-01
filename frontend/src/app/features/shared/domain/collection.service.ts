@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
@@ -17,6 +17,86 @@ export interface CollectionSummary {
   byRarity: { C: number; R: number; E: number; U: number };
   updatedAt: string | null;
   text: string;
+}
+
+interface RawCollectionEntry {
+  id?: number;
+  cardReference?: string;
+  quantity?: number;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export function extractCollectionEntries(raw: unknown): RawCollectionEntry[] {
+  if (Array.isArray(raw)) return raw as RawCollectionEntry[];
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { member?: unknown }).member)) {
+    return (raw as { member: RawCollectionEntry[] }).member;
+  }
+  return [];
+}
+
+/** Parses `qty ALT_REF` lines into a deduplicated reference -> quantity map (1..99, skipping FOILER). */
+export function parseCollectionText(text: string): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const rawLine of text.replace(/\r\n|\r/g, '\n').split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const m = /^(\d+)\s+(ALT_[A-Z0-9_]+)$/i.exec(line);
+    if (!m) continue;
+    const ref = m[2].toUpperCase();
+    const qty = Number.parseInt(m[1], 10);
+    if (qty > 0 && !ref.includes('FOILER')) {
+      map.set(ref, Math.min(COLLECTION_MAX, qty));
+    }
+  }
+  return map;
+}
+
+function normalizedRarityCode(ref: string): string {
+  const parts = ref.toUpperCase().split('_');
+  const raw = parts[5] ?? '';
+  if (raw === 'R') return 'R1';
+  return raw;
+}
+
+/** Computes summary counters and sorted plain-text representation from raw collection API entries. */
+export function summarizeCollectionEntries(entries: readonly RawCollectionEntry[], enabled = true): CollectionSummary {
+  const collMap = new Map<string, number>();
+  let updatedAt: string | null = null;
+  for (const entry of entries) {
+    const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
+    const qty = Number(entry?.quantity ?? 0);
+    if (ref && qty > 0) collMap.set(ref, qty);
+    const ua = entry?.updatedAt ?? entry?.createdAt ?? null;
+    if (ua && (!updatedAt || ua > updatedAt)) updatedAt = String(ua);
+  }
+
+  const lines: string[] = [];
+  let totalQty = 0;
+  const byRarity = { C: 0, R: 0, E: 0, U: 0 };
+  for (const [ref, qty] of collMap.entries()) {
+    lines.push(`${qty} ${ref}`);
+    totalQty += qty;
+    const r = normalizedRarityCode(ref);
+    if (r === 'C') byRarity.C += qty;
+    else if (r === 'R1') byRarity.R += qty;
+    else if (r === 'R2') byRarity.E += qty;
+    else if (r === 'U') byRarity.U += qty;
+  }
+  lines.sort();
+
+  return {
+    enabled,
+    lineCount: collMap.size,
+    totalQty,
+    byRarity,
+    updatedAt,
+    text: lines.join('\n'),
+  };
+}
+
+function emptyCollectionSummary(enabled: boolean): CollectionSummary {
+  return { enabled, lineCount: 0, totalQty: 0, byRarity: { C: 0, R: 0, E: 0, U: 0 }, updatedAt: null, text: '' };
 }
 
 export interface PlaysetSummaryBucket {
@@ -95,9 +175,9 @@ function normalizeBuckets(raw: unknown): PlaysetSummaryBucket[] {
 }
 
 /**
- * The user's physical collection, the site's (feature cards: `collection-qty`, the collection API behind it):
- * the copies of each card, changed from the card browser as on the site's former card search. Signed in, with the site's
- * collection turned on (`COLLECTION_MODE`) only.
+ * The user's physical collection via the site's collection service relay (`/api/v1/services/collection/api/collection*`):
+ * card quantities (for the card browser), bulk text/ZIP import/export, and playset completion.
+ * Active only when signed in with `COLLECTION_MODE` enabled and `cards` feature active.
  */
 @Service()
 export class CollectionService {
@@ -106,26 +186,35 @@ export class CollectionService {
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly features = inject(FeatureAccess);
   private readonly quantities = signal<ReadonlyMap<string, number>>(new Map());
+  private readonly entryIds = new Map<string, number>();
   private readonly on = signal(false);
   /** Cards whose request runs. */
   private readonly inFlight = new Set<string>();
   /** Last quantity asked per card while its request runs: sent once it ends. */
   private readonly queued = new Map<string, number>();
+  private readonly configured = computed(
+    () =>
+      this.auth.isLoggedIn() &&
+      this.features.isActive('cards') &&
+      this.bootstrap.flags().collectionMode &&
+      !!this.bootstrap.collectionApiUrl(),
+  );
   /** Copies can be read and changed. */
-  readonly enabled = computed(() => this.on() && this.auth.isLoggedIn() && this.features.isActive('cards'));
+  readonly enabled = computed(() => this.on() && this.configured());
 
   constructor() {
     effect(() => {
-      const active = this.auth.isLoggedIn() && this.features.isActive('cards');
-      const user = active ? this.auth.username() : null;
+      const base = this.bootstrap.collectionApiUrl();
+      const user = this.configured() ? this.auth.username() : null;
       untracked(() => {
         this.on.set(false);
         this.quantities.set(new Map());
-        if (!user) return;
-        this.http.get<{ enabled?: boolean; quantities?: Record<string, number> }>(this.url()).subscribe({
-          next: (res) => {
-            this.quantities.set(new Map(Object.entries(res?.quantities ?? {})));
-            this.on.set(!!res?.enabled);
+        this.entryIds.clear();
+        if (!user || !base) return;
+        this.http.get<unknown>(`${base}/api/collection`).subscribe({
+          next: (raw) => {
+            this.syncEntries(extractCollectionEntries(raw));
+            this.on.set(true);
           },
           error: () => undefined,
         });
@@ -139,27 +228,66 @@ export class CollectionService {
 
   /** Shown at once; back to the site's quantity if the change fails. Changes made while one runs: the last one is sent next. */
   set(reference: string, quantity: number): void {
-    if (!this.enabled()) return;
+    const base = this.bootstrap.collectionApiUrl();
+    if (!this.enabled() || !base) return;
     const qty = Math.max(0, Math.min(COLLECTION_MAX, Math.round(quantity)));
     const before = this.quantity(reference);
     this.write(reference, qty);
     if (this.inFlight.has(reference)) this.queued.set(reference, qty);
-    else this.send(this.url(), reference, qty, before);
+    else this.send(base, reference, qty, before);
   }
 
-  private send(url: string, reference: string, qty: number, before: number): void {
+  private send(base: string, reference: string, qty: number, before: number): void {
     this.inFlight.add(reference);
-    const body = new URLSearchParams({ ref: reference, qty: String(qty) }).toString();
+    const entryId = this.entryIds.get(reference) ?? 0;
     const done = (saved: number) => {
       this.inFlight.delete(reference);
       const next = this.queued.get(reference);
       this.queued.delete(reference);
-      if (next !== undefined && next !== saved) this.send(url, reference, next, saved);
+      if (next !== undefined && next !== saved) this.send(base, reference, next, saved);
       else this.write(reference, saved);
     };
+
+    if (entryId > 0 && qty === 0) {
+      this.http.delete<void>(`${base}/api/collection/${entryId}`).subscribe({
+        next: () => {
+          this.entryIds.delete(reference);
+          done(0);
+        },
+        error: () => done(before),
+      });
+      return;
+    }
+
+    if (entryId > 0) {
+      this.http
+        .patch<RawCollectionEntry>(
+          `${base}/api/collection/${entryId}`,
+          { quantity: qty },
+          { headers: new HttpHeaders({ 'Content-Type': 'application/merge-patch+json', Accept: 'application/json' }) },
+        )
+        .subscribe({
+          next: () => done(qty),
+          error: () => done(before),
+        });
+      return;
+    }
+
+    if (qty === 0) {
+      done(0);
+      return;
+    }
+
     this.http
-      .post<{ ok?: boolean; qty?: number }>(url, body, { headers: new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }) })
-      .subscribe({ next: (res) => done(res?.ok ? (res.qty ?? qty) : before), error: () => done(before) });
+      .post<RawCollectionEntry>(`${base}/api/collection`, { cardReference: reference, quantity: qty, isFoil: false })
+      .subscribe({
+        next: (res) => {
+          const newId = Number(res?.id ?? 0);
+          if (newId > 0) this.entryIds.set(reference, newId);
+          done(qty);
+        },
+        error: () => done(before),
+      });
   }
 
   private write(reference: string, qty: number): void {
@@ -171,61 +299,138 @@ export class CollectionService {
     });
   }
 
-  /** Fetches the physical collection summary and editable text (`/api/cards/collection-import`). */
-  getSummary(): Promise<CollectionSummary> {
-    return firstValueFrom(this.http.get<CollectionSummary>(this.importUrl()));
+  private syncEntries(entries: readonly RawCollectionEntry[]): void {
+    const qtyMap = new Map<string, number>();
+    this.entryIds.clear();
+    for (const entry of entries) {
+      const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
+      const qty = Number(entry?.quantity ?? 0);
+      const id = Number(entry?.id ?? 0);
+      if (ref && qty > 0) {
+        qtyMap.set(ref, qty);
+        if (id > 0) this.entryIds.set(ref, id);
+      }
+    }
+    this.quantities.set(qtyMap);
+  }
+
+  private isCollectionConfigured(): boolean {
+    return this.configured();
+  }
+
+  private async withRetry<T>(op: () => Promise<T>, maxAttempts = 3): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        return await op();
+      } catch (err) {
+        lastError = err;
+        if (err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403 || err.status === 400)) {
+          throw err;
+        }
+        if (attempt < maxAttempts - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastError;
+  }
+
+  private async deleteAllExisting(base: string): Promise<void> {
+    const existing = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+    const ids = existing.map((e) => Number(e.id ?? 0)).filter((id) => id > 0);
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      await this.withRetry(() => firstValueFrom(this.http.delete<void>(`${base}/api/collection/batch`, { body: { ids: chunk } })));
+    }
+  }
+
+  private async postCardBatches(
+    base: string,
+    cards: readonly { cardReference: string; quantity: number; isFoil: boolean }[],
+  ): Promise<void> {
+    for (let i = 0; i < cards.length; i += 100) {
+      const chunk = cards.slice(i, i + 100);
+      await this.withRetry(() => firstValueFrom(this.http.post<void>(`${base}/api/collection/batch`, { cards: chunk })));
+    }
+  }
+
+  private async replaceCollection(
+    cards: readonly { cardReference: string; quantity: number; isFoil: boolean }[],
+  ): Promise<CollectionSummary & { ok: boolean }> {
+    if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
+    const base = this.bootstrap.collectionApiUrl();
+    await this.deleteAllExisting(base);
+    await this.postCardBatches(base, cards);
+    const refreshed = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+    this.syncEntries(refreshed);
+    return { ok: true, ...summarizeCollectionEntries(refreshed, true) };
+  }
+
+  /** Fetches the physical collection summary and editable text directly from the collection service relay. */
+  async getSummary(): Promise<CollectionSummary> {
+    if (!this.isCollectionConfigured()) return emptyCollectionSummary(false);
+    const base = this.bootstrap.collectionApiUrl();
+    const entries = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+    this.syncEntries(entries);
+    this.on.set(true);
+    return summarizeCollectionEntries(entries, true);
   }
 
   /** Saves the edited physical collection text. */
   saveText(collection: string): Promise<CollectionSummary & { ok: boolean }> {
-    return firstValueFrom(this.http.post<CollectionSummary & { ok: boolean }>(this.importUrl(), { action: 'save', collection }));
+    const parsed = parseCollectionText(collection);
+    const cards = [...parsed.entries()].map(([cardReference, quantity]) => ({ cardReference, quantity, isFoil: false }));
+    return this.replaceCollection(cards);
   }
 
   /** Clears the physical collection. */
-  clearAll(): Promise<CollectionSummary & { ok: boolean }> {
-    return firstValueFrom(this.http.post<CollectionSummary & { ok: boolean }>(this.importUrl(), { action: 'clear' }));
+  async clearAll(): Promise<CollectionSummary & { ok: boolean }> {
+    if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
+    const base = this.bootstrap.collectionApiUrl();
+    await this.deleteAllExisting(base);
+    this.syncEntries([]);
+    return { ok: true, ...emptyCollectionSummary(true) };
   }
 
-  /** Replaces the physical collection in batched 100-card chunks (`import_prepare` → `import_batch` → `import_finish`). */
-  async importEntries(entries: readonly CollectionImportEntry[]): Promise<CollectionSummary & { ok: boolean }> {
-    const url = this.importUrl();
-    await firstValueFrom(this.http.post(url, { action: 'import_prepare' }));
-    for (let i = 0; i < entries.length; i += 100) {
-      await firstValueFrom(this.http.post(url, { action: 'import_batch', cards: entries.slice(i, i + 100) }));
-    }
-    return firstValueFrom(this.http.post<CollectionSummary & { ok: boolean }>(url, { action: 'import_finish' }));
+  /** Replaces the physical collection in batched 100-card chunks. */
+  importEntries(entries: readonly CollectionImportEntry[]): Promise<CollectionSummary & { ok: boolean }> {
+    const cards = entries.map((e) => ({
+      cardReference: e.cardReference,
+      quantity: Math.max(1, Math.min(COLLECTION_MAX, e.quantity)),
+      isFoil: !!e.isFoil,
+    }));
+    return this.replaceCollection(cards);
   }
 
-  /** Playset progress buckets (`/api/cards/playset`). */
+  /** Playset progress buckets (`GET /api/collection/playset` via collection service relay). */
   async getPlaysetSummary(rarity = ''): Promise<PlaysetSummaryBucket[]> {
+    const base = this.bootstrap.collectionApiUrl();
+    if (!base) return [];
     let hp = new HttpParams().set('locale', cardLocale());
-    if (rarity) hp = hp.set('rarity', rarity);
-    const raw = await firstValueFrom(this.http.get<unknown>(this.bootstrap.siteUrl('/api/cards/playset'), { params: hp }));
+    if (rarity) hp = hp.append('rarity[]', rarity);
+    const raw = await firstValueFrom(this.http.get<unknown>(`${base}/api/collection/playset`, { params: hp }));
     return normalizeBuckets(raw);
   }
 
-  /** Paginated playset cards (`/api/cards/playset-cards`). */
+  /** Paginated playset cards (`GET /api/collection/playset/cards` via collection service relay). */
   async getPlaysetCards(query: { page: number; itemsPerPage?: number; rarity?: string; copies?: string; name?: string }): Promise<PlaysetCardsPage> {
+    const base = this.bootstrap.collectionApiUrl();
+    if (!base) return { cards: [], totalItems: 0 };
+    const page = Math.max(1, query.page);
+    const perPage = Math.min(100, Math.max(1, query.itemsPerPage ?? 30));
     let hp = new HttpParams()
       .set('locale', cardLocale())
-      .set('page', String(query.page))
-      .set('itemsPerPage', String(query.itemsPerPage ?? 30));
-    if (query.rarity) hp = hp.set('rarity', query.rarity);
-    if (query.copies) hp = hp.set('copies', query.copies);
+      .set('page', String(page))
+      .set('itemsPerPage', String(perPage));
+    if (query.rarity) hp = hp.append('rarity[]', query.rarity);
+    if (query.copies) hp = hp.append('copies[]', query.copies);
     const q = query.name?.trim();
     if (q) hp = hp.set('name', q);
     const res = await firstValueFrom(
-      this.http.get<RawPlaysetCardsResponse>(this.bootstrap.siteUrl('/api/cards/playset-cards'), { params: hp }),
+      this.http.get<RawPlaysetCardsResponse>(`${base}/api/collection/playset/cards`, { params: hp }),
     );
     const cards = res.member ?? res.cards ?? [];
     return { cards, totalItems: res.totalItems ?? res.iter?.total ?? cards.length };
-  }
-
-  private url(): string {
-    return this.bootstrap.siteUrl('/api/cards/collection-qty');
-  }
-
-  private importUrl(): string {
-    return this.bootstrap.siteUrl('/api/cards/collection-import');
   }
 }

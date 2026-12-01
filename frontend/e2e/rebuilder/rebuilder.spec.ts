@@ -950,20 +950,39 @@ test.describe('ReBuilder in the shell · app bar of the search and « Aperçu »
 
 test.describe('ReBuilder in the shell · deck page', () => {
   /**
-   * The illustrations of every card family, as the site's `deck-alt-arts` gives them, made predictable: the plain print
+   * The illustrations of every card family, as the ownership service relay gives them, made predictable: the plain print
    * and one alt art owned `owned` times, the defaults `slots` (0: the plain print, 1: the alt art). Returns the two
    * references of Élémentaire de Kélon (ALT_CORE_B_AX_04_C) once known.
    */
   async function routeAltArts(page: Page, owned: number, slots: (0 | 1)[]): Promise<{ base: string; alt: () => string }> {
     let alt = '';
-    type Options = { options: { reference: string; ownedQuantity: number | null }[]; slots: { slotIndex: number; reference: string }[] };
-    await page.route('**/api/cards/deck-alt-arts**', async (route) => {
-      const body = (await (await route.fetch()).json()) as { groups: Record<string, { familyId: number; faction: string; rarity: string }>; options: Record<string, Options> };
-      for (const [key, family] of Object.entries(body.options)) {
-        family.options = family.options.slice(0, 2).map((o, i) => ({ ...o, ownedQuantity: i === 0 ? null : owned }));
-        family.slots = slots.map((n, i) => ({ slotIndex: i + 1, reference: family.options[Math.min(n, family.options.length - 1)].reference }));
-        const kelon = body.groups['ALT_CORE_B_AX_04_C'];
-        if (kelon && key === `${kelon.familyId}:${kelon.faction}:${kelon.rarity}`) alt = family.options[1]?.reference ?? '';
+    let kelonKey = '';
+    type Resolved = { reference: string; familyId: number; faction: string; rarity: string };
+    type OptionsGroup = {
+      familyId: number;
+      faction: string;
+      rarity: string;
+      options: { reference: string; ownedQuantity: number | null }[];
+      slots: { slotIndex: number; reference: string }[];
+    };
+    await page.route('**/api/v1/services/ownership/api/alt-arts/resolve-references', async (route) => {
+      const body = (await (await route.fetch()).json()) as Resolved[];
+      if (Array.isArray(body)) {
+        const kelon = body.find((g) => g.reference === 'ALT_CORE_B_AX_04_C');
+        if (kelon) kelonKey = `${kelon.familyId}:${kelon.faction}:${kelon.rarity}`;
+      }
+      await route.fulfill({ json: body });
+    });
+    await page.route('**/api/v1/services/ownership/api/alt-arts/options', async (route) => {
+      const body = (await (await route.fetch()).json()) as OptionsGroup[];
+      if (Array.isArray(body)) {
+        for (const family of body) {
+          family.options = family.options.slice(0, 2).map((o, i) => ({ ...o, ownedQuantity: i === 0 ? null : owned }));
+          family.slots = slots.map((n, i) => ({ slotIndex: i + 1, reference: family.options[Math.min(n, family.options.length - 1)].reference }));
+          if (kelonKey && `${family.familyId}:${family.faction}:${family.rarity}` === kelonKey) {
+            alt = family.options[1]?.reference ?? '';
+          }
+        }
       }
       await route.fulfill({ json: body });
     });
@@ -1739,17 +1758,18 @@ test.describe('ReBuilder in the shell · card browser collection', () => {
     const tile = page.locator('ac-card-tile').first();
     await expect(tile).toBeVisible();
     const add = tile.getByRole('button', { name: /^Ajouter .+ à la collection physique$/ });
+    const isCollectionWrite = (r: { url: () => string; request: () => { method: () => string } }) =>
+      r.url().includes('/api/v1/services/collection/api/collection') && ['POST', 'PATCH', 'DELETE'].includes(r.request().method());
     // An earlier run may have left a copy: back to none first.
     const minus = tile.getByRole('button', { name: /^Retirer un exemplaire/ });
     while (!(await add.isVisible()) && (await minus.isVisible())) {
-      const saved = page.waitForResponse((r) => r.url().includes('/collection-qty') && r.request().method() === 'POST');
+      const saved = page.waitForResponse(isCollectionWrite);
       await minus.click();
       await saved;
     }
-    const saved = page.waitForResponse((r) => r.url().includes('/collection-qty') && r.request().method() === 'POST');
+    const saved = page.waitForResponse(isCollectionWrite);
     await add.click();
-    // The whole answer on failure: its `code` says why (CQ02 CSRF, CQ03 collection off, CQ05 collection API refused).
-    expect(await (await saved).json()).toMatchObject({ ok: true });
+    expect((await saved).ok()).toBe(true);
     const stepper = tile.getByRole('group', { name: /dans la collection physique$/ });
     await expect(stepper).toContainText('1');
     // Phones: the stepper on the card's right edge, under the star, not over the text at the bottom.
@@ -1763,7 +1783,7 @@ test.describe('ReBuilder in the shell · card browser collection', () => {
 
     await page.reload();
     await expect(page.locator('ac-card-tile').first().getByRole('group', { name: /dans la collection physique$/ })).toContainText('1');
-    const removed = page.waitForResponse((r) => r.url().includes('/collection-qty') && r.request().method() === 'POST');
+    const removed = page.waitForResponse(isCollectionWrite);
     await page.locator('ac-card-tile').first().getByRole('button', { name: /^Retirer un exemplaire/ }).click();
     await removed;
     await expect(page.locator('ac-card-tile').first().getByRole('button', { name: /à la collection physique$/ })).toBeVisible();

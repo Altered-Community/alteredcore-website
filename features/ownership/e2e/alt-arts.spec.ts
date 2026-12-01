@@ -4,9 +4,9 @@ const FEE = { base: 'ALT_CORE_B_AX_09_C', alt: 'ALT_MUSUBI_B_AX_09_C' };
 const SCARABOT = { base: 'ALT_CORE_B_AX_31_C', alt: 'ALT_CORE_A_AX_31_C' };
 
 /**
- * The page's search (`/api/ownership/alt-art-search`) answers two families: Fée Clochette (the plain print and
+ * The page's search (`/api/v1/services/ownership/api/alt-arts/search`) answers two families: Fée Clochette (the plain print and
  * an alt art owned once, the three cards on the plain print) and the Scarabot token (one card). The choices saved
- * (`/api/ownership/alt-art-set-preference`) are kept here and answered without the service (204, or `answer`).
+ * (`/api/v1/services/ownership/api/alt-arts/preferences`) are kept here and answered without the service (204, or `answer`).
  */
 async function routeAltArts(page: Page, answer: { status: number; json?: unknown } = { status: 204 }): Promise<string[][]> {
   const family = (familyId: number, cardType: string, name: string, refs: { base: string; alt: string }, cards: number) => ({
@@ -24,17 +24,17 @@ async function routeAltArts(page: Page, answer: { status: number; json?: unknown
   });
   const fee = family(1, 'CHARACTER', 'Fée Clochette', FEE, 3);
   const scarabot = family(2, 'TOKEN', 'Scarabot', SCARABOT, 1);
-  await page.route('**/api/ownership/alt-art-search**', (route) =>
+  await page.route('**/api/v1/services/ownership/api/alt-arts/search**', (route) =>
     route.fulfill({
       json: {
         families: [fee.family, scarabot.family],
-        options: { '1:AX:C': fee.options, '2:AX:C': scarabot.options },
+        options: [fee.options, scarabot.options],
         hasMore: false,
       },
     }),
   );
   const saved: string[][] = [];
-  await page.route('**/api/ownership/alt-art-set-preference', async (route) => {
+  await page.route('**/api/v1/services/ownership/api/alt-arts/preferences', async (route) => {
     saved.push((route.request().postDataJSON() as { slotReferences: string[] }).slotReferences);
     await route.fulfill(answer);
   });

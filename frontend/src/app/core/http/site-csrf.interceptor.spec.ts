@@ -24,8 +24,8 @@ describe('siteCsrfInterceptor', () => {
   });
 
   it('adds X-CSRF-Token and Accept on same-site write requests', async () => {
-    const p = lastValueFrom(http.post('/sub/api/cards/collection-qty', { qty: 1 }));
-    const req = ctrl.expectOne('/sub/api/cards/collection-qty');
+    const p = lastValueFrom(http.post('/sub/api/v1/services/collection/api/collection', { quantity: 1 }));
+    const req = ctrl.expectOne('/sub/api/v1/services/collection/api/collection');
     expect(req.request.headers.get('X-CSRF-Token')).toBe('csrf-secret');
     expect(req.request.headers.get('Accept')).toBe('application/json');
     req.flush({ ok: true });

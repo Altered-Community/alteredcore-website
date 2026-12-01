@@ -12,7 +12,6 @@
 
 require_once __DIR__ . '/Deckfmt/Deckfmt.php';
 require_once dirname(__DIR__, 2) . '/cards/includes/altered-catalog.php';
-require_once dirname(__DIR__, 2) . '/cards/includes/deck-service.php';
 
 use TournamentReports\Deckfmt\Deckfmt;
 
@@ -339,57 +338,5 @@ function trDecodeMainDeck(?string $mainDeck): array
 function trDeckFormatForMode(?string $mode): string
 {
     return alteredFormatForGgMode($mode);
-}
-
-/**
- * Duplicate a decoded decklist onto the logged-in user's own account, the
- * same way features/cards' "Dupliquer" action does for an existing deck
- * (features/cards/pages/deck.php) — a private, non-draft deck with
- * the same cards, in the tournament's deckbuilder format.
- *
- * @param array<int, array{reference: string, quantity: int}> $cards
- * @param string $format deckbuilder format key; anything unknown becomes 'standard'
- * @return array{ok: bool, id?: string, error?: string}
- */
-function trDuplicateDeckToAccount(array $cards, string $name, string $format = 'standard'): array
-{
-    if (!array_key_exists($format, loadAlteredData('formats'))) {
-        $format = 'standard';
-    }
-
-    $userId = kcCurrentUserId();
-    if ($userId <= 0) {
-        return ['ok' => false, 'error' => 'You must be logged in to duplicate a deck.'];
-    }
-    if (empty($cards)) {
-        return ['ok' => false, 'error' => 'No cards to duplicate.'];
-    }
-
-    $deckCards = [];
-    foreach ($cards as $c) {
-        if (empty($c['reference'])) continue;
-        $deckCards[] = ['cardReference' => $c['reference'], 'quantity' => (int)($c['quantity'] ?? 1)];
-    }
-
-    $payload = [
-        'name'      => trim($name) !== '' ? trim($name) : 'Deck',
-        'format'    => $format,
-        'isPublic'  => false,
-        'isDraft'   => false,
-        'deckCards' => $deckCards,
-    ];
-
-    $res = (new DeckService())->create($payload, $userId);
-    if ($res->status === 401 && $res->authExpired) {
-        return ['ok' => false, 'error' => 'You must be logged in to duplicate a deck.'];
-    }
-    if ($res->curlError !== '') {
-        return ['ok' => false, 'error' => 'Connection error: ' . $res->curlError];
-    }
-    if (!$res->isOk()) {
-        return ['ok' => false, 'error' => 'Decks API error (HTTP ' . $res->status . ').'];
-    }
-    $data = $res->json();
-    return ['ok' => true, 'id' => (string)($data['id'] ?? '')];
 }
 

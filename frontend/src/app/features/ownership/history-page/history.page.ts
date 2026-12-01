@@ -1,23 +1,14 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { uiLocale } from '../../../core/i18n/locale.service';
+import { OwnershipApiService, type HistoryEventSummary } from '../../shared/domain/ownership-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayService } from '../../../ui/overlay';
 import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 import { HistoryDetailOverlay, type HistoryDetailData } from './history-detail.overlay';
-
-interface HistoryEventSummary {
-  id: number;
-  name: string;
-  type?: string;
-  occurredAt?: string;
-  createdAt?: string;
-  cardCount?: number;
-}
 
 @Component({
   selector: 'app-history-page',
@@ -27,7 +18,7 @@ interface HistoryEventSummary {
 })
 export class HistoryPage implements OnInit {
   protected readonly auth = inject(AuthService);
-  private readonly http = inject(HttpClient);
+  private readonly ownershipApi = inject(OwnershipApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly overlay = inject(AcOverlayService);
 
@@ -50,11 +41,7 @@ export class HistoryPage implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const hp = new HttpParams().set('locale', uiLocale());
-      const res = await firstValueFrom(
-        this.http.get<HistoryEventSummary[]>(this.bootstrap.siteUrl('/api/ownership/history-list'), { params: hp }),
-      );
-      this.events.set(Array.isArray(res) ? res : []);
+      this.events.set(await firstValueFrom(this.ownershipApi.listHistory()));
     } catch {
       this.error.set($localize`:@@history.loadError:Impossible de charger votre historique.`);
     } finally {
@@ -72,13 +59,10 @@ export class HistoryPage implements OnInit {
   }
 
   protected async openDetail(evt: HistoryEventSummary): Promise<void> {
-    if (this.detailLoadingId()) return;
+    if (this.detailLoadingId() || !this.ownershipApi.baseUrl) return;
     this.detailLoadingId.set(evt.id);
     try {
-      const hp = new HttpParams().set('id', String(evt.id)).set('locale', uiLocale());
-      const detail = await firstValueFrom(
-        this.http.get<HistoryDetailData>(this.bootstrap.siteUrl('/api/ownership/history-detail'), { params: hp }),
-      );
+      const detail = await firstValueFrom(this.ownershipApi.historyDetail<HistoryDetailData>(evt.id));
       this.overlay.open(HistoryDetailOverlay, {
         title: detail.name || evt.name,
         width: 560,

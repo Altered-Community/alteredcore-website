@@ -1,27 +1,14 @@
-import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardImageUrl } from '../../shared/domain/card-art';
+import { OwnershipApiService, type BoosterItem, type OpenedCard } from '../../shared/domain/ownership-api.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
-
-interface BoosterItem {
-  boosterTypeKey: string;
-  name?: string;
-  quantity: number;
-  imagePath: string | null;
-}
-
-interface OpenedCard {
-  reference: string;
-  name?: string;
-  rarity?: string;
-}
 
 @Component({
   selector: 'app-boosters-page',
@@ -31,7 +18,7 @@ interface OpenedCard {
 })
 export class BoostersPage implements OnInit {
   protected readonly auth = inject(AuthService);
-  private readonly http = inject(HttpClient);
+  private readonly ownershipApi = inject(OwnershipApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
@@ -41,6 +28,7 @@ export class BoostersPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly openingKey = signal<string | null>(null);
   protected readonly openedCards = signal<OpenedCard[] | null>(null);
+  protected readonly brokenImages = signal<ReadonlySet<string>>(new Set());
 
   protected readonly totalCount = computed(() => this.boosters().reduce((sum, b) => sum + (b.quantity ?? 0), 0));
 
@@ -52,12 +40,19 @@ export class BoostersPage implements OnInit {
     void this.load();
   }
 
+  protected markImageBroken(key: string): void {
+    this.brokenImages.update((prev) => {
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }
+
   private async load(): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const list = await firstValueFrom(this.http.get<BoosterItem[]>(this.bootstrap.siteUrl('/api/ownership/boosters-list')));
-      this.boosters.set(Array.isArray(list) ? list : []);
+      this.boosters.set(await firstValueFrom(this.ownershipApi.listBoosters()));
     } catch {
       this.error.set($localize`:@@boosters.loadError:Impossible de charger vos boosters.`);
     } finally {
@@ -66,19 +61,13 @@ export class BoostersPage implements OnInit {
   }
 
   protected async openBooster(item: BoosterItem): Promise<void> {
-    if (this.openingKey()) return;
+    if (this.openingKey() || !this.ownershipApi.baseUrl) return;
     this.openingKey.set(item.boosterTypeKey);
     this.error.set(null);
     this.openedCards.set(null);
     try {
-      const cards = await firstValueFrom(
-        this.http.post<OpenedCard[]>(this.bootstrap.siteUrl('/api/ownership/boosters-open'), {
-          boosterTypeKey: item.boosterTypeKey,
-          quantity: 1,
-          locale: cardLocale(),
-        }),
-      );
-      this.openedCards.set(Array.isArray(cards) ? cards : []);
+      const cards = await firstValueFrom(this.ownershipApi.openBooster(item.boosterTypeKey, 1));
+      this.openedCards.set(cards);
       this.boosters.update((prev) =>
         prev
           .map((b) => (b.boosterTypeKey === item.boosterTypeKey ? { ...b, quantity: Math.max(0, b.quantity - 1) } : b))

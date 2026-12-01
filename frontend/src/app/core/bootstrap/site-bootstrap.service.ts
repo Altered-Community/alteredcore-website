@@ -217,8 +217,10 @@ export class SiteBootstrapService {
   readonly cardsApiUrl = computed(() => this.state().services.cards.replace(/\/+$/, ''));
   readonly uniquesApiUrl = computed(() => this.state().services.uniques.replace(/\/+$/, ''));
   readonly decksApiUrl = computed(() => (this.state().services.decks ?? '').replace(/\/+$/, ''));
+  readonly collectionApiUrl = computed(() => (this.state().services.collection ?? '').replace(/\/+$/, ''));
   readonly cdnUrl = computed(() => this.state().services.cdn.replace(/\/+$/, ''));
   readonly ownershipApiUrl = computed(() => (this.state().services.ownership ?? '').replace(/\/+$/, ''));
+  readonly ownershipWebUrl = computed(() => this.state().ownershipWebUrl ?? '');
 
   /** Build a same-site URL prefixed with baseUrl. */
   siteUrl(path: string): string {

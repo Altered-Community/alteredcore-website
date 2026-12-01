@@ -41,30 +41,15 @@ function featureApiRoutes(): array
         'cards' => [
             'collection-search' => ['file' => 'features/cards/api/collection-search.php', 'methods' => ['GET'],             'auth' => 'user'],
             'ownership-search'  => ['file' => 'features/cards/api/ownership-search.php',  'methods' => ['GET'],             'auth' => 'user', 'service' => 'ownership', 'requires_features' => ['ownership']],
-            'playset'           => ['file' => 'features/cards/api/playset.php',           'methods' => ['GET'],             'auth' => 'user', 'service' => 'collection'],
-            'playset-cards'     => ['file' => 'features/cards/api/playset-cards.php',     'methods' => ['GET'],             'auth' => 'user', 'service' => 'collection'],
             'favorites-search'  => ['file' => 'features/cards/api/favorites-search.php',  'methods' => ['GET'],             'auth' => 'user'],
             'favorites-toggle'  => ['file' => 'features/cards/api/favorites-toggle.php',  'methods' => ['POST'],            'auth' => 'user'],
-            'collection-qty'    => ['file' => 'features/cards/api/collection-qty.php',    'methods' => ['GET', 'POST'],     'auth' => 'user'],
-            'collection-import' => ['file' => 'features/cards/api/collection-import.php', 'methods' => ['GET', 'POST'],     'auth' => 'user', 'service' => 'collection'],
-            'deck-add-card'     => ['file' => 'features/cards/api/deck-add-card.php',     'methods' => ['POST'],            'auth' => 'user', 'service' => 'decks',     'requires_features' => ['rebuilder']],
-            'deck-alt-arts'     => ['file' => 'features/cards/api/deck-alt-arts.php',     'methods' => ['GET'],             'auth' => 'user', 'service' => 'ownership', 'requires_features' => ['rebuilder', 'ownership']],
             'deck-image'        => ['file' => 'features/cards/api/deck-image.php',        'methods' => ['GET', 'HEAD', 'POST'],    'auth' => null, 'requires_features' => ['rebuilder']],
             'deck-oembed'       => ['file' => 'features/cards/api/deck-oembed.php',       'methods' => ['GET', 'HEAD'],            'auth' => null, 'requires_features' => ['rebuilder']],
             'frontier-format'   => ['file' => 'features/cards/api/frontier-format.php',   'methods' => ['GET', 'HEAD', 'OPTIONS'], 'auth' => null],
         ],
-        'ownership' => [
-            'summary'                => ['file' => 'features/ownership/api/summary.php',                'methods' => ['GET'],  'auth' => null, 'no_store' => true],
-            'boosters-list'          => ['file' => 'features/ownership/api/boosters-list.php',          'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
-            'boosters-open'          => ['file' => 'features/ownership/api/boosters-open.php',          'methods' => ['POST'], 'auth' => 'user', 'service' => 'ownership'],
-            'history-list'           => ['file' => 'features/ownership/api/history-list.php',           'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
-            'history-detail'         => ['file' => 'features/ownership/api/history-detail.php',         'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
-            'alt-art-search'         => ['file' => 'features/ownership/api/alt-art-search.php',         'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
-            'alt-art-set-preference' => ['file' => 'features/ownership/api/alt-art-set-preference.php', 'methods' => ['POST'], 'auth' => 'user', 'service' => 'ownership'],
-        ],
         'tournaments' => [
-            'list'   => ['file' => 'features/tournaments/api/list.php',   'methods' => ['GET'],         'auth' => null, 'no_store' => true],
-            'detail' => ['file' => 'features/tournaments/api/detail.php', 'methods' => ['GET', 'POST'], 'auth' => null, 'no_store' => true],
+            'list'   => ['file' => 'features/tournaments/api/list.php',   'methods' => ['GET'], 'auth' => null, 'no_store' => true],
+            'detail' => ['file' => 'features/tournaments/api/detail.php', 'methods' => ['GET'], 'auth' => null, 'no_store' => true],
         ],
         'rebuilder' => [
             'community-builders' => ['file' => 'features/cards/api/community-builders.php', 'methods' => ['GET'], 'auth' => null],
@@ -73,10 +58,6 @@ function featureApiRoutes(): array
         'events' => [
             'state'  => ['file' => 'features/events/api/state.php', 'methods' => ['GET'],         'auth' => null],
             'events' => ['file' => 'features/events/api/data.php',  'methods' => ['GET', 'HEAD'], 'auth' => null],
-        ],
-        'equinox-import' => [
-            'parse-zip'   => ['file' => 'features/equinox-import/api/parse-zip.php',   'methods' => ['POST'], 'auth' => 'user', 'service' => 'decks'],
-            'import-deck' => ['file' => 'features/equinox-import/api/import-deck.php', 'methods' => ['POST'], 'auth' => 'user', 'service' => 'decks'],
         ],
         'deck-vote' => [
             'state' => ['file' => 'features/deck-vote/api/state.php', 'methods' => ['GET'],  'auth' => null, 'no_store' => true],
@@ -95,7 +76,6 @@ function featureFindApi(string $domain, string $endpoint): ?array
         'core-altered-cards'  => 'cards',
         'reunion-events'      => 'events',
         'deck-contest-vote'   => 'deck-vote',
-        'equinox-deck-import' => 'equinox-import',
         'tournament-reports'  => 'tournaments',
     ];
     $domain = $legacyDomains[$domain] ?? $domain;

@@ -60,31 +60,13 @@ $res = apiEvaluateGuard(
 );
 assertSame([404, 'feature_disabled', []], $res, 'apiEvaluateGuard rejects cross-feature dependency when ownership is disabled');
 
-$deckAddApi = featureFindApi('cards', 'deck-add-card');
-assertSame(['rebuilder'], $deckAddApi['requires_features'] ?? null, 'cards/deck-add-card declares requires_features=[rebuilder]');
+$deckImageApi = featureFindApi('cards', 'deck-image');
+assertSame(['rebuilder'], $deckImageApi['requires_features'] ?? null, 'cards/deck-image declares requires_features=[rebuilder]');
 $res = apiEvaluateGuard(
-    $deckAddApi,
-    array_merge($passAll, ['method' => 'POST', 'featureActive' => static fn(string $id): bool => $id !== 'rebuilder'])
-);
-assertSame([404, 'feature_disabled', []], $res, 'apiEvaluateGuard rejects cards/deck-add-card when rebuilder is disabled');
-
-$deckAltArtsApi = featureFindApi('cards', 'deck-alt-arts');
-assertSame(['rebuilder', 'ownership'], $deckAltArtsApi['requires_features'] ?? null, 'cards/deck-alt-arts declares requires_features=[rebuilder, ownership]');
-$res = apiEvaluateGuard(
-    $deckAltArtsApi,
+    $deckImageApi,
     array_merge($passAll, ['method' => 'GET', 'featureActive' => static fn(string $id): bool => $id !== 'rebuilder'])
 );
-assertSame([404, 'feature_disabled', []], $res, 'apiEvaluateGuard rejects cards/deck-alt-arts when rebuilder is disabled');
-$res = apiEvaluateGuard(
-    $deckAltArtsApi,
-    array_merge($passAll, ['method' => 'GET', 'featureActive' => static fn(string $id): bool => $id !== 'ownership'])
-);
-assertSame([404, 'feature_disabled', []], $res, 'apiEvaluateGuard rejects cards/deck-alt-arts when ownership is disabled');
-$res = apiEvaluateGuard(
-    $deckAltArtsApi,
-    array_merge($passAll, ['method' => 'GET', 'serviceConfigured' => static fn(string $s): bool => true, 'featureActive' => static fn(string $id): bool => true])
-);
-assertSame(null, $res, 'apiEvaluateGuard allows cards/deck-alt-arts when both rebuilder and ownership are active');
+assertSame([404, 'feature_disabled', []], $res, 'apiEvaluateGuard rejects cards/deck-image when rebuilder is disabled');
 
 $legacyApi = featureFindApi('core-altered-cards', 'deck-image');
 assertSame('cards', $legacyApi['domain'] ?? null, 'featureFindApi maps legacy core-altered-cards domain to cards');
@@ -96,9 +78,6 @@ assertSame('events', $legacyEvents['endpoint'] ?? null, 'featureFindApi resolves
 
 $legacyVote = featureFindApi('deck-contest-vote', 'vote');
 assertSame('deck-vote', $legacyVote['domain'] ?? null, 'featureFindApi maps legacy deck-contest-vote domain to deck-vote');
-
-$legacyImport = featureFindApi('equinox-deck-import', 'parse-zip');
-assertSame('equinox-import', $legacyImport['domain'] ?? null, 'featureFindApi maps legacy equinox-deck-import domain to equinox-import');
 
 $legacyTournaments = featureFindApi('tournament-reports', 'list');
 assertSame('tournaments', $legacyTournaments['domain'] ?? null, 'featureFindApi maps legacy tournament-reports domain to tournaments');
