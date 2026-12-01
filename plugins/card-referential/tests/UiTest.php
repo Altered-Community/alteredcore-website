@@ -1,0 +1,67 @@
+<?php
+
+// crActorHeaders(): who CardApi records as the author of a change.
+assertSame(['X-Actor-Id: 1b2c-kc', 'X-Actor: Reverb'], crActorHeaders(['kc_sub' => '1b2c-kc', 'kc_username' => 'Reverb']),
+    'actor: Keycloak id and pseudo');
+assertSame(['X-Actor-Id: 1b2c-kc', 'X-Actor: 1b2c-kc'], crActorHeaders(['kc_sub' => '1b2c-kc', 'kc_username' => '']),
+    'actor: the id stands in for a missing pseudo');
+assertSame(['X-Actor: local-admin'], crActorHeaders(['admin_logged_in' => true]), 'actor: local admin login, no id');
+assertSame([], crActorHeaders([]), 'actor: nobody');
+assertSame(['X-Actor-Id: a b', 'X-Actor: evil X-Api-Key: x'], crActorHeaders(['kc_sub' => "a\r\nb", 'kc_username' => "evil\r\nX-Api-Key: x"]),
+    'actor: line breaks cannot inject a header');
+assertSame(100, mb_strlen(crHeaderValue(str_repeat('é', 150))), 'header value: at most 100 characters');
+
+// crProblem(): CardApi's error text.
+assertSame('Unknown sub types: FOO.', crProblem(422, ['title' => 'x', 'detail' => 'Unknown sub types: FOO.'], ''), 'problem: detail first');
+assertSame('A release is already being published.', crProblem(409, ['title' => 'A release is already being published.'], ''), 'problem: else title');
+assertSame('HTTP 502', crProblem(502, null, ''), 'problem: else the status');
+assertSame('Could not resolve host', crProblem(0, null, 'Could not resolve host'), 'problem: no response, curl error');
+
+// crDiff(): fields changed by a change, from its JSON snapshots.
+$before = json_encode(['id' => 302, 'name' => ['en_US' => 'Kelon', 'es_ES' => 'Kelón'], 'isErrated' => false, 'subTypes' => ['A']]);
+$after  = json_encode(['id' => 302, 'name' => ['en_US' => 'Kelon', 'it_IT' => 'Kelone'], 'isErrated' => true, 'subTypes' => []]);
+assertSame([
+    ['name.es_ES', 'Kelón', null],
+    ['isErrated', 'false', 'true'],
+    ['subTypes.0', 'A', null],
+    ['name.it_IT', null, 'Kelone'],
+    ['subTypes', null, '[]'],
+], crDiff($before, $after), 'diff: changed, removed and added fields only');
+assertSame([['storyEn', null, 'Once']], crDiff(null, json_encode(['storyEn' => 'Once'])), 'diff: a create has only after values');
+assertSame([['0.triggerId', '12', 'null']], crDiff(json_encode([['triggerId' => 12, 'effectId' => 3]]), json_encode([['triggerId' => null, 'effectId' => 3]])),
+    'diff: effect lines, by index');
+assertSame([], crDiff($before, $before), 'diff: nothing changed');
+
+// crLocaleChanges(): only the locales the admin changed; an emptied one is removed ("").
+assertSame(['fr_FR' => 'Nouveau', 'de_DE' => ''], crLocaleChanges(
+    ['en_US' => 'Same', 'fr_FR' => 'Ancien', 'de_DE' => 'Alt'],
+    ['en_US' => ' Same ', 'fr_FR' => 'Nouveau', 'de_DE' => '', 'es_ES' => '', 'xx_XX' => 'ignored']
+), 'locales: changed and emptied ones, unknown locales ignored');
+assertSame([], crLocaleChanges(['it_IT' => "a\nb"], ['it_IT' => "a\r\nb"]), 'locales: CRLF from a textarea is not a change');
+
+// crShortInput(): stat fields.
+assertSame(null, crShortInput(' '), 'short: empty keeps the value');
+assertSame(3, crShortInput('3'), 'short: number');
+assertSame(-1, crShortInput('-1'), 'short: negative');
+assertSame(false, crShortInput('3.5'), 'short: not an integer');
+assertSame(false, crShortInput('40000'), 'short: out of range');
+
+// crChangeTarget(): where a changed entity is edited.
+assertSame(['cardref-cards', ['family' => '302']], crChangeTarget('cardFamily', '302'), 'target: family');
+assertSame(['cardref-cards', ['print' => 'ALT_CORE_B_AX_04_C']], crChangeTarget('printEffects', 'ALT_CORE_B_AX_04_C'), 'target: abilities -> print');
+assertSame(null, crChangeTarget('banlist', 'standard'), 'target: none yet for formats');
+
+// Formatting.
+assertSame('Kelon', crLoc(['en_US' => 'Kelon', 'fr_FR' => 'Kélon'], 'en'), 'loc: English');
+assertSame('Kélon', crLoc(['en_US' => 'Kelon', 'fr_FR' => 'Kélon'], 'fr'), 'loc: French');
+assertSame('Kelon', crLoc(['en_US' => 'Kelon'], 'fr'), 'loc: falls back to English');
+assertSame('Kelone', crLoc(['it_IT' => 'Kelone'], 'fr'), 'loc: else any');
+assertSame('', crLoc(null), 'loc: nothing');
+assertSame('1 min 05 s', crDuration('2026-12-01T10:00:00Z', '2026-12-01T10:01:05Z'), 'duration: minutes');
+assertSame('42 s', crDuration('2026-12-01T10:00:00Z', '2026-12-01T10:00:42Z'), 'duration: seconds');
+assertSame('', crDuration('2026-12-01T10:00:00Z', null), 'duration: not finished');
+assertSame('75.3 MB', crBytes(78_960_000), 'bytes: MB');
+assertSame('512 B', crBytes(512), 'bytes: B');
+assertSame('/admin/plugin-page?plugin=card-referential&section=cardref-cards&family=3', crAdminUrl('cardref-cards', ['family' => 3, 'tab' => null]),
+    'admin url: empty params dropped');
+assertSame([['name', null, 'Kelon']], crDiff(null, json_encode(['name' => 'Kelon', 'date' => null])), 'diff: empty fields of a create are not listed');
