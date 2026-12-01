@@ -341,6 +341,16 @@ function crFormatsPublishOutcome(array $data): array {
     return ['warning', crT('formats_published_not_reloaded', $version, $why)];
 }
 
+/** Badge of what the public bucket holds: up to date, changes not published yet, or never published. */
+function crPublicationBadge(bool $upToDate, bool $everPublished): string {
+    [$tone, $icon, $key] = match (true) {
+        $upToDate       => ['green', 'circle-check', 'pub_up_to_date'],
+        $everPublished  => ['orange', 'circle-alert', 'pub_pending'],
+        default         => ['red', 'circle-alert', 'pub_never'],
+    };
+    return '<span class="ac-badge ac-badge--' . $tone . '">' . ac_icon($icon, 'ac-icon--14') . ' ' . h(crT($key)) . '</span>';
+}
+
 /** What POST /api/admin/deckfmt/publish did: how many tables the manifest lists, and the table it created if any. */
 function crDeckfmtPublishOutcome(array $data): string {
     $tables  = count($data['manifest']['versions'] ?? []);
