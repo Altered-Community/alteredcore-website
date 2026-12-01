@@ -36,10 +36,11 @@ if (isset($adminSection) && $adminSection !== '') {
 $adminUser    = $_SESSION['admin_username'] ?? ($_SESSION['kc_username'] ?? 'Admin');
 $currentAdmin = basename($_SERVER['PHP_SELF'], '.php');
 $flash        = getFlash();
-$_saBack      = BASE_URL . '/admin/' . basename($_SERVER['PHP_SELF']);
+$_saQs        = (string)($_SERVER['QUERY_STRING'] ?? '');
+$_saBack      = BASE_URL . '/admin/' . basename($_SERVER['PHP_SELF']) . ($_saQs !== '' ? '?' . $_saQs : '');
 
 // Group badge for KC users in the topbar
-$_adminGroup = (!empty($_SESSION['admin_logged_in'])) ? null : adminGetUserGroup();
+$_adminGroup = (!empty($_SESSION['admin_logged_in'])) ? null : adminGetRealUserGroup();
 
 // SA preview — load groups for dropdown
 $_saGroups     = [];
@@ -119,7 +120,7 @@ if (canPreviewGroups()) {
                 <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                 <input type="hidden" name="_sa_preview" value="1">
                 <input type="hidden" name="_back" value="<?= h($_saBack) ?>">
-                <select name="_sa_preview_gid" class="form-select form-select-sm" style="font-size:.68rem">
+                <select id="saPreviewSelect" name="_sa_preview_gid" class="form-select form-select-sm" style="font-size:.68rem">
                     <option value="">View as…</option>
                     <?php foreach ($_saGroups as $_sg): ?>
                     <option value="<?= (int)$_sg['id'] ?>"><?= h($_sg['name']) ?></option>

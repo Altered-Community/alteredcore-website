@@ -486,7 +486,7 @@ function requireAdmin(): void {
     if (session_status() === PHP_SESSION_NONE) session_start();
     if (!empty($_SESSION['admin_logged_in'])) return;
     if (kcCurrentUserId() > 0) {
-        $g = adminGetUserGroup();
+        $g = adminGetRealUserGroup();
         if ($g && $g['can_access_admin']) return; // no group = no admin access
     }
     header('Location: ' . BASE_URL . '/admin/login');
@@ -554,54 +554,25 @@ function adminCurrentSection(): string {
     return $s ?? '';
 }
 
-function canPreviewGroups(): bool {
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return true;
-    $g = adminGetUserGroup();
-    return $g !== null && !empty($g['can_preview']);
+function adminNormalizeGroupRow(array $row): array {
+    $row['sections']         = $row['sections'] ? explode(',', $row['sections']) : [];
+    $row['can_access_admin'] = (bool)$row['can_access_admin'];
+    $row['can_delete']       = (bool)$row['can_delete'];
+    $row['can_publish']      = (bool)($row['can_publish']      ?? false);
+    $row['can_create']       = (bool)($row['can_create']       ?? true);
+    $row['can_edit']         = (bool)($row['can_edit']         ?? true);
+    $row['can_readonly_all'] = (bool)($row['can_readonly_all'] ?? false);
+    $row['can_preview']      = (bool)($row['can_preview']      ?? false);
+    return $row;
 }
 
-function saIsPreviewingGroup(): bool {
+function adminGetRealUserGroup(): ?array {
+    static $cache = [];
     if (session_status() === PHP_SESSION_NONE) session_start();
-    return canPreviewGroups() && !empty($_SESSION['sa_preview_group_id']);
-}
-
-function adminGetUserGroup(): ?array {
-    static $result = null, $loaded = false;
-    if ($loaded) return $result;
-    $loaded = true;
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    if (empty($_SESSION['admin_logged_in']) && !kcIsLoggedIn()) return null;
-    if (saIsPreviewingGroup()) {
-        $gid = (int)$_SESSION['sa_preview_group_id'];
-        try {
-            $stmt = getDB()->prepare(q(
-                "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview,
-                        GROUP_CONCAT(p.section SEPARATOR ',') AS sections
-                 FROM {user_groups} g
-                 LEFT JOIN {group_permissions} p ON p.group_id = g.id
-                 WHERE g.id = :gid
-                 GROUP BY g.id"
-            ));
-            $stmt->execute([':gid' => $gid]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($row) {
-                $row['sections']         = $row['sections'] ? explode(',', $row['sections']) : [];
-                $row['can_access_admin'] = (bool)$row['can_access_admin'];
-                $row['can_delete']       = (bool)$row['can_delete'];
-                $row['can_publish']      = (bool)($row['can_publish']     ?? false);
-                $row['can_create']       = (bool)($row['can_create']      ?? true);
-                $row['can_edit']         = (bool)($row['can_edit']        ?? true);
-                $row['can_readonly_all'] = (bool)($row['can_readonly_all'] ?? false);
-                $row['can_preview']      = (bool)($row['can_preview']     ?? false);
-                $result = $row;
-                return $result;
-            }
-        } catch (Exception $e) {}
-        return null;
-    }
+    if (!kcIsLoggedIn()) return null;
     $userId = kcCurrentUserId();
     if (!$userId) return null;
+    if (array_key_exists($userId, $cache)) return $cache[$userId];
     try {
         $stmt = getDB()->prepare(q(
             "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview,
@@ -614,20 +585,50 @@ function adminGetUserGroup(): ?array {
         ));
         $stmt->execute([':uid' => $userId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) return null;
-        $row['sections']         = $row['sections'] ? explode(',', $row['sections']) : [];
-        $row['can_access_admin'] = (bool)$row['can_access_admin'];
-        $row['can_delete']       = (bool)$row['can_delete'];
-        $row['can_publish']      = (bool)($row['can_publish']      ?? false);
-        $row['can_create']       = (bool)($row['can_create']       ?? true);
-        $row['can_edit']         = (bool)($row['can_edit']         ?? true);
-        $row['can_readonly_all'] = (bool)($row['can_readonly_all'] ?? false);
-        $row['can_preview']      = (bool)($row['can_preview']      ?? false);
-        $result = $row;
-        return $result;
+        $cache[$userId] = $row ? adminNormalizeGroupRow($row) : null;
+        return $cache[$userId];
     } catch (Exception $e) {
         return null;
     }
+}
+
+function canPreviewGroups(): bool {
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    if (!empty($_SESSION['admin_logged_in'])) return true;
+    $g = adminGetRealUserGroup();
+    return $g !== null && !empty($g['can_preview']);
+}
+
+function saIsPreviewingGroup(): bool {
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    return canPreviewGroups() && !empty($_SESSION['sa_preview_group_id']);
+}
+
+function adminGetUserGroup(): ?array {
+    static $previewCache = [];
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    if (empty($_SESSION['admin_logged_in']) && !kcIsLoggedIn()) return null;
+    if (saIsPreviewingGroup()) {
+        $gid = (int)$_SESSION['sa_preview_group_id'];
+        if (array_key_exists($gid, $previewCache)) return $previewCache[$gid];
+        try {
+            $stmt = getDB()->prepare(q(
+                "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview,
+                        GROUP_CONCAT(p.section SEPARATOR ',') AS sections
+                 FROM {user_groups} g
+                 LEFT JOIN {group_permissions} p ON p.group_id = g.id
+                 WHERE g.id = :gid
+                 GROUP BY g.id"
+            ));
+            $stmt->execute([':gid' => $gid]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $previewCache[$gid] = $row ? adminNormalizeGroupRow($row) : null;
+            return $previewCache[$gid];
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+    return adminGetRealUserGroup();
 }
 
 function adminCanDelete(): bool {
@@ -684,7 +685,7 @@ function canViewAdminPanel(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
     if (!empty($_SESSION['admin_logged_in'])) return true;
     if (kcCurrentUserId() > 0) {
-        $g = adminGetUserGroup();
+        $g = adminGetRealUserGroup();
         if ($g) return $g['can_access_admin'];
         return false; // no group assigned = no admin access
     }

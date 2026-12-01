@@ -19,6 +19,14 @@
         a.addEventListener('click', function () { if (window.innerWidth <= 768) close(); });
     });
 })();
+(function () {
+    var sel = document.getElementById('saPreviewSelect');
+    if (sel && sel.form) {
+        sel.addEventListener('change', function () {
+            if (sel.value !== '') sel.form.submit();
+        });
+    }
+})();
 </script>
 
 <?php if (isset($__codemirror_editor)): ?>
