@@ -99,3 +99,8 @@ assertSame('Deckfmt tables published: 2 tables in the manifest, latest wire vers
     crDeckfmtPublishOutcome(['kind' => 'none', 'created' => null, 'manifest' => ['latest' => 2, 'versions' => [[], []]]]), 'deckfmt outcome: nothing new');
 assertSame('Deckfmt tables published: 2 tables in the manifest, latest wire version 2, new table v2.r2.json.',
     crDeckfmtPublishOutcome(['kind' => 'revision', 'created' => 'v2.r2.json', 'manifest' => ['latest' => 2, 'versions' => [[], []]]]), 'deckfmt outcome: new revision');
+
+// crPublicationBadge(): what the public bucket holds.
+assertSame(true, str_contains(crPublicationBadge(true, true), 'ac-badge--green') && str_contains(crPublicationBadge(true, true), 'Up to date'), 'publication: up to date');
+assertSame(true, str_contains(crPublicationBadge(false, true), 'ac-badge--orange') && str_contains(crPublicationBadge(false, true), 'Changes not published'), 'publication: changed since');
+assertSame(true, str_contains(crPublicationBadge(false, false), 'ac-badge--red') && str_contains(crPublicationBadge(false, false), 'Never published'), 'publication: never');
