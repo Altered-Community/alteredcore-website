@@ -89,7 +89,6 @@ CREATE TABLE IF NOT EXISTS `{prefix}users` (
     `local_remember_token`  CHAR(64)    DEFAULT NULL,
     `local_remember_expiry` INT         DEFAULT NULL,
     `lang_pref`           VARCHAR(5)   DEFAULT NULL COMMENT 'en or fr, NULL = browser auto-detect',
-    `faction_pref`        ENUM('AX','BR','LY','MU','OR','YZ') DEFAULT NULL COMMENT 'Favourite faction for theme colouring',
     `kc_refresh_token`    TEXT         DEFAULT NULL COMMENT 'AES-256-CBC encrypted',
     `kc_token_expiry`     INT          NOT NULL DEFAULT 0 COMMENT '0 = offline token',
     `created_at`          DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -110,8 +109,6 @@ CREATE TABLE IF NOT EXISTS `{prefix}banner` (
     `btn_label_fr`    VARCHAR(100) NOT NULL DEFAULT '',
     `btn_url`         VARCHAR(500) NOT NULL DEFAULT '',
     `bg_image`        VARCHAR(500) DEFAULT NULL,
-    `overlay_color`   VARCHAR(20)  NOT NULL DEFAULT '#000000',
-    `overlay_opacity` TINYINT UNSIGNED NOT NULL DEFAULT 0,
     `updated_at`      DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

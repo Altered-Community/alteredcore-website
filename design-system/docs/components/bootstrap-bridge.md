@@ -67,8 +67,7 @@ light | white | body | dark` (with a matching text colour), `.text-bg-*`, `.bord
 
 ## Migrating a page
 
-1. Replace inline colours and legacy variables (`--sand-*`, `--primary-*`, `--neutral-*`, see
-   `css/bridges/legacy.css`) with `--ac-*` tokens. Text on a primary background is
+1. Replace inline colours with `--ac-*` tokens. Text on a primary background is
    `var(--ac-color-on-primary)`.
 2. Replace components with their `ac-*` equivalent (table above), keeping Bootstrap's grid and
    spacing utilities if convenient.

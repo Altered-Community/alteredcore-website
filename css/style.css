@@ -3,7 +3,6 @@
    Loaded after the design system (design-system/, see its README): Bootstrap is restyled by
    design-system/css/bridges/bootstrap.css, colours and sizes come from the --ac-* tokens, and the
    dark theme is handled by the tokens alone — no [data-theme] rule in this file.
-   The header and the menu are styled by the active theme (themes/azure/style.css).
    ========================================================= */
 
 /* ---- Page frame ---- */
@@ -11,8 +10,7 @@ html { overflow-x: clip; }
 
 /* ---- Page width ----
    Header, footer and tool pages (card search, decks, deckbuilder…) use the
-   screen width up to --ac-site-max-width. Pages authored in Admin → Pages
-   (body.page-cms: FAQ, rules…) keep the --ac-page-max-width reading column.
+   screen width up to --ac-site-max-width.
    Every wide box is "max-width: --ac-site-max-width, padding: --ac-page-padding" so
    header, content and footer edges line up. */
 .site-wrapper {
@@ -29,18 +27,12 @@ html { overflow-x: clip; }
     padding-left: var(--ac-page-padding);
     padding-right: var(--ac-page-padding);
 }
-:where(body.page-cms main) .container {
-    max-width: var(--ac-page-max-width);
-    padding-left: calc(var(--bs-gutter-x, 1.5rem) * .5);
-    padding-right: calc(var(--bs-gutter-x, 1.5rem) * .5);
-}
 .site-footer-inner {
     max-width: var(--ac-site-max-width);
     padding-left: var(--ac-page-padding);
     padding-right: var(--ac-page-padding);
 }
-/* Home hero: same edges as the content column.
-   "main" prefix so this wins over the themes' .hero-stack { margin: 1rem }. */
+/* Home hero: same edges as the content column. */
 main .hero-stack {
     margin-left:  max(var(--ac-page-padding), (100% - var(--ac-site-max-width)) / 2 + var(--ac-page-padding));
     margin-right: max(var(--ac-page-padding), (100% - var(--ac-site-max-width)) / 2 + var(--ac-page-padding));
@@ -53,16 +45,6 @@ main .hero-stack {
         height: auto;
         aspect-ratio: 5 / 2;
     }
-}
-body.page-fullwidth main {
-    width: 100vw;
-    margin-left: calc(50% - 50vw);
-    padding-left: var(--ac-page-padding);
-    padding-right: var(--ac-page-padding);
-    box-sizing: border-box;
-}
-body.page-fullwidth main :is(.container, .container-sm, .container-md, .container-lg, .container-xl, .container-xxl) {
-    max-width: 100%;
 }
 main { min-height: 50vh; }
 
@@ -253,10 +235,6 @@ section.hero p {
     color: var(--ac-color-text-2);
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
-/* Deck cards with a hero picture behind the text: white text whatever the theme. :is() with a
-   second class so it wins over the surface it is combined with (.card-altered, .news-card). */
-:is(.deck-card-text-white, .deck-card-text-white.deck-card-text-white) { color: var(--ac-color-on-strong); text-shadow: var(--ac-shadow-on-image); }
-.deck-card-text-white :is(.news-card-title, .news-card-excerpt, h1, h2, h3, h4, h5, h6, p) { color: inherit; }
 .news-card-footer { margin-top: var(--ac-space-4); }
 .btn-read-more {
     display: inline-flex; align-items: center; gap: var(--ac-space-1);
@@ -323,12 +301,6 @@ section.hero p {
     color: var(--ac-color-primary-strong);
 }
 
-/* ---- Placeholder pages ---- */
-.coming-soon-box { text-align: center; padding: 80px var(--ac-space-4); color: var(--ac-color-text-muted); }
-.coming-soon-box :is(i, .ac-icon) { font-size: 56px; --ac-icon-size: 56px; color: var(--ac-color-text-disabled); margin-bottom: var(--ac-space-4); }
-.coming-soon-box h1 { font: var(--ac-font-display); color: var(--ac-color-text); }
-.coming-soon-box p { font: var(--ac-font-prose); }
-
 /* ---- Footer ---- */
 .site-footer {
     margin-top: var(--ac-space-12);
@@ -349,8 +321,6 @@ section.hero p {
     margin-bottom: var(--ac-space-2-5);
 }
 .site-footer .footer-col-content { color: var(--ac-color-text-2); }
-.site-footer .footer-brand { font: var(--ac-font-heading); color: var(--ac-color-text); margin-bottom: var(--ac-space-2); }
-.site-footer .footer-tagline { color: var(--ac-color-text-muted); }
 .site-footer .footer-bottom {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--ac-space-2);
     margin-top: var(--ac-space-6);
@@ -362,26 +332,6 @@ section.hero p {
 }
 .site-footer .footer-bottom a { color: var(--ac-color-text-muted); }
 .site-footer .footer-bottom a:hover { color: var(--ac-color-primary); }
-.btn-lang-footer {
-    display: inline-flex; align-items: center; gap: var(--ac-space-1-5);
-    height: var(--ac-control-sm);
-    padding: 0 var(--ac-space-2-5);
-    border: 1px solid var(--ac-color-border-control);
-    border-radius: var(--ac-radius-md);
-    background: var(--ac-color-surface);
-    color: var(--ac-color-text-2);
-    font: var(--ac-font-small);
-    cursor: pointer;
-}
-.btn-lang-footer:is(:hover, :focus, .show) { background: var(--ac-color-bg-subtle); color: var(--ac-color-text); box-shadow: none; }
-.footer-fan-badge {
-    display: flex; align-items: center; gap: var(--ac-space-2);
-    color: var(--ac-color-text-muted) !important;
-    font: var(--ac-font-caption); font-weight: 500;
-    text-decoration: none !important;
-}
-.footer-fan-badge:hover { opacity: 0.75; }
-.footer-fan-badge img { height: 22px; width: auto; opacity: 0.7; }
 
 /* ---- Pagination (Bootstrap markup, same look as .ac-pagination) ---- */
 .pagination-altered { gap: var(--ac-space-1); }
@@ -439,59 +389,6 @@ section.hero p {
 .table-altered :is(td, th):last-child,
 .admin-main .table :is(td, th):last-child { white-space: nowrap; width: 1%; }
 .tab-content { padding-top: var(--ac-space-3); }
-
-/* ---- Theme toggles ---- */
-.btn-theme-toggle {
-    display: inline-flex; align-items: center; gap: var(--ac-space-1-5);
-    height: var(--ac-control-sm);
-    padding: 0 var(--ac-space-2-5);
-    border: 1px solid var(--ac-color-border-control);
-    border-radius: var(--ac-radius-md);
-    background: var(--ac-color-surface);
-    color: var(--ac-color-text-2);
-    font: var(--ac-font-small);
-    cursor: pointer;
-}
-.btn-theme-toggle:hover { background: var(--ac-color-bg-subtle); color: var(--ac-color-text); }
-
-/* ---- TomSelect (used by feature multi-selects) ---- */
-.ts-wrapper.multi .ts-control {
-    min-height: var(--ac-control-md);
-    padding: var(--ac-space-1) var(--ac-space-2);
-    gap: var(--ac-space-1);
-    background: var(--ac-color-surface);
-    border: 1px solid var(--ac-color-border-control);
-    border-radius: var(--ac-radius-control);
-    color: var(--ac-color-text);
-    cursor: pointer;
-}
-.ts-wrapper.multi .ts-control:focus-within { border-color: var(--ac-color-primary); box-shadow: 0 0 0 1px var(--ac-color-primary); }
-.ts-wrapper.multi .ts-control .item {
-    padding: 1px var(--ac-space-1-5);
-    border: none;
-    border-radius: var(--ac-radius-sm);
-    background: var(--ac-color-primary-soft);
-    color: var(--ac-color-primary-strong);
-    font: var(--ac-font-caption);
-}
-.ts-wrapper.multi .ts-control .item .remove {
-    color: inherit;
-    border-left: 1px solid var(--ac-color-primary-border);
-    margin-left: var(--ac-space-1);
-    padding-left: var(--ac-space-1);
-}
-.ts-wrapper .ts-control input { cursor: pointer; width: 0 !important; flex: 0 !important; padding: 0 !important; }
-.ts-dropdown {
-    z-index: 200;
-    background: var(--ac-color-surface);
-    border: 1px solid var(--ac-color-border);
-    border-radius: var(--ac-radius-lg);
-    box-shadow: var(--ac-shadow-e2);
-    color: var(--ac-color-text);
-}
-.ts-dropdown .option { padding: var(--ac-space-1-5) var(--ac-space-2-5); font: var(--ac-font-body); color: var(--ac-color-text); }
-.ts-dropdown .option:is(:hover, .active) { background: var(--ac-color-bg-subtle); color: var(--ac-color-text); }
-.ts-dropdown .option.selected { background: var(--ac-color-primary-soft); color: var(--ac-color-primary-strong); }
 
 /* ---- Admin panel (admin/, light theme only) ---- */
 .admin-wrapper { display: flex; min-height: 100vh; }
@@ -587,7 +484,7 @@ section.hero p {
 /* Feature-specific styles live in each feature's own CSS (features/<id>/assets/), built from the
    --ac-* tokens; see design-system/README.md. */
 
-/* ---- PWA: safe areas and install toast (js/pwa.js, includes/pwa.php) ----
+/* ---- PWA: safe areas and install toast ----
    viewport-fit=cover lets the page extend under notches and the home indicator; keep content
    inside the safe area (all insets are 0 elsewhere). */
 body {
@@ -595,10 +492,6 @@ body {
     padding-right: env(safe-area-inset-right, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     padding-left: env(safe-area-inset-left, 0px);
-}
-body.page-fullwidth main {
-    padding-left: max(var(--ac-page-padding), env(safe-area-inset-left, 0px));
-    padding-right: max(var(--ac-page-padding), env(safe-area-inset-right, 0px));
 }
 
 .ac-pwa-toast {

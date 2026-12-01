@@ -113,23 +113,6 @@ function trackPageView(): void {
     } catch (Exception $e) { /* tables may not exist yet */ }
 }
 
-function checkMaintenance(): void {
-    if (getSetting('maintenance_enabled') !== '1') return;
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return;
-    $lang  = getUiLang();
-    $title = getSetting('maintenance_title_' . $lang)
-          ?: ($lang === 'fr' ? 'Maintenance en cours' : 'Under Maintenance');
-    $text  = getSetting('maintenance_text_' . $lang)
-          ?: ($lang === 'fr'
-              ? 'Le site est temporairement indisponible. Merci de revenir bientôt.'
-              : 'The site is temporarily unavailable. Please come back soon.');
-    http_response_code(503);
-    header('Retry-After: 3600');
-    require dirname(__FILE__) . '/../spa-entry.php';
-    exit;
-}
-
 function validateImageUpload(array $file): ?string {
     if ($file['error'] !== UPLOAD_ERR_OK) {
         return 'Upload error (code ' . (int)$file['error'] . ').';
@@ -252,55 +235,6 @@ function getUiLang(): string {
 
 function t(string $key): string {
     return $key;
-}
-
-function getLangUrl(string $targetLang): string {
-    $params = $_GET;
-    $params['lang'] = $targetLang;
-    return '?' . http_build_query($params);
-}
-
-/**
- * Page slug a menu URL points at, compared with the current page for highlighting:
- * `/pages/{slug}/…` gives `{slug}` (deep links of SPA pages), otherwise the file name.
- */
-function navUrlPage(string $url): string {
-    $path = (string)(parse_url($url, PHP_URL_PATH) ?: '');
-    if (preg_match('#/pages/([a-z0-9_-]+)/#', $path . '/', $m)) return $m[1];
-    return basename($path, '.php');
-}
-
-/**
- * Whether a menu URL is the current page. `/pages/{slug}/{sub}` entries (client routes of an
- * SPA page) are compared on the request path: among those of the current page, only the one
- * with the longest matching prefix is current (…/decks/new rather than …/decks). The SPA can
- * change it afterwards with AlteredCore.setActiveNav().
- */
-function navUrlIsCurrent(string $url, string $currentPage): bool {
-    $page = navUrlPage($url);
-    if ($page === '') $page = 'index';
-    if ($page !== $currentPage) return false;
-    $path = rtrim((string)(parse_url($url, PHP_URL_PATH) ?: ''), '/');
-    if (!preg_match('#^/pages/[a-z0-9_-]+/.+#', $path)) return true;
-    return $path === navSpaCurrentUrl($currentPage);
-}
-
-/** Longest `/pages/{slug}/…` menu path that prefixes the request path (see navUrlIsCurrent). */
-function navSpaCurrentUrl(string $currentPage): ?string {
-    static $cache = [];
-    if (array_key_exists($currentPage, $cache)) return $cache[$currentPage];
-    $request = (string)(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '');
-    if (BASE_URL !== '' && strpos($request, BASE_URL) === 0) $request = substr($request, strlen(BASE_URL));
-    $best = null;
-    $items = $GLOBALS['__navItems'] ?? [];
-    foreach ($items as $item) $items = array_merge($items, $item['children'] ?? []);
-    foreach ($items as $item) {
-        $path = rtrim((string)(parse_url((string)($item['url'] ?? ''), PHP_URL_PATH) ?: ''), '/');
-        if (!preg_match('#^/pages/' . preg_quote($currentPage, '#') . '/.+#', $path)) continue;
-        if ($request !== $path && strpos($request, $path . '/') !== 0) continue;
-        if ($best === null || strlen($path) > strlen($best)) $best = $path;
-    }
-    return $cache[$currentPage] = $best;
 }
 
 function resolveUrlLang(string $url): string {
@@ -810,16 +744,8 @@ function csrfValid(?string $token): bool {
 
 // session helpers (thin procedural facades over AuthSessionManager)
 
-function kcClearSession(): void {
-    AuthSessionManager::default()->clearKcSession();
-}
-
 function clearAuthSession(): void {
     AuthSessionManager::default()->clearAuthSession();
-}
-
-function localClearSession(): void {
-    AuthSessionManager::default()->clearLocalSession();
 }
 
 // cross-installation logout
@@ -857,35 +783,10 @@ function localRestoreSession(): bool {
     return AuthSessionManager::default()->restoreLocalSession();
 }
 
-function localIsLoggedIn(): bool {
-    return AuthSessionManager::default()->isLocalLoggedIn();
-}
-
-function localGetUser(): array {
-    return AuthSessionManager::default()->localUser();
-}
-
 function assetUrl(string $path): string {
     if (empty($path)) return '';
     if (strpos($path, 'http://') === 0 || strpos($path, 'https://') === 0) return $path;
     return BASE_URL . '/' . ltrim($path, '/');
-}
-
-// theme helpers
-// The site has a single theme folder (themes/azure: header, menu, footer templates); its look
-// comes from the design system (design-system/), with light and dark modes only.
-const SITE_THEME_FALLBACK = 'azure';
-
-function getActiveTheme(): string {
-    return SITE_THEME_FALLBACK;
-}
-
-function themeFile(string $file): string {
-    return dirname(__DIR__) . '/themes/' . SITE_THEME_FALLBACK . '/' . $file;
-}
-
-function themeUrl(string $file): string {
-    return BASE_URL . '/themes/' . SITE_THEME_FALLBACK . '/' . $file;
 }
 
 function &_siteSettingsCache(): ?array {
@@ -975,29 +876,25 @@ function getBanner(): array {
     $_heroCta      = $lang === 'fr' ? 'Découvrir Altered'                                         : 'Discover Altered';
     if (!$row) {
         return [
-            'title'           => $_heroTitle,
-            'subtitle'        => $_heroSubtitle,
-            'btn_label'       => $_heroCta,
-            'btn_url'         => BASE_URL . '/pages/discover',
-            'bg_image'        => null,
-            'overlay_color'   => '#000000',
-            'overlay_opacity' => 0,
-            'raw'             => [],
+            'title'     => $_heroTitle,
+            'subtitle'  => $_heroSubtitle,
+            'btn_label' => $_heroCta,
+            'btn_url'   => BASE_URL . '/pages/discover',
+            'bg_image'  => null,
+            'raw'       => [],
         ];
     }
     return [
-        'title'           => $row['title_'     . $lang] ?: $_heroTitle,
-        'subtitle'        => $row['subtitle_'  . $lang] ?: $_heroSubtitle,
-        'btn_label'       => $row['btn_label_' . $lang] ?: $_heroCta,
-        'btn_url'         => $row['btn_url']
-                              ? (strpos($row['btn_url'], '//') !== false
-                                    ? resolveUrlLang($row['btn_url'])
-                                    : BASE_URL . '/' . ltrim(resolveUrlLang($row['btn_url']), '/'))
-                              : BASE_URL . '/pages/discover',
-        'bg_image'        => $row['bg_image'],
-        'overlay_color'   => $row['overlay_color']   ?? '#000000',
-        'overlay_opacity' => (int)($row['overlay_opacity'] ?? 0),
-        'raw'             => $row,
+        'title'     => $row['title_'     . $lang] ?: $_heroTitle,
+        'subtitle'  => $row['subtitle_'  . $lang] ?: $_heroSubtitle,
+        'btn_label' => $row['btn_label_' . $lang] ?: $_heroCta,
+        'btn_url'   => $row['btn_url']
+                          ? (strpos($row['btn_url'], '//') !== false
+                                ? resolveUrlLang($row['btn_url'])
+                                : BASE_URL . '/' . ltrim(resolveUrlLang($row['btn_url']), '/'))
+                          : BASE_URL . '/pages/discover',
+        'bg_image'  => $row['bg_image'],
+        'raw'       => $row,
     ];
 }
 
@@ -1037,14 +934,6 @@ function getNavItems(): array {
         $p['children'] = $children[(int)$p['id']] ?? [];
     }
     return $parents;
-}
-
-function getAllNavItems(): array {
-    try {
-        return getDB()->query(q("SELECT * FROM {nav_items} ORDER BY sort_order, id"))->fetchAll();
-    } catch (Exception $e) {
-        return [];
-    }
 }
 
 function getSidebarItems(): array {

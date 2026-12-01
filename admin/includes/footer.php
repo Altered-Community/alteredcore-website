@@ -78,7 +78,6 @@ if (isset($__tinymce_editor) || isset($__tinymce_footer)):
     var pageLang  = '<?= h(getLang()) ?>';
     var CSRF_TOKEN = <?= json_encode(csrfToken()) ?>;
     var scDefs   = <?= json_encode($_scDefs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
-    var THEME_CSS = '<?= themeUrl('style.css') ?>';
 
     // Open the shortcode insertion dialog for a given definition
     function openShortcodeDialog(editor, sc) {
@@ -214,7 +213,6 @@ if (isset($__tinymce_editor) || isset($__tinymce_footer)):
             <?php foreach (['fonts/fonts.css', 'tokens/tokens.css', 'css/base.css', 'icons/fa-shim.css', 'css/bridges/bootstrap.css'] as $_dsCss): ?>
             <?= json_encode(dsUrl($_dsCss), JSON_UNESCAPED_SLASHES) ?>,
             <?php endforeach; ?>
-            THEME_CSS,
         ],
         content_style: 'body { font-family: inherit; font-size: 15px; padding: 12px; }',
         skin:        'oxide',

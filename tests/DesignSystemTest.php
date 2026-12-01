@@ -25,7 +25,7 @@ foreach (glob($root . '/frontend/src/app/core/breakpoints.ts') ?: [] as $copy) {
 }
 
 // ---- Stylesheets loaded by the shell exist ----
-foreach (array_unique(array_merge(dsDocumentStylesheets(), dsShadowStylesheets(), ['js/ac.js', 'icons/sprite.svg'])) as $rel) {
+foreach (array_unique(array_merge(dsDocumentStylesheets(), ['js/ac.js', 'icons/sprite.svg'])) as $rel) {
     assertSame(true, is_file($ds . '/' . $rel), "design-system/{$rel} exists");
 }
 
@@ -86,7 +86,6 @@ assertSame([], $report, 'every Font Awesome name used in the repo is in icons/fa
 $colour = '/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/';
 $cssFiles = array_merge(
     [$root . '/css/style.css'],
-    glob($root . '/themes/*/style.css') ?: [],
     glob($ds . '/css/*.css') ?: [],
     glob($ds . '/css/components/*.css') ?: [],
     glob($ds . '/css/bridges/*.css') ?: []

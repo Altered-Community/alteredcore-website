@@ -21,7 +21,6 @@ the site has a light and a dark theme and two densities, nothing else to choose.
 | `css/base.css` | Document defaults, text styles (`ac-text-*`, `ac-prose`), `ac-sr-only`, root of SPA pages. |
 | `css/components/*.css` | The `ac-*` components, one file per family. |
 | `css/bridges/bootstrap.css` | Bootstrap 5 components (`.btn`, `.form-control`, `.card`, `.dropdown-menu`…) drawn with the tokens, for existing pages. |
-| `css/bridges/legacy.css` | Deprecated variable names from before the design system (`--sand-*`, `--primary-*`, `--neutral-*`, `--notice-*`) mapped to tokens. |
 | `icons/` | Lucide icons and brand logos: `icons.php` (PHP), `sprite.svg` (site JS), `fa-shim.css` (legacy Font Awesome markup), generator `build.mjs`. |
 | `php/ui.php` | PHP helpers: `ac_icon()`, stylesheet lists used by the shell. |
 | `js/ac.js` | `acIcon()` for HTML built by the site's scripts. |
@@ -33,9 +32,8 @@ the site has a light and a dark theme and two densities, nothing else to choose.
 
 | Where | What | How |
 |---|---|---|
-| Every page of the site | fonts, tokens, base, components, fa-shim, bridges | `includes/header.php` (`dsDocumentStylesheets()`) |
-| Admin panel | same, light theme only | `admin/includes/header.php` |
-| SPA shadow root | base + components (tokens inherit from `<html>`) | `js/altered-core-host.js` → `getMount()` injects them before the SPA's CSS |
+| Public Angular 22 Full-SPA | fonts, tokens, base, components, fa-shim | `spa-entry.php` (`spaShellDocumentStylesheets()`) |
+| Admin panel & PHP code pages | same + Bootstrap bridge (admin: light theme only) | `admin/includes/header.php`, `includes/header.php` (`dsDocumentStylesheets()`) |
 
 The shell sets two attributes on `<html>`:
 

@@ -82,7 +82,7 @@ jobs:
           echo "lftp → protocol=$PROTO port=$PORT path=$RP parallel=$PARALLEL"
 
           # ── Liste blanche ────────────────────────────────────────────────────
-          MIRROR_DIRS=(admin assets auth css design-system includes js sql themes)
+          MIRROR_DIRS=(admin assets auth css design-system includes js sql)
           # api/ : push (pas de --delete), le serveur y a des fichiers hors dépôt
           # (index.php, nav.php, footer.php) qu'un miroir supprimerait.
           PUSH_DIRS=(pages api)
@@ -207,6 +207,6 @@ jobs:
                   pages/register.php pages/account.php pages/projects.php pages/discover.php \
                   pages/feedback.php pages/privacy.php pages/iframe.php pages/design-system.php \
                   pages/maintenance.php pages/404.php pages/_router.php pages/template*.php \
-                  api/v1/site/discover.php .deploy-hashes/data_discover .deploy-hashes/feature_equinox-import
-            rm -rf data/discover features/equinox-import
+                  api/v1/site/discover.php .deploy-hashes/data_discover .deploy-hashes/feature_equinox-import .deploy-hashes/themes
+            rm -rf data/discover features/equinox-import themes
             ${{ vars.PHP_BIN || 'php' }} sql/bootstrap.php

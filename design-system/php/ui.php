@@ -30,17 +30,8 @@ function dsDocumentStylesheets(): array {
     return array_merge(
         ['fonts/fonts.css', 'tokens/tokens.css', 'css/base.css'],
         dsComponentFiles(),
-        ['icons/fa-shim.css', 'css/bridges/bootstrap.css', 'css/bridges/legacy.css']
+        ['icons/fa-shim.css', 'css/bridges/bootstrap.css']
     );
-}
-
-/**
- * Stylesheets injected into every SPA shadow root (js/altered-core-host.js): the
- * base rules and the ac-* components. Tokens and fonts are not needed there — custom
- * properties inherit from <html> and @font-face only works in the document.
- */
-function dsShadowStylesheets(): array {
-    return array_merge(['css/base.css'], dsComponentFiles());
 }
 
 /**

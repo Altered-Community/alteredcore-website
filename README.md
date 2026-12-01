@@ -73,7 +73,6 @@ define('BASE_URL', '/alteredcore'); // leave empty if at domain root
 
 | Feature | Config key |
 |---|---|
-| Rich text editor | `TINYMCE_API_KEY` — free key at [tiny.cloud](https://www.tiny.cloud/) |
 | Card collection tracking | `COLLECTION_MODE` |
 | Community feedback form | `GITHUB_APP_*` — requires a GitHub App |
 

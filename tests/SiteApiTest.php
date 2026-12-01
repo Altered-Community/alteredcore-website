@@ -22,7 +22,7 @@ assertTrue(in_array('fonts/fonts.css', $sheets, true), 'fonts/fonts.css expected
 assertTrue(in_array('tokens/tokens.css', $sheets, true), 'tokens/tokens.css expected');
 assertTrue(in_array('css/base.css', $sheets, true), 'css/base.css expected');
 assertTrue(in_array('icons/fa-shim.css', $sheets, true), 'icons/fa-shim.css expected');
-assertTrue(in_array('css/bridges/legacy.css', $sheets, true), 'css/bridges/legacy.css expected');
+assertTrue(!in_array('css/bridges/legacy.css', $sheets, true), 'deprecated legacy.css excluded');
 
 // 3. Manifest parsing and preload generation
 $tmpDir = sys_get_temp_dir() . '/ac-site-api-test-' . getmypid();

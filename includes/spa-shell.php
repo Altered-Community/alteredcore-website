@@ -30,7 +30,7 @@ function spaShellDocumentStylesheets(): array
     return array_merge(
         ['fonts/fonts.css', 'tokens/tokens.css', 'css/base.css'],
         dsComponentFiles(),
-        ['icons/fa-shim.css', 'css/bridges/legacy.css']
+        ['icons/fa-shim.css']
     );
 }
 

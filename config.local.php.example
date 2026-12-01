@@ -33,11 +33,6 @@ define('SHOW_NEWSLETTER', false);
 // filter card browsers to owned cards, and see owned quantities on card thumbnails.
 define('COLLECTION_MODE', true);
 
-// ─── Debug ────────────────────────────────────────────────────────────────────
-// Log external API responses to the browser console (cards, decks, deck detail).
-// Set to true for local development; always false on production.
-define('API_RESPONSE_DEBUG', false);
-
 // ─── Privacy ──────────────────────────────────────────────────────────────────
 // Keycloak mode only. Set to false to avoid storing email and username in the
 // local DB; they will be fetched from Keycloak on each session restore instead.
@@ -47,11 +42,6 @@ define('STORE_KC_USER_DATA', false);
 // ─── Local auth (used only when KC_URL is empty) ─────────────────────────────
 // Set to false to disable self-registration; admin can still create users manually.
 define('LOCAL_ALLOW_REGISTER', false);
-
-// ─── TinyMCE ─────────────────────────────────────────────────────────────────
-// Required for the rich-text editor in the admin news / page editor and features.
-// Get a free key at https://www.tiny.cloud/
-define('TINYMCE_API_KEY', '');
 
 // ─── GitHub App ───────────────────────────────────────────────────────────────
 // GitHub App credentials for the community feedback form (/pages/feedback).
@@ -90,9 +80,6 @@ define('CDN_URL',           'https://cdn.alteredcore.org');
 define('OWNERSHIP_API_URL', 'https://ownership.altered.re/');
 define('OWNERSHIP_WEB_URL', 'https://ownership.altered.re/');
 define('COLLECTION_API_URL', 'https://collection.alteredcore.org');
-// true: reads go through COLLECTION_API_URL; local DB is a write-through mirror.
-// false: local DB only (no external collection API calls).
-define('COLLECTION_USE_API', true);
 
 // ─── Translation service (optional) ───────────────────────────────────────────
 // Enables one-click translation buttons in the admin news/page editor.

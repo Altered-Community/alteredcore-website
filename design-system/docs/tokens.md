@@ -234,10 +234,3 @@ At the end of the `:root` block (and of the dark block for their dark values), g
 (`cards`, `card-scan`, `ownership`, `tournaments`, `events`, `rebuilder`). They cover values that only make sense for
 one feature: playset status colours, heatmap stops, the favourite star over artwork, the card zoom
 backdrop. Name: `--ac-<feature>-<role>`, with a comment saying where it is drawn.
-
-## Deprecated names
-
-`css/bridges/legacy.css` maps the variables used before the design system (`--sand-*`,
-`--primary-*`, `--neutral-*`, `--notice-*`, legacy feature variables) to tokens, so old CSS follows
-the new palette. Do not use them in new code. When migrating: the old palette had dark text on
-the primary colour; the new one needs `var(--ac-color-on-primary)`.
