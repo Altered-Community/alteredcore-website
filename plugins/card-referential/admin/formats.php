@@ -42,7 +42,13 @@ $res = crGetMany([
     'formats'    => ['/api/formats', []],
     'allowlists' => ['/api/admin/allowlists', []],
     'plan'       => ['/api/admin/deckfmt/plan', []],
+    'formatsPub' => ['/api/admin/formats/publication', []],
+    'deckfmtPub' => ['/api/admin/deckfmt/publication', []],
 ]);
+// What the public bucket holds; a CardApi without these routes (404) shows no status.
+$formatsPub = $res['formatsPub']['ok'] ? $res['formatsPub']['data'] : null;
+$deckfmtPub = $res['deckfmtPub']['ok'] ? $res['deckfmtPub']['data'] : null;
+$pubError   = static fn(array $r): string => !$r['ok'] && $r['status'] !== 404 ? crNotice('danger', (string) $r['error'], null, 'circle-alert') : '';
 
 if (is_array($outcome)) {
     echo crNotice((string) $outcome['tone'], (string) $outcome['text'], null, $outcome['tone'] === 'success' ? 'circle-check' : 'info');
@@ -58,7 +64,24 @@ $formats = $res['formats']['data']['formats'] ?? [];
 $shared  = $res['formats']['data']['shared'] ?? [];
 ?>
 <section class="ac-card ac-stack ac-stack--sm">
-    <h2 class="ac-section-title mb-0"><?= ac_icon('list-checks', 'me-1') ?><?= h(crT('formats_section')) ?></h2>
+    <div class="ac-row ac-row--between">
+        <h2 class="ac-section-title mb-0"><?= ac_icon('list-checks', 'me-1') ?><?= h(crT('formats_section')) ?></h2>
+        <?php if (is_array($formatsPub)): ?><?= crPublicationBadge(!empty($formatsPub['upToDate']), !empty($formatsPub['published'])) ?><?php endif; ?>
+    </div>
+    <?php if (is_array($formatsPub)): ?>
+        <p class="mb-0">
+            <?php if (!empty($formatsPub['published'])): ?>
+                <?= h(crT('formats_published_line', (int) ($formatsPub['version'] ?? 0), crDate($formatsPub['publishedAt'] ?? null), (string) ($formatsPub['publishedBy'] ?? ''))) ?>
+                <?php if (!empty($formatsPub['url'])): ?>
+                · <a href="<?= h((string) $formatsPub['url']) ?>" target="_blank" rel="noopener"><?= ac_icon('external-link', 'ac-icon--14') ?> deck-formats.json</a>
+                <?php endif; ?>
+                <?php if (empty($formatsPub['upToDate'])): ?><br><span class="ac-text-small"><?= h(crT('formats_pending_text')) ?></span><?php endif; ?>
+            <?php else: ?>
+                <?= h(crT('formats_never')) ?>
+            <?php endif; ?>
+        </p>
+    <?php endif; ?>
+    <?= $pubError($res['formatsPub']) ?>
     <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('formats_hint')) ?></p>
     <?php if (!$res['formats']['ok']): ?>
         <?= crNotice('danger', (string) $res['formats']['error'], null, 'circle-alert') ?>
@@ -121,7 +144,26 @@ $shared  = $res['formats']['data']['shared'] ?? [];
 $plan = $res['plan']['data'] ?? [];
 ?>
 <section class="ac-card ac-stack ac-stack--sm">
-    <h2 class="ac-section-title mb-0"><?= ac_icon('binary', 'me-1') ?><?= h(crT('deckfmt_section')) ?></h2>
+    <div class="ac-row ac-row--between">
+        <h2 class="ac-section-title mb-0"><?= ac_icon('binary', 'me-1') ?><?= h(crT('deckfmt_section')) ?></h2>
+        <?php if (is_array($deckfmtPub)): ?><?= crPublicationBadge(!empty($deckfmtPub['upToDate']), !empty($deckfmtPub['publishedAt'])) ?><?php endif; ?>
+    </div>
+    <?php if (is_array($deckfmtPub)): ?>
+        <p class="mb-0">
+            <?php if (!empty($deckfmtPub['publishedAt'])): ?>
+                <?= h(crT('deckfmt_published_line', crDate($deckfmtPub['publishedAt']))) ?>
+                <?php if (!empty($deckfmtPub['manifestUrl'])): ?>
+                · <a href="<?= h((string) $deckfmtPub['manifestUrl']) ?>" target="_blank" rel="noopener"><?= ac_icon('external-link', 'ac-icon--14') ?> <?= h(crT('deckfmt_manifest')) ?></a>
+                <?php endif; ?>
+            <?php else: ?>
+                <?= h(crT('deckfmt_never')) ?>
+            <?php endif; ?>
+            <?php if (!empty($deckfmtPub['unpublished'])): ?>
+                <br><span class="ac-text-small"><?= h(crT('deckfmt_unpublished', implode(', ', $deckfmtPub['unpublished']))) ?></span>
+            <?php endif; ?>
+        </p>
+    <?php endif; ?>
+    <?= $pubError($res['deckfmtPub']) ?>
     <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('deckfmt_hint')) ?></p>
     <?php if (!$res['plan']['ok']): ?>
         <?= crNotice('danger', (string) $res['plan']['error'], null, 'circle-alert') ?>
