@@ -5,7 +5,7 @@
 ```bash
 git clone https://github.com/Altered-Community/alteredcore-website.git
 cd alteredcore-website
-git checkout dev
+git checkout preprod
 cp config.local.php.example config.local.php
 docker compose up --build
 ```
@@ -20,12 +20,12 @@ Log in at **http://localhost:8080/admin** with `admin` / `admin` (pre-seeded —
 
 | Branch | Role |
 |---|---|
-| `main` | Production-ready code. Deployed to the live server via FTP. Never committed to directly — only promoted from `dev` by a maintainer. |
-| `dev` | Integration branch. All PRs from contributors target this branch. |
+| `main` | Production. Deployed to the live site on every push. Never committed to directly — only promoted from `preprod` by a maintainer. |
+| `preprod` | Integration branch, deployed to the preprod site on every push. All PRs from contributors target this branch. |
 
 ```
-your fork / feature branch  →  PR  →  dev  →  PR  →  main
-         (contributor)              (review)    (maintainer)
+your fork / feature branch  →  PR  →  preprod  →  main
+         (contributor)              (review)       (maintainer)
 ```
 
 ---
@@ -37,11 +37,11 @@ Plugins are self-contained directories under `plugins/` and completely isolated 
 ### Workflow
 
 1. **Fork** the repository on GitHub.
-2. **Clone your fork** and check out `dev`:
+2. **Clone your fork** and check out `preprod`:
    ```bash
    git clone https://github.com/YOUR_USERNAME/alteredcore-website.git
    cd alteredcore-website
-   git checkout dev
+   git checkout preprod
    ```
 3. **Create a branch** for your plugin:
    ```bash
@@ -73,7 +73,7 @@ Plugins are self-contained directories under `plugins/` and completely isolated 
    git commit -m "my-plugin: short description"
    git push origin feature/plugin-my-plugin
    ```
-7. **Open a Pull Request** from your branch targeting **`dev`** on the main repo.
+7. **Open a Pull Request** from your branch targeting **`preprod`** on the main repo.
 
 Keep PRs focused on one plugin at a time. A plugin PR must not include changes to core files (`includes/`, `pages/`, `css/`, etc.) — open a separate PR for those.
 
@@ -85,23 +85,23 @@ See `plugins/plugin.schema.json` for all available manifest fields and `plugins/
 
 For bug fixes or improvements to the core site (not a plugin):
 
-1. Fork the repository, check out `dev`, create a branch:
+1. Fork the repository, check out `preprod`, create a branch:
    ```bash
    git checkout -b fix/my-fix
    ```
 2. Make your changes, commit, push to your fork.
-3. Open a Pull Request targeting **`dev`**.
+3. Open a Pull Request targeting **`preprod`**.
 
 ---
 
-## Promoting dev → main (maintainer only)
+## Promoting preprod → main (maintainer only)
 
-> **Never use a GitHub Pull Request to promote `dev` → `main`.** GitHub will immediately suggest a reverse PR to merge `main` back into `dev`, creating noise and potential merge pollution. Always use the command below.
+> **Never use a GitHub Pull Request to promote `preprod` → `main`.** GitHub will immediately suggest a reverse PR to merge `main` back into `preprod`, creating noise and potential merge pollution. Always use the command below.
 
-When `dev` is tested and stable:
+When `preprod` is tested and stable:
 
 ```bash
-git push origin dev:main
+git push origin preprod:main
 # Then: git ftp push (see FTP deployment below)
 ```
 
@@ -142,7 +142,7 @@ git config git-ftp.password ftppassword
 git checkout main
 git ftp init
 
-# Subsequent deploys (after promoting dev → main)
+# Subsequent deploys (after promoting preprod → main)
 git ftp push
 ```
 

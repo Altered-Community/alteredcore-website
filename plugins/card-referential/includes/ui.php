@@ -1,0 +1,358 @@
+<?php
+// Shared helpers of the card referential admin pages: URLs, texts, formatting, change diffs, small UI pieces.
+// The pure ones (no session, no HTTP) are covered by tests/UiTest.php.
+
+const CR_PLUGIN = 'card-referential';
+const CR_LOCALES = ['en_US', 'fr_FR', 'es_ES', 'de_DE', 'it_IT'];
+const CR_CARDSDATA_REPO_DEFAULT = 'https://github.com/Altered-Re-Union/CardsData';
+
+function crAdminUrl(string $section, array $params = []): string {
+    $params = array_filter($params, static fn($v) => $v !== null && $v !== '' && $v !== false);
+    return BASE_URL . '/admin/plugin-page?' . http_build_query(['plugin' => CR_PLUGIN, 'section' => $section] + $params);
+}
+
+function crLang(): string {
+    return function_exists('getUiLang') && getUiLang() === 'fr' ? 'fr' : 'en';
+}
+
+/** Translated text of the admin pages (includes/texts.php), sprintf-style arguments. */
+function crT(string $key, mixed ...$args): string {
+    static $texts = null;
+    $texts ??= require __DIR__ . '/texts.php';
+    $text = $texts[crLang()][$key] ?? $texts['en'][$key] ?? $key;
+    return $args ? vsprintf($text, $args) : $text;
+}
+
+/** A localized CardApi text ({"en_US": …, "fr_FR": …}) in the UI language, else English, else any. */
+function crLoc(mixed $dict, ?string $lang = null): string {
+    if (!is_array($dict) || $dict === []) return '';
+    $locale = ($lang ?? crLang()) === 'fr' ? 'fr_FR' : 'en_US';
+    return (string) ($dict[$locale] ?? $dict['en_US'] ?? reset($dict));
+}
+
+/** Name of a referential entry (faction, set, rarity…) from /api/referentials, else its reference. */
+function crRefName(array $entries, ?string $reference): string {
+    if ($reference === null || $reference === '') return '';
+    foreach ($entries as $e) {
+        if (($e['reference'] ?? null) === $reference) {
+            $name = crLoc($e['name'] ?? null);
+            return $name !== '' ? $name : $reference;
+        }
+    }
+    return $reference;
+}
+
+function crDate(?string $iso): string {
+    if ($iso === null || $iso === '') return '';
+    try {
+        $d = new DateTimeImmutable($iso);
+    } catch (Exception) {
+        return $iso;
+    }
+    return $d->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('d/m/Y H:i');
+}
+
+/** "1 min 05 s" between two ISO dates ('' when either is missing). */
+function crDuration(?string $from, ?string $to): string {
+    if (!$from || !$to) return '';
+    try {
+        $seconds = max(0, (new DateTimeImmutable($to))->getTimestamp() - (new DateTimeImmutable($from))->getTimestamp());
+    } catch (Exception) {
+        return '';
+    }
+    return $seconds >= 60 ? sprintf('%d min %02d s', intdiv($seconds, 60), $seconds % 60) : $seconds . ' s';
+}
+
+function crBytes(?int $bytes): string {
+    if ($bytes === null) return '';
+    $units = ['B', 'KB', 'MB', 'GB'];
+    $i = 0;
+    $value = (float) $bytes;
+    while ($value >= 1024 && $i < count($units) - 1) { $value /= 1024; $i++; }
+    return ($i === 0 ? (string) $bytes : number_format($value, 1, '.', ' ')) . ' ' . $units[$i];
+}
+
+/** JSON value flattened to dotted paths ("name.fr_FR", "0.triggerId") => scalar shown as text. */
+function crFlatten(mixed $value, string $prefix = ''): array {
+    if (!is_array($value)) {
+        return [$prefix => match (true) {
+            $value === null  => 'null',
+            is_bool($value)  => $value ? 'true' : 'false',
+            default          => (string) $value,
+        }];
+    }
+    if ($value === []) return $prefix === '' ? [] : [$prefix => '[]'];
+    $out = [];
+    foreach ($value as $k => $v) {
+        $out += crFlatten($v, $prefix === '' ? (string) $k : $prefix . '.' . $k);
+    }
+    return $out;
+}
+
+/**
+ * What a change did: the fields that differ between its before and after JSON snapshots, as
+ * [path, before|null, after|null] rows (a create has no before, a delete no after).
+ */
+function crDiff(?string $beforeJson, ?string $afterJson): array {
+    $before = $beforeJson !== null ? crFlatten(json_decode($beforeJson, true)) : [];
+    $after  = $afterJson !== null ? crFlatten(json_decode($afterJson, true)) : [];
+    $rows = [];
+    foreach (array_unique(array_merge(array_keys($before), array_keys($after))) as $path) {
+        $b = $before[$path] ?? null;
+        $a = $after[$path] ?? null;
+        if ($b === $a || ($b === null && $a === 'null') || ($a === null && $b === 'null')) continue; // empty field created or deleted
+        $rows[] = [(string) $path, $b, $a];
+    }
+    return $rows;
+}
+
+/** Where an admin edits a changed entity: [section, params], or null (other screens, later lots). */
+function crChangeTarget(string $entityType, string $entityKey): ?array {
+    return match ($entityType) {
+        'cardFamily'                          => ['cardref-cards', ['family' => $entityKey]],
+        'print', 'uniquePrint', 'printEffects' => ['cardref-cards', ['print' => $entityKey]],
+        'loreStory'                           => ['cardref-lore', ['id' => $entityKey]],
+        default                               => null,
+    };
+}
+
+/** Badge of a job status (release, index build). */
+function crStatusBadge(string $status): string {
+    $tone = match ($status) {
+        'Published'                         => 'green',
+        'Failed'                            => 'red',
+        'Queued', 'Publishing', 'Building'  => 'orange',
+        default                             => '',
+    };
+    $label = crT('status_' . strtolower($status));
+    $icon  = in_array($status, ['Queued', 'Publishing', 'Building'], true) ? ac_icon('loader-circle', 'ac-icon--14 ac-icon--spin') . ' ' : '';
+    return '<span class="ac-badge' . ($tone !== '' ? ' ac-badge--' . $tone : '') . '">' . $icon . h($label) . '</span>';
+}
+
+function crNotice(string $tone, string $text, ?string $title = null, string $icon = 'info'): string {
+    return '<div class="ac-notice' . ($tone !== '' ? ' ac-notice--' . $tone : '') . '" role="status">' . ac_icon($icon)
+        . '<div>' . ($title !== null ? '<p class="ac-notice__title">' . h($title) . '</p>' : '') . '<p>' . h($text) . '</p></div></div>';
+}
+
+function crPagination(int $total, int $page, int $pageSize, callable $url): string {
+    $pages = max(1, (int) ceil($total / max(1, $pageSize)));
+    if ($pages <= 1) return '';
+    $items = [];
+    if ($page > 1) $items[] = '<li><a href="' . h($url($page - 1)) . '" aria-label="' . h(crT('previous')) . '">' . ac_icon('chevron-left') . '</a></li>';
+    $shown = array_unique(array_filter([1, $page - 2, $page - 1, $page, $page + 1, $page + 2, $pages], static fn($p) => $p >= 1 && $p <= $pages));
+    sort($shown);
+    $prev = 0;
+    foreach ($shown as $p) {
+        if ($p > $prev + 1) $items[] = '<li><span>…</span></li>';
+        $items[] = $p === $page
+            ? '<li><span aria-current="page">' . $p . '</span></li>'
+            : '<li><a href="' . h($url($p)) . '">' . $p . '</a></li>';
+        $prev = $p;
+    }
+    if ($page < $pages) $items[] = '<li><a href="' . h($url($page + 1)) . '" aria-label="' . h(crT('next')) . '">' . ac_icon('chevron-right') . '</a></li>';
+    return '<nav aria-label="' . h(crT('pagination')) . '"><ul class="ac-pagination">' . implode('', $items) . '</ul></nav>';
+}
+
+/** Page header, the plugin stylesheet (the admin shell does not load plugin assets) and the "not configured" notice. */
+function crPageStart(string $title, string $icon, ?string $subtitle = null, string $actions = ''): bool {
+    static $css = false;
+    if (!$css) {
+        echo '<link rel="stylesheet" href="' . h(BASE_URL . '/plugins/' . CR_PLUGIN . '/assets/admin.css') . '">';
+        $css = true;
+    }
+    echo '<div class="cr-admin ac-stack">';
+    echo '<header class="ac-page-header"><div><h1 class="ac-page-header__title">' . ac_icon($icon, 'me-2') . h($title) . '</h1>'
+        . ($subtitle !== null ? '<p class="ac-page-header__subtitle">' . h($subtitle) . '</p>' : '') . '</div>'
+        . ($actions !== '' ? '<div class="ac-page-header__actions">' . $actions . '</div>' : '') . '</header>';
+    if (!crConfigured()) {
+        echo crNotice('warning', crT('not_configured_text'), crT('not_configured_title'), 'circle-alert');
+        echo '</div>';
+        return false;
+    }
+    return true;
+}
+
+function crPageEnd(): void {
+    echo '</div>';
+    echo '<script>document.addEventListener("click",function(e){var b=e.target.closest("[data-cr-open]");'
+        . 'if(b){var d=document.getElementById(b.getAttribute("data-cr-open"));if(d){e.preventDefault();d.showModal();}}});</script>';
+}
+
+/** Error of a POST before calling CardApi: bad CSRF token or a read-only admin. null when it may proceed. */
+function crPostError(): ?string {
+    if (!csrfValid($_POST['csrf_token'] ?? '')) return crT('err_token');
+    if (!adminCanEdit()) return crT('err_readonly');
+    return null;
+}
+
+function crCsrfField(): string {
+    return '<input type="hidden" name="csrf_token" value="' . h(csrfToken()) . '">';
+}
+
+/** Reason field sent with every write (recorded in the history and the CardsData commit message). */
+function crReasonField(string $id = 'cr-reason'): string {
+    return '<div class="ac-field"><label class="ac-field__label" for="' . h($id) . '">' . h(crT('reason')) . '</label>'
+        . '<input class="ac-input" id="' . h($id) . '" name="reason" maxlength="500" autocomplete="off" aria-describedby="' . h($id) . '-hint">'
+        . '<p class="ac-field__hint" id="' . h($id) . '-hint">' . h(crT('reason_hint')) . '</p></div>';
+}
+
+/** Reloads the page every few seconds while a job runs (no reload while a field has the focus). */
+function crAutoRefresh(int $seconds = 5): string {
+    return '<p class="ac-text-small ac-text-muted">' . ac_icon('refresh-cw', 'ac-icon--14') . ' ' . h(crT('auto_refresh')) . '</p>'
+        . '<script>setInterval(function(){var a=document.activeElement;if(!a||!/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))location.reload();},'
+        . ($seconds * 1000) . ');</script>';
+}
+
+function crCardsDataRepoUrl(): string {
+    return rtrim(defined('CARDAPI_CARDSDATA_REPO_URL') && CARDAPI_CARDSDATA_REPO_URL !== '' ? (string) CARDAPI_CARDSDATA_REPO_URL : CR_CARDSDATA_REPO_DEFAULT, '/');
+}
+
+/** A short integer from a form field: null when empty, false when invalid. */
+function crShortInput(mixed $raw): int|null|false {
+    $raw = trim((string) $raw);
+    if ($raw === '') return null;
+    if (!preg_match('/^-?\d{1,5}$/', $raw)) return false;
+    $value = (int) $raw;
+    return $value >= -32768 && $value <= 32767 ? $value : false;
+}
+
+/** Locales whose text changed between $current (CardApi dict) and $posted (locale => text): "" removes a locale. */
+function crLocaleChanges(array $current, array $posted): array {
+    $changes = [];
+    foreach (CR_LOCALES as $locale) {
+        if (!array_key_exists($locale, $posted)) continue;
+        $new = str_replace("\r\n", "\n", trim((string) $posted[$locale]));
+        if ($new !== (string) ($current[$locale] ?? '')) $changes[$locale] = $new;
+    }
+    return $changes;
+}
+
+const CR_PRINT_FLAGS = ['isPublic', 'isSuspended', 'isErrated', 'isBanned', 'isExclusive', 'isOwnerless', 'isSerialized'];
+
+/** Badges of a print's notable flags (a public, plain print has none). */
+function crFlagBadges(array $print): string {
+    $badges = [];
+    if (empty($print['isPublic'])) $badges[] = ['', 'flag_not_public'];
+    if (!empty($print['isBanned'])) $badges[] = ['red', 'flag_isBanned'];
+    if (!empty($print['isSuspended'])) $badges[] = ['orange', 'flag_isSuspended'];
+    if (!empty($print['isErrated'])) $badges[] = ['blue', 'flag_isErrated'];
+    if (!empty($print['isExclusive'])) $badges[] = ['violet', 'flag_isExclusive'];
+    if (!empty($print['isSerialized'])) $badges[] = ['violet', 'flag_isSerialized'];
+    if (!empty($print['isOwnerless'])) $badges[] = ['', 'flag_isOwnerless'];
+    return implode(' ', array_map(
+        static fn($b) => '<span class="ac-badge' . ($b[0] !== '' ? ' ac-badge--' . $b[0] : '') . '">' . h(crT($b[1])) . '</span>',
+        $badges
+    ));
+}
+
+function crOperationBadge(string $operation): string {
+    $tone = match ($operation) { 'create' => 'green', 'delete' => 'red', default => 'blue' };
+    return '<span class="ac-badge ac-badge--' . $tone . '">' . h(crT('op_' . $operation)) . '</span>';
+}
+
+/**
+ * Changes (CardApi history rows), each a <details>: one summary line, then the fields that changed, before → after.
+ * $releaseVersions: release id => version, to name the release a published change belongs to.
+ */
+function crChangeList(array $changes, array $releaseVersions = []): string {
+    if ($changes === []) return '<div class="ac-empty"><p class="ac-empty__title">' . h(crT('changes_none')) . '</p></div>';
+    $out = '<div class="cr-changes">';
+    foreach ($changes as $c) {
+        $type   = (string) ($c['entityType'] ?? '');
+        $key    = (string) ($c['entityKey'] ?? '');
+        $label  = h(crT('entity_' . $type)) . ' <code>' . h($key) . '</code>';
+        $target = crChangeTarget($type, $key);
+        if ($target !== null) $label = '<a href="' . h(crAdminUrl($target[0], $target[1])) . '">' . $label . '</a>';
+        $meta = [crDate($c['createdAt'] ?? null)];
+        if (!empty($c['actor'])) $meta[] = h((string) $c['actor']);
+        if (!empty($c['releaseId'])) $meta[] = 'v' . h((string) ($releaseVersions[$c['releaseId']] ?? '#' . $c['releaseId']));
+        $reason = trim((string) ($c['reason'] ?? ''));
+
+        $out .= '<details class="cr-change"><summary>'
+            . crOperationBadge((string) ($c['operation'] ?? 'update')) . ' <span class="cr-change__entity">' . $label . '</span>'
+            . ($reason !== '' ? ' <span class="cr-change__reason">' . h($reason) . '</span>' : '')
+            . ' <span class="cr-change__meta">' . implode(' · ', $meta) . '</span></summary>';
+        $rows = crDiff($c['before'] ?? null, $c['after'] ?? null);
+        if ($rows === []) {
+            $out .= '<p class="ac-text-small ac-text-muted">' . h(crT('diff_none')) . '</p>';
+        } else {
+            $out .= '<div class="ac-table-wrap"><table class="ac-table cr-diff"><thead><tr><th scope="col">' . h(crT('diff_field'))
+                . '</th><th scope="col">' . h(crT('diff_before')) . '</th><th scope="col">' . h(crT('diff_after')) . '</th></tr></thead><tbody>';
+            foreach ($rows as [$path, $before, $after]) {
+                $out .= '<tr><td><code>' . h($path) . '</code></td>'
+                    . '<td class="cr-diff__before">' . ($before === null ? '' : h($before)) . '</td>'
+                    . '<td class="cr-diff__after">' . ($after === null ? '' : h($after)) . '</td></tr>';
+            }
+            $out .= '</tbody></table></div>';
+        }
+        $out .= '</details>';
+    }
+    return $out . '</div>';
+}
+
+/**
+ * A confirmation dialog whose confirm button submits the form $formId. Opened by a button with
+ * data-cr-open="<dialog id>" (see the script in crPageEnd()).
+ */
+function crConfirmDialog(string $id, string $title, string $text, string $formId, string $confirmLabel, string $icon, bool $danger = false): string {
+    return '<dialog class="ac-dialog" id="' . h($id) . '" aria-labelledby="' . h($id) . '-title"><div class="ac-dialog__header">'
+        . '<h2 class="ac-dialog__title" id="' . h($id) . '-title">' . h($title) . '</h2>'
+        . '<button type="button" class="ac-icon-button ac-icon-button--ghost" aria-label="' . h(crT('close')) . '" onclick="this.closest(\'dialog\').close()">' . ac_icon('x') . '</button></div>'
+        . '<div class="ac-dialog__body"><p>' . h($text) . '</p></div>'
+        . '<div class="ac-dialog__footer"><button type="button" class="ac-button ac-button--ghost" onclick="this.closest(\'dialog\').close()">' . h(crT('cancel')) . '</button>'
+        . '<button type="submit" form="' . h($formId) . '" class="ac-button' . ($danger ? ' ac-button--danger' : '') . '">' . ac_icon($icon) . ' ' . h($confirmLabel) . '</button></div></dialog>';
+}
+
+function crErrors(array $errors): string {
+    if ($errors === []) return '';
+    return '<div class="ac-notice ac-notice--danger" role="alert">' . ac_icon('circle-alert') . '<div><ul>'
+        . implode('', array_map(static fn($e) => '<li>' . h((string) $e) . '</li>', $errors)) . '</ul></div></div>';
+}
+
+/**
+ * Frontier pools a season of $formats (GET /api/formats) uses that are not in the search manifest yet, as
+ * "id (format season)": CardApi refuses to publish the formats until they are. $allowlists: GET /api/admin/allowlists.
+ */
+function crUnpublishedPools(array $formats, array $allowlists): array {
+    $published = [];
+    foreach ($allowlists as $a) $published[(string) ($a['id'] ?? '')] = ($a['publishedVersion'] ?? null) !== null;
+    $out = [];
+    foreach ($formats as $f) {
+        foreach ($f['seasons'] ?? [] as $s) {
+            $id = (string) ($s['allowlistId'] ?? '');
+            if (isset($published[$id]) && !$published[$id]) $out[] = $id . ' (' . ($f['code'] ?? '') . ' ' . ($s['code'] ?? '') . ')';
+        }
+    }
+    return $out;
+}
+
+/**
+ * What POST /api/admin/formats/publish did, as [tone, text]: published and reloaded by DeckApi, published but DeckApi
+ * did not reload it (not configured, unreachable, or refused: its answer), or nothing changed since the last version.
+ */
+function crFormatsPublishOutcome(array $data): array {
+    $version = (int) ($data['version'] ?? 0);
+    if (empty($data['changed'])) return ['neutral', crT('formats_unchanged', $version)];
+    $deckApi = is_array($data['deckApi'] ?? null) ? $data['deckApi'] : [];
+    $status  = isset($deckApi['status']) ? (int) $deckApi['status'] : 0;
+    if (!empty($deckApi['sent']) && $status >= 200 && $status < 300) return ['success', crT('formats_published_reloaded', $version)];
+    $why = rtrim(mb_strimwidth(trim((string) ($deckApi['message'] ?? '')), 0, 300, '…'), '.');
+    if ($status > 0) $why = 'HTTP ' . $status . ($why !== '' ? ' — ' . $why : '');
+    return ['warning', crT('formats_published_not_reloaded', $version, $why)];
+}
+
+/** What POST /api/admin/deckfmt/publish did: how many tables the manifest lists, and the table it created if any. */
+function crDeckfmtPublishOutcome(array $data): string {
+    $tables  = count($data['manifest']['versions'] ?? []);
+    $latest  = (int) ($data['manifest']['latest'] ?? 0);
+    $created = (string) ($data['created'] ?? '');
+    return $created !== '' ? crT('deckfmt_published_new', $tables, $latest, $created) : crT('deckfmt_published', $tables, $latest);
+}
+
+function crBreadcrumb(array $items): string {
+    $parts = [];
+    foreach ($items as [$label, $url]) {
+        $parts[] = $url !== null ? '<a href="' . h($url) . '">' . h($label) . '</a>' : '<span aria-current="page">' . h($label) . '</span>';
+    }
+    return '<nav class="ac-breadcrumb" aria-label="' . h(crT('breadcrumb')) . '">' . implode(ac_icon('chevron-right', 'ac-icon--14'), $parts) . '</nav>';
+}
