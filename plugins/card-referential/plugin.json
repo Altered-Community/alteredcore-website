@@ -3,7 +3,7 @@
     "id":          "card-referential",
     "name":        "Card referential",
     "version":     "1.0.0",
-    "description": "Admin of the card referential (CardApi): cards, lore, releases to CardsData, search index",
+    "description": "Admin of the card referential (CardApi): cards, lore, releases to CardsData, search index, formats and Deckfmt publications",
     "author":      "AlteredCore",
     "icon":        "layers",
 
@@ -35,6 +35,13 @@
             "label_en": "Referential · Search index",
             "label_fr": "Référentiel · Index de recherche",
             "icon":     "search"
+        },
+        {
+            "section":  "cardref-formats",
+            "file":     "admin/formats.php",
+            "label_en": "Referential · Formats",
+            "label_fr": "Référentiel · Formats",
+            "icon":     "list-checks"
         }
     ]
 }
