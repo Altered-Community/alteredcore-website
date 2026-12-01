@@ -104,3 +104,19 @@ assertSame('Deckfmt tables published: 2 tables in the manifest, latest wire vers
 assertSame(true, str_contains(crPublicationBadge(true, true), 'ac-badge--green') && str_contains(crPublicationBadge(true, true), 'Up to date'), 'publication: up to date');
 assertSame(true, str_contains(crPublicationBadge(false, true), 'ac-badge--orange') && str_contains(crPublicationBadge(false, true), 'Changes not published'), 'publication: changed since');
 assertSame(true, str_contains(crPublicationBadge(false, false), 'ac-badge--red') && str_contains(crPublicationBadge(false, false), 'Never published'), 'publication: never');
+
+// crSeasonOptions(): the seasons an admin can make current.
+$frontierFormat = ['code' => 'frontier', 'currentSeason' => 'S5', 'seasons' => [
+    ['code' => 'S4', 'label' => 'Saison 4', 'allowlistId' => 'frontier_s04'],
+    ['code' => 'S5', 'label' => 'Saison 5', 'allowlistId' => 'frontier_s05'],
+    ['code' => 'S6', 'label' => 'Saison 6', 'allowlistId' => 'frontier_s06'],
+]];
+$options = crSeasonOptions($frontierFormat, [['id' => 'frontier_s04', 'publishedVersion' => 1], ['id' => 'frontier_s05', 'publishedVersion' => 2], ['id' => 'frontier_s06', 'publishedVersion' => null]]);
+assertSame([['S4', true, false], ['S5', true, true], ['S6', false, false]], array_map(fn($o) => [$o['code'], $o['published'], $o['current']], $options),
+    'seasons: pool published, current season');
+
+// crSeasonActivationOutcome(): the season switch, DeckApi included.
+assertSame('success', crSeasonActivationOutcome(['season' => 'S6', 'allowlistId' => 'frontier_s06', 'deckApi' => ['sent' => true, 'status' => 200]])[0], 'season: DeckApi switched');
+assertSame(['warning', 'Season S6 is current (pool frontier_s06), but DeckApi did not switch: HTTP 404 — Unknown format.'],
+    crSeasonActivationOutcome(['season' => 'S6', 'allowlistId' => 'frontier_s06', 'deckApi' => ['sent' => true, 'status' => 404, 'message' => 'Unknown format.']]),
+    'season: DeckApi refused, its answer shown');

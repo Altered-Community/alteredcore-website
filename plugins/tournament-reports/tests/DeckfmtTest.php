@@ -28,3 +28,23 @@ assertSame(['1 ALT_MUSUBI_B_BR_74_R1'], trDeckfmtRefs('IBEQWpRA'), 'v2 MUSUBI_74
 
 assertSame(['1 ALT_EOLETOP_A_YZ_105_C'], trDeckfmtRefs('IBFAVbSA'), 'v2 EOLETOP (set id 20) decodes');
 assertSame('EOLEOP', DeckfmtConfig::for(2)->setById(21)['code'], 'set id 21 is EOLEOP');
+
+// Tables published by CardApi (RemoteTables): a later revision may only add codes.
+$v2 = DeckfmtConfig::tables()[2];
+$withSet = $v2;
+$withSet['revision'] = 2;
+$withSet['sets'][] = ['id' => 22, 'code' => 'ZZTEST', 'numberInFactionBits' => 8, 'legacyRarityBits' => false];
+assertSame(null, DeckfmtConfig::cannotReplace($v2, $withSet), 'a revision that adds a set can replace the table');
+$changed = $v2;
+$changed['revision'] = 2;
+$changed['sets'][16]['numberInFactionBits'] = 5;
+assertSame('set 17 (MUSUBI) changed or removed', DeckfmtConfig::cannotReplace($v2, $changed), 'a revision that changes a set cannot');
+
+$tables = \TournamentReports\Deckfmt\RemoteTables::apply(DeckfmtConfig::tables(), [2 => $withSet, 3 => ['version' => 3, 'revision' => 1] + $withSet]);
+assertSame([1 => 1, 2 => 2, 3 => 1], array_map(fn ($t) => $t['revision'], $tables), 'apply: newer revision and new version added');
+assertSame($v2, \TournamentReports\Deckfmt\RemoteTables::apply([2 => $v2], [2 => $changed])[2], 'apply: an incompatible revision is skipped');
+assertSame($v2, \TournamentReports\Deckfmt\RemoteTables::apply([2 => $v2], [2 => ['version' => 2, 'revision' => 3]])[2], 'apply: a file that is not a table is skipped');
+
+DeckfmtConfig::useTables([2 => $withSet] + DeckfmtConfig::tables());
+assertSame('ZZTEST', DeckfmtConfig::for(2)->setById(22)['code'], 'a published set decodes once its table is in use');
+DeckfmtConfig::useTables(null);
