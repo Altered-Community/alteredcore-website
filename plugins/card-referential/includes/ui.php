@@ -309,6 +309,46 @@ function crErrors(array $errors): string {
         . implode('', array_map(static fn($e) => '<li>' . h((string) $e) . '</li>', $errors)) . '</ul></div></div>';
 }
 
+/**
+ * Frontier pools a season of $formats (GET /api/formats) uses that are not in the search manifest yet, as
+ * "id (format season)": CardApi refuses to publish the formats until they are. $allowlists: GET /api/admin/allowlists.
+ */
+function crUnpublishedPools(array $formats, array $allowlists): array {
+    $published = [];
+    foreach ($allowlists as $a) $published[(string) ($a['id'] ?? '')] = ($a['publishedVersion'] ?? null) !== null;
+    $out = [];
+    foreach ($formats as $f) {
+        foreach ($f['seasons'] ?? [] as $s) {
+            $id = (string) ($s['allowlistId'] ?? '');
+            if (isset($published[$id]) && !$published[$id]) $out[] = $id . ' (' . ($f['code'] ?? '') . ' ' . ($s['code'] ?? '') . ')';
+        }
+    }
+    return $out;
+}
+
+/**
+ * What POST /api/admin/formats/publish did, as [tone, text]: published and reloaded by DeckApi, published but DeckApi
+ * did not reload it (not configured, unreachable, or refused: its answer), or nothing changed since the last version.
+ */
+function crFormatsPublishOutcome(array $data): array {
+    $version = (int) ($data['version'] ?? 0);
+    if (empty($data['changed'])) return ['neutral', crT('formats_unchanged', $version)];
+    $deckApi = is_array($data['deckApi'] ?? null) ? $data['deckApi'] : [];
+    $status  = isset($deckApi['status']) ? (int) $deckApi['status'] : 0;
+    if (!empty($deckApi['sent']) && $status >= 200 && $status < 300) return ['success', crT('formats_published_reloaded', $version)];
+    $why = rtrim(mb_strimwidth(trim((string) ($deckApi['message'] ?? '')), 0, 300, '…'), '.');
+    if ($status > 0) $why = 'HTTP ' . $status . ($why !== '' ? ' — ' . $why : '');
+    return ['warning', crT('formats_published_not_reloaded', $version, $why)];
+}
+
+/** What POST /api/admin/deckfmt/publish did: how many tables the manifest lists, and the table it created if any. */
+function crDeckfmtPublishOutcome(array $data): string {
+    $tables  = count($data['manifest']['versions'] ?? []);
+    $latest  = (int) ($data['manifest']['latest'] ?? 0);
+    $created = (string) ($data['created'] ?? '');
+    return $created !== '' ? crT('deckfmt_published_new', $tables, $latest, $created) : crT('deckfmt_published', $tables, $latest);
+}
+
 function crBreadcrumb(array $items): string {
     $parts = [];
     foreach ($items as [$label, $url]) {

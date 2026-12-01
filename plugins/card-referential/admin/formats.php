@@ -1,0 +1,158 @@
+<?php
+// Admin > Référentiel · Formats. Publishes what the deck tools read from the public bucket:
+//   - the format rules and ban lists (deck-formats.json): CardApi then asks DeckApi to reload them, and DeckApi
+//     revalidates the decks of the formats whose rules changed;
+//   - the Deckfmt codec tables (deckfmt/manifest.json + one file per table), with a new table when the referential
+//     has sets the latest one does not know.
+// Editing the formats, ban lists and Frontier seasons comes with the next admin screens.
+require_once dirname(__DIR__) . '/includes/client.php';
+require_once dirname(__DIR__) . '/includes/ui.php';
+
+const CR_SECTION_FORMATS = 'cardref-formats';
+const CR_FORMATS_OUTCOME = 'cr_formats_outcome'; // session key: the last publication's result, shown once after the redirect
+
+$canEdit = adminCanEdit();
+$errors  = [];
+$action  = (string) ($_POST['action'] ?? '');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && in_array($action, ['publish_formats', 'publish_deckfmt'], true)) {
+    if (($e = crPostError()) !== null) {
+        $errors[] = $e;
+    } else {
+        $r = crRequest('POST', $action === 'publish_formats' ? '/api/admin/formats/publish' : '/api/admin/deckfmt/publish', [], new stdClass());
+        if ($r['ok']) {
+            $data = is_array($r['data']) ? $r['data'] : [];
+            if ($action === 'publish_formats') {
+                [$tone, $text] = crFormatsPublishOutcome($data);
+                $_SESSION[CR_FORMATS_OUTCOME] = ['tone' => $tone, 'text' => $text, 'url' => null];
+            } else {
+                $_SESSION[CR_FORMATS_OUTCOME] = ['tone' => 'success', 'text' => crDeckfmtPublishOutcome($data), 'url' => $data['manifestUrl'] ?? null];
+            }
+            redirect(crAdminUrl(CR_SECTION_FORMATS));
+        }
+        $errors[] = $r['error'];
+    }
+}
+
+if (!crPageStart(crT('formats_title'), 'list-checks', crT('formats_subtitle'))) return;
+
+$outcome = $_SESSION[CR_FORMATS_OUTCOME] ?? null;
+unset($_SESSION[CR_FORMATS_OUTCOME]);
+
+$res = crGetMany([
+    'formats'    => ['/api/formats', []],
+    'allowlists' => ['/api/admin/allowlists', []],
+    'plan'       => ['/api/admin/deckfmt/plan', []],
+]);
+
+if (is_array($outcome)) {
+    echo crNotice((string) $outcome['tone'], (string) $outcome['text'], null, $outcome['tone'] === 'success' ? 'circle-check' : 'info');
+    if (!empty($outcome['url'])) {
+        echo '<p class="ac-text-small mb-0"><a href="' . h((string) $outcome['url']) . '" target="_blank" rel="noopener">'
+            . ac_icon('external-link', 'ac-icon--14') . ' ' . h(crT('deckfmt_manifest')) . '</a></p>';
+    }
+}
+echo crErrors($errors);
+
+// ── Formats and ban lists ─────────────────────────────────────────────────────────────────────────────────────
+$formats = $res['formats']['data']['formats'] ?? [];
+$shared  = $res['formats']['data']['shared'] ?? [];
+?>
+<section class="ac-card ac-stack ac-stack--sm">
+    <h2 class="ac-section-title mb-0"><?= ac_icon('list-checks', 'me-1') ?><?= h(crT('formats_section')) ?></h2>
+    <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('formats_hint')) ?></p>
+    <?php if (!$res['formats']['ok']): ?>
+        <?= crNotice('danger', (string) $res['formats']['error'], null, 'circle-alert') ?>
+    <?php elseif ($formats === []): ?>
+        <?= crNotice('warning', crT('formats_empty'), null, 'circle-alert') ?>
+    <?php else:
+        $pools = $res['allowlists']['ok'] ? crUnpublishedPools($formats, $res['allowlists']['data'] ?? []) : [];
+    ?>
+        <div class="ac-table-wrap">
+            <table class="ac-table">
+                <thead><tr>
+                    <th scope="col"><?= h(crT('format')) ?></th><th scope="col"><?= h(crT('name')) ?></th>
+                    <th scope="col" class="ac-table__num"><?= h(crT('flag_isBanned')) ?></th><th scope="col" class="ac-table__num"><?= h(crT('flag_isSuspended')) ?></th>
+                    <th scope="col"><?= h(crT('seasons')) ?></th>
+                </tr></thead>
+                <tbody>
+                    <tr>
+                        <td><code>shared</code></td><td><?= h(crT('formats_shared')) ?></td>
+                        <td class="ac-table__num"><?= count($shared['banned'] ?? []) ?></td><td class="ac-table__num"><?= count($shared['suspended'] ?? []) ?></td>
+                        <td></td>
+                    </tr>
+                <?php foreach ($formats as $f): $seasons = $f['seasons'] ?? []; ?>
+                    <tr>
+                        <td><code><?= h((string) $f['code']) ?></code></td>
+                        <td><?= h((string) ($f['label'] ?? '')) ?>
+                            <?php if (!empty($f['hidden'])): ?> <span class="ac-badge"><?= h(crT('format_hidden')) ?></span><?php endif; ?>
+                            <?php if (!empty($f['aliases'])): ?> <span class="ac-text-small ac-text-muted"><?= h(implode(', ', $f['aliases'])) ?></span><?php endif; ?>
+                        </td>
+                        <td class="ac-table__num"><?= count($f['banned'] ?? []) ?></td>
+                        <td class="ac-table__num"><?= count($f['suspended'] ?? []) ?></td>
+                        <td><?php if ($seasons !== []): ?>
+                            <?= h(crT('seasons_count', count($seasons))) ?>
+                            <?php if (!empty($f['currentSeason'])): ?> · <span class="ac-badge ac-badge--green"><?= h(crT('season_current', (string) $f['currentSeason'])) ?></span><?php endif; ?>
+                        <?php endif; ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php if (!$res['allowlists']['ok']): ?>
+            <?= crNotice('danger', (string) $res['allowlists']['error'], null, 'circle-alert') ?>
+        <?php elseif ($pools !== []): ?>
+            <?= crNotice('warning', crT('formats_pools_unpublished', implode(', ', $pools)), null, 'circle-alert') ?>
+        <?php elseif (!$canEdit): ?>
+            <?= crNotice('neutral', crT('readonly_text')) ?>
+        <?php else: ?>
+            <form method="post" id="cr-publish-formats">
+                <?= crCsrfField() ?>
+                <input type="hidden" name="action" value="publish_formats">
+                <button type="button" class="ac-button" data-cr-open="cr-publish-formats-dialog"><?= ac_icon('upload') ?> <?= h(crT('formats_publish')) ?></button>
+            </form>
+            <?= crConfirmDialog('cr-publish-formats-dialog', crT('formats_publish_confirm_title'), crT('formats_publish_confirm_text'),
+                'cr-publish-formats', crT('formats_publish'), 'upload') ?>
+        <?php endif; ?>
+    <?php endif; ?>
+</section>
+
+<?php
+// ── Deckfmt tables ────────────────────────────────────────────────────────────────────────────────────────────
+$plan = $res['plan']['data'] ?? [];
+?>
+<section class="ac-card ac-stack ac-stack--sm">
+    <h2 class="ac-section-title mb-0"><?= ac_icon('binary', 'me-1') ?><?= h(crT('deckfmt_section')) ?></h2>
+    <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('deckfmt_hint')) ?></p>
+    <?php if (!$res['plan']['ok']): ?>
+        <?= crNotice('danger', (string) $res['plan']['error'], null, 'circle-alert') ?>
+    <?php else:
+        $kind = (string) ($plan['kind'] ?? 'none');
+        $next = 'v' . (int) ($plan['version'] ?? 0) . '.r' . (int) ($plan['revision'] ?? 0);
+    ?>
+        <?php if (!empty($plan['errors'])): ?>
+            <?= crNotice('danger', implode(' ', array_map('strval', $plan['errors'])), crT('deckfmt_errors'), 'circle-alert') ?>
+        <?php elseif ($kind === 'version'): ?>
+            <?= crNotice('warning', crT('deckfmt_plan_version', implode(', ', $plan['widenedSets'] ?? []), $next), null, 'circle-alert') ?>
+        <?php elseif ($kind === 'revision'): ?>
+            <?= crNotice('', crT('deckfmt_plan_revision', implode(', ', $plan['addedSets'] ?? []), $next)) ?>
+        <?php else: ?>
+            <p class="mb-0"><?= h(crT('deckfmt_plan_none', $next)) ?></p>
+        <?php endif; ?>
+
+        <?php if (!empty($plan['errors'])): ?>
+        <?php elseif (!$canEdit): ?>
+            <?= crNotice('neutral', crT('readonly_text')) ?>
+        <?php else: ?>
+            <form method="post" id="cr-publish-deckfmt">
+                <?= crCsrfField() ?>
+                <input type="hidden" name="action" value="publish_deckfmt">
+                <button type="button" class="ac-button" data-cr-open="cr-publish-deckfmt-dialog"><?= ac_icon('upload') ?> <?= h(crT('deckfmt_publish')) ?></button>
+            </form>
+            <?= crConfirmDialog('cr-publish-deckfmt-dialog', crT('deckfmt_publish_confirm_title'),
+                crT($kind === 'none' ? 'deckfmt_publish_confirm_text' : 'deckfmt_publish_confirm_text_new', $next),
+                'cr-publish-deckfmt', crT('deckfmt_publish'), 'upload') ?>
+        <?php endif; ?>
+    <?php endif; ?>
+</section>
+<?php
+crPageEnd();

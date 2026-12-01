@@ -65,3 +65,37 @@ assertSame('512 B', crBytes(512), 'bytes: B');
 assertSame('/admin/plugin-page?plugin=card-referential&section=cardref-cards&family=3', crAdminUrl('cardref-cards', ['family' => 3, 'tab' => null]),
     'admin url: empty params dropped');
 assertSame([['name', null, 'Kelon']], crDiff(null, json_encode(['name' => 'Kelon', 'date' => null])), 'diff: empty fields of a create are not listed');
+
+// crUnpublishedPools(): Frontier pools CardApi wants in the search manifest before it publishes the formats.
+$formatsDoc = [
+    ['code' => 'standard'],
+    ['code' => 'frontier', 'seasons' => [
+        ['code' => 'S5', 'allowlistId' => 'frontier_s05'],
+        ['code' => 'S6', 'allowlistId' => 'frontier_s06'],
+        ['code' => 'S7', 'allowlistId' => null],
+    ]],
+];
+assertSame(['frontier_s06 (frontier S6)'], crUnpublishedPools($formatsDoc, [
+    ['id' => 'frontier_s05', 'publishedVersion' => 2],
+    ['id' => 'frontier_s06', 'publishedVersion' => null],
+]), 'pools: only the unpublished ones a season uses');
+assertSame([], crUnpublishedPools($formatsDoc, [['id' => 'frontier_s05', 'publishedVersion' => 1], ['id' => 'frontier_s06', 'publishedVersion' => 1]]),
+    'pools: all published');
+
+// crFormatsPublishOutcome(): what the formats publication did, DeckApi's reload included.
+assertSame(['success', 'Formats published (version 3): DeckApi reloaded them.'],
+    crFormatsPublishOutcome(['version' => 3, 'changed' => true, 'deckApi' => ['sent' => true, 'status' => 200, 'message' => '{}']]),
+    'formats outcome: published and reloaded');
+assertSame(['warning', 'Formats published (version 1), but DeckApi did not reload them: HTTP 503 — Formats:ConfigUrl is not configured. It reads the file again when it restarts, provided its Formats:ConfigUrl is set.'],
+    crFormatsPublishOutcome(['version' => 1, 'changed' => true, 'deckApi' => ['sent' => true, 'status' => 503, 'message' => 'Formats:ConfigUrl is not configured.']]),
+    'formats outcome: DeckApi refused, its answer shown');
+assertSame('warning', crFormatsPublishOutcome(['version' => 1, 'changed' => true, 'deckApi' => ['sent' => false, 'status' => null, 'message' => 'not configured']])[0],
+    'formats outcome: DeckApi not notified');
+assertSame(['neutral', 'No change since version 4: nothing written, DeckApi not notified.'],
+    crFormatsPublishOutcome(['version' => 4, 'changed' => false, 'deckApi' => ['sent' => false]]), 'formats outcome: unchanged');
+
+// crDeckfmtPublishOutcome(): tables in the manifest, and the new one if the referential needed it.
+assertSame('Deckfmt tables published: 2 tables in the manifest, latest wire version 2.',
+    crDeckfmtPublishOutcome(['kind' => 'none', 'created' => null, 'manifest' => ['latest' => 2, 'versions' => [[], []]]]), 'deckfmt outcome: nothing new');
+assertSame('Deckfmt tables published: 2 tables in the manifest, latest wire version 2, new table v2.r2.json.',
+    crDeckfmtPublishOutcome(['kind' => 'revision', 'created' => 'v2.r2.json', 'manifest' => ['latest' => 2, 'versions' => [[], []]]]), 'deckfmt outcome: new revision');
