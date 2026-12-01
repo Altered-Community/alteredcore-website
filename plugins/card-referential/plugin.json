@@ -1,0 +1,40 @@
+{
+    "$schema":     "../plugin.schema.json",
+    "id":          "card-referential",
+    "name":        "Card referential",
+    "version":     "1.0.0",
+    "description": "Admin of the card referential (CardApi): cards, lore, releases to CardsData, search index",
+    "author":      "AlteredCore",
+    "icon":        "layers",
+
+    "admin": [
+        {
+            "section":  "cardref-cards",
+            "file":     "admin/cards.php",
+            "label_en": "Referential · Cards",
+            "label_fr": "Référentiel · Cartes",
+            "icon":     "layers"
+        },
+        {
+            "section":  "cardref-lore",
+            "file":     "admin/lore.php",
+            "label_en": "Referential · Lore",
+            "label_fr": "Référentiel · Lore",
+            "icon":     "book-open"
+        },
+        {
+            "section":  "cardref-releases",
+            "file":     "admin/releases.php",
+            "label_en": "Referential · Releases",
+            "label_fr": "Référentiel · Releases",
+            "icon":     "git-branch"
+        },
+        {
+            "section":  "cardref-index",
+            "file":     "admin/search-index.php",
+            "label_en": "Referential · Search index",
+            "label_fr": "Référentiel · Index de recherche",
+            "icon":     "search"
+        }
+    ]
+}
