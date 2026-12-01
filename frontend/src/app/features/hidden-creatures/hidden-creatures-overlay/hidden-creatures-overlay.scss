@@ -2,3 +2,8 @@
 :host {
   display: contents;
 }
+
+/* Match preprod's window.acToast() bottom position on pages without a bottom navigation bar. */
+ac-toast {
+  --ac-toast-offset: 0px;
+}

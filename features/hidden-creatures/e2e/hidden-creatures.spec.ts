@@ -44,7 +44,7 @@ test('a visitor finds a creature, counted in their browser, with the spot\'s cod
   const reply = await clickCreature(page);
   expect(reply).toEqual({ code: 'E2E-CODE' });
   const toast = page.locator('.ac-toast');
-  await expect(toast).toContainText(new RegExp(`Vous avez trouvé ${NAME} \\(1/\\d+\\) ! Code : E2E-CODE \\(Connectez-vous`));
+  await expect(toast).toContainText(new RegExp(`^Trouvé : ${NAME} ! 1/\\d+ · Code : E2E-CODE Connecte-toi`));
   await expect(toast.getByRole('button', { name: 'Copier' })).toBeVisible();
   // The clicked image (here the cotton ball's own).
   await expect(creature(page)).not.toHaveAttribute('src', normal!);
@@ -53,7 +53,7 @@ test('a visitor finds a creature, counted in their browser, with the spot\'s cod
   // Again on the next visit: already found, same count.
   await page.reload();
   await clickCreature(page);
-  await expect(toast).toContainText(new RegExp(`Vous avez déjà trouvé ${NAME} \\(1/\\d+\\)\\.`));
+  await expect(toast).toContainText(new RegExp(`^${NAME}, déjà trouvé \\(1/\\d+\\)`));
 });
 
 test('a spot only counts once its page was shown', async ({ page }) => {
@@ -131,5 +131,5 @@ test('a signed-in player finds the Test hand creature, then another: recorded on
     const data = (await r.json()) as { totalSpots?: number };
     return data.totalSpots ?? 0;
   }, STATE);
-  await expect(page.locator('.ac-toast__message')).toHaveText(new RegExp(`\\(${fromNews.found!.length}/${total}\\)\\s*[.!].*Code : E2E-CODE$`));
+  await expect(page.locator('.ac-toast__message')).toHaveText(new RegExp(`${fromNews.found!.length}/${total}\\)? · Code : E2E-CODE$`));
 });

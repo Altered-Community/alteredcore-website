@@ -83,8 +83,10 @@ export class HiddenCreaturesOverlay implements OnDestroy {
   }
 
   protected copyCode(): void {
-    if (this.lastCode && navigator.clipboard) {
-      void navigator.clipboard.writeText(this.lastCode).catch(() => undefined);
+    const code = this.lastCode;
+    this.hideToast();
+    if (code && navigator.clipboard) {
+      void navigator.clipboard.writeText(code).catch(() => undefined);
     }
   }
 
@@ -225,13 +227,13 @@ export class HiddenCreaturesOverlay implements OnDestroy {
     const count = accountFound ? accountFound.length : this.localFoundIds().length;
     const name = spot.creature.name || spot.creature.id;
     let message = isNew
-      ? $localize`:@@creatures.found:Vous avez trouvé ${name}:name: (${count}:count:/${this.allSpotCount}:total:) !`
-      : $localize`:@@creatures.foundAgain:Vous avez déjà trouvé ${name}:name: (${count}:count:/${this.allSpotCount}:total:).`;
+      ? $localize`:@@creatures.found:Trouvé : ${name}:name: ! ${count}:count:/${this.allSpotCount}:total:`
+      : $localize`:@@creatures.foundAgain:${name}:name:, déjà trouvé (${count}:count:/${this.allSpotCount}:total:)`;
 
     if (reply?.code) {
-      message += ` ${$localize`:@@creatures.code:Code : ${reply.code}:code:`}`;
+      message += ` ${$localize`:@@creatures.code:· Code : ${reply.code}:code:`}`;
       if (!this.bootstrap.user()) {
-        message += ` ${$localize`:@@creatures.loginHint:(Connectez-vous pour enregistrer votre progression.)`}`;
+        message += ` ${$localize`:@@creatures.loginHint:Connecte-toi pour qu’il compte.`}`;
       }
       this.showToast(message, $localize`:@@creatures.copy:Copier`, reply.code);
     } else {
@@ -300,8 +302,17 @@ export class HiddenCreaturesOverlay implements OnDestroy {
     this.toastAction.set(actionLabel);
     this.lastCode = code;
     this.toastTimer = setTimeout(() => {
-      this.toastMessage.set('');
-      this.toastAction.set('');
+      this.hideToast();
     }, code ? 12000 : 4000);
+  }
+
+  private hideToast(): void {
+    if (this.toastTimer !== null) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    this.toastMessage.set('');
+    this.toastAction.set('');
+    this.lastCode = '';
   }
 }

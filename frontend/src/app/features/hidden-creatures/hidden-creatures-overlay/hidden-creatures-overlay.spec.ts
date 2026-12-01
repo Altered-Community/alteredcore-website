@@ -1,0 +1,103 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { vi } from 'vitest';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { HiddenCreaturesOverlay } from './hidden-creatures-overlay';
+
+@Component({ selector: 'app-dummy-page', template: '' })
+class DummyPage {}
+
+describe('HiddenCreaturesOverlay', () => {
+  beforeAll(() => {
+    if (!customElements.get('cotton-fall')) {
+      customElements.define('cotton-fall', class extends HTMLElement {});
+    }
+  });
+
+  afterEach(() => {
+    resetRuntimeConfigForTests();
+    localStorage.removeItem('acHiddenCreatures');
+    document.querySelectorAll('cotton-fall').forEach((el) => el.remove());
+  });
+
+  async function mount(loggedIn: boolean) {
+    setRuntimeConfigForTests({
+      user: loggedIn ? { id: 42, username: 'Alice', email: null, sub: null, isAdmin: false } : null,
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'pages/news', component: DummyPage }]),
+      ],
+    });
+    const fixture = TestBed.createComponent(HiddenCreaturesOverlay);
+    const http = TestBed.inject(HttpTestingController);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/pages/news');
+    const stateReq = http.expectOne('/api/hidden-creatures/state?page=news');
+    stateReq.flush({
+      loggedIn,
+      totalSpots: 3,
+      found: [],
+      spots: [
+        {
+          id: 'news',
+          when: 'load',
+          found: false,
+          creature: { id: 'luciole', name: 'Luciole', normalUrl: '', clickUrl: '' },
+        },
+      ],
+    });
+    await Promise.resolve();
+    fixture.detectChanges();
+    return { fixture, http };
+  }
+
+  it('matches preprod toast wording for a visitor and hides the toast when Copier is clicked', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    const { fixture, http } = await mount(false);
+    const creature = document.querySelector('cotton-fall');
+    expect(creature).not.toBeNull();
+    creature!.dispatchEvent(new MouseEvent('click'));
+
+    const findReq = http.expectOne('/api/hidden-creatures/find');
+    expect(findReq.request.body).toEqual({ spot: 'news' });
+    findReq.flush({ code: 'SECRET-1' });
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const message = host.querySelector('.ac-toast__message')?.textContent?.trim();
+    expect(message).toBe('Trouvé : Luciole ! 1/3 · Code : SECRET-1 Connecte-toi pour qu’il compte.');
+
+    const copyBtn = host.querySelector<HTMLButtonElement>('.ac-toast__action');
+    expect(copyBtn?.textContent?.trim()).toBe('Copier');
+    copyBtn!.click();
+    fixture.detectChanges();
+
+    expect(writeText).toHaveBeenCalledWith('SECRET-1');
+    expect(host.querySelector('.ac-toast')).toBeNull();
+  });
+
+  it('matches preprod already-found wording for a signed-in user without login hint', async () => {
+    const { fixture, http } = await mount(true);
+    const creature = document.querySelector('cotton-fall');
+    expect(creature).not.toBeNull();
+    creature!.dispatchEvent(new MouseEvent('click'));
+
+    const findReq = http.expectOne('/api/hidden-creatures/find');
+    findReq.flush({ code: 'SECRET-1', new: false, found: ['news'] });
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const message = host.querySelector('.ac-toast__message')?.textContent?.trim();
+    expect(message).toBe('Luciole, déjà trouvé (1/3) · Code : SECRET-1');
+  });
+});
