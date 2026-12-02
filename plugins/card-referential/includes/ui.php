@@ -341,6 +341,43 @@ function crFormatsPublishOutcome(array $data): array {
     return ['warning', crT('formats_published_not_reloaded', $version, $why)];
 }
 
+/**
+ * The seasons of a format (GET /api/formats) an admin can make current: code, label, pool (allowlistId), whether the
+ * pool is in the search manifest (CardApi refuses the others) and whether it is the current season. Oldest first.
+ */
+function crSeasonOptions(array $format, array $allowlists): array {
+    $published = [];
+    foreach ($allowlists as $a) $published[(string) ($a['id'] ?? '')] = ($a['publishedVersion'] ?? null) !== null;
+    $current = (string) ($format['currentSeason'] ?? '');
+    $out = [];
+    foreach ($format['seasons'] ?? [] as $s) {
+        $pool = (string) ($s['allowlistId'] ?? '');
+        $out[] = [
+            'code'      => (string) ($s['code'] ?? ''),
+            'label'     => (string) ($s['label'] ?? $s['code'] ?? ''),
+            'pool'      => $pool,
+            'published' => $pool !== '' && !empty($published[$pool]),
+            'current'   => ($s['code'] ?? null) === $current,
+        ];
+    }
+    return $out;
+}
+
+/**
+ * What POST /api/admin/formats/{code}/seasons/{season}/activate did, as [tone, text]: the season is current in CardApi
+ * (the search filter follows), and DeckApi switched too, or not (its answer).
+ */
+function crSeasonActivationOutcome(array $data): array {
+    $season  = (string) ($data['season'] ?? '');
+    $pool    = (string) ($data['allowlistId'] ?? '');
+    $deckApi = is_array($data['deckApi'] ?? null) ? $data['deckApi'] : [];
+    $status  = isset($deckApi['status']) ? (int) $deckApi['status'] : 0;
+    if (!empty($deckApi['sent']) && $status >= 200 && $status < 300) return ['success', crT('season_activated', $season, $pool)];
+    $why = rtrim(mb_strimwidth(trim((string) ($deckApi['message'] ?? '')), 0, 300, '…'), '.');
+    if ($status > 0) $why = 'HTTP ' . $status . ($why !== '' ? ' — ' . $why : '');
+    return ['warning', crT('season_activated_deckapi_not', $season, $pool, $why)];
+}
+
 /** Badge of what the public bucket holds: up to date, changes not published yet, or never published. */
 function crPublicationBadge(bool $upToDate, bool $everPublished): string {
     [$tone, $icon, $key] = match (true) {

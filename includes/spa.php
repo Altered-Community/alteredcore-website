@@ -148,14 +148,12 @@ function spaProxyServices(): array {
 }
 
 /**
- * Uniques search format id of the Frontier list (`format=<id>`): the site setting `uniques_frontier_format`,
- * edited in core-altered-cards' admin « Uniques format » (same rule as its cacUniquesFrontierFormat(), whose
- * file the shell does not load). Each Frontier season is its own entry of the formats manifest
- * (frontier, frontier_s04, …); 'frontier' when unset or invalid.
+ * Uniques search format id of the Frontier list (`format=<id>`): the current Frontier season, see
+ * uniquesFrontierFormat() (includes/functions.php). Each Frontier season is its own entry of the formats manifest
+ * (frontier, frontier_s04, …).
  */
 function spaUniquesFrontierFormat(): string {
-    $id = trim(getSetting('uniques_frontier_format', 'frontier'));
-    return preg_match('/^[A-Za-z0-9_.-]{1,32}$/', $id) === 1 ? $id : 'frontier';
+    return uniquesFrontierFormat();
 }
 
 /** The data half of window.AlteredCore (the methods live in js/altered-core-host.js). */
