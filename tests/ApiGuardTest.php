@@ -54,6 +54,14 @@ assertSame([404, 'feature_disabled', []], $res, 'apiEvaluateGuard rejects deacti
 
 $ownSearchApi = featureFindApi('cards', 'ownership-search');
 assertSame(['ownership'], $ownSearchApi['requires_features'] ?? null, 'cards/ownership-search declares requires_features=[ownership]');
+
+$collSearchApi = featureFindApi('cards', 'collection-search');
+assertSame('collection', $collSearchApi['service'] ?? null, 'cards/collection-search declares service=collection');
+$res = apiEvaluateGuard(
+    $collSearchApi,
+    array_merge($passAll, ['method' => 'GET', 'serviceConfigured' => static fn(string $s): bool => false])
+);
+assertSame([503, 'Collection API not configured', []], $res, 'cards/collection-search returns 503 when COLLECTION_API_URL not configured');
 $res = apiEvaluateGuard(
     $ownSearchApi,
     array_merge($passAll, ['method' => 'GET', 'featureActive' => static fn(string $id): bool => $id !== 'ownership'])

@@ -10,6 +10,17 @@ import { AcIcon } from '../../../ui/icon';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openConfirm } from '../../shared/confirm/confirm.overlay';
 
+export type AccountNewsletterPayload = SiteAccountPayload['newsletter'] & {
+  emailFull?: string;
+};
+
+export interface AccountPayload extends Omit<SiteAccountPayload, 'newsletter'> {
+  emailFull?: string;
+  newsletter: AccountNewsletterPayload;
+}
+
+let nextEmailTooltipId = 0;
+
 @Component({
   selector: 'app-account-page',
   imports: [AcButton, AcIcon],
@@ -25,14 +36,22 @@ export class AccountPage implements OnInit {
   private readonly router = inject(Router);
   private readonly overlay = inject(AcOverlayService);
 
+  private readonly tooltipUid = ++nextEmailTooltipId;
+  protected readonly profileEmailTooltipId = `account-profile-email-tip-${this.tooltipUid}`;
+  protected readonly newsletterEmailTooltipId = `account-newsletter-email-tip-${this.tooltipUid}`;
+
   protected readonly loading = signal(true);
-  protected readonly account = signal<SiteAccountPayload | null>(null);
+  protected readonly account = signal<AccountPayload | null>(null);
   protected readonly langPref = signal('');
   protected readonly saving = signal(false);
   protected readonly nlBusy = signal(false);
   protected readonly deleting = signal(false);
   protected readonly notice = signal<{ tone: 'success' | 'danger'; text: string } | null>(null);
   protected readonly userEmail = computed(() => this.bootstrap.user()?.email ?? '');
+  protected readonly profileFullEmail = computed(() => this.account()?.emailFull || this.userEmail());
+  protected readonly newsletterFullEmail = computed(
+    () => this.account()?.newsletter.emailFull || this.account()?.emailFull || this.userEmail(),
+  );
 
   ngOnInit(): void {
     const plus = this.route.snapshot.queryParamMap.has('plus');

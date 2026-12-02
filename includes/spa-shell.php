@@ -170,15 +170,265 @@ function spaSerializeNavItems(array $items, array $blockedSlugSet = [], ?string 
 }
 
 /**
+ * Core SPA page slugs routed unconditionally to `spa-entry.php` (never backed by `pages/{slug}.php`).
+ *
+ * @return array<string, true>
+ */
+function spaCoreSpaSlugSet(): array
+{
+    static $set = null;
+    if ($set === null) {
+        $slugs = [
+            'index', 'home', 'news', 'news-detail', 'projects', 'discover',
+            'login', 'register', 'account', 'feedback', 'privacy', 'iframe',
+            'design-system', 'maintenance', '404',
+        ];
+        $set = array_fill_keys($slugs, true);
+    }
+    return $set;
+}
+
+/**
+ * All reserved slugs that cannot be created as custom admin pages (core pages + feature pages/aliases).
+ *
+ * @return array<string, true>
+ */
+function spaReservedPageSlugSet(): array
+{
+    static $set = null;
+    if ($set === null) {
+        $__corePages = [];
+        $coreFile = __DIR__ . '/core-pages.php';
+        if (is_file($coreFile)) {
+            require $coreFile;
+        }
+        $set = spaCoreSpaSlugSet();
+        foreach (array_keys($__corePages) as $s) {
+            $set[strtolower((string)$s)] = true;
+        }
+        foreach (array_keys(FeaturePolicy::knownPageSlugSet()) as $s) {
+            $set[strtolower((string)$s)] = true;
+        }
+    }
+    return $set;
+}
+
+/**
+ * Pure filter for admin-created `type='code'` PHP page slugs exposed in `#ac-bootstrap` (`flags.codePageSlugs`).
+ * Excludes core/feature reserved slugs, enforces visibility for non-admins, and verifies physical file existence.
+ *
+ * @param array<int, array<string, mixed>> $dbRows
+ * @param array<string, true> $reservedSet
+ * @param callable(string): bool $fileExists
+ * @return string[]
+ */
+function spaFilterCodePageSlugs(array $dbRows, array $reservedSet, callable $fileExists, bool $isAdmin): array
+{
+    $slugs = [];
+    foreach ($dbRows as $row) {
+        if (($row['type'] ?? 'code') !== 'code') {
+            continue;
+        }
+        if (!$isAdmin && (int)($row['is_visible'] ?? 0) !== 1) {
+            continue;
+        }
+        $slug = strtolower(trim((string)($row['slug'] ?? '')));
+        if ($slug === '' || !preg_match('/^[a-z0-9_-]+$/', $slug)) {
+            continue;
+        }
+        if (isset($reservedSet[$slug])) {
+            continue;
+        }
+        if (!$fileExists($slug)) {
+            continue;
+        }
+        $slugs[$slug] = true;
+    }
+    $out = array_keys($slugs);
+    sort($out);
+    return $out;
+}
+
+/**
+ * Live list of admin-created physical PHP code page slugs (`pages/{slug}.php`) that Angular
+ * should navigate to natively instead of handling in the SPA router.
+ *
+ * @return string[]
+ */
+function spaCodePageSlugs(bool $isAdmin = false, ?string $pagesDir = null): array
+{
+    $dir = rtrim($pagesDir ?? (dirname(__DIR__) . '/pages'), '/\\');
+    if (!function_exists('getDB') || !function_exists('q')) {
+        return [];
+    }
+    try {
+        $sql  = $isAdmin
+            ? "SELECT slug, type, is_visible FROM {pages} WHERE type = 'code' ORDER BY slug ASC"
+            : "SELECT slug, type, is_visible FROM {pages} WHERE type = 'code' AND is_visible = 1 ORDER BY slug ASC";
+        $rows = getDB()->query(q($sql))->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Exception $e) {
+        return [];
+    }
+    return spaFilterCodePageSlugs(
+        $rows,
+        spaReservedPageSlugSet(),
+        static fn (string $slug): bool => is_file($dir . DIRECTORY_SEPARATOR . $slug . '.php'),
+        $isAdmin
+    );
+}
+
+/**
+ * Derive the real page slug recorded in `{page_views}` from `REQUEST_URI` (instead of `'spa-entry'`).
+ */
+function spaExtractTrackedPageSlug(string $requestPath, string $baseUrl = ''): string
+{
+    $base = rtrim($baseUrl, '/');
+    $rel  = $requestPath;
+    if ($base !== '' && ($rel === $base || strpos($rel, $base . '/') === 0)) {
+        $rel = substr($rel, strlen($base));
+    }
+    $rel = '/' . ltrim($rel, '/');
+    $relTrimmed = $rel === '/' ? '/' : rtrim($rel, '/');
+
+    if ($relTrimmed === '/' || $relTrimmed === '/index.php' || $relTrimmed === '/pages/index' || $relTrimmed === '/pages/home') {
+        return 'index';
+    }
+    if (preg_match('#^/pages/([a-z0-9_-]+)(?:/|$)#i', $relTrimmed, $m)) {
+        return strtolower($m[1]);
+    }
+    return '404';
+}
+
+/**
+ * True when `$requestPath` targets an auth route allowed through during maintenance mode without HTTP 503
+ * (so admins can sign in; `/pages/maintenance` itself still returns HTTP 503 during maintenance).
+ */
+function spaIsMaintenanceAuthBypassPath(string $requestPath, string $baseUrl = ''): bool
+{
+    $base = rtrim($baseUrl, '/');
+    $rel  = $requestPath;
+    if ($base !== '' && ($rel === $base || strpos($rel, $base . '/') === 0)) {
+        $rel = substr($rel, strlen($base));
+    }
+    $relTrimmed = '/' . ltrim(rtrim($rel, '/'), '/');
+    return in_array($relTrimmed, ['/pages/login', '/pages/register'], true);
+}
+
+/**
+ * When a legacy `pages/{slug}.php` content stub on disk is requested directly with `.php` in `REQUEST_URI`,
+ * compute the extensionless 301 target URL (preserving `BASE_URL` and query string). Returns null for
+ * extensionless internal rewrites so there is never a redirect loop.
+ */
+function spaContentPageLegacyRedirectUrl(string $requestUri, string $baseUrl = ''): ?string
+{
+    $path  = (string)(parse_url($requestUri, PHP_URL_PATH) ?? '');
+    $query = (string)(parse_url($requestUri, PHP_URL_QUERY) ?? '');
+    $base  = rtrim($baseUrl, '/');
+    $rel   = $path;
+    if ($base !== '' && ($rel === $base || strpos($rel, $base . '/') === 0)) {
+        $rel = substr($rel, strlen($base));
+    }
+    if (!preg_match('#^/pages/([a-z0-9_-]+)\.php$#i', $rel, $m)) {
+        return null;
+    }
+    $slug = strtolower($m[1]);
+    return $base . '/pages/' . $slug . ($query !== '' ? '?' . $query : '');
+}
+
+/**
+ * Page slug a menu URL points at: `/pages/{slug}/...` gives `{slug}`, otherwise the file name.
+ */
+function navUrlPage(string $url): string
+{
+    $path = (string)(parse_url($url, PHP_URL_PATH) ?: '');
+    if (preg_match('#/pages/([a-z0-9_-]+)/#', $path . '/', $m)) {
+        return $m[1];
+    }
+    return basename($path, '.php');
+}
+
+/**
+ * Pure access-control decision for standalone PHP code pages served through includes/header.php.
+ * Returns 'allow' or 'not_found'.
+ *
+ * @param array<string, array{public: bool}> $corePages
+ * @param array<string, mixed>|null $dbPageRow
+ * @param array<int, array<string, mixed>> $navRows
+ */
+function acEvaluateCodePageAccess(
+    string $currentPage,
+    array $corePages,
+    bool $isEffectiveAdmin,
+    ?array $dbPageRow,
+    array $navRows,
+    int $iframeNavId = 0
+): string {
+    // Non-public core templates (e.g. template, template_code) are always blocked, even for admins.
+    if (isset($corePages[$currentPage]) && empty($corePages[$currentPage]['public'])) {
+        return 'not_found';
+    }
+    if ($isEffectiveAdmin) {
+        return 'allow';
+    }
+    if (isset($corePages[$currentPage]) && !empty($corePages[$currentPage]['public'])) {
+        return 'allow';
+    }
+    if ($dbPageRow !== null) {
+        return ((int)($dbPageRow['is_visible'] ?? 0) === 1) ? 'allow' : 'not_found';
+    }
+    // Unregistered physical PHP file: allow only if explicitly linked by a visible nav_items row.
+    foreach ($navRows as $nr) {
+        if ((int)($nr['is_visible'] ?? 0) !== 1) {
+            continue;
+        }
+        if (!empty($nr['is_iframe'])) {
+            if ($currentPage === 'iframe' && $iframeNavId === (int)($nr['id'] ?? 0)) {
+                return 'allow';
+            }
+        } elseif ($currentPage === navUrlPage((string)($nr['url'] ?? ''))) {
+            return 'allow';
+        }
+    }
+    return 'not_found';
+}
+
+/**
+ * Validate a custom admin page slug against reserved core/feature routes.
+ * Returns null if valid, or an English error message when rejected.
+ */
+function spaValidateCustomPageSlug(string $slug, int $existingPageId = 0, string $origSlug = ''): ?string
+{
+    if (!preg_match('/^[a-z0-9][a-z0-9\-]*$/', $slug)) {
+        return 'Slug must start with a letter or digit and contain only lowercase letters, numbers, and hyphens.';
+    }
+    $coreSpa = spaCoreSpaSlugSet();
+    if ($existingPageId > 0 && isset($coreSpa[$origSlug])) {
+        return $slug === $origSlug ? null : 'Core SPA page slugs cannot be renamed.';
+    }
+    if ($existingPageId === 0 || $slug !== $origSlug) {
+        $reserved = spaReservedPageSlugSet();
+        if (isset($reserved[$slug])) {
+            return 'Slug "' . $slug . '" is reserved for a core or feature route and cannot be used.';
+        }
+    }
+    return null;
+}
+
+/**
  * Full initial state payload embedded as `#ac-bootstrap` and returned by `GET /api/v1/site/bootstrap`.
  *
  * @return array<string, mixed>
  */
-function spaSiteBootstrapPayload(bool $consumeFlash = true): array
+function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverride = null): array
 {
-    $kcMode = defined('KC_URL') && KC_URL !== '';
-    $userId = kcCurrentUserId();
-    $user   = null;
+    $kcMode  = defined('KC_URL') && KC_URL !== '';
+    $userId  = kcCurrentUserId();
+    $isAdmin = $isAdminOverride ?? (
+        function_exists('canViewAdminPanelEffective')
+            ? canViewAdminPanelEffective()
+            : canViewAdminPanel()
+    );
+    $user = null;
     if ($userId > 0) {
         $u    = kcUser();
         $user = [
@@ -186,7 +436,7 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
             'username' => (string)($u['username'] ?? ''),
             'email'    => ($u['email'] ?? '') !== '' ? (string)$u['email'] : null,
             'sub'      => ($u['sub'] ?? '') !== '' ? (string)$u['sub'] : null,
-            'isAdmin'  => canViewAdminPanel(),
+            'isAdmin'  => $isAdmin,
         ];
     }
 
@@ -205,7 +455,6 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
     $uiLang = getUiLang();
     $lang   = getLang();
 
-    $isAdmin              = !empty($user['isAdmin']);
     $policy               = FeaturePolicy::current($isAdmin);
     $spaHooks             = $policy->spaHooks();
     $disabledFeatures     = $policy->disabledFeatureIds();
@@ -250,14 +499,26 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true): array
 
     $rightsDefault = $uiLang === 'fr' ? 'Tous droits réservés.' : 'All rights reserved.';
     $flash = $consumeFlash ? getFlash() : ($_SESSION['flash'] ?? null);
+    $maint = function_exists('maintenanceContent')
+        ? maintenanceContent($uiLang)
+        : [
+            'title' => $uiLang === 'fr' ? 'Maintenance en cours' : 'Under Maintenance',
+            'text'  => $uiLang === 'fr'
+                ? 'Le site est temporairement indisponible. Merci de revenir bientôt.'
+                : 'The site is temporarily unavailable. Please come back soon.',
+        ];
 
     $flagsBase = [
+        'isAdmin'              => $isAdmin,
         'collectionMode'       => false,
         'showNewsletter'       => defined('SHOW_NEWSLETTER') && (bool)SHOW_NEWSLETTER,
         'hiddenFeatureSlugs'   => $hiddenFeatureSlugs,
         'disabledFeatures'     => $disabledFeatures,
         'disabledFeatureSlugs' => $disabledFeatureSlugs,
         'maintenanceEnabled'   => getSetting('maintenance_enabled') === '1',
+        'maintenanceTitle'     => $maint['title'],
+        'maintenanceText'      => $maint['text'],
+        'codePageSlugs'        => spaCodePageSlugs($isAdmin),
     ];
 
     $payload = [
@@ -348,12 +609,13 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     ];
 
     $base = rtrim((string)$ctx['baseUrl'], '/');
-    $rel  = $base !== '' && strpos($requestPath, $base) === 0
+    $rel  = $base !== '' && ($requestPath === $base || strpos($requestPath, $base . '/') === 0)
         ? substr($requestPath, strlen($base))
         : $requestPath;
-    $rel = '/' . ltrim($rel, '/');
+    $rel        = '/' . ltrim($rel, '/');
+    $relTrimmed = $rel === '/' ? '/' : rtrim($rel, '/');
 
-    if ($rel === '/' || $rel === '/index.php' || $rel === '/pages/index' || $rel === '/pages/home') {
+    if ($relTrimmed === '/' || $relTrimmed === '/index.php' || $relTrimmed === '/pages/index' || $relTrimmed === '/pages/home') {
         $banner = ($ctx['getBanner'])();
         if (!empty($banner['bg_image'])) {
             $meta['preloadImage'] = $base . '/' . ltrim((string)$banner['bg_image'], '/');
@@ -361,7 +623,9 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
         return $meta;
     }
 
-    if (!preg_match('#^/pages/([a-z0-9_-]+)(?:/(.*))?$#', $rel, $m)) {
+    if (!preg_match('#^/pages/([a-z0-9_-]+)(?:/(.*))?$#', $relTrimmed, $m)) {
+        $meta['status'] = 404;
+        $meta['robots'] = 'noindex, nofollow';
         return $meta;
     }
     $slug    = $m[1];
@@ -381,21 +645,41 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
         return $meta;
     }
 
+    if ($subPath !== '') {
+        $validSubPath = false;
+        if ($slug === 'decks') {
+            $validSubPath = ($subPath === 'new')
+                || (bool)preg_match('#^[^/]+(?:/(?:cartes|deck|description|main|edit(?:/(?:apercu|deck|main))?))?$#', $subPath);
+        } elseif ($slug === 'rebuilder') {
+            $validSubPath = ($subPath === 'decks' || $subPath === 'decks/new' || $subPath === 'deck' || $subPath === 'deckbuilder')
+                || (bool)preg_match('#^decks/[^/]+(?:/(?:cartes|deck|description|main|edit(?:/(?:apercu|deck|main))?))?$#', $subPath);
+        }
+        if (!$validSubPath) {
+            $meta['status'] = 404;
+            $meta['robots'] = 'noindex, nofollow';
+            return $meta;
+        }
+    }
+
     foreach ((array)($ctx['routeMetaResolvers'] ?? []) as $resolver) {
         if (!is_callable($resolver)) {
             continue;
         }
         $rm = $resolver($slug, $subPath, $query, $lang);
-        if (is_array($rm) && trim((string)($rm['title'] ?? '')) !== '') {
-            $meta['title']   = (string)$rm['title'];
-            $meta['ogTitle'] = (string)$rm['title'];
+        if (is_array($rm) && (trim((string)($rm['title'] ?? '')) !== '' || !empty($rm['image']))) {
+            if (trim((string)($rm['title'] ?? '')) !== '') {
+                $meta['title']   = (string)$rm['title'];
+                $meta['ogTitle'] = (string)$rm['title'];
+            }
             if (!empty($rm['image'])) {
                 $meta['description'] = (string)($rm['description'] ?? '');
                 $meta['image']       = (string)$rm['image'];
                 $meta['themeColor']  = (string)($rm['themeColor'] ?? '');
                 $meta['oembedUrl']   = (string)($rm['oembed'] ?? '');
             }
-            return $meta;
+            if ($meta['title'] !== '') {
+                return $meta;
+            }
         }
     }
 
@@ -403,13 +687,18 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
         $newsSlug = !empty($query['slug']) ? (string)$query['slug'] : null;
         $newsId   = !empty($query['id']) ? (int)$query['id'] : 0;
         $news     = ($ctx['getNews'])($newsSlug, $newsId);
-        if ($news) {
-            $meta['title']       = (string)($news['title_' . $lang] ?? $news['title_' . $uiLang] ?? $news['title_en'] ?? '');
-            $meta['description'] = (string)($news['excerpt_' . $lang] ?? $news['excerpt_' . $uiLang] ?? $news['excerpt_en'] ?? '');
-            if (!empty($news['image'])) {
-                $img = (string)$news['image'];
-                $meta['image'] = strpos($img, 'http') === 0 ? $img : assetUrl($img);
-            }
+        if (!$news) {
+            $meta['status'] = 404;
+            $meta['robots'] = 'noindex, nofollow';
+            return $meta;
+        }
+        $meta['title']       = (string)($news['title_' . $lang] ?? $news['title_' . $uiLang] ?? $news['title_en'] ?? '');
+        $meta['description'] = (string)($news['excerpt_' . $lang] ?? $news['excerpt_' . $uiLang] ?? $news['excerpt_en'] ?? '');
+        if (!empty($news['image'])) {
+            $img = (string)$news['image'];
+            $meta['image'] = (strpos($img, 'http://') === 0 || strpos($img, 'https://') === 0)
+                ? $img
+                : $base . '/' . ltrim($img, '/');
         }
         return $meta;
     }
@@ -423,10 +712,16 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
         }
     }
 
+    if ($slug === 'maintenance') {
+        $customTitle    = trim((string)($ctx['maintenanceTitle'] ?? ''));
+        $meta['title']  = $customTitle !== '' ? $customTitle : ($uiLang === 'fr' ? 'Maintenance en cours' : 'Under Maintenance');
+        $meta['robots'] = 'noindex, nofollow';
+        return $meta;
+    }
+
     static $coreTitles = [
         'home'          => ['fr' => 'Accueil', 'en' => 'Home'],
         'news'          => ['fr' => 'Actualités', 'en' => 'News'],
-        'news-detail'   => ['fr' => 'Article', 'en' => 'Article'],
         'projects'      => ['fr' => 'Projets communautaires', 'en' => 'Community Projects'],
         'discover'      => ['fr' => 'Découvrir Altered', 'en' => 'Discover Altered'],
         'account'       => ['fr' => 'Mon compte', 'en' => 'Account'],
@@ -436,7 +731,6 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
         'privacy'       => ['fr' => 'Politique de confidentialité', 'en' => 'Privacy Policy'],
         'iframe'        => ['fr' => 'Contenu externe', 'en' => 'External content'],
         'design-system' => ['fr' => 'Design system', 'en' => 'Design system'],
-        'maintenance'   => ['fr' => 'Maintenance', 'en' => 'Maintenance'],
     ];
     if (isset($coreTitles[$slug])) {
         $meta['title'] = $coreTitles[$slug][$uiLang] ?? $coreTitles[$slug]['en'];
@@ -469,24 +763,34 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
  * @param array<string, mixed> $query
  * @return array{status: int, title: string, ogTitle: string, description: string, image: string, themeColor: string, oembedUrl: string, preloadImage: string, robots: string}
  */
-function spaResolveRouteMeta(string $requestPath, array $query, ?array $spaHooks = null): array
+function spaResolveRouteMeta(string $requestPath, array $query, ?array $spaHooks = null, ?bool $isAdminOverride = null): array
 {
-    $hooks = $spaHooks ?? featureSpaHooks();
+    $isAdmin = $isAdminOverride ?? (
+        function_exists('canViewAdminPanelEffective')
+            ? canViewAdminPanelEffective()
+            : (function_exists('canViewAdminPanel') && canViewAdminPanel())
+    );
+    $policy        = FeaturePolicy::current($isAdmin);
+    $hooks         = $spaHooks ?? $policy->spaHooks();
+    $uiLang        = getUiLang();
+    $isNewsPreview = !empty($query['preview']) && function_exists('adminHasSection') && adminHasSection('news');
+    $maintTitle    = function_exists('maintenanceContent') ? maintenanceContent($uiLang)['title'] : '';
 
     return spaResolveRouteMetaWith($requestPath, $query, [
-        'lang'               => getLang(),
-        'uiLang'             => getUiLang(),
-        'baseUrl'            => defined('BASE_URL') ? (string)BASE_URL : '',
-        'isAdmin'            => function_exists('canViewAdminPanel') && canViewAdminPanel(),
-        'featurePages'         => featureAllPages(),
-        'disabledFeatureSlugs' => featureDisabledPageSlugs(),
-        'hiddenFeatureSlugs'   => spaHiddenFeatureSlugsFromSettings(),
-        'slugAliasGroups'    => $hooks['slug_aliases'] ?? [],
-        'getBanner'          => static fn (): array => getBanner(),
-        'routeMetaResolvers' => $hooks['route_meta'] ?? [],
-        'getNews'        => static fn (?string $slug, int $id): ?array => $slug !== null && $slug !== ''
-            ? getNewsBySlug($slug)
-            : ($id > 0 ? getNewsById($id) : null),
+        'lang'                 => getLang(),
+        'uiLang'               => $uiLang,
+        'baseUrl'              => defined('BASE_URL') ? (string)BASE_URL : '',
+        'isAdmin'              => $isAdmin,
+        'maintenanceTitle'     => $maintTitle,
+        'featurePages'         => $policy->allPages(),
+        'disabledFeatureSlugs' => $policy->disabledFeaturePageSlugsRaw(),
+        'hiddenFeatureSlugs'   => $policy->hiddenPageSlugs(),
+        'slugAliasGroups'      => $hooks['slug_aliases'] ?? [],
+        'getBanner'            => static fn (): array => getBanner(),
+        'routeMetaResolvers'   => $hooks['route_meta'] ?? [],
+        'getNews'              => static fn (?string $slug, int $id): ?array => $slug !== null && $slug !== ''
+            ? getNewsBySlug($slug, !$isNewsPreview)
+            : ($id > 0 ? getNewsById($id, !$isNewsPreview) : null),
         'getContentPage' => static function (string $slug): ?array {
             $stmt = getDB()->prepare(q("SELECT title_en, title_fr, is_visible FROM {pages} WHERE slug = :slug AND type = 'content' LIMIT 1"));
             $stmt->execute([':slug' => $slug]);

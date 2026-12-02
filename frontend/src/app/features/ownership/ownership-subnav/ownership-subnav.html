@@ -3,8 +3,8 @@
     <a [routerLink]="item.path" [queryParams]="item.queryParams ?? null" [attr.aria-current]="active() === item.id ? 'page' : null">
       <ac-icon [name]="item.icon" [size]="16" />
       <span>{{ item.label }}</span>
-      @if (item.id === 'boosters' && boosterCount() !== null) {
-        <span class="ac-count ac-count--soft">{{ boosterCount() }}</span>
+      @if (item.id === 'boosters' && boosterCount(); as count) {
+        <span class="ac-count ac-count--soft">{{ count > 99 ? '99+' : count }}</span>
       }
     </a>
   }

@@ -22,12 +22,15 @@
         <div>
           <div class="ac-text-heading">{{ a.username }}</div>
           @if (a.emailMasked) {
-            <span class="ac-text-small ac-text-muted ac-masked ac-tooltip-host" tabindex="0">
-              {{ a.emailMasked }}
-              @if (userEmail(); as fullEmail) {
-                <span class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ fullEmail }}</span>
-              }
-            </span>
+            <span
+              class="ac-text-small ac-text-muted ac-masked ac-tooltip-host"
+              tabindex="0"
+              [attr.aria-describedby]="profileFullEmail() ? profileEmailTooltipId : null"
+            >{{ a.emailMasked }}@if (profileFullEmail(); as fullEmail) {<span
+              [id]="profileEmailTooltipId"
+              class="ac-tooltip ac-tooltip--start ac-tooltip--below"
+              role="tooltip"
+            >{{ fullEmail }}</span>}</span>
           }
         </div>
       </div>
@@ -113,7 +116,15 @@
         } @else if (a.newsletter.subscribed) {
           <p class="ac-text-small">
             <span i18n="@@account.newsletter.onPrefix">Vous recevez la newsletter d'Altered Re:Union à l'adresse</span>
-            <strong>{{ a.newsletter.emailMasked }}</strong>.
+            <strong><span
+              class="ac-masked ac-tooltip-host"
+              tabindex="0"
+              [attr.aria-describedby]="newsletterFullEmail() ? newsletterEmailTooltipId : null"
+            >{{ a.newsletter.emailMasked }}@if (newsletterFullEmail(); as nlFullEmail) {<span
+              [id]="newsletterEmailTooltipId"
+              class="ac-tooltip ac-tooltip--start ac-tooltip--below"
+              role="tooltip"
+            >{{ nlFullEmail }}</span>}</span></strong>.
           </p>
           <div>
             <button

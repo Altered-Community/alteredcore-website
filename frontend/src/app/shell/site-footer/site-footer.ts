@@ -30,7 +30,7 @@ export class AcSiteFooter {
       index: idx + 1,
       links: col.links.map((link) => ({
         ...link,
-        route: resolveSiteRouteTarget(link.url, this.bootstrap.baseUrl()),
+        route: resolveSiteRouteTarget(link.url, this.bootstrap.baseUrl(), this.bootstrap.codePageSlugs()),
         external: /^https?:\/\//i.test(link.url),
       })),
     })),

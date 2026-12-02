@@ -25,6 +25,7 @@ final class AcHttpRequest
     public ?string $bearerToken;
     public bool $retryOn401;
     public bool $releaseSessionLock;
+    public bool $allowAnonymousFallback;
 
     /**
      * @param array<int, string> $headers
@@ -40,19 +41,21 @@ final class AcHttpRequest
         ?int $userId = null,
         ?string $bearerToken = null,
         bool $retryOn401 = true,
-        bool $releaseSessionLock = true
+        bool $releaseSessionLock = true,
+        bool $allowAnonymousFallback = false
     ) {
-        $this->method             = strtoupper($method);
-        $this->url                = $url;
-        $this->headers            = $headers;
-        $this->body               = $body;
-        $this->timeout            = $timeout;
-        $this->connectTimeout     = $connectTimeout;
-        $this->followLocation     = $followLocation;
-        $this->userId             = $userId;
-        $this->bearerToken        = $bearerToken;
-        $this->retryOn401         = $retryOn401;
-        $this->releaseSessionLock = $releaseSessionLock;
+        $this->method                 = strtoupper($method);
+        $this->url                    = $url;
+        $this->headers                = $headers;
+        $this->body                   = $body;
+        $this->timeout                = $timeout;
+        $this->connectTimeout         = $connectTimeout;
+        $this->followLocation         = $followLocation;
+        $this->userId                 = $userId;
+        $this->bearerToken            = $bearerToken;
+        $this->retryOn401             = $retryOn401;
+        $this->releaseSessionLock     = $releaseSessionLock;
+        $this->allowAnonymousFallback = $allowAnonymousFallback;
     }
 
     /**
@@ -214,7 +217,7 @@ final class AcServiceClient
 
         if ($token === null && $req->userId !== null && $req->userId > 0) {
             $token = ($this->tokenProvider)($req->userId, false);
-            if ($token === null) {
+            if ($token === null && !$req->allowAnonymousFallback) {
                 return new AcHttpResponse(401, null, '', '', true);
             }
         }
@@ -225,14 +228,25 @@ final class AcServiceClient
         $res = ($this->transport)($req, $token);
 
         if ($res->status === 401 && $req->retryOn401 && $req->userId !== null && $req->userId > 0 && $req->bearerToken === null) {
-            ($this->sessionLock)(false);
-            $renewed = ($this->tokenProvider)($req->userId, true);
-            if ($req->releaseSessionLock) {
-                ($this->sessionLock)(true);
-            }
-            if ($renewed !== null) {
-                $res = ($this->transport)($req, $renewed);
+            if ($token !== null) {
+                ($this->sessionLock)(false);
+                $renewed = ($this->tokenProvider)($req->userId, true);
+                if ($req->releaseSessionLock) {
+                    ($this->sessionLock)(true);
+                }
+                if ($renewed !== null) {
+                    $res = ($this->transport)($req, $renewed);
+                } elseif ($req->allowAnonymousFallback) {
+                    // Refresh failed: retry anonymously so public endpoints still succeed while private ones return 401.
+                    $res = ($this->transport)($req, null);
+                    if ($res->status === 401) {
+                        $authExpired = true;
+                    }
+                } else {
+                    $authExpired = true;
+                }
             } else {
+                // Already attempted anonymous fallback after null initial token and upstream still returned 401.
                 $authExpired = true;
             }
         }
@@ -527,4 +541,42 @@ function spaProxyServices(): array
         }
     }
     return $out;
+}
+
+/**
+ * Whether a proxied service request may fall back to an anonymous upstream call
+ * when a signed-in user has no valid Keycloak access token.
+ */
+function acServiceProxyAllowsAnonymousFallback(string $service, string $method, string $path): bool
+{
+    if (strtoupper($method) !== 'GET') {
+        return false;
+    }
+    $clean = ltrim($path, '/');
+    if ($service === 'decks') {
+        if ($clean === 'api/formats' || strpos($clean, 'api/formats/') === 0) {
+            return true;
+        }
+        if ($clean === 'api/decks/public' || strpos($clean, 'api/decks/public/') === 0) {
+            return true;
+        }
+        // Single deck lookup (`GET api/decks/{id}`): public decks can load anonymously; private ones still 401.
+        if (preg_match('#^api/decks/[^/]+$#', $clean)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Whether `/api/v1/services/{service}/...` should emit `X-Ac-Auth-State: unauthenticated` on a 401 response.
+ * Only signaled in Keycloak mode when the session/token is actually unauthenticated/expired — never in local-auth mode.
+ */
+function acServiceProxyShouldSignalUnauthenticated(
+    int $status,
+    bool $kcMode,
+    bool $authExpired,
+    bool $resAuthExpired
+): bool {
+    return $status === 401 && $kcMode && ($authExpired || $resAuthExpired);
 }

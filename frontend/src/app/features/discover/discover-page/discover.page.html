@@ -132,8 +132,15 @@
                     <p class="discover-faction__copy">{{ t('world.intro.' + b + '.body') }}</p>
                   }
                 </div>
-                <figure class="discover-set">
-                  <img class="discover-set__img" [src]="setArt().src" [alt]="setArt().alt" />
+                <figure class="discover-set" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()">
+                  <img
+                    class="discover-set__img"
+                    [class.is-changing]="setArtChanging()"
+                    [src]="setArt().src"
+                    [alt]="setArt().alt"
+                    (load)="onSetArtLoad()"
+                    (error)="onSetArtLoad()"
+                  />
                   <figcaption class="discover-set__caption">{{ setArt().name }}</figcaption>
                 </figure>
               </div>
@@ -163,23 +170,37 @@
                       {{ factionLinkLabel(f.code, f.slug) }} <ac-icon name="arrow-right" [size]="14" />
                     </ac-feature-link>
                   </div>
-                  <div class="discover-faction__art">
+                  <div class="discover-faction__art" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()">
                     @let pair = factionArt(f.marker);
                     <figure class="discover-art" data-slot="hero">
-                      <div class="discover-art__frame" [class.ac-skeleton]="!pair.hero">
-                        @if (pair.hero; as hero) {
-                          <img class="discover-art__img" [src]="hero.src" [alt]="hero.alt" loading="lazy" />
+                      <div class="discover-art__frame" [class.ac-skeleton]="!pair.hero.loaded">
+                        @if (pair.hero.art; as hero) {
+                          <img
+                            class="discover-art__img"
+                            [class.is-changing]="pair.hero.changing"
+                            [src]="hero.src"
+                            [alt]="hero.alt"
+                            (load)="onFactionImgLoad(f.marker, 'hero')"
+                            (error)="onFactionImgLoad(f.marker, 'hero')"
+                          />
                         }
                       </div>
-                      <figcaption class="discover-art__credit">{{ pair.hero?.credit || '' }}</figcaption>
+                      <figcaption class="discover-art__credit">{{ pair.hero.art?.credit || '' }}</figcaption>
                     </figure>
                     <figure class="discover-art" data-slot="card">
-                      <div class="discover-art__frame" [class.ac-skeleton]="!pair.card">
-                        @if (pair.card; as card) {
-                          <img class="discover-art__img" [src]="card.src" [alt]="card.alt" loading="lazy" />
+                      <div class="discover-art__frame" [class.ac-skeleton]="!pair.card.loaded">
+                        @if (pair.card.art; as card) {
+                          <img
+                            class="discover-art__img"
+                            [class.is-changing]="pair.card.changing"
+                            [src]="card.src"
+                            [alt]="card.alt"
+                            (load)="onFactionImgLoad(f.marker, 'card')"
+                            (error)="onFactionImgLoad(f.marker, 'card')"
+                          />
                         }
                       </div>
-                      <figcaption class="discover-art__credit">{{ pair.card?.credit || '' }}</figcaption>
+                      <figcaption class="discover-art__credit">{{ pair.card.art?.credit || '' }}</figcaption>
                     </figure>
                   </div>
                 </div>
@@ -303,11 +324,22 @@
                         <li>
                           <span>
                             @for (seg of rich('play.' + track.id + '.step' + i); track $index) {
-                              @if (seg.kind === 'strong') {
+                                @if (seg.kind === 'strong') {
                                 <strong>{{ seg.text }}</strong>
                               } @else if (seg.kind === 'link') {
                                 <a [href]="seg.href" target="_blank" rel="noopener">
-                                  {{ seg.label }}<span class="ac-sr-only"> ({{ t('play.external') }})</span>
+                                  @if (seg.children; as children) {
+                                    @for (child of children; track $index) {
+                                      @if (child.kind === 'strong') {
+                                        <strong>{{ child.text }}</strong>
+                                      } @else {
+                                        {{ child.text }}
+                                      }
+                                    }
+                                  } @else {
+                                    {{ seg.label }}
+                                  }
+                                  <span class="ac-sr-only"> ({{ t('play.external') }})</span>
                                 </a>
                               } @else {
                                 {{ seg.text }}
@@ -415,7 +447,7 @@
                           <div class="discover-flow__option">
                             <p class="discover-flow__sub">{{ t('decks.flow.3.own.title') }}</p>
                             <p class="discover-flow__text">{{ t('decks.flow.3.text') }}</p>
-                            <ac-feature-link path="/pages/deckbuilder" linkClass="discover-flow__link" fallbackTag="span">
+                            <ac-feature-link path="/pages/decks/new" linkClass="discover-flow__link" fallbackTag="span">
                               {{ t('decks.flow.3.link') }} <ac-icon name="arrow-right" [size]="14" />
                             </ac-feature-link>
                           </div>

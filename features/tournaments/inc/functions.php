@@ -63,33 +63,33 @@ function trSaveApiKey(string $apiKey): void
 /**
  * GET a JSON document from GameApi, authenticated as the given user.
  *
- * @return array{ok: bool, data?: array, error?: string}
+ * @return array{ok: bool, data?: array, error?: string, status?: int, authExpired?: bool}
  */
 function trGameApiGet(string $path, int $userId): array
 {
     $apiUrl = trGetApiUrl();
     if ($apiUrl === '') {
-        return ['ok' => false, 'error' => 'GameApi URL is not configured.'];
+        return ['ok' => false, 'status' => 503, 'error' => 'GameApi URL is not configured.'];
     }
     if (!$userId) {
-        return ['ok' => false, 'error' => 'You must be logged in to view tournament reports.'];
+        return ['ok' => false, 'status' => 401, 'authExpired' => true, 'error' => 'You must be logged in to view tournament reports.'];
     }
 
     $res = acServiceRequest(new AcHttpRequest('GET', $apiUrl . $path, ['Accept: application/json'], null, 15, 5, true, $userId));
     error_log('[tournament-reports] GET ' . $apiUrl . $path . ' -> HTTP ' . $res->status . ($res->curlError !== '' ? ' — ' . $res->curlError : ''));
 
     if ($res->status === 401 && $res->authExpired) {
-        return ['ok' => false, 'error' => 'Unable to obtain an access token for your session.'];
+        return ['ok' => false, 'status' => 401, 'authExpired' => true, 'error' => 'Unable to obtain an access token for your session.'];
     }
     if ($res->curlError !== '') {
-        return ['ok' => false, 'error' => 'Connection error: ' . $res->curlError];
+        return ['ok' => false, 'status' => $res->status, 'error' => 'Connection error: ' . $res->curlError];
     }
     if (!$res->isOk()) {
-        return ['ok' => false, 'error' => 'GameApi error (HTTP ' . $res->status . ').'];
+        return ['ok' => false, 'status' => $res->status, 'error' => 'GameApi error (HTTP ' . $res->status . ').'];
     }
     $data = $res->json();
     if (!is_array($data)) {
-        return ['ok' => false, 'error' => 'Invalid GameApi response.'];
+        return ['ok' => false, 'status' => 502, 'error' => 'Invalid GameApi response.'];
     }
     return ['ok' => true, 'data' => $data];
 }
@@ -138,24 +138,35 @@ function trFetchLiveTournamentPlayers(string $tournamentId, int $userId): array
  * route, only the index (filterable down to one id) + a players sub-resource.
  *
  * @return array{ok: bool, tournament_name?: string, total_games?: int, total_players?: int,
- *               mode?: ?string, last_game_at?: ?string, standings?: array, error?: string}
+ *               mode?: ?string, last_game_at?: ?string, standings?: array,
+ *               error?: string, status?: ?int, authExpired?: bool}
  */
 function trFetchLiveTournament(string $tournamentId, int $userId): array
 {
     $index = trFetchLiveTournamentIndex($userId, ['tournamentParentId' => $tournamentId, 'pageSize' => 1]);
     if (!$index['ok']) {
-        return ['ok' => false, 'error' => $index['error'] ?? 'Unknown error'];
+        return [
+            'ok'          => false,
+            'error'       => $index['error'] ?? 'Unknown error',
+            'status'      => $index['status'] ?? null,
+            'authExpired' => !empty($index['authExpired']),
+        ];
     }
 
     $tournaments = (array)($index['data']['tournaments'] ?? []);
     $entry = $tournaments[0] ?? null;
     if ($entry === null) {
-        return ['ok' => false, 'error' => 'Tournament not found.'];
+        return ['ok' => false, 'status' => 404, 'error' => 'Tournament not found.'];
     }
 
     $playersResult = trFetchLiveTournamentPlayers($tournamentId, $userId);
     if (!$playersResult['ok']) {
-        return ['ok' => false, 'error' => $playersResult['error'] ?? 'Unknown error'];
+        return [
+            'ok'          => false,
+            'error'       => $playersResult['error'] ?? 'Unknown error',
+            'status'      => $playersResult['status'] ?? null,
+            'authExpired' => !empty($playersResult['authExpired']),
+        ];
     }
 
     return [

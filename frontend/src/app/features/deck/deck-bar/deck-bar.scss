@@ -59,8 +59,8 @@
 }
 .chip {
   /* A surface-coloured chip with a border and a shadow: it stands out on a dark or a light hero art alike. */
-  width: 32px;
-  height: 32px;
+  width: var(--ac-control-sm);
+  height: var(--ac-control-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -245,8 +245,8 @@
   gap: var(--ac-space-1);
 }
 :host(.reduced) .chip {
-  width: 28px;
-  height: 28px;
+  width: var(--ac-control-sm);
+  height: var(--ac-control-sm);
 }
 :host(.reduced) .text {
   padding: var(--ac-space-2) var(--ac-space-3);

@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Compute live operational metadata for each feature
 $disabledIds   = featureDisabledIds();
 $disabledSet   = array_flip($disabledIds);
-$hiddenSlugSet = array_flip(spaHiddenFeatureSlugsFromSettings());
+$hiddenSlugSet = FeaturePolicy::current()->hiddenSlugSet();
 
 $adminSectionsByFeature = [];
 foreach (featureAdminSections(false) as $sec) {

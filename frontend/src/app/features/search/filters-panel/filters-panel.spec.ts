@@ -1,20 +1,34 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { defaultFilters, type SearchFilters } from '../../shared/domain/card-filters';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { defaultFilters, type CardSource, type SearchFilters } from '../../shared/domain/card-filters';
 import { PROMO_SETS } from '../../shared/domain/card-vocabulary';
 import { FiltersPanel } from './filters-panel';
 
 describe('FiltersPanel (promo editions & builder/browse modes)', () => {
   let http: HttpTestingController;
+  const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
 
-  function setup(initial: SearchFilters, factionFilter = true) {
+  beforeEach(() => {
+    if (!HTMLElement.prototype.scrollIntoView) {
+      HTMLElement.prototype.scrollIntoView = () => undefined;
+    }
+  });
+
+  afterEach(() => {
+    HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    resetRuntimeConfigForTests();
+  });
+
+  function setup(initial: SearchFilters, factionFilter = true, source: CardSource = 'all') {
     TestBed.configureTestingModule({
       imports: [FiltersPanel],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(FiltersPanel);
+    fixture.componentRef.setInput('source', source);
     fixture.componentRef.setInput('value', initial);
     fixture.componentRef.setInput('factionFilter', factionFilter);
     fixture.detectChanges();
@@ -88,5 +102,67 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     expect(builderTypes).not.toContain('Jeton et mana');
     expect(builder.el.textContent).toContain('Changer de faction');
     builder.done();
+  });
+
+  it('hides unified effects & Frontier environment section when catalog.supportsUnified is false', () => {
+    setRuntimeConfigForTests({ services: { uniques: '' } });
+    const legacy = setup(defaultFilters('all'), true, 'all');
+    expect(legacy.el.querySelector('.scope-section--uniques')).toBeNull();
+    legacy.done();
+
+    TestBed.resetTestingModule();
+    setRuntimeConfigForTests({ services: { uniques: 'https://search.altered.re' } });
+    const unified = setup(defaultFilters('all'), true, 'all');
+    expect(unified.el.querySelector('.scope-section--uniques')).not.toBeNull();
+    unified.done();
+  });
+
+  it('toggles Banned, Errated, Suspended status chips and selects Cost Relation on unified search', () => {
+    const { fixture, el, done } = setup(defaultFilters('all'), true, 'all');
+
+    const statusBtns = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Statut"] button')];
+    expect(statusBtns().map((b) => b.textContent?.trim())).toEqual(['Banni', 'Erratum', 'Suspendu']);
+
+    statusBtns()[0].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().isBanned).toBe(true);
+
+    statusBtns()[1].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().isErrated).toBe(true);
+
+    statusBtns()[2].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().isSuspended).toBe(true);
+
+    const costRelTrigger = el.querySelector<HTMLButtonElement>('ac-select button[aria-label^="Gestion des coûts"]');
+    expect(costRelTrigger).not.toBeNull();
+    costRelTrigger!.click();
+    fixture.detectChanges();
+    const options = [...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="option"]')];
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['Gestion des coûts', 'Main = Réserve', 'Main > Réserve', 'Réserve > Main']);
+    options[2].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().costRelation).toBe('main_gt');
+
+    done();
+  });
+
+  it('shows Banned and Suspended (without Errated or Cost Relation) on owned/collection tabs and none on favorites', () => {
+    for (const src of ['owned', 'collection'] as const) {
+      TestBed.resetTestingModule();
+      const { el, done } = setup(defaultFilters(src), true, src);
+      const statusLabels = [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Statut"] button')].map((b) => b.textContent?.trim());
+      expect(statusLabels).toEqual(['Banni', 'Suspendu']);
+      expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
+      done();
+    }
+
+    TestBed.resetTestingModule();
+    const fav = setup(defaultFilters('favorites'), true, 'favorites');
+    expect(fav.el.querySelector('[aria-label="Statut"]')).toBeNull();
+    expect(fav.el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
+    fav.done();
   });
 });

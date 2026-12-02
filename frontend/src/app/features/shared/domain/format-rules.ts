@@ -59,7 +59,11 @@ export function uniqueLimit(rules: FormatRules | null | undefined, heroName?: st
 
 /** The format refuses every Unique. */
 export function uniquesForbidden(rules: FormatRules | null | undefined): boolean {
-  return !!rules && rules.limits.unique === 0 && !rules.uniqueLimitsByHero;
+  return (
+    !!rules &&
+    rules.limits.unique === 0 &&
+    (!rules.uniqueLimitsByHero || Object.keys(rules.uniqueLimitsByHero).length === 0)
+  );
 }
 
 /**
@@ -77,12 +81,70 @@ export function maxCopiesFor(card: Card, rules: FormatRules | null | undefined):
   return Math.min(perName ?? NO_COPY_LIMIT, rules.limits.maxCopiesPerRarity ?? NO_COPY_LIMIT);
 }
 
-/** A ban-list entry (`ALT_…` reference, family `BR_06`, family + rarity `OR_27_R1`) covers this print. */
+function boosterReference(fullUpperRef: string): string | null {
+  const p = fullUpperRef.split('_');
+  if (p.length < 6 || p[0] !== 'ALT' || !/^\d+$/.test(p[4])) return null;
+  p[2] = 'B';
+  return p.join('_');
+}
+
+/** A ban-list entry (`ALT_…` reference, canonical booster reference, family `BR_06`, family + rarity `OR_27_R1`) covers this print. */
 export function listed(entries: readonly string[] | null | undefined, reference: string): boolean {
   if (!entries?.length) return false;
-  const family = familyOf(reference);
-  const rarity = printParts(reference)?.rarity;
-  return entries.some((e) => e === reference || (!!family && (e === family || (!!rarity && e === `${family}_${rarity}`))));
+  const full = reference.trim().toUpperCase();
+  const booster = boosterReference(full);
+  const parts = printParts(full);
+  const family = parts ? `${parts.faction}_${parts.number}` : familyOf(full);
+  const normRarity = parts ? (parts.rarity === 'R' ? 'R1' : parts.rarity) : null;
+  return entries.some((raw) => {
+    if (typeof raw !== 'string') return false;
+    const e = raw.trim().toUpperCase();
+    if (e.startsWith('ALT_')) {
+      return e === full || (booster !== null && e === booster);
+    }
+    if (!family) return false;
+    const ep = e.split('_');
+    if (ep.length < 2 || ep.length > 3 || !/^\d+$/.test(ep[1])) return false;
+    const eFamily = `${ep[0]}_${String(Number(ep[1])).padStart(2, '0')}`;
+    if (eFamily !== family) return false;
+    if (ep.length === 2) return true;
+    const eRarity = ep[2] === 'R' ? 'R1' : ep[2];
+    return normRarity !== null && eRarity === normRarity;
+  });
+}
+
+/**
+ * 3-state card legality verdict matching PHP `cacCardFormatVerdict()` (`features/cards/includes/functions.php`):
+ * - `false`: explicitly banned/suspended (including via canonical booster reference for alt arts), Unique in a
+ *   No-Unique format, or Unique missing from `uniqueAllowlist`.
+ * - `null`: unknown from this print alone (invalid reference, format without `sets.allowed` such as Sealed, or
+ *   card's set is in `sets.forbidden` / omitted from `sets.allowed`, where a reprint in an allowed set may be legal).
+ * - `true`: legal in the format.
+ */
+export function cardFormatVerdict(
+  card: Pick<Card, 'reference' | 'rarity' | 'isBanned' | 'isSuspended'>,
+  rules: FormatRules | null | undefined,
+): boolean | null {
+  if (!rules) return null;
+  const full = (card.reference ?? '').trim().toUpperCase();
+  const p = full.split('_');
+  if (p.length < 6 || p[0] !== 'ALT' || !/^\d+$/.test(p[4])) return null;
+  const set = p[1];
+  const isUnique = (p[5]?.[0] ?? '') === 'U' || card.rarity?.reference?.toUpperCase() === 'UNIQUE';
+
+  if (!rules.allowBanned && (card.isBanned || listed(rules.bannedCards, full))) return false;
+  if (!rules.allowSuspended && (card.isSuspended || listed(rules.suspendedCards, full))) return false;
+  if (isUnique) {
+    if (uniquesForbidden(rules)) return false;
+    if (Array.isArray(rules.uniqueAllowlist)) {
+      const allowed = rules.uniqueAllowlist.some((ref) => typeof ref === 'string' && ref.trim().toUpperCase() === full);
+      if (!allowed) return false;
+    }
+  }
+  const allowed = rules.sets?.allowed ?? [];
+  const forbidden = rules.sets?.forbidden ?? [];
+  if (!allowed.length || forbidden.includes(set) || !allowed.includes(set)) return null;
+  return true;
 }
 
 /**

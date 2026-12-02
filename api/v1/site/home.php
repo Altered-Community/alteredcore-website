@@ -17,7 +17,7 @@ $homeHtml = $uiLang === 'fr'
 $hasAccountEmail = kcIsLoggedIn()
     && filter_var((string)(kcUser()['email'] ?? ''), FILTER_VALIDATE_EMAIL) !== false;
 
-apiReply(200, [
+spaReplyAndRefreshRss(200, [
     'banner' => [
         'title'      => (string)($banner['title'] ?? ''),
         'subtitle'   => (string)($banner['subtitle'] ?? ''),

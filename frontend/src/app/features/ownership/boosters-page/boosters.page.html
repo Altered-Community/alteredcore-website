@@ -9,9 +9,21 @@
       <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
     </div>
   } @else {
-    <app-ownership-subnav active="boosters" />
+    <app-ownership-subnav active="boosters" [boosterCount]="totalCount()" />
 
-    @if (!isLoggedIn()) {
+    @if (authExpired()) {
+      <div class="ac-notice ac-notice--danger boosters-expired" role="alert">
+        <ac-icon name="circle-alert" />
+        <div class="ac-stack ac-stack--sm">
+          <span i18n="@@ownership.sessionExpired">Votre session a expiré. Veuillez vous reconnecter.</span>
+          <div>
+            <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/boosters')" i18n="@@login.submit">
+              Se connecter
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else if (!isLoggedIn()) {
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@boosters.loginPrompt">Connectez-vous pour consulter et ouvrir vos boosters numériques.</p>
         <div>
@@ -28,23 +40,6 @@
         </div>
       }
 
-      @if (openedCards(); as pulled) {
-        <section class="ac-card ac-stack">
-          <div class="ac-row ac-row--between">
-            <h2 class="ac-section-title" i18n="@@boosters.openedTitle">Cartes obtenues</h2>
-            <button type="button" acButton variant="secondary" size="sm" icon="x" (click)="closeOpened()" i18n="@@common.close">Fermer</button>
-          </div>
-          <div class="boosters-pulled-grid">
-            @for (c of pulled; track c.reference + '-' + $index) {
-              <ac-feature-link path="/pages/card" [queryParams]="{ ref: c.reference }" linkClass="ac-card ac-card--sm boosters-pulled-card" fallbackTag="div">
-                <img [src]="cardImg(c.reference)" [alt]="c.name || c.reference" loading="lazy" />
-                <span class="ac-text-caption ac-text-strong">{{ c.name || c.reference }}</span>
-              </ac-feature-link>
-            }
-          </div>
-        </section>
-      }
-
       @if (loading()) {
         <div class="ac-grid boosters-grid">
           <span class="ac-skeleton ac-skeleton--panel boosters-skeleton" aria-hidden="true"></span>
@@ -54,12 +49,25 @@
         <div class="ac-grid boosters-grid">
           @for (b of boosters(); track b.boosterTypeKey) {
             <article class="ac-card ac-stack boosters-item">
-              @if (b.imagePath && !brokenImages().has(b.boosterTypeKey)) {
-                <img [src]="b.imagePath" [alt]="b.name || b.boosterTypeKey" class="boosters-cover" loading="lazy" (error)="markImageBroken(b.boosterTypeKey)" />
-              } @else {
-                <div class="boosters-placeholder"><ac-icon name="gift" [size]="40" /></div>
-              }
-              <div class="ac-row ac-row--between">
+              <button
+                type="button"
+                class="boosters-cover-btn"
+                [attr.aria-label]="b.name || b.boosterTypeKey"
+                (click)="openStage($index)"
+              >
+                @if (b.imagePath && !brokenImages().has(b.boosterTypeKey)) {
+                  <img
+                    [src]="b.imagePath"
+                    [alt]="b.name || b.boosterTypeKey"
+                    class="boosters-cover"
+                    loading="lazy"
+                    (error)="markImageBroken(b.boosterTypeKey)"
+                  />
+                } @else {
+                  <div class="boosters-placeholder"><ac-icon name="gift" [size]="40" /></div>
+                }
+              </button>
+              <div class="ac-row ac-row--between boosters-item__meta">
                 <span class="ac-text-strong">{{ b.name || b.boosterTypeKey }}</span>
                 <span class="ac-count ac-count--soft">×{{ b.quantity }}</span>
               </div>
@@ -68,8 +76,7 @@
                 acButton
                 size="sm"
                 icon="gift"
-                [disabled]="openingKey() === b.boosterTypeKey"
-                (click)="openBooster(b)"
+                (click)="openStage($index)"
                 i18n="@@boosters.open"
               >
                 Ouvrir
@@ -81,6 +88,154 @@
               <p class="ac-empty__title" i18n="@@boosters.empty">Aucun booster à ouvrir.</p>
             </div>
           }
+        </div>
+      }
+
+      @if (stageBooster(); as staged) {
+        <div class="boosters-stage-backdrop" tabindex="-1" (click)="onBackdropClick($event)" (keydown.escape)="closeStage()">
+          <div
+            #stageDialog
+            class="boosters-stage-dialog"
+            role="dialog"
+            aria-modal="true"
+            tabindex="-1"
+            [attr.aria-label]="staged.name || stageAriaLabel"
+          >
+            <button
+              type="button"
+              class="boosters-stage__close"
+              acIconButton="x"
+              [ariaLabel]="closeLabel"
+              [disabled]="stageOpening()"
+              (click)="closeStage()"
+            ></button>
+
+            @if (boosters().length > 1) {
+              <button
+                type="button"
+                class="boosters-stage__nav boosters-stage__nav--prev"
+                acIconButton="chevron-left"
+                [ariaLabel]="prevBoosterLabel"
+                [disabled]="!canPrevStage()"
+                (click)="stepStage(-1)"
+              ></button>
+              <button
+                type="button"
+                class="boosters-stage__nav boosters-stage__nav--next"
+                acIconButton="chevron-right"
+                [ariaLabel]="nextBoosterLabel"
+                [disabled]="!canNextStage()"
+                (click)="stepStage(1)"
+              ></button>
+            }
+
+            @if (stageRevealed(); as pulled) {
+              @if (pulled.length === 1) {
+                <div class="boosters-stage__single">
+                  <button
+                    type="button"
+                    class="boosters-stage__card boosters-stage__card--reveal"
+                    [attr.aria-label]="cardZoomLabel(pulled[0])"
+                    (click)="zoomPulledCard(pulled[0], pulled)"
+                  >
+                    @if (isUnique(pulled[0])) {
+                      <div class="boosters-unique-frame">
+                        <ac-unique-card [card]="cardOf(pulled[0])" [eager]="true" />
+                      </div>
+                    } @else {
+                      <img [src]="cardImg(pulled[0])" [alt]="pulled[0].name || cardRef(pulled[0])" />
+                    }
+                  </button>
+                  <div class="boosters-stage__caption">{{ pulled[0].name || cardRef(pulled[0]) }}</div>
+                </div>
+              } @else {
+                <div class="boosters-stage__multi">
+                  <h2 class="ac-section-title boosters-stage__heading" i18n="@@boosters.openedTitle">Cartes obtenues</h2>
+                  <div class="boosters-pulled-grid">
+                    @for (c of pulled; track cardRef(c) + '-' + $index) {
+                      <button
+                        type="button"
+                        class="boosters-pulled-card boosters-stage__card--reveal"
+                        [attr.aria-label]="cardZoomLabel(c)"
+                        (click)="zoomPulledCard(c, pulled)"
+                      >
+                        @if (isUnique(c)) {
+                          <div class="boosters-unique-frame boosters-unique-frame--sm">
+                            <ac-unique-card [card]="cardOf(c)" [eager]="true" />
+                          </div>
+                        } @else {
+                          <img [src]="cardImg(c)" [alt]="c.name || cardRef(c)" loading="lazy" />
+                        }
+                        <span class="ac-text-caption boosters-pulled-card__name">{{ c.name || cardRef(c) }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+
+              <div class="boosters-stage__actions">
+                @if (staged.quantity > 0) {
+                  <button
+                    type="button"
+                    acButton
+                    class="boosters-stage__open"
+                    icon="gift"
+                    (click)="revealStagedBooster()"
+                    i18n="@@boosters.openAnother"
+                  >
+                    En ouvrir un autre
+                  </button>
+                }
+                <button type="button" acButton variant="secondary" (click)="closeStage()" i18n="@@common.close">
+                  Fermer
+                </button>
+              </div>
+            } @else {
+              <div class="boosters-stage__pack-wrap">
+                <button
+                  type="button"
+                  class="boosters-stage__cover"
+                  [class.boosters-stage__cover--opening]="stageOpening()"
+                  [disabled]="stageOpening() || staged.quantity <= 0"
+                  [attr.aria-label]="staged.name || staged.boosterTypeKey"
+                  (click)="revealStagedBooster()"
+                >
+                  @if (staged.imagePath && !brokenImages().has(staged.boosterTypeKey)) {
+                    <img
+                      [src]="staged.imagePath"
+                      [alt]="staged.name || staged.boosterTypeKey"
+                      (error)="markImageBroken(staged.boosterTypeKey)"
+                    />
+                  } @else {
+                    <div class="boosters-stage__fallback"><ac-icon name="gift" [size]="56" /></div>
+                  }
+                </button>
+                @if (stageOpening()) {
+                  <div class="boosters-stage__loading">
+                    <span class="ac-spinner" role="status" [attr.aria-label]="loadingLabel"></span>
+                  </div>
+                }
+              </div>
+
+              <div class="boosters-stage__info">
+                <div class="boosters-stage__meta">
+                  <div class="boosters-stage__name">{{ staged.name || staged.boosterTypeKey }}</div>
+                  <div class="boosters-stage__qty">×{{ staged.quantity }}</div>
+                </div>
+                <button
+                  type="button"
+                  acButton
+                  class="boosters-stage__open"
+                  icon="gift"
+                  [disabled]="stageOpening() || staged.quantity <= 0"
+                  (click)="revealStagedBooster()"
+                  i18n="@@boosters.open"
+                >
+                  Ouvrir
+                </button>
+              </div>
+            }
+          </div>
         </div>
       }
     }

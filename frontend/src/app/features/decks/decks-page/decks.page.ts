@@ -120,7 +120,10 @@ export class DecksPage {
       item('contest', 'trophy', $localize`:@@decks.nav.contest:Concours`),
     ];
   });
-  protected readonly formats = [{ value: '', label: $localize`:@@decks.page.allFormats:Tous les formats` }, ...visibleFormats().map((f) => ({ value: f.value, label: f.label }))];
+  protected readonly formats = computed(() => [
+    { value: '', label: $localize`:@@decks.page.allFormats:Tous les formats` },
+    ...visibleFormats().map((f) => ({ value: f.value, label: f.label })),
+  ]);
   protected readonly visibilities: AcSegment<Visibility>[] = [
     { value: 'all', label: $localize`:@@decks.page.visibilityAll:Tous` },
     { value: 'public', icon: 'eye', label: $localize`:@@decks.page.visibilityPublic:Publics` },
@@ -304,7 +307,7 @@ export class DecksPage {
         title: $localize`:@@decks.page.filters:Filtres`,
         data: {
           filters: this.filters(),
-          formats: this.formats,
+          formats: this.formats(),
           heroes: this.heroes(),
           heroesFor: (factions: string[]) => this.catalog.heroOptionsFor(factions),
           clearHeroOnFaction: this.tab() === 'contest',

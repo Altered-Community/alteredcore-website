@@ -260,4 +260,32 @@ describe('SiteBootstrapService', () => {
     expect(bootstrap.userMenu().map((m) => m.label)).toEqual(['Mon compte']);
     expect(bootstrap.footer().columns[1].links.map((l) => l.label)).toEqual(['Actualités']);
   });
+
+  it('defaults decksApiUrl to empty and exposes flags.isAdmin, maintenanceTitle/Text, and codePageSlugs', () => {
+    mountBootstrapScript({
+      baseUrl: '',
+      user: null,
+      flags: {
+        isAdmin: true,
+        hiddenFeatureSlugs: ['decks'],
+        maintenanceEnabled: true,
+        maintenanceTitle: 'Back soon',
+        maintenanceText: 'Upgrading servers',
+        codePageSlugs: ['custom-php-tool'],
+      },
+    });
+    initRuntimeBootstrap(document);
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+    });
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+
+    expect(bootstrap.decksApiUrl()).toBe('');
+    expect(bootstrap.isAdmin()).toBe(true);
+    expect(bootstrap.isFeatureHidden('decks')).toBe(false);
+    expect(bootstrap.maintenanceTitle()).toBe('Back soon');
+    expect(bootstrap.maintenanceText()).toBe('Upgrading servers');
+    expect(bootstrap.codePageSlugs()).toEqual(['custom-php-tool']);
+  });
 });

@@ -23,7 +23,7 @@ export class AcSiteSidebar {
   protected readonly items = computed(() =>
     this.bootstrap.sidebar().map((item) => ({
       ...item,
-      route: item.isBlank ? null : resolveSiteRouteTarget(item.url, this.bootstrap.baseUrl()),
+      route: item.isBlank ? null : resolveSiteRouteTarget(item.url, this.bootstrap.baseUrl(), this.bootstrap.codePageSlugs()),
     })),
   );
   protected readonly closeLabel = $localize`:@@shell.sidebar.close:Fermer le menu latéral`;

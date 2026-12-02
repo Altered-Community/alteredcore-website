@@ -24,12 +24,15 @@
 
     # Core SPA slugs: always redirect legacy .php links to extensionless URLs and serve via spa-entry.php,
     # even if obsolete pre-SPA pages/*.php files remain on disk on long-lived servers.
-    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)\.php$ /pages/$1 [R=301,QSA,L]
+    # Capture any subdirectory prefix from REQUEST_URI so BASE_URL is never dropped on 301 redirects.
+    RewriteCond %{REQUEST_URI} ^(.*)/pages/[a-z0-9_-]+\.php$
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)\.php$ %1/pages/$1 [R=301,QSA,L]
     RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)(?:/.*)?$ spa-entry.php [QSA,L]
 
     # Legacy /pages/{slug}.php links (when not an existing physical .php endpoint) -> extensionless SPA URL
     RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteRule ^pages/([a-z0-9_-]+)\.php$ /pages/$1 [R=301,QSA,L]
+    RewriteCond %{REQUEST_URI} ^(.*)/pages/[a-z0-9_-]+\.php$
+    RewriteRule ^pages/([a-z0-9_-]+)\.php$ %1/pages/$1 [R=301,QSA,L]
 
     # Admin-created code pages backed by a physical pages/{slug}.php file (handles optional trailing slash)
     RewriteCond %{REQUEST_FILENAME} !-f

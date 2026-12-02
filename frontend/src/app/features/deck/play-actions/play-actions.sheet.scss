@@ -4,7 +4,7 @@
   padding-top: var(--ac-space-2);
 }
 button {
-  min-height: 52px;
+  min-height: var(--ac-control-lg);
   display: flex;
   align-items: center;
   gap: var(--ac-space-3);

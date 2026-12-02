@@ -104,7 +104,7 @@
         </section>
       } @else {
         <section class="ac-card ac-stack">
-          <p class="ac-text-small ac-text-muted" i18n="@@collection.intro">
+          <p id="coll-textarea-intro" class="ac-text-small ac-text-muted" i18n="@@collection.intro">
             Collez ou saisissez votre collection ci-dessous. Une carte par ligne : quantité suivie de la référence.
           </p>
           <p class="ac-text-caption ac-text-muted"><code>3 ALT_CORE_B_AX_01_C</code></p>
@@ -113,6 +113,7 @@
             <textarea
               class="ac-textarea coll-textarea"
               rows="12"
+              aria-labelledby="coll-textarea-intro"
               [placeholder]="textareaPh"
               [value]="text()"
               (input)="onTextInput($event)"

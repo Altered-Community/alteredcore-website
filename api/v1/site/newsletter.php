@@ -4,6 +4,16 @@ require_once __DIR__ . '/_helpers.php';
 initLang();
 
 $nlLang = getUiLang();
+if (!(defined('SHOW_NEWSLETTER') && SHOW_NEWSLETTER)) {
+    apiReply(404, [
+        'ok'     => false,
+        'status' => 'disabled',
+        'error'  => $nlLang === 'fr'
+            ? 'La newsletter est désactivée.'
+            : 'The newsletter is disabled.',
+    ]);
+}
+
 $in = spaSiteReadInput();
 $useAccount = !empty($in['useAccount']) || !empty($in['nl_use_account']);
 $nlEmail = $useAccount && kcIsLoggedIn()
@@ -20,6 +30,11 @@ if (!filter_var($nlEmail, FILTER_VALIDATE_EMAIL)) {
     ]);
 }
 
+$statusMessages = [
+    'subscribed' => $nlLang === 'fr' ? 'Inscription confirmée, merci !' : 'Subscription confirmed, thank you!',
+    'already'    => $nlLang === 'fr' ? 'Cette adresse est déjà inscrite.' : 'This email is already subscribed.',
+];
+
 if (listmonkEnabled()) {
     $nlUser = kcIsLoggedIn() ? kcUser() : [];
     $nlResult = listmonkSubscribe(
@@ -34,18 +49,11 @@ if (listmonkEnabled()) {
             'subscribed_at' => gmdate('Y-m-d'),
         ])
     );
-    if ($nlResult === 'subscribed') {
+    if (isset($statusMessages[$nlResult])) {
         apiReply(200, [
             'ok'      => true,
-            'status'  => 'subscribed',
-            'message' => $nlLang === 'fr' ? 'Inscription confirmée, merci !' : 'Subscription confirmed, thank you!',
-        ]);
-    }
-    if ($nlResult === 'already') {
-        apiReply(200, [
-            'ok'      => true,
-            'status'  => 'already',
-            'message' => $nlLang === 'fr' ? 'Cette adresse est déjà inscrite.' : 'This email is already subscribed.',
+            'status'  => $nlResult,
+            'message' => $statusMessages[$nlResult],
         ]);
     }
     if ($nlResult === 'blocklisted') {
@@ -68,11 +76,9 @@ if (listmonkEnabled()) {
 
 $nlStmt = getDB()->prepare(q("INSERT IGNORE INTO {newsletter_sub} (email) VALUES (:email)"));
 $nlStmt->execute([':email' => $nlEmail]);
-$inserted = $nlStmt->rowCount() > 0;
+$status = $nlStmt->rowCount() > 0 ? 'subscribed' : 'already';
 apiReply(200, [
     'ok'      => true,
-    'status'  => $inserted ? 'subscribed' : 'already',
-    'message' => $inserted
-        ? ($nlLang === 'fr' ? 'Inscription confirmée, merci !' : 'Subscription confirmed, thank you!')
-        : ($nlLang === 'fr' ? 'Cette adresse est déjà inscrite.' : 'This email is already subscribed.'),
+    'status'  => $status,
+    'message' => $statusMessages[$status],
 ]);

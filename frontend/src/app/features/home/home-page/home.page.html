@@ -169,7 +169,7 @@
         <p class="ac-text-muted" i18n="@@home.news.empty">Aucune actualité pour le moment.</p>
       } @else {
         <div class="home-news__grid" [style.--home-cols]="d.perRow">
-          @for (item of newsCards(); track item.id) {
+          @for (item of newsCards(); track (item.isRss ? 'rss:' : 'native:') + item.id) {
             <app-news-card [item]="item" [headingLevel]="3" />
           }
         </div>

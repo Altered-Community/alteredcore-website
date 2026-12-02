@@ -1,0 +1,131 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AuthSession } from '../../../core/auth/auth.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { flushFormats } from '../../shared/domain/formats.testing';
+import { CardSearchStore } from '../card-search.store';
+import { SearchResults } from './search-results';
+
+function makeAuth(loggedIn: boolean): AuthSession {
+  const isLoggedIn = signal(loggedIn).asReadonly();
+  const username = signal(loggedIn ? 'alice' : null).asReadonly();
+  return { isLoggedIn, username, login: () => undefined };
+}
+
+describe('SearchResults digital ownership read-only badge', () => {
+  const origResizeObserver = globalThis.ResizeObserver;
+
+  beforeEach(() => {
+    if (!globalThis.ResizeObserver) {
+      globalThis.ResizeObserver = class {
+        observe(): void {
+          /* noop */
+        }
+        unobserve(): void {
+          /* noop */
+        }
+        disconnect(): void {
+          /* noop */
+        }
+      };
+    }
+  });
+
+  afterEach(() => {
+    globalThis.ResizeObserver = origResizeObserver;
+    resetRuntimeConfigForTests();
+  });
+
+  async function setupOwned(opts: { browse: boolean; layout?: 'grid' | 'list'; ownedQty: number; physicalQty?: number }) {
+    setRuntimeConfigForTests({
+      services: {
+        cards: 'https://cards.alteredcore.org',
+        cdn: 'https://cdn.alteredcore.org',
+        uniques: 'https://search.altered.re',
+        collection: '/api/v1/services/collection',
+        ownership: '/api/v1/services/ownership',
+      },
+      flags: { collectionMode: true, ownershipActive: true },
+    });
+    TestBed.configureTestingModule({
+      imports: [SearchResults],
+      providers: [
+        CardSearchStore,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AuthSession, useValue: makeAuth(true) },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const store = TestBed.inject(CardSearchStore);
+    const fixture = TestBed.createComponent(SearchResults);
+    fixture.componentRef.setInput('browse', opts.browse);
+    fixture.componentRef.setInput('source', 'owned');
+    fixture.componentRef.setInput('layout', opts.layout ?? 'grid');
+    fixture.detectChanges();
+    flushFormats(http);
+
+    // Flush physical collection with a distinct quantity to ensure ownership display uses card.quantity instead.
+    http.match((r) => r.url.endsWith('/api/collection')).forEach((r) =>
+      r.flush([{ id: 10, cardReference: 'ALT_CORE_B_AX_01_C', quantity: opts.physicalQty ?? 1 }]),
+    );
+
+    store.configure('owned', null);
+    TestBed.tick();
+    const ownedReq = http.expectOne((r) => r.url.includes('/api/cards/ownership-search'));
+    ownedReq.flush({
+      member: [
+        {
+          cardReference: 'ALT_CORE_B_AX_01_C',
+          name: 'Akesha',
+          quantity: opts.ownedQty,
+          rarity: { reference: 'COMMON' },
+          faction: 'AX',
+        },
+      ],
+      totalItems: 1,
+      lastPage: 1,
+    });
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const cleanup = () => {
+      http.match(() => true).forEach((r) => {
+        if (!r.cancelled) r.flush({});
+      });
+      fixture.destroy();
+    };
+    return { fixture, el, cleanup };
+  }
+
+  it('displays read-only digital ownership copy badge (×N) in grid mode instead of physical collection stepper', async () => {
+    const { el, cleanup } = await setupOwned({ browse: true, layout: 'grid', ownedQty: 4, physicalQty: 1 });
+    const tile = el.querySelector('ac-card-tile');
+    expect(tile).not.toBeNull();
+    expect(tile!.querySelector('.qty')?.textContent?.trim()).toBe('×4');
+    expect(tile!.querySelector('ac-stepper')).toBeNull();
+    expect(tile!.querySelector('ac-card-add')).toBeNull();
+    cleanup();
+  });
+
+  it('displays read-only digital ownership copy badge (×N) in list mode without stepper', async () => {
+    const { el, cleanup } = await setupOwned({ browse: true, layout: 'list', ownedQty: 2, physicalQty: 1 });
+    const row = el.querySelector('ac-deck-row');
+    expect(row).not.toBeNull();
+    expect(row!.querySelector('.qty')?.textContent?.trim()).toBe('×2');
+    expect(row!.querySelector('ac-stepper')).toBeNull();
+    cleanup();
+  });
+
+  it('keeps editable deck controls in editor mode (browse=false) on the owned tab', async () => {
+    const { el, cleanup } = await setupOwned({ browse: false, layout: 'grid', ownedQty: 3 });
+    const tile = el.querySelector('ac-card-tile');
+    expect(tile).not.toBeNull();
+    expect(tile!.querySelector('ac-card-add')).not.toBeNull();
+    cleanup();
+  });
+});

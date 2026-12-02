@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { AuthService } from '../../../core/auth/auth.service';
+import { AuthService, safeInternalReturnPath } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcCheckbox } from '../../../ui/fields';
@@ -34,11 +34,16 @@ export class LoginPage implements OnInit {
   private hasExplicitRedirect = false;
 
   ngOnInit(): void {
+    const kcError = this.route.snapshot.queryParamMap.get('kc_error')?.trim();
+    if (kcError) {
+      this.error.set(kcError);
+    }
     const raw =
       this.route.snapshot.queryParamMap.get('redirect') ??
       this.route.snapshot.queryParamMap.get('return');
-    if (raw && raw.startsWith('/') && !raw.startsWith('//')) {
-      this.returnTo = raw;
+    const safeRaw = safeInternalReturnPath(raw, this.bootstrap.baseUrl());
+    if (safeRaw !== null) {
+      this.returnTo = safeRaw;
       this.hasExplicitRedirect = true;
     }
     if (this.auth.isLoggedIn()) {
@@ -47,9 +52,9 @@ export class LoginPage implements OnInit {
   }
 
   private navigateAfterLogin(target: string): void {
-    const safe = target.startsWith('/') && !target.startsWith('//') ? target : '/';
-    if (/(?:^|\/)admin(?:\/|$)/.test(safe) || /\.php(?:[?#]|$)/.test(safe)) {
-      this.doc.defaultView?.location.assign(safe);
+    const safe = safeInternalReturnPath(target, this.bootstrap.baseUrl()) ?? '/';
+    if (/(?:^|\/)admin(?:\/|[?#]|$)/.test(safe) || /\.php(?:[?#]|$)/i.test(safe)) {
+      this.doc.defaultView?.location.assign(this.bootstrap.siteUrl(safe));
       return;
     }
     void this.router.navigateByUrl(safe);

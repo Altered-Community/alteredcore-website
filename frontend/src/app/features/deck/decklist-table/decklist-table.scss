@@ -33,7 +33,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: var(--ac-space-2-5);
-  height: 40px;
+  min-height: var(--ac-control-md);
   padding: 0 var(--ac-space-3);
   border-bottom: 1px solid var(--ac-color-divider);
 }
@@ -41,7 +41,7 @@ h2 {
   border-bottom: none;
 }
 .tbl-row.cols {
-  height: 32px;
+  min-height: var(--ac-control-sm);
   font-size: var(--ac-font-size-caption);
   font-weight: 700;
   color: var(--ac-color-text-muted);
@@ -75,6 +75,7 @@ h2 {
 }
 button.name {
   min-width: 0;
+  min-height: var(--ac-hit-min);
   padding: 0;
   border: 0;
   background: none;

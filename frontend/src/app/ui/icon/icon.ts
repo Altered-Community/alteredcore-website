@@ -87,13 +87,15 @@ export class AcIcon {
   readonly name = input.required<AcIconName | (string & {})>();
   readonly size = input<number>(16);
   readonly strokeWidth = input<number>(2);
+  readonly spin = input<boolean>(false);
 
   protected readonly svg = computed(() => {
     const raw = this.name();
     const size = this.size();
     const strokeWidth = this.strokeWidth();
+    const forceSpin = this.spin();
     const base = (this.bootstrap?.baseUrl?.() ?? '').replace(/\/+$/, '');
-    const key = `${base}|${raw}|${size}|${strokeWidth}`;
+    const key = `${base}|${raw}|${size}|${strokeWidth}|${forceSpin ? 1 : 0}`;
     let out = cache.get(key);
     if (out !== undefined) return out;
 
@@ -101,12 +103,16 @@ export class AcIcon {
     if (!resolved) {
       out = this.sanitizer.bypassSecurityTrustHtml('');
     } else if (resolved.kind === 'glyph') {
+      const classes =
+        forceSpin && !resolved.classes.split(/\s+/).includes('ac-icon--spin')
+          ? `${resolved.classes} ac-icon--spin`
+          : resolved.classes;
       out = this.sanitizer.bypassSecurityTrustHtml(
-        `<i class="${resolved.classes}" aria-hidden="true" style="font-size: ${size}px"></i>`,
+        `<i class="${classes}" aria-hidden="true" style="font-size: ${size}px"></i>`,
       );
     } else if (resolved.kind === 'inline') {
       const brand = BRAND_ICONS.has(resolved.name);
-      const cls = resolved.spin ? 'ac-icon ac-icon--spin' : 'ac-icon';
+      const cls = forceSpin || resolved.spin ? 'ac-icon ac-icon--spin' : 'ac-icon';
       out = this.sanitizer.bypassSecurityTrustHtml(
         `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" ` +
           `fill="${brand ? 'currentColor' : 'none'}" stroke="${brand ? 'none' : 'currentColor'}" ` +
@@ -114,7 +120,7 @@ export class AcIcon {
           `style="--ac-icon-size: ${size}px; --ac-icon-stroke: ${strokeWidth}px">${AC_ICONS[resolved.name]}</svg>`,
       );
     } else {
-      const cls = resolved.spin ? 'ac-icon ac-icon--spin' : 'ac-icon';
+      const cls = forceSpin || resolved.spin ? 'ac-icon ac-icon--spin' : 'ac-icon';
       out = this.sanitizer.bypassSecurityTrustHtml(
         `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" ` +
           `style="--ac-icon-size: ${size}px; --ac-icon-stroke: ${strokeWidth}px">` +

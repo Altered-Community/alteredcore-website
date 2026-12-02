@@ -4,15 +4,21 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { heroPortraitUrl } from '../../shared/domain/card-art';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayService } from '../../../ui/overlay';
-import { DeckVoteDetailOverlay, type DeckVoteDetailData, type VoteDeck } from './deck-vote-detail.overlay';
+import { heroPortraitUrl } from '../../shared/domain/card-art';
+import {
+  DeckVoteDetailOverlay,
+  difficultyLabel,
+  type DeckVoteDetailData,
+  type VoteDeck,
+} from './deck-vote-detail.overlay';
 
 interface VoteTier {
   points: number;
   letter: string;
+  label?: string;
 }
 
 interface BallotEntry {
@@ -21,7 +27,6 @@ interface BallotEntry {
 }
 
 interface DeckVoteStatePayload {
-  loggedIn: boolean;
   state: 'before' | 'open' | 'closed';
   opensAt: string | null;
   tiers: VoteTier[];
@@ -30,6 +35,9 @@ interface DeckVoteStatePayload {
   placed: number;
   emoji: Record<string, string>;
 }
+
+const LEGEND_DIFFICULTIES = ['Easy', 'Medium', 'Complex'] as const;
+const LEGEND_ARCHETYPES = ['Combo', 'Aggro', 'Balanced', 'Control', 'Buildup'] as const;
 
 @Component({
   selector: 'app-deck-vote-page',
@@ -49,17 +57,25 @@ export class DeckVotePage implements OnInit {
   protected readonly votes = signal<Record<string, BallotEntry>>({});
   protected readonly placedCount = signal(0);
   protected readonly selectedDeckId = signal<string | null>(null);
-  protected readonly draggingDeckId = signal<string | null>(null);
   protected readonly dragOverZone = signal<string | null>(null);
   protected readonly factionFilter = signal<string>('');
   protected readonly statusMessage = signal('');
   protected readonly statusError = signal(false);
 
-  protected readonly infoLabel = $localize`:@@vote.deckDetails:Détails du deck`;
+  private activeDragDeckId: string | null = null;
+
+  protected readonly legendDifficulties = LEGEND_DIFFICULTIES;
+  protected readonly legendArchetypes = LEGEND_ARCHETYPES;
 
   protected readonly canVote = computed(() => {
     const p = this.payload();
     return p?.state === 'open' && this.auth.isLoggedIn();
+  });
+
+  protected readonly opensAtMessage = computed(() => {
+    const opensAt = this.payload()?.opensAt;
+    if (!opensAt) return $localize`:@@vote.notOpenYet:Les votes ouvriront prochainement.`;
+    return $localize`:@@vote.opensAtParis:Le vote ouvre le ${opensAt}:date: (heure de Paris).`;
   });
 
   protected readonly factions = computed(() => {
@@ -88,6 +104,19 @@ export class DeckVotePage implements OnInit {
 
   ngOnInit(): void {
     void this.load();
+  }
+
+  protected difficultyText(raw: string): string {
+    return difficultyLabel(raw);
+  }
+
+  protected deckTileLabel(deck: VoteDeck): string {
+    const parts = [deck.hero, deck.author, difficultyLabel(deck.difficulty), deck.archetypes.join('/')].filter(Boolean);
+    return parts.join(' · ');
+  }
+
+  protected deckInfoAriaLabel(deck: VoteDeck): string {
+    return $localize`:@@vote.deckDetailsFor:Détails du deck — ${deck.hero}:hero: (${deck.author}:author:)`;
   }
 
   protected decksInTier(points: number): VoteDeck[] {
@@ -138,7 +167,7 @@ export class DeckVotePage implements OnInit {
 
   protected onDragStart(deckId: string, event: DragEvent): void {
     if (!this.canVote()) return;
-    this.draggingDeckId.set(deckId);
+    this.activeDragDeckId = deckId;
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', deckId);
@@ -146,12 +175,12 @@ export class DeckVotePage implements OnInit {
   }
 
   protected onDragEnd(): void {
-    this.draggingDeckId.set(null);
+    this.activeDragDeckId = null;
     this.dragOverZone.set(null);
   }
 
   protected onDragOver(zoneKey: string, event: DragEvent): void {
-    if (!this.draggingDeckId() || !this.canVote()) return;
+    if (!this.activeDragDeckId || !this.canVote()) return;
     event.preventDefault();
     this.dragOverZone.set(zoneKey);
   }
@@ -162,8 +191,8 @@ export class DeckVotePage implements OnInit {
 
   protected onDrop(tier: number | null, event: DragEvent): void {
     event.preventDefault();
-    const id = this.draggingDeckId();
-    this.draggingDeckId.set(null);
+    const id = this.activeDragDeckId || event.dataTransfer?.getData('text/plain') || null;
+    this.activeDragDeckId = null;
     this.dragOverZone.set(null);
     if (id && this.canVote()) {
       this.moveDeck(id, tier);

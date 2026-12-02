@@ -88,6 +88,11 @@
   flex-shrink: 0;
 }
 
+.events-frontier-logo--detail {
+  width: var(--ac-space-10);
+  height: var(--ac-space-10);
+}
+
 .events-frontier-title {
   font-weight: 700;
 }
@@ -104,6 +109,30 @@
   height: var(--ac-space-3);
   border-radius: var(--ac-radius-xs);
   border: 1px solid var(--ac-color-border-control);
+  flex-shrink: 0;
+}
+
+.events-frontier-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+  margin-bottom: var(--ac-space-2);
+}
+
+.events-frontier-day-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.events-frontier-day-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-2) var(--ac-space-3);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-bg-subtle);
+  border: 1px solid var(--ac-color-border);
 }
 
 .events-calendar {
@@ -156,13 +185,9 @@
     border-right: none;
   }
 
-  &.is-outside,
   &.events-cal-day--empty {
     background: var(--ac-color-bg-subtle);
     opacity: 0.55;
-  }
-
-  &.events-cal-day--empty {
     cursor: default;
     pointer-events: none;
   }
@@ -198,6 +223,20 @@
     .events-cal-day-num {
       top: var(--ac-space-5);
     }
+
+    &.is-branded .events-cal-brand-logos {
+      top: auto;
+      bottom: var(--ac-space-1);
+      transform: none;
+    }
+  }
+
+  &.is-branded .events-cal-marks {
+    position: absolute;
+    right: var(--ac-space-1-5);
+    top: 50%;
+    transform: translateY(-50%);
+    align-items: flex-end;
   }
 
   &[aria-pressed='true'] {
@@ -241,6 +280,46 @@
   line-height: 1;
 }
 
+.events-cal-brand-logos {
+  position: absolute;
+  left: var(--ac-space-0-5);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ac-space-0-5);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.events-cal-brand-logo {
+  display: block;
+  object-fit: contain;
+  box-sizing: border-box;
+  background: var(--ac-events-logo-plate);
+  border-radius: var(--ac-radius-md);
+  box-shadow: var(--ac-shadow-e1);
+  flex-shrink: 0;
+}
+
+.events-cal-brand-logo--day {
+  width: calc(var(--ac-space-12) + var(--ac-space-3));
+  height: calc(var(--ac-space-12) + var(--ac-space-3));
+  padding: var(--ac-space-0-5);
+}
+
+.events-cal-brand-logos:has(.events-cal-brand-logo--day:nth-child(2)) .events-cal-brand-logo--day {
+  width: var(--ac-space-10);
+  height: var(--ac-space-10);
+}
+
+.events-cal-brand-logo--card {
+  width: var(--ac-space-12);
+  height: var(--ac-space-12);
+  padding: var(--ac-space-1);
+}
+
 .events-cal-frontier-start-tag {
   position: absolute;
   top: 0;
@@ -260,6 +339,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
+}
+
+.events-cal-frontier-start-short {
+  display: none;
 }
 
 .events-cal-marks {
@@ -315,9 +398,20 @@
   gap: var(--ac-space-2-5);
   padding: var(--ac-space-2-5) var(--ac-space-3);
   border: 1px solid var(--ac-color-border);
+  border-left: 4px solid var(--ac-color-primary);
   border-radius: var(--ac-radius-sm);
   color: inherit;
   text-decoration: none;
+  transition: border-color var(--ac-duration-fast) ease, box-shadow var(--ac-duration-base) ease;
+}
+
+.events-day-item--branded {
+  border-left-color: var(--ac-events-branded);
+}
+
+.events-day-item--frontier {
+  background: color-mix(in srgb, var(--re-frontier-color, var(--ac-events-frontier)) 18%, var(--ac-color-surface));
+  border-left-color: var(--re-frontier-color, var(--ac-events-frontier));
 }
 
 .events-day-item-title {
@@ -360,12 +454,17 @@
 .events-day-item-body {
   display: flex;
   flex-direction: column;
+  gap: var(--ac-space-1);
   flex: 1;
   min-width: 0;
 }
 
 .events-title-icon {
   color: var(--ac-color-warning);
+}
+
+.events-card--branded {
+  border-left-color: var(--ac-events-branded);
 }
 
 .events-card--frontier {
@@ -465,4 +564,25 @@
   text-align: right;
   color: var(--ac-color-text-muted);
   font: var(--ac-font-small);
+}
+
+@media (max-width: 767.98px) {
+  .events-cal-frontier-start-full {
+    display: none;
+  }
+
+  .events-cal-frontier-start-short {
+    display: inline;
+  }
+
+  .events-cal-brand-logo--day {
+    width: var(--ac-space-10);
+    height: var(--ac-space-10);
+    border-radius: var(--ac-radius-sm);
+  }
+
+  .events-cal-brand-logos:has(.events-cal-brand-logo--day:nth-child(2)) .events-cal-brand-logo--day {
+    width: var(--ac-space-6);
+    height: var(--ac-space-6);
+  }
 }

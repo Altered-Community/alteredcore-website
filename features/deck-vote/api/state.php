@@ -27,9 +27,17 @@ foreach (dcvFillMissingDecks(dcvDecks()) as $d) {
     ];
 }
 
+$tierLabels = $lang === 'fr'
+    ? ['S' => 'Je le veux', 'A' => 'Très bon', 'B' => 'Correct', 'C' => 'Bof', 'D' => 'Non']
+    : ['S' => 'I want it', 'A' => 'Very good', 'B' => 'Fine', 'C' => 'Meh', 'D' => 'No'];
+
 $tiers = [];
 foreach (DCV_TIERS as $points => $letter) {
-    $tiers[] = ['points' => (int)$points, 'letter' => (string)$letter];
+    $tiers[] = [
+        'points' => (int)$points,
+        'letter' => (string)$letter,
+        'label'  => $tierLabels[(string)$letter] ?? '',
+    ];
 }
 
 apiReply(200, [

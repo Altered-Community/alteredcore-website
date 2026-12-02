@@ -87,7 +87,7 @@
           </div>
         </div>
 
-        @if (data.frontierSeasons.length > 0) {
+        @if (data.frontierSeasons.length > 0 && calendarSource() !== 'physical') {
           <div class="events-frontier-legend">
             @if (data.frontierLogoUrl) {
               <img class="events-frontier-logo" [src]="data.frontierLogoUrl" alt="Frontier" width="48" height="48" loading="lazy" />
@@ -123,14 +123,25 @@
                   class="events-cal-day"
                   [class.is-today]="cell.isToday"
                   [attr.aria-pressed]="selectedDate() === cell.dateKey"
-                  [class.has-events]="cell.hasEvents"
+                  [class.has-events]="cell.hasEvents || cell.frontierSeasons.length > 0"
                   [class.has-frontier]="!!cell.frontierColor"
                   [class.has-frontier-start]="!!cell.frontierStartLabel"
+                  [class.is-branded]="cell.brands.length > 0"
                   [style.--re-frontier-color]="cell.frontierColor"
                   (click)="selectedDate.set(cell.dateKey)"
                 >
                   @if (cell.frontierStartLabel) {
-                    <span class="events-cal-frontier-start-tag" [title]="cell.frontierStartLabel">{{ cell.frontierStartLabel }}</span>
+                    <span class="events-cal-frontier-start-tag" [title]="cell.frontierStartLabel">
+                      <span class="events-cal-frontier-start-full">{{ cell.frontierStartLabel }}</span>
+                      <span class="events-cal-frontier-start-short">{{ cell.frontierShortLabel }}</span>
+                    </span>
+                  }
+                  @if (cell.brands.length > 0) {
+                    <span class="events-cal-brand-logos" aria-hidden="true">
+                      @for (brand of cell.brands; track brand.id) {
+                        <img class="events-cal-brand-logo events-cal-brand-logo--day" [src]="brand.logo_url" [alt]="brand.name" loading="lazy" />
+                      }
+                    </span>
                   }
                   <span class="events-cal-day-num">{{ cell.dayNumber }}</span>
                   @if (cell.physicalCount > 0 || cell.bgaCount > 0) {
@@ -158,15 +169,51 @@
         @if (selectedDate()) {
           <div class="ac-card events-day-panel">
             <h2 class="ac-section-title events-day-title">{{ selectedDateFormatted() }}</h2>
+
+            @if (selectedDayFrontierSeasons().length > 0) {
+              <div class="events-frontier-day-list">
+                <div class="events-frontier-day-heading">
+                  @if (data.frontierLogoUrl) {
+                    <img class="events-frontier-logo events-frontier-logo--detail" [src]="data.frontierLogoUrl" alt="Frontier" width="56" height="56" loading="lazy" />
+                  }
+                  <strong i18n="@@events.frontierLegend">Saisons Frontier :</strong>
+                </div>
+                @for (fs of selectedDayFrontierSeasons(); track fs.id) {
+                  <div class="events-frontier-day-item">
+                    <span class="events-frontier-swatch" [style.background]="fs.color"></span>
+                    <div>
+                      <strong>{{ fs.name }}</strong>
+                      <p class="events-meta">
+                        <span i18n="@@events.frontierRange">Durée du pool</span> : {{ fs.start_date }} → {{ fs.end_date }}
+                      </p>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+
             @for (ev of selectedDayEvents(); track ev.id) {
-              <a class="events-day-item" [href]="ev.url" target="_blank" rel="noopener">
-                <span
-                  class="events-dot"
-                  [class.events-dot--physical]="ev.source === 'physical'"
-                  [class.events-dot--bga]="ev.source === 'bga'"
-                ></span>
+              <a
+                class="events-day-item"
+                [class.events-day-item--branded]="!!ev.brandLogoUrl && !ev.frontierColor"
+                [class.events-day-item--frontier]="!!ev.frontierColor"
+                [style.--re-frontier-color]="ev.frontierColor"
+                [href]="ev.url"
+                target="_blank"
+                rel="noopener"
+              >
+                @if (ev.brandLogoUrl) {
+                  <img class="events-cal-brand-logo events-cal-brand-logo--card" [src]="ev.brandLogoUrl" [alt]="ev.brandName ?? ''" loading="lazy" />
+                } @else {
+                  <span
+                    class="events-dot"
+                    [class.events-dot--physical]="ev.source === 'physical'"
+                    [class.events-dot--bga]="ev.source === 'bga'"
+                  ></span>
+                }
                 <div class="events-day-item-body">
                   <div class="events-day-item-title">
+                    <ac-icon name="trophy" class="events-title-icon" [size]="15" />
                     <strong>{{ ev.name }}</strong>
                     @if (ev.source === 'physical') {
                       <span class="events-source-badge events-source-badge--physical" i18n="@@events.sourcePhysical">Physique</span>
@@ -174,12 +221,63 @@
                       <span class="events-source-badge events-source-badge--bga" i18n="@@events.sourceBga">En ligne</span>
                     }
                   </div>
-                  <span class="events-meta">{{ ev.subtitle || ev.timeLabel }}</span>
+                  @if (ev.source === 'bga' && ev.series) {
+                    <p class="events-meta">{{ ev.series }}</p>
+                  }
+                  <div class="events-card-details">
+                    @if (ev.source === 'physical') {
+                      @if (ev.timeLabel) {
+                        <span><ac-icon name="calendar" /> {{ ev.timeLabel }}</span>
+                      }
+                      @if (ev.location) {
+                        <span><ac-icon name="map-pin" /> {{ ev.location }}</span>
+                      }
+                      @if (ev.format) {
+                        <span><ac-icon name="layers" /> {{ ev.format }}</span>
+                      }
+                      @if (ev.players) {
+                        <span><ac-icon name="users" /> {{ ev.players }}</span>
+                      }
+                      @if (ev.distance !== null) {
+                        <span><ac-icon name="route" /> {{ ev.distance }} km</span>
+                      }
+                    } @else {
+                      @if (ev.formattedDate) {
+                        <span><ac-icon name="calendar" /> <span i18n="@@events.bgaStarts">Début</span> : {{ ev.formattedDate }}</span>
+                      }
+                      @if (ev.format) {
+                        <span><ac-icon name="layers" /> {{ ev.format }}</span>
+                      }
+                      @if (ev.deckFormat) {
+                        <span><ac-icon name="copy" /> {{ ev.deckFormat }}</span>
+                      }
+                      @if (ev.gameMode) {
+                        <span><ac-icon name="gamepad-2" /> {{ ev.gameMode }}</span>
+                      }
+                      @if (ev.gamePace) {
+                        <span><ac-icon name="clock" /> {{ ev.gamePace }}</span>
+                      }
+                      @if (ev.maxPlayers) {
+                        <span><ac-icon name="users" /> <span i18n="@@events.bgaMaxPlayers">Joueurs max</span> : {{ ev.maxPlayers }}</span>
+                      }
+                      @if (ev.allowUndo === false) {
+                        <span><ac-icon name="rotate-ccw" /> <span i18n="@@events.bgaUndoOff">Annulation désactivée</span></span>
+                      }
+                      @if (ev.gameDuration) {
+                        <span><ac-icon name="hourglass" /> <span i18n="@@events.bgaDuration">Durée des parties</span> : {{ ev.gameDuration }}</span>
+                      }
+                      @if (ev.status === 'progress' && ev.progress !== null) {
+                        <span><ac-icon name="trending-up" /> {{ formatProgress(ev.progress) }}</span>
+                      }
+                    }
+                  </div>
                 </div>
                 <ac-icon name="external-link" />
               </a>
             } @empty {
-              <p class="events-meta" i18n="@@events.noDayEvents">Aucun événement prévu ce jour.</p>
+              @if (selectedDayFrontierSeasons().length === 0) {
+                <p class="events-meta" i18n="@@events.noDayEvents">Aucun événement prévu ce jour.</p>
+              }
             }
           </div>
         }
@@ -256,15 +354,25 @@
         } @else {
           <div class="events-list">
             @for (ev of data.physical; track ev.id) {
-              <a class="ac-card events-card" [href]="ev.url" target="_blank" rel="noopener">
+              @let brand = primaryBrandFor(ev);
+              <a
+                class="ac-card events-card"
+                [class.events-card--branded]="!!brand"
+                [href]="ev.url"
+                target="_blank"
+                rel="noopener"
+              >
+                @if (brand) {
+                  <img class="events-cal-brand-logo events-cal-brand-logo--card" [src]="brand.logo_url" [alt]="brand.name" loading="lazy" />
+                }
                 <div class="events-card-main">
                   <h3 class="events-card-title">
                     <ac-icon name="trophy" class="events-title-icon" />
                     <span>{{ ev.name }}</span>
                   </h3>
                   <div class="events-card-details">
-                    @if (ev.formattedDate) {
-                      <span><ac-icon name="calendar" /> {{ ev.formattedDate }}</span>
+                    @if (formatPhysicalStart(ev); as startLabel) {
+                      <span><ac-icon name="calendar" /> {{ startLabel }}</span>
                     }
                     @if (ev.location) {
                       <span><ac-icon name="map-pin" /> {{ ev.location }}</span>
@@ -346,37 +454,54 @@
 
         <div class="events-list">
           @for (b of filteredBga(); track b.id) {
+            @let brand = primaryBrandFor(b);
             <a
               class="ac-card events-card"
+              [class.events-card--branded]="!!brand && !b.frontierColor"
               [class.events-card--frontier]="!!b.frontierColor"
               [href]="b.url"
               [style.--re-frontier-color]="b.frontierColor"
               target="_blank"
               rel="noopener"
             >
+              @if (brand) {
+                <img class="events-cal-brand-logo events-cal-brand-logo--card" [src]="brand.logo_url" [alt]="brand.name" loading="lazy" />
+              }
               <div class="events-card-main">
                 <h3 class="events-card-title">
-                  <ac-icon name="globe" />
+                  <ac-icon name="trophy" class="events-title-icon" />
                   <span>{{ b.name }}</span>
                 </h3>
+                @if (b.series) {
+                  <p class="events-meta">{{ b.series }}</p>
+                }
                 <div class="events-card-details">
-                  @if (b.date) {
-                    <span><ac-icon name="calendar" /> {{ b.date }}</span>
-                  }
-                  @if (b.series) {
-                    <span><ac-icon name="award" /> {{ b.series }}</span>
+                  @if (formatBgaStart(b); as startLabel) {
+                    <span><ac-icon name="calendar" /> <span i18n="@@events.bgaStarts">Début</span> : {{ startLabel }}</span>
                   }
                   @if (b.format) {
-                    <span><ac-icon name="trophy" /> {{ b.format }}</span>
+                    <span><ac-icon name="layers" /> {{ b.format }}</span>
                   }
                   @if (b.deck_format) {
-                    <span><ac-icon name="layers" /> {{ b.deck_format }}</span>
+                    <span><ac-icon name="copy" /> {{ b.deck_format }}</span>
+                  }
+                  @if (b.game_mode) {
+                    <span><ac-icon name="gamepad-2" /> {{ b.game_mode }}</span>
                   }
                   @if (b.game_pace) {
                     <span><ac-icon name="clock" /> {{ b.game_pace }}</span>
                   }
                   @if (b.max_players) {
-                    <span><ac-icon name="users" /> {{ b.max_players }}</span>
+                    <span><ac-icon name="users" /> <span i18n="@@events.bgaMaxPlayers">Joueurs max</span> : {{ b.max_players }}</span>
+                  }
+                  @if (b.allow_undo === false) {
+                    <span><ac-icon name="rotate-ccw" /> <span i18n="@@events.bgaUndoOff">Annulation désactivée</span></span>
+                  }
+                  @if (b.game_duration) {
+                    <span><ac-icon name="hourglass" /> <span i18n="@@events.bgaDuration">Durée des parties</span> : {{ b.game_duration }}</span>
+                  }
+                  @if (b.status === 'progress' && b.progress !== null && b.progress !== undefined) {
+                    <span><ac-icon name="trending-up" /> {{ formatProgress(b.progress) }}</span>
                   }
                 </div>
               </div>

@@ -67,4 +67,25 @@ describe('AcSiteShell maintenance mode', () => {
     expect(el.querySelector('app-card-scan-fab')).toBeNull();
     expect(el.querySelector('app-hidden-creatures-overlay')).toBeNull();
   });
+
+  it('bypasses MaintenancePage when flags.isAdmin is true even with user null (Super Admin)', async () => {
+    setRuntimeConfigForTests({
+      user: null,
+      flags: { maintenanceEnabled: true, isAdmin: true },
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: '', component: DummyRoute }]),
+      ],
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/');
+    const fixture = TestBed.createComponent(AcSiteShell);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-maintenance-page')).toBeNull();
+    expect(el.querySelector('.dummy-route')).not.toBeNull();
+  });
 });

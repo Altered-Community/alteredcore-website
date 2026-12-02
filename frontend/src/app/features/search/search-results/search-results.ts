@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { isAccountSource } from '../../shared/domain/card-filters';
+import { isAccountSource, type CardSource } from '../../shared/domain/card-filters';
 import { addBlockedReason } from '../../shared/domain/format-rules';
 import { formatInfo } from '../../shared/domain/formats';
 import { DeckStore } from '../../shared/domain/deck-store';
@@ -34,15 +34,20 @@ export class SearchResults {
   /** Editor: a card's plain print stands for all its prints, a copy added takes its default alt art. */
   private readonly altArts = inject(EditorAltArts, { optional: true });
   readonly layout = input<'grid' | 'list'>('grid');
-  /** Card browser, signed in with the site's collection on: the copies of the physical collection on the cards. */
-  protected readonly collecting = computed(() => this.browse() && this.collection.enabled());
+  /** Active search source (falls back to `search.source()` when omitted). */
+  readonly source = input<CardSource | null>(null);
+  protected readonly activeSource = computed<CardSource>(() => this.source() ?? this.search.source());
+  /** Browse mode on digital ownership: read-only digital copy badge (`×N`) from `card.quantity`, no physical collection stepper. */
+  protected readonly ownedBrowse = computed(() => this.browse() && this.activeSource() === 'owned');
+  /** Card browser, signed in with the site's collection on (outside digital ownership): editable physical collection copies. */
+  protected readonly collecting = computed(() => this.browse() && !this.ownedBrowse() && this.collection.enabled());
   /** Card browser: cards without quantity controls. */
   readonly browse = input(false);
   /** Columns of the grid (from 768 px); null leaves it to the column width. */
   readonly columns = input<number | null>(null);
   /** Uniques are read, not only recognised: the grid keeps at most 7 columns. */
   readonly readable = input(false);
-  protected readonly accountTab = computed(() => isAccountSource(this.search.source()));
+  protected readonly accountTab = computed(() => isAccountSource(this.activeSource()));
   protected readonly skeletons = computed(() => Array.from({ length: this.search.cards().length ? 3 : 6 }));
 
   constructor() {
@@ -53,8 +58,15 @@ export class SearchResults {
     });
   }
 
-  /** Copies in the deck: the whole family for a plain print, that print otherwise. */
+  /** Digital ownership copy count carried on ownership search items (`card.quantity`). */
+  protected ownedQuantityOf(card: Card): number {
+    const raw = (card as Card & { quantity?: number }).quantity;
+    return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+  }
+
+  /** Copies in the deck, physical collection, or read-only digital ownership badge. */
   protected quantityOf(card: Card): number {
+    if (this.ownedBrowse()) return this.ownedQuantityOf(card);
     if (this.browse()) return this.collection.quantity(card.reference);
     if (this.altArts?.isFamilyCard(card)) return this.altArts.familyQuantity(card);
     return this.deck.quantities().get(card.reference) ?? 0;
@@ -66,6 +78,7 @@ export class SearchResults {
   }
 
   protected setQuantity(card: Card, quantity: number): void {
+    if (this.ownedBrowse()) return;
     if (this.browse()) this.collection.set(card.reference, quantity);
     else if (this.altArts) this.altArts.setQuantity(card, quantity);
     else this.deck.setQuantity(card, quantity);

@@ -29,16 +29,30 @@ describe('OwnershipApiService', () => {
     await saved;
   });
 
-  it('searches alt arts directly via the ownership service relay and indexes options by family key', async () => {
-    const resP = lastValueFrom(api.searchAltArts({ name: 'Fée', hideNonChoices: true, skip: 25 }));
+  it('searches alt arts directly via the ownership service relay with faction/type/rarity/cost filters and indexes options by family key', async () => {
+    const resP = lastValueFrom(
+      api.searchAltArts({
+        name: 'Fée',
+        hideNonChoices: true,
+        skip: 25,
+        factions: ['AX', 'BR'],
+        cardTypes: ['CHARACTER', 'SPELL'],
+        rarities: ['COMMON', 'RARE'],
+        cost: 3,
+      }),
+    );
     const req = http.expectOne(
       (r) =>
         r.url === '/api/v1/services/ownership/api/alt-arts/search' &&
         r.params.get('name') === 'Fée' &&
         r.params.get('hideNonChoices') === 'true' &&
         r.params.get('skip') === '25' &&
-        r.params.get('take') === '25',
+        r.params.get('take') === '25' &&
+        r.params.get('mainCost') === '3',
     );
+    expect(req.request.params.getAll('faction[]')).toEqual(['AX', 'BR']);
+    expect(req.request.params.getAll('type[]')).toEqual(['CHARACTER', 'SPELL']);
+    expect(req.request.params.getAll('rarity[]')).toEqual(['COMMON', 'RARE']);
     req.flush({
       families: [{ familyId: 1, faction: 'AX', rarity: 'C', cardType: 'CHARACTER', name: 'Fée' }],
       options: [
@@ -115,12 +129,36 @@ describe('OwnershipApiService', () => {
     const openP = lastValueFrom(api.openBooster('core', 1));
     const openReq = http.expectOne((r) => r.url === '/api/v1/services/ownership/api/boosters/core/open' && r.method === 'POST');
     expect(openReq.request.body).toEqual({ quantity: 1 });
-    openReq.flush([{ reference: 'ALT_CORE_B_AX_01_C' }]);
-    expect(await openP).toEqual([{ reference: 'ALT_CORE_B_AX_01_C' }]);
+    openReq.flush([
+      { cardReference: 'ALT_CORE_B_AX_01_C', name: 'Kelon', rarity: 'COMMON' },
+      { reference: 'ALT_CORE_B_AX_02_R1' },
+      { name: 'Unknown' },
+    ]);
+    const opened = await openP;
+    expect(opened[0].reference).toBe('ALT_CORE_B_AX_01_C');
+    expect(opened[0].name).toBe('Kelon');
+    expect(opened[0].rarity).toBe('COMMON');
+    expect(opened[1].reference).toBe('ALT_CORE_B_AX_02_R1');
+    expect(opened[2].reference).toBe('');
 
     const histP = lastValueFrom(api.listHistory());
-    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history').flush([{ id: 7, name: 'Opening' }]);
-    expect(await histP).toEqual([{ id: 7, name: 'Opening' }]);
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history').flush([
+      {
+        id: 7,
+        name: 'Opening',
+        kind: 'BoosterOpened',
+        createdAt: '2026-05-01T10:00:00Z',
+        cardCount: 12,
+        cardsReceived: 12,
+        boostersGiven: 1,
+        preview: [{ reference: 'ALT_CORE_B_AX_01_C', name: 'Kelon', quantity: 1, isUnique: false, isBooster: false }],
+      },
+    ]);
+    const history = await histP;
+    expect(history[0].kind).toBe('BoosterOpened');
+    expect(history[0].cardsReceived).toBe(12);
+    expect(history[0].boostersGiven).toBe(1);
+    expect(history[0].preview?.[0].reference).toBe('ALT_CORE_B_AX_01_C');
 
     const detP = lastValueFrom(api.historyDetail<{ id: number; name: string }>(7));
     http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history/7').flush({ id: 7, name: 'Opening' });

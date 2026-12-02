@@ -103,14 +103,19 @@ export class CardSearchStore {
   readonly configured = signal(false);
   private readonly wantMore = signal(false);
 
-  private readonly query = computed<SearchQuery>(() => ({
-    source: this.source(),
-    faction: this.faction(),
-    format: this.format(),
-    rulesLoaded: this.formats.loaded(),
-    filters: this.filters(),
-    run: this.run(),
-  }));
+  private readonly query = computed<SearchQuery>(() => {
+    const source = this.source();
+    const format = this.format();
+    const filters = this.filters();
+    return {
+      source,
+      faction: this.faction(),
+      format,
+      rulesLoaded: legalFormat(source, filters, format) !== null && this.formats.loaded(),
+      filters,
+      run: this.run(),
+    };
+  });
   /** Back to the first page whenever the query changes. */
   private readonly requestedPage = linkedSignal<SearchQuery, PageRequest>({ source: this.query, computation: () => FIRST_PAGE });
   /** A new query or page cancels the pending request, so a stale page never lands in the list. */

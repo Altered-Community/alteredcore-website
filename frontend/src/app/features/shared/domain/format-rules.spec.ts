@@ -1,4 +1,4 @@
-import { addBlockedReason, allowedInFormat, cardCount, listed, maxCopiesFor, rarityLimits, uniqueLimit, type FormatRules } from './format-rules';
+import { addBlockedReason, allowedInFormat, cardCount, cardFormatVerdict, listed, maxCopiesFor, rarityLimits, uniqueLimit, type FormatRules } from './format-rules';
 
 const rules = (patch: Partial<FormatRules> = {}, limits: Partial<FormatRules['limits']> = {}): FormatRules => ({
   code: 'standard',
@@ -68,5 +68,40 @@ describe('format rules (GET /api/formats)', () => {
     expect(cardCount(60, r)).toEqual({ total: 60, bound: 59, outside: true });
     expect(cardCount(12, rules({ minCards: null, maxCards: null }))).toEqual({ total: 12, bound: null, outside: false });
     expect(cardCount(12, null)).toEqual({ total: 12, bound: null, outside: false });
+  });
+
+  it('computes 3-state cardFormatVerdict() matching PHP cacCardFormatVerdict', () => {
+    const sets = ['CORE', 'COREKS', 'BISE', 'ALIZE', 'CYCLONE', 'DUSTER', 'EOLE'];
+    const standard = rules({
+      code: 'standard',
+      sets: { allowed: sets, forbidden: ['FUGUE'] },
+      bannedCards: ['ALT_CORE_B_YZ_09_C'],
+      suspendedCards: ['BR_34_C', 'OR_27_R1', 'AX_17'],
+    });
+    const nuc = rules({ ...standard, code: 'nuc', limits: { ...standard.limits, unique: 0 } });
+    const frontier = rules({ ...standard, code: 'frontier', uniqueAllowlist: ['ALT_CORE_B_OR_09_U_4261'] });
+    const sandbox = rules({ ...standard, code: 'sandbox', allowBanned: true, allowSuspended: true, bannedCards: [], suspendedCards: [] });
+    const sealed = rules({ ...standard, code: 'sealed', allowBanned: true, allowSuspended: true, limits: { ...standard.limits, unique: null }, sets: { allowed: [], forbidden: [] }, bannedCards: [], suspendedCards: [] });
+
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_04_C' }, standard)).toBe(true);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_YZ_09_C' }, standard)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_A_YZ_09_C' }, standard)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'ALT_ALIZE_B_BR_34_C' }, standard)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_BR_34_R1' }, standard)).toBe(true);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_OR_27_R1' }, standard)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_17_R2' }, standard)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_BR_34_C' }, sandbox)).toBe(true);
+
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_05_U_42' }, standard)).toBe(true);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_05_U_42' }, nuc)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_OR_09_U_4261' }, frontier)).toBe(true);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_OR_09_U_4262' }, frontier)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_04_C' }, frontier)).toBe(true);
+
+    expect(cardFormatVerdict({ reference: 'ALT_FUGUE_B_AX_04_C' }, standard)).toBeNull();
+    expect(cardFormatVerdict({ reference: 'ALT_NEWSET_B_AX_04_C' }, standard)).toBeNull();
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_04_C' }, sealed)).toBeNull();
+    expect(cardFormatVerdict({ reference: 'not-a-ref' }, standard)).toBeNull();
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_04_C' }, null)).toBeNull();
   });
 });

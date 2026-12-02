@@ -31,19 +31,24 @@ $elapsed = $lastAt > 0 ? (time() - $lastAt) : PHP_INT_MAX;
 $isRateLimited = $elapsed < $rateLimitSecs;
 $waitSecondsLeft = $isRateLimited ? ($rateLimitSecs - $elapsed) : 0;
 
+$replyRateLimited = static function (int $waitSecs) use ($uiLang): never {
+    apiReply(429, [
+        'ok'              => false,
+        'error'           => $uiLang === 'fr'
+            ? 'Vous avez soumis trop de demandes récemment. Veuillez patienter avant de réessayer.'
+            : 'You have submitted too many requests recently. Please wait before trying again.',
+        'waitSecondsLeft' => $waitSecs,
+    ]);
+    exit;
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $in = spaSiteReadInput();
     if (!empty($in['_hp'])) {
         apiReply(200, ['ok' => true, 'issueUrl' => '']);
     }
     if ($isRateLimited) {
-        apiReply(429, [
-            'ok'              => false,
-            'error'           => $uiLang === 'fr'
-                ? 'Vous avez soumis trop de demandes récemment. Veuillez patienter avant de réessayer.'
-                : 'You have submitted too many requests recently. Please wait before trying again.',
-            'waitSecondsLeft' => $waitSecondsLeft,
-        ]);
+        $replyRateLimited($waitSecondsLeft);
     }
 
     $type = trim((string)($in['type'] ?? ''));
@@ -69,13 +74,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ? 'La description doit contenir entre 20 et 5000 caractères.'
             : 'Description must be between 20 and 5000 characters.';
     }
-    if ($link !== '') {
-        $linkScheme = strtolower((string)parse_url($link, PHP_URL_SCHEME));
-        if (mb_strlen($link) > 500 || !filter_var($link, FILTER_VALIDATE_URL) || !in_array($linkScheme, ['http', 'https'], true)) {
-            $errors[] = $uiLang === 'fr'
-                ? 'Le lien associé doit être une URL http(s) valide (500 caractères max).'
-                : 'Related link must be a valid http(s) URL (max 500 characters).';
-        }
+    if ($link !== '' && mb_strlen($link) > 500) {
+        $errors[] = $uiLang === 'fr'
+            ? 'Le lien ou la référence associé(e) ne doit pas dépasser 500 caractères.'
+            : 'Related link or reference must not exceed 500 characters.';
     }
 
     if ($errors) {
@@ -98,13 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $curRow = $rlStmt->fetch();
         $curLast = $curRow ? (int)$curRow['last_at'] : $now;
         $rem = max(1, $rateLimitSecs - max(0, $now - $curLast));
-        apiReply(429, [
-            'ok'              => false,
-            'error'           => $uiLang === 'fr'
-                ? 'Vous avez soumis trop de demandes récemment. Veuillez patienter avant de réessayer.'
-                : 'You have submitted too many requests recently. Please wait before trying again.',
-            'waitSecondsLeft' => $rem,
-        ]);
+        $replyRateLimited($rem);
     }
 
     $issueUrl = spaFeedbackCreateGitHubIssue($type, $service, $title, $desc, $link, $typeMap, $serviceMap, $kcUsername);
@@ -137,36 +133,45 @@ apiReply(200, [
 ]);
 
 /**
- * Send an authenticated POST to GitHub's REST API without releasing the PHP session lock
- * and decode the 201 Created JSON payload (or null on transport/status failure).
+ * Send an authenticated POST to GitHub's REST API (releasing the PHP session lock
+ * before blocking I/O) and decode the 201 Created JSON payload (or null on failure).
  *
  * @return ?array<string, mixed>
  */
 function spaFeedbackGitHubPost(string $url, string $payload, string $bearer): ?array
 {
     $res = acServiceRequest(new AcHttpRequest(
-        'POST',
-        $url,
-        [
+        method: 'POST',
+        url: $url,
+        headers: [
             'Accept: application/vnd.github+json',
             'Content-Type: application/json',
             'User-Agent: alteredcore-website',
             'X-GitHub-Api-Version: 2022-11-28',
         ],
-        $payload,
-        10,
-        5,
-        false,
-        null,
-        $bearer,
-        false,
-        false
+        body: $payload,
+        timeout: 10,
+        connectTimeout: 5,
+        followLocation: false,
+        userId: null,
+        bearerToken: $bearer,
+        retryOn401: false,
+        releaseSessionLock: true,
     ));
     if ($res->status !== 201 || $res->body === null) {
         return null;
     }
     $data = json_decode($res->body, true);
     return is_array($data) ? $data : null;
+}
+
+/**
+ * Collapse newlines and escape Markdown/HTML meta-characters for GitHub issue bodies.
+ */
+function spaFeedbackEscapeMarkdown(string $value): string
+{
+    $singleLine = preg_replace('/[\r\n]+/', ' ', trim($value)) ?? '';
+    return (string)preg_replace('/([\\\\*_`\[\]<>&|#!])/', '\\\\$1', $singleLine);
 }
 
 function spaFeedbackGetGitHubToken(): ?string
@@ -226,11 +231,11 @@ function spaFeedbackCreateGitHubIssue(
     if ($link !== '') {
         $bodyParts[] = '';
         $bodyParts[] = '### Related link';
-        $bodyParts[] = preg_replace('/([\\\\*_`\[\]<>&|#!])/', '\\\\$1', $link);
+        $bodyParts[] = spaFeedbackEscapeMarkdown($link);
     }
     $bodyParts[] = '';
     $bodyParts[] = '---';
-    $bodyParts[] = '*Submitted via ' . getSiteName() . ' by ' . preg_replace('/([\\\\*_`\[\]<>&|#!])/', '\\\\$1', $username) . '*';
+    $bodyParts[] = '*Submitted via ' . getSiteName() . ' by ' . spaFeedbackEscapeMarkdown($username) . '*';
 
     $payload = json_encode([
         'title'  => $titlePrefix . ' ' . $title,

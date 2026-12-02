@@ -96,6 +96,15 @@ function cbPageUrl(int $p): string {
     <?php endif; ?>
 </div>
 
+<?php if (!FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')): ?>
+<div class="alert alert-warning d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
+    <span><?= ac_icon('triangle-alert', 'me-2') ?>Feature <strong>Re:Builder</strong> is currently inactive — its public pages, API endpoints, and overlays are disabled.</span>
+    <?php if (adminHasSection('features')): ?>
+    <a href="<?= h(BASE_URL . '/admin/features') ?>" class="btn btn-sm btn-outline-secondary flex-shrink-0">Manage features</a>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <form method="get" class="d-flex gap-2 mb-3 flex-wrap align-items-center">
     <input type="text" name="q" class="form-control" style="max-width:280px"
            placeholder="Title or URL…" value="<?= h($search) ?>">

@@ -8,14 +8,6 @@ $kcU = kcUser();
 $db = getDB();
 $userId = kcCurrentUserId();
 
-$accountEmail = (string)($kcU['email'] ?? '');
-if ($accountEmail === '' && $userId > 0) {
-    $stmt = $db->prepare(q("SELECT email FROM {users} WHERE id = :id LIMIT 1"));
-    $stmt->execute([':id' => $userId]);
-    $accountEmail = (string)$stmt->fetchColumn();
-}
-$newsletterOn = listmonkEnabled() && filter_var($accountEmail, FILTER_VALIDATE_EMAIL) !== false;
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $in = spaSiteReadInput();
     $action = (string)($in['action'] ?? 'save_preferences');
@@ -33,13 +25,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'newsletter_subscribe' || $action === 'newsletter_unsubscribe') {
+        $accountEmail = (string)($kcU['email'] ?? '');
+        $userLangPref = null;
+        if ($userId > 0 && ($accountEmail === '' || $action === 'newsletter_subscribe')) {
+            $stmt = $db->prepare(q("SELECT email, lang_pref FROM {users} WHERE id = :id LIMIT 1"));
+            $stmt->execute([':id' => $userId]);
+            $row = $stmt->fetch();
+            if (is_array($row)) {
+                if ($accountEmail === '') {
+                    $accountEmail = (string)($row['email'] ?? '');
+                }
+                $userLangPref = $row['lang_pref'] ?? null;
+            }
+        }
+        $newsletterOn = listmonkEnabled() && filter_var($accountEmail, FILTER_VALIDATE_EMAIL) !== false;
         if (!$newsletterOn) {
             apiReply(400, ['ok' => false, 'error' => 'Newsletter unavailable']);
         }
         if ($action === 'newsletter_subscribe') {
-            $stmt = $db->prepare(q("SELECT lang_pref FROM {users} WHERE id = :id"));
-            $stmt->execute([':id' => $userId]);
-            $nlLang = ($stmt->fetchColumn() ?: $uiLang) === 'fr' ? 'fr' : 'en';
+            $nlLang = ($userLangPref ?: $uiLang) === 'fr' ? 'fr' : 'en';
             $res = listmonkSubscribe($accountEmail, (string)($kcU['username'] ?? ''), $nlLang, array_filter([
                 'lang'          => $nlLang,
                 'lang_source'   => 'website',
@@ -91,6 +95,12 @@ if ($userId > 0) {
     $userRow = $stmt->fetch();
 }
 
+$dbEmail = is_array($userRow) ? (string)($userRow['email'] ?? '') : '';
+$kcEmail = (string)($kcU['email'] ?? '');
+$rawEmail = $dbEmail !== '' ? $dbEmail : $kcEmail;
+$accountEmail = $kcEmail !== '' ? $kcEmail : $dbEmail;
+$newsletterOn = listmonkEnabled() && filter_var($accountEmail, FILTER_VALIDATE_EMAIL) !== false;
+
 $accountType = !empty($userRow['kc_sub'])
     ? 'keycloak'
     : (!empty($userRow['admin_username']) ? 'local_admin' : 'local_user');
@@ -100,10 +110,10 @@ $kcAccountUrl = (!empty($userRow['kc_sub']) && defined('KC_URL') && KC_URL !== '
     ? rtrim((string)KC_URL, '/') . '/realms/' . rawurlencode((string)KC_REALM) . '/account/'
     : null;
 
-$rawEmail = (string)($userRow['email'] ?? $kcU['email'] ?? '');
 apiReply(200, [
     'username'     => (string)($userRow['username'] ?? $kcU['username'] ?? ''),
-    'emailMasked'  => $rawEmail !== '' ? ac_masked_email($rawEmail) : '',
+    'emailMasked'  => $rawEmail !== '' ? dsMaskEmail($rawEmail) : '',
+    'emailFull'    => $rawEmail,
     'accountType'  => $accountType,
     'hasKcSub'     => !empty($userRow['kc_sub']),
     'kcSub'        => (isset($_GET['plus']) && !empty($userRow['kc_sub'])) ? (string)$userRow['kc_sub'] : null,
@@ -115,6 +125,7 @@ apiReply(200, [
         'unavailable' => $newsletterOn && $newsletterSub === null,
         'blocklisted' => $newsletterOn && is_array($newsletterSub) && ($newsletterSub['status'] ?? '') === 'blocklisted',
         'subscribed'  => $newsletterOn && is_array($newsletterSub) && !empty($newsletterSub['subscribed']),
-        'emailMasked' => $accountEmail !== '' ? ac_masked_email($accountEmail) : '',
+        'emailMasked' => $accountEmail !== '' ? dsMaskEmail($accountEmail) : '',
+        'emailFull'   => $accountEmail,
     ],
 ]);

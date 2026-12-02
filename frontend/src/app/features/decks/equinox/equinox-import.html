@@ -3,10 +3,13 @@
     <!-- The source switch: only before an import, so an import is never left by it. -->
     <ng-content />
     @if (!auth.isLoggedIn()) {
-      <p class="notice" role="note">
-        <ng-container i18n="@@decks.equinox.signInFirst">Les decks de l’export sont importés dans votre compte : connectez-vous d’abord.</ng-container>
-        <button type="button" class="link" (click)="signIn.emit()" i18n="@@decks.equinox.signIn">Se connecter</button>
-      </p>
+      <div class="ac-notice" role="note">
+        <ac-icon name="info" />
+        <div class="notice-body">
+          <ng-container i18n="@@decks.equinox.signInFirst">Les decks de l’export sont importés dans votre compte : connectez-vous d’abord.</ng-container>
+          <button type="button" class="link" (click)="signIn.emit()" i18n="@@decks.equinox.signIn">Se connecter</button>
+        </div>
+      </div>
     }
     <ol class="steps">
       <li i18n="@@decks.equinox.step1">Sur altered.gg, ouvrez <a [href]="personalDataUrl" target="_blank" rel="noopener">Gérer le compte › Données personnelles</a>.</li>
@@ -19,7 +22,10 @@
     }
   } @else {
     @if (dedupWarn()) {
-      <p class="notice warn" role="status" i18n="@@decks.equinox.dedupWarn">Vos decks n’ont pas pu être listés : les doublons ne sont pas détectés, tous les decks sont importés.</p>
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" />
+        <div i18n="@@decks.equinox.dedupWarn">Vos decks n’ont pas pu être listés : les doublons ne sont pas détectés, tous les decks sont importés.</div>
+      </div>
     }
     <div class="progress" role="status">
       @if (phase() === 'done') {
@@ -55,7 +61,10 @@
       }
     </ul>
     @if (confirmCancel()) {
-      <p class="notice warn" role="alert" i18n="@@decks.equinox.cancelConfirm">Annuler l’import ? Les decks déjà importés sont conservés.</p>
+      <div class="ac-notice ac-notice--warning" role="alert">
+        <ac-icon name="triangle-alert" />
+        <div i18n="@@decks.equinox.cancelConfirm">Annuler l’import ? Les decks déjà importés sont conservés.</div>
+      </div>
     }
   }
 </div>

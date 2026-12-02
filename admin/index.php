@@ -60,7 +60,7 @@ if (adminCanPublish()) try {
              WHERE p.is_approved = 0 ORDER BY p.created_at DESC LIMIT 10"
         ))->fetchAll();
     }
-    if (adminHasSection('community-builders')) {
+    if (adminHasSection('community-builders') && FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')) {
         $pending['builders'] = $db->query(q(
             "SELECT id, title, created_at FROM {community_builders}
              WHERE is_visible = 0 ORDER BY created_at DESC LIMIT 10"

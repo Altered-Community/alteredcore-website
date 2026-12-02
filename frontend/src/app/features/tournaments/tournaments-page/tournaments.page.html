@@ -74,42 +74,44 @@
           </div>
         </div>
 
-        <ul class="ac-list">
-          @for (t of d.tournaments; track t.id) {
-            <li>
-              <ac-feature-link path="/pages/tournament" [queryParams]="{ id: t.id }" linkClass="ac-list__item tr-row" fallbackTag="div">
-                <div class="tr-row__main">
-                  <div class="tr-row__title">
-                    <span class="ac-text-strong">{{ t.name || 'Tournament #' + t.id }}</span>
-                    @if (t.mode.label) {
-                      <span class="ac-badge">
-                        <span class="ac-chip__dot" [style.--ac-chip-dot]="t.mode.color || 'var(--ac-color-primary)'"></span>
-                        {{ t.mode.label }}
-                      </span>
-                    }
+        @if (d.tournaments.length > 0) {
+          <ul class="ac-list tr-list">
+            @for (t of d.tournaments; track t.id) {
+              <li class="tr-list__item">
+                <ac-feature-link path="/pages/tournament" [queryParams]="{ id: t.id }" linkClass="ac-list__item" fallbackTag="div">
+                  <div class="tr-row__main">
+                    <div class="tr-row__title">
+                      <span class="ac-text-strong">{{ t.name || 'Tournament #' + t.id }}</span>
+                      @if (t.mode.label) {
+                        <span class="ac-badge">
+                          <span class="ac-chip__dot" [style.--ac-chip-dot]="t.mode.color || 'var(--ac-color-primary)'"></span>
+                          {{ t.mode.label }}
+                        </span>
+                      }
+                    </div>
+                    <div class="tr-row__meta ac-text-caption ac-text-muted">
+                      @if (t.lastGameAt) {
+                        <span><ac-icon name="calendar" [size]="14" /> {{ t.lastGameAt }}</span>
+                      }
+                      @if (t.players) {
+                        <span><ac-icon name="users" [size]="14" /> {{ t.players }} <span i18n="@@tournaments.playersUnit">joueurs</span></span>
+                      }
+                      @if (t.games) {
+                        <span><ac-icon name="grid-3x3" [size]="14" /> {{ t.games }} <span i18n="@@tournaments.gamesUnit">matchs</span></span>
+                      }
+                    </div>
                   </div>
-                  <div class="tr-row__meta ac-text-caption ac-text-muted">
-                    @if (t.lastGameAt) {
-                      <span><ac-icon name="calendar" [size]="14" /> {{ t.lastGameAt }}</span>
-                    }
-                    @if (t.players) {
-                      <span><ac-icon name="users" [size]="14" /> {{ t.players }} <span i18n="@@tournaments.playersUnit">joueurs</span></span>
-                    }
-                    @if (t.games) {
-                      <span><ac-icon name="grid-3x3" [size]="14" /> {{ t.games }} <span i18n="@@tournaments.gamesUnit">matchs</span></span>
-                    }
-                  </div>
-                </div>
-                <ac-icon name="chevron-right" [size]="16" />
-              </ac-feature-link>
-            </li>
-          } @empty {
-            <li class="ac-empty">
-              <ac-icon name="trophy" [size]="28" />
-              <p class="ac-empty__title" i18n="@@tournaments.empty">Aucun tournoi disponible.</p>
-            </li>
-          }
-        </ul>
+                  <ac-icon class="tr-row__chevron" name="chevron-right" [size]="16" />
+                </ac-feature-link>
+              </li>
+            }
+          </ul>
+        } @else {
+          <div class="ac-empty">
+            <ac-icon name="trophy" [size]="28" />
+            <p class="ac-empty__title" i18n="@@tournaments.empty">Aucun tournoi disponible.</p>
+          </div>
+        }
 
         @if (d.totalPages > 1) {
           <nav aria-label="Pagination" i18n-aria-label="@@common.pagination" class="tr-pagination">

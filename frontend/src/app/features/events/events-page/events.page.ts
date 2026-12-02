@@ -7,11 +7,17 @@ import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.ser
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import {
+  brandsForEvent,
   buildCalendarCells,
+  formatEventStartLocal,
   monthStart,
+  toIsoDate,
+  type BgaEvent,
   type CalendarCell,
+  type EventBrand,
   type EventsStatePayload,
   type EventsTab,
+  type PhysicalEvent,
   type SourceFilter,
 } from '../events-calendar';
 
@@ -19,6 +25,7 @@ export type {
   BgaEvent,
   CalendarCell,
   CalendarEventItem,
+  EventBrand,
   EventsStatePayload,
   EventsTab,
   FrontierSeason,
@@ -56,6 +63,8 @@ export class EventsPage implements OnInit {
 
   protected readonly radiusOptions = [10, 25, 50, 100, 200, 500];
 
+  protected readonly dateLocale = computed(() => (this.bootstrap.uiLang() === 'fr' ? 'fr-FR' : 'en-US'));
+
   protected readonly physicalCount = computed(() => this.payload()?.physical.length ?? 0);
   protected readonly bgaCount = computed(() => this.payload()?.bga.length ?? 0);
   protected readonly unifiedCount = computed(() => this.physicalCount() + this.bgaCount());
@@ -71,28 +80,31 @@ export class EventsPage implements OnInit {
 
   protected readonly calendarMonthLabel = computed(() => {
     const d = this.currentMonth();
-    const lang = this.bootstrap.uiLang() === 'fr' ? 'fr-FR' : 'en-US';
-    return new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(d);
+    return new Intl.DateTimeFormat(this.dateLocale(), { month: 'long', year: 'numeric' }).format(d);
   });
 
   protected readonly calendarCells = computed<CalendarCell[]>(() =>
-    buildCalendarCells(this.payload(), this.currentMonth(), this.calendarSource()),
+    buildCalendarCells(this.payload(), this.currentMonth(), this.calendarSource(), toIsoDate(new Date()), this.dateLocale()),
   );
 
-  protected readonly selectedDayEvents = computed(() => {
+  protected readonly selectedCell = computed<CalendarCell | null>(() => {
     const dk = this.selectedDate();
-    if (!dk) return [];
-    const match = this.calendarCells().find((c) => c.dateKey === dk);
-    return match?.events ?? [];
+    if (!dk) return null;
+    return this.calendarCells().find((c) => c.dateKey === dk) ?? null;
   });
+
+  protected readonly selectedDayEvents = computed(() => this.selectedCell()?.events ?? []);
+
+  protected readonly selectedDayFrontierSeasons = computed(() =>
+    this.calendarSource() === 'physical' ? [] : (this.selectedCell()?.frontierSeasons ?? []),
+  );
 
   protected readonly selectedDateFormatted = computed(() => {
     const dk = this.selectedDate();
     if (!dk) return '';
     const [y, m, d] = dk.split('-').map(Number);
     if (!y || !m || !d) return dk;
-    const lang = this.bootstrap.uiLang();
-    return new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(
+    return new Intl.DateTimeFormat(this.dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(
       new Date(y, m - 1, d),
     );
   });
@@ -108,6 +120,24 @@ export class EventsPage implements OnInit {
 
   ngOnInit(): void {
     void this.fetchState();
+  }
+
+  protected formatPhysicalStart(ev: PhysicalEvent): string {
+    return formatEventStartLocal(ev.start_instant_iso, ev.start_has_time, this.dateLocale(), ev.formattedDate);
+  }
+
+  protected formatBgaStart(b: BgaEvent): string {
+    return formatEventStartLocal(b.start_instant_iso, b.start_has_time, this.dateLocale(), b.date);
+  }
+
+  protected primaryBrandFor(ev: { name?: string; series?: string; source?: string }): EventBrand | null {
+    const brands = this.payload()?.eventBrands ?? [];
+    return brandsForEvent(ev, brands)[0] ?? null;
+  }
+
+  protected formatProgress(progress: number | null | undefined): string {
+    if (progress == null || Number.isNaN(progress)) return '';
+    return `${Math.round(progress * 100)}%`;
   }
 
   protected setTab(tab: EventsTab): void {
@@ -191,10 +221,10 @@ export class EventsPage implements OnInit {
         bgaListUrl: 'https://boardgamearena.com/tournamentlist?gamecateg=3&game=1909',
         frontierSeasons: [],
         frontierLogoUrl: '',
+        eventBrands: [],
       });
     } finally {
       this.loading.set(false);
     }
   }
-
 }

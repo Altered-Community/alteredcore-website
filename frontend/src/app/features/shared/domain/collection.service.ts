@@ -134,9 +134,32 @@ export interface PlaysetCard {
   versions: PlaysetCardVersion[];
 }
 
+export interface PlaysetCardsSummary {
+  totalOwned: number;
+  totalVersions: number;
+  ownedBuckets: {
+    '0': number;
+    '1-2': number;
+    '3': number;
+    '4plus': number;
+  };
+}
+
+export interface PlaysetCardsQuery {
+  page: number;
+  itemsPerPage?: number;
+  cardSets?: string[];
+  factions?: string[];
+  rarities?: string[];
+  rarity?: string;
+  copies?: string[] | string;
+  name?: string;
+}
+
 export interface PlaysetCardsPage {
   cards: PlaysetCard[];
   totalItems: number;
+  summary: PlaysetCardsSummary | null;
 }
 
 interface RawPlaysetBucket {
@@ -179,6 +202,11 @@ interface RawPlaysetCardsResponse {
   cards?: RawPlaysetCardItem[];
   totalItems?: number;
   iter?: { total?: number };
+  summary?: {
+    totalOwned?: number;
+    totalVersions?: number;
+    ownedBuckets?: { '0'?: number; '1-2'?: number; '3'?: number; '4plus'?: number };
+  } | null;
 }
 
 function normalizeBuckets(raw: unknown): PlaysetSummaryBucket[] {
@@ -208,7 +236,7 @@ function normalizeBuckets(raw: unknown): PlaysetSummaryBucket[] {
       owned1,
       owned2,
       owned3,
-      playsetComplete: q?.['3+'] ?? b.playsetComplete ?? b.threePlus ?? 0,
+      playsetComplete: owned3,
       zero,
       one: owned1,
       two: owned2,
@@ -226,7 +254,7 @@ function normalizePlaysetCard(item: RawPlaysetCardItem): PlaysetCard {
           rarity: v.rarity ?? null,
           transfuge: v.transfuge,
           owned: Number(v.owned ?? 0),
-          imagePath: v.imagePath ?? null,
+          imagePath: null,
         }))
       : item.reference
         ? [
@@ -239,7 +267,9 @@ function normalizePlaysetCard(item: RawPlaysetCardItem): PlaysetCard {
             },
           ]
         : [];
-  const primary = versions[0];
+  const primary =
+    versions.find((v) => v.rarity?.toUpperCase() === 'COMMON' || v.reference.split('_')[5] === 'C') ??
+    versions[0];
   return {
     reference: primary?.reference ?? item.reference ?? item.baseReference ?? '',
     baseReference: item.baseReference,
@@ -248,7 +278,7 @@ function normalizePlaysetCard(item: RawPlaysetCardItem): PlaysetCard {
     cardSet: item.cardSet,
     rarity: item.rarity ?? primary?.rarity ?? undefined,
     quantity: primary?.owned ?? item.quantity ?? 0,
-    imagePath: primary?.imagePath ?? null,
+    imagePath: null,
     versions,
   };
 }
@@ -280,6 +310,8 @@ export class CollectionService {
   );
   /** Copies can be read and changed. */
   readonly enabled = computed(() => this.on() && this.configured());
+  /** Monotonically incremented whenever a server write (POST/PATCH/DELETE) is confirmed. */
+  readonly confirmedRevision = signal(0);
 
   constructor() {
     effect(() => {
@@ -319,21 +351,27 @@ export class CollectionService {
   private send(base: string, reference: string, qty: number, before: number): void {
     this.inFlight.add(reference);
     const entryId = this.entryIds.get(reference) ?? 0;
-    const done = (saved: number) => {
+    const done = (saved: number, succeeded: boolean) => {
       this.inFlight.delete(reference);
       const next = this.queued.get(reference);
       this.queued.delete(reference);
-      if (next !== undefined && next !== saved) this.send(base, reference, next, saved);
-      else this.write(reference, saved);
+      if (next !== undefined && next !== saved) {
+        this.send(base, reference, next, saved);
+        return;
+      }
+      this.write(reference, saved);
+      if (succeeded) {
+        this.confirmedRevision.update((n) => n + 1);
+      }
     };
 
     if (entryId > 0 && qty === 0) {
       this.http.delete<void>(`${base}/api/collection/${entryId}`).subscribe({
         next: () => {
           this.entryIds.delete(reference);
-          done(0);
+          done(0, true);
         },
-        error: () => done(before),
+        error: () => done(before, false),
       });
       return;
     }
@@ -346,14 +384,14 @@ export class CollectionService {
           { headers: new HttpHeaders({ 'Content-Type': 'application/merge-patch+json', Accept: 'application/json' }) },
         )
         .subscribe({
-          next: () => done(qty),
-          error: () => done(before),
+          next: () => done(qty, true),
+          error: () => done(before, false),
         });
       return;
     }
 
     if (qty === 0) {
-      done(0);
+      done(0, false);
       return;
     }
 
@@ -363,9 +401,9 @@ export class CollectionService {
         next: (res) => {
           const newId = Number(res?.id ?? 0);
           if (newId > 0) this.entryIds.set(reference, newId);
-          done(qty);
+          done(qty, true);
         },
-        error: () => done(before),
+        error: () => done(before, false),
       });
   }
 
@@ -483,27 +521,42 @@ export class CollectionService {
   }
 
   /** Playset progress buckets (`GET /api/collection/playset` via collection service relay). */
-  async getPlaysetSummary(rarity = ''): Promise<PlaysetSummaryBucket[]> {
+  async getPlaysetSummary(rarity: string | readonly string[] = ''): Promise<PlaysetSummaryBucket[]> {
     const base = this.bootstrap.collectionApiUrl();
     if (!base) return [];
     let hp = new HttpParams().set('locale', cardLocale());
-    if (rarity) hp = hp.append('rarity[]', rarity);
+    const rarities = Array.isArray(rarity) ? rarity : rarity ? [rarity] : [];
+    for (const r of rarities) {
+      if (r) hp = hp.append('rarity[]', r);
+    }
     const raw = await firstValueFrom(this.http.get<unknown>(`${base}/api/collection/playset`, { params: hp }));
     return normalizeBuckets(raw);
   }
 
   /** Paginated playset cards (`GET /api/collection/playset/cards` via collection service relay). */
-  async getPlaysetCards(query: { page: number; itemsPerPage?: number; rarity?: string; copies?: string; name?: string }): Promise<PlaysetCardsPage> {
+  async getPlaysetCards(query: PlaysetCardsQuery): Promise<PlaysetCardsPage> {
     const base = this.bootstrap.collectionApiUrl();
-    if (!base) return { cards: [], totalItems: 0 };
+    if (!base) return { cards: [], totalItems: 0, summary: null };
     const page = Math.max(1, query.page);
     const perPage = Math.min(100, Math.max(1, query.itemsPerPage ?? 30));
     let hp = new HttpParams()
       .set('locale', cardLocale())
       .set('page', String(page))
       .set('itemsPerPage', String(perPage));
-    if (query.rarity) hp = hp.append('rarity[]', query.rarity);
-    if (query.copies) hp = hp.append('copies[]', query.copies);
+    for (const s of query.cardSets ?? []) {
+      if (s) hp = hp.append('cardSet[]', s);
+    }
+    for (const f of query.factions ?? []) {
+      if (f) hp = hp.append('faction[]', f);
+    }
+    const rarities = query.rarities?.length ? query.rarities : query.rarity ? [query.rarity] : [];
+    for (const r of rarities) {
+      if (r) hp = hp.append('rarity[]', r);
+    }
+    const copies = Array.isArray(query.copies) ? query.copies : query.copies ? [query.copies] : [];
+    for (const c of copies) {
+      if (c) hp = hp.append('copies[]', c);
+    }
     const q = query.name?.trim();
     if (q) hp = hp.set('name', q);
     const res = await firstValueFrom(
@@ -511,6 +564,20 @@ export class CollectionService {
     );
     const rawItems = res.items ?? res.member ?? res.cards ?? [];
     const cards = rawItems.map(normalizePlaysetCard).filter((c) => !!c.reference);
-    return { cards, totalItems: res.totalItems ?? res.iter?.total ?? cards.length };
+    const rawSum = res.summary;
+    const summary: PlaysetCardsSummary | null =
+      rawSum && rawSum.ownedBuckets
+        ? {
+            totalOwned: Number(rawSum.totalOwned ?? 0),
+            totalVersions: Number(rawSum.totalVersions ?? 0),
+            ownedBuckets: {
+              '0': Number(rawSum.ownedBuckets['0'] ?? 0),
+              '1-2': Number(rawSum.ownedBuckets['1-2'] ?? 0),
+              '3': Number(rawSum.ownedBuckets['3'] ?? 0),
+              '4plus': Number(rawSum.ownedBuckets['4plus'] ?? 0),
+            },
+          }
+        : null;
+    return { cards, totalItems: res.totalItems ?? res.iter?.total ?? cards.length, summary };
   }
 }

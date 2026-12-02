@@ -122,6 +122,7 @@
       "description_fr": "Importation de decklists depuis les exports ZIP/CSV du site officiel Altered.",
       "icon": "file-input",
       "services": ["decks"],
+      "proxy_services": ["decks"],
       "slug_aliases": [["equinox-deck-import", "equinox-import"]],
       "pages": [
         { "slug": "equinox-deck-import", "title_en": "Import Decks from the Altered Site Export", "title_fr": "Importer des decks depuis l'export du site Altered" }

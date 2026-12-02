@@ -18,6 +18,7 @@ import { RichScriptRunner } from './rich-scripts';
   selector: 'ac-rich-content',
   host: {
     '(click)': 'onClick($event)',
+    '(keydown)': 'onKeydown($event)',
     '[class.ac-prose]': 'prose()',
     '[innerHTML]': 'rendered()',
   },
@@ -53,12 +54,32 @@ export class AcRichContent implements OnDestroy {
       const raw = this.html();
       this.bootstrap.flags();
       this.neutralizeBlockedAnchors();
+      this.enhanceCardEmbeds();
       const run = this.trusted() && this.executeScripts() && !!raw;
       if (run) {
         void this.scripts.run(this.el, this.doc);
       } else {
         this.scripts.cleanup();
       }
+    });
+  }
+
+  private enhanceCardEmbeds(): void {
+    const embeds = Array.from(this.el.querySelectorAll<HTMLElement>('.altered-card-embed'));
+    for (const embed of embeds) {
+      if (embed.matches('a[href], button')) continue;
+      if (!embed.hasAttribute('tabindex')) embed.setAttribute('tabindex', '0');
+      if (!embed.hasAttribute('role')) embed.setAttribute('role', 'button');
+    }
+  }
+
+  private openCardEmbed(embed: HTMLElement): void {
+    const data = parseCardEmbedDataset(embed.dataset, embed.querySelector('img')?.src ?? '');
+    this.overlay.open(RichCardLightboxOverlay, {
+      title: data.ref || $localize`:@@cardZoom.detail:Accéder au détail`,
+      width: 400,
+      bare: true,
+      data,
     });
   }
 
@@ -78,6 +99,16 @@ export class AcRichContent implements OnDestroy {
     this.scripts.cleanup();
   }
 
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const embed = target.closest<HTMLElement>('.altered-card-embed');
+    if (!embed || !this.el.contains(embed)) return;
+    event.preventDefault();
+    this.openCardEmbed(embed);
+  }
+
   protected onClick(event: MouseEvent): void {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -85,13 +116,7 @@ export class AcRichContent implements OnDestroy {
     const embed = target.closest<HTMLElement>('.altered-card-embed');
     if (embed && this.el.contains(embed)) {
       event.preventDefault();
-      const data = parseCardEmbedDataset(embed.dataset, embed.querySelector('img')?.src ?? '');
-      this.overlay.open(RichCardLightboxOverlay, {
-        title: data.ref || $localize`:@@cardZoom.detail:Accéder au détail`,
-        width: 400,
-        bare: true,
-        data,
-      });
+      this.openCardEmbed(embed);
       return;
     }
 
@@ -105,7 +130,7 @@ export class AcRichContent implements OnDestroy {
       event.preventDefault();
       return;
     }
-    const spaPath = resolveRichLinkRoute(href, this.bootstrap.baseUrl());
+    const spaPath = resolveRichLinkRoute(href, this.bootstrap.baseUrl(), this.bootstrap.codePageSlugs());
     if (spaPath) {
       event.preventDefault();
       void this.router.navigateByUrl(spaPath);

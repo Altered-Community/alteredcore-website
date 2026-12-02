@@ -1,7 +1,7 @@
 .new-deck-body {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--ac-space-4);
   padding: var(--ac-space-4);
 }
 .heroes {
@@ -43,7 +43,7 @@
 .side {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--ac-space-4);
   min-width: 0;
 }
 .field {
@@ -98,7 +98,7 @@ legend {
   }
   .heroes {
     flex: 1 1 auto;
-    gap: 14px;
+    gap: var(--ac-space-3);
     border-right: 1px solid var(--ac-color-border);
     --ac-hero-selector-bleed: 0px;
   }
@@ -118,7 +118,7 @@ legend {
   }
   .new-deck-footer {
     background: var(--ac-color-bg-subtle);
-    padding: 14px var(--ac-space-6);
+    padding: var(--ac-space-3) var(--ac-space-6);
   }
   .new-deck-footer .note {
     color: var(--ac-color-text-2);

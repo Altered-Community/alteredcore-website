@@ -66,7 +66,9 @@ assertSame(false, $bySlugDisabled['decks']['feature_active'] ?? true, 'featureAl
 assertSame(false, $bySlugDisabled['deckbuilder']['feature_active'] ?? true, 'featureAllPages marks disabled rebuilder deckbuilder page inactive');
 assertSame(true, $bySlugDisabled['cards']['feature_active'] ?? false, 'featureAllPages keeps active cards page active');
 
-assertSame(false, featureServiceAvailable('decks', ['rebuilder']), 'featureServiceAvailable disables decks proxy when rebuilder is inactive');
+assertSame(true, featureServiceAvailable('decks', ['rebuilder']), 'featureServiceAvailable keeps decks proxy active when equinox-import is still active');
+assertSame(true, featureServiceAvailable('decks', ['equinox-import']), 'featureServiceAvailable keeps decks proxy active when rebuilder is still active');
+assertSame(false, featureServiceAvailable('decks', ['rebuilder', 'equinox-import']), 'featureServiceAvailable disables decks proxy when both rebuilder and equinox-import are inactive');
 assertSame(true, featureServiceAvailable('decks', ['cards']), 'featureServiceAvailable keeps decks proxy active when only cards is inactive');
 assertSame(false, featureServiceAvailable('collection', ['cards']), 'featureServiceAvailable disables collection proxy when cards is inactive');
 assertSame(false, featureServiceAvailable('ownership', ['ownership']), 'featureServiceAvailable disables ownership proxy when ownership is inactive');
@@ -103,3 +105,32 @@ $evStatuses = featureServiceStatuses('events');
 assertSame(true, in_array('ATT API key', array_column($evStatuses, 'label'), true), 'events reports ATT API key readiness via spa-hooks service_status');
 $rbStatuses = featureServiceStatuses('rebuilder');
 assertSame(true, count($rbStatuses) >= 1, 'rebuilder reports core decks service readiness');
+
+// 9. Alias-aware toggleHiddenPageSlug computation
+assertSame([], FeaturePolicy::computeToggledHiddenSlugs(['rebuilder'], 'decks'), 'unhiding alias decks clears stored rebuilder peer');
+assertSame(['boosters'], FeaturePolicy::computeToggledHiddenSlugs(['ownership-history', 'boosters'], 'history'), 'unhiding history removes ownership-history while keeping unrelated slugs');
+assertSame(['boosters', 'decks'], FeaturePolicy::computeToggledHiddenSlugs(['boosters'], 'decks'), 'hiding visible decks appends decks');
+assertSame(null, FeaturePolicy::computeToggledHiddenSlugs([], 'nonexistent-slug'), 'computeToggledHiddenSlugs rejects unknown slugs');
+
+// 10. Card artwork route_meta hook and legacy /pages/rebuilder/* redirects
+if (!defined('CDN_URL')) {
+    define('CDN_URL', 'https://cdn.alteredcore.org');
+}
+if (!defined('BASE_URL')) {
+    define('BASE_URL', '');
+}
+$cardsHook = FeaturePolicy::loadHooks(FeaturePolicy::definitions()['cards']);
+$cardCommonMeta = ($cardsHook['route_meta'])('card', '', ['ref' => 'ALT_CORE_B_AX_01_C'], 'en');
+assertSame('https://cdn.alteredcore.org/cards/assets/CORE/ALT_CORE_B_AX_01_C.webp', $cardCommonMeta['image'] ?? null, 'cards route_meta sets common card artwork og:image');
+$cardUniqueMeta = ($cardsHook['route_meta'])('card', '', ['id' => 'ALT_ALIZE_B_LY_12_U_9876'], 'fr');
+assertSame('Carte', $cardUniqueMeta['title'] ?? null, 'cards route_meta localizes French title');
+assertSame('https://cdn.alteredcore.org/cards/assets/ALIZE/ALT_ALIZE_B_LY_12_U.webp', $cardUniqueMeta['image'] ?? null, 'cards route_meta strips Unique serial from artwork og:image and accepts ?id=');
+assertSame(null, ($cardsHook['route_meta'])('card', '', ['ref' => '../bad'], 'en'), 'cards route_meta rejects invalid ref');
+
+$rebuilderHook = FeaturePolicy::loadHooks(FeaturePolicy::definitions()['rebuilder']);
+assertSame('/pages/deck?id=abc-123', ($rebuilderHook['redirects'])('/pages/rebuilder/decks/abc-123', []), 'rebuilder redirects /pages/rebuilder/decks/{id}');
+assertSame('/pages/deck?id=abc-123&tab=description', ($rebuilderHook['redirects'])('/pages/rebuilder/decks/abc-123/description', []), 'rebuilder redirects /pages/rebuilder/decks/{id}/description');
+assertSame('/pages/deck?id=abc-123', ($rebuilderHook['redirects'])('/pages/rebuilder/deck', ['id' => 'abc-123']), 'rebuilder redirects /pages/rebuilder/deck?id=...');
+assertSame('/pages/deckbuilder?id=abc-123&view=main', ($rebuilderHook['redirects'])('/pages/rebuilder/decks/abc-123/edit/main', []), 'rebuilder redirects /pages/rebuilder/decks/{id}/edit/main');
+assertSame('/pages/deckbuilder', ($rebuilderHook['redirects'])('/pages/rebuilder/decks/new', []), 'rebuilder redirects /pages/rebuilder/decks/new');
+assertSame(null, ($rebuilderHook['redirects'])('/pages/cards', []), 'rebuilder redirect returns null for unrelated paths');

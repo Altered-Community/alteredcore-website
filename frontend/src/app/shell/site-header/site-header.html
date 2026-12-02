@@ -48,7 +48,7 @@
       <nav #navList class="az-nav-list" [attr.aria-label]="labels.menu">
         @for (item of navItems(); track item.id) {
           @if (item.isSidebarToggle) {
-            <button type="button" class="nav-link" [title]="item.label" (click)="openSidebar.emit()">
+            <button type="button" class="nav-link" [title]="item.label" [attr.aria-label]="item.hideLabel ? item.label : null" (click)="openSidebar.emit()">
               @if (item.icon) {
                 <ac-icon [name]="item.icon" [size]="18" />
               }
@@ -64,6 +64,7 @@
               [class.show]="openMegaId() === item.id"
               [attr.aria-expanded]="openMegaId() === item.id"
               [title]="item.label"
+              [attr.aria-label]="item.hideLabel ? item.label : null"
               (click)="toggleMega(item.id)"
             >
               @if (item.icon) {
@@ -82,6 +83,7 @@
               routerLinkActive="active"
               [routerLinkActiveOptions]="{ exact: route.path === '/' && !route.queryParams }"
               [title]="item.label"
+              [attr.aria-label]="item.hideLabel ? item.label : null"
               (click)="closePanels()"
             >
               @if (item.icon) {
@@ -98,6 +100,7 @@
               [attr.target]="isExternal(item.url, item.isBlank) ? '_blank' : null"
               [attr.rel]="isExternal(item.url, item.isBlank) ? 'noopener noreferrer' : null"
               [title]="item.label"
+              [attr.aria-label]="item.hideLabel ? item.label : null"
               (click)="closePanels()"
             >
               @if (item.icon) {

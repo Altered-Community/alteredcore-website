@@ -26,8 +26,13 @@ describe('Account tabs rarities', () => {
       const f = defaultFilters(source);
       expect(f.rarities).toEqual(['COMMON', 'RARE', 'EXALTED', 'UNIQUE']);
       expect(ownedParams(source, f, ['AX'], 1, 36, standard).getAll('rarity[]')).toBeNull();
-      expect(f.sets).toContain('COREKS');
+      if (source === 'favorites') {
+        expect(f.sets).toEqual([]);
+      } else {
+        expect(f.sets).toContain('COREKS');
+      }
     }
+    expect(defaultFilters('owned').types).toEqual([]);
     expect(defaultFilters('all').sets).not.toContain('COREKS');
   });
 
@@ -55,9 +60,25 @@ describe('Collection and digital ownership query', () => {
       const p = ownedParams(source, { ...defaultFilters(source), rarities: ['COMMON', 'RARE'] }, ['AX', 'BR'], 1, 36);
       expect(p.getAll('rarity[]')).toEqual(['COMMON', 'RARE']);
       expect(p.getAll('faction[]')).toEqual(['AX', 'BR']);
-      expect(p.getAll('cardType[]')?.length).toBe(4);
+      expect(p.getAll('cardType[]')).toEqual(source === 'owned' ? null : ['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
       expect(p.getAll('cardSet[]')).toEqual(defaultFilters(source).sets);
       expect(p.has('rarity')).toBe(false);
+    }
+  });
+
+  it('forwards isBanned, isErrated, isSuspended, and costRelation on collection and owned queries', () => {
+    for (const source of ['collection', 'owned'] as const) {
+      const p = ownedParams(
+        source,
+        { ...defaultFilters(source), isBanned: true, isErrated: true, isSuspended: true, costRelation: 'main_gt' },
+        ['AX'],
+        1,
+        36,
+      );
+      expect(p.get('isBanned')).toBe('true');
+      expect(p.get('isErrated')).toBe('true');
+      expect(p.get('isSuspended')).toBe('true');
+      expect(p.get('costRelation')).toBe('mainHigher');
     }
   });
   it('sends contiguous ranges, disjoint lists, recall costs and powers to both collection and ownership proxies', () => {

@@ -61,7 +61,7 @@ $selfUrl   = BASE_URL . '/admin/feature?section=altered-json';
 ?>
 
 <div class="admin-header-bar">
-    <h1><i class="fa-solid fa-code me-2"></i>Altered JSON</h1>
+    <h1><?= ac_icon('code', 'me-2') ?>Altered JSON</h1>
     <span class="text-muted small"><?= h($fileSize) ?> — last modified <?= h($fileMtime) ?></span>
 </div>
 
@@ -96,10 +96,10 @@ $selfUrl   = BASE_URL . '/admin/feature?section=altered-json';
             <label class="fw-bold mb-0" style="font-size:.9rem">data/<?= h($selectedFile) ?></label>
             <div class="d-flex gap-2">
                 <button type="button" id="btn-format" class="btn btn-sm btn-outline-secondary">
-                    <i class="fa-solid fa-indent me-1"></i>Format JSON
+                    <?= ac_icon('list-indent-increase', 'me-1') ?>Format JSON
                 </button>
                 <button type="button" id="btn-validate" class="btn btn-sm btn-outline-secondary">
-                    <i class="fa-solid fa-check me-1"></i>Validate
+                    <?= ac_icon('check', 'me-1') ?>Validate
                 </button>
             </div>
         </div>
@@ -110,10 +110,10 @@ $selfUrl   = BASE_URL . '/admin/feature?section=altered-json';
 
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-sm btn-primary-altered">
-            <i class="fa-solid fa-floppy-disk me-1"></i>Save
+            <?= ac_icon('save', 'me-1') ?>Save
         </button>
         <a href="<?= h($selfUrl . '&file=' . urlencode($selectedFile)) ?>" class="btn btn-sm btn-outline-secondary">
-            <i class="fa-solid fa-rotate-left me-1"></i>Reset
+            <?= ac_icon('rotate-ccw', 'me-1') ?>Reset
         </a>
     </div>
 </form>

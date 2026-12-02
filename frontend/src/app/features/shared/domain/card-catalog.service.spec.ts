@@ -217,4 +217,170 @@ describe('CardCatalogService', () => {
       resetRuntimeConfigForTests();
     }
   });
+
+  it('unwraps language-keyed rulings & structured lore elements (with en fallback and array compat) in groupDetails()', () => {
+    let details: unknown;
+    catalog.groupDetails('ALT_CORE_B_AX_04_C', 'fr').subscribe((d) => (details = d));
+    const req = http.expectOne(
+      (r) => r.url === `${catalog.legacyBaseUrl}/api/card_groups` && r.params.get('cards.reference') === 'ALT_CORE_B_AX_04_C',
+    );
+    req.flush({
+      member: [
+        {
+          cardRulings: {
+            en: [{ question: 'EN Q?', answer: 'EN A.', rulingDate: '2025-01-10T00:00:00Z' }],
+            fr: [{ question: 'FR Q ?', answer: 'FR A.', rulingDate: '2025-02-20T00:00:00Z' }],
+          },
+          loreEntries: {
+            en: [
+              {
+                elements: [
+                  { type: 'FLAVOR_TEXT', text: 'EN quote' },
+                  { type: 'STORY', text: 'EN story' },
+                  { type: 'NARRATOR', text: 'EN narrator' },
+                  { type: 'DATE', text: '392 AC' },
+                ],
+              },
+            ],
+            fr: [
+              {
+                elements: [
+                  { type: 'FLAVOR_TEXT', text: '#N/A' },
+                  { type: 'STORY', text: 'N/A' },
+                ],
+              },
+              {
+                elements: [
+                  { type: 'FLAVOR_TEXT', text: 'Citation FR' },
+                  { type: 'STORY', text: 'Histoire FR' },
+                ],
+              },
+              {
+                elements: [
+                  { type: 'FLAVOR_TEXT', text: 'Citation FR' },
+                  { type: 'STORY', text: 'Histoire FR' },
+                  { type: 'NARRATOR', text: 'Sierra' },
+                  { type: 'DATE', text: '393 AC' },
+                ],
+              },
+            ],
+          },
+          cards: [{ reference: 'ALT_CORE_B_AX_04_C' }],
+        },
+      ],
+    });
+    expect(details).toEqual({
+      rulings: [{ question: 'FR Q ?', answer: 'FR A.', rulingDate: '2025-02-20T00:00:00Z' }],
+      lore: [
+        {
+          flavorText: 'Citation FR',
+          story: 'Histoire FR',
+          narrator: 'Sierra',
+          date: '393 AC',
+          elements: [
+            { type: 'FLAVOR_TEXT', text: 'Citation FR' },
+            { type: 'STORY', text: 'Histoire FR' },
+            { type: 'NARRATOR', text: 'Sierra' },
+            { type: 'DATE', text: '393 AC' },
+          ],
+        },
+      ],
+      prints: [{ reference: 'ALT_CORE_B_AX_04_C' }],
+    });
+
+    // Falls back to EN when requested lang is absent, and preserves array shape / legacy title+body
+    let fallback: unknown;
+    catalog.groupDetails('ALT_CORE_B_AX_05_C', 'de').subscribe((d) => (fallback = d));
+    http
+      .expectOne((r) => r.url === `${catalog.legacyBaseUrl}/api/card_groups` && r.params.get('cards.reference') === 'ALT_CORE_B_AX_05_C')
+      .flush({
+        member: [
+          {
+            cardRulings: { en: [{ question: 'Only EN', answer: 'Yes', rulingDate: '2025-03-01' }] },
+            loreEntries: [{ id: 'l1', title: 'Legacy Title', body: 'Legacy Body' }],
+            cards: [],
+          },
+        ],
+      });
+    expect(fallback).toEqual({
+      rulings: [{ question: 'Only EN', answer: 'Yes', rulingDate: '2025-03-01' }],
+      lore: [{ id: 'l1', title: 'Legacy Title', body: 'Legacy Body' }],
+      prints: [],
+    });
+  });
+
+  it('fetches siblingPrints() by localized name + faction, excluding UNIQUE groups and 3-digit serialized prints', () => {
+    let prints: unknown;
+    catalog.siblingPrints('Kelon Elemental', 'AX', 'en').subscribe((p) => (prints = p));
+    const req = http.expectOne(
+      (r) =>
+        r.url === `${catalog.legacyBaseUrl}/api/card_groups` &&
+        r.params.get('name[en]') === 'Kelon Elemental' &&
+        r.params.getAll('faction.code[]')?.join(',') === 'AX' &&
+        r.params.get('itemsPerPage') === '20',
+    );
+    req.flush({
+      member: [
+        {
+          name: { en: 'Kelon Elemental' },
+          rarity: { reference: 'COMMON' },
+          cards: [
+            { reference: 'ALT_CORE_B_AX_04_C', cardSet: { reference: 'CORE', name: 'Beyond the Gates' }, variation: 'standard' },
+            { reference: 'ALT_CORE_A_AX_04_C', set: { reference: 'CORE' } },
+            { reference: 'ALT_DUSTERCB_P_AX_04_C_001' },
+          ],
+        },
+        {
+          name: { en: 'Kelon Elemental' },
+          rarity: { reference: 'UNIQUE' },
+          cards: [{ reference: 'ALT_CORE_B_AX_04_U_1234' }],
+        },
+        {
+          name: { en: 'Other Kelon Elemental' },
+          rarity: { reference: 'RARE' },
+          cards: [{ reference: 'ALT_CORE_B_AX_99_R1' }],
+        },
+      ],
+    });
+    expect(prints).toEqual([
+      {
+        reference: 'ALT_CORE_B_AX_04_C',
+        cardSet: { reference: 'CORE', name: 'Beyond the Gates' },
+        set: { reference: 'CORE', name: 'Beyond the Gates' },
+        rarity: { reference: 'COMMON' },
+        variation: 'standard',
+      },
+      {
+        reference: 'ALT_CORE_A_AX_04_C',
+        cardSet: { reference: 'CORE' },
+        set: { reference: 'CORE' },
+        rarity: { reference: 'COMMON' },
+        variation: 'alt-art',
+      },
+    ]);
+  });
+
+  it('encodes isBanned, isErrated, isSuspended and costRelation into both unified and legacy search params', () => {
+    const unified = buildUnifiedSearchParams({
+      isBanned: true,
+      isErrated: true,
+      isSuspended: true,
+      costRelation: 'main_gt',
+    });
+    expect(unified.get('isBanned')).toBe('true');
+    expect(unified.get('isErrated')).toBe('true');
+    expect(unified.get('isSuspended')).toBe('true');
+    expect(unified.get('costRelation')).toBe('mainHigher');
+
+    const legacy = buildLegacyCardsSearchParams({
+      isBanned: true,
+      isErrated: true,
+      isSuspended: true,
+      costRelation: 'recall_gt',
+    });
+    expect(legacy.get('isBanned')).toBe('true');
+    expect(legacy.get('isErrated')).toBe('true');
+    expect(legacy.get('isSuspended')).toBe('true');
+    expect(legacy.get('costRelation')).toBe('recallHigher');
+  });
 });

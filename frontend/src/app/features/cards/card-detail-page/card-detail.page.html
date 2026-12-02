@@ -25,8 +25,21 @@
     @if (card(); as c) {
       <div class="card-detail-grid">
         <div class="card-detail-media">
-          <button type="button" class="card-detail-art-btn" (click)="toggleArt()" i18n-title="@@cardDetail.toggleArt" title="Afficher l'illustration / la carte">
-            <ac-card-art [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" />
+          <button
+            type="button"
+            class="card-detail-art-btn"
+            (click)="toggleArt()"
+            [attr.title]="toggleArtLabel"
+            [attr.aria-label]="toggleArtLabel"
+            [attr.aria-pressed]="showArt()"
+          >
+            @if (isUnique() && !showArt()) {
+              @if (uniqueRenderCard(); as uc) {
+                <ac-unique-card [card]="uc" [eager]="true" />
+              }
+            } @else {
+              <ac-card-art [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" />
+            }
           </button>
 
           <div class="ac-segmented card-detail-langs" role="group" i18n-aria-label="@@cardDetail.langLabel" aria-label="Langue de la carte">
@@ -91,7 +104,13 @@
               @if (coll.enabled()) {
                 <div class="card-detail-coll-row">
                   <span class="ac-text-small ac-text-muted" i18n="@@cardDetail.collQty">Collection :</span>
-                  <ac-stepper [value]="coll.quantity(c.reference)" [min]="0" [max]="99" (valueChange)="onCollQty($event)" />
+                  <ac-stepper
+                    [value]="coll.quantity(c.reference)"
+                    [min]="0"
+                    [max]="99"
+                    [itemName]="cardName()"
+                    (valueChange)="onCollQty($event)"
+                  />
                 </div>
               }
             </div>
@@ -158,10 +177,13 @@
                 @for (rule of rulings(); track rule.id ?? $index) {
                   <div class="ac-stack ac-stack--sm card-rule-item">
                     @if (locField(rule.question); as q) {
-                      <p class="ac-text-strong">{{ q }}</p>
+                      <p class="ac-text-strong card-rule-text">{{ q }}</p>
                     }
                     @if (locField(rule.answer); as ans) {
-                      <p class="ac-text-small">{{ ans }}</p>
+                      <p class="ac-text-small card-rule-text">{{ ans }}</p>
+                    }
+                    @if (rulingDate(rule); as rDate) {
+                      <time class="ac-text-caption ac-text-muted card-rule-date">{{ rDate }}</time>
                     }
                   </div>
                 } @empty {
@@ -187,9 +209,26 @@
                 </div>
                 <div class="card-prints-grid">
                   @for (pr of prints(); track pr.reference) {
-                    <a routerLink="/pages/card" [queryParams]="{ ref: pr.reference, card_lang: cardLang() }" class="ac-card ac-card--interactive ac-card--sm card-print-tile">
+                    <a
+                      routerLink="/pages/card"
+                      [queryParams]="{ ref: pr.reference, card_lang: cardLang() }"
+                      class="ac-card ac-card--interactive ac-card--sm card-print-tile"
+                      [class.card-print-tile--current]="pr.reference === c.reference"
+                      [attr.aria-current]="pr.reference === c.reference ? 'page' : null"
+                    >
                       <span class="card-print-art"><ac-card-art [reference]="pr.reference" [faction]="c.faction?.code" [sources]="printSources(pr.reference)" /></span>
-                      <span class="ac-text-caption">{{ pr.cardSet?.name || pr.reference }}</span>
+                      <span class="card-print-meta">
+                        <span class="ac-text-caption card-print-set">{{ printSetLabel(pr) }}</span>
+                        <span class="card-print-rarity">
+                          @if (rarityGemUrl(printRarityRef(pr)); as gUrl) {
+                            <img [src]="gUrl" alt="" class="card-detail-badge-img" />
+                          }
+                          <span class="ac-text-caption ac-text-muted">{{ printRarityLabel(pr) }}</span>
+                        </span>
+                        @if (printVariationLabel(pr); as vLabel) {
+                          <span class="ac-tag">{{ vLabel }}</span>
+                        }
+                      </span>
                     </a>
                   }
                 </div>
@@ -200,12 +239,23 @@
               <section class="ac-card ac-stack">
                 <h2 class="ac-section-title" i18n="@@cardDetail.loreTitle">Lore</h2>
                 @for (entry of lore(); track entry.id ?? $index) {
-                  <article class="ac-stack ac-stack--sm">
-                    @if (locField(entry.title); as t) {
-                      <h3 class="ac-text-strong">{{ t }}</h3>
+                  <article class="ac-stack ac-stack--sm card-lore-entry">
+                    @if (entry.flavorText) {
+                      <blockquote class="card-lore-flavor">{{ entry.flavorText }}</blockquote>
                     }
-                    @if (locField(entry.body); as b) {
-                      <p class="ac-prose">{{ b }}</p>
+                    @for (para of loreStoryParagraphs(entry); track $index) {
+                      <p class="ac-prose card-lore-story">{{ para }}</p>
+                    }
+                    @if (loreAttribution(entry); as attr) {
+                      <footer class="ac-text-caption ac-text-muted card-lore-attribution">— {{ attr }}</footer>
+                    }
+                    @if (!entry.flavorText && !entry.story) {
+                      @if (locField(entry.title); as t) {
+                        <h3 class="ac-text-strong">{{ t }}</h3>
+                      }
+                      @if (locField(entry.body); as b) {
+                        <p class="ac-prose">{{ b }}</p>
+                      }
                     }
                   </article>
                 } @empty {
@@ -222,15 +272,33 @@
                     <button type="button" (click)="auth.login()" acButton size="sm" icon="log-in" i18n="@@login.submit">Se connecter</button>
                   </div>
                 } @else {
-                  <div class="ac-input-icon">
-                    <ac-icon name="search" />
-                    <input
-                      type="search"
-                      class="ac-input"
-                      [placeholder]="deckSearchPh"
-                      [value]="deckFilter()"
-                      (input)="onDeckSearch($event)"
-                    />
+                  <div class="card-deck-controls">
+                    <div class="ac-input-icon card-deck-search">
+                      <ac-icon name="search" />
+                      <input
+                        type="search"
+                        class="ac-input"
+                        [attr.aria-label]="deckSearchPh"
+                        [placeholder]="deckSearchPh"
+                        [value]="deckFilter()"
+                        (input)="onDeckSearch($event)"
+                      />
+                    </div>
+                    <div class="card-deck-factions" role="group" i18n-aria-label="@@search.filters.faction" aria-label="Faction">
+                      @for (f of factions; track f.code) {
+                        <button
+                          type="button"
+                          class="ac-chip ac-chip--icon"
+                          [attr.data-faction]="f.code"
+                          [attr.aria-pressed]="deckFaction() === f.code"
+                          [attr.aria-label]="f.name"
+                          [attr.title]="f.name"
+                          (click)="selectDeckFaction(f.code)"
+                        >
+                          <img class="ac-chip__img" [src]="f.icon" alt="" />
+                        </button>
+                      }
+                    </div>
                   </div>
 
                   @if (deckError(); as err) {
@@ -245,17 +313,40 @@
                   } @else {
                     <ul class="ac-list card-deck-list">
                       @for (d of filteredDecks(); track d.id) {
+                        @let dfCode = deckFactionCode(d);
+                        @let dFmt = deckFormat(d);
+                        @let dCount = deckCardCount(d);
                         <li class="card-deck-item">
-                          <ac-feature-link path="/pages/deck" [queryParams]="{ id: d.id }" linkClass="ac-text-strong">{{ d.name }}</ac-feature-link>
+                          <div class="card-deck-info">
+                            @if (factionIconUrl(dfCode); as fUrl) {
+                              <img [src]="fUrl" [alt]="dfCode" class="card-deck-faction-img" />
+                            }
+                            <div class="card-deck-body">
+                              <ac-feature-link path="/pages/deck" [queryParams]="{ id: d.id }" linkClass="ac-text-strong card-deck-name">{{ d.name }}</ac-feature-link>
+                              <div class="card-deck-meta ac-text-caption ac-text-muted">
+                                @if (deckHeroName(d); as hero) {
+                                  <span>{{ hero }}</span>
+                                }
+                                @if (dCount !== null) {
+                                  <span>{{ dCount }} <span i18n="@@cardDetail.deckCards">cartes</span></span>
+                                }
+                                <span
+                                  class="ac-badge"
+                                  [class.ac-badge--blue]="dFmt.badgeTone === 'blue'"
+                                  [class.ac-badge--violet]="dFmt.badgeTone === 'violet'"
+                                >{{ dFmt.label }}</span>
+                              </div>
+                            </div>
+                          </div>
                           <button
                             type="button"
                             acButton
                             variant="add"
                             size="sm"
-                            [disabled]="deckBusyId() === d.id"
+                            [disabled]="deckBusyId() === d.id || isDeckAdded(d.id)"
                             (click)="addToDeck(d.id)"
                           >
-                            @if (deckAddedId() === d.id) {
+                            @if (isDeckAdded(d.id)) {
                               <span i18n="@@cardDetail.added">Ajouté !</span>
                             } @else {
                               <span i18n="@@cardDetail.addToDeck">Ajouter au deck</span>

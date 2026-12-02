@@ -30,6 +30,9 @@ if (!$userId) {
 
 $modes = [];
 $modesResult = trFetchLiveTournamentModes($userId);
+if (!empty($modesResult['authExpired'])) {
+    apiAuthExpiredReply();
+}
 if ($modesResult['ok']) {
     foreach ((array)($modesResult['data']['modes'] ?? []) as $m) {
         $d = trModeDisplay((string)$m, $uiLang);
@@ -49,6 +52,9 @@ $index = trFetchLiveTournamentIndex($userId, [
 ]);
 
 if (!$index['ok']) {
+    if (!empty($index['authExpired'])) {
+        apiAuthExpiredReply();
+    }
     apiReply(200, [
         'loggedIn'    => true,
         'modes'       => $modes,

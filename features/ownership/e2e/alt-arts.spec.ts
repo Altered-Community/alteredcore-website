@@ -61,7 +61,7 @@ test('chooses the default alt arts with the keys above each illustration', { tag
   await expect(fee.locator('.own-aa-fan img').first()).toHaveAttribute('src', new RegExp(FEE.alt));
   await expect(fee.getByRole('button', { name: 'Agrandir 1ère carte : Illustration 2' })).toBeVisible();
   // A card of the fan, or an illustration, opens large as on the cards pages.
-  const zoom = page.locator('#card-modal');
+  const zoom = page.locator('[role="dialog"]');
   await fee.getByRole('button', { name: 'Agrandir 1ère carte : Illustration 2' }).click();
   await expect(zoom).toBeVisible();
   await expect(zoom.locator('img').first()).toHaveAttribute('src', new RegExp(FEE.alt));
@@ -70,8 +70,10 @@ test('chooses the default alt arts with the keys above each illustration', { tag
   await page.keyboard.press('Escape');
   await expect(zoom).toBeHidden();
   await fee.getByRole('button', { name: 'Agrandir Illustration 1' }).click();
+  await expect(zoom).toBeVisible();
   await expect(zoom.locator('img').first()).toHaveAttribute('src', new RegExp(FEE.base));
   await page.keyboard.press('Escape');
+  await expect(zoom).toBeHidden();
   // Its only copy owned is on the 1st card: the other cards cannot take it.
   await expect(key(2, '2ème carte')).toBeDisabled();
   await expect(key(2, '3ème carte')).toBeDisabled();

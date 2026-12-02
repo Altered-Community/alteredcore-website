@@ -29,17 +29,10 @@
   text-decoration: underline;
 }
 
-.notice {
-  margin: 0;
-  font-size: var(--ac-font-size-small);
-  color: var(--ac-color-text-2);
+.notice-body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ac-space-1-5);
-}
-
-.notice.warn {
-  color: var(--ac-color-warning);
 }
 
 .error,

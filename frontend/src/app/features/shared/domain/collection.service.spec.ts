@@ -93,25 +93,38 @@ describe('CollectionService relay operations', () => {
     sumReq.flush({
       byFactionAndSet: [
         { faction: 'AX', cardSet: 'CORE', quantities: { '0': 1, '1': 2, '2': 3, '3+': 4 } },
+        { faction: 'BR', cardSet: 'CORE', zero: 2, owned1: 1, owned2: 1, owned3: 5 },
       ],
       byFaction: [],
       bySet: [],
     });
     const buckets = await sumP;
-    expect(buckets).toHaveLength(1);
+    expect(buckets).toHaveLength(2);
     expect(buckets[0].total).toBe(10);
     expect(buckets[0].playsetComplete).toBe(4);
+    expect(buckets[1].owned3).toBe(5);
+    expect(buckets[1].playsetComplete).toBe(5);
 
-    const cardsP = service.getPlaysetCards({ page: 2, itemsPerPage: 20, rarity: 'COMMON', copies: '1-2', name: 'Robin' });
+    const cardsP = service.getPlaysetCards({
+      page: 2,
+      itemsPerPage: 20,
+      cardSets: ['CORE', 'ALIZE'],
+      factions: ['AX', 'BR'],
+      rarities: ['COMMON', 'RARE'],
+      copies: ['0', '1-2'],
+      name: 'Robin',
+    });
     const cardsReq = http.expectOne(
       (r) =>
         r.url === '/api/v1/services/collection/api/collection/playset/cards' &&
         r.params.get('page') === '2' &&
         r.params.get('itemsPerPage') === '20' &&
-        r.params.get('rarity[]') === 'COMMON' &&
-        r.params.get('copies[]') === '1-2' &&
         r.params.get('name') === 'Robin',
     );
+    expect(cardsReq.request.params.getAll('cardSet[]')).toEqual(['CORE', 'ALIZE']);
+    expect(cardsReq.request.params.getAll('faction[]')).toEqual(['AX', 'BR']);
+    expect(cardsReq.request.params.getAll('rarity[]')).toEqual(['COMMON', 'RARE']);
+    expect(cardsReq.request.params.getAll('copies[]')).toEqual(['0', '1-2']);
     cardsReq.flush({
       items: [
         {
@@ -120,17 +133,29 @@ describe('CollectionService relay operations', () => {
           cardSet: 'CORE',
           cardType: 'CHARACTER',
           versions: [
-            { reference: 'ALT_CORE_B_AX_01_C', faction: 'AX', rarity: 'COMMON', owned: 2, imagePath: 'https://cdn/1.jpg' },
-            { reference: 'ALT_CORE_B_AX_01_R1', faction: 'AX', rarity: 'RARE', owned: 0, imagePath: 'https://cdn/2.jpg' },
+            { reference: 'ALT_CORE_B_AX_01_R1', faction: 'AX', rarity: 'RARE', owned: 0, imagePath: 'https://s3.broken/2.jpg' },
+            { reference: 'ALT_CORE_B_AX_01_C', faction: 'AX', rarity: 'COMMON', owned: 2, imagePath: 'https://s3.broken/1.jpg' },
           ],
         },
       ],
       totalItems: 1,
+      summary: {
+        totalOwned: 12,
+        totalVersions: 20,
+        ownedBuckets: { '0': 5, '1-2': 6, '3': 7, '4plus': 2 },
+      },
     });
     const page = await cardsP;
     expect(page.totalItems).toBe(1);
     expect(page.cards[0].reference).toBe('ALT_CORE_B_AX_01_C');
+    expect(page.cards[0].imagePath).toBeNull();
+    expect(page.cards[0].versions.every((v) => v.imagePath === null)).toBe(true);
     expect(page.cards[0].versions).toHaveLength(2);
-    expect(page.cards[0].versions[0].owned).toBe(2);
+    expect(page.cards[0].versions[1].owned).toBe(2);
+    expect(page.summary).toEqual({
+      totalOwned: 12,
+      totalVersions: 20,
+      ownedBuckets: { '0': 5, '1-2': 6, '3': 7, '4plus': 2 },
+    });
   });
 });

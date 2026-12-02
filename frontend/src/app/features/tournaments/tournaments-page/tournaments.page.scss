@@ -7,13 +7,23 @@
   height: 240px;
 }
 
-.tr-row {
-  justify-content: space-between;
+.tr-list > .tr-list__item {
+  display: block;
+  min-height: 0;
+  padding: 0;
 }
 
 .tr-row__main {
+  flex: 1 1 auto;
+  min-width: 0;
   display: grid;
   gap: var(--ac-space-1);
+}
+
+.tr-row__chevron {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--ac-color-text-muted);
 }
 
 .tr-row__title {

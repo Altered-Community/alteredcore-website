@@ -11,7 +11,19 @@
   } @else {
     <app-ownership-subnav active="history" />
 
-    @if (!isLoggedIn()) {
+    @if (authExpired()) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div class="ac-stack ac-stack--sm">
+          <span i18n="@@ownership.sessionExpired">Votre session a expiré. Veuillez vous reconnecter.</span>
+          <div>
+            <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/history')" i18n="@@login.submit">
+              Se connecter
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else if (!isLoggedIn()) {
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@history.loginPrompt">Connectez-vous pour consulter votre historique de propriété numérique.</p>
         <div>
@@ -36,29 +48,92 @@
         </div>
       } @else {
         <div class="ac-card ac-card--flush">
-          <ul class="ac-list">
+          <div class="ac-list">
             @for (evt of events(); track evt.id) {
-              <li>
-                <button type="button" class="ac-list__item history-row" [disabled]="detailLoadingId() === evt.id" (click)="openDetail(evt)">
-                  <div class="history-row__main">
-                    <span class="ac-text-strong">{{ evt.name }}</span>
-                    <span class="ac-text-caption ac-text-muted">{{ formatDate(evt.occurredAt || evt.createdAt) }}</span>
-                  </div>
-                  <div class="history-row__meta">
-                    @if (evt.cardCount) {
-                      <span class="ac-count ac-count--soft">{{ evt.cardCount }}</span>
+              <button
+                type="button"
+                class="ac-list__item history-row"
+                [disabled]="detailLoadingId() === evt.id"
+                (click)="openEvent(evt)"
+              >
+                <div class="history-row__main">
+                  <span class="ac-text-strong">{{ evt.name }}</span>
+                  <span class="ac-text-caption ac-text-muted">{{ formatDate(evt.occurredAt || evt.createdAt) }}</span>
+                  @if (visiblePreview(evt); as previews) {
+                    @if (previews.length) {
+                      <div class="history-preview">
+                        @for (item of previews; track item.reference + '-' + $index) {
+                          <span class="history-preview__item">
+                            @if (isUniqueItem(item)) {
+                              <span class="history-preview__thumb history-preview__thumb--unique">
+                                <ac-unique-card [card]="cardFor(item)" />
+                              </span>
+                            } @else if (item.isBooster) {
+                              @if (boosterThumbUrl(item); as bSrc) {
+                                @if (!brokenBoosters().has(item.reference)) {
+                                  <img
+                                    [src]="bSrc"
+                                    alt=""
+                                    class="history-preview__thumb history-preview__thumb--booster"
+                                    loading="lazy"
+                                    (error)="markBoosterBroken(item.reference)"
+                                  />
+                                } @else {
+                                  <ac-icon name="gift" [size]="16" />
+                                }
+                              } @else {
+                                <ac-icon name="gift" [size]="16" />
+                              }
+                            } @else {
+                              <img [src]="cardThumbUrl(item)" alt="" class="history-preview__thumb" loading="lazy" />
+                            }
+                            @if (!isBoosterOpened(evt)) {
+                              <span class="ac-text-caption">{{ item.name || item.reference }} ×{{ item.quantity }}</span>
+                            }
+                          </span>
+                        }
+                      </div>
                     }
-                    <ac-icon name="chevron-right" [size]="16" />
-                  </div>
-                </button>
-              </li>
+                  }
+                </div>
+                <div class="history-row__meta">
+                  @if ((evt.cardsReceived ?? 0) > 0) {
+                    <span class="ac-badge ac-badge--green history-delta" [attr.aria-label]="cardsReceivedAria(evt.cardsReceived!)">
+                      <ac-icon name="layers" [size]="14" />
+                      <span>+{{ evt.cardsReceived }}</span>
+                    </span>
+                  }
+                  @if ((evt.boostersReceived ?? 0) > 0) {
+                    <span class="ac-badge ac-badge--green history-delta" [attr.aria-label]="boostersReceivedAria(evt.boostersReceived!)">
+                      <ac-icon name="gift" [size]="14" />
+                      <span>+{{ evt.boostersReceived }}</span>
+                    </span>
+                  }
+                  @if ((evt.cardsGiven ?? 0) > 0) {
+                    <span class="ac-badge ac-badge--red history-delta" [attr.aria-label]="cardsGivenAria(evt.cardsGiven!)">
+                      <ac-icon name="layers" [size]="14" />
+                      <span>−{{ evt.cardsGiven }}</span>
+                    </span>
+                  }
+                  @if ((evt.boostersGiven ?? 0) > 0) {
+                    <span class="ac-badge ac-badge--red history-delta" [attr.aria-label]="boostersGivenAria(evt.boostersGiven!)">
+                      <ac-icon name="gift" [size]="14" />
+                      <span>−{{ evt.boostersGiven }}</span>
+                    </span>
+                  }
+                  @if (!hasSignedDeltas(evt) && evt.cardCount) {
+                    <span class="ac-count ac-count--soft">{{ evt.cardCount }}</span>
+                  }
+                  <ac-icon name="chevron-right" [size]="16" />
+                </div>
+              </button>
             } @empty {
-              <li class="ac-empty">
+              <div class="ac-empty">
                 <ac-icon name="history" [size]="28" />
                 <p class="ac-empty__title" i18n="@@history.empty">Aucun événement pour le moment.</p>
-              </li>
+              </div>
             }
-          </ul>
+          </div>
         </div>
       }
     }

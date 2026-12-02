@@ -219,11 +219,11 @@ export class AcSiteHeader {
     if (item.isIframe && item.id > 0) {
       return { path: '/pages/iframe', queryParams: { nav: String(item.id) } };
     }
-    return item.isBlank ? null : resolveSiteRouteTarget(item.url, this.baseUrl());
+    return item.isBlank ? null : resolveSiteRouteTarget(item.url, this.baseUrl(), this.bootstrap.codePageSlugs());
   }
 
   protected routeOfUrl(url: string): SiteRouteTarget | null {
-    return resolveSiteRouteTarget(url, this.baseUrl());
+    return resolveSiteRouteTarget(url, this.baseUrl(), this.bootstrap.codePageSlugs());
   }
 
   protected columnsOf(item: SiteNavItem): NavColumn[] {
@@ -293,10 +293,5 @@ export class AcSiteHeader {
   protected signOut(): void {
     this.closePanels();
     void this.auth.logout();
-  }
-
-  protected navigateAndClose(route: string): void {
-    this.closePanels();
-    void this.router.navigateByUrl(route);
   }
 }

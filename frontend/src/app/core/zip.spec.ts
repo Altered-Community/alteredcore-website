@@ -62,4 +62,24 @@ describe('readZipText', () => {
     const bomb = await zip([{ name: 'decks.csv', text: 'a'.repeat(21 * 1024 * 1024), deflate: true, size: 10 }]);
     await expect(readZipText(bomb, 'decks.csv')).rejects.toBeInstanceOf(ZipError);
   });
+
+  it('prefers case-insensitive path suffix clear/collection.csv and falls back to basename collection.csv only if absent', async () => {
+    const both = await zip([
+      { name: 'export/raw/collection.csv', text: 'raw-data' },
+      { name: 'export/Clear/Collection.CSV', text: 'clear-data' },
+    ]);
+    expect(await readZipText(both, 'clear/collection.csv')).toBe('clear-data');
+
+    const rootClear = await zip([
+      { name: 'other/collection.csv', text: 'other-data' },
+      { name: 'clear/collection.csv', text: 'root-clear-data' },
+    ]);
+    expect(await readZipText(rootClear, 'clear/collection.csv')).toBe('root-clear-data');
+
+    const fallbackOnly = await zip([{ name: 'export/collection.csv', text: 'fallback-data' }]);
+    expect(await readZipText(fallbackOnly, 'clear/collection.csv')).toBe('fallback-data');
+
+    const missing = await zip([{ name: 'export/other.csv', text: 'nope' }]);
+    expect(await readZipText(missing, 'clear/collection.csv')).toBeNull();
+  });
 });

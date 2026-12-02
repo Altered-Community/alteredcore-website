@@ -24,6 +24,47 @@ class GuestSession extends AuthSession {
   }
 }
 
+/**
+ * Validates and normalizes an internal post-login return path.
+ * Strips `baseUrl` when prefixed and rejects open-redirect vectors (protocol-relative `//`,
+ * backslashes `\`, raw or percent-encoded ASCII control characters, or non-leading `/` paths).
+ */
+function hasControlOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true;
+  }
+  return false;
+}
+
+export function safeInternalReturnPath(raw: string | null | undefined, baseUrl = ''): string | null {
+  if (!raw) return null;
+  if (hasControlOrBackslash(raw)) return null;
+  if (/%(?:[01][0-9a-f]|7f|5c)/i.test(raw)) return null;
+  if (!raw.startsWith('/') || raw.startsWith('//')) return null;
+
+  let path = raw;
+  const base = baseUrl.replace(/\/+$/, '');
+  if (base) {
+    if (path === base) {
+      path = '/';
+    } else if (path.startsWith(`${base}/`)) {
+      path = path.slice(base.length);
+    } else if (path.startsWith(`${base}?`) || path.startsWith(`${base}#`)) {
+      path = `/${path.slice(base.length)}`;
+    }
+  }
+
+  if (!path.startsWith('/') || path.startsWith('//') || hasControlOrBackslash(path)) return null;
+  try {
+    const parsed = new URL(path, 'https://ac.invalid');
+    if (parsed.origin !== 'https://ac.invalid') return null;
+  } catch {
+    return null;
+  }
+  return path;
+}
+
 export interface LocalLoginResult {
   ok: boolean;
   error?: string;
@@ -47,12 +88,13 @@ export class AuthService extends AuthSession {
     const win = this.doc.defaultView;
     if (!win) return;
     const auth = this.bootstrap.auth();
-    const target = returnTo || `${win.location.pathname}${win.location.search}${win.location.hash}`;
+    const rawTarget = returnTo || `${win.location.pathname}${win.location.search}${win.location.hash}`;
+    const safePath = safeInternalReturnPath(rawTarget, this.bootstrap.baseUrl()) ?? '/';
     const sep = auth.loginUrl.includes('?') ? '&' : '?';
     const url =
       auth.provider === 'keycloak'
-        ? `${auth.loginUrl}${sep}return=${encodeURIComponent(target)}${action === 'register' ? '&action=register' : ''}`
-        : `${auth.loginUrl}${sep}redirect=${encodeURIComponent(target)}`;
+        ? `${auth.loginUrl}${sep}return=${encodeURIComponent(this.bootstrap.siteUrl(safePath))}${action === 'register' ? '&action=register' : ''}`
+        : `${auth.loginUrl}${sep}redirect=${encodeURIComponent(safePath)}`;
     win.location.assign(url);
   }
 

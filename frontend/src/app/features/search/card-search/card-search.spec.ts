@@ -45,7 +45,15 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
 
   afterEach(() => resetRuntimeConfigForTests());
 
-  async function setup(opts: { loggedIn: boolean; browse: boolean; url?: string; hostServices?: SiteBootstrapPayload['services'] }) {
+  async function setup(opts: {
+    loggedIn: boolean;
+    browse: boolean;
+    url?: string;
+    hostServices?: SiteBootstrapPayload['services'];
+    collectionMode?: boolean;
+    lockedSource?: 'all' | 'collection' | 'owned' | 'favorites' | null;
+    hideTabs?: boolean;
+  }) {
     const services = opts.hostServices ?? {
       cards: 'https://cards.alteredcore.org',
       cdn: 'https://cdn.alteredcore.org',
@@ -53,7 +61,10 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
       collection: '/api/v1/services/collection',
       ownership: '/api/v1/services/ownership',
     };
-    setRuntimeConfigForTests({ services });
+    setRuntimeConfigForTests({
+      services,
+      flags: { collectionMode: opts.collectionMode ?? true, ownershipActive: true },
+    });
     const providers: unknown[] = [
       CardSearchStore,
       provideHttpClient(),
@@ -70,6 +81,8 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(CardSearch);
     fixture.componentRef.setInput('browse', opts.browse);
+    if (opts.lockedSource !== undefined) fixture.componentRef.setInput('lockedSource', opts.lockedSource);
+    if (opts.hideTabs !== undefined) fixture.componentRef.setInput('hideTabs', opts.hideTabs);
     if (!opts.browse) {
       fixture.componentRef.setInput('faction', 'AX');
       fixture.componentRef.setInput('format', 'frontier');
@@ -153,6 +166,65 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
       { label: 'Propriété numérique', disabled: false, selected: false },
       { label: 'Favoris', disabled: false, selected: false },
     ]);
+    cleanup();
+  });
+
+  it('disables the physical collection tab when bootstrap flags.collectionMode is false even if the service is configured', async () => {
+    const { tabs, cleanup } = await setup({
+      loggedIn: true,
+      browse: true,
+      collectionMode: false,
+    });
+    expect(tabs()).toEqual([
+      { label: 'Toutes les cartes', disabled: false, selected: true },
+      { label: 'Collection physique', disabled: true, selected: false },
+      { label: 'Propriété numérique', disabled: false, selected: false },
+      { label: 'Favoris', disabled: false, selected: false },
+    ]);
+    cleanup();
+  });
+
+  it('locks source immediately with zero initial all-cards fetch and hides tabs when lockedSource + hideTabs are set', async () => {
+    const { fixture, http, el, cleanup } = await setup({
+      loggedIn: true,
+      browse: true,
+      lockedSource: 'owned',
+      hideTabs: true,
+    });
+
+    // Tabs bar is hidden.
+    expect(el.querySelector('ac-tabs')).toBeNull();
+
+    // No unified 'all' search request was fired before locking onto 'owned'.
+    expect(http.match((r) => r.url.includes('/api/v2/search'))).toHaveLength(0);
+
+    // Ownership search fired immediately on init.
+    const ownedReqs = http.match((r) => r.url.includes('/api/cards/ownership-search'));
+    expect(ownedReqs).toHaveLength(1);
+    ownedReqs[0].flush({
+      member: [
+        {
+          cardReference: 'ALT_CORE_B_AX_01_C',
+          name: 'Akesha',
+          quantity: 3,
+          rarity: { reference: 'COMMON' },
+          faction: 'AX',
+        },
+      ],
+      totalItems: 1,
+      lastPage: 1,
+    });
+    // Flush physical collection load if triggered so we verify owned cards still render read-only badge, not stepper.
+    http.match((r) => r.url.includes('/api/collection')).forEach((r) => r.flush([{ id: 1, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 }]));
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    const tile = el.querySelector('ac-card-tile');
+    expect(tile).not.toBeNull();
+    expect(tile!.querySelector('.qty')?.textContent?.trim()).toBe('×3');
+    expect(tile!.querySelector('ac-stepper')).toBeNull();
+    expect(tile!.querySelector('ac-card-add')).toBeNull();
+
     cleanup();
   });
 });

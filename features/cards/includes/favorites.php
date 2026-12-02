@@ -1,20 +1,20 @@
 <?php
-// Favorites helpers — cartes favorites par utilisateur, stockées dans notre table DB locale.
+// Favorites helpers — per-user favorite cards stored in our local DB table.
 //
-// Table : {plugin_cac_favorites} (user_id, card_ref, faction, rarity, card_set, created_at).
-// faction/rarity/card_set sont les VRAIS codes fournis par le client au moment du clic étoile
-// (carte déjà normalisée : factionCode, rarity.reference, set.reference). Ils permettent le
-// filtrage Set/Faction/Rareté 100% en SQL, sans re-parser la référence (transfuges non fiables).
+// Table: {plugin_cac_favorites} (user_id, card_ref, faction, rarity, card_set, created_at).
+// faction/rarity/card_set are the actual codes provided by the client when starring a card
+// (already normalized card: factionCode, rarity.reference, set.reference). They enable
+// 100% SQL filtering by Set/Faction/Rarity without re-parsing the reference (out-of-faction cards are unreliable).
 //
-// Toutes les fonctions valident leurs entrées et ne lèvent jamais d'exception.
+// All functions validate their inputs and never throw exceptions.
 
-/** Valide une référence de carte (ALT_...). Renvoie la version normalisée (majuscules) ou ''. */
+/** Validate a card reference (ALT_...). Returns the normalized uppercase string or ''. */
 function cacFavNormalizeRef(string $ref): string {
     $ref = strtoupper(trim($ref));
     return preg_match('/^ALT_[A-Z0-9_]+$/', $ref) ? $ref : '';
 }
 
-/** Normalise un code court (faction / rareté / set) : majuscules, [A-Z0-9_], max 16 car. */
+/** Normalize a short code (faction / rarity / set): uppercase, [A-Z0-9_], max 16 chars. */
 function cacFavNormalizeCode(string $v): string {
     $v = strtoupper(trim($v));
     if (!preg_match('/^[A-Z0-9_]{0,16}$/', $v)) return '';
@@ -22,8 +22,8 @@ function cacFavNormalizeCode(string $v): string {
 }
 
 /**
- * Construit le fragment WHERE des filtres (faction / rarity / set) + ses paramètres.
- * Chaque filtre est un tableau de codes (OR interne, AND entre critères).
+ * Build the WHERE clause fragment for filters (faction / rarity / set) and append its bound params.
+ * Each filter is a list of codes (OR within a filter, AND across criteria).
  */
 function _cacFavFilterSql(array $factions, array $rarities, array $sets, array &$params): string {
     $sql = '';
@@ -39,7 +39,7 @@ function _cacFavFilterSql(array $factions, array $rarities, array $sets, array &
     return $sql;
 }
 
-/** Toutes les références favorites d'un utilisateur (plus récentes d'abord). */
+/** Return all favorite card references for a user (newest first). */
 function cacFavGetRefs(int $userId): array {
     if ($userId <= 0) return [];
     try {
@@ -53,7 +53,7 @@ function cacFavGetRefs(int $userId): array {
     }
 }
 
-/** Nombre de favoris d'un utilisateur (avec filtres optionnels faction/rarity/set). */
+/** Count a user's favorites (with optional faction/rarity/set filters). */
 function cacFavCount(int $userId, array $factions = [], array $rarities = [], array $sets = []): int {
     if ($userId <= 0) return 0;
     try {
@@ -67,7 +67,7 @@ function cacFavCount(int $userId, array $factions = [], array $rarities = [], ar
     }
 }
 
-/** Une page de références favorites (plus récentes d'abord), avec filtres optionnels. */
+/** Return one page of favorite card references (newest first), with optional filters. */
 function cacFavGetPage(int $userId, int $page, int $perPage, array $factions = [], array $rarities = [], array $sets = []): array {
     if ($userId <= 0) return [];
     $perPage = max(1, $perPage);
@@ -89,7 +89,7 @@ function cacFavGetPage(int $userId, int $page, int $perPage, array $factions = [
     }
 }
 
-/** Vrai si la carte est en favori pour cet utilisateur. */
+/** Return true if the card is favorited by this user. */
 function cacFavIsFavorite(int $userId, string $ref): bool {
     $ref = cacFavNormalizeRef($ref);
     if ($userId <= 0 || $ref === '') return false;
@@ -104,7 +104,7 @@ function cacFavIsFavorite(int $userId, string $ref): bool {
     }
 }
 
-/** Ajoute un favori (idempotent) avec ses métadonnées. Renvoie true en cas de succès. */
+/** Add a favorite (idempotent) with its metadata. Returns true on success. */
 function cacFavAdd(int $userId, string $ref, string $faction = '', string $rarity = '', string $cardSet = ''): bool {
     $ref = cacFavNormalizeRef($ref);
     if ($userId <= 0 || $ref === '') return false;
@@ -128,7 +128,7 @@ function cacFavAdd(int $userId, string $ref, string $faction = '', string $rarit
     }
 }
 
-/** Retire un favori. Renvoie true si une ligne a été supprimée. */
+/** Remove a favorite. Returns true if a row was deleted. */
 function cacFavRemove(int $userId, string $ref): bool {
     $ref = cacFavNormalizeRef($ref);
     if ($userId <= 0 || $ref === '') return false;
@@ -144,8 +144,8 @@ function cacFavRemove(int $userId, string $ref): bool {
 }
 
 /**
- * Bascule l'état favori d'une carte (stocke faction/rareté/set à l'ajout).
- * Renvoie le nouvel état : true = désormais favori, false = retiré (ou échec/invalide).
+ * Toggle a card's favorite state (stores faction/rarity/set when adding).
+ * Returns the new state: true = now favorited, false = removed (or failed/invalid).
  */
 function cacFavToggle(int $userId, string $ref, string $faction = '', string $rarity = '', string $cardSet = ''): bool {
     if (cacFavIsFavorite($userId, $ref)) {
@@ -156,8 +156,8 @@ function cacFavToggle(int $userId, string $ref, string $faction = '', string $ra
 }
 
 /**
- * Remplit les métadonnées manquantes d'un favori existant (favori créé depuis card.php/deck.php,
- * sans codes). N'écrase que les lignes dont au moins un champ est vide. Ne touche jamais created_at.
+ * Backfill missing metadata on an existing favorite (created from card/deck views
+ * without codes). Only updates rows where at least one field is empty. Never modifies created_at.
  */
 function cacFavBackfillMeta(int $userId, string $ref, string $faction, string $rarity, string $cardSet): void {
     $ref = cacFavNormalizeRef($ref);
@@ -175,6 +175,6 @@ function cacFavBackfillMeta(int $userId, string $ref, string $faction, string $r
         ));
         $stmt->execute([$faction, $rarity, $cardSet, $userId, $ref]);
     } catch (Throwable $e) {
-        // best-effort, silencieux
+        // best-effort, silent
     }
 }

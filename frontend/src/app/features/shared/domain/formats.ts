@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import type { DeckFormat } from './models';
 
 /**
@@ -127,14 +128,41 @@ export function bgaTag(info: FormatInfo, heroUnavailable: boolean): { label: str
 /** The site's opt-in page for the BGA test team (`/pages/bgatester`) sets this flag. */
 export const BGA_TESTER_KEY = 'bgatester';
 
+function readBgaTesterStorage(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(BGA_TESTER_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/** Shared reactive BGA test-team flag so `BgatesterPage`, `DecksPage`, and pickers stay in sync. */
+export const bgaTesterEnabled = signal<boolean>(readBgaTesterStorage());
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === BGA_TESTER_KEY || e.key === null) {
+      bgaTesterEnabled.set(readBgaTesterStorage());
+    }
+  });
+}
+
+/** Updates the BGA test-team flag in both `localStorage` and the shared reactive signal. */
+export function setBgaTesterEnabled(enabled: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (enabled) localStorage.setItem(BGA_TESTER_KEY, 'true');
+      else localStorage.removeItem(BGA_TESTER_KEY);
+    }
+  } catch {
+    // Keep in-memory signal updated when storage is unavailable.
+  }
+  bgaTesterEnabled.set(enabled);
+}
+
 /** The formats offered in the pickers and filters: the hidden `test` format only for the BGA test team, as on the site. */
 export function visibleFormats(): readonly FormatInfo[] {
-  let tester = false;
-  try {
-    tester = localStorage.getItem(BGA_TESTER_KEY) === 'true';
-  } catch {
-    tester = false;
-  }
+  const tester = bgaTesterEnabled();
   return DECK_FORMATS.filter((f) => !f.hidden || tester);
 }
 

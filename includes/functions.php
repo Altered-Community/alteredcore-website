@@ -75,7 +75,7 @@ if (session_status() === PHP_SESSION_NONE) {
     ]);
 }
 
-function trackPageView(): void {
+function trackPageView(?string $pageOverride = null): void {
     if (strpos($_SERVER['PHP_SELF'] ?? '', '/admin/') !== false) return;
     $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
     if (preg_match('/bot|crawl|spider|slurp|facebookexternalhit|Googlebot|bingbot/i', $ua)) return;
@@ -100,7 +100,12 @@ function trackPageView(): void {
         ]);
     }
 
-    $page = basename($_SERVER['PHP_SELF'] ?? 'index', '.php') ?: 'index';
+    if ($pageOverride !== null && $pageOverride !== '') {
+        $page = substr((string)preg_replace('/[^a-z0-9_-]/i', '', $pageOverride), 0, 100);
+    } else {
+        $page = basename($_SERVER['PHP_SELF'] ?? 'index', '.php');
+    }
+    if ($page === '') $page = 'index';
     try {
         $db = getDB();
         $db->prepare(q(
@@ -111,6 +116,64 @@ function trackPageView(): void {
             "INSERT IGNORE INTO {visitor_log} (visitor_id, date) VALUES (:v, CURDATE())"
         ))->execute([':v' => $visitorId]);
     } catch (Exception $e) { /* tables may not exist yet */ }
+}
+
+/**
+ * Localized maintenance title and message from site_settings with EN/FR defaults.
+ *
+ * @return array{title: string, text: string}
+ */
+function maintenanceContent(?string $uiLang = null): array {
+    $lang  = $uiLang ?? getUiLang();
+    $title = getSetting('maintenance_title_' . $lang)
+          ?: ($lang === 'fr' ? 'Maintenance en cours' : 'Under Maintenance');
+    $text  = getSetting('maintenance_text_' . $lang)
+          ?: ($lang === 'fr'
+              ? 'Le site est temporairement indisponible. Merci de revenir bientôt.'
+              : 'The site is temporarily unavailable. Please come back soon.');
+    return ['title' => $title, 'text' => $text];
+}
+
+/**
+ * Enforce maintenance mode on standalone server-rendered PHP pages (503 + Retry-After).
+ * Visitors with effective admin panel access bypass maintenance.
+ */
+function checkMaintenance(): void {
+    if (getSetting('maintenance_enabled') !== '1') return;
+    if (canViewAdminPanelEffective()) return;
+    $lang     = getUiLang();
+    $content  = maintenanceContent($lang);
+    $title    = $content['title'];
+    $text     = $content['text'];
+    $siteName = getSiteName();
+    $theme    = in_array($_COOKIE['ac_theme'] ?? '', ['light', 'dark'], true) ? $_COOKIE['ac_theme'] : 'light';
+    http_response_code(503);
+    header('Retry-After: 3600');
+    header('Cache-Control: private, no-store, max-age=0');
+    ?>
+<!DOCTYPE html>
+<html lang="<?= h($lang) ?>" data-theme="<?= h($theme) ?>">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= h($title) ?> — <?= h($siteName) ?></title>
+    <meta name="robots" content="noindex, nofollow">
+    <script><?= dsDensityScript() ?></script>
+    <?php foreach (dsDocumentStylesheets() as $_dsRel): ?>
+    <link rel="stylesheet" href="<?= h(dsUrl($_dsRel)) ?>">
+    <?php endforeach; ?>
+</head>
+<body>
+    <main class="ac-page" style="padding-block: var(--ac-space-8); text-align: center;">
+        <img src="<?= h(BASE_URL . '/assets/img/sadrobot.webp') ?>" alt="" style="max-width: 140px; margin: 0 auto var(--ac-space-4); display: block;" loading="lazy">
+        <h1><?= h($title) ?></h1>
+        <p style="color: var(--ac-color-text-muted); max-width: 36rem; margin: var(--ac-space-3) auto;"><?= nl2br(h($text)) ?></p>
+        <p style="color: var(--ac-color-text-muted); font-size: var(--ac-font-size-small);"><?= h($siteName) ?></p>
+    </main>
+</body>
+</html>
+    <?php
+    exit;
 }
 
 function validateImageUpload(array $file): ?string {
@@ -690,6 +753,20 @@ function canViewAdminPanel(): bool {
         return false; // no group assigned = no admin access
     }
     return false;
+}
+
+/**
+ * Effective admin panel access for public-site visibility and maintenance bypasses.
+ * Respects SA / authorized group "View as..." preview: returns false when previewing
+ * a group without `can_access_admin`.
+ */
+function canViewAdminPanelEffective(): bool {
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    if (saIsPreviewingGroup()) {
+        $g = adminGetUserGroup();
+        return $g !== null && !empty($g['can_access_admin']);
+    }
+    return canViewAdminPanel();
 }
 
 function isAdminUser(): bool {

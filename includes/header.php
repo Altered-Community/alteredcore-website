@@ -4,7 +4,64 @@
  * created via Admin -> Pages (pages/template_code.php).
  */
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/core-pages.php';
 initLang();
+checkMaintenance();
+
+$currentPage      = basename($_SERVER['PHP_SELF'] ?? 'index', '.php');
+$isEffectiveAdmin = canViewAdminPanelEffective();
+$dbPageRow        = null;
+$navAccessRows    = [];
+
+// Non-public core templates are always blocked; otherwise check DB visibility and nav_items for non-admins.
+if (!$isEffectiveAdmin && !isset($__corePages[$currentPage])) {
+    try {
+        $__pagesVisStmt = getDB()->prepare(q("SELECT is_visible FROM {pages} WHERE slug = :slug LIMIT 1"));
+        $__pagesVisStmt->execute([':slug' => $currentPage]);
+        $__fetched = $__pagesVisStmt->fetch(PDO::FETCH_ASSOC);
+        if ($__fetched !== false) {
+            $dbPageRow = $__fetched;
+        } else {
+            $navAccessRows = getDB()->query(q("SELECT id, url, is_visible, is_iframe FROM {nav_items}"))->fetchAll(PDO::FETCH_ASSOC);
+        }
+    } catch (Exception $_hpv) {
+        // DB unavailable: treat as unregistered unless core page.
+    }
+}
+
+$__iframeNavIdEarly = ($currentPage === 'iframe') ? (int)($_GET['nav'] ?? 0) : 0;
+if (acEvaluateCodePageAccess($currentPage, $__corePages, $isEffectiveAdmin, $dbPageRow, $navAccessRows, $__iframeNavIdEarly) !== 'allow') {
+    $uiLang   = getUiLang();
+    $siteName = getSiteName();
+    $theme    = in_array($_COOKIE['ac_theme'] ?? '', ['light', 'dark'], true) ? $_COOKIE['ac_theme'] : 'light';
+    http_response_code(404);
+    header('Cache-Control: private, no-store, max-age=0');
+    ?>
+<!DOCTYPE html>
+<html lang="<?= h($uiLang) ?>" data-theme="<?= h($theme) ?>">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>404 — <?= h($siteName) ?></title>
+    <meta name="robots" content="noindex, nofollow">
+    <script><?= dsDensityScript() ?></script>
+    <?php foreach (dsDocumentStylesheets() as $_dsRel): ?>
+    <link rel="stylesheet" href="<?= h(dsUrl($_dsRel)) ?>">
+    <?php endforeach; ?>
+</head>
+<body>
+    <main class="ac-page" style="padding-block: var(--ac-space-8); text-align: center;">
+        <h1>404</h1>
+        <p style="color: var(--ac-color-text-muted);"><?= h($uiLang === 'fr' ? 'Page introuvable.' : 'Page not found.') ?></p>
+        <p><a class="ac-button" href="<?= h(BASE_URL . '/') ?>"><?= h($uiLang === 'fr' ? 'Retour à l’accueil' : 'Back to home') ?></a></p>
+    </main>
+</body>
+</html>
+    <?php
+    exit;
+}
+
+trackPageView($currentPage);
 
 $uiLang = function_exists('getUiLang') ? getUiLang() : 'en';
 $siteName = function_exists('getSiteName') ? getSiteName() : 'Altered Core';

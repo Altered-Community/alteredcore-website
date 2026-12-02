@@ -39,14 +39,14 @@
 
 .search-row .q ::ng-deep input {
   border-radius: var(--ac-radius-lg);
-  height: 44px;
+  height: var(--ac-control-md);
 }
 
 .filters-btn {
   /* Alone at the end of its row when there is no name field (Favoris). */
   margin-left: auto;
-  width: 44px;
-  height: 44px;
+  width: var(--ac-control-md);
+  height: var(--ac-control-md);
   border-radius: var(--ac-radius-lg);
 }
 
@@ -122,7 +122,7 @@
 }
 
 .tools ac-select ::ng-deep select {
-  height: 36px;
+  height: var(--ac-control-sm);
 }
 
 .tools .size {
@@ -135,8 +135,8 @@
   right: var(--ac-space-4);
   bottom: calc(var(--app-search-bottom-inset, env(safe-area-inset-bottom)) + var(--ac-space-3));
   z-index: 18;
-  width: 48px;
-  height: 48px;
+  width: var(--ac-control-lg);
+  height: var(--ac-control-lg);
   border-radius: 50%;
   box-shadow: var(--ac-shadow-e2);
   color: var(--ac-color-text);
@@ -148,7 +148,7 @@
   right: auto;
   bottom: var(--ac-space-5);
   align-self: flex-end;
-  margin-top: calc(-48px - var(--ac-space-4));
+  margin-top: calc(-1 * var(--ac-control-lg) - var(--ac-space-4));
 }
 
 /* ---------- medium and up ---------- */

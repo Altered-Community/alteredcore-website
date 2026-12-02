@@ -1,10 +1,19 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { canRank } from '../../shared/domain/alt-art-defaults';
+import { gemSrc } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardImageUrl } from '../../shared/domain/card-art';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
+import { AcButton } from '../../../ui/buttons';
+import { AcCheckbox } from '../../../ui/fields';
+import { AcIcon } from '../../../ui/icon';
+import { FACTIONS, factionName } from '../../../ui/metier/factions';
+import { AcOverlayService } from '../../../ui/overlay';
+import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
+import { canRank } from '../../shared/domain/alt-art-defaults';
+import { cardImageUrl } from '../../shared/domain/card-art';
+import { RARITY_OPTIONS, TYPE_OPTIONS, UNIQUE_RARITY } from '../../shared/domain/card-filters';
 import {
   OwnershipApiService,
   familyKey,
@@ -12,12 +21,37 @@ import {
   type AltArtFamily,
   type AltArtOptions,
 } from '../../shared/domain/ownership-api.service';
-import { AcButton } from '../../../ui/buttons';
-import { AcCheckbox } from '../../../ui/fields';
-import { AcIcon } from '../../../ui/icon';
-import { AcOverlayService } from '../../../ui/overlay';
-import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
+
+const COST_VALUES = [0, 1, 2, 3, 4, 5, 6] as const;
+
+const CARD_TYPE_LABELS: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(TYPE_OPTIONS.map((t) => [t.value, t.label])),
+  PERMANENT: $localize`:@@core.deckGroup.permanent:Permanent`,
+  TOKEN: $localize`:@@altArts.typeToken:Jeton`,
+  TOKEN_LANDMARK_PERMANENT: $localize`:@@altArts.typeTokenLandmark:Jeton Repère`,
+  TOKEN_MANA: $localize`:@@deck.play.mana:Mana`,
+};
+
+const RARITY_LABELS: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(RARITY_OPTIONS.flatMap((r) => [[r.short, r.label], [r.value, r.label]])),
+  [UNIQUE_RARITY.short]: UNIQUE_RARITY.label,
+  [UNIQUE_RARITY.value]: UNIQUE_RARITY.label,
+};
+
+function expandCardTypes(selected: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const value of selected) {
+    if (value === 'LANDMARK_PERMANENT') {
+      out.push('LANDMARK_PERMANENT', 'PERMANENT');
+    } else {
+      const opt = TYPE_OPTIONS.find((t) => t.value === value);
+      if (opt) out.push(...opt.codes);
+      else out.push(value);
+    }
+  }
+  return [...new Set(out)];
+}
 
 @Component({
   selector: 'app-alt-arts-page',
@@ -28,21 +62,36 @@ import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 export class AltArtsPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly ownership = inject(OwnershipApiService);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
   private readonly overlay = inject(AcOverlayService);
+
   private searchToken = 0;
-  private readonly pickSeq = new Map<string, number>();
+  private readonly savedRefs = new Map<string, string[]>();
+  private readonly savingFamilies = new Set<string>();
+  private readonly pendingFamilies = new Set<string>();
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
-  protected readonly ownedEnabled = computed(() => this.bootstrap.flags().ownershipActive);
+  protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
   protected readonly familyKey = familyKey;
+  protected readonly gemSrc = gemSrc;
+
+  protected readonly factions = FACTIONS;
+  protected readonly typeOptions = TYPE_OPTIONS;
+  protected readonly rarityOptions = RARITY_OPTIONS;
+  protected readonly costValues = COST_VALUES;
 
   protected readonly nameQuery = signal('');
+  protected readonly selectedFactions = signal<string[]>([]);
+  protected readonly selectedTypes = signal<string[]>([]);
+  protected readonly selectedRarities = signal<string[]>([]);
+  protected readonly selectedCost = signal<number | null>(null);
   protected readonly hideNonChoices = signal(true);
+
   protected readonly loading = signal(false);
   protected readonly loadingMore = signal(false);
   protected readonly hasMore = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly authExpired = signal(false);
   protected readonly familyErrors = signal<Record<string, string>>({});
   protected readonly families = signal<AltArtFamily[]>([]);
   protected readonly optionsMap = signal<Record<string, AltArtOptions>>({});
@@ -51,6 +100,10 @@ export class AltArtsPage implements OnInit {
   protected readonly hideLabel = $localize`:@@altArts.hideNonChoices:Masquer les non-choix`;
   protected readonly tokenSelectedLabel = $localize`:@@altArts.tokenSelected:Choisie`;
   protected readonly tokenSelectLabel = $localize`:@@altArts.tokenSelect:Choisir`;
+  protected readonly factionLabel = $localize`:@@search.filters.faction:Faction`;
+  protected readonly typeLabel = $localize`:@@search.filters.type:Type`;
+  protected readonly rarityLabel = $localize`:@@search.filters.rarity:Rareté`;
+  protected readonly costLabel = $localize`:@@altArts.filterCost:Coût en mana`;
 
   ngOnInit(): void {
     if (!this.ownedEnabled() || !this.isLoggedIn()) return;
@@ -60,6 +113,26 @@ export class AltArtsPage implements OnInit {
   protected onNameInput(event: Event): void {
     const el = event.target;
     if (el instanceof HTMLInputElement) this.nameQuery.set(el.value);
+  }
+
+  protected toggleFaction(code: string): void {
+    this.selectedFactions.update((prev) => (prev.includes(code) ? prev.filter((x) => x !== code) : [...prev, code]));
+    void this.search(false);
+  }
+
+  protected toggleType(code: string): void {
+    this.selectedTypes.update((prev) => (prev.includes(code) ? prev.filter((x) => x !== code) : [...prev, code]));
+    void this.search(false);
+  }
+
+  protected toggleRarity(code: string): void {
+    this.selectedRarities.update((prev) => (prev.includes(code) ? prev.filter((x) => x !== code) : [...prev, code]));
+    void this.search(false);
+  }
+
+  protected toggleCost(cost: number): void {
+    this.selectedCost.update((cur) => (cur === cost ? null : cost));
+    void this.search(false);
   }
 
   protected onHideToggle(next: boolean): void {
@@ -88,20 +161,39 @@ export class AltArtsPage implements OnInit {
           name: this.nameQuery(),
           hideNonChoices: this.hideNonChoices(),
           skip: append ? this.families().length : 0,
+          factions: this.selectedFactions(),
+          cardTypes: expandCardTypes(this.selectedTypes()),
+          rarities: this.selectedRarities(),
+          cost: this.selectedCost(),
         }),
       );
       if (token !== this.searchToken) return;
       if (append) {
         this.families.update((prev) => [...prev, ...res.families]);
         this.optionsMap.update((prev) => ({ ...prev, ...res.options }));
+        for (const [k, optData] of Object.entries(res.options)) {
+          if (!this.savedRefs.has(k)) {
+            this.savedRefs.set(k, optData.slots.map((s) => s.reference));
+          }
+        }
       } else {
+        this.savedRefs.clear();
+        this.savingFamilies.clear();
+        this.pendingFamilies.clear();
+        for (const [k, optData] of Object.entries(res.options)) {
+          this.savedRefs.set(k, optData.slots.map((s) => s.reference));
+        }
         this.families.set(res.families);
         this.optionsMap.set(res.options);
       }
       this.hasMore.set(res.hasMore);
-    } catch {
+    } catch (err: unknown) {
       if (token === this.searchToken) {
-        this.error.set($localize`:@@altArts.loadError:Impossible de charger les illustrations alternatives.`);
+        if (err instanceof HttpErrorResponse && err.status === 401) {
+          this.authExpired.set(true);
+        } else {
+          this.error.set($localize`:@@altArts.loadError:Impossible de charger les illustrations alternatives.`);
+        }
       }
     } finally {
       if (token === this.searchToken) {
@@ -117,6 +209,20 @@ export class AltArtsPage implements OnInit {
 
   protected familyErrorOf(f: AltArtFamily): string | null {
     return this.familyErrors()[familyKey(f)] ?? null;
+  }
+
+  protected familyMeta(f: AltArtFamily): string {
+    const typeText = f.cardType ? (CARD_TYPE_LABELS[f.cardType] ?? f.cardType) : '';
+    const factionText = f.faction ? (factionName(f.faction) || f.faction) : '';
+    const rarityText = f.rarity ? (RARITY_LABELS[f.rarity] ?? f.rarity) : '';
+    return [typeText, factionText, rarityText].filter(Boolean).join(' · ');
+  }
+
+  protected ownedLabel(qty: number | null): string {
+    if (qty === null) return $localize`:@@altArts.unlimited:Illimitée`;
+    if (qty === 0) return $localize`:@@editor.altArtPicker.notOwned:Non possédée`;
+    if (qty === 1) return $localize`:@@editor.altArtPicker.ownedOne:1 possédée`;
+    return $localize`:@@editor.altArtPicker.ownedMany:${qty}:n: possédées`;
   }
 
   protected imgOf(ref: string): string {
@@ -169,39 +275,80 @@ export class AltArtsPage implements OnInit {
     openCardZoom(this.overlay, { card: { reference: ref, name } });
   }
 
-  protected async pickSlot(f: AltArtFamily, slotIndex: number, reference: string): Promise<void> {
+  protected pickSlot(f: AltArtFamily, slotIndex: number, reference: string): void {
     const k = familyKey(f);
     const cur = this.optionsMap()[k];
     if (!cur) return;
     const currentSlot = cur.slots.find((s) => s.slotIndex === slotIndex);
-    if (currentSlot?.reference === reference) return;
+    if (!currentSlot || currentSlot.reference === reference) return;
 
-    const seq = (this.pickSeq.get(k) ?? 0) + 1;
-    this.pickSeq.set(k, seq);
-    const prevSlots = cur.slots.map((s) => ({ ...s }));
-    const nextSlots = prevSlots
+    if (!this.savedRefs.has(k)) {
+      this.savedRefs.set(k, cur.slots.map((s) => s.reference));
+    }
+
+    const nextSlots = cur.slots
       .map((s) => (s.slotIndex === slotIndex ? { ...s, reference } : s))
       .sort((a, b) => a.slotIndex - b.slotIndex);
 
     this.familyErrors.update((errs) => {
+      if (!(k in errs)) return errs;
       const next = { ...errs };
       delete next[k];
       return next;
     });
     this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: nextSlots } }));
 
+    void this.enqueueSave(f, k);
+  }
+
+  private async enqueueSave(f: AltArtFamily, k: string): Promise<void> {
+    if (this.savingFamilies.has(k)) {
+      this.pendingFamilies.add(k);
+      return;
+    }
+    this.savingFamilies.add(k);
+    const gen = this.searchToken;
+    let lastErr: unknown;
+
     try {
-      await firstValueFrom(
-        this.ownership.setAltArtPreference(
-          f,
-          nextSlots.map((s) => s.reference),
-        ),
-      );
-    } catch (err: unknown) {
-      if (this.pickSeq.get(k) !== seq) return;
-      this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: prevSlots } }));
+      do {
+        this.pendingFamilies.delete(k);
+        const currentData = this.optionsMap()[k];
+        if (!currentData || gen !== this.searchToken) return;
+        const refs = currentData.slots.map((s) => s.reference);
+        try {
+          await firstValueFrom(this.ownership.setAltArtPreference(f, refs));
+          if (gen !== this.searchToken) return;
+          this.savedRefs.set(k, refs);
+          lastErr = null;
+        } catch (err: unknown) {
+          lastErr = err;
+        }
+      } while (this.pendingFamilies.has(k) && gen === this.searchToken);
+    } finally {
+      this.savingFamilies.delete(k);
+    }
+
+    if (lastErr && gen === this.searchToken) {
+      if (lastErr instanceof HttpErrorResponse && lastErr.status === 401) {
+        this.authExpired.set(true);
+      }
+      const confirmed = this.savedRefs.get(k);
+      if (confirmed) {
+        this.optionsMap.update((m) => {
+          const cur = m[k];
+          if (!cur) return m;
+          return {
+            ...m,
+            [k]: {
+              ...cur,
+              slots: cur.slots.map((s, i) => ({ ...s, reference: confirmed[i] ?? s.reference })),
+            },
+          };
+        });
+      }
       const baseMsg = $localize`:@@altArts.saveError:Impossible d'enregistrer votre choix.`;
-      const conflict = formatAltArtConflict(err);
+      const conflict = formatAltArtConflict(lastErr);
       this.familyErrors.update((errs) => ({ ...errs, [k]: conflict ? `${baseMsg} ${conflict}` : baseMsg }));
     }
   }

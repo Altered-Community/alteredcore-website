@@ -56,6 +56,10 @@ export interface SearchFilters {
   order: CardOrder;
   /** Recherche avancée. */
   noEffect: boolean;
+  isBanned: boolean;
+  isErrated: boolean;
+  isSuspended: boolean;
+  costRelation: CostRelation;
   /** Biome powers, same syntax as the costs (« 3 », « 1-3 », « 4+ », « <4 »…). */
   forestPower: string;
   mountainPower: string;
@@ -83,6 +87,23 @@ export interface SearchFilters {
 }
 
 export type AltArtsMode = 'off' | 'with' | 'only';
+export type CostRelation = '' | 'eq' | 'main_gt' | 'recall_gt';
+
+const COST_RELATION_API: Record<Exclude<CostRelation, ''>, 'equal' | 'mainHigher' | 'recallHigher'> = {
+  eq: 'equal',
+  main_gt: 'mainHigher',
+  recall_gt: 'recallHigher',
+};
+
+export function apiCostRelation(rel: CostRelation): 'equal' | 'mainHigher' | 'recallHigher' | undefined {
+  return rel ? COST_RELATION_API[rel] : undefined;
+}
+
+const COST_RELATION_LABELS: Record<Exclude<CostRelation, ''>, string> = {
+  eq: $localize`:@@search.filters.costRelation.eq:Main = Réserve`,
+  main_gt: $localize`:@@search.filters.costRelation.mainGt:Main > Réserve`,
+  recall_gt: $localize`:@@search.filters.costRelation.recallGt:Réserve > Main`,
+};
 
 export interface SetInfo {
   reference: string;
@@ -223,16 +244,20 @@ export function defaultFilters(source: CardSource, format: DeckFormat | null = n
     text: '',
     mainCost: '',
     recallCost: '',
-    sets: ALL_CARDS_SETS.filter((s) => !setsOffByDefault(source).includes(s)),
+    sets: source === 'favorites' ? [] : ALL_CARDS_SETS.filter((s) => !setsOffByDefault(source).includes(s)),
     // « Toutes les cartes » starts with C · R · E active (U is unchecked by default); account tabs start with all 4.
     rarities: (source === 'all' ? RARITY_OPTIONS : RARITY_OPTIONS_WITH_UNIQUE).map((r) => r.value),
-    types: typeOptionsFor(false).map((t) => t.value),
+    types: source === 'owned' ? [] : typeOptionsFor(false).map((t) => t.value),
     factions: [],
     environment: defaultEnvironment(source, format),
     effects: [],
     support: emptySupport(),
     order: 'setDate-desc',
     noEffect: false,
+    isBanned: false,
+    isErrated: false,
+    isSuspended: false,
+    costRelation: '',
     forestPower: '',
     mountainPower: '',
     oceanPower: '',
@@ -370,9 +395,13 @@ export function toSearchParams(
     mountainPowers: parseNumericFilter(filters.mountainPower),
     oceanPowers: parseNumericFilter(filters.oceanPower),
     subtypes: filters.subtypes,
+    costRelation: apiCostRelation(filters.costRelation),
     order: filters.order,
     hasNoEffect: filters.noEffect || undefined,
     hasZeroPower: filters.zeroPower || undefined,
+    isBanned: filters.isBanned || undefined,
+    isErrated: filters.isErrated || undefined,
+    isSuspended: filters.isSuspended || undefined,
     artists: filters.artists,
     format: filters.environment === 'frontier' ? runtimeConfig().uniquesFrontierFormat : undefined,
     effects: filters.effects.map(effectIds),
@@ -414,6 +443,10 @@ export function filterChips(filters: SearchFilters, source: CardSource): FilterC
   if (filters.mainCost.trim()) chips.push({ id: 'mainCost', label: $localize`:@@search.filters.chip.mainCost:Coût main : ${filters.mainCost.trim()}:cost:` });
   if (filters.recallCost.trim()) chips.push({ id: 'recallCost', label: $localize`:@@search.filters.chip.recallCost:Réserve : ${filters.recallCost.trim()}:cost:` });
   if (!isAccountSource(source) && filters.noEffect) chips.push({ id: 'noEffect', label: $localize`:@@search.filters.chip.noEffect:Sans effet` });
+  if (filters.isBanned) chips.push({ id: 'isBanned', label: $localize`:@@cardDetail.banned:Banni` });
+  if (filters.isErrated) chips.push({ id: 'isErrated', label: $localize`:@@cardDetail.errated:Erratum` });
+  if (filters.isSuspended) chips.push({ id: 'isSuspended', label: $localize`:@@cardDetail.suspended:Suspendu` });
+  if (filters.costRelation) chips.push({ id: 'costRelation', label: COST_RELATION_LABELS[filters.costRelation] });
   if (supportsZeroPower(source) && filters.zeroPower) chips.push({ id: 'zeroPower', label: ZERO_POWER_LABEL });
   const power = (id: 'forestPower' | 'mountainPower' | 'oceanPower', label: string) => {
     if (filters[id].trim()) chips.push({ id, label: `${label} : ${filters[id].trim()}` });
@@ -472,6 +505,14 @@ export function removeChip(filters: SearchFilters, id: string): SearchFilters {
       return { ...filters, support: emptySupport() };
     case 'noEffect':
       return { ...filters, noEffect: false };
+    case 'isBanned':
+      return { ...filters, isBanned: false };
+    case 'isErrated':
+      return { ...filters, isErrated: false };
+    case 'isSuspended':
+      return { ...filters, isSuspended: false };
+    case 'costRelation':
+      return { ...filters, costRelation: '' };
     case 'forestPower':
     case 'mountainPower':
     case 'oceanPower':

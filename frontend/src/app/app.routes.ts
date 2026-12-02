@@ -16,6 +16,11 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./features/home/home-page/home.page').then((m) => m.HomePage),
   },
   {
+    path: 'index.php',
+    redirectTo: '',
+    pathMatch: 'full',
+  },
+  {
     path: 'pages/home',
     redirectTo: '',
     pathMatch: 'full',
@@ -101,6 +106,7 @@ export const appRoutes: Routes = [
     },
     { path: 'pages/rebuilder/decks/new', redirectTo: '/pages/decks/new', pathMatch: 'full' },
     { path: 'pages/rebuilder', redirectTo: '/pages/decks', pathMatch: 'full' },
+    { path: 'pages/deckbuilder', redirectTo: '/pages/decks/new', pathMatch: 'full' },
     {
       path: 'pages/decks/new',
       title: $localize`:@@title.newDeck:Nouveau deck`,

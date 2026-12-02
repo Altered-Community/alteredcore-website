@@ -3,7 +3,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { parseCollectionCsv } from '../../shared/domain/collection-csv';
+import { COLLECTION_CSV_ZIP_PATH, parseCollectionCsv } from '../../shared/domain/collection-csv';
 import { CollectionService, type CollectionSummary } from '../../shared/domain/collection.service';
 import { storedFlag } from '../../../core/stored-flag';
 import { readZipText } from '../../../core/zip';
@@ -146,12 +146,16 @@ export class CollectionPage implements OnInit {
     this.zipBusy.set(true);
     this.zipStatus.set({ tone: 'info', text: $localize`:@@collection.importLoading:Importation…` });
     try {
-      const csv = await readZipText(file, 'collection.csv');
+      const csv = await readZipText(file, COLLECTION_CSV_ZIP_PATH);
       if (csv === null) {
         this.zipStatus.set({ tone: 'danger', text: $localize`:@@collection.importNoColl:Fichier clear/collection.csv introuvable dans ce ZIP.` });
         return;
       }
       const cards = parseCollectionCsv(csv);
+      if (!cards.length) {
+        this.zipStatus.set({ tone: 'danger', text: $localize`:@@collection.importNoColl:Fichier clear/collection.csv introuvable dans ce ZIP.` });
+        return;
+      }
       const done = await this.coll.importEntries(cards);
       this.summary.set(done);
       this.text.set(done.text ?? '');

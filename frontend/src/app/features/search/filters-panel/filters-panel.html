@@ -179,6 +179,24 @@
           }
           <ac-chip shape="square" label="Sans effet" i18n-label="@@search.filters.chip.noEffect" [selected]="value().noEffect" (selectedChange)="set({ noEffect: $event })" />
         </div>
+        <ac-select
+          ariaLabel="Gestion des coûts" i18n-ariaLabel="@@search.filters.costRelation.any"
+          [options]="costRelations"
+          [value]="value().costRelation"
+          (valueChange)="setCostRelation($event)"
+        />
+      }
+      @if (!limited()) {
+        <div class="adv-field">
+          <span class="adv-label" i18n="@@decks.page.status">Statut</span>
+          <div class="types" role="group" aria-label="Statut" i18n-aria-label="@@decks.page.status">
+            <ac-chip shape="square" label="Banni" i18n-label="@@cardDetail.banned" [selected]="value().isBanned" (selectedChange)="set({ isBanned: $event })" />
+            @if (supportsCostAndEffect()) {
+              <ac-chip shape="square" label="Erratum" i18n-label="@@cardDetail.errated" [selected]="value().isErrated" (selectedChange)="set({ isErrated: $event })" />
+            }
+            <ac-chip shape="square" label="Suspendu" i18n-label="@@cardDetail.suspended" [selected]="value().isSuspended" (selectedChange)="set({ isSuspended: $event })" />
+          </div>
+        </div>
       }
       <div class="adv-body">
         @if (!factionFilter()) {

@@ -109,7 +109,11 @@ final class FeaturePolicy
      */
     public static function current(?bool $isAdminOverride = null): self
     {
-        $isAdmin = $isAdminOverride ?? (function_exists('canViewAdminPanel') && canViewAdminPanel());
+        $isAdmin = $isAdminOverride ?? (
+            function_exists('canViewAdminPanelEffective')
+                ? canViewAdminPanelEffective()
+                : (function_exists('canViewAdminPanel') && canViewAdminPanel())
+        );
         $baseUrl = defined('BASE_URL') ? (string)BASE_URL : '';
         $host    = (string)($_SERVER['HTTP_HOST'] ?? '');
         $key     = ($isAdmin ? '1' : '0') . '|' . $baseUrl . '|' . $host;
@@ -254,24 +258,62 @@ final class FeaturePolicy
     }
 
     /**
+     * Pure computation of the next `plugin_pages_hidden` list after toggling `$slug`.
+     * Returns null if `$slug` is not a registered feature page slug.
+     *
+     * When `$slug` is effectively hidden (directly or through any alias peer), unhiding removes
+     * `$slug` and all of its alias peers so public runtime visibility flips cleanly.
+     * When `$slug` is currently visible, hiding appends `$slug`.
+     *
+     * @param string[] $currentHidden
+     * @param array<int, array<int, string>>|null $aliasGroups
+     * @return string[]|null
+     */
+    public static function computeToggledHiddenSlugs(
+        array $currentHidden,
+        string $slug,
+        ?array $aliasGroups = null
+    ): ?array {
+        $slug = strtolower(trim($slug));
+        if ($slug === '' || !isset(self::knownPageSlugSet()[$slug])) {
+            return null;
+        }
+        $groups = $aliasGroups ?? self::slugAliasGroups();
+        $clean  = [];
+        foreach ($currentHidden as $h) {
+            $s = strtolower(trim((string)$h));
+            if ($s !== '') {
+                $clean[$s] = true;
+            }
+        }
+        $hiddenList   = array_keys($clean);
+        $effectiveSet = self::expandSlugs($hiddenList, $groups);
+
+        if (isset($effectiveSet[$slug])) {
+            $toRemove = self::expandSlugs([$slug], $groups);
+            $next     = array_values(array_filter(
+                $hiddenList,
+                static fn (string $s): bool => !isset($toRemove[$s])
+            ));
+        } else {
+            $next   = $hiddenList;
+            $next[] = $slug;
+        }
+        sort($next);
+        return array_values(array_unique($next));
+    }
+
+    /**
      * Toggle per-page public visibility for a registered feature page slug in `plugin_pages_hidden`.
      * Rejects unknown slugs so malformed POST input cannot pollute `site_settings`.
      */
     public static function toggleHiddenPageSlug(string $slug): bool
     {
-        $slug = strtolower(trim($slug));
-        if ($slug === '' || !isset(self::knownPageSlugSet()[$slug])) {
+        $next = self::computeToggledHiddenSlugs(self::current()->hiddenPageSlugs(), $slug);
+        if ($next === null) {
             return false;
         }
-        $hidden = self::current()->hiddenPageSlugs();
-        $idx    = array_search($slug, $hidden, true);
-        if ($idx !== false) {
-            array_splice($hidden, $idx, 1);
-        } else {
-            $hidden[] = $slug;
-            sort($hidden);
-        }
-        saveSetting('plugin_pages_hidden', json_encode(array_values($hidden)));
+        saveSetting('plugin_pages_hidden', json_encode($next));
         self::resetCurrent();
         return true;
     }

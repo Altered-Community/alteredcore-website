@@ -55,7 +55,7 @@
     </div>
   } @else {
     <div class="news-grid">
-      @for (item of items(); track item.id) {
+      @for (item of items(); track (item.isRss ? 'rss:' : 'native:') + item.id) {
         <app-news-card [item]="item" [headingLevel]="2" categoryMode="button" (categorySelect)="selectCategory($event)" />
       }
     </div>

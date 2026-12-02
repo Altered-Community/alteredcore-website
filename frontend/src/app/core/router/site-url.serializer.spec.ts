@@ -9,12 +9,16 @@ describe('site-url.serializer', () => {
     expect(toSiteUrl('/pages/decks/abc/edit/deck')).toBe('/pages/deckbuilder?id=abc&view=deck');
   });
 
-  it('maps /pages/rebuilder legacy aliases and unknown deep paths to /pages/decks', () => {
+  it('maps /pages/rebuilder legacy aliases only for actual rebuilder routes and leaves other slugs untouched', () => {
     expect(toRouteUrl('/pages/rebuilder')).toBe('/pages/decks');
     expect(toRouteUrl('/pages/rebuilder?id=abc')).toBe('/pages/decks/abc/edit');
     expect(toRouteUrl('/pages/rebuilder/deck?id=abc')).toBe('/pages/decks/abc');
+    expect(toRouteUrl('/pages/rebuilder/deck?id=abc&tab=main')).toBe('/pages/decks/abc/main');
+    expect(toRouteUrl('/pages/rebuilder/deckbuilder')).toBe('/pages/decks/new');
+    expect(toRouteUrl('/pages/rebuilder/deckbuilder?id=abc&view=deck')).toBe('/pages/decks/abc/edit/deck');
     expect(toRouteUrl('/pages/rebuilder/decks/new')).toBe('/pages/decks/new');
-    expect(toRouteUrl('/pages/rebuilder/cards?faction=AX')).toBe('/pages/cards?faction=AX');
-    expect(toRouteUrl('/pages/rebuilder/unknown/deep/path')).toBe('/pages/decks');
+    expect(toRouteUrl('/pages/rebuilder/decks/abc/edit')).toBe('/pages/decks/abc/edit');
+    expect(toRouteUrl('/pages/rebuilder/cards?faction=AX')).toBe('/pages/rebuilder/cards?faction=AX');
+    expect(toRouteUrl('/pages/rebuilder/unknown/deep/path')).toBe('/pages/rebuilder/unknown/deep/path');
   });
 });

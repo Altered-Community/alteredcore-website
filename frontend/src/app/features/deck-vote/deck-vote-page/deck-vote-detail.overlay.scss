@@ -25,16 +25,38 @@
 .vote-card-fig {
   position: relative;
   margin: 0;
-  aspect-ratio: 5 / 7;
+  aspect-ratio: 63.5 / 88;
   border-radius: var(--ac-radius-sm);
   overflow: hidden;
   background: var(--ac-color-bg-subtle);
+}
 
-  img {
+.vote-card-btn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform var(--ac-duration-fast);
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-color-focus);
+    outline-offset: -2px;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      transform: scale(1.02);
+    }
+  }
+
+  ac-card-art,
+  ac-unique-card {
+    display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    display: block;
   }
 }
 
@@ -49,6 +71,7 @@
   font: var(--ac-font-caption);
   font-weight: 700;
   box-shadow: var(--ac-shadow-e3);
+  pointer-events: none;
 }
 
 .vote-empty-hint {

@@ -57,7 +57,7 @@
       <div class="filter-row">
         <ac-input class="q" icon="search" ariaLabel="Rechercher un deck" i18n-ariaLabel="@@decks.page.search" placeholder="Rechercher un deck…" i18n-placeholder="@@decks.page.searchPlaceholder" [clearable]="true" [value]="filters().q" (valueChange)="patch({ q: $event })" />
         @if (tab() !== 'contest') {
-          <ac-select ariaLabel="Format" [options]="formats" [value]="filters().format" (valueChange)="patch({ format: $event })" />
+          <ac-select ariaLabel="Format" [options]="formats()" [value]="filters().format" (valueChange)="patch({ format: $event })" />
         }
         <ac-select ariaLabel="Héros" i18n-ariaLabel="@@decks.page.hero" [options]="heroes()" [value]="filters().hero" (valueChange)="patch({ hero: $event })" />
         @if (tab() === 'mine') {

@@ -20,7 +20,17 @@ if (!$userId) {
 
 $live = trFetchLiveTournament($tournamentId, $userId);
 if (!$live['ok']) {
-    apiReply(404, [
+    if (!empty($live['authExpired'])) {
+        apiAuthExpiredReply([
+            'loggedIn'     => false,
+            'tournamentId' => $tournamentId,
+            'error'        => (string)($live['error'] ?? 'Unauthorized'),
+        ]);
+    }
+    $errStatus = ($live['status'] ?? null) === 404
+        ? 404
+        : (($live['status'] ?? null) === 503 ? 503 : 502);
+    apiReply($errStatus, [
         'loggedIn'     => true,
         'tournamentId' => $tournamentId,
         'error'        => (string)($live['error'] ?? 'Tournament not found'),
@@ -44,6 +54,7 @@ foreach ((array)($live['standings'] ?? []) as $idx => $s) {
         'id'      => $s['id'],
         'name'    => (string)($s['name'] ?? ''),
         'faction' => (string)($s['faction'] ?? ''),
+        'hero'    => $s['hero'] ?? null,
         'wins'    => (int)($s['wins'] ?? 0),
         'losses'  => (int)($s['losses'] ?? 0),
         'decks'   => $decks,

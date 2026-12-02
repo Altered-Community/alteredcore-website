@@ -24,11 +24,14 @@ describe('rich-links', () => {
     expect(resolveRichLinkRoute('/pages/card?ref=ALT_1', '')).toBe('/pages/card?ref=ALT_1');
   });
 
-  it('ignores external URLs, anchors, and native download endpoints', () => {
+  it('ignores external URLs, anchors, native download endpoints, and admin PHP code pages', () => {
     expect(resolveRichLinkRoute('', '/altered')).toBeNull();
     expect(resolveRichLinkRoute('#section', '/altered')).toBeNull();
     expect(resolveRichLinkRoute('https://altered.gg/cards', '/altered')).toBeNull();
     expect(resolveRichLinkRoute('/pages/rss', '')).toBeNull();
     expect(resolveRichLinkRoute('/pages/re-bga-json-download?id=1', '')).toBeNull();
+    expect(resolveRichLinkRoute('/pages/my-php-tool', '', ['my-php-tool'])).toBeNull();
+    expect(resolveRichLinkRoute('/pages/my-php-tool.php?x=1', '', ['my-php-tool'])).toBeNull();
+    expect(resolveRichLinkRoute('/pages/normal-cms-page', '', ['my-php-tool'])).toBe('/pages/normal-cms-page');
   });
 });

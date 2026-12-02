@@ -1,10 +1,17 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, of } from 'rxjs';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { cardImageUrl } from '../../shared/domain/card-art';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
-import { AcOverlayRef } from '../../../ui/overlay';
+import { AcCardArt } from '../../../ui/metier/card-art/card-art';
+import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
+import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
+import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
+import { isUniqueReference } from '../../shared/domain/card-art';
+import { CardCatalogService } from '../../shared/domain/card-catalog.service';
+import type { Card } from '../../shared/domain/models';
 
 export interface VoteDeckCardEntry {
   ref: string;
@@ -36,25 +43,98 @@ export interface DeckVoteDetailData {
 
 const CARD_TYPE_ORDER = ['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT'];
 
+export function difficultyLabel(raw: string): string {
+  switch (raw) {
+    case 'Easy':
+      return $localize`:@@vote.difficulty.easy:Facile`;
+    case 'Medium':
+      return $localize`:@@vote.difficulty.medium:Moyen`;
+    case 'Complex':
+      return $localize`:@@vote.difficulty.complex:Complexe`;
+    default:
+      return raw;
+  }
+}
+
+export function cardTypeLabel(raw: string): string {
+  switch (raw) {
+    case 'CHARACTER':
+      return $localize`:@@core.deckGroup.characters:Personnages`;
+    case 'SPELL':
+      return $localize`:@@core.deckGroup.spells:Sorts`;
+    case 'LANDMARK_PERMANENT':
+      return $localize`:@@core.deckGroup.permanents:Permanents`;
+    case 'EXPEDITION_PERMANENT':
+      return $localize`:@@vote.type.expedition:Permanents d’expédition`;
+    default:
+      return raw;
+  }
+}
+
 @Component({
   selector: 'app-deck-vote-detail-overlay',
-  imports: [AcButton, AcIcon],
+  imports: [AcButton, AcIcon, AcCardArt, AcUniqueCard],
   host: { class: 'ac-overlay-content' },
   templateUrl: './deck-vote-detail.overlay.html',
   styleUrl: './deck-vote-detail.overlay.scss',
 })
 export class DeckVoteDetailOverlay {
   private readonly ref = inject<AcOverlayRef<void, DeckVoteDetailData>>(AcOverlayRef);
+  private readonly overlay = inject(AcOverlayService);
+  private readonly catalog = inject(CardCatalogService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly features = inject(FeatureAccess, { optional: true });
+
   protected readonly data = this.ref.data;
   protected readonly showDeckLink = computed(
     () => !!this.data.deck.url && (this.features?.isUrlVisible(this.data.deck.url) ?? true),
   );
-
+  protected readonly difficultyText = difficultyLabel(this.data.deck.difficulty);
   protected readonly cardGroups = groupCardsByType(this.data.deck.cards);
+  private readonly hydratedUniques = signal<ReadonlyMap<string, Card>>(new Map());
 
-  protected cardImgUrl(ref: string): string {
-    return cardImageUrl(ref, cardLocale());
+  constructor() {
+    const uniqueRefs = [...new Set(this.data.deck.cards.filter((c) => isUniqueReference(c.ref)).map((c) => c.ref))];
+    if (uniqueRefs.length) {
+      this.catalog
+        .batch(uniqueRefs, cardLocale())
+        .pipe(
+          catchError(() => of([] as Card[])),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((cards) => {
+          if (!cards.length) return;
+          this.hydratedUniques.set(new Map(cards.map((c) => [c.reference.trim().toUpperCase(), c])));
+        });
+    }
+  }
+
+  protected isUnique(ref: string): boolean {
+    return isUniqueReference(ref);
+  }
+
+  protected resolveCard(entry: VoteDeckCardEntry): Card {
+    const key = entry.ref.trim().toUpperCase();
+    const hit = this.hydratedUniques().get(key);
+    if (hit) return hit;
+    return {
+      reference: entry.ref,
+      name: entry.name || entry.ref,
+      cardType: entry.type ? { reference: entry.type } : undefined,
+      rarity: entry.rarity ? { reference: entry.rarity } : undefined,
+    };
+  }
+
+  protected zoomLabel(name: string): string {
+    return $localize`:@@ui.cardTile.zoom:Agrandir ${name}:name:`;
+  }
+
+  protected openZoom(entry: VoteDeckCardEntry): void {
+    const orderedCards = this.cardGroups.flatMap((g) => g.cards.map((c) => this.resolveCard(c)));
+    openCardZoom(this.overlay, {
+      card: this.resolveCard(entry),
+      siblings: orderedCards.length > 1 ? { cards: orderedCards } : undefined,
+    });
   }
 
   protected toggleFrustrating(): void {
@@ -66,7 +146,9 @@ export class DeckVoteDetailOverlay {
   }
 }
 
-function groupCardsByType(cards: VoteDeckCardEntry[]): { type: string; count: number; cards: VoteDeckCardEntry[] }[] {
+function groupCardsByType(
+  cards: VoteDeckCardEntry[],
+): { type: string; label: string; count: number; cards: VoteDeckCardEntry[] }[] {
   const groups = new Map<string, VoteDeckCardEntry[]>();
   for (const c of cards) {
     const list = groups.get(c.type) ?? [];
@@ -81,6 +163,7 @@ function groupCardsByType(cards: VoteDeckCardEntry[]): { type: string; count: nu
     })
     .map(([type, list]) => ({
       type,
+      label: cardTypeLabel(type),
       count: list.reduce((n, c) => n + c.qty, 0),
       cards: list,
     }));

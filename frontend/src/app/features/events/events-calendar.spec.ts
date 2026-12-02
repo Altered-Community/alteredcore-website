@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildCalendarCells, monthStart, toIsoDate, type EventsStatePayload } from './events-calendar';
+import {
+  buildCalendarCells,
+  formatEventStartLocal,
+  monthStart,
+  toIsoDate,
+  type EventsStatePayload,
+} from './events-calendar';
 
 function makePayload(overrides: Partial<EventsStatePayload> = {}): EventsStatePayload {
   return {
@@ -13,6 +19,7 @@ function makePayload(overrides: Partial<EventsStatePayload> = {}): EventsStatePa
     bgaListUrl: '',
     frontierSeasons: [],
     frontierLogoUrl: '',
+    eventBrands: [],
     ...overrides,
   };
 }
@@ -92,5 +99,123 @@ describe('events-calendar', () => {
     const bgaDay10 = bgaOnly.find((c) => c.dateKey === '2026-04-10');
     expect(bgaDay10?.physicalCount).toBe(0);
     expect(bgaDay10?.bgaCount).toBe(1);
+  });
+
+  it('formats start_instant_iso into local timezone with or without time and falls back cleanly', () => {
+    const iso = '2026-05-15T18:30:00Z';
+    const expectedWithTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
+    const expectedDateOnly = new Intl.DateTimeFormat('en-US', { dateStyle: 'long' }).format(new Date(iso));
+
+    expect(formatEventStartLocal(iso, true, 'en-US', 'fallback')).toBe(expectedWithTime);
+    expect(formatEventStartLocal(iso, false, 'en-US', 'fallback')).toBe(expectedDateOnly);
+    expect(formatEventStartLocal(null, true, 'en-US', 'fallback')).toBe('fallback');
+    expect(formatEventStartLocal('not-a-date', true, 'en-US', 'fallback')).toBe('fallback');
+  });
+
+  it('hides Frontier seasons on physical-only filter and repeats ribbon on day 1 of multi-month seasons', () => {
+    const payload = makePayload({
+      bga: [
+        {
+          id: 99,
+          name: 'Frontier Weekly',
+          series: 'Frontier League',
+          date: '2026-05-03',
+          start_instant_iso: '2026-05-03T17:00:00Z',
+          start_has_time: true,
+          format: 'Swiss',
+          deck_format: 'Frontier',
+          game_mode: 'Normal',
+          game_pace: 'Real-Time',
+          max_players: 32,
+          allow_undo: false,
+          game_duration: '25 min',
+          progress: 0.45,
+          status: 'progress',
+          url: 'https://bga.example/99',
+          frontierColor: '#2f6fed',
+          source: 'bga',
+        },
+      ],
+      frontierSeasons: [
+        {
+          id: 'fs1',
+          name: 'Frontier #4',
+          start_date: '2026-04-20',
+          end_date: '2026-05-10',
+          color: '#2f6fed',
+        },
+      ],
+    });
+
+    const mayAll = buildCalendarCells(payload, new Date(2026, 4, 1), 'all', '2026-05-01', 'en-US');
+    const may1 = mayAll.find((c) => c.dateKey === '2026-05-01');
+    expect(may1?.frontierColor).toBe('#2f6fed');
+    expect(may1?.frontierStartLabel).toBe('Frontier #4');
+    expect(may1?.frontierShortLabel).toBe('#4');
+    expect(may1?.frontierSeasons.length).toBe(1);
+
+    const may3 = mayAll.find((c) => c.dateKey === '2026-05-03');
+    expect(may3?.frontierStartLabel).toBeNull();
+    expect(may3?.events[0].frontierColor).toBe('#2f6fed');
+    expect(may3?.events[0].allowUndo).toBe(false);
+    expect(may3?.events[0].gameDuration).toBe('25 min');
+    expect(may3?.events[0].progress).toBe(0.45);
+    expect(may3?.events[0].gameMode).toBe('Normal');
+
+    const mayPhysical = buildCalendarCells(payload, new Date(2026, 4, 1), 'physical', '2026-05-01', 'en-US');
+    const physMay1 = mayPhysical.find((c) => c.dateKey === '2026-05-01');
+    expect(physMay1?.frontierColor).toBeNull();
+    expect(physMay1?.frontierStartLabel).toBeNull();
+    expect(physMay1?.frontierSeasons).toEqual([]);
+  });
+
+  it('matches eventBrands on calendar cells and day items including show_every_weekday recurrence', () => {
+    // 2026-05-04 is a Monday, so 2026-05-11 and 2026-05-18 are also Mondays
+    const payload = makePayload({
+      bga: [
+        {
+          id: 7,
+          name: 'Monday Cup #1',
+          series: 'Re:Union Cup',
+          date: '2026-05-04',
+          start_instant_iso: '2026-05-04T19:00:00Z',
+          start_has_time: true,
+          format: 'Swiss',
+          deck_format: 'Standard',
+          game_mode: 'Normal',
+          game_pace: 'Real-Time',
+          max_players: 64,
+          url: 'https://bga.example/7',
+          frontierColor: null,
+          source: 'bga',
+        },
+      ],
+      eventBrands: [
+        {
+          id: 'b1',
+          name: 'Re:Union',
+          match_name: 'Monday Cup',
+          match_series: '',
+          source: 'bga',
+          show_every_weekday: true,
+          logo_url: '/uploads/brand_reunion.png',
+        },
+      ],
+    });
+
+    const cells = buildCalendarCells(payload, new Date(2026, 4, 1), 'all', '2026-05-01', 'en-US');
+    const mon4 = cells.find((c) => c.dateKey === '2026-05-04');
+    const tue5 = cells.find((c) => c.dateKey === '2026-05-05');
+    const mon11 = cells.find((c) => c.dateKey === '2026-05-11');
+
+    expect(mon4?.brands.map((b) => b.id)).toEqual(['b1']);
+    expect(mon4?.events[0].brandLogoUrl).toBe('/uploads/brand_reunion.png');
+    expect(tue5?.brands).toEqual([]);
+    // Recurring weekday brand appears on other Mondays of the same month
+    expect(mon11?.brands.map((b) => b.id)).toEqual(['b1']);
+
+    // Hidden when filtering physical only
+    const physCells = buildCalendarCells(payload, new Date(2026, 4, 1), 'physical', '2026-05-01', 'en-US');
+    expect(physCells.find((c) => c.dateKey === '2026-05-11')?.brands).toEqual([]);
   });
 });

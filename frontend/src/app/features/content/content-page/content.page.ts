@@ -3,12 +3,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { SiteApiService, type SitePagePayload } from '../../../core/site-api/site-api.service';
-import { AcIcon } from '../../../ui/icon';
 import { AcRichContent } from '../../../ui/rich-content/rich-content';
+import { NotFoundPage } from '../not-found-page/not-found.page';
 
 @Component({
   selector: 'app-content-page',
-  imports: [AcIcon, AcRichContent],
+  imports: [AcRichContent, NotFoundPage],
   templateUrl: './content.page.html',
   styleUrl: './content.page.scss',
 })
@@ -30,11 +30,17 @@ export class ContentPage {
     });
   }
 
+  private markNotFound(): void {
+    this.page.set(null);
+    this.notFound.set(true);
+    this.pageTitle.set($localize`:@@title.notFound:Page introuvable`);
+  }
+
   private async load(slug: string): Promise<void> {
     const token = ++this.loadToken;
     if (!slug) {
       this.loading.set(false);
-      this.notFound.set(true);
+      this.markNotFound();
       return;
     }
     this.loading.set(true);
@@ -47,7 +53,7 @@ export class ContentPage {
         this.pageTitle.set(res.title);
       }
     } catch {
-      if (token === this.loadToken) this.notFound.set(true);
+      if (token === this.loadToken) this.markNotFound();
     } finally {
       if (token === this.loadToken) this.loading.set(false);
     }

@@ -1,5 +1,4 @@
 import { DefaultUrlSerializer, type UrlTree } from '@angular/router';
-import { FEATURE_ALL_SPA_SLUGS } from '../features/feature-manifest';
 
 const PAGES = {
   deck: { key: 'tab', subs: new Set(['deck', 'description', 'main']), base: [] as string[], none: ['pages', 'decks'] },
@@ -28,23 +27,30 @@ function join({ path, query, hash }: Parts): string {
   return `/${path.map(encodeURIComponent).join('/')}${q ? `?${q}` : ''}${hash}`;
 }
 
-const REBUILDER_FORWARD_ROOTS = FEATURE_ALL_SPA_SLUGS;
+const REBUILDER_FORWARD_ROOTS = new Set(['decks', 'deck', 'deckbuilder']);
 
 /** Site URLs (`/pages/deck?id=…`, `/pages/deckbuilder?id=…`, `/pages/rebuilder/…`) → internal router paths. */
 export function toRouteUrl(url: string): string {
-  if (/^\/pages\/rebuilder(\/|$|\?)/.test(url)) {
+  if (/^\/pages\/rebuilder(\/|$|\?|#)/.test(url)) {
     const parts = split(url);
     const tail = parts.path.slice(2);
-    const sub = tail.join('/');
-    const id = parts.query.get('id') ?? '';
-    parts.query.delete('id');
-    if (!sub && id) return join({ ...parts, path: ['pages', 'decks', id, 'edit'] });
-    if (sub === 'deck' && id) return join({ ...parts, path: ['pages', 'decks', id] });
-    if (sub === 'decks/new') return join({ ...parts, path: ['pages', 'decks', 'new'] });
-    if (tail.length > 0 && REBUILDER_FORWARD_ROOTS.has(tail[0])) {
+    if (tail.length === 0) {
+      const id = parts.query.get('id') ?? '';
+      parts.query.delete('id');
+      return id
+        ? join({ ...parts, path: ['pages', 'decks', id, 'edit'] })
+        : join({ ...parts, path: ['pages', 'decks'] });
+    }
+    if (!REBUILDER_FORWARD_ROOTS.has(tail[0])) {
+      return url;
+    }
+    if (tail[0] === 'decks') {
       return join({ ...parts, path: ['pages', ...tail] });
     }
-    return join({ ...parts, path: ['pages', 'decks'] });
+    if (tail.length === 1) {
+      return toRouteUrl(join({ ...parts, path: ['pages', tail[0]] }));
+    }
+    return url;
   }
   if (!/^\/pages\/deck(builder)?([?#]|$)/.test(url)) return url;
   const parts = split(url);

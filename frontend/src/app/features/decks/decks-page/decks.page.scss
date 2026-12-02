@@ -3,8 +3,8 @@
 }
 
 .new-compact {
-  width: 44px;
-  height: 44px;
+  width: var(--ac-control-md);
+  height: var(--ac-control-md);
   border-radius: var(--ac-radius-control);
 }
 
@@ -35,8 +35,8 @@
 }
 
 .filters-btn {
-  width: 44px;
-  height: 44px;
+  width: var(--ac-control-md);
+  height: var(--ac-control-md);
   border-radius: var(--ac-radius-lg);
   border-color: var(--ac-color-border-control);
 }
@@ -57,7 +57,7 @@
 }
 
 .count-row ac-select ::ng-deep select {
-  height: 36px;
+  height: var(--ac-control-sm);
 }
 
 .contest-head {

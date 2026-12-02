@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../../core/auth/auth.service';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { CardSearchStore } from '../../search/card-search.store';
@@ -17,18 +17,19 @@ import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 })
 export class OwnershipCollectionPage implements OnInit {
   protected readonly auth = inject(AuthService);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
-  protected readonly ownedEnabled = computed(() => this.bootstrap.flags().ownershipActive);
+  protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
 
   ngOnInit(): void {
-    if (!this.route.snapshot.queryParamMap.has('source')) {
+    const q = this.route.snapshot.queryParamMap;
+    if (q.get('source') !== 'owned' || q.has('tab')) {
       void this.router.navigate([], {
         relativeTo: this.route,
-        queryParams: { source: 'owned' },
+        queryParams: { source: 'owned', tab: null },
         queryParamsHandling: 'merge',
         replaceUrl: true,
       });

@@ -6,16 +6,40 @@ import { AuthService, type LocalLoginResult } from '../../../core/auth/auth.serv
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { LoginPage } from './login.page';
 
-describe('LoginPage post-login navigation', () => {
+interface SetupOptions {
+  provider?: 'local' | 'keycloak';
+  baseUrl?: string;
+  isLoggedIn?: boolean;
+}
+
+describe('LoginPage post-login navigation and error banner', () => {
   afterEach(() => {
     resetRuntimeConfigForTests();
     vi.restoreAllMocks();
   });
 
-  function setup(query: Record<string, string>, result: LocalLoginResult) {
-    setRuntimeConfigForTests({ auth: { provider: 'local', loginUrl: '/pages/login', logoutUrl: '/auth/local-logout', allowRegister: true } });
+  function setup(query: Record<string, string>, result: LocalLoginResult = { ok: true, user: null }, opts: SetupOptions = {}) {
+    const provider = opts.provider ?? 'local';
+    const baseUrl = opts.baseUrl ?? '';
+    setRuntimeConfigForTests({
+      baseUrl,
+      auth:
+        provider === 'keycloak'
+          ? {
+              provider: 'keycloak',
+              loginUrl: `${baseUrl}/auth/keycloak-login`,
+              logoutUrl: `${baseUrl}/auth/keycloak-logout`,
+              allowRegister: false,
+            }
+          : {
+              provider: 'local',
+              loginUrl: `${baseUrl}/pages/login`,
+              logoutUrl: `${baseUrl}/auth/local-logout`,
+              allowRegister: true,
+            },
+    });
     const mockAuth = {
-      isLoggedIn: () => false,
+      isLoggedIn: () => opts.isLoggedIn ?? false,
       login: vi.fn(),
       localLogin: vi.fn().mockResolvedValue(result),
     };
@@ -35,11 +59,10 @@ describe('LoginPage post-login navigation', () => {
     const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(LoginPage);
     fixture.detectChanges();
-    return { fixture, assignSpy, navSpy };
+    return { fixture, assignSpy, navSpy, mockAuth };
   }
 
-  it('uses full-page location.assign when ?redirect points to /admin/', async () => {
-    const { fixture, assignSpy, navSpy } = setup({ redirect: '/admin/' }, { ok: true, user: null });
+  async function submitLocalForm(fixture: ReturnType<typeof setup>['fixture']) {
     const cmp = fixture.componentInstance as unknown as {
       identifier: { set: (v: string) => void };
       password: { set: (v: string) => void };
@@ -48,35 +71,97 @@ describe('LoginPage post-login navigation', () => {
     cmp.identifier.set('admin');
     cmp.password.set('secret');
     await cmp.submitLocal(new Event('submit'));
+  }
+
+  it('uses full-page location.assign when ?redirect points to /admin/', async () => {
+    const { fixture, assignSpy, navSpy } = setup({ redirect: '/admin/' }, { ok: true, user: null });
+    await submitLocalForm(fixture);
     expect(assignSpy).toHaveBeenCalledWith('/admin/');
     expect(navSpy).not.toHaveBeenCalled();
   });
 
   it('falls back to backend returnUrl when no ?redirect query param is present', async () => {
     const { fixture, assignSpy, navSpy } = setup({}, { ok: true, user: null, returnUrl: '/sub/admin/' });
-    const cmp = fixture.componentInstance as unknown as {
-      identifier: { set: (v: string) => void };
-      password: { set: (v: string) => void };
-      submitLocal: (e: Event) => Promise<void>;
-    };
-    cmp.identifier.set('admin');
-    cmp.password.set('secret');
-    await cmp.submitLocal(new Event('submit'));
+    await submitLocalForm(fixture);
     expect(assignSpy).toHaveBeenCalledWith('/sub/admin/');
     expect(navSpy).not.toHaveBeenCalled();
   });
 
   it('uses Angular Router navigation for non-admin internal routes', async () => {
     const { fixture, assignSpy, navSpy } = setup({ redirect: '/pages/decks' }, { ok: true, user: null });
-    const cmp = fixture.componentInstance as unknown as {
-      identifier: { set: (v: string) => void };
-      password: { set: (v: string) => void };
-      submitLocal: (e: Event) => Promise<void>;
-    };
-    cmp.identifier.set('alice');
-    cmp.password.set('secret');
-    await cmp.submitLocal(new Event('submit'));
+    await submitLocalForm(fixture);
     expect(navSpy).toHaveBeenCalledWith('/pages/decks');
     expect(assignSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['/\\evil.com/admin/', '/\\evil.com/x.php', '/%09/evil.com/admin/', '/\t/evil.com/admin/', '//evil.com/admin/'])(
+    'rejects open-redirect payload %s in ?redirect and falls back to /',
+    async (payload) => {
+      const { fixture, assignSpy, navSpy } = setup({ redirect: payload }, { ok: true, user: null });
+      await submitLocalForm(fixture);
+      expect(assignSpy).not.toHaveBeenCalled();
+      expect(navSpy).toHaveBeenCalledWith('/');
+    },
+  );
+
+  it('rejects open-redirect payload returned by backend returnUrl', async () => {
+    const { fixture, assignSpy, navSpy } = setup({}, { ok: true, user: null, returnUrl: '/\\evil.com/admin/' });
+    await submitLocalForm(fixture);
+    expect(assignSpy).not.toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith('/');
+  });
+
+  it('strips subdirectory baseUrl before calling router.navigateByUrl for SPA routes', async () => {
+    const { fixture, assignSpy, navSpy } = setup(
+      { redirect: '/sub/pages/decks?sort=new' },
+      { ok: true, user: null },
+      { baseUrl: '/sub' },
+    );
+    await submitLocalForm(fixture);
+    expect(navSpy).toHaveBeenCalledWith('/pages/decks?sort=new');
+    expect(assignSpy).not.toHaveBeenCalled();
+  });
+
+  it('prefixes subdirectory baseUrl once when calling location.assign for /admin or .php', async () => {
+    const { fixture, assignSpy, navSpy } = setup(
+      { redirect: '/admin/' },
+      { ok: true, user: null },
+      { baseUrl: '/sub' },
+    );
+    await submitLocalForm(fixture);
+    expect(assignSpy).toHaveBeenCalledWith('/sub/admin/');
+    expect(navSpy).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    const { fixture: f2, assignSpy: assign2, navSpy: nav2 } = setup(
+      { return: '/sub/pages/custom.php?a=1' },
+      { ok: true, user: null },
+      { baseUrl: '/sub' },
+    );
+    await submitLocalForm(f2);
+    expect(assign2).toHaveBeenCalledWith('/sub/pages/custom.php?a=1');
+    expect(nav2).not.toHaveBeenCalled();
+  });
+
+  it('renders ?kc_error= danger alert banner above Keycloak login options', () => {
+    const { fixture } = setup({ kc_error: 'Invalid SSO session' }, { ok: false }, { provider: 'keycloak' });
+    const el = fixture.nativeElement as HTMLElement;
+    const alert = el.querySelector('.ac-notice--danger[role="alert"]');
+    const options = el.querySelector('.login-options');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain('Invalid SSO session');
+    expect(options).not.toBeNull();
+    expect(alert!.compareDocumentPosition(options!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('renders ?kc_error= danger alert banner above local login form', () => {
+    const { fixture } = setup({ kc_error: 'Session expired' }, { ok: false }, { provider: 'local' });
+    const el = fixture.nativeElement as HTMLElement;
+    const alert = el.querySelector('.ac-notice--danger[role="alert"]');
+    const form = el.querySelector('form');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).toContain('Session expired');
+    expect(form).not.toBeNull();
+    expect(alert!.compareDocumentPosition(form!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

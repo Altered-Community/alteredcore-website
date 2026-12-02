@@ -2,7 +2,7 @@ import { convertToParamMap, type Params } from '@angular/router';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { defaultFilters } from './card-filters';
 import { SUBTYPES } from './card-vocabulary';
-import { filtersFromParams, filtersToParams, sourceFromParams } from './search-url';
+import { SEARCH_URL_KEYS, filtersFromParams, filtersToParams, sourceFromParams } from './search-url';
 
 /** The params `navigate` would write, `null` left out, then read back as the URL gives them. */
 function roundTrip(params: Params) {
@@ -30,6 +30,10 @@ describe('card browser URL', () => {
       forestPower: '0',
       noEffect: true,
       zeroPower: true,
+      isBanned: true,
+      isErrated: true,
+      isSuspended: true,
+      costRelation: 'recall_gt' as const,
       artists: ['Zero Wen'],
       altArts: 'only' as const,
       promoSets: ['EOLECB'],
@@ -82,6 +86,20 @@ describe('card browser URL', () => {
     expect(sourceFromParams((k) => ({ source: 'owned', tab: 'unique' })[k] ?? null)).toBe('owned');
     expect(sourceFromParams((k) => ({ source: 'nope' })[k] ?? null)).toBe('all');
     expect(sourceFromParams(() => null)).toBe('all');
+  });
+
+  it('includes legacy URL keys in SEARCH_URL_KEYS so reset clears them, while preserving active account source tabs', () => {
+    expect(SEARCH_URL_KEYS).toEqual(expect.arrayContaining(['tab', 'format', 'variation[]', 'promo', 'source', 'isBanned', 'isErrated', 'isSuspended', 'costRelation']));
+    const resetAll = filtersToParams(defaultFilters('all'), defaultFilters('all'));
+    expect(resetAll['tab']).toBeNull();
+    expect(resetAll['format']).toBeNull();
+    expect(resetAll['variation[]']).toBeNull();
+    expect(resetAll['promo']).toBeNull();
+    expect(resetAll['source']).toBeNull();
+
+    const ownedParams = filtersToParams(defaultFilters('owned'), defaultFilters('owned'));
+    expect(ownedParams['tab']).toBeNull();
+    expect(ownedParams['source']).toBe('owned');
   });
 });
 

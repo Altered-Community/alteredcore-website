@@ -95,4 +95,99 @@ describe('DecksCatalogStore', () => {
     expect(createdIds).toEqual(['srv-1']);
     expect(store.localDecks()).toEqual([]);
   });
+
+  it('recovers community decks and public heroes when auth.isLoggedIn() changes after a 401 failure', async () => {
+    store.tab.set('community');
+    TestBed.tick();
+    // Initial account list + community feed + public heroes while logged in.
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks')).flush({}, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public')).flush({}, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public/heroes')).flush({}, { status: 401, statusText: 'Unauthorized' });
+    await settle();
+    expect(store.communityError()).not.toBeNull();
+    expect(store.heroes().length).toBe(1); // Only "Tous les héros"
+
+    // Session expires → auth flips to guest: community feed & public heroes recover cleanly.
+    auth.loggedIn.set(false);
+    TestBed.tick();
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public')).flush({
+      member: [
+        {
+          id: 'pub-1',
+          name: 'Public Akesha',
+          format: 'standard',
+          isPublic: true,
+          legal: true,
+          upvoteCount: 7,
+          hasUpvoted: false,
+          hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Akesha', faction: 'AX' },
+        },
+      ],
+      totalItems: 1,
+      currentPage: 1,
+      lastPage: 1,
+    });
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public/heroes')).flush([
+      { reference: 'ALT_CORE_B_AX_01_C', name: 'Akesha' },
+    ]);
+    await settle();
+
+    expect(store.communityError()).toBeNull();
+    expect(store.list().map((d) => d.id)).toEqual(['pub-1']);
+    expect(store.heroes().map((h) => h.value)).toEqual(['', 'ALT_CORE_B_AX_01_C']);
+  });
+
+  it('keeps loaded public heroes intact and refreshes community likes when auth.isLoggedIn() changes', async () => {
+    store.tab.set('community');
+    TestBed.tick();
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks')).flush([]);
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public')).flush({
+      member: [
+        {
+          id: 'pub-1',
+          name: 'Public Akesha',
+          format: 'standard',
+          isPublic: true,
+          legal: true,
+          upvoteCount: 7,
+          hasUpvoted: true,
+          hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Akesha', faction: 'AX' },
+        },
+      ],
+      totalItems: 1,
+      currentPage: 1,
+      lastPage: 1,
+    });
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public/heroes')).flush([
+      { reference: 'ALT_CORE_B_AX_01_C', name: 'Akesha' },
+    ]);
+    await settle();
+    expect(store.list()[0].liked).toBe(true);
+    expect(store.heroes().map((h) => h.value)).toEqual(['', 'ALT_CORE_B_AX_01_C']);
+
+    // Logging out refreshes public decks (dropping stale hasUpvoted) without discarding already-loaded heroes.
+    auth.loggedIn.set(false);
+    TestBed.tick();
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public')).flush({
+      member: [
+        {
+          id: 'pub-1',
+          name: 'Public Akesha',
+          format: 'standard',
+          isPublic: true,
+          legal: true,
+          upvoteCount: 7,
+          hasUpvoted: false,
+          hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Akesha', faction: 'AX' },
+        },
+      ],
+      totalItems: 1,
+      currentPage: 1,
+      lastPage: 1,
+    });
+    await settle();
+
+    expect(store.list()[0].liked).toBe(false);
+    expect(store.heroes().map((h) => h.value)).toEqual(['', 'ALT_CORE_B_AX_01_C']);
+  });
 });

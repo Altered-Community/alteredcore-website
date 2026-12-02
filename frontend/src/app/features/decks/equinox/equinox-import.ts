@@ -9,6 +9,7 @@ import { AcButton } from '../../../ui/buttons';
 import { AcBadge } from '../../../ui/chips';
 import { AcProgressBar } from '../../../ui/containers';
 import { AcFileInput } from '../../../ui/fields';
+import { AcIcon } from '../../../ui/icon';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { type DeckCardRef, type EquinoxDeck, parseEquinoxCsv, sameDeck, withHero } from './equinox-csv';
@@ -32,8 +33,6 @@ const MIN_INTERVAL_MS = 1000;
 const MAX_ATTEMPTS = 3;
 /** The time left is the average of the last imports, times the decks left. */
 const ETA_WINDOW = 5;
-const MINE_PAGE_SIZE = 100;
-const MINE_MAX_PAGES = 20;
 
 const STATUS_LABELS: Record<ImportStatus, string> = {
   pending: $localize`:@@decks.equinox.pending:En attente`,
@@ -67,7 +66,7 @@ const DONE: readonly ImportStatus[] = ['imported', 'skipped', 'failedFinal', 'ca
  */
 @Component({
   selector: 'app-equinox-import',
-  imports: [AcButton, AcBadge, AcFileInput, AcProgressBar],
+  imports: [AcButton, AcBadge, AcFileInput, AcIcon, AcProgressBar],
   host: { style: 'display: contents' },
   templateUrl: './equinox-import.html',
   styleUrl: './equinox-import.scss',
@@ -348,22 +347,16 @@ export class EquinoxImport {
    * token, nothing can be imported. Another error: no duplicate check (warning shown).
    */
   private async loadMine(): Promise<{ id: string; name: string }[] | 'unauthorized'> {
-    const all: { id: string; name: string }[] = [];
     try {
-      for (let page = 1; page <= MINE_MAX_PAGES; page++) {
-        const body = await lastValueFrom(this.decksApi.listMine(page, MINE_PAGE_SIZE));
-        const decks = Array.isArray(body) ? body : body.member ?? [];
-        // The list does not carry the cards: `alreadyThere` fetches each same-name deck.
-        all.push(...decks.map((d: Deck) => ({ id: d.id, name: d.name ?? '' })));
-        if (decks.length < MINE_PAGE_SIZE) break;
-      }
+      const decks = await lastValueFrom(this.decksApi.listAllMine());
+      this.dedupWarn.set(false);
+      // The list does not carry the cards: `alreadyThere` fetches each same-name deck.
+      return decks.map((d: Deck) => ({ id: d.id, name: d.name ?? '' }));
     } catch (err) {
       if (err instanceof HttpErrorResponse && err.status === 401) return 'unauthorized';
       this.dedupWarn.set(true);
       return [];
     }
-    this.dedupWarn.set(false);
-    return all;
   }
 
   private setRow(i: number, patch: Partial<ImportRow>): void {

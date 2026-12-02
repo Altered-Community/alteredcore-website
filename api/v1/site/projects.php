@@ -2,7 +2,6 @@
 require_once __DIR__ . '/_helpers.php';
 initLang();
 
-$lang = getLang();
 $uiLang = getUiLang();
 
 $isHttpUrl = static function (string $url): bool {
@@ -85,26 +84,21 @@ $projects = [];
 try {
     $db = getDB();
     $colName = 'name_' . $uiLang;
+    $where = 'WHERE p.is_approved = 1 AND p.is_visible = 1';
+    $params = [];
     if ($activeCatId !== null) {
-        $stmt = $db->prepare(q(
-            "SELECT p.id, p.title, p.description, p.url, p.image, p.submitted_by,
-                    c.{$colName} AS category_name, c.slug AS category_slug
-             FROM {projects} p
-             LEFT JOIN {project_categories} c ON c.id = p.category_id
-             WHERE p.is_approved = 1 AND p.is_visible = 1 AND p.category_id = :cat
-             ORDER BY p.sort_order ASC, p.created_at ASC"
-        ));
-        $stmt->execute([':cat' => $activeCatId]);
-    } else {
-        $stmt = $db->query(q(
-            "SELECT p.id, p.title, p.description, p.url, p.image, p.submitted_by,
-                    c.{$colName} AS category_name, c.slug AS category_slug
-             FROM {projects} p
-             LEFT JOIN {project_categories} c ON c.id = p.category_id
-             WHERE p.is_approved = 1 AND p.is_visible = 1
-             ORDER BY p.sort_order ASC, p.created_at ASC"
-        ));
+        $where .= ' AND p.category_id = :cat';
+        $params[':cat'] = $activeCatId;
     }
+    $stmt = $db->prepare(q(
+        "SELECT p.id, p.title, p.description, p.url, p.image, p.submitted_by,
+                c.{$colName} AS category_name, c.slug AS category_slug
+         FROM {projects} p
+         LEFT JOIN {project_categories} c ON c.id = p.category_id
+         {$where}
+         ORDER BY p.sort_order ASC, p.created_at ASC"
+    ));
+    $stmt->execute($params);
     foreach ($stmt->fetchAll() as $p) {
         $rawUrl = (string)($p['url'] ?? '');
         $rawSubmitted = trim((string)($p['submitted_by'] ?? ''));

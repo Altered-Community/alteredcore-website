@@ -17,6 +17,13 @@
   flex: 1 1 auto;
 }
 
+.feedback-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
 .feedback-grid {
   display: grid;
   gap: var(--ac-space-4);

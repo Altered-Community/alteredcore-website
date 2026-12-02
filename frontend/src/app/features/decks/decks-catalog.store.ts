@@ -102,37 +102,47 @@ export class DecksCatalogStore {
     this.contestRes.error() ? $localize`:@@decks.contest.error:Impossible de charger les decks du concours.` : null,
   );
 
+  /** Session key so community resources refresh cleanly on login, logout, or session expiry. */
+  private readonly sessionKey = computed(() => (this.auth.isLoggedIn() ? (this.auth.username() ?? '') : null));
+
   /** API query for the community tab; `undefined` on the other tabs (resource idle). */
   private readonly communityQuery = computed(() => (this.tab() === 'community' ? toCommunityQuery(this.filters()) : undefined), {
     equal: (a, b) => JSON.stringify(a) === JSON.stringify(b),
   });
-  /** Back to page 1 whenever the query changes. */
-  private readonly communityPage = linkedSignal({ source: this.communityQuery, computation: () => 1 });
-  /** A new query or page cancels the pending request; the text search waits 300 ms before firing. */
+  /** Scopes the community feed to both query and auth session so `hasUpvoted` and 401 recoveries stay in sync. */
+  private readonly communityScope = computed(() => {
+    const query = this.communityQuery();
+    return query ? { query, session: this.sessionKey() } : undefined;
+  });
+  /** Back to page 1 whenever the query or auth session changes. */
+  private readonly communityPage = linkedSignal({ source: this.communityScope, computation: () => 1 });
+  /** A new query, session or page cancels the pending request; the text search waits 300 ms before firing. */
   private readonly communityRes = rxResource({
     params: () => {
-      const query = this.communityQuery();
-      return query && { ...query, page: this.communityPage() };
+      const scope = this.communityScope();
+      return scope && { scope, page: this.communityPage() };
     },
-    stream: ({ params }) => {
-      // Tags the response with the query it answers, so a page never lands in another query's list.
-      const query = untracked(this.communityQuery);
-      return timer(params.page === 1 && params.name ? SEARCH_DEBOUNCE_MS : 0).pipe(
-        switchMap(() => this.decksApi.listPublic(params)),
-        map((res) => ({ query, page: params.page, res })),
+    stream: ({ params: { scope, page } }) => {
+      const wait$ = page === 1 && scope.query.name ? timer(SEARCH_DEBOUNCE_MS) : of(0);
+      return wait$.pipe(
+        switchMap(() => this.decksApi.listPublic({ ...scope.query, page })),
+        map((res) => ({ scope, page, res })),
       );
     },
   });
-  /** Pages accumulated for the current query; a failed page keeps the ones already shown. */
+  /** Pages accumulated for the current query & session; a failed page keeps the ones already shown. */
   private readonly communityState = linkedSignal<
-    { query: CommunityQuery | undefined; loaded: { query: CommunityQuery | undefined; page: number; res: PublicDeckPage } | undefined },
+    {
+      scope: { query: CommunityQuery; session: string | null } | undefined;
+      loaded: { scope: { query: CommunityQuery; session: string | null }; page: number; res: PublicDeckPage } | undefined;
+    },
     CommunityState
   >({
-    source: () => ({ query: this.communityQuery(), loaded: this.communityRes.hasValue() ? this.communityRes.value() : undefined }),
-    computation: ({ query, loaded }, prev) => {
-      const current = prev && prev.source.query === query ? prev.value : EMPTY_COMMUNITY;
-      if (!loaded || loaded.query !== query || loaded.page <= current.page) return current;
-      return addCommunityPage(current, query, loaded.page, loaded.res);
+    source: () => ({ scope: this.communityScope(), loaded: this.communityRes.hasValue() ? this.communityRes.value() : undefined }),
+    computation: ({ scope, loaded }, prev) => {
+      const current = prev && prev.source.scope === scope ? prev.value : EMPTY_COMMUNITY;
+      if (!scope || !loaded || loaded.scope !== scope || loaded.page <= current.page) return current;
+      return addCommunityPage(current, scope.query, loaded.page, loaded.res);
     },
   });
   readonly community = computed(() => this.communityState().items);
@@ -242,6 +252,19 @@ export class DecksCatalogStore {
       const { page, lastPage } = this.communityState();
       if (!this.wantMore() || this.communityLoading() || this.communityError() || page === 0 || page >= lastPage) return;
       untracked(() => this.communityPage.set(page + 1));
+    });
+    // Recover public heroes if auth state changes before heroes loaded (e.g., 401 session expiry fallback to guest),
+    // while keeping already-loaded heroes intact across login/logout transitions.
+    let lastSession = untracked(this.sessionKey);
+    effect(() => {
+      const nextSession = this.sessionKey();
+      if (nextSession === lastSession) return;
+      lastSession = nextSession;
+      untracked(() => {
+        if (this.tab() === 'community' && (this.publicHeroesRes.error() || !this.publicHeroes().length)) {
+          this.publicHeroesRes.reload();
+        }
+      });
     });
   }
 

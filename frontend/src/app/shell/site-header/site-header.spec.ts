@@ -12,11 +12,11 @@ describe('AcSiteHeader navigation links', () => {
     document.getElementById('ac-bootstrap')?.remove();
   });
 
-  function mountNav(nav: unknown[]): HTMLElement {
+  function mountNav(nav: unknown[], extra: Record<string, unknown> = {}): HTMLElement {
     const script = document.createElement('script');
     script.id = 'ac-bootstrap';
     script.type = 'application/json';
-    script.textContent = JSON.stringify({ baseUrl: '', nav });
+    script.textContent = JSON.stringify({ baseUrl: '', nav, ...extra });
     document.body.appendChild(script);
     initRuntimeBootstrap(document);
 
@@ -102,5 +102,63 @@ describe('AcSiteHeader navigation links', () => {
     expect(cols[0].querySelector('.az-mega-title')?.textContent?.trim()).toBe('Base de cartes');
     expect(cols[0].querySelector('.az-mega-desc')?.textContent?.trim()).toBe('Toutes les cartes, avec filtres');
     expect(cols[1].querySelector('.az-mega-title')?.textContent?.trim()).toBe('Ma collection');
+  });
+
+  it('sets aria-label on icon-only nav items and leaves admin PHP code pages as native links', () => {
+    const el = mountNav(
+      [
+        {
+          id: 50,
+          label: 'Sidebar',
+          url: '#',
+          icon: 'menu',
+          hideLabel: true,
+          isBlank: false,
+          isIframe: false,
+          isFullwidth: false,
+          isSidebarToggle: true,
+          isSectionHeader: false,
+          isSeparator: false,
+        },
+        {
+          id: 51,
+          label: 'Home Icon',
+          url: '/',
+          icon: 'house',
+          hideLabel: true,
+          isBlank: false,
+          isIframe: false,
+          isFullwidth: false,
+          isSidebarToggle: false,
+          isSectionHeader: false,
+          isSeparator: false,
+        },
+        {
+          id: 52,
+          label: 'PHP Tool',
+          url: '/pages/custom-tool',
+          icon: 'wrench',
+          hideLabel: true,
+          isBlank: false,
+          isIframe: false,
+          isFullwidth: false,
+          isSidebarToggle: false,
+          isSectionHeader: false,
+          isSeparator: false,
+        },
+      ],
+      { flags: { codePageSlugs: ['custom-tool'] } },
+    );
+
+    const sidebarBtn = el.querySelector<HTMLButtonElement>('.az-nav-list button.nav-link');
+    expect(sidebarBtn?.getAttribute('aria-label')).toBe('Sidebar');
+
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.az-nav-list a.nav-link'));
+    expect(links.length).toBe(2);
+    expect(links[0].getAttribute('aria-label')).toBe('Home Icon');
+    expect(links[1].getAttribute('aria-label')).toBe('PHP Tool');
+    expect(links[1].getAttribute('href')).toBe('/pages/custom-tool');
+    // Native anchor (not Angular routerLink): no ng-reflect-router-link and clicking won't intercept as SPA route
+    expect(links[1].hasAttribute('ng-reflect-router-link')).toBe(false);
   });
 });

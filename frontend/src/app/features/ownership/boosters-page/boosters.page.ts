@@ -1,36 +1,69 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardImageUrl } from '../../shared/domain/card-art';
-import { OwnershipApiService, type BoosterItem, type OpenedCard } from '../../shared/domain/ownership-api.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
+import { extractApiError } from '../../../core/http/api-error';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { AcButton } from '../../../ui/buttons';
-import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
+import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
+import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
+import { AcOverlayService } from '../../../ui/overlay';
+import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
+import { cardImageUrl, isUniqueReference } from '../../shared/domain/card-art';
+import { CardCatalogService } from '../../shared/domain/card-catalog.service';
+import { mergeUniqueFace } from '../../shared/domain/deck-view';
+import type { Card } from '../../shared/domain/models';
+import { OwnershipApiService, type BoosterItem, type OpenedCard } from '../../shared/domain/ownership-api.service';
 import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 
 @Component({
   selector: 'app-boosters-page',
-  imports: [AcButton, AcFeatureLink, AcIcon, OwnershipSubnav],
+  imports: [AcButton, AcIconButton, AcIcon, AcUniqueCard, OwnershipSubnav],
+  host: { '(document:keydown)': 'onKeydown($event)' },
   templateUrl: './boosters.page.html',
   styleUrl: './boosters.page.scss',
 })
 export class BoostersPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly ownershipApi = inject(OwnershipApiService);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
+  private readonly catalog = inject(CardCatalogService);
+  private readonly overlay = inject(AcOverlayService);
+  private readonly doc = inject(DOCUMENT);
+  private readonly stageDialog = viewChild<ElementRef<HTMLElement>>('stageDialog');
+  private triggerBeforeStage: HTMLElement | null = null;
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
-  protected readonly ownedEnabled = computed(() => this.bootstrap.flags().ownershipActive);
+  protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
   protected readonly loading = signal(true);
   protected readonly boosters = signal<BoosterItem[]>([]);
   protected readonly error = signal<string | null>(null);
-  protected readonly openingKey = signal<string | null>(null);
-  protected readonly openedCards = signal<OpenedCard[] | null>(null);
+  protected readonly authExpired = signal(false);
   protected readonly brokenImages = signal<ReadonlySet<string>>(new Set());
 
+  protected readonly stageIndex = signal<number | null>(null);
+  protected readonly stageOpening = signal(false);
+  protected readonly stageRevealed = signal<OpenedCard[] | null>(null);
+  private readonly hydratedCards = signal<Record<string, Card>>({});
+
   protected readonly totalCount = computed(() => this.boosters().reduce((sum, b) => sum + (b.quantity ?? 0), 0));
+  protected readonly stageBooster = computed<BoosterItem | null>(() => {
+    const idx = this.stageIndex();
+    const list = this.boosters();
+    return idx !== null && idx >= 0 && idx < list.length ? list[idx] : null;
+  });
+  protected readonly canPrevStage = computed(() => !this.stageOpening() && (this.stageIndex() ?? 0) > 0);
+  protected readonly canNextStage = computed(
+    () => !this.stageOpening() && this.stageIndex() !== null && this.stageIndex()! < this.boosters().length - 1,
+  );
+
+  protected readonly closeLabel = $localize`:@@common.close:Fermer`;
+  protected readonly loadingLabel = $localize`:@@common.loading:Chargement…`;
+  protected readonly prevBoosterLabel = $localize`:@@boosters.previousBooster:Booster précédent`;
+  protected readonly nextBoosterLabel = $localize`:@@boosters.nextBooster:Booster suivant`;
+  protected readonly stageAriaLabel = $localize`:@@boosters.stageAria:Ouverture de booster`;
 
   ngOnInit(): void {
     if (!this.ownedEnabled() || !this.isLoggedIn()) {
@@ -48,43 +81,189 @@ export class BoostersPage implements OnInit {
     });
   }
 
-  private async load(): Promise<void> {
-    this.loading.set(true);
-    this.error.set(null);
+  private async load(preserveError = false): Promise<void> {
+    if (!preserveError) {
+      this.loading.set(true);
+      this.error.set(null);
+    }
     try {
-      this.boosters.set(await firstValueFrom(this.ownershipApi.listBoosters()));
-    } catch {
-      this.error.set($localize`:@@boosters.loadError:Impossible de charger vos boosters.`);
+      const list = await firstValueFrom(this.ownershipApi.listBoosters());
+      this.boosters.set(list.filter((b) => (b.quantity ?? 0) > 0));
+    } catch (err: unknown) {
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        this.authExpired.set(true);
+      } else {
+        this.error.set(this.extractErrorMessage(err, $localize`:@@boosters.loadError:Impossible de charger vos boosters.`));
+      }
     } finally {
       this.loading.set(false);
     }
   }
 
-  protected async openBooster(item: BoosterItem): Promise<void> {
-    if (this.openingKey() || !this.ownershipApi.baseUrl) return;
-    this.openingKey.set(item.boosterTypeKey);
+  protected openStage(index: number): void {
+    const list = this.boosters();
+    if (!list.length) return;
+    const active = this.doc.activeElement;
+    this.triggerBeforeStage = active instanceof HTMLElement ? active : null;
     this.error.set(null);
-    this.openedCards.set(null);
-    try {
-      const cards = await firstValueFrom(this.ownershipApi.openBooster(item.boosterTypeKey, 1));
-      this.openedCards.set(cards);
-      this.boosters.update((prev) =>
-        prev
-          .map((b) => (b.boosterTypeKey === item.boosterTypeKey ? { ...b, quantity: Math.max(0, b.quantity - 1) } : b))
-          .filter((b) => b.quantity > 0),
-      );
-    } catch {
-      this.error.set($localize`:@@boosters.openError:Impossible d'ouvrir ce booster.`);
-    } finally {
-      this.openingKey.set(null);
+    this.stageRevealed.set(null);
+    this.stageIndex.set(Math.max(0, Math.min(index, list.length - 1)));
+    queueMicrotask(() => this.stageDialog()?.nativeElement.focus());
+  }
+
+  protected closeStage(): void {
+    if (this.stageOpening()) return;
+    this.stageIndex.set(null);
+    this.stageRevealed.set(null);
+    this.pruneEmptiedBoosters();
+    const trigger = this.triggerBeforeStage;
+    this.triggerBeforeStage = null;
+    if (trigger?.isConnected) {
+      queueMicrotask(() => trigger.focus());
     }
   }
 
-  protected cardImg(ref: string): string {
-    return cardImageUrl(ref, cardLocale());
+  protected stepStage(delta: -1 | 1): void {
+    const idx = this.stageIndex();
+    const list = this.boosters();
+    if (idx === null || this.stageOpening()) return;
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= list.length) return;
+    const targetKey = list[nextIdx].boosterTypeKey;
+    const remaining = list.filter((b) => b.quantity > 0);
+    this.boosters.set(remaining);
+    const resolvedIdx = remaining.findIndex((b) => b.boosterTypeKey === targetKey);
+    this.stageRevealed.set(null);
+    this.stageIndex.set(resolvedIdx >= 0 ? resolvedIdx : remaining.length ? Math.min(nextIdx, remaining.length - 1) : null);
   }
 
-  protected closeOpened(): void {
-    this.openedCards.set(null);
+  protected onBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) this.closeStage();
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    if (this.stageIndex() === null || this.overlay.openCount > 0 || this.stageOpening()) return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeStage();
+    } else if (event.key === 'ArrowLeft' && this.canPrevStage()) {
+      event.preventDefault();
+      this.stepStage(-1);
+    } else if (event.key === 'ArrowRight' && this.canNextStage()) {
+      event.preventDefault();
+      this.stepStage(1);
+    }
+  }
+
+  protected async revealStagedBooster(): Promise<void> {
+    const booster = this.stageBooster();
+    if (!booster || booster.quantity <= 0 || this.stageOpening() || !this.ownershipApi.baseUrl) return;
+    this.stageOpening.set(true);
+    this.stageRevealed.set(null);
+    this.error.set(null);
+    try {
+      const rawCards = await firstValueFrom(this.ownershipApi.openBooster(booster.boosterTypeKey, 1));
+      const cards = rawCards.map((c) => ({ ...c, reference: this.cardRef(c) }));
+      this.seedCards(cards);
+      this.stageRevealed.set(cards);
+      this.boosters.update((prev) =>
+        prev.map((b) =>
+          b.boosterTypeKey === booster.boosterTypeKey ? { ...b, quantity: Math.max(0, b.quantity - 1) } : b,
+        ),
+      );
+      void this.hydrateUniqueCards(cards);
+    } catch (err: unknown) {
+      this.stageOpening.set(false);
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        this.closeStage();
+        this.authExpired.set(true);
+      } else if (err instanceof HttpErrorResponse && err.status === 409) {
+        this.error.set(this.extractErrorMessage(err, $localize`:@@boosters.openError:Impossible d'ouvrir ce booster.`));
+        this.closeStage();
+        void this.load(true);
+      } else {
+        this.error.set(this.extractErrorMessage(err, $localize`:@@boosters.openError:Impossible d'ouvrir ce booster.`));
+        this.closeStage();
+      }
+      return;
+    }
+    this.stageOpening.set(false);
+  }
+
+  protected cardRef(card: OpenedCard): string {
+    return card.reference || card.cardReference || '';
+  }
+
+  protected isUnique(card: OpenedCard): boolean {
+    return isUniqueReference(this.cardRef(card));
+  }
+
+  protected cardImg(card: OpenedCard): string {
+    return cardImageUrl(this.cardRef(card), cardLocale());
+  }
+
+  protected cardOf(card: OpenedCard): Card {
+    const ref = this.cardRef(card);
+    return this.hydratedCards()[ref] ?? { reference: ref, name: card.name };
+  }
+
+  protected cardZoomLabel(card: OpenedCard): string {
+    const name = card.name || this.cardRef(card);
+    return $localize`:@@ui.cardTile.zoom:Agrandir ${name}:name:`;
+  }
+
+  protected zoomPulledCard(card: OpenedCard, all: readonly OpenedCard[]): void {
+    const target = this.cardOf(card);
+    const siblings = all.length > 1 ? { cards: all.map((c) => this.cardOf(c)) } : undefined;
+    openCardZoom(this.overlay, { card: target, siblings });
+  }
+
+  private pruneEmptiedBoosters(): void {
+    this.boosters.update((prev) => prev.filter((b) => b.quantity > 0));
+  }
+
+  private seedCards(cards: readonly OpenedCard[]): void {
+    this.hydratedCards.update((prev) => {
+      const next = { ...prev };
+      for (const c of cards) {
+        const ref = this.cardRef(c);
+        if (ref && !next[ref]) next[ref] = { reference: ref, name: c.name };
+      }
+      return next;
+    });
+  }
+
+  private async hydrateUniqueCards(cards: readonly OpenedCard[]): Promise<void> {
+    const uniqueBase = cards
+      .filter((c) => this.isUnique(c))
+      .map((c) => this.cardOf(c));
+    if (!uniqueBase.length) return;
+    try {
+      const faces = await firstValueFrom(this.catalog.uniqueFaces(uniqueBase));
+      if (!faces.size) return;
+      this.hydratedCards.update((prev) => {
+        const next = { ...prev };
+        for (const [ref, full] of faces) {
+          next[ref] = mergeUniqueFace(next[ref] ?? { reference: ref }, full);
+        }
+        return next;
+      });
+    } catch {
+      // Unique face hydration is progressive; minimal unique illustration already renders.
+    }
+  }
+
+  private extractErrorMessage(err: unknown, fallback: string): string {
+    const extracted = extractApiError(err, '');
+    if (extracted) return extracted;
+    if (err instanceof HttpErrorResponse && err.error && typeof err.error === 'object') {
+      const obj = err.error as Record<string, unknown>;
+      for (const key of ['message', 'detail', 'title']) {
+        const val = obj[key];
+        if (typeof val === 'string' && val.trim()) return val.trim();
+      }
+    }
+    return fallback;
   }
 }

@@ -1,12 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ThemeService } from '../../../core/theme/theme.service';
 import { assetUrl } from '../../../core/asset-url';
+import { AcSelect, type AcOption } from '../../../ui/fields/select/select';
 import { AcIcon, type AcIconName } from '../../../ui/icon';
 import { AcDensityService } from '../../../ui/layout.services';
 
 @Component({
   selector: 'app-design-system-page',
-  imports: [AcIcon],
+  imports: [AcIcon, AcSelect],
   templateUrl: './design-system.page.html',
   styleUrl: './design-system.page.scss',
 })
@@ -21,6 +22,26 @@ export class DesignSystemPage {
   protected readonly drawerStartOpen = signal(true);
   protected readonly drawerEndOpen = signal(true);
   protected readonly toastVisible = signal(false);
+  protected readonly selectedFormat = signal('standard');
+  protected readonly selectedHero = signal('teija');
+
+  protected readonly formatOptions: AcOption[] = [
+    { value: 'standard', label: 'Standard' },
+    { value: 'frontier', label: 'Frontier' },
+    { value: 'singleton', label: 'Singleton' },
+  ];
+
+  protected readonly heroOptions: AcOption[] = [
+    { value: '', label: 'All heroes' },
+    { value: 'della', label: 'Della & Bolt', group: 'Axiom', color: 'var(--ac-faction-axiom)' },
+    { value: 'isaree', label: 'Isaree & Pebble', group: 'Axiom', color: 'var(--ac-faction-axiom)' },
+    { value: 'sierra', label: 'Sierra & Oddball', group: 'Axiom', color: 'var(--ac-faction-axiom)' },
+    { value: 'treyst', label: 'Treyst & Rossum', group: 'Axiom', color: 'var(--ac-faction-axiom)' },
+    { value: 'kojo', label: 'Kojo & Booda', group: 'Bravos', color: 'var(--ac-faction-bravos)' },
+    { value: 'teija', label: 'Teija & Nauraa', group: 'Muna', color: 'var(--ac-faction-muna)' },
+    { value: 'akesha', label: 'Akesha & Taru', group: 'Yzmir', color: 'var(--ac-faction-yzmir)' },
+    { value: 'moyo', label: 'Moyo & Silk', group: 'Yzmir', color: 'var(--ac-faction-yzmir)' },
+  ];
 
   protected readonly biomeForestUrl = assetUrl('assets/biome/F.webp');
   protected readonly factionAxUrl = assetUrl('assets/faction/AX.png');

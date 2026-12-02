@@ -41,3 +41,67 @@ function spaSerializeNewsItem(array $news): array
         'sourceName'      => $isRss ? (string)($news['source_name'] ?? '') : getSiteName(),
     ];
 }
+
+/**
+ * Emit a JSON response and, if any visible RSS feeds are stale, flush the
+ * response to the client first (releasing the PHP session lock) and refresh
+ * those feeds in the background before terminating.
+ *
+ * @param array<mixed> $payload
+ */
+function spaReplyAndRefreshRss(int $status, array $payload): never
+{
+    if (!function_exists('getRssFeedsNeedingRefresh') || !function_exists('fetchRssFeed')) {
+        require_once dirname(__DIR__, 3) . '/includes/rss.php';
+    }
+
+    $rssQueue = getRssFeedsNeedingRefresh();
+    if ($rssQueue === []) {
+        apiReply($status, $payload);
+        exit;
+    }
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+
+    $body = (string)json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+    // Discard pending output buffers (e.g. jsonGzipHandler) so Content-Length matches the exact bytes sent.
+    while (ob_get_level() > 0) {
+        $prevLevel = ob_get_level();
+        if (!@ob_end_clean() || ob_get_level() >= $prevLevel) {
+            break;
+        }
+    }
+
+    ignore_user_abort(true);
+    http_response_code($status);
+    header('Content-Type: application/json; charset=UTF-8');
+    if (ob_get_level() === 0) {
+        header('Content-Length: ' . strlen($body));
+        header('Connection: close');
+    }
+    echo $body;
+
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    } else {
+        if (ob_get_level() > 0) {
+            @ob_end_flush();
+        }
+        flush();
+    }
+
+    foreach ($rssQueue as $feed) {
+        if (!empty($feed['id'])) {
+            try {
+                fetchRssFeed((int)$feed['id']);
+            } catch (\Throwable $e) {
+                error_log('[rss-refresh] feed ' . (int)$feed['id'] . ' failed: ' . $e->getMessage());
+            }
+        }
+    }
+
+    exit;
+}

@@ -1,10 +1,11 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, of, switchMap, tap } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { extractApiError } from '../../../core/http/api-error';
 import { AcButton } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
@@ -80,17 +81,18 @@ export class TournamentsPage {
           if (mode) hp = hp.set('mode', mode);
           if (minPlayers > 0) hp = hp.set('minPlayers', String(minPlayers));
           return this.http.get<TournamentsListResponse>(this.bootstrap.siteUrl('/api/tournaments/list'), { params: hp }).pipe(
-            catchError(() =>
-              of<TournamentsListResponse>({
-                loggedIn: true,
+            catchError((err: unknown) => {
+              const isUnauthorized = err instanceof HttpErrorResponse && err.status === 401;
+              return of<TournamentsListResponse>({
+                loggedIn: !isUnauthorized,
                 modes: [],
                 tournaments: [],
                 totalCount: 0,
                 totalPages: 0,
                 page: 1,
-                error: 'Network error',
-              }),
-            ),
+                error: extractApiError(err, $localize`:@@common.error:Une erreur est survenue.`),
+              });
+            }),
           );
         }),
         takeUntilDestroyed(this.destroyRef),

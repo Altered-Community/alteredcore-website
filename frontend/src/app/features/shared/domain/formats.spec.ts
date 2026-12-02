@@ -1,12 +1,26 @@
-import { BGA_TESTER_KEY, bgaTag, formatInfo, heroOnBga, visibleFormats } from './formats';
+import { computed } from '@angular/core';
+import { BGA_TESTER_KEY, bgaTesterEnabled, bgaTag, formatInfo, heroOnBga, setBgaTesterEnabled, visibleFormats } from './formats';
 
-describe('visibleFormats', () => {
-  afterEach(() => localStorage.clear());
+describe('visibleFormats & bgaTesterEnabled', () => {
+  afterEach(() => {
+    setBgaTesterEnabled(false);
+    localStorage.clear();
+  });
 
-  it('offers the hidden Test format only to the BGA test team (flag of /pages/bgatester)', () => {
-    expect(visibleFormats().map((f) => f.value)).not.toContain('test');
-    localStorage.setItem(BGA_TESTER_KEY, 'true');
-    expect(visibleFormats().map((f) => f.value)).toContain('test');
+  it('offers the hidden Test format reactively when setBgaTesterEnabled() toggles', () => {
+    const reactiveFormats = computed(() => visibleFormats().map((f) => f.value));
+    expect(bgaTesterEnabled()).toBe(false);
+    expect(reactiveFormats()).not.toContain('test');
+
+    setBgaTesterEnabled(true);
+    expect(bgaTesterEnabled()).toBe(true);
+    expect(localStorage.getItem(BGA_TESTER_KEY)).toBe('true');
+    expect(reactiveFormats()).toContain('test');
+
+    setBgaTesterEnabled(false);
+    expect(bgaTesterEnabled()).toBe(false);
+    expect(localStorage.getItem(BGA_TESTER_KEY)).toBeNull();
+    expect(reactiveFormats()).not.toContain('test');
   });
 
   it('names a Test deck whatever the flag', () => {

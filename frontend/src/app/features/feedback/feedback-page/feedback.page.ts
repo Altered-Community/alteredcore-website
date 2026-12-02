@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService, type SiteFeedbackStatusPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
@@ -15,6 +16,7 @@ type FeedbackSvc = 'general' | 'card-search' | 'deckbuilder' | 'collection' | 'o
 })
 export class FeedbackPage implements OnInit {
   private readonly api = inject(SiteApiService);
+  private readonly bootstrap = inject(SiteBootstrapService);
 
   protected readonly loading = signal(true);
   protected readonly status = signal<SiteFeedbackStatusPayload | null>(null);
@@ -36,6 +38,12 @@ export class FeedbackPage implements OnInit {
   protected readonly browseIssuesUrl = computed(() => {
     const repo = this.status()?.githubRepo;
     return repo ? `https://github.com/${repo}/issues` : '';
+  });
+
+  protected readonly myIssuesUrl = computed(() => {
+    const repo = this.status()?.githubRepo;
+    const username = this.bootstrap.user()?.username?.trim() ?? '';
+    return repo && username ? `https://github.com/${repo}/issues?q=is%3Aissue%20${encodeURIComponent(username)}` : '';
   });
 
   protected readonly titlePlaceholder = $localize`:@@feedback.titlePh:Résumez votre demande en une phrase`;
@@ -112,10 +120,11 @@ export class FeedbackPage implements OnInit {
         this.issueUrl.set(res.issueUrl ?? '');
         const prev = this.status();
         if (prev) {
+          const wait = res.waitSecondsLeft ?? 600;
           this.status.set({
             ...prev,
-            isRateLimited: true,
-            waitSecondsLeft: res.waitSecondsLeft ?? 600,
+            isRateLimited: wait > 0,
+            waitSecondsLeft: wait,
           });
         }
       } else {

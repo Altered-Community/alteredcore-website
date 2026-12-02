@@ -24,6 +24,7 @@ export class NewsListPage {
   protected readonly activeCat = signal<number | null>(null);
   protected readonly activePage = signal(1);
   protected readonly searchQuery = signal('');
+  private readonly committedQuery = signal('');
   protected readonly payload = signal<SiteNewsListPayload | null>(null);
 
   protected readonly items = computed(() => this.payload()?.items ?? []);
@@ -44,6 +45,7 @@ export class NewsListPage {
       const q = (params.get('q') ?? '').trim();
       this.activeCat.set(cat && Number.isFinite(cat) ? cat : null);
       this.activePage.set(page);
+      this.committedQuery.set(q);
       this.searchQuery.set(q);
       void this.load();
     });
@@ -57,7 +59,7 @@ export class NewsListPage {
       const res = await this.api.getNews({
         cat: this.activeCat(),
         page: this.activePage(),
-        q: this.searchQuery(),
+        q: this.committedQuery(),
       });
       if (token !== this.loadToken) return;
       this.payload.set(res);
@@ -87,7 +89,7 @@ export class NewsListPage {
     void this.router.navigate(['/pages/news'], {
       queryParams: {
         cat: catId ?? undefined,
-        q: this.searchQuery().trim() || undefined,
+        q: this.committedQuery() || undefined,
       },
     });
   }
@@ -97,7 +99,7 @@ export class NewsListPage {
       queryParams: {
         cat: this.activeCat() ?? undefined,
         p: page > 1 ? page : undefined,
-        q: this.searchQuery().trim() || undefined,
+        q: this.committedQuery() || undefined,
       },
     });
   }

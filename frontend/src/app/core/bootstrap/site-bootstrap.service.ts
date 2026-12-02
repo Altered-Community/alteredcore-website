@@ -50,11 +50,12 @@ function defaultBootstrapPayload(): SiteBootstrapPayload {
       cards: 'https://cards.alteredcore.org',
       cdn: 'https://cdn.alteredcore.org',
       uniques: 'https://search.altered.re',
-      decks: 'https://decks.alteredcore.org',
+      decks: '',
       ownership: '',
     },
     uniquesFrontierFormat: 'frontier',
     flags: {
+      isAdmin: false,
       collectionMode: false,
       ownershipActive: false,
       showNewsletter: false,
@@ -62,7 +63,10 @@ function defaultBootstrapPayload(): SiteBootstrapPayload {
       hiddenFeatureSlugs: [],
       disabledFeatures: [],
       disabledFeatureSlugs: [],
+      codePageSlugs: [],
       maintenanceEnabled: false,
+      maintenanceTitle: '',
+      maintenanceText: '',
     },
     nav: [],
     sidebar: [],
@@ -189,7 +193,10 @@ export class SiteBootstrapService {
   readonly lang = computed(() => this.state().lang);
   readonly uiLang = computed(() => this.state().uiLang);
   readonly user = computed(() => this.state().user);
-  readonly isAdmin = computed(() => !!this.state().user?.isAdmin);
+  readonly isAdmin = computed(() => Boolean(this.state().flags.isAdmin || this.state().user?.isAdmin));
+  readonly maintenanceTitle = computed(() => this.state().flags.maintenanceTitle ?? '');
+  readonly maintenanceText = computed(() => this.state().flags.maintenanceText ?? '');
+  readonly codePageSlugs = computed(() => this.state().flags.codePageSlugs ?? []);
   readonly csrf = computed(() => this.state().csrf);
   readonly auth = computed(() => this.state().auth);
   readonly services = computed(() => this.state().services);

@@ -5,6 +5,38 @@ import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { QrScannerService } from '../qr-scanner.service';
 
+interface ZoomCapability {
+  min: number;
+  max: number;
+  step?: number;
+}
+
+interface ExtendedTrackCapabilities extends MediaTrackCapabilities {
+  torch?: boolean;
+  zoom?: ZoomCapability;
+}
+
+interface ZoomState {
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  software: boolean;
+}
+
+const SW_ZOOM_MIN = 1;
+const SW_ZOOM_MAX = 3;
+const SW_ZOOM_STEP = 0.25;
+const ZOOM_STORE_KEY = 'cs-zoom';
+const RETICLE_INSET = 0.14;
+const ZOOM_INSET = 0.3;
+
+const VIDEO_CONSTRAINTS: MediaTrackConstraints = {
+  width: { ideal: 1920 },
+  height: { ideal: 1080 },
+  advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet],
+};
+
 @Component({
   selector: 'app-qrscan-page',
   imports: [AcButton, AcIconButton, AcIcon],
@@ -25,7 +57,8 @@ export class QrscanPage implements OnInit, OnDestroy {
   protected readonly errorMsg = signal('');
   protected readonly torchSupported = signal(false);
   protected readonly torchOn = signal(false);
-  protected readonly zoom = signal(1);
+  /** CSS scale applied to `<video>` when hardware optical zoom is unavailable (1 when hardware zoom is active). */
+  protected readonly cssZoom = signal(1);
 
   protected readonly zoomInLabel = $localize`:@@qrscan.zoomIn:Zoom avant`;
   protected readonly zoomOutLabel = $localize`:@@qrscan.zoomOut:Zoom arrière`;
@@ -33,16 +66,18 @@ export class QrscanPage implements OnInit, OnDestroy {
 
   private stream: MediaStream | null = null;
   private track: MediaStreamTrack | null = null;
+  private zoomState: ZoomState | null = null;
   private rafId: number | null = null;
   private canvas: HTMLCanvasElement | null = null;
+  private destroyed = false;
 
   constructor() {
     effect(() => {
       const video = this.videoRef()?.nativeElement;
-      if (!video || !this.stream || !this.scanning()) return;
+      if (!video || !this.stream || !this.scanning() || this.destroyed) return;
       if (video.srcObject !== this.stream) {
         video.srcObject = this.stream;
-        void video.play().catch(() => undefined);
+        void video.play?.()?.catch(() => undefined);
       }
       if (this.rafId === null) this.scheduleTick();
     });
@@ -67,11 +102,12 @@ export class QrscanPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.stopCamera();
   }
 
   protected async startCamera(): Promise<void> {
-    if (this.starting()) return;
+    if (this.starting() || this.destroyed) return;
     this.errorMsg.set('');
     this.stopCamera();
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -84,18 +120,119 @@ export class QrscanPage implements OnInit, OnDestroy {
     }
     this.starting.set(true);
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
-      this.track = this.stream.getVideoTracks()[0] ?? null;
-      const caps = this.track?.getCapabilities?.() as MediaTrackCapabilities & { torch?: boolean } | undefined;
-      this.torchSupported.set(!!caps?.torch);
+      const mediaStream = await this.requestCameraStream();
+      if (this.destroyed) {
+        for (const t of mediaStream.getTracks()) t.stop();
+        return;
+      }
+      this.stream = mediaStream;
+      this.track = mediaStream.getVideoTracks()[0] ?? null;
+      this.setupControls();
       this.scanning.set(true);
     } catch (err: unknown) {
-      this.errorMsg.set(this.cameraErrorMessage(err));
+      if (!this.destroyed) {
+        this.errorMsg.set(this.cameraErrorMessage(err));
+      }
     } finally {
-      this.starting.set(false);
+      if (!this.destroyed) {
+        this.starting.set(false);
+      }
     }
+  }
+
+  private async requestCameraStream(): Promise<MediaStream> {
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: 'environment' }, ...VIDEO_CONSTRAINTS },
+      });
+    } catch (err: unknown) {
+      if (this.destroyed) throw err;
+      const name = err instanceof DOMException || err instanceof Error ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        throw err;
+      }
+      return await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, ...VIDEO_CONSTRAINTS },
+      });
+    }
+  }
+
+  private setupControls(): void {
+    const caps = (this.track?.getCapabilities?.() ?? {}) as ExtendedTrackCapabilities;
+    this.torchSupported.set(!!caps.torch);
+    const stored = this.loadStoredZoom();
+
+    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+      const { min, max } = caps.zoom;
+      const step = caps.zoom.step || (max - min) / 10;
+      this.zoomState = { min, max, step, software: false, value: min };
+      const hwStart =
+        stored && stored.software === false
+          ? Math.min(max, Math.max(min, stored.value))
+          : min + (max - min) * 0.25;
+      this.applyZoom(hwStart);
+    } else {
+      this.zoomState = {
+        min: SW_ZOOM_MIN,
+        max: SW_ZOOM_MAX,
+        step: SW_ZOOM_STEP,
+        software: true,
+        value: SW_ZOOM_MIN,
+      };
+      const swStart =
+        stored && stored.software === true
+          ? Math.min(SW_ZOOM_MAX, Math.max(SW_ZOOM_MIN, stored.value))
+          : SW_ZOOM_MIN;
+      this.applyZoom(swStart);
+    }
+  }
+
+  private loadStoredZoom(): { software: boolean; value: number } | null {
+    try {
+      const raw = window.localStorage.getItem(ZOOM_STORE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as unknown;
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        typeof (parsed as { value?: unknown }).value === 'number' &&
+        typeof (parsed as { software?: unknown }).software === 'boolean'
+      ) {
+        return parsed as { software: boolean; value: number };
+      }
+    } catch {
+      // Ignore storage errors (private mode, quota, invalid JSON)
+    }
+    return null;
+  }
+
+  private saveZoom(): void {
+    if (!this.zoomState) return;
+    try {
+      window.localStorage.setItem(
+        ZOOM_STORE_KEY,
+        JSON.stringify({ software: this.zoomState.software, value: this.zoomState.value }),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private applyZoom(nextValue: number): void {
+    if (!this.zoomState) return;
+    const clamped = Math.min(this.zoomState.max, Math.max(this.zoomState.min, Number(nextValue.toFixed(4))));
+    this.zoomState.value = clamped;
+    if (this.zoomState.software) {
+      this.cssZoom.set(clamped);
+    } else {
+      this.cssZoom.set(1);
+      if (this.track) {
+        void this.track
+          .applyConstraints({ advanced: [{ zoom: clamped }] } as unknown as MediaTrackConstraints)
+          .catch(() => undefined);
+      }
+    }
+    this.saveZoom();
   }
 
   private cameraErrorMessage(err: unknown): string {
@@ -122,12 +259,20 @@ export class QrscanPage implements OnInit, OnDestroy {
       this.stream = null;
     }
     this.track = null;
+    this.zoomState = null;
+    this.cssZoom.set(1);
     this.scanning.set(false);
     this.torchOn.set(false);
   }
 
-  protected adjustZoom(delta: number): void {
-    this.zoom.update((z) => Math.min(3, Math.max(1, Number((z + delta).toFixed(2)))));
+  protected zoomIn(): void {
+    if (!this.zoomState) return;
+    this.applyZoom(this.zoomState.value + this.zoomState.step);
+  }
+
+  protected zoomOut(): void {
+    if (!this.zoomState) return;
+    this.applyZoom(this.zoomState.value - this.zoomState.step);
   }
 
   protected async toggleTorch(): Promise<void> {
@@ -149,43 +294,74 @@ export class QrscanPage implements OnInit, OnDestroy {
     this.busy.set(true);
     try {
       const raw = await this.scanner.decodeFile(file);
+      if (this.destroyed) return;
       if (!raw) {
         this.errorMsg.set($localize`:@@qrscan.qrUnsupported:Ce QR code n’est pas pris en charge.`);
         return;
       }
       await this.handleRawQr(raw);
+    } catch {
+      if (!this.destroyed) {
+        this.errorMsg.set($localize`:@@qrscan.imageReadFailed:Impossible de lire cette image. Veuillez réessayer avec une autre photo.`);
+      }
     } finally {
-      this.busy.set(false);
+      if (!this.destroyed) {
+        this.busy.set(false);
+      }
       input.value = '';
     }
   }
 
   private scheduleTick(): void {
+    if (this.destroyed) return;
     this.rafId = requestAnimationFrame(() => this.tick());
   }
 
+  private decodeCrop(video: HTMLVideoElement, sx: number, sy: number, sw: number, sh: number): string | null {
+    const width = Math.floor(sw);
+    const height = Math.floor(sh);
+    if (width <= 0 || height <= 0) return null;
+    if (!this.canvas) this.canvas = document.createElement('canvas');
+    this.canvas.width = width;
+    this.canvas.height = height;
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(video, Math.floor(sx), Math.floor(sy), width, height, 0, 0, width, height);
+    const img = ctx.getImageData(0, 0, width, height);
+    return this.scanner.decodeImageData(img.data, img.width, img.height);
+  }
+
+  /**
+   * Two-pass decode matching preprod: outer reticle (`0.14` inset, adjusted for software zoom)
+   * followed by an inner tight crop (`0.30` inset) for whole-card framing without macro blur.
+   */
+  protected decodeFrame(video: HTMLVideoElement): string | null {
+    if (video.readyState !== video.HAVE_ENOUGH_DATA || video.videoWidth <= 0 || video.videoHeight <= 0) {
+      return null;
+    }
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    const z = this.zoomState?.software ? this.zoomState.value : 1;
+    const side = (Math.min(vw, vh) * (1 - 2 * RETICLE_INSET)) / z;
+    const mx = (vw - side) / 2;
+    const my = (vh - side) / 2;
+    const outer = this.decodeCrop(video, mx, my, side, side);
+    if (outer) return outer;
+    const zx = mx + side * ZOOM_INSET;
+    const zy = my + side * ZOOM_INSET;
+    const zSide = side * (1 - 2 * ZOOM_INSET);
+    return this.decodeCrop(video, zx, zy, zSide, zSide);
+  }
+
   private tick(): void {
-    if (!this.scanning() || this.busy()) return;
+    this.rafId = null;
+    if (this.destroyed || !this.scanning() || this.busy()) return;
     const video = this.videoRef()?.nativeElement;
-    if (video && video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      const z = this.zoom();
-      const side = Math.floor((Math.min(vw, vh) * 0.72) / z);
-      const sx = Math.floor((vw - side) / 2);
-      const sy = Math.floor((vh - side) / 2);
-      if (!this.canvas) this.canvas = document.createElement('canvas');
-      this.canvas.width = side;
-      this.canvas.height = side;
-      const ctx = this.canvas.getContext('2d');
-      if (ctx && side > 0) {
-        ctx.drawImage(video, sx, sy, side, side, 0, 0, side, side);
-        const img = ctx.getImageData(0, 0, side, side);
-        const raw = this.scanner.decodeImageData(img.data, img.width, img.height);
-        if (raw) {
-          void this.handleRawQr(raw);
-          return;
-        }
+    if (video) {
+      const raw = this.decodeFrame(video);
+      if (raw) {
+        void this.handleRawQr(raw);
+        return;
       }
     }
     this.scheduleTick();
@@ -196,6 +372,7 @@ export class QrscanPage implements OnInit, OnDestroy {
     this.stopCamera();
     try {
       const res = await this.scanner.resolveRawQr(raw);
+      if (this.destroyed) return;
       if (res.ref) {
         if (this.features.isPageVisible('card')) {
           await this.router.navigate(['/pages/card'], { queryParams: { ref: res.ref } });
@@ -210,7 +387,9 @@ export class QrscanPage implements OnInit, OnDestroy {
           : $localize`:@@qrscan.resolveFailed:Une erreur est survenue. Veuillez réessayer.`,
       );
     } finally {
-      this.busy.set(false);
+      if (!this.destroyed) {
+        this.busy.set(false);
+      }
     }
   }
 }

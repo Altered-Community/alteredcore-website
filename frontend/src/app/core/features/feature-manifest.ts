@@ -143,12 +143,13 @@ export function extractPageSlug(url: string, baseUrl: string, currentOrigin?: st
   return m ? m[1].toLowerCase() : null;
 }
 
-/** Whether a `/pages/<slug>` URL is raw-PHP (must bypass Angular router interception). */
-export function isRawPhpPagePath(relPath: string): boolean {
-  const m = /^\/pages\/([a-z0-9_-]+)(?:\/|$|\?)/i.exec(relPath);
+/** Whether a `/pages/<slug>` URL is raw-PHP or an admin PHP code page (must bypass Angular router interception). */
+export function isRawPhpPagePath(relPath: string, codePageSlugs?: readonly string[]): boolean {
+  const m = /^\/pages\/([a-z0-9_-]+)(?:\.php)?(?:\/|$|\?|#)/i.exec(relPath);
   if (!m) return false;
   const slug = m[1].toLowerCase();
-  return slug === 'rss' || FEATURE_RAW_PHP_SLUGS.has(slug);
+  if (slug === 'rss' || FEATURE_RAW_PHP_SLUGS.has(slug)) return true;
+  return !!codePageSlugs?.some((s) => s.trim().toLowerCase() === slug);
 }
 
 /** Pure check for whether a slug is hidden/disabled for a given bootstrap snapshot (usable before DI). */
@@ -167,7 +168,7 @@ export function isBootstrapSlugHidden(bootstrap: Readonly<SiteBootstrapPayload>,
     return true;
   }
 
-  if (bootstrap.user?.isAdmin) {
+  if (bootstrap.flags.isAdmin || bootstrap.user?.isAdmin) {
     return false;
   }
 

@@ -190,16 +190,52 @@
   padding-top: var(--ac-space-3);
 }
 
+.card-rule-text {
+  margin: 0;
+}
+
+.card-rule-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-lore-entry + .card-lore-entry {
+  border-top: 1px solid var(--ac-color-divider);
+  padding-top: var(--ac-space-3);
+}
+
+.card-lore-flavor {
+  border-left: 3px solid var(--ac-color-border-control);
+  padding-left: var(--ac-space-4);
+  margin: 0;
+  color: var(--ac-color-text-2);
+  font-style: italic;
+}
+
+.card-lore-story {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.card-lore-attribution {
+  text-align: right;
+  font-style: italic;
+}
+
 .card-prints-grid {
   display: grid;
   gap: var(--ac-space-3);
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
 }
 
 .card-print-tile {
   display: grid;
-  gap: var(--ac-space-1);
+  gap: var(--ac-space-1-5);
+  align-content: start;
   text-align: center;
+}
+
+.card-print-tile--current {
+  border-color: var(--ac-color-primary);
 }
 
 .card-print-art {
@@ -211,6 +247,76 @@
   overflow: hidden;
 }
 
+.card-print-meta {
+  display: grid;
+  gap: var(--ac-space-1);
+  justify-items: center;
+}
+
+.card-print-set {
+  color: var(--ac-color-text);
+}
+
+.card-print-rarity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-1);
+}
+
+.card-deck-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-3);
+}
+
+.card-deck-search {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.card-deck-factions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-1-5);
+}
+
 .card-deck-item {
   justify-content: space-between;
+  gap: var(--ac-space-3);
+}
+
+.card-deck-info {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2-5);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.card-deck-faction-img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.card-deck-body {
+  display: grid;
+  gap: var(--ac-space-0-5);
+  min-width: 0;
+}
+
+.card-deck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-deck-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
 }

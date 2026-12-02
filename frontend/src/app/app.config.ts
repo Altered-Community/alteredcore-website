@@ -1,7 +1,7 @@
 import { APP_BASE_HREF } from '@angular/common';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { RouteReuseStrategy, TitleStrategy, UrlSerializer, provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouteReuseStrategy, TitleStrategy, UrlSerializer, provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
 import { appRoutes } from './app.routes';
 import { AuthService, AuthSession } from './core/auth/auth.service';
 import { SiteBootstrapService } from './core/bootstrap/site-bootstrap.service';
@@ -18,7 +18,7 @@ import { OverlayDeckCreateFailurePrompt } from './features/shared/create-deck-fa
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(appRoutes, withComponentInputBinding()),
+    provideRouter(appRoutes, withComponentInputBinding(), withInMemoryScrolling({ anchorScrolling: 'enabled' })),
     { provide: APP_BASE_HREF, useFactory: () => inject(SiteBootstrapService).baseUrl() || '/' },
     { provide: UrlSerializer, useValue: new SiteUrlSerializer() },
     { provide: RouteReuseStrategy, useClass: DecksListReuseStrategy },

@@ -45,5 +45,14 @@ describe('resolveIcon & AcIcon', () => {
     fixture.componentRef.setInput('name', 'no-such-script"');
     fixture.detectChanges();
     expect(host.innerHTML).toBe('');
+
+    fixture.componentRef.setInput('name', 'loader-circle');
+    fixture.componentRef.setInput('spin', true);
+    fixture.detectChanges();
+    expect(host.querySelector('svg.ac-icon.ac-icon--spin')).toBeTruthy();
+
+    fixture.componentRef.setInput('spin', false);
+    fixture.detectChanges();
+    expect(host.querySelector('svg.ac-icon.ac-icon--spin')).toBeNull();
   });
 });

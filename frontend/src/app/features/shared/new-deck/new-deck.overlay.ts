@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
-import { BGA_LABEL, bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../domain/formats';
+import { bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../domain/formats';
 import { AcButton } from '../../../ui/buttons';
 import { AcChip } from '../../../ui/chips';
 import { AcInput, AcRadioCard, AcSegmented, AcTextarea } from '../../../ui/fields';
@@ -36,7 +36,6 @@ export class NewDeckOverlay {
   protected readonly ref = inject<AcOverlayRef<NewDeckResult>>(AcOverlayRef);
   protected readonly bp = inject(AcBreakpointService);
   protected readonly formats = visibleFormats();
-  protected readonly bga = BGA_LABEL;
   /** BGA tag of a format, « Héros indispo. BGA » when the chosen hero is not on Board Game Arena (as on the site). */
   protected tagOf(f: FormatInfo): { label: string; tone: 'green' | 'violet' | 'red' } {
     const hero = this.form.hero();

@@ -6,6 +6,13 @@
         <p class="ac-text-muted" i18n="@@login.kcSubtitle">Connectez-vous ou créez votre compte Altered.re.</p>
       </div>
 
+      @if (error(); as err) {
+        <div class="ac-notice ac-notice--danger login-kc-error" role="alert">
+          <ac-icon name="circle-alert" />
+          <span>{{ err }}</span>
+        </div>
+      }
+
       <div class="login-options">
         <button type="button" class="login-option" (click)="signInKeycloak()">
           <span class="login-option-icon"><ac-icon name="log-in" [size]="20" /></span>

@@ -46,18 +46,20 @@ $migStmts    = sqlSplitStatements((string)file_get_contents($root . '/sql/migrat
 $mig12Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_012_consolidate_feature_settings.sql'));
 $mig13Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_013_hero_tier_list_nav.sql'));
 $mig14Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_014_admin_feature_permissions.sql'));
+$mig15Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_015_features_admin.sql'));
 
 assertSame(true, count($schemaStmts) >= 40, 'schema.sql splits into all statements (' . count($schemaStmts) . ')');
 assertSame(true, count($migStmts) >= 10, 'migration_011_feature_tables.sql splits into all statements (' . count($migStmts) . ')');
 assertSame(3, count($mig12Stmts), 'migration_012_consolidate_feature_settings.sql splits into 3 INSERT statements');
 assertSame(2, count($mig13Stmts), 'migration_013_hero_tier_list_nav.sql splits into 2 statements');
 assertSame(1, count($mig14Stmts), 'migration_014_admin_feature_permissions.sql splits into 1 statement');
+assertSame(2, count($mig15Stmts), 'migration_015_features_admin.sql splits into 2 INSERT statements (admin grant + plugins migration)');
 
 $badStarts = [];
-foreach (array_merge($schemaStmts, $migStmts, $mig12Stmts, $mig13Stmts, $mig14Stmts) as $stmt) {
+foreach (array_merge($schemaStmts, $migStmts, $mig12Stmts, $mig13Stmts, $mig14Stmts, $mig15Stmts) as $stmt) {
     $first = strtoupper(strtok(ltrim($stmt), " \t\r\n(") ?: '');
     if (!in_array($first, ['CREATE', 'INSERT', 'UPDATE', 'DELETE', 'ALTER', 'DROP', 'SET'], true)) {
         $badStarts[] = substr(ltrim($stmt), 0, 40);
     }
 }
-assertSame([], $badStarts, 'every statement in schema.sql and migrations 011..014 starts with a SQL keyword');
+assertSame([], $badStarts, 'every statement in schema.sql and migrations 011..015 starts with a SQL keyword');

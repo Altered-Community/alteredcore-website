@@ -26,6 +26,10 @@ export interface BgaEvent {
   game_mode: string;
   game_pace: string;
   max_players: number | null;
+  allow_undo?: boolean | null;
+  game_duration?: string | null;
+  progress?: number | null;
+  status?: string;
   url: string;
   frontierColor: string | null;
   source: 'bga';
@@ -37,6 +41,16 @@ export interface FrontierSeason {
   start_date: string;
   end_date: string;
   color: string;
+}
+
+export interface EventBrand {
+  id: string;
+  name: string;
+  match_name: string;
+  match_series: string;
+  source: 'all' | 'bga' | 'physical';
+  show_every_weekday: boolean;
+  logo_url: string;
 }
 
 export interface EventsStatePayload {
@@ -54,6 +68,7 @@ export interface EventsStatePayload {
   bgaListUrl: string;
   frontierSeasons: FrontierSeason[];
   frontierLogoUrl: string;
+  eventBrands?: EventBrand[];
 }
 
 export type EventsTab = 'calendar' | 'physical' | 'bga';
@@ -67,6 +82,25 @@ export interface CalendarEventItem {
   subtitle: string;
   url: string;
   source: 'physical' | 'bga';
+  startInstantIso: string | null;
+  startHasTime: boolean;
+  formattedDate: string;
+  location: string;
+  format: string;
+  players: string;
+  distance: number | null;
+  series: string;
+  deckFormat: string;
+  gameMode: string;
+  gamePace: string;
+  maxPlayers: number | null;
+  allowUndo: boolean | null;
+  gameDuration: string | null;
+  progress: number | null;
+  status: string;
+  frontierColor: string | null;
+  brandLogoUrl: string | null;
+  brandName: string | null;
 }
 
 export interface CalendarCell {
@@ -76,6 +110,9 @@ export interface CalendarCell {
   isToday: boolean;
   frontierColor: string | null;
   frontierStartLabel: string | null;
+  frontierShortLabel: string | null;
+  frontierSeasons: FrontierSeason[];
+  brands: EventBrand[];
   physicalCount: number;
   bgaCount: number;
   hasEvents: boolean;
@@ -93,6 +130,116 @@ export function toIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * Formats an event's UTC instant (`start_instant_iso`) in the visitor's local timezone via
+ * `Intl.DateTimeFormat`, showing time only when `hasTime` is true.
+ */
+export function formatEventStartLocal(
+  iso: string | null | undefined,
+  hasTime: boolean,
+  locale: string,
+  fallback = '',
+): string {
+  if (!iso) return fallback;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return fallback;
+  const opts: Intl.DateTimeFormatOptions = hasTime
+    ? { dateStyle: 'long', timeStyle: 'short' }
+    : { dateStyle: 'long' };
+  return new Intl.DateTimeFormat(locale, opts).format(d);
+}
+
+/** Compact label for narrow mobile calendar cells (e.g. "Frontier #4" -> "#4", "Season 3" -> "S3"). */
+export function frontierShortLabel(name: string): string {
+  const raw = (name || '').trim();
+  if (!raw) return '';
+  const hash = raw.match(/#\s*(\d+)/);
+  if (hash) return `#${hash[1]}`;
+  const trailing = raw.match(/(\d+)\s*$/);
+  if (trailing) return `S${trailing[1]}`;
+  return raw.length > 6 ? `${raw.slice(0, 5)}…` : raw;
+}
+
+export function eventMatchesBrand(
+  ev: { name?: string; series?: string; source?: string },
+  brand: EventBrand,
+): boolean {
+  if (!ev || !brand) return false;
+  if (brand.source === 'bga' && ev.source !== 'bga') return false;
+  if (brand.source === 'physical' && ev.source === 'bga') return false;
+  const name = (ev.name || '').toLowerCase();
+  const series = (ev.series || '').toLowerCase();
+  const nameNeedle = (brand.match_name || '').toLowerCase();
+  const seriesNeedle = (brand.match_series || '').toLowerCase();
+  if (!nameNeedle && !seriesNeedle) return false;
+  if (nameNeedle && !name.includes(nameNeedle) && !series.includes(nameNeedle)) return false;
+  if (seriesNeedle && !series.includes(seriesNeedle)) return false;
+  return true;
+}
+
+export function brandsForEvent(
+  ev: { name?: string; series?: string; source?: string },
+  brands: readonly EventBrand[],
+): EventBrand[] {
+  return brands.filter((brand) => Boolean(brand.logo_url) && eventMatchesBrand(ev, brand));
+}
+
+function seasonsForDate(dateKey: string, seasons: readonly FrontierSeason[]): FrontierSeason[] {
+  return seasons.filter(
+    (s) => Boolean(s.start_date && s.end_date) && dateKey >= s.start_date && dateKey <= s.end_date,
+  );
+}
+
+function isFrontierDeckFormat(deckFormat: string | null | undefined): boolean {
+  return (deckFormat || '').toLowerCase().includes('frontier');
+}
+
+function weekdayFillsForMonth(
+  byDate: Map<string, CalendarEventItem[]>,
+  brands: readonly EventBrand[],
+  year: number,
+  month: number,
+): Map<string, Set<number>> {
+  const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
+  const fills = new Map<string, Set<number>>();
+  for (const brand of brands) {
+    if (!brand.logo_url || !brand.show_every_weekday) continue;
+    const weekdays = new Set<number>();
+    for (const [ds, events] of byDate.entries()) {
+      if (!ds.startsWith(prefix)) continue;
+      if (events.some((ev) => eventMatchesBrand(ev, brand))) {
+        weekdays.add(new Date(`${ds}T12:00:00`).getDay());
+      }
+    }
+    fills.set(brand.id, weekdays);
+  }
+  return fills;
+}
+
+function dayMatchingBrands(
+  events: readonly CalendarEventItem[],
+  dateKey: string,
+  sourceFilter: SourceFilter,
+  brands: readonly EventBrand[],
+  weekdayFills: Map<string, Set<number>>,
+): EventBrand[] {
+  const weekday = new Date(`${dateKey}T12:00:00`).getDay();
+  const matched: EventBrand[] = [];
+  const seen = new Set<string>();
+  for (const brand of brands) {
+    if (!brand.logo_url || seen.has(brand.id)) continue;
+    let show = events.some((ev) => eventMatchesBrand(ev, brand));
+    if (!show && weekdayFills.get(brand.id)?.has(weekday) && sourceFilter !== 'physical') {
+      show = brand.source !== 'physical';
+    }
+    if (show) {
+      seen.add(brand.id);
+      matched.push(brand);
+    }
+  }
+  return matched;
+}
+
 function blankCell(dateKey: string): CalendarCell {
   return {
     dateKey,
@@ -101,6 +248,9 @@ function blankCell(dateKey: string): CalendarCell {
     isToday: false,
     frontierColor: null,
     frontierStartLabel: null,
+    frontierShortLabel: null,
+    frontierSeasons: [],
+    brands: [],
     physicalCount: 0,
     bgaCount: 0,
     hasEvents: false,
@@ -108,18 +258,23 @@ function blankCell(dateKey: string): CalendarCell {
   };
 }
 
-/** Builds a Monday-aligned calendar grid for `month`, merging filtered events and Frontier seasons. */
+/** Builds a Monday-aligned calendar grid for `month`, merging filtered events, brands, and Frontier seasons. */
 export function buildCalendarCells(
   payload: EventsStatePayload | null,
   monthDate: Date,
   sourceFilter: SourceFilter,
   today = toIsoDate(new Date()),
+  locale = 'fr-FR',
 ): CalendarCell[] {
   const start = monthStart(monthDate);
   const year = start.getFullYear();
   const month = start.getMonth();
   const firstWeekday = (start.getDay() + 6) % 7; // Monday = 0
   const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const brands = payload?.eventBrands ?? [];
+  const showFrontier = sourceFilter !== 'physical';
+  const seasons = showFrontier ? (payload?.frontierSeasons ?? []) : [];
 
   const byDate = new Map<string, CalendarEventItem[]>();
   const appendItem = (item: CalendarEventItem) => {
@@ -133,14 +288,35 @@ export function buildCalendarCells(
       for (const ev of payload.physical) {
         const dk = (ev.date || '').slice(0, 10);
         if (!dk) continue;
+        const matchedBrand = brandsForEvent(ev, brands)[0] ?? null;
+        const localTime = formatEventStartLocal(ev.start_instant_iso, ev.start_has_time, locale, ev.formattedDate);
         appendItem({
           id: `p-${ev.id}`,
           name: ev.name,
           dateKey: dk,
-          timeLabel: ev.formattedDate,
+          timeLabel: localTime,
           subtitle: ev.location || ev.format,
           url: ev.url,
           source: 'physical',
+          startInstantIso: ev.start_instant_iso ?? null,
+          startHasTime: Boolean(ev.start_has_time),
+          formattedDate: ev.formattedDate,
+          location: ev.location,
+          format: ev.format,
+          players: ev.players,
+          distance: ev.distance,
+          series: '',
+          deckFormat: '',
+          gameMode: '',
+          gamePace: '',
+          maxPlayers: null,
+          allowUndo: null,
+          gameDuration: null,
+          progress: null,
+          status: '',
+          frontierColor: null,
+          brandLogoUrl: matchedBrand?.logo_url ?? null,
+          brandName: matchedBrand?.name ?? null,
         });
       }
     }
@@ -148,41 +324,74 @@ export function buildCalendarCells(
       for (const ev of payload.bga) {
         const dk = (ev.date || '').slice(0, 10);
         if (!dk) continue;
+        const matchedBrand = brandsForEvent(ev, brands)[0] ?? null;
+        const localTime = formatEventStartLocal(ev.start_instant_iso, ev.start_has_time, locale, ev.date);
+        const daySeasons = seasonsForDate(dk, seasons);
+        const bgaFrontierColor =
+          ev.frontierColor || (isFrontierDeckFormat(ev.deck_format) ? (daySeasons[0]?.color ?? null) : null);
         appendItem({
           id: `b-${String(ev.id)}`,
           name: ev.name,
           dateKey: dk,
-          timeLabel: ev.game_pace || ev.format,
+          timeLabel: localTime || ev.game_pace || ev.format,
           subtitle: ev.deck_format || ev.series,
           url: ev.url,
           source: 'bga',
+          startInstantIso: ev.start_instant_iso ?? null,
+          startHasTime: Boolean(ev.start_has_time),
+          formattedDate: localTime,
+          location: '',
+          format: ev.format,
+          players: '',
+          distance: null,
+          series: ev.series,
+          deckFormat: ev.deck_format,
+          gameMode: ev.game_mode,
+          gamePace: ev.game_pace,
+          maxPlayers: ev.max_players,
+          allowUndo: ev.allow_undo ?? null,
+          gameDuration: ev.game_duration ?? null,
+          progress: ev.progress ?? null,
+          status: ev.status ?? '',
+          frontierColor: bgaFrontierColor,
+          brandLogoUrl: matchedBrand?.logo_url ?? null,
+          brandName: matchedBrand?.name ?? null,
         });
       }
     }
   }
 
-  const seasons = payload?.frontierSeasons ?? [];
+  const weekdayFills = weekdayFillsForMonth(byDate, brands, year, month);
   const cells: CalendarCell[] = [];
   for (let i = 0; i < firstWeekday; i++) {
     cells.push(blankCell(`blank-pre-${i}`));
   }
   for (let d = 1; d <= daysInMonth; d++) {
     const dateKey = toIsoDate(new Date(year, month, d));
-    const season = seasons.find((s) => dateKey >= s.start_date && dateKey <= s.end_date) ?? null;
+    const daySeasons = showFrontier ? seasonsForDate(dateKey, seasons) : [];
+    const primarySeason = daySeasons[0] ?? null;
+    const isRangeStart = daySeasons.some(
+      (s) => s.start_date === dateKey || (d === 1 && dateKey >= s.start_date && dateKey <= s.end_date),
+    );
     const cellEvents = byDate.get(dateKey) ?? [];
+    const cellBrands = dayMatchingBrands(cellEvents, dateKey, sourceFilter, brands, weekdayFills);
     let physical = 0;
     let bga = 0;
     for (const ev of cellEvents) {
       if (ev.source === 'physical') physical++;
       else bga++;
     }
+    const startLabel = primarySeason && isRangeStart ? primarySeason.name : null;
     cells.push({
       dateKey,
       dayNumber: d,
       inMonth: true,
       isToday: dateKey === today,
-      frontierColor: season?.color ?? null,
-      frontierStartLabel: season && dateKey === season.start_date ? season.name : null,
+      frontierColor: primarySeason?.color ?? null,
+      frontierStartLabel: startLabel,
+      frontierShortLabel: startLabel ? frontierShortLabel(startLabel) : null,
+      frontierSeasons: daySeasons,
+      brands: cellBrands,
       physicalCount: physical,
       bgaCount: bga,
       hasEvents: cellEvents.length > 0,

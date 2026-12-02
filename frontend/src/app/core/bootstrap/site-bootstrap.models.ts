@@ -88,6 +88,7 @@ export interface SiteBootstrapPayload {
   uniquesFrontierFormat: string;
   ownershipWebUrl?: string;
   flags: {
+    isAdmin?: boolean;
     collectionMode: boolean;
     ownershipActive: boolean;
     showNewsletter: boolean;
@@ -97,7 +98,10 @@ export interface SiteBootstrapPayload {
     hiddenFeatureSlugs: string[];
     disabledFeatures?: string[];
     disabledFeatureSlugs?: string[];
+    codePageSlugs?: string[];
     maintenanceEnabled: boolean;
+    maintenanceTitle?: string;
+    maintenanceText?: string;
   };
   nav: SiteNavItem[];
   sidebar: SiteSidebarItem[];

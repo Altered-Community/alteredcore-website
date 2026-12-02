@@ -17,8 +17,11 @@ return [
     ],
     'redirects' => static function (string $requestPath, array $query): ?string {
         if (preg_match('#/pages/qrscan/?$#', $requestPath) && !empty($query['r'])) {
-            if (class_exists('FeaturePolicy') && FeaturePolicy::current()->isPageBlocked('card')) {
-                return null;
+            if (class_exists('FeaturePolicy')) {
+                $policy = FeaturePolicy::current();
+                if ($policy->isPageBlocked('qrscan') || $policy->isPageBlocked('card')) {
+                    return null;
+                }
             }
             $ref = rawurlencode((string)$query['r']);
             $ql  = rawurlencode(!empty($query['l']) ? (string)$query['l'] : 'en');

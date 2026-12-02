@@ -285,4 +285,135 @@ $rootDir = dirname(__DIR__);
 assertTrue(!is_dir($rootDir . '/data/discover') && !is_file($rootDir . '/api/v1/site/discover.php'), 'discover migrated natively into Angular');
 assertSame('https://external.example/en', spaResolveNavUrl('https://external.example/{lang}', 0, false), 'spaResolveNavUrl preserves external URLs without prepending BASE_URL');
 assertTrue(is_file($rootDir . '/includes/header.php') && is_file($rootDir . '/includes/footer.php'), 'legacy code-page DS shims exist');
+assertTrue(is_file($rootDir . '/pages/template_code.php'), 'pages/template_code.php starter template exists');
 assertTrue(!is_file($rootDir . '/js/pwa.js') && !is_file($rootDir . '/js/discover.js'), 'dead legacy JS files deleted');
+
+// 9. Strict 404 guards on news-detail, unknown subpaths, non-/pages/* paths, custom maintenance title, and relative news image
+$missingNews = spaResolveRouteMetaWith('/sub/pages/news-detail', ['slug' => 'does-not-exist'], $baseCtx);
+assertSame(404, $missingNews['status'], 'news-detail returns 404 when article is missing');
+assertSame('noindex, nofollow', $missingNews['robots'], 'missing news-detail sets noindex');
+
+$relNewsCtx = ['getNews' => static fn (?string $s, int $i): ?array => ['title_en' => 'Local Img', 'excerpt_en' => 'Ex', 'image' => 'uploads/news/pic.webp']] + $baseCtx;
+$relNews = spaResolveRouteMetaWith('/sub/pages/news-detail', ['id' => 5], $relNewsCtx);
+assertSame('/sub/uploads/news/pic.webp', $relNews['image'], 'news-detail resolves relative image path using ctx baseUrl');
+
+assertSame(404, spaResolveRouteMetaWith('/sub/pages/news-detail/extra', ['slug' => 'hello'], $baseCtx)['status'], 'news-detail rejects unexpected subpath with 404');
+assertSame(404, spaResolveRouteMetaWith('/sub/pages/projects/extra', [], $baseCtx)['status'], 'non-subpath core route rejects extra subpath with 404');
+assertSame(404, spaResolveRouteMetaWith('/sub/pages/boosters/extra', [], $baseCtx)['status'], 'non-subpath feature route rejects extra subpath with 404');
+assertSame(404, spaResolveRouteMetaWith('/sub/not-a-pages-path', [], $baseCtx)['status'], 'non-/pages/* path hitting spa-entry returns 404');
+assertSame(200, spaResolveRouteMetaWith('/sub/pages/projects/', [], $baseCtx)['status'], 'trailing slash on valid core route stays 200');
+
+$maintMeta = spaResolveRouteMetaWith('/sub/pages/maintenance', [], ['maintenanceTitle' => 'Custom Maint'] + $baseCtx);
+assertSame(200, $maintMeta['status'], 'maintenance route returns 200 metadata');
+assertSame('Custom Maint', $maintMeta['title'], 'maintenance route uses custom maintenanceTitle');
+assertSame('noindex, nofollow', $maintMeta['robots'], 'maintenance route sets noindex');
+
+// 10. Tracked page slug, maintenance auth bypass, legacy content-page 301, codePageSlugs, and reserved page slug validation
+assertSame('index', spaExtractTrackedPageSlug('/', ''), 'tracked slug for / is index');
+assertSame('index', spaExtractTrackedPageSlug('/sub/', '/sub'), 'tracked slug for /sub/ is index');
+assertSame('index', spaExtractTrackedPageSlug('/sub/pages/home', '/sub'), 'tracked slug for /pages/home is index');
+assertSame('decks', spaExtractTrackedPageSlug('/sub/pages/decks/abc-1', '/sub'), 'tracked slug extracts real slug for deep SPA links');
+assertSame('news-detail', spaExtractTrackedPageSlug('/pages/news-detail', ''), 'tracked slug preserves hyphenated slug');
+assertSame('404', spaExtractTrackedPageSlug('/sub/unknown-url', '/sub'), 'tracked slug for non-/pages/* path is 404');
+
+assertSame(true, spaIsMaintenanceAuthBypassPath('/pages/login', ''), 'login bypasses maintenance 503');
+assertSame(true, spaIsMaintenanceAuthBypassPath('/sub/pages/register/', '/sub'), 'register with baseUrl and trailing slash bypasses maintenance 503');
+assertSame(false, spaIsMaintenanceAuthBypassPath('/pages/maintenance', ''), 'maintenance page still receives 503 during maintenance');
+assertSame(false, spaIsMaintenanceAuthBypassPath('/pages/decks', ''), 'regular pages receive 503 during maintenance');
+assertSame(false, spaIsMaintenanceAuthBypassPath('/pages/login/extra', ''), 'subpath under login does not bypass maintenance 503');
+
+assertSame('/pages/faq?lang=fr', spaContentPageLegacyRedirectUrl('/pages/faq.php?lang=fr', ''), 'content-page redirects direct .php hit preserving query');
+assertSame('/sub/pages/faq?a=1', spaContentPageLegacyRedirectUrl('/sub/pages/faq.php?a=1', '/sub'), 'content-page preserves baseUrl on 301 redirect');
+assertSame(null, spaContentPageLegacyRedirectUrl('/pages/faq?lang=fr', ''), 'content-page does not redirect extensionless internal rewrite');
+
+$codeSlugsGuest = spaFilterCodePageSlugs(
+    [
+        ['slug' => 'custom-tool', 'type' => 'code', 'is_visible' => 1],
+        ['slug' => 'secret-tool', 'type' => 'code', 'is_visible' => 0],
+        ['slug' => 'missing-file', 'type' => 'code', 'is_visible' => 1],
+        ['slug' => 'news', 'type' => 'code', 'is_visible' => 1],
+        ['slug' => 'faq', 'type' => 'content', 'is_visible' => 1],
+    ],
+    spaReservedPageSlugSet(),
+    static fn (string $s): bool => $s !== 'missing-file',
+    false
+);
+assertSame(['custom-tool'], $codeSlugsGuest, 'codePageSlugs for guest includes only visible existing non-reserved code pages');
+$codeSlugsAdmin = spaFilterCodePageSlugs(
+    [
+        ['slug' => 'custom-tool', 'type' => 'code', 'is_visible' => 1],
+        ['slug' => 'secret-tool', 'type' => 'code', 'is_visible' => 0],
+    ],
+    spaReservedPageSlugSet(),
+    static fn (string $s): bool => true,
+    true
+);
+assertSame(['custom-tool', 'secret-tool'], $codeSlugsAdmin, 'codePageSlugs for effective admin includes hidden code pages');
+
+assertSame(null, spaValidateCustomPageSlug('my-custom-tool', 0, ''), 'custom slug passes validation');
+assertTrue(spaValidateCustomPageSlug('news', 0, '') !== null, 'creating new page with core SPA slug is rejected');
+assertTrue(spaValidateCustomPageSlug('decks', 0, '') !== null, 'creating new page with feature SPA slug is rejected');
+assertTrue(spaValidateCustomPageSlug('history', 0, '') !== null, 'creating new page with feature alias slug is rejected');
+assertTrue(spaValidateCustomPageSlug('template_code', 0, '') !== null, 'creating new page with core template slug is rejected');
+assertSame(null, spaValidateCustomPageSlug('news', 10, 'news'), 'editing existing core SPA metadata without rename is allowed');
+assertTrue(spaValidateCustomPageSlug('news-2', 10, 'news') !== null, 'renaming existing core SPA slug is rejected');
+
+// 11. Shortcodes accessibility, code-page header guards, and admin icon/feature hygiene
+require_once $rootDir . '/includes/shortcodes.php';
+if (!function_exists('h')) {
+    function h(string $str): string { return htmlspecialchars($str, ENT_QUOTES, 'UTF-8', false); }
+}
+if (!function_exists('getLang')) {
+    function getLang(): string { return 'en'; }
+}
+$cardShortcodeHtml = renderShortcodes('[card ref="ALT_CORE_B_AX_01_C" lang="en"] [altered-card-unique ref="ALT_CORE_B_AX_01_U_5" width="120" height="160"]', FeaturePolicy::fromSnapshot([], [], false, ''));
+assertSame(2, substr_count($cardShortcodeHtml, 'role="button" tabindex="0"'), 'clickable altered-card-embed shortcodes emit role="button" tabindex="0"');
+
+$alteredJsonSrc = (string)file_get_contents($rootDir . '/features/cards/admin/altered-json.php');
+assertSame(false, strpos($alteredJsonSrc, 'fa-solid'), 'features/cards/admin/altered-json.php replaces all fa-solid icons with ac_icon()');
+assertTrue(substr_count($alteredJsonSrc, 'ac_icon(') >= 5, 'features/cards/admin/altered-json.php uses ac_icon() for all 5 icons');
+
+$headerShimSrc = (string)file_get_contents($rootDir . '/includes/header.php');
+assertTrue(strpos($headerShimSrc, 'checkMaintenance()') !== false, 'includes/header.php enforces checkMaintenance()');
+assertTrue(strpos($headerShimSrc, 'trackPageView(') !== false, 'includes/header.php calls trackPageView()');
+assertTrue(strpos($headerShimSrc, 'acEvaluateCodePageAccess(') !== false, 'includes/header.php evaluates code-page visibility/template/nav guards');
+
+$cardScanHooksSrc = (string)file_get_contents($rootDir . '/features/card-scan/spa-hooks.php');
+assertTrue(strpos($cardScanHooksSrc, "isPageBlocked('qrscan')") !== false, 'features/card-scan/spa-hooks.php checks qrscan blocked state before redirecting');
+
+$adminPagesSrc = (string)file_get_contents($rootDir . '/admin/pages.php');
+assertTrue(strpos($adminPagesSrc, 'hiddenSlugSet()') !== false, 'admin/pages.php uses alias-expanded hiddenSlugSet()');
+assertTrue(strpos($adminPagesSrc, 'aria-label=') !== false, 'admin/pages.php sets aria-label on icon-only buttons');
+
+$adminFeaturesSrc = (string)file_get_contents($rootDir . '/admin/features.php');
+assertTrue(strpos($adminFeaturesSrc, 'hiddenSlugSet()') !== false, 'admin/features.php uses alias-expanded hiddenSlugSet()');
+
+$adminIndexSrc = (string)file_get_contents($rootDir . '/admin/index.php');
+assertTrue(strpos($adminIndexSrc, "isCoreAdminSectionActive('community-builders')") !== false, 'admin/index.php hides pending community-builders when rebuilder inactive');
+
+foreach (['admin/community-builders.php', 'admin/community-builders-edit.php'] as $cbFile) {
+    $cbSrc = (string)file_get_contents($rootDir . '/' . $cbFile);
+    assertTrue(strpos($cbSrc, "isCoreAdminSectionActive('community-builders')") !== false, "{$cbFile} renders inactive-feature banner when rebuilder inactive");
+}
+
+// 12. Pure code-page access decision unit assertions (header.php)
+$corePagesFixture = [
+    'template'      => ['public' => false],
+    'template_code' => ['public' => false],
+    'rss'           => ['public' => true],
+];
+assertSame('not_found', acEvaluateCodePageAccess('template_code', $corePagesFixture, false, null, []), 'template_code blocked for guest');
+assertSame('not_found', acEvaluateCodePageAccess('template_code', $corePagesFixture, true, null, []), 'template_code blocked even for admin');
+assertSame('not_found', acEvaluateCodePageAccess('template', $corePagesFixture, true, null, []), 'template blocked even for admin');
+assertSame('allow', acEvaluateCodePageAccess('rss', $corePagesFixture, false, null, []), 'public core page rss allowed for guest');
+assertSame('not_found', acEvaluateCodePageAccess('secret-code', $corePagesFixture, false, ['is_visible' => 0], []), 'hidden DB code page blocked for non-admin / previewing admin');
+assertSame('allow', acEvaluateCodePageAccess('secret-code', $corePagesFixture, true, ['is_visible' => 0], []), 'hidden DB code page allowed for effective admin');
+assertSame('allow', acEvaluateCodePageAccess('public-code', $corePagesFixture, false, ['is_visible' => 1], []), 'visible DB code page allowed without nav item');
+assertSame('not_found', acEvaluateCodePageAccess('unregistered', $corePagesFixture, false, null, []), 'unregistered physical PHP file blocked without visible nav item');
+assertSame('not_found', acEvaluateCodePageAccess('unregistered', $corePagesFixture, false, null, [['id' => 1, 'url' => '/pages/unregistered', 'is_visible' => 0, 'is_iframe' => 0]]), 'unregistered PHP file with hidden nav item stays blocked');
+assertSame('allow', acEvaluateCodePageAccess('unregistered', $corePagesFixture, false, null, [['id' => 1, 'url' => '/pages/unregistered', 'is_visible' => 1, 'is_iframe' => 0]]), 'unregistered PHP file with visible nav item allowed');
+assertSame('allow', acEvaluateCodePageAccess('unregistered', $corePagesFixture, true, null, []), 'unregistered PHP file allowed for effective admin');
+
+$evalSrc = (string)file_get_contents($rootDir . '/includes/functions.php');
+assertTrue(strpos($evalSrc, 'function canViewAdminPanelEffective()') !== false, 'includes/functions.php defines canViewAdminPanelEffective()');
+assertTrue(strpos($evalSrc, 'function checkMaintenance()') !== false, 'includes/functions.php defines checkMaintenance()');

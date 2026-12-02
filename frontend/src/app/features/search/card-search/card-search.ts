@@ -100,7 +100,8 @@ export class CardSearch {
     const loggedIn = this.auth.isLoggedIn();
     const cardsActive = this.features.isActive('cards');
     const ownershipActive = this.features.isActive('ownership');
-    const hasCollection = loggedIn && cardsActive && this.features.isServiceReady('collection');
+    const hasCollection =
+      loggedIn && cardsActive && this.bootstrap.flags().collectionMode && this.features.isServiceReady('collection');
     const hasOwnership = loggedIn && this.features.canUse('ownership', 'ownership');
     return this.sources()
       .filter((tab) => {
@@ -125,6 +126,10 @@ export class CardSearch {
   readonly browse = input(false);
   /** Editor: the deck's id. Its last tab and each tab's filters are remembered, found again on coming back to the search. */
   readonly memoryKey = input<string | null>(null);
+  /** Locks the active source tab immediately (e.g. `'owned'` on `/pages/ownership-collection`), avoiding any initial `'all'` fetch race. */
+  readonly lockedSource = input<CardSource | null>(null);
+  /** Hides the `<ac-tabs>` source switcher when embedded on a single-source page. */
+  readonly hideTabs = input<boolean>(false);
   /** The remembered tab has been put back in the URL (once, when the search opens). */
   private restoredSource = false;
 
@@ -133,9 +138,12 @@ export class CardSearch {
     { initialValue: 'all' as CardSource },
   );
   protected readonly source = computed<CardSource>(() => {
+    const locked = this.lockedSource();
+    if (locked) return locked;
     const wanted = this.requestedSource();
     return this.displayedSources().some((t) => t.id === wanted && !t.disabled) ? wanted : 'all';
   });
+  protected readonly activeSource = computed<CardSource>(() => this.lockedSource() ?? this.search.source());
 
   private readonly allOrderOptions = ORDER_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
   private readonly allCompactOrderOptions = ORDER_OPTIONS.map((o) => ({ value: o.value, label: $localize`:@@search.card.sortOption:Tri : ${o.label}:order:` }));
@@ -227,7 +235,7 @@ export class CardSearch {
       const ready = this.ready();
       const key = this.memoryKey();
       // Back on the search with no tab in the URL (« Recherche » after « Aperçu »…): the deck's last tab.
-      if (key && !this.restoredSource) {
+      if (key && !this.restoredSource && !this.lockedSource()) {
         this.restoredSource = true;
         const remembered = untracked(() => this.memory.source(key));
         if (
@@ -269,7 +277,8 @@ export class CardSearch {
       const source = this.search.source();
       if (!this.browse() || !this.search.configured()) return;
       untracked(() => {
-        const params = filtersToParams(filters, defaultFilters(source, this.search.format()));
+        const params = filtersToParams(filters, defaultFilters(source, this.search.format()), source);
+        if (this.lockedSource()) delete params['source'];
         const next = this.router.createUrlTree([], { relativeTo: this.route, queryParams: params, queryParamsHandling: 'merge' });
         if (this.router.serializeUrl(next) === this.router.url) return;
         void this.router.navigateByUrl(next, { replaceUrl: true });
@@ -311,7 +320,7 @@ export class CardSearch {
         measuring = 0;
         // Card browser: the source tabs stick above the panel, which sits under them.
         const tabs = host.querySelector<HTMLElement>('ac-tabs');
-        if (tabs) host.style.setProperty('--app-tabs-height', `${tabs.offsetHeight}px`);
+        host.style.setProperty('--app-tabs-height', tabs ? `${tabs.offsetHeight}px` : '0px');
         const drawer = host.querySelector<HTMLElement>('.filters-drawer');
         if (!drawer) return;
         const below = drawer.getBoundingClientRect().top - (parseFloat(getComputedStyle(drawer).top) || 0);
@@ -342,6 +351,7 @@ export class CardSearch {
 
   /** Another tab starts from its own default filters (editor: the ones last used there), the URL keeps the tab alone. Disabled/absent tabs are ignored. */
   protected setSource(id: string): void {
+    if (this.lockedSource()) return;
     if (!this.displayedSources().some((t) => t.id === id && !t.disabled)) return;
     void this.router.navigate([], { relativeTo: this.route, queryParams: { source: id === 'all' ? null : id }, replaceUrl: true });
   }

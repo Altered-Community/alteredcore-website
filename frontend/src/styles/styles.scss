@@ -1,5 +1,9 @@
 @use '@angular/cdk/overlay-prebuilt.css';
 
+.cdk-overlay-container {
+  z-index: var(--ac-z-overlay);
+}
+
 /* Document reboot & scrollbar styling for the unified Angular 22 Full-SPA (replaces Bootstrap reboot). */
 *,
 *::before,

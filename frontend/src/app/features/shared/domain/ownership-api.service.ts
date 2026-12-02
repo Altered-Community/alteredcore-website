@@ -15,17 +15,50 @@ export interface BoosterItem {
 
 export interface OpenedCard {
   reference: string;
+  cardReference?: string;
   name?: string;
   rarity?: string;
+}
+
+interface RawOpenedCard {
+  reference?: string;
+  cardReference?: string;
+  name?: string;
+  rarity?: string;
+}
+
+export interface HistoryPreviewItem {
+  reference: string;
+  name?: string;
+  quantity: number;
+  imagePath?: string | null;
+  isUnique?: boolean;
+  isBooster?: boolean;
 }
 
 export interface HistoryEventSummary {
   id: number;
   name: string;
+  kind?: string;
   type?: string;
   occurredAt?: string;
   createdAt?: string;
   cardCount?: number;
+  cardsReceived?: number;
+  boostersReceived?: number;
+  cardsGiven?: number;
+  boostersGiven?: number;
+  preview?: HistoryPreviewItem[];
+}
+
+export interface AltArtSearchQuery {
+  name?: string;
+  hideNonChoices?: boolean;
+  skip?: number;
+  factions?: string[];
+  cardTypes?: string[];
+  rarities?: string[];
+  cost?: number | null;
 }
 
 /** A multi-art family of the ownership catalog. */
@@ -256,7 +289,7 @@ export class OwnershipApiService {
   }
 
   /** Paginated multi-art families and slot options for the Alt-Arts page (`GET /api/alt-arts/search`). */
-  searchAltArts(query: { name?: string; hideNonChoices?: boolean; skip?: number } = {}): Observable<AltArtSearchResult> {
+  searchAltArts(query: AltArtSearchQuery = {}): Observable<AltArtSearchResult> {
     if (!this.baseUrl) return of({ families: [], options: {}, hasMore: false });
     let params = new HttpParams()
       .set('locale', cardLocale())
@@ -265,6 +298,18 @@ export class OwnershipApiService {
       .set('take', '25');
     const q = query.name?.trim();
     if (q) params = params.set('name', q);
+    for (const f of query.factions ?? []) {
+      if (f) params = params.append('faction[]', f);
+    }
+    for (const t of query.cardTypes ?? []) {
+      if (t) params = params.append('type[]', t);
+    }
+    for (const r of query.rarities ?? []) {
+      if (r) params = params.append('rarity[]', r);
+    }
+    if (query.cost !== undefined && query.cost !== null && !Number.isNaN(query.cost)) {
+      params = params.set('mainCost', String(query.cost));
+    }
     return this.http.get<RawAltArtSearchResponse>(`${this.baseUrl}/api/alt-arts/search`, { params }).pipe(
       map((res) => ({
         families: (res?.families ?? []) as AltArtFamily[],
@@ -302,8 +347,15 @@ export class OwnershipApiService {
     if (!this.baseUrl) return of([]);
     const params = new HttpParams().set('locale', cardLocale());
     return this.http
-      .post<OpenedCard[]>(`${this.baseUrl}/api/boosters/${encodeURIComponent(boosterTypeKey)}/open`, { quantity }, { params })
-      .pipe(map((cards) => (Array.isArray(cards) ? cards : [])));
+      .post<RawOpenedCard[]>(`${this.baseUrl}/api/boosters/${encodeURIComponent(boosterTypeKey)}/open`, { quantity }, { params })
+      .pipe(
+        map((cards) =>
+          (Array.isArray(cards) ? cards : []).map((c) => ({
+            ...c,
+            reference: c.reference ?? c.cardReference ?? '',
+          })),
+        ),
+      );
   }
 
   /** Lists ownership history events (`GET /api/history`). */

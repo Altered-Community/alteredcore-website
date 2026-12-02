@@ -24,15 +24,15 @@ function cacResolveAccountSearchAuth(
 
     $kcMissing = ($source !== 'favorites') && !$kcConfigured;
     if ($kcMissing || !$isLoggedIn()) {
-        return ['ok' => false, 'userId' => 0, 'error' => $err];
+        return ['ok' => false, 'userId' => 0, 'error' => $err, 'emitAuthExpired' => !$kcMissing];
     }
 
     $userId = (int)$readUserId();
     if ($userId <= 0) {
-        return ['ok' => false, 'userId' => 0, 'error' => $err];
+        return ['ok' => false, 'userId' => 0, 'error' => $err, 'emitAuthExpired' => true];
     }
 
-    return ['ok' => true, 'userId' => $userId];
+    return ['ok' => true, 'userId' => $userId, 'emitAuthExpired' => false];
 }
 
 /**
@@ -42,6 +42,12 @@ function cacResolveAccountSearchAuth(
 function cacHandleAccountSearch(string $source): void
 {
     header('Content-Type: application/json');
+
+    if ($source === 'collection' && (!defined('COLLECTION_API_URL') || !COLLECTION_API_URL)) {
+        http_response_code(503);
+        echo json_encode(['error' => 'Collection API not configured']);
+        exit;
+    }
 
     if ($source === 'ownership' && (!defined('OWNERSHIP_API_URL') || !OWNERSHIP_API_URL)) {
         http_response_code(503);
@@ -56,7 +62,9 @@ function cacHandleAccountSearch(string $source): void
         static fn(): int => kcCurrentUserId()
     );
     if (!$auth['ok']) {
-        header('X-Ac-Auth-State: unauthenticated');
+        if (!empty($auth['emitAuthExpired'])) {
+            header('X-Ac-Auth-State: unauthenticated');
+        }
         http_response_code(401);
         echo json_encode($auth['error']);
         exit;
@@ -153,6 +161,9 @@ function cacFilterItemsBySubTypes(array $items, ?array $wantedSubTypes): array
 
 function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $perPage, callable $request): array
 {
+    if (!defined('COLLECTION_API_URL') || COLLECTION_API_URL === '') {
+        return ['status' => 503, 'error' => 'Collection API not configured'];
+    }
     $plan  = cacPlanCollectionQuery($get);
     $path  = '/api/collection' . ($plan['query'] !== '' ? '?' . $plan['query'] : '');
     [$code, $raw] = $request(COLLECTION_API_URL, $path, $userId);
@@ -181,6 +192,9 @@ function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $pe
 
 function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $perPage, callable $request): array
 {
+    if (!defined('OWNERSHIP_API_URL') || OWNERSHIP_API_URL === '') {
+        return ['status' => 503, 'error' => 'Ownership API not configured'];
+    }
     $arrayMap = [
         'faction'   => 'faction[]',
         'cardType'  => 'type[]',

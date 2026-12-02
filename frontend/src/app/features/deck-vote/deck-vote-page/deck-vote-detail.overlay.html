@@ -1,7 +1,7 @@
 <div class="ac-overlay-body ac-stack">
   <div class="vote-modal-meta">
     <span>{{ data.deck.author }}</span>
-    <span class="ac-badge">{{ data.deck.difficulty }}</span>
+    <span class="ac-badge">{{ difficultyText }}</span>
     @for (a of data.deck.archetypes; track a) {
       <span class="ac-badge ac-badge--blue">{{ a }}</span>
     }
@@ -31,11 +31,22 @@
   }
 
   @for (grp of cardGroups; track grp.type) {
-    <h3 class="vote-group-title">{{ grp.type }} ({{ grp.count }})</h3>
+    <h3 class="vote-group-title">{{ grp.label }} ({{ grp.count }})</h3>
     <div class="vote-cards-grid">
       @for (c of grp.cards; track c.ref) {
         <figure class="vote-card-fig">
-          <img [src]="cardImgUrl(c.ref)" [alt]="c.name" loading="lazy" />
+          <button
+            type="button"
+            class="vote-card-btn"
+            [attr.aria-label]="zoomLabel(c.name || c.ref)"
+            (click)="openZoom(c)"
+          >
+            @if (isUnique(c.ref)) {
+              <ac-unique-card [card]="resolveCard(c)" />
+            } @else {
+              <ac-card-art [reference]="c.ref" [neutral]="true" />
+            }
+          </button>
           @if (c.qty > 1) {
             <figcaption class="vote-card-qty">×{{ c.qty }}</figcaption>
           }

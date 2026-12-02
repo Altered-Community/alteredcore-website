@@ -4,7 +4,9 @@
  * Frontier seasons, and event brand metadata for the Angular Events page.
  */
 
-require_once __DIR__ . '/../inc/functions.php';
+if (!function_exists('reLoadBgaTournamentsJson')) {
+    require_once __DIR__ . '/../inc/functions.php';
+}
 
 $lang     = getUiLang();
 $city     = trim((string)($_GET['city'] ?? ''));
@@ -112,6 +114,10 @@ $bga = array_values(array_map(static function (array $b) use ($frontierSeasons):
         'game_mode'         => (string)($b['game_mode'] ?? ''),
         'game_pace'         => (string)($b['game_pace'] ?? ''),
         'max_players'       => !empty($b['max_players']) ? (int)$b['max_players'] : null,
+        'allow_undo'        => array_key_exists('allow_undo', $b) && $b['allow_undo'] !== null ? (bool)$b['allow_undo'] : null,
+        'game_duration'     => isset($b['game_duration']) && $b['game_duration'] !== '' ? (string)$b['game_duration'] : null,
+        'progress'          => isset($b['progress']) && is_numeric($b['progress']) ? (float)$b['progress'] : null,
+        'status'            => (string)($b['status'] ?? ''),
         'url'               => (string)($b['url'] ?? ''),
         'frontierColor'     => $season['color'] ?? null,
         'source'            => 'bga',

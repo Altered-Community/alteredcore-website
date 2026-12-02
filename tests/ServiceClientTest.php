@@ -146,3 +146,70 @@ assertSame([], $lockEvents, 'releaseSessionLock=false leaves session lock untouc
 $lockClient->send(new AcHttpRequest('GET', 'https://kc.test/userinfo', [], null, 10, 5, false, null, 'tok', false, true));
 assertSame([true], $lockEvents, 'releaseSessionLock=true releases session lock before HTTP transport');
 AcServiceClient::setDefault(null);
+
+// 6. Optional anonymous fallback on AcHttpRequest + proxy helpers
+$anonCalls = [];
+$anonClient = new AcServiceClient(
+    static function (AcHttpRequest $req, ?string $token) use (&$anonCalls): AcHttpResponse {
+        $anonCalls[] = [$req->url, $token];
+        if (str_ends_with($req->url, '/private')) {
+            return new AcHttpResponse(401, '{"error":"private"}', 'application/json');
+        }
+        return new AcHttpResponse(200, '{"public":true}', 'application/json');
+    },
+    static fn(int $uid, bool $force): ?string => null,
+    static function (bool $release): void {}
+);
+
+// Default allowAnonymousFallback=false short-circuits to 401 without calling transport
+$strictRes = $anonClient->send(new AcHttpRequest('GET', 'https://api.example/public', [], null, 10, 5, false, 42));
+assertSame(401, $strictRes->status, 'strict request short-circuits to 401 when tokenProvider returns null');
+assertSame(true, $strictRes->authExpired, 'strict request marks authExpired');
+assertSame([], $anonCalls, 'strict request does not invoke transport when token is missing');
+
+// allowAnonymousFallback=true proceeds anonymously on public endpoint -> 200
+$pubRes = $anonClient->send(new AcHttpRequest('GET', 'https://api.example/public', [], null, 10, 5, false, 42, null, true, true, true));
+assertSame(200, $pubRes->status, 'allowAnonymousFallback proceeds anonymously and returns 200 on public resource');
+assertSame(false, $pubRes->authExpired, 'public 200 fallback does not mark authExpired');
+assertSame([['https://api.example/public', null]], $anonCalls, 'transport called once anonymously with null token');
+
+// allowAnonymousFallback=true on private endpoint -> 401 + authExpired without retry loop
+$anonCalls = [];
+$privRes = $anonClient->send(new AcHttpRequest('GET', 'https://api.example/private', [], null, 10, 5, false, 42, null, true, true, true));
+assertSame(401, $privRes->status, 'private resource still returns 401 under allowAnonymousFallback');
+assertSame(true, $privRes->authExpired, 'private 401 under allowAnonymousFallback marks authExpired');
+assertSame(1, count($anonCalls), 'private 401 after null initial token does not loop');
+
+// Stale token -> 401 -> refresh returns null -> allowAnonymousFallback retries anonymously -> 200
+$staleCalls = [];
+$staleClient = new AcServiceClient(
+    static function (AcHttpRequest $req, ?string $token) use (&$staleCalls): AcHttpResponse {
+        $staleCalls[] = $token;
+        return $token === null
+            ? new AcHttpResponse(200, '{"ok":true}', 'application/json')
+            : new AcHttpResponse(401, '{"error":"expired"}', 'application/json');
+    },
+    static fn(int $uid, bool $force): ?string => $force ? null : 'tok-stale',
+    static function (bool $release): void {}
+);
+$staleRes = $staleClient->send(new AcHttpRequest('GET', 'https://api.example/public', [], null, 10, 5, false, 42, null, true, true, true));
+assertSame(200, $staleRes->status, 'failed refresh falls back anonymously on public endpoint');
+assertSame(false, $staleRes->authExpired, 'anonymous fallback 200 does not mark authExpired');
+assertSame(['tok-stale', null], $staleCalls, 'transport tried stale token then anonymous fallback');
+
+// Proxy anonymous fallback matcher
+assertSame(true, acServiceProxyAllowsAnonymousFallback('decks', 'GET', 'api/decks/public'), 'GET api/decks/public allows anonymous fallback');
+assertSame(true, acServiceProxyAllowsAnonymousFallback('decks', 'GET', 'api/decks/public/heroes'), 'GET api/decks/public/heroes allows anonymous fallback');
+assertSame(true, acServiceProxyAllowsAnonymousFallback('decks', 'GET', 'api/formats'), 'GET api/formats allows anonymous fallback');
+assertSame(true, acServiceProxyAllowsAnonymousFallback('decks', 'GET', 'api/decks/00000000-0000-0000-0000-000000000001'), 'GET api/decks/{id} allows anonymous fallback');
+assertSame(false, acServiceProxyAllowsAnonymousFallback('decks', 'GET', 'api/decks'), 'GET api/decks (private list) does not allow anonymous fallback');
+assertSame(false, acServiceProxyAllowsAnonymousFallback('decks', 'POST', 'api/decks/abc/upvote'), 'POST requests never allow anonymous fallback');
+assertSame(false, acServiceProxyAllowsAnonymousFallback('collection', 'GET', 'api/collection'), 'collection endpoints do not allow anonymous fallback');
+
+// Proxy X-Ac-Auth-State: unauthenticated emission rules (never in local-auth mode)
+assertSame(false, acServiceProxyShouldSignalUnauthenticated(401, false, false, false), 'local-auth mode never emits X-Ac-Auth-State on 401');
+assertSame(false, acServiceProxyShouldSignalUnauthenticated(401, false, true, true), 'local-auth mode suppresses X-Ac-Auth-State even if flags true');
+assertSame(true, acServiceProxyShouldSignalUnauthenticated(401, true, true, false), 'KC mode emits X-Ac-Auth-State when guest/expired');
+assertSame(true, acServiceProxyShouldSignalUnauthenticated(401, true, false, true), 'KC mode emits X-Ac-Auth-State when refresh failed');
+assertSame(false, acServiceProxyShouldSignalUnauthenticated(401, true, false, false), 'KC mode does not emit X-Ac-Auth-State when valid token got 401');
+assertSame(false, acServiceProxyShouldSignalUnauthenticated(200, true, true, true), 'non-401 never emits X-Ac-Auth-State');

@@ -34,7 +34,7 @@ if ($search !== '') {
     $total = countNews($catId);
 }
 
-apiReply(200, [
+spaReplyAndRefreshRss(200, [
     'items'      => $items,
     'total'      => $total,
     'page'       => $page,

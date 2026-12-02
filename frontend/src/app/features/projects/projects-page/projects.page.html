@@ -59,7 +59,7 @@
       @for (p of data()!.projects; track p.id) {
         <article class="news-card">
           <div class="project-media">
-            <a [href]="p.url" target="_blank" rel="noopener noreferrer" tabindex="-1">
+            <a [href]="p.url" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
               @if (p.imageUrl) {
                 <img [src]="p.imageUrl" [alt]="p.title" class="news-card-img" loading="lazy" />
               } @else {

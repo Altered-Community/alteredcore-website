@@ -20,14 +20,36 @@ export function resolveDiscoverTexts(lang: SiteLang): DiscoverTexts {
   return overlay ? { ...base, ...overlay } : base;
 }
 
-export type DiscoverRichSegment =
+export type DiscoverRichInline =
   | { kind: 'text'; text: string }
-  | { kind: 'strong'; text: string }
-  | { kind: 'link'; label: string; href: string };
+  | { kind: 'strong'; text: string };
+
+export type DiscoverRichSegment =
+  | DiscoverRichInline
+  | { kind: 'link'; label: string; href: string; children?: readonly DiscoverRichInline[] };
+
+function parseDiscoverInline(raw: string): DiscoverRichInline[] {
+  const parts: DiscoverRichInline[] = [];
+  const boldRe = /\*\*(.+?)\*\*/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = boldRe.exec(raw)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push({ kind: 'text', text: raw.slice(lastIndex, match.index) });
+    }
+    parts.push({ kind: 'strong', text: match[1] });
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < raw.length) {
+    parts.push({ kind: 'text', text: raw.slice(lastIndex) });
+  }
+  return parts;
+}
 
 /**
- * Parses the two allowed Discover text markup forms (`**bold**` and `[label](https://...)`)
- * into safe structured segments so templates never need `innerHTML`.
+ * Parses the two allowed Discover text markup forms (`**bold**` and `[label](https://...)`,
+ * including nested `**bold**` inside link labels) into safe structured segments so templates
+ * never need `innerHTML`.
  */
 export function parseDiscoverRich(raw: string): DiscoverRichSegment[] {
   const segments: DiscoverRichSegment[] = [];
@@ -39,7 +61,17 @@ export function parseDiscoverRich(raw: string): DiscoverRichSegment[] {
       segments.push({ kind: 'text', text: raw.slice(lastIndex, match.index) });
     }
     if (match[1] !== undefined && match[2] !== undefined) {
-      segments.push({ kind: 'link', label: match[1], href: match[2] });
+      const inline = parseDiscoverInline(match[1]);
+      if (inline.some((p) => p.kind === 'strong')) {
+        segments.push({
+          kind: 'link',
+          label: inline.map((p) => p.text).join(''),
+          href: match[2],
+          children: inline,
+        });
+      } else {
+        segments.push({ kind: 'link', label: match[1], href: match[2] });
+      }
     } else if (match[3] !== undefined) {
       segments.push({ kind: 'strong', text: match[3] });
     }
@@ -261,4 +293,25 @@ export const JOIN_CARDS: readonly DiscoverJoinCard[] = [
 
 export function pickRandom<T>(list: readonly T[]): T {
   return list[Math.floor(Math.random() * list.length)];
+}
+
+export interface ShuffleQueue<T> {
+  next(): T;
+}
+
+/** Shuffles `list` once and walks it in a loop so no entry repeats before every other entry is shown. */
+export function createShuffleQueue<T>(list: readonly T[]): ShuffleQueue<T> {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  let idx = 0;
+  return {
+    next(): T {
+      const value = copy[idx % copy.length];
+      idx++;
+      return value;
+    },
+  };
 }

@@ -9,36 +9,57 @@ require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/spa-shell.php';
 
 initLang();
-trackPageView();
 header('Cache-Control: private, no-store, max-age=0');
 
-$uiLang   = getUiLang();
-$lang     = getLang();
-$siteName = getSiteName();
+$uiLang      = getUiLang();
+$lang        = getLang();
+$siteName    = getSiteName();
+$isAdmin     = canViewAdminPanelEffective();
+$requestPath = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 
-// Maintenance mode check (503 for non-admins; admins pass through cleanly).
-$isMaintenance = getSetting('maintenance_enabled') === '1';
-if ($isMaintenance && !canViewAdminPanel()) {
+trackPageView(spaExtractTrackedPageSlug($requestPath, BASE_URL));
+
+// Maintenance mode check: 503 for non-admins except login/register/maintenance so admins can sign in.
+$isMaintenance        = getSetting('maintenance_enabled') === '1';
+$maintenanceEnforced  = $isMaintenance && !$isAdmin && !spaIsMaintenanceAuthBypassPath($requestPath, BASE_URL);
+if ($maintenanceEnforced) {
     http_response_code(503);
     header('Retry-After: 3600');
 }
 
-$requestPath = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-$spaHooks    = featureSpaHooks();
-foreach ($spaHooks['redirects'] as $redirectHook) {
-    $targetUrl = $redirectHook($requestPath, $_GET);
-    if (is_string($targetUrl) && $targetUrl !== '') {
-        redirect($targetUrl);
+$policy    = FeaturePolicy::current($isAdmin);
+$spaHooks  = $policy->spaHooks();
+$routeMeta = $maintenanceEnforced
+    ? [
+        'status'       => 503,
+        'title'        => maintenanceContent($uiLang)['title'],
+        'ogTitle'      => '',
+        'description'  => '',
+        'image'        => '',
+        'themeColor'   => '',
+        'oembedUrl'    => '',
+        'preloadImage' => '',
+        'robots'       => 'noindex, nofollow',
+    ]
+    : spaResolveRouteMeta($requestPath, $_GET, $spaHooks, $isAdmin);
+
+// Run hidden-page / disabled-feature 404 check BEFORE redirect hooks so hidden/disabled pages return 404 (not 302).
+// Also skip redirects completely when maintenance 503 is enforced.
+if (!$maintenanceEnforced && $routeMeta['status'] !== 404) {
+    foreach ($spaHooks['redirects'] as $redirectHook) {
+        $targetUrl = $redirectHook($requestPath, $_GET);
+        if (is_string($targetUrl) && $targetUrl !== '') {
+            redirect($targetUrl);
+        }
     }
 }
-$isAdmin     = canViewAdminPanel();
-$routeMeta   = spaResolveRouteMeta($requestPath, $_GET, $spaHooks);
-if ($routeMeta['status'] === 404 && (!$isMaintenance || $isAdmin)) {
+
+if (!$maintenanceEnforced && $routeMeta['status'] === 404) {
     http_response_code(404);
 }
 
 $manifest  = spaReadAppManifest();
-$bootstrap = spaSiteBootstrapPayload(true);
+$bootstrap = spaSiteBootstrapPayload(true, $isAdmin);
 $preloads  = spaShellPreloads($manifest, $uiLang);
 
 $metaTitle   = $routeMeta['title'] !== '' ? $routeMeta['title'] . ' — ' . $siteName : $siteName;
@@ -175,7 +196,7 @@ $bootstrapJson = json_encode(
     <div class="ac-page">
         <div class="ac-notice ac-notice--warning" role="alert">
             <?= h($uiLang === 'fr' ? 'Le front-end n’est pas encore compilé.' : 'The front-end bundle has not been built yet.') ?>
-            <?php if (canViewAdminPanel()): ?>
+            <?php if ($isAdmin): ?>
             <br><small><?= h($manifest['error']) ?></small>
             <?php endif; ?>
         </div>

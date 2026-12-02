@@ -1,6 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
+import { AcOverlayService } from '../overlay';
 import { AcRichContent } from './rich-content';
 import { needsBlockScope } from './rich-scripts';
 
@@ -125,5 +127,33 @@ describe('AcRichContent', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelectorAll('script').length).toBe(2);
+  });
+
+  it('opens card embed lightbox on Enter and Space keyboard activation', () => {
+    const openSpy = vi.fn();
+    TestBed.configureTestingModule({
+      imports: [AcRichContent],
+      providers: [
+        provideRouter([]),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AcOverlayService, useValue: { open: openSpy } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(AcRichContent);
+    fixture.componentRef.setInput('trusted', true);
+    fixture.componentRef.setInput(
+      'html',
+      '<span class="altered-card-embed" data-ref="ALT_CORE_B_AX_01_C"><img src="https://cdn.example/c.webp" alt=""></span>',
+    );
+    fixture.detectChanges();
+
+    const embed = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.altered-card-embed')!;
+    expect(embed.getAttribute('tabindex')).toBe('0');
+    expect(embed.getAttribute('role')).toBe('button');
+
+    embed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    embed.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    expect(openSpy).toHaveBeenCalledTimes(2);
   });
 });

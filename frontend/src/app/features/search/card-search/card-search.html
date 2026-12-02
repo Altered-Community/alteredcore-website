@@ -31,13 +31,15 @@
   </div>
 }
 
-<ac-tabs
-  ariaLabel="Source des cartes" i18n-ariaLabel="@@search.card.sources"
-  [maxTabs]="bp.compact() ? compactSourceTabs : null"
-  [tabs]="displayedSources()"
-  [active]="search.source()"
-  (activeChange)="setSource($event)"
-/>
+@if (!hideTabs()) {
+  <ac-tabs
+    ariaLabel="Source des cartes" i18n-ariaLabel="@@search.card.sources"
+    [maxTabs]="bp.compact() ? compactSourceTabs : null"
+    [tabs]="displayedSources()"
+    [active]="activeSource()"
+    (activeChange)="setSource($event)"
+  />
+}
 
 <div class="search-body">
   @if (bp.expanded()) {
@@ -45,7 +47,7 @@
       <div class="filters-drawer" [class.ac-drawer-leave--start]="filters.leaving()" [animate.enter]="filters.enter()" (animationend)="filters.left($event)">
         <aside id="search-filters" class="filters" aria-label="Filtres" i18n-aria-label="@@search.card.filters">
           <div class="filters-scroll">
-            <app-filters-panel [source]="search.source()" [format]="search.format()" [faction]="search.faction()" [factionFilter]="browse()" [value]="draft()" (valueChange)="onDraft($event)" (editEffect)="editEffect($event)" />
+            <app-filters-panel [source]="activeSource()" [format]="search.format()" [faction]="search.faction()" [factionFilter]="browse()" [value]="draft()" (valueChange)="onDraft($event)" (editEffect)="editEffect($event)" />
           </div>
           <div class="filters-foot">
             <button acButton variant="secondary" (click)="resetFilters()" i18n="@@search.card.reset">Réinitialiser</button>
@@ -106,7 +108,7 @@
         </span>
       </div>
     }
-    <app-search-results [layout]="resultsLayout()" [columns]="bp.compact() ? null : columns()" [readable]="readable()" [browse]="browse()" />
+    <app-search-results [source]="activeSource()" [layout]="resultsLayout()" [columns]="bp.compact() ? null : columns()" [readable]="readable()" [browse]="browse()" />
     <!-- Desktop: at the bottom right of the results column, clear of the editor's deck panel. -->
     @if (!bp.compact() && condensed()) {
       <button class="to-top in-column" acIconButton="chevron-up" ariaLabel="Revenir en haut" i18n-ariaLabel="@@search.card.toTop" [iconSize]="22" (click)="scrollTop()"></button>

@@ -63,8 +63,10 @@ if ($id) {
     }
 }
 
-$type     = $page['type'];
-$origSlug = $page['slug'];
+$type             = $page['type'];
+$origSlug         = $page['slug'];
+$__coreSpaSlugs   = spaCoreSpaSlugSet();
+$isEditingCoreSpa = $page['id'] > 0 && isset($__coreSpaSlugs[$origSlug]);
 
 // save
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -72,7 +74,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
         $type      = in_array($_POST['type'] ?? '', ['code', 'content']) ? $_POST['type'] : 'code';
-        $slug      = strtolower(trim($_POST['slug'] ?? ''));
+        $slug      = $isEditingCoreSpa ? $origSlug : strtolower(trim($_POST['slug'] ?? ''));
         $titleEn   = trim($_POST['title_en'] ?? '');
         $titleFr   = trim($_POST['title_fr'] ?? '');
         $isVisible = adminCanPublish() ? (isset($_POST['is_visible']) ? 1 : 0) : 0;
@@ -81,8 +83,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $contentEn = $_POST['content_en'] ?? '';
         $contentFr = $_POST['content_fr'] ?? '';
 
-        if (!preg_match('/^[a-z0-9][a-z0-9\-]*$/', $slug)) {
-            $errors[] = 'Slug must start with a letter or digit and contain only lowercase letters, numbers, and hyphens.';
+        $slugError = spaValidateCustomPageSlug($slug, (int)$page['id'], $origSlug);
+        if ($slugError !== null) {
+            $errors[] = $slugError;
         }
         if ($titleEn === '') {
             $errors[] = 'English title is required.';
@@ -96,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        if (!$errors && $type === 'code') {
+        if (!$errors && $type === 'code' && !$isEditingCoreSpa) {
             // Security: derive file path from slug only, validate it stays within pages/
             $absTarget = $realDir . DIRECTORY_SEPARATOR . $slug . '.php';
             if (!$realDir || strpos($absTarget, $realDir . DIRECTORY_SEPARATOR) !== 0) {
@@ -109,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!$errors) {
-            $newFilePath = ($type === 'code') ? ('pages/' . $slug . '.php') : '';
+            $newFilePath = ($type === 'code' && !$isEditingCoreSpa) ? ('pages/' . $slug . '.php') : '';
 
             if ($page['id']) {
                 $db->prepare(q(
@@ -164,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
     </h1>
     <div class="d-flex gap-2">
-        <?php if ($page['id'] && ($type === 'content' || $fileExists)): ?>
+        <?php if ($page['id'] && ($type === 'content' || $fileExists || $isEditingCoreSpa)): ?>
         <a href="<?= BASE_URL ?>/pages/<?= h($page['slug']) ?>" target="_blank"
            class="btn btn-sm btn-outline-secondary">
             <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> View
@@ -182,7 +185,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </div>
 <?php endif; ?>
 
-<?php if ($page['id'] && $type === 'code' && !$fileExists): ?>
+<?php if ($isEditingCoreSpa): ?>
+<div class="alert alert-info">
+    <?= ac_icon('info', 'me-1') ?>
+    This core route is served by the Angular SPA (<code>/pages/<?= h($page['slug']) ?></code>).
+    Saving updates metadata only and does not write a PHP file to disk.
+</div>
+<?php elseif ($page['id'] && $type === 'code' && !$fileExists): ?>
 <div class="alert alert-warning">
     <i class="fa-solid fa-triangle-exclamation me-1"></i>
     File <code>pages/<?= h($page['slug']) ?>.php</code> does not exist on disk yet.
@@ -199,15 +208,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="col-md-3">
             <label class="form-label fw-semibold">Slug <span class="text-danger">*</span></label>
             <div class="input-group">
-                <span class="input-group-text text-muted" style="font-size:.85rem"><?= $type === 'content' ? '/pages/' : 'pages/' ?></span>
+                <span class="input-group-text text-muted" style="font-size:.85rem"><?= ($type === 'content' || $isEditingCoreSpa) ? '/pages/' : 'pages/' ?></span>
                 <input type="text" name="slug" class="form-control font-monospace"
                        value="<?= h($page['slug']) ?>" placeholder="my-page" required
-                       pattern="[a-z0-9][a-z0-9\-]*">
-                <?php if ($type === 'code'): ?>
+                       pattern="[a-z0-9][a-z0-9\-]*"<?= $isEditingCoreSpa ? ' readonly' : '' ?>>
+                <?php if ($type === 'code' && !$isEditingCoreSpa): ?>
                 <span class="input-group-text text-muted" style="font-size:.85rem">.php</span>
                 <?php endif; ?>
             </div>
-            <div class="form-text">Lowercase letters, digits, hyphens.</div>
+            <div class="form-text"><?= $isEditingCoreSpa ? 'Core SPA route slug (locked).' : 'Lowercase letters, digits, hyphens.' ?></div>
         </div>
         <div class="col-md-3">
             <label class="form-label fw-semibold">Title EN <span class="text-danger">*</span></label>
@@ -263,7 +272,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <textarea name="content_fr" class="tinymce-editor"><?= h($page['content_fr'] ?? '') ?></textarea>
     </div>
 
-    <?php else: ?>
+    <?php elseif (!$isEditingCoreSpa): ?>
 
     <!-- Code editor -->
     <div class="card-altered p-0 mb-3" style="border-radius:var(--ac-radius-md);overflow:hidden">
@@ -291,7 +300,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <?php
 if ($type === 'content') {
     $__tinymce_editor = true;
-} else {
+} elseif (!$isEditingCoreSpa) {
     $__codemirror_editor = true;
 }
 require_once __DIR__ . '/includes/footer.php';

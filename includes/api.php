@@ -39,7 +39,7 @@ function featureApiRoutes(): array
 {
     return [
         'cards' => [
-            'collection-search' => ['file' => 'features/cards/api/collection-search.php', 'methods' => ['GET'],             'auth' => 'user'],
+            'collection-search' => ['file' => 'features/cards/api/collection-search.php', 'methods' => ['GET'],             'auth' => 'user', 'service' => 'collection'],
             'ownership-search'  => ['file' => 'features/cards/api/ownership-search.php',  'methods' => ['GET'],             'auth' => 'user', 'service' => 'ownership', 'requires_features' => ['ownership']],
             'favorites-search'  => ['file' => 'features/cards/api/favorites-search.php',  'methods' => ['GET'],             'auth' => 'user'],
             'favorites-toggle'  => ['file' => 'features/cards/api/favorites-toggle.php',  'methods' => ['POST'],            'auth' => 'user'],

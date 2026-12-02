@@ -5,7 +5,7 @@
     [subtitle]="appBarSubtitle()"
     [sticky]="effectiveView() !== 'search' || deckTitle"
   >
-    <ac-back-button leading fallback="/decks" />
+    <ac-back-button leading fallback="/pages/decks" />
     <!-- The title not known yet (appBarPending): its skeleton in the final layout (hero, name and rarities on the search and
          « Aperçu » views; name and format otherwise). -->
     @if (appBarPending() && deckTitleView()) {

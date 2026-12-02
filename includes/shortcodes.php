@@ -90,7 +90,7 @@ function _sc_render_card(string $html, ?FeaturePolicy $policy = null): string {
         $imgUrl = CDN_URL . '/cards/' . $lang . '/' . $set . '/' . $ref . '.webp';
         $detUrl = _sc_card_detail_url($ref, $lang, $policy);
 
-        return '<span class="altered-card-embed"'
+        return '<span class="altered-card-embed" role="button" tabindex="0"'
              . ' data-ref="'    . h($ref)    . '"'
              . ' data-unique="' . $unique    . '"'
              . ' data-lang="'   . h($lang)   . '"'
@@ -139,7 +139,7 @@ function _sc_render_altered_card_unique(string $html, ?FeaturePolicy $policy = n
         $height = max(1, (int)($attrs['height'] ?? 230));
         $imgUrl = CDN_URL . '/cards/' . $lang . '/' . $set . '/' . $ref . '.webp';
         $detUrl = _sc_card_detail_url($ref, $lang, $policy);
-        return '<span class="altered-card-embed"'
+        return '<span class="altered-card-embed" role="button" tabindex="0"'
              . ' data-ref="'    . h($ref)    . '"'
              . ' data-unique="1"'
              . ' data-lang="'   . h($lang)   . '"'

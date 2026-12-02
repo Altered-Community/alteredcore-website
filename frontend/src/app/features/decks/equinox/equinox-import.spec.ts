@@ -56,16 +56,21 @@ describe('EquinoxImport', () => {
   let failNext: number;
   let mine: Deck[];
   let mineError: number;
+  let listAllMineSpy: ReturnType<typeof vi.fn>;
+  let listMineSpy: ReturnType<typeof vi.fn>;
 
-  function setup(): Harness {
+  function setup(): { cmp: Harness; el: HTMLElement; detect: () => void } {
     created = [];
+    listAllMineSpy = vi.fn(() => (mineError ? throwError(() => new HttpErrorResponse({ status: mineError })) : of(mine)));
+    listMineSpy = vi.fn(() => of({ member: mine }));
     TestBed.configureTestingModule({
       providers: [
         { provide: AuthSession, useValue: new SignedIn() },
         {
           provide: DecksApiService,
           useValue: {
-            listMine: () => (mineError ? throwError(() => new HttpErrorResponse({ status: mineError })) : of({ member: mine })),
+            listAllMine: listAllMineSpy,
+            listMine: listMineSpy,
             get: (id: string) => of(mine.find((d) => d.id === id)),
             create: (body: DeckWrite) => {
               if (failNext > 0) {
@@ -81,7 +86,11 @@ describe('EquinoxImport', () => {
     });
     const fixture = TestBed.createComponent(EquinoxImport);
     fixture.detectChanges();
-    return fixture.componentInstance as unknown as Harness;
+    return {
+      cmp: fixture.componentInstance as unknown as Harness,
+      el: fixture.nativeElement as HTMLElement,
+      detect: () => fixture.detectChanges(),
+    };
   }
 
   beforeEach(() => {
@@ -100,7 +109,7 @@ describe('EquinoxImport', () => {
   }
 
   it('creates each valid deck private, hero first, one per second; a deck without name fails at once', async () => {
-    const cmp = setup();
+    const { cmp } = setup();
     await run(cmp);
     expect(created).toEqual([
       { name: 'Alpha', format: 'standard', isPublic: false, isDraft: false, deckCards: [{ cardReference: 'ALT_HERO', quantity: 1 }, { cardReference: 'ALT_A', quantity: 3 }] },
@@ -110,24 +119,39 @@ describe('EquinoxImport', () => {
     expect(cmp.phase()).toBe('done');
   });
 
+  it('delegates existing-deck lookup to DecksApiService.listAllMine() so accounts with >= 100 decks do not duplicate or loop listMine', async () => {
+    mine = [
+      ...Array.from({ length: 105 }, (_, i) => ({ id: `d-${i}`, name: `Existing ${i}` })),
+      { id: 'old-alpha', name: 'Alpha', deckCards: [{ cardReference: 'ALT_A', quantity: 3 }, { cardReference: 'ALT_HERO', quantity: 1 }] },
+    ];
+    const { cmp } = setup();
+    await run(cmp);
+    expect(listAllMineSpy).toHaveBeenCalledTimes(1);
+    expect(listMineSpy).not.toHaveBeenCalled();
+    expect(cmp.rows().map((r) => r.status)).toEqual(['skipped', 'imported', 'failedFinal']);
+  });
+
   it('stops before importing when the session has no token', async () => {
     mineError = 401;
-    const cmp = setup();
+    const { cmp } = setup();
     await run(cmp);
     expect(cmp.phase()).toBe('pick');
     expect(created).toEqual([]);
   });
 
-  it('imports everything, with a warning, when the account decks cannot be listed', async () => {
+  it('imports everything, with a design-system warning notice, when the account decks cannot be listed', async () => {
     mineError = 502;
     mine = [{ id: 'old', name: 'Alpha', deckCards: [{ cardReference: 'ALT_A', quantity: 3 }, { cardReference: 'ALT_HERO', quantity: 1 }] }];
-    const cmp = setup();
+    const { cmp, el, detect } = setup();
     await run(cmp);
+    detect();
     expect(created.map((d) => d.name)).toEqual(['Alpha', 'Beta']);
+    expect(el.querySelector('.ac-notice.ac-notice--warning')).not.toBeNull();
+    expect(el.querySelector('p.notice')).toBeNull();
   });
 
   it('creates two identical decks of one export, as the site does (only account decks are duplicates)', async () => {
-    const cmp = setup();
+    const { cmp } = setup();
     cmp.pickFile(zipFile('decks.csv', ['id;name;format;hero;x;ref;x;qty', 'd1;Same;standard;ALT_HERO;x;ALT_A;x;1', 'd2;Same;standard;ALT_HERO;x;ALT_A;x;1'].join('\n')));
     const started = cmp.start();
     await vi.advanceTimersByTimeAsync(5000);
@@ -137,7 +161,7 @@ describe('EquinoxImport', () => {
 
   it('skips a deck already in the account with the same name and cards', async () => {
     mine = [{ id: 'old', name: 'alpha ', deckCards: [{ cardReference: 'ALT_A', quantity: 3 }, { cardReference: 'ALT_HERO', quantity: 1 }] }];
-    const cmp = setup();
+    const { cmp } = setup();
     await run(cmp);
     expect(cmp.rows().map((r) => r.status)).toEqual(['skipped', 'imported', 'failedFinal']);
     expect(created.map((d) => d.name)).toEqual(['Beta']);
@@ -145,7 +169,7 @@ describe('EquinoxImport', () => {
 
   it('stops on a failed deck until « Réessayer »', async () => {
     failNext = 1;
-    const cmp = setup();
+    const { cmp } = setup();
     await run(cmp);
     expect(cmp.rows().map((r) => r.status)).toEqual(['failed', 'pending', 'failedFinal']);
     expect(cmp.phase()).toBe('importing');
@@ -156,7 +180,7 @@ describe('EquinoxImport', () => {
 
   it('gives a deck up after 3 failed attempts and goes on', async () => {
     failNext = 3;
-    const again = setup();
+    const { cmp: again } = setup();
     await run(again);
     again.retry(0);
     await vi.advanceTimersByTimeAsync(2000);
@@ -167,7 +191,7 @@ describe('EquinoxImport', () => {
   });
 
   it('pauses after the current deck, resumes, and cancels what is left', async () => {
-    const cmp = setup();
+    const { cmp } = setup();
     cmp.pickFile(zipFile('decks.csv', CSV));
     const started = cmp.start();
     await vi.advanceTimersByTimeAsync(0);

@@ -1,3 +1,4 @@
+import { runtimeConfig } from '../core/bootstrap/site-bootstrap.service';
 import { isRawPhpPagePath } from '../core/features/feature-manifest';
 
 export interface SiteRouteTarget {
@@ -5,20 +6,28 @@ export interface SiteRouteTarget {
   queryParams?: Record<string, string>;
 }
 
-export function resolveSiteRoute(url: string, baseUrl: string): string | null {
+export function resolveSiteRoute(
+  url: string,
+  baseUrl: string,
+  codePageSlugs: readonly string[] = runtimeConfig().flags.codePageSlugs ?? [],
+): string | null {
   if (!url || url === '#') return null;
   if (/^https?:\/\//i.test(url) || url.startsWith('//')) return null;
   const base = baseUrl.replace(/\/+$/, '');
   const rel = base && url.startsWith(base) ? url.slice(base.length) : url;
-  if (!rel.startsWith('/')) return `/${rel}`;
-  if (isRawPhpPagePath(rel) || rel.startsWith('/admin') || rel.startsWith('/auth/')) {
+  const normalized = rel.startsWith('/') ? rel : `/${rel}`;
+  if (isRawPhpPagePath(normalized, codePageSlugs) || normalized.startsWith('/admin') || normalized.startsWith('/auth/')) {
     return null;
   }
-  return rel;
+  return normalized;
 }
 
-export function resolveSiteRouteTarget(url: string, baseUrl: string): SiteRouteTarget | null {
-  const rel = resolveSiteRoute(url, baseUrl);
+export function resolveSiteRouteTarget(
+  url: string,
+  baseUrl: string,
+  codePageSlugs?: readonly string[],
+): SiteRouteTarget | null {
+  const rel = resolveSiteRoute(url, baseUrl, codePageSlugs);
   if (!rel) return null;
   const qIndex = rel.indexOf('?');
   if (qIndex < 0) return { path: rel };

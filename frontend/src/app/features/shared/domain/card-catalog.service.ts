@@ -19,7 +19,7 @@ import type {
   Locale,
   Localized,
 } from './models';
-import { localizedText } from './models';
+import { localizedText, rarityFromReference } from './models';
 import { encodeLegacyStat, encodeUnifiedStat } from './numeric-filter';
 
 export type { HeroGroup } from './models';
@@ -117,11 +117,22 @@ export interface CardGroupRuling {
   id?: string;
   question?: Record<string, string> | string;
   answer?: Record<string, string> | string;
+  rulingDate?: string;
   createdAt?: string;
+}
+
+export interface CardGroupLoreElement {
+  type: 'FLAVOR_TEXT' | 'STORY' | 'NARRATOR' | 'DATE' | (string & {});
+  text: string;
 }
 
 export interface CardGroupLore {
   id?: string;
+  flavorText?: string;
+  story?: string;
+  narrator?: string;
+  date?: string;
+  elements?: CardGroupLoreElement[];
   title?: Record<string, string> | string;
   body?: Record<string, string> | string;
 }
@@ -129,7 +140,9 @@ export interface CardGroupLore {
 export interface CardGroupPrint {
   reference: string;
   cardSet?: { reference?: string; name?: string };
+  set?: { reference?: string; name?: string };
   rarity?: { reference?: string };
+  variation?: string;
   collectorNumberFormatedId?: string;
 }
 
@@ -139,10 +152,28 @@ export interface CardGroupDetails {
   prints: CardGroupPrint[];
 }
 
+interface RawLoreElement {
+  type?: string;
+  text?: string;
+}
+
+interface RawLoreEntry {
+  id?: string;
+  title?: Record<string, string> | string;
+  body?: Record<string, string> | string;
+  elements?: RawLoreElement[];
+}
+
+interface RawSiblingCardGroup {
+  name?: Localized | string;
+  rarity?: { reference?: string };
+  cards?: CardGroupPrint[];
+}
+
 interface CardGroupsDetailsResponse {
   member?: {
-    cardRulings?: CardGroupRuling[];
-    loreEntries?: CardGroupLore[];
+    cardRulings?: CardGroupRuling[] | Record<string, CardGroupRuling[]>;
+    loreEntries?: RawLoreEntry[] | Record<string, RawLoreEntry[]>;
     cards?: CardGroupPrint[];
   }[];
 }
@@ -297,7 +328,7 @@ export class CardCatalogService {
   }
 
   /** Rulings, lore entries, and sibling prints of a card's group (`GET /api/card_groups`). */
-  groupDetails(reference: string): Observable<CardGroupDetails> {
+  groupDetails(reference: string, lang: string = cardLocale()): Observable<CardGroupDetails> {
     if (!this.legacyBaseUrl || !reference) return of({ rulings: [], lore: [], prints: [] });
     return this.http
       .get<CardGroupsDetailsResponse>(`${this.legacyBaseUrl}/api/card_groups`, {
@@ -306,14 +337,52 @@ export class CardCatalogService {
       .pipe(
         map((resp) => {
           const g = resp.member?.[0];
+          const rulings = unwrapLangArray(g?.cardRulings, lang).map((r) => ({
+            ...(r.id !== undefined ? { id: r.id } : {}),
+            ...(r.question !== undefined ? { question: r.question } : {}),
+            ...(r.answer !== undefined ? { answer: r.answer } : {}),
+            ...(r.rulingDate !== undefined ? { rulingDate: r.rulingDate } : {}),
+            ...(r.createdAt !== undefined ? { createdAt: r.createdAt } : {}),
+          }));
+          const lore = normalizeLoreEntries(unwrapLangArray(g?.loreEntries, lang));
           return {
-            rulings: g?.cardRulings ?? [],
-            lore: g?.loreEntries ?? [],
+            rulings,
+            lore,
             prints: g?.cards ?? [],
           };
         }),
         catchError(() => of({ rulings: [], lore: [], prints: [] })),
       );
+  }
+
+  /**
+   * Non-Unique sibling prints sharing `name` (in `lang`) and `factionCode` across sets/rarities/variations
+   * (`GET /api/card_groups`), excluding `UNIQUE` groups and 3-digit serialized prints.
+   */
+  siblingPrints(name: string, factionCode: string, lang: string = cardLocale()): Observable<CardGroupPrint[]> {
+    const trimmedName = name.trim();
+    if (!this.legacyBaseUrl || !trimmedName) return of([]);
+    let params = new HttpParams().set(`name[${lang}]`, trimmedName).set('itemsPerPage', '20');
+    if (factionCode) params = params.append('faction.code[]', factionCode);
+    return this.http.get<{ member?: RawSiblingCardGroup[] }>(`${this.legacyBaseUrl}/api/card_groups`, { params }).pipe(
+      map((resp) => {
+        const out: CardGroupPrint[] = [];
+        const seen = new Set<string>();
+        for (const cg of resp.member ?? []) {
+          const groupName = localizedValue(cg.name, lang);
+          if (groupName !== trimmedName) continue;
+          if (cg.rarity?.reference?.toUpperCase() === 'UNIQUE') continue;
+          for (const c of cg.cards ?? []) {
+            if (!c.reference || seen.has(c.reference)) continue;
+            if (/_(C|R1|R2|E)_\d{3}$/i.test(c.reference)) continue;
+            seen.add(c.reference);
+            out.push(normalizeSiblingPrint(c, cg.rarity));
+          }
+        }
+        return out;
+      }),
+      catchError(() => of([])),
+    );
   }
 
   /** Cards per subtype for a search query (`GET /api/v2/search/facets`), LRU cached. */
@@ -527,6 +596,22 @@ function sortParam(order: CardOrder | undefined, locale: Locale = cardLocale()):
   return SORT_PARAM[order];
 }
 
+function normalizeCostRelationParam(value: CardSearchParams['costRelation']): string | null {
+  switch (value) {
+    case 'eq':
+    case 'equal':
+      return 'equal';
+    case 'main_gt':
+    case 'mainHigher':
+      return 'mainHigher';
+    case 'recall_gt':
+    case 'recallHigher':
+      return 'recallHigher';
+    default:
+      return null;
+  }
+}
+
 function appendUnifiedCriteria(hp: HttpParams, params: CardSearchParams): HttpParams {
   const q = params.q?.trim();
   if (q) hp = hp.set('q', q);
@@ -538,9 +623,13 @@ function appendUnifiedCriteria(hp: HttpParams, params: CardSearchParams): HttpPa
   for (const s of params.sets ?? []) hp = hp.append('set[]', s);
   for (const v of params.variations ?? []) if (v !== 'kickstarter') hp = hp.append('variation[]', v);
   for (const st of params.subtypes ?? []) hp = hp.append('subTypes[]', st);
-  if (params.costRelation) hp = hp.set('costRelation', params.costRelation);
+  const costRel = normalizeCostRelationParam(params.costRelation);
+  if (costRel) hp = hp.set('costRelation', costRel);
   if (params.hasNoEffect) hp = hp.set('hasNoEffect', 'true');
   if (params.hasZeroPower) hp = hp.set('hasZeroPower', 'true');
+  if (params.isBanned !== undefined) hp = hp.set('isBanned', String(params.isBanned));
+  if (params.isErrated !== undefined) hp = hp.set('isErrated', String(params.isErrated));
+  if (params.isSuspended !== undefined) hp = hp.set('isSuspended', String(params.isSuspended));
   for (const a of params.artists ?? []) hp = hp.append('artist[]', a);
   if (params.format) hp = hp.set('format', params.format);
   hp = encodeUnifiedStat(hp, 'mainCost', params.mainCosts);
@@ -667,8 +756,12 @@ export function buildLegacyCardsSearchParams(params: CardSearchParams): HttpPara
   hp = encodeLegacyStat(hp, 'mountainPower', params.mountainPowers);
   hp = encodeLegacyStat(hp, 'oceanPower', params.oceanPowers);
   for (const t of params.subtypes ?? []) hp = hp.append('subTypes[]', t);
-  if (params.costRelation) hp = hp.set('costRelation', params.costRelation);
+  const costRel = normalizeCostRelationParam(params.costRelation);
+  if (costRel) hp = hp.set('costRelation', costRel);
   if (params.hasNoEffect) hp = hp.set('hasNoEffect', 'true');
+  if (params.isBanned !== undefined) hp = hp.set('isBanned', String(params.isBanned));
+  if (params.isErrated !== undefined) hp = hp.set('isErrated', String(params.isErrated));
+  if (params.isSuspended !== undefined) hp = hp.set('isSuspended', String(params.isSuspended));
 
   const order = params.order;
   if (order === 'random') {
@@ -677,6 +770,99 @@ export function buildLegacyCardsSearchParams(params: CardSearchParams): HttpPara
     for (const [key, dir] of LEGACY_ORDER_PARAM[order] ?? []) hp = hp.set(key, dir);
   }
   return hp;
+}
+
+function unwrapLangArray<T>(raw: T[] | Record<string, T[]> | null | undefined, lang: string): T[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== 'object') return [];
+  const byLang = raw[lang];
+  if (Array.isArray(byLang) && byLang.length > 0) return byLang;
+  const en = raw['en'];
+  if (Array.isArray(en)) return en;
+  return Array.isArray(byLang) ? byLang : [];
+}
+
+function isValidLoreText(text: string | undefined): text is string {
+  if (!text) return false;
+  const trimmed = text.trim();
+  return trimmed !== '' && trimmed !== '#N/A' && trimmed !== 'N/A';
+}
+
+function normalizeLoreEntries(rawEntries: readonly RawLoreEntry[]): CardGroupLore[] {
+  const parsed: CardGroupLore[] = [];
+  for (const entry of rawEntries) {
+    const validElements: CardGroupLoreElement[] = (entry.elements ?? [])
+      .filter((el): el is { type: string; text: string } => typeof el?.type === 'string' && isValidLoreText(el.text))
+      .map((el) => ({ type: el.type, text: el.text.trim() }));
+
+    const flavorParts = validElements.filter((el) => el.type === 'FLAVOR_TEXT').map((el) => el.text);
+    const storyParts = validElements.filter((el) => el.type === 'STORY').map((el) => el.text);
+    const narrator = validElements.find((el) => el.type === 'NARRATOR')?.text;
+    const date = validElements.find((el) => el.type === 'DATE')?.text;
+
+    const flavorText = flavorParts.length ? flavorParts.join('\n\n') : undefined;
+    const story = storyParts.length ? storyParts.join('\n\n') : undefined;
+
+    if (!flavorText && !story && !entry.title && !entry.body) continue;
+
+    parsed.push({
+      ...(entry.id !== undefined ? { id: entry.id } : {}),
+      ...(flavorText !== undefined ? { flavorText } : {}),
+      ...(story !== undefined ? { story } : {}),
+      ...(narrator !== undefined ? { narrator } : {}),
+      ...(date !== undefined ? { date } : {}),
+      ...(validElements.length ? { elements: validElements } : {}),
+      ...(entry.title !== undefined ? { title: entry.title } : {}),
+      ...(entry.body !== undefined ? { body: entry.body } : {}),
+    });
+  }
+
+  // Deduplicate duplicate API entries sharing the same flavorText+story, keeping the one with narrator/date populated.
+  const out: CardGroupLore[] = [];
+  const byContent = new Map<string, number>();
+  const completeness = (e: CardGroupLore) => (e.narrator ? 1 : 0) + (e.date ? 1 : 0);
+  for (const item of parsed) {
+    if (item.flavorText !== undefined || item.story !== undefined) {
+      const key = `${item.flavorText ?? ''}\u0000${item.story ?? ''}`;
+      const existingIdx = byContent.get(key);
+      if (existingIdx !== undefined) {
+        if (completeness(item) > completeness(out[existingIdx])) {
+          out[existingIdx] = item;
+        }
+        continue;
+      }
+      byContent.set(key, out.length);
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+function localizedValue(value: Localized | string | undefined, lang: string): string {
+  if (!value) return '';
+  if (typeof value === 'string') return value;
+  return value[lang] || value['en'] || Object.values(value).find((v): v is string => !!v) || '';
+}
+
+function inferPrintVariation(reference: string): string {
+  const parts = reference.toUpperCase().split('_');
+  if (parts[2] === 'P') return 'promo';
+  if (parts[2] === 'A') return 'alt-art';
+  if (parts[1] === 'COREKS') return 'kickstarter';
+  return 'standard';
+}
+
+function normalizeSiblingPrint(c: CardGroupPrint, groupRarity?: { reference?: string }): CardGroupPrint {
+  const setObj = c.cardSet ?? c.set ?? (c.reference.split('_')[1] ? { reference: c.reference.split('_')[1] } : undefined);
+  const rarity = c.rarity ?? groupRarity ?? { reference: rarityFromReference(c.reference) };
+  return {
+    reference: c.reference,
+    ...(setObj ? { cardSet: setObj, set: setObj } : {}),
+    rarity,
+    variation: c.variation || inferPrintVariation(c.reference),
+    ...(c.collectorNumberFormatedId ? { collectorNumberFormatedId: c.collectorNumberFormatedId } : {}),
+  };
 }
 
 function normalizeCollection(body: CardCollection | Card[]): CardCollection {

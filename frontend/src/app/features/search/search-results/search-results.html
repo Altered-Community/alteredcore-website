@@ -1,9 +1,9 @@
 @if (accountTab() && !auth.isLoggedIn()) {
   <div class="state">
-    @if (search.source() === 'collection') {
+    @if (activeSource() === 'collection') {
       <strong i18n="@@search.source.collection">Collection physique</strong>
       <p i18n="@@search.results.collectionLogin">Connectez-vous pour retrouver les cartes de votre collection physique.</p>
-    } @else if (search.source() === 'owned') {
+    } @else if (activeSource() === 'owned') {
       <strong i18n="@@search.source.owned">Propriété numérique</strong>
       <p i18n="@@search.results.ownedLogin">Connectez-vous pour retrouver les cartes de votre collection numérique.</p>
     } @else {
@@ -22,7 +22,8 @@
           [attr.aria-setsize]="search.cards().length"
           [card]="c"
           [eager]="grid.first() + $index < 6"
-          [plain]="browse() && !collecting()"
+          [plain]="browse() && !collecting() && !ownedBrowse()"
+          [readonly]="ownedBrowse()"
           [target]="browse() ? 'collection' : 'deck'"
           [quantity]="quantityOf(c)"
           [max]="maxOf(c)"
@@ -46,7 +47,8 @@
         <ac-deck-row
           role="listitem"
           appearance="panel"
-          [plain]="browse()"
+          [plain]="browse() && !ownedBrowse()"
+          [readonly]="ownedBrowse()"
           [card]="c"
           [quantity]="quantityOf(c)"
           [max]="maxOf(c)"

@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@angular/router';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
 import { authGuard } from './auth.guard';
-import { AuthService, AuthSession } from './auth.service';
+import { AuthService, AuthSession, safeInternalReturnPath } from './auth.service';
 
 describe('AuthService & authGuard', () => {
   afterEach(() => resetRuntimeConfigForTests());
@@ -94,5 +94,58 @@ describe('AuthService & authGuard', () => {
       authGuard({} as ActivatedRouteSnapshot, { url: '/pages/account' } as RouterStateSnapshot),
     );
     expect(allowed).toBe(true);
+  });
+
+  it('safeInternalReturnPath strips baseUrl and rejects open-redirect bypass vectors', () => {
+    expect(safeInternalReturnPath('/pages/account')).toBe('/pages/account');
+    expect(safeInternalReturnPath('/pages/cards?q=kelon#top')).toBe('/pages/cards?q=kelon#top');
+    expect(safeInternalReturnPath('/sub/pages/decks?p=2', '/sub')).toBe('/pages/decks?p=2');
+    expect(safeInternalReturnPath('/sub/pages/decks', '/sub/')).toBe('/pages/decks');
+    expect(safeInternalReturnPath('/sub', '/sub')).toBe('/');
+    expect(safeInternalReturnPath('/pages/decks', '/sub')).toBe('/pages/decks');
+
+    expect(safeInternalReturnPath('/\\evil.com/admin/')).toBeNull();
+    expect(safeInternalReturnPath('/%09/evil.com/x.php')).toBeNull();
+    expect(safeInternalReturnPath('/%5cevil.com')).toBeNull();
+    expect(safeInternalReturnPath('/\t/evil.com')).toBeNull();
+    expect(safeInternalReturnPath('//evil.com')).toBeNull();
+    expect(safeInternalReturnPath('/sub//evil.com', '/sub')).toBeNull();
+    expect(safeInternalReturnPath('https://evil.com/pages/decks')).toBeNull();
+    expect(safeInternalReturnPath('pages/decks')).toBeNull();
+    expect(safeInternalReturnPath('')).toBeNull();
+    expect(safeInternalReturnPath(null)).toBeNull();
+  });
+
+  it('prefixes baseUrl onto Keycloak returnTo without double-prefixing on subdirectory installs', () => {
+    const assigned: string[] = [];
+    const fakeDoc = {
+      getElementById: () => null,
+      defaultView: {
+        location: {
+          pathname: '/sub/pages/cards',
+          search: '?q=kelon',
+          hash: '',
+          assign: (url: string) => assigned.push(url),
+        },
+      },
+    };
+    setRuntimeConfigForTests({
+      baseUrl: '/sub',
+      auth: { provider: 'keycloak', loginUrl: '/sub/auth/keycloak-login.php', logoutUrl: '/sub/auth/keycloak-logout.php', allowRegister: false },
+    });
+    TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: fakeDoc }] });
+    const kcAuth = TestBed.inject(AuthService);
+
+    kcAuth.login('/pages/decks');
+    kcAuth.login('/sub/pages/decks');
+    kcAuth.login();
+    kcAuth.login('//evil.com');
+
+    expect(assigned).toEqual([
+      '/sub/auth/keycloak-login.php?return=%2Fsub%2Fpages%2Fdecks',
+      '/sub/auth/keycloak-login.php?return=%2Fsub%2Fpages%2Fdecks',
+      '/sub/auth/keycloak-login.php?return=%2Fsub%2Fpages%2Fcards%3Fq%3Dkelon',
+      '/sub/auth/keycloak-login.php?return=%2Fsub%2F',
+    ]);
   });
 });

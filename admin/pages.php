@@ -87,8 +87,9 @@ $coreRows   = array_values(array_filter($allRows, function ($r) use ($__corePage
 $total = count($customRows);
 
 // Feature pages (built here so the search filter can apply to them too)
-$__hiddenFeatureSlugs = FeaturePolicy::current()->hiddenPageSlugs();
-$__featurePages       = FeaturePolicy::current()->allPages();
+$__hiddenFeatureSlugSet = FeaturePolicy::current()->hiddenSlugSet();
+$__featurePages         = FeaturePolicy::current()->allPages();
+$__coreSpaSlugs         = spaCoreSpaSlugSet();
 // Apply search filter
 if ($search !== '') {
     $__sq = strtolower($search);
@@ -100,12 +101,12 @@ if ($search !== '') {
 }
 // Apply status filter
 if ($status === 'hidden') {
-    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__hiddenFeatureSlugs) {
-        return empty($fp['feature_active']) || in_array($fp['slug'], $__hiddenFeatureSlugs, true);
+    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__hiddenFeatureSlugSet) {
+        return empty($fp['feature_active']) || isset($__hiddenFeatureSlugSet[$fp['slug']]);
     }));
 } elseif ($status === 'visible') {
-    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__hiddenFeatureSlugs) {
-        return !empty($fp['feature_active']) && !in_array($fp['slug'], $__hiddenFeatureSlugs, true);
+    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__hiddenFeatureSlugSet) {
+        return !empty($fp['feature_active']) && !isset($__hiddenFeatureSlugSet[$fp['slug']]);
     }));
 }
 ?>
@@ -200,20 +201,23 @@ if ($status === 'hidden') {
                             <input type="hidden" name="id" value="<?= $row['id'] ?>">
                             <button type="submit" name="toggle_visible"
                                     class="btn btn-sm <?= $row['is_visible'] ? 'btn-outline-secondary' : 'btn-outline-warning' ?>"
-                                    title="<?= $row['is_visible'] ? 'Hide' : 'Show' ?>">
+                                    title="<?= $row['is_visible'] ? 'Hide' : 'Show' ?>"
+                                    aria-label="<?= h(($row['is_visible'] ? 'Hide ' : 'Show ') . $row['slug']) ?>">
                                 <i class="fa-solid <?= $row['is_visible'] ? 'fa-eye' : 'fa-eye-slash' ?>"></i>
                             </button>
                         </form>
                         <?php endif; ?>
                         <?php if ($isContent || $fileExists): ?>
                         <a href="<?= BASE_URL ?>/pages/<?= h($row['slug']) ?>" target="_blank"
-                           class="btn btn-sm btn-outline-secondary" title="View page">
+                           class="btn btn-sm btn-outline-secondary" title="View page"
+                           aria-label="View <?= h($row['slug']) ?>">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </a>
                         <?php endif; ?>
                         <?php if (adminCanEdit()): ?>
                         <a href="<?= BASE_URL ?>/admin/page-edit?id=<?= $row['id'] ?>"
-                           class="btn btn-sm btn-outline-primary" title="Edit">
+                           class="btn btn-sm btn-outline-primary" title="Edit"
+                           aria-label="Edit <?= h($row['slug']) ?>">
                             <i class="fa-solid fa-pen"></i>
                         </a>
                         <?php endif; ?>
@@ -222,6 +226,7 @@ if ($status === 'hidden') {
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="id" value="<?= $row['id'] ?>">
                             <button type="submit" name="delete" class="btn btn-sm btn-outline-danger" title="Delete"
+                                    aria-label="Delete <?= h($row['slug']) ?>"
                                     onclick="return confirm('Delete page &quot;<?= h(addslashes($row['slug'])) ?>&quot;<?= $isContent ? '' : ' and its PHP file' ?>?\nThis cannot be undone.')">
                                 <i class="fa-solid fa-trash"></i>
                             </button>
@@ -267,7 +272,7 @@ $__noResults = ($search !== '' || $status !== '')
                 </thead>
                 <tbody>
                 <?php foreach ($__featurePages as $__fp):
-                    $__fpHidden = in_array($__fp['slug'], $__hiddenFeatureSlugs, true);
+                    $__fpHidden = isset($__hiddenFeatureSlugSet[$__fp['slug']]);
                     $__fpActive = (bool)($__fp['feature_active'] ?? true);
                 ?>
                 <tr <?= !$__fpActive ? 'style="opacity:.7"' : '' ?>>
@@ -298,17 +303,20 @@ $__noResults = ($search !== '' || $status !== '')
                                 <input type="hidden" name="feature_slug"  value="<?= h($__fp['slug']) ?>">
                                 <button type="submit" name="toggle_feature_page"
                                         class="btn btn-sm <?= $__fpHidden ? 'btn-outline-warning' : 'btn-outline-secondary' ?>"
-                                        title="<?= $__fpHidden ? 'Show' : 'Hide' ?>">
+                                        title="<?= $__fpHidden ? 'Show' : 'Hide' ?>"
+                                        aria-label="<?= h(($__fpHidden ? 'Show ' : 'Hide ') . $__fp['slug']) ?>">
                                     <?= ac_icon($__fpHidden ? 'eye-off' : 'eye') ?>
                                 </button>
                             </form>
                             <?php endif; ?>
                             <a href="<?= BASE_URL ?>/pages/<?= h($__fp['slug']) ?>" target="_blank"
-                               class="btn btn-sm btn-outline-secondary" title="View page">
+                               class="btn btn-sm btn-outline-secondary" title="View page"
+                               aria-label="View <?= h($__fp['slug']) ?>">
                                 <?= ac_icon('external-link') ?>
                             </a>
                         <?php elseif (adminHasSection('features')): ?>
-                            <a href="<?= BASE_URL ?>/admin/features" class="btn btn-sm btn-outline-secondary" title="Manage features">
+                            <a href="<?= BASE_URL ?>/admin/features" class="btn btn-sm btn-outline-secondary" title="Manage features"
+                               aria-label="Manage features">
                                 <?= ac_icon('blocks') ?>
                             </a>
                         <?php endif; ?>
@@ -344,20 +352,25 @@ $__noResults = ($search !== '' || $status !== '')
                 <tbody>
                 <?php foreach ($coreRows as $row):
                     $fileExists = file_exists($pagesDir . $row['slug'] . '.php');
-                    $isSpaCore  = !empty($__corePages[$row['slug']]['public']);
+                    $isSpaCore  = isset($__coreSpaSlugs[$row['slug']]);
                 ?>
                 <tr>
                     <td style="color:var(--ac-color-text-muted);font-size:.85rem"><?= $row['id'] ?></td>
-                    <td><code><?= h($row['slug']) ?></code></td>
+                    <td>
+                        <code><?= h($row['slug']) ?></code>
+                        <?php if ($isSpaCore): ?>
+                        <span class="ac-badge ac-badge--blue ms-1">SPA</span>
+                        <?php endif; ?>
+                    </td>
                     <td><?= h($row['title_en']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td><?= h($row['title_fr']) ?: '<span class="text-muted">—</span>' ?></td>
                     <td style="font-size:.8rem;color:var(--ac-color-text-muted)">
-                        <?php if ($fileExists): ?>
+                        <?php if ($isSpaCore): ?>
+                            <?= ac_icon('circle-check', 'text-success me-1') ?>
+                            SPA-managed (/pages/<?= h($row['slug']) ?>)
+                        <?php elseif ($fileExists): ?>
                             <?= ac_icon('circle-check', 'text-success me-1') ?>
                             pages/<?= h($row['slug']) ?>.php
-                        <?php elseif ($isSpaCore): ?>
-                            <?= ac_icon('circle-check', 'text-success me-1') ?>
-                            /pages/<?= h($row['slug']) ?>
                         <?php else: ?>
                             <?= ac_icon('circle-x', 'text-danger me-1') ?>
                             pages/<?= h($row['slug']) ?>.php
@@ -371,25 +384,28 @@ $__noResults = ($search !== '' || $status !== '')
                         <?php endif; ?>
                     </td>
                     <td class="text-end" style="white-space:nowrap">
-                        <?php if (adminCanPublish()): ?>
+                        <?php if (adminCanPublish() && !$isSpaCore): ?>
                         <form method="post" class="d-inline">
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="id" value="<?= $row['id'] ?>">
                             <button type="submit" name="toggle_visible"
                                     class="btn btn-sm <?= $row['is_visible'] ? 'btn-outline-secondary' : 'btn-outline-warning' ?>"
-                                    title="<?= $row['is_visible'] ? 'Hide' : 'Show' ?>">
+                                    title="<?= $row['is_visible'] ? 'Hide' : 'Show' ?>"
+                                    aria-label="<?= h(($row['is_visible'] ? 'Hide ' : 'Show ') . $row['slug']) ?>">
                                 <i class="fa-solid <?= $row['is_visible'] ? 'fa-eye' : 'fa-eye-slash' ?>"></i>
                             </button>
                         </form>
                         <?php endif; ?>
-                        <?php if ($fileExists || $isSpaCore): ?>
+                        <?php if ($isSpaCore || ($fileExists && !empty($__corePages[$row['slug']]['public']))): ?>
                         <a href="<?= BASE_URL ?>/pages/<?= h($row['slug']) ?>" target="_blank"
-                           class="btn btn-sm btn-outline-secondary" title="View page">
+                           class="btn btn-sm btn-outline-secondary" title="View page"
+                           aria-label="View <?= h($row['slug']) ?>">
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </a>
                         <?php endif; ?>
                         <a href="<?= BASE_URL ?>/admin/page-edit?id=<?= $row['id'] ?>"
-                           class="btn btn-sm btn-outline-primary" title="Edit">
+                           class="btn btn-sm btn-outline-primary" title="Edit"
+                           aria-label="Edit <?= h($row['slug']) ?>">
                             <i class="fa-solid fa-pen"></i>
                         </a>
                     </td>

@@ -2,15 +2,44 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { parseDiscoverRich, resolveDiscoverTexts } from '../discover-data';
 import { DiscoverPage } from './discover.page';
 
+class ImmediateImage {
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  complete = false;
+  naturalWidth = 0;
+  private _src = '';
+  get src(): string {
+    return this._src;
+  }
+  set src(val: string) {
+    this._src = val;
+    this.complete = true;
+    this.naturalWidth = 100;
+    queueMicrotask(() => this.onload?.());
+  }
+}
+
 describe('DiscoverPage native Angular rendering', () => {
   let http: HttpTestingController;
+  let originalImage: typeof window.Image;
 
   beforeEach(() => {
-    setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr' });
+    originalImage = window.Image;
+    window.history.replaceState(null, '', window.location.pathname);
+    setRuntimeConfigForTests({
+      lang: 'fr',
+      uiLang: 'fr',
+      services: {
+        cards: 'https://cards.alteredcore.org',
+        cdn: 'https://cdn.alteredcore.org',
+        uniques: 'https://search.altered.re',
+      },
+    });
     TestBed.configureTestingModule({
       imports: [DiscoverPage],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -19,17 +48,34 @@ describe('DiscoverPage native Angular rendering', () => {
   });
 
   afterEach(() => {
+    window.Image = originalImage;
+    window.history.replaceState(null, '', window.location.pathname);
+    vi.useRealTimers();
+    vi.restoreAllMocks();
     http.verify();
     resetRuntimeConfigForTests();
   });
 
-  it('parses rich Discover text markup without HTML injection', () => {
+  it('parses rich Discover text markup including nested bold links without HTML injection', () => {
     expect(parseDiscoverRich('Play **Altered** on [BGA](https://boardgamearena.com) now.')).toEqual([
       { kind: 'text', text: 'Play ' },
       { kind: 'strong', text: 'Altered' },
       { kind: 'text', text: ' on ' },
       { kind: 'link', label: 'BGA', href: 'https://boardgamearena.com' },
       { kind: 'text', text: ' now.' },
+    ]);
+
+    expect(
+      parseDiscoverRich('Order from [**Forgefire**](https://connect.forgefire.games/pages/product-collection-altered).'),
+    ).toEqual([
+      { kind: 'text', text: 'Order from ' },
+      {
+        kind: 'link',
+        label: 'Forgefire',
+        href: 'https://connect.forgefire.games/pages/product-collection-altered',
+        children: [{ kind: 'strong', text: 'Forgefire' }],
+      },
+      { kind: 'text', text: '.' },
     ]);
   });
 
@@ -39,7 +85,22 @@ describe('DiscoverPage native Angular rendering', () => {
     expect(de['header.title']).toBe(en['header.title']);
   });
 
-  it('renders all 6 sections immediately without calling /api/v1/site/discover and switches tabs', async () => {
+  it('renders bold Forgefire link and links to /pages/decks/new instead of /pages/deckbuilder', () => {
+    const fixture = TestBed.createComponent(DiscoverPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const forgefireLink = el.querySelector<HTMLAnchorElement>('a[href*="forgefire"]');
+    expect(forgefireLink).toBeTruthy();
+    expect(forgefireLink?.querySelector('strong')?.textContent).toBe('Forgefire');
+    expect(forgefireLink?.textContent).not.toContain('**');
+
+    const newDeckLink = el.querySelector<HTMLAnchorElement>('a[href="/pages/decks/new"]');
+    expect(newDeckLink).toBeTruthy();
+    expect(el.querySelector('a[href="/pages/deckbuilder"]')).toBeNull();
+  });
+
+  it('loads faction art via CardCatalogService, uses CDN URLs, renders artist credits, and clears skeleton on img load', async () => {
     const fixture = TestBed.createComponent(DiscoverPage);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -48,34 +109,200 @@ describe('DiscoverPage native Angular rendering', () => {
     expect(el.querySelector('#world-panel-intro')?.hasAttribute('hidden')).toBe(false);
     expect(el.querySelector('#world-panel-axiom')?.hasAttribute('hidden')).toBe(true);
 
-    // Clicking Axiom switches the tab and loads its curated hero + card artwork from the cards API
+    // Clicking Axiom switches tab, updates URL hash, and queries CardCatalogService (/api/v2/card/)
     el.querySelector<HTMLButtonElement>('#world-tab-axiom')?.click();
     fixture.detectChanges();
-    expect(el.querySelector('#world-panel-intro')?.hasAttribute('hidden')).toBe(true);
     expect(el.querySelector('#world-panel-axiom')?.hasAttribute('hidden')).toBe(false);
-    const framesBefore = el.querySelectorAll('#world-panel-axiom .discover-art__frame.ac-skeleton');
-    expect(framesBefore.length).toBe(2);
+    expect(window.location.hash).toBe('#world-axiom');
+    expect(el.querySelectorAll('#world-panel-axiom .discover-art__frame.ac-skeleton').length).toBe(2);
 
-    const artReqs = http.match((r) => r.url.includes('/api/cards/'));
+    const artReqs = http.match((r) => r.url.includes('/api/v2/card/'));
     expect(artReqs.length).toBe(2);
-    for (const r of artReqs) r.flush({ name: 'Card', imagePath: 'https://cdn.example/card.webp', artists: [{ name: 'Artist' }] });
+    for (const [idx, r] of artReqs.entries()) {
+      const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
+      r.flush({
+        reference: ref,
+        name: { fr_FR: `Carte FR ${idx}`, en_US: `Card EN ${idx}` },
+        artist: `Artiste ${idx}`,
+        imagePath: 'https://equinox-forbidden-s3.example/should-not-be-used.png',
+      });
+    }
     await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
+
+    // Skeleton MUST remain until images actually fire (load)
+    expect(el.querySelectorAll('#world-panel-axiom .discover-art__frame.ac-skeleton').length).toBe(2);
+
+    const imgs = [...el.querySelectorAll<HTMLImageElement>('#world-panel-axiom .discover-art__img')];
+    expect(imgs).toHaveLength(2);
+    expect(imgs[0].getAttribute('src')).toMatch(/^https:\/\/cdn\.alteredcore\.org\/cards\/fr\/[A-Z0-9]+\/ALT_.*\.webp$/);
+    expect(imgs[0].getAttribute('src')).not.toContain('equinox-forbidden-s3');
+    expect(imgs[0].getAttribute('alt')).toBe('Carte FR 0');
+    expect(el.querySelector('#world-panel-axiom [data-slot="hero"] figcaption')?.textContent).toContain('Artiste 0');
+    expect(el.querySelector('#world-panel-axiom [data-slot="card"] figcaption')?.textContent).toContain('Artiste 1');
+
+    // Firing (load) on both images clears .ac-skeleton
+    for (const img of imgs) img.dispatchEvent(new Event('load'));
+    fixture.detectChanges();
     expect(el.querySelectorAll('#world-panel-axiom .discover-art__frame.ac-skeleton').length).toBe(0);
+  });
 
-    // Phase icons use bootstrap.cdnUrl() rather than a hardcoded host
-    const phaseIcon = el.querySelector<HTMLImageElement>('.discover-day__icon');
-    expect(phaseIcon?.getAttribute('src')).toContain('/bga/icons/dawn.png');
+  it('draws a fresh card pair on faction tab revisit and auto-rotates carousel while respecting hover pause', async () => {
+    vi.useFakeTimers();
+    window.Image = ImmediateImage as unknown as typeof window.Image;
 
-    // Clicking Frontier format switches the format tab, and ArrowRight moves to Draft
-    const frontierTab = el.querySelector<HTMLButtonElement>('#decks-tab-frontier');
-    frontierTab?.click();
+    const fixture = TestBed.createComponent(DiscoverPage);
     fixture.detectChanges();
-    expect(el.querySelector('#decks-panel-frontier')?.hasAttribute('hidden')).toBe(false);
-    expect(el.querySelector('#decks-panel-standard')?.hasAttribute('hidden')).toBe(true);
+    const el = fixture.nativeElement as HTMLElement;
 
-    frontierTab?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const initialSetSrc = el.querySelector<HTMLImageElement>('.discover-set__img')?.getAttribute('src');
+
+    // Hovering pauses intro carousel
+    const setFig = el.querySelector<HTMLElement>('.discover-set')!;
+    setFig.dispatchEvent(new Event('mouseenter'));
+    await vi.advanceTimersByTimeAsync(6000);
     fixture.detectChanges();
-    expect(el.querySelector('#decks-panel-draft')?.hasAttribute('hidden')).toBe(false);
+    expect(el.querySelector<HTMLImageElement>('.discover-set__img')?.getAttribute('src')).toBe(initialSetSrc);
+
+    // Leaving resumes intro carousel and rotates after 5000ms + 300ms fade
+    setFig.dispatchEvent(new Event('mouseleave'));
+    await vi.advanceTimersByTimeAsync(5400);
+    fixture.detectChanges();
+    const rotatedSetSrc = el.querySelector<HTMLImageElement>('.discover-set__img')?.getAttribute('src');
+    expect(rotatedSetSrc).not.toBe(initialSetSrc);
+
+    // Switch to Axiom and load initial pair
+    el.querySelector<HTMLButtonElement>('#world-tab-axiom')?.click();
+    fixture.detectChanges();
+    const firstReqs = http.match((r) => r.url.includes('/api/v2/card/'));
+    expect(firstReqs).toHaveLength(2);
+    const firstRefs = firstReqs.map((r) => decodeURIComponent(r.request.url.split('/').pop() ?? ''));
+    for (const r of firstReqs) {
+      const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
+      r.flush({ reference: ref, name: { fr_FR: ref }, artist: 'Artist' });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    for (const img of el.querySelectorAll<HTMLImageElement>('#world-panel-axiom .discover-art__img')) {
+      img.dispatchEvent(new Event('load'));
+    }
+    fixture.detectChanges();
+
+    // After 3000ms, the hero slot rotates to the next hero in the shuffled queue
+    await vi.advanceTimersByTimeAsync(3400);
+    const heroRotateReqs = http.match((r) => r.url.includes('/api/v2/card/'));
+    expect(heroRotateReqs).toHaveLength(1);
+    const nextHeroRef = decodeURIComponent(heroRotateReqs[0].request.url.split('/').pop() ?? '');
+    expect(nextHeroRef).not.toBe(firstRefs[0]);
+    heroRotateReqs[0].flush({ reference: nextHeroRef, name: { fr_FR: nextHeroRef }, artist: 'Artist 2' });
+    await vi.advanceTimersByTimeAsync(400);
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLImageElement>('#world-panel-axiom [data-slot="hero"] img')?.getAttribute('src')).toContain(nextHeroRef);
+
+    // Leaving Axiom to Bravos and returning draws a fresh pair for Axiom
+    el.querySelector<HTMLButtonElement>('#world-tab-bravos')?.click();
+    fixture.detectChanges();
+    for (const r of http.match((r) => r.url.includes('/api/v2/card/'))) {
+      const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
+      r.flush({ reference: ref, name: { fr_FR: ref }, artist: 'Bravos Artist' });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+
+    el.querySelector<HTMLButtonElement>('#world-tab-axiom')?.click();
+    fixture.detectChanges();
+    const revisitReqs = http.match((r) => r.url.includes('/api/v2/card/'));
+    expect(revisitReqs).toHaveLength(2);
+    for (const r of revisitReqs) {
+      const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
+      r.flush({ reference: ref, name: { fr_FR: ref }, artist: 'Revisit Artist' });
+    }
+    await vi.advanceTimersByTimeAsync(400);
+    fixture.detectChanges();
+    fixture.destroy();
+  });
+
+  it('syncs URL hashes for formats, sections, hashchange, and scrolls initial deep-link anchor', () => {
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+    window.history.replaceState(null, '', '#decks-frontier');
+
+    try {
+      const fixture = TestBed.createComponent(DiscoverPage);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect(el.querySelector('#decks-panel-frontier')?.hasAttribute('hidden')).toBe(false);
+      expect(el.querySelector('#decks-panel-standard')?.hasAttribute('hidden')).toBe(true);
+      expect(scrollSpy).toHaveBeenCalled();
+
+      // Keyboard ArrowRight on format tab moves to Draft and syncs hash
+      const frontierTab = el.querySelector<HTMLButtonElement>('#decks-tab-frontier');
+      frontierTab?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      fixture.detectChanges();
+      expect(el.querySelector('#decks-panel-draft')?.hasAttribute('hidden')).toBe(false);
+      expect(window.location.hash).toBe('#decks-draft');
+
+      // Clicking TOC link updates hash to #gameplay
+      el.querySelector<HTMLAnchorElement>('.ac-toc__list a[href="#gameplay"]')?.click();
+      fixture.detectChanges();
+      expect(window.location.hash).toBe('#gameplay');
+
+      // hashchange event switches tab and scrolls
+      scrollSpy.mockClear();
+      window.history.replaceState(null, '', '#decks-nuc');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      fixture.detectChanges();
+      expect(el.querySelector('#decks-panel-nuc')?.hasAttribute('hidden')).toBe(false);
+      expect(scrollSpy).toHaveBeenCalled();
+      fixture.destroy();
+    } finally {
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    }
+  });
+
+  it('pauses carousel when document is hidden and disables auto-rotation under prefers-reduced-motion', async () => {
+    vi.useFakeTimers();
+    window.Image = ImmediateImage as unknown as typeof window.Image;
+
+    // Case 1: hidden tab prevents rotation
+    const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const fixture1 = TestBed.createComponent(DiscoverPage);
+    fixture1.detectChanges();
+    const initialSrc1 = (fixture1.nativeElement as HTMLElement)
+      .querySelector<HTMLImageElement>('.discover-set__img')
+      ?.getAttribute('src');
+    await vi.advanceTimersByTimeAsync(11000);
+    fixture1.detectChanges();
+    expect(
+      (fixture1.nativeElement as HTMLElement).querySelector<HTMLImageElement>('.discover-set__img')?.getAttribute('src'),
+    ).toBe(initialSrc1);
+    fixture1.destroy();
+    hiddenSpy.mockRestore();
+
+    // Case 2: prefers-reduced-motion disables rotation
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+
+    try {
+      const fixture2 = TestBed.createComponent(DiscoverPage);
+      fixture2.detectChanges();
+      const initialSrc2 = (fixture2.nativeElement as HTMLElement)
+        .querySelector<HTMLImageElement>('.discover-set__img')
+        ?.getAttribute('src');
+      await vi.advanceTimersByTimeAsync(11000);
+      fixture2.detectChanges();
+      expect(
+        (fixture2.nativeElement as HTMLElement).querySelector<HTMLImageElement>('.discover-set__img')?.getAttribute('src'),
+      ).toBe(initialSrc2);
+      fixture2.destroy();
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   });
 });

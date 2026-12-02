@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -9,47 +9,46 @@ import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 
-interface OwnershipSummaryPayload {
-  enabled: boolean;
-  loggedIn: boolean;
-  boosterCount: number | null;
-  importUrl: string;
-}
-
 @Component({
   selector: 'app-ownership-page',
   imports: [RouterLink, AcButton, AcIcon, OwnershipSubnav],
   templateUrl: './ownership.page.html',
   styleUrl: './ownership.page.scss',
 })
-export class OwnershipPage implements OnInit {
+export class OwnershipPage {
   protected readonly auth = inject(AuthService);
   private readonly ownershipApi = inject(OwnershipApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
   protected readonly features = inject(FeatureAccess);
 
-  protected readonly loading = signal(true);
-  protected readonly summary = signal<OwnershipSummaryPayload | null>(null);
+  protected readonly isLoggedIn = this.auth.isLoggedIn;
+  protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
+  protected readonly importUrl = computed(() => this.bootstrap.ownershipWebUrl());
+  protected readonly boosterCount = signal<number | null>(null);
+  private loadToken = 0;
 
-  ngOnInit(): void {
-    void this.load();
+  constructor() {
+    effect(() => {
+      const enabled = this.ownedEnabled();
+      const loggedIn = this.isLoggedIn();
+      if (!enabled || !loggedIn) {
+        this.loadToken++;
+        this.boosterCount.set(null);
+        return;
+      }
+      untracked(() => void this.loadBoosterCount());
+    });
   }
 
-  private async load(): Promise<void> {
-    this.loading.set(true);
-    const enabled = this.bootstrap.flags().ownershipActive && !!this.ownershipApi.baseUrl;
-    const loggedIn = this.auth.isLoggedIn();
-    const importUrl = this.bootstrap.ownershipWebUrl();
-    let boosterCount: number | null = null;
-    if (enabled && loggedIn) {
-      try {
-        const list = await firstValueFrom(this.ownershipApi.listBoosters());
-        boosterCount = list.reduce((sum, b) => sum + (Number(b.quantity) || 0), 0);
-      } catch {
-        boosterCount = null;
-      }
+  private async loadBoosterCount(): Promise<void> {
+    const token = ++this.loadToken;
+    try {
+      const list = await firstValueFrom(this.ownershipApi.listBoosters());
+      if (token !== this.loadToken) return;
+      this.boosterCount.set(list.reduce((sum, b) => sum + (Number(b.quantity) || 0), 0));
+    } catch {
+      if (token !== this.loadToken) return;
+      this.boosterCount.set(null);
     }
-    this.summary.set({ enabled, loggedIn, boosterCount, importUrl });
-    this.loading.set(false);
   }
 }

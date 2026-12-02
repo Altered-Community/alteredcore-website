@@ -73,6 +73,9 @@ foreach (['HTTP_ACCEPT' => 'Accept', 'CONTENT_TYPE' => 'Content-Type', 'HTTP_ACC
 
 // Guest requests ($userId === 0) are forwarded anonymously without a token; signed-in requests
 // pass $userId so AcServiceClient handles session_write_close() and single 401 refresh-retry.
+// Public GET endpoints (public decks, formats, single deck lookup) allow anonymous fallback
+// when a signed-in user has no valid KC token so public data still loads cleanly.
+$allowAnonymousFallback = acServiceProxyAllowsAnonymousFallback($service, $method, $path);
 $req = new AcHttpRequest(
     $method,
     $url,
@@ -81,7 +84,11 @@ $req = new AcHttpRequest(
     20,
     5,
     false,
-    $userId > 0 ? $userId : null
+    $userId > 0 ? $userId : null,
+    null,
+    true,
+    true,
+    $allowAnonymousFallback
 );
 $res = acServiceRequest($req);
 
@@ -93,8 +100,8 @@ if ($res->isUnreachable()) {
     apiReply(502, ['error' => 'service_unreachable', 'service' => $service]);
 }
 
-// Signal expired/absent session on 401 when no valid token backed the request so the shell UI can flip to guest.
-if ($res->status === 401 && ($authExpired || $res->authExpired || $userId === 0)) {
+// Signal expired/absent session on 401 only in Keycloak mode so local-auth users are never forcibly logged out.
+if (acServiceProxyShouldSignalUnauthenticated($res->status, $kcMode, $authExpired, $res->authExpired)) {
     header('X-Ac-Auth-State: unauthenticated');
 }
 require_once dirname(__DIR__, 3) . '/includes/json-gzip.php';

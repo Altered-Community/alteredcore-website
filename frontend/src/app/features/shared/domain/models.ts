@@ -133,11 +133,14 @@ export interface CardSearchParams {
   mountainPowers?: NumericFilterInput;
   oceanPowers?: NumericFilterInput;
   subtypes?: string[];
-  costRelation?: 'equal' | 'mainHigher' | 'recallHigher';
+  costRelation?: 'equal' | 'mainHigher' | 'recallHigher' | 'eq' | 'main_gt' | 'recall_gt';
   order?: CardOrder;
   hasNoEffect?: boolean;
   /** At least one power at 0 (unified search `hasZeroPower`). */
   hasZeroPower?: boolean;
+  isBanned?: boolean;
+  isErrated?: boolean;
+  isSuspended?: boolean;
   /** Artists, exact names (unified search `artist[]`). */
   artists?: string[];
   /** Words of the card's text (unified search `effectText`; the cards API has no such filter). */

@@ -1,0 +1,175 @@
+import { DOCUMENT } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { vi } from 'vitest';
+import { initRuntimeBootstrap, resetRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { CollectionService, type CollectionSummary } from '../../shared/domain/collection.service';
+import { AcOverlayService } from '../../../ui/overlay';
+import { CollectionPage } from './collection.page';
+
+/** Builds an uncompressed ZIP File for testing importZip(). */
+function buildZipFile(entries: { name: string; text: string }[], filename = 'export.zip'): File {
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  const central: Uint8Array[] = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = enc.encode(e.name);
+    const data = enc.encode(e.text);
+    const local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(8, 0, true);
+    local.setUint32(18, data.length, true);
+    local.setUint32(22, data.length, true);
+    local.setUint16(26, name.length, true);
+    const cd = new DataView(new ArrayBuffer(46));
+    cd.setUint32(0, 0x02014b50, true);
+    cd.setUint16(10, 0, true);
+    cd.setUint32(20, data.length, true);
+    cd.setUint32(24, data.length, true);
+    cd.setUint16(28, name.length, true);
+    cd.setUint32(42, offset, true);
+    parts.push(new Uint8Array(local.buffer), name, data);
+    central.push(new Uint8Array(cd.buffer), name);
+    offset += 30 + name.length + data.length;
+  }
+  const cdSize = central.reduce((n, p) => n + p.length, 0);
+  const eocd = new DataView(new ArrayBuffer(22));
+  eocd.setUint32(0, 0x06054b50, true);
+  eocd.setUint16(8, entries.length, true);
+  eocd.setUint16(10, entries.length, true);
+  eocd.setUint32(12, cdSize, true);
+  eocd.setUint32(16, offset, true);
+  return new File([...parts, ...central, new Uint8Array(eocd.buffer)] as BlobPart[], filename, {
+    type: 'application/zip',
+  });
+}
+
+describe('CollectionPage', () => {
+  const initialSummary: CollectionSummary = {
+    enabled: true,
+    lineCount: 1,
+    totalQty: 3,
+    byRarity: { C: 3, R: 0, E: 0, U: 0 },
+    updatedAt: null,
+    text: '3 ALT_CORE_B_AX_01_C',
+  };
+
+  let collStub: {
+    getSummary: ReturnType<typeof vi.fn>;
+    saveText: ReturnType<typeof vi.fn>;
+    clearAll: ReturnType<typeof vi.fn>;
+    importEntries: ReturnType<typeof vi.fn>;
+  };
+
+  beforeEach(() => {
+    const script = document.createElement('script');
+    script.id = 'ac-bootstrap';
+    script.type = 'application/json';
+    script.textContent = JSON.stringify({ baseUrl: '' });
+    document.body.appendChild(script);
+    initRuntimeBootstrap(document);
+    localStorage.setItem('coll_disclaimer_ok', 'true');
+
+    collStub = {
+      getSummary: vi.fn().mockResolvedValue(initialSummary),
+      saveText: vi.fn().mockResolvedValue({ ok: true, ...initialSummary }),
+      clearAll: vi.fn().mockResolvedValue({ ok: true, ...initialSummary, lineCount: 0, totalQty: 0, text: '' }),
+      importEntries: vi.fn().mockResolvedValue({
+        ok: true,
+        enabled: true,
+        lineCount: 1,
+        totalQty: 2,
+        byRarity: { C: 2, R: 0, E: 0, U: 0 },
+        updatedAt: null,
+        text: '2 ALT_CORE_B_LY_05_C',
+      }),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CollectionPage],
+      providers: [
+        provideRouter([]),
+        { provide: DOCUMENT, useValue: document },
+        { provide: CollectionService, useValue: collStub },
+        { provide: AcOverlayService, useValue: { open: () => ({ afterClosed: of(true) }) } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    localStorage.removeItem('coll_disclaimer_ok');
+    resetRuntimeConfigForTests();
+    document.getElementById('ac-bootstrap')?.remove();
+  });
+
+  it('never calls importEntries() when ZIP contains an empty or unparseable CSV (protects existing collection from wipe)', async () => {
+    const fixture = TestBed.createComponent(CollectionPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const emptyZip = buildZipFile([
+      { name: 'export/clear/collection.csv', text: 'card_reference;card_name;rarity;quantity\nINVALID_ROW;Foo;COMMON;0\n' },
+    ]);
+    const comp = fixture.componentInstance as unknown as {
+      zipFile: { set: (f: File | null) => void };
+      zipStatus: () => { tone: string; text: string } | null;
+      text: () => string;
+      importZip: () => Promise<void>;
+    };
+    comp.zipFile.set(emptyZip);
+    await comp.importZip();
+    fixture.detectChanges();
+
+    expect(collStub.importEntries).not.toHaveBeenCalled();
+    expect(collStub.clearAll).not.toHaveBeenCalled();
+    expect(comp.zipStatus()?.tone).toBe('danger');
+    expect(comp.text()).toBe('3 ALT_CORE_B_AX_01_C');
+  });
+
+  it('reads clear/collection.csv (not raw/collection.csv) and imports parsed cards', async () => {
+    const fixture = TestBed.createComponent(CollectionPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const zip = buildZipFile([
+      { name: 'export/raw/collection.csv', text: 'card_reference;card_name;rarity;quantity\nALT_CORE_B_BR_99_C;Wrong;COMMON;5\n' },
+      { name: 'export/clear/collection.csv', text: 'card_reference;card_name;rarity;quantity\nALT_CORE_B_LY_05_C;Right;COMMON;2\n' },
+    ]);
+    const comp = fixture.componentInstance as unknown as {
+      zipFile: { set: (f: File | null) => void };
+      zipStatus: () => { tone: string; text: string } | null;
+      importZip: () => Promise<void>;
+    };
+    comp.zipFile.set(zip);
+    await comp.importZip();
+    fixture.detectChanges();
+
+    expect(collStub.importEntries).toHaveBeenCalledTimes(1);
+    expect(collStub.importEntries).toHaveBeenCalledWith([
+      { cardReference: 'ALT_CORE_B_LY_05_C', quantity: 2, isFoil: false },
+    ]);
+    expect(comp.zipStatus()?.tone).toBe('success');
+  });
+
+  it('provides an accessible label on the collection textarea', async () => {
+    const fixture = TestBed.createComponent(CollectionPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const textarea = el.querySelector<HTMLTextAreaElement>('textarea.coll-textarea');
+    expect(textarea).toBeTruthy();
+    const ariaLabel = textarea!.getAttribute('aria-label');
+    const labelledBy = textarea!.getAttribute('aria-labelledby');
+    expect(Boolean(ariaLabel || labelledBy)).toBe(true);
+    if (labelledBy) {
+      const labelEl = el.querySelector(`#${labelledBy}`);
+      expect(labelEl?.textContent?.trim().length).toBeGreaterThan(0);
+    }
+  });
+});

@@ -53,7 +53,13 @@ if ($cached !== null && is_file($cached)) {
 
 $userId      = kcCurrentUserId();
 $serviceUser = $userId > 0 && defined('KC_URL') && KC_URL !== '' ? $userId : null;
+$status      = 0;
 $deck        = deckPreviewFetch($id, $lang, null, 4, $status, $serviceUser);
+if ($deck === null && $serviceUser !== null && $status === 401) {
+    // Signed-in user lacks a valid KC token: retry anonymously so public deck images still render.
+    $serviceUser = null;
+    $deck        = deckPreviewFetch($id, $lang, null, 4, $status, null);
+}
 if ($deck === null) {
     in_array($status, [401, 403, 404], true) ? deckImageFail(404, 'Deck not found') : deckImageFail(503, 'Deck API unavailable');
 }

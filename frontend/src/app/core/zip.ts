@@ -15,7 +15,22 @@ const MAX_ENTRY_BYTES = 20 * 1024 * 1024;
 
 export class ZipError extends Error {}
 
-/** Text of the first entry whose file name (any folder) is `name`; `null` when there is none. */
+interface ZipEntryRecord {
+  normPath: string;
+  method: number;
+  compressedSize: number;
+  size: number;
+  localOffset: number;
+}
+
+function normalizeZipPath(path: string): string {
+  return path.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+}
+
+/**
+ * Text of the entry matching `name` (case-insensitive path suffix like `clear/collection.csv`,
+ * falling back to basename `collection.csv` only if no suffix match exists); `null` when absent.
+ */
 export async function readZipText(file: Blob, name: string): Promise<string | null> {
   if (file.size > MAX_FILE_BYTES) throw new ZipError('archive too large');
   const tailStart = Math.max(0, file.size - EOCD_SEARCH);
@@ -33,6 +48,7 @@ export async function readZipText(file: Blob, name: string): Promise<string | nu
   const cdOffset = tail.getUint32(eocd + 16, true);
   const cd = new DataView(await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
   const decoder = new TextDecoder();
+  const entries: ZipEntryRecord[] = [];
   for (let p = 0, n = 0; n < count && p + 46 <= cd.byteLength; n++) {
     if (cd.getUint32(p, true) !== CENTRAL) throw new ZipError('corrupt central directory');
     const method = cd.getUint16(p + 10, true);
@@ -44,20 +60,30 @@ export async function readZipText(file: Blob, name: string): Promise<string | nu
     const localOffset = cd.getUint32(p + 42, true);
     const path = decoder.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLength));
     p += 46 + nameLength + extraLength + commentLength;
-    if (path.split('/').pop() !== name) continue;
-    if (size > MAX_ENTRY_BYTES || compressedSize > MAX_ENTRY_BYTES) throw new ZipError('entry too large');
-    const local = new DataView(await file.slice(localOffset, localOffset + 30).arrayBuffer());
-    if (local.getUint32(0, true) !== LOCAL) throw new ZipError('corrupt local header');
-    const start = localOffset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
-    const data = file.slice(start, start + compressedSize);
-    if (method === 0) return data.text();
-    if (method !== 8) throw new ZipError(`unsupported compression method ${method}`);
-    // The declared size can lie: the inflated bytes are counted as they come. (`data.stream()`
-    // would spare a copy, but jsdom's Blob has none; the compressed size is capped above.)
-    const inflated = new Response(await data.arrayBuffer()).body!.pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(sizeGuard(MAX_ENTRY_BYTES));
-    return new Response(inflated).text();
+    if (path.endsWith('/') || path.endsWith('\\')) continue;
+    entries.push({ normPath: normalizeZipPath(path), method, compressedSize, size, localOffset });
   }
-  return null;
+
+  const wanted = normalizeZipPath(name);
+  let target = entries.find((e) => e.normPath === wanted || e.normPath.endsWith(`/${wanted}`));
+  if (!target && wanted.includes('/')) {
+    const base = wanted.split('/').pop() ?? wanted;
+    target = entries.find((e) => e.normPath === base || e.normPath.endsWith(`/${base}`));
+  }
+  if (!target) return null;
+
+  const { method, compressedSize, size, localOffset } = target;
+  if (size > MAX_ENTRY_BYTES || compressedSize > MAX_ENTRY_BYTES) throw new ZipError('entry too large');
+  const local = new DataView(await file.slice(localOffset, localOffset + 30).arrayBuffer());
+  if (local.getUint32(0, true) !== LOCAL) throw new ZipError('corrupt local header');
+  const start = localOffset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+  const data = file.slice(start, start + compressedSize);
+  if (method === 0) return data.text();
+  if (method !== 8) throw new ZipError(`unsupported compression method ${method}`);
+  // The declared size can lie: the inflated bytes are counted as they come. (`data.stream()`
+  // would spare a copy, but jsdom's Blob has none; the compressed size is capped above.)
+  const inflated = new Response(await data.arrayBuffer()).body!.pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(sizeGuard(MAX_ENTRY_BYTES));
+  return new Response(inflated).text();
 }
 
 /** Passes the chunks through, and errors the stream past `max` bytes. */

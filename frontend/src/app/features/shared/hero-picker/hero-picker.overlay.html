@@ -21,7 +21,7 @@
   />
 </div>
 <div class="ac-overlay-footer">
-  <span class="note">
+  <span class="note" aria-live="polite">
     @if (picked(); as p) {
       <ng-container i18n="@@shared.heroPicker.selection">Sélection : <strong>{{ p.name }}</strong> · {{ factionLabel(p.faction) }}</ng-container>
     } @else {

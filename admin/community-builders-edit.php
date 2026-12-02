@@ -119,6 +119,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <a href="<?= BASE_URL ?>/admin/community-builders" class="btn btn-outline-secondary btn-sm">← Back</a>
 </div>
 
+<?php if (!FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')): ?>
+<div class="alert alert-warning d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
+    <span><?= ac_icon('triangle-alert', 'me-2') ?>Feature <strong>Re:Builder</strong> is currently inactive — its public pages, API endpoints, and overlays are disabled.</span>
+    <?php if (adminHasSection('features')): ?>
+    <a href="<?= h(BASE_URL . '/admin/features') ?>" class="btn btn-sm btn-outline-secondary flex-shrink-0">Manage features</a>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <?php if ($errors): ?>
     <div class="alert alert-danger">
         <ul class="mb-0">
