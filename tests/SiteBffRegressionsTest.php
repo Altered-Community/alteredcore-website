@@ -723,3 +723,21 @@ $favSrc = (string)file_get_contents($rootDir . '/features/cards/includes/favorit
 foreach (['stockées', 'Renvoie', 'Construit', 'Bascule', 'Remplit', 'Vrai si', 'silencieux', 'rareté'] as $frWord) {
     assertSame(false, stripos($favSrc, $frWord) !== false, "favorites.php has no French comment word '{$frWord}'");
 }
+
+// ── 11. Keycloak callback error allowlist (prevents ?kc_error= spoofing) ───────
+
+require_once $rootDir . '/includes/func.keycloak.php';
+assertSame('access_denied', kcNormalizeCallbackError('access_denied'), 'kcNormalizeCallbackError keeps allowlisted access_denied');
+assertSame('session_expired', kcNormalizeCallbackError('  SESSION_EXPIRED '), 'kcNormalizeCallbackError normalizes case and whitespace');
+assertSame('auth_failed', kcNormalizeCallbackError('Send your password to evil.example'), 'kcNormalizeCallbackError rejects arbitrary text');
+assertSame('auth_failed', kcNormalizeCallbackError(null), 'kcNormalizeCallbackError handles null safely');
+
+$kcCbSrc = (string)file_get_contents($rootDir . '/auth/keycloak-callback.php');
+assertTrue(str_contains($kcCbSrc, 'kcNormalizeCallbackError('), 'keycloak-callback.php normalizes ?kc_error= via allowlist');
+assertSame(false, str_contains($kcCbSrc, "urlencode(\$_GET['error_description']"), 'keycloak-callback.php does not reflect raw error_description');
+
+// ── 12. deck-vote admin results displays frustrating count ────────────────────
+
+$dcvAdminSrc = (string)file_get_contents($rootDir . '/features/deck-vote/admin/results.php');
+assertTrue(str_contains($dcvAdminSrc, 'SUM(frustrating)'), 'deck-vote admin queries frustrating count');
+assertTrue(str_contains($dcvAdminSrc, '<th>Frustrating</th>'), 'deck-vote admin renders Frustrating column');

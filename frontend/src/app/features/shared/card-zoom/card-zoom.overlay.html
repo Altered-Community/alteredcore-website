@@ -5,13 +5,59 @@
     }
     <div class="stage">
       @for (card of [data().card]; track card.reference) {
-        <ac-card-tile class="card" [card]="card" [plain]="true" [eager]="true" />
+        <div
+          class="own-tilt-card"
+          [class.own-tilt-holo]="isUnique()"
+          [style.--own-tilt-x]="tilt().x"
+          [style.--own-tilt-y]="tilt().y"
+          [style.--own-tilt-px]="tilt().px"
+          [style.--own-tilt-py]="tilt().py"
+          [style.--own-tilt-opacity]="tilt().opacity"
+          (pointermove)="onStagePointerMove($event)"
+          (pointerleave)="onStagePointerLeave()"
+        >
+          <ac-card-tile class="card" [card]="card" [plain]="true" [eager]="true" />
+          @if (isUnique()) {
+            <div class="own-tilt-shine" aria-hidden="true"></div>
+            <div class="own-tilt-glare" aria-hidden="true"></div>
+          }
+        </div>
       }
     </div>
     @if (navigable) {
       <button type="button" class="arrow" acIconButton="chevron-right" [ariaLabel]="labels.next" (click)="go(1)"></button>
     }
   </div>
+  @if (altArtItems().length) {
+    <section class="controls alt-arts" aria-labelledby="card-zoom-alt-arts-title">
+      <h3 id="card-zoom-alt-arts-title" class="alt-arts__title" i18n="@@cardZoom.altArts.title">Illustrations par défaut</h3>
+      <ul class="alt-arts__list">
+        @for (item of altArtItems(); track item.reference) {
+          <li class="alt-arts__item" [class.alt-arts__item--unowned]="item.unowned">
+            <div class="ac-keys alt-arts__keys" role="group" [attr.aria-label]="item.keysLabel">
+              @for (k of item.keys; track k.rank) {
+                <button
+                  type="button"
+                  class="ac-key"
+                  [attr.aria-pressed]="k.pressed"
+                  [attr.aria-label]="k.label"
+                  [disabled]="k.disabled"
+                  (click)="chooseDefaultAltArt(item.reference, k.rank)"
+                >
+                  {{ k.num }}
+                </button>
+              }
+            </div>
+            <img class="alt-arts__thumb" [src]="item.src" [alt]="item.label" loading="lazy" />
+            <span class="alt-arts__note">{{ item.note }}</span>
+          </li>
+        }
+      </ul>
+      @if (altArtError(); as message) {
+        <p class="alt-arts__error" role="alert">{{ message }}</p>
+      }
+    </section>
+  }
   <!-- Editor controls sit on a surface; the card and the link alone lie on the backdrop (the site's lightbox). -->
   @if (data().quantity || data().illustrations || data().changeHero) {
     <div class="controls">

@@ -40,7 +40,8 @@ $voters = (int)$db->query(q("SELECT COUNT(DISTINCT user_id) FROM {plugin_dcv_vot
 
 $stats = [];
 foreach ($db->query(q(
-    "SELECT deck_id, COUNT(tier) AS placed, COALESCE(SUM(tier), 0) AS points, AVG(tier) AS mean, COUNT(*) AS rows_n
+    "SELECT deck_id, COUNT(tier) AS placed, COALESCE(SUM(tier), 0) AS points, AVG(tier) AS mean,
+            COALESCE(SUM(frustrating), 0) AS frustrating_n, COUNT(*) AS rows_n
      FROM {plugin_dcv_votes} GROUP BY deck_id"
 )) as $row) {
     $stats[$row['deck_id']] = $row;
@@ -53,10 +54,11 @@ foreach ($byFaction as &$decks) {
     foreach ($decks as $deck) if ($deck['active']) $total += (int)($stats[$deck['id']]['points'] ?? 0);
     foreach ($decks as &$deck) {
         $s = $stats[$deck['id']] ?? null;
-        $deck['placed'] = $s ? (int)$s['placed'] : 0;
-        $deck['points'] = $s ? (int)$s['points'] : 0;
-        $deck['mean']   = $s && $s['mean'] !== null ? (float)$s['mean'] : null;
-        $deck['share']  = $deck['active'] && $total > 0 ? $deck['points'] / $total : null;
+        $deck['placed']      = $s ? (int)$s['placed'] : 0;
+        $deck['points']      = $s ? (int)$s['points'] : 0;
+        $deck['mean']        = $s && $s['mean'] !== null ? (float)$s['mean'] : null;
+        $deck['frustrating'] = $s ? (int)$s['frustrating_n'] : 0;
+        $deck['share']       = $deck['active'] && $total > 0 ? $deck['points'] / $total : null;
     }
     unset($deck);
     usort($decks, fn($a, $b) => ($b['share'] ?? -1) <=> ($a['share'] ?? -1));
@@ -101,7 +103,7 @@ $pct       = fn(?float $v): string => $v === null ? '–' : number_format($v * 1
             <table class="ac-table">
                 <thead><tr>
                     <th>Hero</th><th>Builder</th><th>Difficulty</th><th>Type</th>
-                    <th>Ranked by</th><th>Mean (S=5…D=1)</th><th>Points</th><th>Share of the faction</th><th>In the vote</th>
+                    <th>Ranked by</th><th>Frustrating</th><th>Mean (S=5…D=1)</th><th>Points</th><th>Share of the faction</th><th>In the vote</th>
                 </tr></thead>
                 <tbody>
                 <?php foreach ($decks as $d): ?>
@@ -111,6 +113,7 @@ $pct       = fn(?float $v): string => $v === null ? '–' : number_format($v * 1
                         <td><?= h($d['difficulty']) ?></td>
                         <td><?= h($d['archetype']) ?></td>
                         <td><?= $d['placed'] ?></td>
+                        <td><?= $d['frustrating'] ?></td>
                         <td><?= $d['mean'] === null ? '–' : number_format($d['mean'], 2, '.', '') ?></td>
                         <td><?= $d['points'] ?></td>
                         <td><strong><?= $pct($d['share']) ?></strong></td>

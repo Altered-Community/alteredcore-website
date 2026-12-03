@@ -94,7 +94,6 @@ export interface SiteBootstrapPayload {
     showNewsletter: boolean;
     cardScanPages: string[];
     cardScanApiUrl?: string;
-    cardScanCollect?: boolean;
     hiddenFeatureSlugs: string[];
     disabledFeatures?: string[];
     disabledFeatureSlugs?: string[];

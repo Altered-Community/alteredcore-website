@@ -1430,6 +1430,19 @@
     "vote.rulesTitle": "How to rate",
     "vote.type.expedition": "Expedition permanents",
     "tournament.deckVariantsLabel": "Deck variants",
-    "tournament.viewModeLabel": "Display mode"
+    "tournament.viewModeLabel": "Display mode",
+    "vote.toggleFrustratingHint": "Flag this deck as frustrating to face",
+    "login.kcError.accessDenied": "Sign-in was cancelled or access was denied.",
+    "login.kcError.sessionExpired": "Your session has expired. Please sign in again.",
+    "login.kcError.accountDisabled": "This account is temporarily disabled.",
+    "login.kcError.unavailable": "The authentication service is temporarily unavailable. Please try again later.",
+    "login.kcError.generic": "Sign-in failed. Please try again.",
+    "cardZoom.altArts.title": "Default illustrations",
+    "cardZoom.altArts.unlimited": "Unlimited",
+    "cardZoom.altArts.notOwned": "Not owned",
+    "cardZoom.altArts.ownedOne": "1 owned",
+    "cardZoom.altArts.ownedMany": "{$n} owned",
+    "cardZoom.altArts.keysGroup": "Copies for {$label}",
+    "cardZoom.altArts.slot": "Copy {$n}"
   }
 }

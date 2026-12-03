@@ -265,9 +265,6 @@
   /* features/card-scan, ownership, tournaments, events */
   /* card-scan: reticle drawn on the live camera feed (same in both themes) */
   --ac-card-scan-reticle: rgba(255, 255, 255, 0.85);
-  --ac-card-scan-dim: rgba(0, 0, 0, 0.28);          /* dims the feed around the reticle */
-  --ac-card-scan-accept: #46d17a;                   /* reticle flash on an accepted QR code */
-  --ac-card-scan-accept-glow: rgba(70, 209, 122, 0.6);
   /* ownership: holo shine / glare on revealed Unique cards (artwork effect, same in both themes) */
   --ac-ownership-holo-gold: #f4ba34;
   --ac-ownership-holo-violet: #9f53c6;

@@ -91,7 +91,7 @@ assertSame(false, $hcSec['feature_active'] ?? true, 'featureAdminSections(false)
 $hooksOff = featureSpaHooks(['ownership', 'card-scan', 'rebuilder']);
 assertSame(false, $hooksOff['flags']['ownershipActive'] ?? null, 'disabled ownership emits ownershipActive=false via disabled_flags');
 assertSame([], $hooksOff['flags']['cardScanPages'] ?? null, 'disabled card-scan emits cardScanPages=[] via disabled_flags');
-assertSame(false, $hooksOff['flags']['cardScanCollect'] ?? null, 'disabled card-scan emits cardScanCollect=false via disabled_flags');
+assertSame(false, array_key_exists('cardScanCollect', $hooksOff['flags']), 'card-scan no longer emits unused cardScanCollect flag');
 assertSame(false, array_key_exists('cardScanApiUrl', $hooksOff['flags']), 'disabled card-scan does not emit cardScanApiUrl flag');
 assertSame(0, count($hooksOff['redirects']), 'disabled card-scan does not register redirect hook');
 $flatAliases = array_merge(...$hooksOff['slug_aliases']);

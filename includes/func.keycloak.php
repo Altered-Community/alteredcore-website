@@ -39,3 +39,28 @@ function kc_set_remember_cookie(int $userId): void {
 function kc_restore_session(): bool {
     return AuthSessionManager::default()->restoreKcSession();
 }
+
+/**
+ * Normalizes an OAuth2/OIDC error query parameter from Keycloak callback to a
+ * strict allowlisted code so arbitrary query text is never reflected on `/pages/login`.
+ */
+function kcNormalizeCallbackError(?string $error): string {
+    static $allowed = [
+        'access_denied',
+        'login_required',
+        'interaction_required',
+        'consent_required',
+        'invalid_request',
+        'invalid_scope',
+        'unauthorized_client',
+        'temporarily_unavailable',
+        'server_error',
+        'session_expired',
+        'account_disabled',
+        'invalid_state',
+        'token_exchange_failed',
+        'userinfo_failed',
+    ];
+    $code = strtolower(trim((string)($error ?? '')));
+    return in_array($code, $allowed, true) ? $code : 'auth_failed';
+}

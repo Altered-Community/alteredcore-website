@@ -69,7 +69,7 @@ describe('DeckVotePage & DeckVoteDetailOverlay', () => {
           cards: [],
         },
       ],
-      votes: {},
+      votes: { d1: { tier: null, frustrating: true } },
       placed: 0,
       emoji: {
         Easy: '🟩',
@@ -113,6 +113,12 @@ describe('DeckVotePage & DeckVoteDetailOverlay', () => {
     // Status element has role="status"
     const statusEl = el.querySelector('.vote-status');
     expect(statusEl?.getAttribute('role')).toBe('status');
+
+    // Unranked pool deck marked frustrating displays .is-frustrating visual indicator
+    const poolTiles = Array.from(el.querySelectorAll('.vote-pool .vote-tile'));
+    expect(poolTiles.length).toBe(2);
+    expect(poolTiles[0].classList.contains('is-frustrating')).toBe(true);
+    expect(poolTiles[1].classList.contains('is-frustrating')).toBe(false);
   });
 
   it('renders <ac-unique-card> for unique cards, localizes card types & difficulty, and opens card zoom on click', () => {

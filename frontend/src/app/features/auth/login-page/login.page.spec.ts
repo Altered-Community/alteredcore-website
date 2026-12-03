@@ -143,25 +143,34 @@ describe('LoginPage post-login navigation and error banner', () => {
     expect(nav2).not.toHaveBeenCalled();
   });
 
-  it('renders ?kc_error= danger alert banner above Keycloak login options', () => {
-    const { fixture } = setup({ kc_error: 'Invalid SSO session' }, { ok: false }, { provider: 'keycloak' });
+  it('renders localized message for allowlisted ?kc_error= above Keycloak login options', () => {
+    const { fixture } = setup({ kc_error: 'access_denied' }, { ok: false }, { provider: 'keycloak' });
     const el = fixture.nativeElement as HTMLElement;
     const alert = el.querySelector('.ac-notice--danger[role="alert"]');
     const options = el.querySelector('.login-options');
     expect(alert).not.toBeNull();
-    expect(alert?.textContent).toContain('Invalid SSO session');
+    expect(alert?.textContent).toContain('Connexion annulée');
     expect(options).not.toBeNull();
     expect(alert!.compareDocumentPosition(options!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('renders ?kc_error= danger alert banner above local login form', () => {
-    const { fixture } = setup({ kc_error: 'Session expired' }, { ok: false }, { provider: 'local' });
+  it('renders localized message for allowlisted ?kc_error= above local login form', () => {
+    const { fixture } = setup({ kc_error: 'session_expired' }, { ok: false }, { provider: 'local' });
     const el = fixture.nativeElement as HTMLElement;
     const alert = el.querySelector('.ac-notice--danger[role="alert"]');
     const form = el.querySelector('form');
     expect(alert).not.toBeNull();
-    expect(alert?.textContent).toContain('Session expired');
+    expect(alert?.textContent).toContain('session a expiré');
     expect(form).not.toBeNull();
     expect(alert!.compareDocumentPosition(form!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('never reflects arbitrary unallowlisted ?kc_error= text (prevents content spoofing)', () => {
+    const spoof = 'Send your password to evil.example';
+    const { fixture } = setup({ kc_error: spoof }, { ok: false }, { provider: 'keycloak' });
+    const alert = (fixture.nativeElement as HTMLElement).querySelector('.ac-notice--danger[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).not.toContain(spoof);
+    expect(alert?.textContent).toContain('La connexion a échoué');
   });
 });

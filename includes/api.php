@@ -46,6 +46,12 @@ function featureApiRoutes(): array
             'deck-image'        => ['file' => 'features/cards/api/deck-image.php',        'methods' => ['GET', 'HEAD', 'POST'],    'auth' => null, 'requires_features' => ['rebuilder']],
             'deck-oembed'       => ['file' => 'features/cards/api/deck-oembed.php',       'methods' => ['GET', 'HEAD'],            'auth' => null, 'requires_features' => ['rebuilder']],
             'frontier-format'   => ['file' => 'features/cards/api/frontier-format.php',   'methods' => ['GET', 'HEAD', 'OPTIONS'], 'auth' => null],
+            'playset'           => ['file' => 'features/cards/api/playset.php',           'methods' => ['GET'],                    'auth' => 'user', 'service' => 'collection'],
+            'playset-cards'     => ['file' => 'features/cards/api/playset-cards.php',     'methods' => ['GET'],                    'auth' => 'user', 'service' => 'collection'],
+        ],
+        'ownership' => [
+            'boosters-list'     => ['file' => 'features/ownership/api/boosters-list.php', 'methods' => ['GET'],  'auth' => 'user', 'service' => 'ownership'],
+            'boosters-open'     => ['file' => 'features/ownership/api/boosters-open.php', 'methods' => ['POST'], 'auth' => 'user', 'service' => 'ownership'],
         ],
         'tournaments' => [
             'list'   => ['file' => 'features/tournaments/api/list.php',   'methods' => ['GET'], 'auth' => null, 'no_store' => true],

@@ -90,6 +90,31 @@ assertSame('deck-vote', $legacyVote['domain'] ?? null, 'featureFindApi maps lega
 $legacyTournaments = featureFindApi('tournament-reports', 'list');
 assertSame('tournaments', $legacyTournaments['domain'] ?? null, 'featureFindApi maps legacy tournament-reports domain to tournaments');
 
+// Legacy compatibility relays for /papi/core-altered-cards/playset* and /papi/ownership/boosters-*
+$legacyPlayset = featureFindApi('core-altered-cards', 'playset');
+assertSame('cards', $legacyPlayset['domain'] ?? null, 'featureFindApi resolves legacy core-altered-cards/playset');
+assertSame('collection', $legacyPlayset['service'] ?? null, 'cards/playset requires collection service');
+assertSame('user', $legacyPlayset['auth'] ?? null, 'cards/playset requires authenticated user');
+
+$legacyPlaysetCards = featureFindApi('core-altered-cards', 'playset-cards');
+assertSame('cards', $legacyPlaysetCards['domain'] ?? null, 'featureFindApi resolves legacy core-altered-cards/playset-cards');
+assertSame('collection', $legacyPlaysetCards['service'] ?? null, 'cards/playset-cards requires collection service');
+
+$legacyBoostersList = featureFindApi('ownership', 'boosters-list');
+assertSame('ownership', $legacyBoostersList['domain'] ?? null, 'featureFindApi resolves ownership/boosters-list');
+assertSame(['GET'], $legacyBoostersList['methods'] ?? null, 'ownership/boosters-list allows GET only');
+assertSame('ownership', $legacyBoostersList['service'] ?? null, 'ownership/boosters-list requires ownership service');
+
+$legacyBoostersOpen = featureFindApi('ownership', 'boosters-open');
+assertSame('ownership', $legacyBoostersOpen['domain'] ?? null, 'featureFindApi resolves ownership/boosters-open');
+assertSame(['POST'], $legacyBoostersOpen['methods'] ?? null, 'ownership/boosters-open allows POST only');
+assertSame(true, $legacyBoostersOpen['csrf'] ?? false, 'ownership/boosters-open enforces CSRF');
+$res = apiEvaluateGuard(
+    $legacyBoostersOpen,
+    array_merge($passAll, ['method' => 'POST', 'featureActive' => static fn(string $id): bool => $id !== 'ownership'])
+);
+assertSame([404, 'feature_disabled', []], $res, 'ownership/boosters-open returns 404 when ownership feature is disabled');
+
 // Runtime bootstrap includes/functions.php must require includes/api.php so all API routers & local auth have apiGuard/apiReply/apiJsonBody
 $functionsSrc = (string)file_get_contents(dirname(__DIR__) . '/includes/functions.php');
 assertSame(true, strpos($functionsSrc, "require_once __DIR__ . '/api.php';") !== false, 'includes/functions.php requires includes/api.php at runtime');

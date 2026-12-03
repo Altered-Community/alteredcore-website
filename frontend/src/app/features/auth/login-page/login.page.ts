@@ -7,6 +7,33 @@ import { AcButton } from '../../../ui/buttons';
 import { AcCheckbox } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 
+/** Maps an allowlisted OAuth2/OIDC error code to a safe localized message (never echoes arbitrary URL text). */
+export function mapKeycloakError(raw: string): string {
+  switch (raw.trim().toLowerCase()) {
+    case 'access_denied':
+      return $localize`:@@login.kcError.accessDenied:Connexion annulée ou accès refusé.`;
+    case 'session_expired':
+    case 'login_required':
+    case 'interaction_required':
+    case 'consent_required':
+      return $localize`:@@login.kcError.sessionExpired:Votre session a expiré. Veuillez vous reconnecter.`;
+    case 'account_disabled':
+      return $localize`:@@login.kcError.accountDisabled:Ce compte est temporairement désactivé.`;
+    case 'temporarily_unavailable':
+    case 'server_error':
+      return $localize`:@@login.kcError.unavailable:Le service d’authentification est momentanément indisponible. Réessayez plus tard.`;
+    case 'invalid_request':
+    case 'invalid_scope':
+    case 'unauthorized_client':
+    case 'invalid_state':
+    case 'token_exchange_failed':
+    case 'userinfo_failed':
+    case 'auth_failed':
+    default:
+      return $localize`:@@login.kcError.generic:La connexion a échoué. Veuillez réessayer.`;
+  }
+}
+
 @Component({
   selector: 'app-login-page',
   imports: [RouterLink, AcButton, AcCheckbox, AcIcon],
@@ -36,7 +63,7 @@ export class LoginPage implements OnInit {
   ngOnInit(): void {
     const kcError = this.route.snapshot.queryParamMap.get('kc_error')?.trim();
     if (kcError) {
-      this.error.set(kcError);
+      this.error.set(mapKeycloakError(kcError));
     }
     const raw =
       this.route.snapshot.queryParamMap.get('redirect') ??

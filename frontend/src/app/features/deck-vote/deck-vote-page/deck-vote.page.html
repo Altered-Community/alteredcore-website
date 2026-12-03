@@ -3,11 +3,11 @@
     <h1 class="ac-page-header__title" i18n="@@vote.title">Vote des decks</h1>
   </header>
 
-  <ng-template #deckTile let-deck let-showFrustrating="showFrustrating">
+  <ng-template #deckTile let-deck>
     <div
       class="vote-tile"
       [attr.data-faction]="deck.faction | lowercase"
-      [class.is-frustrating]="showFrustrating && isFrustrating(deck.id)"
+      [class.is-frustrating]="isFrustrating(deck.id)"
       [attr.draggable]="canVote()"
       (dragstart)="onDragStart(deck.id, $event)"
       (dragend)="onDragEnd()"
@@ -113,7 +113,7 @@
               (drop)="onDrop(tier.points, $event)"
             >
               @for (deck of decksInTier(tier.points); track deck.id) {
-                <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck, showFrustrating: true }" />
+                <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck }" />
               } @empty {
                 @if (!selectedDeckId() && canVote()) {
                   <span class="vote-drop-hint" i18n="@@vote.dropHere">Déposer ici</span>
@@ -171,7 +171,7 @@
           (drop)="onDrop(null, $event)"
         >
           @for (deck of poolDecks(); track deck.id) {
-            <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck, showFrustrating: false }" />
+            <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck }" />
           } @empty {
             @if (!selectedDeckId()) {
               <span class="vote-drop-hint" i18n="@@vote.poolEmpty">Tous les decks de ce filtre sont classés.</span>

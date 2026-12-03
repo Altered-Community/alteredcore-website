@@ -7,13 +7,11 @@ $cfg = is_file(__DIR__ . '/config.php') ? (array)require __DIR__ . '/config.php'
 
 return [
     'flags' => [
-        'cardScanPages'   => array_values(array_map('strval', (array)($cfg['pages'] ?? []))),
-        'cardScanApiUrl'  => (string)($cfg['api_url'] ?? 'https://qr.altered.re/api.php'),
-        'cardScanCollect' => !empty($cfg['collect']['enabled']),
+        'cardScanPages'  => array_values(array_map('strval', (array)($cfg['pages'] ?? []))),
+        'cardScanApiUrl' => (string)($cfg['api_url'] ?? 'https://qr.altered.re/api.php'),
     ],
     'disabled_flags' => [
-        'cardScanPages'   => [],
-        'cardScanCollect' => false,
+        'cardScanPages' => [],
     ],
     'redirects' => static function (string $requestPath, array $query): ?string {
         if (preg_match('#/pages/qrscan/?$#', $requestPath) && !empty($query['r'])) {

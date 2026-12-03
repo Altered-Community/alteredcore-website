@@ -18,6 +18,8 @@
         size="sm"
         [variant]="data.isFrustrating() ? 'primary' : 'secondary'"
         [attr.aria-pressed]="data.isFrustrating()"
+        i18n-title="@@vote.toggleFrustratingHint"
+        title="Signaler ce deck comme frustrant à affronter"
         (click)="toggleFrustrating()"
         i18n="@@vote.toggleFrustrating"
       >

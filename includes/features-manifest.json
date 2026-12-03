@@ -75,8 +75,8 @@
     },
     "card-scan": {
       "name": "Card Scan",
-      "description_en": "QR code scanner for Altered cards (/pages/qrscan), optional floating button, and deck scan collect mode.",
-      "description_fr": "Scanner QR de cartes Altered (/pages/qrscan), bouton flottant optionnel et mode scan de deck.",
+      "description_en": "QR code scanner for Altered cards (/pages/qrscan) and optional floating scan button.",
+      "description_fr": "Scanner QR de cartes Altered (/pages/qrscan) et bouton flottant optionnel.",
       "icon": "qr-code",
       "dir": "features/card-scan",
       "spa_hooks": "spa-hooks.php",

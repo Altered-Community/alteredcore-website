@@ -12,9 +12,10 @@ if (empty($_GET['state']) || !isset($_SESSION['kc_state']) || $_GET['state'] !==
 }
 unset($_SESSION['kc_state']);
 
-// Error returned by KC
+// Error returned by KC — redirect with a strict allowlisted error code (never reflect raw description text)
 if (!empty($_GET['error'])) {
-    header('Location: ' . BASE_URL . '/pages/login?kc_error=' . urlencode($_GET['error_description'] ?? $_GET['error']));
+    $errCode = kcNormalizeCallbackError(is_string($_GET['error']) ? $_GET['error'] : null);
+    header('Location: ' . BASE_URL . '/pages/login?kc_error=' . rawurlencode($errCode));
     exit;
 }
 
