@@ -384,6 +384,7 @@ section.hero p {
     position: sticky; top: 0;
     width: 240px; min-width: 240px; height: 100vh; flex-shrink: 0;
     overflow-y: auto;
+    overflow-x: hidden;
     padding: var(--ac-space-6) 0;
     background: var(--ac-color-surface);
     border-right: 1px solid var(--ac-color-border);
@@ -459,6 +460,8 @@ section.hero p {
     border: 1px solid var(--ac-color-border);
     border-radius: var(--ac-radius-md);
 }
+.admin-sidebar-preview .form-select { min-width: 0; }
+.admin-sidebar .nav-link.admin-sidebar-logout { width: calc(100% - 2 * var(--ac-space-2)); }
 .admin-sidebar .nav-link.admin-sidebar-logout,
 .admin-sidebar .nav-link.admin-sidebar-logout:hover { color: var(--ac-color-required); }
 .admin-main { flex: 1; min-width: 0; padding: var(--ac-space-8); background: var(--ac-color-bg-app); }

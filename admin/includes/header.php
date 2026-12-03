@@ -340,7 +340,7 @@ if (canPreviewGroups()) {
             </a>
             <form method="post" action="<?= BASE_URL ?>/admin/logout" class="m-0">
                 <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
-                <button type="submit" class="nav-link admin-sidebar-logout w-100 text-start border-0 bg-transparent">
+                <button type="submit" class="nav-link admin-sidebar-logout text-start border-0 bg-transparent">
                     <i class="fa-solid fa-right-from-bracket"></i> Log out
                 </button>
             </form>
