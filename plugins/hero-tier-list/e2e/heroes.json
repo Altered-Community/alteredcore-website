@@ -1,0 +1,1936 @@
+{
+ "member": [
+  {
+   "slug": "AX-001-C",
+   "name": {
+    "it": "Sierra e Strambo",
+    "en": "Sierra & Oddball",
+    "de": "Sierra & Botball",
+    "es": "Sierra y Estrambot",
+    "fr": "Sierra & Oddball"
+   },
+   "faction": {
+    "code": "AX"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_B_AX_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_CORE_P_AX_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_COREKS_B_AX_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_AX_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCF25_P_AX_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_WCS25_P_AX_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_01_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "AX-002-C",
+   "name": {
+    "de": "Treyst & Rossum",
+    "en": "Treyst & Rossum",
+    "es": "Treyst y Rossum",
+    "fr": "Treyst & Rossum",
+    "it": "Treyst e Rossum"
+   },
+   "faction": {
+    "code": "AX"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_AX_02_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_AX_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_AX_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_AX_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_AX_02_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "AX-003-C",
+   "name": {
+    "de": "Subhash & Marmo",
+    "en": "Subhash & Marmo",
+    "es": "Subhash y Marmo",
+    "fr": "Subhash & Marmo",
+    "it": "Subhash e Marmo"
+   },
+   "faction": {
+    "code": "AX"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_B_AX_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_CORE_P_AX_03_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_COREKS_B_AX_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_AX_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_AX_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_AX_03_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "AX-065-C",
+   "name": {
+    "de": "Isaree & Kiesel",
+    "es": "Isaree y Petro",
+    "fr": "Isaree & Pebble",
+    "it": "Isaree e Sassolino",
+    "en": "Isaree & Pebble"
+   },
+   "faction": {
+    "code": "AX"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CYCLONE_B_AX_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_B_AX_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_A_AX_65_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_EOLE_P_AX_65_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_EOLETOP_A_AX_65_C",
+     "variation": "alt-art"
+    }
+   ]
+  },
+  {
+   "slug": "AX-085-C",
+   "name": {
+    "de": "Della & Bolzo",
+    "en": "Della & Bolt",
+    "es": "Della y Centella",
+    "fr": "Della & Bolt",
+    "it": "Della e Dado"
+   },
+   "faction": {
+    "code": "AX"
+   },
+   "cards": [
+    {
+     "reference": "ALT_DUSTER_B_AX_85_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTER_P_AX_85_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTER_A_AX_85_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_027",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_030",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_020",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_028",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_024",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_026",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_022",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_023",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_025",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_012",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_013",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_014",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_015",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_016",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_017",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_018",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_010",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_021",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_001",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_XXX",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_005",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_008",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_019",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_009",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_007",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_011",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_029",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_003",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_004",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_006",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_AX_85_C_002",
+     "variation": "serialized"
+    }
+   ]
+  },
+  {
+   "slug": "BR-001-C",
+   "name": {
+    "de": "Kojo & Booda",
+    "es": "Kojo y Booda",
+    "fr": "Kojo & Booda",
+    "it": "Kojo e Booda",
+    "en": "Kojo & Booda"
+   },
+   "faction": {
+    "code": "BR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_BR_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_BR_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_BR_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_BR_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCF25_P_BR_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_WCS25_P_BR_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_01_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "BR-002-C",
+   "name": {
+    "de": "Atsadi & Blitz",
+    "en": "Atsadi & Surge",
+    "es": "Atsadi y Chispazo",
+    "fr": "Atsadi & Surge",
+    "it": "Atsadi e Folgore"
+   },
+   "faction": {
+    "code": "BR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_BR_02_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_BR_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_BR_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_BR_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_BR_02_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "BR-003-C",
+   "name": {
+    "de": "Basira & Kaizaimon",
+    "en": "Basira & Kaizaimon",
+    "it": "Basira e Kaizaimon",
+    "es": "Basira y Kaizaimon",
+    "fr": "Basira & Kaizaimon"
+   },
+   "faction": {
+    "code": "BR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_BR_03_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_BR_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_BR_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_BR_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_BR_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_BR_03_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "BR-065-C",
+   "name": {
+    "de": "Sol & Halua",
+    "es": "Sol y Halua",
+    "it": "Sol e Halua",
+    "fr": "Sol & Halua",
+    "en": "Sol & Halua"
+   },
+   "faction": {
+    "code": "BR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CYCLONE_B_BR_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTER_P_BR_65_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTER_A_BR_65_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_DUSTER_B_BR_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_015",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_013",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_014",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_018",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_019",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_020",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_024",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_023",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_027",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_028",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_029",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_XXX",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_003",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_008",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_009",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_010",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_016",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_006",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_021",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_022",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_025",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_001",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_002",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_004",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_007",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_005",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_011",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_012",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_017",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_026",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_BR_65_C_030",
+     "variation": "serialized"
+    }
+   ]
+  },
+  {
+   "slug": "BR-105-C",
+   "name": {
+    "en": "Gretel & Rust",
+    "es": "Gretel y Ferros",
+    "de": "Gretel & Rost",
+    "fr": "Gretel & Rust",
+    "it": "Gretel e Ruggine"
+   },
+   "faction": {
+    "code": "BR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_EOLE_B_BR_105_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_A_BR_105_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_EOLE_P_BR_105_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_EOLETOP_A_BR_105_C",
+     "variation": "alt-art"
+    }
+   ]
+  },
+  {
+   "slug": "LY-001-C",
+   "name": {
+    "de": "Nevenka & Klecks",
+    "es": "Nevenka y Mancha",
+    "fr": "Nevenka & Blotch",
+    "it": "Nevenka e Macchia",
+    "en": "Nevenka & Blotch"
+   },
+   "faction": {
+    "code": "LY"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_LY_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_LY_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_LY_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_LY_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCF25_P_LY_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_WCS25_P_LY_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_01_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "LY-002-C",
+   "name": {
+    "fr": "Auraq & Kibble",
+    "en": "Auraq & Kibble",
+    "es": "Auraq y Croqueta",
+    "it": "Auraq e Crocchetta",
+    "de": "Auraq & Schnurre"
+   },
+   "faction": {
+    "code": "LY"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_LY_02_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_LY_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_LY_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_LY_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_LY_02_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "LY-003-C",
+   "name": {
+    "de": "Fen & Feedback",
+    "es": "Fen y Espantajo",
+    "fr": "Fen & Crowbar",
+    "it": "Fen e Riff",
+    "en": "Fen & Crowbar"
+   },
+   "faction": {
+    "code": "LY"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_LY_03_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_LY_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_LY_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_LY_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_LY_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_LY_03_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "LY-065-C",
+   "name": {
+    "es": "Nadir y Burbuja",
+    "fr": "Nadir & Bubbles",
+    "it": "Nadir e Bollicina",
+    "de": "Nadir & Blubber",
+    "en": "Nadir & Bubbles"
+   },
+   "faction": {
+    "code": "LY"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CYCLONE_B_LY_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTER_A_LY_65_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_DUSTER_B_LY_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTER_P_LY_65_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_009",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_018",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_022",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_XXX",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_023",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_019",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_029",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_030",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_013",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_010",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_011",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_020",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_021",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_024",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_026",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_007",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_008",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_015",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_017",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_006",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_016",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_001",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_002",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_003",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_004",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_005",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_025",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_012",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_014",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_027",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_LY_65_C_028",
+     "variation": "serialized"
+    }
+   ]
+  },
+  {
+   "slug": "LY-105-C",
+   "name": {
+    "de": "Yeong-gi & Glut",
+    "es": "Yeong-gi y Ascua",
+    "fr": "Yeong-gi & Ember",
+    "it": "Yeong-gi e Brace",
+    "en": "Yeong-gi & Ember"
+   },
+   "faction": {
+    "code": "LY"
+   },
+   "cards": [
+    {
+     "reference": "ALT_EOLE_B_LY_105_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_A_LY_105_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_EOLE_P_LY_105_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_EOLETOP_A_LY_105_C",
+     "variation": "alt-art"
+    }
+   ]
+  },
+  {
+   "slug": "MU-001-C",
+   "name": {
+    "es": "Teija y Nauraa",
+    "en": "Teija & Nauraa",
+    "fr": "Teija & Nauraa",
+    "it": "Teija e Nauraa",
+    "de": "Teija & Nauraa"
+   },
+   "faction": {
+    "code": "MU"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_MU_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_MU_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_MU_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_MU_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCF25_P_MU_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_WCS25_P_MU_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_01_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "MU-002-C",
+   "name": {
+    "it": "Arjun e Spina",
+    "de": "Arjun & Spike",
+    "en": "Arjun & Spike",
+    "es": "Arjun y Pinchitos",
+    "fr": "Arjun & Spike"
+   },
+   "faction": {
+    "code": "MU"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_MU_02_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_MU_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_MU_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_MU_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_MU_02_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "MU-003-C",
+   "name": {
+    "es": "Rin y Orquídea",
+    "fr": "Rin & Orchid",
+    "de": "Rin & Orchidee",
+    "en": "Rin & Orchid",
+    "it": "Rin e Orchidea"
+   },
+   "faction": {
+    "code": "MU"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_MU_03_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_MU_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_MU_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_MU_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_MU_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_MU_03_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "MU-065-C",
+   "name": {
+    "en": "Kauri & Puff",
+    "de": "Kauri & Flausch",
+    "es": "Kauri y Pompón",
+    "fr": "Kauri & Puff",
+    "it": "Kauri e Batuffolo"
+   },
+   "faction": {
+    "code": "MU"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CYCLONE_B_MU_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_B_MU_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_A_MU_65_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_EOLE_P_MU_65_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_EOLETOP_A_MU_65_C",
+     "variation": "alt-art"
+    }
+   ]
+  },
+  {
+   "slug": "MU-085-C",
+   "name": {
+    "de": "Turuun & Benih",
+    "en": "Turuun & Benih",
+    "es": "Turuun y Benih",
+    "fr": "Turuun & Benih",
+    "it": "Turuun e Benih"
+   },
+   "faction": {
+    "code": "MU"
+   },
+   "cards": [
+    {
+     "reference": "ALT_DUSTER_B_MU_85_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTER_P_MU_85_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTER_A_MU_85_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_009",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_013",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_015",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_010",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_011",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_012",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_017",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_019",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_022",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_016",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_014",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_018",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_028",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_029",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_030",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_021",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_008",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_XXX",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_001",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_002",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_003",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_004",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_005",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_006",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_007",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_020",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_023",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_024",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_025",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_026",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_MU_85_C_027",
+     "variation": "serialized"
+    }
+   ]
+  },
+  {
+   "slug": "OR-001-C",
+   "name": {
+    "de": "Sigismar & Spannweit",
+    "en": "Sigismar & Wingspan",
+    "es": "Sigismar y Alasregias",
+    "fr": "Sigismar & Wingspan",
+    "it": "Sigismar e Alagrande"
+   },
+   "faction": {
+    "code": "OR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_OR_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_OR_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_OR_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_OR_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCF25_P_OR_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_WCS25_P_OR_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_01_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "OR-002-C",
+   "name": {
+    "fr": "Waru & Mack",
+    "en": "Waru & Mack",
+    "de": "Waru & Mack",
+    "es": "Waru y Mack",
+    "it": "Waru e Mack"
+   },
+   "faction": {
+    "code": "OR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_OR_02_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_OR_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_OR_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_OR_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_OR_02_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "OR-003-C",
+   "name": {
+    "es": "Gulrang y Rebato",
+    "it": "Gulrang e Campana",
+    "fr": "Gulrang & Tocsin",
+    "en": "Gulrang & Tocsin",
+    "de": "Gulrang & Tocsin"
+   },
+   "faction": {
+    "code": "OR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_B_OR_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_CORE_P_OR_03_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_COREKS_B_OR_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_OR_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_OR_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_OR_03_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "OR-065-C",
+   "name": {
+    "de": "Zhen & Zephyr",
+    "es": "Zhen y Céfiro",
+    "fr": "Zhen & Zephyr",
+    "it": "Zhen e Zefiro",
+    "en": "Zhen & Zephyr"
+   },
+   "faction": {
+    "code": "OR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CYCLONE_B_OR_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_B_OR_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_A_OR_65_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_EOLE_P_OR_65_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_EOLETOP_A_OR_65_C",
+     "variation": "alt-art"
+    }
+   ]
+  },
+  {
+   "slug": "OR-085-C",
+   "name": {
+    "es": "Matz y Colmena",
+    "fr": "Matz & Hive",
+    "it": "Matz e Arnia",
+    "de": "Matz & Schwarm",
+    "en": "Matz & Hive"
+   },
+   "faction": {
+    "code": "OR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_DUSTER_P_OR_85_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTER_B_OR_85_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTER_A_OR_85_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_024",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_005",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_006",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_007",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_008",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_015",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_009",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_016",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_011",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_013",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_019",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_021",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_003",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_004",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_010",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_012",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_014",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_018",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_017",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_028",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_020",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_022",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_023",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_025",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_026",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_027",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_030",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_XXX",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_001",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_002",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_OR_85_C_029",
+     "variation": "serialized"
+    }
+   ]
+  },
+  {
+   "slug": "YZ-001-C",
+   "name": {
+    "fr": "Akesha & Taru",
+    "it": "Akesha e Taru",
+    "de": "Akesha & Taru",
+    "es": "Akesha y Taru",
+    "en": "Akesha & Taru"
+   },
+   "faction": {
+    "code": "YZ"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_YZ_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_YZ_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_YZ_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_YZ_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_YZ_01_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCF25_P_YZ_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_WCS25_P_YZ_01_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_01_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "YZ-002-C",
+   "name": {
+    "de": "Lindiwe & Schlund",
+    "en": "Lindiwe & Maw",
+    "es": "Lindiwe y Fauces",
+    "fr": "Lindiwe & Maw",
+    "it": "Lindiwe e Fauce"
+   },
+   "faction": {
+    "code": "YZ"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_B_YZ_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_CORE_P_YZ_02_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_COREKS_B_YZ_02_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_YZ_02_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "YZ-003-C",
+   "name": {
+    "de": "Afanas & Senka",
+    "en": "Afanas & Senka",
+    "es": "Afanas y Senka",
+    "fr": "Afanas & Senka",
+    "it": "Afanas e Senka"
+   },
+   "faction": {
+    "code": "YZ"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CORE_P_YZ_03_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_CORE_B_YZ_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_COREKS_B_YZ_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_ALIZE_B_YZ_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_BISE_B_YZ_03_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_WCS25_P_YZ_03_C",
+     "variation": "promo"
+    }
+   ]
+  },
+  {
+   "slug": "YZ-065-C",
+   "name": {
+    "de": "Moyo & Seide",
+    "es": "Moyo y Seda",
+    "fr": "Moyo & Silk",
+    "it": "Moyo e Seta",
+    "en": "Moyo & Silk"
+   },
+   "faction": {
+    "code": "YZ"
+   },
+   "cards": [
+    {
+     "reference": "ALT_CYCLONE_B_YZ_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTER_B_YZ_65_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_DUSTER_A_YZ_65_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_DUSTER_P_YZ_65_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_009",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_XXX",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_003",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_016",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_017",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_004",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_014",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_028",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_023",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_012",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_013",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_011",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_015",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_018",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_019",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_020",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_021",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_022",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_024",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_025",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_026",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_029",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_006",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_007",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_001",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_002",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_005",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_008",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_010",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_027",
+     "variation": "serialized"
+    },
+    {
+     "reference": "ALT_DUSTERCB_P_YZ_65_C_030",
+     "variation": "serialized"
+    }
+   ]
+  },
+  {
+   "slug": "YZ-105-C",
+   "name": {
+    "de": "Sam & Spuk",
+    "en": "Sam & Spook",
+    "es": "Sam y Susto",
+    "fr": "Sam & Spook",
+    "it": "Sam e Spettro"
+   },
+   "faction": {
+    "code": "YZ"
+   },
+   "cards": [
+    {
+     "reference": "ALT_EOLE_B_YZ_105_C",
+     "variation": "standard"
+    },
+    {
+     "reference": "ALT_EOLE_A_YZ_105_C",
+     "variation": "alt-art"
+    },
+    {
+     "reference": "ALT_EOLE_P_YZ_105_C",
+     "variation": "promo"
+    },
+    {
+     "reference": "ALT_EOLETOP_A_YZ_105_C",
+     "variation": "alt-art"
+    }
+   ]
+  },
+  {
+   "slug": "AX-130-C",
+   "name": {
+    "en": "Wayfinder Sierra",
+    "de": "Wayfinder Sierra",
+    "es": "",
+    "fr": "Sierra Navigatrice",
+    "it": ""
+   },
+   "faction": {
+    "code": "AX"
+   },
+   "cards": [
+    {
+     "reference": "ALT_FUGUE_B_AX_130_C",
+     "variation": "standard"
+    }
+   ]
+  },
+  {
+   "slug": "BR-130-C",
+   "name": {
+    "en": "Squire Kojo",
+    "de": "Squire Kojo",
+    "es": "",
+    "fr": "Kojo Écuyer",
+    "it": ""
+   },
+   "faction": {
+    "code": "BR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_FUGUE_B_BR_130_C",
+     "variation": "standard"
+    }
+   ]
+  },
+  {
+   "slug": "OR-130-C",
+   "name": {
+    "en": "Eyota",
+    "de": "Eyota",
+    "es": "",
+    "fr": "Eyota",
+    "it": ""
+   },
+   "faction": {
+    "code": "OR"
+   },
+   "cards": [
+    {
+     "reference": "ALT_FUGUE_B_OR_130_C",
+     "variation": "standard"
+    }
+   ]
+  },
+  {
+   "slug": "YZ-130-C",
+   "name": {
+    "en": "Gray",
+    "de": "Gray",
+    "es": "",
+    "fr": "Gray",
+    "it": ""
+   },
+   "faction": {
+    "code": "YZ"
+   },
+   "cards": [
+    {
+     "reference": "ALT_FUGUE_B_YZ_130_C",
+     "variation": "standard"
+    }
+   ]
+  },
+  {
+   "slug": "MU-130-C",
+   "name": {
+    "en": "Osric",
+    "de": "Osric",
+    "es": "",
+    "fr": "Osric",
+    "it": ""
+   },
+   "faction": {
+    "code": "MU"
+   },
+   "cards": [
+    {
+     "reference": "ALT_FUGUE_B_MU_130_C",
+     "variation": "standard"
+    }
+   ]
+  },
+  {
+   "slug": "LY-130-C",
+   "name": {
+    "en": "Zoe",
+    "de": "Zoe",
+    "es": "",
+    "fr": "Zoé",
+    "it": ""
+   },
+   "faction": {
+    "code": "LY"
+   },
+   "cards": [
+    {
+     "reference": "ALT_FUGUE_B_LY_130_C",
+     "variation": "standard"
+    }
+   ]
+  }
+ ]
+}

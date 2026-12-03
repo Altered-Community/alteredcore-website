@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { evidence, expect, test, type Page } from '../../../tests/e2e/fixtures';
 
 /**
@@ -8,7 +10,14 @@ import { evidence, expect, test, type Page } from '../../../tests/e2e/fixtures';
 /** In French: the site's language is a session setting (`?lang=`). */
 const PAGE = '/pages/hero-tier-list?lang=fr';
 
+/**
+ * The heroes of the production cards API, saved (`heroes.json`, the fields the plugin reads): the API sometimes answers
+ * 200 with no hero, which left the pool empty and failed the tests for a reason outside the site.
+ */
+const HEROES = readFileSync(join(__dirname, 'heroes.json'), 'utf8');
+
 async function open(page: Page): Promise<void> {
+  await page.route(/\/api\/card_groups\?/, (route) => route.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: HEROES }));
   await page.goto(PAGE);
   await expect(page.getByRole('heading', { name: 'Tier list des héros' })).toBeVisible();
   await expect(pool(page).locator('ac-hero-tile').first()).toBeVisible();
