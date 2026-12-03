@@ -284,7 +284,7 @@ function eq(a, b, msg) {
   const uniqBtn = env.tabButtons.find((b) => b.dataset.tab === 'unique');
   env.root.dispatch('click', { target: { closest: (s) => s === '.cs-tab[data-tab]' ? uniqBtn : null } });
   cs.filters.keywords = ['FLEETING'];
-  cs.filters.isBanned = true;
+  cs.filters.isErrated = true;
   cs.filters.subtypes = ['ELEMENTAL'];
   cs.updateFilterCount();
   ok(fcEl.textContent === 1, 'unique badge counts only supported filters (got ' + fcEl.textContent + ')');
@@ -362,9 +362,9 @@ function eq(a, b, msg) {
       prefix: 'cs', mode: 'cards', apiBase: 'https://cards.alteredcore.org', uniquesApiBase: 'http://localhost:8005', lang: 'fr',
       defaults: { factions: ['AX'], types: ['CHARACTER'], rarities: ['COMMON', 'RARE', 'EXALTED'], sets: ['CORE', 'ALIZE'], sort1: 'set_date_desc' },
     });
-    cs2.filters.isBanned = true;
-    const bannedUniUrl = cs2.buildApiUrl(1);
-    ok(bannedUniUrl.includes('rarity[]=COMMON') && bannedUniUrl.includes('isBanned=true'), 'status flag preserves default C/R/E rarities on /api/v2/search');
+    cs2.filters.isErrated = true;
+    const erratedUniUrl = cs2.buildApiUrl(1);
+    ok(erratedUniUrl.includes('rarity[]=COMMON') && erratedUniUrl.includes('isErrated=true') && !erratedUniUrl.includes('isBanned'), 'status flag preserves default C/R/E rarities on /api/v2/search');
   }
 
   globalThis.fetch = (url) => {

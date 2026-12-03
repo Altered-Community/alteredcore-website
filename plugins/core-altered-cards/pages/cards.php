@@ -107,9 +107,8 @@ $costRelation   = in_array($_rawCr, ['eq', 'main_gt', 'recall_gt'], true) ? $_ra
 $variations = array_key_exists('variation', $_GET)
     ? array_values(array_intersect(array_filter((array)$_GET['variation']), array_keys($variationsData)))
     : $defaultVariations;
-$isBanned    = ($_GET['isBanned']    ?? '') === 'true';
+// No isBanned/isSuspended: banned/suspended status is per format group, so card search ignores it.
 $isErrated   = ($_GET['isErrated']   ?? '') === 'true';
-$isSuspended = ($_GET['isSuspended'] ?? '') === 'true';
 
 // collection
 $_csLoggedIn       = kcIsLoggedIn();
@@ -258,9 +257,7 @@ $_cs = [
         'rarity'      => array_key_exists('rarity', $_GET) ? $rarities : [],
         'sets'        => array_key_exists('set',    $_GET) ? $sets    : [],
         'sort'        => $sort,
-        'isBanned'    => $isBanned,
         'isErrated'   => $isErrated,
-        'isSuspended' => $isSuspended,
     ],
     'col_options'        => [1, 2, 3, 4, 5],
     'show_cols'          => true,
@@ -364,9 +361,7 @@ CardSearch({
         hasNoEffect:    <?= $hasNoEffect ? 'true' : 'false' ?>,
         costRelation:   <?= json_encode($costRelation) ?>,
         format:         <?= json_encode($format) ?>,
-        isBanned:       <?= $isBanned    ? 'true' : 'false' ?>,
         isErrated:      <?= $isErrated   ? 'true' : 'false' ?>,
-        isSuspended:    <?= $isSuspended ? 'true' : 'false' ?>,
         sort:           <?= json_encode($sort) ?>,
     },
     tsOptions: {

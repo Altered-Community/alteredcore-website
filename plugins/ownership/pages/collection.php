@@ -125,9 +125,8 @@ $ownActiveTab = 'collection';
     $variations = array_key_exists('variation', $_GET)
         ? array_values(array_intersect(array_filter((array)$_GET['variation']), array_keys($variationsData)))
         : $defaultVariations;
-    $isBanned    = ($_GET['isBanned']    ?? '') === 'true';
+    // No isBanned/isSuspended: banned/suspended status is per format group, so card search ignores it.
     $isErrated   = ($_GET['isErrated']   ?? '') === 'true';
-    $isSuspended = ($_GET['isSuspended'] ?? '') === 'true';
 
     $_csUserId    = $ownLoggedIn ? (int)($_SESSION['user_id'] ?? 0) : 0;
     $_collEnabled = defined('COLLECTION_MODE') && COLLECTION_MODE;
@@ -199,7 +198,7 @@ $ownActiveTab = 'collection';
             'type'   => array_key_exists('type', $_GET)   ? $types    : [],
             'rarity' => array_key_exists('rarity', $_GET) ? $rarities : [],
             'sets'   => array_key_exists('set', $_GET)    ? $sets     : [],
-            'sort' => $sort, 'isBanned' => $isBanned, 'isErrated' => $isErrated, 'isSuspended' => $isSuspended,
+            'sort' => $sort, 'isErrated' => $isErrated,
         ],
         'col_options' => [1, 2, 3, 4, 5],
         'show_cols'   => true,
@@ -274,7 +273,7 @@ $ownActiveTab = 'collection';
             mainCost: <?= json_encode($mainCost) ?>, recallCost: <?= json_encode($recallCost) ?>,
             forest: <?= json_encode($forest) ?>, mountain: <?= json_encode($mountain) ?>, ocean: <?= json_encode($ocean) ?>,
             keywordMode: <?= json_encode($kwMode) ?>, hasNoEffect: <?= $hasNoEffect ? 'true' : 'false' ?>,
-            isBanned: <?= $isBanned ? 'true' : 'false' ?>, isErrated: <?= $isErrated ? 'true' : 'false' ?>, isSuspended: <?= $isSuspended ? 'true' : 'false' ?>,
+            isErrated: <?= $isErrated ? 'true' : 'false' ?>,
             sort: <?= json_encode($sort) ?>,
         },
         tsOptions: {

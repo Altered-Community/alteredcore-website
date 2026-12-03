@@ -5,7 +5,7 @@ require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
 const CR_SECTION_LORE = 'cardref-lore';
-const CR_LORE_TEXTS = ['type', 'name', 'date', 'narrator', 'flavorTextEn', 'flavorTextFr', 'inspirationEn', 'inspirationFr', 'storyEn', 'storyFr'];
+const CR_LORE_TEXTS = ['cardReference', 'date', 'narrator', 'flavorTextEn', 'flavorTextFr', 'inspirationEn', 'inspirationFr', 'storyEn', 'storyFr'];
 const CR_LORE_LONG = ['flavorTextEn', 'flavorTextFr', 'inspirationEn', 'inspirationFr', 'storyEn', 'storyFr'];
 
 $canEdit = adminCanEdit();
@@ -82,7 +82,8 @@ if ($loreId !== '' || $isNew) {
         $f = crGet('/api/families/' . (int) $lore['cardFamilyId']);
         $familyName = $f['ok'] ? crLoc($f['data']['family']['name'] ?? null) : null;
     }
-    $title = $loreId !== '' ? ((string) ($lore['name'] ?? '') ?: crT('lore_untitled')) : crT('lore_new');
+    $title = $loreId !== '' ? ((string) ($lore['name'] ?? $lore['unresolvedCardReference'] ?? '') ?: crT('lore_untitled')) : crT('lore_new');
+    if ($loreId !== '' && !empty($lore['cardReference'])) $title .= ' · ' . $lore['cardReference'];
 
     echo crBreadcrumb([[crT('lore_title'), crAdminUrl(CR_SECTION_LORE)], [$title, null]]);
     echo crErrors($errors);
@@ -111,7 +112,22 @@ if ($loreId !== '' || $isNew) {
                         <?= h(crT('lore_family_hint_field')) ?>
                     </p>
                 </div>
-                <?php foreach (['type', 'name', 'date', 'narrator'] as $field): ?>
+                <div class="ac-field">
+                    <label class="ac-field__label" for="cr-cardReference"><?= h(crT('lore_card')) ?></label>
+                    <input class="ac-input" id="cr-cardReference" name="cardReference" maxlength="100" value="<?= h((string) ($lore['cardReference'] ?? '')) ?>" placeholder="ALT_COREKS_B_AX_04" aria-describedby="cr-card-hint">
+                    <p class="ac-field__hint" id="cr-card-hint"><?= h(crT('lore_card_hint')) ?></p>
+                </div>
+                <?php if (!empty($lore['cardFamilyId'])):
+                    // A lore has no name or type of its own: those of its card, shown, not sent.
+                    $fromCard = ['type' => crRefName($refs['cardTypes'] ?? [], $lore['type'] ?? null), 'name' => $familyName ?? (string) ($lore['name'] ?? '')];
+                    foreach ($fromCard as $field => $value): ?>
+                <div class="ac-field">
+                    <label class="ac-field__label" for="cr-<?= h($field) ?>"><?= h(crT('lore_' . $field)) ?></label>
+                    <input class="ac-input" id="cr-<?= h($field) ?>" value="<?= h($value) ?>" readonly aria-describedby="cr-<?= h($field) ?>-hint">
+                    <p class="ac-field__hint" id="cr-<?= h($field) ?>-hint"><?= h(crT('lore_from_card')) ?></p>
+                </div>
+                <?php endforeach; endif; ?>
+                <?php foreach (['date', 'narrator'] as $field): ?>
                 <div class="ac-field">
                     <label class="ac-field__label" for="cr-<?= h($field) ?>"><?= h(crT('lore_' . $field)) ?></label>
                     <input class="ac-input" id="cr-<?= h($field) ?>" name="<?= h($field) ?>" maxlength="500" value="<?= h((string) ($lore[$field] ?? '')) ?>">
@@ -202,9 +218,10 @@ if (!$list['ok']) {
             <tbody>
             <?php foreach ($list['data']['items'] as $l): ?>
                 <tr>
-                    <td><a href="<?= h(crAdminUrl(CR_SECTION_LORE, ['id' => $l['id']])) ?>"><?= h((string) ($l['name'] ?? '') ?: crT('lore_untitled')) ?></a></td>
+                    <td><a href="<?= h(crAdminUrl(CR_SECTION_LORE, ['id' => $l['id']])) ?>"><?= h((string) ($l['name'] ?? $l['unresolvedCardReference'] ?? '') ?: crT('lore_untitled')) ?></a>
+                        <?php if (!empty($l['cardReference'])): ?> <span class="ac-badge" title="<?= h(crT('lore_card_hint')) ?>"><?= h((string) $l['cardReference']) ?></span><?php endif; ?></td>
                     <td><?= h(crRefName($sets, $l['setReference'] ?? null)) ?></td>
-                    <td><?= h((string) ($l['type'] ?? '')) ?></td>
+                    <td><?= h(crRefName($refs['cardTypes'] ?? [], $l['type'] ?? null)) ?></td>
                     <td>
                         <?php if (!empty($l['cardFamilyId'])): ?>
                             <a href="<?= h(crAdminUrl('cardref-cards', ['family' => $l['cardFamilyId']])) ?>"><?= h(crLoc($l['familyName'] ?? null) ?: '#' . $l['cardFamilyId']) ?></a>

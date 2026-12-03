@@ -82,4 +82,6 @@ assertTrue(strpos($cardsHtml, 'data-filter="type" data-value="HERO"') !== false,
 assertSame(false, strpos($deckHtml, 'data-filter="type" data-value="HERO"'), 'deck: HERO type omitted');
 assertSame(false, strpos($deckHtml, 'data-filter="type" data-value="TOKEN"'), 'deck: TOKEN type omitted');
 assertTrue(strpos($deckHtml, 'data-bool-filter="bannedOrSuspended"') !== false, 'deck: bannedOrSuspended toggle used');
-assertTrue(strpos($cardsHtml, 'data-bool-filter="isBanned"') !== false && strpos($cardsHtml, 'data-bool-filter="isErrated"') !== false, 'cards: status filter buttons kept');
+assertTrue(strpos($cardsHtml, 'data-bool-filter="isErrated"') !== false, 'cards: errated filter button kept');
+assertSame(false, strpos($cardsHtml, 'data-bool-filter="isBanned"'), 'cards: no banned filter (status is per format)');
+assertSame(false, strpos($cardsHtml, 'data-bool-filter="isSuspended"'), 'cards: no suspended filter (status is per format)');

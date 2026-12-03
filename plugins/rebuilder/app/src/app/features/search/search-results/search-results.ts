@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { isAccountSource } from '../../../core/card-filters';
 import { addBlockedReason } from '../../../core/format-rules';
@@ -51,6 +51,9 @@ export class SearchResults {
       const cards = this.search.cards();
       if (!this.browse() && this.altArts?.enabled()) untracked(() => this.altArts?.request(cards.map((c) => c.reference)));
     });
+    // The store outlives the results (the editor's « Aperçu » and « Main de départ » views): with the sentinel gone, no
+    // page is wanted any more, or the store would chain pages to the end of the search (Uniques: hundreds of thousands).
+    inject(DestroyRef).onDestroy(() => this.search.setWantMore(false));
   }
 
   /** Copies in the deck: the whole family for a plain print, that print otherwise. */

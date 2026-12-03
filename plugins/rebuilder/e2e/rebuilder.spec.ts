@@ -1744,7 +1744,8 @@ test.describe('ReBuilder in the shell · loading', () => {
       await route.continue();
     });
     await emptyCache(page);
-    await page.goto(`${EDITOR(id)}&view=deck&lang=fr`);
+    // Not until « load »: the held rarity icons are images of the first screen, the load event waits for them.
+    await page.goto(`${EDITOR(id)}&view=deck&lang=fr`, { waitUntil: 'commit' });
     const section = page.locator('app-deck-list-view ac-deck-section').first();
     await expect(section).toBeVisible();
     const before = await section.boundingBox();

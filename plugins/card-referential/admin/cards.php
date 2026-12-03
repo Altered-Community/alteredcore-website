@@ -395,7 +395,7 @@ if ($familyId > 0) {
             <?php foreach ($lore as $l): ?>
                 <li class="ac-list__item">
                     <a href="<?= h(crAdminUrl('cardref-lore', ['id' => $l['id']])) ?>"><?= h((string) ($l['name'] ?? '') ?: crT('lore_untitled')) ?></a>
-                    <span class="ac-text-small ac-text-muted"><?= h(implode(' · ', array_filter([(string) ($l['type'] ?? ''), (string) ($l['setReference'] ?? ''), (string) ($l['narrator'] ?? '')]))) ?></span>
+                    <span class="ac-text-small ac-text-muted"><?= h(implode(' · ', array_filter([(string) ($l['cardReference'] ?? '') ?: crT('lore_family_lore'), (string) ($l['setReference'] ?? ''), (string) ($l['narrator'] ?? '')]))) ?></span>
                 </li>
             <?php endforeach; ?>
             </ul></div>
