@@ -6,7 +6,7 @@
 //     has sets the latest one does not know.
 //   - the current season of a format with seasons (Frontier): CardApi switches it (the previous one ends now) and
 //     tells DeckApi; the site's Frontier filter follows (uniquesFrontierFormat()).
-// Editing the formats, ban lists and seasons comes with the next admin screens.
+// Ban lists are edited in admin/banlists.php; editing the formats' rules and seasons comes with the next admin screens.
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
@@ -126,13 +126,13 @@ $shared  = $res['formats']['data']['shared'] ?? [];
                 </tr></thead>
                 <tbody>
                     <tr>
-                        <td><code>shared</code></td><td><?= h(crT('formats_shared')) ?></td>
+                        <td><a href="<?= h(crAdminUrl('cardref-banlists', ['list' => 'shared'])) ?>"><code>shared</code></a></td><td><?= h(crT('formats_shared')) ?></td>
                         <td class="ac-table__num"><?= count($shared['banned'] ?? []) ?></td><td class="ac-table__num"><?= count($shared['suspended'] ?? []) ?></td>
                         <td></td>
                     </tr>
                 <?php foreach ($formats as $f): $seasons = $f['seasons'] ?? []; ?>
                     <tr>
-                        <td><code><?= h((string) $f['code']) ?></code></td>
+                        <td><a href="<?= h(crAdminUrl('cardref-banlists', ['list' => (string) $f['code']])) ?>"><code><?= h((string) $f['code']) ?></code></a></td>
                         <td><?= h((string) ($f['label'] ?? '')) ?>
                             <?php if (!empty($f['hidden'])): ?> <span class="ac-badge"><?= h(crT('format_hidden')) ?></span><?php endif; ?>
                             <?php if (!empty($f['aliases'])): ?> <span class="ac-text-small ac-text-muted"><?= h(implode(', ', $f['aliases'])) ?></span><?php endif; ?>

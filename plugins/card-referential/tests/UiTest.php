@@ -49,7 +49,8 @@ assertSame(false, crShortInput('40000'), 'short: out of range');
 // crChangeTarget(): where a changed entity is edited.
 assertSame(['cardref-cards', ['family' => '302']], crChangeTarget('cardFamily', '302'), 'target: family');
 assertSame(['cardref-cards', ['print' => 'ALT_CORE_B_AX_04_C']], crChangeTarget('printEffects', 'ALT_CORE_B_AX_04_C'), 'target: abilities -> print');
-assertSame(null, crChangeTarget('banlist', 'standard'), 'target: none yet for formats');
+assertSame(['cardref-banlists', ['list' => 'frontier:S2']], crChangeTarget('banlist', 'frontier:S2'), 'target: ban list');
+assertSame(null, crChangeTarget('formatSeason', 'frontier:S2'), 'target: none yet for seasons');
 
 // Formatting.
 assertSame('Kelon', crLoc(['en_US' => 'Kelon', 'fr_FR' => 'Kélon'], 'en'), 'loc: English');
@@ -120,3 +121,23 @@ assertSame('success', crSeasonActivationOutcome(['season' => 'S6', 'allowlistId'
 assertSame(['warning', 'Season S6 is current (pool frontier_s06), but DeckApi did not switch: HTTP 404 — Unknown format.'],
     crSeasonActivationOutcome(['season' => 'S6', 'allowlistId' => 'frontier_s06', 'deckApi' => ['sent' => true, 'status' => 404, 'message' => 'Unknown format.']]),
     'season: DeckApi refused, its answer shown');
+
+// crBanlists(): the ban lists of GET /api/formats, shared first, each format then its seasons.
+$banlists = crBanlists(['shared' => ['banned' => [], 'suspended' => ['BR_34_C']], 'formats' => [
+    ['code' => 'standard', 'label' => 'Standard', 'banned' => ['AX_04'], 'suspended' => []],
+    ['code' => 'frontier', 'label' => 'Frontier', 'banned' => [], 'suspended' => [], 'seasons' => [
+        ['code' => 'S2', 'label' => 'Saison 2', 'banned' => ['AX_04_C'], 'suspended' => []],
+    ]],
+    ['code' => 'sealed', 'label' => 'Sealed', 'banned' => [], 'suspended' => [], 'allowBanned' => true, 'allowSuspended' => true],
+]]);
+assertSame(['shared', 'standard', 'frontier', 'frontier:S2', 'sealed'], array_column($banlists, 'key'), 'ban lists: order and keys');
+assertSame(['frontier', 'S2', 'Saison 2', 'Frontier', ['AX_04_C']], array_values(array_intersect_key(crFindBanlist($banlists, 'frontier:S2'),
+    array_flip(['format', 'season', 'label', 'formatLabel', 'banned']))), 'ban lists: a season list, its route and labels');
+assertSame(['shared', null, ['BR_34_C']], [$banlists[0]['format'], $banlists[0]['season'], $banlists[0]['suspended']], 'ban lists: shared');
+assertSame(true, crFindBanlist($banlists, 'sealed')['allowBanned'], 'ban lists: a format that allows banned cards');
+assertSame(null, crFindBanlist($banlists, 'frontier:S9'), 'ban lists: unknown list');
+
+// crParseBanEntries() / crBanEntryKind(): the "add" field and what an entry designates.
+assertSame(['AX_04', 'OR_27_R1', 'ALT_CORE_B_AX_04_U_3463'], crParseBanEntries(" ax_04\r\nOR_27_R1, ALT_CORE_B_AX_04_U_3463;ax_04 \n\n"), 'add: split, uppercased, deduplicated');
+assertSame([], crParseBanEntries("  \n "), 'add: nothing');
+assertSame(['family', 'familyRarity', 'print', 'unique'], array_map('crBanEntryKind', ['BR_06', 'OR_27_R1', 'ALT_CORE_B_AX_04_R2', 'ALT_CORE_B_AX_04_U_3463']), 'entry kinds');

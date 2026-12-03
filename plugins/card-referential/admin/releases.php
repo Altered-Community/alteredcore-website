@@ -6,7 +6,7 @@ require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
 const CR_SECTION_RELEASES = 'cardref-releases';
-const CR_ENTITY_TYPES = ['cardFamily', 'print', 'uniquePrint', 'printEffects', 'effectFragment', 'loreStory', 'format', 'banlist', 'formatSeason', 'uniqueAllowlist'];
+const CR_ENTITY_TYPES = ['cardFamily', 'print', 'uniquePrint', 'printEffects', 'effectFragment', 'loreStory', 'format', 'banlist', 'formatSeason', 'uniqueAllowlist', 'erratum'];
 
 $canEdit = adminCanEdit();
 $errors  = [];

@@ -112,6 +112,7 @@ function crChangeTarget(string $entityType, string $entityKey): ?array {
         'cardFamily'                          => ['cardref-cards', ['family' => $entityKey]],
         'print', 'uniquePrint', 'printEffects' => ['cardref-cards', ['print' => $entityKey]],
         'loreStory'                           => ['cardref-lore', ['id' => $entityKey]],
+        'banlist'                             => ['cardref-banlists', ['list' => $entityKey]],
         default                               => null,
     };
 }
@@ -227,17 +228,21 @@ function crLocaleChanges(array $current, array $posted): array {
     return $changes;
 }
 
-const CR_PRINT_FLAGS = ['isPublic', 'isSuspended', 'isErrated', 'isBanned', 'isExclusive', 'isOwnerless', 'isSerialized'];
+/** The only flags stored on a print, hence editable. The rest of its status is derived by CardApi. */
+const CR_PRINT_FLAGS = ['isPublic', 'isOwnerless'];
 
-/** Badges of a print's notable flags (a public, plain print has none). */
-function crFlagBadges(array $print): string {
+/**
+ * Badges of a print's notable flags and derived status (a public, plain print has none). $status is CardApi's derived
+ * status (`status` of /api/cards/{ref}, `statuses[ref]` of /api/families/{id}): suspended / banned from the shared ban
+ * lists, errated from the history, serialized from the reference. Without it (the uniques list), only the stored flags.
+ */
+function crFlagBadges(array $print, ?array $status = null): string {
     $badges = [];
     if (empty($print['isPublic'])) $badges[] = ['', 'flag_not_public'];
-    if (!empty($print['isBanned'])) $badges[] = ['red', 'flag_isBanned'];
-    if (!empty($print['isSuspended'])) $badges[] = ['orange', 'flag_isSuspended'];
-    if (!empty($print['isErrated'])) $badges[] = ['blue', 'flag_isErrated'];
-    if (!empty($print['isExclusive'])) $badges[] = ['violet', 'flag_isExclusive'];
-    if (!empty($print['isSerialized'])) $badges[] = ['violet', 'flag_isSerialized'];
+    if (!empty($status['banned'])) $badges[] = ['red', 'flag_isBanned'];
+    if (!empty($status['suspended'])) $badges[] = ['orange', 'flag_isSuspended'];
+    if (!empty($status['errated'])) $badges[] = ['blue', 'flag_isErrated'];
+    if (!empty($status['serialized'])) $badges[] = ['violet', 'flag_isSerialized'];
     if (!empty($print['isOwnerless'])) $badges[] = ['', 'flag_isOwnerless'];
     return implode(' ', array_map(
         static fn($b) => '<span class="ac-badge' . ($b[0] !== '' ? ' ac-badge--' . $b[0] : '') . '">' . h(crT($b[1])) . '</span>',
@@ -402,4 +407,58 @@ function crBreadcrumb(array $items): string {
         $parts[] = $url !== null ? '<a href="' . h($url) . '">' . h($label) . '</a>' : '<span aria-current="page">' . h($label) . '</span>';
     }
     return '<nav class="ac-breadcrumb" aria-label="' . h(crT('breadcrumb')) . '">' . implode(ac_icon('chevron-right', 'ac-icon--14'), $parts) . '</nav>';
+}
+
+// ── Ban lists ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Every ban list of GET /api/formats, in the order the ban-list screen shows them: the shared list, then each
+ * format's own list followed by its seasons' lists. key: what CardApi names the list in the history ("shared",
+ * "standard", "frontier:S2"), format: the route segment ("shared" or the format code), season: null or its code.
+ */
+function crBanlists(array $document): array {
+    $shared = is_array($document['shared'] ?? null) ? $document['shared'] : [];
+    $lists  = [[
+        'key' => 'shared', 'format' => 'shared', 'season' => null, 'label' => crT('banlist_shared'), 'formatLabel' => null,
+        'banned' => array_values($shared['banned'] ?? []), 'suspended' => array_values($shared['suspended'] ?? []),
+        'allowBanned' => false, 'allowSuspended' => false,
+    ]];
+    foreach ($document['formats'] ?? [] as $f) {
+        $code  = (string) ($f['code'] ?? '');
+        if ($code === '') continue;
+        $label = (string) ($f['label'] ?? $code);
+        $rules = ['allowBanned' => !empty($f['allowBanned']), 'allowSuspended' => !empty($f['allowSuspended'])];
+        $lists[] = [
+            'key' => $code, 'format' => $code, 'season' => null, 'label' => $label, 'formatLabel' => $label,
+            'banned' => array_values($f['banned'] ?? []), 'suspended' => array_values($f['suspended'] ?? []),
+        ] + $rules;
+        foreach ($f['seasons'] ?? [] as $s) {
+            $season = (string) ($s['code'] ?? '');
+            if ($season === '') continue;
+            $lists[] = [
+                'key' => $code . ':' . $season, 'format' => $code, 'season' => $season,
+                'label' => (string) ($s['label'] ?? $season), 'formatLabel' => $label,
+                'banned' => array_values($s['banned'] ?? []), 'suspended' => array_values($s['suspended'] ?? []),
+            ] + $rules;
+        }
+    }
+    return $lists;
+}
+
+/** The list named $key in crBanlists(), null when there is none. */
+function crFindBanlist(array $lists, string $key): ?array {
+    foreach ($lists as $l) if ($l['key'] === $key) return $l;
+    return null;
+}
+
+/** Entries typed in the "add" field: one per line, or separated by commas, semicolons or spaces. Uppercased, no duplicates. */
+function crParseBanEntries(string $raw): array {
+    $parts = preg_split('/[\s,;]+/', strtoupper(trim($raw))) ?: [];
+    return array_values(array_unique(array_filter($parts, static fn($p) => $p !== '')));
+}
+
+/** What a ban-list entry designates: unique, print (a reference), family (BR_06) or familyRarity (OR_27_R1). */
+function crBanEntryKind(string $entry): string {
+    if (str_starts_with($entry, 'ALT_')) return preg_match('/_U_\d+$/', $entry) === 1 ? 'unique' : 'print';
+    return preg_match('/^[A-Z]{2}_\d+_[A-Z0-9]+$/', $entry) === 1 ? 'familyRarity' : 'family';
 }

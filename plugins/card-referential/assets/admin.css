@@ -74,3 +74,6 @@
     font-size: var(--ac-font-size-small);
     white-space: pre-wrap;
 }
+
+/* Ban lists: the "remove" checkbox column stays narrow. */
+.cr-banlist__remove { width: 1%; white-space: nowrap; text-align: center; }
