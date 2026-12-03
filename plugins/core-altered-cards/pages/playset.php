@@ -235,7 +235,7 @@ if ($collEnabled && $loggedIn && ($_GET['tab'] ?? '') !== 'playset') {
             rarity: [], rarityExplicit: 'false', sets: [], setsExplicit: 'false',
             subtypes: [], keywords: [], variations: [],
             mainCost: null, recallCost: null, forest: null, mountain: null, ocean: null,
-            keywordMode: 'or', hasNoEffect: false, isBanned: false, isErrated: false, isSuspended: false,
+            keywordMode: 'or', hasNoEffect: false, isErrated: false,
             sort: 'default',
         },
         tsOptions: {

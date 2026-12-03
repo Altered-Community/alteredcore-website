@@ -12,7 +12,9 @@ var CARD_SEARCH_DEBUG = false;
 // config.initial:       { q, faction[], type[], typeExplicit, rarity[], rarityExplicit,
 //                         sets[], subtypes[], keywords[], variations[],
 //                         mainCost, recallCost, forest, mountain, ocean,
-//                         isBanned, isErrated, isSuspended, sort }
+//                         isErrated, sort }
+//                       (no isBanned/isSuspended: banned/suspended status is
+//                        per format group, so format-agnostic search ignores it)
 // config.autoSearch:    bool — call search(1) on init (when URL has filters)
 // config.pushState:     bool — enable History API URL sync (cards mode)
 // config.cardDetailUrl: base URL for card detail page (e.g. '/pages/card')
@@ -127,11 +129,9 @@ function CardSearch(cfg) {
         // Keyword OR/AND toggle was removed from the UI; keywords always match as AND.
         keywordMode:    'and',
         variations:     (ini.variations     || DEFAULT_VARIATIONS).slice(),
-        isBanned:       !!ini.isBanned,
         isErrated:      !!ini.isErrated,
-        isSuspended:    !!ini.isSuspended,
-        // Deckbuilder-only combined toggle (see _statusFilterParts): replaces
-        // isBanned/isSuspended there with a single "include them anyway" flag.
+        // Deckbuilder-only toggle (see _statusFilterParts): a single "include
+        // banned/suspended cards anyway" flag for the deck's format.
         bannedOrSuspended: !!ini.bannedOrSuspended,
         hasNoEffect:    !!ini.hasNoEffect,
         effects:        [],
@@ -868,9 +868,11 @@ function CardSearch(cfg) {
 
     // ── End effect filter ────────────────────────────────────────────────────
 
-    // isBanned/isSuspended query params.
-    // Cards page (and any mode without cfg.getFormatLegality): the buttons
-    // ISOLATE — toggling "Banni" narrows results to banned cards only.
+    // Status query params.
+    // Cards page (and any mode without cfg.getFormatLegality): banned/suspended
+    // status only exists relative to a format (ban lists are per format group),
+    // so format-agnostic search sends no isBanned/isSuspended at all; only
+    // isErrated (which isolates errated cards) is sent.
     // Deckbuilder: cfg.getFormatLegality() reports whether the deck's current
     // format allows banned/suspended cards at all. When it doesn't, those
     // cards are excluded by default (isBanned=false / isSuspended=false) and
@@ -884,9 +886,6 @@ function CardSearch(cfg) {
             var includeAnyway = !!filters.bannedOrSuspended;
             if (legality.allowBanned === false && !includeAnyway)    parts.push('isBanned=false');
             if (legality.allowSuspended === false && !includeAnyway) parts.push('isSuspended=false');
-        } else {
-            if (filters.isBanned)    parts.push('isBanned=true');
-            if (filters.isSuspended) parts.push('isSuspended=true');
         }
         if (filters.isErrated) parts.push('isErrated=true');
         return parts;
@@ -953,22 +952,15 @@ function CardSearch(cfg) {
         expandTypes(_typeDirty ? filters.type : DEFAULT_TYPES).forEach(function(v) {
             parts.push('cardType[]=' + encodeURIComponent(v));
         });
-        // Cards page: isBanned/isSuspended/isErrated ISOLATE, so dropping the default
-        // rarity restriction makes sense — someone browsing "all banned cards" wants
-        // every rarity, not just the defaults. Deckbuilder: isBanned/isSuspended mean
-        // "include them anyway" (see _statusFilterParts), not isolate — they must NOT
-        // also widen the rarity scope to Unique, or "include suspended cards" silently
-        // floods the grid with unrelated unique cards. Only isErrated still isolates
-        // there, so it's the only one left able to drop the rarity restriction.
-        //
-        // TODO(discuss with team): the Cards-page isolate behavior itself is being
-        // questioned — should isBanned/isSuspended/isErrated ever silently widen the
-        // rarity scope to Unique there either? If we decide no, this MODE==='deck'
-        // branch becomes the behavior everywhere and this whole condition collapses
-        // to `filters.isErrated`.
-        var _statusActive = (MODE === 'deck' && cfg.getFormatLegality)
-            ? filters.isErrated
-            : (filters.isBanned || filters.isErrated || filters.isSuspended);
+        // isErrated ISOLATES errated cards, so dropping the default rarity
+        // restriction makes sense — someone browsing "all errated cards" wants
+        // every rarity, not just the defaults. Cards page has no banned/suspended
+        // filter (that status is per format group). Deckbuilder: bannedOrSuspended
+        // means "include them anyway" (see _statusFilterParts), not isolate — it
+        // must NOT widen the rarity scope to Unique, or "include suspended cards"
+        // silently floods the grid with unrelated unique cards. So in every mode
+        // only isErrated can drop the rarity restriction.
+        var _statusActive = filters.isErrated;
         (_rarityDirty ? filters.rarity : (_statusActive ? [] : DEFAULT_RARITIES)).forEach(function(v) { parts.push('rarity[]='   + encodeURIComponent(v)); });
         (_setsDirty ? filters.sets : DEFAULT_SETS).slice().reverse().forEach(function(v) { parts.push('set.reference[]=' + encodeURIComponent(v)); });
         filters.keywords.forEach(function(v) { parts.push('effectKeyword[]=' + encodeURIComponent(v)); });
@@ -1364,9 +1356,7 @@ function CardSearch(cfg) {
         if (filters.mountain)   parts.push('mountain='   + encodeURIComponent(filters.mountain));
         if (filters.ocean)      parts.push('ocean='      + encodeURIComponent(filters.ocean));
         if (filters.showPromo)   parts.push('promo=true');
-        if (filters.isBanned)          parts.push('isBanned=true');
         if (filters.isErrated)         parts.push('isErrated=true');
-        if (filters.isSuspended)       parts.push('isSuspended=true');
         if (filters.bannedOrSuspended) parts.push('bannedOrSuspended=true');
         if (filters.hasNoEffect)       parts.push('hasNoEffect=true');
         if (filters.costRelation)      parts.push('costRelation=' + encodeURIComponent(filters.costRelation));
@@ -1447,8 +1437,7 @@ function CardSearch(cfg) {
             + NUM_FIELDS.reduce(function(acc, f) { return acc + (numExprActive(filters[f.key]) ? 1 : 0); }, 0)
             + setsCount + filters.subtypes.length + (isUniques ? 0 : filters.keywords.length)
             + (!isUniques && _variationDirty ? filters.variations.length : 0) + (!isUniques && _collDirty ? 1 : 0)
-            + (!isUniques && filters.isBanned ? 1 : 0) + (!isUniques && filters.isErrated ? 1 : 0)
-            + (!isUniques && filters.isSuspended ? 1 : 0) + (!isUniques && filters.bannedOrSuspended ? 1 : 0)
+            + (!isUniques && filters.isErrated ? 1 : 0) + (!isUniques && filters.bannedOrSuspended ? 1 : 0)
             + (filters.hasNoEffect ? 1 : 0)
             + (filters.costRelation ? 1 : 0)
             + (filters.format ? 1 : 0)
@@ -1460,8 +1449,7 @@ function CardSearch(cfg) {
         }
         // Advanced-accordion badge: count of filters living inside the accordion.
         var advN = filters.subtypes.length + (isUniques ? 0 : filters.keywords.length)
-            + (!isUniques && filters.isBanned ? 1 : 0) + (!isUniques && filters.isErrated ? 1 : 0)
-            + (!isUniques && filters.isSuspended ? 1 : 0) + (!isUniques && filters.bannedOrSuspended ? 1 : 0)
+            + (!isUniques && filters.isErrated ? 1 : 0) + (!isUniques && filters.bannedOrSuspended ? 1 : 0)
             + (filters.hasNoEffect ? 1 : 0) + (filters.costRelation ? 1 : 0)
             + (numExprActive(filters.forest)   ? 1 : 0)
             + (numExprActive(filters.mountain) ? 1 : 0)
@@ -2231,9 +2219,7 @@ function CardSearch(cfg) {
         filters.keywords       = [];
         filters.keywordMode    = 'and';
         filters.variations     = DEFAULT_VARIATIONS.slice();
-        filters.isBanned       = false;
         filters.isErrated      = false;
-        filters.isSuspended    = false;
         filters.bannedOrSuspended = false;
         filters.hasNoEffect    = false;
         filters.effects        = [];
@@ -2317,9 +2303,7 @@ function CardSearch(cfg) {
         filters.keywords       = p.getAll('keyword[]');
         filters.keywordMode    = p.get('kwMode') === 'or' ? 'or' : 'and';
         filters.variations     = _variationDirty ? p.getAll('variation[]') : DEFAULT_VARIATIONS.slice();
-        filters.isBanned       = p.get('isBanned')          === 'true';
         filters.isErrated      = p.get('isErrated')         === 'true';
-        filters.isSuspended    = p.get('isSuspended')       === 'true';
         filters.bannedOrSuspended = p.get('bannedOrSuspended') === 'true';
         filters.hasNoEffect    = p.get('hasNoEffect')       === 'true';
         filters.costRelation   = p.get('costRelation')      || '';

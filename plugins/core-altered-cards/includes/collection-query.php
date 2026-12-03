@@ -23,7 +23,7 @@ function cacCollectionQuery(array $get): string
 {
     $arrays = ['faction', 'rarity', 'variation', 'cardSet'];
     if (count(cacCollectionValues($get, 'cardType')) === 1) $arrays[] = 'cardType';
-    $scalar = ['isFoil', 'isBanned', 'isSuspended', 'cardReference', 'name', 'subTypes', 'locale'];
+    $scalar = ['isFoil', 'cardReference', 'name', 'subTypes', 'locale'];
 
     $parts = [];
     foreach ($arrays as $k) {

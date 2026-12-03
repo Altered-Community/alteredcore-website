@@ -122,19 +122,29 @@ assertSame(['warning', 'Season S6 is current (pool frontier_s06), but DeckApi di
     crSeasonActivationOutcome(['season' => 'S6', 'allowlistId' => 'frontier_s06', 'deckApi' => ['sent' => true, 'status' => 404, 'message' => 'Unknown format.']]),
     'season: DeckApi refused, its answer shown');
 
-// crBanlists(): the ban lists of GET /api/formats, shared first, each format then its seasons.
-$banlists = crBanlists(['shared' => ['banned' => [], 'suspended' => ['BR_34_C']], 'formats' => [
-    ['code' => 'standard', 'label' => 'Standard', 'banned' => ['AX_04'], 'suspended' => []],
-    ['code' => 'frontier', 'label' => 'Frontier', 'banned' => [], 'suspended' => [], 'seasons' => [
-        ['code' => 'S2', 'label' => 'Saison 2', 'banned' => ['AX_04_C'], 'suspended' => []],
-    ]],
-    ['code' => 'sealed', 'label' => 'Sealed', 'banned' => [], 'suspended' => [], 'allowBanned' => true, 'allowSuspended' => true],
-]]);
-assertSame(['shared', 'standard', 'frontier', 'frontier:S2', 'sealed'], array_column($banlists, 'key'), 'ban lists: order and keys');
-assertSame(['frontier', 'S2', 'Saison 2', 'Frontier', ['AX_04_C']], array_values(array_intersect_key(crFindBanlist($banlists, 'frontier:S2'),
-    array_flip(['format', 'season', 'label', 'formatLabel', 'banned']))), 'ban lists: a season list, its route and labels');
-assertSame(['shared', null, ['BR_34_C']], [$banlists[0]['format'], $banlists[0]['season'], $banlists[0]['suspended']], 'ban lists: shared');
-assertSame(true, crFindBanlist($banlists, 'sealed')['allowBanned'], 'ban lists: a format that allows banned cards');
+// crBanlists(): the ban lists of GET /api/formats, groups first, each format then its seasons; none for a format
+// that allows banned and suspended cards.
+$banlists = crBanlists([
+    'banlistGroups' => [['code' => 'constructed', 'label' => 'NUC · Standard · Frontier', 'formats' => ['standard', 'frontier'],
+                         'banned' => [], 'suspended' => ['BR_34_C']]],
+    'formats' => [
+        ['code' => 'standard', 'label' => 'Standard', 'banlistGroup' => 'constructed', 'banned' => ['AX_04'], 'suspended' => []],
+        ['code' => 'frontier', 'label' => 'Frontier', 'banlistGroup' => 'constructed', 'banned' => [], 'suspended' => [], 'seasons' => [
+            ['code' => 'S2', 'label' => 'Saison 2', 'banned' => ['AX_04_C'], 'suspended' => []],
+        ]],
+        ['code' => 'casual', 'label' => 'Casual', 'banned' => [], 'suspended' => [], 'allowSuspended' => true],
+        ['code' => 'sealed', 'label' => 'Sealed', 'banned' => [], 'suspended' => [], 'allowBanned' => true, 'allowSuspended' => true],
+    ],
+]);
+assertSame(['group:constructed', 'standard', 'frontier', 'frontier:S2', 'casual'], array_column($banlists, 'key'), 'ban lists: order and keys, sealed left out');
+$season = crFindBanlist($banlists, 'frontier:S2');
+assertSame(['frontier', '/api/admin/formats/frontier/banlist', 'S2', 'Saison 2', 'Frontier', ['AX_04_C']],
+    [$season['tab'], $season['route'], $season['season'], $season['label'], $season['formatLabel'], $season['banned']], 'ban lists: a season list, its route and labels');
+$group = crFindBanlist($banlists, 'group:constructed');
+assertSame(['/api/admin/banlist-groups/constructed/banlist', ['Standard', 'Frontier'], ['BR_34_C']], [$group['route'], $group['members'], $group['suspended']], 'ban lists: a group');
+assertSame('constructed', crFindBanlist($banlists, 'standard')['group'], 'ban lists: the group of a format');
+assertSame('NUC · Standard · Frontier', crBanlistGroupLabel($banlists, 'constructed'), 'ban lists: group label');
+assertSame(['Banned'], crFindBanlist($banlists, 'casual')['kinds'], 'ban lists: only the kinds a format does not allow');
 assertSame(null, crFindBanlist($banlists, 'frontier:S9'), 'ban lists: unknown list');
 
 // crParseBanEntries() / crBanEntryKind(): the "add" field and what an entry designates.

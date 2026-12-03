@@ -233,8 +233,9 @@ const CR_PRINT_FLAGS = ['isPublic', 'isOwnerless'];
 
 /**
  * Badges of a print's notable flags and derived status (a public, plain print has none). $status is CardApi's derived
- * status (`status` of /api/cards/{ref}, `statuses[ref]` of /api/families/{id}): suspended / banned from the shared ban
- * lists, errated from the history, serialized from the reference. Without it (the uniques list), only the stored flags.
+ * status (`status` of /api/cards/{ref}, `statuses[ref]` of /api/families/{id}): suspended / banned when in the list of a
+ * group of formats (a hint: legality depends on the format, see Referential · Ban lists),
+ * errated from the history, serialized from the reference. Without it (the uniques list), only the stored flags.
  */
 function crFlagBadges(array $print, ?array $status = null): string {
     $badges = [];
@@ -412,37 +413,53 @@ function crBreadcrumb(array $items): string {
 // ── Ban lists ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Every ban list of GET /api/formats, in the order the ban-list screen shows them: the shared list, then each
- * format's own list followed by its seasons' lists. key: what CardApi names the list in the history ("shared",
- * "standard", "frontier:S2"), format: the route segment ("shared" or the format code), season: null or its code.
+ * Every ban list of GET /api/formats, in the order the ban-list screen shows them: each group's list (the formats
+ * sharing it, e.g. NUC + Standard + Frontier), then each format's own list followed by its seasons' lists.
+ * key: what CardApi names the list in the history ("group:constructed", "standard", "frontier:S2"); tab: the top
+ * tab it sits under; route: where CardApi edits it; season: null or its code; group: the group code for a group's
+ * list, the format's group (or null) otherwise; members: a group's format labels; kinds: the kinds that apply.
+ * A format that allows both banned and suspended cards (sandbox, sealed) has no list here: none would apply.
  */
 function crBanlists(array $document): array {
-    $shared = is_array($document['shared'] ?? null) ? $document['shared'] : [];
-    $lists  = [[
-        'key' => 'shared', 'format' => 'shared', 'season' => null, 'label' => crT('banlist_shared'), 'formatLabel' => null,
-        'banned' => array_values($shared['banned'] ?? []), 'suspended' => array_values($shared['suspended'] ?? []),
-        'allowBanned' => false, 'allowSuspended' => false,
-    ]];
-    foreach ($document['formats'] ?? [] as $f) {
-        $code  = (string) ($f['code'] ?? '');
+    $formats = array_values(array_filter($document['formats'] ?? [], static fn($f) => (string) ($f['code'] ?? '') !== ''));
+    $labels  = [];
+    foreach ($formats as $f) $labels[(string) $f['code']] = (string) ($f['label'] ?? $f['code']);
+    $lists = [];
+    foreach ($document['banlistGroups'] ?? [] as $g) {
+        $code = (string) ($g['code'] ?? '');
         if ($code === '') continue;
-        $label = (string) ($f['label'] ?? $code);
-        $rules = ['allowBanned' => !empty($f['allowBanned']), 'allowSuspended' => !empty($f['allowSuspended'])];
         $lists[] = [
-            'key' => $code, 'format' => $code, 'season' => null, 'label' => $label, 'formatLabel' => $label,
-            'banned' => array_values($f['banned'] ?? []), 'suspended' => array_values($f['suspended'] ?? []),
-        ] + $rules;
+            'key' => 'group:' . $code, 'tab' => 'group:' . $code, 'route' => '/api/admin/banlist-groups/' . rawurlencode($code) . '/banlist',
+            'season' => null, 'group' => $code, 'label' => (string) ($g['label'] ?? $code), 'formatLabel' => null,
+            'members' => array_map(static fn($m) => $labels[(string) $m] ?? (string) $m, array_values($g['formats'] ?? [])),
+            'banned' => array_values($g['banned'] ?? []), 'suspended' => array_values($g['suspended'] ?? []),
+            'kinds' => ['Banned', 'Suspended'], 'allowBanned' => false, 'allowSuspended' => false,
+        ];
+    }
+    foreach ($formats as $f) {
+        $code  = (string) $f['code'];
+        $rules = ['allowBanned' => !empty($f['allowBanned']), 'allowSuspended' => !empty($f['allowSuspended'])];
+        $kinds = array_values(array_filter(['Banned', 'Suspended'], static fn($k) => !$rules['allow' . $k]));
+        if ($kinds === []) continue;
+        $label = $labels[$code];
+        $base  = ['tab' => $code, 'route' => '/api/admin/formats/' . rawurlencode($code) . '/banlist', 'formatLabel' => $label,
+                  'group' => isset($f['banlistGroup']) ? (string) $f['banlistGroup'] : null, 'members' => [], 'kinds' => $kinds] + $rules;
+        $lists[] = ['key' => $code, 'season' => null, 'label' => $label,
+                    'banned' => array_values($f['banned'] ?? []), 'suspended' => array_values($f['suspended'] ?? [])] + $base;
         foreach ($f['seasons'] ?? [] as $s) {
             $season = (string) ($s['code'] ?? '');
             if ($season === '') continue;
-            $lists[] = [
-                'key' => $code . ':' . $season, 'format' => $code, 'season' => $season,
-                'label' => (string) ($s['label'] ?? $season), 'formatLabel' => $label,
-                'banned' => array_values($s['banned'] ?? []), 'suspended' => array_values($s['suspended'] ?? []),
-            ] + $rules;
+            $lists[] = ['key' => $code . ':' . $season, 'season' => $season, 'label' => (string) ($s['label'] ?? $season),
+                        'banned' => array_values($s['banned'] ?? []), 'suspended' => array_values($s['suspended'] ?? [])] + $base;
         }
     }
     return $lists;
+}
+
+/** The label of the group named $code in crBanlists(), the code itself when unknown. */
+function crBanlistGroupLabel(array $lists, ?string $code): string {
+    foreach ($lists as $l) if ($l['key'] === 'group:' . $code) return $l['label'];
+    return (string) $code;
 }
 
 /** The list named $key in crBanlists(), null when there is none. */

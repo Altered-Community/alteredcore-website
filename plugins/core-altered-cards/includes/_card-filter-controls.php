@@ -21,8 +21,9 @@
  *   variationsData : code => {en, fr}
  *   factions, types, rarities, mainCosts, reserveCosts,
  *   forestPowers, mountainPowers, oceanPowers, setsForSelect, subtypes, keywords, variations : selected values
- *   isBanned, isErrated, isSuspended : bool
- *   lbl_card_status, lbl_banned, lbl_errated, lbl_suspended : status row labels
+ *   isErrated : bool
+ *   lbl_card_status, lbl_errated : status row labels
+ *   (no banned/suspended filter: that status is per format group)
  */
 ?>
 <!-- Faction -->
@@ -156,16 +157,8 @@
 <!-- Card status -->
 <div class="filter-row mb-0">
     <span class="filter-label"><?= h($_cf['txt']['lbl_card_status'] ?? 'Status') ?></span>
-    <button type="button" class="filter-toggle<?= !empty($_cf['isBanned']) ? ' active' : '' ?>"
-            data-bool-filter="isBanned">
-        <i class="fa-solid fa-ban"></i> <?= h($_cf['txt']['lbl_banned'] ?? 'Banned') ?>
-    </button>
     <button type="button" class="filter-toggle<?= !empty($_cf['isErrated']) ? ' active' : '' ?>"
             data-bool-filter="isErrated" data-coll-unavailable="1">
         <i class="fa-solid fa-pen-to-square"></i> <?= h($_cf['txt']['lbl_errated'] ?? 'Errated') ?>
-    </button>
-    <button type="button" class="filter-toggle<?= !empty($_cf['isSuspended']) ? ' active' : '' ?>"
-            data-bool-filter="isSuspended">
-        <i class="fa-solid fa-pause"></i> <?= h($_cf['txt']['lbl_suspended'] ?? 'Suspended') ?>
     </button>
 </div>

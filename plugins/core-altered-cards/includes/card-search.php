@@ -462,16 +462,11 @@ $_csNumInput = function($key) use ($_csP, $_csRangeFields, $_csNumPh, $_csNumTit
                         <span class="cs-switch-label"><i class="fa-solid fa-ban me-1"></i><i class="fa-solid fa-pause me-1"></i><?= h($_csLblBannedSuspended) ?></span>
                     </label>
                     <?php else: ?>
-                    <span class="filter-label" data-tabs="all collection ownership"><?= h($_csTxt['lbl_card_status'] ?? 'Status') ?></span>
-                    <button type="button" class="filter-toggle<?= $_csIsBanned ? ' active' : '' ?>" data-bool-filter="isBanned" data-tabs="all collection ownership">
-                        <i class="fa-solid fa-ban"></i> <?= h($_csTxt['lbl_banned'] ?? 'Banned') ?>
-                    </button>
+                    <?php // No banned/suspended filter here: that status is per format group, so format-agnostic search ignores it. ?>
+                    <span class="filter-label" data-tabs="all"><?= h($_csTxt['lbl_card_status'] ?? 'Status') ?></span>
                     <button type="button" class="filter-toggle<?= $_csIsErrated ? ' active' : '' ?>"
                             data-bool-filter="isErrated" data-tabs="all">
                         <i class="fa-solid fa-pen-to-square"></i> <?= h($_csTxt['lbl_errated'] ?? 'Errated') ?>
-                    </button>
-                    <button type="button" class="filter-toggle<?= $_csIsSuspended ? ' active' : '' ?>" data-bool-filter="isSuspended" data-tabs="all collection ownership">
-                        <i class="fa-solid fa-pause"></i> <?= h($_csTxt['lbl_suspended'] ?? 'Suspended') ?>
                     </button>
                     <?php endif; ?>
                     <span class="cs-sep" data-tabs="all"></span>

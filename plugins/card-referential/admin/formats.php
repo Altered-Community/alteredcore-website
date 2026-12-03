@@ -88,7 +88,9 @@ echo crErrors($errors);
 
 // ── Formats and ban lists ─────────────────────────────────────────────────────────────────────────────────────
 $formats = $res['formats']['data']['formats'] ?? [];
-$shared  = $res['formats']['data']['shared'] ?? [];
+$groups  = $res['formats']['data']['banlistGroups'] ?? [];
+$groupOf = [];
+foreach ($groups as $g) $groupOf[(string) ($g['code'] ?? '')] = (string) ($g['label'] ?? $g['code'] ?? '');
 ?>
 <section class="ac-card ac-stack ac-stack--sm">
     <div class="ac-row ac-row--between">
@@ -125,20 +127,30 @@ $shared  = $res['formats']['data']['shared'] ?? [];
                     <th scope="col"><?= h(crT('seasons')) ?></th>
                 </tr></thead>
                 <tbody>
+                <?php foreach ($groups as $g): ?>
                     <tr>
-                        <td><a href="<?= h(crAdminUrl('cardref-banlists', ['list' => 'shared'])) ?>"><code>shared</code></a></td><td><?= h(crT('formats_shared')) ?></td>
-                        <td class="ac-table__num"><?= count($shared['banned'] ?? []) ?></td><td class="ac-table__num"><?= count($shared['suspended'] ?? []) ?></td>
+                        <td><a href="<?= h(crAdminUrl('cardref-banlists', ['list' => 'group:' . (string) $g['code']])) ?>"><code>group:<?= h((string) $g['code']) ?></code></a></td>
+                        <td><?= h(crT('formats_group', (string) ($g['label'] ?? $g['code']))) ?></td>
+                        <td class="ac-table__num"><?= count($g['banned'] ?? []) ?></td><td class="ac-table__num"><?= count($g['suspended'] ?? []) ?></td>
                         <td></td>
                     </tr>
-                <?php foreach ($formats as $f): $seasons = $f['seasons'] ?? []; ?>
+                <?php endforeach; ?>
+                <?php foreach ($formats as $f):
+                    $seasons    = $f['seasons'] ?? [];
+                    $allowsAll  = !empty($f['allowBanned']) && !empty($f['allowSuspended']);
+                    $group      = isset($f['banlistGroup']) ? ($groupOf[(string) $f['banlistGroup']] ?? (string) $f['banlistGroup']) : null;
+                ?>
                     <tr>
-                        <td><a href="<?= h(crAdminUrl('cardref-banlists', ['list' => (string) $f['code']])) ?>"><code><?= h((string) $f['code']) ?></code></a></td>
+                        <td><?php if ($allowsAll): ?><code><?= h((string) $f['code']) ?></code>
+                            <?php else: ?><a href="<?= h(crAdminUrl('cardref-banlists', ['list' => (string) $f['code']])) ?>"><code><?= h((string) $f['code']) ?></code></a><?php endif; ?></td>
                         <td><?= h((string) ($f['label'] ?? '')) ?>
                             <?php if (!empty($f['hidden'])): ?> <span class="ac-badge"><?= h(crT('format_hidden')) ?></span><?php endif; ?>
                             <?php if (!empty($f['aliases'])): ?> <span class="ac-text-small ac-text-muted"><?= h(implode(', ', $f['aliases'])) ?></span><?php endif; ?>
+                            <?php if ($group !== null): ?><br><span class="ac-text-small ac-text-muted"><?= h(crT('formats_in_group', $group)) ?></span><?php endif; ?>
+                            <?php if ($allowsAll): ?><br><span class="ac-text-small ac-text-muted"><?= h(crT('formats_no_banlist')) ?></span><?php endif; ?>
                         </td>
-                        <td class="ac-table__num"><?= count($f['banned'] ?? []) ?></td>
-                        <td class="ac-table__num"><?= count($f['suspended'] ?? []) ?></td>
+                        <td class="ac-table__num"><?= $allowsAll || !empty($f['allowBanned']) ? '–' : count($f['banned'] ?? []) ?></td>
+                        <td class="ac-table__num"><?= $allowsAll || !empty($f['allowSuspended']) ? '–' : count($f['suspended'] ?? []) ?></td>
                         <td><?php if ($seasons !== []): ?>
                             <?= h(crT('seasons_count', count($seasons))) ?>
                             <?php if (!empty($f['currentSeason'])): ?> · <span class="ac-badge ac-badge--green"><?= h(crT('season_current', (string) $f['currentSeason'])) ?></span><?php endif; ?>

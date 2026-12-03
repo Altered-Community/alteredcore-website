@@ -1,9 +1,10 @@
 <?php
-// Admin > Référentiel · Banlists. The ban lists of CardApi: the shared list, each format's own list and each season's
-// (&list=shared | <format> | <format>:<season>, CardApi's name of the list in the history). Each kind (banned,
-// suspended) is its own form: entries to remove are ticked, entries to add typed in, one call to CardApi
-// (POST /api/admin/formats/{format|shared}/banlist), which checks every entry designates existing cards.
-// DeckApi applies the lists once the formats are published (admin/formats.php).
+// Admin > Référentiel · Banlists. The ban lists of CardApi: each group's list (formats sharing one, e.g. NUC + Standard +
+// Frontier), each format's own list and each season's (&list=group:<code> | <format> | <format>:<season>, CardApi's
+// name of the list in the history). Formats that allow banned and suspended cards (sandbox, sealed) are not listed.
+// Each kind (banned, suspended) is its own form: entries to remove are ticked, entries to add typed in, one call to
+// CardApi (POST /api/admin/banlist-groups/{group}/banlist or /api/admin/formats/{format}/banlist), which checks every
+// entry designates existing cards. DeckApi applies the lists once the formats are published (admin/formats.php).
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
@@ -11,14 +12,15 @@ const CR_SECTION_BANLISTS = 'cardref-banlists';
 const CR_BAN_KINDS = ['Banned' => 'banned', 'Suspended' => 'suspended'];
 
 $canEdit = adminCanEdit();
-$listKey = (string) ($_GET['list'] ?? 'shared');
+$listKey = (string) ($_GET['list'] ?? '');
+if ($listKey === 'shared') $listKey = 'group:constructed'; // links of the history before the groups
 $errors  = [];
 $posted  = []; // kind => the "add" field sent, shown again after an error
 
 // The lists are read before a write too: the posted list must be one CardApi has.
 $document = crConfigured() ? crGet('/api/formats') : ['ok' => false, 'data' => null, 'error' => null];
 $lists    = $document['ok'] ? crBanlists(is_array($document['data']) ? $document['data'] : []) : [];
-$list     = crFindBanlist($lists, $listKey);
+$list     = crFindBanlist($lists, $listKey !== '' ? $listKey : (string) ($lists[0]['key'] ?? ''));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && ($_POST['action'] ?? '') === 'save_banlist') {
     $kind   = (string) ($_POST['kind'] ?? '');
@@ -30,13 +32,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && ($_POST['action']
         $errors[] = $e;
     } elseif ($list === null) {
         $errors[] = crT('banlist_unknown');
-    } elseif (!isset(CR_BAN_KINDS[$kind])) {
+    } elseif (!isset(CR_BAN_KINDS[$kind]) || !in_array($kind, $list['kinds'], true)) {
         $errors[] = crT('banlist_kind_invalid');
     } elseif ($add === [] && $remove === []) {
         flash(crT('flash_no_change'));
         redirect(crAdminUrl(CR_SECTION_BANLISTS, ['list' => $list['key']]));
     } else {
-        $r = crRequest('POST', '/api/admin/formats/' . rawurlencode($list['format']) . '/banlist', [], [
+        $r = crRequest('POST', $list['route'], [], [
             'kind'   => $kind,
             'season' => $list['season'],
             'add'    => $add,
@@ -64,6 +66,11 @@ if (!$document['ok']) {
     crPageEnd();
     return;
 }
+if ($lists === []) {
+    echo crNotice('warning', crT('formats_empty'), null, 'circle-alert');
+    crPageEnd();
+    return;
+}
 if ($list === null) {
     echo crNotice('warning', crT('banlist_unknown'), null, 'circle-alert');
     $list = $lists[0];
@@ -83,14 +90,14 @@ foreach ($res['entries']['ok'] && is_array($res['entries']['data']) ? $res['entr
 echo crErrors($errors);
 
 // ── Which list ────────────────────────────────────────────────────────────────────────────────────────────────
-$current   = $list['format'];
+$current   = $list['tab'];
 $topLevel  = array_values(array_filter($lists, static fn($l) => $l['season'] === null));
-$seasonsOf = array_values(array_filter($lists, static fn($l) => $l['format'] === $current && $current !== 'shared'));
+$seasonsOf = array_values(array_filter($lists, static fn($l) => $l['tab'] === $current));
 $tabCount  = static fn(array $l) => '<span class="ac-tabs__count">' . (count($l['banned']) + count($l['suspended'])) . '</span>';
 ?>
 <nav class="ac-tabs ac-tabs--underline" aria-label="<?= h(crT('banlists_nav')) ?>">
     <?php foreach ($topLevel as $l): ?>
-    <a href="<?= h(crAdminUrl(CR_SECTION_BANLISTS, ['list' => $l['key']])) ?>"<?= $l['format'] === $current ? ' aria-current="page"' : '' ?>><?= h($l['label']) ?> <?= $tabCount($l) ?></a>
+    <a href="<?= h(crAdminUrl(CR_SECTION_BANLISTS, ['list' => $l['key']])) ?>"<?= $l['tab'] === $current ? ' aria-current="page"' : '' ?>><?= h($l['label']) ?> <?= $tabCount($l) ?></a>
     <?php endforeach; ?>
 </nav>
 <?php if (count($seasonsOf) > 1): ?>
@@ -108,9 +115,10 @@ $publication = $res['publication']['ok'] && is_array($res['publication']['data']
 <section class="ac-card ac-stack ac-stack--sm">
     <div class="ac-row ac-row--between">
         <p class="mb-0"><?= h(match (true) {
-            $list['format'] === 'shared' => crT('banlist_scope_shared'),
-            $list['season'] === null     => crT('banlist_scope_format', (string) $list['label']),
-            default                      => crT('banlist_scope_season', (string) $list['label'], (string) $list['formatLabel']),
+            $list['members'] !== [] || $list['formatLabel'] === null => crT('banlist_scope_group', implode(', ', $list['members'])),
+            $list['season'] === null && $list['group'] !== null => crT('banlist_scope_format_group', (string) $list['label'], crBanlistGroupLabel($lists, $list['group'])),
+            $list['season'] === null => crT('banlist_scope_format', (string) $list['label']),
+            default => crT('banlist_scope_season', (string) $list['label'], (string) $list['formatLabel']),
         }) ?></p>
         <?php if ($publication !== null): ?><?= crPublicationBadge(!empty($publication['upToDate']), !empty($publication['published'])) ?><?php endif; ?>
     </div>
@@ -128,6 +136,7 @@ $publication = $res['publication']['ok'] && is_array($res['publication']['data']
 ?>
 <div class="cr-two-cols">
 <?php foreach (CR_BAN_KINDS as $kind => $field):
+    if (!in_array($kind, $list['kinds'], true)) continue;
     $entries = $list[$field];
     $formId  = 'cr-banlist-' . $field;
     $title   = crT('flag_is' . $kind);

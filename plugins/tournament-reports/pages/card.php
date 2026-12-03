@@ -46,9 +46,7 @@ $txt = [
         'lbl_formats'  => 'Legal in',
         'lbl_formats_illegal' => 'Not legal in',
         'bga_not_legal'=> 'This set is not yet available on Board Game Arena and cannot be used in BGA games.',
-        'banned'       => 'Banned',
         'errated'      => 'Errata',
-        'suspended'    => 'Suspended',
         'no_rulings'   => 'Nothing to say about this card for now...',
         'detail_label' => 'View detail',
         'loading'      => 'Loading...',
@@ -90,9 +88,7 @@ $txt = [
         'lbl_formats'  => 'Autoris\u00e9e en',
         'lbl_formats_illegal' => 'Non autoris\u00e9e en',
         'bga_not_legal'=> 'Ce set n\'est pas encore disponible sur Board Game Arena et n\'est donc pas l\u00e9gal en partie BGA.',
-        'banned'       => 'Banni',
         'errated'      => 'Erratum',
-        'suspended'    => 'Suspendu',
         'no_rulings'   => 'Rien \u00e0 dire sur cette carte pour le moment...',
         'detail_label' => 'Acc\u00e9der au d\u00e9tail',
         'loading'      => 'Chargement\u2026',
@@ -295,9 +291,7 @@ var AlteredCard = {
         'lbl_rulings'  => $txt['lbl_rulings'],
         'lbl_altered_cards' => $txt['lbl_altered_cards'],
         'search_unique'=> $txt['search_unique'],
-        'banned'       => $txt['banned'],
         'errated'      => $txt['errated'],
-        'suspended'    => $txt['suspended'],
         'no_rulings'   => $txt['no_rulings'],
         'detail_label' => $txt['detail_label'],
         'loading'      => $txt['loading'],
@@ -494,8 +488,6 @@ var AlteredCard = {
         var statusEl = document.getElementById('card-status');
         statusEl.innerHTML = '';
         var hasStatus = false;
-        if (group.isBanned)    { statusEl.innerHTML += '<span class="ac-badge ac-badge--red">' + acIcon('ban') + escHtml(txt.banned) + '</span>'; hasStatus = true; }
-        if (group.isSuspended) { statusEl.innerHTML += '<span class="ac-badge ac-badge--orange">' + acIcon('pause') + escHtml(txt.suspended) + '</span>'; hasStatus = true; }
         if (group.isErrated)   { statusEl.innerHTML += '<span class="ac-badge ac-badge--violet">' + acIcon('square-pen') + escHtml(txt.errated) + '</span>'; hasStatus = true; }
         statusEl.style.cssText = hasStatus ? '' : 'display:none!important';
 

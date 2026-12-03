@@ -61,11 +61,6 @@ foreach ($arrayMap as $in => $out) {
 $localNumeric = [];
 array_push($parts, ...cacNumericQueryParts($_GET, $numericMap, $localNumeric));
 
-foreach (['isBanned', 'isSuspended'] as $flag) {
-    $val = $_GET[$flag] ?? '';
-    if ($val === 'true' || $val === 'false') $parts[] = $flag . '=' . $val;
-}
-
 // Case-insensitive name substring search (matched in the requested locale upstream).
 if (isset($_GET['name']) && is_string($_GET['name']) && $_GET['name'] !== '') {
     $parts[] = 'name=' . rawurlencode($_GET['name']);
