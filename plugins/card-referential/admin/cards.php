@@ -190,12 +190,13 @@ if ($printRef !== '') {
 
             <fieldset>
                 <legend class="ac-field__label"><?= h(crT('flags')) ?></legend>
-                <input type="hidden" name="flagsSent" value="1">
+                <?php /* The row comes straight after the legend: Bootstrap floats the legend and clears only its next sibling. */ ?>
                 <div class="ac-row ac-row--lg">
                     <?php foreach (CR_PRINT_FLAGS as $flag): ?>
                     <label class="ac-check"><input type="checkbox" name="flags[<?= h($flag) ?>]" value="1"<?= !empty($print[$flag]) ? ' checked' : '' ?>> <?= h(crT('flag_' . $flag)) ?></label>
                     <?php endforeach; ?>
                 </div>
+                <input type="hidden" name="flagsSent" value="1">
                 <p class="ac-field__hint"><?= h(crT('flags_derived_hint')) ?></p>
             </fieldset>
 
@@ -395,7 +396,7 @@ if ($familyId > 0) {
             <?php foreach ($lore as $l): ?>
                 <li class="ac-list__item">
                     <a href="<?= h(crAdminUrl('cardref-lore', ['id' => $l['id']])) ?>"><?= h((string) ($l['name'] ?? '') ?: crT('lore_untitled')) ?></a>
-                    <span class="ac-text-small ac-text-muted"><?= h(implode(' · ', array_filter([(string) ($l['cardReference'] ?? '') ?: crT('lore_family_lore'), (string) ($l['setReference'] ?? ''), (string) ($l['narrator'] ?? '')]))) ?></span>
+                    <span class="ac-text-small ac-text-muted"><?= h(implode(' · ', array_filter([(string) ($l['cardReference'] ?? '') ?: crT('lore_family_lore'), (string) ($l['narrator'] ?? '')]))) ?></span>
                 </li>
             <?php endforeach; ?>
             </ul></div>
@@ -418,6 +419,7 @@ if ($familyId > 0) {
 if (!crPageStart(crT('cards_title'), 'layers', crT('cards_subtitle'))) return;
 $q    = trim((string) ($_GET['q'] ?? ''));
 $type = trim((string) ($_GET['type'] ?? ''));
+$noLore = !empty($_GET['nolore']);
 $page = max(1, (int) ($_GET['page'] ?? 1));
 
 // A card reference (ALT_CORE_B_AX_04_C, or a unique's) opens that print.
@@ -428,7 +430,7 @@ if ($q !== '' && preg_match('/^[A-Za-z0-9]+(_[A-Za-z0-9]+){2,}$/', $q)) {
 
 $res = crGetMany([
     'refs'     => ['/api/referentials', []],
-    'families' => ['/api/families', ['q' => $q, 'type' => $type, 'page' => $page, 'pageSize' => 50]],
+    'families' => ['/api/families', ['q' => $q, 'type' => $type, 'withoutLore' => $noLore ? 'true' : null, 'page' => $page, 'pageSize' => 50]],
 ]);
 $refs = $res['refs']['data'] ?? [];
 ?>
@@ -449,6 +451,7 @@ $refs = $res['refs']['data'] ?? [];
                 <?php endforeach; ?>
             </select>
         </div>
+        <label class="ac-check"><input type="checkbox" name="nolore" value="1"<?= $noLore ? ' checked' : '' ?>> <?= h(crT('cards_only_without_lore')) ?></label>
         <div><button type="submit" class="ac-button"><?= ac_icon('search') ?> <?= h(crT('search')) ?></button></div>
     </div>
 </form>
@@ -479,6 +482,6 @@ if (!$families['ok']) {
     </div>
     <?php
     echo crPagination((int) $list['total'], $page, (int) $list['pageSize'],
-        static fn(int $p) => crAdminUrl(CR_SECTION_CARDS, ['q' => $q, 'type' => $type, 'page' => $p]));
+        static fn(int $p) => crAdminUrl(CR_SECTION_CARDS, ['q' => $q, 'type' => $type, 'nolore' => $noLore ? 1 : null, 'page' => $p]));
 }
 crPageEnd();

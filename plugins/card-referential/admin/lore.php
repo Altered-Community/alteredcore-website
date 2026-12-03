@@ -1,11 +1,11 @@
 <?php
-// Admin > Référentiel · Lore. Lore stories of CardApi: list (set, text search, stories not linked to a card),
-// create (&new=1, &family=<id> to link it), edit and delete (&id=<uuid>), with the story's change history.
+// Admin > Référentiel · Lore. Lore stories of CardApi: list (text search, stories not linked to a card),
+// create (&new=1, &family=<id> to link it; the family is searched by name, the override picked among its cards), edit and delete (&id=<uuid>), with the story's change history.
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
 const CR_SECTION_LORE = 'cardref-lore';
-const CR_LORE_TEXTS = ['cardReference', 'date', 'narrator', 'flavorTextEn', 'flavorTextFr', 'inspirationEn', 'inspirationFr', 'storyEn', 'storyFr'];
+const CR_LORE_TEXTS = ['cardReference', 'date', 'narrator', 'author','flavorTextEn', 'flavorTextFr', 'inspirationEn', 'inspirationFr', 'storyEn', 'storyFr'];
 const CR_LORE_LONG = ['flavorTextEn', 'flavorTextFr', 'inspirationEn', 'inspirationFr', 'storyEn', 'storyFr'];
 
 $canEdit = adminCanEdit();
@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
         $errors[] = $r['error'];
     } elseif ($action === 'save' && ($loreId !== '' || $isNew)) {
         // Texts are always sent: "" clears a field. The family link can be set or changed, not removed.
-        $body = ['setReference' => trim((string) ($_POST['setReference'] ?? ''))];
+        $body = [];
         foreach (CR_LORE_TEXTS as $field) {
             if (isset($_POST[$field])) $body[$field] = str_replace("\r\n", "\n", trim((string) $_POST[$field]));
         }
@@ -52,13 +52,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
     }
 }
 
+/** The cards of a family an override can name: one per reference without its rarity, with the name of its set. */
+function crLoreCards(array $prints, array $sets): array {
+    $cards = [];
+    foreach ($prints as $p) {
+        $parts = explode('_', (string) ($p['reference'] ?? ''));
+        if (count($parts) < 5 || $parts[0] !== 'ALT') continue;
+        $key = implode('_', array_slice($parts, 0, 5));
+        $cards[$key] ??= ['key' => $key, 'label' => $key . ' · ' . crRefName($sets, $p['setReference'] ?? null)];
+    }
+    return array_values($cards);
+}
+
+// ── Suggestions for the form's script (JSON): &suggest=families&q=<name>, &suggest=cards&family=<id> ───────────
+$suggest = (string) ($_GET['suggest'] ?? '');
+if (in_array($suggest, ['families', 'cards'], true) && crConfigured()) {
+    $refs = crGet('/api/referentials')['data'] ?? [];
+    $out = [];
+    if ($suggest === 'families') {
+        $q = trim((string) ($_GET['q'] ?? ''));
+        $r = $q === '' ? null : crGet('/api/families', ['q' => $q, 'pageSize' => 20]);
+        foreach ($r['data']['items'] ?? [] as $f) {
+            $out[] = ['id' => (int) $f['id'], 'name' => crLoc($f['name'] ?? null),
+                      'type' => crRefName($refs['cardTypes'] ?? [], $f['cardTypeReference'] ?? null)];
+        }
+        // The names that start with what was typed first, then by name.
+        usort($out, static fn($a, $b) => [stripos($a['name'], $q) !== 0, $a['name'], $a['id']] <=> [stripos($b['name'], $q) !== 0, $b['name'], $b['id']]);
+    } else {
+        $r = crGet('/api/families/' . (int) ($_GET['family'] ?? 0));
+        $out = crLoreCards($r['data']['prints'] ?? [], $refs['sets'] ?? []);
+    }
+    while (ob_get_level() > 0) ob_end_clean();
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($out, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if (!crPageStart(crT('lore_title'), 'book-open', $loreId === '' && !$isNew ? crT('lore_subtitle') : null)) return;
 $refs = crGet('/api/referentials')['data'] ?? [];
 $sets = $refs['sets'] ?? [];
 
 // ── Create / edit ─────────────────────────────────────────────────────────────────────────────────────────────
 if ($loreId !== '' || $isNew) {
-    $lore = ['setReference' => '', 'cardFamilyId' => isset($_GET['family']) ? (int) $_GET['family'] : null];
+    // A new lore is Yoshi's unless typed otherwise, like all the lore written so far.
+    $lore = ['author' => 'Yoshi','cardFamilyId' => isset($_GET['family']) ? (int) $_GET['family'] : null];
     $history = null;
     if ($loreId !== '') {
         $res = crGetMany([
@@ -78,10 +115,18 @@ if ($loreId !== '' || $isNew) {
     }
     if ($posted !== null) $lore = $posted + $lore; // keep what was typed when CardApi refused it
     $familyName = null;
+    $cards = [];
     if (!empty($lore['cardFamilyId'])) {
         $f = crGet('/api/families/' . (int) $lore['cardFamilyId']);
         $familyName = $f['ok'] ? crLoc($f['data']['family']['name'] ?? null) : null;
+        $cards = crLoreCards($f['data']['prints'] ?? [], $sets);
     }
+    // An override whose card the family no longer lists stays selectable, so that saving keeps it.
+    $card = (string) ($lore['cardReference'] ?? '');
+    if ($card !== '' && !in_array($card, array_column($cards, 'key'), true)) $cards[] = ['key' => $card, 'label' => $card];
+    $suggestUrl = crAdminUrl(CR_SECTION_LORE, ['suggest' => 'families']);
+    $cardsUrl   = crAdminUrl(CR_SECTION_LORE, ['suggest' => 'cards']);
+    $familyUrl  = crAdminUrl('cardref-cards', ['family' => '__ID__']);
     $title = $loreId !== '' ? ((string) ($lore['name'] ?? $lore['unresolvedCardReference'] ?? '') ?: crT('lore_untitled')) : crT('lore_new');
     if ($loreId !== '' && !empty($lore['cardReference'])) $title .= ' · ' . $lore['cardReference'];
 
@@ -95,26 +140,31 @@ if ($loreId !== '' || $isNew) {
         <fieldset class="ac-stack" <?= $canEdit ? '' : 'disabled' ?>>
             <div class="ac-grid" style="--ac-grid-min: 220px">
                 <div class="ac-field">
-                    <label class="ac-field__label" for="cr-set"><?= h(crT('set')) ?> <span class="ac-field__required" aria-hidden="true">*</span></label>
-                    <select class="ac-select" id="cr-set" name="setReference" required>
-                        <option value="">—</option>
-                        <?php foreach ($sets as $s): ?>
-                        <option value="<?= h($s['reference']) ?>"<?= $s['reference'] === ($lore['setReference'] ?? '') ? ' selected' : '' ?>><?= h(crRefName($sets, $s['reference']) . ' (' . $s['reference'] . ')') ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="ac-field">
-                    <label class="ac-field__label" for="cr-family"><?= h(crT('lore_family')) ?></label>
-                    <input class="ac-input" id="cr-family" name="cardFamilyId" inputmode="numeric" pattern="[0-9]*" value="<?= h((string) ($lore['cardFamilyId'] ?? '')) ?>" aria-describedby="cr-family-hint">
+                    <label class="ac-field__label" for="cr-family-search"><?= h(crT('lore_family')) ?></label>
+                    <input type="hidden" id="cr-family" name="cardFamilyId" value="<?= h((string) ($lore['cardFamilyId'] ?? '')) ?>">
+                    <div class="cr-suggest">
+                        <div class="ac-input-icon"><?= ac_icon('search') ?><input class="ac-input" id="cr-family-search" value="<?= h((string) ($familyName ?? ($lore['cardFamilyId'] ?? ''))) ?>"
+                            placeholder="<?= h(crT('lore_family_placeholder')) ?>" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false"
+                            aria-controls="cr-family-list" aria-describedby="cr-family-hint"
+                            data-suggest="<?= h($suggestUrl) ?>" data-cards="<?= h($cardsUrl) ?>" data-family-url="<?= h($familyUrl) ?>" data-open="<?= h(crT('lore_family_open', '__ID__')) ?>" data-empty="<?= h(crT('lore_family_none')) ?>"></div>
+                        <div class="ac-listbox__panel ac-listbox__panel--suggestions" id="cr-family-panel" hidden>
+                            <div class="ac-listbox__list" id="cr-family-list" role="listbox" aria-label="<?= h(crT('lore_family')) ?>"></div>
+                        </div>
+                    </div>
                     <p class="ac-field__hint" id="cr-family-hint">
-                        <?php if ($familyName !== null): ?><a href="<?= h(crAdminUrl('cardref-cards', ['family' => $lore['cardFamilyId']])) ?>"><?= h($familyName) ?></a> · <?php endif; ?>
-                        <?php if (!empty($lore['unresolvedCardReference'])): ?><?= h(crT('lore_unresolved', $lore['unresolvedCardReference'])) ?> · <?php endif; ?>
-                        <?= h(crT('lore_family_hint_field')) ?>
+                        <?= h(crT('lore_family_hint_field')) ?><span id="cr-family-link"<?= empty($lore['cardFamilyId']) ? ' hidden' : '' ?>> ·
+                        <a href="<?= h(str_replace('__ID__', (string) ($lore['cardFamilyId'] ?? ''), $familyUrl)) ?>"><?= h(crT('lore_family_open', (string) ($lore['cardFamilyId'] ?? ''))) ?></a></span>
+                        <?php if (!empty($lore['unresolvedCardReference'])): ?> · <?= h(crT('lore_unresolved', $lore['unresolvedCardReference'])) ?><?php endif; ?>
                     </p>
                 </div>
                 <div class="ac-field">
                     <label class="ac-field__label" for="cr-cardReference"><?= h(crT('lore_card')) ?></label>
-                    <input class="ac-input" id="cr-cardReference" name="cardReference" maxlength="100" value="<?= h((string) ($lore['cardReference'] ?? '')) ?>" placeholder="ALT_COREKS_B_AX_04" aria-describedby="cr-card-hint">
+                    <select class="ac-select" id="cr-cardReference" name="cardReference" aria-describedby="cr-card-hint"<?= empty($lore['cardFamilyId']) ? ' disabled' : '' ?>>
+                        <option value=""><?= h(crT('lore_card_family')) ?></option>
+                        <?php foreach ($cards as $c): ?>
+                        <option value="<?= h($c['key']) ?>"<?= $c['key'] === $card ? ' selected' : '' ?>><?= h($c['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
                     <p class="ac-field__hint" id="cr-card-hint"><?= h(crT('lore_card_hint')) ?></p>
                 </div>
                 <?php if (!empty($lore['cardFamilyId'])):
@@ -127,7 +177,7 @@ if ($loreId !== '' || $isNew) {
                     <p class="ac-field__hint" id="cr-<?= h($field) ?>-hint"><?= h(crT('lore_from_card')) ?></p>
                 </div>
                 <?php endforeach; endif; ?>
-                <?php foreach (['date', 'narrator'] as $field): ?>
+                <?php foreach (['date', 'narrator', 'author'] as $field): ?>
                 <div class="ac-field">
                     <label class="ac-field__label" for="cr-<?= h($field) ?>"><?= h(crT('lore_' . $field)) ?></label>
                     <input class="ac-input" id="cr-<?= h($field) ?>" name="<?= h($field) ?>" maxlength="500" value="<?= h((string) ($lore[$field] ?? '')) ?>">
@@ -151,6 +201,86 @@ if ($loreId !== '' || $isNew) {
             </div>
         </fieldset>
     </form>
+    <script>
+    // Family: searched by name (suggestions, design-system listbox markup); picking one fills the hidden id and
+    // loads its cards into the override list. A family can be changed, not removed: leaving the field without
+    // picking puts the current family's name back.
+    (function () {
+        var input = document.getElementById('cr-family-search');
+        if (!input || input.disabled) return;
+        var idField = document.getElementById('cr-family'), panel = document.getElementById('cr-family-panel'),
+            list = document.getElementById('cr-family-list'), select = document.getElementById('cr-cardReference'),
+            link = document.getElementById('cr-family-link');
+        var items = [], active = -1, timer = null, seq = 0, picked = input.value;
+        function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+        function close() {
+            panel.hidden = true; active = -1;
+            input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant');
+        }
+        function render() {
+            list.innerHTML = items.length ? items.map(function (f, i) {
+                return '<div class="ac-listbox__option' + (i === active ? ' is-active' : '') + '" role="option" id="cr-family-o' + i + '" data-i="' + i
+                    + '" aria-selected="false"><span class="ac-listbox__label">' + esc(f.name) + '</span><span class="ac-listbox__meta">'
+                    + esc((f.type ? f.type + ' · ' : '') + '#' + f.id) + '</span></div>';
+            }).join('') : '<div class="ac-listbox__empty">' + esc(input.dataset.empty) + '</div>';
+            panel.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+            if (active >= 0) input.setAttribute('aria-activedescendant', 'cr-family-o' + active); else input.removeAttribute('aria-activedescendant');
+        }
+        function getJson(url) { return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }); }
+        function pick(f) {
+            close();
+            input.value = picked = f.name;
+            if (String(f.id) === idField.value) return;
+            idField.value = f.id;
+            link.hidden = false;
+            link.querySelector('a').href = input.dataset.familyUrl.replace('__ID__', f.id);
+            link.querySelector('a').textContent = input.dataset.open.replace('__ID__', f.id);
+            var type = document.getElementById('cr-type'), name = document.getElementById('cr-name');
+            if (type) type.value = f.type;
+            if (name) name.value = f.name;
+            select.disabled = true;
+            getJson(input.dataset.cards + '&family=' + encodeURIComponent(f.id)).then(function (cards) {
+                select.length = 1; // keeps "the whole family"
+                cards.forEach(function (c) { select.add(new Option(c.label, c.key)); });
+                select.value = '';
+                select.disabled = false;
+            });
+        }
+        input.addEventListener('input', function () {
+            clearTimeout(timer);
+            var q = input.value.trim();
+            if (q.length < 2) { close(); return; }
+            timer = setTimeout(function () {
+                var n = ++seq;
+                getJson(input.dataset.suggest + '&q=' + encodeURIComponent(q)).then(function (found) {
+                    if (n !== seq) return; // an older answer
+                    items = found; active = -1; render();
+                }, close);
+            }, 200);
+        });
+        input.addEventListener('keydown', function (e) {
+            if (panel.hidden) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!items.length) return;
+                active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                render();
+                list.children[active].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (items.length) pick(items[Math.max(active, 0)]);
+            } else if (e.key === 'Escape') {
+                close();
+            }
+        });
+        list.addEventListener('mousedown', function (e) {
+            var option = e.target.closest('[data-i]');
+            if (option) { e.preventDefault(); pick(items[+option.dataset.i]); }
+        });
+        input.addEventListener('blur', function () { clearTimeout(timer); seq++; close(); input.value = picked; });
+    })();
+    </script>
     <?php if ($loreId !== '' && $canEdit): ?>
     <form method="post" id="cr-lore-delete-form" hidden>
         <?= crCsrfField() ?>
@@ -170,29 +300,19 @@ if ($loreId !== '' || $isNew) {
 }
 
 // ── List ──────────────────────────────────────────────────────────────────────────────────────────────────────
-$set        = trim((string) ($_GET['set'] ?? ''));
 $q          = trim((string) ($_GET['q'] ?? ''));
 $unresolved = !empty($_GET['unresolved']);
 $page       = max(1, (int) ($_GET['page'] ?? 1));
-$list = crGet('/api/admin/lore', ['set' => $set, 'q' => $q, 'unresolved' => $unresolved ? 'true' : null, 'page' => $page]);
+$list = crGet('/api/admin/lore', ['q' => $q,'unresolved' => $unresolved ? 'true' : null, 'page' => $page]);
 echo crErrors($errors);
 ?>
 <form method="get" action="<?= h(BASE_URL . '/admin/plugin-page') ?>" class="ac-card">
     <input type="hidden" name="plugin" value="<?= h(CR_PLUGIN) ?>">
     <input type="hidden" name="section" value="<?= h(CR_SECTION_LORE) ?>">
-    <div class="cr-search">
+    <div class="cr-search cr-search--text">
         <div class="ac-field">
             <label class="ac-field__label" for="cr-q"><?= h(crT('search_label')) ?></label>
             <input class="ac-input" type="search" id="cr-q" name="q" value="<?= h($q) ?>" placeholder="<?= h(crT('lore_search_placeholder')) ?>">
-        </div>
-        <div class="ac-field">
-            <label class="ac-field__label" for="cr-set"><?= h(crT('set')) ?></label>
-            <select class="ac-select" id="cr-set" name="set">
-                <option value=""><?= h(crT('all_sets')) ?></option>
-                <?php foreach ($sets as $s): ?>
-                <option value="<?= h($s['reference']) ?>"<?= $s['reference'] === $set ? ' selected' : '' ?>><?= h(crRefName($sets, $s['reference'])) ?></option>
-                <?php endforeach; ?>
-            </select>
         </div>
         <label class="ac-check"><input type="checkbox" name="unresolved" value="1"<?= $unresolved ? ' checked' : '' ?>> <?= h(crT('lore_only_unresolved')) ?></label>
         <div class="ac-row">
@@ -212,7 +332,7 @@ if (!$list['ok']) {
     <div class="ac-table-wrap">
         <table class="ac-table">
             <thead><tr>
-                <th scope="col"><?= h(crT('lore_name')) ?></th><th scope="col"><?= h(crT('set')) ?></th><th scope="col"><?= h(crT('lore_type')) ?></th>
+                <th scope="col"><?= h(crT('lore_name')) ?></th><th scope="col"><?= h(crT('lore_type')) ?></th>
                 <th scope="col"><?= h(crT('lore_family')) ?></th><th scope="col"><?= h(crT('lore_narrator')) ?></th>
             </tr></thead>
             <tbody>
@@ -220,7 +340,6 @@ if (!$list['ok']) {
                 <tr>
                     <td><a href="<?= h(crAdminUrl(CR_SECTION_LORE, ['id' => $l['id']])) ?>"><?= h((string) ($l['name'] ?? $l['unresolvedCardReference'] ?? '') ?: crT('lore_untitled')) ?></a>
                         <?php if (!empty($l['cardReference'])): ?> <span class="ac-badge" title="<?= h(crT('lore_card_hint')) ?>"><?= h((string) $l['cardReference']) ?></span><?php endif; ?></td>
-                    <td><?= h(crRefName($sets, $l['setReference'] ?? null)) ?></td>
                     <td><?= h(crRefName($refs['cardTypes'] ?? [], $l['type'] ?? null)) ?></td>
                     <td>
                         <?php if (!empty($l['cardFamilyId'])): ?>
@@ -237,6 +356,6 @@ if (!$list['ok']) {
     </div>
     <?php
     echo crPagination((int) $list['data']['total'], $page, (int) $list['data']['pageSize'],
-        static fn(int $p) => crAdminUrl(CR_SECTION_LORE, ['set' => $set, 'q' => $q, 'unresolved' => $unresolved ? 1 : null, 'page' => $p]));
+        static fn(int $p) => crAdminUrl(CR_SECTION_LORE, ['q' => $q, 'unresolved' => $unresolved ? 1 : null, 'page' => $p]));
 }
 crPageEnd();

@@ -43,6 +43,7 @@ vertically.
 | `:focus` | Primary border and a 1 px primary ring (replaces the global outline). |
 | `aria-invalid="true"` | Border in `--ac-color-required`. |
 | `disabled` | Subtle background, disabled text colour. |
+| `readonly` | Subtle background, muted text, default cursor; focus keeps the control border, no ring. For a value shown but edited elsewhere. |
 
 Error state:
 
