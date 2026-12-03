@@ -149,7 +149,7 @@ if ($printRef !== '') {
     <section class="ac-card">
         <div class="ac-row ac-row--between">
             <h2 class="ac-section-title mb-0"><code><?= h($print['reference']) ?></code></h2>
-            <div class="ac-row"><?= crFlagBadges($print) ?></div>
+            <div class="ac-row"><?= crFlagBadges($print, $card['status'] ?? null) ?></div>
         </div>
         <p class="ac-text-small ac-text-muted mb-0">
             <?= h($isUnique ? crT('kind_unique') : crT('kind_non_unique')) ?> ·
@@ -196,6 +196,7 @@ if ($printRef !== '') {
                     <label class="ac-check"><input type="checkbox" name="flags[<?= h($flag) ?>]" value="1"<?= !empty($print[$flag]) ? ' checked' : '' ?>> <?= h(crT('flag_' . $flag)) ?></label>
                     <?php endforeach; ?>
                 </div>
+                <p class="ac-field__hint"><?= h(crT('flags_derived_hint')) ?></p>
             </fieldset>
 
             <fieldset>
@@ -242,6 +243,7 @@ if ($familyId > 0) {
     $data    = $res['family']['data'];
     $family  = $data['family'];
     $prints  = $data['prints'] ?? [];
+    $statuses = $data['statuses'] ?? [];
     $refs    = $res['refs']['data'] ?? [];
     $tabUrl  = static fn(string $t, array $extra = []) => crAdminUrl(CR_SECTION_CARDS, ['family' => $familyId, 'tab' => $t === 'texts' ? null : $t] + $extra);
 
@@ -338,7 +340,7 @@ if ($familyId > 0) {
                         <td><?= h((string) ($artists[$p['artistId'] ?? 0] ?? '')) ?></td>
                         <td class="ac-table__num"><?= h(($p['mainCost'] ?? '–') . ' / ' . ($p['recallCost'] ?? '–')) ?></td>
                         <td class="ac-table__num"><?= h(($p['forestPower'] ?? '–') . ' / ' . ($p['mountainPower'] ?? '–') . ' / ' . ($p['oceanPower'] ?? '–')) ?></td>
-                        <td><?= crFlagBadges($p) ?></td>
+                        <td><?= crFlagBadges($p, $statuses[$p['reference']] ?? null) ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

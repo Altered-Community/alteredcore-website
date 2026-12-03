@@ -42,6 +42,13 @@
             "label_en": "Referential · Formats",
             "label_fr": "Référentiel · Formats",
             "icon":     "list-checks"
+        },
+        {
+            "section":  "cardref-banlists",
+            "file":     "admin/banlists.php",
+            "label_en": "Referential · Ban lists",
+            "label_fr": "Référentiel · Banlists",
+            "icon":     "ban"
         }
     ]
 }

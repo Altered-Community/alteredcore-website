@@ -2,6 +2,7 @@
 // Card/collection helpers for the core-altered-cards plugin.
 // Required by plugin pages and the collection-search API endpoint.
 require_once __DIR__ . '/numeric-filter.php';
+require_once dirname(__DIR__, 3) . '/includes/frontier.php'; // uniquesFrontierFormat()
 
 function loadSearchSettings(): array {
     static $cfg = null;
@@ -847,15 +848,16 @@ function cacStartingHandStatsTxt(string $lang): array
 
 // Uniques search API format id used for the Frontier allowlist (`format=<id>`).
 // Each Frontier season is published as its own entry in the formats manifest
-// (frontier, frontier-s04, ...), so the active id is a site setting editable in
-// Admin > Uniques format. Falls back to 'frontier' when unset or invalid.
+// (frontier, frontier_s04, ...): the active id is the site setting, which follows
+// CardApi's current season (Admin > Referential · Formats) when CARDAPI_URL is set,
+// else is edited in Admin > Uniques format. Falls back to 'frontier' when unset or invalid.
 function cacIsValidUniquesFormatId(string $id): bool {
-    return preg_match('/^[A-Za-z0-9_.-]{1,32}$/', $id) === 1;
+    return isUniquesFormatId($id);
 }
 
+/** The current Frontier season (uniquesFrontierFormat(): follows CardApi when CARDAPI_URL is set). */
 function cacUniquesFrontierFormat(): string {
-    $id = trim(getSetting('uniques_frontier_format', 'frontier'));
-    return cacIsValidUniquesFormatId($id) ? $id : 'frontier';
+    return uniquesFrontierFormat();
 }
 
 function cacFormatsManifestUrl(): string {

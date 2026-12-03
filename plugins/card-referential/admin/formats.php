@@ -4,7 +4,9 @@
 //     revalidates the decks of the formats whose rules changed;
 //   - the Deckfmt codec tables (deckfmt/manifest.json + one file per table), with a new table when the referential
 //     has sets the latest one does not know.
-// Editing the formats, ban lists and Frontier seasons comes with the next admin screens.
+//   - the current season of a format with seasons (Frontier): CardApi switches it (the previous one ends now) and
+//     tells DeckApi; the site's Frontier filter follows (uniquesFrontierFormat()).
+// Ban lists are edited in admin/banlists.php; editing the formats' rules and seasons comes with the next admin screens.
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
@@ -27,6 +29,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && in_array($action,
             } else {
                 $_SESSION[CR_FORMATS_OUTCOME] = ['tone' => 'success', 'text' => crDeckfmtPublishOutcome($data), 'url' => $data['manifestUrl'] ?? null];
             }
+            redirect(crAdminUrl(CR_SECTION_FORMATS));
+        }
+        $errors[] = $r['error'];
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && $action === 'activate_season') {
+    $format = (string) ($_POST['format'] ?? '');
+    $season = (string) ($_POST['season'] ?? '');
+    if (($e = crPostError()) !== null) {
+        $errors[] = $e;
+    } elseif (preg_match('/^[A-Za-z0-9_-]{1,40}$/', $format) !== 1 || preg_match('/^[A-Za-z0-9_-]{1,40}$/', $season) !== 1) {
+        $errors[] = crT('season_invalid');
+    } else {
+        $r = crRequest('POST', '/api/admin/formats/' . rawurlencode($format) . '/seasons/' . rawurlencode($season) . '/activate', [], new stdClass());
+        if ($r['ok']) {
+            $data = is_array($r['data']) ? $r['data'] : [];
+            // The site's Frontier filter switches now rather than at its next sync with CardApi.
+            $pool = (string) ($data['allowlistId'] ?? '');
+            if ($format === 'frontier' && isUniquesFormatId($pool)) {
+                saveSetting('uniques_frontier_format', $pool);
+                saveSetting('uniques_frontier_format_synced_at', (string) time());
+            }
+            [$tone, $text] = crSeasonActivationOutcome($data);
+            $_SESSION[CR_FORMATS_OUTCOME] = ['tone' => $tone, 'text' => $text, 'url' => null];
             redirect(crAdminUrl(CR_SECTION_FORMATS));
         }
         $errors[] = $r['error'];
@@ -99,13 +126,13 @@ $shared  = $res['formats']['data']['shared'] ?? [];
                 </tr></thead>
                 <tbody>
                     <tr>
-                        <td><code>shared</code></td><td><?= h(crT('formats_shared')) ?></td>
+                        <td><a href="<?= h(crAdminUrl('cardref-banlists', ['list' => 'shared'])) ?>"><code>shared</code></a></td><td><?= h(crT('formats_shared')) ?></td>
                         <td class="ac-table__num"><?= count($shared['banned'] ?? []) ?></td><td class="ac-table__num"><?= count($shared['suspended'] ?? []) ?></td>
                         <td></td>
                     </tr>
                 <?php foreach ($formats as $f): $seasons = $f['seasons'] ?? []; ?>
                     <tr>
-                        <td><code><?= h((string) $f['code']) ?></code></td>
+                        <td><a href="<?= h(crAdminUrl('cardref-banlists', ['list' => (string) $f['code']])) ?>"><code><?= h((string) $f['code']) ?></code></a></td>
                         <td><?= h((string) ($f['label'] ?? '')) ?>
                             <?php if (!empty($f['hidden'])): ?> <span class="ac-badge"><?= h(crT('format_hidden')) ?></span><?php endif; ?>
                             <?php if (!empty($f['aliases'])): ?> <span class="ac-text-small ac-text-muted"><?= h(implode(', ', $f['aliases'])) ?></span><?php endif; ?>
@@ -138,6 +165,57 @@ $shared  = $res['formats']['data']['shared'] ?? [];
         <?php endif; ?>
     <?php endif; ?>
 </section>
+
+<?php
+// ── Seasons ───────────────────────────────────────────────────────────────────────────────────────────────────
+$seasonal = array_values(array_filter($formats, static fn($f) => !empty($f['seasons'])));
+if ($seasonal !== [] && $res['allowlists']['ok']):
+?>
+<section class="ac-card ac-stack ac-stack--sm">
+    <h2 class="ac-section-title mb-0"><?= ac_icon('calendar', 'me-1') ?><?= h(crT('seasons_section')) ?></h2>
+    <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('seasons_hint')) ?></p>
+    <?php foreach ($seasonal as $f):
+        $code    = (string) $f['code'];
+        $options = crSeasonOptions($f, $res['allowlists']['data'] ?? []);
+        $current = array_values(array_filter($options, static fn($o) => $o['current']))[0] ?? null;
+        $formId  = 'cr-season-' . $code;
+    ?>
+        <div class="ac-stack ac-stack--sm">
+            <p class="mb-0"><strong><?= h((string) ($f['label'] ?? $code)) ?></strong> ·
+                <?php if ($current !== null): ?>
+                    <?= h(crT('season_now', $current['label'], $current['pool'])) ?>
+                <?php else: ?>
+                    <?= h(crT('season_none')) ?>
+                <?php endif; ?>
+            </p>
+            <?php if (!$canEdit): ?>
+                <?= crNotice('neutral', crT('readonly_text')) ?>
+            <?php else: ?>
+            <form method="post" id="<?= h($formId) ?>" class="ac-row ac-row--lg cr-align-end">
+                <?= crCsrfField() ?>
+                <input type="hidden" name="action" value="activate_season">
+                <input type="hidden" name="format" value="<?= h($code) ?>">
+                <div class="ac-field">
+                    <label class="ac-field__label" for="<?= h($formId) ?>-select"><?= h(crT('season_choose')) ?></label>
+                    <select class="ac-select" id="<?= h($formId) ?>-select" name="season">
+                        <?php foreach (array_reverse($options) as $o): ?>
+                        <option value="<?= h($o['code']) ?>"<?= $o['current'] ? ' selected' : '' ?><?= $o['published'] ? '' : ' disabled' ?>>
+                            <?= h($o['label'] . ' (' . $o['code'] . ($o['pool'] !== '' ? ', ' . $o['pool'] : '') . ')'
+                                . ($o['current'] ? ' — ' . crT('season_current_option') : '')
+                                . ($o['published'] ? '' : ' — ' . crT('season_pool_unpublished'))) ?>
+                        </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div><button type="button" class="ac-button" data-cr-open="<?= h($formId) ?>-dialog"><?= ac_icon('play') ?> <?= h(crT('season_activate')) ?></button></div>
+            </form>
+            <?= crConfirmDialog($formId . '-dialog', crT('season_activate_confirm_title'), crT('season_activate_confirm_text', (string) ($f['label'] ?? $code)),
+                $formId, crT('season_activate'), 'play') ?>
+            <?php endif; ?>
+        </div>
+    <?php endforeach; ?>
+</section>
+<?php endif; ?>
 
 <?php
 // ── Deckfmt tables ────────────────────────────────────────────────────────────────────────────────────────────
