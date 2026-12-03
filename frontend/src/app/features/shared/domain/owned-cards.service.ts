@@ -89,9 +89,7 @@ export function ownedParams(source: OwnedSource, f: SearchFilters, factions: str
   add('subTypes[]', f.subtypes);
   if (source === 'owned') add('variation[]', variationCodes(f));
   if (f.q.trim()) p = p.set('name', f.q.trim());
-  if (f.isBanned) p = p.set('isBanned', 'true');
   if (f.isErrated) p = p.set('isErrated', 'true');
-  if (f.isSuspended) p = p.set('isSuspended', 'true');
   const costRel = apiCostRelation(f.costRelation);
   if (costRel) p = p.set('costRelation', costRel);
   p = encodeProxyStat(p, 'mainCost', f.mainCost);

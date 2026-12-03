@@ -1052,6 +1052,7 @@ function getUserMenuItems(): array {
 }
 require_once __DIR__ . '/func.keycloak.php';
 require_once __DIR__ . '/features.php';
+require_once __DIR__ . '/frontier.php';
 require_once __DIR__ . '/api.php';
 require_once __DIR__ . '/spa-shell.php';
 require_once __DIR__ . '/../design-system/php/ui.php';

@@ -50,9 +50,7 @@ export const SEARCH_URL_KEYS: readonly string[] = [
   ...Object.values(TEXTS),
   'hasNoEffect',
   'hasZeroPower',
-  'isBanned',
   'isErrated',
-  'isSuspended',
   'costRelation',
   'prints',
   'env',
@@ -105,9 +103,7 @@ export function filtersToParams(filters: SearchFilters, base: SearchFilters, sou
   }
   if (filters.noEffect) params['hasNoEffect'] = 'true';
   if (filters.zeroPower) params['hasZeroPower'] = 'true';
-  if (filters.isBanned) params['isBanned'] = 'true';
   if (filters.isErrated) params['isErrated'] = 'true';
-  if (filters.isSuspended) params['isSuspended'] = 'true';
   if (filters.costRelation) params['costRelation'] = filters.costRelation;
   if (filters.altArts !== 'off') params['prints'] = filters.altArts;
   if (filters.environment !== base.environment) params['env'] = filters.environment;
@@ -136,9 +132,7 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   }
   if (get('hasNoEffect') === 'true') f.noEffect = true;
   if (get('hasZeroPower') === 'true') f.zeroPower = true;
-  if (get('isBanned') === 'true') f.isBanned = true;
   if (get('isErrated') === 'true') f.isErrated = true;
-  if (get('isSuspended') === 'true') f.isSuspended = true;
   const costRel = parseCostRelationParam(get('costRelation'));
   if (costRel) f.costRelation = costRel;
   const prints = get('prints');

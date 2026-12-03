@@ -30,9 +30,7 @@ describe('card browser URL', () => {
       forestPower: '0',
       noEffect: true,
       zeroPower: true,
-      isBanned: true,
       isErrated: true,
-      isSuspended: true,
       costRelation: 'recall_gt' as const,
       artists: ['Zero Wen'],
       altArts: 'only' as const,
@@ -89,7 +87,7 @@ describe('card browser URL', () => {
   });
 
   it('includes legacy URL keys in SEARCH_URL_KEYS so reset clears them, while preserving active account source tabs', () => {
-    expect(SEARCH_URL_KEYS).toEqual(expect.arrayContaining(['tab', 'format', 'variation[]', 'promo', 'source', 'isBanned', 'isErrated', 'isSuspended', 'costRelation']));
+    expect(SEARCH_URL_KEYS).toEqual(expect.arrayContaining(['tab', 'format', 'variation[]', 'promo', 'source', 'isErrated', 'costRelation']));
     const resetAll = filtersToParams(defaultFilters('all'), defaultFilters('all'));
     expect(resetAll['tab']).toBeNull();
     expect(resetAll['format']).toBeNull();

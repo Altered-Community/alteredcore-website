@@ -673,12 +673,14 @@ function cacStartingHandStatsTxt(string $lang): array
 
 // Uniques search API format id used for the Frontier allowlist (`format=<id>`).
 // Each Frontier season is published as its own entry in the formats manifest
-// (frontier, frontier-s04, ...), so the active id is a site setting editable in
-// Admin > Uniques format. Falls back to 'frontier' when unset or invalid.
+// (frontier, frontier_s04, ...): the active id is the site setting, which follows
+// CardApi's current season (Admin > Referential · Formats) when CARDAPI_URL is set,
+// else is edited in Admin > Uniques format. Falls back to 'frontier' when unset or invalid.
 function cacIsValidUniquesFormatId(string $id): bool {
     return alteredIsValidUniquesFormatId($id);
 }
 
+/** The current Frontier season (uniquesFrontierFormat(): follows CardApi when CARDAPI_URL is set). */
 function cacUniquesFrontierFormat(): string {
     return alteredUniquesFrontierFormat();
 }

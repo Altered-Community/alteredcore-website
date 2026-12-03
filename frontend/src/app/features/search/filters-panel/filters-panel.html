@@ -186,15 +186,11 @@
           (valueChange)="setCostRelation($event)"
         />
       }
-      @if (!limited()) {
+      @if (!limited() && supportsCostAndEffect()) {
         <div class="adv-field">
           <span class="adv-label" i18n="@@decks.page.status">Statut</span>
           <div class="types" role="group" aria-label="Statut" i18n-aria-label="@@decks.page.status">
-            <ac-chip shape="square" label="Banni" i18n-label="@@cardDetail.banned" [selected]="value().isBanned" (selectedChange)="set({ isBanned: $event })" />
-            @if (supportsCostAndEffect()) {
-              <ac-chip shape="square" label="Erratum" i18n-label="@@cardDetail.errated" [selected]="value().isErrated" (selectedChange)="set({ isErrated: $event })" />
-            }
-            <ac-chip shape="square" label="Suspendu" i18n-label="@@cardDetail.suspended" [selected]="value().isSuspended" (selectedChange)="set({ isSuspended: $event })" />
+            <ac-chip shape="square" label="Erratum" i18n-label="@@cardDetail.errated" [selected]="value().isErrated" (selectedChange)="set({ isErrated: $event })" />
           </div>
         </div>
       }

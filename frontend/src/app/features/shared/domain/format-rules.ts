@@ -122,7 +122,7 @@ export function listed(entries: readonly string[] | null | undefined, reference:
  * - `true`: legal in the format.
  */
 export function cardFormatVerdict(
-  card: Pick<Card, 'reference' | 'rarity' | 'isBanned' | 'isSuspended'>,
+  card: Pick<Card, 'reference' | 'rarity'>,
   rules: FormatRules | null | undefined,
 ): boolean | null {
   if (!rules) return null;
@@ -132,8 +132,9 @@ export function cardFormatVerdict(
   const set = p[1];
   const isUnique = (p[5]?.[0] ?? '') === 'U' || card.rarity?.reference?.toUpperCase() === 'UNIQUE';
 
-  if (!rules.allowBanned && (card.isBanned || listed(rules.bannedCards, full))) return false;
-  if (!rules.allowSuspended && (card.isSuspended || listed(rules.suspendedCards, full))) return false;
+  // Only the format's lists count: a card's own banned / suspended flags say "in at least one group's list", not this one.
+  if (!rules.allowBanned && listed(rules.bannedCards, full)) return false;
+  if (!rules.allowSuspended && listed(rules.suspendedCards, full)) return false;
   if (isUnique) {
     if (uniquesForbidden(rules)) return false;
     if (Array.isArray(rules.uniqueAllowlist)) {
@@ -159,8 +160,9 @@ export function allowedInFormat(card: Card, rules: FormatRules | null | undefine
   if (rules.sets?.allowed?.length && !rules.sets.allowed.includes(set)) return false;
   if (maxCopiesFor(card, rules) === 0) return false;
   if (rules.uniqueAllowlist && rarityOfCard(card) === 'UNIQUE' && !rules.uniqueAllowlist.includes(card.reference)) return false;
-  if (!rules.allowBanned && (card.isBanned || listed(rules.bannedCards, card.reference))) return false;
-  return !(!rules.allowSuspended && (card.isSuspended || listed(rules.suspendedCards, card.reference)));
+  // Only the format's lists count: a card's own banned / suspended flags say "in at least one group's list", not this one.
+  if (!rules.allowBanned && listed(rules.bannedCards, card.reference)) return false;
+  return !(!rules.allowSuspended && listed(rules.suspendedCards, card.reference));
 }
 
 /** Why a card cannot be added at all in this format (a Unique where the format has none), else `null`. */

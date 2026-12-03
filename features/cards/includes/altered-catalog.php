@@ -7,6 +7,8 @@
  * resolution, and Altered.gg gameplay format mapping across all features.
  */
 
+require_once dirname(__DIR__, 3) . '/includes/frontier.php';
+
 final class CardRef
 {
     public string $raw;
@@ -153,13 +155,12 @@ function loadAlteredData(string $name): array
 
 function alteredIsValidUniquesFormatId(string $id): bool
 {
-    return preg_match('/^[A-Za-z0-9_.-]{1,32}$/', $id) === 1;
+    return isUniquesFormatId($id);
 }
 
 function alteredUniquesFrontierFormat(): string
 {
-    $id = function_exists('getSetting') ? trim((string)getSetting('uniques_frontier_format', 'frontier')) : 'frontier';
-    return alteredIsValidUniquesFormatId($id) ? $id : 'frontier';
+    return uniquesFrontierFormat();
 }
 
 /**

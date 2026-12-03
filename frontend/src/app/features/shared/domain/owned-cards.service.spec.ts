@@ -66,18 +66,18 @@ describe('Collection and digital ownership query', () => {
     }
   });
 
-  it('forwards isBanned, isErrated, isSuspended, and costRelation on collection and owned queries', () => {
+  it('forwards isErrated and costRelation on collection and owned queries', () => {
     for (const source of ['collection', 'owned'] as const) {
       const p = ownedParams(
         source,
-        { ...defaultFilters(source), isBanned: true, isErrated: true, isSuspended: true, costRelation: 'main_gt' },
+        { ...defaultFilters(source), isErrated: true, costRelation: 'main_gt' },
         ['AX'],
         1,
         36,
       );
-      expect(p.get('isBanned')).toBe('true');
+      expect(p.has('isBanned')).toBe(false);
       expect(p.get('isErrated')).toBe('true');
-      expect(p.get('isSuspended')).toBe('true');
+      expect(p.has('isSuspended')).toBe(false);
       expect(p.get('costRelation')).toBe('mainHigher');
     }
   });

@@ -38,6 +38,8 @@ describe('format rules (GET /api/formats)', () => {
     expect(allowedInFormat({ reference: 'ALT_EOLE_B_AX_04_C' }, rules())).toBe(false);
     expect(allowedInFormat({ reference: 'ALT_CORE_B_BR_34_C' }, rules())).toBe(false);
     expect(allowedInFormat({ reference: 'ALT_CORE_B_BR_34_C' }, rules({ allowSuspended: true }))).toBe(true);
+    // A card's own flags (in another format's list) do not count: only this format's lists.
+    expect(allowedInFormat({ reference: 'ALT_CORE_B_AX_04_C', isBanned: true, isSuspended: true }, rules())).toBe(true);
     expect(allowedInFormat({ reference: 'ALT_CORE_B_AX_04_U_3' }, rules({ uniqueAllowlist: ['ALT_CORE_B_AX_04_U_4'] }))).toBe(false);
     expect(allowedInFormat({ reference: 'ALT_FUGUE_B_AX_04_C' }, null)).toBe(true);
   });
@@ -91,6 +93,8 @@ describe('format rules (GET /api/formats)', () => {
     expect(cardFormatVerdict({ reference: 'ALT_CORE_B_OR_27_R1' }, standard)).toBe(false);
     expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_17_R2' }, standard)).toBe(false);
     expect(cardFormatVerdict({ reference: 'ALT_CORE_B_BR_34_C' }, sandbox)).toBe(true);
+    // A card's own flags (in another format's list) do not count: only this format's lists.
+    expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_04_C', isBanned: true, isSuspended: true } as never, standard)).toBe(true);
 
     expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_05_U_42' }, standard)).toBe(true);
     expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_05_U_42' }, nuc)).toBe(false);

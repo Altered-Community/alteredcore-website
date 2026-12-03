@@ -76,6 +76,7 @@ $ownRes = cacRunAccountSearch(
 );
 assertTrue(strpos($seenOwnPath, 'subtype[]=ROBOT') !== false && strpos($seenOwnPath, 'subtype[]=MAGE') !== false, 'ownership forwards multi-subtypes');
 assertTrue(strpos($seenOwnPath, 'forest[gte]=1') !== false && strpos($seenOwnPath, 'forest[lte]=4') !== false, 'ownership maps forestPower to forest bounds');
+assertTrue(strpos($seenOwnPath, 'isBanned') === false, 'ownership drops format-agnostic isBanned flag');
 assertSame(2, $ownRes['totalItems'], 'ownership local numeric filter drops forest=2');
 assertSame('OWN_1', $ownRes['member'][0]['cardReference'], 'ownership normalizes cardReference');
 

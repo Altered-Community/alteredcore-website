@@ -69,6 +69,19 @@
   background: var(--ac-color-bg-subtle);
   color: var(--ac-color-text-disabled);
 }
+/* Read only: shown, selectable, not editable. Subtle like disabled, but the value stays readable
+   and focus keeps only a plain border (a ring would invite typing). */
+.ac-input:read-only:not(:disabled),
+.ac-textarea:read-only:not(:disabled) {
+  background: var(--ac-color-bg-subtle);
+  color: var(--ac-color-text-muted);
+  cursor: default;
+}
+.ac-input:read-only:not(:disabled):focus,
+.ac-textarea:read-only:not(:disabled):focus {
+  border-color: var(--ac-color-border-control);
+  box-shadow: none;
+}
 
 /* Input with a leading icon: <div class="ac-input-icon">{icon}<input class="ac-input"></div> */
 .ac-input-icon {

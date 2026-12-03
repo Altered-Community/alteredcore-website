@@ -26,7 +26,8 @@ function cacPlanCollectionQuery(array $get): array
     $types = cacCollectionValues($get, 'cardType');
     if (count($types) === 1) $arrays[] = 'cardType';
     $subTypes = cacCollectionValues($get, 'subTypes');
-    $scalar = ['isFoil', 'isBanned', 'isSuspended', 'cardReference', 'name', 'locale'];
+    // No isBanned/isSuspended: banned/suspended status is per format group, so format-agnostic search ignores it.
+    $scalar = ['isFoil', 'cardReference', 'name', 'locale'];
     if (count($subTypes) === 1) $scalar[] = 'subTypes';
 
     $parts = [];

@@ -5,6 +5,7 @@ namespace TournamentReports\Deckfmt;
 require_once __DIR__ . '/Exceptions.php';
 require_once __DIR__ . '/BitstreamReader.php';
 require_once __DIR__ . '/DeckfmtConfig.php';
+require_once __DIR__ . '/RemoteTables.php';
 require_once __DIR__ . '/Models.php';
 
 /**

@@ -126,7 +126,7 @@ The copy runs once (`docker/stack/mirror-prod.php`); copy again with `docker com
 
 See **[CONTRIBUTING.md](CONTRIBUTING.md)** for the branch model, code conventions, and deployment.
 
-PRs are welcome — target the `dev` branch, not `main`.
+PRs are welcome — target the `preprod` branch, not `main`.
 
 ---
 

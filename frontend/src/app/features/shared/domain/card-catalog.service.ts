@@ -627,9 +627,7 @@ function appendUnifiedCriteria(hp: HttpParams, params: CardSearchParams): HttpPa
   if (costRel) hp = hp.set('costRelation', costRel);
   if (params.hasNoEffect) hp = hp.set('hasNoEffect', 'true');
   if (params.hasZeroPower) hp = hp.set('hasZeroPower', 'true');
-  if (params.isBanned !== undefined) hp = hp.set('isBanned', String(params.isBanned));
   if (params.isErrated !== undefined) hp = hp.set('isErrated', String(params.isErrated));
-  if (params.isSuspended !== undefined) hp = hp.set('isSuspended', String(params.isSuspended));
   for (const a of params.artists ?? []) hp = hp.append('artist[]', a);
   if (params.format) hp = hp.set('format', params.format);
   hp = encodeUnifiedStat(hp, 'mainCost', params.mainCosts);
@@ -759,9 +757,7 @@ export function buildLegacyCardsSearchParams(params: CardSearchParams): HttpPara
   const costRel = normalizeCostRelationParam(params.costRelation);
   if (costRel) hp = hp.set('costRelation', costRel);
   if (params.hasNoEffect) hp = hp.set('hasNoEffect', 'true');
-  if (params.isBanned !== undefined) hp = hp.set('isBanned', String(params.isBanned));
   if (params.isErrated !== undefined) hp = hp.set('isErrated', String(params.isErrated));
-  if (params.isSuspended !== undefined) hp = hp.set('isSuspended', String(params.isSuspended));
 
   const order = params.order;
   if (order === 'random') {

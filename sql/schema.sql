@@ -917,7 +917,13 @@ INSERT INTO `{prefix}group_permissions` (`id`, `group_id`, `section`) VALUES
 (33, 1, 'tournament-ranking'),
 (34, 1, 'deck-vote'),
 (35, 1, 'hidden-creatures'),
-(36, 1, 'features');
+(36, 1, 'features'),
+(37, 1, 'cardref-cards'),
+(38, 1, 'cardref-lore'),
+(39, 1, 'cardref-releases'),
+(40, 1, 'cardref-index'),
+(41, 1, 'cardref-formats'),
+(42, 1, 'cardref-banlists');
 
 INSERT INTO `{prefix}nav_items` (`id`, `parent_id`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `is_iframe`, `is_blank`, `is_fullwidth`, `hide_label`, `is_sidebar_toggle`, `is_separator`, `is_section_header`, `created_at`) VALUES
 (1, NULL, 'Home', 'Accueil', '/pages/index', 'fa-solid fa-house', 10, 1, 0, 0, 0, 0, 0, 0, 0, '2026-05-13 14:21:02'),

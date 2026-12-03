@@ -360,27 +360,19 @@ describe('CardCatalogService', () => {
     ]);
   });
 
-  it('encodes isBanned, isErrated, isSuspended and costRelation into both unified and legacy search params', () => {
+  it('encodes isErrated and costRelation into both unified and legacy search params', () => {
     const unified = buildUnifiedSearchParams({
-      isBanned: true,
       isErrated: true,
-      isSuspended: true,
       costRelation: 'main_gt',
     });
-    expect(unified.get('isBanned')).toBe('true');
     expect(unified.get('isErrated')).toBe('true');
-    expect(unified.get('isSuspended')).toBe('true');
     expect(unified.get('costRelation')).toBe('mainHigher');
 
     const legacy = buildLegacyCardsSearchParams({
-      isBanned: true,
       isErrated: true,
-      isSuspended: true,
       costRelation: 'recall_gt',
     });
-    expect(legacy.get('isBanned')).toBe('true');
     expect(legacy.get('isErrated')).toBe('true');
-    expect(legacy.get('isSuspended')).toBe('true');
     expect(legacy.get('costRelation')).toBe('recallHigher');
   });
 });

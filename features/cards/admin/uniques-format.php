@@ -30,6 +30,8 @@ $txt = [
         'err_token'        => 'Invalid form token.',
         'err_perm'         => 'You do not have permission to edit this setting.',
         'err_invalid'      => 'Invalid format id — use letters, digits, ".", "_" or "-" (32 characters max).',
+        'cardapi_drives'   => 'The Frontier season follows CardApi: choose it in Admin > Referential · Formats (it also updates the Deck API). This page only shows it.',
+        'cardapi_link'     => 'Open Referential · Formats',
     ],
     'fr' => [
         'title'            => 'Format des Uniques',
@@ -52,6 +54,8 @@ $txt = [
         'err_token'        => 'Jeton de formulaire invalide.',
         'err_perm'         => 'Vous n\'avez pas la permission de modifier ce paramètre.',
         'err_invalid'      => 'Identifiant invalide — lettres, chiffres, « . », « _ » ou « - » uniquement (32 caractères max).',
+        'cardapi_drives'   => 'La saison Frontier suit CardApi : choisissez-la dans Admin > Référentiel · Formats (l\'API des decks suit aussi). Cette page ne fait que l\'afficher.',
+        'cardapi_link'     => 'Ouvrir Référentiel · Formats',
     ],
 ];
 $txt = $txt[$lang] ?? $txt['en'];
@@ -59,9 +63,14 @@ $txt = $txt[$lang] ?? $txt['en'];
 $settingKey = 'uniques_frontier_format';
 $selfUrl    = BASE_URL . '/admin/feature?section=uniques-format';
 $errors     = [];
+// With CardApi, the season is chosen in card-referential's Formats page: a value saved here would be replaced at the
+// next sync (uniquesFrontierFormat()).
+$cardApiDrives = defined('CARDAPI_URL') && (string) CARDAPI_URL !== '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if ($cardApiDrives) {
+        $errors[] = $txt['cardapi_drives'];
+    } elseif (!csrfValid($_POST['csrf_token'] ?? '')) {
         $errors[] = $txt['err_token'];
     } elseif (!adminCanEdit()) {
         $errors[] = $txt['err_perm'];
@@ -106,7 +115,8 @@ $inManifest  = $manifest !== null && in_array($current, array_column($manifest, 
 <div class="ac-card mb-4" style="max-width:560px">
     <h5 class="mb-2"><?= ac_icon('settings', 'me-2') ?><?= h($txt['section']) ?></h5>
     <p class="text-muted small"><?= h($txt['help']) ?></p>
-    <?php if (defined('DECKS_API_MAINTENANCE_KEY') && DECKS_API_MAINTENANCE_KEY !== ''): ?>
+    <?php if ($cardApiDrives): ?>
+    <?php elseif (defined('DECKS_API_MAINTENANCE_KEY') && DECKS_API_MAINTENANCE_KEY !== ''): ?>
     <p class="text-muted small"><?= h($txt['deckapi_help']) ?></p>
     <?php else: ?>
     <div class="alert alert-warning small"><?= h($txt['deckapi_off']) ?></div>
@@ -118,6 +128,12 @@ $inManifest  = $manifest !== null && in_array($current, array_column($manifest, 
         <?php if ($isDefault): ?><span class="badge bg-secondary ms-1"><?= h($txt['default_badge']) ?></span><?php endif; ?>
     </p>
 
+    <?php if ($cardApiDrives): ?>
+    <div class="alert alert-info small mb-0">
+        <?= h($txt['cardapi_drives']) ?><br>
+        <a href="<?= h(BASE_URL . '/admin/feature?section=cardref-formats') ?>"><?= ac_icon('arrow-right', 'me-1') ?><?= h($txt['cardapi_link']) ?></a>
+    </div>
+    <?php else: ?>
     <form method="post">
         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
 
@@ -156,4 +172,5 @@ $inManifest  = $manifest !== null && in_array($current, array_column($manifest, 
             <?= h($txt['btn_save']) ?>
         </button>
     </form>
+    <?php endif; ?>
 </div>

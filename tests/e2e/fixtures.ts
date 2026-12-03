@@ -65,8 +65,9 @@ export async function csrfOf(page: Page): Promise<string> {
  * `<dir>/<project>-<name>.png` so reviewers get stable file names.
  */
 export async function evidence(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-  // Card art loads lazily and fades in: capture the settled page.
-  await page.waitForLoadState('networkidle').catch(() => undefined);
+  // Card art loads lazily and fades in: capture the settled page. Bounded: a page that keeps fetching (infinite scroll,
+  // polling) never goes idle, and the test's own timeout would end it here.
+  await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
   await page.waitForTimeout(400);
   const body = await page.screenshot({ fullPage: false });
   await testInfo.attach(name, { body, contentType: 'image/png' });

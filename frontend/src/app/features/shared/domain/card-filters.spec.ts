@@ -362,32 +362,26 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
     expect(filterChips(f, 'collection').map((c) => c.id)).not.toContain('zeroPower');
   });
 
-  it('defaults favorites sets to [] and owned types to [], and supports status flags + costRelation', () => {
+  it('defaults favorites sets to [] and owned types to [], and supports isErrated + costRelation', () => {
     expect(defaultFilters('favorites').sets).toEqual([]);
     expect(defaultFilters('owned').types).toEqual([]);
     expect(defaultFilters('collection').types).toEqual(['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
 
     const f = {
       ...defaultFilters('all'),
-      isBanned: true,
       isErrated: true,
-      isSuspended: true,
       costRelation: 'eq' as const,
     };
     const p = toSearchParams(f, null, 1, 36);
-    expect(p).toMatchObject({ isBanned: true, isErrated: true, isSuspended: true, costRelation: 'equal' });
+    expect(p).toMatchObject({ isErrated: true, costRelation: 'equal' });
 
     const hp = buildUnifiedSearchParams(p);
-    expect(hp.get('isBanned')).toBe('true');
     expect(hp.get('isErrated')).toBe('true');
-    expect(hp.get('isSuspended')).toBe('true');
     expect(hp.get('costRelation')).toBe('equal');
 
     const chipIds = filterChips(f, 'all').map((c) => c.id);
-    expect(chipIds).toEqual(expect.arrayContaining(['isBanned', 'isErrated', 'isSuspended', 'costRelation']));
-    expect(removeChip(f, 'isBanned').isBanned).toBe(false);
+    expect(chipIds).toEqual(expect.arrayContaining(['isErrated', 'costRelation']));
     expect(removeChip(f, 'isErrated').isErrated).toBe(false);
-    expect(removeChip(f, 'isSuspended').isSuspended).toBe(false);
     expect(removeChip(f, 'costRelation').costRelation).toBe('');
   });
 });

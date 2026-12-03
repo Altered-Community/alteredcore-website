@@ -154,17 +154,9 @@
             }
           </div>
 
-          @if (c.isBanned || c.isSuspended || c.isErrated) {
+          @if (c.isErrated) {
             <div class="card-detail-badges">
-              @if (c.isBanned) {
-                <span class="ac-badge ac-badge--red" i18n="@@cardDetail.banned">Banni</span>
-              }
-              @if (c.isSuspended) {
-                <span class="ac-badge ac-badge--orange" i18n="@@cardDetail.suspended">Suspendu</span>
-              }
-              @if (c.isErrated) {
-                <span class="ac-badge ac-badge--blue" i18n="@@cardDetail.errated">Erratum</span>
-              }
+              <span class="ac-badge ac-badge--blue" i18n="@@cardDetail.errated">Erratum</span>
             </div>
           }
 

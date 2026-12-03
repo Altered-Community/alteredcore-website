@@ -7,6 +7,10 @@ namespace TournamentReports\Deckfmt;
  * turn decoded ids back into a card reference string — one table per wire
  * format version, ported from GameApi's embedded Deckfmt/Config/v*.json.
  *
+ * CardApi publishes the tables too (deckfmt/manifest.json): the newer
+ * revisions and versions are loaded at runtime (RemoteTables), so a new set
+ * decodes without a deploy; VERSIONS below stays the fallback.
+ *
  * Adding a set/faction/rarity/product that fits the current bit-packing
  * scheme is a data-only change: add it to VERSIONS below. A structural
  * change (different bit widths, a new "has extra field" rule — see
@@ -111,6 +115,7 @@ class DeckfmtConfig
     ];
 
     private static array $instances = [];
+    private static ?array $tables = null;
 
     public int $version;
     public bool $instanceNumberAppliesToAllRarities;
@@ -230,23 +235,78 @@ class DeckfmtConfig
         return $this->productIdByCode[$code];
     }
 
+    /**
+     * The tables in use, version => table: the embedded VERSIONS, then the newer revisions and versions CardApi
+     * publishes (RemoteTables, cached in the plugin's data/ directory).
+     *
+     * @return array<int, array>
+     */
+    public static function tables(): array
+    {
+        if (self::$tables === null) {
+            $embedded = [];
+            foreach (self::VERSIONS as $version => $table) {
+                $embedded[$version] = $table + ['version' => $version, 'revision' => 1];
+            }
+            self::$tables = RemoteTables::merge($embedded);
+        }
+        return self::$tables;
+    }
+
+    /** Replaces the tables in use (tests), null goes back to the embedded and published ones. */
+    public static function useTables(?array $tables): void
+    {
+        self::$tables = $tables;
+        self::$instances = [];
+    }
+
+    /**
+     * Why $newer (a later revision of $known's version) cannot replace $known, null when it can: it must keep every
+     * set, faction, rarity and product with the same id and bits, so a blob already encoded decodes exactly as before.
+     */
+    public static function cannotReplace(array $known, array $newer): ?string
+    {
+        if ((bool) $newer['instanceNumberAppliesToAllRarities'] !== (bool) $known['instanceNumberAppliesToAllRarities']) {
+            return 'instanceNumberAppliesToAllRarities changed';
+        }
+        $newerSets = array_column($newer['sets'], null, 'id');
+        foreach ($known['sets'] as $set) {
+            $other = $newerSets[$set['id']] ?? null;
+            if ($other === null || $other['code'] !== $set['code']
+                || (int) $other['numberInFactionBits'] !== (int) $set['numberInFactionBits']
+                || (bool) $other['legacyRarityBits'] !== (bool) $set['legacyRarityBits']) {
+                return "set {$set['id']} ({$set['code']}) changed or removed";
+            }
+        }
+        foreach (['factions' => 'faction', 'rarities' => 'rarity', 'products' => 'product'] as $key => $kind) {
+            $theirs = array_column($newer[$key] ?? [], 'code', 'id');
+            foreach ($known[$key] ?? [] as $entry) {
+                if (($theirs[$entry['id']] ?? null) !== $entry['code']) {
+                    return "$kind {$entry['id']} ({$entry['code']}) changed or removed";
+                }
+            }
+        }
+        return null;
+    }
+
     public static function latest(): int
     {
-        return max(array_keys(self::VERSIONS));
+        return max(array_keys(self::tables()));
     }
 
     public static function isKnownVersion(int $version): bool
     {
-        return isset(self::VERSIONS[$version]);
+        return isset(self::tables()[$version]);
     }
 
     public static function for(int $version): self
     {
-        if (!isset(self::VERSIONS[$version])) {
+        $tables = self::tables();
+        if (!isset($tables[$version])) {
             throw new DecodingException("Invalid version ($version)");
         }
         if (!isset(self::$instances[$version])) {
-            self::$instances[$version] = new self($version, self::VERSIONS[$version]);
+            self::$instances[$version] = new self($version, $tables[$version]);
         }
         return self::$instances[$version];
     }

@@ -117,24 +117,16 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     unified.done();
   });
 
-  it('toggles Banned, Errated, Suspended status chips and selects Cost Relation on unified search', () => {
+  it('toggles Errated status chip and selects Cost Relation on unified search', () => {
     const { fixture, el, done } = setup(defaultFilters('all'), true, 'all');
 
     const statusBtns = () =>
       [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Statut"] button')];
-    expect(statusBtns().map((b) => b.textContent?.trim())).toEqual(['Banni', 'Erratum', 'Suspendu']);
+    expect(statusBtns().map((b) => b.textContent?.trim())).toEqual(['Erratum']);
 
     statusBtns()[0].click();
     fixture.detectChanges();
-    expect(fixture.componentInstance.value().isBanned).toBe(true);
-
-    statusBtns()[1].click();
-    fixture.detectChanges();
     expect(fixture.componentInstance.value().isErrated).toBe(true);
-
-    statusBtns()[2].click();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.value().isSuspended).toBe(true);
 
     const costRelTrigger = el.querySelector<HTMLButtonElement>('ac-select button[aria-label^="Gestion des coûts"]');
     expect(costRelTrigger).not.toBeNull();
@@ -149,20 +141,13 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     done();
   });
 
-  it('shows Banned and Suspended (without Errated or Cost Relation) on owned/collection tabs and none on favorites', () => {
-    for (const src of ['owned', 'collection'] as const) {
+  it('hides Status and Cost Relation on owned/collection/favorites tabs', () => {
+    for (const src of ['owned', 'collection', 'favorites'] as const) {
       TestBed.resetTestingModule();
       const { el, done } = setup(defaultFilters(src), true, src);
-      const statusLabels = [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Statut"] button')].map((b) => b.textContent?.trim());
-      expect(statusLabels).toEqual(['Banni', 'Suspendu']);
+      expect(el.querySelector('[aria-label="Statut"]')).toBeNull();
       expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
       done();
     }
-
-    TestBed.resetTestingModule();
-    const fav = setup(defaultFilters('favorites'), true, 'favorites');
-    expect(fav.el.querySelector('[aria-label="Statut"]')).toBeNull();
-    expect(fav.el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
-    fav.done();
   });
 });

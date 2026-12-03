@@ -138,9 +138,7 @@ export interface CardSearchParams {
   hasNoEffect?: boolean;
   /** At least one power at 0 (unified search `hasZeroPower`). */
   hasZeroPower?: boolean;
-  isBanned?: boolean;
   isErrated?: boolean;
-  isSuspended?: boolean;
   /** Artists, exact names (unified search `artist[]`). */
   artists?: string[];
   /** Words of the card's text (unified search `effectText`; the cards API has no such filter). */

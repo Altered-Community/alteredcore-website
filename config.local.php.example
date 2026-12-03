@@ -71,6 +71,14 @@ define('DECKS_API_URL',     'https://decks.alteredcore.org');
 // revalidates Frontier decks. DeckApi's Formats:ManifestUrl must point to the same
 // manifest as FORMATS_MANIFEST_URL. Leave empty to skip.
 define('DECKS_API_MAINTENANCE_KEY', '');
+// Card referential (CardApi, feature card-referential: Admin > Referential · …). Production only: leave empty on
+// preprod (the pages then say CardApi is not configured); to develop, point to a local CardApi.
+//   CARDAPI_URL:       server-side base, e.g. https://cardapi.altered.re
+//   CARDAPI_ADMIN_KEY: CardApi's ApiKeys:Admin (ADMIN_API_KEY of the cardapi-prod secrets). Never sent to browsers.
+//   CARDAPI_CARDSDATA_REPO_URL: optional, the CardsData repository the release links point to.
+define('CARDAPI_URL',       '');
+define('CARDAPI_ADMIN_KEY', '');
+// define('CARDAPI_CARDSDATA_REPO_URL', 'https://github.com/Altered-Re-Union/CardsData');
 define('CDN_URL',           'https://cdn.alteredcore.org');
 // Digital ownership service (AlteredOwnership).
 //   OWNERSHIP_API_URL: server-side base the website proxies to (GET /api/collection).

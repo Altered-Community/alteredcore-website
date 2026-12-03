@@ -227,11 +227,6 @@ function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $per
     $numPlan = cacPlanNumericFilter($get, $numericMap);
     array_push($parts, ...$numPlan['queryParts']);
 
-    foreach (['isBanned', 'isSuspended'] as $flag) {
-        $val = $get[$flag] ?? '';
-        if ($val === 'true' || $val === 'false') $parts[] = $flag . '=' . $val;
-    }
-
     if (isset($get['name']) && is_string($get['name']) && $get['name'] !== '') {
         $parts[] = 'name=' . rawurlencode($get['name']);
     }
