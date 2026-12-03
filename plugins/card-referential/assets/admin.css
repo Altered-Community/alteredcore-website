@@ -12,6 +12,20 @@
     .cr-search { grid-template-columns: minmax(0, 1fr); }
 }
 .cr-search .ac-field { margin: 0; }
+/* A search without a second filter: text, checkbox, buttons. */
+.cr-search--text { grid-template-columns: minmax(0, 1fr) auto auto; }
+@media (max-width: 767.98px) {
+    .cr-search--text { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Suggestions under a text field (design-system listbox panel), over what follows. */
+.cr-suggest { position: relative; }
+.cr-suggest > .ac-listbox__panel {
+    position: absolute;
+    top: calc(100% + var(--ac-space-1));
+    left: 0;
+    width: max(100%, 280px);
+}
 
 .cr-align-end { align-items: flex-end; }
 .cr-align-end .ac-field { margin: 0; }
