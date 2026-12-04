@@ -3,10 +3,10 @@
 The decks section of Altered Re:Builder (Angular 22), an SPA page of the shell (manifest v2, `"type": "spa"`,
 Shadow DOM). Re:Builder only exists as this plugin: there is no standalone app any more (no `index.html`, no
 Capacitor build, no auth BFF); it uses the site's session, header, menu and design system. It replaces the
-site's decks pages and card search for the
-visitors who turn on **Beta Deckbuilder** in the account menu (cookie `ac_beta`, this browser only), at the
-same URLs: `/pages/decks`, `/pages/deck?id=…`, `/pages/deckbuilder?id=…` and `/pages/cards` (manifest `beta_slugs`). Without
-it, those URLs stay the pages of `core-altered-cards`. Shared links, QR codes and the site's own links
+site's decks pages and card search while **Beta Deckbuilder** is on (the default for every visitor), at the
+same URLs: `/pages/decks`, `/pages/deck?id=…`, `/pages/deckbuilder?id=…` and `/pages/cards` (manifest `beta_slugs`). A
+visitor who turns it off in the account menu (cookie `ac_beta=0`, this browser only) gets back the pages of
+`core-altered-cards` at those URLs. Shared links, QR codes and the site's own links
 (`card.php`, tournament-reports) therefore open one or the other deckbuilder, and the site's Decks menu keeps
 its single **Decks** entry. The pages it replaces keep answering their own calls (`?ajax=…`, form posts).
 
