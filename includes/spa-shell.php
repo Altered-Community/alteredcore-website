@@ -442,6 +442,7 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
 
     $services = [
         'cards'   => spaPublicServiceUrl('CARDS_API'),
+        'cardApi' => spaPublicServiceUrl('CARDAPI') ?: 'https://cardapi.altered.re',
         'cdn'     => spaPublicServiceUrl('CDN'),
         'uniques' => spaPublicServiceUrl('UNIQUES_API'),
     ];

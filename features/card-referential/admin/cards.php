@@ -1,7 +1,7 @@
 <?php
 // Admin > Référentiel · Cartes. Three views, all served by CardApi:
 //   (default)       family search: name in any locale, or a card reference (opens that print);
-//   &family=<id>    family page: names / flavor texts (5 locales), card type, sub types; prints; uniques; lore; history;
+//   &family=<id>    family page: names / flavor texts (5 locales), card type, sub types; prints; uniques; lore; rules Q&A; history;
 //   &print=<ref>    one print (non-unique or unique): artist, collector number, flags, stats; its ability lines.
 // Every write is a pending change in CardApi until a release publishes it (Admin > Référentiel · Releases).
 require_once dirname(__DIR__) . '/includes/client.php';
@@ -226,7 +226,7 @@ if ($printRef !== '') {
 // ── One family ────────────────────────────────────────────────────────────────────────────────────────────────
 if ($familyId > 0) {
     if (!crPageStart(crT('cards_title'), 'layers')) return;
-    $tab  = in_array($_GET['tab'] ?? '', ['texts', 'prints', 'uniques', 'lore', 'history'], true) ? $_GET['tab'] : 'texts';
+    $tab  = in_array($_GET['tab'] ?? '', ['texts', 'prints', 'uniques', 'lore', 'rulings', 'history'], true) ? $_GET['tab'] : 'texts';
     $page = max(1, (int) ($_GET['page'] ?? 1));
     $requests = ['family' => ['/api/families/' . $familyId, []], 'refs' => ['/api/referentials', []]];
     if ($tab === 'prints')  $requests['artists'] = ['/api/artists', []];
@@ -260,7 +260,7 @@ if ($familyId > 0) {
     </section>
 
     <nav class="ac-tabs ac-tabs--underline" aria-label="<?= h(crT('family_sections')) ?>">
-        <?php foreach (['texts' => null, 'prints' => count($prints), 'uniques' => (int) ($data['uniqueCount'] ?? 0), 'lore' => count($data['lore'] ?? []), 'history' => null] as $t => $count): ?>
+        <?php foreach (['texts' => null, 'prints' => count($prints), 'uniques' => (int) ($data['uniqueCount'] ?? 0), 'lore' => count($data['lore'] ?? []), 'rulings' => count($data['rulings'] ?? []), 'history' => null] as $t => $count): ?>
         <a href="<?= h($tabUrl($t)) ?>"<?= $tab === $t ? ' aria-current="page"' : '' ?>><?= h(crT('tab_' . $t)) ?><?php if ($count !== null): ?> <span class="ac-tabs__count"><?= (int) $count ?></span><?php endif; ?></a>
         <?php endforeach; ?>
     </nav>
@@ -397,6 +397,28 @@ if ($familyId > 0) {
                 <li class="ac-list__item">
                     <a href="<?= h(crAdminUrl('cardref-lore', ['id' => $l['id']])) ?>"><?= h((string) ($l['name'] ?? '') ?: crT('lore_untitled')) ?></a>
                     <span class="ac-text-small ac-text-muted"><?= h(implode(' · ', array_filter([(string) ($l['cardReference'] ?? '') ?: crT('lore_family_lore'), (string) ($l['narrator'] ?? '')]))) ?></span>
+                </li>
+            <?php endforeach; ?>
+            </ul></div>
+        <?php endif;
+
+    elseif ($tab === 'rulings'):
+        $rulings = $data['rulings'] ?? [];
+        ?>
+        <div class="ac-row ac-row--between">
+            <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('rulings_family_hint')) ?></p>
+            <?php if ($canEdit && adminHasSection('cardref-rulings')): ?>
+            <a class="ac-button ac-button--secondary ac-button--sm" href="<?= h(crAdminUrl('cardref-rulings', ['new' => 1, 'family' => $familyId])) ?>"><?= ac_icon('plus') ?> <?= h(crT('ruling_new')) ?></a>
+            <?php endif; ?>
+        </div>
+        <?php if ($rulings === []): ?>
+            <div class="ac-empty"><p class="ac-empty__title"><?= h(crT('rulings_none')) ?></p></div>
+        <?php else: ?>
+            <div class="ac-card ac-card--flush"><ul class="ac-list">
+            <?php foreach ($rulings as $r): ?>
+                <li class="ac-list__item">
+                    <a href="<?= h(crAdminUrl('cardref-rulings', ['id' => $r['id']])) ?>"><?= h((string) ($r['question']['en_US'] ?? '') ?: crT('ruling_untitled')) ?></a>
+                    <span class="ac-text-small ac-text-muted"><?= h(implode(' · ', array_filter([($r['scope'] ?? []) === [] ? crT('ruling_scope_all') : implode(' ', $r['scope']), (string) ($r['date'] ?? '')]))) ?></span>
                 </li>
             <?php endforeach; ?>
             </ul></div>

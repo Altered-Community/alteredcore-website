@@ -155,13 +155,14 @@
     },
     "card-referential": {
       "name": "Card referential",
-      "description_en": "Admin of the card referential (CardApi): cards, lore, releases to CardsData, search index, formats and Deckfmt publications.",
-      "description_fr": "Administration du référentiel de cartes (CardApi) : cartes, lore, releases vers CardsData, index de recherche, formats et publications Deckfmt.",
+      "description_en": "Admin of the card referential (CardApi): cards, lore, rules Q&A, releases to CardsData, search index, formats and Deckfmt publications.",
+      "description_fr": "Administration du référentiel de cartes (CardApi) : cartes, lore, Q&R de règles, releases vers CardsData, index de recherche, formats et publications Deckfmt.",
       "icon": "layers",
       "dir": "features/card-referential",
       "admin": [
         { "section": "cardref-cards", "file": "admin/cards.php", "label_en": "Referential · Cards", "label_fr": "Référentiel · Cartes", "icon": "layers" },
         { "section": "cardref-lore", "file": "admin/lore.php", "label_en": "Referential · Lore", "label_fr": "Référentiel · Lore", "icon": "book-open" },
+        { "section": "cardref-rulings", "file": "admin/rulings.php", "label_en": "Referential · Rulings", "label_fr": "Référentiel · Q&R de règles", "icon": "message-circle-question" },
         { "section": "cardref-releases", "file": "admin/releases.php", "label_en": "Referential · Releases", "label_fr": "Référentiel · Releases", "icon": "git-branch" },
         { "section": "cardref-index", "file": "admin/search-index.php", "label_en": "Referential · Search index", "label_fr": "Référentiel · Index de recherche", "icon": "search" },
         { "section": "cardref-formats", "file": "admin/formats.php", "label_en": "Referential · Formats", "label_fr": "Référentiel · Formats", "icon": "list-checks" },

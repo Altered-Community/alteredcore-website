@@ -112,6 +112,7 @@ function crChangeTarget(string $entityType, string $entityKey): ?array {
         'cardFamily'                          => ['cardref-cards', ['family' => $entityKey]],
         'print', 'uniquePrint', 'printEffects' => ['cardref-cards', ['print' => $entityKey]],
         'loreStory'                           => ['cardref-lore', ['id' => $entityKey]],
+        'ruling'                              => ['cardref-rulings', ['id' => $entityKey]],
         'banlist'                             => ['cardref-banlists', ['list' => $entityKey]],
         default                               => null,
     };

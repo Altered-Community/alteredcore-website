@@ -282,10 +282,26 @@ describe('SiteBootstrapService', () => {
     const bootstrap = TestBed.inject(SiteBootstrapService);
 
     expect(bootstrap.decksApiUrl()).toBe('');
+    expect(bootstrap.cardApiUrl()).toBe('https://cards.alteredcore.org');
     expect(bootstrap.isAdmin()).toBe(true);
     expect(bootstrap.isFeatureHidden('decks')).toBe(false);
     expect(bootstrap.maintenanceTitle()).toBe('Back soon');
     expect(bootstrap.maintenanceText()).toBe('Upgrading servers');
     expect(bootstrap.codePageSlugs()).toEqual(['custom-php-tool']);
+  });
+
+  it('exposes cardApiUrl trimmed when services.cardApi is configured', () => {
+    mountBootstrapScript({
+      baseUrl: '',
+      services: { cards: 'https://cards.test/', cardApi: 'https://cardapi.test/' },
+    });
+    initRuntimeBootstrap(document);
+
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+    });
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+
+    expect(bootstrap.cardApiUrl()).toBe('https://cardapi.test');
   });
 });

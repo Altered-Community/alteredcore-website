@@ -375,4 +375,30 @@ describe('CardCatalogService', () => {
     expect(legacy.get('isErrated')).toBe('true');
     expect(legacy.get('costRelation')).toBe('recallHigher');
   });
+
+  it('routes groupDetails() and siblingPrints() through services.cardApi when configured', () => {
+    setRuntimeConfigForTests({ services: { cardApi: 'https://cardapi.test/' } });
+    try {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+      const cardApiCatalog = TestBed.inject(CardCatalogService);
+      const cardApiHttp = TestBed.inject(HttpTestingController);
+
+      expect(cardApiCatalog.cardApiBaseUrl).toBe('https://cardapi.test');
+
+      cardApiCatalog.groupDetails('ALT_CORE_B_AX_04_C', 'en').subscribe();
+      cardApiHttp
+        .expectOne((r) => r.url === 'https://cardapi.test/api/card_groups' && r.params.get('cards.reference') === 'ALT_CORE_B_AX_04_C')
+        .flush({ member: [] });
+
+      cardApiCatalog.siblingPrints('Kelon Elemental', 'AX', 'en').subscribe();
+      cardApiHttp
+        .expectOne((r) => r.url === 'https://cardapi.test/api/card_groups' && r.params.get('name[en]') === 'Kelon Elemental')
+        .flush({ member: [] });
+
+      cardApiHttp.verify();
+    } finally {
+      resetRuntimeConfigForTests();
+    }
+  });
 });

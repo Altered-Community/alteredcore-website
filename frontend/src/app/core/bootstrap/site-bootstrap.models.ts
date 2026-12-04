@@ -79,6 +79,7 @@ export interface SiteBootstrapPayload {
   };
   services: {
     cards: string;
+    cardApi?: string;
     cdn: string;
     uniques: string;
     decks?: string;

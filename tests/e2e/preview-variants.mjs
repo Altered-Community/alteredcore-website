@@ -67,7 +67,8 @@ const browser = await chromium.launch();
 for (const viewportName of scenario.viewports ?? ['desktop', 'mobile']) {
   const context = await browser.newContext({ ...VIEWPORTS[viewportName], baseURL: BASE_URL });
   const cookies = [{ name: 'alteredcore_consent', value: '1', url: BASE_URL }];
-  if (scenario.beta) cookies.push({ name: 'ac_beta', value: '1', url: BASE_URL });
+  // « Beta Deckbuilder » is on by default: '0' for the site's own pages.
+  if (!scenario.beta) cookies.push({ name: 'ac_beta', value: '0', url: BASE_URL });
   await context.addCookies(cookies);
   const page = await context.newPage();
   if (scenario.user) await login(page, scenario.user);

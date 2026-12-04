@@ -199,6 +199,10 @@ export class CardCatalogService {
     return this.bootstrap.cardsApiUrl();
   }
 
+  get cardApiBaseUrl(): string {
+    return this.bootstrap.cardApiUrl();
+  }
+
   private readonly unifiedCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE);
   private readonly legacyCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE);
   private readonly facetsCache = new LruCache<string, Observable<Record<string, number> | null>>(SEARCH_CACHE_SIZE);
@@ -253,10 +257,10 @@ export class CardCatalogService {
     return page$;
   }
 
-  /** Fetch a single Unique or non-Unique card by reference (`GET /api/v2/card/{ref}` with legacy fallback). */
+  /** Fetch a single Unique or non-Unique card by reference (`GET /api/v2/card/{ref}` with CardApi fallback). */
   byReference(reference: string, locale = 'en'): Observable<Card> {
     const legacy$ = this.http.get<Card>(
-      `${this.legacyBaseUrl}/api/cards/reference/${encodeURIComponent(reference)}`,
+      `${this.cardApiBaseUrl}/api/cards/reference/${encodeURIComponent(reference)}`,
       { params: { locale } },
     );
     if (!this.baseUrl) return legacy$;
@@ -329,9 +333,9 @@ export class CardCatalogService {
 
   /** Rulings, lore entries, and sibling prints of a card's group (`GET /api/card_groups`). */
   groupDetails(reference: string, lang: string = cardLocale()): Observable<CardGroupDetails> {
-    if (!this.legacyBaseUrl || !reference) return of({ rulings: [], lore: [], prints: [] });
+    if (!this.cardApiBaseUrl || !reference) return of({ rulings: [], lore: [], prints: [] });
     return this.http
-      .get<CardGroupsDetailsResponse>(`${this.legacyBaseUrl}/api/card_groups`, {
+      .get<CardGroupsDetailsResponse>(`${this.cardApiBaseUrl}/api/card_groups`, {
         params: { 'cards.reference': reference, itemsPerPage: '1' },
       })
       .pipe(
@@ -361,10 +365,10 @@ export class CardCatalogService {
    */
   siblingPrints(name: string, factionCode: string, lang: string = cardLocale()): Observable<CardGroupPrint[]> {
     const trimmedName = name.trim();
-    if (!this.legacyBaseUrl || !trimmedName) return of([]);
+    if (!this.cardApiBaseUrl || !trimmedName) return of([]);
     let params = new HttpParams().set(`name[${lang}]`, trimmedName).set('itemsPerPage', '20');
     if (factionCode) params = params.append('faction.code[]', factionCode);
-    return this.http.get<{ member?: RawSiblingCardGroup[] }>(`${this.legacyBaseUrl}/api/card_groups`, { params }).pipe(
+    return this.http.get<{ member?: RawSiblingCardGroup[] }>(`${this.cardApiBaseUrl}/api/card_groups`, { params }).pipe(
       map((resp) => {
         const out: CardGroupPrint[] = [];
         const seen = new Set<string>();

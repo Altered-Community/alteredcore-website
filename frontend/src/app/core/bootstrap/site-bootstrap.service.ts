@@ -222,6 +222,7 @@ export class SiteBootstrapService {
   readonly flash = computed(() => this.state().flash);
 
   readonly cardsApiUrl = computed(() => this.state().services.cards.replace(/\/+$/, ''));
+  readonly cardApiUrl = computed(() => (this.state().services.cardApi || this.state().services.cards).replace(/\/+$/, ''));
   readonly uniquesApiUrl = computed(() => this.state().services.uniques.replace(/\/+$/, ''));
   readonly decksApiUrl = computed(() => (this.state().services.decks ?? '').replace(/\/+$/, ''));
   readonly collectionApiUrl = computed(() => (this.state().services.collection ?? '').replace(/\/+$/, ''));

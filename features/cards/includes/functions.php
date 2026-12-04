@@ -308,6 +308,19 @@ function cacDeckOwnerPseudo(array $deck): ?string
 }
 
 /**
+ * CardApi's base URL as browsers reach it, for its public read endpoints (a card, a family, the old cards API's card_groups and cards/reference): CARDAPI_PUBLIC_URL, else
+ * CARDAPI_URL, else production's. Those endpoints are public and open to any origin, so preprod reads production's
+ * referential too.
+ */
+function cacCardApiPublicUrl(): string
+{
+    foreach (['CARDAPI_PUBLIC_URL', 'CARDAPI_URL'] as $const) {
+        if (defined($const) && (string)constant($const) !== '') return rtrim((string)constant($const), '/');
+    }
+    return 'https://cardapi.altered.re';
+}
+
+/**
  * The decks API's format rules (GET /api/formats: limits, sets, banned/suspended cards, Unique allowlist), cached for
  * 10 minutes in the system temp directory; the last good copy is used when the API fails. Null when never fetched.
  */

@@ -50,6 +50,7 @@ assertSame(false, crShortInput('40000'), 'short: out of range');
 assertSame(['cardref-cards', ['family' => '302']], crChangeTarget('cardFamily', '302'), 'target: family');
 assertSame(['cardref-cards', ['print' => 'ALT_CORE_B_AX_04_C']], crChangeTarget('printEffects', 'ALT_CORE_B_AX_04_C'), 'target: abilities -> print');
 assertSame(['cardref-banlists', ['list' => 'frontier:S2']], crChangeTarget('banlist', 'frontier:S2'), 'target: ban list');
+assertSame(['cardref-rulings', ['id' => 'r-1']], crChangeTarget('ruling', 'r-1'), 'target: ruling');
 assertSame(null, crChangeTarget('formatSeason', 'frontier:S2'), 'target: none yet for seasons');
 
 // Formatting.
