@@ -312,8 +312,8 @@ var AlteredCard = {
     cardLang: <?= json_encode($cardLang) ?>,
     uiLang:   <?= json_encode($uiLang) ?>,
     isUnique: <?= $_refIsUnique ? 'true' : 'false' ?>,
-    apiBase:  <?= json_encode(CARDS_API_URL) ?>,
-    uniquesApiBase: <?= json_encode(defined('UNIQUES_API_URL') ? UNIQUES_API_URL : '') ?>,
+    // CardApi's copy of the old cards API (same /api/card_groups and /api/cards/reference payloads), uniques included.
+    apiBase:  <?= json_encode(cacCardApiPublicUrl()) ?>,
     uniquesFrontierFormat: <?= json_encode(cacUniquesFrontierFormat()) ?>,
     cdnBase:  <?= json_encode(CDN_URL) ?>,
     baseUrl:  <?= json_encode(BASE_URL) ?>,
@@ -370,9 +370,6 @@ var AlteredCard = {
     var uiLang   = AlteredCard.uiLang;
     var isUnique = AlteredCard.isUnique;
     var API      = AlteredCard.apiBase;
-    // rust-cards-api (Uniques), used instead of API/card_groups when configured —
-    // dev-local only for now. Falls back to the old two-call flow when empty.
-    var UNIQUES_API = isUnique ? (AlteredCard.uniquesApiBase || '') : '';
     var CDN      = AlteredCard.cdnBase;
     var BASE     = AlteredCard.baseUrl;
     var txt      = AlteredCard.txt;
@@ -382,80 +379,21 @@ var AlteredCard = {
     var altLoaded  = false;
     var rendererLoaded = false;
 
-    // rust-cards-api locale maps use long codes (en_US, fr_FR, ...); the rest of
-    // this page's loc()/renderEffects()/etc. already key off short codes (en, fr)
-    // since that's what the old Cards API returns. Convert once on fetch.
-    var LOCALE_MAP_LONG = { en: 'en_US', fr: 'fr_FR', de: 'de_DE', it: 'it_IT', es: 'es_ES' };
-    function toShortLocaleMap(map) {
-        var out = {};
-        Object.keys(LOCALE_MAP_LONG).forEach(function (short) {
-            var long = LOCALE_MAP_LONG[short];
-            if (map && (map[long] !== undefined || map[short] !== undefined)) {
-                out[short] = map[long] !== undefined ? map[long] : map[short];
-            }
-        });
-        return out;
-    }
-
-    // Adapt a CardV2 object (GET /api/v2/card/{ref}) into the {group, card} shape
-    // the rest of this file's renderCard()/switchLang() already expect (modeled on
-    // the old API's /api/card_groups + /api/cards/reference split). Fields the new
-    // API doesn't have (rarity, cardType, isBanned/isSuspended/isErrated,
-    // cardRulings, loreEntries, collectorNumberFormatedId) are left unset — the
-    // existing render code already handles their absence gracefully.
-    function adaptUniqueCard(c) {
-        var group = {
-            name: toShortLocaleMap(c.name || {}),
-            faction: c.faction,
-            mainEffect: toShortLocaleMap(c.mainEffect || {}),
-            echoEffect: toShortLocaleMap(c.echoEffect || {}),
-        };
-        var card = {
-            set: c.set,
-            cardSubTypes: c.cardSubTypes,
-            mainCost: c.mainCost,
-            recallCost: c.recallCost,
-            forestPower: c.forestPower,
-            mountainPower: c.mountainPower,
-            oceanPower: c.oceanPower,
-        };
-        return { group: group, card: card };
-    }
-
-    if (isUnique && UNIQUES_API) {
-        // Single call: no cross-rarity "other prints" data exists in this API, so
-        // the "Cartes Altérées" tab (which relies on it) is hidden below.
-        var altTabBtnEarly = document.getElementById('tab-altered-btn');
-        if (altTabBtnEarly) altTabBtnEarly.style.display = 'none';
-
-        fetch(UNIQUES_API + '/api/v2/card/' + encodeURIComponent(ref), { headers: { 'Accept': 'application/json' } })
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-            .then(function (c) {
-                var adapted = adaptUniqueCard(c);
-                groupData = adapted.group;
-                cardData  = adapted.card;
-                renderCard(groupData, cardData, lang);
-            })
-            .catch(function () {
-                showError(txt.err_connect);
-            });
-    } else {
-        // fetch both APIs in parallel
-        Promise.all([
-            fetch(API + '/api/card_groups?cards.reference=' + encodeURIComponent(ref) + '&itemsPerPage=1', { headers: { 'Accept': 'application/json' } })
-                .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
-            fetch(API + '/api/cards/reference/' + encodeURIComponent(ref) + '?locale=' + encodeURIComponent(lang), { headers: { 'Accept': 'application/json' } })
-                .then(function (r) { return r.ok ? r.json() : {}; }),
-        ]).then(function (results) {
-            var groupResp = results[0];
-            groupData = groupResp.member && groupResp.member[0] ? groupResp.member[0] : null;
-            cardData  = results[1];
-            if (!groupData) { showError(txt.not_found); return; }
-            renderCard(groupData, cardData, lang);
-        }).catch(function () {
-            showError(txt.err_connect);
-        });
-    }
+    // fetch both APIs in parallel
+    Promise.all([
+        fetch(API + '/api/card_groups?cards.reference=' + encodeURIComponent(ref) + '&itemsPerPage=1', { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
+        fetch(API + '/api/cards/reference/' + encodeURIComponent(ref) + '?locale=' + encodeURIComponent(lang), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : {}; }),
+    ]).then(function (results) {
+        var groupResp = results[0];
+        groupData = groupResp.member && groupResp.member[0] ? groupResp.member[0] : null;
+        cardData  = results[1];
+        if (!groupData) { showError(txt.not_found); return; }
+        renderCard(groupData, cardData, lang);
+    }).catch(function () {
+        showError(txt.err_connect);
+    });
 
     // main render
     function renderCard(group, card, l) {
@@ -767,20 +705,14 @@ var AlteredCard = {
             if (imgEl) imgEl.src = cdnUrl(ref, l);
         }
 
-        if (isUnique && UNIQUES_API) {
-            // rust-cards-api already returned every locale on the initial fetch
-            // (adaptUniqueCard converted it to the short-code shape) — no re-fetch.
-            applyLangUpdate(cardData, l);
-        } else {
-            // Re-fetch localized effects for new language
-            fetch(API + '/api/cards/reference/' + encodeURIComponent(ref) + '?locale=' + encodeURIComponent(l), { headers: { 'Accept': 'application/json' } })
-                .then(function (r) { return r.ok ? r.json() : {}; })
-                .then(function (card) {
-                    if (seq !== _switchSeq) return;
-                    cardData = card;
-                    applyLangUpdate(card, l);
-                });
-        }
+        // Re-fetch localized effects for new language
+        fetch(API + '/api/cards/reference/' + encodeURIComponent(ref) + '?locale=' + encodeURIComponent(l), { headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : {}; })
+            .then(function (card) {
+                if (seq !== _switchSeq) return;
+                cardData = card;
+                applyLangUpdate(card, l);
+            });
 
         // Replace, not push: switching the card language must not add Back steps.
         history.replaceState(history.state, '', '?ref=' + encodeURIComponent(ref) + '&card_lang=' + encodeURIComponent(l));
