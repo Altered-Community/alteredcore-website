@@ -3,7 +3,7 @@
     "id":          "card-referential",
     "name":        "Card referential",
     "version":     "1.0.0",
-    "description": "Admin of the card referential (CardApi): cards, lore, releases to CardsData, search index, formats and Deckfmt publications",
+    "description": "Admin of the card referential (CardApi): cards, lore, rules Q&A, releases to CardsData, search index, formats and Deckfmt publications",
     "author":      "AlteredCore",
     "icon":        "layers",
 
@@ -21,6 +21,13 @@
             "label_en": "Referential · Lore",
             "label_fr": "Référentiel · Lore",
             "icon":     "book-open"
+        },
+        {
+            "section":  "cardref-rulings",
+            "file":     "admin/rulings.php",
+            "label_en": "Referential · Rulings",
+            "label_fr": "Référentiel · Q&R de règles",
+            "icon":     "message-circle-question"
         },
         {
             "section":  "cardref-releases",
