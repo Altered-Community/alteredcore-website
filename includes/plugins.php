@@ -84,11 +84,14 @@ function ownershipIsActive(): bool {
         && isset($GLOBALS['_ac_active_plugins']['ownership']);
 }
 
-/** Cookie of « Beta Deckbuilder » (account menu of the theme): '1' when the visitor turned it on, in this browser. */
+/**
+ * Cookie of « Beta Deckbuilder » (account menu of the theme): on by default for every visitor; '0' when the visitor
+ * turned it off, in this browser.
+ */
 const AC_BETA_COOKIE = 'ac_beta';
 
 function betaModeOn(): bool {
-    return ($_COOKIE[AC_BETA_COOKIE] ?? '') === '1';
+    return ($_COOKIE[AC_BETA_COOKIE] ?? '') !== '0';
 }
 
 /**

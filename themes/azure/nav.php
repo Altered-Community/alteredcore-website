@@ -417,11 +417,12 @@ foreach ($__navItems as $__ni) {
         if (!acc.hidden && !acc.contains(e.target) && !accBtn.contains(e.target)) accPanel.setOpen(false);
     });
 
-    // « Beta Deckbuilder »: a cookie of this browser, read by the page router (pages/_router.php), then a reload
+    // « Beta Deckbuilder »: on by default; turning it off sets a cookie '0' in this browser, read by the page router
+    // (pages/_router.php), then a reload
     var beta = acc ? acc.querySelector('[data-az-beta]') : null;
     if (beta) beta.addEventListener('change', function () {
         var on = beta.checked;
-        document.cookie = beta.dataset.azBeta + '=' + (on ? '1; max-age=31536000' : '; max-age=0')
+        document.cookie = beta.dataset.azBeta + '=' + (on ? '; max-age=0' : '0; max-age=31536000')
             + '; path=' + beta.dataset.azBetaPath + '; SameSite=Lax';
         location.replace(location.href.split('#')[0]); // a GET, even on a page rendered by a form post
     });

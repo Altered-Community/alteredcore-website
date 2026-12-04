@@ -16,11 +16,14 @@ test.describe('Shell · SPA pages', () => {
     }
     expect((await request.get('/pages/decks/anything')).status()).toBe(404);
     expect((await request.get('/pages/news/anything')).status()).toBe(404);
-    // Without the beta, the site's own decks pages and deck builder.
-    for (const path of ['/pages/decks', '/pages/deckbuilder']) {
+    // Beta on by default: without the cookie, Re:Builder; turned off (cookie '0'), the site's own pages.
+    for (const path of ['/pages/decks', '/pages/deckbuilder', '/pages/cards']) {
       const res = await request.get(path, { headers: { Cookie: '' } });
       expect(res.status(), path).toBe(200);
-      expect(await res.text(), path).not.toContain('data-ac-plugin="rebuilder"');
+      expect(await res.text(), path).toContain('data-ac-plugin="rebuilder"');
+      const off = await request.get(path, { headers: { Cookie: `${BETA_COOKIE}=0` } });
+      expect(off.status(), path).toBe(200);
+      expect(await off.text(), path).not.toContain('data-ac-plugin="rebuilder"');
     }
   });
 
