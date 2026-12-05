@@ -1,0 +1,77 @@
+<div class="ac-page ac-page--wide own-hub-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@ownership.title">Propriété numérique</h1>
+  </header>
+
+  @if (!ownedEnabled()) {
+    <div class="ac-notice ac-notice--warning" role="status">
+      <ac-icon name="triangle-alert" />
+      <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
+    </div>
+  } @else {
+    <app-ownership-subnav active="hub" [boosterCount]="boosterCount()" />
+    <p class="ac-text-muted own-hub-intro" i18n="@@ownership.intro">
+      Gérez les cartes que vous possédez sur le service de propriété numérique d'Altered.
+    </p>
+
+    @if (!isLoggedIn()) {
+      <div class="ac-card ac-stack">
+        <p class="ac-text-muted" i18n="@@ownership.loginPrompt">Connectez-vous pour gérer votre propriété numérique.</p>
+        <div>
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/ownership')" i18n="@@login.submit">
+            Se connecter
+          </button>
+        </div>
+      </div>
+    } @else {
+      <div class="ac-grid own-hub-grid">
+        @if (features.isPageVisible('ownership-collection')) {
+          <a routerLink="/pages/ownership-collection" [queryParams]="{ source: 'owned' }" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="layers" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.collectionTitle">Collection numérique</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.collectionDesc">Parcourez les cartes que vous possédez numériquement.</div>
+          </a>
+        }
+
+        @if (features.isPageVisible('boosters')) {
+          <a routerLink="/pages/boosters" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="gift" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.boostersTitle">Boosters</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.boostersDesc">Ouvrez les boosters numériques que vous avez reçus.</div>
+            @if (boosterCount() !== null) {
+              <span class="ac-badge ac-badge--blue">{{ boosterCount() }} <span i18n="@@ownership.tile.remaining">restant(s)</span></span>
+            }
+          </a>
+        }
+
+        @if (features.isPageVisible('history')) {
+          <a routerLink="/pages/history" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="history" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.historyTitle">Historique</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.historyDesc">Consultez toutes les transactions qui ont modifié vos propriétés.</div>
+          </a>
+        }
+
+        @if (features.isPageVisible('alt-arts')) {
+          <a routerLink="/pages/alt-arts" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="palette" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.altArtsTitle">Arts alternatifs par défaut</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.altArtsDesc">
+              Choisissez l'illustration que prend chaque exemplaire d'une carte quand vous l'ajoutez à un deck.
+            </div>
+          </a>
+        }
+
+        @if (importUrl(); as url) {
+          <a [href]="url" target="_blank" rel="noopener" class="ac-card ac-card--interactive own-hub-tile">
+            <span class="own-hub-icon"><ac-icon name="external-link" [size]="28" /></span>
+            <div class="ac-card__title" i18n="@@ownership.tile.importTitle">Import Equinox</div>
+            <div class="ac-card__meta" i18n="@@ownership.tile.importDesc">
+              Demandez et/ou importez vos propriétés numériques du site d'Equinox (sur un site sécurisé).
+            </div>
+          </a>
+        }
+      </div>
+    }
+  }
+</div>

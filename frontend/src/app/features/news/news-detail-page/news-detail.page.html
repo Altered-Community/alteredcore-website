@@ -1,0 +1,56 @@
+<div class="ac-page news-detail-page">
+  <a routerLink="/pages/news" acButton variant="secondary" size="sm" icon="arrow-left" i18n="@@news.back">Retour aux actualités</a>
+
+  @if (loading()) {
+    <div class="ac-card ac-stack">
+      <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel news-detail-skeleton" aria-hidden="true"></span>
+    </div>
+  } @else if (notFound()) {
+    <div class="ac-empty">
+      <ac-icon name="newspaper" [size]="28" />
+      <p class="ac-empty__title" i18n="@@news.notFound">Article introuvable.</p>
+      <a routerLink="/pages/news" acButton size="sm" i18n="@@news.back">Retour aux actualités</a>
+    </div>
+  } @else if (article(); as a) {
+    <article class="news-detail">
+      <header class="news-detail-header">
+        <div class="news-card-meta">
+          @if (a.categoryName && a.categoryId) {
+            <a routerLink="/pages/news" [queryParams]="{ cat: a.categoryId }" class="badge-category">{{ a.categoryName }}</a>
+          }
+          @if (a.siteName) {
+            <span class="badge-source">{{ a.siteName }}</span>
+          }
+          <span class="news-detail-meta">
+            <ac-icon name="calendar" [size]="14" />
+            <span i18n="@@news.publishedOn">Publié le</span> {{ a.dateFormatted }}
+          </span>
+        </div>
+        <h1 class="news-detail-title">{{ a.title }}</h1>
+        @if (a.authors || a.translators) {
+          <p class="news-detail-credits">
+            @if (a.authors) {
+              <span><span i18n="@@news.by">Par</span> <strong>{{ a.authors }}</strong></span>
+            }
+            @if (a.translators) {
+              <span><span i18n="@@news.translatedBy">Traduit par</span> <strong>{{ a.translators }}</strong></span>
+            }
+          </p>
+        }
+      </header>
+
+      @if (safeYoutube(); as yt) {
+        <div class="news-detail-video">
+          <iframe [src]="yt" [title]="a.title" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+        </div>
+      } @else if (a.imageUrl) {
+        <img [src]="a.imageUrl" [alt]="a.title" class="news-detail-image" loading="lazy" />
+      }
+
+      <div class="news-detail-content">
+        <ac-rich-content [html]="a.contentHtml" [trusted]="true" />
+      </div>
+    </article>
+  }
+</div>

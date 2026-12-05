@@ -3,7 +3,7 @@
 `css/components/field.css`.
 
 Text inputs, text areas, selects, checkboxes, radios and switches, with their label, hint and
-error message. Use them in every form of a new page or plugin.
+error message. Use them in every form of a new page or feature.
 
 Do not use a select for 2 to 5 options that the user switches between often: a [segmented
 control](segmented.md) shows them all. Do not use a switch inside a form that is saved with a
@@ -224,7 +224,7 @@ zoom); use a [segmented control](segmented.md) for a few named choices. It alway
 - **Angular**: `<ac-input>` (inputs `label`, `ariaLabel`, `placeholder`, `type`, `icon`,
   `required`, `invalid`, `clearable`, `appearance: 'default' | 'subtle'`, two-way `value`) and
   `<ac-select>` (`options`, `label`, `ariaLabel`, `inlineLabel`, two-way `value`), in
-  `plugins/rebuilder/app/src/app/ui/fields/`. Both work with forms through a value accessor.
+  `frontend/src/app/ui/fields/`. Both work with forms through a value accessor.
   `<ac-radio-card>` (`name`, `title`, `description`, `tag: { label, tone }`, `checked`,
   `layout: 'row' | 'stacked' | 'compact'`, `choose` output) and `<ac-file-input>` (`label`,
   `accept`, `disabled`, two-way `file`) render the classes above.

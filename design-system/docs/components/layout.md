@@ -8,7 +8,7 @@ actions, vertical stacks and horizontal rows with standard gaps, a responsive gr
 carry no colour except the text colours of the text styles.
 
 Do not use them for a component's internal layout (a card's footer, a toolbar inside a panel):
-that belongs to the component, or to a few lines of plugin CSS with `gap: var(--ac-space-*)`.
+that belongs to the component, or to a few lines of feature CSS with `gap: var(--ac-space-*)`.
 
 ## Page column — `ac-page`
 
@@ -28,7 +28,7 @@ top, 40 px bottom.
 </main>
 ```
 
-The site shell already puts most pages in a column; use `ac-page` in a PHP plugin page or a page
+The site shell already puts most pages in a column; use `ac-page` in a feature page or a page
 that opts out of the shell's column.
 
 ## Page header — `ac-page-header`
@@ -94,7 +94,7 @@ Heading style (17 px, 800) with a 12 px bottom margin. Put it on the `<h2>` of e
 | `ac-prose` | `--ac-font-prose` (16 px, 400, line height 1.6), max 72ch | Long text: news, rules, CMS pages. Headings, paragraphs, lists and images inside get spacing. |
 
 The document defaults (body background and text, link colours, heading colour) are set on `body`
-and on `.ac-plugin-root`, so they apply both in the page and inside a SPA shadow root.
+and on `.ac-spa-root`, so they apply both in the page and inside a SPA shadow root.
 
 ## Utilities
 
@@ -103,11 +103,11 @@ and on `.ac-plugin-root`, so they apply both in the page and inside a SPA shadow
 - `:focus-visible` draws a 2 px outline in `--ac-color-focus` on every focusable element. Do not
   remove it; a component that needs a different focus style (inputs) replaces it with a visible one.
 
-## SPA root — `ac-plugin-root`
+## SPA root — `ac-spa-root`
 
-The element the shell mounts a SPA plugin into (inside its shadow root). It gets the document
+The element the shell mounts an SPA into (inside its shadow root). It gets the document
 defaults (background, text colour, font, `box-sizing: border-box`, inherited font on controls) and
-`min-height: calc(100dvh - var(--ac-page-top))`. Plugins do not add it themselves.
+`min-height: calc(100dvh - var(--ac-page-top))`. SPAs do not add it themselves.
 
 ## Density
 
@@ -122,7 +122,7 @@ the density.
   equal to the reading order.
 - `<html>` has `scroll-padding-top: calc(var(--ac-page-top) + var(--ac-scroll-top-offset))`
   (`css/base.css`): an element the browser scrolls to the top (keyboard focus, `scrollIntoView`,
-  `#anchor`, find in page) stops under the sticky site header, not behind it. A plugin that adds
+  `#anchor`, find in page) stops under the sticky site header, not behind it. An SPA that adds
   its own sticky bar sets `--ac-scroll-top-offset` on `<html>` while the bar is stuck; do not put
   `scroll-margin-top` on content elements (nested scrollers would be misaligned).
 

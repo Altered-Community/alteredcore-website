@@ -6,7 +6,7 @@ require_once __DIR__ . '/../design-system/php/ui.php';
 $root = dirname(__DIR__);
 $ds   = $root . '/design-system';
 
-// ---- Breakpoints: the SCSS and TS copies (and the Re:Builder copy) agree ----
+// ---- Breakpoints: the SCSS and TS copies (and the unified frontend copy) agree ----
 $scss = (string)file_get_contents($ds . '/tokens/breakpoints.scss');
 $ts   = (string)file_get_contents($ds . '/tokens/breakpoints.ts');
 preg_match('/\$medium:\s*(\d+)px/', $scss, $sm);
@@ -16,7 +16,7 @@ preg_match('/expanded:\s*(\d+)/', $ts, $te);
 assertSame('768', $sm[1] ?? null, 'breakpoints.scss: medium is 768px');
 assertSame('1200', $se[1] ?? null, 'breakpoints.scss: expanded is 1200px');
 assertSame([$sm[1] ?? null, $se[1] ?? null], [$tm[1] ?? null, $te[1] ?? null], 'breakpoints.ts matches breakpoints.scss');
-foreach (glob($root . '/plugins/*/app/src/app/core/breakpoints.ts') ?: [] as $copy) {
+foreach (glob($root . '/frontend/src/app/core/breakpoints.ts') ?: [] as $copy) {
     $c = (string)file_get_contents($copy);
     if (strpos($c, "design-system/tokens/breakpoints'") !== false) { assertSame(true, true, substr($copy, strlen($root) + 1) . ' imports the design system breakpoints'); continue; }
     preg_match('/medium:\s*(\d+)/', $c, $cm);
@@ -25,7 +25,7 @@ foreach (glob($root . '/plugins/*/app/src/app/core/breakpoints.ts') ?: [] as $co
 }
 
 // ---- Stylesheets loaded by the shell exist ----
-foreach (array_unique(array_merge(dsDocumentStylesheets(), dsShadowStylesheets(), ['js/ac.js', 'icons/sprite.svg'])) as $rel) {
+foreach (array_unique(array_merge(dsDocumentStylesheets(), ['js/ac.js', 'icons/sprite.svg'])) as $rel) {
     assertSame(true, is_file($ds . '/' . $rel), "design-system/{$rel} exists");
 }
 
@@ -50,7 +50,18 @@ foreach (dsFaMap() as $fa => $target) {
 $shim = (string)file_get_contents($ds . '/icons/fa-shim.css');
 $modifiers = '/^(solid|regular|brands|kit|spin|pulse|fw|xs|sm|lg|[0-9]+x|beat|fade|flip|shake|bounce|inverse|border|pull-left|pull-right|stack|stack-1x|stack-2x|ul|li)$/';
 $missing = [];
-$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+$walkFiltered = static function (string $dir, array $skipDirs): RecursiveIteratorIterator {
+    $inner = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
+    $filter = new RecursiveCallbackFilterIterator($inner, static function (SplFileInfo $current) use ($skipDirs): bool {
+        if ($current->isDir() && in_array($current->getFilename(), $skipDirs, true)) {
+            return false;
+        }
+        return true;
+    });
+    return new RecursiveIteratorIterator($filter);
+};
+
+$it = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git']);
 foreach ($it as $file) {
     $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
     if (preg_match('#(^|/)(node_modules|dist|\.angular|tinymce|uploads|vendor|\.git)(/|$)#', $path) || strpos($path, 'design-system/icons') === 0) continue;
@@ -75,16 +86,17 @@ assertSame([], $report, 'every Font Awesome name used in the repo is in icons/fa
 $colour = '/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/';
 $cssFiles = array_merge(
     [$root . '/css/style.css'],
-    glob($root . '/themes/*/style.css') ?: [],
     glob($ds . '/css/*.css') ?: [],
     glob($ds . '/css/components/*.css') ?: [],
     glob($ds . '/css/bridges/*.css') ?: []
 );
-$pluginStyles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/plugins', FilesystemIterator::SKIP_DOTS));
-foreach ($pluginStyles as $file) {
-    $path = str_replace('\\', '/', $file->getPathname());
-    if (preg_match('#/(node_modules|dist|\.angular)/#', $path)) continue;
-    if (preg_match('/\.(css|scss)$/', $path)) $cssFiles[] = $path;
+foreach ([$root . '/features', $root . '/frontend'] as $moduleRoot) {
+    if (!is_dir($moduleRoot)) continue;
+    $moduleStyles = $walkFiltered($moduleRoot, ['node_modules', 'dist', '.angular']);
+    foreach ($moduleStyles as $file) {
+        $path = str_replace('\\', '/', $file->getPathname());
+        if (preg_match('/\.(css|scss)$/', $path)) $cssFiles[] = $path;
+    }
 }
 $found = [];
 foreach ($cssFiles as $f) {
@@ -95,25 +107,25 @@ foreach ($cssFiles as $f) {
         if (preg_match($colour, $code)) $found[] = substr($f, strlen($root) + 1) . ':' . ($n + 1);
     }
 }
-assertSame([], $found, 'no hex / rgb() / hsl() colour in page, theme, plugin or component CSS (use --ac-* tokens)');
+assertSame([], $found, 'no hex / rgb() / hsl() colour in page, theme, feature or component CSS (use --ac-* tokens)');
 
 // ---- Font sizes come from the tokens (--ac-font-size-*, --ac-font-*) ----
-// Checked in the design system and in Re:Builder. A size off the scale stays local to the screen
+// Checked in the design system and in the unified Angular frontend. A size off the scale stays local to the screen
 // that needs it and is listed here; anything else uses a token.
 $fontSize = '/(?:font-size\s*:|\bfont\s*:[^;]*?)\s*[0-9.]+(?:px|rem)\b/';
 $offScale = [
-    'plugins/rebuilder/app/src/app/features/deck/deck-page/deck.page.scss' => ['24px'],
-    'plugins/rebuilder/app/src/app/features/deck/hand-stats/hand-stats.scss' => ['32px', '24px'],
-    'plugins/rebuilder/app/src/app/features/deck/test-hand/test-hand.scss' => ['22px'],
-    'plugins/rebuilder/app/src/app/features/decks/decks-page/decks.page.scss' => ['30px'],
-    'plugins/rebuilder/app/src/app/features/shared/alt-art-slots/alt-art-slots.scss' => ['10px'],
-    'plugins/rebuilder/app/src/app/ui/metier/cost-chart/cost-chart.scss' => ['10px', '10px'],
-    'plugins/rebuilder/app/src/app/ui/metier/deck-summary/deck-summary.scss' => ['19px'],
+    'frontend/src/app/features/deck/deck-page/deck.page.scss' => ['24px'],
+    'frontend/src/app/features/deck/hand-stats/hand-stats.scss' => ['32px', '24px'],
+    'frontend/src/app/features/deck/test-hand/test-hand.scss' => ['22px'],
+    'frontend/src/app/features/decks/decks-page/decks.page.scss' => ['30px'],
+    'frontend/src/app/features/shared/alt-art-slots/alt-art-slots.scss' => ['10px'],
+    'frontend/src/app/ui/metier/cost-chart/cost-chart.scss' => ['10px', '10px'],
+    'frontend/src/app/ui/metier/deck-summary/deck-summary.scss' => ['19px'],
 ];
 $sizeFiles = array_merge(glob($ds . '/css/*.css') ?: [], glob($ds . '/css/components/*.css') ?: [], glob($ds . '/css/bridges/*.css') ?: []);
-$rebuilderSrc = $root . '/plugins/rebuilder/app/src';
-if (is_dir($rebuilderSrc)) {
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($rebuilderSrc, FilesystemIterator::SKIP_DOTS)) as $file) {
+$frontendSrc = $root . '/frontend/src';
+if (is_dir($frontendSrc)) {
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($frontendSrc, FilesystemIterator::SKIP_DOTS)) as $file) {
         if (preg_match('/\.(css|scss)$/', $file->getFilename())) $sizeFiles[] = str_replace('\\', '/', $file->getPathname());
     }
 }
@@ -130,7 +142,7 @@ foreach ($sizeFiles as $f) {
         $found[] = $rel . ':' . ($n + 1) . ' ' . $v[0];
     }
 }
-assertSame([], $found, 'no raw font size in the design system or Re:Builder CSS (use --ac-font-size-* or --ac-font-*)');
+assertSame([], $found, 'no raw font size in the design system or frontend CSS (use --ac-font-size-* or --ac-font-*)');
 
 // ---- Components are documented ----
 foreach (dsComponentFiles() as $rel) {
@@ -139,11 +151,12 @@ foreach (dsComponentFiles() as $rel) {
 }
 
 // ---- Every component class is documented and shown on the reference page ----
-// Docs: every class of css/components (block, element, modifier). Reference page: the same, or built by js/ac.js
-// from markup the page has (the listbox draws its panel from a <select>).
+// Docs: every class of css/components (block, element, modifier). Reference page: design-system.page.html (+ ts) or drawn by js/ac.js.
 $docs = '';
 foreach (glob($ds . '/docs/components/*.md') ?: [] as $f) $docs .= (string)file_get_contents($f);
-$reference = (string)file_get_contents($root . '/pages/design-system.php') . (string)file_get_contents($ds . '/js/ac.js');
+$reference = (string)file_get_contents($root . '/frontend/src/app/features/design-system/design-system-page/design-system.page.html')
+    . (string)file_get_contents($root . '/frontend/src/app/features/design-system/design-system-page/design-system.page.ts')
+    . (string)file_get_contents($ds . '/js/ac.js');
 $classes = [];
 foreach (dsComponentFiles() as $rel) {
     $css = preg_replace('#/\*.*?\*/#s', '', (string)file_get_contents($ds . '/' . $rel));
@@ -159,7 +172,7 @@ foreach ($classes as $class => $rel) {
     if (!$mentions($reference, $class)) $unshown[] = "{$class} ({$rel})";
 }
 assertSame([], $undocumented, 'every ac-* class of css/components is in docs/components/*.md');
-assertSame([], $unshown, 'every ac-* class of css/components is on pages/design-system.php (or drawn by js/ac.js)');
+assertSame([], $unshown, 'every ac-* class of css/components is on design-system.page (or drawn by js/ac.js)');
 
 // ---- Hover only where the pointer can hover (touch screens keep :hover after a tap) ----
 /** Selectors with :hover outside `@media (hover: hover)`, as "file:line". Handles nesting (SCSS). */
@@ -200,19 +213,19 @@ function dsStrayHovers(string $path, string $root): array {
     return $stray;
 }
 $hoverFiles = array_merge(glob($ds . '/css/*.css') ?: [], glob($ds . '/css/components/*.css') ?: []);
-if (is_dir($rebuilderSrc)) {
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($rebuilderSrc, FilesystemIterator::SKIP_DOTS)) as $file) {
+if (is_dir($frontendSrc)) {
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($frontendSrc, FilesystemIterator::SKIP_DOTS)) as $file) {
         if (preg_match('/\.(css|scss)$/', $file->getFilename())) $hoverFiles[] = str_replace('\\', '/', $file->getPathname());
     }
 }
 $stray = [];
 foreach ($hoverFiles as $f) $stray = array_merge($stray, dsStrayHovers($f, $root));
-assertSame([], $stray, ':hover styles of the design system and Re:Builder sit in @media (hover: hover)');
+assertSame([], $stray, ':hover styles of the design system and frontend sit in @media (hover: hover)');
 
 // ---- The look has no admin setting: nothing reads a colour, background, font or layout setting ----
 $lookKeys = '/getSetting\(\s*[\'"](theme_color|bg_color|bg_image|bg_image_mode|footer_bg_image|footer_bg_mode|footer_deco_[a-z_]+|font_[a-z_]+|active_theme|navbar_width|sidebar_side|sidebar_btn_position)[\'"]/';
 $reads = [];
-$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+$it = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git']);
 foreach ($it as $file) {
     $path = str_replace('\\', '/', $file->getPathname());
     if (substr($path, -4) !== '.php' || preg_match('#/(node_modules|dist|\.angular|\.claude|tests)/#', $path)) continue;
@@ -237,5 +250,15 @@ assertSame(true, strpos($masked, 'a•••@x.fr<span class="ac-tooltip ac-tool
 assertSame(true, strpos($masked, 'a&lt;b&gt;@x.fr') !== false && strpos($masked, '<b>') === false, 'ac_masked_email escapes the address');
 
 // ---- The newsletter field is never filled with the account's address ----
-$nl = (string)file_get_contents($root . '/includes/newsletter_sub.php');
-assertSame(0, preg_match('/name="nl_email"[^>]*value=/s', $nl), 'the homepage newsletter field has no value');
+$nl = (string)file_get_contents($root . '/frontend/src/app/features/home/home-page/home.page.html');
+assertSame(0, preg_match('/type="email"[^>]*account/i', $nl), 'the homepage newsletter field never prefills the account email');
+
+// Sync check: design-system/icons/inline-icons.json stays in lockstep with frontend/src/app/ui/icon/icon-data.generated.ts
+$inlineJson = json_decode((string)file_get_contents($root . '/design-system/icons/inline-icons.json'), true);
+assertSame(true, is_array($inlineJson) && !empty($inlineJson['icons']), 'inline-icons.json contains icons map');
+$generatedTs = (string)file_get_contents($root . '/frontend/src/app/ui/icon/icon-data.generated.ts');
+assertSame(true, $generatedTs !== '', 'icon-data.generated.ts exists and is non-empty');
+foreach (array_keys($inlineJson['icons']) as $iconName) {
+    $needle = preg_match('/^[A-Za-z_$][A-Za-z0-9_$]*$/', $iconName) ? ($iconName . ':') : ("'" . $iconName . "':");
+    assertSame(true, strpos($generatedTs, $needle) !== false, 'icon-data.generated.ts exports inline icon ' . $iconName);
+}

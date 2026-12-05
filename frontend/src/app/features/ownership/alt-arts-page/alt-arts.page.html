@@ -1,0 +1,240 @@
+<div class="ac-page ac-page--wide alt-arts-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@altArts.title">Arts alternatifs par défaut</h1>
+  </header>
+
+  @if (!ownedEnabled()) {
+    <div class="ac-notice ac-notice--warning" role="status">
+      <ac-icon name="triangle-alert" />
+      <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
+    </div>
+  } @else {
+    <app-ownership-subnav active="alt-arts" />
+    <p class="ac-text-muted alt-arts-intro" i18n="@@altArts.intro">
+      Choisissez l'illustration des 1ère, 2ème et 3ème copies de chaque carte : vos choix s'appliquent à tous vos decks.
+    </p>
+
+    @if (authExpired()) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div class="ac-stack ac-stack--sm">
+          <span i18n="@@ownership.sessionExpired">Votre session a expiré. Veuillez vous reconnecter.</span>
+          <div>
+            <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/alt-arts')" i18n="@@login.submit">
+              Se connecter
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else if (!isLoggedIn()) {
+      <div class="ac-card ac-stack">
+        <p class="ac-text-muted" i18n="@@altArts.loginPrompt">Connectez-vous pour gérer vos arts alternatifs par défaut.</p>
+        <div>
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/alt-arts')" i18n="@@login.submit">
+            Se connecter
+          </button>
+        </div>
+      </div>
+    } @else {
+      <form class="ac-card ac-stack ac-stack--sm alt-arts-toolbar" (submit)="submitSearch($event)">
+        <div class="alt-arts-filter-row">
+          <div class="ac-input-icon alt-arts-search">
+            <ac-icon name="search" />
+            <input
+              type="search"
+              class="ac-input ac-input--subtle"
+              [attr.aria-label]="searchPh"
+              [placeholder]="searchPh"
+              [value]="nameQuery()"
+              (input)="onNameInput($event)"
+            />
+          </div>
+          <button type="submit" acButton variant="secondary" size="sm" i18n="@@common.search">Rechercher</button>
+          <ac-checkbox [label]="hideLabel" [checked]="hideNonChoices()" (checkedChange)="onHideToggle($event)" />
+        </div>
+
+        <div class="alt-arts-filter-row" role="group" [attr.aria-label]="factionLabel">
+          <span class="alt-arts-filter-label">{{ factionLabel }}</span>
+          @for (f of factions; track f.code) {
+            <button
+              type="button"
+              class="ac-chip"
+              data-filter="faction"
+              [attr.data-value]="f.code"
+              [attr.aria-pressed]="selectedFactions().includes(f.code)"
+              (click)="toggleFaction(f.code)"
+            >
+              <img class="ac-chip__img" [src]="f.icon" alt="" />
+              <span>{{ f.name }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="alt-arts-filter-row" role="group" [attr.aria-label]="typeLabel">
+          <span class="alt-arts-filter-label">{{ typeLabel }}</span>
+          @for (t of typeOptions; track t.value) {
+            <button
+              type="button"
+              class="ac-chip"
+              data-filter="type"
+              [attr.data-value]="t.value"
+              [attr.aria-pressed]="selectedTypes().includes(t.value)"
+              (click)="toggleType(t.value)"
+            >
+              <span>{{ t.label }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="alt-arts-filter-row" role="group" [attr.aria-label]="rarityLabel">
+          <span class="alt-arts-filter-label">{{ rarityLabel }}</span>
+          @for (r of rarityOptions; track r.short) {
+            <button
+              type="button"
+              class="ac-chip"
+              data-filter="rarity"
+              [attr.data-value]="r.short"
+              [attr.aria-pressed]="selectedRarities().includes(r.short)"
+              (click)="toggleRarity(r.short)"
+            >
+              <img class="ac-chip__img" [src]="gemSrc(r.short)" alt="" />
+              <span>{{ r.label }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="alt-arts-filter-row" role="group" [attr.aria-label]="costLabel">
+          <span class="alt-arts-filter-label">{{ costLabel }}</span>
+          @for (c of costValues; track c) {
+            <button
+              type="button"
+              class="ac-chip ac-chip--square"
+              data-filter="cost"
+              [attr.data-value]="c"
+              [attr.aria-pressed]="selectedCost() === c"
+              (click)="toggleCost(c)"
+            >
+              {{ c === 6 ? '6+' : c }}
+            </button>
+          }
+        </div>
+      </form>
+
+      @if (error(); as err) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <span>{{ err }}</span>
+        </div>
+      }
+
+      @if (loading()) {
+        <div class="ac-card ac-stack">
+          <span class="ac-skeleton ac-skeleton--panel alt-arts-skeleton" aria-hidden="true"></span>
+        </div>
+      } @else {
+        <div class="ac-stack">
+          @for (f of families(); track familyKey(f)) {
+            @if (dataOf(f); as optData) {
+              <article class="ac-card ac-stack">
+                <div class="ac-row ac-row--between">
+                  <div>
+                    <h2 class="ac-card__title">{{ f.name || f.reference }}</h2>
+                    <span class="ac-text-caption ac-text-muted">{{ familyMeta(f) }}</span>
+                  </div>
+                </div>
+
+                @if (familyErrorOf(f); as famErr) {
+                  <div class="ac-notice ac-notice--danger" role="alert">
+                    <ac-icon name="circle-alert" />
+                    <span>{{ famErr }}</span>
+                  </div>
+                }
+
+                <div class="alt-arts-row">
+                  <div class="alt-arts-strip">
+                    @for (opt of optData.options; track opt.reference) {
+                      <div class="alt-arts-opt" [class.alt-arts-opt--unowned]="opt.ownedQuantity === 0">
+                        <div class="ac-keys alt-arts-keys" role="group" [attr.aria-label]="groupLabel($index + 1)" [style.--ac-keys-count]="optData.slots.length">
+                          @for (slot of optData.slots; track slot.slotIndex) {
+                            @if ($count === 1) {
+                              <button
+                                type="button"
+                                class="ac-key ac-key--sm"
+                                [attr.aria-pressed]="slot.reference === opt.reference"
+                                [attr.aria-label]="slot.reference === opt.reference ? tokenSelectedLabel : tokenSelectLabel"
+                                [disabled]="isSlotDisabled(f, optData, opt, slot)"
+                                (click)="pickSlot(f, slot.slotIndex, opt.reference)"
+                              >
+                                <span class="ac-key__label">{{ slot.reference === opt.reference ? tokenSelectedLabel : tokenSelectLabel }}</span>
+                              </button>
+                            } @else {
+                              <button
+                                type="button"
+                                class="ac-key ac-key--sm"
+                                [attr.aria-pressed]="slot.reference === opt.reference"
+                                [attr.aria-label]="cardSlotLabel(slot.slotIndex)"
+                                [disabled]="isSlotDisabled(f, optData, opt, slot)"
+                                (click)="pickSlot(f, slot.slotIndex, opt.reference)"
+                              >
+                                <span class="ac-key__num">{{ slot.slotIndex }}</span>
+                              </button>
+                            }
+                          }
+                        </div>
+                        <button
+                          type="button"
+                          class="alt-arts-thumb-btn"
+                          [attr.aria-label]="zoomIllusLabel($index + 1)"
+                          (click)="openZoom(opt.reference, f.name)"
+                        >
+                          <img [src]="imgOf(opt.reference)" [alt]="opt.reference" class="alt-arts-thumb" loading="lazy" />
+                        </button>
+                        <span class="ac-text-caption ac-text-muted">{{ ownedLabel(opt.ownedQuantity) }}</span>
+                      </div>
+                    }
+                  </div>
+
+                  <div class="alt-arts-summary">
+                    <div
+                      class="own-aa-fan"
+                      [class.own-aa-fan--single]="optData.slots.length === 1"
+                      [style.--n]="optData.slots.length"
+                    >
+                      @for (slot of optData.slots; track slot.slotIndex) {
+                        <button
+                          type="button"
+                          class="own-aa-fan__card"
+                          [style.--i]="$index"
+                          [attr.aria-label]="zoomFanLabel(slot, optData)"
+                          (click)="openZoom(slot.reference, f.name)"
+                        >
+                          <img [src]="imgOf(slot.reference)" [alt]="slot.reference" loading="lazy" />
+                        </button>
+                      }
+                    </div>
+                    <p class="ac-text-caption ac-text-muted" i18n="@@altArts.defaultNote">
+                      Tous vos decks utilisent ces illustrations par défaut (les choix faits dans le deckbuilder priment).
+                    </p>
+                  </div>
+                </div>
+              </article>
+            }
+          } @empty {
+            <div class="ac-empty">
+              <ac-icon name="palette" [size]="28" />
+              <p class="ac-empty__title" i18n="@@altArts.empty">Aucune carte correspondante n'a plus d'une illustration.</p>
+            </div>
+          }
+        </div>
+
+        @if (hasMore()) {
+          <div class="alt-arts-more">
+            <button type="button" acButton variant="secondary" [disabled]="loadingMore()" (click)="search(true)" i18n="@@altArts.loadMore">
+              Charger plus
+            </button>
+          </div>
+        }
+      }
+    }
+  }
+</div>

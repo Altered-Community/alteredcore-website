@@ -1,0 +1,134 @@
+<div class="ac-page tournaments-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@tournaments.title">Tournois GameApi</h1>
+  </header>
+
+  @if (loading()) {
+    <div class="ac-card ac-stack">
+      <span class="ac-skeleton ac-skeleton--text" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel tr-skel" aria-hidden="true"></span>
+    </div>
+  } @else if (data(); as d) {
+    @if (!d.loggedIn) {
+      <div class="ac-card">
+        <div class="ac-empty">
+          <ac-icon name="log-in" [size]="28" />
+          <p class="ac-empty__title" i18n="@@tournaments.loginRequired">Connectez-vous pour voir les tournois synchronisés depuis GameApi.</p>
+          <button type="button" (click)="auth.login('/pages/tournaments')" acButton size="sm" icon="log-in" i18n="@@login.submit">
+            Se connecter
+          </button>
+        </div>
+      </div>
+    } @else if (d.error) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" />
+        <span>{{ d.error }}</span>
+      </div>
+    } @else {
+      <section class="ac-card ac-stack">
+        @if (d.modes.length) {
+          <div class="ac-stack ac-stack--sm">
+            <div class="ac-text-overline" i18n="@@tournaments.filterMode">Mode</div>
+            <div class="ac-row">
+              <button
+                type="button"
+                class="ac-chip"
+                [attr.aria-pressed]="selectedMode() === ''"
+                (click)="navigateFilters('', minPlayers())"
+                i18n="@@tournaments.allModes"
+              >
+                Tous les modes
+              </button>
+              @for (m of d.modes; track m.id) {
+                <button
+                  type="button"
+                  class="ac-chip"
+                  [attr.aria-pressed]="selectedMode() === m.id"
+                  (click)="navigateFilters(m.id, minPlayers())"
+                >
+                  <span class="ac-chip__dot" [style.--ac-chip-dot]="m.color || 'var(--ac-color-primary)'"></span>
+                  {{ m.label }}
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        <div class="ac-stack ac-stack--sm">
+          <div class="ac-text-overline" i18n="@@tournaments.filterPlayers">Joueurs</div>
+          <div class="ac-row">
+            @for (th of thresholds; track th) {
+              <button
+                type="button"
+                class="ac-chip"
+                [attr.aria-pressed]="minPlayers() === th"
+                (click)="navigateFilters(selectedMode(), th)"
+              >
+                @if (th === 0) {
+                  <span i18n="@@common.all">Tous</span>
+                } @else {
+                  {{ th }}+
+                }
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (d.tournaments.length > 0) {
+          <ul class="ac-list tr-list">
+            @for (t of d.tournaments; track t.id) {
+              <li class="tr-list__item">
+                <ac-feature-link path="/pages/tournament" [queryParams]="{ id: t.id }" linkClass="ac-list__item" fallbackTag="div">
+                  <div class="tr-row__main">
+                    <div class="tr-row__title">
+                      <span class="ac-text-strong">{{ t.name || 'Tournament #' + t.id }}</span>
+                      @if (t.mode.label) {
+                        <span class="ac-badge">
+                          <span class="ac-chip__dot" [style.--ac-chip-dot]="t.mode.color || 'var(--ac-color-primary)'"></span>
+                          {{ t.mode.label }}
+                        </span>
+                      }
+                    </div>
+                    <div class="tr-row__meta ac-text-caption ac-text-muted">
+                      @if (t.lastGameAt) {
+                        <span><ac-icon name="calendar" [size]="14" /> {{ t.lastGameAt }}</span>
+                      }
+                      @if (t.players) {
+                        <span><ac-icon name="users" [size]="14" /> {{ t.players }} <span i18n="@@tournaments.playersUnit">joueurs</span></span>
+                      }
+                      @if (t.games) {
+                        <span><ac-icon name="grid-3x3" [size]="14" /> {{ t.games }} <span i18n="@@tournaments.gamesUnit">matchs</span></span>
+                      }
+                    </div>
+                  </div>
+                  <ac-icon class="tr-row__chevron" name="chevron-right" [size]="16" />
+                </ac-feature-link>
+              </li>
+            }
+          </ul>
+        } @else {
+          <div class="ac-empty">
+            <ac-icon name="trophy" [size]="28" />
+            <p class="ac-empty__title" i18n="@@tournaments.empty">Aucun tournoi disponible.</p>
+          </div>
+        }
+
+        @if (d.totalPages > 1) {
+          <nav aria-label="Pagination" i18n-aria-label="@@common.pagination" class="tr-pagination">
+            <ul class="ac-pagination">
+              @for (p of pages(); track p) {
+                <li>
+                  @if (p === d.page) {
+                    <span aria-current="page">{{ p }}</span>
+                  } @else {
+                    <button type="button" (click)="navigateFilters(selectedMode(), minPlayers(), p)">{{ p }}</button>
+                  }
+                </li>
+              }
+            </ul>
+          </nav>
+        }
+      </section>
+    }
+  }
+</div>

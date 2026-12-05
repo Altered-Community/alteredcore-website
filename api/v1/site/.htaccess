@@ -1,0 +1,21 @@
+# Block direct HTTP execution of Site BFF PHP handlers — all requests must enter via _router.php.
+# Scoped to *.php so extensionless /api/v1/site/{endpoint} requests pass to root .htaccess RewriteRule first.
+<FilesMatch "\.php$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order deny,allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<Files "_router.php">
+    <IfModule mod_authz_core.c>
+        Require all granted
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Allow from all
+    </IfModule>
+</Files>

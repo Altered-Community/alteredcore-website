@@ -1,0 +1,54 @@
+<div class="ac-overlay-body ac-stack">
+  @for (section of sections; track section.id) {
+    <div class="ac-stack ac-stack--sm">
+      <h3 class="ac-text-overline">{{ section.title }}</h3>
+      <ul class="ac-list">
+        @for (line of section.lines; track line.reference + '-' + $index) {
+          <li class="hist-line">
+            @if (line.isBooster) {
+              <div class="hist-line__item">
+                @if (boosterThumbUrl(line); as bSrc) {
+                  @if (!brokenBoosters().has(line.reference)) {
+                    <img
+                      [src]="bSrc"
+                      alt=""
+                      class="hist-line__thumb hist-line__thumb--booster"
+                      loading="lazy"
+                      (error)="markBoosterBroken(line.reference)"
+                    />
+                  } @else {
+                    <span class="hist-line__booster-fallback"><ac-icon name="gift" [size]="22" /></span>
+                  }
+                } @else {
+                  <span class="hist-line__booster-fallback"><ac-icon name="gift" [size]="22" /></span>
+                }
+                <span>{{ line.name || line.reference }}</span>
+              </div>
+            } @else {
+              <button
+                type="button"
+                class="hist-line__btn"
+                [attr.aria-label]="zoomLabel(line)"
+                (click)="zoomLine(line)"
+              >
+                @if (isUnique(line)) {
+                  <span class="hist-line__thumb hist-line__thumb--unique">
+                    <ac-unique-card [card]="cardOf(line)" />
+                  </span>
+                } @else {
+                  <img [src]="cardThumbUrl(line)" alt="" class="hist-line__thumb" loading="lazy" />
+                }
+                <span>{{ line.name || line.reference }}</span>
+              </button>
+            }
+            <span [class]="section.countClass">{{ section.sign }}{{ line.quantity }}</span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+</div>
+
+<div class="ac-overlay-footer">
+  <button type="button" acButton variant="secondary" (click)="close()" i18n="@@common.close">Fermer</button>
+</div>

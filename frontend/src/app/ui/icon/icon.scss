@@ -1,0 +1,13 @@
+:host {
+  display: contents;
+}
+
+:host(.ac-icon--spin) ::ng-deep :is(.ac-icon, i) {
+  animation: ac-icon-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host(.ac-icon--spin) ::ng-deep :is(.ac-icon, i) {
+    animation-duration: 3s;
+  }
+}

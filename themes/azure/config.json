@@ -1,7 +1,0 @@
-{
-  "name": "AlteredCore",
-  "description": "The site's header, menu and footer. The look comes from the design system (design-system/): light and dark themes, pointer and touch densities.",
-  "version": "2.0",
-  "author": "AlteredCore",
-  "preview": "assets/preview.png"
-}

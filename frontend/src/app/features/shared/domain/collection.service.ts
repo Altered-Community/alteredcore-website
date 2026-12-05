@@ -1,0 +1,583 @@
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
+import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { AuthSession } from '../../../core/auth/auth.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
+import type { CollectionImportEntry } from './collection-csv';
+import { cardLocale } from '../../../core/i18n/locale.service';
+
+/** Most copies of a card in the collection (the site's `set_qty` caps at 99). */
+export const COLLECTION_MAX = 99;
+
+export interface CollectionSummary {
+  enabled: boolean;
+  lineCount: number;
+  totalQty: number;
+  byRarity: { C: number; R: number; E: number; U: number };
+  updatedAt: string | null;
+  text: string;
+}
+
+interface RawCollectionEntry {
+  id?: number;
+  cardReference?: string;
+  quantity?: number;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export function extractCollectionEntries(raw: unknown): RawCollectionEntry[] {
+  if (Array.isArray(raw)) return raw as RawCollectionEntry[];
+  if (raw && typeof raw === 'object' && Array.isArray((raw as { member?: unknown }).member)) {
+    return (raw as { member: RawCollectionEntry[] }).member;
+  }
+  return [];
+}
+
+/** Parses `qty ALT_REF` lines into a deduplicated reference -> quantity map (1..99, skipping FOILER). */
+export function parseCollectionText(text: string): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const rawLine of text.replace(/\r\n|\r/g, '\n').split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const m = /^(\d+)\s+(ALT_[A-Z0-9_]+)$/i.exec(line);
+    if (!m) continue;
+    const ref = m[2].toUpperCase();
+    const qty = Number.parseInt(m[1], 10);
+    if (qty > 0 && !ref.includes('FOILER')) {
+      map.set(ref, Math.min(COLLECTION_MAX, qty));
+    }
+  }
+  return map;
+}
+
+function normalizedRarityCode(ref: string): string {
+  const parts = ref.toUpperCase().split('_');
+  const raw = parts[5] ?? '';
+  if (raw === 'R') return 'R1';
+  return raw;
+}
+
+/** Computes summary counters and sorted plain-text representation from raw collection API entries. */
+export function summarizeCollectionEntries(entries: readonly RawCollectionEntry[], enabled = true): CollectionSummary {
+  const collMap = new Map<string, number>();
+  let updatedAt: string | null = null;
+  for (const entry of entries) {
+    const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
+    const qty = Number(entry?.quantity ?? 0);
+    if (ref && qty > 0) collMap.set(ref, qty);
+    const ua = entry?.updatedAt ?? entry?.createdAt ?? null;
+    if (ua && (!updatedAt || ua > updatedAt)) updatedAt = String(ua);
+  }
+
+  const lines: string[] = [];
+  let totalQty = 0;
+  const byRarity = { C: 0, R: 0, E: 0, U: 0 };
+  for (const [ref, qty] of collMap.entries()) {
+    lines.push(`${qty} ${ref}`);
+    totalQty += qty;
+    const r = normalizedRarityCode(ref);
+    if (r === 'C') byRarity.C += qty;
+    else if (r === 'R1') byRarity.R += qty;
+    else if (r === 'R2') byRarity.E += qty;
+    else if (r === 'U') byRarity.U += qty;
+  }
+  lines.sort();
+
+  return {
+    enabled,
+    lineCount: collMap.size,
+    totalQty,
+    byRarity,
+    updatedAt,
+    text: lines.join('\n'),
+  };
+}
+
+function emptyCollectionSummary(enabled: boolean): CollectionSummary {
+  return { enabled, lineCount: 0, totalQty: 0, byRarity: { C: 0, R: 0, E: 0, U: 0 }, updatedAt: null, text: '' };
+}
+
+export interface PlaysetSummaryBucket {
+  faction: string;
+  cardSet: string;
+  total: number;
+  owned1: number;
+  owned2: number;
+  owned3: number;
+  playsetComplete: number;
+  zero?: number;
+  one?: number;
+  two?: number;
+}
+
+export interface PlaysetCardVersion {
+  reference: string;
+  collectorNumberFormatedId?: string;
+  faction?: string | null;
+  rarity?: string | null;
+  transfuge?: boolean;
+  owned: number;
+  imagePath?: string | null;
+}
+
+export interface PlaysetCard {
+  reference: string;
+  baseReference?: string;
+  name?: string | Record<string, string>;
+  faction?: string | { code?: string };
+  cardSet?: string | { reference?: string };
+  rarity?: string | { reference?: string };
+  quantity?: number;
+  imagePath?: string | null;
+  versions: PlaysetCardVersion[];
+}
+
+export interface PlaysetCardsSummary {
+  totalOwned: number;
+  totalVersions: number;
+  ownedBuckets: {
+    '0': number;
+    '1-2': number;
+    '3': number;
+    '4plus': number;
+  };
+}
+
+export interface PlaysetCardsQuery {
+  page: number;
+  itemsPerPage?: number;
+  cardSets?: string[];
+  factions?: string[];
+  rarities?: string[];
+  rarity?: string;
+  copies?: string[] | string;
+  name?: string;
+}
+
+export interface PlaysetCardsPage {
+  cards: PlaysetCard[];
+  totalItems: number;
+  summary: PlaysetCardsSummary | null;
+}
+
+interface RawPlaysetBucket {
+  faction: string;
+  cardSet: string;
+  total?: number;
+  quantities?: { '0'?: number; '1'?: number; '2'?: number; '3+'?: number };
+  owned1?: number;
+  owned2?: number;
+  owned3?: number;
+  playsetComplete?: number;
+  zero?: number;
+  one?: number;
+  two?: number;
+  threePlus?: number;
+}
+
+interface RawPlaysetCardItem {
+  baseReference?: string;
+  reference?: string;
+  name?: string | Record<string, string>;
+  faction?: string | { code?: string };
+  cardSet?: string | { reference?: string };
+  rarity?: string | { reference?: string };
+  quantity?: number;
+  versions?: {
+    reference: string;
+    collectorNumberFormatedId?: string;
+    faction?: string | null;
+    rarity?: string | null;
+    transfuge?: boolean;
+    owned?: number;
+    imagePath?: string | null;
+  }[];
+}
+
+interface RawPlaysetCardsResponse {
+  items?: RawPlaysetCardItem[];
+  member?: RawPlaysetCardItem[];
+  cards?: RawPlaysetCardItem[];
+  totalItems?: number;
+  iter?: { total?: number };
+  summary?: {
+    totalOwned?: number;
+    totalVersions?: number;
+    ownedBuckets?: { '0'?: number; '1-2'?: number; '3'?: number; '4plus'?: number };
+  } | null;
+}
+
+function normalizeBuckets(raw: unknown): PlaysetSummaryBucket[] {
+  let rows: RawPlaysetBucket[] = [];
+  if (Array.isArray(raw)) {
+    rows = raw as RawPlaysetBucket[];
+  } else if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    for (const k of ['byFactionAndSet', 'buckets', 'groups', 'member', 'sets']) {
+      if (Array.isArray(obj[k])) {
+        rows = obj[k] as RawPlaysetBucket[];
+        break;
+      }
+    }
+  }
+  return rows.map((b) => {
+    const q = b.quantities;
+    const zero = q?.['0'] ?? b.zero ?? 0;
+    const owned1 = q?.['1'] ?? b.owned1 ?? b.one ?? 0;
+    const owned2 = q?.['2'] ?? b.owned2 ?? b.two ?? 0;
+    const owned3 = q?.['3+'] ?? b.owned3 ?? b.threePlus ?? b.playsetComplete ?? 0;
+    const total = b.total ?? zero + owned1 + owned2 + owned3;
+    return {
+      faction: b.faction,
+      cardSet: b.cardSet,
+      total,
+      owned1,
+      owned2,
+      owned3,
+      playsetComplete: owned3,
+      zero,
+      one: owned1,
+      two: owned2,
+    };
+  });
+}
+
+function normalizePlaysetCard(item: RawPlaysetCardItem): PlaysetCard {
+  const versions: PlaysetCardVersion[] =
+    Array.isArray(item.versions) && item.versions.length > 0
+      ? item.versions.map((v) => ({
+          reference: v.reference,
+          collectorNumberFormatedId: v.collectorNumberFormatedId,
+          faction: v.faction ?? null,
+          rarity: v.rarity ?? null,
+          transfuge: v.transfuge,
+          owned: Number(v.owned ?? 0),
+          imagePath: null,
+        }))
+      : item.reference
+        ? [
+            {
+              reference: item.reference,
+              faction: typeof item.faction === 'string' ? item.faction : item.faction?.code ?? null,
+              rarity: typeof item.rarity === 'string' ? item.rarity : item.rarity?.reference ?? null,
+              owned: Number(item.quantity ?? 0),
+              imagePath: null,
+            },
+          ]
+        : [];
+  const primary =
+    versions.find((v) => v.rarity?.toUpperCase() === 'COMMON' || v.reference.split('_')[5] === 'C') ??
+    versions[0];
+  return {
+    reference: primary?.reference ?? item.reference ?? item.baseReference ?? '',
+    baseReference: item.baseReference,
+    name: item.name,
+    faction: item.faction ?? primary?.faction ?? undefined,
+    cardSet: item.cardSet,
+    rarity: item.rarity ?? primary?.rarity ?? undefined,
+    quantity: primary?.owned ?? item.quantity ?? 0,
+    imagePath: null,
+    versions,
+  };
+}
+
+/**
+ * The user's physical collection via the site's collection service relay (`/api/v1/services/collection/api/collection*`):
+ * card quantities (for the card browser), bulk text/ZIP import/export, and playset completion.
+ * Active only when signed in with `COLLECTION_MODE` enabled and `cards` feature active.
+ */
+@Service()
+export class CollectionService {
+  private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthSession);
+  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
+  private readonly quantities = signal<ReadonlyMap<string, number>>(new Map());
+  private readonly entryIds = new Map<string, number>();
+  private readonly on = signal(false);
+  /** Cards whose request runs. */
+  private readonly inFlight = new Set<string>();
+  /** Last quantity asked per card while its request runs: sent once it ends. */
+  private readonly queued = new Map<string, number>();
+  private readonly configured = computed(
+    () =>
+      this.auth.isLoggedIn() &&
+      this.features.isActive('cards') &&
+      this.bootstrap.flags().collectionMode &&
+      !!this.bootstrap.collectionApiUrl(),
+  );
+  /** Copies can be read and changed. */
+  readonly enabled = computed(() => this.on() && this.configured());
+  /** Monotonically incremented whenever a server write (POST/PATCH/DELETE) is confirmed. */
+  readonly confirmedRevision = signal(0);
+
+  constructor() {
+    effect(() => {
+      const base = this.bootstrap.collectionApiUrl();
+      const user = this.configured() ? this.auth.username() : null;
+      untracked(() => {
+        this.on.set(false);
+        this.quantities.set(new Map());
+        this.entryIds.clear();
+        if (!user || !base) return;
+        this.http.get<unknown>(`${base}/api/collection`).subscribe({
+          next: (raw) => {
+            this.syncEntries(extractCollectionEntries(raw));
+            this.on.set(true);
+          },
+          error: () => undefined,
+        });
+      });
+    });
+  }
+
+  quantity(reference: string): number {
+    return this.quantities().get(reference) ?? 0;
+  }
+
+  /** Shown at once; back to the site's quantity if the change fails. Changes made while one runs: the last one is sent next. */
+  set(reference: string, quantity: number): void {
+    const base = this.bootstrap.collectionApiUrl();
+    if (!this.enabled() || !base) return;
+    const qty = Math.max(0, Math.min(COLLECTION_MAX, Math.round(quantity)));
+    const before = this.quantity(reference);
+    this.write(reference, qty);
+    if (this.inFlight.has(reference)) this.queued.set(reference, qty);
+    else this.send(base, reference, qty, before);
+  }
+
+  private send(base: string, reference: string, qty: number, before: number): void {
+    this.inFlight.add(reference);
+    const entryId = this.entryIds.get(reference) ?? 0;
+    const done = (saved: number, succeeded: boolean) => {
+      this.inFlight.delete(reference);
+      const next = this.queued.get(reference);
+      this.queued.delete(reference);
+      if (next !== undefined && next !== saved) {
+        this.send(base, reference, next, saved);
+        return;
+      }
+      this.write(reference, saved);
+      if (succeeded) {
+        this.confirmedRevision.update((n) => n + 1);
+      }
+    };
+
+    if (entryId > 0 && qty === 0) {
+      this.http.delete<void>(`${base}/api/collection/${entryId}`).subscribe({
+        next: () => {
+          this.entryIds.delete(reference);
+          done(0, true);
+        },
+        error: () => done(before, false),
+      });
+      return;
+    }
+
+    if (entryId > 0) {
+      this.http
+        .patch<RawCollectionEntry>(
+          `${base}/api/collection/${entryId}`,
+          { quantity: qty },
+          { headers: new HttpHeaders({ 'Content-Type': 'application/merge-patch+json', Accept: 'application/json' }) },
+        )
+        .subscribe({
+          next: () => done(qty, true),
+          error: () => done(before, false),
+        });
+      return;
+    }
+
+    if (qty === 0) {
+      done(0, false);
+      return;
+    }
+
+    this.http
+      .post<RawCollectionEntry>(`${base}/api/collection`, { cardReference: reference, quantity: qty, isFoil: false })
+      .subscribe({
+        next: (res) => {
+          const newId = Number(res?.id ?? 0);
+          if (newId > 0) this.entryIds.set(reference, newId);
+          done(qty, true);
+        },
+        error: () => done(before, false),
+      });
+  }
+
+  private write(reference: string, qty: number): void {
+    this.quantities.update((map) => {
+      const next = new Map(map);
+      if (qty > 0) next.set(reference, qty);
+      else next.delete(reference);
+      return next;
+    });
+  }
+
+  private syncEntries(entries: readonly RawCollectionEntry[]): void {
+    const qtyMap = new Map<string, number>();
+    this.entryIds.clear();
+    for (const entry of entries) {
+      const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
+      const qty = Number(entry?.quantity ?? 0);
+      const id = Number(entry?.id ?? 0);
+      if (ref && qty > 0) {
+        qtyMap.set(ref, qty);
+        if (id > 0) this.entryIds.set(ref, id);
+      }
+    }
+    this.quantities.set(qtyMap);
+  }
+
+  private isCollectionConfigured(): boolean {
+    return this.configured();
+  }
+
+  private async withRetry<T>(op: () => Promise<T>, maxAttempts = 3): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        return await op();
+      } catch (err) {
+        lastError = err;
+        if (err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403 || err.status === 400)) {
+          throw err;
+        }
+        if (attempt < maxAttempts - 1) {
+          await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        }
+      }
+    }
+    throw lastError;
+  }
+
+  private async deleteAllExisting(base: string): Promise<void> {
+    const existing = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+    const ids = existing.map((e) => Number(e.id ?? 0)).filter((id) => id > 0);
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      await this.withRetry(() => firstValueFrom(this.http.delete<void>(`${base}/api/collection/batch`, { body: { ids: chunk } })));
+    }
+  }
+
+  private async postCardBatches(
+    base: string,
+    cards: readonly { cardReference: string; quantity: number; isFoil: boolean }[],
+  ): Promise<void> {
+    for (let i = 0; i < cards.length; i += 100) {
+      const chunk = cards.slice(i, i + 100);
+      await this.withRetry(() => firstValueFrom(this.http.post<void>(`${base}/api/collection/batch`, { cards: chunk })));
+    }
+  }
+
+  private async replaceCollection(
+    cards: readonly { cardReference: string; quantity: number; isFoil: boolean }[],
+  ): Promise<CollectionSummary & { ok: boolean }> {
+    if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
+    const base = this.bootstrap.collectionApiUrl();
+    await this.deleteAllExisting(base);
+    await this.postCardBatches(base, cards);
+    const refreshed = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+    this.syncEntries(refreshed);
+    return { ok: true, ...summarizeCollectionEntries(refreshed, true) };
+  }
+
+  /** Fetches the physical collection summary and editable text directly from the collection service relay. */
+  async getSummary(): Promise<CollectionSummary> {
+    if (!this.isCollectionConfigured()) return emptyCollectionSummary(false);
+    const base = this.bootstrap.collectionApiUrl();
+    const entries = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+    this.syncEntries(entries);
+    this.on.set(true);
+    return summarizeCollectionEntries(entries, true);
+  }
+
+  /** Saves the edited physical collection text. */
+  saveText(collection: string): Promise<CollectionSummary & { ok: boolean }> {
+    const parsed = parseCollectionText(collection);
+    const cards = [...parsed.entries()].map(([cardReference, quantity]) => ({ cardReference, quantity, isFoil: false }));
+    return this.replaceCollection(cards);
+  }
+
+  /** Clears the physical collection. */
+  async clearAll(): Promise<CollectionSummary & { ok: boolean }> {
+    if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
+    const base = this.bootstrap.collectionApiUrl();
+    await this.deleteAllExisting(base);
+    this.syncEntries([]);
+    return { ok: true, ...emptyCollectionSummary(true) };
+  }
+
+  /** Replaces the physical collection in batched 100-card chunks. */
+  importEntries(entries: readonly CollectionImportEntry[]): Promise<CollectionSummary & { ok: boolean }> {
+    const cards = entries.map((e) => ({
+      cardReference: e.cardReference,
+      quantity: Math.max(1, Math.min(COLLECTION_MAX, e.quantity)),
+      isFoil: !!e.isFoil,
+    }));
+    return this.replaceCollection(cards);
+  }
+
+  /** Playset progress buckets (`GET /api/collection/playset` via collection service relay). */
+  async getPlaysetSummary(rarity: string | readonly string[] = ''): Promise<PlaysetSummaryBucket[]> {
+    const base = this.bootstrap.collectionApiUrl();
+    if (!base) return [];
+    let hp = new HttpParams().set('locale', cardLocale());
+    const rarities = Array.isArray(rarity) ? rarity : rarity ? [rarity] : [];
+    for (const r of rarities) {
+      if (r) hp = hp.append('rarity[]', r);
+    }
+    const raw = await firstValueFrom(this.http.get<unknown>(`${base}/api/collection/playset`, { params: hp }));
+    return normalizeBuckets(raw);
+  }
+
+  /** Paginated playset cards (`GET /api/collection/playset/cards` via collection service relay). */
+  async getPlaysetCards(query: PlaysetCardsQuery): Promise<PlaysetCardsPage> {
+    const base = this.bootstrap.collectionApiUrl();
+    if (!base) return { cards: [], totalItems: 0, summary: null };
+    const page = Math.max(1, query.page);
+    const perPage = Math.min(100, Math.max(1, query.itemsPerPage ?? 30));
+    let hp = new HttpParams()
+      .set('locale', cardLocale())
+      .set('page', String(page))
+      .set('itemsPerPage', String(perPage));
+    for (const s of query.cardSets ?? []) {
+      if (s) hp = hp.append('cardSet[]', s);
+    }
+    for (const f of query.factions ?? []) {
+      if (f) hp = hp.append('faction[]', f);
+    }
+    const rarities = query.rarities?.length ? query.rarities : query.rarity ? [query.rarity] : [];
+    for (const r of rarities) {
+      if (r) hp = hp.append('rarity[]', r);
+    }
+    const copies = Array.isArray(query.copies) ? query.copies : query.copies ? [query.copies] : [];
+    for (const c of copies) {
+      if (c) hp = hp.append('copies[]', c);
+    }
+    const q = query.name?.trim();
+    if (q) hp = hp.set('name', q);
+    const res = await firstValueFrom(
+      this.http.get<RawPlaysetCardsResponse>(`${base}/api/collection/playset/cards`, { params: hp }),
+    );
+    const rawItems = res.items ?? res.member ?? res.cards ?? [];
+    const cards = rawItems.map(normalizePlaysetCard).filter((c) => !!c.reference);
+    const rawSum = res.summary;
+    const summary: PlaysetCardsSummary | null =
+      rawSum && rawSum.ownedBuckets
+        ? {
+            totalOwned: Number(rawSum.totalOwned ?? 0),
+            totalVersions: Number(rawSum.totalVersions ?? 0),
+            ownedBuckets: {
+              '0': Number(rawSum.ownedBuckets['0'] ?? 0),
+              '1-2': Number(rawSum.ownedBuckets['1-2'] ?? 0),
+              '3': Number(rawSum.ownedBuckets['3'] ?? 0),
+              '4plus': Number(rawSum.ownedBuckets['4plus'] ?? 0),
+            },
+          }
+        : null;
+    return { cards, totalItems: res.totalItems ?? res.iter?.total ?? cards.length, summary };
+  }
+}

@@ -136,7 +136,7 @@ Cards and empty states do not change with the density. List rows follow `--ac-co
 ## Frameworks
 
 - **Angular**: `<ac-card [padding]="'sm'">` (`padding`: `md` | `sm` | `none`) in
-  `plugins/rebuilder/app/src/app/ui/containers/card-surface/`.
+  `frontend/src/app/ui/containers/card-surface/`.
   `<ac-collapsible title="Stats" [(open)]="statsOpen" [bare]="true">` in `containers/collapsible/`
   (the host is the `ac-collapsible`; the body is rendered only when open). Lists and empty states
   are written with the classes.

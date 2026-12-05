@@ -29,29 +29,23 @@ function listmonkListIds(): array
 /** @return array|null decoded JSON body, null on any error */
 function listmonkRequest(string $method, string $path, ?array $payload = null)
 {
-    $ch = curl_init(rtrim(LISTMONK_URL, '/') . $path);
-    $opts = [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CUSTOMREQUEST  => $method,
-        CURLOPT_USERPWD        => LISTMONK_API_USER . ':' . LISTMONK_API_TOKEN,
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-        CURLOPT_CONNECTTIMEOUT => 3,
-        CURLOPT_TIMEOUT        => 5,
-    ];
-    if ($payload !== null) {
-        $opts[CURLOPT_POSTFIELDS] = json_encode($payload);
-    }
-    curl_setopt_array($ch, $opts);
-    $response = curl_exec($ch);
-    $code     = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err      = curl_error($ch);
-    curl_close($ch);
+    require_once __DIR__ . '/service-client.php';
 
-    if ($err || $code < 200 || $code >= 300) {
-        error_log("listmonk: $method $path failed ($code) " . ($err ?: substr((string)$response, 0, 300)));
+    $url     = rtrim(LISTMONK_URL, '/') . $path;
+    $headers = [
+        'Accept: application/json',
+        'Content-Type: application/json',
+        'Authorization: Basic ' . base64_encode(LISTMONK_API_USER . ':' . LISTMONK_API_TOKEN),
+    ];
+    $body = $payload !== null ? json_encode($payload) : null;
+    $req  = new AcHttpRequest($method, $url, $headers, $body, 5, 3, false, null, null, false, true);
+    $res  = AcServiceClient::default()->send($req);
+
+    if ($res->curlError !== '' || $res->status < 200 || $res->status >= 300) {
+        error_log("listmonk: $method $path failed ({$res->status}) " . ($res->curlError !== '' ? $res->curlError : substr((string)$res->body, 0, 300)));
         return null;
     }
-    return json_decode((string)$response, true) ?: [];
+    return $res->json() ?? [];
 }
 
 /**

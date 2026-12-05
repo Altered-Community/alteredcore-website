@@ -2,15 +2,13 @@
 
 Unofficial community website for the [Altered TCG](https://www.altered.gg/) card game.
 
-Built with plain PHP — no framework, no build step, no Composer. Runs on any standard shared hosting with Apache and PHP 8.4.
+PHP 8.4 back-end + unified Angular 22 Full-SPA (`frontend/`). Runs on standard shared hosting (Apache + PHP 8.4 + MariaDB) once built.
 
 ---
 
 ## Philosophy
 
-This project runs on plain PHP, plain SQL, and nothing else — no framework, no build step, no package manager. That is a deliberate choice, not a technical limitation. The goal is that any community member can deploy, fork, or contribute without specialized infrastructure or server access beyond a standard shared hosting plan.
-
-Pull requests that introduce external dependencies or non-standard server requirements go against this principle and will not be merged.
+Zero-framework server core in plain PHP and SQL, paired with the Angular 22 public SPA built into `frontend/dist/`. Feature modules under `features/<domain>/` wire cleanly via `includes/features.php` and `includes/api.php`.
 
 ---
 
@@ -75,7 +73,6 @@ define('BASE_URL', '/alteredcore'); // leave empty if at domain root
 
 | Feature | Config key |
 |---|---|
-| Rich text editor | `TINYMCE_API_KEY` — free key at [tiny.cloud](https://www.tiny.cloud/) |
 | Card collection tracking | `COLLECTION_MODE` |
 | Community feedback form | `GITHUB_APP_*` — requires a GitHub App |
 
@@ -83,7 +80,7 @@ define('BASE_URL', '/alteredcore'); // leave empty if at domain root
 
 ## Design system
 
-One look for the shell, the core pages and every plugin (PHP or SPA): `design-system/` holds the
+One look for the shell, the core pages and every feature module (PHP or SPA): `design-system/` holds the
 tokens (light and dark themes, pointer and touch densities), the `ac-*` components, Lucide icons,
 the Bootstrap bridge and the docs. Plain CSS, no build. Reference page: `/pages/design-system`.
 Start with [design-system/README.md](design-system/README.md); designing with Claude Code
@@ -91,16 +88,16 @@ Start with [design-system/README.md](design-system/README.md); designing with Cl
 
 ---
 
-## Plugins
+## Features & Unified Angular 22 SPA
 
-Drop a plugin folder into `plugins/` and activate it from the admin panel. See `plugins/hello-world/` for a minimal example and `plugins/README.html` for full documentation.
+Built-in domain features live under `features/<domain>/` and are declared in `includes/features.php`.
 
-The core stays build-free. Front-end plugins (manifest v2, `"type": "spa"`, e.g. `plugins/rebuilder`) are the exception: their bundle is built by CI and by the deploy workflow (`php bin/plugins.php`), never committed.
+The public front-end is a unified **Angular 22 Full-SPA** under `frontend/` backed by the PHP 8.4 JSON BFF (`/api/v1/site/*`, `/api/{domain}/*`, `/api/v1/services/*`) and bootstrapped via `spa-entry.php` + `includes/spa-shell.php`. Its production bundle (`frontend/dist/`) is built by CI and the deploy workflow (never committed) — zero Node.js is needed in production. The `/admin/*` back-office stays in PHP.
 
-### Full stack (Keycloak, decks API, SPA plugins)
+### Full stack (Keycloak, decks API, Angular SPA)
 
 ```bash
-(cd plugins/rebuilder/app && nvm use && npm ci && npm run build)
+(cd frontend && npm ci && npm run build)
 docker compose -f docker-compose.yml -f docker-compose.stack.yml up -d --build --wait
 ```
 
@@ -114,20 +111,20 @@ docker compose -f docker-compose.yml -f docker-compose.stack.yml -f docker-compo
 
 Sign in again after its first start (the service needs the `read-collection` scope in the site's tokens). Details in `docker-compose.ownership.yml` and `docker/stack/ownership-real/`.
 
-**Like production.** To get the plugins active on https://altered.re and its public content (news, content pages, side menu, footer, fonts, logo, home page text, images):
+**Like production.** To mirror https://altered.re public content (news, content pages, side menu, footer, fonts, logo, home page text, images):
 
 ```bash
-AC_STACK_MIRROR=1 AC_ACTIVATE_PLUGINS="card-scan core-altered-cards equinox-deck-import ownership reunion-events tournament-reports rebuilder" \
+AC_STACK_MIRROR=1 \
   docker compose -f docker-compose.yml -f docker-compose.stack.yml up -d --build --wait
 ```
 
-The copy runs once (`docker/stack/mirror-prod.php`); copy again with `docker compose -f docker-compose.yml -f docker-compose.stack.yml exec web php docker/stack/mirror-prod.php --force`, or from preprod with `--source=https://website-preprod.altered.re`. It reads the public pages only: users, plugin data and plugin settings stay local.
+The copy runs once (`docker/stack/mirror-prod.php`); copy again with `docker compose -f docker-compose.yml -f docker-compose.stack.yml exec web php docker/stack/mirror-prod.php --force`, or from preprod with `--source=https://website-preprod.altered.re`. It reads the public pages only: users, feature data and feature settings stay local.
 
 ---
 
 ## Contributing
 
-See **[CONTRIBUTING.md](CONTRIBUTING.md)** for the branch model, plugin workflow, code conventions, and FTP deployment.
+See **[CONTRIBUTING.md](CONTRIBUTING.md)** for the branch model, code conventions, and deployment.
 
 PRs are welcome — target the `preprod` branch, not `main`.
 

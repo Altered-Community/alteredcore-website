@@ -4,7 +4,7 @@
  *
  * Existing pages keep their Bootstrap markup (.btn, .form-control, .card…) and look like the
  * design system. New code uses the ac-* classes (css/components); Bootstrap stays for the grid,
- * spacing utilities and the existing pages. Never loaded inside a SPA plugin's shadow root.
+ * spacing utilities and the existing pages. Never loaded inside an SPA shadow root.
  */
 
 :root {

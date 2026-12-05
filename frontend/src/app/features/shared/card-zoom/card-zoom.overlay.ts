@@ -1,0 +1,341 @@
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
+import { canRank, rankPrints, withRanks } from '../domain/alt-art-defaults';
+import { cardImageUrl, isUniqueReference } from '../domain/card-art';
+import type { Card } from '../domain/models';
+import { localizedText, type DeckHero } from '../domain/models';
+import { OwnershipApiService, type AltArtChoice } from '../domain/ownership-api.service';
+import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
+import { AcCardTile } from '../../../ui/metier';
+import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
+import { printLabel, saveFailed } from '../../editor/alt-art-labels';
+import { openAltArtPicker, type AltArtPickerData } from '../../editor/alt-art-picker/alt-art-picker.overlay';
+
+export interface CardZoomData {
+  card: Card;
+  /**
+   * Editor: copies in the deck, changed from the window (as the site's deck builder lightbox); card browser: copies in the
+   * physical collection (`in: 'collection'`).
+   */
+  quantity?: { value: number; max: number; change: (quantity: number) => void; in?: 'deck' | 'collection' };
+  /** Editor, a card with several illustrations: « Choisir les illustrations » opens its brush in place of this window. */
+  illustrations?: AltArtPickerData;
+  /** Editor, the deck's hero: « Changer de héros » opens the hero picker in place of this window. */
+  changeHero?: () => void;
+  /**
+   * The cards around this one, in the order the screen shows them: « Précédente » / « Suivante » and the ← / → keys
+   * walk through them. `controls` gives the editor controls (copies, brush) of the card reached.
+   */
+  siblings?: {
+    cards: readonly Card[];
+    controls?: (card: Card) => Pick<CardZoomData, 'quantity' | 'illustrations'>;
+  };
+}
+
+/** A navigation arrow and its gap, in px (the largest control, touch density). */
+const ARROW_WIDTH = 56;
+/** Horizontal clearance for 3D tilt overshoot when no arrows flank the card (matches `--ac-space-6`). */
+const TILT_PAD_X = 24;
+const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
+
+interface TiltState {
+  x: string;
+  y: string;
+  px: string;
+  py: string;
+  opacity: string;
+}
+
+const REST_TILT: TiltState = {
+  x: '0deg',
+  y: '0deg',
+  px: '50%',
+  py: '50%',
+  opacity: '0',
+};
+
+/** A card shown large, with a link to its sheet on the site (the site's card lightbox); in the editor, its copies. */
+@Component({
+  selector: 'app-card-zoom',
+  imports: [RouterLink, AcCardTile, AcStepper, AcButton, AcIconButton],
+  host: { class: 'ac-overlay-content', '(document:keydown)': 'onKey($event)' },
+  templateUrl: './card-zoom.overlay.html',
+  styleUrl: './card-zoom.overlay.scss',
+})
+export class CardZoomOverlay {
+  private readonly ref = inject<AcOverlayRef<void, CardZoomData>>(AcOverlayRef);
+  private readonly overlay = inject(AcOverlayService);
+  private readonly doc = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly auth = inject(AuthService, { optional: true });
+  private readonly ownershipApi = inject(OwnershipApiService, { optional: true });
+  private readonly features = inject(FeatureAccess, { optional: true });
+  protected readonly cardDetailAvailable = computed(() => this.features?.isPageVisible('card') ?? true);
+  private readonly initial = this.ref.data;
+  private readonly cards = this.initial.siblings?.cards ?? [];
+  /** Position of the card shown among `cards`; -1 when the card is not in the list (no navigation). */
+  protected readonly index = signal(this.cards.findIndex((c) => c.reference === this.initial.card.reference));
+  protected readonly navigable = this.index() >= 0 && this.cards.length > 1;
+  protected readonly total = this.cards.length;
+  protected readonly data = computed<CardZoomData>(() => {
+    const i = this.index();
+    if (i < 0) return this.initial;
+    const card = this.cards[i];
+    if (card.reference === this.initial.card.reference) return this.initial;
+    return { card, ...this.initial.siblings?.controls?.(card) };
+  });
+  protected readonly quantity = linkedSignal(() => this.data().quantity?.value ?? 0);
+  protected readonly name = computed(() => localizedText(this.data().card.name, cardLocale()) || this.data().card.reference);
+  protected readonly isUnique = computed(() => isUniqueReference(this.data().card.reference));
+  protected readonly tilt = signal<TiltState>(REST_TILT);
+
+  // Ownership default alt-art strip (shown outside the editor when signed in and the card has multiple prints).
+  private readonly altArtChoice = signal<AltArtChoice | null>(null);
+  private savedAltArtRanks: readonly string[] = [];
+  private altArtSaving = false;
+  private altArtPending = false;
+  private altArtGeneration = 0;
+  protected readonly altArtError = signal<string | null>(null);
+
+  protected readonly altArtItems = computed(() => {
+    const choice = this.altArtChoice();
+    if (!choice || choice.options.options.length < 2) return [];
+    const ranks = rankPrints(choice);
+    const slotCount = choice.options.slots.length > 0 ? Math.min(choice.options.slots.length, ranks.length) : ranks.length;
+    const activeRanks = ranks.slice(0, slotCount);
+    return choice.options.options.map((o, i) => {
+      const label = printLabel(i + 1);
+      return {
+        reference: o.reference,
+        src: cardImageUrl(o.reference, cardLocale()),
+        label,
+        note: o.ownedQuantity === null ? unlimitedLabel() : o.ownedQuantity === 0 ? notOwnedLabel() : ownedCountLabel(o.ownedQuantity),
+        unowned: o.ownedQuantity === 0,
+        keysLabel: keysGroupLabel(label),
+        keys: activeRanks.map((r, k) => ({
+          rank: k,
+          num: k + 1,
+          label: slotAriaLabel(k + 1),
+          pressed: r === o.reference,
+          disabled: r !== o.reference && !canRank(choice, activeRanks, k, o.reference),
+        })),
+      };
+    });
+  });
+
+  protected readonly labels = {
+    previous: $localize`:@@cardZoom.previous:Carte précédente`,
+    next: $localize`:@@cardZoom.next:Carte suivante`,
+  };
+  /** The site's card sheet (`/pages/card`, feature cards). */
+  protected readonly detailQuery = computed(() => ({
+    ref: this.data().card.reference,
+    card_lang: cardLocale(),
+  }));
+
+  private readonly prefersReducedMotion = (): boolean =>
+    this.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+  constructor() {
+    // Device orientation tilt on touch phones without a pointer.
+    const win = this.doc.defaultView;
+    const onOrientation = (event: DeviceOrientationEvent): void => {
+      if (this.prefersReducedMotion() || event.beta === null || event.gamma === null) return;
+      const x = clamp(event.gamma, -18, 18);
+      const y = clamp(event.beta - 45, -18, 18);
+      const px = ((x + 18) / 36) * 100;
+      const py = ((y + 18) / 36) * 100;
+      this.tilt.set({
+        x: `${-x}deg`,
+        y: `${y}deg`,
+        px: `${px}%`,
+        py: `${py}%`,
+        opacity: '1',
+      });
+    };
+    win?.addEventListener('deviceorientation', onOrientation);
+    this.destroyRef.onDestroy(() => {
+      win?.removeEventListener('deviceorientation', onOrientation);
+      this.altArtGeneration++;
+    });
+
+    // Load single-family Ownership default alt arts for browse lightboxes when signed in.
+    effect((onCleanup) => {
+      const current = this.data();
+      const cardRef = current.card.reference;
+      const hasEditorBrush = !!current.illustrations;
+      const loggedIn = this.auth?.isLoggedIn() ?? false;
+      const ownActive = this.features?.canUse('ownership', 'ownership') ?? false;
+      const api = this.ownershipApi;
+
+      untracked(() => {
+        this.altArtGeneration++;
+        this.altArtChoice.set(null);
+        this.savedAltArtRanks = [];
+        this.altArtSaving = false;
+        this.altArtPending = false;
+        this.altArtError.set(null);
+        this.tilt.set(REST_TILT);
+      });
+
+      if (hasEditorBrush || !loggedIn || !ownActive || !api?.baseUrl || !cardRef) return;
+
+      const gen = this.altArtGeneration;
+      const sub = api.altArtChoices([cardRef]).subscribe({
+        next: (map) => {
+          if (gen !== this.altArtGeneration) return;
+          const hit = map[cardRef];
+          if (!hit || hit.options.options.length < 2) return;
+          this.altArtChoice.set(hit);
+          this.savedAltArtRanks = this.currentSlots(hit);
+        },
+        error: () => undefined,
+      });
+      onCleanup(() => sub.unsubscribe());
+    });
+  }
+
+  protected onStagePointerMove(event: PointerEvent): void {
+    if (this.prefersReducedMotion()) return;
+    const el = event.currentTarget;
+    if (!(el instanceof HTMLElement)) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const px = clamp(((event.clientX - rect.left) / rect.width) * 100, 0, 100);
+    const py = clamp(((event.clientY - rect.top) / rect.height) * 100, 0, 100);
+    this.tilt.set({
+      x: `${(py - 50) / 3.5}deg`,
+      y: `${-((px - 50) / 3.5)}deg`,
+      px: `${px}%`,
+      py: `${py}%`,
+      opacity: '1',
+    });
+  }
+
+  protected onStagePointerLeave(): void {
+    this.tilt.set(REST_TILT);
+  }
+
+  protected chooseDefaultAltArt(reference: string, rank: number): void {
+    const choice = this.altArtChoice();
+    if (!choice || !this.ownershipApi) return;
+    const slots = this.currentSlots(choice);
+    if (slots[rank] === reference || !canRank(choice, slots, rank, reference)) return;
+    const next = slots.map((r, k) => (k === rank ? reference : r));
+    this.altArtError.set(null);
+    this.altArtChoice.set(withRanks(choice, next));
+    void this.flushAltArtSave();
+  }
+
+  private currentSlots(choice: AltArtChoice): string[] {
+    const ranks = rankPrints(choice);
+    const len = choice.options.slots.length > 0 ? Math.min(choice.options.slots.length, ranks.length) : ranks.length;
+    return ranks.slice(0, len);
+  }
+
+  private async flushAltArtSave(): Promise<void> {
+    if (this.altArtSaving) {
+      this.altArtPending = true;
+      return;
+    }
+    const api = this.ownershipApi;
+    if (!api) return;
+    this.altArtSaving = true;
+    const gen = this.altArtGeneration;
+    let failed: boolean;
+
+    try {
+      do {
+        this.altArtPending = false;
+        const choice = this.altArtChoice();
+        if (!choice || gen !== this.altArtGeneration) return;
+        const refs = this.currentSlots(choice);
+        try {
+          await firstValueFrom(api.setAltArtPreference(choice.family, refs));
+          if (gen !== this.altArtGeneration) return;
+          this.savedAltArtRanks = refs;
+          failed = false;
+        } catch {
+          failed = true;
+        }
+      } while (this.altArtPending && gen === this.altArtGeneration);
+    } finally {
+      this.altArtSaving = false;
+    }
+
+    if (failed && gen === this.altArtGeneration) {
+      const choice = this.altArtChoice();
+      if (choice && this.savedAltArtRanks.length) {
+        this.altArtChoice.set(withRanks(choice, this.savedAltArtRanks));
+      }
+      this.altArtError.set(saveFailed());
+    }
+  }
+
+  protected setQuantity(n: number): void {
+    this.quantity.set(n);
+    this.data().quantity?.change(n);
+  }
+
+  /** Steps through the cards, wrapping around at both ends. */
+  protected go(step: 1 | -1): void {
+    if (!this.navigable) return;
+    this.index.update((i) => (i + step + this.total) % this.total);
+  }
+
+  protected onKey(event: KeyboardEvent): void {
+    if (!this.navigable || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const target = event.composedPath()[0];
+    if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+    event.preventDefault();
+    this.go(event.key === 'ArrowRight' ? 1 : -1);
+  }
+
+  /** The brush is a window of its own (the zoom has no frame for it): the zoom closes first, never two windows. */
+  protected chooseIllustrations(): void {
+    const data = this.data().illustrations;
+    if (!data) return;
+    const name = this.name();
+    this.ref.close();
+    openAltArtPicker(this.overlay, name, data);
+  }
+
+  /** The hero picker is a window of its own too: the zoom closes first. */
+  protected changeHero(): void {
+    const change = this.data().changeHero;
+    if (!change) return;
+    this.ref.close();
+    change();
+  }
+}
+
+const unlimitedLabel = () => $localize`:@@cardZoom.altArts.unlimited:Illimitée`;
+const notOwnedLabel = () => $localize`:@@cardZoom.altArts.notOwned:Non possédée`;
+const ownedCountLabel = (n: number) =>
+  n > 1
+    ? $localize`:@@cardZoom.altArts.ownedMany:${n}:n: possédées`
+    : $localize`:@@cardZoom.altArts.ownedOne:1 possédée`;
+const keysGroupLabel = (label: string) => $localize`:@@cardZoom.altArts.keysGroup:Exemplaires pour ${label}:label:`;
+const slotAriaLabel = (n: number) => $localize`:@@cardZoom.altArts.slot:Exemplaire ${n}:n:`;
+
+export function openCardZoom(overlay: AcOverlayService, data: CardZoomData): AcOverlayRef<void, CardZoomData> {
+  return overlay.open<CardZoomOverlay, void, CardZoomData>(CardZoomOverlay, {
+    title: localizedText(data.card.name, cardLocale()) || data.card.reference,
+    data,
+    // 360 px of card; with siblings, the arrows take 2 × ARROW_WIDTH; otherwise 2 × TILT_PAD_X keeps the card 360 px wide.
+    width: data.siblings && data.siblings.cards.length > 1 ? 360 + 2 * ARROW_WIDTH : 360 + 2 * TILT_PAD_X,
+    bare: true,
+  });
+}
+
+/** The deck's hero card large (the portrait of the deck bar and of the phone app bar); `changeHero`: editable deck. */
+export function openHeroZoom(overlay: AcOverlayService, hero: DeckHero, changeHero?: () => void): AcOverlayRef<void, CardZoomData> {
+  const card: Card = { reference: hero.reference, name: hero.name, faction: { code: hero.faction, name: hero.faction }, cardType: { reference: 'HERO' } };
+  return openCardZoom(overlay, { card, changeHero });
+}

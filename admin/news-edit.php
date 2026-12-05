@@ -151,14 +151,14 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
     </div>
 <?php endif; ?>
 
-<form method="post" novalidate>
+<form id="news-edit-form" method="post" novalidate>
     <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
 
     <div class="row g-4">
         <!-- English -->
         <div class="col-lg-6">
             <div class="card-altered p-3">
-                <h6 class="fw-bold mb-3"><i class="fi fi-gb me-1"></i> English 🇬🇧</h6>
+                <h6 class="fw-bold mb-3"><span class="ac-badge ac-badge--blue me-1">EN</span> English</h6>
                 <div class="mb-3">
                     <label class="form-label">Title <span class="text-danger">*</span></label>
                     <input type="text" name="title_en" class="form-control" value="<?= h($news['title_en']) ?>" required>
@@ -184,7 +184,7 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
         <!-- French -->
         <div class="col-lg-6">
             <div class="card-altered p-3">
-                <h6 class="fw-bold mb-3">French 🇫🇷</h6>
+                <h6 class="fw-bold mb-3"><span class="ac-badge ac-badge--blue me-1">FR</span> French</h6>
                 <div class="mb-3">
                     <label class="form-label">Title <span class="text-danger">*</span></label>
                     <input type="text" name="title_fr" class="form-control" value="<?= h($news['title_fr']) ?>" required>
@@ -305,11 +305,15 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
 
 <script>
 var _saving = false;
+var newsForm = document.getElementById('news-edit-form');
 window.addEventListener('beforeunload', function (e) { if (!_saving) e.preventDefault(); });
-document.querySelector('form').addEventListener('submit', function () { _saving = true; });
+if (newsForm) {
+    newsForm.addEventListener('submit', function () { _saving = true; });
+}
 
 (function () {
-    var csrfToken = document.querySelector('[name="csrf_token"]').value;
+    var csrfInput = newsForm ? newsForm.querySelector('[name="csrf_token"]') : null;
+    var csrfToken = csrfInput ? csrfInput.value : '';
 
     document.querySelectorAll('.translate-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {

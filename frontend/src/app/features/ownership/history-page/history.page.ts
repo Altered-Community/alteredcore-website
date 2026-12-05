@@ -1,0 +1,229 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { AuthService } from '../../../core/auth/auth.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { AcButton } from '../../../ui/buttons';
+import { AcIcon } from '../../../ui/icon';
+import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
+import { AcOverlayService } from '../../../ui/overlay';
+import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
+import { cardImageUrl, isUniqueReference } from '../../shared/domain/card-art';
+import { CardCatalogService } from '../../shared/domain/card-catalog.service';
+import { mergeUniqueFace } from '../../shared/domain/deck-view';
+import type { Card } from '../../shared/domain/models';
+import {
+  OwnershipApiService,
+  type HistoryEventSummary,
+  type HistoryPreviewItem,
+} from '../../shared/domain/ownership-api.service';
+import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
+import { HistoryDetailOverlay, type HistoryDetailData, type HistoryLine } from './history-detail.overlay';
+
+@Component({
+  selector: 'app-history-page',
+  imports: [AcButton, AcIcon, AcUniqueCard, OwnershipSubnav],
+  templateUrl: './history.page.html',
+  styleUrl: './history.page.scss',
+})
+export class HistoryPage implements OnInit {
+  protected readonly auth = inject(AuthService);
+  private readonly ownershipApi = inject(OwnershipApiService);
+  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
+  private readonly catalog = inject(CardCatalogService);
+  private readonly overlay = inject(AcOverlayService);
+
+  protected readonly isLoggedIn = this.auth.isLoggedIn;
+  protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
+  protected readonly loading = signal(true);
+  protected readonly events = signal<HistoryEventSummary[]>([]);
+  protected readonly error = signal<string | null>(null);
+  protected readonly authExpired = signal(false);
+  protected readonly detailLoadingId = signal<number | null>(null);
+  protected readonly brokenBoosters = signal<ReadonlySet<string>>(new Set());
+  private readonly uniqueFaces = signal<Record<string, Card>>({});
+
+  ngOnInit(): void {
+    if (!this.ownedEnabled() || !this.isLoggedIn()) {
+      this.loading.set(false);
+      return;
+    }
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      const list = await firstValueFrom(this.ownershipApi.listHistory());
+      this.events.set(list);
+      void this.hydratePreviewUniques(list);
+    } catch (err: unknown) {
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        this.authExpired.set(true);
+      } else {
+        this.error.set($localize`:@@history.loadError:Impossible de charger votre historique.`);
+      }
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected formatDate(iso: string | undefined): string {
+    if (!iso) return '';
+    try {
+      return new Date(iso).toLocaleString(uiLocale());
+    } catch {
+      return iso;
+    }
+  }
+
+  protected visiblePreview(evt: HistoryEventSummary): HistoryPreviewItem[] {
+    const items = evt.preview ?? [];
+    if (evt.kind === 'BoosterOpened') {
+      return items.filter((item) => !item.isBooster);
+    }
+    return items;
+  }
+
+  protected isBoosterOpened(evt: HistoryEventSummary): boolean {
+    return evt.kind === 'BoosterOpened';
+  }
+
+  protected hasSignedDeltas(evt: HistoryEventSummary): boolean {
+    return (
+      (evt.cardsReceived ?? 0) > 0 ||
+      (evt.boostersReceived ?? 0) > 0 ||
+      (evt.cardsGiven ?? 0) > 0 ||
+      (evt.boostersGiven ?? 0) > 0
+    );
+  }
+
+  protected isUniqueItem(item: HistoryPreviewItem): boolean {
+    return !item.isBooster && (!!item.isUnique || isUniqueReference(item.reference));
+  }
+
+  protected cardFor(item: HistoryPreviewItem): Card {
+    return this.uniqueFaces()[item.reference] ?? { reference: item.reference, name: item.name };
+  }
+
+  protected cardThumbUrl(item: HistoryPreviewItem): string {
+    if (/^ALT_/i.test(item.reference)) {
+      return cardImageUrl(item.reference, cardLocale());
+    }
+    return item.imagePath || cardImageUrl(item.reference, cardLocale());
+  }
+
+  protected boosterThumbUrl(item: HistoryPreviewItem): string | null {
+    const raw = item.imagePath?.trim();
+    if (!raw) return null;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    const file = raw.split('/').pop()?.trim() ?? '';
+    if (!file || !/^[A-Za-z0-9._-]+$/.test(file)) return null;
+    return this.bootstrap.siteUrl(`/features/ownership/assets/boosters/${file}`);
+  }
+
+  protected markBoosterBroken(ref: string): void {
+    this.brokenBoosters.update((prev) => {
+      const next = new Set(prev);
+      next.add(ref);
+      return next;
+    });
+  }
+
+  protected cardsReceivedAria(count: number): string {
+    return $localize`:@@history.cardsReceivedAria:${count}:count: carte(s) reçue(s)`;
+  }
+
+  protected boostersReceivedAria(count: number): string {
+    return $localize`:@@history.boostersReceivedAria:${count}:count: booster(s) reçu(s)`;
+  }
+
+  protected cardsGivenAria(count: number): string {
+    return $localize`:@@history.cardsGivenAria:${count}:count: carte(s) donnée(s)`;
+  }
+
+  protected boostersGivenAria(count: number): string {
+    return $localize`:@@history.boostersGivenAria:${count}:count: booster(s) donné(s)`;
+  }
+
+  protected async openEvent(evt: HistoryEventSummary): Promise<void> {
+    if (this.detailLoadingId() || !this.ownershipApi.baseUrl) return;
+    this.detailLoadingId.set(evt.id);
+    this.error.set(null);
+    try {
+      const detail = await firstValueFrom(this.ownershipApi.historyDetail<HistoryDetailData>(evt.id));
+      if (evt.cardCount === 1) {
+        const singleLine = this.findSingleCardLine(detail);
+        if (singleLine) {
+          const card = await this.resolveCardForZoom(singleLine);
+          openCardZoom(this.overlay, { card });
+          return;
+        }
+      }
+      this.overlay.open(HistoryDetailOverlay, {
+        title: detail.name || evt.name,
+        width: 560,
+        data: detail,
+      });
+    } catch (err: unknown) {
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        this.authExpired.set(true);
+      } else {
+        this.error.set($localize`:@@history.loadError:Impossible de charger votre historique.`);
+      }
+    } finally {
+      this.detailLoadingId.set(null);
+    }
+  }
+
+  private findSingleCardLine(detail: HistoryDetailData): HistoryLine | null {
+    return (detail.received ?? []).find((l) => !l.isBooster) ?? (detail.given ?? []).find((l) => !l.isBooster) ?? null;
+  }
+
+  private async resolveCardForZoom(line: HistoryLine): Promise<Card> {
+    const base: Card = this.uniqueFaces()[line.reference] ?? { reference: line.reference, name: line.name };
+    if (!line.isUnique && !isUniqueReference(line.reference)) return base;
+    try {
+      const faces = await firstValueFrom(this.catalog.uniqueFaces([base]));
+      const full = faces.get(line.reference);
+      if (full) {
+        const merged = mergeUniqueFace(base, full);
+        this.uniqueFaces.update((prev) => ({ ...prev, [line.reference]: merged }));
+        return merged;
+      }
+    } catch {
+      // Fall back to base unique card rendering.
+    }
+    return base;
+  }
+
+  private async hydratePreviewUniques(list: readonly HistoryEventSummary[]): Promise<void> {
+    const uniques: Card[] = [];
+    const seen = new Set<string>();
+    for (const evt of list) {
+      for (const item of evt.preview ?? []) {
+        if (!this.isUniqueItem(item) || seen.has(item.reference)) continue;
+        seen.add(item.reference);
+        uniques.push({ reference: item.reference, name: item.name });
+      }
+    }
+    if (!uniques.length) return;
+    try {
+      const faces = await firstValueFrom(this.catalog.uniqueFaces(uniques));
+      if (!faces.size) return;
+      this.uniqueFaces.update((prev) => {
+        const next = { ...prev };
+        for (const [ref, full] of faces) {
+          next[ref] = mergeUniqueFace(next[ref] ?? { reference: ref }, full);
+        }
+        return next;
+      });
+    } catch {
+      // Progressive enhancement only.
+    }
+  }
+}

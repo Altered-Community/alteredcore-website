@@ -1,0 +1,461 @@
+<div class="ac-page ac-page--wide playset-page">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title" i18n="@@playset.title">Playset physique</h1>
+    </div>
+    <div class="ac-page-header__actions">
+      @if (features.isPageVisible('cards')) {
+        <a routerLink="/pages/cards" acButton variant="secondary" size="sm" icon="arrow-left" i18n="@@playset.backCards">Cartes</a>
+      }
+      @if (features.isPageVisible('collection')) {
+        <a routerLink="/pages/collection" acButton variant="secondary" size="sm" icon="archive" i18n="@@playset.collectionLink">Collection</a>
+      }
+    </div>
+  </header>
+
+  @if (!collectionEnabled()) {
+    <div class="ac-notice ac-notice--warning" role="status">
+      <ac-icon name="triangle-alert" />
+      <span i18n="@@playset.unavailable">La fonctionnalité de collection physique n'est pas activée sur ce site.</span>
+    </div>
+  } @else if (!isLoggedIn()) {
+    <div class="ac-card ac-stack playset-guest">
+      <p class="ac-text-muted" i18n="@@playset.loginPrompt">Connectez-vous pour suivre votre playset physique.</p>
+      <div>
+        <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/playset')" i18n="@@playset.loginBtn">
+          Se connecter
+        </button>
+      </div>
+    </div>
+  } @else {
+    <section class="ac-card ac-stack">
+      <div class="ac-row ac-row--between playset-dash-head">
+        <h2 class="ac-section-title" i18n="@@playset.progressTitle">Progression par set &amp; faction</h2>
+        <div class="ac-row playset-dash-rarities" role="group" i18n-aria-label="@@playset.rarityFilter" aria-label="Rareté">
+          @for (r of playsetRarities; track r.value) {
+            <button
+              type="button"
+              class="ac-chip"
+              [attr.data-rarity]="r.value"
+              [attr.aria-pressed]="dashboardRarities().includes(r.value)"
+              (click)="toggleDashboardRarity(r.value)"
+            >
+              <img class="ac-chip__img" [src]="r.icon" alt="" />
+              <span>{{ r.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (summaryLoading()) {
+        <span class="ac-skeleton ac-skeleton--panel playset-skeleton" aria-hidden="true"></span>
+      } @else if (error()) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <span i18n="@@common.error">Une erreur est survenue.</span>
+        </div>
+      } @else {
+        @let kpi = stats();
+        <div class="playset-kpis">
+          <div class="ac-card ac-card--sm ac-stack ac-stack--sm playset-kpi playset-kpi--global">
+            <span class="ac-text-caption ac-text-muted" i18n="@@playset.kpiGlobal">Complétude globale</span>
+            <div class="playset-kpi__value">{{ kpi.pct }}%</div>
+            <div
+              class="ac-progress"
+              [class.ac-progress--success]="kpi.pct === 100"
+              role="progressbar"
+              [attr.aria-label]="kpiGlobalLabel"
+              [attr.aria-valuenow]="kpi.pct"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <div class="ac-progress__bar" [style.width.%]="kpi.pct"></div>
+            </div>
+            <span class="ac-text-caption ac-text-muted">
+              {{ kpi.owned | number }} / {{ kpi.needed | number }} <span i18n="@@playset.copies">exemplaires</span>
+            </span>
+          </div>
+
+          <div class="ac-card ac-card--sm ac-stack ac-stack--sm playset-kpi">
+            <span class="ac-text-caption ac-text-muted" i18n="@@playset.owned">Exemplaires possédés</span>
+            <div class="playset-kpi__value" data-kpi="owned">{{ kpi.owned | number }}</div>
+            <span class="ac-text-caption ac-text-muted" i18n="@@playset.ownedSub">plafonnés à 3 / réf.</span>
+          </div>
+
+          <div class="ac-card ac-card--sm ac-stack ac-stack--sm playset-kpi">
+            <span class="ac-text-caption ac-text-muted" i18n="@@playset.toComplete">Cartes à compléter</span>
+            <div class="playset-kpi__value" data-kpi="to-complete">{{ kpi.cardsToComplete | number }}</div>
+            <span class="ac-text-caption ac-text-muted" i18n="@@playset.toCompleteSub">références &lt; 3/3</span>
+          </div>
+
+          <div class="ac-card ac-card--sm ac-stack ac-stack--sm playset-kpi">
+            <span class="ac-text-caption ac-text-muted" i18n="@@playset.toAcquire">Exemplaires à acquérir</span>
+            <div class="playset-kpi__value" data-kpi="to-acquire">{{ kpi.copiesToAcquire | number }}</div>
+            <span class="ac-text-caption ac-text-muted" i18n="@@playset.toAcquireSub">pour atteindre 3/3</span>
+          </div>
+        </div>
+
+        @if (kpi.total > 0) {
+          <div class="playset-dist">
+            <div class="playset-dist__bar" aria-hidden="true">
+              @if (kpi.n3 > 0) {
+                <span class="playset-dist__seg playset-dist__seg--complete" [style.flex-grow]="kpi.n3">{{ kpi.n3 | number }}</span>
+              }
+              @if (kpi.n1 + kpi.n2 > 0) {
+                <span class="playset-dist__seg playset-dist__seg--progress" [style.flex-grow]="kpi.n1 + kpi.n2">{{ kpi.n1 + kpi.n2 | number }}</span>
+              }
+              @if (kpi.n0 > 0) {
+                <span class="playset-dist__seg playset-dist__seg--missing" [style.flex-grow]="kpi.n0">{{ kpi.n0 | number }}</span>
+              }
+            </div>
+            <div class="playset-dist__legend ac-text-caption ac-text-muted">
+              <span class="playset-dist__leg"><span class="playset-dist__dot playset-dist__dot--complete"></span><span i18n="@@playset.complete">Complètes</span> 3+/3 ({{ kpi.n3 | number }})</span>
+              <span class="playset-dist__leg"><span class="playset-dist__dot playset-dist__dot--progress"></span><span i18n="@@playset.inProgress">En cours</span> 1–2/3 ({{ kpi.n1 + kpi.n2 | number }})</span>
+              <span class="playset-dist__leg"><span class="playset-dist__dot playset-dist__dot--missing"></span><span i18n="@@playset.missing">Manquantes</span> 0/3 ({{ kpi.n0 | number }})</span>
+            </div>
+          </div>
+        }
+
+        @let hm = heatmap();
+        @if (hm.rows.length && hm.cols.length) {
+          <div class="ac-table-wrap playset-heatmap-wrap">
+            <table class="playset-heatmap">
+              <thead>
+                <tr>
+                  <th scope="col" class="playset-hm-corner" i18n="@@search.filters.faction">Faction</th>
+                  <th scope="col" class="playset-hm-col-total" i18n="@@playset.total">Total</th>
+                  @for (col of hm.cols; track col.code) {
+                    <th scope="col" class="playset-hm-col-set">
+                      <span class="playset-hm-sethead">
+                        @if (col.icon) {
+                          <ac-icon [name]="col.icon" [size]="15" />
+                        }
+                        <span>{{ col.name }}</span>
+                      </span>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of hm.rows; track row.code) {
+                  <tr>
+                    <th scope="row" class="playset-hm-rowhead">
+                      <span class="playset-hm-fachead">
+                        @if (row.icon) {
+                          <img [src]="row.icon" alt="" class="playset-hm-ficon" />
+                        }
+                        <span>{{ row.name }}</span>
+                      </span>
+                    </th>
+                    <td class="playset-hm-td playset-hm-td--total">
+                      @if (row.total.needed > 0) {
+                        <button
+                          type="button"
+                          class="playset-hm-btn"
+                          [class.is-selected]="isCellSelected(row.code, null)"
+                          [attr.aria-pressed]="isCellSelected(row.code, null)"
+                          [style.background]="heatmapBg(row.total.pct)"
+                          [attr.data-faction]="row.code"
+                          [attr.title]="cellTitle(row.name, allSetsLabel, row.total)"
+                          [attr.aria-label]="cellTitle(row.name, allSetsLabel, row.total)"
+                          (click)="filterFromHeatmap(row.code, null)"
+                        >
+                          {{ row.total.pct }}%
+                        </button>
+                      } @else {
+                        <span class="playset-hm-empty">–</span>
+                      }
+                    </td>
+                    @for (cell of row.cells; track cell.setCode) {
+                      <td class="playset-hm-td">
+                        @if (cell.stats.needed > 0) {
+                          <button
+                            type="button"
+                            class="playset-hm-btn"
+                            [class.is-selected]="isCellSelected(row.code, cell.setCode)"
+                            [attr.aria-pressed]="isCellSelected(row.code, cell.setCode)"
+                            [style.background]="heatmapBg(cell.stats.pct)"
+                            [attr.data-faction]="row.code"
+                            [attr.data-set]="cell.setCode"
+                            [attr.title]="cellTitle(row.name, cell.setName, cell.stats)"
+                            [attr.aria-label]="cellTitle(row.name, cell.setName, cell.stats)"
+                            (click)="filterFromHeatmap(row.code, cell.setCode)"
+                          >
+                            {{ cell.stats.pct }}%
+                          </button>
+                        } @else {
+                          <span class="playset-hm-empty">–</span>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" class="playset-hm-rowhead" i18n="@@playset.total">Total</th>
+                  <td class="playset-hm-td playset-hm-td--grand">
+                    @if (hm.grand.needed > 0) {
+                      <button
+                        type="button"
+                        class="playset-hm-btn"
+                        data-cell="grand"
+                        [style.background]="heatmapBg(hm.grand.pct)"
+                        [attr.title]="cellTitle(allFactionsLabel, allSetsLabel, hm.grand)"
+                        [attr.aria-label]="cellTitle(allFactionsLabel, allSetsLabel, hm.grand)"
+                        (click)="filterFromHeatmap(null, null)"
+                      >
+                        {{ hm.grand.pct }}%
+                      </button>
+                    } @else {
+                      <span class="playset-hm-empty">–</span>
+                    }
+                  </td>
+                  @for (col of hm.cols; track col.code) {
+                    <td class="playset-hm-td playset-hm-td--total">
+                      @if (col.total.needed > 0) {
+                        <button
+                          type="button"
+                          class="playset-hm-btn"
+                          [class.is-selected]="isCellSelected(null, col.code)"
+                          [attr.aria-pressed]="isCellSelected(null, col.code)"
+                          [style.background]="heatmapBg(col.total.pct)"
+                          [attr.data-set]="col.code"
+                          [attr.title]="cellTitle(allFactionsLabel, col.name, col.total)"
+                          [attr.aria-label]="cellTitle(allFactionsLabel, col.name, col.total)"
+                          (click)="filterFromHeatmap(null, col.code)"
+                        >
+                          {{ col.total.pct }}%
+                        </button>
+                      } @else {
+                        <span class="playset-hm-empty">–</span>
+                      }
+                    </td>
+                  }
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        }
+      }
+    </section>
+
+    <section class="ac-card ac-stack">
+      <div class="ac-row ac-row--between playset-toolbar">
+        <h2 class="ac-section-title" i18n="@@playset.cardsTitle">Cartes du playset</h2>
+        <div class="ac-row">
+          @if (hasActiveFilters()) {
+            <button type="button" acButton variant="ghost" size="sm" icon="x" (click)="resetFilters()" i18n="@@playset.resetFilters">
+              Réinitialiser les filtres
+            </button>
+          }
+          <form class="ac-row" (submit)="submitSearch($event)">
+            <div class="ac-input-icon">
+              <ac-icon name="search" />
+              <input
+                type="search"
+                class="ac-input ac-input--subtle"
+                [attr.aria-label]="searchPh"
+                [placeholder]="searchPh"
+                [value]="nameQuery()"
+                (input)="onSearchInput($event)"
+              />
+            </div>
+            <button type="submit" acButton variant="secondary" size="sm" i18n="@@common.search">Rechercher</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="ac-stack ac-stack--sm playset-filters">
+        <div class="ac-row playset-filter-row playset-filter-sets" role="group" i18n-aria-label="@@search.filters.sets" aria-label="Extensions">
+          @for (s of playsetSets; track s.reference) {
+            <button
+              type="button"
+              class="ac-chip ac-chip--square"
+              [attr.data-set]="s.reference"
+              [attr.aria-pressed]="selectedSets().includes(s.reference)"
+              (click)="toggleSet(s.reference)"
+            >
+              @if (s.icon) {
+                <ac-icon [name]="s.icon" [size]="15" />
+              }
+              <span>{{ s.name }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="ac-row playset-filter-row playset-filter-factions" role="group" i18n-aria-label="@@search.filters.faction" aria-label="Faction">
+          @for (f of playsetFactions; track f.code) {
+            <button
+              type="button"
+              class="ac-chip"
+              [attr.data-faction]="f.code"
+              [attr.aria-pressed]="selectedFactions().includes(f.code)"
+              (click)="toggleFaction(f.code)"
+            >
+              <img class="ac-chip__img" [src]="f.icon" alt="" />
+              <span>{{ f.name }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="ac-row playset-filter-row playset-filter-rarities" role="group" i18n-aria-label="@@search.filters.rarity" aria-label="Rareté">
+          @for (r of playsetRarities; track r.value) {
+            <button
+              type="button"
+              class="ac-chip"
+              [attr.data-rarity]="r.value"
+              [attr.aria-pressed]="selectedRarities().includes(r.value)"
+              (click)="toggleExploreRarity(r.value)"
+            >
+              <img class="ac-chip__img" [src]="r.icon" alt="" />
+              <span>{{ r.label }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="ac-row playset-filter-row playset-filter-copies" role="group" i18n-aria-label="@@playset.copiesFilter" aria-label="Exemplaires">
+          <button
+            type="button"
+            class="ac-chip"
+            [attr.aria-pressed]="selectedCopies().length === 0"
+            (click)="clearCopies()"
+            i18n="@@playset.copiesAll"
+          >
+            Toutes quantités
+          </button>
+          @for (cb of copyBuckets; track cb.value) {
+            <button
+              type="button"
+              class="ac-chip"
+              [attr.data-copies]="cb.value"
+              [attr.aria-pressed]="selectedCopies().includes(cb.value)"
+              (click)="toggleCopies(cb.value)"
+            >
+              {{ cb.label }}
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (cardsSummary(); as cs) {
+        <div class="ac-row ac-text-caption ac-text-muted playset-explore-meta">
+          <span>{{ totalCards() | number }} <span i18n="@@cardDetail.deckCards">cartes</span></span>
+          <span>·</span>
+          <span>{{ cs.totalOwned | number }} <span i18n="@@playset.copies">exemplaires</span></span>
+          <span>·</span>
+          <span>0: {{ cs.ownedBuckets['0'] | number }}</span>
+          <span>1–2: {{ cs.ownedBuckets['1-2'] | number }}</span>
+          <span>3: {{ cs.ownedBuckets['3'] | number }}</span>
+          <span>4+: {{ cs.ownedBuckets['4plus'] | number }}</span>
+        </div>
+      }
+
+      @if (cardsLoading()) {
+        <div class="playset-cards-grid">
+          <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
+        </div>
+      } @else if (!cards().length) {
+        <div class="ac-empty">
+          <ac-icon name="search-x" [size]="28" />
+          <p class="ac-empty__title" i18n="@@playset.empty">Aucune carte correspondante.</p>
+        </div>
+      } @else {
+        <div class="playset-cards-grid">
+          @for (c of cards(); track cardKey(c)) {
+            <article class="ac-card ac-card--sm ac-stack ac-stack--sm playset-card">
+              <ac-feature-link
+                path="/pages/card"
+                [queryParams]="{ ref: activeCardRef(c) }"
+                linkClass="playset-card__link"
+                fallbackTag="div"
+              >
+                <img
+                  class="playset-card__img"
+                  [src]="cardImg(c)"
+                  [alt]="cardName(c)"
+                  loading="lazy"
+                  (error)="onImgError(c)"
+                />
+                <div class="playset-card__head">
+                  <span class="ac-text-small ac-text-strong playset-card__name">{{ cardName(c) }}</span>
+                  <span class="ac-count ac-count--soft" [class.ac-count--success]="cardCapped(c) >= cardNeeded(c)">
+                    {{ cardCapped(c) }}/{{ cardNeeded(c) }}
+                  </span>
+                </div>
+                <span class="ac-text-caption ac-text-muted playset-card__set">{{ cardSetLabel(c) }}</span>
+              </ac-feature-link>
+
+              <div class="playset-versions">
+                @for (v of c.versions; track v.reference) {
+                  @let qty = qtyForVersion(v);
+                  <div
+                    class="playset-version"
+                    (mouseenter)="previewVersion(c, v.reference)"
+                    (mouseleave)="clearPreview(c)"
+                  >
+                    <div class="playset-version__head">
+                      <span class="playset-version__label">
+                        <img [src]="versionGemUrl(v)" alt="" class="playset-version__gem" />
+                        <span class="ac-tag">{{ versionTag(v) }}</span>
+                        @if (isOofVersion(v)) {
+                          <span class="playset-version__oof">
+                            @if (versionFactionIcon(v); as fIcon) {
+                              <img [src]="fIcon" alt="" class="playset-version__ficon" />
+                            }
+                            <span class="ac-text-caption ac-text-muted">{{ versionFactionName(v) }}</span>
+                          </span>
+                        }
+                      </span>
+                      <span [class]="fracClass(qty)">{{ qty }}/3</span>
+                    </div>
+
+                    <div class="playset-version__row">
+                      <div
+                        class="playset-version__bar"
+                        role="progressbar"
+                        [attr.aria-label]="versionProgressLabel(c, v)"
+                        [attr.aria-valuenow]="qty > 3 ? 3 : qty"
+                        aria-valuemin="0"
+                        aria-valuemax="3"
+                      >
+                        <div [class]="barFillClass(qty)" [style.width.%]="versionProgressPct(v)"></div>
+                      </div>
+                      @if (coll.enabled()) {
+                        <ac-stepper
+                          [value]="qty"
+                          [min]="0"
+                          [max]="99"
+                          [itemName]="versionItemName(c, v)"
+                          (valueChange)="onStepperChange(v, $event)"
+                        />
+                      } @else {
+                        <span class="ac-count ac-count--soft">{{ qty }}</span>
+                      }
+                    </div>
+                  </div>
+                }
+              </div>
+            </article>
+          }
+        </div>
+
+        @if (totalPages() > 1) {
+          <div class="ac-row ac-row--between">
+            <span class="ac-text-caption ac-text-muted">{{ page() }} / {{ totalPages() }}</span>
+            <div class="ac-row">
+              <button type="button" acButton variant="secondary" size="sm" [disabled]="page() <= 1" (click)="goPage(page() - 1)" i18n="@@common.previous">
+                Précédent
+              </button>
+              <button type="button" acButton variant="secondary" size="sm" [disabled]="page() >= totalPages()" (click)="goPage(page() + 1)" i18n="@@common.next">
+                Suivant
+              </button>
+            </div>
+          </div>
+        }
+      }
+    </section>
+  }
+</div>

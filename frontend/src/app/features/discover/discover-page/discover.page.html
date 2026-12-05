@@ -1,0 +1,631 @@
+<div #root class="discover ac-page ac-page--wide">
+  <header class="discover-header">
+    <h1 class="discover-header__title">{{ t('header.title') }}</h1>
+  </header>
+
+  <div class="discover-body">
+    <nav class="discover-toc" id="discover-toc" [attr.aria-label]="t('toc.label')">
+      <button
+        type="button"
+        class="discover-toc__toggle"
+        [attr.aria-expanded]="tocOpen()"
+        aria-controls="discover-toc-panel"
+        (click)="toggleToc()"
+      >
+        {{ t('toc.toggle') }}
+        <ac-icon name="chevron-down" [size]="14" />
+      </button>
+
+      <div class="discover-toc__panel ac-toc" id="discover-toc-panel">
+        <p class="ac-toc__title">{{ t('toc.label') }}</p>
+        <ul class="ac-toc__list">
+          @for (s of sections; track s.id) {
+            <li>
+              <a
+                [href]="'#' + s.id"
+                [attr.aria-current]="activeSection() === s.id ? 'true' : null"
+                (click)="scrollToSection(s.id, $event)"
+              >
+                {{ t('nav.' + s.id) }}
+              </a>
+            </li>
+          }
+        </ul>
+        <hr class="ac-divider" />
+        <ul class="discover-toc__outs">
+          <li>
+            <a class="discover-toc__out" routerLink="/pages/rules">
+              {{ t('toc.rules') }} <ac-icon name="arrow-right" [size]="14" />
+            </a>
+          </li>
+          <li>
+            <a class="discover-toc__out" routerLink="/pages/faq">
+              {{ t('toc.faq') }} <ac-icon name="arrow-right" [size]="14" />
+            </a>
+          </li>
+          <li>
+            <a class="discover-toc__out" href="https://boardgamearena.com/preferences?section=account" target="_blank" rel="noopener">
+              {{ t('toc.bga_link') }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ t('toc.external') }})</span>
+            </a>
+          </li>
+          <li>
+            <a class="discover-toc__out" href="https://boardgamearena.com/gamepanel?game=altered" target="_blank" rel="noopener">
+              {{ t('toc.bga') }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ t('toc.external') }})</span>
+            </a>
+          </li>
+          <li>
+            <a class="discover-toc__out" href="https://discord.gg/pSA9HxB7Ky" target="_blank" rel="noopener">
+              {{ t('toc.discord') }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ t('toc.external') }})</span>
+            </a>
+          </li>
+          <li>
+            <a
+              class="discover-toc__out"
+              href="https://www.helloasso.com/associations/altered-re-union/formulaires/1"
+              target="_blank"
+              rel="noopener"
+            >
+              {{ t('toc.donate') }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ t('toc.external') }})</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </nav>
+
+    <div class="discover-content">
+      <!-- Section 1: The world and its art -->
+      <section class="discover-section" id="world" aria-labelledby="world-title">
+        <div class="discover-section__main">
+          <h2 class="discover-section__title" id="world-title">
+            <span>{{ t('nav.world') }}</span>
+          </h2>
+          <div class="discover-section__body">
+            <div class="discover-world" id="discover-world">
+              <p class="discover-lead">{{ t('world.lead') }}</p>
+
+              <div class="discover-chips" role="tablist" [attr.aria-label]="t('world.chips.label')">
+                <button
+                  type="button"
+                  class="discover-chip"
+                  role="tab"
+                  id="world-tab-intro"
+                  aria-controls="world-panel-intro"
+                  [attr.aria-selected]="selectedFaction() === 'intro' ? 'true' : 'false'"
+                  [tabindex]="selectedFaction() === 'intro' ? 0 : -1"
+                  data-faction="intro"
+                  (click)="selectFaction('intro')"
+                  (keydown)="onFactionTabKeydown($event, 0)"
+                >
+                  <i class="fa-kit fa-ext-coreset discover-chip__icon" aria-hidden="true"></i>
+                  <span class="discover-chip__name">{{ t('world.intro.name') }}</span>
+                </button>
+                @for (f of factions; track f.slug) {
+                  <button
+                    type="button"
+                    class="discover-chip"
+                    role="tab"
+                    [id]="'world-tab-' + f.slug"
+                    [attr.aria-controls]="'world-panel-' + f.slug"
+                    [attr.aria-selected]="selectedFaction() === f.slug ? 'true' : 'false'"
+                    [tabindex]="selectedFaction() === f.slug ? 0 : -1"
+                    [attr.data-faction]="f.slug"
+                    (click)="selectFaction(f.slug)"
+                    (keydown)="onFactionTabKeydown($event, $index + 1)"
+                  >
+                    <img class="discover-chip__logo" [src]="factionLogoSrc(f.marker)" alt="" width="32" height="32" />
+                    <span class="discover-chip__name">{{ t('world.faction.' + f.code + '.name') }}</span>
+                  </button>
+                }
+              </div>
+
+              <div
+                class="discover-faction"
+                role="tabpanel"
+                id="world-panel-intro"
+                aria-labelledby="world-tab-intro"
+                data-faction="intro"
+                [hidden]="selectedFaction() !== 'intro'"
+              >
+                <div class="discover-faction__text">
+                  @for (b of introBlocks; track b) {
+                    <h3 class="discover-faction__label">{{ t('world.intro.' + b + '.title') }}</h3>
+                    <p class="discover-faction__copy">{{ t('world.intro.' + b + '.body') }}</p>
+                  }
+                </div>
+                <figure class="discover-set" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()">
+                  <img
+                    class="discover-set__img"
+                    [class.is-changing]="setArtChanging()"
+                    [src]="setArt().src"
+                    [alt]="setArt().alt"
+                    (load)="onSetArtLoad()"
+                    (error)="onSetArtLoad()"
+                  />
+                  <figcaption class="discover-set__caption">{{ setArt().name }}</figcaption>
+                </figure>
+              </div>
+
+              @for (f of factions; track f.slug) {
+                <div
+                  class="discover-faction"
+                  role="tabpanel"
+                  [id]="'world-panel-' + f.slug"
+                  [attr.aria-labelledby]="'world-tab-' + f.slug"
+                  [attr.data-faction]="f.slug"
+                  [attr.data-code]="f.marker"
+                  [hidden]="selectedFaction() !== f.slug"
+                >
+                  <div class="discover-faction__text">
+                    <h3 class="discover-faction__name">{{ t('world.faction.' + f.code + '.name') }}</h3>
+                    <p class="discover-faction__label">{{ t('world.label.lore') }}</p>
+                    <p class="discover-faction__copy">{{ t('world.faction.' + f.code + '.lore') }}</p>
+                    <p class="discover-faction__label">{{ t('world.label.play') }}</p>
+                    <p class="discover-faction__copy">{{ t('world.faction.' + f.code + '.play') }}</p>
+                    <ac-feature-link
+                      path="/pages/cards"
+                      [queryParams]="{ 'faction[]': f.marker }"
+                      linkClass="discover-faction__link"
+                      fallbackTag="span"
+                    >
+                      {{ factionLinkLabel(f.code, f.slug) }} <ac-icon name="arrow-right" [size]="14" />
+                    </ac-feature-link>
+                  </div>
+                  <div class="discover-faction__art" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()">
+                    @let pair = factionArt(f.marker);
+                    <figure class="discover-art" data-slot="hero">
+                      <div class="discover-art__frame" [class.ac-skeleton]="!pair.hero.loaded">
+                        @if (pair.hero.art; as hero) {
+                          <img
+                            class="discover-art__img"
+                            [class.is-changing]="pair.hero.changing"
+                            [src]="hero.src"
+                            [alt]="hero.alt"
+                            (load)="onFactionImgLoad(f.marker, 'hero')"
+                            (error)="onFactionImgLoad(f.marker, 'hero')"
+                          />
+                        }
+                      </div>
+                      <figcaption class="discover-art__credit">{{ pair.hero.art?.credit || '' }}</figcaption>
+                    </figure>
+                    <figure class="discover-art" data-slot="card">
+                      <div class="discover-art__frame" [class.ac-skeleton]="!pair.card.loaded">
+                        @if (pair.card.art; as card) {
+                          <img
+                            class="discover-art__img"
+                            [class.is-changing]="pair.card.changing"
+                            [src]="card.src"
+                            [alt]="card.alt"
+                            (load)="onFactionImgLoad(f.marker, 'card')"
+                            (error)="onFactionImgLoad(f.marker, 'card')"
+                          />
+                        }
+                      </div>
+                      <figcaption class="discover-art__credit">{{ pair.card.art?.credit || '' }}</figcaption>
+                    </figure>
+                  </div>
+                </div>
+              }
+
+              <p class="discover-world__human">{{ t('world.human') }}</p>
+
+              <p class="discover-world__links">
+                <ac-feature-link path="/pages/cards" linkClass="discover-world__link" fallbackTag="span">
+                  {{ t('world.links.browse') }} <ac-icon name="arrow-right" [size]="14" />
+                </ac-feature-link>
+                <a class="discover-world__link" href="https://alteredtcg.wiki.gg/" target="_blank" rel="noopener">
+                  {{ t('world.links.wiki') }} <ac-icon name="arrow-right" [size]="14" />
+                </a>
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2: How a game plays -->
+      <section class="discover-section" id="gameplay" aria-labelledby="gameplay-title">
+        <div class="discover-section__main">
+          <h2 class="discover-section__title" id="gameplay-title">
+            <span>{{ t('nav.gameplay') }}</span>
+          </h2>
+          <div class="discover-section__body">
+            <p class="discover-lead">{{ t('gameplay.lead') }}</p>
+
+            <div class="discover-diff">
+              @for (i of diffItems; track i) {
+                <div class="discover-diff__item">
+                  <h3 class="discover-diff__title">{{ t('gameplay.diff.' + i + '.title') }}</h3>
+                  <p class="discover-diff__body">{{ t('gameplay.diff.' + i + '.body') }}</p>
+                </div>
+              }
+            </div>
+
+            <div class="discover-demo">
+              <ol class="discover-day" [attr.aria-label]="t('gameplay.day.label')">
+                @for (p of gameplayPhases; track p.key) {
+                  <li
+                    class="discover-day__item"
+                    [attr.data-phase]="p.key"
+                    [attr.aria-current]="activePhase() === p.key ? 'step' : null"
+                  >
+                    <img
+                      class="discover-day__icon"
+                      [src]="phaseIconSrc(p.key)"
+                      alt=""
+                      width="40"
+                      height="40"
+                      loading="lazy"
+                    />
+                    <span class="discover-day__name">{{ t('gameplay.day.' + p.key + '.name') }}</span>
+                    <span class="discover-day__text">{{ t('gameplay.day.' + p.key + '.text') }}</span>
+                    @for (c of p.cues; track c) {
+                      <span class="discover-day__cue" [attr.data-cue]="c" [attr.data-active]="activeCue() === c - 1 ? '' : null" aria-hidden="true">
+                        {{ t('gameplay.cue.' + c) }}
+                      </span>
+                    }
+                  </li>
+                }
+              </ol>
+
+              <figure class="discover-visual">
+                <div class="discover-visual__stage">
+                  <video
+                    #gameplayVideo
+                    class="discover-visual__video"
+                    [src]="rulesVideoSrc()"
+                    [poster]="rulesPosterSrc()"
+                    autoplay
+                    muted
+                    playsinline
+                    preload="metadata"
+                    disablepictureinpicture
+                    [attr.aria-label]="t('gameplay.visual.alt')"
+                  ></video>
+                  <ol class="discover-visual__cues" [class.is-live]="cuesLive()" [attr.aria-label]="t('gameplay.cue.label')">
+                    @for (i of cueNumbers; track i) {
+                      <li class="discover-visual__cue" [attr.data-active]="activeCue() === i - 1 ? '' : null">
+                        {{ t('gameplay.cue.' + i) }}
+                      </li>
+                    }
+                  </ol>
+                </div>
+                <figcaption class="discover-visual__caption">{{ t('gameplay.visual.caption') }}</figcaption>
+              </figure>
+            </div>
+
+            <p class="discover-more">
+              <a class="discover-more__link" routerLink="/pages/rules">
+                {{ t('gameplay.rules.link') }} <ac-icon name="arrow-right" [size]="14" />
+              </a>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Ways to play -->
+      <section class="discover-section discover-section--aside" id="play" aria-labelledby="play-title">
+        <figure class="discover-aside">
+          <img [src]="playAsideImg()" alt="" width="744" height="1039" loading="lazy" />
+          <figcaption>{{ playAsideCredit() }}</figcaption>
+        </figure>
+        <div class="discover-section__main">
+          <h2 class="discover-section__title" id="play-title">
+            <span>{{ t('nav.play') }}</span>
+          </h2>
+          <div class="discover-section__body">
+            <p class="discover-lead">{{ t('play.lead') }}</p>
+
+            <div class="discover-tracks">
+              @for (track of playTracks; track track.id) {
+                <article class="discover-track" [class.discover-track--primary]="track.primary">
+                  <div class="discover-track__main">
+                    <h3 class="discover-track__title">{{ t('play.' + track.id + '.title') }}</h3>
+                    <ol class="discover-track__steps">
+                      @for (i of stepNumbers; track i) {
+                        <li>
+                          <span>
+                            @for (seg of rich('play.' + track.id + '.step' + i); track $index) {
+                                @if (seg.kind === 'strong') {
+                                <strong>{{ seg.text }}</strong>
+                              } @else if (seg.kind === 'link') {
+                                <a [href]="seg.href" target="_blank" rel="noopener">
+                                  @if (seg.children; as children) {
+                                    @for (child of children; track $index) {
+                                      @if (child.kind === 'strong') {
+                                        <strong>{{ child.text }}</strong>
+                                      } @else {
+                                        {{ child.text }}
+                                      }
+                                    }
+                                  } @else {
+                                    {{ seg.label }}
+                                  }
+                                  <span class="ac-sr-only"> ({{ t('play.external') }})</span>
+                                </a>
+                              } @else {
+                                {{ seg.text }}
+                              }
+                            }
+                          </span>
+                        </li>
+                      }
+                    </ol>
+                    <p class="discover-track__note">{{ t('play.' + track.id + '.note') }}</p>
+                  </div>
+                  @if (track.id === 't1') {
+                    <a class="discover-track__badge" href="https://boardgamearena.com/gamepanel?game=altered" target="_blank" rel="noopener">
+                      <img [src]="bgaBadgeSrc()" width="300" height="80" [alt]="t('play.t1.cta')" />
+                      <span class="ac-sr-only">({{ t('play.external') }})</span>
+                    </a>
+                  } @else {
+                    <ac-feature-link
+                      path="/pages/events"
+                      linkClass="ac-button ac-button--lg ac-button--secondary discover-track__cta"
+                      fallbackTag="span"
+                    >
+                      {{ t('play.t2.cta') }}
+                    </ac-feature-link>
+                  }
+                </article>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Build your own deck -->
+      <section class="discover-section discover-section--aside discover-section--aside-art" id="decks" aria-labelledby="decks-title">
+        <figure class="discover-aside">
+          <img [src]="deckAsideImg()" alt="" width="744" height="1039" loading="lazy" />
+          <figcaption>{{ deckAsideCredit() }}</figcaption>
+        </figure>
+        <div class="discover-section__main">
+          <h2 class="discover-section__title" id="decks-title">
+            <span>{{ t('nav.decks') }}</span>
+          </h2>
+          <div class="discover-section__body">
+            <div class="discover-decks">
+              <div class="discover-decks__top">
+                <div class="discover-decks__main">
+                  <p class="discover-lead">{{ t('decks.lead') }}</p>
+
+                  <ul class="discover-figures" [attr.aria-label]="t('decks.fig.label')">
+                    @for (f of deckFigures; track f) {
+                      <li class="discover-figures__item">
+                        <span class="discover-figures__value">{{ t('decks.fig.' + f + '.value') }}</span>
+                        <span class="discover-figures__label">{{ t('decks.fig.' + f + '.label') }}</span>
+                      </li>
+                    }
+                  </ul>
+
+                  <div class="discover-flow" role="group" [attr.aria-label]="t('decks.flow.label')">
+                    <div class="discover-flow__group">
+                      <p class="discover-flow__label">{{ t('decks.flow.once') }}</p>
+                      <ol class="discover-flow__steps">
+                        <li class="discover-flow__step discover-flow__step--corner">
+                          <img class="discover-flow__corner" [src]="reunionLogoSrc()" alt="" width="42" height="42" />
+                          <h3 class="discover-flow__title">{{ t('decks.flow.1.title') }}</h3>
+                          <p class="discover-flow__text">{{ t('decks.flow.1.text') }}</p>
+                          <a class="ac-button ac-button--lg discover-flow__cta" routerLink="/pages/register">{{ t('decks.flow.1.cta') }}</a>
+                          <p class="discover-flow__aside">
+                            {{ t('decks.flow.1.signin') }} <a routerLink="/pages/login">{{ t('decks.flow.1.signin_link') }}</a>
+                          </p>
+                        </li>
+                        <li class="discover-flow__step discover-flow__step--corner">
+                          <img class="discover-flow__corner discover-flow__corner--bga" [src]="bgaShortLogoSrc()" alt="" width="56" height="56" />
+                          <h3 class="discover-flow__title">{{ t('decks.flow.2.title') }}</h3>
+                          <p class="discover-flow__text">{{ t('decks.flow.2.text') }}</p>
+                          <a
+                            class="ac-button ac-button--lg discover-flow__cta"
+                            href="https://boardgamearena.com/preferences?section=account"
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            {{ t('decks.flow.2.cta') }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ t('play.external') }})</span>
+                          </a>
+                        </li>
+                      </ol>
+                    </div>
+
+                    <div class="discover-flow__group">
+                      <p class="discover-flow__label">{{ t('decks.flow.every') }}</p>
+                      <ol class="discover-flow__steps" start="3">
+                        <li class="discover-flow__step">
+                          <div class="discover-flow__option">
+                            <p class="discover-flow__sub">{{ t('decks.flow.3.dup.title') }}</p>
+                            <ac-feature-link
+                              path="/pages/decks"
+                              [queryParams]="{ tab: 'public' }"
+                              linkClass="discover-flow__link"
+                              fallbackTag="span"
+                            >
+                              {{ t('decks.flow.3.dup.link') }} <ac-icon name="arrow-right" [size]="14" />
+                            </ac-feature-link>
+                          </div>
+                          <p class="discover-flow__or">
+                            <span>{{ t('decks.flow.3.or') }}</span>
+                          </p>
+                          <div class="discover-flow__option">
+                            <p class="discover-flow__sub">{{ t('decks.flow.3.own.title') }}</p>
+                            <p class="discover-flow__text">{{ t('decks.flow.3.text') }}</p>
+                            <ac-feature-link path="/pages/decks/new" linkClass="discover-flow__link" fallbackTag="span">
+                              {{ t('decks.flow.3.link') }} <ac-icon name="arrow-right" [size]="14" />
+                            </ac-feature-link>
+                          </div>
+                        </li>
+                        <li class="discover-flow__step">
+                          <h3 class="discover-flow__title">{{ t('decks.flow.4.title') }}</h3>
+                          <p class="discover-flow__text">{{ t('decks.flow.4.text') }}</p>
+                        </li>
+                      </ol>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="discover-formats" id="discover-formats">
+          <div class="discover-chips" role="tablist" [attr.aria-label]="t('decks.fmt.label')">
+            @for (f of deckFormats; track f.slug) {
+              <button
+                type="button"
+                class="discover-chip"
+                role="tab"
+                [id]="'decks-tab-' + f.slug"
+                [attr.aria-controls]="'decks-panel-' + f.slug"
+                [attr.aria-selected]="selectedFormat() === f.slug ? 'true' : 'false'"
+                [tabindex]="selectedFormat() === f.slug ? 0 : -1"
+                [attr.data-format]="f.slug"
+                (click)="selectFormat(f.slug)"
+                (keydown)="onFormatTabKeydown($event, $index)"
+              >
+                <span class="discover-chip__name">{{ t('decks.fmt.' + f.slug + '.name') }}</span>
+                @if (f.slug === 'frontier') {
+                  <span class="ac-badge ac-badge--blue ac-badge--dense discover-chip__flag">
+                    <ac-icon name="star" [size]="14" /> {{ t('decks.fmt.recommended') }}
+                  </span>
+                }
+              </button>
+            }
+          </div>
+
+          @for (f of deckFormats; track f.slug) {
+            <div
+              class="discover-faction discover-format"
+              role="tabpanel"
+              [id]="'decks-panel-' + f.slug"
+              [attr.aria-labelledby]="'decks-tab-' + f.slug"
+              [attr.data-format]="f.slug"
+              [hidden]="selectedFormat() !== f.slug"
+            >
+              <div class="discover-faction__text">
+                <h3 class="discover-faction__name">{{ t('decks.fmt.' + f.slug + '.name') }}</h3>
+                <p class="discover-faction__label">{{ t('decks.fmt.what') }}</p>
+                <p class="discover-faction__copy">{{ t('decks.fmt.' + f.slug + '.what') }}</p>
+                <p class="discover-faction__label">{{ t('decks.fmt.who') }}</p>
+                <p class="discover-faction__copy">{{ t('decks.fmt.' + f.slug + '.who') }}</p>
+                <p class="discover-format__links">
+                  <ac-feature-link
+                    path="/pages/decks"
+                    [queryParams]="f.deck ? { format: f.deck } : {}"
+                    linkClass="discover-faction__link"
+                    fallbackTag="span"
+                  >
+                    {{ t('decks.fmt.browse') }} <ac-icon name="arrow-right" [size]="14" />
+                  </ac-feature-link>
+                </p>
+              </div>
+              <table class="discover-table">
+                <caption class="ac-sr-only">{{ t('decks.fmt.table') }}</caption>
+                <tbody>
+                  @for (r of deckFormatRows; track r) {
+                    <tr>
+                      <th scope="row">{{ t('decks.fmt.row.' + r) }}</th>
+                      <td>{{ t('decks.fmt.' + f.slug + '.' + r) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          <p class="discover-formats__closing">
+            <span>{{ t('decks.fmt.closing') }}</span>
+            <a class="discover-world__link" routerLink="/pages/formats">
+              {{ t('decks.fmt.all') }} <ac-icon name="arrow-right" [size]="14" />
+            </a>
+          </p>
+        </div>
+      </section>
+
+      <!-- Section 5: Who runs Altered now -->
+      <section class="discover-section" id="project" aria-labelledby="project-title">
+        <div class="discover-section__main">
+          <h2 class="discover-section__title" id="project-title">
+            <span>{{ t('nav.project') }}</span>
+          </h2>
+          <div class="discover-section__body">
+            <p class="discover-lead">{{ t('project.lead.1') }}</p>
+            <p class="discover-lead">{{ t('project.lead.2') }}</p>
+
+            <div class="discover-project">
+              <div class="discover-project__col">
+                <h3 class="discover-project__title">{{ t('project.shipped.title') }}</h3>
+                <ul class="discover-project__list discover-project__list--shipped">
+                  @for (i of shippedItems; track i) {
+                    <li>
+                      <ac-icon name="check" [size]="18" />
+                      <span>{{ t('project.shipped.' + i) }}</span>
+                    </li>
+                  }
+                </ul>
+                <p class="discover-project__updated">
+                  {{ shippedUpdatedParts().before }}<time [attr.datetime]="shippedUpdatedIso">{{ shippedUpdatedFormatted() }}</time>{{ shippedUpdatedParts().after }}
+                </p>
+              </div>
+
+              <div class="discover-project__col">
+                <h3 class="discover-project__title">{{ t('project.wip.title') }}</h3>
+                <ul class="discover-project__list discover-project__list--wip">
+                  @for (i of wipItems; track i) {
+                    <li>
+                      <ac-icon name="clock" [size]="18" />
+                      <span>{{ t('project.wip.' + i) }}</span>
+                    </li>
+                  }
+                </ul>
+                <p class="discover-project__horizon">{{ t('project.horizon') }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 6: Join the adventure -->
+      <section class="discover-section" id="join" aria-labelledby="join-title">
+        <div class="discover-section__main">
+          <h2 class="discover-section__title" id="join-title">
+            <span>{{ t('nav.join') }}</span>
+          </h2>
+          <div class="discover-section__body">
+            <div class="discover-join">
+              @for (c of joinCards; track c.key) {
+                <article class="ac-card ac-card--flush discover-join__card">
+                  <div class="discover-join__art">
+                    <img [src]="joinCardImg(c.pickedArt)" alt="" width="744" height="1039" loading="lazy" />
+                  </div>
+                  <div class="discover-join__body">
+                    <h3 class="discover-join__title">{{ t('project.join.' + c.key + '.title') }}</h3>
+                    <p class="discover-join__text">{{ t('project.join.' + c.key + '.text') }}</p>
+                    <div class="discover-join__actions">
+                      @for (b of c.buttons; track b.key) {
+                        @if (b.external) {
+                          <a
+                            [class]="b.secondary ? 'ac-button ac-button--secondary' : 'ac-button'"
+                            [href]="b.href"
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            {{ t('project.join.' + b.key + '.button') }}
+                            <ac-icon name="external-link" [size]="14" />
+                            <span class="ac-sr-only">({{ t('project.external') }})</span>
+                          </a>
+                        } @else {
+                          <a [class]="b.secondary ? 'ac-button ac-button--secondary' : 'ac-button'" [routerLink]="b.href">
+                            {{ t('project.join.' + b.key + '.button') }}
+                            <ac-icon name="arrow-right" [size]="14" />
+                          </a>
+                        }
+                      }
+                    </div>
+                  </div>
+                </article>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>

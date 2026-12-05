@@ -1,0 +1,37 @@
+@if (open()) {
+  <button type="button" class="sidebar-backdrop" [attr.aria-label]="closeLabel" (click)="close()"></button>
+  <aside class="site-sidebar" [attr.aria-label]="siteName()">
+    <div class="sidebar-header">
+      <a routerLink="/" class="sidebar-brand" (click)="close()">
+        @if (logoPath(); as logo) {
+          <img [src]="logo" [alt]="siteName()" class="sidebar-logo" />
+        }
+        <span class="sidebar-brand-name">{{ siteName() }}</span>
+      </a>
+      <button type="button" acIconButton="x" variant="ghost" [ariaLabel]="closeLabel" (click)="close()"></button>
+    </div>
+    <nav class="sidebar-nav">
+      @for (item of items(); track trackItem(item, $index)) {
+        @if (item.isSeparator) {
+          <hr class="sidebar-separator" />
+        } @else if (item.isSectionHeader) {
+          <div class="sidebar-section-title">{{ item.label }}</div>
+        } @else if (item.route; as route) {
+          <a [routerLink]="route.path" [queryParams]="route.queryParams" class="sidebar-link" (click)="close()">
+            @if (item.icon) {
+              <ac-icon [name]="item.icon" [size]="18" />
+            }
+            <span>{{ item.label }}</span>
+          </a>
+        } @else {
+          <a [href]="item.url" class="sidebar-link" [attr.target]="item.isBlank ? '_blank' : null" [attr.rel]="item.isBlank ? 'noopener noreferrer' : null" (click)="close()">
+            @if (item.icon) {
+              <ac-icon [name]="item.icon" [size]="18" />
+            }
+            <span>{{ item.label }}</span>
+          </a>
+        }
+      }
+    </nav>
+  </aside>
+}

@@ -2,15 +2,14 @@ name: Plugins CI
 
 # Checks every pull request against preprod / main, separately from deploy.yml:
 #   • php -l on all PHP (8.4, the production version);
-#   • each plugin's tests, found through bin/plugins.php (plugin.json "tests" / "build",
-#     or the conventions tests/run.php, **/*.test.mjs, e2e/*.spec.ts);
-#   • front-end plugins ("build" in plugin.json): install, lint, unit tests, build;
-#   • Playwright (tests/e2e + plugins/*/e2e) against the full stack (docker-compose.stack.yml);
+#   • Core PHP tests (tests/run.php) and feature PHP tests (features/*/tests/run.php);
+#   • Feature Node tests (features/*/tests/*.test.mjs);
+#   • Unified Angular 22 Full-SPA (frontend/): install, lint, i18n, unit tests, build;
+#   • Playwright (tests/e2e + features/*/e2e + frontend/e2e) against the full stack (docker-compose.stack.yml);
 #   • a CLS over budget in the loading specs does not fail: the job "CLS warnings" posts it, with a screenshot, as a
 #     pull request comment.
-# Nothing here is plugin-specific: a new plugin is picked up from its manifest.
-# A pull request that only changes files under plugins/<id>/ checks only those plugins (their PHP, Node, front-end and
-# Playwright tests); a change anywhere else (core, design system, tests/e2e, Docker, this workflow…) checks them all.
+# A pull request that only changes files under features/<id>/ or frontend/<id>/ scopes Re:Builder and Playwright E2E
+# checks accordingly; a change anywhere else (core, design system, tests/e2e, Docker, this workflow…) checks all of them.
 # Make the "Plugins CI" check required in the branch protection of preprod and main.
 on:
   pull_request:
@@ -26,73 +25,105 @@ permissions:
 
 jobs:
   plan:
-    name: Discover plugins
+    name: Discover affected checks
     runs-on: ubuntu-latest
     outputs:
-      ids: ${{ steps.plan.outputs.ids }}
       frontends: ${{ steps.plan.outputs.frontends }}
-      all_frontends: ${{ steps.plan.outputs.all_frontends }}
+      has_frontends: ${{ steps.plan.outputs.has_frontends }}
       e2e: ${{ steps.plan.outputs.e2e }}
       e2e_specs: ${{ steps.plan.outputs.e2e_specs }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2 # the pull request's merge commit and its first parent, the base branch
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          coverage: none
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          php bin/plugins.php plan | tee plan.json
-          # Files changed by the pull request; null (check every plugin) on a manual run.
           if [ "$EVENT" = pull_request ]; then
             git diff --name-only HEAD^1 HEAD | tee changed.txt
-            changed="$(jq -R . changed.txt | jq -sc .)"
           else
-            changed=null
+            : > changed.txt
           fi
-          # A file under plugins/<id>/ belongs to that plugin; any other file is shared and affects every plugin.
-          jq --argjson changed "$changed" '
-            [.[].id] as $ids
-            | def owner: (capture("^plugins/(?<id>[^/]+)/").id // null) | select(. != null and IN($ids[]));
-              ($changed == null or any($changed[]; [owner] == [])) as $shared
-            | (if $shared then $ids else [$changed[] | owner] | unique end) as $affected
-            | {shared: $shared, plan: [.[] | .checked = (.id | IN($affected[]))]}
-          ' plan.json > affected.json
-          # Ids and e2e folders come from the manifests and end up as command arguments: allow only safe characters.
-          jq -e '[.plan[] | .id, (.e2e // "e2e")] | all(test("^[A-Za-z0-9_./-]+$"))' affected.json > /dev/null \
-            || { echo "::error::A plugin id or e2e folder contains characters other than A-Z a-z 0-9 _ . / -"; exit 1; }
-          shared="$(jq '.shared' affected.json)"
-          frontend='{id, dir, workdir: .build.workdir, output: .build.output, nvmrc: (.build.nvmrc // "")}'
-          {
-            echo "ids=$(jq -r '[.plan[] | select(.checked) | .id] | join(" ")' affected.json)"
-            echo "frontends=$(jq -c "[.plan[] | select(.checked and .build != null) | $frontend]" affected.json)"
-            echo "all_frontends=$(jq -c "[.plan[] | select(.build != null) | $frontend]" affected.json)"
-            if [ "$shared" = true ]; then
-              # Shell specs (tests/e2e) and every plugin's specs: no filter.
-              echo "e2e=true"
-              echo "e2e_specs="
-            else
-              specs="$(jq -r '[.plan[] | select(.checked and .e2e != null) | "\(.dir)/\(.e2e)/"] | join(" ")' affected.json)"
-              echo "e2e=$([ -n "$specs" ] && echo true || echo false)"
-              echo "e2e_specs=$specs"
+
+          shared=false
+          changed_frontends=()
+          e2e=false
+          specs=()
+
+          if [ "$EVENT" != pull_request ]; then
+            shared=true
+          else
+            while IFS= read -r path; do
+              [ -n "$path" ] || continue
+              if [[ "$path" =~ ^frontend/ ]]; then
+                changed_frontends=("site")
+                if [ -d "frontend/e2e" ]; then
+                  specs+=("frontend/e2e/")
+                fi
+              elif [[ "$path" =~ ^features/([A-Za-z0-9_-]+)/ ]]; then
+                mod_id="${BASH_REMATCH[1]}"
+                mod_root="features/$mod_id"
+                if [ -d "$mod_root/e2e" ]; then
+                  specs+=("$mod_root/e2e/")
+                fi
+              else
+                shared=true
+              fi
+            done < changed.txt
+          fi
+
+          frontends=()
+          if [ "$shared" = true ]; then
+            if [ -f "frontend/package.json" ]; then
+              frontends=("site")
             fi
-          } | tee -a "$GITHUB_OUTPUT"
+            e2e=true
+            e2e_specs=""
+          else
+            if [ "${#changed_frontends[@]}" -gt 0 ]; then
+              frontends=("site")
+            fi
+            # Unique sorted e2e folders (if any)
+            if [ "${#specs[@]}" -gt 0 ]; then
+              mapfile -t uniq_specs < <(printf '%s\n' "${specs[@]}" | sort -u)
+              e2e=true
+              e2e_specs="${uniq_specs[*]}"
+            else
+              e2e=false
+              e2e_specs=""
+            fi
+          fi
+
+          if [ "${#frontends[@]}" -gt 0 ]; then
+            has_frontends=true
+            frontends_json="$(jq -c -n '$ARGS.positional' -- "${frontends[@]}")"
+          else
+            has_frontends=false
+            frontends_json="[]"
+          fi
+
           {
-            echo '### Plugins'
-            if [ "$shared" = true ]; then echo 'Shared files changed (or manual run): every plugin is checked.'
-            else echo 'Only plugin files changed: only those plugins are checked.'; fi
+            echo "frontends=$frontends_json"
+            echo "has_frontends=$has_frontends"
+            echo "e2e=$e2e"
+            echo "e2e_specs=$e2e_specs"
+          } | tee -a "$GITHUB_OUTPUT"
+
+          {
+            echo '### CI Scope'
+            if [ "$shared" = true ]; then
+              echo 'Shared files changed (or manual run): every module check runs.'
+            else
+              echo 'Only feature/frontend module files changed: scoped checks selected.'
+            fi
             echo
-            echo '| Plugin | Checked | PHP tests | Node tests | Front-end build | E2E |'
-            echo '|---|---|---|---|---|---|'
-            jq -r '.plan[] | "| \(.id) | \(if .checked then "yes" else "—" end) | \(.php_tests | length) | \(.node_tests | length) | \(if .build then "yes" else "—" end) | \(.e2e // "—") |"' affected.json
+            echo "- SPA front-ends: \`$frontends_json\`"
+            echo "- Playwright E2E: \`$e2e\` (${e2e_specs:-all suites})"
           } >> "$GITHUB_STEP_SUMMARY"
 
   php:
-    name: PHP lint and plugin PHP tests
+    name: PHP lint and tests
     needs: plan
     runs-on: ubuntu-latest
     steps:
@@ -106,69 +137,55 @@ jobs:
           find . -name '*.php' -not -path '*/node_modules/*' -not -path './.git/*' -print0 \
             | xargs -0 -n1 -P4 php -l > /tmp/lint.log 2>&1 || { grep -v '^No syntax errors' /tmp/lint.log; exit 1; }
           echo "$(grep -c '^No syntax errors' /tmp/lint.log) files OK"
-      - name: Core PHP tests (helpers, design system)
+      - name: PHP tests
         run: php tests/run.php
-      - name: Plugin PHP tests
-        if: needs.plan.outputs.ids != ''
-        env:
-          IDS: ${{ needs.plan.outputs.ids }}
-        run: |
-          # shellcheck disable=SC2086 # one argument per id
-          php bin/plugins.php run php-tests $IDS
 
   node:
-    name: Plugin Node tests
+    name: Feature Node tests
     needs: plan
-    if: needs.plan.outputs.ids != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          coverage: none
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - env:
-          IDS: ${{ needs.plan.outputs.ids }}
+      - name: Run feature node tests
         run: |
-          # shellcheck disable=SC2086 # one argument per id
-          php bin/plugins.php run node-tests $IDS
+          set -euo pipefail
+          shopt -s nullglob
+          tests=(features/*/tests/*.test.mjs frontend/tests/*.test.mjs)
+          if [ "${#tests[@]}" -gt 0 ]; then
+            node --test "${tests[@]}"
+          fi
 
   frontend:
-    name: Front-end ${{ matrix.plugin.id }}
+    name: Front-end (Angular 22 SPA)
     needs: plan
-    if: needs.plan.outputs.frontends != '[]'
+    if: needs.plan.outputs.has_frontends == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        plugin: ${{ fromJSON(needs.plan.outputs.frontends) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          coverage: none
       - uses: actions/setup-node@v4
         with:
-          node-version-file: ${{ matrix.plugin.nvmrc != '' && format('{0}/{1}', matrix.plugin.dir, matrix.plugin.nvmrc) || '' }}
-          node-version: ${{ matrix.plugin.nvmrc == '' && '22' || '' }}
+          node-version: '22'
           cache: npm
-          cache-dependency-path: ${{ matrix.plugin.dir }}/${{ matrix.plugin.workdir }}/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Install
-        run: php bin/plugins.php run install ${{ matrix.plugin.id }}
+        working-directory: frontend
+        run: npm ci
       - name: Lint
-        run: php bin/plugins.php run lint ${{ matrix.plugin.id }}
+        working-directory: frontend
+        run: npm run lint
       - name: Unit tests
-        run: php bin/plugins.php run test ${{ matrix.plugin.id }}
+        working-directory: frontend
+        run: npm test
       - name: Build
-        run: php bin/plugins.php run build ${{ matrix.plugin.id }}
+        working-directory: frontend
+        run: npm run build
 
   e2e:
-    name: Playwright (shell and plugins)
-    # Does not wait for the front-end jobs: it builds the bundles itself, while the stack starts.
+    name: Playwright (shell and features)
+    # Does not wait for the frontend job: it builds the bundle itself while the stack starts.
     needs: [plan, php]
     if: needs.plan.outputs.e2e == 'true'
     runs-on: ubuntu-latest
@@ -186,30 +203,19 @@ jobs:
       - name: Start Keycloak and the databases
         # Plain images: they boot (Keycloak ~30 s) while the steps below build the rest.
         run: $COMPOSE up -d keycloak db decks-db
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          coverage: none
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: |
-            plugins/*/*/package-lock.json
+            frontend/package-lock.json
             tests/e2e/package-lock.json
-      - name: Build front-end plugins (background)
-        # The web container mounts the checkout: the bundles only have to exist before the tests.
-        # Every front-end, not only the checked ones: a plugin's specs can go through another plugin's pages
-        # (core-altered-cards creates its decks through Re:Builder's relay).
-        env:
-          FRONTENDS: ${{ needs.plan.outputs.all_frontends }}
+      - name: Build SPA front-end (background)
+        # The web container mounts the checkout: the bundle only has to exist before the tests.
         run: |
           cat > "$RUNNER_TEMP/frontends.sh" <<'EOF'
           set -euo pipefail
-          for id in $(jq -r '.[].id' <<< "$FRONTENDS"); do
-            php bin/plugins.php run install "$id"
-            php bin/plugins.php run build "$id"
-          done
+          (cd frontend && npm ci && npm run build)
           EOF
           # shellcheck disable=SC2016 # expanded by the inner bash
           nohup bash -c 'bash "$RUNNER_TEMP/frontends.sh"; echo $? > "$RUNNER_TEMP/frontends.exit"' > "$RUNNER_TEMP/frontends.log" 2>&1 &
@@ -239,7 +245,7 @@ jobs:
         working-directory: tests/e2e
         run: npm ci && npx playwright install --with-deps chromium
       - name: Run Playwright
-        # Every spec when shared files changed, otherwise only the specs of the changed plugins.
+        # Every spec when shared files changed, otherwise only the specs of the changed modules.
         working-directory: tests/e2e
         env:
           SPECS: ${{ needs.plan.outputs.e2e_specs }}
@@ -371,5 +377,5 @@ jobs:
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS" > /dev/null
-          # Playwright may be skipped only when the plan says so (no checked plugin has specs).
+          # Playwright may be skipped only when the plan says so (no checked module has specs).
           jq -e '.e2e.result == "success" or .plan.outputs.e2e == "false"' <<< "$NEEDS" > /dev/null

@@ -1,0 +1,297 @@
+import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, output, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import { BREAKPOINTS, minWidthQuery } from '../../core/breakpoints';
+import type { SiteNavItem } from '../../core/bootstrap/site-bootstrap.models';
+import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
+import { ThemeService } from '../../core/theme/theme.service';
+import { AcButton, AcIcon, AcIconButton, AcSegmented, type AcSegment } from '../../ui';
+import { resolveSiteRouteTarget, type SiteRouteTarget } from '../site-route';
+
+interface NavColumn {
+  title: string;
+  items: SiteNavItem[];
+}
+
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at <= 0 || at === email.length - 1) return '•••';
+  return `${Array.from(email)[0]}•••${email.slice(at)}`;
+}
+
+function splitColumns(children: SiteNavItem[] = []): NavColumn[] {
+  const cols: NavColumn[] = [{ title: '', items: [] }];
+  for (const c of children) {
+    if (c.isSectionHeader || c.isSeparator) {
+      const title = c.isSectionHeader ? c.label : '';
+      const last = cols[cols.length - 1];
+      if (!last.items.length && last.title === '') last.title = title;
+      else cols.push({ title, items: [] });
+      continue;
+    }
+    cols[cols.length - 1].items.push(c);
+  }
+  return cols.filter((col) => col.items.length > 0 || col.title !== '');
+}
+
+@Component({
+  selector: 'ac-site-header',
+  imports: [RouterLink, RouterLinkActive, AcButton, AcIcon, AcIconButton, AcSegmented],
+  host: {
+    '(document:keydown.escape)': 'closePanels()',
+    '(document:click)': 'onDocumentClick($event)',
+  },
+  templateUrl: './site-header.html',
+  styleUrl: './site-header.scss',
+})
+export class AcSiteHeader {
+  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly auth = inject(AuthService);
+  private readonly theme = inject(ThemeService);
+  private readonly locale = inject(LocaleService);
+  private readonly router = inject(Router);
+  private readonly doc = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly headerEl = viewChild<ElementRef<HTMLElement>>('header');
+  private readonly navListEl = viewChild<ElementRef<HTMLElement>>('navList');
+  private readonly accountBtnEl = viewChild<ElementRef<HTMLElement>>('accountBtn');
+
+  readonly openSidebar = output<void>();
+
+  protected readonly mobileMenuOpen = signal(false);
+  protected readonly accountOpen = signal(false);
+  protected readonly accountCaretRight = signal<string | null>(null);
+  protected readonly openMegaId = signal<number | null>(null);
+  protected readonly currentPath = signal(this.normalizePath(this.router.url));
+  protected readonly openMegaItem = computed(
+    () => this.navItems().find((n) => n.id === this.openMegaId() && n.children?.length) ?? null,
+  );
+
+  protected readonly siteName = this.bootstrap.siteName;
+  protected readonly logoPath = this.bootstrap.logoPath;
+  protected readonly baseUrl = this.bootstrap.baseUrl;
+  protected readonly user = this.auth.user;
+  protected readonly isLoggedIn = this.auth.isLoggedIn;
+  protected readonly isAdmin = this.auth.isAdmin;
+  protected readonly userMenu = this.bootstrap.userMenu;
+  protected readonly navItems = this.bootstrap.nav;
+  protected readonly mobileLinks = computed(() =>
+    this.navItems().filter((n) => !n.isSidebarToggle && !n.children?.length),
+  );
+  protected readonly mobileSections = computed(() =>
+    this.navItems()
+      .filter((n) => !n.isSidebarToggle && !!n.children?.length)
+      .map((n) => ({
+        ...n,
+        flatChildren: (n.children ?? []).filter((c) => !c.isSectionHeader && !c.isSeparator),
+      })),
+  );
+  protected readonly userInitial = computed(() => {
+    const name = this.user()?.username ?? '';
+    return name ? Array.from(name)[0].toUpperCase() : '?';
+  });
+  protected readonly maskedUserEmail = computed(() => {
+    const email = this.user()?.email;
+    return email ? maskEmail(email) : null;
+  });
+
+  protected readonly isDark = computed(() => this.theme.theme() === 'dark');
+  protected readonly themeOptions: AcSegment<'light' | 'dark'>[] = [
+    { value: 'light', label: $localize`:@@shell.theme.light:Clair`, icon: 'sun' },
+    { value: 'dark', label: $localize`:@@shell.theme.dark:Sombre`, icon: 'moon' },
+  ];
+  protected readonly langSelection = this.locale.selection;
+  protected readonly langOptions = SITE_LANG_OPTIONS;
+
+  protected readonly labels = {
+    account: $localize`:@@shell.header.account:Compte et réglages`,
+    accountBtn: $localize`:@@shell.header.accountBtn:Compte`,
+    menu: $localize`:@@shell.header.menu:Menu`,
+    closeMenu: $localize`:@@shell.header.closeMenu:Fermer le menu`,
+    theme: $localize`:@@shell.theme.label:Thème`,
+    language: $localize`:@@shell.lang.label:Langue`,
+    myAccount: $localize`:@@shell.header.myAccount:Mon compte`,
+    admin: 'Admin',
+  };
+
+  constructor() {
+    this.router.events
+      .pipe(
+        filter((ev): ev is NavigationEnd => ev instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((ev) => {
+        this.currentPath.set(this.normalizePath(ev.urlAfterRedirects));
+        this.closePanels();
+      });
+
+    effect(() => {
+      this.navItems();
+      this.siteName();
+      this.logoPath();
+      this.isLoggedIn();
+      this.user();
+      queueMicrotask(() => this.fitHeader());
+    });
+
+    afterNextRender(() => {
+      const el = this.headerEl()?.nativeElement;
+      if (!el) return;
+      const sync = () => {
+        const h = Math.round(el.getBoundingClientRect().height);
+        this.doc.documentElement.style.setProperty('--ac-header-height', `${h}px`);
+        this.fitHeader();
+      };
+      sync();
+      if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(sync);
+        observer.observe(el);
+        this.destroyRef.onDestroy(() => observer.disconnect());
+      }
+      const win = this.doc.defaultView;
+      if (win) {
+        win.addEventListener('resize', sync);
+        this.destroyRef.onDestroy(() => win.removeEventListener('resize', sync));
+      }
+      void this.doc.fonts?.ready.then(() => this.fitHeader());
+    });
+  }
+
+  private normalizePath(url: string): string {
+    const raw = (url || '/').split('?')[0]?.split('#')[0] || '/';
+    return raw.length > 1 ? raw.replace(/\/+$/, '') : '/';
+  }
+
+  private matchesPath(route: SiteRouteTarget | null): boolean {
+    if (!route) return false;
+    const current = this.currentPath();
+    const target = this.normalizePath(route.path);
+    if (target === '/') return current === '/';
+    return current === target || current.startsWith(`${target}/`);
+  }
+
+  protected isDropdownActive(item: SiteNavItem): boolean {
+    for (const child of item.children ?? []) {
+      if (child.isSeparator || child.isSectionHeader) continue;
+      if (this.matchesPath(this.routeOf(child))) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Mirrors themes/azure/nav.php desktop fit script: progressively tightens spacing, hides the site
+   * name next to the logo, then collapses trailing nav labels to icon-only so the account button
+   * never overflows offscreen.
+   */
+  private fitHeader(): void {
+    const header = this.headerEl()?.nativeElement;
+    const nav = this.navListEl()?.nativeElement;
+    const ctrls = this.accountBtnEl()?.nativeElement;
+    const win = this.doc.defaultView;
+    if (!header || !nav || !ctrls || !win?.matchMedia) return;
+
+    const steps = ['az-nav-tight', 'az-nav-no-name'];
+    const items = Array.from(nav.children).reverse();
+    for (const cls of steps) header.classList.remove(cls);
+    for (const item of items) item.classList.remove('az-nav-item-icon');
+
+    if (!win.matchMedia(minWidthQuery(BREAKPOINTS.medium)).matches) return;
+
+    const overflows = () =>
+      header.scrollWidth > header.clientWidth ||
+      nav.getBoundingClientRect().right > ctrls.getBoundingClientRect().left - 16;
+
+    for (const cls of steps) {
+      if (!overflows()) break;
+      header.classList.add(cls);
+    }
+    for (const item of items) {
+      if (!overflows()) break;
+      item.classList.add('az-nav-item-icon');
+    }
+  }
+
+  protected routeOf(item: SiteNavItem): SiteRouteTarget | null {
+    if (item.isIframe && item.id > 0) {
+      return { path: '/pages/iframe', queryParams: { nav: String(item.id) } };
+    }
+    return item.isBlank ? null : resolveSiteRouteTarget(item.url, this.baseUrl(), this.bootstrap.codePageSlugs());
+  }
+
+  protected routeOfUrl(url: string): SiteRouteTarget | null {
+    return resolveSiteRouteTarget(url, this.baseUrl(), this.bootstrap.codePageSlugs());
+  }
+
+  protected columnsOf(item: SiteNavItem): NavColumn[] {
+    return splitColumns(item.children);
+  }
+
+  protected isExternal(url: string, isBlank: boolean): boolean {
+    return isBlank || /^https?:\/\//i.test(url);
+  }
+
+  protected toggleMega(id: number): void {
+    this.mobileMenuOpen.set(false);
+    this.accountOpen.set(false);
+    this.openMegaId.update((curr) => (curr === id ? null : id));
+  }
+
+  protected onDocumentClick(event: Event): void {
+    if (this.openMegaId() === null) return;
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (!this.headerEl()?.nativeElement.contains(target)) {
+      this.openMegaId.set(null);
+    }
+  }
+
+  protected toggleMobileMenu(): void {
+    this.openMegaId.set(null);
+    this.accountOpen.set(false);
+    this.mobileMenuOpen.update((v) => !v);
+  }
+
+  protected toggleAccountMenu(): void {
+    this.openMegaId.set(null);
+    this.mobileMenuOpen.set(false);
+    const opening = !this.accountOpen();
+    if (opening) {
+      const btn = this.accountBtnEl()?.nativeElement;
+      const win = this.doc.defaultView;
+      if (btn && win) {
+        const rect = btn.getBoundingClientRect();
+        const rightOffset = Math.max(16, Math.round(win.innerWidth - rect.right + rect.width / 2 - 18));
+        this.accountCaretRight.set(`${rightOffset}px`);
+      }
+    }
+    this.accountOpen.set(opening);
+  }
+
+  protected closePanels(): void {
+    this.openMegaId.set(null);
+    this.mobileMenuOpen.set(false);
+    this.accountOpen.set(false);
+  }
+
+  protected setTheme(next: string | undefined): void {
+    if (next === 'dark' || next === 'light') this.theme.setTheme(next === 'dark');
+  }
+
+  protected setLang(next: string | undefined): void {
+    void this.locale.selectLanguage(next);
+  }
+
+  protected signIn(): void {
+    this.closePanels();
+    this.auth.login();
+  }
+
+  protected signOut(): void {
+    this.closePanels();
+    void this.auth.logout();
+  }
+}

@@ -2,29 +2,37 @@
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
-if (session_status() === PHP_SESSION_NONE) session_start();
+require_once __DIR__ . '/_local-helpers.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$wantsJson = localAuthWantsJson();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    if ($wantsJson) {
+        localAuthJson(405, ['ok' => false, 'error' => 'Method not allowed.']);
+    }
     header('Location: ' . BASE_URL . '/pages/register');
     exit;
 }
 
 if (!defined('LOCAL_ALLOW_REGISTER') || !LOCAL_ALLOW_REGISTER) {
-    flash('Registration is currently disabled.', 'danger');
-    header('Location: ' . BASE_URL . '/pages/register');
-    exit;
+    localAuthFail($wantsJson, 403, 'Registration is currently disabled.', '/pages/register');
 }
 
-if (!csrfValid($_POST['csrf_token'] ?? '')) {
-    flash('Invalid form token.', 'danger');
-    header('Location: ' . BASE_URL . '/pages/register');
-    exit;
+$json = apiJsonBody();
+$in = $json !== [] ? $json : $_POST;
+
+$csrf = (string)($in['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+if (!csrfValid($csrf)) {
+    localAuthFail($wantsJson, 403, 'Invalid form token.', '/pages/register');
 }
 
-$username = trim($_POST['username'] ?? '');
-$email    = trim($_POST['email']    ?? '');
-$password = $_POST['password']         ?? '';
-$confirm  = $_POST['password_confirm'] ?? '';
+$username = trim((string)($in['username'] ?? ''));
+$email    = trim((string)($in['email']    ?? ''));
+$password = (string)($in['password']         ?? '');
+$confirm  = (string)($in['password_confirm'] ?? '');
 
 $errors = [];
 
@@ -60,6 +68,9 @@ if (!$errors) {
 }
 
 if ($errors) {
+    if ($wantsJson) {
+        localAuthJson(422, ['ok' => false, 'error' => $errors[0], 'errors' => $errors]);
+    }
     $_SESSION['register_errors'] = $errors;
     $_SESSION['register_old']    = ['username' => $username, 'email' => $email];
     header('Location: ' . BASE_URL . '/pages/register');
@@ -77,19 +88,8 @@ $stmt->execute([':e' => $email]);
 $newId = (int)$stmt->fetchColumn();
 
 if (!$newId) {
-    flash('Account creation failed. Please try again.', 'danger');
-    header('Location: ' . BASE_URL . '/pages/register');
-    exit;
+    localAuthFail($wantsJson, 500, 'Account creation failed. Please try again.', '/pages/register');
 }
 
-clearAuthSession();
-session_regenerate_id(true);
-
-$_SESSION['local_logged_in']    = true;
-$_SESSION['local_logged_in_at'] = time();
-$_SESSION['user_id']            = $newId;
-$_SESSION['local_email']        = $email;
-$_SESSION['local_username']     = $username;
-
-header('Location: ' . BASE_URL . '/');
-exit;
+localAuthEstablishSession($newId, $username, $email);
+localAuthRespondSuccess($wantsJson, $newId, $username, $email, BASE_URL . '/');

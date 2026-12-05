@@ -1,0 +1,25 @@
+@if (notFound()) {
+  <app-not-found-page />
+} @else {
+  <div class="ac-page content-page">
+    @if (loading()) {
+      <div class="ac-card ac-stack">
+        <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+        <span class="ac-skeleton ac-skeleton--panel content-skeleton" aria-hidden="true"></span>
+      </div>
+    } @else if (page(); as p) {
+      <header class="content-header">
+        <div class="section-title content-header__title">
+          <h1 class="content-title">{{ p.title }}</h1>
+        </div>
+      </header>
+      @if (p.contentHtml) {
+        <div class="content-body">
+          <ac-rich-content [html]="p.contentHtml" [trusted]="true" [executeScripts]="true" />
+        </div>
+      } @else {
+        <p class="ac-text-muted" i18n="@@content.empty">Contenu à venir.</p>
+      }
+    }
+  </div>
+}

@@ -1,6 +1,6 @@
 /*
  * AlteredCore design system — fonts. Loaded by the shell in <head>: browsers ignore @font-face
- * declared inside a shadow root, so SPA plugins rely on this file too.
+ * declared inside a shadow root, so SPA bundles rely on this file too.
  * Figtree (variable, weights 300–900), self-hosted, SIL Open Font License (figtree/OFL.txt).
  */
 @font-face {

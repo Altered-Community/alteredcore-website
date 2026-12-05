@@ -1,0 +1,51 @@
+<div class="ac-page qrscan-hero">
+  <ac-icon name="qr-code" class="qrscan-hero-icon" />
+  <h1 class="ac-page-header__title" i18n="@@qrscan.heading">Scanner une carte</h1>
+  <p class="qrscan-hint" i18n="@@qrscan.hint">Pointez la caméra vers un QR code de carte Altered</p>
+
+  @if (errorMsg()) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-x" />
+      <span>{{ errorMsg() }}</span>
+    </div>
+  }
+
+  @if (scanning()) {
+    <div class="qrscan-video-wrap">
+      <video #videoEl autoplay playsinline muted [style.transform]="cssZoom() > 1 ? 'scale(' + cssZoom() + ')' : null"></video>
+      <div class="qrscan-reticle" aria-hidden="true"></div>
+    </div>
+    <div class="qrscan-controls">
+      <button type="button" acIconButton="zoom-out" variant="secondary" [ariaLabel]="zoomOutLabel" (click)="zoomOut()"></button>
+      @if (torchSupported()) {
+        <button type="button" acIconButton="zap" [variant]="torchOn() ? 'primary' : 'secondary'" [ariaLabel]="torchLabel" (click)="toggleTorch()"></button>
+      }
+      <button type="button" acIconButton="zoom-in" variant="secondary" [ariaLabel]="zoomInLabel" (click)="zoomIn()"></button>
+      <button type="button" acButton variant="secondary" size="sm" (click)="stopCamera()" i18n="@@qrscan.stop">Arrêter</button>
+    </div>
+  } @else {
+    <div class="qrscan-actions">
+      <button type="button" acButton [disabled]="busy() || starting()" (click)="startCamera()">
+        <ac-icon name="camera" />
+        @if (starting()) {
+          <span i18n="@@qrscan.starting">Ouverture de la caméra…</span>
+        } @else {
+          <span i18n="@@qrscan.startBtn">Démarrer le scan</span>
+        }
+      </button>
+      <button type="button" acButton variant="secondary" [disabled]="busy() || starting()" (click)="fileInput.click()">
+        <ac-icon name="upload" />
+        <span i18n="@@qrscan.uploadBtn">Importer une photo</span>
+      </button>
+      <input
+        #fileInput
+        type="file"
+        accept="image/*"
+        class="ac-sr-only"
+        tabindex="-1"
+        [disabled]="busy() || starting()"
+        (change)="onFileSelected($event)"
+      />
+    </div>
+  }
+</div>

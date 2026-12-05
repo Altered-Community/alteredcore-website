@@ -19,7 +19,7 @@
  *                                       default 5000). Returns { hide }.
  *
  * Icons come from design-system/icons/sprite.svg (Lucide + brands, same names as ac_icon()).
- * PHP pages call ac_icon() instead: inline SVG, no request. SPA plugins use their framework's
+ * PHP pages call ac_icon() instead: inline SVG, no request. SPA apps use their framework's
  * icon component.
  */
 (function () {

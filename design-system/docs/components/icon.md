@@ -87,7 +87,7 @@ The generated files (`icons.php`, `sprite.svg`, `fa-shim.css`) are committed; do
 
 ## Frameworks
 
-- **Angular**: `<ac-icon name="trash-2" [size]="16" />` (`plugins/rebuilder/app/src/app/ui/icon/`),
+- **Angular**: `<ac-icon name="trash-2" [size]="16" />` (`frontend/src/app/ui/icon/`),
   inputs `name` (required), `size` (px, default 16), `strokeWidth` (default 2). Buttons take an
   `icon` input instead of a child icon.
 - **React**: `lucide-react`, same names in PascalCase, with the class:

@@ -1,6 +1,6 @@
 <?php
-// Gzip for JSON responses: the API relay (api/v1/services/proxy.php) and the plugin endpoints
-// (includes/_plugin_router.php). Debian's mod_deflate configuration compresses text, HTML, CSS, JavaScript and XML,
+// Gzip for JSON responses: the API relay (api/v1/services/proxy.php) and feature API endpoints
+// (includes/_api_router.php). Debian's mod_deflate configuration compresses text, HTML, CSS, JavaScript and XML,
 // not JSON, which is 5 to 10 times smaller compressed (a deck: 15 kB → 3 kB, a long list far more). Done here
 // rather than with AddOutputFilterByType in .htaccess, which would replace the server's list of types.
 

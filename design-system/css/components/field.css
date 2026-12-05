@@ -133,6 +133,7 @@
   font-family: var(--ac-font-family);
   font-size: var(--ac-select-font-size);
   font-weight: 600;
+  -webkit-appearance: none;
   appearance: none;
   cursor: pointer;
 }

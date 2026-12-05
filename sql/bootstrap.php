@@ -19,6 +19,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 require_once dirname(__DIR__) . '/config.php'; // defines DB_HOST/NAME/USER/PASS/PREFIX
+require_once __DIR__ . '/split.php';
 
 $root   = dirname(__DIR__);
 $sqlDir = __DIR__;
@@ -68,10 +69,8 @@ $tableCount = (int) $stmt->fetchColumn();
 $baseline = false;
 if ($tableCount === 0) {
     boot_log('fresh database → importing schema.sql');
-    // Same substitution/splitting rules as migrate.php (no DELIMITER blocks in schema.sql).
-    $sql   = str_replace('{prefix}', DB_PREFIX, file_get_contents($sqlDir . '/schema.sql'));
-    $clean = preg_replace('/^\s*--.*$/m', '', $sql);
-    foreach (array_filter(array_map('trim', explode(';', $clean))) as $stmt2) {
+    $sql = str_replace('{prefix}', DB_PREFIX, file_get_contents($sqlDir . '/schema.sql'));
+    foreach (sqlSplitStatements($sql) as $stmt2) {
         $pdo->exec($stmt2);
     }
     boot_log('schema.sql imported');
@@ -84,18 +83,5 @@ if ($tableCount === 0) {
 $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($sqlDir . '/migrate.php')
      . ($baseline ? ' --baseline' : '');
 boot_log('running migrations: ' . ($baseline ? 'baseline' : 'apply pending'));
-passthru($cmd, $rc);
-if ($rc !== 0) {
-    exit($rc);
-}
-
-// ── 6. Plugin migrations (same idea, for plugins/*/sql/update_*.sql) ─────────
-// Step 5 only ever looks at the core schema. Plugin schemas used to move in one
-// place only -- the ZIP-upload branch of admin/plugins.php -- so a git deploy
-// could ship plugin code against older plugin tables, which surfaces as a blank
-// 200 on the first page naming a new column. See migrate_plugins.php.
-$cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($sqlDir . '/migrate_plugins.php')
-     . ($baseline ? ' --baseline' : '');
-boot_log('running plugin migrations: ' . ($baseline ? 'baseline' : 'apply pending'));
 passthru($cmd, $rc);
 exit($rc);

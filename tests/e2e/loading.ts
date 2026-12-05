@@ -1,17 +1,9 @@
 /**
- * Loading checks of SPA pages: the server's skeleton, then the plugin's first screen, then its data. Used by the e2e
- * tests (plugins/<id>/e2e/loading.spec.ts) and by tests/e2e/loading-timeline.ts (frame-by-frame evidence).
+ * Loading checks of Unified Angular 22 Full-SPA pages: no flash of blank content after first paint, no unstyled
+ * flash, skeleton font consistency, no forbidden placeholder text (e.g. « Chargement… »), and layout shift (CLS)
+ * monitoring. Used by `frontend/e2e/<suite>/loading.spec.ts` and `tests/e2e/loading-timeline.ts`.
  *
- * watchLoading() installs a recorder in the page before it loads. It notes:
- * - layout shifts (the browser's CLS entries), with the boxes that moved (a plugin's nodes sit in a shadow root, which
- *   the entries do not name);
- * - `empty-frame`: the first frame painted without the server's placeholder (the site header alone), or the
- *   placeholder taken away while the plugin shows nothing yet;
- * - `unstyled`: the plugin shown before its shadow root's stylesheets have loaded;
- * - `placeholder-font`: the placeholder losing the site's font (it shows through the plugin's shadow root);
- * - `text`: a text that must never show, in a given element (a « Chargement… » title its skeleton replaces).
- *
- * Self-contained (types only from Playwright): tests/e2e/loading-timeline.ts runs it with Node's type stripping.
+ * Self-contained (types only from Playwright): `tests/e2e/loading-timeline.ts` runs it with Node's type stripping.
  */
 import type { BrowserContextOptions, Page, TestInfo } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -38,7 +30,7 @@ export interface LoadingReport {
   /** When the placeholder went (ms from navigation start), null if it is still there. */
   placeholderGoneAt: number | null;
 }
-/** A text that must never show in the elements `selector` matches (in the plugin's shadow root or the page). */
+/** A text that must never show in the elements `selector` matches (in the SPA's shadow root or the page). */
 export interface ForbiddenText {
   selector: string;
   text: string;
@@ -81,7 +73,9 @@ export function loadingProblems(report: LoadingReport, maxCls = 0.01): string[] 
   const out = report.issues.map((i) => `${i.kind} at ${i.t} ms: ${i.detail}`);
   const cls = clsProblem(report, maxCls);
   if (cls) out.push(cls);
-  if (report.placeholderGoneAt === null && report.issues.length === 0) out.push('the placeholder never went away');
+  if (report.placeholderGoneAt === null && report.issues.length === 0) {
+    out.push('the SPA never rendered settled content (without skeleton)');
+  }
   return out;
 }
 
@@ -161,16 +155,13 @@ function recorder(forbidden: ForbiddenText[]): void {
     state.issues.push({ t: now(), kind, detail });
   };
 
-  // The element now in a box that moved: the entry's node, or (a node of a shadow root, which the entry leaves out) the
-  // element at the box's centre in the plugin's shadow root. `ac-select.q < div.row`: the element and two ancestors.
   const describe = (node: Node | null | undefined, r: DOMRectReadOnly) => {
     let el = node instanceof Element ? node : (node?.parentElement ?? null);
     if (!el && r.width && r.height) {
-      const host = document.querySelector('[data-ac-plugin]');
-      el = (host?.shadowRoot ?? document).elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     }
     const names: string[] = [];
-    for (let e = el; e && names.length < 3; e = e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)) {
+    for (let e = el; e && names.length < 3; e = e.parentElement) {
       names.push(e.localName + [...e.classList].slice(0, 2).map((c) => `.${c}`).join(''));
     }
     return names.length ? ` (${names.join(' < ')})` : '';
@@ -190,49 +181,33 @@ function recorder(forbidden: ForbiddenText[]): void {
     }
   }).observe({ type: 'layout-shift', buffered: true });
 
-  const hostOf = (el: Element | null) => el?.closest('[data-ac-plugin]') ?? document.querySelector('[data-ac-plugin]');
-  const rootOf = (host: Element | null) => (host?.shadowRoot ?? host)?.querySelector<HTMLElement>('.ac-plugin-root') ?? null;
-  const unloadedSheets = (host: Element | null) =>
-    [...(host?.shadowRoot?.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]') ?? [])].filter((l) => !l.sheet).map((l) => l.href.split('/').pop());
+  const rootOf = () => document.querySelector<HTMLElement>('main.az-main') ?? document.querySelector<HTMLElement>('ac-root');
+  const unloadedSheets = () =>
+    [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((l) => !l.sheet).map((l) => l.href.split('/').pop());
   const shows = (root: HTMLElement) => getComputedStyle(root).visibility !== 'hidden' && root.getBoundingClientRect().height >= 1
     && !!(root.querySelector('.ac-skeleton, img, svg, canvas') || root.innerText.trim());
 
-  // The placeholder goes: what the plugin shows in its place is what the next frame paints (a microtask, before paint).
-  new MutationObserver((records) => {
-    for (const r of records) {
-      for (const node of r.removedNodes) {
-        if (!(node instanceof HTMLElement) || !node.classList.contains('ac-spa-placeholder') || node.isConnected) continue;
-        state.placeholderGoneAt = now();
-        const host = hostOf(r.target as Element);
-        const root = rootOf(host);
-        if (!root || !shows(root)) issue('empty-frame', 'the placeholder went while the plugin showed nothing');
-        const pending = unloadedSheets(host);
-        if (pending.length) issue('unstyled', `the placeholder went before ${pending.join(', ')} loaded`);
-      }
-    }
-  }).observe(document, { childList: true, subtree: true });
-
-  // Every frame: the plugin shown unstyled, the placeholder's font, forbidden texts.
-  let first = true;
+  let hadContent = false;
   const frame = () => {
-    const placeholder = document.querySelector<HTMLElement>('.ac-spa-placeholder');
-    // The first frame (an SPA page: the server renders the placeholder): it must show, at its size.
-    if (first && document.querySelector('[data-ac-plugin]') && !(placeholder && placeholder.getBoundingClientRect().height >= 1)) {
-      issue('empty-frame', 'the first frame was painted without the placeholder');
+    const root = rootOf();
+    const skeleton = document.querySelector<HTMLElement>('.ac-skeleton');
+    const visibleNow = !!(root && shows(root));
+    if (visibleNow) {
+      hadContent = true;
+      if (!skeleton && state.placeholderGoneAt === null) {
+        state.placeholderGoneAt = now();
+      }
+      const pending = unloadedSheets();
+      if (pending.length) issue('unstyled', `the SPA showed before ${pending.join(', ')} loaded`);
+    } else if (hadContent && root) {
+      issue('empty-frame', 'ac-root turned empty after already painting content');
     }
-    if (document.querySelector('[data-ac-plugin]')) first = false;
-    const host = hostOf(placeholder);
-    const root = rootOf(host);
-    if (root && getComputedStyle(root).visibility !== 'hidden' && root.getBoundingClientRect().height >= 1) {
-      const pending = unloadedSheets(host);
-      if (pending.length) issue('unstyled', `the plugin showed before ${pending.join(', ')} loaded`);
-    }
-    if (placeholder && document.body) {
-      const font = getComputedStyle(placeholder).fontFamily;
-      if (font !== getComputedStyle(document.body).fontFamily) issue('placeholder-font', `the placeholder turned to « ${font} »`);
+    if (skeleton && document.body) {
+      const font = getComputedStyle(skeleton).fontFamily;
+      if (font !== getComputedStyle(document.body).fontFamily) issue('placeholder-font', `the skeleton font turned to « ${font} »`);
     }
     for (const f of forbidden) {
-      for (const el of [...((host?.shadowRoot ?? document).querySelectorAll<HTMLElement>(f.selector))]) {
+      for (const el of [...document.querySelectorAll<HTMLElement>(f.selector)]) {
         if (el.innerText.includes(f.text)) issue('text', `« ${f.text} » in ${f.selector}`);
       }
     }

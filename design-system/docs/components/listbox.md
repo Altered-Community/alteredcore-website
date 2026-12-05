@@ -63,7 +63,7 @@ Scripts that build a select in a container that is not in the page yet can call
 
 ## Angular: `<ac-select>`
 
-`plugins/rebuilder/app/src/app/ui/fields/select/`. Same markup and CSS, panel in the CDK overlay.
+`frontend/src/app/ui/fields/select/`. Same markup and CSS, panel in the CDK overlay.
 
 ```html
 <ac-select ariaLabel="Héros" [options]="heroes()" [value]="filters().hero" (valueChange)="patch({ hero: $event })" />
@@ -151,7 +151,7 @@ filter of the community decks). Same panel and options, with `ac-listbox__panel-
 Focus stays in the text field: <kbd>↓</kbd> <kbd>↑</kbd> move the active option
 (`aria-activedescendant`), <kbd>Enter</kbd> picks it (the first one when none is active),
 <kbd>Esc</kbd> closes the panel. Angular: `<ac-autocomplete>`
-(`plugins/rebuilder/app/src/app/ui/fields/autocomplete/`).
+(`frontend/src/app/ui/fields/autocomplete/`).
 
 ## Keyboard
 

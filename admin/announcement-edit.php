@@ -142,7 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <!-- English -->
         <div class="col-lg-6">
             <div class="card-altered p-3">
-                <h6 class="fw-bold mb-3"><i class="fi fi-gb me-1"></i> English</h6>
+                <h6 class="fw-bold mb-3"><span class="ac-badge ac-badge--blue me-1">EN</span> English</h6>
                 <div class="mb-3">
                     <label class="form-label">Title</label>
                     <input type="text" name="title_en" class="form-control"
@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <!-- French -->
         <div class="col-lg-6">
             <div class="card-altered p-3">
-                <h6 class="fw-bold mb-3"><i class="fi fi-fr me-1"></i> Français</h6>
+                <h6 class="fw-bold mb-3"><span class="ac-badge ac-badge--blue me-1">FR</span> Français</h6>
                 <div class="mb-3">
                     <label class="form-label">Titre</label>
                     <input type="text" name="title_fr" class="form-control"
@@ -231,14 +231,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </select>
             </div>
             <div class="col-md-6">
-                <label class="form-label"><i class="fi fi-gb me-1"></i> Link label (EN)</label>
+                <label class="form-label"><span class="ac-badge ac-badge--blue me-1">EN</span> Link label (EN)</label>
                 <input type="text" name="link_label_en" class="form-control"
                        value="<?= h($entry['link_label_en'] ?? '') ?>" maxlength="200"
                        placeholder="Click here">
                 <div class="form-text">Text shown for the link. Falls back to FR if EN is empty.</div>
             </div>
             <div class="col-md-6">
-                <label class="form-label"><i class="fi fi-fr me-1"></i> Libellé du lien (FR)</label>
+                <label class="form-label"><span class="ac-badge ac-badge--blue me-1">FR</span> Libellé du lien (FR)</label>
                 <input type="text" name="link_label_fr" class="form-control"
                        value="<?= h($entry['link_label_fr'] ?? '') ?>" maxlength="200"
                        placeholder="Cliquez ici">

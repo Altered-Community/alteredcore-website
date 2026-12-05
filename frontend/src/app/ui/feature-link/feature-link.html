@@ -1,0 +1,14 @@
+<ng-template #body><ng-content /></ng-template>
+@if (visible()) {
+  <a [routerLink]="path()" [queryParams]="queryParams()" [class]="linkClass()" (click)="linkClick.emit()">
+    <ng-container [ngTemplateOutlet]="body" />
+  </a>
+} @else if (fallbackTag() === 'div') {
+  <div [class]="linkClass()">
+    <ng-container [ngTemplateOutlet]="body" />
+  </div>
+} @else {
+  <span [class]="linkClass()">
+    <ng-container [ngTemplateOutlet]="body" />
+  </span>
+}

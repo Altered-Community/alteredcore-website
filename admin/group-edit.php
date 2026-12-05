@@ -8,30 +8,23 @@ require_once __DIR__ . '/includes/icon-field.php';
 $db       = getDB();
 $sections = adminSections();
 
-// Plugin sections — grouped by plugin for display, flat for POST validation
-initPlugins();
-$pluginSectionsGrouped = [];
-$_allPluginManifests   = pluginsGetAll();
-foreach (pluginsGetAdminSections() as $_ps) {
-    $_pid = $_ps['plugin_id'];
-    if (!isset($pluginSectionsGrouped[$_pid])) {
-        $pluginSectionsGrouped[$_pid] = [
-            'name'     => $_allPluginManifests[$_pid]['name'] ?? $_pid,
-            'icon'     => $_allPluginManifests[$_pid]['icon'] ?? 'puzzle',
+// Feature admin sections — grouped by feature for display, flat for POST validation
+$featureSectionsGrouped = [];
+foreach (featureAdminSections(false) as $_fs) {
+    $_fid = $_fs['feature_id'];
+    if (!isset($featureSectionsGrouped[$_fid])) {
+        $featureSectionsGrouped[$_fid] = [
+            'name'     => $_fs['feature_name'] ?? $_fid,
+            'icon'     => $_fs['feature_icon'] ?? 'puzzle',
+            'active'   => (bool)($_fs['feature_active'] ?? true),
             'sections' => [],
         ];
     }
-    $pluginSectionsGrouped[$_pid]['sections'][] = $_ps;
+    $featureSectionsGrouped[$_fid]['sections'][] = $_fs;
 }
 
 // Combined key list used for POST validation and section_hidden persistence
-$allSectionKeys = array_keys($sections);
-foreach ($pluginSectionsGrouped as $_pg) {
-    foreach ($_pg['sections'] as $_ps) {
-        $allSectionKeys[] = $_ps['section'];
-    }
-}
-$allSectionKeys = array_unique($allSectionKeys);
+$allSectionKeys = adminAllSectionKeys();
 
 $gid = $isNew ? 0 : (int)$_GET['id'];
 
@@ -260,23 +253,26 @@ $fSections    = $groupSections;
             </div>
         </div>
 
-        <?php if (!empty($pluginSectionsGrouped)): ?>
-        <div id="pluginSectionsBlock" class="mb-4" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
-            <label class="form-label fw-semibold">Plugin admin sections</label>
-            <?php foreach ($pluginSectionsGrouped as $_pid => $_pg): ?>
+        <?php if (!empty($featureSectionsGrouped)): ?>
+        <div id="featureSectionsBlock" class="mb-4" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
+            <label class="form-label fw-semibold">Feature admin sections</label>
+            <?php foreach ($featureSectionsGrouped as $_fid => $_fg): ?>
             <div class="mb-2">
                 <div class="small text-muted mb-1" style="font-size:.8rem;letter-spacing:.02em">
-                    <?= ac_icon((string)$_pg['icon'], 'me-1') ?>
-                    <strong><?= h($_pg['name']) ?></strong>
+                    <?= ac_icon((string)$_fg['icon'], 'me-1') ?>
+                    <strong><?= h($_fg['name']) ?></strong>
+                    <?php if (empty($_fg['active'])): ?>
+                        <span class="badge bg-secondary ms-1">inactive</span>
+                    <?php endif; ?>
                 </div>
                 <div class="d-flex flex-column gap-1 ms-3">
-                    <?php foreach ($_pg['sections'] as $_ps): ?>
+                    <?php foreach ($_fg['sections'] as $_fs): ?>
                     <div class="form-check mb-0">
-                        <input type="checkbox" name="sections[]" id="sec_<?= h($_ps['section']) ?>"
-                               class="form-check-input" value="<?= h($_ps['section']) ?>"
-                               <?= in_array($_ps['section'], $fSections, true) ? 'checked' : '' ?>>
-                        <label for="sec_<?= h($_ps['section']) ?>" class="form-check-label">
-                            <?= h($_ps['label_en'] ?? $_ps['section']) ?>
+                        <input type="checkbox" name="sections[]" id="sec_<?= h($_fs['section']) ?>"
+                               class="form-check-input" value="<?= h($_fs['section']) ?>"
+                               <?= in_array($_fs['section'], $fSections, true) ? 'checked' : '' ?>>
+                        <label for="sec_<?= h($_fs['section']) ?>" class="form-check-label">
+                            <?= h($_fs['label_en'] ?? $_fs['section']) ?>
                         </label>
                     </div>
                     <?php endforeach; ?>
@@ -325,7 +321,7 @@ $fSections    = $groupSections;
     var canEditBlock        = document.getElementById('canEditBlock');
     var canReadonlyAllBlock = document.getElementById('canReadonlyAllBlock');
     var canPreviewBlock     = document.getElementById('canPreviewBlock');
-    var pluginSectionsBlock = document.getElementById('pluginSectionsBlock');
+    var featureSectionsBlock = document.getElementById('featureSectionsBlock');
     var canAccessCheck      = document.getElementById('canAccessAdmin');
 
     function updateBlocks() {
@@ -337,7 +333,7 @@ $fSections    = $groupSections;
         canReadonlyAllBlock.style.display   = hide;
         canPreviewBlock.style.display       = hide;
         sectionsBlock.style.display         = hide;
-        if (pluginSectionsBlock) pluginSectionsBlock.style.display = hide;
+        if (featureSectionsBlock) featureSectionsBlock.style.display = hide;
     }
 
     canAccessCheck.addEventListener('change', updateBlocks);

@@ -1,0 +1,84 @@
+<?php
+require_once dirname(__DIR__, 3) . '/includes/listmonk.php';
+require_once __DIR__ . '/_helpers.php';
+initLang();
+
+$nlLang = getUiLang();
+if (!(defined('SHOW_NEWSLETTER') && SHOW_NEWSLETTER)) {
+    apiReply(404, [
+        'ok'     => false,
+        'status' => 'disabled',
+        'error'  => $nlLang === 'fr'
+            ? 'La newsletter est désactivée.'
+            : 'The newsletter is disabled.',
+    ]);
+}
+
+$in = spaSiteReadInput();
+$useAccount = !empty($in['useAccount']) || !empty($in['nl_use_account']);
+$nlEmail = $useAccount && kcIsLoggedIn()
+    ? (string)(kcUser()['email'] ?? '')
+    : trim((string)($in['email'] ?? $in['nl_email'] ?? ''));
+
+if (!filter_var($nlEmail, FILTER_VALIDATE_EMAIL)) {
+    apiReply(422, [
+        'ok'     => false,
+        'status' => 'invalid_email',
+        'error'  => $nlLang === 'fr'
+            ? 'Veuillez saisir une adresse e-mail valide.'
+            : 'Please enter a valid email address.',
+    ]);
+}
+
+$statusMessages = [
+    'subscribed' => $nlLang === 'fr' ? 'Inscription confirmée, merci !' : 'Subscription confirmed, thank you!',
+    'already'    => $nlLang === 'fr' ? 'Cette adresse est déjà inscrite.' : 'This email is already subscribed.',
+];
+
+if (listmonkEnabled()) {
+    $nlUser = kcIsLoggedIn() ? kcUser() : [];
+    $nlResult = listmonkSubscribe(
+        $nlEmail,
+        ($nlUser['username'] ?? '') ?: (string)strstr($nlEmail, '@', true),
+        $nlLang,
+        array_filter([
+            'lang'          => $nlLang,
+            'lang_source'   => 'website',
+            'source'        => 'website_home',
+            'keycloak_id'   => (string)($nlUser['sub'] ?? ''),
+            'subscribed_at' => gmdate('Y-m-d'),
+        ])
+    );
+    if (isset($statusMessages[$nlResult])) {
+        apiReply(200, [
+            'ok'      => true,
+            'status'  => $nlResult,
+            'message' => $statusMessages[$nlResult],
+        ]);
+    }
+    if ($nlResult === 'blocklisted') {
+        apiReply(403, [
+            'ok'     => false,
+            'status' => 'blocklisted',
+            'error'  => $nlLang === 'fr'
+                ? 'Cette adresse ne peut pas être inscrite. Contactez-nous s\'il s\'agit d\'une erreur.'
+                : 'This address cannot be subscribed. Contact us if this is a mistake.',
+        ]);
+    }
+    apiReply(502, [
+        'ok'     => false,
+        'status' => 'error',
+        'error'  => $nlLang === 'fr'
+            ? 'Le service de newsletter n\'a pas répondu. Réessayez plus tard.'
+            : 'The newsletter service did not answer. Please try again later.',
+    ]);
+}
+
+$nlStmt = getDB()->prepare(q("INSERT IGNORE INTO {newsletter_sub} (email) VALUES (:email)"));
+$nlStmt->execute([':email' => $nlEmail]);
+$status = $nlStmt->rowCount() > 0 ? 'subscribed' : 'already';
+apiReply(200, [
+    'ok'      => true,
+    'status'  => $status,
+    'message' => $statusMessages[$status],
+]);

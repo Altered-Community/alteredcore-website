@@ -2,7 +2,7 @@
 //
 //   node perf-ab.mjs <label> --deck <public deck id> [--ab A=https://localhost:8444,B=https://localhost:8443]
 //        [--runs 5] [--profiles 3g,4g,fast] [--scenarios decks,deck,editor] [--modes cold,warm,stale]
-//        [--dist A=<A's plugins/rebuilder/dist/browser>,B=…]   (stale mode only)
+//        [--dist A=<A's frontend/rebuilder/dist/browser>,B=…]   (stale mode only)
 //
 // Each variant is a full stack (docker-compose.stack.yml); behind an HTTP/2 proxy to match production (Chrome only
 // speaks HTTP/2 over TLS: a Caddy container with `tls internal` in front of each web container does it). The runs
@@ -16,7 +16,7 @@
 //
 // Metrics (ms from navigation start): fcp, lcp; drawn = the app replaced the server's skeleton; ready = the page's
 // content without any skeleton (editor: deck drawn and editable); visual = the images on screen loaded; tti
-// (Lighthouse-like: 5 s without long task after ready), tbt, cls; jsDone = last plugin module loaded; firstApi =
+// (Lighthouse-like: 5 s without long task after ready), tbt, cls; jsDone = last SPA module loaded; firstApi =
 // first data request; jsKB / totalKB transferred; requests.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -57,17 +57,19 @@ async function loginAlice(browser, BASE) {
   await page.goto(`${BASE}/auth/keycloak-login?return=${encodeURIComponent('/pages/index')}`);
   await page.locator('#username').fill('alice');
   await page.locator('#password').fill('TestPassword1234');
-  await page.locator('#kc-login').click();
+  await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((u) => !u.pathname.includes('/realms/') && !u.pathname.includes('/auth/'));
   // A copy of a 39-card public deck, owned by alice, for the editor.
   if (!existsSync(editorDeckFile)) {
     await page.goto(`${BASE}/pages/decks`);
     const id = await page.evaluate(async (src) => {
-      const ac = window.AlteredCore;
-      const d = await (await ac.fetch(`${ac.services.decks}/api/decks/${src}`)).json();
+      const boot = JSON.parse(document.getElementById('ac-bootstrap')?.textContent ?? '{}');
+      const decksBase = boot.services?.decks || '/api/v1/services/decks';
+      const csrf = boot.csrf || '';
+      const d = await (await fetch(`${decksBase}/api/decks/${src}`, { credentials: 'same-origin' })).json();
       const body = { name: 'Perf editor deck', format: d.format, isPublic: false, isDraft: false,
         deckCards: d.cards.map((c) => ({ cardReference: c.cardReference, quantity: c.quantity })) };
-      const r = await ac.fetch(`${ac.services.decks}/api/decks`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await fetch(`${decksBase}/api/decks`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body) });
       const j = await r.json(); if (!j.id) throw new Error(r.status + " " + JSON.stringify(j).slice(0, 300));
       return j.id;
     }, DECK_SOURCE);
@@ -104,11 +106,10 @@ const INIT = (ready) => `
   const isReady = ${ready};
   function inView(img) { const r = img.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0 && r.height > 0; }
   function tick() {
-    const ph = document.querySelector('.ac-spa-placeholder');
-    if (ph && !P.marks.placeholder) P.marks.placeholder = performance.now();
-    if (P.marks.placeholder && !ph && !P.marks.drawn) P.marks.drawn = performance.now();
-    const host = document.querySelector('[data-ac-plugin="rebuilder"]');
-    const root = host && host.shadowRoot;
+    const sk = document.querySelector('.ac-skeleton');
+    if (sk && !P.marks.placeholder) P.marks.placeholder = performance.now();
+    if (P.marks.placeholder && !sk && !P.marks.drawn) P.marks.drawn = performance.now();
+    const root = document.querySelector('ac-root');
     if (root && !P.marks.ready) { try { if (isReady(root)) P.marks.ready = performance.now(); } catch {} }
     if (P.marks.ready && !P.marks.visual) {
       const imgs = [...root.querySelectorAll('img')].filter(inView);
@@ -160,7 +161,7 @@ async function measure(browser, BASE, sc, prof, mode) {
   if (warm) {
     // Prime the cache with one unthrottled visit, then measure the repeat visit.
     await page.goto(BASE + sc.url, { waitUntil: 'load' });
-    await page.waitForFunction(`(() => { const r = document.querySelector('[data-ac-plugin="rebuilder"]')?.shadowRoot; return r && (${sc.ready})(r); })()`, null, { timeout: 60000 });
+    await page.waitForFunction(`(() => { const r = document.querySelector('ac-root'); return r && (${sc.ready})(r); })()`, null, { timeout: 60000 });
     await page.waitForTimeout(1500);
     await page.goto('about:blank');
   }
@@ -190,9 +191,9 @@ async function measure(browser, BASE, sc, prof, mode) {
   const rel = (ts) => Math.round((ts - t0) * 1000);
   const list = [...reqs.values()].filter((r) => r.end);
   const sum = (f) => list.filter(f).reduce((a, r) => a + (r.bytes || 0), 0);
-  const isOurJs = (r) => /\/plugins\/rebuilder\/.*\.js/.test(r.url);
+  const isOurJs = (r) => /\/frontend\/dist\/.*\.js/.test(r.url);
   const jsEnd = Math.max(0, ...list.filter(isOurJs).map((r) => rel(r.end)));
-  const firstApi = Math.min(...list.filter((r) => /\/api\/v1\/services\/|cards\.alteredcore|search\.altered\.re|\/papi\//.test(r.url)).map((r) => rel(r.start)));
+  const firstApi = Math.min(...list.filter((r) => /\/api\/v1\/services\/|cards\.alteredcore|search\.altered\.re|\/api\/(?:cards|ownership|rebuilder|events|equinox-import|deck-vote|hidden-creatures)\//.test(r.url)).map((r) => rel(r.start)));
   const tbt = P.lt.filter(([s]) => s >= (P.fcp ?? 0) && s <= tti(P.lt, P.marks.ready, P.fcp ?? 0)).reduce((a, [, d]) => a + Math.max(0, d - 50), 0);
   const res = {
     ttfb: Math.round(P.ttfb), fcp: Math.round(P.fcp), lcp: Math.round(P.lcp), drawn: Math.round(P.marks.drawn), ready: Math.round(P.marks.ready),

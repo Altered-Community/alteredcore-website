@@ -1,0 +1,6 @@
+@if (visible()) {
+  <a routerLink="/pages/qrscan" class="ac-button cs-fab" [attr.aria-label]="scanLabel">
+    <ac-icon name="qr-code" />
+    <span>{{ scanLabel }}</span>
+  </a>
+}

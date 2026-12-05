@@ -1,8 +1,9 @@
 <?php
+require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
 initLang();
 
-// translations
+// Translations
 $txt = [
     'en' => [
         'page_title' => '',
@@ -14,8 +15,8 @@ $txt = [
 
 $lang = getLang();
 
-$pageTitle       = $txt['page_title']; // Shown in the browser tab and section header
-$pageDescription = '';                 // Used for OG/meta description (Discord, Twitter previews)
+$pageTitle       = $txt['page_title'] ?? ''; // Shown in the browser tab
+$pageDescription = '';                       // Used for meta description
 // $pageImage    = BASE_URL . '/assets/images/og-image.jpg'; // Optional OG image (1200x630)
 
 // Page logic here
@@ -23,13 +24,12 @@ $pageDescription = '';                 // Used for OG/meta description (Discord,
 require_once dirname(__DIR__) . '/includes/header.php';
 ?>
 
-<div class="container py-4">
-    <div class="d-flex align-items-center justify-content-between mb-4">
-        <div class="section-title mb-0"><span><?= h($txt['page_title']) ?></span></div>
-    </div>
+<section class="ac-card ac-stack">
+    <?php if ($pageTitle !== ''): ?>
+    <h1><?= h($pageTitle) ?></h1>
+    <?php endif; ?>
 
     <!-- Page content here -->
-
-</div>
+</section>
 
 <?php require_once dirname(__DIR__) . '/includes/footer.php'; ?>

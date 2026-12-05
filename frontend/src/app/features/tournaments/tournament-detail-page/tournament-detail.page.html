@@ -1,0 +1,361 @@
+<div class="ac-page ac-page--wide tr-detail-page">
+  @if (features.isPageVisible('tournaments')) {
+    <nav class="ac-breadcrumb" i18n-aria-label="@@common.breadcrumb" aria-label="Fil d'Ariane">
+      <a routerLink="/pages/tournaments" i18n="@@tournaments.backToList">← Retour aux tournois</a>
+    </nav>
+  }
+
+  @if (loading()) {
+    <div class="ac-card ac-stack">
+      <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel tr-detail-skel" aria-hidden="true"></span>
+    </div>
+  } @else if (detail(); as d) {
+    @if (!d.loggedIn) {
+      <div class="ac-card">
+        <div class="ac-empty">
+          <ac-icon name="log-in" [size]="28" />
+          <p class="ac-empty__title" i18n="@@tournament.loginTitle">Connectez-vous pour voir ce tournoi</p>
+          @if (d.error) {
+            <p class="ac-text-small ac-text-muted">{{ d.error }}</p>
+          }
+          <button type="button" (click)="auth.login('/pages/tournament?id=' + d.tournamentId)" acButton size="sm" icon="log-in" i18n="@@login.submit">
+            Se connecter
+          </button>
+        </div>
+      </div>
+    } @else if (d.error) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" />
+        <span>{{ d.error }}</span>
+      </div>
+    } @else {
+      <section class="ac-card ac-stack">
+        <div class="ac-row ac-row--between">
+          <h1 class="ac-page-header__title">{{ d.tournamentName || d.tournamentId }}</h1>
+          @if (d.bgaUrl) {
+            <a [href]="d.bgaUrl" target="_blank" rel="noopener" acButton variant="secondary" size="sm" icon="external-link" i18n="@@tournament.bgaLink">
+              Voir sur Board Game Arena
+            </a>
+          }
+        </div>
+        <div class="ac-row ac-text-small ac-text-muted">
+          @if (d.mode?.label) {
+            <span class="ac-badge">
+              <span class="ac-chip__dot" [style.--ac-chip-dot]="d.mode!.color || 'var(--ac-color-primary)'"></span>
+              {{ d.mode!.label }}
+            </span>
+          }
+          @if (d.localization) {
+            <span>{{ d.localization }}</span>
+          }
+          <span>{{ d.players?.length ?? 0 }} <span i18n="@@tournaments.playersUnit">joueurs</span></span>
+          @if (d.totalGames) {
+            <span>{{ d.totalGames }} <span i18n="@@tournaments.gamesUnit">matchs</span></span>
+          }
+        </div>
+        @if (d.description) {
+          <p class="ac-text-small">{{ d.description }}</p>
+        }
+      </section>
+
+      @if (factionDist().total > 0 || heroDist().total > 0) {
+        <div class="tr-charts-row">
+          @if (factionDist().total > 0) {
+            <section class="ac-card tr-chart">
+              <h2 class="tr-chart-title" i18n="@@tournament.chartFactions">Factions</h2>
+              <div class="tr-chart-body">
+                <div class="tr-donut" [style.background]="factionDonutBg()">
+                  <div class="tr-donut-hole"></div>
+                </div>
+                <ul class="tr-chart-legend">
+                  @for (seg of factionDist().segments; track seg.key) {
+                    <li>
+                      <span class="tr-chart-swatch" [style.background]="seg.color"></span>
+                      @if (seg.icon) {
+                        <img class="tr-chart-icon" [src]="seg.icon" alt="" />
+                      }
+                      <span class="tr-chart-label">{{ seg.label }}</span>
+                      <span class="tr-chart-count">{{ seg.count }} ({{ seg.pct }}%)</span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            </section>
+          }
+
+          @if (heroDist().total > 0) {
+            <section class="ac-card tr-chart">
+              <h2 class="tr-chart-title" i18n="@@tournament.chartHeroes">Héros</h2>
+              <div class="tr-chart-body">
+                <div class="tr-donut" [style.background]="heroDonutBg()">
+                  <div class="tr-donut-hole"></div>
+                </div>
+                <ul class="tr-chart-legend">
+                  @for (seg of topHeroSegments(); track seg.key) {
+                    <li>
+                      <span class="tr-chart-swatch" [style.background]="seg.color"></span>
+                      @if (seg.icon) {
+                        <img class="tr-chart-icon" [src]="seg.icon" alt="" />
+                      }
+                      <span class="tr-chart-label">{{ seg.label }}</span>
+                      <span class="tr-chart-count">{{ seg.count }} ({{ seg.pct }}%)</span>
+                    </li>
+                  }
+                  @if (hasMoreHeroes()) {
+                    <li class="tr-chart-legend-ellipsis" aria-hidden="true">…</li>
+                  }
+                </ul>
+              </div>
+              @if (hasMoreHeroes()) {
+                <div class="tr-chart-footer">
+                  <button
+                    type="button"
+                    acButton
+                    variant="secondary"
+                    size="sm"
+                    (click)="openHeroesModal()"
+                    i18n="@@tournament.chartDetails"
+                  >
+                    Détail
+                  </button>
+                </div>
+              }
+            </section>
+          }
+        </div>
+      }
+
+      <div class="tr-split">
+        <section class="ac-card ac-stack">
+          <div class="ac-row ac-row--between">
+            <h2 class="ac-section-title" i18n="@@tournament.standings">Classement</h2>
+            <div class="ac-row tr-filters">
+              @if (factions().length) {
+                <select class="ac-select" [value]="factionFilter()" (change)="onFactionChange($event)" i18n-aria-label="@@tournament.filterFaction" aria-label="Faction">
+                  <option value="" i18n="@@tournament.allFactions">Toutes les factions</option>
+                  @for (f of factions(); track f) {
+                    <option [value]="f">{{ factionLabel(f) }}</option>
+                  }
+                </select>
+              }
+              @if (heroes().length) {
+                <select class="ac-select" [value]="heroFilter()" (change)="onHeroChange($event)" i18n-aria-label="@@tournament.filterHero" aria-label="Héros">
+                  <option value="" i18n="@@tournament.allHeroes">Tous les héros</option>
+                  @for (h of heroes(); track h.ref) {
+                    <option [value]="h.ref">{{ h.name }}</option>
+                  }
+                </select>
+              }
+              <input
+                type="search"
+                class="ac-input ac-input--subtle"
+                [attr.aria-label]="searchPh"
+                [placeholder]="searchPh"
+                [value]="searchPlayer()"
+                (input)="onSearchInput($event)"
+              />
+            </div>
+          </div>
+
+          <div class="ac-table-wrap">
+            <table class="ac-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th i18n="@@tournament.player">Joueur</th>
+                  <th i18n="@@tournament.hero">Héros</th>
+                  <th i18n="@@tournament.faction">Faction</th>
+                  <th class="ac-table__num" i18n="@@tournament.wl">V-D</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of filteredPlayers(); track p.id) {
+                  <tr class="tr-standing-row" [class.is-active]="activePlayer()?.id === p.id">
+                    <td>{{ p.rank }}</td>
+                    <td class="ac-text-strong">
+                      <button
+                        type="button"
+                        class="tr-standing-btn"
+                        [attr.aria-pressed]="activePlayer()?.id === p.id"
+                        (click)="selectPlayer(p)"
+                      >
+                        <span>{{ p.name }}</span>
+                        @if (p.decks.length > 1) {
+                          <span class="ac-badge ac-badge--orange" i18n="@@tournament.multipleDecks">Plusieurs decks</span>
+                        } @else if (hasNoDeckData(p)) {
+                          <span class="ac-badge" i18n="@@tournament.noData">Pas de données</span>
+                        }
+                      </button>
+                    </td>
+                    <td>
+                      @if (playerHeroLabel(p); as hName) {
+                        <span class="tr-standing-hero">
+                          @if (factionIcon(p.faction); as fIcon) {
+                            <img class="tr-faction-icon" [src]="fIcon" alt="" />
+                          }
+                          <span>{{ hName }}</span>
+                        </span>
+                      }
+                    </td>
+                    <td>
+                      @if (p.faction) {
+                        <span class="tr-standing-faction">{{ factionLabel(p.faction) }}</span>
+                      }
+                    </td>
+                    <td class="ac-table__num">{{ p.wins }}-{{ p.losses }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="5" class="ac-text-muted" i18n="@@tournament.noData">Pas de données</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="ac-card ac-stack">
+          @if (activePlayer(); as pl) {
+            <div class="ac-row ac-row--between">
+              <h2 class="ac-section-title">{{ pl.name }}</h2>
+              @if (activeDeck(); as deck) {
+                <div class="ac-row">
+                  <button type="button" acButton variant="secondary" size="sm" icon="copy" (click)="copyDecklist(deck.cards)">
+                    @if (copying()) {
+                      <span i18n="@@tournament.copied">Copié !</span>
+                    } @else {
+                      <span i18n="@@tournament.copy">Copier</span>
+                    }
+                  </button>
+                  @if (canDuplicateToDeck()) {
+                    <button type="button" acButton size="sm" icon="copy-plus" [disabled]="duplicating()" (click)="duplicateDeck(pl, deck.cards)" i18n="@@tournament.duplicate">
+                      Dupliquer
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+
+            @if (feedback(); as fb) {
+              <div class="ac-notice ac-notice--danger" role="alert">
+                <ac-icon name="circle-alert" />
+                <span>{{ fb }}</span>
+              </div>
+            }
+
+            @if (pl.decks.length > 1) {
+              <div class="ac-row tr-deck-variants" role="group" i18n-aria-label="@@tournament.deckVariantsLabel" aria-label="Variantes de deck">
+                @for (variant of pl.decks; track $index) {
+                  <button
+                    type="button"
+                    class="ac-chip"
+                    [attr.aria-pressed]="activeVariantIndex() === $index"
+                    (click)="selectVariant($index)"
+                  >
+                    <span>{{ variantLabel($index + 1) }}</span>
+                    @if (variant.games > 0) {
+                      <span class="ac-text-muted">×{{ variant.games }}</span>
+                    }
+                  </button>
+                }
+              </div>
+            }
+
+            @if (activeDeck(); as deck) {
+              @if (activeDeckHero(); as hero) {
+                <button
+                  type="button"
+                  class="tr-hero-banner"
+                  [style.background-image]="'url(' + heroBannerUrl(hero.reference) + ')'"
+                  [attr.aria-label]="zoomAriaLabel(resolveCardName(hero.reference))"
+                  (click)="openZoom(hero)"
+                >
+                  <span class="tr-hero-banner__scrim"></span>
+                  <span class="tr-hero-banner__info">
+                    @if (factionIcon(pl.faction); as fIcon) {
+                      <img class="tr-hero-banner__faction" [src]="fIcon" alt="" />
+                    }
+                    <span class="tr-hero-banner__titles">
+                      <span class="tr-hero-banner__name">{{ resolveCardName(hero.reference) }}</span>
+                      @if (pl.faction) {
+                        <span class="tr-hero-banner__faction-name">{{ factionLabel(pl.faction) }}</span>
+                      }
+                    </span>
+                  </span>
+                </button>
+              }
+
+              <div class="ac-row tr-view-toggle" role="group" i18n-aria-label="@@tournament.viewModeLabel" aria-label="Mode d'affichage">
+                <button
+                  type="button"
+                  class="ac-chip"
+                  [attr.aria-pressed]="deckViewMode() === 'cards'"
+                  (click)="deckViewMode.set('cards')"
+                >
+                  <ac-icon name="layout-grid" [size]="15" />
+                  <span i18n="@@tournament.viewCards">Cartes</span>
+                </button>
+                <button
+                  type="button"
+                  class="ac-chip"
+                  [attr.aria-pressed]="deckViewMode() === 'list'"
+                  (click)="deckViewMode.set('list')"
+                >
+                  <ac-icon name="list" [size]="15" />
+                  <span i18n="@@tournament.viewList">Liste</span>
+                </button>
+              </div>
+
+              @if (deckViewMode() === 'cards') {
+                <div class="tr-deck-grid">
+                  @for (entry of activeDeckEntries(); track entry.reference) {
+                    <button
+                      type="button"
+                      class="tr-card-tile"
+                      [attr.aria-label]="zoomAriaLabel(entry.name)"
+                      (click)="openZoom(entry.card)"
+                    >
+                      @if (entry.isUnique) {
+                        <ac-unique-card [card]="entry.card" />
+                      } @else {
+                        <ac-card-art [reference]="entry.reference" [faction]="pl.faction" [neutral]="true" />
+                      }
+                      <span class="tr-card-qty">×{{ entry.quantity }}</span>
+                    </button>
+                  }
+                </div>
+              } @else {
+                <ul class="ac-list">
+                  @for (entry of activeDeckEntries(); track entry.reference) {
+                    <li class="tr-deck-card">
+                      <span class="ac-count ac-count--soft">{{ entry.quantity }}×</span>
+                      <span class="tr-deck-card__name">
+                        <ac-feature-link path="/pages/card" [queryParams]="{ ref: entry.reference, tournament: d.tournamentId }" linkClass="ac-text-strong">
+                          {{ entry.name }}
+                        </ac-feature-link>
+                      </span>
+                      <button
+                        type="button"
+                        class="tr-deck-card__zoom"
+                        acIconButton="zoom-in"
+                        variant="ghost"
+                        size="sm"
+                        [ariaLabel]="zoomAriaLabel(entry.name)"
+                        (click)="openZoom(entry.card)"
+                      ></button>
+                    </li>
+                  }
+                </ul>
+              }
+            } @else {
+              <p class="ac-text-muted" i18n="@@tournament.noDecklist">Aucune decklist disponible.</p>
+            }
+          } @else {
+            <p class="ac-text-muted" i18n="@@tournament.noDecklist">Aucune decklist disponible.</p>
+          }
+        </section>
+      </div>
+    }
+  }
+</div>

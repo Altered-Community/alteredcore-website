@@ -1,0 +1,93 @@
+<div class="ac-page ac-page--wide news-page">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title" i18n="@@news.title">Actualités</h1>
+    </div>
+    <form class="news-search" (submit)="submitSearch($event)" role="search">
+      <div class="ac-input-icon">
+        <ac-icon name="search" />
+        <input
+          id="news-search"
+          name="q"
+          type="search"
+          class="ac-input ac-input--subtle"
+          [value]="searchQuery()"
+          (input)="onSearchInput($event)"
+          [attr.aria-label]="searchPlaceholder"
+          [placeholder]="searchPlaceholder"
+        />
+      </div>
+      <button type="submit" acButton variant="secondary" size="sm" i18n="@@common.search">Rechercher</button>
+    </form>
+  </header>
+
+  @if (payload(); as d) {
+    <div class="cat-filter">
+      <button type="button" class="ac-chip" [attr.aria-pressed]="activeCat() === null" (click)="selectCategory(null)" i18n="@@news.allCategories">
+        Toutes les catégories
+      </button>
+      @for (cat of d.categories; track cat.id) {
+        <button type="button" class="ac-chip" [attr.aria-pressed]="activeCat() === cat.id" (click)="selectCategory(cat.id)">
+          {{ cat.name }}
+        </button>
+      }
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="news-grid">
+      <span class="ac-skeleton ac-skeleton--panel news-skeleton" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel news-skeleton" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel news-skeleton" aria-hidden="true"></span>
+    </div>
+  } @else if (error()) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <div class="news-err-row">
+        <span i18n="@@news.loadError">Impossible de charger les actualités.</span>
+        <button type="button" acButton variant="secondary" size="sm" (click)="load()" i18n="@@common.retry">Réessayer</button>
+      </div>
+    </div>
+  } @else if (!items().length) {
+    <div class="ac-empty">
+      <ac-icon name="newspaper" [size]="28" />
+      <p class="ac-empty__title" i18n="@@news.empty">Aucune actualité pour le moment.</p>
+    </div>
+  } @else {
+    <div class="news-grid">
+      @for (item of items(); track (item.isRss ? 'rss:' : 'native:') + item.id) {
+        <app-news-card [item]="item" [headingLevel]="2" categoryMode="button" (categorySelect)="selectCategory($event)" />
+      }
+    </div>
+
+    @if ((payload()?.totalPages ?? 1) > 1) {
+      <nav aria-label="Pagination" i18n-aria-label="@@common.pagination" class="news-pagination">
+        <ul class="ac-pagination">
+          @if (activePage() > 1) {
+            <li>
+              <button type="button" (click)="goPage(activePage() - 1)" i18n-aria-label="@@common.previous" aria-label="Précédent">
+                <ac-icon name="chevron-left" />
+              </button>
+            </li>
+          }
+          @for (p of pages(); track p) {
+            <li>
+              @if (p === activePage()) {
+                <span aria-current="page">{{ p }}</span>
+              } @else {
+                <button type="button" (click)="goPage(p)">{{ p }}</button>
+              }
+            </li>
+          }
+          @if (activePage() < (payload()?.totalPages ?? 1)) {
+            <li>
+              <button type="button" (click)="goPage(activePage() + 1)" i18n-aria-label="@@common.next" aria-label="Suivant">
+                <ac-icon name="chevron-right" />
+              </button>
+            </li>
+          }
+        </ul>
+      </nav>
+    }
+  }
+</div>

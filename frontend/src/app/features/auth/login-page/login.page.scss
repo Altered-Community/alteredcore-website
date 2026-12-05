@@ -1,0 +1,63 @@
+.login-page {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--ac-space-8);
+}
+
+.login-card {
+  width: 100%;
+  max-width: 460px;
+}
+
+.login-kc-wrap {
+  width: 100%;
+  max-width: 640px;
+}
+
+.login-head {
+  text-align: center;
+  display: grid;
+  gap: var(--ac-space-1);
+}
+
+.login-head--kc {
+  margin-bottom: var(--ac-space-8);
+
+  .section-title {
+    margin-bottom: var(--ac-space-1);
+  }
+}
+
+.login-kc-error {
+  margin-bottom: var(--ac-space-4);
+}
+
+.login-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-3);
+}
+
+.login-option {
+  width: 100%;
+  text-align: left;
+}
+
+.login-option-body,
+.login-option-title,
+.login-option-desc {
+  display: block;
+}
+
+.login-kc-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-1-5);
+  margin: var(--ac-space-8) 0 0;
+}
+
+.login-foot {
+  text-align: center;
+  margin: 0;
+}

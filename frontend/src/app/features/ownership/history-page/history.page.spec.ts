@@ -1,0 +1,199 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import {
+  resetRuntimeConfigForTests,
+  setRuntimeConfigForTests,
+} from '../../../core/bootstrap/site-bootstrap.service';
+import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
+import { CardZoomOverlay, type CardZoomData } from '../../shared/card-zoom/card-zoom.overlay';
+import { CardCatalogService } from '../../shared/domain/card-catalog.service';
+import { HistoryDetailOverlay, type HistoryDetailData } from './history-detail.overlay';
+import { HistoryPage } from './history.page';
+
+describe('HistoryPage & HistoryDetailOverlay', () => {
+  let http: HttpTestingController;
+  let openSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    openSpy = vi.fn().mockReturnValue(new AcOverlayRef(undefined));
+    setRuntimeConfigForTests({
+      user: { id: 1, username: 'alice', email: 'alice@example.com', sub: 'alice', isAdmin: false },
+      services: {
+        ownership: '/api/v1/services/ownership',
+        cdn: 'https://cdn.alteredcore.org',
+        cards: 'https://cards.alteredcore.org',
+        uniques: 'https://search.altered.re',
+      },
+      flags: { ownershipActive: true, disabledFeatures: [] },
+    });
+    TestBed.configureTestingModule({
+      imports: [HistoryPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AcOverlayService, useValue: { open: openSpy } },
+        { provide: CardCatalogService, useValue: { uniqueFaces: () => of(new Map()) } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
+
+  it('renders preview strips, signed delta pills, flat .ac-list > button.ac-list__item rows, and zooms directly on single-card events', async () => {
+    const fixture = TestBed.createComponent(HistoryPage);
+    fixture.detectChanges();
+
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history').flush([
+      {
+        id: 10,
+        name: 'Ouverture booster',
+        kind: 'BoosterOpened',
+        createdAt: '2026-05-01T10:00:00Z',
+        cardCount: 1,
+        cardsReceived: 1,
+        boostersGiven: 1,
+        preview: [
+          { reference: 'ALT_CORE_B_AX_106_U_530', name: 'Kelon Unique', quantity: 1, isUnique: true, isBooster: false },
+          { reference: 'unique-random-axiom', name: 'Axiom Unique', quantity: 1, isUnique: false, isBooster: true },
+        ],
+      },
+      {
+        id: 11,
+        name: 'Échange',
+        kind: 'Trade',
+        createdAt: '2026-05-02T12:00:00Z',
+        cardCount: 2,
+        cardsReceived: 1,
+        boostersReceived: 2,
+        cardsGiven: 1,
+        preview: [
+          { reference: 'ALT_CORE_B_AX_09_C', name: 'Fée Clochette', quantity: 1, isUnique: false, isBooster: false },
+        ],
+      },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    // No ul > li > button.ac-list__item double nesting
+    expect(el.querySelector('ul.ac-list > li > button.ac-list__item')).toBeNull();
+    const rows = el.querySelectorAll<HTMLButtonElement>('.ac-list > button.ac-list__item');
+    expect(rows.length).toBe(2);
+
+    // Signed deltas on first row (+1 cards, -1 boosters) and unique card preview
+    expect(rows[0].textContent).toContain('+1');
+    expect(rows[0].textContent).toContain('−1');
+    expect(rows[0].querySelector('ac-unique-card')).not.toBeNull();
+    // BoosterOpened hides booster preview item
+    expect(rows[0].querySelectorAll('.history-preview__item').length).toBe(1);
+
+    // Clicking single-card event (cardCount === 1) opens CardZoomOverlay directly
+    rows[0].click();
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history/10').flush({
+      id: 10,
+      name: 'Ouverture booster',
+      received: [{ reference: 'ALT_CORE_B_AX_106_U_530', name: 'Kelon Unique', quantity: 1, isUnique: true, isBooster: false }],
+      given: [{ reference: 'unique-random-axiom', name: 'Axiom Unique', quantity: 1, isUnique: false, isBooster: true }],
+    });
+    await vi.waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1));
+
+    expect(openSpy.mock.calls[0][0]).toBe(CardZoomOverlay);
+    const zoomData = openSpy.mock.calls[0][1].data as CardZoomData;
+    expect(zoomData.card.reference).toBe('ALT_CORE_B_AX_106_U_530');
+
+    // Clicking multi-card event (cardCount > 1) opens HistoryDetailOverlay
+    rows[1].click();
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history/11').flush({
+      id: 11,
+      name: 'Échange',
+      received: [{ reference: 'ALT_CORE_B_AX_09_C', name: 'Fée Clochette', quantity: 1, isUnique: false, isBooster: false }],
+      given: [],
+    });
+    await vi.waitFor(() => expect(openSpy).toHaveBeenCalledTimes(2));
+    expect(openSpy.mock.calls[1][0]).toBe(HistoryDetailOverlay);
+  });
+
+  it('HistoryDetailOverlay renders <ac-unique-card> for uniques, never links boosters to /pages/card, and zooms card lines in place', () => {
+    const detail: HistoryDetailData = {
+      id: 22,
+      name: 'Booster opening',
+      received: [
+        {
+          reference: 'ALT_CORE_B_AX_106_U_530',
+          name: 'Kelon Unique',
+          quantity: 1,
+          imagePath: 'https://equinox.s3.invalid/forbidden.png',
+          isUnique: true,
+          isBooster: false,
+        },
+        {
+          reference: 'ALT_CORE_B_AX_09_C',
+          name: 'Fée Clochette',
+          quantity: 2,
+          isUnique: false,
+          isBooster: false,
+        },
+      ],
+      given: [
+        {
+          reference: 'unique-random-axiom',
+          name: 'Axiom Unique Booster',
+          quantity: 1,
+          imagePath: '/img/boosters/unique-random-axiom.webp',
+          isUnique: false,
+          isBooster: true,
+        },
+      ],
+    };
+
+    const ref = new AcOverlayRef<void, HistoryDetailData>(detail);
+    const closeSpy = vi.spyOn(ref, 'close');
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [HistoryDetailOverlay],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AcOverlayRef, useValue: ref },
+        { provide: AcOverlayService, useValue: { open: openSpy } },
+        { provide: CardCatalogService, useValue: { uniqueFaces: () => of(new Map()) } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+
+    const fixture = TestBed.createComponent(HistoryDetailOverlay);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Unique card renders via <ac-unique-card>, NEVER via S3 imagePath
+    expect(el.querySelector('ac-unique-card')).not.toBeNull();
+    expect(el.innerHTML).not.toContain('equinox.s3.invalid');
+
+    // Zero <a href="/pages/card..."> links for boosters or cards
+    expect(el.querySelector('a[href*="/pages/card"]')).toBeNull();
+
+    // Only the 2 card lines are zoomable buttons; booster line is static
+    const zoomBtns = el.querySelectorAll<HTMLButtonElement>('.hist-line__btn');
+    expect(zoomBtns.length).toBe(2);
+
+    // Clicking a card line opens CardZoomOverlay in place without closing HistoryDetailOverlay
+    zoomBtns[1].click();
+    expect(closeSpy).not.toHaveBeenCalled();
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy.mock.calls[0][0]).toBe(CardZoomOverlay);
+    const zoomData = openSpy.mock.calls[0][1].data as CardZoomData;
+    expect(zoomData.card.reference).toBe('ALT_CORE_B_AX_09_C');
+  });
+});

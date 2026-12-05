@@ -1,0 +1,534 @@
+import { DOCUMENT } from '@angular/common';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject, of } from 'rxjs';
+import { vi } from 'vitest';
+import { AuthService } from '../../../core/auth/auth.service';
+import { initRuntimeBootstrap, resetRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { CardCatalogService } from '../../shared/domain/card-catalog.service';
+import { defaultFilters } from '../../shared/domain/card-filters';
+import { DecksApiService } from '../../shared/domain/decks-api.service';
+import type { FormatRules } from '../../shared/domain/format-rules';
+import { FormatsService } from '../../shared/domain/formats.service';
+import type { Card, Deck } from '../../shared/domain/models';
+import { filtersFromParams } from '../../shared/domain/search-url';
+import { CardDetailPage } from './card-detail.page';
+
+describe('CardDetailPage', () => {
+  beforeEach(() => {
+    const script = document.createElement('script');
+    script.id = 'ac-bootstrap';
+    script.type = 'application/json';
+    script.textContent = JSON.stringify({ baseUrl: '', services: { decks: '/api/v1/services/decks' } });
+    document.body.appendChild(script);
+    initRuntimeBootstrap(document);
+  });
+
+  afterEach(() => {
+    resetRuntimeConfigForTests();
+    document.getElementById('ac-bootstrap')?.remove();
+  });
+
+  function parseHrefFilters(href: string) {
+    const parsed = new URL(href, 'https://altered.test');
+    expect(parsed.pathname).toBe('/pages/cards');
+    const sp = parsed.searchParams;
+    return filtersFromParams(
+      defaultFilters('all'),
+      (key) => sp.getAll(key),
+      (key) => sp.get(key),
+    );
+  }
+
+  it('emits bracketed query params parsed by search-url for badges and Unique variants CTA', async () => {
+    const sampleCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { en: 'Kelon Elemental' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character' } },
+      cardSubTypes: [{ reference: 'ELEMENTAL', name: { en: 'Elemental' } }],
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    const catalogStub = {
+      byReference: () => of(sampleCard),
+      groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+      siblingPrints: () => of([]),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: CardCatalogService, useValue: catalogStub },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: 'ALT_CORE_B_AX_04_C' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const badgeHrefs = Array.from(el.querySelectorAll<HTMLAnchorElement>('.card-detail-badges a')).map(
+      (a) => a.getAttribute('href') ?? '',
+    );
+    expect(badgeHrefs.length).toBe(4);
+    expect(parseHrefFilters(badgeHrefs[0]).factions).toEqual(['AX']);
+    expect(parseHrefFilters(badgeHrefs[1]).rarities).toEqual(['C']);
+    expect(parseHrefFilters(badgeHrefs[2]).types).toEqual(['CHARACTER']);
+    expect(parseHrefFilters(badgeHrefs[3]).subtypes).toEqual(['ELEMENTAL']);
+
+    // Switch to Prints tab and verify "Chercher des variantes Uniques" CTA
+    (fixture.componentInstance as unknown as { activeTab: { set: (v: string) => void } }).activeTab.set('prints');
+    fixture.detectChanges();
+    const ctaLink = Array.from(el.querySelectorAll<HTMLAnchorElement>('a')).find((a) =>
+      (a.textContent ?? '').includes('Uniques'),
+    );
+    expect(ctaLink).toBeTruthy();
+    const uniquesFilters = parseHrefFilters(ctaLink!.getAttribute('href') ?? '');
+    expect(uniquesFilters.rarities).toEqual(['UNIQUE']);
+    expect(uniquesFilters.q).toBe('Kelon Elemental');
+  });
+
+  it('renders <ac-unique-card> for Uniques reacting to cardLang, toggles to full artwork, and exposes art button a11y attributes', async () => {
+    const uniqueCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_U_1234',
+      name: { en: 'Kelon Elemental', fr: 'Élémentaire de Kelon' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'UNIQUE' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character', fr: 'Personnage' } },
+      cardSubTypes: [{ reference: 'ELEMENTAL', name: { en: 'Elemental', fr: 'Élémentaire' } }],
+      mainCost: 3,
+      recallCost: 2,
+      forestPower: 2,
+      mountainPower: 3,
+      oceanPower: 1,
+      mainEffect: { en: '{H} Draw a card.', fr: '{H} Piochez une carte.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ ref: uniqueCard.reference, card_lang: 'en' }));
+    const catalogStub = {
+      byReference: () => of(uniqueCard),
+      groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+      siblingPrints: () => of([]),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: CardCatalogService, useValue: catalogStub },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const artBtn = el.querySelector<HTMLButtonElement>('.card-detail-art-btn');
+    expect(artBtn).toBeTruthy();
+    expect(artBtn!.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0);
+    expect(artBtn!.getAttribute('aria-pressed')).toBe('false');
+
+    // Unique face is rendered initially with EN text
+    const uniqueFace = el.querySelector('ac-unique-card');
+    expect(uniqueFace).toBeTruthy();
+    expect(uniqueFace!.textContent).toContain('Kelon Elemental');
+    expect(uniqueFace!.textContent).toContain('Draw a card.');
+
+    // Switching card_lang updates <ac-unique-card> to FR
+    queryParams$.next(convertToParamMap({ ref: uniqueCard.reference, card_lang: 'fr' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const uniqueFaceFr = el.querySelector('ac-unique-card');
+    expect(uniqueFaceFr).toBeTruthy();
+    expect(uniqueFaceFr!.textContent).toContain('Élémentaire de Kelon');
+    expect(uniqueFaceFr!.textContent).toContain('Piochez une carte.');
+
+    // Clicking art-toggle button swaps cleanly to full artwork (<ac-card-art>) and updates aria-pressed
+    artBtn!.click();
+    fixture.detectChanges();
+    expect(artBtn!.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('ac-unique-card')).toBeNull();
+    expect(el.querySelector('.card-detail-art-btn > ac-card-art')).toBeTruthy();
+
+    // Clicking again restores <ac-unique-card>
+    artBtn!.click();
+    fixture.detectChanges();
+    expect(artBtn!.getAttribute('aria-pressed')).toBe('false');
+    expect(el.querySelector('ac-unique-card')).toBeTruthy();
+  });
+
+  it('renders rulings with rulingDate, structured lore elements, sibling prints with human labels, and 3-state format verdicts', async () => {
+    const fugueAltCard: Card = {
+      reference: 'ALT_FUGUE_A_AX_04_C',
+      name: { en: 'Kelon Elemental' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character' } },
+      set: { reference: 'FUGUE', name: 'Neverending Journey' },
+    };
+
+    const groupDetailsSpy = vi.fn().mockReturnValue(
+      of({
+        rulings: [
+          { id: 'r1', question: 'Does it trigger?', answer: 'Yes it does.', rulingDate: '2025-02-20T00:00:00Z' },
+        ],
+        lore: [
+          {
+            id: 'l1',
+            flavorText: 'Forged in Kelon fire.',
+            story: 'First paragraph.\n\nSecond paragraph.',
+            narrator: 'Sierra',
+            date: '393 AC',
+          },
+        ],
+        prints: [{ reference: 'ALT_FUGUE_A_AX_04_C' }],
+      }),
+    );
+
+    const siblingPrintsSpy = vi.fn().mockReturnValue(
+      of([
+        {
+          reference: 'ALT_CORE_B_AX_04_C',
+          cardSet: { reference: 'CORE', name: 'Beyond the Gates' },
+          rarity: { reference: 'COMMON' },
+          variation: 'standard',
+        },
+        {
+          reference: 'ALT_CORE_A_AX_04_R2',
+          cardSet: { reference: 'CORE' },
+          rarity: { reference: 'RARE' },
+          variation: 'alt-art',
+        },
+      ]),
+    );
+
+    const standardRules: FormatRules = {
+      code: 'standard',
+      label: 'Standard All Uniques',
+      minCards: 39,
+      maxCards: 59,
+      allowBanned: false,
+      allowSuspended: false,
+      limits: { unique: 3, rare: 15, exalted: null, maxCopiesPerName: 3, maxCopiesPerRarity: 3 },
+      sets: { allowed: ['CORE', 'ALIZE'], forbidden: [] },
+      bannedCards: [],
+      suspendedCards: [],
+    };
+    const frontierRules: FormatRules = {
+      ...standardRules,
+      code: 'frontier',
+      label: 'Frontier',
+      // Canonical booster ref bans the alt-art print ALT_FUGUE_A_AX_04_C
+      bannedCards: ['ALT_FUGUE_B_AX_04_C'],
+    };
+    const formatsStub = {
+      rulesFor: (code: string) => {
+        if (code === 'standard') return standardRules;
+        if (code === 'frontier') return frontierRules;
+        return null;
+      },
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(fugueAltCard),
+            groupDetails: groupDetailsSpy,
+            siblingPrints: siblingPrintsSpy,
+          },
+        },
+        { provide: FormatsService, useValue: formatsStub },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: fugueAltCard.reference, card_lang: 'en' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(groupDetailsSpy).toHaveBeenCalledWith(fugueAltCard.reference, 'en');
+    expect(siblingPrintsSpy).toHaveBeenCalledWith('Kelon Elemental', 'AX', 'en');
+
+    // Format legality: Standard verdict is null (FUGUE omitted from allowed) -> NOT shown in illegal!
+    // Frontier explicitly bans canonical booster ref -> shown in illegal!
+    const illegalText = Array.from(el.querySelectorAll('.card-detail-format-illegal')).map((n) => n.textContent?.trim());
+    expect(illegalText).toContain('Frontier');
+    expect(illegalText).not.toContain('Standard All Uniques');
+
+    // Rules tab displays question, answer, AND rulingDate
+    const comp = fixture.componentInstance as unknown as { activeTab: { set: (v: string) => void } };
+    comp.activeTab.set('rules');
+    fixture.detectChanges();
+    const rulesText = el.querySelector('.card-rule-item')?.textContent ?? '';
+    expect(rulesText).toContain('Does it trigger?');
+    expect(rulesText).toContain('Yes it does.');
+    expect(rulesText).toContain('2025-02-20');
+
+    // Lore tab renders blockquote flavorText, story paragraphs, and narrator/date attribution
+    comp.activeTab.set('lore');
+    fixture.detectChanges();
+    expect(el.querySelector('blockquote')?.textContent).toContain('Forged in Kelon fire.');
+    const storyParas = Array.from(el.querySelectorAll('.card-lore-story')).map((p) => p.textContent?.trim());
+    expect(storyParas).toEqual(['First paragraph.', 'Second paragraph.']);
+    expect(el.querySelector('.card-lore-attribution')?.textContent).toContain('Sierra, 393 AC');
+
+    // Prints tab shows sibling prints with human-readable set/rarity labels instead of raw references
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    const tiles = Array.from(el.querySelectorAll<HTMLAnchorElement>('.card-print-tile'));
+    expect(tiles).toHaveLength(2);
+    expect(tiles[0].textContent).not.toContain('ALT_CORE_B_AX_04_C');
+    expect(tiles[1].textContent).not.toContain('ALT_CORE_A_AX_04_R2');
+    expect(tiles[1].textContent).toMatch(/Rare|R2/i);
+  });
+
+  it('supports Deck tab faction switching, hero/count/format metadata, multi-deck added Set, and search aria-label', async () => {
+    const sampleCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { en: 'Kelon Elemental' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    const decks: Deck[] = [
+      {
+        id: 'd-ax-1',
+        name: 'Axiom Control',
+        format: 'standard',
+        stats: { totalCards: 40, hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Sierra & Oddball' } },
+      },
+      {
+        id: 'd-ax-2',
+        name: 'Axiom Aggro',
+        format: 'frontier',
+        stats: { totalCards: 39, hero: { reference: 'ALT_CORE_B_AX_02_C', name: 'Subhash & Marmo' } },
+      },
+      {
+        id: 'd-br-1',
+        name: 'Bravos Sandbox',
+        format: 'sandbox',
+        stats: { totalCards: 45, hero: { reference: 'ALT_CORE_B_BR_01_C', name: 'Kojo & Booda' } },
+      },
+    ];
+
+    const addCardSpy = vi.fn().mockReturnValue(of(undefined));
+    const authStub = { isLoggedIn: signal(true), login: vi.fn() };
+    const decksApiStub = { listAllMine: () => of(decks), addCardToDeck: addCardSpy, formats: () => of([]) };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: authStub },
+        { provide: DecksApiService, useValue: decksApiStub },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(sampleCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: sampleCard.reference })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as { activeTab: { set: (v: string) => void } };
+    comp.activeTab.set('deck');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const searchInput = el.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(searchInput?.getAttribute('aria-label')?.trim().length).toBeGreaterThan(0);
+
+    // Defaults to card faction (AX): shows 2 Axiom decks with hero, count, and format badge
+    let items = Array.from(el.querySelectorAll('.card-deck-item'));
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain('Sierra & Oddball');
+    expect(items[0].textContent).toContain('40');
+    expect(items[0].textContent).toContain('Standard All Uniques');
+
+    // Add to BOTH Axiom decks: both stay disabled in deckAddedIds Set!
+    const addBtn1 = items[0].querySelector<HTMLButtonElement>('button')!;
+    addBtn1.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(addBtn1.disabled).toBe(true);
+
+    const addBtn2 = items[1].querySelector<HTMLButtonElement>('button')!;
+    addBtn2.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(addBtn1.disabled).toBe(true);
+    expect(addBtn2.disabled).toBe(true);
+    expect(addCardSpy).toHaveBeenCalledTimes(2);
+
+    // Switch faction to Bravos (BR) -> Sandbox deck becomes reachable!
+    const brBtn = el.querySelector<HTMLButtonElement>('.card-deck-factions button[data-faction="BR"]');
+    expect(brBtn).toBeTruthy();
+    brBtn!.click();
+    fixture.detectChanges();
+    items = Array.from(el.querySelectorAll('.card-deck-item'));
+    expect(items).toHaveLength(1);
+    expect(items[0].textContent).toContain('Bravos Sandbox');
+    expect(items[0].textContent).toContain('Kojo & Booda');
+    expect(items[0].textContent).toContain('45');
+    expect(items[0].textContent).toContain('Sandbox');
+  });
+
+  it('hides the Deck tab and skips loading user decks for Hero cards', async () => {
+    const heroCard: Card = {
+      reference: 'ALT_BISE_B_LY_03_C',
+      name: { fr: 'Fen & Crowbar', en: 'Fen & Crowbar' },
+      faction: { code: 'LY', name: 'Lyra' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'HERO', name: { fr: 'Héros', en: 'Hero' } },
+      set: { reference: 'BISE', name: 'Whispers from the Maze' },
+    };
+
+    const listAllMineSpy = vi.fn().mockReturnValue(of([]));
+    const authStub = { isLoggedIn: signal(true), login: vi.fn() };
+    const decksApiStub = { listAllMine: listAllMineSpy, addCardToDeck: vi.fn(), formats: () => of([]) };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: authStub },
+        { provide: DecksApiService, useValue: decksApiStub },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(heroCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: heroCard.reference })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      tabs: () => { id: string }[];
+      activeTab: { set: (v: string) => void };
+    };
+    expect(comp.tabs().map((t) => t.id)).not.toContain('deck');
+    expect(listAllMineSpy).not.toHaveBeenCalled();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('.card-deck-item')).toHaveLength(0);
+    expect(el.textContent).not.toContain('Ajouter au deck');
+
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Chercher des variantes Uniques');
+  });
+
+  it('hides the Deck tab and Unique search CTA for Token cards', async () => {
+    const tokenCard: Card = {
+      reference: 'ALT_CORE_B_AX_31_C',
+      name: { fr: 'Scarabot', en: 'Brassbug' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'TOKEN', name: { fr: 'Jeton Personnage', en: 'Token Character' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    const listAllMineSpy = vi.fn().mockReturnValue(of([]));
+    const authStub = { isLoggedIn: signal(true), login: vi.fn() };
+    const decksApiStub = { listAllMine: listAllMineSpy, addCardToDeck: vi.fn(), formats: () => of([]) };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: authStub },
+        { provide: DecksApiService, useValue: decksApiStub },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(tokenCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: tokenCard.reference })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      tabs: () => { id: string }[];
+      activeTab: { set: (v: string) => void };
+    };
+    expect(comp.tabs().map((t) => t.id)).not.toContain('deck');
+    expect(listAllMineSpy).not.toHaveBeenCalled();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('Ajouter au deck');
+
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Chercher des variantes Uniques');
+  });
+});

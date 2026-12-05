@@ -1,0 +1,91 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
+import { AcSiteShell } from './site-shell';
+
+@Component({ selector: 'app-dummy-route', template: '<p class="dummy-route">ok</p>' })
+class DummyRoute {}
+
+describe('AcSiteShell maintenance mode', () => {
+  afterEach(() => resetRuntimeConfigForTests());
+
+  async function mountAt(
+    url: string,
+    maintenanceEnabled: boolean,
+    isAdmin = false,
+    disabledFeatures: string[] = [],
+  ) {
+    setRuntimeConfigForTests({
+      user: isAdmin ? { id: 1, username: 'Admin', email: null, sub: null, isAdmin: true } : null,
+      flags: { maintenanceEnabled, disabledFeatures },
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: '', component: DummyRoute },
+          { path: 'pages/login', component: DummyRoute },
+        ]),
+      ],
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl(url);
+    const fixture = TestBed.createComponent(AcSiteShell);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('renders MaintenancePage and hides FAB/overlays when maintenanceEnabled for non-admins', async () => {
+    const fixture = await mountAt('/', true, false);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-maintenance-page')).not.toBeNull();
+    expect(el.querySelector('app-card-scan-fab')).toBeNull();
+    expect(el.querySelector('app-hidden-creatures-overlay')).toBeNull();
+  });
+
+  it('allows /pages/login even during maintenance so admins can authenticate', async () => {
+    const fixture = await mountAt('/pages/login', true, false);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-maintenance-page')).toBeNull();
+    expect(el.querySelector('.dummy-route')).not.toBeNull();
+  });
+
+  it('bypasses MaintenancePage for admin users', async () => {
+    const fixture = await mountAt('/', true, true);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-maintenance-page')).toBeNull();
+    expect(el.querySelector('.dummy-route')).not.toBeNull();
+  });
+
+  it('omits card-scan FAB and hidden-creatures overlay when those features are deactivated', async () => {
+    const fixture = await mountAt('/', false, true, ['card-scan', 'hidden-creatures']);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-card-scan-fab')).toBeNull();
+    expect(el.querySelector('app-hidden-creatures-overlay')).toBeNull();
+  });
+
+  it('bypasses MaintenancePage when flags.isAdmin is true even with user null (Super Admin)', async () => {
+    setRuntimeConfigForTests({
+      user: null,
+      flags: { maintenanceEnabled: true, isAdmin: true },
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: '', component: DummyRoute }]),
+      ],
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/');
+    const fixture = TestBed.createComponent(AcSiteShell);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-maintenance-page')).toBeNull();
+    expect(el.querySelector('.dummy-route')).not.toBeNull();
+  });
+});

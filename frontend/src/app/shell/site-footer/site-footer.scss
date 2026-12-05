@@ -1,0 +1,108 @@
+.az-footer {
+  margin-top: var(--ac-space-12);
+  background: var(--ac-footer-bg);
+  border-top: 2px solid var(--ac-footer-border);
+  padding: var(--ac-space-10) 0 var(--ac-space-6);
+  color: var(--ac-color-text-2);
+}
+
+.site-footer-inner {
+  max-width: var(--ac-site-max-width);
+  margin: 0 auto;
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ac-space-6);
+  margin-bottom: var(--ac-space-6);
+
+  @media (min-width: 768px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.footer-col {
+  display: none;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+
+  @media (min-width: 768px) {
+    display: flex;
+  }
+
+  &.footer-col--mobile {
+    display: flex;
+  }
+}
+
+.footer-col-title {
+  font: var(--ac-font-overline);
+  text-transform: uppercase;
+  letter-spacing: var(--ac-letter-spacing-overline);
+  color: var(--ac-color-text-muted);
+  margin-bottom: var(--ac-space-1);
+}
+
+.footer-col-content {
+  font: var(--ac-font-small);
+  color: var(--ac-color-text-2);
+}
+
+.footer-col--mobile .footer-col-content ::ng-deep img {
+  filter: var(--ac-footer-logo-filter, none);
+}
+
+.footer-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1-5);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ac-space-1-5);
+    color: var(--ac-color-text-2);
+    font: var(--ac-font-small);
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--ac-color-link);
+        text-decoration: underline;
+      }
+    }
+  }
+}
+
+.footer-mobile-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--ac-space-3);
+  margin-bottom: var(--ac-space-4);
+
+  @media (min-width: 768px) {
+    display: none;
+  }
+}
+
+.footer-bottom {
+  padding-top: var(--ac-space-4);
+  border-top: 1px solid var(--ac-color-divider);
+  text-align: center;
+  font: var(--ac-font-small);
+  color: var(--ac-color-text-muted);
+
+  a {
+    color: var(--ac-color-link);
+
+    @media (hover: hover) {
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+}

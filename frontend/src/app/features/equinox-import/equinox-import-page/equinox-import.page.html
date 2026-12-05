@@ -1,0 +1,9 @@
+<div class="ac-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@equinox.title">Import de decks Equinox</h1>
+  </header>
+
+  <section class="ac-card equinox-card">
+    <app-equinox-import (signIn)="auth.login('/pages/equinox-import')" (closed)="backToDecks()" />
+  </section>
+</div>

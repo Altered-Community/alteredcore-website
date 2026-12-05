@@ -17,9 +17,9 @@ function isUniquesFormatId(string $id): bool {
 function uniquesFrontierFormat(): string {
     static $resolved = null;
     if ($resolved !== null) return $resolved;
-    $id   = trim(getSetting('uniques_frontier_format', 'frontier'));
+    $id   = function_exists('getSetting') ? trim((string) getSetting('uniques_frontier_format', 'frontier')) : 'frontier';
     $base = defined('CARDAPI_URL') ? rtrim((string) CARDAPI_URL, '/') : '';
-    if ($base !== '' && time() - (int) getSetting('uniques_frontier_format_synced_at', '0') >= 300) {
+    if ($base !== '' && function_exists('getSetting') && function_exists('saveSetting') && time() - (int) getSetting('uniques_frontier_format_synced_at', '0') >= 300) {
         try {
             saveSetting('uniques_frontier_format_synced_at', (string) time());
             $season = cardApiFrontierSeason($base);

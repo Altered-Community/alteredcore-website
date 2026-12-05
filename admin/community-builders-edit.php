@@ -119,6 +119,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <a href="<?= BASE_URL ?>/admin/community-builders" class="btn btn-outline-secondary btn-sm">← Back</a>
 </div>
 
+<?php if (!FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')): ?>
+<div class="alert alert-warning d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
+    <span><?= ac_icon('triangle-alert', 'me-2') ?>Feature <strong>Re:Builder</strong> is currently inactive — its public pages, API endpoints, and overlays are disabled.</span>
+    <?php if (adminHasSection('features')): ?>
+    <a href="<?= h(BASE_URL . '/admin/features') ?>" class="btn btn-sm btn-outline-secondary flex-shrink-0">Manage features</a>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <?php if ($errors): ?>
     <div class="alert alert-danger">
         <ul class="mb-0">
@@ -159,12 +168,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h6 class="fw-bold mb-3">Description</h6>
         <div class="row g-3">
             <div class="col-md-6">
-                <label class="form-label"><i class="fi fi-gb me-1"></i> English</label>
+                <label class="form-label"><span class="ac-badge ac-badge--blue me-1">EN</span> English</label>
                 <textarea name="desc_en" class="form-control" rows="3"
                           maxlength="500"><?= h($entry['desc_en'] ?? '') ?></textarea>
             </div>
             <div class="col-md-6">
-                <label class="form-label"><i class="fi fi-fr me-1"></i> Français</label>
+                <label class="form-label"><span class="ac-badge ac-badge--blue me-1">FR</span> Français</label>
                 <textarea name="desc_fr" class="form-control" rows="3"
                           maxlength="500"><?= h($entry['desc_fr'] ?? '') ?></textarea>
             </div>

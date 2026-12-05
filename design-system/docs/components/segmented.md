@@ -81,7 +81,7 @@ The `--lg` variant uses `--ac-control-md` in both densities (40 / 44 px).
 
 ## Frameworks
 
-- **Angular**: `<ac-segmented>` (`plugins/rebuilder/app/src/app/ui/fields/segmented/`), inputs
+- **Angular**: `<ac-segmented>` (`frontend/src/app/ui/fields/segmented/`), inputs
   `options` (`{ value, label?, icon?, ariaLabel? }[]`), `ariaLabel`, `fullWidth`, `size`
   (`md` | `lg`), two-way `value`. Options with an icon and no label render icon-only.
 

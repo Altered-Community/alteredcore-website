@@ -2,17 +2,16 @@
 // Service worker for the whole site (scope BASE_URL/).
 //
 // Served from the site root so its default scope covers every page. It is the
-// only service worker of the site: plugins must not register their own (see
-// plugins/README.html → "Service worker").
+// only service worker of the site.
 //
 // Caching rules (see the fetch handler below):
 //   • HTML navigations  → network only; offline fallback page when the network fails.
 //                         Pages are never cached: they carry the session and CSRF token.
 //   • /auth, /admin, /api, /papi, non-GET → not handled at all (browser default).
-//   • Same-origin static assets (/css, /js, /assets, /themes, /design-system, /plugins/{id}/…):
+//   • Same-origin static assets (/css, /js, /assets, /themes, /design-system, /features/{id}/…, /frontend/{id}/…):
 //       – versioned (?v=…) or images/fonts → stale-while-revalidate
 //       – unversioned .js/.css            → network first, cache as fallback
-//         (avoids running stale plugin JS against freshly rendered HTML)
+//         (avoids running stale JS against freshly rendered HTML)
 //   • Pinned-version CDN files (jsDelivr npm/gh @x.y.z, cdnjs /x.y.z/) → cache first.
 //
 // CACHE_VERSION is a hash of the files the precache depends on, so a deploy that
@@ -60,7 +59,7 @@ const CDN_MAX_ENTRIES     = 60;
 // Paths below BASE_URL that the worker never touches.
 const BYPASS_RE = /^\/(?:auth|admin|api|papi)(?:\/|$)/;
 // Same-origin static asset locations and file types.
-const STATIC_DIR_RE = /^\/(?:css|js|assets|themes|design-system|plugins\/[a-z0-9_-]+)\//;
+const STATIC_DIR_RE = /^\/(?:css|js|assets|themes|design-system|(?:features|frontend)\/[a-z0-9_-]+)\//;
 const STATIC_EXT_RE = /\.(?:css|js|mjs|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/i;
 const CODE_EXT_RE   = /\.(?:css|js|mjs)$/i;
 // CDN URLs with an exact x.y.z version in the path.

@@ -1,0 +1,498 @@
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, firstValueFrom, of, switchMap, tap } from 'rxjs';
+import { factionIconSrc } from '../../../core/assets';
+import { AuthService } from '../../../core/auth/auth.service';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
+import { extractApiError } from '../../../core/http/api-error';
+import { cardLocale } from '../../../core/i18n/locale.service';
+import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { AcButton, AcIconButton } from '../../../ui/buttons';
+import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
+import { AcIcon } from '../../../ui/icon';
+import { AcCardArt } from '../../../ui/metier/card-art/card-art';
+import { factionName } from '../../../ui/metier/factions';
+import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
+import { AcOverlayService } from '../../../ui/overlay';
+import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
+import { heroPortraitUrl, isUniqueReference } from '../../shared/domain/card-art';
+import { CardCatalogService } from '../../shared/domain/card-catalog.service';
+import { DecksApiService } from '../../shared/domain/decks-api.service';
+import { formatInfo } from '../../shared/domain/formats';
+import { localizedText, type Card } from '../../shared/domain/models';
+import { TournamentHeroesOverlay } from './tournament-heroes.overlay';
+import {
+  computeFactionDistribution,
+  computeHeroDistribution,
+  donutBackground,
+  type DistributionSegment,
+} from './tournament-stats';
+
+export interface TournamentDeckCard {
+  reference: string;
+  quantity: number;
+  name?: string;
+}
+
+export interface TournamentDeckVariant {
+  games: number;
+  cards: TournamentDeckCard[];
+}
+
+export interface TournamentPlayer {
+  rank: number;
+  id: string | number;
+  name: string;
+  faction: string;
+  hero?: string | null;
+  wins: number;
+  losses: number;
+  decks: TournamentDeckVariant[];
+}
+
+export interface TournamentDetailResponse {
+  loggedIn: boolean;
+  tournamentId: string;
+  tournamentName?: string;
+  localization?: string;
+  description?: string;
+  totalGames?: number;
+  deckFormat?: string;
+  mode?: { label: string; color: string };
+  bgaUrl?: string;
+  players?: TournamentPlayer[];
+  error: string | null;
+}
+
+export interface ResolvedDeckEntry {
+  reference: string;
+  quantity: number;
+  name: string;
+  isUnique: boolean;
+  card: Card;
+}
+
+const HERO_TOP_COUNT = 6;
+
+@Component({
+  selector: 'app-tournament-detail-page',
+  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardArt, AcUniqueCard],
+  templateUrl: './tournament-detail.page.html',
+  styleUrl: './tournament-detail.page.scss',
+})
+export class TournamentDetailPage {
+  protected readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
+  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly catalog = inject(CardCatalogService);
+  private readonly decksApi = inject(DecksApiService);
+  private readonly overlay = inject(AcOverlayService);
+  protected readonly features = inject(FeatureAccess);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly pageTitle = inject(PageTitle);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly loading = signal(true);
+  protected readonly detail = signal<TournamentDetailResponse | null>(null);
+  protected readonly factionFilter = signal('');
+  protected readonly heroFilter = signal('');
+  protected readonly searchPlayer = signal('');
+  protected readonly selectedPlayerId = signal<string | number | null>(null);
+  protected readonly selectedVariantIndex = signal(0);
+  protected readonly deckViewMode = signal<'cards' | 'list'>('cards');
+  protected readonly copying = signal(false);
+  protected readonly duplicating = signal(false);
+  protected readonly feedback = signal<string | null>(null);
+
+  /** Hydrated cards from `CardCatalogService.batch()`, keyed by uppercase card reference. */
+  protected readonly cardMap = signal<ReadonlyMap<string, Card>>(new Map());
+  private readonly requestedRefs = new Set<string>();
+
+  protected readonly searchPh = $localize`:@@tournament.searchPh:Rechercher un joueur…`;
+  protected readonly canDuplicateToDeck = computed(() => this.features.canUse('rebuilder', 'decks'));
+
+  protected readonly factions = computed(() => {
+    const set = new Set<string>();
+    for (const p of this.detail()?.players ?? []) {
+      if (p.faction) set.add(p.faction);
+    }
+    return Array.from(set).sort((a, b) => this.factionLabel(a).localeCompare(this.factionLabel(b)));
+  });
+
+  protected readonly heroes = computed(() => {
+    const set = new Set<string>();
+    for (const p of this.detail()?.players ?? []) {
+      const ref = (p.hero ?? '').trim();
+      if (ref) set.add(ref);
+    }
+    return Array.from(set)
+      .map((ref) => ({ ref, name: this.resolveCardName(ref) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+
+  protected readonly factionDist = computed(() => computeFactionDistribution(this.detail()?.players ?? []));
+  protected readonly factionDonutBg = computed(() => donutBackground(this.factionDist().segments));
+
+  protected readonly heroDist = computed(() =>
+    computeHeroDistribution(this.detail()?.players ?? [], (ref) => this.resolveCardName(ref)),
+  );
+  protected readonly heroDonutBg = computed(() => donutBackground(this.heroDist().segments));
+  protected readonly topHeroSegments = computed<DistributionSegment[]>(() =>
+    this.heroDist().segments.slice(0, HERO_TOP_COUNT),
+  );
+  protected readonly hasMoreHeroes = computed(() => this.heroDist().segments.length > HERO_TOP_COUNT);
+
+  protected readonly filteredPlayers = computed(() => {
+    const f = this.factionFilter();
+    const h = this.heroFilter();
+    const q = this.searchPlayer().trim().toLowerCase();
+    return (this.detail()?.players ?? [])
+      .filter((p) => !f || p.faction === f)
+      .filter((p) => !h || (p.hero ?? '') === h)
+      .filter((p) => !q || p.name.toLowerCase().includes(q));
+  });
+
+  protected readonly activePlayer = computed(() => {
+    const id = this.selectedPlayerId();
+    const list = this.filteredPlayers();
+    return list.find((p) => p.id === id) ?? list[0] ?? null;
+  });
+
+  protected readonly activeVariantIndex = computed(() => {
+    const decks = this.activePlayer()?.decks ?? [];
+    const idx = this.selectedVariantIndex();
+    return idx >= 0 && idx < decks.length ? idx : 0;
+  });
+
+  protected readonly activeDeck = computed<TournamentDeckVariant | null>(() => {
+    const pl = this.activePlayer();
+    if (!pl || !pl.decks.length) return null;
+    return pl.decks[this.activeVariantIndex()] ?? pl.decks[0] ?? null;
+  });
+
+  protected readonly activeDeckHero = computed<Card | null>(() => {
+    const pl = this.activePlayer();
+    const deck = this.activeDeck();
+    if (!pl) return null;
+    const heroRef = this.findHeroRef(pl, deck);
+    if (!heroRef) return null;
+    return this.resolveCard(heroRef, pl.faction);
+  });
+
+  protected readonly activeDeckEntries = computed<ResolvedDeckEntry[]>(() => {
+    const deck = this.activeDeck();
+    if (!deck) return [];
+    const heroRef = this.activeDeckHero()?.reference.toUpperCase() ?? null;
+    const map = this.cardMap();
+    const locale = cardLocale();
+    return deck.cards
+      .filter((c) => {
+        const key = c.reference.trim().toUpperCase();
+        if (!key) return false;
+        if (heroRef && key === heroRef) return false;
+        const hydrated = map.get(key);
+        if (hydrated?.cardType?.reference === 'HERO') return false;
+        return true;
+      })
+      .map((c) => {
+        const key = c.reference.trim().toUpperCase();
+        const card = this.resolveCard(c.reference, this.activePlayer()?.faction, c.name);
+        const name = localizedText(card.name, locale) || c.name || c.reference;
+        return {
+          reference: c.reference,
+          quantity: c.quantity,
+          name,
+          isUnique: isUniqueReference(key),
+          card,
+        };
+      });
+  });
+
+  constructor() {
+    effect(() => {
+      const pl = this.activePlayer();
+      if (!pl) return;
+      const refs: string[] = [];
+      if (pl.hero) refs.push(pl.hero);
+      for (const v of pl.decks) {
+        for (const c of v.cards) {
+          if (c.reference) refs.push(c.reference);
+        }
+      }
+      this.hydrateReferences(refs);
+    });
+
+    this.route.queryParamMap
+      .pipe(
+        switchMap((params) => {
+          const id = (params.get('id') ?? '').trim();
+          if (!id) {
+            void this.router.navigateByUrl(this.features.isPageVisible('tournaments') ? '/pages/tournaments' : '/');
+            return of<TournamentDetailResponse | null>(null);
+          }
+          this.loading.set(true);
+          this.feedback.set(null);
+          this.selectedPlayerId.set(null);
+          this.selectedVariantIndex.set(0);
+          this.factionFilter.set('');
+          this.heroFilter.set('');
+          this.searchPlayer.set('');
+          const hp = new HttpParams().set('id', id);
+          return this.http.get<TournamentDetailResponse>(this.bootstrap.siteUrl('/api/tournaments/detail'), { params: hp }).pipe(
+            tap((res) => {
+              if (res.tournamentName) {
+                this.pageTitle.set(res.tournamentName);
+              }
+            }),
+            catchError((err: unknown) => {
+              if (err instanceof HttpErrorResponse) {
+                if (err.status === 401) {
+                  return of<TournamentDetailResponse>({
+                    loggedIn: false,
+                    tournamentId: id,
+                    error: extractApiError(
+                      err,
+                      $localize`:@@tournament.sessionExpired:Votre session a expiré. Veuillez vous reconnecter.`,
+                    ),
+                  });
+                }
+                if (err.status === 404) {
+                  return of<TournamentDetailResponse>({
+                    loggedIn: true,
+                    tournamentId: id,
+                    error: extractApiError(err, $localize`:@@tournament.notFound:Tournoi introuvable`),
+                  });
+                }
+                return of<TournamentDetailResponse>({
+                  loggedIn: true,
+                  tournamentId: id,
+                  error: extractApiError(
+                    err,
+                    $localize`:@@tournament.loadError:Impossible de charger ce tournoi.`,
+                  ),
+                });
+              }
+              return of<TournamentDetailResponse>({
+                loggedIn: true,
+                tournamentId: id,
+                error: $localize`:@@tournament.loadError:Impossible de charger ce tournoi.`,
+              });
+            }),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((res) => {
+        if (res !== null) {
+          this.detail.set(res);
+          this.loading.set(false);
+          const heroRefs = (res.players ?? [])
+            .map((p) => (p.hero ?? '').trim())
+            .filter(Boolean);
+          if (heroRefs.length) {
+            this.hydrateReferences(heroRefs);
+          }
+        }
+      });
+  }
+
+  protected factionLabel(code: string | null | undefined): string {
+    if (!code) return '';
+    return factionName(code) || code;
+  }
+
+  protected factionIcon(code: string | null | undefined): string {
+    return code ? factionIconSrc(code) : '';
+  }
+
+  protected heroBannerUrl(ref: string): string {
+    return heroPortraitUrl(ref);
+  }
+
+  protected resolveCardName(ref: string | null | undefined, fallback?: string): string {
+    const clean = (ref ?? '').trim();
+    if (!clean) return fallback ?? '';
+    const hydrated = this.cardMap().get(clean.toUpperCase());
+    if (hydrated) {
+      const name = localizedText(hydrated.name, cardLocale());
+      if (name) return name;
+    }
+    return fallback || clean;
+  }
+
+  protected playerHeroLabel(p: TournamentPlayer): string {
+    const ref = this.findHeroRef(p, p.decks[0] ?? null);
+    if (!ref) return '';
+    return this.resolveCardName(ref);
+  }
+
+  protected hasNoDeckData(p: TournamentPlayer): boolean {
+    return p.decks.length === 0 || p.decks.every((d) => d.cards.length === 0);
+  }
+
+  protected variantLabel(index: number): string {
+    return $localize`:@@tournament.deckVariant:Deck ${index}:index:`;
+  }
+
+  protected zoomAriaLabel(name: string): string {
+    return $localize`:@@ui.cardTile.zoom:Agrandir ${name}:name:`;
+  }
+
+  protected onFactionChange(event: Event): void {
+    const el = event.target;
+    if (el instanceof HTMLSelectElement) this.factionFilter.set(el.value);
+  }
+
+  protected onHeroChange(event: Event): void {
+    const el = event.target;
+    if (el instanceof HTMLSelectElement) this.heroFilter.set(el.value);
+  }
+
+  protected onSearchInput(event: Event): void {
+    const el = event.target;
+    if (el instanceof HTMLInputElement) this.searchPlayer.set(el.value);
+  }
+
+  protected selectPlayer(p: TournamentPlayer): void {
+    this.selectedPlayerId.set(p.id);
+    this.selectedVariantIndex.set(0);
+    this.feedback.set(null);
+  }
+
+  protected selectVariant(index: number): void {
+    this.selectedVariantIndex.set(index);
+    this.feedback.set(null);
+  }
+
+  protected openHeroesModal(): void {
+    const segments = this.heroDist().segments;
+    if (!segments.length) return;
+    this.overlay.open(TournamentHeroesOverlay, {
+      title: $localize`:@@tournament.allHeroesModalTitle:Tous les héros`,
+      data: { segments },
+      width: 640,
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ac-hidden-spot', { detail: 'tournament-heroes' }));
+    }
+  }
+
+  protected openZoom(card: Card): void {
+    const hero = this.activeDeckHero();
+    const cards = [
+      ...(hero ? [hero] : []),
+      ...this.activeDeckEntries().map((e) => e.card),
+    ];
+    openCardZoom(this.overlay, {
+      card,
+      siblings: cards.length > 1 ? { cards } : undefined,
+    });
+  }
+
+  protected copyDecklist(cards: TournamentDeckCard[]): void {
+    const heroRef = this.activeDeckHero()?.reference ?? null;
+    const lines: string[] = [];
+    if (heroRef && !cards.some((c) => c.reference.toUpperCase() === heroRef.toUpperCase())) {
+      lines.push(`1 ${heroRef}`);
+    }
+    for (const c of cards) {
+      if (heroRef && c.reference.toUpperCase() === heroRef.toUpperCase()) {
+        lines.unshift(`${c.quantity || 1} ${c.reference}`);
+      } else {
+        lines.push(`${c.quantity} ${c.reference}`);
+      }
+    }
+    void navigator.clipboard?.writeText(lines.join('\n'));
+    this.copying.set(true);
+    setTimeout(() => this.copying.set(false), 1800);
+  }
+
+  protected async duplicateDeck(player: TournamentPlayer, cards: TournamentDeckCard[]): Promise<void> {
+    const d = this.detail();
+    if (!d || this.duplicating() || !this.decksApi.baseUrl) return;
+    const deckCards = cards
+      .filter((c) => !!c.reference)
+      .map((c) => ({ cardReference: c.reference, quantity: Math.max(1, Math.round(c.quantity || 1)) }));
+    if (!deckCards.length) return;
+    const fmt = formatInfo(d.deckFormat).value;
+    this.duplicating.set(true);
+    this.feedback.set(null);
+    try {
+      const created = await firstValueFrom(
+        this.decksApi.create({
+          name: `${d.tournamentName ?? d.tournamentId} — ${player.name}`.trim() || 'Deck',
+          format: fmt,
+          isPublic: false,
+          isDraft: false,
+          deckCards,
+        }),
+      );
+      if (created?.id) {
+        if (this.features.isPageVisible('deck')) {
+          void this.router.navigate(['/pages/deck'], { queryParams: { id: created.id } });
+        }
+      } else {
+        this.feedback.set($localize`:@@common.error:Une erreur est survenue.`);
+      }
+    } catch {
+      this.feedback.set($localize`:@@common.error:Une erreur est survenue.`);
+    } finally {
+      this.duplicating.set(false);
+    }
+  }
+
+  private findHeroRef(player: TournamentPlayer, deck: TournamentDeckVariant | null): string | null {
+    const explicit = (player.hero ?? '').trim();
+    if (explicit) return explicit;
+    if (!deck) return null;
+    const map = this.cardMap();
+    for (const c of deck.cards) {
+      const key = c.reference.trim().toUpperCase();
+      if (map.get(key)?.cardType?.reference === 'HERO') return c.reference;
+    }
+    return null;
+  }
+
+  private resolveCard(ref: string, factionCode?: string | null, fallbackName?: string): Card {
+    const key = ref.trim().toUpperCase();
+    const hit = this.cardMap().get(key);
+    if (hit) return hit;
+    return {
+      reference: ref,
+      name: fallbackName || ref,
+      faction: factionCode ? { code: factionCode, name: this.factionLabel(factionCode) } : undefined,
+    };
+  }
+
+  private hydrateReferences(rawRefs: readonly string[]): void {
+    const current = this.cardMap();
+    const missing: string[] = [];
+    for (const raw of rawRefs) {
+      const key = raw.trim().toUpperCase();
+      if (!key || current.has(key) || this.requestedRefs.has(key)) continue;
+      this.requestedRefs.add(key);
+      missing.push(key);
+    }
+    if (!missing.length) return;
+    this.catalog
+      .batch(missing, cardLocale())
+      .pipe(
+        catchError(() => of([] as Card[])),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((cards) => {
+        if (!cards.length) return;
+        this.cardMap.update((prev) => {
+          const next = new Map(prev);
+          for (const c of cards) {
+            if (c.reference) next.set(c.reference.trim().toUpperCase(), c);
+          }
+          return next;
+        });
+      });
+  }
+}

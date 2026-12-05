@@ -34,13 +34,13 @@ Tokens (colours, type scale, spacing, radii, shadows, density, layout, z-index):
 - **Themes**: every colour is a token with a light and a dark value, so the markup is the same in
   both themes.
 - **Examples** are PHP (`h()` escapes, `t()` translates, `ac_icon()` draws an icon). The same
-  markup works in a SPA plugin's shadow root, where the shell injects the component CSS.
+  markup works in an SPA shadow root, where the shell injects the component CSS.
 
 ## Frameworks
 
-- **PHP pages and plugins**: write the classes directly, icons with `ac_icon()`.
+- **PHP pages and features**: write the classes directly, icons with `ac_icon()`.
 - **Site scripts** building HTML: the same classes, icons with `acIcon(name)`.
-- **Angular** (Re:Builder, `plugins/rebuilder/app/src/app/ui/`): components set the `ac-*`
+- **Angular** (Re:Builder, `frontend/src/app/ui/`): components set the `ac-*`
   classes (`<button acButton>`, `<ac-segmented>`, `<ac-icon>`…). Each page lists the matching
   component.
   Some Re:Builder components have no design-system class, on purpose: they belong to its app shell

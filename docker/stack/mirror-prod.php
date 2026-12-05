@@ -12,15 +12,15 @@
 //
 // Copied: site settings (description, logo, footer columns, home
 // page text, privacy policy), home banner, news categories and articles, content pages (the admin
-// "Pages" of type content, e.g. /pages/faq-like pages that no PHP file provides), side menu,
-// footer links. Images under /uploads/ are downloaded into uploads/ (ignored by git). Content pages
-// are served by pages/_router.php without the stub file the admin writes on the server.
-// Not copied: the main menu (docker/stack/seed.php), announcements, projects, users, plugin data and
-// plugin settings (events JSON, GameApi URL…), what needs a production login.
+// "Pages" of type content, e.g. /pages/faq-like pages and interactive report/rules pages), side
+// menu, footer links. Images under /uploads/ are downloaded into uploads/ (ignored by git), and
+// page-specific /plugins/... assets (like Quick Rules CSS/images) into uploads/_mirror/plugins/.
+// Not copied: the main menu (docker/stack/seed.php), announcements, projects, users, feature data
+// and feature settings (events JSON, GameApi URL…), what needs a production login.
 
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
-const MIRROR_VERSION = '1';
+const MIRROR_VERSION = '2';
 
 $opts   = getopt('', ['force', 'source::']);
 $source = rtrim($opts['source'] ?? getenv('AC_STACK_MIRROR_SOURCE') ?: 'https://altered.re', '/');
@@ -48,16 +48,34 @@ function fetchPage(string $url): ?string {
     return $cache[$url] = ($code === 200 && is_string($body)) ? $body : null;
 }
 
-function page(string $path, string $lang): ?DOMXPath {
+function fetchRawHtml(string $path, string $lang): ?string {
     global $source;
-    $url  = $source . $path . (strpos($path, '?') === false ? '?' : '&') . 'lang=' . $lang;
-    $html = fetchPage($url);
-    if ($html === null) return null;
+    $url = $source . $path . (strpos($path, '?') === false ? '?' : '&') . 'lang=' . $lang;
+    return fetchPage($url);
+}
+
+/**
+ * Parses HTML with DOMDocument while protecting `<script>` bodies from libxml2's HTML4 parser
+ * (which otherwise mangles closing tags like `'</span></div>'` inside JavaScript string literals).
+ */
+function parseDom(string $html, ?array &$scriptStore = null): DOMXPath {
+    if ($scriptStore !== null) {
+        $html = (string)preg_replace_callback('#<script\b[^>]*>.*?</script>#is', function ($m) use (&$scriptStore) {
+            $idx = count($scriptStore);
+            $scriptStore[$idx] = $m[0];
+            return '<script data-ac-mirror-script="' . $idx . '"></script>';
+        }, $html);
+    }
     $doc = new DOMDocument();
     libxml_use_internal_errors(true);
     $doc->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NOERROR | LIBXML_NOWARNING);
     libxml_clear_errors();
     return new DOMXPath($doc);
+}
+
+function page(string $path, string $lang): ?DOMXPath {
+    $html = fetchRawHtml($path, $lang);
+    return $html !== null ? parseDom($html) : null;
 }
 
 function one(DOMXPath $x, string $query, ?DOMNode $ctx = null): ?DOMElement {
@@ -80,7 +98,28 @@ function inner(?DOMNode $n): string {
     return trim($html);
 }
 
-/** Children of <main> without the scripts and the loading overlay every page carries. */
+function isShellScriptTag(string $scriptHtml): bool {
+    if (preg_match('#\bsrc\s*=\s*["\'][^"\']*(?:/js/pwa\.js|/plugins/card-scan/|bootstrap(?:\.bundle)?\.min\.js)#i', $scriptHtml)) {
+        return true;
+    }
+    if (preg_match('/\b(?:window\.acSpinner|window\.acPwaConfig|showCookieModal|sc-card-lightbox|alteredcore_consent|Altered-Card-Renderer)\b/', $scriptHtml)) {
+        return true;
+    }
+    return false;
+}
+
+function restoreProtectedScripts(string $html, array $scriptStore): string {
+    return (string)preg_replace_callback(
+        '#<script\b[^>]*data-ac-mirror-script="(\d+)"[^>]*></script>#i',
+        function ($m) use ($scriptStore) {
+            $raw = $scriptStore[(int)$m[1]] ?? '';
+            return ($raw === '' || isShellScriptTag($raw)) ? '' : $raw;
+        },
+        $html
+    );
+}
+
+/** Children of <main> without scripts and the loading overlay (used for home page scanning). */
 function mainNodes(DOMXPath $x): array {
     $main = one($x, '//main');
     $out  = [];
@@ -91,6 +130,107 @@ function mainNodes(DOMXPath $x): array {
         $out[] = $c;
     }
     return $out;
+}
+
+/**
+ * Extracts clean `<main>` content for a CMS page:
+ * - Slices raw `<main>...</main>` before parsing so unclosed `<div>` tags never swallow `<footer>` or toasts.
+ * - Protects `<script>` bodies so libxml2 never corrupts HTML tags inside JS string literals.
+ * - Preserves page-specific `<script>` tags (Chart.js, tabs, dashboards) and `<link href="/plugins/...">`.
+ * - Drops shell chrome (`footer`, `#ac-spinner`, `#ac-pwa-toast`, `#sc-card-lightbox`, `#cookieModal`, shell scripts).
+ *
+ * @return array{title: string, html: string, pluginCss: string[]}
+ */
+function extractContentPage(string $rawHtml): array {
+    $headTitle = '';
+    if (preg_match('#<title[^>]*>(.*?)</title>#is', $rawHtml, $tm)) {
+        $headTitle = trim(preg_replace('/\s+—\s+[^—]+$/u', '', html_entity_decode(strip_tags($tm[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+    }
+
+    // Collect page-specific plugin stylesheets from <head> (e.g. /plugins/rules/assets/style.css).
+    $pluginCss = [];
+    if (preg_match('~<head\b[^>]*>(.*?)</head>~is', $rawHtml, $hm)) {
+        if (preg_match_all('~<link\b[^>]*href=["\']((?:https?://[^"\']+)?/plugins/[^"\'?#]+\.css)(?:\?[^"\']*)?["\'][^>]*>~i', $hm[1], $lm)) {
+            foreach ($lm[1] as $href) {
+                $path = (string)(parse_url($href, PHP_URL_PATH) ?: '');
+                if ($path !== '' && strpos($path, '/plugins/card-scan/') !== 0) {
+                    $pluginCss[$path] = true;
+                }
+            }
+        }
+    }
+
+    // Slice raw <main>...</main> before DOM parsing so unclosed <div> tags cannot pull in <footer> / toasts.
+    $mainSlice = $rawHtml;
+    if (preg_match('#<main\b[^>]*>(.*)</main>#is', $rawHtml, $mm)) {
+        $mainSlice = $mm[1];
+    } else {
+        // Fallback: cut before site footer / lightbox / PWA toast if </main> was absent.
+        $mainSlice = (string)preg_replace('#<(?:footer\b[^>]*site-footer|div\b[^>]*id=["\'](?:sc-card-lightbox|ac-pwa-toast|cookieModal)["\']).*$#is', '', $mainSlice);
+    }
+
+    $scriptStore = [];
+    $x = parseDom('<div id="__ac_mirror_root">' . $mainSlice . '</div>', $scriptStore);
+    $wrapper = one($x, '//div[@id="__ac_mirror_root"]');
+    if (!$wrapper) {
+        return ['title' => $headTitle, 'html' => '', 'pluginCss' => array_keys($pluginCss)];
+    }
+
+    // Strip any shell chrome nodes that may live inside <main>.
+    foreach ([
+        './/*[@id="ac-spinner"]',
+        './/*[@id="ac-pwa-toast"]',
+        './/*[' . cls('ac-pwa-toast') . ']',
+        './/*[@id="sc-card-lightbox"]',
+        './/*[@id="cookieModal"]',
+        './/footer[' . cls('site-footer') . ']',
+    ] as $q) {
+        $found = $x->query($q, $wrapper);
+        if (!$found) continue;
+        foreach (iterator_to_array($found) as $node) {
+            if ($node->parentNode) $node->parentNode->removeChild($node);
+        }
+    }
+
+    // Remove the duplicate page heading (.section-title) rendered by ContentPage's own <h1>.
+    $title = $headTitle;
+    $firstSectionTitle = one($x, './/*[' . cls('section-title') . ']', $wrapper);
+    if ($firstSectionTitle) {
+        $secText = text($firstSectionTitle);
+        if ($secText !== '' && ($secText === $headTitle || stripos($secText, $headTitle) !== false || $headTitle === '')) {
+            $title = $secText;
+            $drop = ($firstSectionTitle->parentNode instanceof DOMElement
+                && preg_match('/\bd-flex\b/', $firstSectionTitle->parentNode->getAttribute('class'))
+                && $firstSectionTitle->parentNode->childNodes->length <= 3)
+                ? $firstSectionTitle->parentNode
+                : $firstSectionTitle;
+            if ($drop->parentNode) $drop->parentNode->removeChild($drop);
+        }
+    }
+
+    $nodes = [];
+    foreach ($wrapper->childNodes as $c) {
+        if ($c instanceof DOMText && trim($c->textContent) === '') continue;
+        $nodes[] = $c;
+    }
+
+    $blocks = array_values(array_filter($nodes, function ($n) {
+        return !($n instanceof DOMElement && in_array($n->tagName, ['style', 'link', 'script'], true));
+    }));
+    $plain = count($blocks) === 1
+        && $blocks[0] instanceof DOMElement
+        && preg_match('/^container(?:\s+py-4)?$/', trim($blocks[0]->getAttribute('class')));
+
+    $parts = [];
+    foreach (array_keys($pluginCss) as $cssPath) {
+        $parts[] = '<link rel="stylesheet" href="' . htmlspecialchars($cssPath, ENT_QUOTES, 'UTF-8') . '">';
+    }
+    foreach ($nodes as $n) {
+        $parts[] = ($plain && $n === $blocks[0]) ? inner($n) : $n->ownerDocument->saveHTML($n);
+    }
+
+    $html = restoreProtectedScripts(implode("\n", $parts), $scriptStore);
+    return ['title' => $title, 'html' => trim($html), 'pluginCss' => array_keys($pluginCss)];
 }
 
 /** Upload path ("uploads/…") from a URL of the source site, or null. */
@@ -255,45 +395,136 @@ foreach (array_keys($news) as $slug) {
 
 // Privacy policy.
 foreach ($langs as $l) {
-    $pp = page('/pages/privacy', $l);
-    $c  = $pp ? one($pp, '//main//div[' . cls('news-detail-content') . ']') : null;
-    if ($c) $settings['privacy_content_' . $l] = inner($c);
-}
-
-// Content pages: internal /pages/<slug> links that no PHP file of this repo provides.
-$codeSlugs = array_map(function ($f) { return basename($f, '.php'); }, glob($root . '/pages/*.php'));
-foreach (glob($root . '/plugins/*/plugin.json') as $manifest) {
-    foreach (json_decode((string)file_get_contents($manifest), true)['pages'] ?? [] as $pg) $codeSlugs[] = $pg['slug'] ?? '';
-}
-$slugs = [];
-foreach ($home['en']->query('//a[starts-with(@href, "/pages/")]') as $a) {
-    if (preg_match('#^/pages/([a-z0-9-]+)$#', $a->getAttribute('href'), $m) && !in_array($m[1], $codeSlugs, true)) $slugs[$m[1]] = true;
-}
-$pages = [];
-foreach (array_keys($slugs) as $slug) {
-    foreach ($langs as $l) {
-        $pg = page('/pages/' . $slug, $l);
-        if (!$pg) continue;
-        $nodes = mainNodes($pg);
-        $title = trim(preg_replace('/\s+—\s+[^—]+$/u', '', text(one($pg, '//title'))));
-        // The page title, shown by includes/content-page.php: drop it from the copied block.
-        foreach ($pg->query('//main//*[' . cls('section-title') . ']') as $t) {
-            if (text($t) !== $title) continue;
-            $drop = ($t->parentNode instanceof DOMElement && preg_match('/\bd-flex\b/', $t->parentNode->getAttribute('class'))
-                     && $t->parentNode->childNodes->length <= 3) ? $t->parentNode : $t;
-            $drop->parentNode->removeChild($drop);
-            break;
+    $rawPrivacy = fetchRawHtml('/pages/privacy', $l);
+    if (!$rawPrivacy) continue;
+    $pp = parseDom($rawPrivacy);
+    $c  = one($pp, '//main//div[' . cls('news-detail-content') . ']')
+       ?: one($pp, '//main//*[' . cls('ac-prose') . ']');
+    if ($c) {
+        $settings['privacy_content_' . $l] = inner($c);
+    } else {
+        $extracted = extractContentPage($rawPrivacy);
+        if ($extracted['html'] !== '') {
+            $settings['privacy_content_' . $l] = $extracted['html'];
         }
-        $blocks = array_values(array_filter($nodes, function ($n) { return !($n instanceof DOMElement && in_array($n->tagName, ['style', 'link'], true)); }));
-        $plain  = count($blocks) === 1 && preg_match('/^container py-4$/', trim($blocks[0]->getAttribute('class')));
-        $pages[$slug]['title_' . $l]   = $title;
-        $html = [];
-        foreach ($nodes as $n) {                                  // unwrap the content-page.php layout
-            $html[] = ($plain && $n === $blocks[0]) ? inner($n) : $n->ownerDocument->saveHTML($n);
-        }
-        $pages[$slug]['content_' . $l] = implode("\n", $html);
     }
 }
+
+// Content pages: internal /pages/<slug> links that no core/feature SPA route provides.
+$codeSlugs = [
+    'home', 'index', 'news', 'news-detail', 'projects', 'discover', 'login', 'register', 'account',
+    'feedback', 'privacy', 'iframe', 'design-system', 'maintenance', '404', 'rss',
+];
+foreach (glob($root . '/pages/*.php') ?: [] as $f) {
+    $codeSlugs[] = basename($f, '.php');
+}
+require_once $root . '/includes/features.php';
+foreach (featureAllPages() as $pg) {
+    $codeSlugs[] = $pg['slug'] ?? '';
+}
+$codeSlugs = array_values(array_unique(array_filter($codeSlugs)));
+
+$slugs = [];
+$collectSlug = function (string $href) use (&$slugs, $codeSlugs): void {
+    $path = (string)(parse_url(html_entity_decode($href), PHP_URL_PATH) ?: '');
+    if (preg_match('#^/pages/([a-z0-9-]+)$#', $path, $m) && !in_array($m[1], $codeSlugs, true)) {
+        $slugs[$m[1]] = true;
+    }
+};
+
+foreach ($home['en']->query('//a[@href]') as $a) {
+    $collectSlug($a->getAttribute('href'));
+}
+foreach ($sidebar as $si) {
+    $collectSlug((string)($si['url'] ?? ''));
+}
+foreach ($news as $n) {
+    foreach ([$n['content_en'] ?? '', $n['content_fr'] ?? ''] as $html) {
+        if (preg_match_all('#href=["\']([^"\']*?/pages/[a-z0-9-]+)["\']#i', $html, $ms)) {
+            foreach ($ms[1] as $href) $collectSlug($href);
+        }
+    }
+}
+// Keep already-known content pages in the local DB refreshed as well.
+try {
+    foreach (getDB()->query(q("SELECT slug FROM {pages} WHERE type = 'content'"))->fetchAll(PDO::FETCH_COLUMN) as $existingSlug) {
+        $collectSlug('/pages/' . (string)$existingSlug);
+    }
+} catch (Throwable $e) {
+    // DB table may be empty on first run.
+}
+
+$pages = [];
+$pluginAssets = [];
+foreach (array_keys($slugs) as $slug) {
+    foreach ($langs as $l) {
+        $raw = fetchRawHtml('/pages/' . $slug, $l);
+        if ($raw === null) continue;
+        $extracted = extractContentPage($raw);
+        $pages[$slug]['title_' . $l]   = $extracted['title'] ?: $slug;
+        $pages[$slug]['content_' . $l] = $extracted['html'];
+        foreach ($extracted['pluginCss'] as $cssPath) {
+            $pluginAssets[ltrim($cssPath, '/')] = true;
+        }
+    }
+}
+
+// ---- Download plugin assets (/plugins/...) into uploads/_mirror/plugins/... (gitignored) ----
+
+$pagesBlob = json_encode($pages, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+if (preg_match_all('#(?:' . preg_quote($source, '#') . ')?/(plugins/[A-Za-z0-9_./%-]+\.(?:css|png|jpe?g|webp|gif|svg|avif|pdf|woff2?))#i', (string)$pagesBlob, $pm)) {
+    foreach ($pm[1] as $rel) {
+        $pluginAssets[rawurldecode($rel)] = true;
+    }
+}
+
+$gotPlugins = 0;
+$seenPlugin = [];
+$pluginQueue = array_keys($pluginAssets);
+while ($pluginQueue) {
+    $rel = array_shift($pluginQueue);
+    $rel = ltrim(str_replace('\\', '/', $rel), '/');
+    if (isset($seenPlugin[$rel]) || strpos($rel, '..') !== false) continue;
+    $seenPlugin[$rel] = true;
+
+    $dest = $root . '/uploads/_mirror/' . $rel;
+    $data = fetchPage($source . '/' . str_replace('%2F', '/', rawurlencode($rel)));
+    if ($data === null) continue;
+
+    // Also pull relative or /plugins/ assets referenced inside mirrored CSS files.
+    if (preg_match('/\.css$/i', $rel)) {
+        if (preg_match_all('/url\((["\']?)([^)"\']+)\1\)/i', $data, $um)) {
+            $dir = dirname($rel);
+            foreach ($um[2] as $refUrl) {
+                $refUrl = trim(preg_replace('/[?#].*$/', '', $refUrl));
+                if ($refUrl === '' || preg_match('#^(?:data:|https?://)#i', $refUrl)) continue;
+                if ($refUrl[0] === '/' && strpos($refUrl, '/plugins/') === 0) {
+                    $pluginQueue[] = ltrim($refUrl, '/');
+                } elseif ($refUrl[0] !== '/') {
+                    $pluginQueue[] = $dir . '/' . $refUrl;
+                }
+            }
+        }
+        $data = str_replace('/plugins/', '/uploads/_mirror/plugins/', $data);
+    }
+
+    if (!is_dir(dirname($dest))) mkdir(dirname($dest), 0775, true);
+    file_put_contents($dest, $data);
+    $gotPlugins++;
+}
+
+// Rewrite mirrored /plugins/ URLs in page HTML to /uploads/_mirror/plugins/ (served statically, gitignored).
+foreach ($pages as &$p) {
+    foreach (['content_en', 'content_fr'] as $field) {
+        if (!isset($p[$field])) continue;
+        $p[$field] = preg_replace(
+            '#(?:' . preg_quote($source, '#') . ')?/plugins/#i',
+            '/uploads/_mirror/plugins/',
+            $p[$field]
+        );
+    }
+}
+unset($p);
 
 // ---- Write ---------------------------------------------------------------------------------
 
@@ -366,13 +597,14 @@ $db->commit();
 // ---- Images --------------------------------------------------------------------------------
 
 $blob = json_encode([$settings, $banner, $news, $pages, $sidebar, $footerLinks], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-preg_match_all('#(?:' . preg_quote($source, '#') . ')?/(uploads/[A-Za-z0-9_./%-]+\.(?:png|jpe?g|webp|gif|svg|avif|pdf))#i', $blob, $m);
+preg_match_all('#(?:' . preg_quote($source, '#') . ')?/(uploads/[A-Za-z0-9_./%-]+\.(?:png|jpe?g|webp|gif|svg|avif|pdf))#i', (string)$blob, $m);
 $files = array_unique(array_merge($m[1], array_filter(array_merge(array_values($settings), [$banner['bg_image'] ?? null], array_column($news, 'image')), function ($v) {
     return is_string($v) && strpos($v, 'uploads/') === 0;
 })));
 $got = 0;
 foreach ($files as $rel) {
     $rel  = rawurldecode($rel);
+    if (strpos($rel, 'uploads/_mirror/') === 0) continue;
     $dest = $root . '/' . $rel;
     if (is_file($dest)) continue;
     $data = fetchPage($source . '/' . str_replace('%2F', '/', rawurlencode($rel)));
@@ -382,5 +614,5 @@ foreach ($files as $rel) {
     $got++;
 }
 
-printf("[mirror] from %s: %d settings, banner, %d news in %d categories, %d content pages (%s), %d side menu items, %d footer links, %d images downloaded\n",
-    $source, count($settings), count($news), count($categories), count($pages), implode(', ', array_keys($pages)), count($sidebar), count($footerLinks), $got);
+printf("[mirror] from %s: %d settings, banner, %d news in %d categories, %d content pages (%s), %d side menu items, %d footer links, %d images + %d plugin assets downloaded\n",
+    $source, count($settings), count($news), count($categories), count($pages), implode(', ', array_keys($pages)), count($sidebar), count($footerLinks), $got, $gotPlugins);

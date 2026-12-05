@@ -44,34 +44,25 @@ if (trim($content) === '') {
     exit;
 }
 
-$payload = json_encode([
+require_once dirname(__DIR__) . '/includes/service-client.php';
+
+$req = AcHttpRequest::json('POST', TRANSLATE_URL, [
     'q'       => $content,
     'source'  => $source,
     'target'  => $target,
     'format'  => 'html',
     'api_key' => TRANSLATE_API_KEY,
-]);
+], null, 'application/json', [], 30);
+$res = AcServiceClient::default()->send($req);
 
-$ch = curl_init(TRANSLATE_URL);
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => $payload,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-    CURLOPT_TIMEOUT        => 30,
-]);
-$response = curl_exec($ch);
-$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-curl_close($ch);
-
-if ($response === false || $httpCode !== 200) {
+if ($res->curlError !== '' || $res->body === null || $res->status !== 200) {
     http_response_code(502);
-    $decoded = json_decode($response, true);
-    echo json_encode(['error' => $decoded['error'] ?? 'Translation service unavailable (HTTP ' . $httpCode . ')']);
+    $decoded = $res->json();
+    echo json_encode(['error' => $decoded['error'] ?? 'Translation service unavailable (HTTP ' . $res->status . ')']);
     exit;
 }
 
-$data = json_decode($response, true);
+$data = $res->json();
 if (!isset($data['translatedText'])) {
     http_response_code(502);
     echo json_encode(['error' => 'Unexpected response from translation service']);

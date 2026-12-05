@@ -1,0 +1,69 @@
+@let it = item();
+<article class="news-card">
+  @if (safeYoutube(); as yt) {
+    <div class="news-card-video">
+      <iframe [src]="yt" [title]="it.title" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>
+    </div>
+  } @else if (it.imageUrl) {
+    @if (it.isRss) {
+      <a [href]="it.url" target="_blank" rel="noopener noreferrer" tabindex="-1">
+        <img [src]="it.imageUrl" [alt]="it.title" class="news-card-img" loading="lazy" />
+      </a>
+    } @else {
+      <a routerLink="/pages/news-detail" [queryParams]="routeQuery()" tabindex="-1">
+        <img [src]="it.imageUrl" [alt]="it.title" class="news-card-img" loading="lazy" />
+      </a>
+    }
+  } @else {
+    <div class="news-card-img-placeholder"><ac-icon name="newspaper" [size]="32" /></div>
+  }
+
+  <div class="news-card-body">
+    <div class="news-card-meta">
+      @if (it.isPinned) {
+        <span class="badge-pinned" i18n-title="@@news.pinned" title="Épinglée"><ac-icon name="pin" [size]="12" /></span>
+      }
+      @if (it.categoryName && it.categoryId) {
+        @if (categoryMode() === 'button') {
+          <button type="button" class="badge-category" (click)="categorySelect.emit(it.categoryId)">{{ it.categoryName }}</button>
+        } @else {
+          <a routerLink="/pages/news" [queryParams]="{ cat: it.categoryId }" class="badge-category">{{ it.categoryName }}</a>
+        }
+      }
+      <span class="news-card-date"><ac-icon name="calendar" [size]="14" /> {{ it.dateFormatted }}</span>
+    </div>
+
+    <ng-template #titleLink>
+      @if (it.isRss) {
+        <a [href]="it.url" target="_blank" rel="noopener noreferrer">{{ it.title }}</a>
+      } @else {
+        <a routerLink="/pages/news-detail" [queryParams]="routeQuery()">{{ it.title }}</a>
+      }
+    </ng-template>
+
+    @if (headingLevel() === 2) {
+      <h2 class="news-card-title"><ng-container *ngTemplateOutlet="titleLink" /></h2>
+    } @else {
+      <h3 class="news-card-title"><ng-container *ngTemplateOutlet="titleLink" /></h3>
+    }
+
+    @if (it.sourceName) {
+      <div class="news-card-source">{{ it.sourceName }}</div>
+    }
+    @if (it.excerpt) {
+      <p class="news-card-excerpt">{{ it.excerpt }}</p>
+    }
+
+    <div class="news-card-footer">
+      @if (it.isRss) {
+        <a [href]="it.url" target="_blank" rel="noopener noreferrer" class="btn-read-more">
+          <span i18n="@@news.readMore">Lire la suite</span> →
+        </a>
+      } @else {
+        <a routerLink="/pages/news-detail" [queryParams]="routeQuery()" class="btn-read-more">
+          <span i18n="@@news.readMore">Lire la suite</span> →
+        </a>
+      }
+    </div>
+  </div>
+</article>

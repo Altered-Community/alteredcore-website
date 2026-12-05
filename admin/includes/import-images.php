@@ -97,7 +97,13 @@ function importImageSave(string $src): ?string
     }
 }
 
-/** GET $url into $dest, following redirects only to public addresses. */
+/**
+ * GET $url into $dest, following redirects only to public addresses.
+ *
+ * Uses raw curl_* directly instead of AcServiceClient because it requires
+ * SSRF-pinned IP resolution (CURLOPT_RESOLVE) and streaming directly to a
+ * size-bounded file handle (CURLOPT_WRITEFUNCTION).
+ */
 function importImageDownload(string $url, string $dest, int $maxSize): bool
 {
     for ($hop = 0; $hop <= IMPORT_IMAGES_MAX_REDIRECTS; $hop++) {
