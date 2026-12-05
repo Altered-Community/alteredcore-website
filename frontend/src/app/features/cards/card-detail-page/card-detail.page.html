@@ -187,18 +187,20 @@
             @case ('prints') {
               <section class="ac-card ac-stack">
                 <h2 class="ac-section-title" i18n="@@cardDetail.printsTitle">Éditions &amp; Variantes</h2>
-                <div class="ac-row">
-                  <a
-                    routerLink="/pages/cards"
-                    [queryParams]="{ q: cardName(), 'rarity[]': 'UNIQUE' }"
-                    acButton
-                    variant="secondary"
-                    size="sm"
-                    icon="sparkles"
-                  >
-                    <span i18n="@@cardDetail.searchUniques">Chercher des variantes Uniques de</span> {{ cardName() }}
-                  </a>
-                </div>
+                @if (isDeckable(c)) {
+                  <div class="ac-row">
+                    <a
+                      routerLink="/pages/cards"
+                      [queryParams]="{ q: cardName(), 'rarity[]': 'UNIQUE' }"
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      icon="sparkles"
+                    >
+                      <span i18n="@@cardDetail.searchUniques">Chercher des variantes Uniques de</span> {{ cardName() }}
+                    </a>
+                  </div>
+                }
                 <div class="card-prints-grid">
                   @for (pr of prints(); track pr.reference) {
                     <a
@@ -257,6 +259,7 @@
             }
 
             @case ('deck') {
+              @if (isDeckable(c)) {
               <section class="ac-card ac-stack">
                 @if (!isLoggedIn()) {
                   <p class="ac-text-muted" i18n="@@cardDetail.deckSignIn">Connectez-vous pour ajouter cette carte à vos decks.</p>
@@ -350,6 +353,7 @@
                   }
                 }
               </section>
+              }
             }
 
             @default {

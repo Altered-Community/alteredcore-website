@@ -56,6 +56,14 @@ import { AcTabs, type AcTab } from '../../../ui/nav';
   styleUrl: './card-detail.page.scss',
 })
 export class CardDetailPage {
+  private static readonly NON_DECKABLE_TYPES = new Set([
+    'HERO',
+    'TOKEN',
+    'TOKEN_LANDMARK_PERMANENT',
+    'TOKEN_MANA',
+    'FOILER',
+  ]);
+
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly pageTitle = inject(PageTitle);
@@ -183,6 +191,7 @@ export class CardDetailPage {
   });
 
   protected readonly tabs = computed<AcTab[]>(() => {
+    const current = this.card();
     const list: AcTab[] = [
       { id: 'general', label: $localize`:@@cardDetail.tab.general:Général`, icon: 'info' },
       { id: 'rules', label: $localize`:@@cardDetail.tab.rules:Règles`, icon: 'book-open', count: this.rulings().length },
@@ -191,7 +200,7 @@ export class CardDetailPage {
       list.push({ id: 'prints', label: $localize`:@@cardDetail.tab.prints:Éditions`, icon: 'layers', count: this.prints().length });
     }
     list.push({ id: 'lore', label: $localize`:@@cardDetail.tab.lore:Lore`, icon: 'sparkles', count: this.lore().length });
-    if (this.features.canUse('rebuilder', 'decks')) {
+    if (this.features.canUse('rebuilder', 'decks') && (!current || this.isDeckable(current))) {
       list.push({ id: 'deck', label: $localize`:@@cardDetail.tab.deck:Deck`, icon: 'plus' });
     }
     return list;
@@ -260,12 +269,15 @@ export class CardDetailPage {
       const c = await firstValueFrom(this.catalog.byReference(reference, lang));
       if (token !== this.loadToken) return;
       this.card.set(c);
+      if (!this.isDeckable(c) && this.activeTab() === 'deck') {
+        this.activeTab.set('general');
+      }
       if (isNewRef || !this.deckFaction()) {
         this.deckFaction.set(c.faction?.code ?? (reference.split('_')[3] || ''));
       }
       this.pageTitle.set(this.locField(c.name) || reference);
       void this.loadGroupDetails(reference, c, lang, token);
-      if (this.isLoggedIn() && !this.decksLoaded() && this.features.canUse('rebuilder', 'decks')) {
+      if (this.isDeckable(c) && this.isLoggedIn() && !this.decksLoaded() && this.features.canUse('rebuilder', 'decks')) {
         void this.loadMyDecks();
       }
     } catch {
@@ -404,6 +416,10 @@ export class CardDetailPage {
     return c.cardType?.reference === 'HERO';
   }
 
+  protected isDeckable(c: Card): boolean {
+    return !CardDetailPage.NON_DECKABLE_TYPES.has(c.cardType?.reference?.toUpperCase() ?? '');
+  }
+
   protected heroLandmarkLimit(): number {
     return /_OR_85_C(_\d+)?$/.test(this.ref()) ? 3 : 2;
   }
@@ -465,8 +481,9 @@ export class CardDetailPage {
   }
 
   protected async addToDeck(deckId: string): Promise<void> {
-    const cardRef = this.card()?.reference;
-    if (!cardRef || this.deckBusyId() || this.deckAddedIds().has(deckId)) return;
+    const current = this.card();
+    const cardRef = current?.reference;
+    if (!current || !this.isDeckable(current) || !cardRef || this.deckBusyId() || this.deckAddedIds().has(deckId)) return;
     this.deckBusyId.set(deckId);
     this.deckError.set(null);
     try {

@@ -418,4 +418,117 @@ describe('CardDetailPage', () => {
     expect(items[0].textContent).toContain('45');
     expect(items[0].textContent).toContain('Sandbox');
   });
+
+  it('hides the Deck tab and skips loading user decks for Hero cards', async () => {
+    const heroCard: Card = {
+      reference: 'ALT_BISE_B_LY_03_C',
+      name: { fr: 'Fen & Crowbar', en: 'Fen & Crowbar' },
+      faction: { code: 'LY', name: 'Lyra' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'HERO', name: { fr: 'Héros', en: 'Hero' } },
+      set: { reference: 'BISE', name: 'Whispers from the Maze' },
+    };
+
+    const listAllMineSpy = vi.fn().mockReturnValue(of([]));
+    const authStub = { isLoggedIn: signal(true), login: vi.fn() };
+    const decksApiStub = { listAllMine: listAllMineSpy, addCardToDeck: vi.fn(), formats: () => of([]) };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: authStub },
+        { provide: DecksApiService, useValue: decksApiStub },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(heroCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: heroCard.reference })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      tabs: () => { id: string }[];
+      activeTab: { set: (v: string) => void };
+    };
+    expect(comp.tabs().map((t) => t.id)).not.toContain('deck');
+    expect(listAllMineSpy).not.toHaveBeenCalled();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('.card-deck-item')).toHaveLength(0);
+    expect(el.textContent).not.toContain('Ajouter au deck');
+
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Chercher des variantes Uniques');
+  });
+
+  it('hides the Deck tab and Unique search CTA for Token cards', async () => {
+    const tokenCard: Card = {
+      reference: 'ALT_CORE_B_AX_31_C',
+      name: { fr: 'Scarabot', en: 'Brassbug' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'TOKEN', name: { fr: 'Jeton Personnage', en: 'Token Character' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    const listAllMineSpy = vi.fn().mockReturnValue(of([]));
+    const authStub = { isLoggedIn: signal(true), login: vi.fn() };
+    const decksApiStub = { listAllMine: listAllMineSpy, addCardToDeck: vi.fn(), formats: () => of([]) };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: authStub },
+        { provide: DecksApiService, useValue: decksApiStub },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(tokenCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: tokenCard.reference })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      tabs: () => { id: string }[];
+      activeTab: { set: (v: string) => void };
+    };
+    expect(comp.tabs().map((t) => t.id)).not.toContain('deck');
+    expect(listAllMineSpy).not.toHaveBeenCalled();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('Ajouter au deck');
+
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Chercher des variantes Uniques');
+  });
 });
