@@ -1,6 +1,6 @@
 import { Component, ElementRef, computed, inject, input, linkedSignal, type OnDestroy } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
-import { setOfReference, uniqueArtSources } from '../../../features/shared/domain/card-art';
+import { factionOfReference, setOfReference, uniqueArtSources } from '../../../features/shared/domain/card-art';
 import { PEN_GLYPH, cardEffects, linesHtml, printedLength } from '../../../features/shared/domain/card-text';
 import type { Card } from '../../../features/shared/domain/models';
 import { localizedText } from '../../../features/shared/domain/models';
@@ -52,7 +52,7 @@ export class AcUniqueCard implements OnDestroy {
   protected readonly pen = PEN_GLYPH;
   protected readonly frame = computed(() => uniqueFrame(this.card()));
   protected readonly faction = computed(() => {
-    const code = this.card().faction?.code ?? this.card().reference.split('_')[3];
+    const code = this.card().faction?.code ?? factionOfReference(this.card().reference);
     return FACTIONS.includes(code) ? code : 'AX';
   });
   protected readonly swirlSrc = `${ASSETS}/logos/Altered-Swirl.svg`;

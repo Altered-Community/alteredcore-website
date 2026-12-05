@@ -1,5 +1,5 @@
 <?php
-// Admin > Référentiel · Releases. The changes not published yet (before / after of every field) and the releases:
+// Admin > Referential · Releases. The changes not published yet (before / after of every field) and the releases:
 // publishing one exports the whole referential to the CardsData git repo (one commit, tag vN) with every pending
 // change. The page follows a running release on its own.
 require_once dirname(__DIR__) . '/includes/client.php';

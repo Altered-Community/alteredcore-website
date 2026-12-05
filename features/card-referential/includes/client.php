@@ -52,11 +52,19 @@ function crUrl(string $path, array $query = []): string {
     return crBaseUrl() . $path . ($query ? '?' . http_build_query($query) : '');
 }
 
-function crCurlHandle(string $method, string $path, array $query = [], mixed $body = null) {
+function crReadActorHeadersFromSession(): array {
     if (session_status() === PHP_SESSION_NONE) session_start();
+    $headers = crActorHeaders($_SESSION);
+    if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+        session_write_close();
+    }
+    return $headers;
+}
+
+function crCurlHandle(string $method, string $path, array $query = [], mixed $body = null, ?array $actorHeaders = null) {
     $headers = array_merge(
         ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
-        crActorHeaders($_SESSION)
+        $actorHeaders ?? crReadActorHeadersFromSession()
     );
     $ch = curl_init();
     $options = [
@@ -106,10 +114,11 @@ function crGetMany(array $requests): array {
     if (!crConfigured()) {
         return array_map(static fn() => ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'], $requests);
     }
-    $multi   = curl_multi_init();
-    $handles = [];
+    $actorHeaders = crReadActorHeadersFromSession();
+    $multi        = curl_multi_init();
+    $handles      = [];
     foreach ($requests as $key => [$path, $query]) {
-        $handles[$key] = crCurlHandle('GET', $path, $query ?? []);
+        $handles[$key] = crCurlHandle('GET', $path, $query ?? [], null, $actorHeaders);
         curl_multi_add_handle($multi, $handles[$key]);
     }
     do {

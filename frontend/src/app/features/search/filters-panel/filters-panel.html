@@ -179,12 +179,6 @@
           }
           <ac-chip shape="square" label="Sans effet" i18n-label="@@search.filters.chip.noEffect" [selected]="value().noEffect" (selectedChange)="set({ noEffect: $event })" />
         </div>
-        <ac-select
-          ariaLabel="Gestion des coûts" i18n-ariaLabel="@@search.filters.costRelation.any"
-          [options]="costRelations"
-          [value]="value().costRelation"
-          (valueChange)="setCostRelation($event)"
-        />
       }
       @if (!limited() && supportsCostAndEffect()) {
         <div class="adv-field">

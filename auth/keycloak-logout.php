@@ -3,7 +3,29 @@ require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/func.keycloak.php';
+require_once __DIR__ . '/_local-helpers.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
+
+$wantsJson = localAuthWantsJson();
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    if ($wantsJson) {
+        localAuthJson(405, ['ok' => false, 'error' => 'Method not allowed.']);
+    }
+    http_response_code(405);
+    header('Allow: POST');
+    exit;
+}
+
+$json = apiJsonBody();
+$csrf = (string)(
+    ($json['csrf_token'] ?? null)
+    ?? $_POST['csrf_token']
+    ?? $_SERVER['HTTP_X_CSRF_TOKEN']
+    ?? ''
+);
+if (!csrfValid($csrf)) {
+    localAuthFail($wantsJson, 403, 'Invalid form token.', '/');
+}
 
 // Signal logout to all installations on the same domain
 $secure = request_is_https();
@@ -18,10 +40,10 @@ setcookie('ac_global_logout', (string)time(), [
 $idToken = $_SESSION['kc_id_token'] ?? '';
 $userId  = (int)($_SESSION['user_id'] ?? 0);
 
-// If the PHP session was GC'd, recover userId from the remember cookie
+// If the PHP session was GC'd, recover userId from an authenticated v2 remember cookie
 // so the DB refresh token can still be nulled below.
 if ($userId === 0 && !empty($_COOKIE['kc_remember'])) {
-    $decoded = kc_decrypt($_COOKIE['kc_remember']);
+    $decoded = kc_decrypt($_COOKIE['kc_remember'], false);
     if ($decoded) {
         $cookieData = json_decode($decoded, true);
         if (!empty($cookieData['uid'])) {
@@ -30,7 +52,17 @@ if ($userId === 0 && !empty($_COOKIE['kc_remember'])) {
     }
 }
 
-// Destroy PHP session
+// Destroy PHP session and expire its browser cookie
+session_unset();
+$_params = session_get_cookie_params();
+setcookie(session_name(), '', [
+    'expires'  => time() - 3600,
+    'path'     => $_params['path'],
+    'domain'   => $_params['domain'] ?? '',
+    'secure'   => $_params['secure'],
+    'httponly' => $_params['httponly'],
+    'samesite' => 'Lax',
+]);
 session_destroy();
 
 // Clear the remember cookie
@@ -64,5 +96,11 @@ if ($idToken) {
     $params .= '&id_token_hint=' . urlencode($idToken);
 }
 
-header('Location: ' . KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/logout?' . $params);
+$logoutUrl = KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/logout?' . $params;
+if ($wantsJson) {
+    header('Cache-Control: private, no-store');
+    localAuthJson(200, ['ok' => true, 'redirectUrl' => $logoutUrl]);
+}
+
+header('Location: ' . $logoutUrl);
 exit;

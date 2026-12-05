@@ -237,7 +237,7 @@ class DeckfmtConfig
 
     /**
      * The tables in use, version => table: the embedded VERSIONS, then the newer revisions and versions CardApi
-     * publishes (RemoteTables, cached in the plugin's data/ directory).
+     * publishes (RemoteTables, cached in the feature's data/ directory).
      *
      * @return array<int, array>
      */

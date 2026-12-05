@@ -17,7 +17,7 @@ if (!csrfValid($csrf)) {
 }
 
 if (!empty($_SESSION['kc_logged_in'])) {
-    header('Location: ' . BASE_URL . '/auth/keycloak-logout.php');
+    require dirname(__DIR__) . '/auth/keycloak-logout.php';
     exit;
 }
 

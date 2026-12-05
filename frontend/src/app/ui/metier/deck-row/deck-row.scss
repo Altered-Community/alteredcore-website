@@ -2,13 +2,13 @@
   display: flex;
   align-items: center;
   gap: var(--ac-space-3);
-  min-height: 51px;
+  min-height: var(--ac-control-lg);
   padding: 0 var(--ac-space-1);
   border-bottom: 1px solid var(--ac-color-divider);
 }
 :host(.panel) {
   gap: var(--ac-space-2-5);
-  min-height: 36px;
+  min-height: var(--ac-control-sm);
   border-bottom: none;
   border-radius: var(--ac-radius-md);
 }

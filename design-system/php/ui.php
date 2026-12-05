@@ -1,7 +1,7 @@
 <?php
 // AlteredCore design system — PHP helpers for the shell and feature pages.
 // Loaded by includes/functions.php, so every page can call them.
-// PHP 7.4 compatible (production runs php:7.4-apache).
+// PHP 8.4 compatible (production runs php:8.4.27-apache).
 
 /** Absolute filesystem path of the design-system/ directory. */
 function dsDir(): string {

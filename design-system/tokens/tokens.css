@@ -4,9 +4,8 @@
  * The only file that holds raw values (colours, sizes, radii, shadows, fonts). Everything else —
  * css/components, the site's CSS, feature modules, SPA bundles — reads these variables.
  *
- * Loaded by the shell in <head> (includes/header.php). Custom properties inherit through the
- * Shadow DOM, so SPA modules mounted in a shadow root get the same values without importing
- * anything.
+ * Loaded by the document shell (`spa-entry.php`, `includes/header.php`) so the Angular SPA and legacy
+ * admin/code pages read the same CSS custom properties.
  *
  * Modes, both set on <html> by the shell:
  *   data-theme="dark"      dark palette (light when absent)
@@ -226,7 +225,7 @@
   --ac-page-padding: 24px;         /* horizontal page gutter */
 
   /* ---------- Layout ---------- */
-  --ac-header-height: 0px;         /* sticky site header, measured by js/altered-core-host.js */
+  --ac-header-height: 0px;         /* sticky site header, measured at runtime by SiteHeader */
   --ac-page-max-width: 1200px;     /* content column of regular pages */
   --ac-page-max-width-wide: 1600px;
   --ac-site-max-width: 2400px;     /* header, footer and tool pages: the screen width up to this */

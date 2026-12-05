@@ -8,7 +8,7 @@ import { rarityIcon } from '../../../ui/chips';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 
-/** Desktop decklist card: Qté · Carte · Coût · Forêt / Montagne / Océan. */
+/** Desktop decklist card: Qty · Card · Cost · Forest / Mountain / Ocean. */
 @Component({
   selector: 'app-decklist-table',
   templateUrl: './decklist-table.html',

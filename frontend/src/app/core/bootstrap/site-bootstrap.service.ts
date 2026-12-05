@@ -36,6 +36,8 @@ function defaultBootstrapPayload(): SiteBootstrapPayload {
     baseUrl: '',
     siteName: 'AlteredCore',
     logoPath: '',
+    logoWidth: null,
+    logoHeight: null,
     lang: 'fr',
     uiLang: 'fr',
     user: null,
@@ -44,7 +46,7 @@ function defaultBootstrapPayload(): SiteBootstrapPayload {
       provider: 'local',
       loginUrl: '/pages/login',
       logoutUrl: '/auth/local-logout',
-      allowRegister: true,
+      allowRegister: false,
     },
     services: {
       cards: 'https://cards.alteredcore.org',
@@ -190,6 +192,8 @@ export class SiteBootstrapService {
   readonly baseUrl = computed(() => this.state().baseUrl);
   readonly siteName = computed(() => this.state().siteName);
   readonly logoPath = computed(() => this.state().logoPath);
+  readonly logoWidth = computed(() => this.state().logoWidth ?? null);
+  readonly logoHeight = computed(() => this.state().logoHeight ?? null);
   readonly lang = computed(() => this.state().lang);
   readonly uiLang = computed(() => this.state().uiLang);
   readonly user = computed(() => this.state().user);

@@ -33,15 +33,23 @@ if (!is_dir($uploads)) {
     boot_log('created uploads/');
 }
 
-// ── 2. data/tinymce_shortcodes.json seed (from .dist) ────────────────────────
-$dataFile = $root . '/data/tinymce_shortcodes.json';
-$distFile = $dataFile . '.dist';
-if (!file_exists($dataFile) && file_exists($distFile)) {
-    if (!is_dir(dirname($dataFile))) {
-        mkdir(dirname($dataFile), 0775, true);
+// ── 2. Seed admin-editable JSON files from .dist if missing ────────────────
+$seedDistFiles = array_merge(
+    [$root . '/data/tinymce_shortcodes.json.dist'],
+    glob($root . '/features/*/data/*.json.dist') ?: []
+);
+foreach ($seedDistFiles as $distFile) {
+    if (!is_file($distFile)) {
+        continue;
     }
-    copy($distFile, $dataFile);
-    boot_log('seeded data/tinymce_shortcodes.json');
+    $dataFile = substr($distFile, 0, -5); // strip ".dist"
+    if (!file_exists($dataFile)) {
+        if (!is_dir(dirname($dataFile))) {
+            mkdir(dirname($dataFile), 0775, true);
+        }
+        copy($distFile, $dataFile);
+        boot_log('seeded ' . ltrim(str_replace($root, '', $dataFile), '/\\'));
+    }
 }
 
 // ── 3. CREATE DATABASE IF NOT EXISTS ─────────────────────────────────────────

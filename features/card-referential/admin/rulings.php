@@ -1,5 +1,5 @@
 <?php
-// Admin > Référentiel · Q&R de règles. Rulings of CardApi (a rules question and its answer about a card family):
+// Admin > Referential · Rulings. Rulings of CardApi (a rules question and its answer about a card family):
 // list (text search, &family=<id>), create (&new=1, &family=<id> to start from a family), edit and delete (&id=<uuid>),
 // with the ruling's change history. The scope narrows a ruling to some rarities of the family (none: every card,
 // uniques included); the texts are in the five card languages, English required.

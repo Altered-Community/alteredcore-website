@@ -8,8 +8,12 @@
       "icon": "layers",
       "dir": "features/cards",
       "core": true,
-      "services": ["cards", "collection"],
+      "services": ["collection"],
+      "optional_services": ["collection"],
       "proxy_services": ["collection"],
+      "feedback_services": {
+        "card-search": { "gh_label": "card-search", "body_name": "Recherche de Cartes" }
+      },
       "spa_hooks": "spa-hooks.php",
       "pages": [
         { "slug": "cards", "title_en": "Cards", "title_fr": "Cartes" },
@@ -32,6 +36,12 @@
       "core": true,
       "services": ["decks"],
       "proxy_services": ["decks"],
+      "anonymous_proxy_get": {
+        "decks": ["^api/formats(?:/.*)?$", "^api/decks/public(?:/.*)?$", "^api/decks/[^/]+$"]
+      },
+      "feedback_services": {
+        "deckbuilder": { "gh_label": "deckbuilder", "body_name": "Deckbuilder" }
+      },
       "spa_hooks": "spa-hooks.php",
       "core_admin_sections": ["community-builders"],
       "slug_aliases": [["rebuilder", "decks", "deck", "deckbuilder"]],
@@ -59,6 +69,9 @@
       "dir": "features/ownership",
       "services": ["ownership"],
       "proxy_services": ["ownership"],
+      "feedback_services": {
+        "collection": { "gh_label": "collection", "body_name": "Collection" }
+      },
       "spa_hooks": "spa-hooks.php",
       "slug_aliases": [
         ["ownership-history", "history"],

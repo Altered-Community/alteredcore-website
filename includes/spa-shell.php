@@ -278,16 +278,23 @@ function spaCodePageSlugs(bool $isAdmin = false, ?string $pagesDir = null): arra
 }
 
 /**
+ * Strip a leading `BASE_URL` prefix from `$path` while preserving the remainder verbatim.
+ */
+function spaStripBaseUrl(string $path, string $baseUrl = ''): string
+{
+    $base = rtrim($baseUrl, '/');
+    if ($base !== '' && ($path === $base || strpos($path, $base . '/') === 0)) {
+        return substr($path, strlen($base));
+    }
+    return $path;
+}
+
+/**
  * Derive the real page slug recorded in `{page_views}` from `REQUEST_URI` (instead of `'spa-entry'`).
  */
 function spaExtractTrackedPageSlug(string $requestPath, string $baseUrl = ''): string
 {
-    $base = rtrim($baseUrl, '/');
-    $rel  = $requestPath;
-    if ($base !== '' && ($rel === $base || strpos($rel, $base . '/') === 0)) {
-        $rel = substr($rel, strlen($base));
-    }
-    $rel = '/' . ltrim($rel, '/');
+    $rel = '/' . ltrim(spaStripBaseUrl($requestPath, $baseUrl), '/');
     $relTrimmed = $rel === '/' ? '/' : rtrim($rel, '/');
 
     if ($relTrimmed === '/' || $relTrimmed === '/index.php' || $relTrimmed === '/pages/index' || $relTrimmed === '/pages/home') {
@@ -305,11 +312,7 @@ function spaExtractTrackedPageSlug(string $requestPath, string $baseUrl = ''): s
  */
 function spaIsMaintenanceAuthBypassPath(string $requestPath, string $baseUrl = ''): bool
 {
-    $base = rtrim($baseUrl, '/');
-    $rel  = $requestPath;
-    if ($base !== '' && ($rel === $base || strpos($rel, $base . '/') === 0)) {
-        $rel = substr($rel, strlen($base));
-    }
+    $rel = spaStripBaseUrl($requestPath, $baseUrl);
     $relTrimmed = '/' . ltrim(rtrim($rel, '/'), '/');
     return in_array($relTrimmed, ['/pages/login', '/pages/register'], true);
 }
@@ -324,10 +327,7 @@ function spaContentPageLegacyRedirectUrl(string $requestUri, string $baseUrl = '
     $path  = (string)(parse_url($requestUri, PHP_URL_PATH) ?? '');
     $query = (string)(parse_url($requestUri, PHP_URL_QUERY) ?? '');
     $base  = rtrim($baseUrl, '/');
-    $rel   = $path;
-    if ($base !== '' && ($rel === $base || strpos($rel, $base . '/') === 0)) {
-        $rel = substr($rel, strlen($base));
-    }
+    $rel   = spaStripBaseUrl($path, $base);
     if (!preg_match('#^/pages/([a-z0-9_-]+)\.php$#i', $rel, $m)) {
         return null;
     }
@@ -522,11 +522,27 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
         'codePageSlugs'        => spaCodePageSlugs($isAdmin),
     ];
 
+    $rawLogoPath = getSetting('logo_path');
+    $logoWidth   = null;
+    $logoHeight  = null;
+    if ($rawLogoPath !== '' && strpos($rawLogoPath, 'http://') !== 0 && strpos($rawLogoPath, 'https://') !== 0) {
+        $logoFile = dirname(__DIR__) . '/' . ltrim($rawLogoPath, '/');
+        if (is_file($logoFile)) {
+            $logoSize = @getimagesize($logoFile);
+            if (is_array($logoSize) && !empty($logoSize[0]) && !empty($logoSize[1])) {
+                $logoWidth  = (int)$logoSize[0];
+                $logoHeight = (int)$logoSize[1];
+            }
+        }
+    }
+
     $payload = [
         'version'       => SPA_APP_CONTRACT_VERSION,
         'baseUrl'       => BASE_URL,
         'siteName'      => getSiteName(),
-        'logoPath'      => getSetting('logo_path') ? assetUrl(getSetting('logo_path')) : '',
+        'logoPath'      => $rawLogoPath ? assetUrl($rawLogoPath) : '',
+        'logoWidth'     => $logoWidth,
+        'logoHeight'    => $logoHeight,
         'lang'          => $lang,
         'uiLang'        => $uiLang,
         'user'          => $user,
@@ -535,7 +551,7 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
             'provider'      => $kcMode ? 'keycloak' : 'local',
             'loginUrl'      => $kcMode ? BASE_URL . '/auth/keycloak-login' : BASE_URL . '/pages/login',
             'logoutUrl'     => $kcMode ? BASE_URL . '/auth/keycloak-logout' : BASE_URL . '/auth/local-logout',
-            'allowRegister' => !defined('LOCAL_ALLOW_REGISTER') || (bool)LOCAL_ALLOW_REGISTER,
+            'allowRegister' => defined('LOCAL_ALLOW_REGISTER') && (bool)LOCAL_ALLOW_REGISTER,
         ],
         'services'      => $services,
         'flags'         => array_merge($flagsBase, $spaHooks['flags']),
@@ -557,23 +573,6 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
 }
 
 /**
- * Pure route-metadata resolver used by `spaResolveRouteMeta()` and unit-tested directly with an injected context.
- *
- * @param array<string, mixed> $query
- * @param array{
- *   lang: string,
- *   uiLang: string,
- *   baseUrl: string,
- *   isAdmin: bool,
- *   featurePages: array<int, array<string, mixed>>,
- *   getBanner: callable(): array<string, mixed>,
- *   fetchDeckMeta: callable(string, string): ?array<string, mixed>,
- *   getNews: callable(?string, int): ?array<string, mixed>,
- *   getContentPage: callable(string): ?array<string, mixed>,
- * } $ctx
- * @return array{status: int, title: string, ogTitle: string, description: string, image: string, themeColor: string, oembedUrl: string, preloadImage: string, robots: string}
- */
-/**
  * Expand configured hidden feature slugs with their canonical/legacy aliases into a lookup set.
  *
  * @param array<int, mixed> $rawSlugs
@@ -593,6 +592,28 @@ function spaHiddenFeatureSlugsFromSettings(): array
     return FeaturePolicy::current()->hiddenPageSlugs();
 }
 
+/**
+ * Pure route-metadata resolver used by `spaResolveRouteMeta()` and unit-tested directly with an injected context.
+ *
+ * @param array<string, mixed> $query
+ * @param array{
+ *   lang: string,
+ *   uiLang: string,
+ *   baseUrl: string,
+ *   isAdmin: bool,
+ *   maintenanceTitle?: string,
+ *   featurePages: array<int, array<string, mixed>>,
+ *   disabledFeatureSlugs?: array<int, string>,
+ *   hiddenFeatureSlugs?: array<int, string>,
+ *   slugAliasGroups?: array<int, array<int, string>>,
+ *   subpathValidators?: array<string, callable(string): bool>,
+ *   getBanner: callable(): array<string, mixed>,
+ *   routeMetaResolvers?: array<int, callable(string, string, array<string, mixed>, string): ?array<string, mixed>>,
+ *   getNews: callable(?string, int): ?array<string, mixed>,
+ *   getContentPage: callable(string): ?array<string, mixed>,
+ * } $ctx
+ * @return array{status: int, title: string, ogTitle: string, description: string, image: string, themeColor: string, oembedUrl: string, preloadImage: string, robots: string}
+ */
 function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx): array
 {
     $lang   = (string)$ctx['lang'];
@@ -610,10 +631,7 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     ];
 
     $base = rtrim((string)$ctx['baseUrl'], '/');
-    $rel  = $base !== '' && ($requestPath === $base || strpos($requestPath, $base . '/') === 0)
-        ? substr($requestPath, strlen($base))
-        : $requestPath;
-    $rel        = '/' . ltrim($rel, '/');
+    $rel  = '/' . ltrim(spaStripBaseUrl($requestPath, $base), '/');
     $relTrimmed = $rel === '/' ? '/' : rtrim($rel, '/');
 
     if ($relTrimmed === '/' || $relTrimmed === '/index.php' || $relTrimmed === '/pages/index' || $relTrimmed === '/pages/home') {
@@ -647,15 +665,11 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     }
 
     if ($subPath !== '') {
-        $validSubPath = false;
-        if ($slug === 'decks') {
-            $validSubPath = ($subPath === 'new')
-                || (bool)preg_match('#^[^/]+(?:/(?:cartes|deck|description|main|edit(?:/(?:apercu|deck|main))?))?$#', $subPath);
-        } elseif ($slug === 'rebuilder') {
-            $validSubPath = ($subPath === 'decks' || $subPath === 'decks/new' || $subPath === 'deck' || $subPath === 'deckbuilder')
-                || (bool)preg_match('#^decks/[^/]+(?:/(?:cartes|deck|description|main|edit(?:/(?:apercu|deck|main))?))?$#', $subPath);
-        }
-        if (!$validSubPath) {
+        $validators = array_key_exists('subpathValidators', $ctx)
+            ? (array)$ctx['subpathValidators']
+            : (FeaturePolicy::fromSnapshot([], [], !empty($ctx['isAdmin']))->spaHooks()['subpath_validators'] ?? []);
+        $validator = $validators[$slug] ?? null;
+        if (!is_callable($validator) || !$validator($subPath)) {
             $meta['status'] = 404;
             $meta['robots'] = 'noindex, nofollow';
             return $meta;
@@ -787,6 +801,7 @@ function spaResolveRouteMeta(string $requestPath, array $query, ?array $spaHooks
         'disabledFeatureSlugs' => $policy->disabledFeaturePageSlugsRaw(),
         'hiddenFeatureSlugs'   => $policy->hiddenPageSlugs(),
         'slugAliasGroups'      => $hooks['slug_aliases'] ?? [],
+        'subpathValidators'    => $hooks['subpath_validators'] ?? [],
         'getBanner'            => static fn (): array => getBanner(),
         'routeMetaResolvers'   => $hooks['route_meta'] ?? [],
         'getNews'              => static fn (?string $slug, int $id): ?array => $slug !== null && $slug !== ''

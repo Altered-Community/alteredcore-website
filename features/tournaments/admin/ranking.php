@@ -64,6 +64,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Invalid token.', 'error');
         redirect($selfUrl);
     }
+    if (!adminCanEdit()) {
+        flash('You do not have permission to edit results.', 'error');
+        redirect($selfUrl);
+    }
 
     if (isset($_POST['save_adjustment'])) {
         $bgaUserId = trim($_POST['bga_user_id'] ?? '');

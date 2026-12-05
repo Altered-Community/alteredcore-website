@@ -5,6 +5,7 @@ import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
+import { setOfReference } from './card-art';
 import type { Card } from './models';
 
 interface FavoritesPage {
@@ -50,7 +51,7 @@ export class FavoritesService {
       card_ref: ref,
       faction: card.faction?.code ?? '',
       rarity: card.rarity?.reference ?? '',
-      card_set: card.set?.reference ?? ref.split('_')[1] ?? '',
+      card_set: card.set?.reference ?? setOfReference(ref),
     }).toString();
     this.http
       .post<{ ok?: boolean; favorited?: boolean }>(`${this.base()}/favorites-toggle`, body, {

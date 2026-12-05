@@ -11,7 +11,7 @@ import { type Visibility, type DeckStatus, type DeckFilters, EMPTY_DECK_FILTERS 
 /** What the sheet closes with: the filters, and the card picked for the card filter (its name and picture). */
 export type DeckFiltersResult = DeckFilters & { cardChoice: AcSuggestion | null };
 
-/** Mobile filter sheet of the decks page (format, héros, visibilité, légalité, tournoi, carte, faction: what the tab supports). */
+/** Mobile filter sheet of the decks page (format, hero, visibility, legality, tournament, card, faction: what the tab supports). */
 @Component({
   selector: 'app-deck-filters-sheet',
   imports: [AcSelect, AcSegmented, AcCheckbox, AcAutocomplete, AcChip, AcButton],

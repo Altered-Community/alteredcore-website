@@ -1,3 +1,5 @@
+import { isFoilerReference } from './models';
+
 export interface CollectionImportEntry {
   cardReference: string;
   quantity: number;
@@ -73,7 +75,7 @@ export function parseCollectionCsv(csv: string): CollectionImportEntry[] {
     const fields = parseCsvLine(line, delimiter);
     const ref = (fields[0] ?? '').trim().toUpperCase();
     const rawQty = (fields[3] ?? '').trim();
-    if (!/^ALT_[A-Z0-9_]+$/.test(ref) || ref.includes('FOILER')) continue;
+    if (!/^ALT_[A-Z0-9_]+$/.test(ref) || isFoilerReference(ref)) continue;
     if (!/^\d+$/.test(rawQty)) continue;
     const qty = Number.parseInt(rawQty, 10);
     if (qty > 0) {

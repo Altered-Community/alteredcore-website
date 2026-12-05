@@ -60,5 +60,5 @@ already, `tabindex="0"` so that the keyboard and a tap on a touch screen can sho
 
 ## Frameworks
 
-- **Angular / React**: render the same markup; give each bubble a unique id for
+- **Angular SPA (`frontend/`)**: render the same markup (`ac-tooltip-host`, `ac-tooltip`, `ac-masked`); give each bubble a unique id for
   `aria-describedby`.

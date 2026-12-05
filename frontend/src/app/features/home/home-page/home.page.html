@@ -32,9 +32,9 @@
         <p>{{ d.banner.subtitle }}</p>
         @if (showBannerCta()) {
           @if (routeOf(d.banner.btnUrl); as route) {
-            <a [routerLink]="route.path" [queryParams]="route.queryParams" class="btn-hero">{{ d.banner.btnLabel }}</a>
+            <a [routerLink]="route.path" [queryParams]="route.queryParams" class="ac-button ac-button--lg btn-hero">{{ d.banner.btnLabel }}</a>
           } @else {
-            <a [href]="d.banner.btnUrl" target="_blank" rel="noopener noreferrer" class="btn-hero">{{ d.banner.btnLabel }}</a>
+            <a [href]="d.banner.btnUrl" target="_blank" rel="noopener noreferrer" class="ac-button ac-button--lg btn-hero">{{ d.banner.btnLabel }}</a>
           }
         }
       </div>

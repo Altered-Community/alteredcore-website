@@ -94,7 +94,7 @@ function cacHandleAccountSearch(string $source): void
  */
 function cacRunAccountSearch(string $source, array $get, int $userId, ?callable $httpAdapter = null): array
 {
-    $perPage = max(1, (int)($get['itemsPerPage'] ?? 30));
+    $perPage = min(200, max(1, (int)($get['itemsPerPage'] ?? 30)));
     $page    = max(1, (int)($get['page'] ?? 1));
 
     if ($source === 'favorites') {

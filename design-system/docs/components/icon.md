@@ -87,16 +87,6 @@ The generated files (`icons.php`, `sprite.svg`, `fa-shim.css`) are committed; do
 
 ## Frameworks
 
-- **Angular**: `<ac-icon name="trash-2" [size]="16" />` (`frontend/src/app/ui/icon/`),
-  inputs `name` (required), `size` (px, default 16), `strokeWidth` (default 2). Buttons take an
-  `icon` input instead of a child icon.
-- **React**: `lucide-react`, same names in PascalCase, with the class:
-
-```tsx
-import { Trash2 } from 'lucide-react';
-
-<Trash2 className="ac-icon" aria-hidden="true" />
-<Trash2 className="ac-icon ac-icon--16" aria-hidden="true" />
-```
-
-Brand logos are not in `lucide-react`: use the sprite (`<svg className="ac-icon"><use href="/design-system/icons/sprite.svg#brand-github" /></svg>`).
+- **Angular SPA (`frontend/src/app/ui/icon/`)**: `<ac-icon name="trash-2" [size]="16" />`,
+  inputs `name` (required), `size` (px, default 16), `strokeWidth` (default 2). Buttons (`acButton`,
+  `acIconButton`) take an `icon` input instead of a child icon.

@@ -11,6 +11,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Invalid token.', 'error');
         redirect($_dcvUrl);
     }
+    if (!adminCanEdit()) {
+        flash('You do not have permission to edit.', 'error');
+        redirect($_dcvUrl);
+    }
     $action = (string)($_POST['action'] ?? '');
     if ($action === 'window') {
         $tz   = new DateTimeZone(DCV_TZ);

@@ -1,4 +1,4 @@
-import { expect, login, test, type Page } from './fixtures';
+import { csrfOf, expect, test, type Page } from './fixtures';
 
 const DESTRUCTIVE_OR_SPECIAL_LINK = /(delete|logout|remove|reset|download|export|suggest=)/i;
 
@@ -170,6 +170,7 @@ test.describe('Admin · tabs, internal links & Referential', () => {
   test.setTimeout(300_000);
 
   let authCookies: Awaited<ReturnType<Page['context']['cookies']>> = [];
+  let cardApiConfigured = false;
   let representativeAdminSubpages: string[] = [];
   let representativePublicLinks: string[] = [];
 
@@ -177,8 +178,18 @@ test.describe('Admin · tabs, internal links & Referential', () => {
     const ctx = await browser.newContext({ baseURL });
     await ctx.addCookies([{ name: 'alteredcore_consent', value: '1', url: baseURL! }]);
     const p = await ctx.newPage();
-    await login(p, 'alice', '/admin/');
+    await p.goto('/pages/index');
+    const csrf = await csrfOf(p);
+    const res = await p.request.post('/auth/local-login', {
+      headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+      data: { identifier: 'admin', password: 'admin' },
+    });
+    expect(res.status(), 'Seeded local super-admin login failed').toBe(200);
+    await p.goto('/admin/');
     await expect(p.locator('.admin-sidebar nav')).toBeVisible();
+    await p.goto('/admin/feature?section=cardref-cards');
+    const cardrefHtml = await p.content();
+    cardApiConfigured = !cardrefHtml.includes('CARDAPI_URL');
     authCookies = await ctx.cookies();
     await ctx.close();
   });
@@ -292,7 +303,9 @@ test.describe('Admin · tabs, internal links & Referential', () => {
       .reduce((acc, [, n]) => acc + n, 0);
 
     expect(depth2, 'Expected depth-2 /admin links').toBeGreaterThan(0);
-    expect(depth3Plus, 'Expected depth-3+ /admin links').toBeGreaterThan(0);
+    if (cardApiConfigured) {
+      expect(depth3Plus, 'Expected depth-3+ /admin links').toBeGreaterThan(0);
+    }
 
     const publicLinks = [...discoveredPublic];
     for (const pubUrl of publicLinks) {
@@ -380,6 +393,7 @@ test.describe('Admin · tabs, internal links & Referential', () => {
   });
 
   test('walks through all 7 Referential sections, sub-tabs, and detail links', async ({ page }) => {
+    test.skip(!cardApiConfigured, 'CARDAPI_URL is not configured in this stack');
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(`${page.url()}: ${err.message}`));
 

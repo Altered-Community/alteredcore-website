@@ -1,3 +1,4 @@
+import { setOfReference } from './card-art';
 import { familyOf, printParts } from './deck-prints';
 import type { Card } from './models';
 import { rarityFromReference } from './models';
@@ -155,7 +156,7 @@ export function cardFormatVerdict(
  */
 export function allowedInFormat(card: Card, rules: FormatRules | null | undefined): boolean {
   if (!rules) return true;
-  const set = printParts(card.reference)?.set ?? card.reference.split('_')[1] ?? '';
+  const set = setOfReference(card.reference);
   if (rules.sets?.forbidden?.includes(set)) return false;
   if (rules.sets?.allowed?.length && !rules.sets.allowed.includes(set)) return false;
   if (maxCopiesFor(card, rules) === 0) return false;

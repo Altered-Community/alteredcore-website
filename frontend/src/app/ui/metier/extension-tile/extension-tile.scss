@@ -7,7 +7,7 @@ button {
   position: relative;
   overflow: hidden;
   width: 100%;
-  min-height: 48px;
+  min-height: var(--ac-control-lg);
   height: 100%;
   padding: var(--ac-space-1) var(--ac-space-1);
   border-radius: var(--ac-radius-control);

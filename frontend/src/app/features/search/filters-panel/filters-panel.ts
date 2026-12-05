@@ -4,7 +4,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { subtypeFacetParams } from '../../shared/domain/subtype-facets';
-import { SUPPORT_TITLE, ZERO_POWER_LABEL, emptySupport, hasEffectCriteria, isAccountSource, rarityOptionsFor, newEffectBlock, newEffectId, parseCostExpression, setsFor, supportsArtists, supportsTextSearch, supportsZeroPower, typeOptionsFor, withRarities, type AltArtsMode, type CardSource, type CostRelation, type EffectBlock, type SearchFilters } from '../../shared/domain/card-filters';
+import { SUPPORT_TITLE, ZERO_POWER_LABEL, emptySupport, hasEffectCriteria, isAccountSource, rarityOptionsFor, newEffectBlock, newEffectId, parseCostExpression, setsFor, supportsArtists, supportsTextSearch, supportsZeroPower, typeOptionsFor, withRarities, type AltArtsMode, type CardSource, type EffectBlock, type SearchFilters } from '../../shared/domain/card-filters';
 import { CardCatalogService, type EffectSlot } from '../../shared/domain/card-catalog.service';
 import { PROMO_SETS, SUBTYPES, termLabel } from '../../shared/domain/card-vocabulary';
 import { formatInfo } from '../../shared/domain/formats';
@@ -15,14 +15,14 @@ import { AcButton } from '../../../ui/buttons';
 import { effectTitle } from '../effect-editor/effect-editor.overlay';
 import { AcChip, AcIconToggleGroup, AcLogicDivider } from '../../../ui/chips';
 import { AcFilterSection } from '../../../ui/containers';
-import { AcCombobox, AcInput, AcSegmented, AcSelect, type ComboOption } from '../../../ui/fields';
+import { AcCombobox, AcInput, AcSegmented, type ComboOption } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcEffectSummary, AcExtensionTile, FACTIONS } from '../../../ui/metier';
 
 /** Filter controls shared by the desktop aside and the mobile « Filtres » sheet. */
 @Component({
   selector: 'app-filters-panel',
-  imports: [NgTemplateOutlet, AcInput, AcCombobox, AcSelect, AcFilterSection, AcExtensionTile, AcIconToggleGroup, AcChip, AcSegmented, AcEffectSummary, AcLogicDivider, AcButton, AcIcon],
+  imports: [NgTemplateOutlet, AcInput, AcCombobox, AcFilterSection, AcExtensionTile, AcIconToggleGroup, AcChip, AcSegmented, AcEffectSummary, AcLogicDivider, AcButton, AcIcon],
   host: { '[class.sheet]': "mode() === 'sheet'" },
   templateUrl: './filters-panel.html',
   styleUrl: './filters-panel.scss',
@@ -65,12 +65,6 @@ export class FiltersPanel {
     { value: 'frontier' as const, label: 'Frontier' },
   ];
   protected readonly supportsEffects = computed(() => this.source() === 'all' && this.catalog.supportsUnified);
-  protected readonly costRelations: { value: CostRelation; label: string }[] = [
-    { value: '', label: $localize`:@@search.filters.costRelation.any:Gestion des coûts` },
-    { value: 'eq', label: $localize`:@@search.filters.costRelation.eq:Main = Réserve` },
-    { value: 'main_gt', label: $localize`:@@search.filters.costRelation.mainGt:Main > Réserve` },
-    { value: 'recall_gt', label: $localize`:@@search.filters.costRelation.recallGt:Réserve > Main` },
-  ];
   protected readonly labels = {
     none: $localize`:@@search.filters.none:Aucune`,
     all: $localize`:@@search.filters.all:Toutes`,
@@ -181,10 +175,6 @@ export class FiltersPanel {
 
   set(partial: Partial<SearchFilters>): void {
     this.value.set({ ...this.value(), ...partial });
-  }
-
-  protected setCostRelation(value: string): void {
-    this.set({ costRelation: value === 'eq' || value === 'main_gt' || value === 'recall_gt' ? value : '' });
   }
 
   setRarities(rarities: string[]): void {

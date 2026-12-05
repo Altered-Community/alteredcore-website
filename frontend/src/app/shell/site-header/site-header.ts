@@ -73,6 +73,8 @@ export class AcSiteHeader {
 
   protected readonly siteName = this.bootstrap.siteName;
   protected readonly logoPath = this.bootstrap.logoPath;
+  protected readonly logoWidth = this.bootstrap.logoWidth;
+  protected readonly logoHeight = this.bootstrap.logoHeight;
   protected readonly baseUrl = this.bootstrap.baseUrl;
   protected readonly user = this.auth.user;
   protected readonly isLoggedIn = this.auth.isLoggedIn;

@@ -241,25 +241,25 @@ final class DeckService
 
     // ── Remote Decks API operations ─────────────────────────────────────────
 
-    public function listPublic(array $filters, string $lang, ?int $userId, string $publicPath = '/api/decks/public'): AcHttpResponse
+    /**
+     * @param string[] $allowedOrders
+     * @return array{apiParams: array<string, mixed>, order: string, dir: string}
+     */
+    private function parseListFilters(array $filters, string $lang, array $allowedOrders): array
     {
         $page   = max(1, (int)($filters['page'] ?? 1));
         $format = (string)($filters['format'] ?? '');
-        if (!preg_match('/^[a-z_]*$/', $format)) {
+        if (!preg_match('/^[a-z0-9_-]*$/', $format)) {
             $format = '';
         }
         $order = (string)($filters['order'] ?? 'updatedAt');
         $dir   = (string)($filters['dir'] ?? 'desc');
-        if (!in_array($order, ['createdAt', 'updatedAt', 'name', 'upvoteCount'], true)) {
+        if (!in_array($order, $allowedOrders, true)) {
             $order = 'updatedAt';
         }
         if (!in_array($dir, ['asc', 'desc'], true)) {
             $dir = 'desc';
         }
-        if ($order === 'upvoteCount') {
-            $dir = 'desc';
-        }
-
         $faction = (string)($filters['faction'] ?? '');
         if (!preg_match('/^[A-Z]{2}$/', $faction)) {
             $faction = '';
@@ -268,16 +268,29 @@ final class DeckService
         if (!preg_match('/^[A-Z0-9_]+$/', $hero)) {
             $hero = '';
         }
+
+        $apiParams = ['page' => $page, 'itemsPerPage' => 24, 'locale' => $lang];
+        if ($format  !== '') $apiParams['format']  = $format;
+        if ($faction !== '') $apiParams['faction'] = $faction;
+        if ($hero    !== '') $apiParams['hero']    = $hero;
+
+        return ['apiParams' => $apiParams, 'order' => $order, 'dir' => $dir];
+    }
+
+    public function listPublic(array $filters, string $lang, ?int $userId, string $publicPath = '/api/decks/public'): AcHttpResponse
+    {
+        $parsed    = $this->parseListFilters($filters, $lang, ['createdAt', 'updatedAt', 'name', 'upvoteCount']);
+        $apiParams = $parsed['apiParams'];
+        $order     = $parsed['order'];
+        $dir       = $order === 'upvoteCount' ? 'desc' : $parsed['dir'];
+
         $q = trim((string)($filters['q'] ?? ''));
         if (mb_strlen($q) > 100) {
             $q = mb_substr($q, 0, 100);
         }
-
-        $apiParams = ['page' => $page, 'itemsPerPage' => 24, 'locale' => $lang];
-        if ($format  !== '') $apiParams['format']  = strtolower($format);
-        if ($faction !== '') $apiParams['faction'] = $faction;
-        if ($hero    !== '') $apiParams['hero']    = $hero;
-        if ($q       !== '') $apiParams['name']    = $q;
+        if ($q !== '') {
+            $apiParams['name'] = $q;
+        }
 
         $url = $this->decksApiUrl . $publicPath . '?' . http_build_query($apiParams) . '&order[' . $order . ']=' . $dir;
         $req = new AcHttpRequest('GET', $url, ['Accept: application/json'], null, 10, 5, false, $userId);
@@ -289,36 +302,15 @@ final class DeckService
      */
     public function listMine(array $filters, string $lang, int $userId): array
     {
-        $page   = max(1, (int)($filters['page'] ?? 1));
-        $format = (string)($filters['format'] ?? '');
-        if (!preg_match('/^[a-z0-9_-]*$/', $format)) {
-            $format = '';
-        }
+        $parsed    = $this->parseListFilters($filters, $lang, ['createdAt', 'updatedAt', 'name']);
+        $apiParams = $parsed['apiParams'];
+        $order     = $parsed['order'];
+        $dir       = $parsed['dir'];
+
         $isPublic = (string)($filters['isPublic'] ?? '');
         $isDraft  = (string)($filters['isDraft'] ?? '');
-        $order    = (string)($filters['order'] ?? 'updatedAt');
-        $dir      = (string)($filters['dir'] ?? 'desc');
-        if (!in_array($order, ['createdAt', 'updatedAt', 'name'], true)) {
-            $order = 'updatedAt';
-        }
-        if (!in_array($dir, ['asc', 'desc'], true)) {
-            $dir = 'desc';
-        }
-        $faction = (string)($filters['faction'] ?? '');
-        if (!preg_match('/^[A-Z]{2}$/', $faction)) {
-            $faction = '';
-        }
-        $hero = (string)($filters['hero'] ?? '');
-        if (!preg_match('/^[A-Z0-9_]+$/', $hero)) {
-            $hero = '';
-        }
-
-        $apiParams = ['page' => $page, 'itemsPerPage' => 24, 'locale' => $lang];
-        if ($format   !== '') $apiParams['format']   = $format;
         if ($isPublic !== '') $apiParams['isPublic'] = $isPublic === '1' ? 'true' : 'false';
         if ($isDraft  !== '') $apiParams['isDraft']  = $isDraft === '1' ? 'true' : 'false';
-        if ($faction  !== '') $apiParams['faction']  = $faction;
-        if ($hero     !== '') $apiParams['hero']     = $hero;
 
         $url = $this->decksApiUrl . '/api/decks?' . http_build_query($apiParams) . '&order[' . $order . ']=' . $dir;
         $req = new AcHttpRequest('GET', $url, ['Accept: application/json'], null, 10, 5, false, $userId);

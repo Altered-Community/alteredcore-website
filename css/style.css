@@ -128,19 +128,17 @@ section.hero p {
 }
 /* Hero call to action: a large button that stays readable on the gradient and on banner images. */
 .btn-hero {
-    display: inline-flex; align-items: center; gap: var(--ac-space-2);
-    height: var(--ac-control-lg);
-    padding: 0 var(--ac-space-6);
     border: 2px solid var(--ac-color-hero-button-border);
-    border-radius: var(--ac-radius-control);
     background: var(--ac-color-hero-button);
     color: var(--ac-color-on-hero-button);
-    font: var(--ac-font-body-strong);
-    text-decoration: none;
     box-shadow: var(--ac-shadow-card);
-    transition: transform var(--ac-duration-fast);
+    padding: 0 var(--ac-space-6);
+    text-decoration: none;
+    transition: transform var(--ac-duration-fast), background-color var(--ac-duration-fast);
 }
-.btn-hero:hover { background: var(--ac-color-hero-button-hover); color: var(--ac-color-on-hero-button); transform: translateY(-1px); text-decoration: none; }
+@media (hover: hover) {
+    .btn-hero:hover { background: var(--ac-color-hero-button-hover); color: var(--ac-color-on-hero-button); transform: translateY(-1px); text-decoration: none; }
+}
 
 /* ---- Section headings ---- */
 .section-title {

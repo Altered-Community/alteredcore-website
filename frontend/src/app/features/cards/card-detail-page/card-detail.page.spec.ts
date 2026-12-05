@@ -531,4 +531,61 @@ describe('CardDetailPage', () => {
     fixture.detectChanges();
     expect(el.textContent).not.toContain('Chercher des variantes Uniques');
   });
+
+  it('links each compatible deck in the Deck tab to /pages/decks/:id instead of /pages/deck', async () => {
+    const sampleCard: Card = {
+      reference: 'ALT_EOLE_B_AX_107_R1',
+      name: { fr: 'Petit Poucet', en: 'Hop-o-my-Thumb' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'RARE' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage', en: 'Character' } },
+      set: { reference: 'EOLE', name: 'Roots of Corruption' },
+    };
+
+    const deck: Deck = {
+      id: '01a23d9f-c633-71e2-a4f7-4e40b87cc8b9',
+      name: '[Dev] Axiom Privé Légal',
+      format: 'standard',
+      isPublic: false,
+      hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Sierra & Oddball', faction: 'AX' },
+      stats: { totalCards: 39, hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Sierra & Oddball' } },
+    };
+
+    const authStub = { isLoggedIn: signal(true), login: vi.fn() };
+    const decksApiStub = { listAllMine: () => of([deck]), addCardToDeck: vi.fn(), formats: () => of([]) };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: authStub },
+        { provide: DecksApiService, useValue: decksApiStub },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(sampleCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: sampleCard.reference })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    (fixture.componentInstance as unknown as { activeTab: { set: (v: string) => void } }).activeTab.set('deck');
+    fixture.detectChanges();
+
+    const deckLink = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a.card-deck-name');
+    expect(deckLink).toBeTruthy();
+    expect(deckLink!.getAttribute('href')).toBe('/pages/decks/01a23d9f-c633-71e2-a4f7-4e40b87cc8b9');
+  });
 });

@@ -32,7 +32,7 @@ describe('Account tabs rarities', () => {
         expect(f.sets).toContain('COREKS');
       }
     }
-    expect(defaultFilters('owned').types).toEqual([]);
+    expect(defaultFilters('owned').types).toEqual(['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
     expect(defaultFilters('all').sets).not.toContain('COREKS');
   });
 
@@ -60,7 +60,7 @@ describe('Collection and digital ownership query', () => {
       const p = ownedParams(source, { ...defaultFilters(source), rarities: ['COMMON', 'RARE'] }, ['AX', 'BR'], 1, 36);
       expect(p.getAll('rarity[]')).toEqual(['COMMON', 'RARE']);
       expect(p.getAll('faction[]')).toEqual(['AX', 'BR']);
-      expect(p.getAll('cardType[]')).toEqual(source === 'owned' ? null : ['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
+      expect(p.getAll('cardType[]')).toEqual(['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
       expect(p.getAll('cardSet[]')).toEqual(defaultFilters(source).sets);
       expect(p.has('rarity')).toBe(false);
     }

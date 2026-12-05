@@ -5,7 +5,7 @@ namespace TournamentReports\Deckfmt;
 /**
  * The Deckfmt tables CardApi publishes in the formats bucket (deckfmt/manifest.json:
  * {latest, versions: [{version, revision, path, sha256}]}), so a new set decodes
- * without a deploy. The tables are cached in the plugin's data/ directory and the
+ * without a deploy. The tables are cached in the feature's data/ directory and the
  * manifest is read again at most every REFRESH_SECONDS, from a page that decodes a
  * blob. A table is used when it is newer than the one in use, matches its sha256
  * and keeps every code of the revision it replaces (DeckfmtConfig::cannotReplace);

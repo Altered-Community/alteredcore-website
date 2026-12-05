@@ -122,3 +122,19 @@ assertSame(9, $localFav['userId'], 'favorites returns local userId');
 
 $noKcColl = cacResolveAccountSearchAuth('collection', false, static fn(): bool => true, static fn(): int => 9);
 assertSame(false, $noKcColl['ok'], 'collection requires KC_URL');
+
+// 5. itemsPerPage is clamped to [1, 200] (favorites.service.ts batches at 200)
+$clampedColl = cacRunAccountSearch(
+    'collection',
+    ['itemsPerPage' => 999999, 'page' => 1],
+    42,
+    static function (string $base, string $path, int $uid): array {
+        $items = [];
+        for ($i = 1; $i <= 205; $i++) {
+            $items[] = ['cardReference' => "ALT_{$i}", 'cardType' => 'CHARACTER'];
+        }
+        return [200, json_encode($items)];
+    }
+);
+assertSame(200, count($clampedColl['member']), 'collection clamps itemsPerPage to at most 200');
+assertSame(2, $clampedColl['lastPage'], '205 items with clamped perPage=200 yields 2 pages');

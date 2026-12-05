@@ -148,4 +148,33 @@ describe('AuthService & authGuard', () => {
       '/sub/auth/keycloak-login.php?return=%2Fsub%2F',
     ]);
   });
+
+  it('logs out of Keycloak via POST with JSON redirectUrl rather than GET navigation', async () => {
+    const assigned: string[] = [];
+    const fakeDoc = {
+      getElementById: () => null,
+      defaultView: {
+        location: { pathname: '/', search: '', hash: '', assign: (url: string) => assigned.push(url) },
+      },
+    };
+    setRuntimeConfigForTests({
+      auth: { provider: 'keycloak', loginUrl: '/auth/keycloak-login', logoutUrl: '/auth/keycloak-logout', allowRegister: false },
+      user: { id: 1, username: 'alice', email: 'a@example.test', sub: 's1', isAdmin: false },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+    });
+    const service = TestBed.inject(AuthService);
+    const httpMock = TestBed.inject(HttpTestingController);
+
+    const pending = service.logout();
+    const req = httpMock.expectOne('/auth/keycloak-logout');
+    expect(req.request.method).toBe('POST');
+    req.flush({ ok: true, redirectUrl: 'https://kc.test/logout' });
+    await pending;
+    httpMock.verify();
+
+    expect(service.isLoggedIn()).toBe(false);
+    expect(assigned).toEqual(['https://kc.test/logout']);
+  });
 });

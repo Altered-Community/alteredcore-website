@@ -80,3 +80,68 @@ assertTrue(str_contains($headerSrc, 'id="saPreviewSelect"'), 'admin/includes/hea
 assertTrue(str_contains($headerSrc, 'adminGetRealUserGroup()'), 'admin/includes/header.php uses adminGetRealUserGroup() for user badge');
 assertTrue(str_contains($footerSrc, "getElementById('saPreviewSelect')"), 'admin/includes/footer.php attaches change listener to #saPreviewSelect');
 assertTrue(str_contains($footerSrc, 'sel.form.submit()'), 'admin/includes/footer.php auto-submits preview form on change');
+
+// 5. adminSetSection / adminCurrentSection share state and preview clamping prevents escalation
+// Evaluate the 4 pure functions in an isolated namespace so tests/run.php does not load includes/functions.php -> db.php.
+$extractFullFunction = static function (string $src, string $fnName): ?string {
+    if (!preg_match('/function\s+' . preg_quote($fnName, '/') . '\s*\(/', $src, $m, PREG_OFFSET_CAPTURE)) {
+        return null;
+    }
+    $start = $m[0][1];
+    $brace = strpos($src, '{', $start);
+    if ($brace === false) {
+        return null;
+    }
+    $depth = 0;
+    $len   = strlen($src);
+    for ($i = $brace; $i < $len; $i++) {
+        if ($src[$i] === '{') {
+            $depth++;
+        } elseif ($src[$i] === '}') {
+            $depth--;
+            if ($depth === 0) {
+                return substr($src, $start, $i - $start + 1);
+            }
+        }
+    }
+    return null;
+};
+
+$pureFns = [];
+foreach (['_adminSectionState', 'adminSetSection', 'adminCurrentSection', 'adminClampPreviewGroup'] as $fn) {
+    $def = $extractFullFunction($functionsSrc, $fn);
+    assertTrue($def !== null, "{$fn}() exists in includes/functions.php");
+    $pureFns[] = $def;
+}
+eval("namespace TestAdminPreview;\n" . implode("\n", $pureFns));
+
+\TestAdminPreview\adminSetSection('features');
+assertSame('features', \TestAdminPreview\adminCurrentSection(), 'adminCurrentSection() returns the section set by adminSetSection()');
+\TestAdminPreview\adminSetSection('');
+
+$clamped = \TestAdminPreview\adminClampPreviewGroup(
+    [
+        'can_access_admin' => true,
+        'can_delete'       => true,
+        'can_publish'      => true,
+        'can_create'       => true,
+        'can_edit'         => true,
+        'can_readonly_all' => true,
+        'can_preview'      => true,
+        'sections'         => ['news', 'features', 'users'],
+    ],
+    [
+        'can_access_admin' => true,
+        'can_delete'       => false,
+        'can_publish'      => false,
+        'can_create'       => true,
+        'can_edit'         => true,
+        'can_readonly_all' => false,
+        'can_preview'      => true,
+        'sections'         => ['news', 'banners'],
+    ]
+);
+assertSame(false, $clamped['can_delete'], 'preview clamping removes can_delete not held by real group');
+assertSame(false, $clamped['can_readonly_all'], 'preview clamping removes can_readonly_all not held by real group');
+assertSame(true, $clamped['can_edit'], 'preview clamping keeps can_edit held by both groups');
+assertSame(['news'], $clamped['sections'], 'preview clamping intersects sections with real group');

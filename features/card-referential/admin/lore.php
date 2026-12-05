@@ -1,5 +1,5 @@
 <?php
-// Admin > Référentiel · Lore. Lore stories of CardApi: list (text search, stories not linked to a card),
+// Admin > Referential · Lore. Lore stories of CardApi: list (text search, stories not linked to a card),
 // create (&new=1, &family=<id> to link it; the family is searched by name, the override picked among its cards), edit and delete (&id=<uuid>), with the story's change history.
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';

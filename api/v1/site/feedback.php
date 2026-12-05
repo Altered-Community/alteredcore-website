@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/_helpers.php';
+require_once dirname(__DIR__, 3) . '/includes/FeaturePolicy.php';
 require_once dirname(__DIR__, 3) . '/includes/service-client.php';
 initLang();
 
@@ -14,12 +15,19 @@ $typeMap = [
     'question' => ['gh_label' => 'question',    'title_prefix' => '[Question]'],
 ];
 $serviceMap = [
-    'general'     => ['gh_label' => 'general',     'body_name' => 'Général'],
-    'card-search' => ['gh_label' => 'card-search', 'body_name' => 'Recherche de Cartes'],
-    'deckbuilder' => ['gh_label' => 'deckbuilder', 'body_name' => 'Deckbuilder'],
-    'collection'  => ['gh_label' => 'collection',  'body_name' => 'Collection'],
-    'other'       => ['gh_label' => 'other',       'body_name' => 'Autres'],
+    'general' => ['gh_label' => 'general', 'body_name' => 'Général'],
 ];
+foreach (FeaturePolicy::definitions() as $featureDef) {
+    foreach ((array)($featureDef['feedback_services'] ?? []) as $svcKey => $svcMeta) {
+        if (is_array($svcMeta) && isset($svcMeta['gh_label'], $svcMeta['body_name'])) {
+            $serviceMap[(string)$svcKey] = [
+                'gh_label'  => (string)$svcMeta['gh_label'],
+                'body_name' => (string)$svcMeta['body_name'],
+            ];
+        }
+    }
+}
+$serviceMap['other'] = ['gh_label' => 'other', 'body_name' => 'Autres'];
 
 $rateLimitSecs = 600;
 $db = getDB();

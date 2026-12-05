@@ -1,4 +1,4 @@
-import type { CardOrder, CardSearchParams, DeckFormat } from './models';
+import { TOKEN_CARD_TYPES, type CardOrder, type CardSearchParams, type DeckFormat } from './models';
 import type { EffectSlot } from './card-catalog.service';
 import type { RichPart } from './card-text';
 import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
@@ -51,10 +51,10 @@ export interface SearchFilters {
   factions: string[];
   environment: 'all' | 'frontier';
   effects: EffectBlock[];
-  /** Uniques: the support ability (« effet de réserve », active in Reserve), one block; empty, it does not filter. */
+  /** Uniques: the support ability (reserve effect, active in Reserve), one block; empty means no filter. */
   support: EffectBlock;
   order: CardOrder;
-  /** Recherche avancée. */
+  /** Advanced search toggle. */
   noEffect: boolean;
   isErrated: boolean;
   costRelation: CostRelation;
@@ -174,7 +174,7 @@ export const TYPE_OPTIONS: readonly TypeOption[] = [
   { value: 'LANDMARK_PERMANENT', label: $localize`:@@search.filters.type.landmark:Repère Permanent`, codes: ['LANDMARK_PERMANENT'] },
   { value: 'EXPEDITION_PERMANENT', label: $localize`:@@search.filters.type.expedition:Permanent d’Expédition`, codes: ['EXPEDITION_PERMANENT'] },
   { value: 'HERO', label: $localize`:@@search.filters.type.hero:Héros`, codes: ['HERO'], browseOnly: true },
-  { value: 'TOKEN', label: $localize`:@@search.filters.type.token:Jeton et mana`, codes: ['TOKEN', 'TOKEN_LANDMARK_PERMANENT', 'TOKEN_MANA'], browseOnly: true },
+  { value: 'TOKEN', label: $localize`:@@search.filters.type.token:Jeton et mana`, codes: TOKEN_CARD_TYPES, browseOnly: true },
 ];
 
 /** The types offered: the deck cards in the editor, heroes, tokens and mana too in the card browser. */
@@ -187,7 +187,7 @@ export function cardTypeCodes(types: readonly string[]): string[] {
   return [...new Set(types.flatMap((t) => TYPE_OPTIONS.find((o) => o.value === t)?.codes ?? [t]))];
 }
 
-/** The type option of a `cardType` code (`TOKEN_MANA` → `TOKEN`, the site's `PERMANENT` → Repère), for the site's links. */
+/** The type option of a `cardType` code (`TOKEN_MANA` -> `TOKEN`, the site's `PERMANENT` -> Landmark), for site links. */
 export function typeOptionOf(code: string): string | undefined {
   if (code === 'PERMANENT') return 'LANDMARK_PERMANENT';
   return TYPE_OPTIONS.find((o) => o.value === code || o.codes.includes(code))?.value;
@@ -245,7 +245,7 @@ export function defaultFilters(source: CardSource, format: DeckFormat | null = n
     sets: source === 'favorites' ? [] : ALL_CARDS_SETS.filter((s) => !setsOffByDefault(source).includes(s)),
     // « Toutes les cartes » starts with C · R · E active (U is unchecked by default); account tabs start with all 4.
     rarities: (source === 'all' ? RARITY_OPTIONS : RARITY_OPTIONS_WITH_UNIQUE).map((r) => r.value),
-    types: source === 'owned' ? [] : typeOptionsFor(false).map((t) => t.value),
+    types: typeOptionsFor(false).map((t) => t.value),
     factions: [],
     environment: defaultEnvironment(source, format),
     effects: [],

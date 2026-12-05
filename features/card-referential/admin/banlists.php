@@ -1,5 +1,5 @@
 <?php
-// Admin > Référentiel · Banlists. The ban lists of CardApi: each group's list (formats sharing one, e.g. NUC + Standard +
+// Admin > Referential · Ban lists. The ban lists of CardApi: each group's list (formats sharing one, e.g. NUC + Standard +
 // Frontier), each format's own list and each season's (&list=group:<code> | <format> | <format>:<season>, CardApi's
 // name of the list in the history). Formats that allow banned and suspended cards (sandbox, sealed) are not listed.
 // Each kind (banned, suspended) is its own form: entries to remove are ticked, entries to add typed in, one call to

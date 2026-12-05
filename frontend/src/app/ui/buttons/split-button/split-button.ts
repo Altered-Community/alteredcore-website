@@ -22,7 +22,7 @@ export const MENU_POSITIONS: ConnectedPosition[] = [
 
 /**
  * Split button (secondary look): the main part does the usual action (`press`), the arrow opens a menu of the others
- * (`pick`, the item's id). The label is the content. The menu is a CDK menu (arrows, Échap, focus back to the arrow),
+ * (`pick`, the item's id). The label is the content. The menu is a CDK menu (arrows, Escape, focus back to the arrow),
  * at least as wide as the whole button.
  */
 @Component({

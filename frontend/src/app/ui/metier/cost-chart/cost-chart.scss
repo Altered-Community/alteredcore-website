@@ -41,7 +41,7 @@
 }
 .bar {
   width: 100%;
-  border-radius: 3px 3px 0 0;
+  border-radius: var(--ac-radius-xs) var(--ac-radius-xs) 0 0;
   background: var(--bar);
 }
 .axis span {

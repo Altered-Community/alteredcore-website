@@ -15,7 +15,7 @@
       </header>
       @if (p.contentHtml) {
         <div class="content-body">
-          <ac-rich-content [html]="p.contentHtml" [trusted]="true" [executeScripts]="true" />
+          <ac-rich-content [html]="p.contentHtml" [trusted]="true" [executeScripts]="p.slug !== 'privacy'" />
         </div>
       } @else {
         <p class="ac-text-muted" i18n="@@content.empty">Contenu à venir.</p>

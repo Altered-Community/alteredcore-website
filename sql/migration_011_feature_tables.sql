@@ -508,5 +508,3 @@ CREATE TABLE IF NOT EXISTS {prefix}plugin_tr_settings (
 -- when correcting a result — reads use the logged-in admin's own session).
 INSERT IGNORE INTO {prefix}plugin_tr_settings (`key`, value) VALUES ('api_url', '');
 INSERT IGNORE INTO {prefix}plugin_tr_settings (`key`, value) VALUES ('api_key', '');
-
-DELETE FROM `{prefix}group_permissions` WHERE `section` = 'plugins';

@@ -57,7 +57,17 @@ function testAuthManager(array $config, array $deps, array &$session, array &$co
 $key = str_repeat('a', 32);
 $now = 1700000000;
 
-// 0. Direct AuthTokenCipher unit check
+// 0. Direct AuthTokenCipher unit check + fail-closed on empty key
+$emptyCipher = new AuthTokenCipher('');
+$emptyKeyThrew = false;
+try {
+    $emptyCipher->encrypt('secret');
+} catch (RuntimeException $e) {
+    $emptyKeyThrew = true;
+}
+assertSame(true, $emptyKeyThrew, 'AuthTokenCipher::encrypt refuses empty ENCRYPTION_KEY');
+assertSame(false, $emptyCipher->decrypt('anything'), 'AuthTokenCipher::decrypt refuses empty ENCRYPTION_KEY');
+
 $cipher = new AuthTokenCipher($key);
 $directEnc = $cipher->encrypt('direct-secret');
 assertSame(true, str_starts_with($directEnc, AuthTokenCipher::GCM_PREFIX), 'AuthTokenCipher encrypts with v2: prefix');
@@ -82,10 +92,22 @@ $raw[strlen($raw) - 1] = chr(ord($raw[strlen($raw) - 1]) ^ 0xFF);
 $tampered = AuthSessionManager::GCM_PREFIX . base64_encode($raw);
 assertSame(false, $mgr->decrypt($tampered), 'tampered GCM payload is rejected');
 
-// Legacy AES-256-CBC payload still decrypts transparently
+// Legacy AES-256-CBC payload still decrypts transparently for DB tokens,
+// but decryptAuthenticated() rejects unauthenticated CBC payloads (remember cookies).
 $iv = random_bytes(openssl_cipher_iv_length('aes-256-cbc'));
 $legacyCipher = base64_encode($iv . openssl_encrypt('legacy-secret', 'aes-256-cbc', $key, 0, $iv));
 assertSame('legacy-secret', $mgr->decrypt($legacyCipher), 'legacy CBC ciphertext decrypts transparently');
+assertSame(false, $mgr->decryptAuthenticated($legacyCipher), 'decryptAuthenticated rejects legacy CBC payload');
+
+$legacyRememberCookie = base64_encode($iv . openssl_encrypt((string)json_encode(['uid' => 5, 'exp' => $now + 3600]), 'aes-256-cbc', $key, 0, $iv));
+$sLegacyRem = []; $cLegacyRem = ['kc_remember' => $legacyRememberCookie];
+$mgrLegacyRem = testAuthManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
+    ['db' => static fn() => new FakeAuthDb([])],
+    $sLegacyRem, $cLegacyRem, $now
+);
+assertSame(false, $mgrLegacyRem->restoreKcSession(), 'restoreKcSession rejects unauthenticated legacy CBC kc_remember cookie');
+assertSame(false, isset($cLegacyRem['kc_remember']), 'restoreKcSession clears rejected legacy CBC kc_remember cookie');
 
 // 2. Single DB lookup across isLoggedIn() + getAccessToken() when access token is expired
 $db2 = new FakeAuthDb([

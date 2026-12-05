@@ -1,5 +1,5 @@
 <?php
-// Admin > Référentiel · Formats. Publishes what the deck tools read from the public bucket:
+// Admin > Referential · Formats. Publishes what the deck tools read from the public bucket:
 //   - the format rules and ban lists (deck-formats.json): CardApi then asks DeckApi to reload them, and DeckApi
 //     revalidates the decks of the formats whose rules changed;
 //   - the Deckfmt codec tables (deckfmt/manifest.json + one file per table), with a new table when the referential

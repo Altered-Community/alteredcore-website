@@ -20,7 +20,7 @@ $nlEmail = $useAccount && kcIsLoggedIn()
     ? (string)(kcUser()['email'] ?? '')
     : trim((string)($in['email'] ?? $in['nl_email'] ?? ''));
 
-if (!filter_var($nlEmail, FILTER_VALIDATE_EMAIL)) {
+if (strlen($nlEmail) > 254 || !filter_var($nlEmail, FILTER_VALIDATE_EMAIL)) {
     apiReply(422, [
         'ok'     => false,
         'status' => 'invalid_email',
@@ -37,15 +37,17 @@ $statusMessages = [
 
 if (listmonkEnabled()) {
     $nlUser = kcIsLoggedIn() ? kcUser() : [];
+    $isOwnAccount = $nlUser !== []
+        && ($useAccount || strcasecmp($nlEmail, (string)($nlUser['email'] ?? '')) === 0);
     $nlResult = listmonkSubscribe(
         $nlEmail,
-        ($nlUser['username'] ?? '') ?: (string)strstr($nlEmail, '@', true),
+        ($isOwnAccount ? ($nlUser['username'] ?? '') : '') ?: (string)strstr($nlEmail, '@', true),
         $nlLang,
         array_filter([
             'lang'          => $nlLang,
             'lang_source'   => 'website',
             'source'        => 'website_home',
-            'keycloak_id'   => (string)($nlUser['sub'] ?? ''),
+            'keycloak_id'   => $isOwnAccount ? (string)($nlUser['sub'] ?? '') : '',
             'subscribed_at' => gmdate('Y-m-d'),
         ])
     );

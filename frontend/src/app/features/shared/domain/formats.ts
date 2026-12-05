@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import type { DeckFormat } from './models';
+import { setOfReference } from './card-art';
 
 /**
  * How the formats are presented (label, descriptions, Board Game Arena availability, badge). Their rules (sizes,
@@ -12,9 +13,9 @@ export type BgaAvailability = 'available' | 'arena' | 'unavailable';
 export interface FormatInfo {
   value: DeckFormat;
   label: string;
-  /** Long description (création). */
+  /** Long description (creation). */
   description: string;
-  /** Short description (réglages). */
+  /** Short description (settings). */
   short: string;
   bga: BgaAvailability;
   /** Offered only to the BGA test team (`visibleFormats`). */
@@ -112,7 +113,7 @@ export const BGA_SETS: Readonly<Record<string, boolean>> = {
 
 /** A hero is on Board Game Arena when one of its prints is of a set BGA has (the site's hero picker badge). */
 export function heroOnBga(references: readonly string[]): boolean {
-  return references.some((ref) => BGA_SETS[ref.split('_')[1] ?? ''] === true);
+  return references.some((ref) => BGA_SETS[setOfReference(ref)] === true);
 }
 
 /**

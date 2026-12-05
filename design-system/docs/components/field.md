@@ -221,10 +221,9 @@ zoom); use a [segmented control](segmented.md) for a few named choices. It alway
 
 ## Frameworks
 
-- **Angular**: `<ac-input>` (inputs `label`, `ariaLabel`, `placeholder`, `type`, `icon`,
+- **Angular SPA (`frontend/src/app/ui/fields/`)**: `<ac-input>` (inputs `label`, `ariaLabel`, `placeholder`, `type`, `icon`,
   `required`, `invalid`, `clearable`, `appearance: 'default' | 'subtle'`, two-way `value`) and
-  `<ac-select>` (`options`, `label`, `ariaLabel`, `inlineLabel`, two-way `value`), in
-  `frontend/src/app/ui/fields/`. Both work with forms through a value accessor.
+  `<ac-select>` (`options`, `label`, `ariaLabel`, `inlineLabel`, two-way `value`). Both work with forms through a value accessor.
   `<ac-radio-card>` (`name`, `title`, `description`, `tag: { label, tone }`, `checked`,
   `layout: 'row' | 'stacked' | 'compact'`, `choose` output) and `<ac-file-input>` (`label`,
   `accept`, `disabled`, two-way `file`) render the classes above.
@@ -233,20 +232,4 @@ zoom); use a [segmented control](segmented.md) for a few named choices. It alway
 <ac-input label="Nom du deck" [(value)]="name" [required]="true" />
 <ac-input icon="search" appearance="subtle" ariaLabel="Rechercher" [(value)]="query" [clearable]="true" />
 <ac-select label="Tri" [options]="sortOptions" [(value)]="sort" />
-```
-
-- **React**:
-
-```tsx
-export function TextField({ id, label, hint, error, ...rest }: TextFieldProps) {
-  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
-  return (
-    <div className="ac-field">
-      <label className="ac-field__label" htmlFor={id}>{label}</label>
-      <input className="ac-input" id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...rest} />
-      {error ? <p className="ac-field__error" id={`${id}-error`}>{error}</p>
-             : hint && <p className="ac-field__hint" id={`${id}-hint`}>{hint}</p>}
-    </div>
-  );
-}
 ```

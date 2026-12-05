@@ -303,6 +303,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $action = $_POST['action'] ?? 'save';
+    $isDeleteAction = in_array($action, ['delete_frontier_season', 'delete_event_brand'], true);
+    if ($isDeleteAction ? !adminCanDelete() : !adminCanEdit()) {
+        flash('You do not have permission to modify these settings.', 'error');
+        redirect($settingsUrl);
+    }
 
     if ($action === 'save') {
         $apiKey = trim($_POST['api_key'] ?? '');

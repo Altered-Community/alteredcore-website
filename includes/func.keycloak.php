@@ -12,8 +12,8 @@ function kc_encrypt(string $plaintext): string {
     return AuthSessionManager::default()->encrypt($plaintext);
 }
 
-function kc_decrypt(string $ciphertext) {
-    return AuthSessionManager::default()->decrypt($ciphertext);
+function kc_decrypt(string $ciphertext, bool $allowLegacyCbc = true) {
+    return AuthSessionManager::default()->decrypt($ciphertext, $allowLegacyCbc);
 }
 
 function kc_save_tokens(int $userId, array $tokens): void {

@@ -2,6 +2,7 @@ import { Component, computed, inject, signal, type Signal } from '@angular/core'
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
 import { CardCatalogService, type HeroGroup } from '../domain/card-catalog.service';
+import { setOfReference } from '../domain/card-art';
 import { heroOnBga } from '../domain/formats';
 import { AcChip } from '../../../ui/chips';
 import type { DeckHero } from '../domain/models';
@@ -55,7 +56,7 @@ export function heroChoices(heroes: readonly HeroGroup[] | null, options: { altA
 }
 
 function printLabel(p: { reference: string; variation: string }): string {
-  const set = p.reference.split('_')[1] ?? '';
+  const set = setOfReference(p.reference);
   const kind = p.variation === 'promo' ? 'Promo' : p.variation === 'serialized' ? $localize`:@@shared.heroPicker.serializedPrint:Numérotée` : p.variation;
   return `${kind} ${set}`.trim();
 }

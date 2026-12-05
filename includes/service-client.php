@@ -368,21 +368,27 @@ final class AcServiceClient
         return $opts;
     }
 
-    public static function curlTransport(AcHttpRequest $req, ?string $token): AcHttpResponse
+    private static function buildCurlResponse($ch, $out): AcHttpResponse
     {
-        $ch = curl_init($req->url);
-        curl_setopt_array($ch, self::buildCurlOptions($req, $token));
-        $out         = curl_exec($ch);
         $status      = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
         $err         = curl_error($ch);
         $errno       = curl_errno($ch);
-        curl_close($ch);
 
-        if ($errno !== 0 || $out === false || $status === 0) {
+        if ($errno !== 0 || $out === null || $out === false || $status === 0) {
             return new AcHttpResponse(0, null, '', $err !== '' ? $err : 'connection_error');
         }
         return new AcHttpResponse($status, (string)$out, $contentType, '');
+    }
+
+    public static function curlTransport(AcHttpRequest $req, ?string $token): AcHttpResponse
+    {
+        $ch = curl_init($req->url);
+        curl_setopt_array($ch, self::buildCurlOptions($req, $token));
+        $out = curl_exec($ch);
+        $res = self::buildCurlResponse($ch, $out);
+        curl_close($ch);
+        return $res;
     }
 
     /**
@@ -410,19 +416,10 @@ final class AcServiceClient
 
         $results = [];
         foreach ($handles as $k => $ch) {
-            $out         = curl_multi_getcontent($ch);
-            $status      = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-            $contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-            $err         = curl_error($ch);
-            $errno       = curl_errno($ch);
+            $out = curl_multi_getcontent($ch);
+            $results[$k] = self::buildCurlResponse($ch, $out);
             curl_multi_remove_handle($mh, $ch);
             curl_close($ch);
-
-            if ($errno !== 0 || $out === null || $out === false || $status === 0) {
-                $results[$k] = new AcHttpResponse(0, null, '', $err !== '' ? $err : 'connection_error');
-            } else {
-                $results[$k] = new AcHttpResponse($status, (string)$out, $contentType, '');
-            }
         }
         curl_multi_close($mh);
         return $results;
@@ -544,6 +541,30 @@ function spaProxyServices(): array
 }
 
 /**
+ * Anonymous-GET path patterns declared per upstream proxy service in `includes/features-manifest.json`.
+ *
+ * @return array<string, string[]>
+ */
+function acProxyAnonymousGetPatterns(): array
+{
+    static $patterns = null;
+    if ($patterns !== null) {
+        return $patterns;
+    }
+    $patterns = [];
+    $raw = @file_get_contents(__DIR__ . '/features-manifest.json');
+    $decoded = is_string($raw) ? json_decode($raw, true) : null;
+    foreach ((array)($decoded['features'] ?? []) as $feature) {
+        foreach ((array)($feature['anonymous_proxy_get'] ?? []) as $svc => $rules) {
+            foreach ((array)$rules as $rx) {
+                $patterns[(string)$svc][] = (string)$rx;
+            }
+        }
+    }
+    return $patterns;
+}
+
+/**
  * Whether a proxied service request may fall back to an anonymous upstream call
  * when a signed-in user has no valid Keycloak access token.
  */
@@ -553,15 +574,8 @@ function acServiceProxyAllowsAnonymousFallback(string $service, string $method, 
         return false;
     }
     $clean = ltrim($path, '/');
-    if ($service === 'decks') {
-        if ($clean === 'api/formats' || strpos($clean, 'api/formats/') === 0) {
-            return true;
-        }
-        if ($clean === 'api/decks/public' || strpos($clean, 'api/decks/public/') === 0) {
-            return true;
-        }
-        // Single deck lookup (`GET api/decks/{id}`): public decks can load anonymously; private ones still 401.
-        if (preg_match('#^api/decks/[^/]+$#', $clean)) {
+    foreach (acProxyAnonymousGetPatterns()[$service] ?? [] as $rx) {
+        if (preg_match('#' . str_replace('#', '\\#', $rx) . '#', $clean) === 1) {
             return true;
         }
     }

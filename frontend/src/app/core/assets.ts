@@ -34,6 +34,11 @@ export function biomeIconSrc(biome: 'F' | 'M' | 'O'): string {
   return assetUrl(`assets/biome/${biome}.webp`);
 }
 
+export function flagIconSrc(lang: string): string {
+  const code = /^(en|fr|de|it|es)$/.test(lang) ? lang : 'en';
+  return assetUrl(`assets/flags/${code}.svg`);
+}
+
 export const SET_ICONS: Readonly<Record<string, string>> = {
   CORE: 'fa-kit fa-ext-coreset',
   COREKS: 'fa-kit fa-ks-set-icon',

@@ -52,8 +52,12 @@ describe('DiscoverPage native Angular rendering', () => {
     window.history.replaceState(null, '', window.location.pathname);
     vi.useRealTimers();
     vi.restoreAllMocks();
-    http.verify();
-    resetRuntimeConfigForTests();
+    try {
+      http.verify();
+    } finally {
+      resetRuntimeConfigForTests();
+      TestBed.resetTestingModule();
+    }
   });
 
   it('parses rich Discover text markup including nested bold links without HTML injection', () => {
@@ -109,21 +113,21 @@ describe('DiscoverPage native Angular rendering', () => {
     expect(el.querySelector('#world-panel-intro')?.hasAttribute('hidden')).toBe(false);
     expect(el.querySelector('#world-panel-axiom')?.hasAttribute('hidden')).toBe(true);
 
-    // Clicking Axiom switches tab, updates URL hash, and queries CardCatalogService (/api/v2/card/)
+    // Clicking Axiom switches tab, updates URL hash, and queries CardCatalogService (/api/cards/reference/)
     el.querySelector<HTMLButtonElement>('#world-tab-axiom')?.click();
     fixture.detectChanges();
     expect(el.querySelector('#world-panel-axiom')?.hasAttribute('hidden')).toBe(false);
     expect(window.location.hash).toBe('#world-axiom');
     expect(el.querySelectorAll('#world-panel-axiom .discover-art__frame.ac-skeleton').length).toBe(2);
 
-    const artReqs = http.match((r) => r.url.includes('/api/v2/card/'));
+    const artReqs = http.match((r) => r.url.includes('/api/cards/reference/'));
     expect(artReqs.length).toBe(2);
     for (const [idx, r] of artReqs.entries()) {
       const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
       r.flush({
         reference: ref,
-        name: { fr_FR: `Carte FR ${idx}`, en_US: `Card EN ${idx}` },
-        artist: `Artiste ${idx}`,
+        name: { fr: `Carte FR ${idx}`, en: `Card EN ${idx}` },
+        artists: [{ name: `Artiste ${idx}` }],
         imagePath: 'https://equinox-forbidden-s3.example/should-not-be-used.png',
       });
     }
@@ -174,12 +178,12 @@ describe('DiscoverPage native Angular rendering', () => {
     // Switch to Axiom and load initial pair
     el.querySelector<HTMLButtonElement>('#world-tab-axiom')?.click();
     fixture.detectChanges();
-    const firstReqs = http.match((r) => r.url.includes('/api/v2/card/'));
+    const firstReqs = http.match((r) => r.url.includes('/api/cards/reference/'));
     expect(firstReqs).toHaveLength(2);
     const firstRefs = firstReqs.map((r) => decodeURIComponent(r.request.url.split('/').pop() ?? ''));
     for (const r of firstReqs) {
       const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
-      r.flush({ reference: ref, name: { fr_FR: ref }, artist: 'Artist' });
+      r.flush({ reference: ref, name: { fr: ref }, artists: [{ name: 'Artist' }] });
     }
     await vi.advanceTimersByTimeAsync(0);
     fixture.detectChanges();
@@ -190,11 +194,11 @@ describe('DiscoverPage native Angular rendering', () => {
 
     // After 3000ms, the hero slot rotates to the next hero in the shuffled queue
     await vi.advanceTimersByTimeAsync(3400);
-    const heroRotateReqs = http.match((r) => r.url.includes('/api/v2/card/'));
+    const heroRotateReqs = http.match((r) => r.url.includes('/api/cards/reference/'));
     expect(heroRotateReqs).toHaveLength(1);
     const nextHeroRef = decodeURIComponent(heroRotateReqs[0].request.url.split('/').pop() ?? '');
     expect(nextHeroRef).not.toBe(firstRefs[0]);
-    heroRotateReqs[0].flush({ reference: nextHeroRef, name: { fr_FR: nextHeroRef }, artist: 'Artist 2' });
+    heroRotateReqs[0].flush({ reference: nextHeroRef, name: { fr: nextHeroRef }, artists: [{ name: 'Artist 2' }] });
     await vi.advanceTimersByTimeAsync(400);
     fixture.detectChanges();
     expect(el.querySelector<HTMLImageElement>('#world-panel-axiom [data-slot="hero"] img')?.getAttribute('src')).toContain(nextHeroRef);
@@ -202,19 +206,19 @@ describe('DiscoverPage native Angular rendering', () => {
     // Leaving Axiom to Bravos and returning draws a fresh pair for Axiom
     el.querySelector<HTMLButtonElement>('#world-tab-bravos')?.click();
     fixture.detectChanges();
-    for (const r of http.match((r) => r.url.includes('/api/v2/card/'))) {
+    for (const r of http.match((r) => r.url.includes('/api/cards/reference/'))) {
       const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
-      r.flush({ reference: ref, name: { fr_FR: ref }, artist: 'Bravos Artist' });
+      r.flush({ reference: ref, name: { fr: ref }, artists: [{ name: 'Bravos Artist' }] });
     }
     await vi.advanceTimersByTimeAsync(0);
 
     el.querySelector<HTMLButtonElement>('#world-tab-axiom')?.click();
     fixture.detectChanges();
-    const revisitReqs = http.match((r) => r.url.includes('/api/v2/card/'));
+    const revisitReqs = http.match((r) => r.url.includes('/api/cards/reference/'));
     expect(revisitReqs).toHaveLength(2);
     for (const r of revisitReqs) {
       const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
-      r.flush({ reference: ref, name: { fr_FR: ref }, artist: 'Revisit Artist' });
+      r.flush({ reference: ref, name: { fr: ref }, artists: [{ name: 'Revisit Artist' }] });
     }
     await vi.advanceTimersByTimeAsync(400);
     fixture.detectChanges();

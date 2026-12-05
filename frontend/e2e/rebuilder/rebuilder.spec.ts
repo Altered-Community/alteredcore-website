@@ -495,7 +495,7 @@ test.describe('ReBuilder in the shell · signed in', () => {
     test.skip(compact, 'the menu is checked on the desktop header');
     await login(page, 'alice', `${DECKS}?lang=en`);
     await expect(page.getByRole('list', { name: LABELS.en.myDecks })).toBeVisible();
-    const dropdown = page.locator('header button.dropdown-toggle[title="Decks"]');
+    const dropdown = page.locator('header button.az-dropdown-toggle[title="Decks"]');
     if ((await dropdown.count()) > 0) await dropdown.first().click();
     const entry = page.locator(`header a[href$="${DECKS}"]`).first();
     // One entry for the decks pages, the site's own URL: no « Re:Builder (beta) » entry anymore.

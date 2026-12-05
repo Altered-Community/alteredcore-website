@@ -55,3 +55,7 @@ A pressed key goes down by 2 px while the button is held.
   word otherwise.
 - Keys are at least `--ac-control-md` tall; use the default size where touch matters.
 - The pressed state is not shown by colour alone: the key is also lower and has no edge.
+
+## Frameworks
+
+- **Angular SPA (`frontend/`)**: templates render `.ac-keys` and `.ac-key` directly on native `<button type="button">` elements with `[attr.aria-pressed]`.

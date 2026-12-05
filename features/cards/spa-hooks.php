@@ -17,6 +17,13 @@ return [
     'disabled_flags' => [
         'collectionMode' => false,
     ],
+    'service_status' => static fn (): array => [
+        [
+            'label'    => 'Cards API',
+            'ok'       => defined('CARDS_API_URL') && CARDS_API_URL !== '',
+            'optional' => false,
+        ],
+    ],
     'route_meta' => static function (string $slug, string $subPath, array $query, string $lang): ?array {
         if ($slug !== 'card' || $subPath !== '') {
             return null;

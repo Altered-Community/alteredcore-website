@@ -17,6 +17,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action   = (string)($_POST['action'] ?? '');
     $id       = trim((string)($_POST['id'] ?? ''));
     $isNew    = ($_POST['is_new'] ?? '') === '1';
+    $isDelete = in_array($action, ['creature-delete', 'spot-delete'], true);
+    if ($isDelete ? !adminCanDelete() : ($isNew ? !adminCanCreate() : !adminCanEdit())) {
+        flash('You do not have permission to modify hidden creatures.', 'error');
+        redirect($_hcUrl);
+    }
     $existing = hcConfig();
 
     if ($action === 'creature') {

@@ -2,17 +2,7 @@
 
 ## Quick start
 
-```bash
-git clone https://github.com/Altered-Community/alteredcore-website.git
-cd alteredcore-website
-git checkout preprod
-cp config.local.php.example config.local.php
-docker compose up --build
-```
-
-The site runs at **http://localhost:8080**. phpMyAdmin is available at **http://localhost:8081**. The project folder is mounted into the container — file edits are served immediately without rebuilding.
-
-Log in at **http://localhost:8080/admin** with `admin` / `admin` (pre-seeded — change the password before any public deployment).
+Check out the **`preprod`** branch and start the local Docker stack — see [README.md](README.md#quick-start-docker) (or [README.md § Full stack](README.md#full-stack-keycloak-decks-api-angular-spa) for Keycloak, mock services, and the Angular 22 SPA).
 
 ---
 
@@ -32,7 +22,7 @@ your fork / feature branch  →  PR  →  preprod  →  main
 
 ## Contributing a feature module
 
-Domain features live under `features/<domain>/` and are wired in `includes/features.php`. The unified Angular 22 Full-SPA lives under `frontend/`.
+Domain features live under `features/<domain>/` (backend/admin) and `frontend/src/app/features/<domain>/` (Angular 22 Full-SPA), declared in `includes/features-manifest.json` (`includes/FeaturePolicy.php`) with API routes in `includes/api.php`.
 
 ### Workflow
 
@@ -47,11 +37,15 @@ Domain features live under `features/<domain>/` and are wired in `includes/featu
    ```bash
    git checkout -b feature/my-feature
    ```
-4. **Add or edit your module** under `features/<domain>/` and declare its pages, admin sections, assets, and API routes in `includes/features.php` (`featureDefinitions()` and `featureApiRoutes()`).
-5. **Test locally** against the Docker stack and run `php tests/run.php`.
-6. **Commit your changes:**
+4. **Add or edit your module** under `features/<domain>/` and `frontend/src/app/features/<domain>/`, declare its pages, admin sections, and metadata in `includes/features-manifest.json` (`FeaturePolicy`), and register API routes in `includes/api.php` (`featureApiRoutes()`).
+5. **Test locally** against the Docker stack:
    ```bash
-   git add features/my-feature/ includes/features.php
+   php tests/run.php
+   (cd frontend && npm run lint && npm test && npm run build)
+   ```
+6. **Commit and push your changes:**
+   ```bash
+   git add features/my-feature/ frontend/src/app/features/my-feature/ includes/features-manifest.json includes/api.php
    git commit -m "my-feature: short description"
    git push origin feature/my-feature
    ```
@@ -67,7 +61,7 @@ For bug fixes or improvements to the core site (not a feature module):
    ```bash
    git checkout -b fix/my-fix
    ```
-2. Make your changes, commit, push to your fork.
+2. Make your changes, run the checks, commit, and push to your fork.
 3. Open a Pull Request targeting **`preprod`**.
 
 ---
@@ -80,17 +74,18 @@ When `preprod` is tested and stable:
 
 ```bash
 git push origin preprod:main
-# Then: git ftp push (see FTP deployment below)
 ```
+
+Pushing to `main` automatically triggers the production deployment workflow.
 
 ---
 
 ## Code conventions
 
-- **PHP 8.4.** Production and preprod run PHP 8.4.27 (Docker image php:8.4.27-apache). PHP 8 syntax is fine; keep new code free of PHP 8.5-only features.
-- **Plain PHP, no Composer.** Backend PHP uses zero Composer dependencies and deploys directly via FTP/SFTP; the public front-end is the unified Angular 22 Full-SPA (`frontend/`), built in CI (`npm ci && npm run build`) into `frontend/dist/`.
+- **PHP 8.4.** Production and preprod run PHP 8.4.27 (Docker image `php:8.4.27-apache`). PHP 8 syntax is fine; keep new code free of PHP 8.5-only features.
+- **Plain PHP, no Composer.** Backend PHP uses zero Composer dependencies; the public front-end is the unified Angular 22 Full-SPA (`frontend/`), built in CI (`npm ci && npm run build`) into `frontend/dist/`.
 - **Comments in English.**
-- **Interface: the design system.** Every screen uses `design-system/` (read its `README.md`): colours, sizes, radii and shadows come from the `--ac-*` tokens (`design-system/tokens/tokens.css`, the only file with raw values), components are the `ac-*` classes, icons are Lucide (`ac_icon('name')` in PHP, `<ac-icon>` in Angular). Light/dark and pointer/touch are handled by the tokens: no `[data-theme]` rule in page or feature CSS. `php tests/run.php` rejects hard-coded colours.
+- **Interface: the design system.** Every screen uses `design-system/` (`--ac-*` tokens, `ac-*` classes, Angular `frontend/src/app/ui/` primitives, Lucide icons) — read [design-system/README.md](design-system/README.md) before writing UI code. `php tests/run.php` enforces token and component rules.
 - **Keep domain code in `features/` and `frontend/src/app/features/`.** Only put genuinely site-wide infrastructure (auth, routing, BFF site endpoints, admin) in core (`includes/`, `admin/`, `api/v1/site/`). Domain API endpoints and feature business logic belong in `features/<domain>/`, with their UI in `frontend/src/app/features/<domain>/`.
 - **Keep it simple.** The PHP backend runs on standard PHP hosting (or shared hosting) with MariaDB/MySQL — no root access needed.
 
@@ -102,72 +97,10 @@ This project is licensed under **GPL-3.0** with an attribution requirement. If y
 
 ---
 
-## FTP deployment
+## Deployment
 
-Deployment uses **git-ftp**, which uploads only files that changed since the last deploy.
+Deployments to **preprod** (on push to `preprod`) and **production** (on push to `main`) are fully automated by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (also runnable manually via `workflow_dispatch`):
 
-```bash
-# Install (once)
-sudo apt install git-ftp   # Debian/Ubuntu
-brew install git-ftp       # macOS
-
-# Store credentials in git config (once per machine — stored locally, never committed)
-git config git-ftp.url      ftp://ftp.example.com/public_html/
-git config git-ftp.user     ftpuser
-git config git-ftp.password ftppassword
-
-# First deploy from main
-git checkout main
-git ftp init
-
-# Subsequent deploys (after promoting preprod → main)
-git ftp push
-```
-
-The `.git-ftp-ignore` file at the repository root lists **tracked files** that should never be uploaded to the server. Files already in `.gitignore` are not tracked by git and therefore invisible to git-ftp — no need to list them twice.
-
-```
-docker/
-docker-compose.yml
-Dockerfile
-README.md
-LICENSE.md
-CONTRIBUTING.md
-git-manager.py
-```
-
-If a feature has its own instance-specific config, add it here too (e.g. `features/<domain>/config.local.php`).
-
-### Credentials
-
-Store FTP credentials in the **local** git config (`.git/config` in your clone — never committed):
-
-```bash
-git config git-ftp.url      ftp://ftp.example.com/public_html/
-git config git-ftp.user     ftpuser
-git config git-ftp.password ftppassword
-```
-
-Never use `git config --global` for credentials — that would expose them to every repository on your machine. Alternatively, store them in `~/.netrc` (chmod 600) or pass them via the `GIT_FTP_USER` / `GIT_FTP_PASSWORD` environment variables (useful in CI pipelines).
-
-### Multiple servers (scopes)
-
-Use named scopes when you have more than one target (e.g. staging + production):
-
-```bash
-git config git-ftp.production.url      ftp://ftp.example.com/public_html/
-git config git-ftp.production.user     ftpuser
-git config git-ftp.production.password secret
-
-git config git-ftp.staging.url      ftp://staging.example.com/public_html/
-git config git-ftp.staging.user     ftpuser2
-git config git-ftp.staging.password secret2
-
-git ftp push --scope production
-git ftp push --scope staging
-git ftp init --scope staging    # first-time deploy to that scope
-```
-
-**Never run `git ftp init` on a live server** that already has config files — use `git ftp push`. The `init` command marks the current git state as deployed but does not overwrite server-only files.
-
-Files not tracked in git (like `uploads/`) are never touched by git-ftp and are always preserved.
+1. **Build**: compiles the unified Angular 22 SPA on Node 22 (`cd frontend && npm ci && npm run build`) into `frontend/dist/`.
+2. **Allowlist sync (`lftp`)**: transfers only allowlisted directories, root files, and `frontend/dist/` over FTP/FTPS/SFTP (hash-gated per directory; server-only files such as `config.local.php`, `uploads/`, and admin-edited feature `.json` files — shipped as `.json.dist` — are preserved).
+3. **Bootstrap & DB migrations (SSH)**: runs `php sql/bootstrap.php` on the server to seed missing `.json` files from `.json.dist`, initialize a fresh schema, or apply pending SQL migrations.

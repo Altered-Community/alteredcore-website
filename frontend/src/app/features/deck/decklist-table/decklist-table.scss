@@ -137,7 +137,7 @@ button.name:focus-visible {
 .sq {
   width: 12px;
   height: 12px;
-  border-radius: 3px;
+  border-radius: var(--ac-radius-xs);
 }
 .foret {
   background: var(--ac-terrain-forest);

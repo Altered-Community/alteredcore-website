@@ -20,6 +20,7 @@ import type {
   Localized,
 } from './models';
 import { localizedText, rarityFromReference } from './models';
+import { setOfReference } from './card-art';
 import { encodeLegacyStat, encodeUnifiedStat } from './numeric-filter';
 
 export type { HeroGroup } from './models';
@@ -257,16 +258,17 @@ export class CardCatalogService {
     return page$;
   }
 
-  /** Fetch a single Unique or non-Unique card by reference (`GET /api/v2/card/{ref}` with CardApi fallback). */
+  /** Fetch a single Unique or non-Unique card by reference (CardApi first per PR #218, `/api/v2/card/{ref}` fallback). */
   byReference(reference: string, locale = 'en'): Observable<Card> {
-    const legacy$ = this.http.get<Card>(
+    const cardApi$ = this.http.get<Card>(
       `${this.cardApiBaseUrl}/api/cards/reference/${encodeURIComponent(reference)}`,
       { params: { locale } },
     );
-    if (!this.baseUrl) return legacy$;
-    return this.http
+    if (!this.baseUrl) return cardApi$;
+    const unified$ = this.http
       .get<CardV2>(`${this.baseUrl}/api/v2/card/${encodeURIComponent(reference.trim().toUpperCase())}`)
-      .pipe(map(toCard), catchError(() => legacy$));
+      .pipe(map(toCard));
+    return cardApi$.pipe(catchError(() => unified$));
   }
 
   /**
@@ -373,7 +375,7 @@ export class CardCatalogService {
         const out: CardGroupPrint[] = [];
         const seen = new Set<string>();
         for (const cg of resp.member ?? []) {
-          const groupName = localizedValue(cg.name, lang);
+          const groupName = localizedText(cg.name, lang);
           if (groupName !== trimmedName) continue;
           if (cg.rarity?.reference?.toUpperCase() === 'UNIQUE') continue;
           for (const c of cg.cards ?? []) {
@@ -839,12 +841,6 @@ function normalizeLoreEntries(rawEntries: readonly RawLoreEntry[]): CardGroupLor
   return out;
 }
 
-function localizedValue(value: Localized | string | undefined, lang: string): string {
-  if (!value) return '';
-  if (typeof value === 'string') return value;
-  return value[lang] || value['en'] || Object.values(value).find((v): v is string => !!v) || '';
-}
-
 function inferPrintVariation(reference: string): string {
   const parts = reference.toUpperCase().split('_');
   if (parts[2] === 'P') return 'promo';
@@ -854,7 +850,8 @@ function inferPrintVariation(reference: string): string {
 }
 
 function normalizeSiblingPrint(c: CardGroupPrint, groupRarity?: { reference?: string }): CardGroupPrint {
-  const setObj = c.cardSet ?? c.set ?? (c.reference.split('_')[1] ? { reference: c.reference.split('_')[1] } : undefined);
+  const setFromRef = setOfReference(c.reference);
+  const setObj = c.cardSet ?? c.set ?? (setFromRef ? { reference: setFromRef } : undefined);
   const rarity = c.rarity ?? groupRarity ?? { reference: rarityFromReference(c.reference) };
   return {
     reference: c.reference,
@@ -909,7 +906,7 @@ function heroVariation(c: CardV2): string {
   if (c.isSerialized) return 'serialized';
   if (c.product === 'P') return 'promo';
   if (c.product === 'A') return 'alt-art';
-  if (c.set?.reference === 'COREKS' || c.reference.split('_')[1] === 'COREKS') return 'kickstarter';
+  if (c.set?.reference === 'COREKS' || setOfReference(c.reference) === 'COREKS') return 'kickstarter';
   return 'standard';
 }
 

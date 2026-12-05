@@ -8,6 +8,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Invalid token.', 'error');
         redirect(BASE_URL . '/admin/feature?section=tournament-settings');
     }
+    if (!adminCanEdit()) {
+        flash('You do not have permission to edit settings.', 'error');
+        redirect(BASE_URL . '/admin/feature?section=tournament-settings');
+    }
 
     $apiUrl = trim($_POST['api_url'] ?? '');
     trSaveApiUrl($apiUrl);

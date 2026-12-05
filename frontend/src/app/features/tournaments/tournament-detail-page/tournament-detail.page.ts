@@ -433,7 +433,7 @@ export class TournamentDetailPage {
       );
       if (created?.id) {
         if (this.features.isPageVisible('deck')) {
-          void this.router.navigate(['/pages/deck'], { queryParams: { id: created.id } });
+          void this.router.navigate(['/pages/decks', created.id]);
         }
       } else {
         this.feedback.set($localize`:@@common.error:Une erreur est survenue.`);

@@ -27,12 +27,32 @@ const creature = (page: Page) => page.locator('cotton-fall img.ball');
 
 type Reply = { code: string | null; new?: boolean; found?: string[] };
 
-async function clickCreature(page: Page): Promise<Reply> {
-  const reply = page.waitForResponse((res) => res.url().endsWith(FIND));
-  await creature(page).first().dispatchEvent('click');
-  const res = await reply;
-  expect(res.status()).toBe(200);
-  return (await res.json()) as Reply;
+async function clickCreature(page: Page, afterClick?: () => Promise<void>): Promise<Reply> {
+  let resolveReply!: (reply: { status: number; body: string }) => void;
+  const replyPromise = new Promise<{ status: number; body: string }>((resolve) => {
+    resolveReply = resolve;
+  });
+  const pattern = `**${FIND}`;
+  await page.route(pattern, async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    const res = await route.fetch();
+    const status = res.status();
+    const body = await res.text();
+    await route.fulfill({ response: res, body });
+    resolveReply({ status, body });
+  });
+  try {
+    await creature(page).first().dispatchEvent('click');
+    if (afterClick) await afterClick();
+    const { status, body } = await replyPromise;
+    expect(status).toBe(200);
+    return JSON.parse(body) as Reply;
+  } finally {
+    await page.unroute(pattern);
+  }
 }
 
 test('a visitor finds a creature, counted in their browser, with the spot\'s code', async ({ page }, testInfo) => {
@@ -41,17 +61,19 @@ test('a visitor finds a creature, counted in their browser, with the spot\'s cod
   await expect(creature(page)).toHaveCount(1);
   const normal = await creature(page).getAttribute('src');
 
-  const reply = await clickCreature(page);
+  // Check the temporary click-image swap right after click (cotton-fall reverts after 800 ms).
+  const reply = await clickCreature(page, async () => {
+    await expect(creature(page)).not.toHaveAttribute('src', normal!);
+  });
   expect(reply).toEqual({ code: 'E2E-CODE' });
   const toast = page.locator('.ac-toast');
   await expect(toast).toContainText(new RegExp(`^Trouvé : ${NAME} ! 1/\\d+ · Code : E2E-CODE Connecte-toi`));
   await expect(toast.getByRole('button', { name: 'Copier' })).toBeVisible();
-  // The clicked image (here the cotton ball's own).
-  await expect(creature(page)).not.toHaveAttribute('src', normal!);
   await evidence(page, testInfo, 'hidden-creatures-found');
 
   // Again on the next visit: already found, same count.
   await page.reload();
+  await expect(creature(page)).toHaveCount(1);
   await clickCreature(page);
   await expect(toast).toContainText(new RegExp(`^${NAME}, déjà trouvé \\(1/\\d+\\)`));
 });
@@ -72,8 +94,10 @@ test('a spot only counts once its page was shown', async ({ page }) => {
 });
 
 test('an event spot: the creature crosses the screen when the page sends the event', async ({ page }) => {
+  const privacyState = page.waitForResponse((r) => r.url().includes(`${STATE}?page=privacy`) && r.ok());
   await page.goto(EVENT_PAGE);
   await skipWithoutFixtures(page);
+  await privacyState;
   await expect(creature(page)).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('ac-hidden-spot', { detail: 'e2e' })));
   await expect(creature(page)).toHaveCount(1);
@@ -81,8 +105,10 @@ test('an event spot: the creature crosses the screen when the page sends the eve
 
 test('a link spot: the creature is there when the visitor comes back from the site', async ({ page, context }) => {
   await context.route('https://example.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Elsewhere</p>' }));
+  const privacyState = page.waitForResponse((r) => r.url().includes(`${STATE}?page=privacy`) && r.ok());
   await page.goto(EVENT_PAGE);
   await skipWithoutFixtures(page);
+  await privacyState;
   const addLink = (target: string) => page.evaluate((t) => {
     const a = Object.assign(document.createElement('a'), { href: 'https://example.test/', textContent: 'Elsewhere', target: t });
     a.id = 'e2e-link';
@@ -96,7 +122,9 @@ test('a link spot: the creature is there when the visitor comes back from the si
   await page.goBack();
   await expect(creature(page)).toHaveCount(1);
   // Released once: not on the next page.
+  const revisitState = page.waitForResponse((r) => r.url().includes(`${STATE}?page=privacy`) && r.ok());
   await page.goto(EVENT_PAGE);
+  await revisitState;
   await expect(creature(page)).toHaveCount(0);
 
   // A new tab: right away on the page the visitor left.
@@ -124,6 +152,7 @@ test('a signed-in player finds the Test hand creature, then another: recorded on
   expect(fromTestHand.found).toContain('e2e-test-hand');
 
   await page.goto(LOAD_PAGE);
+  await expect(creature(page)).toHaveCount(1);
   const fromNews = await clickCreature(page);
   expect(fromNews.found).toEqual(expect.arrayContaining(['e2e-load', 'e2e-test-hand']));
   const total = await page.evaluate(async (stateUrl) => {

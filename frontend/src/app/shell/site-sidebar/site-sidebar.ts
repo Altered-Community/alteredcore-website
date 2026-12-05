@@ -20,6 +20,8 @@ export class AcSiteSidebar {
 
   protected readonly siteName = this.bootstrap.siteName;
   protected readonly logoPath = this.bootstrap.logoPath;
+  protected readonly logoWidth = this.bootstrap.logoWidth;
+  protected readonly logoHeight = this.bootstrap.logoHeight;
   protected readonly items = computed(() =>
     this.bootstrap.sidebar().map((item) => ({
       ...item,

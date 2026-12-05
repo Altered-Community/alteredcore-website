@@ -4,7 +4,7 @@
     <div class="sidebar-header">
       <a routerLink="/" class="sidebar-brand" (click)="close()">
         @if (logoPath(); as logo) {
-          <img [src]="logo" [alt]="siteName()" class="sidebar-logo" />
+          <img [src]="logo" [alt]="siteName()" [attr.width]="logoWidth()" [attr.height]="logoHeight()" class="sidebar-logo" />
         }
         <span class="sidebar-brand-name">{{ siteName() }}</span>
       </a>

@@ -50,6 +50,12 @@ return [
         $qs = http_build_query($params + $rest);
         return $base . '/pages/' . $page . ($qs !== '' ? '?' . $qs : '');
     },
+    'subpath_validators' => [
+        'decks' => static fn (string $subPath): bool => ($subPath === 'new')
+            || (bool)preg_match('#^[^/]+(?:/(?:cartes|deck|description|main|edit(?:/(?:apercu|deck|main))?))?$#', $subPath),
+        'rebuilder' => static fn (string $subPath): bool => ($subPath === 'decks' || $subPath === 'decks/new' || $subPath === 'deck' || $subPath === 'deckbuilder')
+            || (bool)preg_match('#^decks/[^/]+(?:/(?:cartes|deck|description|main|edit(?:/(?:apercu|deck|main))?))?$#', $subPath),
+    ],
     'route_meta' => static function (string $slug, string $subPath, array $query, string $lang): ?array {
         $deckId = '';
         if (in_array($slug, ['deck', 'deckbuilder'], true) && !empty($query['id'])) {

@@ -157,7 +157,7 @@ panel around it).
 
 ## Frameworks
 
-- **Angular** (`frontend/src/app/ui/nav/`):
+- **Angular SPA (`frontend/src/app/ui/nav/`)**:
 
 ```html
 <ac-tabs ariaLabel="Sections" [tabs]="[{ id: 'cards', label: 'Cartes', count: 40 }, { id: 'stats', label: 'Stats' }]" [(active)]="tab" appearance="underline" />
@@ -165,22 +165,5 @@ panel around it).
 ```
 
 `ac-tabs`: `tabs` (`{ id, label, count? }[]`, `count: null` while it loads), two-way `active`, `appearance` (`underline` |
-`pill`), `ariaLabel`. Menus are built with the overlay service (`ui/overlay/`) and the
+`pill`), `ariaLabel`. Menus are built with the overlay service (`frontend/src/app/ui/overlay/`) and the
 `ac-menu` classes.
-
-- **React**:
-
-```tsx
-export function Tabs({ label, tabs, active, onChange, pill }: TabsProps) {
-  return (
-    <div className={cx('ac-tabs', pill ? 'ac-tabs--pill' : 'ac-tabs--underline')} role="tablist" aria-label={label}>
-      {tabs.map(t => (
-        <button key={t.id} type="button" role="tab" aria-selected={t.id === active}
-                tabIndex={t.id === active ? 0 : -1} onClick={() => onChange(t.id)}>
-          {t.label}{t.count != null && <span className="ac-tabs__count">{t.count}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}
-```

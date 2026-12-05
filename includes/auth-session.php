@@ -166,9 +166,15 @@ final class AuthSessionManager
     }
 
     /** @return string|false */
-    public function decrypt(string $ciphertext)
+    public function decrypt(string $ciphertext, bool $allowLegacyCbc = true)
     {
-        return $this->cipher->decrypt($ciphertext);
+        return $this->cipher->decrypt($ciphertext, $allowLegacyCbc);
+    }
+
+    /** @return string|false */
+    public function decryptAuthenticated(string $ciphertext)
+    {
+        return $this->cipher->decryptAuthenticated($ciphertext);
     }
 
     // ── Session Clearing & Global Logout ────────────────────────────────────
@@ -356,6 +362,56 @@ final class AuthSessionManager
     }
 
     /**
+     * Shared refresh-token validation, decryption, and exchange flow for
+     * `getAccessToken()` and `restoreKcSession()`.
+     *
+     * @return array{ok: bool, user?: array<string, mixed>, tokens?: array<string, mixed>}
+     */
+    private function refreshStoredToken(
+        int $userId,
+        bool $withProfile,
+        bool $trackTransient,
+        bool $includeScope
+    ): array {
+        $user = $this->loadUserTokenRow($userId, $withProfile);
+        if ($user === null) {
+            if ($trackTransient) {
+                $this->transientFailed[$userId] = true;
+            }
+            return ['ok' => false];
+        }
+        if (!$user || empty($user['kc_refresh_token'])) {
+            $this->clearKcSession();
+            return ['ok' => false];
+        }
+
+        $rtExp = (int)($user['kc_token_expiry'] ?? 0);
+        if ($rtExp > 0 && $rtExp <= $this->now()) {
+            $this->dropRefreshToken($userId);
+            return ['ok' => false];
+        }
+
+        $refreshToken = $this->decrypt((string)$user['kc_refresh_token']);
+        if (!$refreshToken) {
+            $this->dropRefreshToken($userId);
+            return ['ok' => false];
+        }
+
+        $result = $this->exchangeRefreshToken($refreshToken, $includeScope);
+        if ($result['tokens'] === null) {
+            if ($result['rejected']) {
+                $this->dropRefreshToken($userId);
+            } elseif ($trackTransient) {
+                $this->transientFailed[$userId] = true;
+            }
+            return ['ok' => false];
+        }
+
+        $this->saveTokens($userId, $result['tokens']);
+        return ['ok' => true, 'user' => $user, 'tokens' => $result['tokens']];
+    }
+
+    /**
      * @return string|false
      */
     public function getAccessToken(int $userId)
@@ -377,41 +433,11 @@ final class AuthSessionManager
             return false;
         }
 
-        $row = $this->loadUserTokenRow($userId, false);
-        if ($row === null) {
-            $this->transientFailed[$userId] = true;
+        $refreshed = $this->refreshStoredToken($userId, false, true, true);
+        if (!$refreshed['ok']) {
             return false;
         }
-
-        if (!$row || empty($row['kc_refresh_token'])) {
-            $this->clearKcSession();
-            return false;
-        }
-
-        $rtExp = (int)($row['kc_token_expiry'] ?? 0);
-        if ($rtExp > 0 && $rtExp <= $this->now()) {
-            $this->dropRefreshToken($userId);
-            return false;
-        }
-
-        $refreshToken = $this->decrypt((string)$row['kc_refresh_token']);
-        if (!$refreshToken) {
-            $this->dropRefreshToken($userId);
-            return false;
-        }
-
-        $result = $this->exchangeRefreshToken($refreshToken, true);
-        if ($result['tokens'] === null) {
-            if ($result['rejected']) {
-                $this->dropRefreshToken($userId);
-            } else {
-                $this->transientFailed[$userId] = true;
-            }
-            return false;
-        }
-
-        $this->saveTokens($userId, $result['tokens']);
-        return $result['tokens']['access_token'];
+        return $refreshed['tokens']['access_token'];
     }
 
     // ── Remember Cookie & Session Restoration ───────────────────────────────
@@ -438,7 +464,7 @@ final class AuthSessionManager
             return false;
         }
 
-        $decoded = $this->decrypt((string)$cookies['kc_remember']);
+        $decoded = $this->decryptAuthenticated((string)$cookies['kc_remember']);
         if (!$decoded) {
             $this->clearKcSession();
             return false;
@@ -462,38 +488,13 @@ final class AuthSessionManager
             return false;
         }
 
-        $userId = (int)$data['uid'];
-        $user   = $this->loadUserTokenRow($userId, true);
-        if ($user === null) {
+        $userId    = (int)$data['uid'];
+        $refreshed = $this->refreshStoredToken($userId, true, false, false);
+        if (!$refreshed['ok']) {
             return false;
         }
-        if (!$user || empty($user['kc_refresh_token'])) {
-            $this->clearKcSession();
-            return false;
-        }
-
-        $rtExp = (int)($user['kc_token_expiry'] ?? 0);
-        if ($rtExp > 0 && $rtExp <= $this->now()) {
-            $this->dropRefreshToken($userId);
-            return false;
-        }
-
-        $refreshToken = $this->decrypt((string)$user['kc_refresh_token']);
-        if (!$refreshToken) {
-            $this->dropRefreshToken($userId);
-            return false;
-        }
-
-        $result = $this->exchangeRefreshToken($refreshToken, false);
-        if ($result['tokens'] === null) {
-            if ($result['rejected']) {
-                $this->dropRefreshToken($userId);
-            }
-            return false;
-        }
-        $tokens = $result['tokens'];
-
-        $this->saveTokens($userId, $tokens);
+        $user   = $refreshed['user'];
+        $tokens = $refreshed['tokens'];
 
         $storeUserData = (bool)$this->cfg('STORE_KC_USER_DATA', true);
         $userInfo      = null;

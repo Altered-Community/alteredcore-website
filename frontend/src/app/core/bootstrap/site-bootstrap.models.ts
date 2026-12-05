@@ -67,6 +67,8 @@ export interface SiteBootstrapPayload {
   baseUrl: string;
   siteName: string;
   logoPath: string;
+  logoWidth?: number | null;
+  logoHeight?: number | null;
   lang: SiteLang;
   uiLang: UiLang;
   user: SiteUser | null;

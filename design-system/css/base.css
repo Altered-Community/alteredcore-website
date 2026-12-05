@@ -1,7 +1,7 @@
 /*
  * AlteredCore design system — base rules: document defaults and the SPA root.
- * Loaded by the shell in <head> and injected into every SPA shadow root
- * (js/altered-core-host.js), so .ac-spa-root gets the same defaults as the page.
+ * Loaded by the document shell (`spa-entry.php`, `includes/header.php`) so the Angular SPA and legacy
+ * admin/code pages share the same document defaults.
  */
 
 /* What the browser scrolls to the top (keyboard focus, scrollIntoView, #anchors, find in page) stops under the
@@ -10,9 +10,8 @@ html {
   scroll-padding-top: calc(var(--ac-page-top) + var(--ac-scroll-top-offset));
 }
 
-/* .ac-spa-placeholder: the server's skeleton of an SPA page (includes/spa.php), shown through a slot of the SPA
-   shadow root while it loads. An SPA stylesheet that resets its host (`:host { all: initial }`) cuts what the
-   skeleton inherits from the page: without its own font and colour it turns serif once that stylesheet loads. */
+/* .ac-spa-placeholder: first-paint skeleton before the Angular SPA finishes hydrating. Setting its font and
+   background explicitly avoids any flash of unstyled defaults while stylesheets finish parsing. */
 body,
 .ac-spa-root,
 .ac-spa-placeholder {

@@ -53,7 +53,7 @@ assertSame(true, count($migStmts) >= 10, 'migration_011_feature_tables.sql split
 assertSame(3, count($mig12Stmts), 'migration_012_consolidate_feature_settings.sql splits into 3 INSERT statements');
 assertSame(2, count($mig13Stmts), 'migration_013_hero_tier_list_nav.sql splits into 2 statements');
 assertSame(1, count($mig14Stmts), 'migration_014_admin_feature_permissions.sql splits into 1 statement');
-assertSame(2, count($mig15Stmts), 'migration_015_features_admin.sql splits into 2 INSERT statements (admin grant + plugins migration)');
+assertSame(3, count($mig15Stmts), 'migration_015_features_admin.sql splits into 3 statements (admin grant, plugins migration, legacy cleanup)');
 
 $badStarts = [];
 foreach (array_merge($schemaStmts, $migStmts, $mig12Stmts, $mig13Stmts, $mig14Stmts, $mig15Stmts) as $stmt) {

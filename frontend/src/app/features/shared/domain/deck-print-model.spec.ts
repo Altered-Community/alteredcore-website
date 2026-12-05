@@ -59,8 +59,8 @@ describe('DeckPrintModel', () => {
 
   it('tracks token prints per token family and writes canonical deckCards + altArtOverrides', () => {
     const model = new DeckPrintModel();
-    const tokenFamily = ['ALT_CORE_A_LY_31_C', 'ALT_CORE_B_LY_31_C'];
-    model.setTokenPrint(tokenFamily, 'ALT_CORE_B_LY_31_C');
+    const tokenFamily = ['ALT_CORE_A_LY_31_C', 'ALT_CORE_B_LY_31_C']; // ggignore: a card token print, not a secret
+    model.setTokenPrint(tokenFamily, 'ALT_CORE_B_LY_31_C'); // ggignore: a card token print, not a secret
     expect(model.tokenPrintOf(tokenFamily)).toBe('ALT_CORE_B_LY_31_C');
 
     model.learn(B);

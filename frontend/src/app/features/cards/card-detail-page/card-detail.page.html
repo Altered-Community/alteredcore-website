@@ -45,39 +45,7 @@
           <div class="ac-segmented card-detail-langs" role="group" i18n-aria-label="@@cardDetail.langLabel" aria-label="Langue de la carte">
             @for (l of availableLangs(); track l) {
               <button type="button" [attr.aria-pressed]="cardLang() === l" (click)="switchCardLang(l)">
-                @if (l === 'en') {
-                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
-                    <rect width="16" height="12" fill="#012169" />
-                    <path d="M0 0L16 12M16 0L0 12" stroke="#ffffff" stroke-width="2.2" />
-                    <path d="M0 0L16 12M16 0L0 12" stroke="#C8102E" stroke-width="1.1" />
-                    <path d="M8 0V12M0 6H16" stroke="#ffffff" stroke-width="3.6" />
-                    <path d="M8 0V12M0 6H16" stroke="#C8102E" stroke-width="2" />
-                  </svg>
-                } @else if (l === 'fr') {
-                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
-                    <rect width="5.34" height="12" x="0" fill="#002395" />
-                    <rect width="5.34" height="12" x="5.33" fill="#ffffff" />
-                    <rect width="5.34" height="12" x="10.66" fill="#ED2939" />
-                  </svg>
-                } @else if (l === 'de') {
-                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
-                    <rect width="16" height="4" y="0" fill="#000000" />
-                    <rect width="16" height="4" y="4" fill="#DD0000" />
-                    <rect width="16" height="4" y="8" fill="#FFCE00" />
-                  </svg>
-                } @else if (l === 'it') {
-                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
-                    <rect width="5.34" height="12" x="0" fill="#009246" />
-                    <rect width="5.34" height="12" x="5.33" fill="#ffffff" />
-                    <rect width="5.34" height="12" x="10.66" fill="#CE2B37" />
-                  </svg>
-                } @else if (l === 'es') {
-                  <svg class="card-lang-flag" viewBox="0 0 16 12" aria-hidden="true">
-                    <rect width="16" height="3" y="0" fill="#AA151B" />
-                    <rect width="16" height="6" y="3" fill="#F1BF00" />
-                    <rect width="16" height="3" y="9" fill="#AA151B" />
-                  </svg>
-                }
+                <img [src]="flagSrc(l)" class="card-lang-flag" width="16" height="12" alt="" aria-hidden="true" />
                 <span>{{ l | uppercase }}</span>
               </button>
             }
@@ -317,7 +285,7 @@
                               <img [src]="fUrl" [alt]="dfCode" class="card-deck-faction-img" />
                             }
                             <div class="card-deck-body">
-                              <ac-feature-link path="/pages/deck" [queryParams]="{ id: d.id }" linkClass="ac-text-strong card-deck-name">{{ d.name }}</ac-feature-link>
+                              <ac-feature-link [path]="'/pages/decks/' + d.id" linkClass="ac-text-strong card-deck-name">{{ d.name }}</ac-feature-link>
                               <div class="card-deck-meta ac-text-caption ac-text-muted">
                                 @if (deckHeroName(d); as hero) {
                                   <span>{{ hero }}</span>

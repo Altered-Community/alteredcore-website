@@ -1,6 +1,7 @@
 import { assetUrl } from '../../../core/asset-url';
 import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
+import { printParts } from './deck-prints';
 import type { Locale } from './models';
 
 function cdnBase(): string {
@@ -13,7 +14,19 @@ export function cardBackUrl(): string {
 }
 
 export function setOfReference(ref: string): string {
-  return ref.split('_')[1] ?? '';
+  return printParts(ref)?.set ?? ref.split('_')[1] ?? '';
+}
+
+export function factionOfReference(ref: string): string {
+  return printParts(ref)?.faction ?? ref.split('_')[3] ?? '';
+}
+
+export function rarityOfReference(ref: string): string {
+  return printParts(ref)?.rarity ?? ref.split('_')[5] ?? '';
+}
+
+export function isOutOfFactionReference(ref: string): boolean {
+  return rarityOfReference(ref).toUpperCase() === 'R2';
 }
 
 const UNIQUE_REF = /^(ALT_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$/;

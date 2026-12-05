@@ -362,9 +362,9 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
     expect(filterChips(f, 'collection').map((c) => c.id)).not.toContain('zeroPower');
   });
 
-  it('defaults favorites sets to [] and owned types to [], and supports isErrated + costRelation', () => {
+  it('defaults favorites sets to [] and owned/collection types to all deckable types, and supports isErrated + costRelation', () => {
     expect(defaultFilters('favorites').sets).toEqual([]);
-    expect(defaultFilters('owned').types).toEqual([]);
+    expect(defaultFilters('owned').types).toEqual(['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
     expect(defaultFilters('collection').types).toEqual(['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
 
     const f = {

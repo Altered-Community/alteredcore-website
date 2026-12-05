@@ -81,8 +81,8 @@
   position: absolute;
   top: calc(var(--pile-behind, 0) * var(--pile-offset) + var(--ac-space-1-5));
   right: var(--ac-space-1-5);
-  width: 32px;
-  height: 32px;
+  width: var(--ac-control-sm);
+  height: var(--ac-control-sm);
   display: flex;
   align-items: center;
   justify-content: center;

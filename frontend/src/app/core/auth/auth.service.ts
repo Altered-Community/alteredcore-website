@@ -102,7 +102,22 @@ export class AuthService extends AuthSession {
     const win = this.doc.defaultView;
     const auth = this.bootstrap.auth();
     if (auth.provider === 'keycloak') {
-      win?.location.assign(auth.logoutUrl);
+      if (this.http) {
+        const res = await firstValueFrom(this.http.post<{ ok?: boolean; redirectUrl?: string }>(auth.logoutUrl, {}));
+        this.bootstrap.setAuthState(null);
+        win?.location.assign(res?.redirectUrl || `${this.bootstrap.baseUrl()}/`);
+      } else {
+        const form = this.doc.createElement('form');
+        form.method = 'POST';
+        form.action = auth.logoutUrl;
+        const input = this.doc.createElement('input');
+        input.type = 'hidden';
+        input.name = 'csrf_token';
+        input.value = this.bootstrap.csrf();
+        form.appendChild(input);
+        this.doc.body?.appendChild(form);
+        form.submit();
+      }
       return;
     }
     if (this.http) {

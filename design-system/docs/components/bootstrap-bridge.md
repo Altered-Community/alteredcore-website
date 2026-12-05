@@ -13,8 +13,8 @@ a new feature screen or a new component, use `ac-*` components and `--ac-*` toke
 grid (`row`, `col-*`), flex and spacing utilities (`d-flex`, `gap-2`, `mb-3`…) stay fine
 everywhere in PHP pages.
 
-The bridge is loaded by the shell after `bootstrap.min.css` (page and admin). It is **not**
-injected into SPA shadow roots: SPA bundles use the `ac-*` classes only.
+The bridge is loaded after `bootstrap.min.css` on `/admin/*` and legacy PHP code pages (`includes/header.php`). It is **not**
+loaded by `spa-entry.php`: the Angular SPA (`frontend/`) uses the `ac-*` classes and `--ac-*` tokens only.
 
 ## What is restyled
 
@@ -83,5 +83,5 @@ attributes Bootstrap documents (`aria-labelledby` on modals, `aria-expanded` on 
 
 ## Frameworks
 
-SPA apps never see the bridge (it is not injected into shadow roots): Angular and React code
-uses the `ac-*` components documented on the other pages.
+The Angular SPA (`frontend/`) never loads Bootstrap or this bridge: Angular components use the
+`ac-*` components documented on the other pages.

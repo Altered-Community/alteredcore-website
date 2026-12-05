@@ -3,11 +3,19 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { biomeIconSrc, factionSrc, gemSrc, setIconClass } from '../../../core/assets';
+import { biomeIconSrc, factionSrc, flagIconSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { cardArtworkSources, cardImageSources, isUniqueReference } from '../../shared/domain/card-art';
+import {
+  cardArtworkSources,
+  cardImageSources,
+  factionOfReference,
+  isOutOfFactionReference,
+  isUniqueReference,
+  rarityOfReference,
+  setOfReference,
+} from '../../shared/domain/card-art';
 import {
   CardCatalogService,
   type CardGroupLore,
@@ -25,6 +33,9 @@ import { BGA_SETS, formatInfo, visibleFormats } from '../../shared/domain/format
 import { FormatsService } from '../../shared/domain/formats.service';
 import { siteLocale, uiLocale } from '../../../core/i18n/locale.service';
 import {
+  NON_DECKABLE_TYPES,
+  THREE_LANDMARK_HERO_RE,
+  localizedText,
   rarityFromReference,
   type Card,
   type Deck,
@@ -56,14 +67,6 @@ import { AcTabs, type AcTab } from '../../../ui/nav';
   styleUrl: './card-detail.page.scss',
 })
 export class CardDetailPage {
-  private static readonly NON_DECKABLE_TYPES = new Set([
-    'HERO',
-    'TOKEN',
-    'TOKEN_LANDMARK_PERMANENT',
-    'TOKEN_MANA',
-    'FOILER',
-  ]);
-
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly pageTitle = inject(PageTitle);
@@ -99,7 +102,9 @@ export class CardDetailPage {
 
   protected readonly factions = FACTIONS;
   protected readonly isLoggedIn = this.auth.isLoggedIn;
-  protected readonly isUnique = computed(() => isUniqueReference(this.ref()) || (this.ref().split('_')[5] ?? '').startsWith('U'));
+  protected readonly isUnique = computed(
+    () => isUniqueReference(this.ref()) || rarityOfReference(this.ref()).toUpperCase().startsWith('U'),
+  );
   protected readonly availableLangs = computed(() => (this.isUnique() ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es']));
   protected readonly biomeIcons = {
     forest: biomeIconSrc('F'),
@@ -224,7 +229,7 @@ export class CardDetailPage {
       const langParam = (params.get('card_lang') ?? '').trim();
       const tId = (params.get('tournament') ?? '').trim();
       this.tournamentId.set(tId);
-      const valid = r.split('_')[5]?.startsWith('U') ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es'];
+      const valid = rarityOfReference(r).toUpperCase().startsWith('U') ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es'];
       const chosen = valid.includes(langParam) ? langParam : valid.includes(siteLocale()) ? siteLocale() : 'en';
       this.cardLang.set(chosen);
       this.showArt.set(false);
@@ -273,7 +278,7 @@ export class CardDetailPage {
         this.activeTab.set('general');
       }
       if (isNewRef || !this.deckFaction()) {
-        this.deckFaction.set(c.faction?.code ?? (reference.split('_')[3] || ''));
+        this.deckFaction.set(c.faction?.code ?? factionOfReference(reference));
       }
       this.pageTitle.set(this.locField(c.name) || reference);
       void this.loadGroupDetails(reference, c, lang, token);
@@ -289,7 +294,7 @@ export class CardDetailPage {
 
   private async loadGroupDetails(reference: string, card: Card, lang: string, token: number): Promise<void> {
     const name = this.locField(card.name);
-    const factionCode = card.faction?.code ?? (reference.split('_')[3] || '');
+    const factionCode = card.faction?.code ?? factionOfReference(reference);
     const detailsP = firstValueFrom(this.catalog.groupDetails(reference, lang)).catch(() => ({
       rulings: [] as CardGroupRuling[],
       lore: [] as CardGroupLore[],
@@ -362,7 +367,7 @@ export class CardDetailPage {
   }
 
   protected printSetLabel(pr: CardGroupPrint): string {
-    const code = pr.cardSet?.reference || pr.set?.reference || pr.reference.split('_')[1] || '';
+    const code = pr.cardSet?.reference || pr.set?.reference || setOfReference(pr.reference);
     return this.setLabelByCode(code, pr.cardSet?.name || pr.set?.name);
   }
 
@@ -372,8 +377,7 @@ export class CardDetailPage {
 
   protected printRarityLabel(pr: CardGroupPrint): string {
     const base = this.rarityLabel(this.printRarityRef(pr));
-    const isOof = pr.reference.split('_')[5]?.toUpperCase() === 'R2';
-    return isOof ? `${base} (${this.oofLabel})` : base;
+    return isOutOfFactionReference(pr.reference) ? `${base} (${this.oofLabel})` : base;
   }
 
   protected printVariationLabel(pr: CardGroupPrint): string {
@@ -416,19 +420,20 @@ export class CardDetailPage {
     return c.cardType?.reference === 'HERO';
   }
 
+  protected flagSrc(lang: string): string {
+    return flagIconSrc(lang);
+  }
+
   protected isDeckable(c: Card): boolean {
-    return !CardDetailPage.NON_DECKABLE_TYPES.has(c.cardType?.reference?.toUpperCase() ?? '');
+    return !NON_DECKABLE_TYPES.has(c.cardType?.reference?.toUpperCase() ?? '');
   }
 
   protected heroLandmarkLimit(): number {
-    return /_OR_85_C(_\d+)?$/.test(this.ref()) ? 3 : 2;
+    return THREE_LANDMARK_HERO_RE.test(this.ref()) ? 3 : 2;
   }
 
   protected locField(val: Localized | string | undefined): string {
-    if (!val) return '';
-    if (typeof val === 'string') return val;
-    const l = this.cardLang();
-    return val[l] ?? val[uiLocale()] ?? val['en'] ?? Object.values(val).find((v): v is string => !!v) ?? '';
+    return localizedText(val, this.cardLang(), uiLocale());
   }
 
   protected artistNames(c: Card): string {

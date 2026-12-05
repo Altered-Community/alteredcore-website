@@ -1,5 +1,6 @@
 import { HttpResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { map } from 'rxjs';
+import { setOfReference } from '../shared/domain/card-art';
 
 interface CardLike {
   reference?: string;
@@ -10,7 +11,7 @@ function fillMissingSet(item: unknown): void {
   if (!item || typeof item !== 'object') return;
   const card = item as CardLike;
   if ((!card.set || !card.set.reference) && typeof card.reference === 'string') {
-    const setRef = card.reference.split('_')[1];
+    const setRef = setOfReference(card.reference);
     if (setRef) {
       card.set = { ...(card.set ?? {}), reference: setRef };
     }

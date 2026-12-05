@@ -12,7 +12,10 @@ on:
 
 concurrency:
   group: deploy-${{ github.ref }}
-  cancel-in-progress: true # un nouveau push annule un déploiement en cours
+  cancel-in-progress: false # never abort an active lftp --delete or DB migration
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
@@ -65,10 +68,17 @@ jobs:
           REMOTE_PORT: ${{ vars.DEPLOY_PORT || '' }} # vide → 22 (sftp) ou 21 (ftp/ftps)
           REMOTE_PATH: ${{ vars.DEPLOY_SERVER_DIR || '.' }}
           VERIFY_CERT: ${{ vars.DEPLOY_VERIFY_CERT || 'yes' }} # ftps : 'no' si certif auto-signé
+          SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS || '' }}
           DEPLOY_PARALLEL: ${{ vars.DEPLOY_PARALLEL || '8' }} # transferts SFTP simultanés
         run: |
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+          if [ -n "$SSH_KNOWN_HOSTS" ]; then
+            mkdir -p ~/.ssh && chmod 700 ~/.ssh
+            printf '%s\n' "$SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+            chmod 600 ~/.ssh/known_hosts
+          fi
 
           PORT="$REMOTE_PORT"
           case "$PROTO" in
@@ -90,6 +100,12 @@ jobs:
           FEATURE_TOP_FILES=(features/.htaccess)
           FRONTEND_TOP_FILES=(frontend/.htaccess)
           cp data/tinymce_shortcodes.json data/tinymce_shortcodes.json.dist
+          FEATURE_DATA_DIST=()
+          for jf in features/cards/data/*.json features/events/data/*.json; do
+            [ -f "$jf" ] || continue
+            cp "$jf" "$jf.dist"
+            FEATURE_DATA_DIST+=("$jf.dist")
+          done
 
           # Unités hash-gatées "nom|chemin_local|chemin_distant|mode" : on compare un
           # hash du CONTENU du dossier à celui stocké côté serveur
@@ -103,17 +119,33 @@ jobs:
           for d in features/*/; do n="$(basename "$d")"; UNITS+=("feature_$n|${d%/}|$RP/features/$n|mirror"); done
           UNITS+=("frontend_dist|frontend/dist|$RP/frontend/dist|mirror")
 
+          lftp_escape() {
+            local s="$1"
+            s="${s//\\/\\\\}"
+            s="${s//\"/\\\"}"
+            printf '%s' "$s"
+          }
+
           # Préambule de connexion (identifiants par stdin, jamais loggés).
           conn() {
+            local esc_user esc_pass
+            esc_user="$(lftp_escape "$REMOTE_USER")"
+            esc_pass="$(lftp_escape "$REMOTE_PASS")"
             echo "set net:timeout 20"
             echo "set net:max-retries 3"
             case "$PROTO" in
-              sftp) echo "set sftp:auto-confirm yes" ;;
+              sftp)
+                if [ -n "$SSH_KNOWN_HOSTS" ]; then
+                  echo "set sftp:auto-confirm no"
+                else
+                  echo "set sftp:auto-confirm yes"
+                fi
+                ;;
               ftps) echo "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set ssl:verify-certificate $VERIFY_CERT" ;;
               ftp)  echo "set ftp:ssl-allow no; set ftp:passive-mode true" ;;
             esac
             echo "open $PROTO://$REMOTE_HOST:$PORT"
-            echo "user \"$REMOTE_USER\" \"$REMOTE_PASS\""
+            echo "user \"$esc_user\" \"$esc_pass\""
           }
 
           # 1) Hash local de chaque unité (contenu + chemins triés → couvre ajout/suppr/renommage).
@@ -144,8 +176,12 @@ jobs:
               echo "[skip] $lpath (inchangé)"
             else
               DELETE_FLAG=""; [ "$mode" = "mirror" ] && DELETE_FLAG="--delete"
+              EXCLUDE_FLAGS=""
+              if [[ "$name" == feature_* ]]; then
+                EXCLUDE_FLAGS="--exclude '^data/.*\.(json|tmp)$'"
+              fi
               echo "[sync] $lpath (mode=$mode)"
-              MIRROR_LINES+=("mirror -R $DELETE_FLAG --parallel=$PARALLEL -- ./$lpath/ $rpath/")
+              MIRROR_LINES+=("mirror -R $DELETE_FLAG $EXCLUDE_FLAGS --parallel=$PARALLEL -- ./$lpath/ $rpath/")
               CHANGED+=("$name")
             fi
           done
@@ -162,6 +198,11 @@ jobs:
             echo "mput -O $RP ${ROOT_FILES[*]}"
             echo "mkdir -p $RP/data || echo exists"
             echo "mput -O $RP/data data/tinymce_shortcodes.json.dist"
+            for df in "${FEATURE_DATA_DIST[@]}"; do
+              dsub="$(dirname "$df")"
+              echo "mkdir -p $RP/$dsub || echo exists"
+              echo "mput -O $RP/$dsub $df"
+            done
             echo "mkdir -p $RP/features || echo exists"
             echo "mput -O $RP/features ${FEATURE_TOP_FILES[*]}"
             echo "mkdir -p $RP/frontend || echo exists"
@@ -201,12 +242,13 @@ jobs:
           port: ${{ vars.DEPLOY_SSH_PORT || '22' }}
           script_stop: true # échoue le job si une commande échoue
           script: |
-            cd "${{ vars.DEPLOY_SERVER_DIR || '~/' }}"
-            # Supprime les anciennes pages PHP cœur remplacées par la Full-SPA (préserve pages/rss.php et code pages)
+            TARGET_DIR="${{ vars.DEPLOY_SERVER_DIR }}"
+            cd "${TARGET_DIR:-$HOME}"
+            # Supprime les anciennes pages PHP cœur remplacées par la Full-SPA (préserve pages/rss.php, pages/template_code.php et code pages)
             rm -f pages/index.php pages/home.php pages/news.php pages/news-detail.php pages/login.php \
                   pages/register.php pages/account.php pages/projects.php pages/discover.php \
                   pages/feedback.php pages/privacy.php pages/iframe.php pages/design-system.php \
-                  pages/maintenance.php pages/404.php pages/_router.php pages/template*.php \
+                  pages/maintenance.php pages/404.php pages/_router.php pages/template.php \
                   api/v1/site/discover.php .deploy-hashes/data_discover .deploy-hashes/feature_equinox-import .deploy-hashes/themes
-            rm -rf data/discover features/equinox-import themes
+            rm -rf data/discover features/equinox-import themes pages/_discover
             ${{ vars.PHP_BIN || 'php' }} sql/bootstrap.php

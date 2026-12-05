@@ -5,6 +5,7 @@ import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.ser
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { ALL_CARDS_SETS } from './card-filters';
 import { PROMO_SETS } from './card-vocabulary';
+import { TOKEN_CARD_TYPES } from './models';
 
 export interface BoosterItem {
   boosterTypeKey: string;
@@ -118,8 +119,6 @@ interface RawAltArtSearchResponse {
   options?: RawAltArtOptionsGroup[] | Record<string, AltArtOptions>;
   hasMore?: boolean;
 }
-
-const TOKEN_CARD_TYPES = ['TOKEN', 'TOKEN_LANDMARK_PERMANENT', 'TOKEN_MANA'] as const;
 
 function normalizeAltArtOptions(val: AltArtOptions): AltArtOptions {
   return {

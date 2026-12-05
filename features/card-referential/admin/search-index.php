@@ -1,5 +1,5 @@
 <?php
-// Admin > Référentiel · Index de recherche. Builds the uniques search index (uniques-search-api's cli-indexer) from a
+// Admin > Referential · Search index. Builds the uniques search index (uniques-search-api's cli-indexer) from a
 // published CardsData release and uploads it to the public bucket (search/full_index.tar.zst). The search service
 // only loads the index when it starts: it has to be restarted after a build. &build=<id> shows one build and its log.
 require_once dirname(__DIR__) . '/includes/client.php';

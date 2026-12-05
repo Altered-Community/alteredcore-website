@@ -117,7 +117,7 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     unified.done();
   });
 
-  it('toggles Errated status chip and selects Cost Relation on unified search', () => {
+  it('toggles Errated status chip and omits Cost Relation select on unified search', () => {
     const { fixture, el, done } = setup(defaultFilters('all'), true, 'all');
 
     const statusBtns = () =>
@@ -128,15 +128,7 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.value().isErrated).toBe(true);
 
-    const costRelTrigger = el.querySelector<HTMLButtonElement>('ac-select button[aria-label^="Gestion des coûts"]');
-    expect(costRelTrigger).not.toBeNull();
-    costRelTrigger!.click();
-    fixture.detectChanges();
-    const options = [...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="option"]')];
-    expect(options.map((o) => o.textContent?.trim())).toEqual(['Gestion des coûts', 'Main = Réserve', 'Main > Réserve', 'Réserve > Main']);
-    options[2].click();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.value().costRelation).toBe('main_gt');
+    expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
 
     done();
   });

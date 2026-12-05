@@ -2,7 +2,7 @@
 // Shared helpers of the card referential admin pages: URLs, texts, formatting, change diffs, small UI pieces.
 // The pure ones (no session, no HTTP) are covered by tests/UiTest.php.
 
-const CR_PLUGIN = 'card-referential';
+const CR_FEATURE = 'card-referential';
 const CR_LOCALES = ['en_US', 'fr_FR', 'es_ES', 'de_DE', 'it_IT'];
 const CR_CARDSDATA_REPO_DEFAULT = 'https://github.com/Altered-Re-Union/CardsData';
 
@@ -155,11 +155,11 @@ function crPagination(int $total, int $page, int $pageSize, callable $url): stri
     return '<nav aria-label="' . h(crT('pagination')) . '"><ul class="ac-pagination">' . implode('', $items) . '</ul></nav>';
 }
 
-/** Page header, the plugin stylesheet (the admin shell does not load plugin assets) and the "not configured" notice. */
+/** Page header, the feature stylesheet (the admin shell does not load feature assets) and the "not configured" notice. */
 function crPageStart(string $title, string $icon, ?string $subtitle = null, string $actions = ''): bool {
     static $css = false;
     if (!$css) {
-        echo '<link rel="stylesheet" href="' . h(BASE_URL . '/features/' . CR_PLUGIN . '/assets/admin.css') . '">';
+        echo '<link rel="stylesheet" href="' . h(BASE_URL . '/features/' . CR_FEATURE . '/assets/admin.css') . '">';
         $css = true;
     }
     echo '<div class="cr-admin ac-stack">';

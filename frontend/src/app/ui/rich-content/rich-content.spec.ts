@@ -209,4 +209,24 @@ describe('AcRichContent', () => {
     expect(overlay.openCount).toBe(0);
     expect(router.url).toBe('/pages/card?ref=ALT_CORE_B_AX_01_C&card_lang=en');
   });
+
+  it('ignores external script tags with non-https / non-same-origin protocols', async () => {
+    TestBed.configureTestingModule({
+      imports: [AcRichContent],
+      providers: [provideRouter([]), { provide: DOCUMENT, useValue: document }],
+    });
+
+    const headCountBefore = document.head.querySelectorAll('script').length;
+    const fixture = TestBed.createComponent(AcRichContent);
+    fixture.componentRef.setInput('trusted', true);
+    fixture.componentRef.setInput('executeScripts', true);
+    fixture.componentRef.setInput(
+      'html',
+      '<script src="javascript:alert(1)"></script><script src="data:text/javascript,window.__bad=1"></script>',
+    );
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(document.head.querySelectorAll('script').length).toBe(headCountBefore);
+  });
 });

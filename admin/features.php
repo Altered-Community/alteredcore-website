@@ -104,7 +104,7 @@ foreach ($features as $id => $def) {
         <span class="ac-badge ms-1"><?= $activeCount ?> / <?= $totalCount ?> active</span>
     </h1>
     <?php if (adminHasSection('pages')): ?>
-    <a href="<?= BASE_URL ?>/admin/pages" class="btn btn-outline-secondary btn-sm">
+    <a href="<?= BASE_URL ?>/admin/pages" class="ac-button ac-button--secondary ac-button--sm">
         <?= ac_icon('file-code', 'me-1') ?> Per-page visibility
     </a>
     <?php endif; ?>
@@ -119,22 +119,22 @@ foreach ($features as $id => $def) {
 
 <!-- Filters -->
 <form method="get" class="d-flex gap-2 mb-3 flex-wrap align-items-center">
-    <input type="text" name="q" class="form-control" style="max-width:260px"
+    <input type="text" name="q" class="ac-input" style="max-width:260px"
            placeholder="Feature, description, slug…" value="<?= h($search) ?>">
-    <select name="status" class="form-select" style="max-width:160px">
+    <select name="status" class="ac-select" style="max-width:160px">
         <option value="">All statuses</option>
         <option value="active"   <?= $status === 'active'   ? 'selected' : '' ?>>Active</option>
         <option value="inactive" <?= $status === 'inactive' ? 'selected' : '' ?>>Inactive</option>
     </select>
-    <button type="submit" class="btn btn-sm btn-outline-secondary">
+    <button type="submit" class="ac-button ac-button--secondary ac-button--sm">
         <?= ac_icon('search', 'me-1') ?> Filter
     </button>
     <?php if ($search !== '' || $status !== ''): ?>
-        <a href="<?= BASE_URL ?>/admin/features" class="btn btn-sm btn-outline-secondary">✕ Reset</a>
+        <a href="<?= BASE_URL ?>/admin/features" class="ac-button ac-button--secondary ac-button--sm">✕ Reset</a>
     <?php endif; ?>
 </form>
 
-<div class="card-altered p-0" style="overflow:hidden">
+<div class="ac-card ac-card--flush">
     <div class="table-responsive">
         <table class="table table-hover table-sm mb-0 align-middle">
             <thead>
@@ -182,18 +182,18 @@ foreach ($features as $id => $def) {
                                 ?>
                                     <?php if ($isActive): ?>
                                     <a href="<?= BASE_URL ?>/pages/<?= h($slug) ?>" target="_blank"
-                                       class="badge text-decoration-none <?= $isHidden ? 'bg-secondary' : 'bg-light text-dark border' ?>"
+                                       class="ac-badge<?= $isHidden ? '' : ' ac-badge--blue' ?>"
                                        title="<?= h($slug . ($isHidden ? ' (hidden in Pages)' : '')) ?>">
                                         /<?= h($slug) ?><?= $isHidden ? ' · hidden' : '' ?>
                                     </a>
                                     <?php else: ?>
-                                    <span class="badge bg-secondary" title="Disabled with feature">
+                                    <span class="ac-badge" title="Disabled with feature">
                                         /<?= h($slug) ?>
                                     </span>
                                     <?php endif; ?>
                                 <?php endforeach; ?>
                             <?php else: ?>
-                                <span class="badge bg-light text-dark border">Global overlay</span>
+                                <span class="ac-badge">Global overlay</span>
                             <?php endif; ?>
                             <?php if ($row['api_count'] > 0): ?>
                                 <span class="text-muted small ms-1"><?= $row['api_count'] ?> API<?= $row['api_count'] > 1 ? 's' : '' ?></span>
@@ -227,7 +227,7 @@ foreach ($features as $id => $def) {
                             <div class="d-flex flex-wrap gap-1">
                             <?php foreach ($visibleAdminLinks as $sec): ?>
                                 <a href="<?= BASE_URL ?>/admin/feature?section=<?= urlencode($sec['section']) ?>"
-                                   class="btn btn-sm btn-outline-secondary">
+                                   class="ac-button ac-button--secondary ac-button--sm">
                                     <?= ac_icon((string)($sec['icon'] ?? 'settings'), 'me-1') ?>
                                     <?= h($sec['label_en'] ?? $sec['section']) ?>
                                 </a>
@@ -237,9 +237,9 @@ foreach ($features as $id => $def) {
                     </td>
                     <td>
                         <?php if ($isActive): ?>
-                            <span class="badge bg-success">Active</span>
+                            <span class="ac-badge ac-badge--green">Active</span>
                         <?php else: ?>
-                            <span class="badge bg-secondary">Inactive</span>
+                            <span class="ac-badge">Inactive</span>
                         <?php endif; ?>
                     </td>
                     <td class="text-end" style="white-space:nowrap">
@@ -250,10 +250,10 @@ foreach ($features as $id => $def) {
                             <input type="hidden" name="feature_id" value="<?= h($id) ?>">
                             <?php if ($isActive): ?>
                                 <input type="hidden" name="action" value="deactivate">
-                                <button type="submit" class="btn btn-sm btn-outline-secondary">Deactivate</button>
+                                <button type="submit" class="ac-button ac-button--secondary ac-button--sm">Deactivate</button>
                             <?php else: ?>
                                 <input type="hidden" name="action" value="activate">
-                                <button type="submit" class="btn btn-sm btn-primary-altered">Activate</button>
+                                <button type="submit" class="ac-button ac-button--sm">Activate</button>
                             <?php endif; ?>
                         </form>
                         <?php endif; ?>

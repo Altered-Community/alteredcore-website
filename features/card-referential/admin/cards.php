@@ -1,9 +1,9 @@
 <?php
-// Admin > Référentiel · Cartes. Three views, all served by CardApi:
+// Admin > Referential · Cards. Three views, all served by CardApi:
 //   (default)       family search: name in any locale, or a card reference (opens that print);
 //   &family=<id>    family page: names / flavor texts (5 locales), card type, sub types; prints; uniques; lore; rules Q&A; history;
 //   &print=<ref>    one print (non-unique or unique): artist, collector number, flags, stats; its ability lines.
-// Every write is a pending change in CardApi until a release publishes it (Admin > Référentiel · Releases).
+// Every write is a pending change in CardApi until a release publishes it (Admin > Referential · Releases).
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 

@@ -60,7 +60,7 @@ describe('AcSiteHeader navigation links', () => {
       },
     ]);
 
-    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.az-nav-list a.nav-link'));
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.az-nav-list a.az-nav-link'));
     expect(links.length).toBe(2);
     expect(links[0].getAttribute('href')).toBe('/pages/iframe?nav=42');
     expect(links[0].getAttribute('target')).toBeNull();
@@ -92,7 +92,7 @@ describe('AcSiteHeader navigation links', () => {
       },
     ]);
 
-    const toggle = el.querySelector<HTMLButtonElement>('.az-nav-list button.dropdown-toggle');
+    const toggle = el.querySelector<HTMLButtonElement>('.az-nav-list button.az-dropdown-toggle');
     expect(toggle).not.toBeNull();
     toggle!.click();
     TestBed.flushEffects();
@@ -150,10 +150,10 @@ describe('AcSiteHeader navigation links', () => {
       { flags: { codePageSlugs: ['custom-tool'] } },
     );
 
-    const sidebarBtn = el.querySelector<HTMLButtonElement>('.az-nav-list button.nav-link');
+    const sidebarBtn = el.querySelector<HTMLButtonElement>('.az-nav-list button.az-nav-link');
     expect(sidebarBtn?.getAttribute('aria-label')).toBe('Sidebar');
 
-    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.az-nav-list a.nav-link'));
+    const links = Array.from(el.querySelectorAll<HTMLAnchorElement>('.az-nav-list a.az-nav-link'));
     expect(links.length).toBe(2);
     expect(links[0].getAttribute('aria-label')).toBe('Home Icon');
     expect(links[1].getAttribute('aria-label')).toBe('PHP Tool');

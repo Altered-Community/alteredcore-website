@@ -116,8 +116,13 @@ assertSame([], $offenders, 'no feature/frontend PHP file reads $_SESSION["user_i
 $localLogoutSrc = (string)file_get_contents($root . '/auth/local-logout.php');
 assertTrue(strpos($localLogoutSrc, "!== 'POST'") !== false && strpos($localLogoutSrc, 'csrfValid') !== false, 'auth/local-logout.php enforces POST + CSRF');
 
+$kcLogoutSrc = (string)file_get_contents($root . '/auth/keycloak-logout.php');
+assertTrue(strpos($kcLogoutSrc, "!== 'POST'") !== false && strpos($kcLogoutSrc, 'csrfValid') !== false, 'auth/keycloak-logout.php enforces POST + CSRF');
+assertTrue(strpos($kcLogoutSrc, 'kc_decrypt($_COOKIE[\'kc_remember\'], false)') !== false, 'auth/keycloak-logout.php requires authenticated v2 kc_remember');
+
 $adminLogoutSrc = (string)file_get_contents($root . '/admin/logout.php');
 assertTrue(strpos($adminLogoutSrc, "!== 'POST'") !== false && strpos($adminLogoutSrc, 'csrfValid') !== false, 'admin/logout.php enforces POST + CSRF');
+assertTrue(strpos($adminLogoutSrc, "require dirname(__DIR__) . '/auth/keycloak-logout.php'") !== false, 'admin/logout.php dispatches to keycloak-logout in-process without 302 POST->GET');
 
 $adminLoginSrc = (string)file_get_contents($root . '/admin/login.php');
 assertTrue(strpos($adminLoginSrc, 'session_start()') !== false && strpos($adminLoginSrc, '?redirect=') !== false, 'admin/login.php initializes session and forwards ?redirect=');

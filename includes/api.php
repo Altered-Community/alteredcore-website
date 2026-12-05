@@ -97,9 +97,6 @@ function featureFindApi(string $domain, string $endpoint): ?array
     }
     $auth = in_array($entry['auth'] ?? null, ['user', 'admin'], true) ? $entry['auth'] : null;
     $reqFeatures = array_values(array_filter(array_map('strval', (array)($entry['requires_features'] ?? []))));
-    if (!empty($entry['requires_feature'])) {
-        $reqFeatures[] = (string)$entry['requires_feature'];
-    }
     return [
         'domain'            => $domain,
         'endpoint'          => $endpoint,
@@ -158,9 +155,6 @@ function apiEvaluateGuard(array $api, array $ctx): ?array
             if ($rf !== '') {
                 $required[] = $rf;
             }
-        }
-        if (!empty($api['requires_feature'])) {
-            $required[] = (string)$api['requires_feature'];
         }
         foreach (array_unique($required) as $featureId) {
             if (!($ctx['featureActive'])($featureId)) {

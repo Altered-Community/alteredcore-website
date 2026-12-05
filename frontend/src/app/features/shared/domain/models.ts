@@ -303,13 +303,34 @@ export interface HydratedLine {
   quantity: number;
 }
 
+export const TOKEN_CARD_TYPES = ['TOKEN', 'TOKEN_LANDMARK_PERMANENT', 'TOKEN_MANA'] as const;
+
+export const NON_DECKABLE_TYPES: ReadonlySet<string> = new Set([
+  'HERO',
+  ...TOKEN_CARD_TYPES,
+  'FOILER',
+]);
+
+export const THREE_LANDMARK_HERO_RE = /_OR_85_C(_\d+)?$/;
+
+export function isFoilerReference(ref: string): boolean {
+  return ref.toUpperCase().includes('FOILER');
+}
+
 export function localizedText(
   value: Localized | string | null | undefined,
-  locale: Locale,
+  locale: string,
+  fallbackLocale?: string,
 ): string {
   if (value == null) return '';
   if (typeof value === 'string') return value;
-  return value[locale] || value['en'] || Object.values(value).find(Boolean) || '';
+  return (
+    value[locale] ||
+    (fallbackLocale ? value[fallbackLocale] : undefined) ||
+    value['en'] ||
+    Object.values(value).find(Boolean) ||
+    ''
+  );
 }
 
 export function deckLines(deck: Deck | null | undefined): DeckCardLine[] {

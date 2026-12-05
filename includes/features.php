@@ -92,6 +92,7 @@ function featureLoadHooks(array $feature): ?array {
  *   flags: array<string, mixed>,
  *   route_meta: array<int, callable(string, string, array<string, mixed>, string): ?array>,
  *   redirects: array<int, callable(string, array<string, mixed>): ?string>,
+ *   subpath_validators: array<string, callable(string): bool>,
  *   slug_aliases: array<int, array<int, string>>
  * }
  */
@@ -115,22 +116,15 @@ function featureServiceStatuses(string $featureId): array {
     $feature = $defs[$featureId];
     $out     = [];
 
+    $optionalServices = array_map('strval', (array)($feature['optional_services'] ?? []));
     foreach ((array)($feature['services'] ?? []) as $svc) {
-        $svc = (string)$svc;
-        if ($svc === 'cards') {
-            $out[] = [
-                'label'    => 'Cards API',
-                'ok'       => defined('CARDS_API_URL') && CARDS_API_URL !== '',
-                'optional' => false,
-            ];
-            continue;
-        }
+        $svc   = (string)$svc;
         $label = function_exists('apiServiceLabel') ? apiServiceLabel($svc) : $svc;
         $ok    = function_exists('apiServiceUrl') && apiServiceUrl($svc) !== null;
         $out[] = [
             'label'    => $label,
             'ok'       => $ok,
-            'optional' => $svc === 'collection',
+            'optional' => in_array($svc, $optionalServices, true),
         ];
     }
 

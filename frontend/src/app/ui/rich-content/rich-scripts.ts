@@ -183,7 +183,26 @@ export class RichScriptRunner {
     };
   }
 
+  private isAllowedExternalSrc(doc: Document, src: string): boolean {
+    try {
+      const parsed = new URL(src, doc.baseURI);
+      const origin = doc.defaultView?.location?.origin ?? '';
+      if (parsed.protocol === 'https:') {
+        return true;
+      }
+      if (parsed.protocol === 'http:' && origin !== '' && parsed.origin === origin) {
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
   private loadExternalScript(doc: Document, host: HTMLElement, src: string, template: HTMLScriptElement): Promise<void> {
+    if (!this.isAllowedExternalSrc(doc, src)) {
+      return Promise.resolve();
+    }
     const existing = externalScriptLoads.get(src);
     if (existing) return existing;
 

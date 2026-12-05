@@ -6,6 +6,8 @@ import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.ser
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import type { CollectionImportEntry } from './collection-csv';
 import { cardLocale } from '../../../core/i18n/locale.service';
+import { rarityOfReference } from './card-art';
+import { isFoilerReference } from './models';
 
 /** Most copies of a card in the collection (the site's `set_qty` caps at 99). */
 export const COLLECTION_MAX = 99;
@@ -45,7 +47,7 @@ export function parseCollectionText(text: string): Map<string, number> {
     if (!m) continue;
     const ref = m[2].toUpperCase();
     const qty = Number.parseInt(m[1], 10);
-    if (qty > 0 && !ref.includes('FOILER')) {
+    if (qty > 0 && !isFoilerReference(ref)) {
       map.set(ref, Math.min(COLLECTION_MAX, qty));
     }
   }
@@ -53,8 +55,7 @@ export function parseCollectionText(text: string): Map<string, number> {
 }
 
 function normalizedRarityCode(ref: string): string {
-  const parts = ref.toUpperCase().split('_');
-  const raw = parts[5] ?? '';
+  const raw = rarityOfReference(ref).toUpperCase();
   if (raw === 'R') return 'R1';
   return raw;
 }
@@ -268,7 +269,7 @@ function normalizePlaysetCard(item: RawPlaysetCardItem): PlaysetCard {
           ]
         : [];
   const primary =
-    versions.find((v) => v.rarity?.toUpperCase() === 'COMMON' || v.reference.split('_')[5] === 'C') ??
+    versions.find((v) => v.rarity?.toUpperCase() === 'COMMON' || rarityOfReference(v.reference).toUpperCase() === 'C') ??
     versions[0];
   return {
     reference: primary?.reference ?? item.reference ?? item.baseReference ?? '',

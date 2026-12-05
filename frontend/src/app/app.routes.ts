@@ -1,4 +1,5 @@
-import type { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, type Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth.guard';
 import { featureRouteGroup, featureRouteGuard } from './core/features/feature-route';
 
@@ -106,7 +107,30 @@ export const appRoutes: Routes = [
     },
     { path: 'pages/rebuilder/decks/new', redirectTo: '/pages/decks/new', pathMatch: 'full' },
     { path: 'pages/rebuilder', redirectTo: '/pages/decks', pathMatch: 'full' },
-    { path: 'pages/deckbuilder', redirectTo: '/pages/decks/new', pathMatch: 'full' },
+    {
+      path: 'pages/deck',
+      pathMatch: 'full',
+      redirectTo: ({ queryParams }) => {
+        const router = inject(Router);
+        const id = queryParams['id'];
+        if (typeof id !== 'string' || !id) return router.createUrlTree(['/pages/decks']);
+        const tab = queryParams['tab'];
+        const sub = typeof tab === 'string' && ['deck', 'description', 'main'].includes(tab) ? [tab] : [];
+        return router.createUrlTree(['/pages/decks', id, ...sub]);
+      },
+    },
+    {
+      path: 'pages/deckbuilder',
+      pathMatch: 'full',
+      redirectTo: ({ queryParams }) => {
+        const router = inject(Router);
+        const id = queryParams['id'];
+        if (typeof id !== 'string' || !id) return router.createUrlTree(['/pages/decks/new']);
+        const view = queryParams['view'];
+        const sub = typeof view === 'string' && ['apercu', 'deck', 'main'].includes(view) ? [view] : [];
+        return router.createUrlTree(['/pages/decks', id, 'edit', ...sub]);
+      },
+    },
     {
       path: 'pages/decks/new',
       title: $localize`:@@title.newDeck:Nouveau deck`,

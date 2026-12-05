@@ -101,7 +101,7 @@ export class DeckBar {
     );
   }
 
-  /** Enter or leaving the field keeps the name (an empty one is ignored), Échap gives up. */
+  /** Enter or leaving the field keeps the name (an empty one is ignored), Escape cancels. */
   protected endRename(value: string | null): void {
     if (!this.renaming()) return;
     this.renaming.set(false);

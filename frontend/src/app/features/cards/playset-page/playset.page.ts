@@ -10,7 +10,7 @@ import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 import { FACTIONS, factionName } from '../../../ui/metier';
-import { cardBackUrl, cardImageUrl } from '../../shared/domain/card-art';
+import { cardBackUrl, cardImageUrl, factionOfReference, isOutOfFactionReference, rarityOfReference, setOfReference } from '../../shared/domain/card-art';
 import { CARD_SETS, RARITY_OPTIONS } from '../../shared/domain/card-filters';
 import {
   CollectionService,
@@ -401,7 +401,7 @@ export class PlaysetPage implements OnInit {
     const code =
       typeof c.cardSet === 'string'
         ? c.cardSet
-        : c.cardSet?.reference || c.reference.split('_')[1] || '';
+        : c.cardSet?.reference || setOfReference(c.reference);
     return CARD_SETS.find((s) => s.reference === code)?.name ?? code;
   }
 
@@ -445,7 +445,7 @@ export class PlaysetPage implements OnInit {
   }
 
   protected versionTag(v: PlaysetCardVersion): string {
-    const suffix = v.reference.split('_')[5]?.toUpperCase();
+    const suffix = rarityOfReference(v.reference).toUpperCase();
     if (suffix === 'C' || suffix === 'R1' || suffix === 'R2' || suffix === 'E') return suffix;
     if (v.rarity === 'COMMON') return 'C';
     if (v.rarity === 'RARE') return v.transfuge ? 'R2' : 'R1';
@@ -454,11 +454,11 @@ export class PlaysetPage implements OnInit {
   }
 
   protected isOofVersion(v: PlaysetCardVersion): boolean {
-    return v.transfuge === true || v.reference.split('_')[5]?.toUpperCase() === 'R2';
+    return v.transfuge === true || isOutOfFactionReference(v.reference);
   }
 
   protected versionFactionCode(v: PlaysetCardVersion): string {
-    return (v.faction || v.reference.split('_')[3] || '').toUpperCase();
+    return (v.faction || factionOfReference(v.reference)).toUpperCase();
   }
 
   protected versionFactionName(v: PlaysetCardVersion): string {

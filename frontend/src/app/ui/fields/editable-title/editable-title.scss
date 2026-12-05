@@ -5,8 +5,8 @@
   min-width: 0;
 }
 .pen {
-  width: 32px;
-  height: 32px;
+  width: var(--ac-control-sm);
+  height: var(--ac-control-sm);
   flex-shrink: 0;
   border-radius: var(--ac-radius-md);
   background: var(--ac-color-track);

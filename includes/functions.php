@@ -69,7 +69,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'lifetime' => $__lifetime,
         'path'     => $__basePath,
-        'secure'   => !empty($_SERVER['HTTPS']),
+        'secure'   => request_is_https(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
@@ -90,7 +90,7 @@ function trackPageView(?string $pageOverride = null): void {
     }
     if ($visitorId === '') {
         $visitorId = bin2hex(random_bytes(16));
-        $secure    = !empty($_SERVER['HTTPS']);
+        $secure    = request_is_https();
         setcookie($cookieName, $visitorId, [
             'expires'  => time() + 365 * 86400,
             'path'     => '/',
@@ -607,14 +607,20 @@ function adminAllSectionKeys(): array {
     )));
 }
 
+function _adminSectionState(?string $set = null): string {
+    static $s = '';
+    if ($set !== null) {
+        $s = $set;
+    }
+    return $s;
+}
+
 function adminSetSection(string $section): void {
-    static $s = null;
-    $s = $section;
+    _adminSectionState($section);
 }
 
 function adminCurrentSection(): string {
-    static $s = null;
-    return $s ?? '';
+    return _adminSectionState();
 }
 
 function adminNormalizeGroupRow(array $row): array {
@@ -667,29 +673,61 @@ function saIsPreviewingGroup(): bool {
     return canPreviewGroups() && !empty($_SESSION['sa_preview_group_id']);
 }
 
+/**
+ * Intersect a previewed group with the caller's real group so a non-super-admin
+ * with `can_preview` can never escalate permissions or sections via preview.
+ */
+function adminClampPreviewGroup(array $previewed, array $real): array {
+    foreach ([
+        'can_access_admin',
+        'can_delete',
+        'can_publish',
+        'can_create',
+        'can_edit',
+        'can_readonly_all',
+        'can_preview',
+    ] as $cap) {
+        $previewed[$cap] = !empty($previewed[$cap]) && !empty($real[$cap]);
+    }
+    $previewed['sections'] = array_values(array_intersect(
+        (array)($previewed['sections'] ?? []),
+        (array)($real['sections'] ?? [])
+    ));
+    return $previewed;
+}
+
 function adminGetUserGroup(): ?array {
     static $previewCache = [];
     if (session_status() === PHP_SESSION_NONE) session_start();
     if (empty($_SESSION['admin_logged_in']) && !kcIsLoggedIn()) return null;
     if (saIsPreviewingGroup()) {
         $gid = (int)$_SESSION['sa_preview_group_id'];
-        if (array_key_exists($gid, $previewCache)) return $previewCache[$gid];
-        try {
-            $stmt = getDB()->prepare(q(
-                "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview,
-                        GROUP_CONCAT(p.section SEPARATOR ',') AS sections
-                 FROM {user_groups} g
-                 LEFT JOIN {group_permissions} p ON p.group_id = g.id
-                 WHERE g.id = :gid
-                 GROUP BY g.id"
-            ));
-            $stmt->execute([':gid' => $gid]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $previewCache[$gid] = $row ? adminNormalizeGroupRow($row) : null;
-            return $previewCache[$gid];
-        } catch (Exception $e) {
+        if (!array_key_exists($gid, $previewCache)) {
+            try {
+                $stmt = getDB()->prepare(q(
+                    "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview,
+                            GROUP_CONCAT(p.section SEPARATOR ',') AS sections
+                     FROM {user_groups} g
+                     LEFT JOIN {group_permissions} p ON p.group_id = g.id
+                     WHERE g.id = :gid
+                     GROUP BY g.id"
+                ));
+                $stmt->execute([':gid' => $gid]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                $previewCache[$gid] = $row ? adminNormalizeGroupRow($row) : null;
+            } catch (Exception $e) {
+                return null;
+            }
+        }
+        $previewed = $previewCache[$gid];
+        if ($previewed === null) {
             return null;
         }
+        if (!empty($_SESSION['admin_logged_in'])) {
+            return $previewed;
+        }
+        $real = adminGetRealUserGroup();
+        return $real ? adminClampPreviewGroup($previewed, $real) : null;
     }
     return adminGetRealUserGroup();
 }

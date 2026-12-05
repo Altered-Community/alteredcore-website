@@ -396,6 +396,31 @@ describe('CardCatalogService', () => {
         .expectOne((r) => r.url === 'https://cardapi.test/api/card_groups' && r.params.get('name[en]') === 'Kelon Elemental')
         .flush({ member: [] });
 
+      let cardName = '';
+      cardApiCatalog.byReference('ALT_CORE_B_AX_04_C', 'fr').subscribe((c) => (cardName = c.name as string));
+      cardApiHttp
+        .expectOne((r) => r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_C' && r.params.get('locale') === 'fr')
+        .flush({ reference: 'ALT_CORE_B_AX_04_C', name: 'Kelon (CardApi)' });
+      expect(cardName).toBe('Kelon (CardApi)');
+
+      let fallbackName: unknown = '';
+      cardApiCatalog.byReference('ALT_CORE_B_AX_04_U_1', 'fr').subscribe((c) => (fallbackName = c.name));
+      cardApiHttp
+        .expectOne((r) => r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_U_1')
+        .flush('Not found', { status: 404, statusText: 'Not Found' });
+      cardApiHttp
+        .expectOne((r) => r.url === 'https://search.altered.re/api/v2/card/ALT_CORE_B_AX_04_U_1')
+        .flush({
+          reference: 'ALT_CORE_B_AX_04_U_1',
+          name: { en: 'Kelon Fallback' },
+          faction: { reference: 'AX' },
+          cardType: { reference: 'CHARACTER' },
+          rarity: { reference: 'UNIQUE' },
+          cardSet: { reference: 'CORE' },
+          elements: { MAIN_COST: '2', RECALL_COST: '2' },
+        });
+      expect(fallbackName).toEqual({ en: 'Kelon Fallback' });
+
       cardApiHttp.verify();
     } finally {
       resetRuntimeConfigForTests();

@@ -95,9 +95,13 @@ describe('card browser URL', () => {
     expect(resetAll['promo']).toBeNull();
     expect(resetAll['source']).toBeNull();
 
-    const ownedParams = filtersToParams(defaultFilters('owned'), defaultFilters('owned'));
+    const ownedParams = filtersToParams(defaultFilters('owned'), defaultFilters('owned'), 'owned');
     expect(ownedParams['tab']).toBeNull();
     expect(ownedParams['source']).toBe('owned');
+
+    const collectionParams = filtersToParams(defaultFilters('collection'), defaultFilters('collection'), 'collection');
+    expect(collectionParams['tab']).toBeNull();
+    expect(collectionParams['source']).toBe('collection');
   });
 });
 

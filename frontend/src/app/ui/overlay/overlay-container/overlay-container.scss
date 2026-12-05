@@ -65,7 +65,7 @@
 .handle span {
   width: 40px;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--ac-radius-pill);
   background: var(--ac-color-chart-axis);
 }
 .head {
@@ -80,7 +80,7 @@
   padding: 4px 8px 8px 20px;
 }
 :host(.ac-overlay--fullscreen) .head {
-  height: 56px;
+  height: var(--ac-app-bar-height);
   padding: 0 12px 0 6px;
   gap: var(--ac-space-1);
 }

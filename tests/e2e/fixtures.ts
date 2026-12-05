@@ -33,13 +33,13 @@ export async function login(page: Page, user: keyof typeof USERS = 'alice', retu
   await page.waitForURL((url) => !url.pathname.includes('/realms/') && !url.pathname.includes('/auth/'));
 }
 
-/** Cookie of « Beta Deckbuilder » (AC_BETA_COOKIE, includes/features.php): the decks pages are Re:Builder's. */
+/** Cookie toggling the deckbuilder variant (`ac_beta=0` disables it; default is Re:Builder Full-SPA). */
 export const BETA_COOKIE = 'ac_beta';
 
-/** Turns « Beta Deckbuilder » on or off in this browser (the account menu's cookie). */
+/** Turns « Beta Deckbuilder » on (default) or off (`ac_beta=0`) in this browser. */
 export async function setBeta(page: Page, on: boolean): Promise<void> {
-  if (on) await page.context().addCookies([{ name: BETA_COOKIE, value: '1', url: test.info().project.use.baseURL! }]);
-  else await page.context().clearCookies({ name: BETA_COOKIE });
+  if (on) await page.context().clearCookies({ name: BETA_COOKIE });
+  else await page.context().addCookies([{ name: BETA_COOKIE, value: '0', url: test.info().project.use.baseURL! }]);
 }
 
 /** CSRF token of the current page (`#ac-bootstrap` JSON payload or `/api/v1/site/bootstrap`). */

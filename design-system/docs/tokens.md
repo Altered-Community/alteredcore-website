@@ -4,8 +4,9 @@
 durations, control heights, layout sizes, z-indexes. Everything else (component CSS, the site's
 CSS, feature modules, SPA bundles) reads them as `var(--ac-*)`.
 
-The file is loaded once in the document `<head>`. Custom properties inherit through the Shadow
-DOM, so SPA bundles mounted in a shadow root get the same values without importing anything.
+The file is loaded once in the document `<head>` (`spa-entry.php` for the unified Angular SPA
+`frontend/`, `admin/includes/header.php` and `includes/header.php` for PHP pages), so every screen
+and component reads the same custom properties at document level.
 
 This page says what each group is for. The values are in `tokens.css` (the reference page
 `/pages/design-system` shows them in both themes); they are not repeated here except where the
@@ -16,13 +17,13 @@ number matters for layout.
 1. **No raw value outside `tokens/`.** A colour, radius, shadow, font size, spacing or control
    height in a component or feature comes from a token. Layout-only values (a grid template, a
    `max-width` in `ch`, a percentage) are fine. `php tests/run.php` fails on hex colours in
-   `css/`, `features/`, and `frontend/`, and on raw font sizes in the design system and Re:Builder.
+   `css/`, `features/`, and `frontend/`, and on raw font sizes in the design system and `frontend/`.
 2. **Every colour has a light and a dark value.** The light value is in `:root`, the dark value
    in `:root[data-theme='dark']`. A token that does not change between themes (faction and terrain colours) is declared
    once, and that is a decision, not an omission.
 3. **No theme or density selector in components.** Never write `[data-theme='dark'] .x` or
    `[data-density='touch'] .x` in a component: add or reuse a token that has a dark or touch
-   value. Components are injected into shadow roots, where selectors on `<html>` do not match.
+   value. Tokens on `:root` resolve modes at document level so component CSS stays mode-agnostic.
 4. **Choose by role, not by look.** Use `--ac-color-text-muted` for secondary text, not "the grey
    that looks right". If no role fits, add a token with a name that says what it is for.
 5. **Contrast**: text tokens meet WCAG AA (4.5:1) on `--ac-color-surface`, `--ac-color-bg-app`
@@ -43,7 +44,7 @@ Both modes are attributes set on `<html>` by the shell.
 
 ## Colours · neutrals
 
-The neutrals are blue-tinted, from the site's former azure theme: a very light blue page
+The neutrals are blue-tinted: a very light blue page
 (`--ac-color-bg-app`) under blue-white surfaces in the light theme, a deep navy in the dark theme.
 
 | Token | Role |
@@ -109,8 +110,8 @@ The neutrals are blue-tinted, from the site's former azure theme: a very light b
 | `--ac-color-hero-button`, `--ac-color-hero-button-hover`, `--ac-color-hero-button-border`, `--ac-color-on-hero-button` | Hero call to action (`.btn-hero`): a brighter blue than the gradient, with a light blue border. |
 | `--ac-color-hero-scrim` | Veil over the banner image, under the hero text. |
 | `--ac-color-placeholder-from`, `--ac-color-placeholder-to` | Gradient of an image placeholder (news card without a picture). |
-| `--ac-header-*` | Site header (`themes/azure`): the brand blue bar with white text in both themes (a deeper blue in the dark theme), its menu items, icon buttons and account button. |
-| `--ac-footer-bg`, `--ac-footer-border` | Site footer: a shade darker than the page, and its top border. |
+| `--ac-header-*` | Site header: the brand blue bar with white text in both themes (a deeper blue in the dark theme), its menu items, icon buttons and account button. |
+| `--ac-footer-bg`, `--ac-footer-border`, `--ac-footer-logo-filter` | Site footer: a shade darker than the page, its top border, and the filter applied to footer logos (`none` in light, `brightness(0) invert(0.92)` in dark). |
 | `--ac-shadow-on-image` | Text shadow for text over artwork. |
 | `--ac-color-scrim` | Backdrop behind dialogs, drawers, the loader. |
 | `--ac-select-chevron` | Chevron image of `.ac-select` (an SVG data URL in the muted colour, one per theme). |
@@ -191,6 +192,7 @@ runs during a wait).
 | `--ac-control-sm` | 32 px | 36 px | Small buttons, chips, pill tabs, pagination. |
 | `--ac-control-md` | 40 px | 44 px | Buttons, inputs, selects, menu items. |
 | `--ac-control-lg` | 48 px | 52 px | Large buttons, list rows. |
+| `--ac-badge-height` | 24 px | 24 px | Fixed height of `ac-badge` and its skeleton (`ac-skeleton--badge`). |
 | `--ac-hit-min` | 32 px | 44 px | Minimum clickable area (checkbox lines, custom targets). |
 | `--ac-field-font-size` | 14 px | 16 px | Inputs (16 px prevents the iOS zoom on focus). |
 | `--ac-select-font-size` | 13 px | 15 px | Selects. |
@@ -198,7 +200,7 @@ runs during a wait).
 | `--ac-segment-font-size` | 13 px | 14 px | Segmented options. |
 | `--ac-icon-button-segment` | 32 px | 36 px | Icon-only segments. |
 | `--ac-page-padding` | 24 px | 16 px | Horizontal page gutter. |
-| `--ac-app-bar-height` | 60 px | 56 px | Re:Builder app bar. |
+| `--ac-app-bar-height` | 60 px | 56 px | Sticky feature app bar (`frontend/`). |
 
 Heights are always one of these tokens, never a pixel value, so that everything grows together
 on touch screens.
@@ -207,12 +209,12 @@ on touch screens.
 
 | Token | Use |
 |---|---|
-| `--ac-header-height` | Height of the sticky site header, measured at runtime by `js/altered-core-host.js`. |
+| `--ac-header-height` | Height of the sticky site header, measured at runtime by the SPA shell (`SiteHeader`). |
 | `--ac-page-top`, `--ac-sticky-top` | Top of the page content and of sticky panels (under the site header). |
 | `--ac-scroll-top-offset` | Height of an SPA sticky bar under the site header, `0px` by default; set on `<html>` by the SPA (`components/layout.md` § Accessibility). |
 | `--ac-page-max-width`, `--ac-page-max-width-wide` | Content column (1200 px), wide tools (1600 px). |
 | `--ac-site-max-width` | Header, footer and tool pages: they follow the screen width up to 2400 px. |
-| `--ac-app-bar-height`, `--ac-bottom-nav-height` | Re:Builder app bar and bottom navigation (add `env(safe-area-inset-bottom)` to the latter). |
+| `--ac-app-bar-height`, `--ac-bottom-nav-height` | Sticky feature app bar and mobile bottom navigation in `frontend/` (add `env(safe-area-inset-bottom)` to the latter). |
 | `--ac-filter-panel-width`, `--ac-deck-panel-width`, `--ac-drawer-width` | Side panels of the builder screens. |
 
 Breakpoints are not tokens (CSS cannot read variables in `@media`): 768 px and 1200 px, in
@@ -231,6 +233,6 @@ Breakpoints are not tokens (CSS cannot read variables in `@media`): 768 px and 1
 ## Feature-specific tokens
 
 At the end of the `:root` block (and of the dark block for their dark values), grouped by feature
-(`cards`, `card-scan`, `ownership`, `tournaments`, `events`, `rebuilder`). They cover values that only make sense for
-one feature: playset status colours, heatmap stops, the favourite star over artwork, the card zoom
-backdrop. Name: `--ac-<feature>-<role>`, with a comment saying where it is drawn.
+(`cards`, `card-scan`, `ownership`, `tournaments`, `events`, `hero-tier-list`, `rebuilder`). They cover values that only make sense for
+one feature: playset status colours, heatmap stops, holo glare stops, game-mode dots, event source colours, tier-list row labels
+(`--ac-tier-red`, `--ac-tier-orange`, `--ac-tier-yellow`, `--ac-tier-green`, `--ac-tier-blue`, `--ac-tier-violet`, `--ac-tier-grey`, with dark text `--ac-tier-on` in both themes), or the favourite star over artwork. Name: `--ac-<feature>-<role>` (or `--ac-tier-*` for tier labels), with a comment saying where it is drawn.

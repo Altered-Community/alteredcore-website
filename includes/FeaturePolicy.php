@@ -396,16 +396,12 @@ final class FeaturePolicy
         return isset($this->blockedSlugSet[strtolower(trim($slug))]);
     }
 
-    /**
-     * Whether a proxied Upstream Service (`decks`, `collection`, `ownership`) is enabled by
-     * at least one active owning feature.
-     */
-    public function isServiceAvailable(string $proxyService): bool
+    private function isOwnedManifestItemActive(string $manifestKey, string $needle): bool
     {
         $owned = false;
         foreach (self::definitions() as $id => $feature) {
-            $proxyList = (array)($feature['proxy_services'] ?? []);
-            if (!in_array($proxyService, $proxyList, true)) {
+            $items = (array)($feature[$manifestKey] ?? []);
+            if (!in_array($needle, $items, true)) {
                 continue;
             }
             $owned = true;
@@ -417,23 +413,21 @@ final class FeaturePolicy
     }
 
     /**
+     * Whether a proxied Upstream Service (`decks`, `collection`, `ownership`) is enabled by
+     * at least one active owning feature.
+     */
+    public function isServiceAvailable(string $proxyService): bool
+    {
+        return $this->isOwnedManifestItemActive('proxy_services', $proxyService);
+    }
+
+    /**
      * Whether a core admin section declared under any feature's `core_admin_sections`
      * has at least one active owning feature. Unowned sections stay active.
      */
     public function isCoreAdminSectionActive(string $section): bool
     {
-        $owned = false;
-        foreach (self::definitions() as $id => $feature) {
-            $sections = (array)($feature['core_admin_sections'] ?? []);
-            if (!in_array($section, $sections, true)) {
-                continue;
-            }
-            $owned = true;
-            if (!isset($this->disabledFeatureSet[$id])) {
-                return true;
-            }
-        }
-        return !$owned;
+        return $this->isOwnedManifestItemActive('core_admin_sections', $section);
     }
 
     /**
@@ -599,6 +593,7 @@ final class FeaturePolicy
      *   flags: array<string, mixed>,
      *   route_meta: array<int, callable(string, string, array<string, mixed>, string): ?array>,
      *   redirects: array<int, callable(string, array<string, mixed>): ?string>,
+     *   subpath_validators: array<string, callable(string): bool>,
      *   slug_aliases: array<int, array<int, string>>
      * }
      */
@@ -608,11 +603,12 @@ final class FeaturePolicy
             return $this->hooksCache;
         }
 
-        $bootstrap   = [];
-        $flags       = [];
-        $routeMeta   = [];
-        $redirects   = [];
-        $slugAliases = self::slugAliasGroups();
+        $bootstrap         = [];
+        $flags             = [];
+        $routeMeta         = [];
+        $redirects         = [];
+        $subpathValidators = [];
+        $slugAliases       = self::slugAliasGroups();
 
         foreach (self::definitions() as $id => $feature) {
             $isActive = !isset($this->disabledFeatureSet[$id]);
@@ -652,14 +648,22 @@ final class FeaturePolicy
             if (isset($loaded['redirects']) && is_callable($loaded['redirects'])) {
                 $redirects[] = $loaded['redirects'];
             }
+            if (!empty($loaded['subpath_validators']) && is_array($loaded['subpath_validators'])) {
+                foreach ($loaded['subpath_validators'] as $vSlug => $validator) {
+                    if (is_callable($validator)) {
+                        $subpathValidators[(string)$vSlug] = $validator;
+                    }
+                }
+            }
         }
 
         $this->hooksCache = [
-            'bootstrap'    => $bootstrap,
-            'flags'        => $flags,
-            'route_meta'   => $routeMeta,
-            'redirects'    => $redirects,
-            'slug_aliases' => $slugAliases,
+            'bootstrap'          => $bootstrap,
+            'flags'              => $flags,
+            'route_meta'         => $routeMeta,
+            'redirects'          => $redirects,
+            'subpath_validators' => $subpathValidators,
+            'slug_aliases'       => $slugAliases,
         ];
         return $this->hooksCache;
     }

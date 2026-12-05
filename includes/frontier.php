@@ -1,6 +1,6 @@
 <?php
-// The current Frontier season of the site (uniques search `format=<id>`), shared by the shell (spa.php) and
-// core-altered-cards. Needs getSetting() / saveSetting() (includes/functions.php, stubbed in plugin tests); reaches
+// The current Frontier season of the site (uniques search `format=<id>`), shared by the SPA bootstrap and
+// features/cards. Needs getSetting() / saveSetting() (includes/functions.php, stubbed in tests); reaches
 // CardApi only when CARDAPI_URL is set.
 
 /** A uniques search format id (`format=<id>`): letters, digits, ".", "_", "-", 32 characters at most. */

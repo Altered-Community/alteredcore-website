@@ -128,8 +128,8 @@ button[aria-disabled="true"] {
   color: var(--ac-color-text-2);
 }
 .ac-stepper--box button {
-  width: 28px;
-  height: 28px;
+  width: var(--ac-control-sm);
+  height: var(--ac-control-sm);
 }
 .ac-stepper--box button[aria-disabled="true"] {
   opacity: 0.4;

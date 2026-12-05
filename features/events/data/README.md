@@ -1,24 +1,17 @@
 # BGA tournament data
 
-Place `bga-tournaments.json` here (or upload via **Admin → Events Settings**).
+`bga-tournaments.json` holds the BGA Altered tournament calendar (manual scrape from [BGA Altered tournaments](https://boardgamearena.com/tournamentlist?gamecateg=3&game=1909) or edited via **Admin → Events Settings**).
 
-Expected format (manual scrape from [BGA Altered tournaments](https://boardgamearena.com/tournamentlist?gamecateg=3&game=1909)):
+## Timezone & schema conventions
 
-Naive `start_datetime` values (e.g. `2026-06-08T21:00` without `Z`) are interpreted as **Europe/Paris** (CEST/CET — same as manual BGA scrape times), then converted to each visitor’s local timezone in the browser. To override, set at file level:
-
-```json
-"datetime_timezone": "UTC"
-```
-
-Or per tournament: `"start_timezone": "UTC"`.
+- Naive `start_datetime` values (e.g. `2026-06-08T21:00` without `Z`) default to **`Europe/Paris`** (CEST/CET), then convert to each visitor's local timezone in the browser.
+- Override at file level with `"datetime_timezone": "UTC"`, or per tournament with `"start_timezone": "UTC"`.
+- Both `players_registered` and `players_max` may be stored; only `players_max` is shown on the public site.
 
 ```json
 {
   "scraped_at": "2026-06-01",
   "datetime_timezone": "Europe/Paris",
-  "source": "https://boardgamearena.com/tournamentlist?status=future&game=1909",
-  "game": "Altered",
-  "total": 13,
   "tournaments": [
     {
       "id": "566604",
@@ -27,10 +20,7 @@ Or per tournament: `"start_timezone": "UTC"`.
       "start_datetime": "2026-06-08T21:00",
       "tournament_format": "Swiss System",
       "deck_format": "Standard No Unique",
-      "deck_format_detail": "40-60 cards, standard rules without unique",
-      "game_mode": "Normal - Custom Decks & Starter Decks",
       "game_pace": "Turn-Based",
-      "game_duration": "3 days / table, 24h / day",
       "players_registered": 30,
       "players_max": 256,
       "status": "Open to registrations",
@@ -40,6 +30,8 @@ Or per tournament: `"start_timezone": "UTC"`.
 }
 ```
 
-This file is gitignored; copy or upload it on each server deploy.
+## Git tracking & deployment
 
-**Admin (Events Settings):** upload the full file, **download** the current JSON, or **add one tournament** via the form (same fields as below). Only `players_max` is shown on the public site (not `players_registered`).
+`bga-tournaments.json` is tracked in git as the baseline dataset. During deployment, [`.github/workflows/deploy.yml`](../../../.github/workflows/deploy.yml) excludes `features/events/data/*.json` from mirror deletes, uploads `bga-tournaments.json.dist` instead, and `php sql/bootstrap.php` seeds `bga-tournaments.json` only when missing — preserving live updates made on the server.
+
+**Admin (Events Settings):** upload a full JSON file, **download** the live JSON, or **add one tournament** via the form.

@@ -23,6 +23,8 @@ $errors   = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrfValid($_POST['csrf_token'] ?? '')) {
         $errors[] = 'Invalid form token.';
+    } elseif (!adminCanEdit()) {
+        $errors[] = 'You do not have permission to edit these files.';
     } else {
         $postedFile = trim($_POST['selected_file'] ?? '');
         if (!in_array($postedFile, $availableFiles, true)) {

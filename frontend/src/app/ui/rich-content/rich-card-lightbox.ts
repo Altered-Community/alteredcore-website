@@ -58,20 +58,17 @@ export class RichCardLightboxOverlay {
   protected openDetail(): void {
     const url = this.data.detailUrl.trim();
     const spaPath = resolveRichLinkRoute(url, this.bootstrap?.baseUrl() ?? '', this.bootstrap?.codePageSlugs());
-    if (spaPath) {
+    const internalTarget = spaPath ?? (url.startsWith('/') && !url.startsWith('//') ? url : null);
+    if (internalTarget || /^https?:\/\//i.test(url)) {
       this.overlay?.yieldHistoryToNavigation();
       this.ref.close();
-      void this.router.navigateByUrl(spaPath, { replaceUrl: true });
-    } else if (url.startsWith('/') && !url.startsWith('//')) {
-      this.overlay?.yieldHistoryToNavigation();
-      this.ref.close();
-      void this.router.navigateByUrl(url, { replaceUrl: true });
-    } else if (/^https?:\/\//i.test(url)) {
-      this.overlay?.yieldHistoryToNavigation();
-      this.ref.close();
-      this.doc.defaultView?.location.assign(url);
-    } else {
-      this.ref.close();
+      if (internalTarget) {
+        void this.router.navigateByUrl(internalTarget, { replaceUrl: true });
+      } else {
+        this.doc.defaultView?.location.assign(url);
+      }
+      return;
     }
+    this.ref.close();
   }
 }
