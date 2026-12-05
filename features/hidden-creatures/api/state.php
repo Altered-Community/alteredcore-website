@@ -7,7 +7,7 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
     session_start();
 }
 
-$rawPage = strtolower(trim((string)($_GET['page'] ?? 'index')));
+$rawPage = is_string($_GET['page'] ?? null) ? strtolower(trim($_GET['page'])) : 'index';
 $page = $rawPage === '' || $rawPage === 'home' ? 'index' : $rawPage;
 $pageValid = preg_match('/^[a-z0-9_-]+$/', $page) === 1
     && !FeaturePolicy::current()->isPageBlocked($page);
@@ -25,12 +25,12 @@ if ($pageValid) {
         if (!in_array($page, $pages, true) && !in_array('*', $pages, true)) {
             continue;
         }
-        hcMarkSeen((string)$spotId);
         $cid = (string)($spot['creature'] ?? '');
         $c = $creatures[$cid] ?? null;
         if (!$c) {
             continue;
         }
+        hcMarkSeen((string)$spotId);
         $normal = (string)($c['normal'] ?? '');
         $click = (string)($c['click'] ?? '');
         $spotsOut[] = [

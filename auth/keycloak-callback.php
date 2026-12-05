@@ -6,21 +6,35 @@ require_once dirname(__DIR__) . '/includes/func.keycloak.php';
 require_once dirname(__DIR__) . '/includes/service-client.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
-// Validate anti-CSRF state
-if (empty($_GET['state']) || !isset($_SESSION['kc_state']) || $_GET['state'] !== $_SESSION['kc_state']) {
-    die('Invalid state parameter.');
+if (!defined('KC_URL') || KC_URL === '') {
+    header('Location: ' . BASE_URL . '/pages/login');
+    exit;
+}
+
+$kcCallbackFail = static function (string $code, string $logMessage = ''): never {
+    if ($logMessage !== '') {
+        error_log('[keycloak-callback] ' . $logMessage);
+    }
+    header('Location: ' . BASE_URL . '/pages/login?kc_error=' . rawurlencode(kcNormalizeCallbackError($code)));
+    exit;
+};
+
+// Validate anti-CSRF state in constant time
+$rawState = $_GET['state'] ?? null;
+$expectedState = $_SESSION['kc_state'] ?? null;
+if (!is_string($rawState) || $rawState === '' || !is_string($expectedState) || $expectedState === '' || !hash_equals($expectedState, $rawState)) {
+    unset($_SESSION['kc_state']);
+    $kcCallbackFail('invalid_state', 'Invalid or missing OAuth state parameter.');
 }
 unset($_SESSION['kc_state']);
 
 // Error returned by KC — redirect with a strict allowlisted error code (never reflect raw description text)
 if (!empty($_GET['error'])) {
-    $errCode = kcNormalizeCallbackError(is_string($_GET['error']) ? $_GET['error'] : null);
-    header('Location: ' . BASE_URL . '/pages/login?kc_error=' . rawurlencode($errCode));
-    exit;
+    $kcCallbackFail(is_string($_GET['error']) ? $_GET['error'] : 'auth_failed');
 }
 
-$code = $_GET['code'] ?? '';
-if (!$code) {
+$code = is_string($_GET['code'] ?? null) ? $_GET['code'] : '';
+if ($code === '') {
     header('Location: ' . BASE_URL . '/pages/login');
     exit;
 }
@@ -49,13 +63,14 @@ $tokenRes = acServiceRequest(new AcHttpRequest(
 ));
 
 if ($tokenRes->curlError !== '' || $tokenRes->body === null || $tokenRes->body === '') {
-    die('Token exchange failed: ' . htmlspecialchars($tokenRes->curlError));
+    $detail = $tokenRes->curlError !== '' ? $tokenRes->curlError : ('empty response, HTTP ' . $tokenRes->status);
+    $kcCallbackFail('token_exchange_failed', 'Token exchange failed: ' . $detail);
 }
 $tokens = json_decode($tokenRes->body, true);
 
-if (empty($tokens['access_token'])) {
-    $err = $tokens['error_description'] ?? $tokens['error'] ?? 'No access token';
-    die(htmlspecialchars($err));
+if (!is_array($tokens) || empty($tokens['access_token'])) {
+    $err = is_array($tokens) ? (string)($tokens['error'] ?? 'no_access_token') : 'invalid_json';
+    $kcCallbackFail('token_exchange_failed', 'Missing access token from Keycloak: ' . $err);
 }
 
 // Fetch user identity from KC
@@ -74,8 +89,8 @@ $userRes = acServiceRequest(new AcHttpRequest(
 ));
 $userInfo = $userRes->body !== null ? json_decode($userRes->body, true) : null;
 
-if (empty($userInfo['sub'])) {
-    die('Could not retrieve user info from Keycloak.');
+if (!is_array($userInfo) || empty($userInfo['sub'])) {
+    $kcCallbackFail('userinfo_failed', 'Could not retrieve user info from Keycloak (HTTP ' . $userRes->status . ').');
 }
 
 $sub      = $userInfo['sub'];
@@ -104,7 +119,7 @@ $stmt = $db->prepare(q("SELECT id FROM {users} WHERE kc_sub = :sub LIMIT 1"));
 $stmt->execute([':sub' => $sub]);
 $localUserId = (int)$stmt->fetchColumn();
 if (!$localUserId) {
-    die('User record could not be found after upsert.');
+    $kcCallbackFail('auth_failed', 'User record could not be found after upsert.');
 }
 
 // Read values to carry over BEFORE clearing and regenerating the session
@@ -118,8 +133,9 @@ session_regenerate_id(true);
 kc_save_tokens($localUserId, $tokens);
 kc_set_remember_cookie($localUserId);
 
+$globalLogoutAt = is_scalar($_COOKIE['ac_global_logout'] ?? null) ? (int)$_COOKIE['ac_global_logout'] : 0;
 $_SESSION['kc_logged_in']    = true;
-$_SESSION['kc_logged_in_at'] = time();
+$_SESSION['kc_logged_in_at'] = max(time(), $globalLogoutAt + 1);
 $_SESSION['user_id']         = $localUserId;
 $_SESSION['kc_sub']          = $sub;
 $_SESSION['kc_email']        = $email;

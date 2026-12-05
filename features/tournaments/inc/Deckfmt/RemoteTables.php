@@ -108,10 +108,15 @@ final class RemoteTables
     {
         $manifest = json_decode((string) self::fetch($manifestUrl), true);
         if (!is_array($manifest) || !is_array($manifest['versions'] ?? null)) {
-            error_log('[tournament-reports] Deckfmt manifest not read from ' . $manifestUrl . ': the tables in use stay');
+            error_log('[tournaments] Deckfmt manifest not read from ' . $manifestUrl . ': the tables in use stay');
             return $cached;
         }
-        $base    = substr($manifestUrl, 0, strrpos($manifestUrl, '/') + 1);
+        $slash = strrpos($manifestUrl, '/');
+        if ($slash === false) {
+            error_log('[tournaments] Deckfmt manifest URL has no path separator: ' . $manifestUrl);
+            return $cached;
+        }
+        $base    = substr($manifestUrl, 0, $slash + 1);
         $current = self::apply($embedded, $cached);
         foreach ($manifest['versions'] as $entry) {
             $version  = $entry['version'] ?? null;
@@ -129,16 +134,16 @@ final class RemoteTables
                 continue;
             }
             if (!hash_equals(strtolower((string) ($entry['sha256'] ?? '')), hash('sha256', $raw))) {
-                error_log("[tournament-reports] Deckfmt table $path refused: sha256 does not match the manifest");
+                error_log("[tournaments] Deckfmt table $path refused: sha256 does not match the manifest");
                 continue;
             }
             $table = json_decode($raw, true);
             if (!self::isTable($table) || $table['version'] !== $version || $table['revision'] !== $revision) {
-                error_log("[tournament-reports] Deckfmt table $path refused: not the table the manifest lists");
+                error_log("[tournaments] Deckfmt table $path refused: not the table the manifest lists");
                 continue;
             }
             if ($known !== null && ($why = DeckfmtConfig::cannotReplace($known, $table)) !== null) {
-                error_log("[tournament-reports] Deckfmt table $path refused: $why");
+                error_log("[tournaments] Deckfmt table $path refused: $why");
                 continue;
             }
             $cached[$version]  = $table;
@@ -149,11 +154,19 @@ final class RemoteTables
 
     private static function fetch(string $url): ?string
     {
+        if (preg_match('#^https?://#i', $url) !== 1) {
+            return null;
+        }
         $ch = curl_init($url);
+        if ($ch === false) {
+            return null;
+        }
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 2,
             CURLOPT_TIMEOUT        => 4,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
             CURLOPT_HTTPHEADER     => ['Accept: application/json'],
         ]);
         $body   = curl_exec($ch);
@@ -182,7 +195,7 @@ final class RemoteTables
         $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
         if (@file_put_contents($tmp, json_encode($cache, JSON_UNESCAPED_SLASHES)) === false || !@rename($tmp, $path)) {
             @unlink($tmp);
-            error_log('[tournament-reports] Deckfmt tables cache not written to ' . $path);
+            error_log('[tournaments] Deckfmt tables cache not written to ' . $path);
         }
     }
 }

@@ -5,9 +5,9 @@
 
 return [
     'service_status' => static function (): array {
-        $url = function_exists('getSetting') ? trim(getSetting('tr_api_url', '')) : '';
-        if ($url === '' && defined('TOURNAMENTS_API_URL')) {
-            $url = trim((string)TOURNAMENTS_API_URL);
+        $url = defined('TOURNAMENTS_API_URL') ? trim((string)TOURNAMENTS_API_URL) : '';
+        if ($url === '' && function_exists('getSetting')) {
+            $url = trim(getSetting('tr_api_url', ''));
         }
         return [
             ['label' => 'GameApi', 'ok' => $url !== '', 'optional' => false],

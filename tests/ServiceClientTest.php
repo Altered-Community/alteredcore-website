@@ -213,3 +213,34 @@ assertSame(true, acServiceProxyShouldSignalUnauthenticated(401, true, true, fals
 assertSame(true, acServiceProxyShouldSignalUnauthenticated(401, true, false, true), 'KC mode emits X-Ac-Auth-State when refresh failed');
 assertSame(false, acServiceProxyShouldSignalUnauthenticated(401, true, false, false), 'KC mode does not emit X-Ac-Auth-State when valid token got 401');
 assertSame(false, acServiceProxyShouldSignalUnauthenticated(200, true, true, true), 'non-401 never emits X-Ac-Auth-State');
+
+// sendMulti() per-request userId with null token short-circuits to 401 authExpired unless allowAnonymousFallback=true (WPC-020)
+$multiSeen = [];
+$multiClient = new AcServiceClient(
+    static fn(AcHttpRequest $req, ?string $token): AcHttpResponse => new AcHttpResponse(500, 'unexpected single send'),
+    static fn(int $uid, bool $force): ?string => null,
+    static function (bool $release): void {},
+    static function (array $prepared) use (&$multiSeen): array {
+        $out = [];
+        foreach ($prepared as $k => $item) {
+            $multiSeen[] = [$item['req']->url, $item['token']];
+            $out[$k] = new AcHttpResponse(200, '{"ok":true}');
+        }
+        return $out;
+    }
+);
+$multiRes = $multiClient->sendMulti([
+    'priv' => new AcHttpRequest('GET', 'https://svc.test/private', [], null, 5, 2, false, 7, null, true, false, false),
+    'anon' => new AcHttpRequest('GET', 'https://svc.test/public', [], null, 5, 2, false, null, null, false, false, false),
+    'fall' => new AcHttpRequest('GET', 'https://svc.test/fallback', [], null, 5, 2, false, 7, null, true, false, true),
+]);
+assertSame(['priv', 'anon', 'fall'], array_keys($multiRes), 'sendMulti preserves associative keys with short-circuited requests');
+assertSame(401, $multiRes['priv']->status, 'sendMulti short-circuits private request with null token to 401');
+assertSame(true, $multiRes['priv']->authExpired, 'sendMulti marks short-circuited 401 as authExpired');
+assertSame(200, $multiRes['anon']->status, 'sendMulti still executes sibling anonymous request');
+assertSame(200, $multiRes['fall']->status, 'sendMulti allows anonymous fallback when allowAnonymousFallback=true');
+assertSame(
+    [['https://svc.test/public', null], ['https://svc.test/fallback', null]],
+    $multiSeen,
+    'sendMulti never dispatches private request without token to transport'
+);

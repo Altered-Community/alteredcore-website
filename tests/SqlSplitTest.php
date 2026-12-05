@@ -40,26 +40,45 @@ assertSame(
     'strips -- comments outside quotes while preserving -- inside string literals'
 );
 
-// 4. Real SQL schema and migration files split cleanly
+// 3b. Arithmetic `--` without trailing whitespace and /* ... */ block comments (WPC-028)
+assertSame(
+    ['SELECT 1--2', 'SELECT 1', '/*!50000 SELECT 1; */'],
+    sqlSplitStatements("SELECT 1--2;\nSELECT/* semi; colon */1;\n/*!50000 SELECT 1; */;"),
+    'preserves arithmetic 1--2, strips /* ... */ containing semicolons as token separator, preserves /*! ... */ executable comments'
+);
+
+// 4. Real SQL schema and ALL migration files split cleanly (WPC-029)
 $schemaStmts = sqlSplitStatements((string)file_get_contents($root . '/sql/schema.sql'));
-$migStmts    = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_011_feature_tables.sql'));
-$mig12Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_012_consolidate_feature_settings.sql'));
-$mig13Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_013_hero_tier_list_nav.sql'));
-$mig14Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_014_admin_feature_permissions.sql'));
-$mig15Stmts  = sqlSplitStatements((string)file_get_contents($root . '/sql/migration_015_features_admin.sql'));
-
 assertSame(true, count($schemaStmts) >= 40, 'schema.sql splits into all statements (' . count($schemaStmts) . ')');
-assertSame(true, count($migStmts) >= 10, 'migration_011_feature_tables.sql splits into all statements (' . count($migStmts) . ')');
-assertSame(3, count($mig12Stmts), 'migration_012_consolidate_feature_settings.sql splits into 3 INSERT statements');
-assertSame(2, count($mig13Stmts), 'migration_013_hero_tier_list_nav.sql splits into 2 statements');
-assertSame(1, count($mig14Stmts), 'migration_014_admin_feature_permissions.sql splits into 1 statement');
-assertSame(3, count($mig15Stmts), 'migration_015_features_admin.sql splits into 3 statements (admin grant, plugins migration, legacy cleanup)');
 
+$migrationFiles = glob($root . '/sql/migration_*.sql') ?: [];
+sort($migrationFiles, SORT_STRING);
+assertSame(true, count($migrationFiles) >= 18, 'discovers all sql/migration_*.sql files (' . count($migrationFiles) . ')');
+
+$allStmts = $schemaStmts;
+$countsByFile = [];
+foreach ($migrationFiles as $mf) {
+    $base = basename($mf);
+    $stmts = sqlSplitStatements((string)file_get_contents($mf));
+    $countsByFile[$base] = count($stmts);
+    if ($base !== 'migration_001_example.sql') {
+        assertSame(true, count($stmts) >= 1, "{$base} splits into at least 1 statement (" . count($stmts) . ')');
+    }
+    $allStmts = array_merge($allStmts, $stmts);
+}
+assertSame(true, ($countsByFile['migration_011_feature_tables.sql'] ?? 0) >= 10, 'migration_011 splits into >= 10 statements');
+assertSame(3, $countsByFile['migration_012_consolidate_feature_settings.sql'] ?? 0, 'migration_012 splits into 3 statements');
+assertSame(2, $countsByFile['migration_013_hero_tier_list_nav.sql'] ?? 0, 'migration_013 splits into 2 statements');
+assertSame(1, $countsByFile['migration_014_admin_feature_permissions.sql'] ?? 0, 'migration_014 splits into 1 statement');
+assertSame(3, $countsByFile['migration_015_features_admin.sql'] ?? 0, 'migration_015 splits into 3 statements');
+assertSame(5, $countsByFile['migration_018_users_local_remember_index.sql'] ?? 0, 'migration_018 splits into 5 idempotent PREPARE statements');
+
+$allowedStarts = ['CREATE', 'INSERT', 'UPDATE', 'DELETE', 'ALTER', 'DROP', 'SET', 'PREPARE', 'EXECUTE', 'DEALLOCATE'];
 $badStarts = [];
-foreach (array_merge($schemaStmts, $migStmts, $mig12Stmts, $mig13Stmts, $mig14Stmts, $mig15Stmts) as $stmt) {
+foreach ($allStmts as $stmt) {
     $first = strtoupper(strtok(ltrim($stmt), " \t\r\n(") ?: '');
-    if (!in_array($first, ['CREATE', 'INSERT', 'UPDATE', 'DELETE', 'ALTER', 'DROP', 'SET'], true)) {
+    if (!in_array($first, $allowedStarts, true)) {
         $badStarts[] = substr(ltrim($stmt), 0, 40);
     }
 }
-assertSame([], $badStarts, 'every statement in schema.sql and migrations 011..015 starts with a SQL keyword');
+assertSame([], $badStarts, 'every statement in schema.sql and all sql/migration_*.sql starts with a SQL keyword');

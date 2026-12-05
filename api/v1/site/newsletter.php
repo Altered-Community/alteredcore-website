@@ -14,11 +14,34 @@ if (!(defined('SHOW_NEWSLETTER') && SHOW_NEWSLETTER)) {
     ]);
 }
 
+$statusMessages = [
+    'subscribed' => $nlLang === 'fr' ? 'Inscription confirmée, merci !' : 'Subscription confirmed, thank you!',
+    'already'    => $nlLang === 'fr' ? 'Cette adresse est déjà inscrite.' : 'This email is already subscribed.',
+];
+
 $in = spaSiteReadInput();
+if (!empty($in['_hp'])) {
+    apiReply(200, [
+        'ok'      => true,
+        'status'  => 'subscribed',
+        'message' => $statusMessages['subscribed'],
+    ]);
+}
+$cooldown = spaSiteCooldownRemaining('newsletter', 15);
+if ($cooldown > 0) {
+    apiReply(429, [
+        'ok'              => false,
+        'status'          => 'rate_limited',
+        'error'           => $nlLang === 'fr'
+            ? 'Veuillez patienter quelques secondes avant de réessayer.'
+            : 'Please wait a few seconds before trying again.',
+        'waitSecondsLeft' => $cooldown,
+    ], ['Retry-After: ' . $cooldown]);
+}
 $useAccount = !empty($in['useAccount']) || !empty($in['nl_use_account']);
 $nlEmail = $useAccount && kcIsLoggedIn()
     ? (string)(kcUser()['email'] ?? '')
-    : trim((string)($in['email'] ?? $in['nl_email'] ?? ''));
+    : trim(spaSiteStr($in['email'] ?? $in['nl_email'] ?? ''));
 
 if (strlen($nlEmail) > 254 || !filter_var($nlEmail, FILTER_VALIDATE_EMAIL)) {
     apiReply(422, [
@@ -29,11 +52,6 @@ if (strlen($nlEmail) > 254 || !filter_var($nlEmail, FILTER_VALIDATE_EMAIL)) {
             : 'Please enter a valid email address.',
     ]);
 }
-
-$statusMessages = [
-    'subscribed' => $nlLang === 'fr' ? 'Inscription confirmée, merci !' : 'Subscription confirmed, thank you!',
-    'already'    => $nlLang === 'fr' ? 'Cette adresse est déjà inscrite.' : 'This email is already subscribed.',
-];
 
 if (listmonkEnabled()) {
     $nlUser = kcIsLoggedIn() ? kcUser() : [];
@@ -52,6 +70,7 @@ if (listmonkEnabled()) {
         ])
     );
     if (isset($statusMessages[$nlResult])) {
+        spaSiteMarkCooldown('newsletter');
         apiReply(200, [
             'ok'      => true,
             'status'  => $nlResult,
@@ -79,6 +98,7 @@ if (listmonkEnabled()) {
 $nlStmt = getDB()->prepare(q("INSERT IGNORE INTO {newsletter_sub} (email) VALUES (:email)"));
 $nlStmt->execute([':email' => $nlEmail]);
 $status = $nlStmt->rowCount() > 0 ? 'subscribed' : 'already';
+spaSiteMarkCooldown('newsletter');
 apiReply(200, [
     'ok'      => true,
     'status'  => $status,

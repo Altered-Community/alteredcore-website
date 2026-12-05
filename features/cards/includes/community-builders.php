@@ -1,7 +1,6 @@
 <?php
 // The community deckbuilders of the site (admin › Community builders, table {community_builders}): the banner of the
-// decks list, as on the site's decks page (features/cards/pages/decks.php). Read by api/community-builders.php and,
-// so that the banner is on the page's first screen instead of arriving after it, by placeholder.php.
+// decks list on /pages/decks. Read by features/cards/api/community-builders.php.
 
 /** @return array<int, array{title: string, description: string, image: ?string, url: string}> */
 function rebuilderCommunityBuilders(string $lang): array {

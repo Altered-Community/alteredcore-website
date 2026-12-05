@@ -3,11 +3,14 @@
 // Ids of the signed-in user's decks, for the editor to tell whether the open deck is theirs (DeckStore.owned). The
 // decks API only gives them through GET /api/decks, which sends every deck of the account with its stats, unpaginated
 // (app/docs/api-limitations/decks-api.md): fetched here, server side, so that the browser downloads ids only.
-// Route guard (includes/features.php): "auth": "user".
+// Route guard (includes/api.php): "auth": "user".
 require_once dirname(__DIR__) . '/includes/deck-service.php';
 
+if (!defined('KC_URL') || KC_URL === '') {
+    apiReply(401, ['error' => 'unauthenticated']);
+}
 $userId = kcCurrentUserId();
-if (!defined('KC_URL') || KC_URL === '' || $userId <= 0) {
+if ($userId <= 0) {
     apiAuthExpiredReply(['error' => 'unauthenticated']);
 }
 

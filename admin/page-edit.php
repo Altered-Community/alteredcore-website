@@ -49,7 +49,7 @@ if ($id) {
         $page           = $row;
         $adminPageTitle = 'Edit: ' . $page['slug'];
         $absPath        = $realDir ? realpath($pagesDir . $page['slug'] . '.php') : false;
-        $fileExists     = $absPath && strpos($absPath, $realDir) === 0 && file_exists($absPath);
+        $fileExists     = $absPath && strpos($absPath, $realDir . DIRECTORY_SEPARATOR) === 0 && file_exists($absPath);
         if ($fileExists && $page['type'] === 'code') {
             $fileContent = file_get_contents($absPath);
         }
@@ -64,24 +64,27 @@ if ($id) {
 }
 
 $type             = $page['type'];
+$origType         = $page['type'];
 $origSlug         = $page['slug'];
 $__coreSpaSlugs   = spaCoreSpaSlugSet();
 $isEditingCoreSpa = $page['id'] > 0 && isset($__coreSpaSlugs[$origSlug]);
 
 // save
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
-        $type      = in_array($_POST['type'] ?? '', ['code', 'content']) ? $_POST['type'] : 'code';
-        $slug      = $isEditingCoreSpa ? $origSlug : strtolower(trim($_POST['slug'] ?? ''));
-        $titleEn   = trim($_POST['title_en'] ?? '');
-        $titleFr   = trim($_POST['title_fr'] ?? '');
+        $rawType   = is_string($_POST['type'] ?? null) ? $_POST['type'] : '';
+        $type      = $isEditingCoreSpa ? $origType : (in_array($rawType, ['code', 'content'], true) ? $rawType : 'code');
+        $slug      = $isEditingCoreSpa ? $origSlug : strtolower(trim(acScalarStr($_POST['slug'] ?? '')));
+        $titleEn   = trim(acScalarStr($_POST['title_en'] ?? ''));
+        $titleFr   = trim(acScalarStr($_POST['title_fr'] ?? ''));
         $isVisible = adminCanPublish() ? (isset($_POST['is_visible']) ? 1 : 0) : 0;
-        $sortOrder = (int)($_POST['sort_order'] ?? 0);
-        $code      = $_POST['code'] ?? '';
-        $contentEn = $_POST['content_en'] ?? '';
-        $contentFr = $_POST['content_fr'] ?? '';
+        $rawSort   = $_POST['sort_order'] ?? 0;
+        $sortOrder = is_scalar($rawSort) ? (int)$rawSort : 0;
+        $code      = acScalarStr($_POST['code'] ?? '');
+        $contentEn = acScalarStr($_POST['content_en'] ?? '');
+        $contentFr = acScalarStr($_POST['content_fr'] ?? '');
 
         $slugError = spaValidateCustomPageSlug($slug, (int)$page['id'], $origSlug);
         if ($slugError !== null) {
@@ -125,6 +128,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ':fp'   => $newFilePath, ':cen' => $contentEn, ':cfr' => $contentFr,
                     ':vis'  => $isVisible, ':so'  => $sortOrder, ':id'  => $page['id'],
                 ]);
+                // Remove stale physical PHP file when a custom code page is converted to content or renamed.
+                if ($origType === 'code' && ($type === 'content' || $slug !== $origSlug) && !isset($__corePages[$origSlug]) && $realDir) {
+                    $oldAbs = realpath($pagesDir . $origSlug . '.php');
+                    if ($oldAbs && strpos($oldAbs, $realDir . DIRECTORY_SEPARATOR) === 0 && is_file($oldAbs)) {
+                        @unlink($oldAbs);
+                    }
+                }
             } else {
                 $db->prepare(q(
                     "INSERT INTO {pages} (slug, type, title_en, title_fr, file_path, content_en, content_fr, is_visible, sort_order)

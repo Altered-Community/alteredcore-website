@@ -25,8 +25,10 @@ header('X-Content-Type-Options: nosniff');
 // as a page of the site's origin (same-origin XSS with the user's session).
 header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
 
-$service  = preg_replace('/[^a-z0-9-]/', '', (string)($_GET['_service'] ?? ''));
-$path     = (string)($_GET['_path'] ?? '');
+$rawService = is_string($_GET['_service'] ?? null) ? $_GET['_service'] : '';
+$rawPath    = is_string($_GET['_path'] ?? null) ? $_GET['_path'] : '';
+$service    = preg_replace('/[^a-z0-9-]/', '', $rawService) ?? '';
+$path       = $rawPath;
 $services = spaProxyServices();
 if (!isset($services[$service])) apiReply(404, ['error' => 'unknown_service']);
 if (function_exists('featureServiceAvailable') && !featureServiceAvailable($service)) {

@@ -64,7 +64,8 @@ $walkFiltered = static function (string $dir, array $skipDirs): RecursiveIterato
 $it = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git']);
 foreach ($it as $file) {
     $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-    if (preg_match('#(^|/)(node_modules|dist|\.angular|tinymce|uploads|vendor|\.git)(/|$)#', $path) || strpos($path, 'design-system/icons') === 0) continue;
+    if (preg_match('#(^|/)(node_modules|dist|\.angular|tinymce|uploads|vendor|\.git|tests)(/|$)#', $path) || strpos($path, 'design-system/icons') === 0) continue;
+    if (preg_match('/\.(spec|test)\.(ts|js|mjs)$/', $path)) continue;
     if (!preg_match('/\.(php|js|json|sql|html|ts)$/', $path)) continue;
     $text = (string)file_get_contents($file->getPathname());
     if (!preg_match_all('/\b(?:fa-solid|fa-regular|fa-brands|fas|far|fab)\b((?:\s+[\w-]+)+)|((?:[\w-]+\s+)+)(?:fa-solid|fa-regular)\b/', $text, $m, PREG_SET_ORDER)) continue;
@@ -81,6 +82,28 @@ foreach ($it as $file) {
 $report = [];
 foreach ($missing as $name => $paths) $report[] = $name . ' (' . implode(', ', array_unique($paths)) . ')';
 assertSame([], $report, 'every Font Awesome name used in the repo is in icons/fa-shim.css (add it to fa-map.json and run icons/build.mjs)');
+
+// Every literal ac_icon('...') name in non-test PHP files resolves in dsIcons() (WPC-029).
+$allIcons = dsIcons();
+$missingAcIcons = [];
+$itAc = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git', 'tests']);
+foreach ($itAc as $file) {
+    if (!$file->isFile() || $file->getExtension() !== 'php') continue;
+    $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
+    if (preg_match('#(^|/)tests(/|$)#', $path)) continue;
+    $text = (string)file_get_contents($file->getPathname());
+    if (!preg_match_all("/\bac_icon\(\s*(['\"])([^'\"\$\\\\]+)\\1/", $text, $am, PREG_SET_ORDER)) continue;
+    foreach ($am as $match) {
+        $rawName = trim($match[2]);
+        if ($rawName === '' || strpos($rawName, 'fak ') === 0 || strpos($rawName, 'fa-') !== false) continue;
+        if (!isset($allIcons[$rawName])) {
+            $missingAcIcons[$rawName][] = $path;
+        }
+    }
+}
+$acReport = [];
+foreach ($missingAcIcons as $name => $paths) $acReport[] = $name . ' (' . implode(', ', array_unique($paths)) . ')';
+assertSame([], $acReport, 'every literal ac_icon() name in non-test PHP resolves in dsIcons()');
 
 // ---- No hard-coded colour outside the tokens ----
 $colour = '/#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/';

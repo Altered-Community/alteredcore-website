@@ -17,7 +17,11 @@ $typeMap = [
 $serviceMap = [
     'general' => ['gh_label' => 'general', 'body_name' => 'Général'],
 ];
-foreach (FeaturePolicy::definitions() as $featureDef) {
+$policy = FeaturePolicy::current();
+foreach (FeaturePolicy::definitions() as $featureId => $featureDef) {
+    if (!$policy->isFeatureActive((string)$featureId)) {
+        continue;
+    }
     foreach ((array)($featureDef['feedback_services'] ?? []) as $svcKey => $svcMeta) {
         if (is_array($svcMeta) && isset($svcMeta['gh_label'], $svcMeta['body_name'])) {
             $serviceMap[(string)$svcKey] = [
@@ -59,11 +63,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $replyRateLimited($waitSecondsLeft);
     }
 
-    $type = trim((string)($in['type'] ?? ''));
-    $service = trim((string)($in['service'] ?? ''));
-    $title = trim((string)($in['title'] ?? ''));
-    $desc = trim((string)($in['description'] ?? ''));
-    $link = trim((string)($in['link'] ?? ''));
+    $type = trim(spaSiteStr($in['type'] ?? ''));
+    $service = trim(spaSiteStr($in['service'] ?? ''));
+    $title = trim((string)(preg_replace('/[\r\n]+/', ' ', spaSiteStr($in['title'] ?? '')) ?? ''));
+    $desc = trim(spaSiteStr($in['description'] ?? ''));
+    $link = trim(spaSiteStr($in['link'] ?? ''));
 
     $errors = [];
     if (!isset($typeMap[$type])) {
@@ -197,7 +201,9 @@ function spaFeedbackGetGitHubToken(): ?string
     $header = $b64url((string)json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
     $payload = $b64url((string)json_encode(['iat' => $now - 60, 'exp' => $now + 300, 'iss' => (int)GITHUB_APP_ID]));
 
-    openssl_sign($header . '.' . $payload, $sig, $key, OPENSSL_ALGO_SHA256);
+    if (!openssl_sign($header . '.' . $payload, $sig, $key, OPENSSL_ALGO_SHA256) || !is_string($sig)) {
+        return null;
+    }
     $jwt = $header . '.' . $payload . '.' . $b64url($sig);
 
     $data = spaFeedbackGitHubPost(

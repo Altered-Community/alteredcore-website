@@ -7,7 +7,7 @@ $db = getDB();
 
 // actions POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         flash('Invalid token.', 'error');
         redirect(BASE_URL . '/admin/users');
     }
@@ -38,8 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'force_logout_all') {
-        // Invalidate all KC sessions: clear refresh tokens + set force_logout timestamp
-        $db->exec(q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0"));
+        // Invalidate all KC & local remember tokens + set force_logout timestamp
+        $db->exec(q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0, local_remember_token = NULL, local_remember_expiry = NULL"));
         saveSetting('kc_force_logout_at', (string)time());
         flash('All user sessions have been invalidated.');
         redirect(BASE_URL . '/admin/users');

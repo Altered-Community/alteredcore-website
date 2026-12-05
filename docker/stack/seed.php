@@ -3,6 +3,11 @@
 // main menu of production (altered.re), with section headers and item descriptions, so pages look
 // like they do in production. Runs once per SEED_VERSION.
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit("CLI only.\n");
+}
+
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
 const SEED_VERSION = '5';

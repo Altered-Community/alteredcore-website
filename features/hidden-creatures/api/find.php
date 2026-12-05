@@ -1,6 +1,6 @@
 <?php
 // POST /api/hidden-creatures/find {"spot": "home"} → {"code": "…"|null[, "new": bool, "found": ["home", …]]}
-// A click on a creature. It only counts for a spot whose page this session has shown (global_head.php marks it), so
+// A click on a creature. It only counts for a spot whose page this session has shown (api/state.php marks it), so
 // that collecting every find takes visiting every page. Signed in: the find is recorded (admin « Hidden creatures »
 // checks a contest winner against it) and `found` lists the user's finds. The code is the spot's Gleam secret code.
 header('Content-Type: application/json; charset=UTF-8');

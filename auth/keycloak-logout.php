@@ -8,16 +8,20 @@ if (session_status() === PHP_SESSION_NONE) session_start();
 
 $wantsJson = localAuthWantsJson();
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    header('Allow: POST');
     if ($wantsJson) {
         localAuthJson(405, ['ok' => false, 'error' => 'Method not allowed.']);
     }
     http_response_code(405);
-    header('Allow: POST');
     exit;
 }
 
+if (!defined('KC_URL') || KC_URL === '') {
+    localAuthFail($wantsJson, 404, 'Keycloak authentication is not enabled.', '/');
+}
+
 $json = apiJsonBody();
-$csrf = (string)(
+$csrf = acScalarStr(
     ($json['csrf_token'] ?? null)
     ?? $_POST['csrf_token']
     ?? $_SERVER['HTTP_X_CSRF_TOKEN']
@@ -42,7 +46,7 @@ $userId  = (int)($_SESSION['user_id'] ?? 0);
 
 // If the PHP session was GC'd, recover userId from an authenticated v2 remember cookie
 // so the DB refresh token can still be nulled below.
-if ($userId === 0 && !empty($_COOKIE['kc_remember'])) {
+if ($userId === 0 && !empty($_COOKIE['kc_remember']) && is_string($_COOKIE['kc_remember'])) {
     $decoded = kc_decrypt($_COOKIE['kc_remember'], false);
     if ($decoded) {
         $cookieData = json_decode($decoded, true);
@@ -98,7 +102,6 @@ if ($idToken) {
 
 $logoutUrl = KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/logout?' . $params;
 if ($wantsJson) {
-    header('Cache-Control: private, no-store');
     localAuthJson(200, ['ok' => true, 'redirectUrl' => $logoutUrl]);
 }
 

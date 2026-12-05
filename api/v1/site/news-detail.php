@@ -2,8 +2,9 @@
 require_once dirname(__DIR__, 3) . '/includes/shortcodes.php';
 initLang();
 
-$slug = trim((string)($_GET['slug'] ?? ''));
-$id = (int)($_GET['id'] ?? 0);
+$slug = is_string($_GET['slug'] ?? null) ? trim($_GET['slug']) : '';
+$rawId = $_GET['id'] ?? 0;
+$id = is_scalar($rawId) ? (int)$rawId : 0;
 $isPreview = !empty($_GET['preview']) && adminHasSection('news');
 
 $news = null;
@@ -28,7 +29,7 @@ $translators = newsPeople($news['translators'] ?? null);
 
 $img = (string)($news['image'] ?? '');
 $imageUrl = $img !== ''
-    ? (strpos($img, 'http') === 0 ? $img : assetUrl($img))
+    ? (preg_match('#^https?://#i', $img) ? $img : assetUrl($img))
     : null;
 
 apiReply(200, [

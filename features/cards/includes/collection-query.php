@@ -15,10 +15,43 @@ function cacCollectionNumericFields(): array
 }
 
 /**
+ * Normalize `costRelation` query parameter to `'equal' | 'mainHigher' | 'recallHigher' | null`.
+ */
+function cacParseCostRelation(array $get): ?string
+{
+    $raw = $get['costRelation'] ?? null;
+    if (is_array($raw)) $raw = $raw[0] ?? null;
+    if (!is_string($raw)) return null;
+    return match (trim($raw)) {
+        'eq', 'equal'                => 'equal',
+        'main_gt', 'mainHigher'      => 'mainHigher',
+        'recall_gt', 'recallHigher'  => 'recallHigher',
+        default                      => null,
+    };
+}
+
+/**
+ * Normalize an optional boolean query parameter (`true`/`1` or `false`/`0`).
+ */
+function cacParseBoolFilter(array $get, string $key): ?bool
+{
+    if (!array_key_exists($key, $get)) return null;
+    $raw = $get[$key];
+    if (is_array($raw)) $raw = $raw[0] ?? null;
+    if (is_bool($raw)) return $raw;
+    if (!is_scalar($raw)) return null;
+    return match (strtolower(trim((string)$raw))) {
+        'true', '1'  => true,
+        'false', '0' => false,
+        default      => null,
+    };
+}
+
+/**
  * Single-pass collection query planner returning the upstream query string plus any multi-value
- * local filters (`cardType`, `subTypes`, disjoint numeric lists) enforced in PHP.
+ * local filters (`cardType`, `subTypes`, disjoint numeric lists, `costRelation`, `isErrated`) enforced in PHP.
  *
- * @return array{query: string, localTypes: ?list<string>, localSubTypes: ?list<string>, localNumeric: array<string, list<int>>}
+ * @return array{query: string, localTypes: ?list<string>, localSubTypes: ?list<string>, localNumeric: array<string, list<int>>, localCostRelation: ?string, localErrated: ?bool}
  */
 function cacPlanCollectionQuery(array $get): array
 {
@@ -43,10 +76,12 @@ function cacPlanCollectionQuery(array $get): array
     array_push($parts, ...$numPlan['queryParts']);
 
     return [
-        'query'         => implode('&', $parts),
-        'localTypes'    => count($types) > 1 ? $types : null,
-        'localSubTypes' => count($subTypes) > 1 ? $subTypes : null,
-        'localNumeric'  => $numPlan['localFilters'],
+        'query'             => implode('&', $parts),
+        'localTypes'        => count($types) > 1 ? $types : null,
+        'localSubTypes'     => count($subTypes) > 1 ? $subTypes : null,
+        'localNumeric'      => $numPlan['localFilters'],
+        'localCostRelation' => cacParseCostRelation($get),
+        'localErrated'      => cacParseBoolFilter($get, 'isErrated'),
     ];
 }
 

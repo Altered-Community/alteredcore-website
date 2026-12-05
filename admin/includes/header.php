@@ -8,15 +8,15 @@ requireAdmin();
 
 // SA group preview handler
 if (canPreviewGroups() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_sa_preview'])) {
-    if (csrfValid($_POST['csrf_token'] ?? '')) {
-        $_saGid = (int)($_POST['_sa_preview_gid'] ?? 0);
+    if (csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
+        $_saGid = is_scalar($_POST['_sa_preview_gid'] ?? null) ? (int)$_POST['_sa_preview_gid'] : 0;
         if ($_saGid > 0) {
             $_SESSION['sa_preview_group_id'] = $_saGid;
         } else {
             unset($_SESSION['sa_preview_group_id']);
         }
     }
-    $back = safeReturnUrl((string)($_POST['_back'] ?? ''), BASE_URL);
+    $back = safeReturnUrl(is_string($_POST['_back'] ?? null) ? $_POST['_back'] : '', BASE_URL);
     if (strpos($back, BASE_URL . '/admin/') !== 0) {
         $back = BASE_URL . '/admin/';
     }
@@ -34,10 +34,11 @@ if (isset($adminSection) && $adminSection !== '') {
 }
 
 $adminUser    = $_SESSION['admin_username'] ?? ($_SESSION['kc_username'] ?? 'Admin');
-$currentAdmin = basename($_SERVER['PHP_SELF'], '.php');
+$_adminScript = (string)($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? 'index.php');
+$currentAdmin = basename($_adminScript, '.php');
 $flash        = getFlash();
 $_saQs        = (string)($_SERVER['QUERY_STRING'] ?? '');
-$_saBack      = BASE_URL . '/admin/' . basename($_SERVER['PHP_SELF']) . ($_saQs !== '' ? '?' . $_saQs : '');
+$_saBack      = BASE_URL . '/admin/' . basename($_adminScript) . ($_saQs !== '' ? '?' . $_saQs : '');
 
 // Group badge for KC users in the topbar
 $_adminGroup = (!empty($_SESSION['admin_logged_in'])) ? null : adminGetRealUserGroup();

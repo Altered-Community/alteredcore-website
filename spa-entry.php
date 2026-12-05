@@ -10,6 +10,9 @@ require_once __DIR__ . '/includes/spa-shell.php';
 
 initLang();
 header('Cache-Control: private, no-store, max-age=0');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('X-Frame-Options: SAMEORIGIN');
 
 $uiLang      = getUiLang();
 $lang        = getLang();
@@ -17,14 +20,14 @@ $siteName    = getSiteName();
 $isAdmin     = canViewAdminPanelEffective();
 $requestPath = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 
-trackPageView(spaExtractTrackedPageSlug($requestPath, BASE_URL));
-
-// Maintenance mode check: 503 for non-admins except login/register/maintenance so admins can sign in.
+// Maintenance mode check: 503 for non-admins except login/register so admins can sign in.
 $isMaintenance        = getSetting('maintenance_enabled') === '1';
 $maintenanceEnforced  = $isMaintenance && !$isAdmin && !spaIsMaintenanceAuthBypassPath($requestPath, BASE_URL);
 if ($maintenanceEnforced) {
     http_response_code(503);
     header('Retry-After: 3600');
+} else {
+    trackPageView(spaExtractTrackedPageSlug($requestPath, BASE_URL));
 }
 
 $policy    = FeaturePolicy::current($isAdmin);
@@ -57,9 +60,12 @@ if (!$maintenanceEnforced && $routeMeta['status'] !== 404) {
 if (!$maintenanceEnforced && $routeMeta['status'] === 404) {
     http_response_code(404);
 }
+if (($routeMeta['robots'] ?? '') === 'noindex, nofollow') {
+    header('X-Robots-Tag: noindex, nofollow');
+}
 
 $manifest  = spaReadAppManifest();
-$bootstrap = spaSiteBootstrapPayload(true, $isAdmin);
+$bootstrap = spaSiteBootstrapPayload(!$maintenanceEnforced, $isAdmin);
 $preloads  = spaShellPreloads($manifest, $uiLang);
 
 $metaTitle   = $routeMeta['title'] !== '' ? $routeMeta['title'] . ' — ' . $siteName : $siteName;
@@ -90,7 +96,7 @@ $ogImage = $ogRaw !== ''
 $bootstrapJson = json_encode(
     $bootstrap,
     JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
-);
+) ?: '{}';
 ?>
 <!DOCTYPE html>
 <html lang="<?= h($lang) ?>">
@@ -155,7 +161,7 @@ $bootstrapJson = json_encode(
 
     <!-- Density and theme before first paint -->
     <script><?= dsDensityScript() ?></script>
-    <script>(function(){var p=new URLSearchParams(location.search),u=p.get('theme'),t=u||localStorage.getItem('acTheme');if(u){try{localStorage.setItem('acTheme',u);}catch(e){}p.delete('theme');var qs=p.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);}if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}());</script>
+    <script>(function(){var p=new URLSearchParams(location.search),u=p.get('theme'),v=(u==='dark'||u==='light')?u:null,t=v||localStorage.getItem('acTheme');if(u!==null){if(v){try{localStorage.setItem('acTheme',v);}catch(e){}}p.delete('theme');var qs=p.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);}if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}());</script>
 
     <?php if ($routeMeta['preloadImage'] !== ''): ?>
     <link rel="preload" as="image" fetchpriority="high" href="<?= h($routeMeta['preloadImage']) ?>">

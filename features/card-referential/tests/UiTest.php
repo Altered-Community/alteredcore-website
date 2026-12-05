@@ -152,3 +152,32 @@ assertSame(null, crFindBanlist($banlists, 'frontier:S9'), 'ban lists: unknown li
 assertSame(['AX_04', 'OR_27_R1', 'ALT_CORE_B_AX_04_U_3463'], crParseBanEntries(" ax_04\r\nOR_27_R1, ALT_CORE_B_AX_04_U_3463;ax_04 \n\n"), 'add: split, uppercased, deduplicated');
 assertSame([], crParseBanEntries("  \n "), 'add: nothing');
 assertSame(['family', 'familyRarity', 'print', 'unique'], array_map('crBanEntryKind', ['BR_06', 'OR_27_R1', 'ALT_CORE_B_AX_04_R2', 'ALT_CORE_B_AX_04_U_3463']), 'entry kinds');
+
+// WPF-020: ruling entity label exists in both EN and FR, and CR_ENTITY_TYPES in releases.php includes 'ruling'.
+$allTexts = require dirname(__DIR__) . '/includes/texts.php';
+assertSame('Ruling', $allTexts['en']['entity_ruling'] ?? null, 'texts en: entity_ruling defined');
+assertSame('Q&R de règle', $allTexts['fr']['entity_ruling'] ?? null, 'texts fr: entity_ruling defined');
+$releasesSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/releases.php');
+assertTrue(strpos($releasesSrc, "'ruling'") !== false, 'releases.php CR_ENTITY_TYPES includes ruling');
+
+// WPF-022: crChangeList escapes raw fallback crDate() values and crSafeHttpUrl restricts schemes.
+$html = crChangeList([[
+    'entityType' => 'ruling',
+    'entityKey'  => 'r-1',
+    'operation'  => 'update',
+    'createdAt'  => '<script>alert(1)</script>',
+]]);
+assertTrue(strpos($html, '<script>') === false && strpos($html, '&lt;script&gt;') !== false, 'crChangeList escapes unparseable createdAt');
+assertSame('https://cdn.altered.re/formats.json', crSafeHttpUrl('https://cdn.altered.re/formats.json'), 'crSafeHttpUrl accepts https');
+assertSame(null, crSafeHttpUrl('javascript:alert(1)'), 'crSafeHttpUrl rejects javascript:');
+assertSame(null, crSafeHttpUrl('data:text/html,x'), 'crSafeHttpUrl rejects data:');
+assertSame(null, crSafeHttpUrl('https://'), 'crSafeHttpUrl rejects empty host');
+assertSame(null, crSafeHttpUrl(['bad']), 'crSafeHttpUrl rejects non-string');
+
+// WPF-002: formats.php uses crSessionSet/crSessionPull so session outcomes survive session_write_close().
+$formatsSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/formats.php');
+assertTrue(strpos($formatsSrc, '$_SESSION[CR_FORMATS_OUTCOME]') === false, 'formats.php does not mutate $_SESSION[CR_FORMATS_OUTCOME] directly');
+assertTrue(strpos($formatsSrc, 'crSessionSet(CR_FORMATS_OUTCOME,') !== false, 'formats.php uses crSessionSet');
+crSessionSet('cr_test_outcome', ['tone' => 'success', 'text' => 'ok']);
+assertSame(['tone' => 'success', 'text' => 'ok'], crSessionPull('cr_test_outcome'), 'crSessionPull returns stored value');
+assertSame(null, crSessionPull('cr_test_outcome'), 'crSessionPull clears stored value after read');

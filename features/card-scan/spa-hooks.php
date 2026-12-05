@@ -14,15 +14,17 @@ return [
         'cardScanPages' => [],
     ],
     'redirects' => static function (string $requestPath, array $query): ?string {
-        if (preg_match('#/pages/qrscan/?$#', $requestPath) && !empty($query['r'])) {
+        $rawR = $query['r'] ?? null;
+        if (preg_match('#/pages/qrscan/?$#', $requestPath) && is_string($rawR) && $rawR !== '') {
             if (class_exists('FeaturePolicy')) {
                 $policy = FeaturePolicy::current();
                 if ($policy->isPageBlocked('qrscan') || $policy->isPageBlocked('card')) {
                     return null;
                 }
             }
-            $ref = rawurlencode((string)$query['r']);
-            $ql  = rawurlencode(!empty($query['l']) ? (string)$query['l'] : 'en');
+            $ref  = rawurlencode($rawR);
+            $rawL = $query['l'] ?? null;
+            $ql   = rawurlencode(is_string($rawL) && $rawL !== '' ? $rawL : 'en');
             return rtrim((string)BASE_URL, '/') . '/pages/card?ref=' . $ref . '&card_lang=' . $ql;
         }
         return null;

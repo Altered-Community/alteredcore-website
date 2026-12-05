@@ -30,14 +30,21 @@ $expectedAuth = [
         'community-builders' => ['auth' => null,   'methods' => ['GET']],
         'my-deck-ids'        => ['auth' => 'user', 'methods' => ['GET']],
     ],
+    'tournaments' => [
+        'list'   => ['auth' => null, 'methods' => ['GET']],
+        'detail' => ['auth' => null, 'methods' => ['GET']],
+    ],
     'events' => [
+        'state'  => ['auth' => null, 'methods' => ['GET']],
         'events' => ['auth' => null, 'methods' => ['GET', 'HEAD']],
     ],
     'deck-vote' => [
-        'vote' => ['auth' => 'user', 'methods' => ['POST']],
+        'state' => ['auth' => null,   'methods' => ['GET']],
+        'vote'  => ['auth' => 'user', 'methods' => ['POST']],
     ],
     'hidden-creatures' => [
-        'find' => ['auth' => null, 'methods' => ['POST']],
+        'state' => ['auth' => null, 'methods' => ['GET']],
+        'find'  => ['auth' => null, 'methods' => ['POST']],
     ],
 ];
 
@@ -148,4 +155,6 @@ $_SESSION = [];
 $listmonkSrc = (string)file_get_contents($root . '/includes/listmonk.php');
 $translateSrc = (string)file_get_contents($root . '/admin/translate.php');
 assertTrue(strpos($listmonkSrc, 'curl_init') === false && strpos($listmonkSrc, 'AcServiceClient') !== false, 'includes/listmonk.php uses AcServiceClient');
+$frontierSrc = (string)file_get_contents($root . '/includes/frontier.php');
 assertTrue(strpos($translateSrc, 'curl_init') === false && strpos($translateSrc, 'AcServiceClient') !== false, 'admin/translate.php uses AcServiceClient');
+assertTrue(strpos($frontierSrc, 'curl_init') === false && strpos($frontierSrc, 'AcServiceClient') !== false, 'includes/frontier.php uses AcServiceClient');

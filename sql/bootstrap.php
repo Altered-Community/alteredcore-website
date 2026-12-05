@@ -52,17 +52,27 @@ foreach ($seedDistFiles as $distFile) {
     }
 }
 
-// ── 3. CREATE DATABASE IF NOT EXISTS ─────────────────────────────────────────
+// ── 3. CREATE DATABASE IF NOT EXISTS (fallback to direct DB connect if DB_USER lacks CREATE) ──
 $dbName = str_replace('`', '', DB_NAME);
-$pdo = new PDO(
-    'mysql:host=' . DB_HOST . ';charset=utf8mb4',
-    DB_USER,
-    DB_PASS,
-    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
-);
-$pdo->exec("CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-$pdo->exec("USE `$dbName`");
-boot_log("ensured database `$dbName`");
+try {
+    $pdo = new PDO(
+        'mysql:host=' . DB_HOST . ';charset=utf8mb4',
+        DB_USER,
+        DB_PASS,
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
+    $pdo->exec("CREATE DATABASE IF NOT EXISTS `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    $pdo->exec("USE `$dbName`");
+    boot_log("ensured database `$dbName`");
+} catch (PDOException $e) {
+    $pdo = new PDO(
+        'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4',
+        DB_USER,
+        DB_PASS,
+        [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+    );
+    boot_log("connected directly to existing database `$dbName` (skipped CREATE DATABASE)");
+}
 
 // ── 4. Fresh install? (count tables matching this instance's prefix) ─────────
 // '_' and '%' are LIKE wildcards — escape them so a prefix like 'dev_' is literal.

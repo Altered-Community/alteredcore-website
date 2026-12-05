@@ -9,16 +9,16 @@ if (session_status() === PHP_SESSION_NONE) {
 
 $wantsJson = localAuthWantsJson();
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    header('Allow: POST');
     if ($wantsJson) {
         localAuthJson(405, ['ok' => false, 'error' => 'Method not allowed.']);
     }
     http_response_code(405);
-    header('Allow: POST');
     exit;
 }
 
 $json = apiJsonBody();
-$csrf = (string)(
+$csrf = acScalarStr(
     ($json['csrf_token'] ?? null)
     ?? $_POST['csrf_token']
     ?? $_SERVER['HTTP_X_CSRF_TOKEN']
@@ -55,7 +55,7 @@ setcookie(session_name(), '', [
 session_destroy();
 
 // Expire the remember cookie in the browser (all possible paths)
-foreach (['/', BASE_URL . '/'] as $_p) {
+foreach (array_unique(['/', BASE_URL . '/']) as $_p) {
     setcookie('local_remember', '', [
         'expires'  => time() - 3600,
         'path'     => $_p,

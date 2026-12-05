@@ -72,7 +72,7 @@ function cacHandleAccountSearch(string $source): void
 
     $result = cacRunAccountSearch($source, $_GET, $auth['userId']);
     if (isset($result['status']) && $result['status'] !== 200) {
-        if ($result['status'] === 401) {
+        if ($result['status'] === 401 && defined('KC_URL') && KC_URL !== '') {
             header('X-Ac-Auth-State: unauthenticated');
         }
         http_response_code($result['status']);
@@ -159,6 +159,38 @@ function cacFilterItemsBySubTypes(array $items, ?array $wantedSubTypes): array
     }));
 }
 
+/** Filter items locally by mainCost vs recallCost relation (`equal` | `mainHigher` | `recallHigher`). */
+function cacFilterItemsByCostRelation(array $items, ?string $costRelation): array
+{
+    if ($costRelation === null) return $items;
+
+    return array_values(array_filter($items, static function ($it) use ($costRelation): bool {
+        if (!is_array($it)) return false;
+        $main   = $it['mainCost'] ?? null;
+        $recall = $it['recallCost'] ?? null;
+        if (!is_numeric($main) || !is_numeric($recall)) return false;
+        $m = (int)$main;
+        $r = (int)$recall;
+        return match ($costRelation) {
+            'equal'        => $m === $r,
+            'mainHigher'   => $m > $r,
+            'recallHigher' => $r > $m,
+            default        => true,
+        };
+    }));
+}
+
+/** Filter items locally by `isErrated` flag (upstream account APIs may not support filtering it directly). */
+function cacFilterItemsByErrated(array $items, ?bool $isErrated): array
+{
+    if ($isErrated === null) return $items;
+
+    return array_values(array_filter($items, static function ($it) use ($isErrated): bool {
+        if (!is_array($it)) return false;
+        return (bool)($it['isErrated'] ?? false) === $isErrated;
+    }));
+}
+
 function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $perPage, callable $request): array
 {
     if (!defined('COLLECTION_API_URL') || COLLECTION_API_URL === '') {
@@ -166,7 +198,7 @@ function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $pe
     }
     $plan  = cacPlanCollectionQuery($get);
     $path  = '/api/collection' . ($plan['query'] !== '' ? '?' . $plan['query'] : '');
-    [$code, $raw] = $request(COLLECTION_API_URL, $path, $userId);
+    [$code, $raw] = $request(rtrim(COLLECTION_API_URL, '/'), $path, $userId);
 
     if ($code === 401) {
         return ['status' => 401, 'error' => 'Unauthorized'];
@@ -186,6 +218,8 @@ function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $pe
     }
     $items = cacFilterItemsBySubTypes($items, $plan['localSubTypes']);
     $items = cacFilterItemsByNumeric($items, $plan['localNumeric']);
+    $items = cacFilterItemsByCostRelation($items, $plan['localCostRelation']);
+    $items = cacFilterItemsByErrated($items, $plan['localErrated']);
 
     return cacPaginateAccountItems($items, $page, $perPage);
 }
@@ -248,6 +282,8 @@ function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $per
         if (is_array($it)) $items[] = cacNormalizeAccountItem($it);
     }
     $items = cacFilterItemsByNumeric($items, $numPlan['localFilters']);
+    $items = cacFilterItemsByCostRelation($items, cacParseCostRelation($get));
+    $items = cacFilterItemsByErrated($items, cacParseBoolFilter($get, 'isErrated'));
 
     return cacPaginateAccountItems($items, $page, $perPage);
 }
@@ -256,7 +292,8 @@ function cacAccountFavoritesAdapter(array $get, int $userId, int $page, int $per
 {
     require_once __DIR__ . '/favorites.php';
 
-    $locale   = preg_match('/^[a-z]{2}$/', (string)($get['locale'] ?? '')) ? (string)$get['locale'] : 'en';
+    $rawLoc   = is_string($get['locale'] ?? null) ? $get['locale'] : '';
+    $locale   = preg_match('/^[a-z]{2}$/', $rawLoc) ? $rawLoc : 'en';
     $factions = cacCollectionValues($get, 'faction');
     $rarities = cacCollectionValues($get, 'rarity');
     $sets     = cacCollectionValues($get, 'set') ?: cacCollectionValues($get, 'cardSet');
@@ -265,7 +302,15 @@ function cacAccountFavoritesAdapter(array $get, int $userId, int $page, int $per
     $total    = cacFavCount($userId, $factions, $rarities, $sets);
     $lastPage = $total > 0 ? (int)ceil($total / $perPage) : 1;
     $clamped  = min(max(1, $page), $lastPage);
-    $refs     = cacFavGetPage($userId, $clamped, $perPage, $factions, $rarities, $sets);
+    $rows     = cacFavGetPageWithBackfill($userId, $clamped, $perPage, $factions, $rarities, $sets);
+    $refs     = [];
+    $needsBackfill = [];
+    foreach ($rows as $row) {
+        $refs[] = $row['ref'];
+        if ($row['needsBackfill']) {
+            $needsBackfill[$row['ref']] = true;
+        }
+    }
 
     $member = [];
     if (!empty($refs)) {
@@ -278,7 +323,7 @@ function cacAccountFavoritesAdapter(array $get, int $userId, int $page, int $per
             if (isset($byRef[$ref])) {
                 $card = $byRef[$ref];
                 $member[] = $card;
-                if (!$hasFilter) {
+                if (!$hasFilter && !empty($needsBackfill[$ref])) {
                     cacFavBackfillMeta(
                         $userId,
                         $ref,

@@ -352,3 +352,17 @@ if (is_dir($ngFeaturesDir)) {
     }
 }
 assertSame([], $violations, 'no unguarded cross-feature Angular links or imperative navigations');
+
+// 5. sanitizeHtmlLinks() ignores data-href attributes (WPC-018)
+$rebDisabled = FeaturePolicy::fromSnapshot(['rebuilder']);
+assertSame(
+    'Decks',
+    $rebDisabled->sanitizeHtmlLinks('<a data-href="/pages/news" href="/pages/decks">Decks</a>'),
+    'sanitizeHtmlLinks unwraps blocked href even when preceded by allowed data-href'
+);
+$allowedAnchor = '<a data-href="/pages/decks" href="/pages/news">News</a>';
+assertSame(
+    $allowedAnchor,
+    $rebDisabled->sanitizeHtmlLinks($allowedAnchor),
+    'sanitizeHtmlLinks preserves allowed href even when preceded by blocked data-href'
+);

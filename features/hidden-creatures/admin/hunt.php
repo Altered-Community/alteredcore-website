@@ -10,19 +10,26 @@ $_hcBack = function (array $params = []) use ($_hcUrl): string {
 };
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    $csrfPost = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+    if (!csrfValid($csrfPost)) {
         flash('Invalid token.', 'error');
         redirect($_hcUrl);
     }
-    $action   = (string)($_POST['action'] ?? '');
-    $id       = trim((string)($_POST['id'] ?? ''));
+    $action   = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
+    $id       = is_string($_POST['id'] ?? null) ? trim($_POST['id']) : '';
     $isNew    = ($_POST['is_new'] ?? '') === '1';
-    $isDelete = in_array($action, ['creature-delete', 'spot-delete'], true);
-    if ($isDelete ? !adminCanDelete() : ($isNew ? !adminCanCreate() : !adminCanEdit())) {
+    $existing = hcConfig();
+    $requiredPerm = hcRequiredAdminPermission($action, $id, $existing);
+    $allowed = match ($requiredPerm) {
+        'delete' => adminCanDelete(),
+        'create' => adminCanCreate(),
+        'edit'   => adminCanEdit(),
+        default  => false,
+    };
+    if (!$allowed) {
         flash('You do not have permission to modify hidden creatures.', 'error');
         redirect($_hcUrl);
     }
-    $existing = hcConfig();
 
     if ($action === 'creature') {
         if (!hcValidId($id)) {
@@ -73,9 +80,9 @@ $users     = q('{users}');
 $imageUrl  = function (string $path): string { return $path === '' ? '' : BASE_URL . '/' . $path; };
 
 // Form being edited: ?creature=<id>|new, ?spot=<id>|new.
-$editCreatureId = (string)($_GET['creature'] ?? '');
+$editCreatureId = is_string($_GET['creature'] ?? null) ? $_GET['creature'] : '';
 $editCreature   = $creatures[$editCreatureId] ?? null;
-$editSpotId     = (string)($_GET['spot'] ?? '');
+$editSpotId     = is_string($_GET['spot'] ?? null) ? $_GET['spot'] : '';
 $editSpot       = $spots[$editSpotId] ?? null;
 [$editRuleType, $editRuleValue] = array_pad(explode(':', $editSpot['when'] ?? 'load', 2), 2, '');
 
@@ -107,7 +114,7 @@ if ($spotIds) {
 }
 
 // One player's finds, by email or username.
-$search  = trim((string)($_GET['player'] ?? ''));
+$search  = is_string($_GET['player'] ?? null) ? trim($_GET['player']) : '';
 $matches = [];
 if ($search !== '') {
     $stmt = $db->prepare("SELECT id, username, email FROM $users WHERE email = :e OR username = :u LIMIT 10");
@@ -130,7 +137,7 @@ $picker = function (string $name, string $label, string $value) use ($imageUrl):
         <span class="ac-field__label"><?= h($label) ?></span>
         <div class="img-picker-widget" data-input="<?= $id ?>" data-preview="<?= $id ?>_preview"
              data-folder="<?= HC_IMAGE_FOLDER ?>" data-base-url="<?= h(BASE_URL) ?>" data-csrf="<?= h(csrfToken()) ?>"
-             data-original="<?= h($value) ?>" data-can-delete="1">
+             data-original="<?= h($value) ?>" data-can-delete="<?= adminCanDelete() ? '1' : '0' ?>">
             <div id="<?= $id ?>_preview" class="hc-preview mb-2"<?= $value === '' ? ' style="display:none"' : '' ?>>
                 <img src="<?= h($imageUrl($value)) ?>" alt="">
                 <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm img-picker-clear"

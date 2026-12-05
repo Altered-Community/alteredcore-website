@@ -10,7 +10,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     exit;
 }
 
-$csrf = (string)($_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+$json = apiJsonBody();
+$csrf = acScalarStr(
+    ($json['csrf_token'] ?? null)
+    ?? $_POST['csrf_token']
+    ?? $_SERVER['HTTP_X_CSRF_TOKEN']
+    ?? ''
+);
 if (!csrfValid($csrf)) {
     http_response_code(403);
     exit('Invalid form token.');

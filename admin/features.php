@@ -10,7 +10,7 @@ $apiRoutes = featureApiRoutes();
 
 // POST handler: activate / deactivate a feature module
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         flash('Invalid token.', 'error');
         redirect(BASE_URL . '/admin/features');
     }
@@ -19,8 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(BASE_URL . '/admin/features');
     }
 
-    $action    = (string)($_POST['action'] ?? '');
-    $featureId = preg_replace('/[^a-z0-9_-]/', '', (string)($_POST['feature_id'] ?? ''));
+    $action    = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
+    $featureId = preg_replace('/[^a-z0-9_-]/', '', is_string($_POST['feature_id'] ?? null) ? $_POST['feature_id'] : '') ?? '';
 
     if ($featureId === '' || !isset($features[$featureId])) {
         flash('Unknown feature.', 'error');
@@ -56,8 +56,8 @@ $totalCount  = count($features);
 $activeCount = $totalCount - count($disabledIds);
 
 // Filters
-$search = trim((string)($_GET['q'] ?? ''));
-$status = (string)($_GET['status'] ?? '');
+$search = trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : '');
+$status = is_string($_GET['status'] ?? null) ? $_GET['status'] : '';
 
 $rows = [];
 foreach ($features as $id => $def) {
@@ -114,7 +114,7 @@ foreach ($features as $id => $def) {
     Activate or deactivate built-in feature modules site-wide. Deactivating a feature disables all of its public pages,
     API endpoints, global overlays/hooks, and hides its shortcuts from the admin sidebar while keeping all data and
     group permissions intact. To hide a single page from public visitors while keeping a feature active (previewable by admins),
-    use <a href="<?= BASE_URL ?>/admin/pages">Pages</a>.
+    use <?php if (adminHasSection('pages')): ?><a href="<?= BASE_URL ?>/admin/pages">Pages</a><?php else: ?>Pages<?php endif; ?>.
 </p>
 
 <!-- Filters -->
@@ -192,6 +192,8 @@ foreach ($features as $id => $def) {
                                     </span>
                                     <?php endif; ?>
                                 <?php endforeach; ?>
+                            <?php elseif ($row['api_count'] === 0 && !empty($row['admin_sections'])): ?>
+                                <span class="ac-badge">Admin only</span>
                             <?php else: ?>
                                 <span class="ac-badge">Global overlay</span>
                             <?php endif; ?>

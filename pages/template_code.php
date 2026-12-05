@@ -17,7 +17,7 @@ $lang = getLang();
 
 $pageTitle       = $txt['page_title'] ?? ''; // Shown in the browser tab
 $pageDescription = '';                       // Used for meta description
-// $pageImage    = BASE_URL . '/assets/images/og-image.jpg'; // Optional OG image (1200x630)
+// $pageImage    = BASE_URL . '/assets/img/og-image.jpg'; // Optional OG image (1200x630)
 
 // Page logic here
 

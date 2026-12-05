@@ -15,6 +15,8 @@ function localAuthWantsJson(): bool
  */
 function localAuthJson(int $status, array $payload): void
 {
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
     header('Content-Type: application/json; charset=UTF-8');
     if ($status !== 200) {
         http_response_code($status);
@@ -43,8 +45,9 @@ function localAuthEstablishSession(int $userId, string $username, string $email 
 {
     clearAuthSession();
     session_regenerate_id(true);
+    $globalLogoutAt = is_scalar($_COOKIE['ac_global_logout'] ?? null) ? (int)$_COOKIE['ac_global_logout'] : 0;
     $_SESSION['local_logged_in']    = true;
-    $_SESSION['local_logged_in_at'] = time();
+    $_SESSION['local_logged_in_at'] = max(time(), $globalLogoutAt + 1);
     $_SESSION['user_id']            = $userId;
     foreach ($extraSession as $k => $v) {
         $_SESSION[$k] = $v;

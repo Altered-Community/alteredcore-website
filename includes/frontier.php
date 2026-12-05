@@ -36,17 +36,21 @@ function uniquesFrontierFormat(): string {
 
 /** CardApi's current Frontier season as a uniques search format id (its allowlistId), null when it does not say. */
 function cardApiFrontierSeason(string $cardApiBase): ?string {
-    $ch = curl_init($cardApiBase . '/api/formats/frontier/current-season');
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 2,
-        CURLOPT_TIMEOUT        => 3,
-        CURLOPT_HTTPHEADER     => ['Accept: application/json'],
-    ]);
-    $body   = curl_exec($ch);
-    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    $data = $status === 200 && is_string($body) ? json_decode($body, true) : null;
+    require_once __DIR__ . '/service-client.php';
+    $res = AcServiceClient::default()->send(new AcHttpRequest(
+        'GET',
+        rtrim($cardApiBase, '/') . '/api/formats/frontier/current-season',
+        ['Accept: application/json'],
+        null,
+        3,
+        2,
+        false,
+        null,
+        null,
+        false,
+        false
+    ));
+    $data = $res->status === 200 ? $res->json() : null;
     $id   = is_array($data) ? trim((string) ($data['allowlistId'] ?? '')) : '';
     return isUniquesFormatId($id) ? $id : null;
 }

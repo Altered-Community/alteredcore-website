@@ -90,8 +90,8 @@ $lastOk    = array_values(array_filter($builds, static fn($b) => ($b['status'] ?
         <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('index_never')) ?></p>
     <?php else: ?>
         <p class="mb-0"><?= h(crT('index_last_build', (int) $lastOk['id'], (int) $lastOk['releaseVersion'], crDate($lastOk['finishedAt'] ?? null))) ?>
-            <?php if (!empty($res['index']['data']['archiveUrl'])): ?>
-            · <a href="<?= h((string) $res['index']['data']['archiveUrl']) ?>" target="_blank" rel="noopener"><?= ac_icon('external-link', 'ac-icon--14') ?> <?= h(crT('archive')) ?></a>
+            <?php $safeArchiveUrl = crSafeHttpUrl($res['index']['data']['archiveUrl'] ?? null); if ($safeArchiveUrl !== null): ?>
+            · <a href="<?= h($safeArchiveUrl) ?>" target="_blank" rel="noopener noreferrer"><?= ac_icon('external-link', 'ac-icon--14') ?> <?= h(crT('archive')) ?></a>
             <?php endif; ?>
         </p>
         <?php if ($latest !== null && (int) $lastOk['releaseVersion'] < (int) $latest): ?>
@@ -114,7 +114,7 @@ $lastOk    = array_values(array_filter($builds, static fn($b) => ($b['status'] ?
                 <label class="ac-field__label" for="cr-release"><?= h(crT('index_from_release')) ?></label>
                 <select class="ac-select" id="cr-release" name="releaseVersion">
                     <?php foreach ($published as $r): ?>
-                    <option value="<?= (int) $r['version'] ?>"><?= 'v' . (int) $r['version'] . ($r['notes'] ? ' — ' . h(mb_strimwidth((string) $r['notes'], 0, 60, '…')) : '') ?></option>
+                    <option value="<?= (int) $r['version'] ?>"><?= 'v' . (int) $r['version'] . (!empty($r['notes']) ? ' — ' . h(mb_strimwidth((string) $r['notes'], 0, 60, '…')) : '') ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>

@@ -1,11 +1,11 @@
 <?php
 // A unique card's face drawn with GD (744×1039), for the decklist image (image.php). Nobody publishes
 // a rendered image per unique: the CDN only has the illustration shared by every unique of a printed card. This is
-// the PHP version of Re:Builder's `ar-unique-card` (frontend/rebuilder/app/src/app/ui/metier/unique-card/), itself
+// the PHP version of the SPA's `ar-unique-card` (frontend/src/app/ui/metier/unique-card/), itself
 // laid out like Altered-Card-Renderer: positions in % of the card, sizes in px of the 744 px wide card.
 //
-// Assets, in features/cards/assets/deck-image/: Re:Builder's frames and icon fonts (copied from
-// frontend/rebuilder/app/public/assets/unique-card/, a folder the deploy removes once Re:Builder is built), its biome
+// Assets, in features/cards/assets/deck-image/: frames and icon fonts (copied from
+// frontend/public/assets/unique-card/, removed on deploy once the SPA is built), biome
 // badges and set logos rasterised from its SVGs. Italics are drawn upright: Haptic Pro has no italic face.
 require_once __DIR__ . '/preview.php';
 require_once __DIR__ . '/qr-code.php';

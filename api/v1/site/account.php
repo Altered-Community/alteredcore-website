@@ -10,12 +10,52 @@ $userId = kcCurrentUserId();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $in = spaSiteReadInput();
-    $action = (string)($in['action'] ?? 'save_preferences');
+    $action = spaSiteStr($in['action'] ?? null, 'save_preferences');
 
     if ($action === 'delete_account') {
-        if ($userId > 0) {
-            $db->prepare(q("DELETE FROM {users} WHERE id = :id AND (kc_sub IS NOT NULL OR local_password_hash IS NOT NULL)"))
-               ->execute([':id' => $userId]);
+        if ($userId <= 0) {
+            apiReply(403, ['ok' => false, 'deleted' => false, 'error' => 'Account cannot be deleted.']);
+        }
+        $kcSub = is_string($kcU['sub'] ?? null) ? $kcU['sub'] : '';
+        $inTx = method_exists($db, 'beginTransaction') && $db->beginTransaction();
+        try {
+            $delStmt = $db->prepare(q("DELETE FROM {users} WHERE id = :id AND (kc_sub IS NOT NULL OR local_password_hash IS NOT NULL)"));
+            $delStmt->execute([':id' => $userId]);
+            if ($delStmt->rowCount() <= 0) {
+                if ($inTx && method_exists($db, 'rollBack')) {
+                    $db->rollBack();
+                }
+                apiReply(403, ['ok' => false, 'deleted' => false, 'error' => 'Admin-only accounts cannot be self-deleted.']);
+            }
+            foreach (['plugin_cac_favorites', 'plugin_dcv_votes', 'plugin_hc_finds', 'rebuilder_deck_alt_arts'] as $tbl) {
+                try {
+                    $db->prepare(q("DELETE FROM {{$tbl}} WHERE user_id = :id"))->execute([':id' => $userId]);
+                } catch (\Throwable $e) {
+                    // Optional feature table may be absent in minimal/older schemas.
+                }
+            }
+            try {
+                if ($kcSub !== '') {
+                    $db->prepare(q("DELETE FROM {feedback_rate_limit} WHERE kc_sub = :sub OR kc_sub = :uid"))
+                       ->execute([':sub' => $kcSub, ':uid' => 'user:' . $userId]);
+                } else {
+                    $db->prepare(q("DELETE FROM {feedback_rate_limit} WHERE kc_sub = :uid"))
+                       ->execute([':uid' => 'user:' . $userId]);
+                }
+            } catch (\Throwable $e) {
+                // Optional table in minimal/older schemas.
+            }
+            if ($inTx && method_exists($db, 'commit')) {
+                $db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($inTx && method_exists($db, 'rollBack')) {
+                try {
+                    $db->rollBack();
+                } catch (\Throwable $ignored) {
+                }
+            }
+            apiReply(500, ['ok' => false, 'deleted' => false, 'error' => 'Account deletion failed.']);
         }
         clearAuthSession();
         if (session_status() === PHP_SESSION_ACTIVE) {
@@ -52,11 +92,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'subscribed_at' => gmdate('Y-m-d'),
             ]));
             $ok = in_array($res, ['subscribed', 'already'], true);
-            apiReply($ok ? 200 : 502, [
+            $httpStatus = $ok ? 200 : ($res === 'blocklisted' ? 403 : 502);
+            $errMsg = $ok
+                ? null
+                : ($res === 'blocklisted' ? 'Newsletter address is blocklisted' : 'Newsletter service error');
+            apiReply($httpStatus, [
                 'ok'         => $ok,
                 'subscribed' => $ok,
                 'status'     => $res,
-                'error'      => $ok ? null : 'Newsletter service error',
+                'error'      => $errMsg,
             ]);
         } else {
             $ok = listmonkUnsubscribe($accountEmail);
@@ -69,14 +113,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Default: save preferences (lang_pref)
-    $rawPref = (string)($in['lang_pref'] ?? $in['langPref'] ?? '');
+    $rawPref = spaSiteStr($in['lang_pref'] ?? $in['langPref'] ?? null);
     $langPref = in_array($rawPref, ['en', 'fr', 'es', 'it', 'de'], true) ? $rawPref : null;
     if ($userId > 0) {
         $db->prepare(q("UPDATE {users} SET lang_pref = :l WHERE id = :id"))
            ->execute([':l' => $langPref, ':id' => $userId]);
     }
-    $_SESSION['lang'] = $langPref
-        ?: (strpos((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''), 'fr') !== false ? 'fr' : DEFAULT_LANG);
+    $acceptLang = spaSiteStr($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
+    $browserLang = preg_match('/\b(en|fr|es|it|de)\b/i', $acceptLang, $langMatch)
+        ? strtolower($langMatch[1])
+        : DEFAULT_LANG;
+    $_SESSION['lang'] = $langPref ?: $browserLang;
     $newLang = getLang();
     $newUiLang = getUiLang();
     session_write_close();

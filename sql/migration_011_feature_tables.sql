@@ -1,4 +1,4 @@
--- Migration 011: unify feature tables into core migrations and drop the obsolete plugins admin permission.
+-- Migration 011: unify feature tables into core migrations (plugins admin permission dropped in migration_015).
 -- Idempotent: safe against databases where these tables were already created.
 
 -- ─── Card favorites (features/cards) ─────────────────────────────────────────
@@ -66,7 +66,7 @@ Provide some extra benefit for having exhausted cards in play;
 
 We are now on three Tik-Toks who create a Brassbug on arrow, still pretty good but not as annoying as double sabotage.
 
-How does the deck play? 
+How does the deck play?
 Classic aggressive Axiom: Play cheap units to steal expeditions in the early-game, then boost the crap out of them in the mid-to-late-game to win expeditions before running out of resources.
 
 Why does it still work with 20% of the cards swapped?
@@ -77,11 +77,11 @@ Axiom Salvager and Hop-o''-my-Thumb can be swapped for basically any other cheap
 
 Kelon Cilinder and Axiom Exhibit can be swapped for any Landmark with a Tap ability;
 Mothcatcher Wand may be deemed too complex a card for a starter deck, they too can be swapped for any other Landmark with a Tap ability.', 1),
-('axiom-isaree-2', 'Axiom', 'Isaree', 'Matmar', 'Medium', 'Buildup', 'https://altered.re/pages/deck?id=01a18d17-0a8c-7849-81c2-d930bc0829bd', '01a18d17-0a8c-7849-81c2-d930bc0829bd', 'Why the 3 uniques are generic : 
+('axiom-isaree-2', 'Axiom', 'Isaree', 'Matmar', 'Medium', 'Buildup', 'https://altered.re/pages/deck?id=01a18d17-0a8c-7849-81c2-d930bc0829bd', '01a18d17-0a8c-7849-81c2-d930bc0829bd', 'Why the 3 uniques are generic :
 The unique reward you for creating tokens, but aren’t essential for create big stats
 Any unique that creates aeroliths or rewards the creation of aeroliths will work
 
-The deck : 
+The deck :
 A complete deck that will teach new players how to play in all game zones, and which will force them to make decisions about clearing the board at the end of the day.
 The aim is to create Aeroliths to make use of the sacrifice effects and build up a large reserve for the following day
 
@@ -119,7 +119,7 @@ Medusa
 Boom
 Grems
 Hooked', 3),
-('axiom-isaree-4', 'Axiom', 'Isaree', '[ATP]-Bdbou du Kadigir-David', 'Medium', 'Balanced', 'https://altered.re/pages/deck?id=01a1a1eb-621f-7009-bfbe-7b22500c2fca', '01a1a1eb-621f-7009-bfbe-7b22500c2fca', 'The three "unique" cards allow you to create aerolith tokens, ensuring your reserves remain full. 
+('axiom-isaree-4', 'Axiom', 'Isaree', '[ATP]-Bdbou du Kadigir-David', 'Medium', 'Balanced', 'https://altered.re/pages/deck?id=01a1a1eb-621f-7009-bfbe-7b22500c2fca', '01a1a1eb-621f-7009-bfbe-7b22500c2fca', 'The three "unique" cards allow you to create aerolith tokens, ensuring your reserves remain full.
 They also enable diverse game plans, offering options like removal or ramp.
 
 The goal of the deck is to generate a massive reserve by creating aeroliths, and to use refineries to build up high stats on low-cost cards.', 4),
@@ -151,8 +151,8 @@ Why it still works with 20% of the cards swapped:
 
 The Gretel build is around his feats, you can replace most of the characters and spell of the deck.
 
-The 8 swappable cards : 
--Gather the Pack (R)  can be replace by  Make it Work to play "hands off" 
+The 8 swappable cards :
+-Gather the Pack (R)  can be replace by  Make it Work to play "hands off"
 -Carmela, Fast Striker (C)  can be change by Reka Fixer ( C) to get CA
 -Bravos Tracer (C) , we can try The Mess for the CA.', 6),
 ('bravos-gretel-6', 'Bravos', 'Gretel', 'Paulysh', 'Medium', 'Buildup', 'https://altered.re/pages/deck?id=01a1a8ce-486d-7604-aa82-4e3a5097779a', '01a1a8ce-486d-7604-aa82-4e3a5097779a', 'Why the 3 unique cards are generic:
@@ -183,11 +183,11 @@ Why it still works with the cards swapped:
 
 This build relies on keeping characters on the board despite having multiple gaining Fleeting naturally, through Aoifes, Protect the Assets, Helping Hand...You can prefer not having those on the board and rather play non fleeting cards or anchoring them
 
-The 8 swappable cards : 
--Protect the Assets can be switch for Gather the Pack or Muna Botanist to keep char on the board 
+The 8 swappable cards :
+-Protect the Assets can be switch for Gather the Pack or Muna Botanist to keep char on the board
 -Aoife and Spry Scout can be swapped for CA cards (Fixer, Priya)
 -Raksha R can be swapped for Mighty Djinn, for CA', 8),
-('bravos-sol-8', 'Bravos', 'Sol', 'wozow', 'Medium', 'Combo', 'https://altered.re/pages/deck?id=01a18e1b-68a3-70ea-a148-99843a026de6', '01a18e1b-68a3-70ea-a148-99843a026de6', 'Why the 3 uniques are generic: 
+('bravos-sol-8', 'Bravos', 'Sol', 'wozow', 'Medium', 'Combo', 'https://altered.re/pages/deck?id=01a18e1b-68a3-70ea-a148-99843a026de6', '01a18e1b-68a3-70ea-a148-99843a026de6', 'Why the 3 uniques are generic:
 The deck need unique to ramp  for reaching 10 mana earlier in the game!  I play a unique Reka Pedler that has the ability to rush from the reserve while keeping its boosts and removing "fleeting."
 
 How the deck plays (3 to 5 lines a new player can follow):
@@ -219,12 +219,12 @@ Tengu
 Bravos Harpooner
 The Shell
 Helpful Diver', 10),
-('bravos-sol-10', 'Bravos', 'Sol', 'Cernnunos', 'Medium', 'Aggro', 'https://altered.re/pages/deck?id=01a19cc0-ad24-7360-bc50-702dbccfa8e5', '01a19cc0-ad24-7360-bc50-702dbccfa8e5', 'Why the 3 uniques are generic: 
+('bravos-sol-10', 'Bravos', 'Sol', 'Cernnunos', 'Medium', 'Aggro', 'https://altered.re/pages/deck?id=01a19cc0-ad24-7360-bc50-702dbccfa8e5', '01a19cc0-ad24-7360-bc50-702dbccfa8e5', 'Why the 3 uniques are generic:
 The uniques aren''t that important in the deck. I choose some low cost that draws and one big halua that feels like "Sol''s ace character". You can easily put other uniques.
 
-How the deck plays : 
+How the deck plays :
 Sol loves to pass first, so the deck got a lot of tools to do it. Nephele and Stigmata of cowardice being the best options to do so. The stigmata being also the center of the deck, in early game it allows to build easily Sol''s power, and in late you can juste start your turn with it and play rush card into rush card when your opponent passed, or just plays some "removals".
-The deck isn''t really subtile, your goal is to create pile of stats that your opponent won''t be able to overcome. 
+The deck isn''t really subtile, your goal is to create pile of stats that your opponent won''t be able to overcome.
 And don''t sleep on "Hold the line" if you can accomplish it : your halua will be bigger !
 
 The "core" of the deck revolve around Stigmata of cowardice. So as long you keep some 2 mana rush card and stat burst at 2 or 1 mana, the deck will keep it''s flavor.
@@ -234,18 +234,18 @@ Cuckoo : the easy boost it can provide are good to accomplished Hold the line, b
 Priya : the deck got already 2 must have 4 cost (Nephle and Stigmata), priya can bit a bit too much, something at a lower cost can be a good option.
 Halua : despite being "THE boss monster" of a Sol deck, it''s a card "high risk/ high reward" if you don''t like it, you can avoir it. (but be carefull to add a way to draw instead : lowering the mana cost of your deck is dangerous without a lot of draw)', 11),
 ('lyra-nadir-11', 'Lyra', 'Nadir', 'Nyleirel', 'Medium', 'Balanced', 'https://altered.re/pages/deck?id=01a18c85-195c-73cf-a978-6a4c5a5a38cc', '01a18c85-195c-73cf-a978-6a4c5a5a38cc', 'Hero : Nadir
-Difficulty : Medium (but Nadir by itself can already be a bit to control) 
+Difficulty : Medium (but Nadir by itself can already be a bit to control)
 Archetype : Balanced
 decklist : https://altered.re/pages/deck?id=01a18c85-195c-73cf-a978-6a4c5a5a38cc
 
 Why the 3 uniques are generic:
 
-The uniques are here for CA and allow the boost(s) gain for Anansi and Magpeng. Any card that can draw and/or add a card in reserve is good to go. 
+The uniques are here for CA and allow the boost(s) gain for Anansi and Magpeng. Any card that can draw and/or add a card in reserve is good to go.
 
 Why it still works with the cards swapped:
 You can focus more on one biome or another. Magpeng / Anansi / Signet can be stats spikes but they require resources in reserve than you might not have and prefer to focus on flat stats from hand
 
-The 8 swappable cards : 
+The 8 swappable cards :
 Martengale (eg: for Bassist)
 Djinn (good in early but less in mid/late game)
 Magpeng or Wisp
@@ -260,7 +260,7 @@ Why it still works with 20% of the cards swapped:
 
 The deck blocks the opponent in Forest and Mountain and advances through these biomes. The chosen cards have good stats relative to their cost, but it''s possible to replace them with effect cards that have decent stats in the two main biomes.
 
-The 8 swappable cards : 
+The 8 swappable cards :
 Reka Ropedancer
 Martengale
 Nyala (R)', 13),
@@ -273,7 +273,7 @@ It''s a complex deck with a very high skill ceiling, but surprisingly easy to pi
 The deck offers huge room for improvement as players learn to optimize their decisions and resource management.
 
 The 3 uniques should focus on card draw and moving cards into reserve, reinforcing Nadir''s core strategy without locking the deck into a single game plan.', 14),
-('lyra-yeong-gi-14', 'Lyra', 'Yeong-gi', 'Beneko', 'Medium', 'Buildup', 'https://altered.re/pages/deck?id=01a18bd4-8558-7366-b011-b426944cd209', '01a18bd4-8558-7366-b011-b426944cd209', 'One of the decklist we worked the most with Lyra friends. 
+('lyra-yeong-gi-14', 'Lyra', 'Yeong-gi', 'Beneko', 'Medium', 'Buildup', 'https://altered.re/pages/deck?id=01a18bd4-8558-7366-b011-b426944cd209', '01a18bd4-8558-7366-b011-b426944cd209', 'One of the decklist we worked the most with Lyra friends.
 
 Strength :
 The strong point of this decklist is to always keep body on board with resupply effect in order to have a strong CA.
@@ -291,17 +291,17 @@ be able to anchor 2 body (with the unique effect and the :discard: )
 give boost to your anchor body and be able to adapt according your opponent turn. (and be less sensitive to direct attack on your unique)
 
 Many change can be performed on the deck according to you preferences like :
-Sap 
+Sap
 Clot cocon
 Bastet
-Skunk 
-Qorgan 
+Skunk
+Qorgan
 ...
 
 Hope it will help you to have fun With our GOAT Yeong-gi', 15),
 ('muna-kauri-15', 'Muna', 'Kauri', 'Matata', 'Medium', 'Balanced', 'https://altered.re/pages/deck?id=01a1aaff-d5f5-7aa4-9033-37eea3692703', '01a1aaff-d5f5-7aa4-9033-37eea3692703', 'Why the 3 unique cards are generic:
 
-They can be replaced by another uniques which make the opponent exhausted resuply (it works with simple resupply but it''s a better gift to your opponent) 
+They can be replaced by another uniques which make the opponent exhausted resuply (it works with simple resupply but it''s a better gift to your opponent)
 
 How to play the deck (3 to 5 key areas a new player can follow):
 
@@ -325,47 +325,47 @@ the rabits could be past in common to offer some other possibilities (like soar)
 Sap Duende
 You could cut Gran Bwa to reduce the cost of your deck (but it''s a good card in the deck)
 You could switch rarities for the botannists too but you will do better gifts (but it''s possible !)', 16),
-('muna-kauri-16', 'Muna', 'Kauri', 'Cernnunos', 'Easy', 'Aggro', 'https://altered.re/pages/deck?id=01a18bf6-9c65-708c-be23-6ef9990fe8aa', '01a18bf6-9c65-708c-be23-6ef9990fe8aa', 'Why the 3 uniques are generic : 
+('muna-kauri-16', 'Muna', 'Kauri', 'Cernnunos', 'Easy', 'Aggro', 'https://altered.re/pages/deck?id=01a18bf6-9c65-708c-be23-6ef9990fe8aa', '01a18bf6-9c65-708c-be23-6ef9990fe8aa', 'Why the 3 uniques are generic :
 The important things about those uniques it''s to create tokens or boost all your character. those 2 effect are pretty common. You can also focus on draw effect if you prefere.
 The 3 I chose got boost + draw, token + boost and draw + token, to show what the deck need in general.
 
-How the deck plays : 
+How the deck plays :
 This deck is about having a lot of character on the board, Kauri''s power will make you draw naturally so use this advantage to have a lot of small character on the board ! This kind of strategy can give you a bit of advance in the early game, Be carefull, in the later, it won''t be enough to win ! But you can count on the townhall and some of your uniques to boost your littles guys to create a powerfull army !
 
 The deck is not really fixed, you can try other card to make it works ! The global strategy is simple, need small character, need some draw to not exhaust yourself and need some boost. You can easily swap a card for something that fill the same role. (some exemple below)
 
-Cards you can swap out : 
+Cards you can swap out :
 Corrupted Jeanne, even if she''s a power full way to constently have character on you board, she can be a bit hard to play in the early game, so if don''t like it, don''t hesitate to change it for another option. (card with the anchored mechanics works also well)
-Soul Encounter, the spell is strong because it''s flexible, but it''s not something that fit totally the global idea of the deck. 
+Soul Encounter, the spell is strong because it''s flexible, but it''s not something that fit totally the global idea of the deck.
 Bumblebeet, one of the small character of the deck you can swap out for another, the card is nice but won''t be really do much in a lot of cases, so feel free to try others character instead.', 17),
 ('muna-turuun-17', 'Muna', 'Turuun', 'Vader_MIB', 'Easy', 'Buildup', 'https://altered.re/pages/deck?id=01a1a361-980d-79d3-8c7c-67d51a889277', '01a1a361-980d-79d3-8c7c-67d51a889277', 'Uniques : 5 mana giga Sons of Naos with ramp. I chose the draw gift over resupply or create mana seed because it''s a little bit better if some cards are not resupplied and giving mana seed is, against this deck that gifts cards, a threat worse than draw.
 
-I really like referees for their versatility and opportunity to remove everything, even bug strong perma. However, they could be swapped as they are still expensive. 
+I really like referees for their versatility and opportunity to remove everything, even bug strong perma. However, they could be swapped as they are still expensive.
 Skunks could replace them to be able to shoot a Son of Naos T2 when you got no sustenance.
 Update : replacement of dapengs by skunks, it''s better.
 
 Swappable commons : probably kitsunes (for foxes ?), Muna caregivers also.
 
 Here''s a take on Turunn that enables to show up Ploutos, who, once set up, is quite oppressive.', 18),
-('muna-turuun-18', 'Muna', 'Turuun', 'Laujhik', 'Complex', 'Combo', 'https://altered.re/pages/deck?id=01a1a086-7e10-71ea-895c-566c55c5c1db', '01a1a086-7e10-71ea-895c-566c55c5c1db', 'Why the 3 uniques are generic : 
+('muna-turuun-18', 'Muna', 'Turuun', 'Laujhik', 'Complex', 'Combo', 'https://altered.re/pages/deck?id=01a1a086-7e10-71ea-895c-566c55c5c1db', '01a1a086-7e10-71ea-895c-566c55c5c1db', 'Why the 3 uniques are generic :
 The important things about those uniques are that they help with ramp (reduction cost from reserve here) or they can be used as after you. In this deck, the ones I chose are draw effects and token spawn in the opponent''s expedition to help with the stats stabilization for the pegasus effect. It can also be use with Turuun''s effect to spawn a token in your expedition to fight for an expedition.
 
-How the deck plays : 
+How the deck plays :
 This deck is about ramping enough to be able to play around the opponent, stabilizing the stats in every expedition to win with a pégasus that will ascend both of your expeditions. In the early game, the deck needs to slow the game down and set up your plan with ramp and draw. Turuun is the best hero to do so, as it can optimize most of the important cards to draw more or balance the stats with token copies.
 
 The deck also has a lot of stats ( Daughter of Yggdrasil, raksha…) and can win with the expedition if the opponent is too slow.
 
 To optimize the deck, beauty sleep is obviously a card worth considering but not in the original deck because of the ban.
 
-Key cards : 
+Key cards :
 Naos: you want to set one or two as soon as possible, it gives you everything you want.
 Pegasus: your most important win condition.
 Soar: best after you of the deck, helps with your cuckoos and your early expedition.
 
-Cards you can swap out : 
+Cards you can swap out :
 
 Resentful Robin : Any one-drop with small stats like rabbit farmer (rare mostly) or bumblebeet could be used to help early game and balance the stats later for the winning turn.
-Kauri intervention : Other 1 mana spells could be use as after you. 
+Kauri intervention : Other 1 mana spells could be use as after you.
 Mana channeling: can be swapped if you want to fight more for the expedition and be more dépendent on your naos for the setup.', 19),
 ('muna-turuun-19', 'Muna', 'Turuun', 'Luiginico', 'Medium', 'Balanced', 'https://altered.re/pages/deck?id=01a19c24-09b0-7940-b9e0-bf62f383f909', '01a19c24-09b0-7940-b9e0-bf62f383f909', 'Why the 3 uniques are generic: Some people will tell you that Turuun needs a unique Loki to function, I disagree, it doesn''t matter how many cards you give to your opponent if your have more 1-drops than them.
 Some generic -> Each player draws a card will work well in any Turuun deck.
@@ -405,7 +405,7 @@ Raksha
 Drawsy dodo
 Colorfull cuckoo (you don''t necessary need this card in 3 copies but it''s a good card to endure the gifts of  tokens
 The Ugly Duckling could be replace by other cards like Smoking Skunk or the ascended trooper for exemple', 21),
-('ordis-matz-20', 'Ordis', 'Matz', 'Luiginico', 'Medium', 'Buildup', 'https://altered.re/pages/deck?id=01a1a63b-e091-73da-a09e-173bcfc36131', '01a1a63b-e091-73da-a09e-173bcfc36131', 'Why the 3 uniques are generic: 
+('ordis-matz-20', 'Ordis', 'Matz', 'Luiginico', 'Medium', 'Buildup', 'https://altered.re/pages/deck?id=01a1a63b-e091-73da-a09e-173bcfc36131', '01a1a63b-e091-73da-a09e-173bcfc36131', 'Why the 3 uniques are generic:
 Most landmarks now require you to exhaust them to use their ability, so having some cool uniques to ready them is pretty cool, also, Matz doesn''t care too much about a resupply, since it has so many Landmarks in the deck.
 
 How the deck plays?
@@ -422,10 +422,10 @@ Armored Jammer is a double sabotage card, can be swapped for Aerolith Reef', 22)
 ('ordis-zhen-21', 'Ordis', 'Zhen', 'noobiwow', 'Medium', 'Balanced', 'https://altered.re/pages/deck?id=01a0c018-2e74-778e-a5d6-320190de3491', '01a0c018-2e74-778e-a5d6-320190de3491', 'Why are the 3 uniques generic?
 The deck mainly needs two unique effects: Mana Seed generation and card draw. Mana Seeds let Zhen place stats or Elevation on either expedition to keep pressure on both sides. In this deck any unique that creates Mana Seeds or benefits from Elevation without requiring a specific expedition or condition will work.
 
-How does the deck play? 
+How does the deck play?
 Play aggressively early using Elevation and Cable Car Station for card draw in early turns and putting pression on opponent by winning expeditions. Then either keep pushing your lead or shift into a more reactive game plan with Sabotage. The uniques provide extra stats, after you or card advantage to support both plans.
 
-Why does it still work with 20% of the cards swapped? 
+Why does it still work with 20% of the cards swapped?
 The deck''s core comes from the newest sets. Older cards are flexible and can be replaced with more aggressive or controlling options without changing the strategy or the spirit of the deck.
 
 Swappable cards
@@ -435,7 +435,7 @@ Seeker Howl is mainly included to enable stronger aggressive turns and can easil
 Astrape is more of a gimmick in this list and can also be replaced with a more consistent card, such as one with an Elevation or card draw effect.', 23),
 ('ysmir-moyo-22', 'Ysmir', 'Moyo', 'Yutsa', 'Complex', 'Control', 'https://altered.re/pages/deck?id=01a18933-c42c-7ddc-9def-6dc96b6c686e', '01a18933-c42c-7ddc-9def-6dc96b6c686e', 'The 3 uniques are generic to every Moyo build. They provide card advantage and value when playing 4+ spells which is what Moyo wants to do
 
-How to play : 
+How to play :
 
 The deck wants to play the control gameplan, with powerfull 4 cost spells that discard. You also have conjuring seal to get a lot of cards in hand. The decks wants to have some "after you" then discard powerful cards while creating a Moth token with Moyo''s power.
 

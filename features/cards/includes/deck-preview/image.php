@@ -159,9 +159,12 @@ function deckImageDecode(?string $bytes) {
     $im = @imagecreatefromstring($bytes);
     if ($im === false && function_exists('imagecreatefromwebp')) {
         $tmp = tempnam(sys_get_temp_dir(), 'acimg');
-        file_put_contents($tmp, $bytes);
-        $im = @imagecreatefromwebp($tmp);
-        unlink($tmp);
+        if ($tmp !== false) {
+            if (@file_put_contents($tmp, $bytes) !== false) {
+                $im = @imagecreatefromwebp($tmp);
+            }
+            @unlink($tmp);
+        }
     }
     return $im ?: null;
 }
@@ -209,11 +212,82 @@ function deckImageEllipsis(string $font, float $px, string $text, int $maxW): st
 /** Every way to cut $words in $n lines, as arrays of lines. */
 function deckImageSplits(array $words, int $n): array {
     if ($n === 1) return [[implode(' ', $words)]];
+    $count = count($words);
+    if ($count > 20) {
+        return deckImageBalancedSplits($words, $n);
+    }
     $splits = [];
-    for ($i = 1; $i <= count($words) - $n + 1; $i++) {
+    for ($i = 1; $i <= $count - $n + 1; $i++) {
         foreach (deckImageSplits(array_slice($words, $i), $n - 1) as $rest) $splits[] = array_merge([implode(' ', array_slice($words, 0, $i))], $rest);
     }
     return $splits;
+}
+
+/**
+ * Linear-time candidate splits for long word lists (> 20 words) so adversarial guest deck names
+ * cannot trigger quadratic FreeType measurements. Picks cut points near equal character counts
+ * plus ±1 word neighbors (at most 9 candidates for 3 lines).
+ */
+function deckImageBalancedSplits(array $words, int $n): array {
+    $count = count($words);
+    if ($n <= 1 || $count <= 1) return [[implode(' ', $words)]];
+    $prefix = [0];
+    foreach ($words as $w) {
+        $prefix[] = end($prefix) + mb_strlen((string)$w) + 1;
+    }
+    $total = $prefix[$count];
+    $pivots = [];
+    for ($k = 1; $k < $n; $k++) {
+        $target = ($total * $k) / $n;
+        $bestIdx = $k;
+        $bestDiff = PHP_INT_MAX;
+        for ($i = $k; $i <= $count - ($n - $k); $i++) {
+            $diff = abs($prefix[$i] - $target);
+            if ($diff < $bestDiff) {
+                $bestDiff = $diff;
+                $bestIdx = $i;
+            }
+        }
+        $pivots[] = $bestIdx;
+    }
+
+    $candidates = [[]];
+    foreach ($pivots as $idx => $p) {
+        $next = [];
+        foreach ([-1, 0, 1] as $delta) {
+            $c = $p + $delta;
+            if ($c < $idx + 1 || $c > $count - ($n - 1 - $idx)) continue;
+            foreach ($candidates as $seq) {
+                if ($seq !== [] && $c <= end($seq)) continue;
+                $next[] = array_merge($seq, [$c]);
+            }
+        }
+        $candidates = $next ?: $candidates;
+    }
+
+    $out = [];
+    foreach ($candidates as $cuts) {
+        if (count($cuts) !== $n - 1) continue;
+        $lines = [];
+        $start = 0;
+        foreach ($cuts as $cut) {
+            $lines[] = implode(' ', array_slice($words, $start, $cut - $start));
+            $start = $cut;
+        }
+        $lines[] = implode(' ', array_slice($words, $start));
+        $out[] = $lines;
+    }
+    if ($out === []) {
+        $lines = [];
+        $start = 0;
+        foreach ($pivots as $cut) {
+            $lines[] = implode(' ', array_slice($words, $start, $cut - $start));
+            $start = $cut;
+        }
+        $lines[] = implode(' ', array_slice($words, $start));
+        $out[] = $lines;
+    }
+    return $out;
 }
 
 /**
@@ -231,7 +305,7 @@ function deckImageTitle(string $font, string $text, int $maxW): array {
         return $size;
     };
     $best  = [$fit([$text], 42), [$text]];
-    $words = preg_split('#\s+#u', trim($text));
+    $words = preg_split('#\s+#u', trim($text)) ?: [$text];
     if ($best[0] >= 28) return $best;
     foreach ([2 => 30, 3 => 22] as $n => $max) {
         if (count($words) < $n) break;
@@ -645,9 +719,7 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
  * well-formed host name). The cache is kept per origin, so a forged Host header never reaches another host's image.
  */
 function deckImageSiteUrl(): string {
-    if (defined('SITE_URL') && SITE_URL !== '') return rtrim(SITE_URL, '/');
-    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
-    return preg_match('#^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$#', $host) ? request_scheme() . '://' . $host : '';
+    return deckPreviewSiteUrl();
 }
 
 /** Cache file of a deck version's image for an origin; null without a writable cache directory. */
@@ -722,7 +794,11 @@ function deckImageFile(array $deck, string $lang, string $siteUrl = '', bool $ca
         $tmp = $file . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
         $ok  = imagejpeg($im, $tmp, 85);
         imagedestroy($im);
-        return $ok ? ['file' => $tmp, 'temporary' => true] : null;
+        if (!$ok) {
+            @unlink($tmp);
+            return null;
+        }
+        return ['file' => $tmp, 'temporary' => true];
     }
     if (is_file($file)) return ['file' => $file, 'temporary' => false];
     $lock = fopen($file . '.lock', 'c');
@@ -733,9 +809,15 @@ function deckImageFile(array $deck, string $lang, string $siteUrl = '', bool $ca
         $tmp = $file . '.' . getmypid() . '.tmp';
         $ok  = imagejpeg($im, $tmp, 85);
         imagedestroy($im);
-        if (!$ok) return null;
+        if (!$ok) {
+            @unlink($tmp);
+            return null;
+        }
         if (!$complete) return ['file' => $tmp, 'temporary' => true];
-        if (!rename($tmp, $file)) return null;
+        if (!rename($tmp, $file)) {
+            @unlink($tmp);
+            return null;
+        }
         foreach (glob(dirname($file) . '/' . deckImageCachePrefix($id, $lang, $siteUrl) . '*.jpg') ?: [] as $old) {
             if ($old !== $file) @unlink($old);
         }

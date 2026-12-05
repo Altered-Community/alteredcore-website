@@ -6,7 +6,7 @@ return [
     'pages' => [
         //'cards',
     ],
-    // Universal QR resolver on qr.alteredcore.org. Receives ?q=<raw QR content>,
+    // Universal QR resolver on qr.altered.re. Receives ?q=<raw QR content>,
     // applies all rules server-side (see api.php / config.php there) and returns {"ref":...}.
     // CORS-open, so the browser calls it directly. Change here if the endpoint moves.
     'api_url' => 'https://qr.altered.re/api.php',

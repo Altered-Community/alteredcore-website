@@ -18,6 +18,11 @@
 // Not copied: the main menu (docker/stack/seed.php), announcements, projects, users, feature data
 // and feature settings (events JSON, GameApi URL…), what needs a production login.
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit("CLI only.\n");
+}
+
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
 const MIRROR_VERSION = '2';

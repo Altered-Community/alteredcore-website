@@ -2,11 +2,14 @@
 require_once __DIR__ . '/_helpers.php';
 initLang();
 
-$catId = isset($_GET['cat']) && $_GET['cat'] !== '' ? (int)$_GET['cat'] : null;
-$page = max(1, (int)($_GET['page'] ?? $_GET['p'] ?? 1));
+$rawCat = $_GET['cat'] ?? '';
+$catId = is_scalar($rawCat) && $rawCat !== '' ? (int)$rawCat : null;
+$rawPage = $_GET['page'] ?? $_GET['p'] ?? 1;
+$page = max(1, min(10000, is_scalar($rawPage) ? (int)$rawPage : 1));
 $defaultPerPage = defined('NEWS_PER_PAGE') ? (int)NEWS_PER_PAGE : 9;
-$perPage = max(1, min(48, (int)($_GET['limit'] ?? $defaultPerPage)));
-$search = trim((string)($_GET['q'] ?? ''));
+$rawLimit = $_GET['limit'] ?? $defaultPerPage;
+$perPage = max(1, min(48, is_scalar($rawLimit) ? (int)$rawLimit : $defaultPerPage));
+$search = trim(spaSiteStr($_GET['q'] ?? ''));
 
 $categories = array_map(
     static fn(array $c): array => [

@@ -67,8 +67,13 @@ function cacFavCount(int $userId, array $factions = [], array $rarities = [], ar
     }
 }
 
-/** Return one page of favorite card references (newest first), with optional filters. */
-function cacFavGetPage(int $userId, int $page, int $perPage, array $factions = [], array $rarities = [], array $sets = []): array {
+/**
+ * Return one page of favorite references paired with whether any metadata column is still empty,
+ * allowing callers to skip steady-state backfill UPDATE queries.
+ *
+ * @return array<int, array{ref: string, needsBackfill: bool}>
+ */
+function cacFavGetPageWithBackfill(int $userId, int $page, int $perPage, array $factions = [], array $rarities = [], array $sets = []): array {
     if ($userId <= 0) return [];
     $perPage = max(1, $perPage);
     $page    = max(1, $page);
@@ -77,16 +82,29 @@ function cacFavGetPage(int $userId, int $page, int $perPage, array $factions = [
         $params = [$userId];
         $where  = _cacFavFilterSql($factions, $rarities, $sets, $params);
         $stmt = getDB()->prepare(q(
-            "SELECT card_ref FROM {plugin_cac_favorites}
-             WHERE user_id = ?" . $where . "
-             ORDER BY created_at DESC, card_ref ASC
-             LIMIT $perPage OFFSET $offset"
+            "SELECT card_ref, (faction = '' OR rarity = '' OR card_set = '') AS needs_backfill
+               FROM {plugin_cac_favorites}
+              WHERE user_id = ?" . $where . "
+              ORDER BY created_at DESC, card_ref ASC
+              LIMIT $perPage OFFSET $offset"
         ));
         $stmt->execute($params);
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $rows = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $rows[] = [
+                'ref'           => (string)($r['card_ref'] ?? ''),
+                'needsBackfill' => !empty($r['needs_backfill']),
+            ];
+        }
+        return $rows;
     } catch (Throwable $e) {
         return [];
     }
+}
+
+/** Return one page of favorite card references (newest first), with optional filters. */
+function cacFavGetPage(int $userId, int $page, int $perPage, array $factions = [], array $rarities = [], array $sets = []): array {
+    return array_column(cacFavGetPageWithBackfill($userId, $page, $perPage, $factions, $rarities, $sets), 'ref');
 }
 
 /** Return true if the card is favorited by this user. */
@@ -144,12 +162,13 @@ function cacFavRemove(int $userId, string $ref): bool {
 }
 
 /**
- * Toggle a card's favorite state (stores faction/rarity/set when adding).
+ * Toggle a card's favorite state atomically (DELETE first; INSERT only when no row was deleted).
  * Returns the new state: true = now favorited, false = removed (or failed/invalid).
  */
 function cacFavToggle(int $userId, string $ref, string $faction = '', string $rarity = '', string $cardSet = ''): bool {
-    if (cacFavIsFavorite($userId, $ref)) {
-        cacFavRemove($userId, $ref);
+    $ref = cacFavNormalizeRef($ref);
+    if ($userId <= 0 || $ref === '') return false;
+    if (cacFavRemove($userId, $ref)) {
         return false;
     }
     return cacFavAdd($userId, $ref, $faction, $rarity, $cardSet);

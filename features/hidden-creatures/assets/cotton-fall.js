@@ -269,9 +269,17 @@
 
     // ── Densité & nombre de boules (§6) ───────────────────────────────────
     _targetCount() {
+      const maxBalls = 200;
+      const min = Number.isFinite(this._cfg.minCount)
+        ? Math.max(0, Math.min(maxBalls, Math.round(this._cfg.minCount)))
+        : 0;
       const perBall = this._vh * this._cfg.density;
+      if (!Number.isFinite(perBall) || perBall <= 0 || !Number.isFinite(this._docH)) {
+        return min;
+      }
       const n = Math.round(this._docH / perBall);
-      return Math.max(this._cfg.minCount, n);
+      if (!Number.isFinite(n)) return min;
+      return Math.min(maxBalls, Math.max(min, n));
     }
 
     _syncCount(initial) {
@@ -364,7 +372,7 @@
       b.clickTimer = setTimeout(() => {
         b.showingClick = false;
         b.el.src = this._cfg.imgNormal;
-      }, this._cfg.timingClickImg || TIMING.CLICK_IMG_DURATION);
+      }, TIMING.CLICK_IMG_DURATION);
 
       if (this._reduced) return; // en reduced-motion : pas de poussée ni de spin.
 

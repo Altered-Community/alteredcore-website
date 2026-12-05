@@ -82,8 +82,8 @@ function trackPageView(?string $pageOverride = null): void {
 
     // Anonymous visitor ID via cookie (no personal data stored)
     $cookieName = '_acv';
-    if (!empty($_COOKIE[$cookieName])) {
-        $visitorId = preg_replace('/[^a-f0-9]/', '', $_COOKIE[$cookieName]);
+    if (!empty($_COOKIE[$cookieName]) && is_string($_COOKIE[$cookieName])) {
+        $visitorId = (string)preg_replace('/[^a-f0-9]/', '', $_COOKIE[$cookieName]);
         if (strlen($visitorId) !== 32) $visitorId = '';
     } else {
         $visitorId = '';
@@ -249,15 +249,9 @@ function initLang(): void {
     $userId     = kcCurrentUserId();
     $isLoggedIn = $userId > 0;
 
-    // Explicit lang change via ?lang=
+    // Explicit lang change via ?lang= (session-only on GET; DB persistence uses CSRF-protected POST /api/v1/site/lang or /account)
     if (isset($_GET['lang']) && in_array($_GET['lang'], ['en', 'fr', 'es', 'it', 'de'], true)) {
         $_SESSION['lang'] = $_GET['lang'];
-        if ($isLoggedIn) {
-            try {
-                getDB()->prepare(q("UPDATE {users} SET lang_pref = :l WHERE id = :id"))
-                       ->execute([':l' => $_SESSION['lang'], ':id' => $userId]);
-            } catch (Exception $e) { /* ignore — DB may not be ready */ }
-        }
         return;
     }
 
@@ -315,7 +309,10 @@ function resolveUrlLang(string $url): string {
 function formatDate(string $date, ?string $lang = null): string {
     $own   = $lang !== null;
     $lang  = $lang ?? getLang();
-    $ts    = strtotime($date);
+    $ts    = $date !== '' ? strtotime($date) : false;
+    if ($ts === false) {
+        return '';
+    }
     if ($lang === 'fr') {
         $months = ['janvier','février','mars','avril','mai','juin',
                    'juillet','août','septembre','octobre','novembre','décembre'];
@@ -505,7 +502,7 @@ function slugify(string $text): string {
 
 function newsUrl(array $news): string {
     if (!empty($news['slug'])) {
-        return BASE_URL . '/pages/news-detail?slug=' . $news['slug'];
+        return BASE_URL . '/pages/news-detail?slug=' . rawurlencode((string)$news['slug']);
     }
     return BASE_URL . '/pages/news-detail?id=' . (int)$news['id'];
 }
@@ -736,7 +733,7 @@ function adminCanDelete(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
     if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
-    if (!$g) return false;
+    if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
     if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_delete'] ?? false);
@@ -746,7 +743,7 @@ function adminCanPublish(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
     if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
-    if (!$g) return false;
+    if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
     if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_publish'] ?? false);
@@ -756,7 +753,7 @@ function adminCanCreate(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
     if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
-    if (!$g) return false;
+    if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
     if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_create'] ?? true);
@@ -766,7 +763,7 @@ function adminCanEdit(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
     if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
-    if (!$g) return false;
+    if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
     if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_edit'] ?? true);
@@ -808,20 +805,30 @@ function canViewAdminPanelEffective(): bool {
 }
 
 function isAdminUser(): bool {
+    static $cache = [];
     if (session_status() === PHP_SESSION_NONE) session_start();
     if (!empty($_SESSION['admin_logged_in'])) return true;
     $userId = kcCurrentUserId();
     if ($userId > 0) {
-        if (isset($_SESSION['kc_is_admin'])) return (bool)$_SESSION['kc_is_admin'];
+        if (array_key_exists($userId, $cache)) return $cache[$userId];
         try {
             $stmt = getDB()->prepare(q("SELECT is_admin FROM {users} WHERE id = :id"));
             $stmt->execute([':id' => $userId]);
             $val = (bool)$stmt->fetchColumn();
-            $_SESSION['kc_is_admin'] = $val;
+            $cache[$userId] = $val;
             return $val;
         } catch (Exception $e) {}
     }
     return false;
+}
+
+/**
+ * Safely extract a scalar string value from untrusted request data (returns $default for arrays/objects/null).
+ *
+ * @param mixed $value
+ */
+function acScalarStr($value, string $default = ''): string {
+    return is_string($value) ? $value : (is_int($value) || is_float($value) ? (string)$value : $default);
 }
 
 function redirect(string $url): void {
@@ -942,7 +949,7 @@ function getFooterLinks(): array {
         ))->fetchAll();
         foreach ($rows as &$row) {
             $row['url'] = resolveUrlLang($row['url']);
-            if ($row['url'] !== '' && strpos($row['url'], '//') === false) {
+            if ($row['url'] !== '' && !preg_match('#^https?://#i', $row['url'])) {
                 $row['url'] = BASE_URL . '/' . ltrim($row['url'], '/');
             }
         }
@@ -1005,7 +1012,7 @@ function getBanner(): array {
         'subtitle'  => $row['subtitle_'  . $lang] ?: $_heroSubtitle,
         'btn_label' => $row['btn_label_' . $lang] ?: $_heroCta,
         'btn_url'   => $row['btn_url']
-                          ? (strpos($row['btn_url'], '//') !== false
+                          ? (preg_match('#^https?://#i', $row['btn_url'])
                                 ? resolveUrlLang($row['btn_url'])
                                 : BASE_URL . '/' . ltrim(resolveUrlLang($row['btn_url']), '/'))
                           : BASE_URL . '/pages/discover',

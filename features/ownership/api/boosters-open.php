@@ -10,11 +10,14 @@ if ($userId <= 0) {
     apiAuthExpiredReply();
 }
 
-$body = apiJsonBody();
-$boosterTypeKey = (string)($body['boosterTypeKey'] ?? '');
-$quantity       = max(1, (int)($body['quantity'] ?? 1));
+$body           = apiJsonBody();
+$boosterTypeKey = is_string($body['boosterTypeKey'] ?? null) ? trim($body['boosterTypeKey']) : '';
+$quantity       = min(100, max(1, (int)($body['quantity'] ?? 1)));
 if ($boosterTypeKey === '') {
     apiReply(400, ['error' => 'Missing boosterTypeKey']);
+}
+if (preg_match('/^[A-Za-z0-9_-]{1,80}$/', $boosterTypeKey) !== 1) {
+    apiReply(400, ['error' => 'Invalid boosterTypeKey']);
 }
 
 $loc = is_string($body['locale'] ?? null) && $body['locale'] !== '' ? $body['locale'] : getUiLang();

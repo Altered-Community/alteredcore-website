@@ -50,8 +50,11 @@ function cacPlanNumericFilter(array $get, array $fieldMap): array
             $opParts = [];
             foreach (['gte', 'lte', 'gt', 'lt'] as $op) {
                 $v = $raw[$op] ?? null;
-                if (is_scalar($v) && $v !== '') {
-                    $opParts[] = $out . '[' . $op . ']=' . rawurlencode((string)$v);
+                if (is_scalar($v)) {
+                    $s = trim((string)$v);
+                    if ($s !== '' && preg_match('/^\d+$/', $s) === 1) {
+                        $opParts[] = $out . '[' . $op . ']=' . (int)$s;
+                    }
                 }
             }
             if ($opParts !== []) {

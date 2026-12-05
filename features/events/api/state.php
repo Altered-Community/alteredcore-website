@@ -8,17 +8,36 @@ if (!function_exists('reLoadBgaTournamentsJson')) {
     require_once __DIR__ . '/../inc/functions.php';
 }
 
-$lang     = getUiLang();
-$city     = trim((string)($_GET['city'] ?? ''));
-$radius   = max(1, (int)($_GET['radius'] ?? 50));
-$dateFrom = trim((string)($_GET['dateFrom'] ?? $_GET['date_from'] ?? ''));
-$dateTo   = trim((string)($_GET['dateTo'] ?? $_GET['date_to'] ?? ''));
-$latRaw   = $_GET['lat'] ?? null;
-$lonRaw   = $_GET['lon'] ?? null;
-$hasCoords = is_numeric($latRaw) && is_numeric($lonRaw);
+$lang        = getUiLang();
+$cityRaw     = is_string($_GET['city'] ?? null) ? trim($_GET['city']) : '';
+$city        = function_exists('mb_substr') ? mb_substr($cityRaw, 0, 120, 'UTF-8') : substr($cityRaw, 0, 120);
+$radius      = min(500, max(1, (int)($_GET['radius'] ?? 50)));
+$dateFromRaw = is_string($_GET['dateFrom'] ?? null)
+    ? trim($_GET['dateFrom'])
+    : (is_string($_GET['date_from'] ?? null) ? trim($_GET['date_from']) : '');
+$dateToRaw   = is_string($_GET['dateTo'] ?? null)
+    ? trim($_GET['dateTo'])
+    : (is_string($_GET['date_to'] ?? null) ? trim($_GET['date_to']) : '');
 
-$isSearch = $city !== '' || $hasCoords || $dateFrom !== '' || $dateTo !== '';
-$error    = false;
+$parseIsoDate = static function (string $v): string {
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) !== 1) {
+        return '';
+    }
+    $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $v);
+    return ($dt !== false && $dt->format('Y-m-d') === $v) ? $v : '';
+};
+$dateFrom = $parseIsoDate($dateFromRaw);
+$dateTo   = $parseIsoDate($dateToRaw);
+
+$latRaw    = $_GET['lat'] ?? null;
+$lonRaw    = $_GET['lon'] ?? null;
+$hasCoords = is_numeric($latRaw) && is_numeric($lonRaw)
+    && (float)$latRaw >= -90.0 && (float)$latRaw <= 90.0
+    && (float)$lonRaw >= -180.0 && (float)$lonRaw <= 180.0;
+
+$isSearch     = $city !== '' || $hasCoords || $dateFrom !== '' || $dateTo !== '';
+$error        = false;
+$cityNotFound = false;
 $tournaments  = [];
 $totalResults = 0;
 
@@ -41,6 +60,8 @@ if ($isSearch) {
             $apiParams['latitude']  = $coords['lat'];
             $apiParams['longitude'] = $coords['lon'];
             $apiParams['radius']    = $radius;
+        } else {
+            $cityNotFound = true;
         }
     }
     if ($dateFrom !== '') {
@@ -49,9 +70,15 @@ if ($isSearch) {
     if ($dateTo !== '') {
         $apiParams['dateTo'] = $dateTo;
     }
-    $result       = reSearchTournaments($apiParams);
-    $tournaments  = $result['tournaments'] ?? [];
-    $totalResults = (int)($result['total'] ?? count($tournaments));
+    if (!$cityNotFound) {
+        $result = reSearchTournaments($apiParams);
+        if (!empty($result['error'])) {
+            $error = true;
+        } else {
+            $tournaments  = $result['tournaments'] ?? [];
+            $totalResults = (int)($result['total'] ?? count($tournaments));
+        }
+    }
 } else {
     $result = reGetUpcomingTournaments();
     if ($result === null) {
@@ -80,7 +107,7 @@ $physical = array_values(array_map(static function (array $e) use ($lang): array
         'players'           => $players,
         'distance'          => !empty($e['distance']) ? round((float)$e['distance'], 1) : null,
         'description'       => (string)($e['description'] ?? ''),
-        'url'               => RE_TOURNAMENT_BASE_URL . ($e['id'] ?? ''),
+        'url'               => RE_TOURNAMENT_BASE_URL . rawurlencode((string)($e['id'] ?? '')),
         'source'            => 'physical',
     ];
 }, $tournaments));
@@ -109,10 +136,10 @@ $bga = array_values(array_map(static function (array $b) use ($frontierSeasons):
         'date'              => $date,
         'start_instant_iso' => $b['start_instant_iso'] ?? null,
         'start_has_time'    => !empty($b['start_has_time']),
-        'format'            => (string)($b['format'] ?? ''),
+        'format'            => trim((string)($b['format'] ?? '')),
         'deck_format'       => $deckLabel,
         'game_mode'         => (string)($b['game_mode'] ?? ''),
-        'game_pace'         => (string)($b['game_pace'] ?? ''),
+        'game_pace'         => trim((string)($b['game_pace'] ?? '')),
         'max_players'       => !empty($b['max_players']) ? (int)$b['max_players'] : null,
         'allow_undo'        => array_key_exists('allow_undo', $b) && $b['allow_undo'] !== null ? (bool)$b['allow_undo'] : null,
         'game_duration'     => isset($b['game_duration']) && $b['game_duration'] !== '' ? (string)$b['game_duration'] : null,
@@ -126,6 +153,7 @@ $bga = array_values(array_map(static function (array $b) use ($frontierSeasons):
 
 apiReply(200, [
     'error'           => $error,
+    'cityNotFound'    => $cityNotFound,
     'isSearch'        => $isSearch,
     'totalResults'    => $totalResults,
     'physical'        => $physical,

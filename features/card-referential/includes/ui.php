@@ -252,6 +252,39 @@ function crFlagBadges(array $print, ?array $status = null): string {
     ));
 }
 
+function crSafeHttpUrl(mixed $url): ?string {
+    if (!is_string($url)) return null;
+    $trimmed = trim($url);
+    if ($trimmed === '' || preg_match('#^https?://[^\s\x00-\x1f<>"\']+$#i', $trimmed) !== 1) return null;
+    $host = parse_url($trimmed, PHP_URL_HOST);
+    return is_string($host) && $host !== '' ? $trimmed : null;
+}
+
+/**
+ * Store a session value even after crRequest()/crGetMany() released the PHP session lock.
+ */
+function crSessionSet(string $key, mixed $value): void {
+    if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+        session_start();
+    }
+    $_SESSION[$key] = $value;
+}
+
+/**
+ * Read and remove a one-shot session value, reopening the session first if needed.
+ */
+function crSessionPull(string $key): mixed {
+    if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+        session_start();
+    }
+    if (!isset($_SESSION[$key])) {
+        return null;
+    }
+    $value = $_SESSION[$key];
+    unset($_SESSION[$key]);
+    return $value;
+}
+
 function crOperationBadge(string $operation): string {
     $tone = match ($operation) { 'create' => 'green', 'delete' => 'red', default => 'blue' };
     return '<span class="ac-badge ac-badge--' . $tone . '">' . h(crT('op_' . $operation)) . '</span>';
@@ -270,7 +303,7 @@ function crChangeList(array $changes, array $releaseVersions = []): string {
         $label  = h(crT('entity_' . $type)) . ' <code>' . h($key) . '</code>';
         $target = crChangeTarget($type, $key);
         if ($target !== null) $label = '<a href="' . h(crAdminUrl($target[0], $target[1])) . '">' . $label . '</a>';
-        $meta = [crDate($c['createdAt'] ?? null)];
+        $meta = [h(crDate($c['createdAt'] ?? null))];
         if (!empty($c['actor'])) $meta[] = h((string) $c['actor']);
         if (!empty($c['releaseId'])) $meta[] = 'v' . h((string) ($releaseVersions[$c['releaseId']] ?? '#' . $c['releaseId']));
         $reason = trim((string) ($c['reason'] ?? ''));

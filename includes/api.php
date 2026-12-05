@@ -214,6 +214,9 @@ function apiGuard(array $api): ?array
  */
 function apiReply(int $status, array $body, array $headers = []): void
 {
+    if ($status >= 400) {
+        header('Cache-Control: private, no-store');
+    }
     foreach ($headers as $h) {
         header($h);
     }
@@ -234,12 +237,26 @@ function apiAuthExpiredReply(array $body = ['error' => 'Unauthorized']): void
 }
 
 /**
+ * Compute extra headers for an upstream 401 reply: emits `X-Ac-Auth-State: unauthenticated`
+ * only in Keycloak mode when the session/token actually expired (never in local-auth mode).
+ *
+ * @return string[]
+ */
+function apiUpstreamUnauthorizedHeaders(bool $resAuthExpired, ?bool $kcModeOverride = null): array
+{
+    $kcMode = $kcModeOverride ?? (defined('KC_URL') && KC_URL !== '');
+    return acServiceProxyShouldSignalUnauthenticated(401, $kcMode, false, $resAuthExpired)
+        ? ['X-Ac-Auth-State: unauthenticated']
+        : [];
+}
+
+/**
  * Relay a JSON upstream AcHttpResponse uniformly, translating 401 / optional 404 / 502.
  */
 function apiRelayJson(AcHttpResponse $res, string $errorLabel = 'Upstream API error', bool $relayNotFound = false): void
 {
     if ($res->status === 401) {
-        apiAuthExpiredReply(['error' => 'Unauthorized']);
+        apiReply(401, ['error' => 'Unauthorized'], apiUpstreamUnauthorizedHeaders($res->authExpired));
     }
     if ($relayNotFound && $res->status === 404) {
         apiReply(404, ['error' => 'Not found']);
@@ -259,7 +276,7 @@ function apiRelayJson(AcHttpResponse $res, string $errorLabel = 'Upstream API er
 function apiRelayRaw(AcHttpResponse $res, string $errorLabel = 'Upstream API error', array $jsonStatuses = [200]): void
 {
     if ($res->status === 401) {
-        apiAuthExpiredReply(['error' => 'Unauthorized']);
+        apiReply(401, ['error' => 'Unauthorized'], apiUpstreamUnauthorizedHeaders($res->authExpired));
     }
     if ($res->isUnreachable()) {
         apiReply(502, ['error' => $errorLabel]);

@@ -182,7 +182,7 @@ $mgr6 = testAuthManager(
     ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
     [
         'db'      => static fn() => $db5,
-        'setting' => static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? gmdate('Y-m-d H:i:s', $now - 20) : $d,
+        'setting' => static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? date('Y-m-d H:i:s', $now - 20) : $d,
     ],
     $s6, $c6, $now
 );
@@ -318,7 +318,7 @@ $mgrDtKc = testAuthManager(
     ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
     [
         'db'      => static fn() => $dbForceKc,
-        'setting' => static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? gmdate('Y-m-d H:i:s', $now - 10) : $d,
+        'setting' => static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? date('Y-m-d H:i:s', $now - 10) : $d,
     ],
     $sDtKc, $cDtKc, $now
 );
@@ -330,8 +330,138 @@ $mgrDtLocal = testAuthManager(
     ['ENCRYPTION_KEY' => $key, 'KC_URL' => ''],
     [
         'db'      => static fn() => $localForcePdo,
-        'setting' => static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? gmdate('Y-m-d H:i:s', $now - 10) : $d,
+        'setting' => static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? date('Y-m-d H:i:s', $now - 10) : $d,
     ],
     $sDtLocal, $cDtLocal, $now
 );
 assertSame(false, $mgrDtLocal->restoreLocalSession(), 'restoreLocalSession rejects remember cookie older than datetime kc_force_logout_at');
+
+// 11. Legacy datetime kc_force_logout_at stays timezone-portable east of UTC (WPC-015)
+$prevTz = date_default_timezone_get();
+date_default_timezone_set('Europe/Paris');
+try {
+    $sTz = ['kc_logged_in' => true, 'kc_logged_in_at' => $now - 100, 'user_id' => 8, 'kc_access_token' => 'tok', 'kc_access_token_exp' => $now + 300];
+    $cTz = [];
+    $mgrTz = testAuthManager(
+        ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
+        [
+            'db'      => static fn() => $db5,
+            'setting' => static fn(string $k, string $d = ''): string => $k === 'kc_force_logout_at' ? date('Y-m-d H:i:s', $now - 20) : $d,
+        ],
+        $sTz, $cTz, $now
+    );
+    assertSame(false, $mgrTz->isLoggedIn(), 'kc_force_logout_at datetime invalidates older session under Europe/Paris');
+} finally {
+    date_default_timezone_set($prevTz);
+}
+
+// 12. clearAuthSession clears sa_preview_group_id and csrf_token (WPC-005)
+$sPrev = ['kc_logged_in' => true, 'user_id' => 12, 'sa_preview_group_id' => 3, 'csrf_token' => 'old-tok'];
+$cPrev = [];
+$mgrPrev = testAuthManager(['ENCRYPTION_KEY' => $key, 'KC_URL' => ''], [], $sPrev, $cPrev, $now);
+$mgrPrev->clearAuthSession();
+assertSame(false, isset($sPrev['sa_preview_group_id']), 'clearAuthSession clears sa_preview_group_id');
+assertSame(false, isset($sPrev['csrf_token']), 'clearAuthSession rotates/unsets csrf_token');
+
+// 13. isLocalLoggedIn checks DB existence (memoized) and clears deleted user sessions (WPC-006)
+$localDeletedDb = new class {
+    public int $selectCount = 0;
+    public function prepare(string $sql): object {
+        $this->selectCount++;
+        return new class {
+            public function execute(array $p = []): bool { return true; }
+            public function fetch() { return false; }
+        };
+    }
+};
+$sDel = ['local_logged_in' => true, 'local_logged_in_at' => $now - 5, 'user_id' => 77];
+$cDel = [];
+$mgrDel = testAuthManager(['ENCRYPTION_KEY' => $key, 'KC_URL' => ''], ['db' => static fn() => $localDeletedDb], $sDel, $cDel, $now);
+assertSame(false, $mgrDel->isLocalLoggedIn(), 'isLocalLoggedIn rejects deleted local user');
+assertSame(false, isset($sDel['local_logged_in']), 'isLocalLoggedIn clears session of deleted local user');
+
+$localAliveDb = new class {
+    public int $selectCount = 0;
+    public function prepare(string $sql): object {
+        $this->selectCount++;
+        return new class {
+            public function execute(array $p = []): bool { return true; }
+            public function fetch() { return ['1' => 1]; }
+        };
+    }
+};
+$sAlive = ['local_logged_in' => true, 'local_logged_in_at' => $now - 5, 'user_id' => 78];
+$cAlive = [];
+$mgrAlive = testAuthManager(['ENCRYPTION_KEY' => $key, 'KC_URL' => ''], ['db' => static fn() => $localAliveDb], $sAlive, $cAlive, $now);
+assertSame(true, $mgrAlive->isLocalLoggedIn(), 'isLocalLoggedIn accepts existing local user');
+assertSame(78, $mgrAlive->currentUserId(), 'currentUserId reuses memoized local user DB check');
+assertSame(1, $localAliveDb->selectCount, 'isLocalLoggedIn queries DB only once per request');
+
+// 14. restoreLocalSession hashes token lookup, rotates token on restore, and expires bad cookies (WPC-005/WPC-006)
+$rawTok = str_repeat('a', 64);
+$localRotDb = new class($now) {
+    public array $selectParams = [];
+    public array $updateParams = [];
+    private int $now;
+    public function __construct(int $now) { $this->now = $now; }
+    public function prepare(string $sql): object {
+        $self = $this;
+        $isUpdate = stripos(ltrim($sql), 'UPDATE') === 0;
+        $now = $this->now;
+        return new class($self, $isUpdate, $now) {
+            private object $self;
+            private bool $isUpdate;
+            private int $now;
+            public function __construct(object $self, bool $isUpdate, int $now) {
+                $this->self = $self; $this->isUpdate = $isUpdate; $this->now = $now;
+            }
+            public function execute(array $p = []): bool {
+                if ($this->isUpdate) { $this->self->updateParams = $p; } else { $this->self->selectParams = $p; }
+                return true;
+            }
+            public function fetch() {
+                return [
+                    'id'                    => 55,
+                    'email'                 => 'bob@example.test',
+                    'username'              => 'bob',
+                    'local_remember_expiry' => $this->now + 86400 + 1,
+                ];
+            }
+        };
+    }
+};
+$sRot = [];
+$cRot = ['local_remember' => $rawTok, 'ac_global_logout' => (string)$now];
+$writtenCookies = [];
+$mgrRot = testAuthManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => ''],
+    [
+        'db'           => static fn() => $localRotDb,
+        'cookieWriter' => static function (string $n, string $v, array $o) use (&$writtenCookies): void {
+            $writtenCookies[$n] = $v;
+        },
+    ],
+    $sRot, $cRot, $now
+);
+assertSame(true, $mgrRot->restoreLocalSession(), 'restoreLocalSession restores valid remembered session');
+assertSame(hash('sha256', $rawTok), $localRotDb->selectParams[':tok_hash'] ?? null, 'restoreLocalSession queries SHA-256 hash of local_remember cookie');
+assertSame(false, array_key_exists(':tok_raw', $localRotDb->selectParams), 'restoreLocalSession never binds raw token (blocks pass-the-hash)');
+assertSame(true, isset($writtenCookies['local_remember']) && $writtenCookies['local_remember'] !== $rawTok && strlen($writtenCookies['local_remember']) === 64, 'restoreLocalSession rotates local_remember cookie');
+assertSame(hash('sha256', (string)($writtenCookies['local_remember'] ?? '')), $localRotDb->updateParams[':tok'] ?? null, 'restoreLocalSession persists SHA-256 hash of rotated token');
+assertSame(true, ($sRot['local_logged_in_at'] ?? 0) > $now, 'restoreLocalSession sets local_logged_in_at strictly past same-second ac_global_logout');
+
+$sBad = [];
+$cBad = ['local_remember' => 'not-64-hex'];
+$badExpired = [];
+$mgrBad = testAuthManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => ''],
+    [
+        'db'           => static fn() => $localDeletedDb,
+        'cookieWriter' => static function (string $n, string $v, array $o) use (&$badExpired): void {
+            $badExpired[$n] = $o['expires'] ?? 0;
+        },
+    ],
+    $sBad, $cBad, $now
+);
+assertSame(false, $mgrBad->restoreLocalSession(), 'restoreLocalSession rejects malformed local_remember cookie');
+assertSame(true, isset($badExpired['local_remember']) && $badExpired['local_remember'] < $now, 'restoreLocalSession expires malformed local_remember cookie');

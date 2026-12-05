@@ -12,17 +12,24 @@ if ($userId <= 0) {
 
 $res = acServiceRequest(AcHttpRequest::json('GET', apiServiceUrl('ownership') . '/api/boosters', null, $userId));
 if ($res->status === 401) {
-    apiAuthExpiredReply();
+    if ($res->authExpired) {
+        apiAuthExpiredReply();
+    }
+    apiReply(401, ['error' => 'Unauthorized']);
 }
 if (!$res->isOk() || !is_array($data = $res->json())) {
     apiReply(502, ['error' => 'Ownership API error']);
 }
 
 foreach ($data as &$booster) {
-    $file  = isset($booster['imagePath']) ? basename((string)$booster['imagePath']) : '';
-    $local = $file !== '' ? __DIR__ . '/../assets/boosters/' . $file : '';
+    if (!is_array($booster)) {
+        continue;
+    }
+    $rawPath = $booster['imagePath'] ?? null;
+    $file    = is_string($rawPath) && $rawPath !== '' ? basename($rawPath) : '';
+    $local   = $file !== '' ? __DIR__ . '/../assets/boosters/' . $file : '';
     $booster['imagePath'] = ($local !== '' && is_file($local))
-        ? BASE_URL . '/features/ownership/assets/boosters/' . $file
+        ? BASE_URL . '/features/ownership/assets/boosters/' . rawurlencode($file)
         : null;
 }
 unset($booster);

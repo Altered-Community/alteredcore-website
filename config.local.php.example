@@ -20,7 +20,7 @@ define('KC_CLIENT_SECRET', '');               // Client secret (Credentials tab 
 define('KC_SCOPES',        '');
 
 // ─── KC token encryption ──────────────────────────────────────────────────────
-// AES-256 key used to encrypt Keycloak tokens stored in the session.
+// AES-256-GCM key used to encrypt Keycloak refresh tokens in the DB and kc_remember cookies.
 // Required in Keycloak mode. Not used when KC_URL is empty (local auth mode).
 // Generate with: php -r "echo bin2hex(random_bytes(32));"
 define('ENCRYPTION_KEY', ''); // 64-char hex string (32 bytes)
@@ -57,9 +57,13 @@ define('GITHUB_REPO', 'Altered-Community/community-feedback'); // repo where the
 
 // ─── External APIs ────────────────────────────────────────────────────────────
 define('CARDS_API_URL',     'https://cards.alteredcore.org');
-// Uniques search API (rust-cards-api / uniques-search-api), dev-local only for now.
-// Leave empty to keep the Uniques tab on CARDS_API_URL (old backend).
-define('UNIQUES_API_URL',   'http://localhost:8005');
+// Uniques/unified search API (uniques-search-api).
+//   UNIQUES_API_URL:        server-side base URL used by PHP (e.g. http://altered-uniques-api:8080 inside Docker).
+//   UNIQUES_API_PUBLIC_URL: optional browser-facing URL emitted in `#ac-bootstrap` (`services.uniques`) when
+//                           the server reaches the API over an internal container hostname (defaults to UNIQUES_API_URL).
+// Leave UNIQUES_API_URL empty to keep the legacy CARDS_API_URL fallback.
+define('UNIQUES_API_URL',        'http://localhost:8005');
+// define('UNIQUES_API_PUBLIC_URL', 'http://localhost:8005');
 // Public formats manifest (JSON array of {id, name, path, version}) listing the
 // uniques search API format ids. Only read by Admin > Uniques format to offer the
 // Frontier format id dropdown. Optional: defaults to the prod manifest below.
@@ -73,10 +77,13 @@ define('DECKS_API_URL',     'https://decks.alteredcore.org');
 define('DECKS_API_MAINTENANCE_KEY', '');
 // Card referential (CardApi, feature card-referential: Admin > Referential · …). Production only: leave empty on
 // preprod (the pages then say CardApi is not configured); to develop, point to a local CardApi.
-//   CARDAPI_URL:       server-side base, e.g. https://cardapi.altered.re
-//   CARDAPI_ADMIN_KEY: CardApi's ApiKeys:Admin (ADMIN_API_KEY of the cardapi-prod secrets). Never sent to browsers.
+//   CARDAPI_URL:        server-side base, e.g. https://cardapi.altered.re (or internal container alias in Docker).
+//   CARDAPI_PUBLIC_URL: optional browser-facing base emitted in `#ac-bootstrap` (`services.cardApi`) when
+//                       CARDAPI_URL is an internal container hostname (defaults to CARDAPI_URL, or https://cardapi.altered.re if empty).
+//   CARDAPI_ADMIN_KEY:  CardApi's ApiKeys:Admin (ADMIN_API_KEY of the cardapi-prod secrets). Never sent to browsers.
 //   CARDAPI_CARDSDATA_REPO_URL: optional, the CardsData repository the release links point to.
 define('CARDAPI_URL',       '');
+// define('CARDAPI_PUBLIC_URL', '');
 define('CARDAPI_ADMIN_KEY', '');
 // define('CARDAPI_CARDSDATA_REPO_URL', 'https://github.com/Altered-Re-Union/CardsData');
 define('CDN_URL',           'https://cdn.alteredcore.org');
@@ -85,8 +92,8 @@ define('CDN_URL',           'https://cdn.alteredcore.org');
 //   OWNERSHIP_WEB_URL: browser-facing app root the "Digital ownership" link redirects to.
 // In production these are usually the same public host; in the local Aspire stack the
 // API is reached by the internal container alias and the link by the public *.local.gd URL.
-define('OWNERSHIP_API_URL', 'https://ownership.altered.re/');
-define('OWNERSHIP_WEB_URL', 'https://ownership.altered.re/');
+define('OWNERSHIP_API_URL', 'https://ownership.altered.re');
+define('OWNERSHIP_WEB_URL', 'https://ownership.altered.re');
 define('COLLECTION_API_URL', 'https://collection.alteredcore.org');
 
 // ─── Translation service (optional) ───────────────────────────────────────────

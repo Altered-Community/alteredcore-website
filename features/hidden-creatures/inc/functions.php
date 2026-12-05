@@ -49,7 +49,26 @@ function hcSpotIds(): array {
     return array_map('strval', array_keys(hcConfig()['spots']));
 }
 
-/** The session saw this spot's page (global_head.php): a find can only count after that. */
+/**
+ * Determine the required admin permission ('create' | 'edit' | 'delete' | 'none')
+ * server-side from the existing config rather than trusting client-supplied `is_new`.
+ *
+ * @param array{creatures?: array<string, mixed>, spots?: array<string, mixed>} $existing
+ */
+function hcRequiredAdminPermission(string $action, string $id, array $existing): string {
+    if ($action === 'creature-delete' || $action === 'spot-delete') {
+        return 'delete';
+    }
+    if ($action === 'creature') {
+        return isset($existing['creatures'][$id]) ? 'edit' : 'create';
+    }
+    if ($action === 'spot') {
+        return isset($existing['spots'][$id]) ? 'edit' : 'create';
+    }
+    return 'none';
+}
+
+/** The session saw this spot's page (api/state.php): a find can only count after that. */
 function hcMarkSeen(string $spot): void {
     $_SESSION['hc_seen'][$spot] = time();
 }

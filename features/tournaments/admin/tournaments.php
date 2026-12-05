@@ -3,7 +3,7 @@
 // nothing cached locally — see inc/functions.php's module docblock).
 require_once __DIR__ . '/../inc/functions.php';
 
-$txt = [
+$txtMap = [
     'en' => [
         'title'         => 'Tournaments',
         'live_error'    => 'Could not load GameApi\'s tournament list: %s',
@@ -40,13 +40,14 @@ $txt = [
         'filter_min_players' => 'Joueurs',
         'filter_any_players' => 'Tous',
     ],
-][getUiLang()] ?? [];
+];
+$txt = $txtMap[getUiLang()] ?? $txtMap['en'];
 
 $dateFormat = getUiLang() === 'fr' ? 'd/m/Y' : 'Y-m-d';
 $playerThresholds = [0, 25, 50, 100];
 $pageSize = 20;
 
-$selectedMode = isset($_GET['mode']) ? trim((string)$_GET['mode']) : '';
+$selectedMode = is_string($_GET['mode'] ?? null) ? trim($_GET['mode']) : '';
 $selectedMinPlayers = isset($_GET['minPlayers']) ? (int)$_GET['minPlayers'] : 0;
 if (!in_array($selectedMinPlayers, $playerThresholds, true)) {
     $selectedMinPlayers = 0;
@@ -100,7 +101,7 @@ if (trGetApiUrl() === '') {
                 'tournament_name' => (string)($entry['tournamentParentName'] ?? ''),
                 'total_games'     => (int)($entry['totalGames'] ?? 0),
                 'mode'            => trModeDisplay($entry['mode'] ?? null, getUiLang()),
-                'last_game_at'    => $lastGameAt ? date($dateFormat, strtotime($lastGameAt)) : null,
+                'last_game_at'    => trFormatApiDate($lastGameAt, $dateFormat),
             ];
         }
     }
@@ -181,7 +182,7 @@ if (trGetApiUrl() === '') {
                     <td><?= $t['total_games'] ?></td>
                     <td class="text-end text-nowrap">
                         <a href="<?= BASE_URL ?>/pages/tournament?id=<?= h(urlencode($t['tournament_id'])) ?>"
-                           class="ac-icon-button ac-icon-button--sm" target="_blank"
+                           class="ac-icon-button ac-icon-button--sm" target="_blank" rel="noopener noreferrer"
                            title="<?= h($txt['view_page']) ?>" aria-label="<?= h($txt['view_page']) ?>">
                             <?= ac_icon('eye') ?>
                         </a>
@@ -199,14 +200,35 @@ if (trGetApiUrl() === '') {
     </div>
 </div>
 
-<?php if ($totalPages > 1): ?>
-<nav class="mb-4 d-flex justify-content-center">
+<?php if ($totalPages > 1):
+    $window = [1, $totalPages];
+    for ($p = max(1, $currentPage - 2); $p <= min($totalPages, $currentPage + 2); $p++) {
+        $window[] = $p;
+    }
+    $window = array_values(array_unique($window));
+    sort($window);
+?>
+<nav class="mb-4 d-flex justify-content-center" aria-label="Pagination">
     <ul class="pagination pagination-altered">
-        <?php for ($i = 1; $i <= $totalPages; $i++): ?>
-        <li class="page-item <?= $i === $currentPage ? 'active' : '' ?>">
-            <a class="page-link" href="<?= h(trAdminTournamentsListUrl($selectedMode, $selectedMinPlayers, $i)) ?>"><?= $i ?></a>
+        <?php if ($currentPage > 1): ?>
+        <li class="page-item">
+            <a class="page-link" href="<?= h(trAdminTournamentsListUrl($selectedMode, $selectedMinPlayers, $currentPage - 1)) ?>" aria-label="Previous">&lsaquo;</a>
         </li>
-        <?php endfor; ?>
+        <?php endif; ?>
+        <?php $prev = 0; foreach ($window as $i): ?>
+            <?php if ($prev > 0 && $i - $prev > 1): ?>
+            <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+            <?php endif; ?>
+            <li class="page-item <?= $i === $currentPage ? 'active' : '' ?>">
+                <a class="page-link" href="<?= h(trAdminTournamentsListUrl($selectedMode, $selectedMinPlayers, $i)) ?>"><?= $i ?></a>
+            </li>
+            <?php $prev = $i; ?>
+        <?php endforeach; ?>
+        <?php if ($currentPage < $totalPages): ?>
+        <li class="page-item">
+            <a class="page-link" href="<?= h(trAdminTournamentsListUrl($selectedMode, $selectedMinPlayers, $currentPage + 1)) ?>" aria-label="Next">&rsaquo;</a>
+        </li>
+        <?php endif; ?>
     </ul>
 </nav>
 <?php endif; ?>

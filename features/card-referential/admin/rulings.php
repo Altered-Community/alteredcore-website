@@ -32,7 +32,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
         $current = [];
         if ($rulingId !== '') {
             $c = crGet('/api/admin/rulings/' . $rulingId);
-            $current = $c['ok'] ? ($c['data']['ruling'] ?? []) : [];
+            if (!$c['ok']) {
+                $errors[] = (string) ($c['error'] ?? 'Could not load current ruling.');
+            } else {
+                $current = is_array($c['data']['ruling'] ?? null) ? $c['data']['ruling'] : [];
+            }
         }
         $body = crRulingBody($_POST, $current);
         if ($body['cardFamilyId'] === false) {
@@ -252,7 +256,7 @@ if ($rulingId !== '' || $isNew) {
         var idField = document.getElementById('cr-family'), panel = document.getElementById('cr-family-panel'),
             list = document.getElementById('cr-family-list'), boxes = document.getElementById('cr-scope-boxes'),
             link = document.getElementById('cr-family-link');
-        var items = [], active = -1, timer = null, seq = 0, picked = input.value;
+        var items = [], active = -1, timer = null, seq = 0, pickSeq = 0, picked = input.value;
         function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
         function close() {
             panel.hidden = true; active = -1;
@@ -268,7 +272,7 @@ if ($rulingId !== '' || $isNew) {
             input.setAttribute('aria-expanded', 'true');
             if (active >= 0) input.setAttribute('aria-activedescendant', 'cr-family-o' + active); else input.removeAttribute('aria-activedescendant');
         }
-        function getJson(url) { return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }); }
+        function getJson(url) { return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
         function pick(f) {
             close();
             input.value = picked = f.name;
@@ -277,11 +281,16 @@ if ($rulingId !== '' || $isNew) {
             link.hidden = false;
             link.querySelector('a').href = input.dataset.familyUrl.replace('__ID__', f.id);
             link.querySelector('a').textContent = input.dataset.open.replace('__ID__', f.id);
+            var pn = ++pickSeq;
             boxes.innerHTML = '';
             getJson(input.dataset.scope + '&family=' + encodeURIComponent(f.id)).then(function (choices) {
+                if (pn !== pickSeq || !Array.isArray(choices)) return;
                 boxes.innerHTML = choices.map(function (c) {
                     return '<label class="ac-check"><input type="checkbox" name="scope[]" value="' + esc(c.entry) + '"> ' + esc(c.label) + '</label>';
                 }).join('');
+            }).catch(function () {
+                if (pn !== pickSeq) return;
+                boxes.innerHTML = '';
             });
         }
         input.addEventListener('input', function () {

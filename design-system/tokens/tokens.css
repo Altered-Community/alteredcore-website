@@ -53,7 +53,7 @@
   --ac-color-link-hover: var(--ac-color-primary-strong);
   --ac-color-focus: var(--ac-color-primary);
 
-  /* ---------- Colours · site header (themes/azure) ----------
+  /* ---------- Colours · site header ----------
    * The brand blue bar with white text, a deeper blue in the dark theme. */
   --ac-header-bg: #1a6fd9;              /* production header blue */
   --ac-header-border: var(--ac-color-primary-strong);
@@ -75,7 +75,7 @@
   --ac-header-control-border: transparent;
   --ac-header-control-caret: var(--ac-color-primary-strong);
 
-  /* ---------- Colours · site footer (themes/azure) ---------- */
+  /* ---------- Colours · site footer ---------- */
   --ac-footer-bg: #ebf4ff;              /* a shade darker than the page */
   --ac-footer-border: #d6e8f8;
   --ac-footer-logo-filter: none;

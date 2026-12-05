@@ -50,6 +50,7 @@ final class AuthSessionManager
 
     /** Per-request memoization caches (single DB lookup per user per request). */
     private ?int $verifiedUserId = null;
+    private ?int $verifiedLocalUserId = null;
     private bool $kcRestoreAttempted = false;
     private bool $localRestoreAttempted = false;
     /** @var array<int, bool> */
@@ -185,7 +186,7 @@ final class AuthSessionManager
         foreach ([
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email',
             'kc_username', 'kc_id_token', 'kc_access_token',
-            'kc_access_token_exp', 'kc_is_admin', 'user_id',
+            'kc_access_token_exp', 'kc_is_admin', 'sa_preview_group_id', 'user_id',
         ] as $key) {
             unset($session[$key]);
         }
@@ -200,7 +201,8 @@ final class AuthSessionManager
             'admin_logged_in', 'admin_logged_in_at', 'admin_username',
             'local_logged_in', 'local_logged_in_at', 'local_email', 'local_username',
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email', 'kc_username', 'kc_id_token',
-            'kc_access_token', 'kc_access_token_exp', 'kc_is_admin', 'kc_return_url', 'user_id',
+            'kc_access_token', 'kc_access_token_exp', 'kc_is_admin', 'kc_return_url',
+            'sa_preview_group_id', 'csrf_token', 'user_id',
         ] as $key) {
             unset($session[$key]);
         }
@@ -208,14 +210,16 @@ final class AuthSessionManager
             $this->expireAuthCookie($cookieName);
         }
         $this->verifiedUserId = null;
+        $this->verifiedLocalUserId = null;
     }
 
     public function clearLocalSession(): void
     {
         $session = &$this->session();
-        foreach (['local_logged_in', 'local_logged_in_at', 'local_email', 'local_username', 'user_id'] as $key) {
+        foreach (['local_logged_in', 'local_logged_in_at', 'local_email', 'local_username', 'sa_preview_group_id', 'user_id'] as $key) {
             unset($session[$key]);
         }
+        $this->verifiedLocalUserId = null;
         $this->expireAuthCookie('local_remember');
     }
 
@@ -444,8 +448,10 @@ final class AuthSessionManager
 
     public function setRememberCookie(int $userId): void
     {
-        $expires = $this->now() + self::REMEMBER_TTL_SECS;
-        $value   = $this->encrypt((string)json_encode(['uid' => $userId, 'exp' => $expires]));
+        $cookies        = &$this->cookies();
+        $globalLogoutAt = is_scalar($cookies['ac_global_logout'] ?? null) ? (int)$cookies['ac_global_logout'] : 0;
+        $expires        = max($this->now(), $globalLogoutAt + 1) + self::REMEMBER_TTL_SECS;
+        $value          = $this->encrypt((string)json_encode(['uid' => $userId, 'exp' => $expires]));
         ($this->cookieWriter)('kc_remember', $value, [
             'expires'  => $expires,
             'path'     => '/',
@@ -453,7 +459,6 @@ final class AuthSessionManager
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
-        $cookies = &$this->cookies();
         $cookies['kc_remember'] = $value;
     }
 
@@ -514,7 +519,7 @@ final class AuthSessionManager
 
         $session = &$this->session();
         $session['kc_logged_in']    = true;
-        $session['kc_logged_in_at'] = $this->now();
+        $session['kc_logged_in_at'] = max($this->now(), $globalLogoutAt + 1);
         $session['user_id']         = $userId;
         $session['kc_sub']          = $user['kc_sub'] ?? '';
         $session['kc_id_token']     = $tokens['id_token'] ?? '';
@@ -634,29 +639,35 @@ final class AuthSessionManager
     public function restoreLocalSession(): bool
     {
         $cookies = &$this->cookies();
-        $token   = (string)($cookies['local_remember'] ?? '');
-        if ($token === '' || strlen($token) !== 64) {
+        $token   = is_string($cookies['local_remember'] ?? null) ? $cookies['local_remember'] : '';
+        if ($token === '' || strlen($token) !== 64 || !ctype_xdigit($token)) {
+            if (isset($cookies['local_remember'])) {
+                $this->expireAuthCookie('local_remember');
+            }
             return false;
         }
 
+        $tokenHash = hash('sha256', $token);
         try {
             $db = ($this->dbProvider)();
             if (!$db) {
                 return false;
             }
+            // Hash-only lookup: never match raw cookie value against CHAR(64) column (prevents pass-the-hash on DB leak).
             $stmt = $db->prepare(($this->sqlRewriter)(
                 "SELECT id, email, username, local_remember_expiry
                  FROM {users}
-                 WHERE local_remember_token = :tok AND local_remember_expiry > :now
+                 WHERE local_remember_token = :tok_hash AND local_remember_expiry > :now
                  LIMIT 1"
             ));
-            $stmt->execute([':tok' => $token, ':now' => $this->now()]);
+            $stmt->execute([':tok_hash' => $tokenHash, ':now' => $this->now()]);
             $user = $stmt->fetch();
         } catch (Throwable $e) {
             return false;
         }
 
         if (!$user) {
+            $this->expireAuthCookie('local_remember');
             return false;
         }
 
@@ -669,14 +680,34 @@ final class AuthSessionManager
             return false;
         }
 
+        // Rotate remember token on restore and persist only its SHA-256 hash in DB.
+        $newToken  = bin2hex(random_bytes(32));
+        $newExpiry = max($this->now(), $logoutAt + 1) + $lifetimeDays * 86400;
+        try {
+            $db->prepare(($this->sqlRewriter)(
+                "UPDATE {users} SET local_remember_token = :tok, local_remember_expiry = :exp WHERE id = :id"
+            ))->execute([':tok' => hash('sha256', $newToken), ':exp' => $newExpiry, ':id' => (int)$user['id']]);
+            ($this->cookieWriter)('local_remember', $newToken, [
+                'expires'  => $newExpiry,
+                'path'     => '/',
+                'secure'   => ($this->isHttps)(),
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+            $cookies['local_remember'] = $newToken;
+        } catch (Throwable $e) {
+            // Keep existing session restoration moving even if rotation update fails.
+        }
+
         ($this->sessionRegenerator)();
 
         $session = &$this->session();
         $session['local_logged_in']    = true;
-        $session['local_logged_in_at'] = $this->now();
+        $session['local_logged_in_at'] = max($this->now(), $logoutAt + 1);
         $session['user_id']            = (int)$user['id'];
         $session['local_email']        = $user['email']    ?? '';
         $session['local_username']     = $user['username'] ?? '';
+        $this->verifiedLocalUserId     = (int)$user['id'];
 
         return true;
     }
@@ -685,11 +716,18 @@ final class AuthSessionManager
     {
         $session = &$this->session();
         if (empty($session['local_logged_in'])) {
+            $this->verifiedLocalUserId = null;
             $cookies = &$this->cookies();
             if (!$this->localRestoreAttempted && !empty($cookies['local_remember'])) {
                 $this->localRestoreAttempted = true;
                 return $this->restoreLocalSession();
             }
+            return false;
+        }
+
+        $userId = (int)($session['user_id'] ?? 0);
+        if ($userId <= 0) {
+            $this->clearLocalSession();
             return false;
         }
 
@@ -702,6 +740,23 @@ final class AuthSessionManager
         if (!$this->globalLogoutSessionIsValid()) {
             $this->clearLocalSession();
             return false;
+        }
+
+        if ($this->verifiedLocalUserId !== $userId) {
+            try {
+                $db = ($this->dbProvider)();
+                if ($db) {
+                    $stmt = $db->prepare(($this->sqlRewriter)("SELECT 1 FROM {users} WHERE id = :id LIMIT 1"));
+                    $stmt->execute([':id' => $userId]);
+                    if ($stmt->fetch() === false) {
+                        $this->clearLocalSession();
+                        return false;
+                    }
+                }
+            } catch (Throwable $e) {
+                return false;
+            }
+            $this->verifiedLocalUserId = $userId;
         }
 
         return true;

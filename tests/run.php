@@ -39,10 +39,14 @@ sort($suites);
 // Keep core `tests` first, then alphabetical feature/frontend suites.
 $suites = array_values(array_unique(array_merge(['tests'], $suites)));
 
+$loadedIni = php_ini_loaded_file();
+$iniFlag   = is_string($loadedIni) && $loadedIni !== '' ? (' -c ' . escapeshellarg($loadedIni)) : '';
+$tzFlag    = ' -d ' . escapeshellarg('date.timezone=' . date_default_timezone_get());
+
 $failed = 0;
 foreach ($suites as $rel) {
     echo "=== {$rel} ===\n";
-    $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' --suite=' . escapeshellarg($rel);
+    $cmd = escapeshellarg(PHP_BINARY) . $iniFlag . $tzFlag . ' ' . escapeshellarg(__FILE__) . ' --suite=' . escapeshellarg($rel);
     passthru($cmd, $rc);
     if ($rc !== 0) {
         $failed++;

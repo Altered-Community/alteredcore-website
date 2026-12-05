@@ -145,3 +145,18 @@ assertSame(false, $clamped['can_delete'], 'preview clamping removes can_delete n
 assertSame(false, $clamped['can_readonly_all'], 'preview clamping removes can_readonly_all not held by real group');
 assertSame(true, $clamped['can_edit'], 'preview clamping keeps can_edit held by both groups');
 assertSame(['news'], $clamped['sections'], 'preview clamping intersects sections with real group');
+
+// 6. All admin capability helpers require can_access_admin (prevents non-admin Users group bypass, WPC-002)
+foreach (['adminCanDelete', 'adminCanPublish', 'adminCanCreate', 'adminCanEdit'] as $capFn) {
+    $capBody = $extractFunctionBody($functionsSrc, $capFn);
+    assertTrue($capBody !== null, "{$capFn}() exists in includes/functions.php");
+    assertTrue(
+        str_contains((string)$capBody, "empty(\$g['can_access_admin'])"),
+        "{$capFn}() enforces can_access_admin before granting capability"
+    );
+}
+
+$translateSrc = (string)file_get_contents($root . '/admin/translate.php');
+assertTrue(str_contains($translateSrc, 'canViewAdminPanelEffective()'), 'admin/translate.php checks canViewAdminPanelEffective()');
+assertTrue(str_contains($translateSrc, 'Cache-Control: private, no-store'), 'admin/translate.php sends private, no-store');
+assertTrue(str_contains($translateSrc, '200000'), 'admin/translate.php caps content length');

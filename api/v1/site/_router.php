@@ -8,8 +8,26 @@ require_once dirname(__DIR__, 3) . '/includes/spa-shell.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
+header('Cache-Control: private, no-store');
 
-$endpoint = preg_replace('/[^a-z0-9_-]/', '', (string)($_GET['_endpoint'] ?? ''));
+// Prefer Apache env var (set by .htaccess E=AC_SITE_ENDPOINT:$1) or REQUEST_URI over $_GET
+// so [QSA] query-string pollution (e.g. ?_endpoint=account) cannot reroute the request.
+$rawEndpoint = $_SERVER['REDIRECT_AC_SITE_ENDPOINT'] ?? $_SERVER['AC_SITE_ENDPOINT'] ?? null;
+if (!is_string($rawEndpoint) || $rawEndpoint === '') {
+    $reqPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    $basePath = defined('BASE_URL') ? rtrim((string)BASE_URL, '/') : '';
+    if ($basePath !== '' && strpos($reqPath, $basePath . '/') === 0) {
+        $reqPath = substr($reqPath, strlen($basePath));
+    }
+    if (preg_match('#^/api/v1/site/([a-z0-9_-]+)/?$#i', $reqPath, $m)) {
+        $rawEndpoint = strtolower($m[1]);
+    } elseif (is_string($_GET['_endpoint'] ?? null)) {
+        $rawEndpoint = $_GET['_endpoint'];
+    } else {
+        $rawEndpoint = '';
+    }
+}
+$endpoint = preg_replace('/[^a-z0-9_-]/', '', $rawEndpoint) ?? '';
 
 $routes = [
     'bootstrap' => ['file' => 'bootstrap.php', 'methods' => ['GET'],          'auth' => null],
@@ -34,6 +52,16 @@ if (!is_file($absFile)) {
     apiReply(404, ['error' => 'Site API endpoint not implemented']);
 }
 
+if (getSetting('maintenance_enabled') === '1' && !in_array($endpoint, ['bootstrap', 'lang'], true)) {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (!canViewAdminPanelEffective()) {
+        session_write_close();
+        apiReply(503, ['error' => 'Site is under maintenance'], ['Retry-After: 3600']);
+    }
+}
+
 $denied = apiGuard([
     'methods'  => $entry['methods'],
     'auth'     => $entry['auth'],
@@ -45,8 +73,6 @@ if ($denied !== null) {
     [$status, $error, $headers] = $denied;
     apiReply($status, ['error' => $error], $headers);
 }
-
-header('Cache-Control: private, no-store');
 
 require_once dirname(__DIR__, 3) . '/includes/json-gzip.php';
 jsonGzipStart();

@@ -8,7 +8,7 @@ $dateFormat = $uiLang === 'fr' ? 'd/m/Y' : 'Y-m-d';
 $playerThresholds = [0, 25, 50, 100];
 $pageSize = 20;
 
-$selectedMode = trim((string)($_GET['mode'] ?? ''));
+$selectedMode = is_string($_GET['mode'] ?? null) ? trim($_GET['mode']) : '';
 $selectedMinPlayers = (int)($_GET['minPlayers'] ?? 0);
 if (!in_array($selectedMinPlayers, $playerThresholds, true)) {
     $selectedMinPlayers = 0;
@@ -28,10 +28,22 @@ if (!$userId) {
     ]);
 }
 
+$kcMode = trIsKeycloakMode();
 $modes = [];
 $modesResult = trFetchLiveTournamentModes($userId);
 if (!empty($modesResult['authExpired'])) {
-    apiAuthExpiredReply();
+    if ($kcMode) {
+        apiAuthExpiredReply();
+    }
+    apiReply(200, [
+        'loggedIn'    => true,
+        'modes'       => [],
+        'tournaments' => [],
+        'totalCount'  => 0,
+        'totalPages'  => 0,
+        'page'        => $currentPage,
+        'error'       => (string)($modesResult['error'] ?? 'Keycloak session required.'),
+    ]);
 }
 if ($modesResult['ok']) {
     foreach ((array)($modesResult['data']['modes'] ?? []) as $m) {
@@ -52,7 +64,7 @@ $index = trFetchLiveTournamentIndex($userId, [
 ]);
 
 if (!$index['ok']) {
-    if (!empty($index['authExpired'])) {
+    if (!empty($index['authExpired']) && $kcMode) {
         apiAuthExpiredReply();
     }
     apiReply(200, [
@@ -82,7 +94,7 @@ foreach ((array)($index['data']['tournaments'] ?? []) as $entry) {
         'players'    => (int)($entry['totalPlayers'] ?? 0),
         'games'      => (int)($entry['totalGames'] ?? 0),
         'mode'       => $modeDisplay,
-        'lastGameAt' => $lastGameAt ? date($dateFormat, (int)strtotime((string)$lastGameAt)) : null,
+        'lastGameAt' => trFormatApiDate($lastGameAt, $dateFormat),
     ];
 }
 

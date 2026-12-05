@@ -18,15 +18,160 @@ use TournamentReports\Deckfmt\Deckfmt;
 /* ── Settings ─────────────────────────────────────────────────────────────── */
 
 /**
- * Return GameApi's base URL. Falls back to the TOURNAMENTS_API_URL constant,
- * then to a DB setting.
+ * Whether GameApi's base URL is locked by the server-side TOURNAMENTS_API_URL constant.
+ */
+function trIsApiUrlManagedByConfig(): bool
+{
+    return defined('TOURNAMENTS_API_URL') && trim((string)TOURNAMENTS_API_URL) !== '';
+}
+
+/**
+ * Whether GameApi's adjustment key is locked by the server-side TOURNAMENTS_API_KEY constant.
+ */
+function trIsApiKeyManagedByConfig(): bool
+{
+    return defined('TOURNAMENTS_API_KEY') && trim((string)TOURNAMENTS_API_KEY) !== '';
+}
+
+/**
+ * Whether the site is running in Keycloak authentication mode.
+ */
+function trIsKeycloakMode(): bool
+{
+    return defined('KC_URL') && KC_URL !== '';
+}
+
+/**
+ * Validate an upstream URL path identifier (tournament ID or BGA user ID), blocking `.` / `..` traversal.
+ */
+function trIsValidPathId(string $id): bool
+{
+    return preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id) === 1;
+}
+
+/**
+ * Format an ISO/date string from GameApi, returning null on missing or unparseable values.
+ */
+function trFormatApiDate(mixed $value, string $dateFormat): ?string
+{
+    if (!is_string($value) || trim($value) === '') {
+        return null;
+    }
+    $ts = strtotime($value);
+    return $ts !== false ? date($dateFormat, $ts) : null;
+}
+
+/**
+ * Return true iff $ip is a valid public (non-private, non-reserved, non-loopback) IPv4/IPv6 address.
+ */
+function trIsPublicIp(string $ip): bool
+{
+    if (preg_match('/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i', $ip, $m) === 1) {
+        $ip = $m[1];
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        return false;
+    }
+    // Reject CGNAT 100.64.0.0/10 (RFC 6598) and IPv4-mapped binary equivalents.
+    $bin = @inet_pton($ip);
+    if ($bin === false) {
+        return false;
+    }
+    if (strlen($bin) === 4) {
+        $b0 = ord($bin[0]);
+        $b1 = ord($bin[1]);
+        if ($b0 === 100 && $b1 >= 64 && $b1 <= 127) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Validate a DB-configured GameApi base URL (blocks SSRF schemes, credentials, and private/reserved targets).
+ * Internal Docker/dev URLs should be configured via the server-side TOURNAMENTS_API_URL constant instead.
+ *
+ * @param ?callable $resolveHost Optional `fn(string $host): string[]` override for deterministic testing.
+ * @return array{ok: bool, url?: string, error?: string}
+ */
+function trValidateApiUrl(string $url, ?callable $resolveHost = null): array
+{
+    $trimmed = rtrim(trim($url), '/');
+    if ($trimmed === '') {
+        return ['ok' => true, 'url' => ''];
+    }
+    if (filter_var($trimmed, FILTER_VALIDATE_URL) === false) {
+        return ['ok' => false, 'error' => 'GameApi URL must be a valid URL.'];
+    }
+    $parts = parse_url($trimmed);
+    if (!is_array($parts)) {
+        return ['ok' => false, 'error' => 'GameApi URL must be a valid URL.'];
+    }
+    $scheme = strtolower((string)($parts['scheme'] ?? ''));
+    if ($scheme !== 'https') {
+        return ['ok' => false, 'error' => 'GameApi URL configured in admin settings must use https:// (use TOURNAMENTS_API_URL in config.local.php for local http:// URLs).'];
+    }
+    if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+        return ['ok' => false, 'error' => 'GameApi base URL must not contain credentials, query strings, or fragments.'];
+    }
+    $host = strtolower(trim((string)($parts['host'] ?? ''), '[]'));
+    if ($host === '') {
+        return ['ok' => false, 'error' => 'GameApi URL must include a host.'];
+    }
+    if (
+        $host === 'localhost'
+        || str_ends_with($host, '.localhost')
+        || str_ends_with($host, '.local')
+        || str_ends_with($host, '.internal')
+    ) {
+        return ['ok' => false, 'error' => 'GameApi URL must not target a local or internal hostname.'];
+    }
+    if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+        if (!trIsPublicIp($host)) {
+            return ['ok' => false, 'error' => 'GameApi URL must not target a private, loopback, or reserved IP address.'];
+        }
+        return ['ok' => true, 'url' => $trimmed];
+    }
+
+    if ($resolveHost !== null) {
+        $ips = (array)$resolveHost($host);
+    } else {
+        $ips = [];
+        $v4 = @gethostbynamel($host);
+        if (is_array($v4)) {
+            $ips = $v4;
+        }
+        if (function_exists('dns_get_record')) {
+            $aaaa = @dns_get_record($host, DNS_AAAA);
+            if (is_array($aaaa)) {
+                foreach ($aaaa as $rec) {
+                    if (!empty($rec['ipv6']) && is_string($rec['ipv6'])) {
+                        $ips[] = $rec['ipv6'];
+                    }
+                }
+            }
+        }
+    }
+
+    foreach ($ips as $ip) {
+        if (is_string($ip) && !trIsPublicIp($ip)) {
+            return ['ok' => false, 'error' => 'GameApi URL must not resolve to a private, loopback, or reserved IP address.'];
+        }
+    }
+
+    return ['ok' => true, 'url' => $trimmed];
+}
+
+/**
+ * Return GameApi's base URL. Prefers the TOURNAMENTS_API_URL constant,
+ * then falls back to the DB setting.
  */
 function trGetApiUrl(): string
 {
-    if (defined('TOURNAMENTS_API_URL') && TOURNAMENTS_API_URL !== '') {
-        return TOURNAMENTS_API_URL;
+    if (trIsApiUrlManagedByConfig()) {
+        return rtrim(trim((string)TOURNAMENTS_API_URL), '/');
     }
-    return getSetting('tr_api_url', '');
+    return rtrim(trim(getSetting('tr_api_url', '')), '/');
 }
 
 /**
@@ -40,14 +185,14 @@ function trSaveApiUrl(string $url): void
 /**
  * Return GameApi's adjustment API key (the only thing this key is used for —
  * reads use the logged-in admin's own Keycloak session, not this key).
- * Falls back to the TOURNAMENTS_API_KEY constant, then to a DB setting.
+ * Prefers the TOURNAMENTS_API_KEY constant, then falls back to the DB setting.
  */
 function trGetApiKey(): string
 {
-    if (defined('TOURNAMENTS_API_KEY') && TOURNAMENTS_API_KEY !== '') {
-        return TOURNAMENTS_API_KEY;
+    if (trIsApiKeyManagedByConfig()) {
+        return trim((string)TOURNAMENTS_API_KEY);
     }
-    return getSetting('tr_api_key', '');
+    return trim(getSetting('tr_api_key', ''));
 }
 
 /**
@@ -75,14 +220,18 @@ function trGameApiGet(string $path, int $userId): array
         return ['ok' => false, 'status' => 401, 'authExpired' => true, 'error' => 'You must be logged in to view tournament reports.'];
     }
 
-    $res = acServiceRequest(new AcHttpRequest('GET', $apiUrl . $path, ['Accept: application/json'], null, 15, 5, true, $userId));
-    error_log('[tournament-reports] GET ' . $apiUrl . $path . ' -> HTTP ' . $res->status . ($res->curlError !== '' ? ' — ' . $res->curlError : ''));
+    $res = acServiceRequest(new AcHttpRequest('GET', $apiUrl . $path, ['Accept: application/json'], null, 15, 5, false, $userId));
+    if (!$res->isOk() || $res->curlError !== '') {
+        $safeTarget = (string)preg_replace('/[\x00-\x1f\x7f]/', '', $apiUrl . $path);
+        $safeErr    = (string)preg_replace('/[\x00-\x1f\x7f]/', '', $res->curlError);
+        error_log('[tournaments] GET ' . $safeTarget . ' -> HTTP ' . $res->status . ($safeErr !== '' ? ' — ' . $safeErr : ''));
+    }
 
     if ($res->status === 401 && $res->authExpired) {
         return ['ok' => false, 'status' => 401, 'authExpired' => true, 'error' => 'Unable to obtain an access token for your session.'];
     }
     if ($res->curlError !== '') {
-        return ['ok' => false, 'status' => $res->status, 'error' => 'Connection error: ' . $res->curlError];
+        return ['ok' => false, 'status' => $res->status, 'error' => 'GameApi is currently unreachable.'];
     }
     if (!$res->isOk()) {
         return ['ok' => false, 'status' => $res->status, 'error' => 'GameApi error (HTTP ' . $res->status . ').'];
@@ -128,6 +277,9 @@ function trFetchLiveTournamentModes(int $userId): array
  */
 function trFetchLiveTournamentPlayers(string $tournamentId, int $userId): array
 {
+    if (!trIsValidPathId($tournamentId)) {
+        return ['ok' => false, 'status' => 400, 'error' => 'Invalid tournament id.'];
+    }
     return trGameApiGet('/api/tournaments/' . rawurlencode($tournamentId) . '/players', $userId);
 }
 
@@ -143,6 +295,9 @@ function trFetchLiveTournamentPlayers(string $tournamentId, int $userId): array
  */
 function trFetchLiveTournament(string $tournamentId, int $userId): array
 {
+    if (!trIsValidPathId($tournamentId)) {
+        return ['ok' => false, 'status' => 400, 'error' => 'Invalid tournament id.'];
+    }
     $index = trFetchLiveTournamentIndex($userId, ['tournamentParentId' => $tournamentId, 'pageSize' => 1]);
     if (!$index['ok']) {
         return [
@@ -285,6 +440,9 @@ function trStandingsFromGameApiPlayers(array $players): array
  */
 function trSubmitAdjustment(string $tournamentId, string $bgaUserId, int $winsAdjustment, int $lossesAdjustment, string $note): array
 {
+    if (!trIsValidPathId($tournamentId) || !trIsValidPathId($bgaUserId)) {
+        return ['ok' => false, 'error' => 'Invalid tournament or player identifier.'];
+    }
     $note = trim($note);
     if ($note === '') {
         return ['ok' => false, 'error' => 'A note is required.'];
@@ -316,7 +474,9 @@ function trSubmitAdjustment(string $tournamentId, string $bgaUserId, int $winsAd
     ));
 
     if ($res->curlError !== '') {
-        return ['ok' => false, 'error' => 'Connection error: ' . $res->curlError];
+        $safeErr = (string)preg_replace('/[\x00-\x1f\x7f]/', '', $res->curlError);
+        error_log('[tournaments] POST adjustment failed — ' . $safeErr);
+        return ['ok' => false, 'error' => 'GameApi is currently unreachable.'];
     }
     if (!$res->isOk()) {
         return ['ok' => false, 'error' => 'GameApi error (HTTP ' . $res->status . ').'];

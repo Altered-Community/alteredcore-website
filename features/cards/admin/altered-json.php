@@ -4,7 +4,7 @@ $dataDir  = dirname(__DIR__) . '/data/';
 $excluded = [];
 
 $availableFiles = [];
-foreach (glob($dataDir . '*.json') as $path) {
+foreach (glob($dataDir . '*.json') ?: [] as $path) {
     $name = basename($path);
     if (!in_array($name, $excluded, true)) {
         $availableFiles[] = $name;
@@ -12,7 +12,8 @@ foreach (glob($dataDir . '*.json') as $path) {
 }
 sort($availableFiles);
 
-$selectedFile = trim($_GET['file'] ?? ($availableFiles[0] ?? ''));
+$rawFile      = is_string($_GET['file'] ?? null) ? $_GET['file'] : ($availableFiles[0] ?? '');
+$selectedFile = trim($rawFile);
 if (!in_array($selectedFile, $availableFiles, true)) {
     $selectedFile = $availableFiles[0] ?? '';
 }
@@ -21,28 +22,34 @@ $jsonFile = $selectedFile !== '' ? $dataDir . $selectedFile : '';
 $errors   = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    $csrfPost = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+    if (!csrfValid($csrfPost)) {
         $errors[] = 'Invalid form token.';
     } elseif (!adminCanEdit()) {
         $errors[] = 'You do not have permission to edit these files.';
     } else {
-        $postedFile = trim($_POST['selected_file'] ?? '');
+        $postedFile = is_string($_POST['selected_file'] ?? null) ? trim($_POST['selected_file']) : '';
         if (!in_array($postedFile, $availableFiles, true)) {
             $errors[] = 'Invalid file selection.';
         } else {
             $selectedFile = $postedFile;
             $jsonFile     = $dataDir . $selectedFile;
-            $raw          = $_POST['json_content'] ?? '';
+            $raw          = is_string($_POST['json_content'] ?? null) ? $_POST['json_content'] : '';
             json_decode($raw);
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                $errors[] = 'Invalid JSON: ' . json_last_error_msg();
+            if ($raw === '' || json_last_error() !== JSON_ERROR_NONE) {
+                $errors[] = 'Invalid JSON: ' . ($raw === '' ? 'empty payload' : json_last_error_msg());
             } else {
-                if (file_put_contents($jsonFile, $raw) !== false) {
-                    flash(h($selectedFile) . ' saved successfully.');
+                $tmp     = $jsonFile . '.' . bin2hex(random_bytes(4)) . '.tmp';
+                $written = @file_put_contents($tmp, $raw, LOCK_EX) !== false && @rename($tmp, $jsonFile);
+                if (!$written) {
+                    @unlink($tmp);
+                }
+                if ($written) {
+                    flash($selectedFile . ' saved successfully.');
                     $redirectUrl = BASE_URL . '/admin/feature?section=altered-json&file=' . urlencode($selectedFile);
                     redirect($redirectUrl);
                 } else {
-                    $errors[] = 'Could not write file. Check server permissions on ' . h($selectedFile) . '.';
+                    $errors[] = 'Could not write file. Check server permissions on ' . $selectedFile . '.';
                 }
             }
         }
@@ -51,9 +58,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $currentContent = '';
 if ($jsonFile !== '' && file_exists($jsonFile)) {
-    $currentContent = file_get_contents($jsonFile);
-    if (strncmp($currentContent, "\xEF\xBB\xBF", 3) === 0) {
-        $currentContent = substr($currentContent, 3);
+    $loaded = file_get_contents($jsonFile);
+    if ($loaded !== false) {
+        $currentContent = $loaded;
+        if (strncmp($currentContent, "\xEF\xBB\xBF", 3) === 0) {
+            $currentContent = substr($currentContent, 3);
+        }
     }
 }
 

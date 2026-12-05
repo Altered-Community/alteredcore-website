@@ -3,8 +3,7 @@
  * Feature shared helpers for Réunion Events.
  *
  * Usage — include at the top of any page / admin / api file:
- *   require_once __DIR__ . '/../inc/functions.php';   // from pages/ or admin/
- *   require_once __DIR__ . '/../../inc/functions.php'; // from api/
+ *   require_once __DIR__ . '/../inc/functions.php';   // from pages/, admin/, or api/
  */
 
 require_once dirname(__DIR__, 3) . '/includes/service-client.php';
@@ -534,15 +533,16 @@ function reUpsertEventBrand(array $raw, ?array $file = null): array
         $brand['logo_file'] = $existing['logo_file'] ?? '';
     }
 
+    $previousLogoFile = '';
+    $newLogoFile      = '';
     if ($hasNewFile) {
         $stored = reStoreUploadedLogo($file, 'brand_' . $brand['id']);
         if (empty($stored['ok'])) {
             return ['ok' => false, 'error' => $stored['error'] ?? 'save_fail'];
         }
-        if ($brand['logo_file'] !== '') {
-            reDeleteUploadedLogoFile($brand['logo_file']);
-        }
-        $brand['logo_file'] = $stored['filename'];
+        $previousLogoFile   = $brand['logo_file'];
+        $newLogoFile        = (string)$stored['filename'];
+        $brand['logo_file'] = $newLogoFile;
     }
 
     $replaced = false;
@@ -558,7 +558,14 @@ function reUpsertEventBrand(array $raw, ?array $file = null): array
     }
 
     if (!reSaveEventBrands($brands)) {
+        if ($newLogoFile !== '' && $newLogoFile !== $previousLogoFile) {
+            reDeleteUploadedLogoFile($newLogoFile);
+        }
         return ['ok' => false, 'error' => 'save_fail'];
+    }
+
+    if ($previousLogoFile !== '' && $previousLogoFile !== $newLogoFile) {
+        reDeleteUploadedLogoFile($previousLogoFile);
     }
 
     return ['ok' => true];
@@ -628,11 +635,11 @@ function reRestoreFrontierLogo(): array
  * @param bool $post When true, sends a JSON POST request instead of GET
  * @return array|null The decoded JSON response, or null on error
  */
-function reApiRequest(string $endpoint, array $params = [], bool $post = false): ?array
+function reApiRequest(string $endpoint, array $params = [], bool $post = false, ?string $apiKeyOverride = null): ?array
 {
     $url     = RE_API_BASE_URL . '/' . ltrim($endpoint, '/');
     $headers = [];
-    $apiKey  = reGetApiKey();
+    $apiKey  = $apiKeyOverride !== null ? $apiKeyOverride : reGetApiKey();
     if (!empty($apiKey)) {
         $headers[] = 'X-API-Key: ' . $apiKey;
     }
@@ -740,16 +747,115 @@ function rePhysLoadTzCache(): array
 }
 
 /**
+ * Atomically write contents to $path via a locked sibling temporary file + rename.
+ */
+function reWriteFileAtomic(string $path, string $contents): bool
+{
+    $dir = dirname($path);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
+        return false;
+    }
+    $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, $contents, LOCK_EX) === false) {
+        @unlink($tmp);
+        return false;
+    }
+    if (!@rename($tmp, $path)) {
+        @unlink($tmp);
+        return false;
+    }
+    return true;
+}
+
+/**
  * Persist the timezone cache to disk.
  *
  * @param array<string, string> $cache
  */
 function rePhysSaveTzCache(array $cache): void
 {
-    file_put_contents(
-        reGetPhysTzCachePath(),
-        json_encode($cache, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
-    );
+    $json = json_encode($cache, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    if ($json !== false) {
+        reWriteFileAtomic(reGetPhysTzCachePath(), $json);
+    }
+}
+
+/**
+ * Return the temp-file path for negative Nominatim venue geocode caching.
+ */
+function rePhysTzNegativeCachePath(): string
+{
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-tz-fail.json';
+}
+
+/**
+ * Return the temp-file path for Nominatim city geocode caching.
+ */
+function reCityGeocodeCachePath(): string
+{
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-city-geo.json';
+}
+
+/**
+ * Read an expiring JSON cache file, pruning expired entries.
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function reReadExpiringTempCache(string $path, ?int $now = null): array
+{
+    $now = $now ?? time();
+    if (!is_file($path)) {
+        return [];
+    }
+    $raw = @file_get_contents($path);
+    if (!is_string($raw) || $raw === '') {
+        return [];
+    }
+    $data = json_decode($raw, true);
+    if (!is_array($data)) {
+        return [];
+    }
+    $valid = [];
+    foreach ($data as $k => $entry) {
+        if (is_string($k) && is_array($entry) && isset($entry['exp']) && is_int($entry['exp']) && $entry['exp'] > $now) {
+            $valid[$k] = $entry;
+        }
+    }
+    return $valid;
+}
+
+/**
+ * Write a bounded expiring JSON cache file atomically.
+ *
+ * @param array<string, array<string, mixed>> $entries
+ */
+function reWriteExpiringTempCache(string $path, array $entries, int $maxEntries = 200): void
+{
+    if (count($entries) > $maxEntries) {
+        uasort($entries, static fn(array $a, array $b): int => ((int)($b['exp'] ?? 0)) <=> ((int)($a['exp'] ?? 0)));
+        $entries = array_slice($entries, 0, $maxEntries, true);
+    }
+    $json = json_encode($entries, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($json !== false) {
+        reWriteFileAtomic($path, $json);
+    }
+}
+
+/**
+ * Per-request budget guard for outbound Nominatim lookups.
+ */
+function reNominatimConsumeBudget(int $maxPerRequest = 5, bool $reset = false): bool
+{
+    static $used = 0;
+    if ($reset) {
+        $used = 0;
+        return true;
+    }
+    if ($used >= $maxPerRequest) {
+        return false;
+    }
+    $used++;
+    return true;
 }
 
 /**
@@ -838,12 +944,27 @@ function rePhysLocationTimezone(string $location): string
         return $cache[$location];
     }
 
-    $geo = rePhysGeocodeAddress($location);
-    if (!$geo) {
-        // Fallback: try progressively shorter suffixes (strip leading segments)
+    $negPath  = rePhysTzNegativeCachePath();
+    $negCache = reReadExpiringTempCache($negPath);
+    if (isset($negCache[$location])) {
+        return 'UTC';
+    }
+
+    $geo = null;
+    $attempted = false;
+    if (reNominatimConsumeBudget()) {
+        $attempted = true;
+        $geo = rePhysGeocodeAddress($location);
+    }
+    if (!$geo && $attempted) {
+        // Fallback: try progressively shorter suffixes (strip leading segments, max 2 retries)
         // e.g. "Multiplayer, Palermo, Italy" → "Palermo, Italy" → "Italy"
-        $segments = array_map('trim', explode(',', $location));
-        for ($i = 1; $i < count($segments); $i++) {
+        $segments = array_values(array_filter(array_map('trim', explode(',', $location)), static fn(string $s): bool => $s !== ''));
+        $maxFallback = min(count($segments), 3);
+        for ($i = 1; $i < $maxFallback; $i++) {
+            if (!reNominatimConsumeBudget()) {
+                break;
+            }
             $shorter = implode(', ', array_slice($segments, $i));
             $geo = rePhysGeocodeAddress($shorter);
             if ($geo) {
@@ -852,6 +973,10 @@ function rePhysLocationTimezone(string $location): string
         }
     }
     if (!$geo) {
+        if ($attempted) {
+            $negCache[$location] = ['exp' => time() + 3600];
+            reWriteExpiringTempCache($negPath, $negCache);
+        }
         return 'UTC';
     }
 
@@ -899,11 +1024,21 @@ function reBgaStartHasTime(string $dateStr): bool
  */
 function reResolveBgaDatetimeSourceTz(array $payload, ?array $row = null): string
 {
+    $candidates = [];
     if ($row !== null && !empty($row['start_timezone']) && is_string($row['start_timezone'])) {
-        return $row['start_timezone'];
+        $candidates[] = trim($row['start_timezone']);
     }
     if (!empty($payload['datetime_timezone']) && is_string($payload['datetime_timezone'])) {
-        return $payload['datetime_timezone'];
+        $candidates[] = trim($payload['datetime_timezone']);
+    }
+    if (!empty($payload['timezone']) && is_string($payload['timezone'])) {
+        $candidates[] = trim($payload['timezone']);
+    }
+
+    foreach ($candidates as $tz) {
+        if ($tz !== '' && in_array($tz, DateTimeZone::listIdentifiers(), true)) {
+            return $tz;
+        }
     }
 
     return RE_BGA_DATETIME_SOURCE_TZ;
@@ -1029,12 +1164,16 @@ function reFormatTournamentFormat(string $format, string $lang = 'fr'): string
 function reSearchTournaments(array $searchParams): array
 {
     $result = reApiRequest('tournaments/search', $searchParams, true);
-    return $result ?? [
-        'tournaments' => [],
-        'total'       => 0,
-        'limit'       => $searchParams['limit']  ?? 50,
-        'offset'      => $searchParams['offset'] ?? 0,
-    ];
+    if ($result === null) {
+        return [
+            'tournaments' => [],
+            'total'       => 0,
+            'limit'       => $searchParams['limit']  ?? 50,
+            'offset'      => $searchParams['offset'] ?? 0,
+            'error'       => true,
+        ];
+    }
+    return $result;
 }
 
 /**
@@ -1045,6 +1184,22 @@ function reSearchTournaments(array $searchParams): array
  */
 function reGeocodeCity(string $city): ?array
 {
+    $key = strtolower(trim($city));
+    if ($key === '') {
+        return null;
+    }
+
+    $cachePath = reCityGeocodeCachePath();
+    $cache     = reReadExpiringTempCache($cachePath);
+    if (isset($cache[$key])) {
+        $val = $cache[$key]['val'] ?? null;
+        return is_array($val) ? $val : null;
+    }
+
+    if (!reNominatimConsumeBudget()) {
+        return null;
+    }
+
     $url = 'https://nominatim.openstreetmap.org/search?' . http_build_query([
         'q'      => $city,
         'format' => 'json',
@@ -1053,15 +1208,21 @@ function reGeocodeCity(string $city): ?array
 
     $res  = acServiceRequest(new AcHttpRequest('GET', $url, ['Accept: application/json', 'User-Agent: ReunionEvents/1.0'], null, 10, 5));
     $data = $res->status === 200 ? $res->json() : null;
-    if (!is_array($data) || empty($data)) {
+    if (!is_array($data) || empty($data) || !is_array($data[0] ?? null)) {
+        $cache[$key] = ['exp' => time() + 600, 'val' => null];
+        reWriteExpiringTempCache($cachePath, $cache);
         return null;
     }
 
-    return [
-        'lat'          => (float)$data[0]['lat'],
-        'lon'          => (float)$data[0]['lon'],
-        'display_name' => $data[0]['display_name'] ?? $city,
+    $coords = [
+        'lat'          => (float)($data[0]['lat'] ?? 0),
+        'lon'          => (float)($data[0]['lon'] ?? 0),
+        'display_name' => (string)($data[0]['display_name'] ?? $city),
     ];
+    $cache[$key] = ['exp' => time() + 86400, 'val' => $coords];
+    reWriteExpiringTempCache($cachePath, $cache);
+
+    return $coords;
 }
 
 /**
@@ -1106,14 +1267,30 @@ function reMapScrapedBgaStatus(string $label): array
 }
 
 /**
- * Parse allow_undo from scrape (bool or "player preference").
+ * Return $url if it is a safe http(s) URL with a non-empty host, else $fallback.
  */
-function reParseScrapedAllowUndo(string $value): ?bool
+function reSanitizeHttpUrl(mixed $url, string $fallback): string
+{
+    if (!is_string($url)) {
+        return $fallback;
+    }
+    $trimmed = trim($url);
+    if ($trimmed === '' || preg_match('#^https?://[^\s\x00-\x1f<>"\']+$#i', $trimmed) !== 1) {
+        return $fallback;
+    }
+    $host = parse_url($trimmed, PHP_URL_HOST);
+    return is_string($host) && $host !== '' ? $trimmed : $fallback;
+}
+
+/**
+ * Parse allow_undo from scrape (bool, null, int, or string like "player preference").
+ */
+function reParseScrapedAllowUndo(mixed $value): ?bool
 {
     if (is_bool($value)) {
         return $value;
     }
-    if ($value === null || $value === '') {
+    if ($value === null || $value === '' || !is_scalar($value)) {
         return null;
     }
     $s = strtolower(trim((string)$value));
@@ -1176,9 +1353,7 @@ function reNormalizeScrapedBgaTournament(array $raw): array
         'date_source'             => $startDate ? 'scraped' : null,
         'detail_enriched'         => true,
         'detail_source'           => 'scraped_json',
-        'url'                     => !empty($raw['url'])
-            ? (string)$raw['url']
-            : (RE_BGA_TOURNAMENT_BASE_URL . $id),
+        'url'                     => reSanitizeHttpUrl($raw['url'] ?? null, RE_BGA_TOURNAMENT_BASE_URL . $id),
     ];
 }
 
@@ -1315,13 +1490,13 @@ function reNormalizeBgaTournament(array $raw): array
         'game_mode'         => $raw['game_mode'] ?? null,
         'game_pace'         => $raw['game_pace'] ?? null,
         'rules_format'      => $raw['rules_format'] ?? null,
-        'allow_undo'        => array_key_exists('allow_undo', $raw) ? (bool)$raw['allow_undo'] : null,
+        'allow_undo'        => array_key_exists('allow_undo', $raw) ? reParseScrapedAllowUndo($raw['allow_undo']) : null,
         'date_source'       => $dates['date_source'] ?? ($raw['date_source'] ?? null),
         'prestige'          => $raw['prestige'] ?? null,
         'progress'          => isset($raw['progress']) ? (float)$raw['progress'] : null,
         'is_official'       => !empty($raw['is_official']),
         'detail_enriched'   => !empty($raw['detail_enriched']),
-        'url'               => !empty($raw['url']) ? (string)$raw['url'] : (RE_BGA_TOURNAMENT_BASE_URL . $id),
+        'url'               => reSanitizeHttpUrl($raw['url'] ?? null, RE_BGA_TOURNAMENT_BASE_URL . $id),
     ];
 }
 
@@ -1578,7 +1753,7 @@ function reSaveBgaTournamentsJsonFile(string $rawJson): array
             $data['total'] = count($data['tournaments']);
         }
         $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($json === false || file_put_contents(reGetBgaJsonPath(), $json) === false) {
+        if ($json === false || !reWriteFileAtomic(reGetBgaJsonPath(), $json)) {
             return ['ok' => false, 'error' => 'write_failed'];
         }
         reSaveSetting('bga_json_uploaded_at', gmdate('Y-m-d H:i:s'));
@@ -1609,7 +1784,7 @@ function reSaveBgaTournamentsJsonFile(string $rawJson): array
     ];
 
     $json = json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false || file_put_contents(reGetBgaJsonPath(), $json) === false) {
+    if ($json === false || !reWriteFileAtomic(reGetBgaJsonPath(), $json)) {
         return ['ok' => false, 'error' => 'write_failed'];
     }
 
@@ -1676,7 +1851,7 @@ function reSaveBgaScrapedData(array $data): array
     }
 
     $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false || file_put_contents(reGetBgaJsonPath(), $json) === false) {
+    if ($json === false || !reWriteFileAtomic(reGetBgaJsonPath(), $json)) {
         return ['ok' => false, 'error' => 'write_failed'];
     }
 

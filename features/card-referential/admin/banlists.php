@@ -146,7 +146,7 @@ $publication = $res['publication']['ok'] && is_array($res['publication']['data']
             <span class="ac-badge ac-badge--<?= $kind === 'Banned' ? 'red' : 'orange' ?>"><?= h($title) ?></span>
             <span class="ac-text-muted"><?= count($entries) ?></span>
         </h2>
-        <form method="post" id="<?= h($formId) ?>" class="ac-stack ac-stack--sm">
+        <form method="post" action="<?= h(crAdminUrl(CR_SECTION_BANLISTS, ['list' => $list['key']])) ?>" id="<?= h($formId) ?>" class="ac-stack ac-stack--sm">
             <?= crCsrfField() ?>
             <input type="hidden" name="action" value="save_banlist">
             <input type="hidden" name="kind" value="<?= h($kind) ?>">

@@ -8,13 +8,14 @@ require_once __DIR__ . '/core-pages.php';
 initLang();
 checkMaintenance();
 
-$currentPage      = basename($_SERVER['PHP_SELF'] ?? 'index', '.php');
+$currentPage      = basename((string)($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? 'index'), '.php');
+$hasPathInfo      = isset($_SERVER['PATH_INFO']) && $_SERVER['PATH_INFO'] !== '';
 $isEffectiveAdmin = canViewAdminPanelEffective();
 $dbPageRow        = null;
 $navAccessRows    = [];
 
 // Non-public core templates are always blocked; otherwise check DB visibility and nav_items for non-admins.
-if (!$isEffectiveAdmin && !isset($__corePages[$currentPage])) {
+if (!$hasPathInfo && !$isEffectiveAdmin && !isset($__corePages[$currentPage])) {
     try {
         $__pagesVisStmt = getDB()->prepare(q("SELECT is_visible FROM {pages} WHERE slug = :slug LIMIT 1"));
         $__pagesVisStmt->execute([':slug' => $currentPage]);
@@ -29,8 +30,8 @@ if (!$isEffectiveAdmin && !isset($__corePages[$currentPage])) {
     }
 }
 
-$__iframeNavIdEarly = ($currentPage === 'iframe') ? (int)($_GET['nav'] ?? 0) : 0;
-if (acEvaluateCodePageAccess($currentPage, $__corePages, $isEffectiveAdmin, $dbPageRow, $navAccessRows, $__iframeNavIdEarly) !== 'allow') {
+$__iframeNavIdEarly = ($currentPage === 'iframe' && is_scalar($_GET['nav'] ?? null)) ? (int)$_GET['nav'] : 0;
+if ($hasPathInfo || acEvaluateCodePageAccess($currentPage, $__corePages, $isEffectiveAdmin, $dbPageRow, $navAccessRows, $__iframeNavIdEarly) !== 'allow') {
     $uiLang   = getUiLang();
     $siteName = getSiteName();
     $theme    = in_array($_COOKIE['ac_theme'] ?? '', ['light', 'dark'], true) ? $_COOKIE['ac_theme'] : 'light';

@@ -417,3 +417,32 @@ assertSame('allow', acEvaluateCodePageAccess('unregistered', $corePagesFixture, 
 $evalSrc = (string)file_get_contents($rootDir . '/includes/functions.php');
 assertTrue(strpos($evalSrc, 'function canViewAdminPanelEffective()') !== false, 'includes/functions.php defines canViewAdminPanelEffective()');
 assertTrue(strpos($evalSrc, 'function checkMaintenance()') !== false, 'includes/functions.php defines checkMaintenance()');
+
+// 13. Security & edge-case guardrails (WPC-001, WPC-004, WPC-010, WPC-025, WNO-027)
+$pubHeaderSrc = (string)file_get_contents($rootDir . '/includes/header.php');
+assertTrue(strpos($pubHeaderSrc, "SCRIPT_NAME") !== false, 'includes/header.php resolves current page from SCRIPT_NAME (not PHP_SELF alone)');
+assertTrue(strpos($pubHeaderSrc, "PATH_INFO") !== false, 'includes/header.php rejects non-empty PATH_INFO');
+
+$htSrc = (string)file_get_contents($rootDir . '/.htaccess');
+assertTrue(strpos($htSrc, 'AcceptPathInfo Off') !== false, '.htaccess disables AcceptPathInfo');
+assertTrue(strpos($htSrc, 'logs') !== false && strpos($htSrc, '.deploy-hashes') !== false, '.htaccess denies direct access to logs/ and .deploy-hashes/');
+assertTrue(strpos($htSrc, 'AC_SITE_ENDPOINT') !== false && strpos($htSrc, 'AC_API_DOMAIN') !== false && strpos($htSrc, 'AC_API_ENDPOINT') !== false, '.htaccess exports router captures via env vars against QSA pollution');
+assertTrue(strpos($htSrc, 'includes/_api_router') !== false && strpos($htSrc, 'api/v1/site/_router') !== false && strpos($htSrc, 'api/v1/services/proxy') !== false, '.htaccess blocks direct external HTTP hits to internal routers');
+assertTrue(strpos($htSrc, 'pages/tr-card') !== false && strpos($htSrc, '/pages/card') !== false, '.htaccess redirects legacy /pages/tr-card to /pages/card');
+
+$upperMeta = spaResolveRouteMetaWith('/sub/pages/PROJECTS', [], $baseCtx);
+assertSame('Community Projects', $upperMeta['title'], 'spaResolveRouteMetaWith matches /pages/ slug case-insensitively');
+
+$arrayQueryMeta = spaResolveRouteMetaWith('/sub/pages/news-detail', ['slug' => ['bad'], 'id' => ['bad']], $baseCtx);
+assertTrue(is_array($arrayQueryMeta), 'spaResolveRouteMetaWith safely handles non-scalar slug/id query params');
+
+$protoRelNav = spaSerializeNavItems([['id' => 99, 'label' => 'Proto', 'url' => '//cdn.example.test/x']], [], '/sub');
+assertSame('//cdn.example.test/x', $protoRelNav[0]['url'] ?? null, 'spaSerializeNavItems does not prepend baseUrl to protocol-relative URLs');
+
+// Companion SSR metadata checks (WNO-023, WNO-046)
+$dsMeta = spaResolveRouteMetaWith('/sub/pages/design-system', [], $baseCtx);
+assertSame('noindex, nofollow', $dsMeta['robots'], '/pages/design-system sets robots noindex, nofollow (WNO-023)');
+$discEnMeta = spaResolveRouteMetaWith('/sub/pages/discover', [], $baseCtx);
+assertSame('A card game, free to play online, maintained by a community.', $discEnMeta['description'], '/pages/discover sets EN SSR description (WNO-046)');
+$discFrMeta = spaResolveRouteMetaWith('/sub/pages/discover', [], ['uiLang' => 'fr'] + $baseCtx);
+assertSame('Un jeu de cartes, gratuit en ligne, maintenu par une communauté.', $discFrMeta['description'], '/pages/discover sets FR SSR description (WNO-046)');

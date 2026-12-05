@@ -8,7 +8,7 @@
 //   • HTML navigations  → network only; offline fallback page when the network fails.
 //                         Pages are never cached: they carry the session and CSRF token.
 //   • /auth, /admin, /api, /papi, non-GET → not handled at all (browser default).
-//   • Same-origin static assets (/css, /js, /assets, /themes, /design-system, /features/{id}/…, /frontend/{id}/…):
+//   • Same-origin static assets (/css, /js, /assets, /design-system, /features/{id}/…, /frontend/{id}/…):
 //       – versioned (?v=…) or images/fonts → stale-while-revalidate
 //       – unversioned .js/.css            → network first, cache as fallback
 //         (avoids running stale JS against freshly rendered HTML)
@@ -59,7 +59,7 @@ const CDN_MAX_ENTRIES     = 60;
 // Paths below BASE_URL that the worker never touches.
 const BYPASS_RE = /^\/(?:auth|admin|api|papi)(?:\/|$)/;
 // Same-origin static asset locations and file types.
-const STATIC_DIR_RE = /^\/(?:css|js|assets|themes|design-system|(?:features|frontend)\/[a-z0-9_-]+)\//;
+const STATIC_DIR_RE = /^\/(?:css|js|assets|design-system|(?:features|frontend)\/[a-z0-9_-]+)\//;
 const STATIC_EXT_RE = /\.(?:css|js|mjs|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/i;
 const CODE_EXT_RE   = /\.(?:css|js|mjs)$/i;
 // CDN URLs with an exact x.y.z version in the path.

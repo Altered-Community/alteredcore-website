@@ -112,17 +112,6 @@ function dsResolveIcon(string $ref, ?array &$extraClasses = null): ?string {
 }
 
 /**
- * Inline SVG icon (Lucide, stroke 2; brand logos filled). Decorative by default
- * (aria-hidden); pass $label for an icon that carries meaning on its own.
- *
- *   <?= ac_icon('house') ?>
- *   <?= ac_icon('trash-2', 'ac-icon--16') ?>
- *   <?= ac_icon($navItem['icon']) ?>          // also accepts "fa-solid fa-house" (menus in DB)
- *
- * The Altered glyph font (fak fa-collection…) is not an SVG icon: those references are
- * rendered as <i class="…"> unchanged. Unknown names render nothing.
- */
-/**
  * E-mail address with the local part hidden after its first character: "camille@gmail.com" → "c•••@gmail.com".
  * Anything that is not an address becomes "•••".
  */

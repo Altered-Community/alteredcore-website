@@ -1,12 +1,23 @@
+AcceptPathInfo Off
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # Block direct external access to internal routers, auth helpers, runtime logs, and deploy metadata
+    RewriteRule ^(?:logs|\.deploy-hashes)(?:/|$) - [F,L]
+    RewriteCond %{THE_REQUEST} \s/+[^\s?]*(?:includes/_api_router|api/v1/site/_router|api/v1/services/proxy|auth/_local-helpers)\.php(?:[\s?/]|$) [NC]
+    RewriteRule ^ - [F,L]
 
     # Raw PHP endpoints under /pages/ (must win even if stale files exist)
     RewriteRule ^pages/rss/?$ pages/rss.php [QSA,L]
     RewriteRule ^pages/re-bga-json-download/?$ features/events/pages/bga-json-download.php [QSA,L]
 
-    # Public SPA Site BFF API (/api/v1/site/{endpoint})
-    RewriteRule ^api/v1/site/([a-z0-9_-]+)/?$ api/v1/site/_router.php?_endpoint=$1 [QSA,L]
+    # Legacy tournament-reports card route -> unified card detail route (preserves ?ref=&card_lang=)
+    RewriteCond %{REQUEST_URI} ^(.*)/pages/tr-card(?:\.php)?/?$
+    RewriteRule ^pages/tr-card(?:\.php)?/?$ %1/pages/card [R=301,QSA,L]
+
+    # Public SPA Site BFF API (/api/v1/site/{endpoint}) — route also exported via env var so QSA cannot override it
+    RewriteRule ^api/v1/site/([a-z0-9_-]+)/?$ api/v1/site/_router.php?_endpoint=$1 [QSA,L,E=AC_SITE_ENDPOINT:$1]
 
     # Authenticated service relay for SPA front-ends: /api/v1/services/{service}/{path}
     # No QSA: the relay forwards the client's query string as is, from REQUEST_URI.
@@ -15,12 +26,12 @@
     # Legacy /papi/ plugin API alias: preserve shared links while routing any domain/endpoint
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^papi/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L]
+    RewriteRule ^papi/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L,E=AC_API_DOMAIN:$1,E=AC_API_ENDPOINT:$2]
 
     # Feature API endpoints: /api/{domain}/{endpoint}
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^api/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L]
+    RewriteRule ^api/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L,E=AC_API_DOMAIN:$1,E=AC_API_ENDPOINT:$2]
 
     # Core SPA slugs: always redirect legacy .php links to extensionless URLs and serve via spa-entry.php,
     # even if obsolete pre-SPA pages/*.php files remain on disk on long-lived servers.
@@ -34,17 +45,17 @@
     RewriteCond %{REQUEST_URI} ^(.*)/pages/[a-z0-9_-]+\.php$
     RewriteRule ^pages/([a-z0-9_-]+)\.php$ %1/pages/$1 [R=301,QSA,L]
 
-    # Admin-created code pages backed by a physical pages/{slug}.php file (handles optional trailing slash)
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{DOCUMENT_ROOT}/pages/$1.php -f
-    RewriteRule ^pages/([a-z0-9_-]+)/?$ pages/$1.php [QSA,L]
-
-    # Fallback when DOCUMENT_ROOT differs (e.g. Alias / subdirectory)
+    # Admin-created code pages backed by a physical pages/{slug}.php file (root and subdirectory installs)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME}.php -f
     RewriteRule ^pages/([a-z0-9_-]+)$ pages/$1.php [QSA,L]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} ^(.+)/$
+    RewriteCond %1.php -f
+    RewriteRule ^pages/([a-z0-9_-]+)/$ pages/$1.php [QSA,L]
 
     # Route all public /pages/{slug} and deep links through the unified Angular 22 SPA shell
     RewriteCond %{REQUEST_FILENAME} !-f

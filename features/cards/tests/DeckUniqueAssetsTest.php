@@ -1,7 +1,7 @@
 <?php
 
-// The Uniques' frames and icon fonts must ship with features/cards: the deploy removes Re:Builder's sources
-// (frontend/rebuilder/app) once built, and without them the image falls back to the common cards.
+// The Uniques' frames and icon fonts must ship with features/cards: the deploy removes the Angular sources
+// (frontend/) once built, and without them the image falls back to the common cards.
 
 require_once __DIR__ . '/../includes/deck-preview/unique-card.php';
 

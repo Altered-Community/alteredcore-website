@@ -12,8 +12,10 @@ function loadSearchSettings(): array {
         $file = dirname(__DIR__) . '/data/search_settings.json';
         if (!file_exists($file)) { $cfg = []; return []; }
         $raw = file_get_contents($file);
+        if ($raw === false) { $cfg = []; return []; }
         if (strncmp($raw, "\xEF\xBB\xBF", 3) === 0) $raw = substr($raw, 3);
-        $cfg = json_decode($raw, true) ?? [];
+        $decoded = json_decode($raw, true);
+        $cfg = is_array($decoded) ? $decoded : [];
     }
     return $cfg;
 }
@@ -28,6 +30,7 @@ function loadKeywordCodes(): array {
         $file = dirname(__DIR__) . '/data/keyword_codes.json';
         if (!file_exists($file)) { $codes = []; return []; }
         $raw = file_get_contents($file);
+        if ($raw === false) { $codes = []; return []; }
         if (strncmp($raw, "\xEF\xBB\xBF", 3) === 0) $raw = substr($raw, 3);
         $decoded = json_decode($raw, true);
         $codes = is_array($decoded) ? $decoded : [];
@@ -190,9 +193,12 @@ function cacUniquesApiBatch(array $refs): array {
             implode('&', $parts),
             15
         ));
-        if (!$res->isOk()) return [];
+        if (!$res->isOk()) {
+            if ($res->isUnreachable()) break;
+            continue;
+        }
         $decoded = $res->json();
-        if (!is_array($decoded) || !isset($decoded['cards']) || !is_array($decoded['cards'])) return [];
+        if (!is_array($decoded) || !isset($decoded['cards']) || !is_array($decoded['cards'])) continue;
         foreach ($decoded['cards'] as $card) {
             if (is_array($card) && !empty($card['reference'])) {
                 $out[] = cacAdaptV2Card($card);
@@ -453,7 +459,10 @@ function collApiMultiRequest(string $apiUrl, array $reqs, int $userId): array {
  */
 function cacLoadContestDecksFromJsonFile(string $path): array
 {
-    $data = json_decode(file_get_contents($path), true);
+    $raw = file_get_contents($path);
+    if ($raw === false) return [];
+    $data = json_decode($raw, true);
+    if (!is_array($data) || !is_array($data['decks'] ?? null)) return [];
     $decks = [];
     foreach ($data['decks'] as $entry) {
         $stats = $entry['stats'];
@@ -739,6 +748,6 @@ function cacNotifyDeckApiFrontierFormat(string $formatId): ?array {
     }
     $error = $res->errorDetail();
     if ($error === '') $error = $res->status > 0 ? 'HTTP ' . $res->status : ($res->curlError !== '' ? $res->curlError : 'no response');
-    error_log('[core-altered-cards] Deck API Frontier format update failed for "' . $formatId . '": ' . $error);
+    error_log('[cards] Deck API Frontier format update failed for "' . $formatId . '": ' . $error);
     return ['ok' => false, 'season' => null, 'error' => $error];
 }

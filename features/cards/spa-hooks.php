@@ -17,18 +17,28 @@ return [
     'disabled_flags' => [
         'collectionMode' => false,
     ],
-    'service_status' => static fn (): array => [
-        [
-            'label'    => 'Cards API',
-            'ok'       => defined('CARDS_API_URL') && CARDS_API_URL !== '',
-            'optional' => false,
-        ],
-    ],
+    'service_status' => static function (): array {
+        $hasSearch = defined('UNIQUES_API_URL') && trim((string)UNIQUES_API_URL) !== '';
+        $hasLegacy = defined('CARDS_API_URL') && trim((string)CARDS_API_URL) !== '';
+        return [
+            [
+                'label'    => 'Search API',
+                'ok'       => $hasSearch,
+                'optional' => false,
+            ],
+            [
+                'label'    => 'Cards API',
+                'ok'       => $hasLegacy,
+                'optional' => $hasSearch,
+            ],
+        ];
+    },
     'route_meta' => static function (string $slug, string $subPath, array $query, string $lang): ?array {
         if ($slug !== 'card' || $subPath !== '') {
             return null;
         }
-        $ref = trim((string)($query['ref'] ?? ($query['id'] ?? '')));
+        $rawRef = $query['ref'] ?? ($query['id'] ?? '');
+        $ref    = is_string($rawRef) ? trim($rawRef) : '';
         if ($ref === '' || !preg_match('/^[A-Za-z0-9_-]+$/', $ref)) {
             return null;
         }
@@ -37,7 +47,7 @@ return [
         if ($set === '' || !defined('CDN_URL') || (string)CDN_URL === '') {
             return null;
         }
-        $isUnique = isset($parts[5][0]) && $parts[5][0] === 'U';
+        $isUnique = isset($parts[5][0]) && strtoupper($parts[5][0]) === 'U';
         $assetRef = $isUnique ? (string)preg_replace('/_\d+$/', '', $ref) : $ref;
         return [
             'title' => $lang === 'fr' ? 'Carte' : 'Card',

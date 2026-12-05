@@ -118,3 +118,12 @@ assertSame([404, 'feature_disabled', []], $res, 'ownership/boosters-open returns
 // Runtime bootstrap includes/functions.php must require includes/api.php so all API routers & local auth have apiGuard/apiReply/apiJsonBody
 $functionsSrc = (string)file_get_contents(dirname(__DIR__) . '/includes/functions.php');
 assertSame(true, strpos($functionsSrc, "require_once __DIR__ . '/api.php';") !== false, 'includes/functions.php requires includes/api.php at runtime');
+
+// Upstream 401 header gating (WPC-012): emit X-Ac-Auth-State only in KC mode when token/session expired.
+assertSame(['X-Ac-Auth-State: unauthenticated'], apiUpstreamUnauthorizedHeaders(true, true), 'upstream 401 emits X-Ac-Auth-State in KC mode when authExpired=true');
+assertSame([], apiUpstreamUnauthorizedHeaders(false, true), 'upstream 401 suppresses X-Ac-Auth-State in KC mode when authExpired=false');
+assertSame([], apiUpstreamUnauthorizedHeaders(true, false), 'upstream 401 suppresses X-Ac-Auth-State in local-auth mode even when authExpired=true');
+assertSame([], apiUpstreamUnauthorizedHeaders(false, false), 'upstream 401 suppresses X-Ac-Auth-State in local-auth mode when authExpired=false');
+
+$apiSrc = (string)file_get_contents(dirname(__DIR__) . '/includes/api.php');
+assertSame(true, strpos($apiSrc, "if (\$status >= 400)") !== false && strpos($apiSrc, 'Cache-Control: private, no-store') !== false, 'apiReply() sends Cache-Control: private, no-store on 4xx/5xx responses');

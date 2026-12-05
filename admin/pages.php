@@ -8,11 +8,11 @@ $db       = getDB();
 $pagesDir = dirname(__DIR__) . '/pages/';
 
 // quick-action handlers
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '')) {
-    $pid = (int)($_POST['id'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
+    $pid = is_scalar($_POST['id'] ?? null) ? (int)$_POST['id'] : 0;
     if (isset($_POST['toggle_feature_page'])) {
         if (!adminCanPublish()) { flash('You do not have permission.', 'error'); redirect(BASE_URL . '/admin/pages'); }
-        $__fslug = trim($_POST['feature_slug'] ?? '');
+        $__fslug = is_string($_POST['feature_slug'] ?? null) ? trim($_POST['feature_slug']) : '';
         if ($__fslug !== '' && FeaturePolicy::toggleHiddenPageSlug($__fslug)) {
             flash('Visibility updated.');
         } elseif ($__fslug !== '') {
@@ -28,6 +28,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '
         }
         if (isset($_POST['toggle_visible'])) {
             if (!adminCanPublish()) { flash('You do not have permission.', 'error'); redirect(BASE_URL . '/admin/pages'); }
+            if (isset(spaCoreSpaSlugSet()[$__slug])) {
+                flash('Core SPA page visibility cannot be toggled.', 'error');
+                redirect(BASE_URL . '/admin/pages');
+            }
             $db->prepare(q("UPDATE {pages} SET is_visible = 1 - is_visible WHERE id = :id"))->execute([':id' => $pid]);
             flash('Visibility updated.');
         } elseif (isset($_POST['delete'])) {
@@ -41,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '
             if ($pg) {
                 $absPath = realpath($pagesDir . $pg['slug'] . '.php');
                 $realDir = realpath($pagesDir);
-                if ($absPath && $realDir && strpos($absPath, $realDir) === 0) {
+                if ($absPath && $realDir && strpos($absPath, $realDir . DIRECTORY_SEPARATOR) === 0) {
                     unlink($absPath);
                 }
                 $db->prepare(q("DELETE FROM {pages} WHERE id = :id"))->execute([':id' => $pid]);
@@ -53,8 +57,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '
 }
 
 // filters
-$search = trim($_GET['q']      ?? '');
-$status = $_GET['status']      ?? '';
+$search = trim(is_string($_GET['q'] ?? null) ? $_GET['q'] : '');
+$status = is_string($_GET['status'] ?? null) ? $_GET['status'] : '';
 
 $where  = [];
 $params = [];

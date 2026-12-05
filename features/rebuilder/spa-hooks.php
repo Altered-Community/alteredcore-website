@@ -21,7 +21,7 @@ return [
 
         $subPath = trim((string)($m[1] ?? ''), '/');
         $rest    = $query;
-        $id      = (string)($rest['id'] ?? '');
+        $id      = is_string($rest['id'] ?? null) ? $rest['id'] : '';
         unset($rest['id']);
 
         $page   = null;

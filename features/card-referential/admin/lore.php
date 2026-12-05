@@ -227,7 +227,8 @@ if ($loreId !== '' || $isNew) {
             input.setAttribute('aria-expanded', 'true');
             if (active >= 0) input.setAttribute('aria-activedescendant', 'cr-family-o' + active); else input.removeAttribute('aria-activedescendant');
         }
-        function getJson(url) { return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }); }
+        function getJson(url) { return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+        var pickSeq = 0;
         function pick(f) {
             close();
             input.value = picked = f.name;
@@ -239,10 +240,17 @@ if ($loreId !== '' || $isNew) {
             var type = document.getElementById('cr-type'), name = document.getElementById('cr-name');
             if (type) type.value = f.type;
             if (name) name.value = f.name;
+            var pn = ++pickSeq;
             select.disabled = true;
             getJson(input.dataset.cards + '&family=' + encodeURIComponent(f.id)).then(function (cards) {
+                if (pn !== pickSeq) return;
                 select.length = 1; // keeps "the whole family"
-                cards.forEach(function (c) { select.add(new Option(c.label, c.key)); });
+                if (Array.isArray(cards)) cards.forEach(function (c) { select.add(new Option(c.label, c.key)); });
+                select.value = '';
+                select.disabled = false;
+            }).catch(function () {
+                if (pn !== pickSeq) return;
+                select.length = 1;
                 select.value = '';
                 select.disabled = false;
             });

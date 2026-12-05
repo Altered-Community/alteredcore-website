@@ -2,6 +2,19 @@
 // ─── Secrets ──────────────────────────────────────────────────────────────────
 require_once __DIR__ . '/config.local.php';
 
+if (!defined('ERROR_LOG_TARGET')) define('ERROR_LOG_TARGET', __DIR__ . '/logs/php_errors.log');
+
+if (ERROR_LOG_TARGET !== '') {
+    if (strpos(ERROR_LOG_TARGET, '://') === false) {
+        $_errorLogDir = dirname(ERROR_LOG_TARGET);
+        if (!is_dir($_errorLogDir)) {
+            @mkdir($_errorLogDir, 0775, true);
+        }
+    }
+    ini_set('log_errors', '1');
+    ini_set('error_log', ERROR_LOG_TARGET);
+}
+
 // ─── Site ─────────────────────────────────────────────────────────────────────
 define('DEFAULT_LANG',          'en'); // Default language when nothing else is detected
 define('NEWS_PER_PAGE',         9);    // News articles per page on the news list

@@ -8,8 +8,10 @@ $txt = [
         'title'              => 'Events — Settings',
         'api_section'        => 'API Configuration',
         'label_api_key'      => 'API Key',
-        'placeholder'        => 'att_xxxxxxxxxxxxxxxxxxxxxxxx',
-        'help_api_key'       => 'Enter your Altered Tournament Tools API key. You can get one from your profile on altered-tournament-tools.com.',
+        'placeholder'            => 'att_xxxxxxxxxxxxxxxxxxxxxxxx',
+        'placeholder_configured' => 'API key configured — leave blank to keep',
+        'clear_api_key'          => 'Clear saved API key',
+        'help_api_key'           => 'Enter your Altered Tournament Tools API key. You can get one from your profile on altered-tournament-tools.com.',
         'btn_save'           => 'Save',
         'btn_test'           => 'Test Connection',
         'flash_saved'        => 'Settings saved.',
@@ -27,8 +29,9 @@ $txt = [
         'bga_btn_download'   => 'Download JSON',
         'bga_upload_ok'      => 'BGA JSON saved (%d tournaments).',
         'bga_upload_fail'    => 'Could not save BGA JSON.',
-        'bga_upload_invalid' => 'Invalid JSON file.',
-        'bga_upload_empty'   => 'No file selected.',
+        'bga_upload_invalid'   => 'Invalid JSON file.',
+        'bga_upload_too_large' => 'JSON file is too large (maximum 2 MB).',
+        'bga_upload_empty'     => 'No file selected.',
         'bga_add_section'    => 'Add one tournament',
         'bga_add_help'       => 'Required: BGA tournament ID, name, start date/time (Europe/Paris), URL, tournament format, deck format, game mode, and pace. Undo is optional.',
         'bga_label_id'       => 'BGA tournament ID',
@@ -138,8 +141,10 @@ $txt = [
         'title'              => 'Événements — Paramètres',
         'api_section'        => 'Configuration API',
         'label_api_key'      => 'Clé API',
-        'placeholder'        => 'att_xxxxxxxxxxxxxxxxxxxxxxxx',
-        'help_api_key'       => 'Entrez votre clé API Altered Tournament Tools. Vous pouvez en obtenir une depuis votre profil sur altered-tournament-tools.com.',
+        'placeholder'            => 'att_xxxxxxxxxxxxxxxxxxxxxxxx',
+        'placeholder_configured' => 'Clé API configurée — laisser vide pour conserver',
+        'clear_api_key'          => 'Supprimer la clé API enregistrée',
+        'help_api_key'           => 'Entrez votre clé API Altered Tournament Tools. Vous pouvez en obtenir une depuis votre profil sur altered-tournament-tools.com.',
         'btn_save'           => 'Enregistrer',
         'btn_test'           => 'Tester la connexion',
         'flash_saved'        => 'Paramètres enregistrés.',
@@ -157,8 +162,9 @@ $txt = [
         'bga_btn_download'   => 'Télécharger le JSON',
         'bga_upload_ok'      => 'JSON BGA enregistré (%d tournois).',
         'bga_upload_fail'    => 'Impossible d\'enregistrer le JSON BGA.',
-        'bga_upload_invalid' => 'Fichier JSON invalide.',
-        'bga_upload_empty'   => 'Aucun fichier sélectionné.',
+        'bga_upload_invalid'   => 'Fichier JSON invalide.',
+        'bga_upload_too_large' => 'Fichier JSON trop volumineux (2 Mo maximum).',
+        'bga_upload_empty'     => 'Aucun fichier sélectionné.',
         'bga_add_section'    => 'Ajouter un tournoi',
         'bga_add_help'       => 'Obligatoire : ID tournoi BGA, nom, date/heure de début (Europe/Paris), URL, format de tournoi, format de deck, mode de jeu et rythme. Annulation optionnelle.',
         'bga_label_id'       => 'ID tournoi BGA',
@@ -293,33 +299,39 @@ $logoErrors = [
 ];
 
 $settingsUrl = BASE_URL . '/admin/feature?section=events-settings';
-$downloadUrl = BASE_URL . '/pages/re-bga-json-download?csrf_token=' . urlencode(csrfToken());
+$downloadUrl = BASE_URL . '/pages/re-bga-json-download';
 
 // POST handler
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    $csrfPost = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+    if (!csrfValid($csrfPost)) {
         flash('Invalid token.', 'error');
         redirect($settingsUrl);
     }
 
-    $action = $_POST['action'] ?? 'save';
-    $isDeleteAction = in_array($action, ['delete_frontier_season', 'delete_event_brand'], true);
+    $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : 'save';
+    $isDeleteAction = in_array($action, ['delete_frontier_season', 'delete_event_brand', 'restore_frontier_logo'], true);
     if ($isDeleteAction ? !adminCanDelete() : !adminCanEdit()) {
         flash('You do not have permission to modify these settings.', 'error');
         redirect($settingsUrl);
     }
 
     if ($action === 'save') {
-        $apiKey = trim($_POST['api_key'] ?? '');
-        reSaveSetting('api_key', $apiKey);
+        $clearKey = !empty($_POST['clear_api_key']);
+        $apiKey   = is_string($_POST['api_key'] ?? null) ? trim($_POST['api_key']) : '';
+        if ($clearKey) {
+            reSaveSetting('api_key', '');
+        } elseif ($apiKey !== '') {
+            reSaveSetting('api_key', $apiKey);
+        }
         flash($txt['flash_saved']);
     } elseif ($action === 'test') {
-        $apiKey = trim($_POST['api_key'] ?? '');
-        if (empty($apiKey)) {
+        $submittedKey = is_string($_POST['api_key'] ?? null) ? trim($_POST['api_key']) : '';
+        $keyToTest    = $submittedKey !== '' ? $submittedKey : reGetApiKey();
+        if ($keyToTest === '') {
             flash($txt['test_no_key'], 'warning');
         } else {
-            reSaveSetting('api_key', $apiKey);
-            $test = reApiRequest('tournaments/upcoming', ['limit' => 1]);
+            $test = reApiRequest('tournaments/upcoming', ['limit' => 1], false, $keyToTest);
             if ($test !== null) {
                 flash($txt['test_success'], 'success');
             } else {
@@ -327,17 +339,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'upload_bga') {
-        if (empty($_FILES['bga_json']['tmp_name'])) {
+        $maxBgaBytes = 2 * 1024 * 1024;
+        $upload      = $_FILES['bga_json'] ?? null;
+        $uploadErr   = is_array($upload) ? ($upload['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
+        $tmpName     = is_array($upload) && is_string($upload['tmp_name'] ?? null) ? $upload['tmp_name'] : '';
+        $uploadSize  = is_array($upload) ? (int)($upload['size'] ?? 0) : 0;
+
+        if ($uploadErr === UPLOAD_ERR_NO_FILE || $tmpName === '') {
             flash($txt['bga_upload_empty'], 'warning');
+        } elseif ($uploadErr === UPLOAD_ERR_INI_SIZE || $uploadErr === UPLOAD_ERR_FORM_SIZE || $uploadSize > $maxBgaBytes) {
+            flash($txt['bga_upload_too_large'], 'error');
+        } elseif ($uploadErr !== UPLOAD_ERR_OK || !is_uploaded_file($tmpName)) {
+            flash($txt['bga_upload_fail'], 'error');
         } else {
-            $raw = file_get_contents($_FILES['bga_json']['tmp_name']);
-            $result = reSaveBgaTournamentsJsonFile($raw !== false ? $raw : '');
-            if (!empty($result['ok'])) {
-                flash(sprintf($txt['bga_upload_ok'], (int)($result['count'] ?? 0)), 'success');
-            } elseif (($result['error'] ?? '') === 'invalid_json') {
-                flash($txt['bga_upload_invalid'], 'error');
+            $raw = file_get_contents($tmpName);
+            if (!is_string($raw) || strlen($raw) > $maxBgaBytes) {
+                flash($raw === false ? $txt['bga_upload_fail'] : $txt['bga_upload_too_large'], 'error');
             } else {
-                flash($txt['bga_upload_fail'], 'error');
+                $result = reSaveBgaTournamentsJsonFile($raw);
+                if (!empty($result['ok'])) {
+                    flash(sprintf($txt['bga_upload_ok'], (int)($result['count'] ?? 0)), 'success');
+                } elseif (($result['error'] ?? '') === 'invalid_json') {
+                    flash($txt['bga_upload_invalid'], 'error');
+                } else {
+                    flash($txt['bga_upload_fail'], 'error');
+                }
             }
         }
     } elseif ($action === 'add_bga') {
@@ -424,13 +450,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect($settingsUrl);
 }
 
-$apiKey   = reGetSetting('api_key', '');
+$apiKeyConfigured = reGetSetting('api_key', '') !== '';
 $bgaCache = reLoadBgaTournamentsJson();
 $bgaUploadedAt = reGetSetting('bga_json_uploaded_at', '');
 $bgaFormatOptions = reCollectBgaAdminTournamentFormatOptions();
 $bgaDeckOptions   = reCollectBgaAdminDeckFormatOptions();
 $frontierSeasons  = reLoadFrontierSeasons();
-$editFrontierId   = trim((string)($_GET['edit_frontier'] ?? ''));
+$editFrontierId   = is_string($_GET['edit_frontier'] ?? null) ? trim($_GET['edit_frontier']) : '';
 $editFrontier     = null;
 if ($editFrontierId !== '') {
     foreach ($frontierSeasons as $s) {
@@ -441,7 +467,7 @@ if ($editFrontierId !== '') {
     }
 }
 $eventBrands   = reLoadEventBrands();
-$editBrandId   = trim((string)($_GET['edit_brand'] ?? ''));
+$editBrandId   = is_string($_GET['edit_brand'] ?? null) ? trim($_GET['edit_brand']) : '';
 $editBrand     = null;
 if ($editBrandId !== '') {
     foreach ($eventBrands as $b) {
@@ -470,13 +496,19 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
 
         <div class="mb-3">
             <label class="form-label fw-semibold"><?= h($txt['label_api_key']) ?></label>
-            <input type="text"
+            <input type="password"
                    name="api_key"
                    class="form-control font-monospace"
-                   value="<?= h($apiKey) ?>"
-                   placeholder="<?= h($txt['placeholder']) ?>"
-                   autocomplete="off">
+                   value=""
+                   placeholder="<?= h($apiKeyConfigured ? $txt['placeholder_configured'] : $txt['placeholder']) ?>"
+                   autocomplete="new-password">
             <div class="form-text"><?= h($txt['help_api_key']) ?></div>
+            <?php if ($apiKeyConfigured): ?>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" name="clear_api_key" value="1" id="re-clear-api-key">
+                <label class="form-check-label small" for="re-clear-api-key"><?= h($txt['clear_api_key']) ?></label>
+            </div>
+            <?php endif; ?>
         </div>
 
         <div class="d-flex gap-2">
@@ -528,10 +560,13 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
                 <?= h($txt['bga_btn_upload']) ?>
             </button>
         </form>
-        <a href="<?= h($downloadUrl) ?>" class="btn btn-sm btn-outline-secondary">
-            <?= ac_icon('download', 'me-1') ?>
-            <?= h($txt['bga_btn_download']) ?>
-        </a>
+        <form method="post" action="<?= h($downloadUrl) ?>">
+            <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+            <button type="submit" class="btn btn-sm btn-outline-secondary">
+                <?= ac_icon('download', 'me-1') ?>
+                <?= h($txt['bga_btn_download']) ?>
+            </button>
+        </form>
     </div>
 
     <hr class="my-4">

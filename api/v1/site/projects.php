@@ -14,11 +14,24 @@ $isHttpUrl = static function (string $url): bool {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $in = spaSiteReadInput();
-    $pTitle = trim((string)($in['title'] ?? $in['p_title'] ?? ''));
-    $pUrl = trim((string)($in['url'] ?? $in['p_url'] ?? ''));
-    $pDesc = trim((string)($in['description'] ?? $in['p_desc'] ?? ''));
-    $pContact = trim((string)($in['contact'] ?? $in['p_contact'] ?? ''));
-    $pScreenshot = trim((string)($in['screenshot'] ?? $in['p_screenshot'] ?? ''));
+    if (!empty($in['_hp'])) {
+        apiReply(200, ['ok' => true]);
+    }
+    $cooldown = spaSiteCooldownRemaining('projects', 60);
+    if ($cooldown > 0) {
+        apiReply(429, [
+            'ok'              => false,
+            'error'           => $uiLang === 'fr'
+                ? 'Veuillez patienter avant de soumettre un autre projet.'
+                : 'Please wait before submitting another project.',
+            'waitSecondsLeft' => $cooldown,
+        ], ['Retry-After: ' . $cooldown]);
+    }
+    $pTitle = trim(spaSiteStr($in['title'] ?? $in['p_title'] ?? ''));
+    $pUrl = trim(spaSiteStr($in['url'] ?? $in['p_url'] ?? ''));
+    $pDesc = trim(spaSiteStr($in['description'] ?? $in['p_desc'] ?? ''));
+    $pContact = trim(spaSiteStr($in['contact'] ?? $in['p_contact'] ?? ''));
+    $pScreenshot = trim(spaSiteStr($in['screenshot'] ?? $in['p_screenshot'] ?? ''));
 
     $errors = [];
     if ($pTitle === '' || mb_strlen($pTitle) > 200) {
@@ -52,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ':image'   => $pScreenshot !== '' ? $pScreenshot : null,
             ':contact' => $pContact,
         ]);
+        spaSiteMarkCooldown('projects');
         apiReply(201, ['ok' => true]);
     } catch (Exception $e) {
         apiReply(500, ['ok' => false, 'error' => 'An error occurred. Please try again.']);
@@ -71,7 +85,7 @@ try {
 } catch (Exception $e) {
 }
 
-$catSlug = trim((string)($_GET['cat'] ?? ''));
+$catSlug = trim(spaSiteStr($_GET['cat'] ?? ''));
 $activeCatId = null;
 foreach ($projectCats as $pc) {
     if ($pc['slug'] === $catSlug) {
@@ -84,7 +98,7 @@ $projects = [];
 try {
     $db = getDB();
     $colName = 'name_' . $uiLang;
-    $where = 'WHERE p.is_approved = 1 AND p.is_visible = 1';
+    $where = 'WHERE p.is_approved = 1 AND p.is_visible = 1 AND (c.is_hidden = 0 OR c.id IS NULL)';
     $params = [];
     if ($activeCatId !== null) {
         $where .= ' AND p.category_id = :cat';

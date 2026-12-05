@@ -3,7 +3,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 $body = apiJsonBody();
-$lang = (string)($body['lang'] ?? '');
+$lang = is_string($body['lang'] ?? null) ? $body['lang'] : '';
 if (!in_array($lang, ['en', 'fr', 'es', 'it', 'de'], true)) {
     apiReply(400, ['error' => 'Unsupported language']);
 }

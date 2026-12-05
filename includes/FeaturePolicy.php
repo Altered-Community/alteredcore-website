@@ -616,13 +616,6 @@ final class FeaturePolicy
             if ($loaded === null) {
                 continue;
             }
-            if (!empty($loaded['slug_aliases']) && is_array($loaded['slug_aliases'])) {
-                foreach ($loaded['slug_aliases'] as $group) {
-                    if (is_array($group)) {
-                        $slugAliases[] = array_values(array_map('strval', $group));
-                    }
-                }
-            }
             if (!$isActive) {
                 if (isset($loaded['disabled_flags'])) {
                     $val = is_callable($loaded['disabled_flags']) ? ($loaded['disabled_flags'])() : $loaded['disabled_flags'];
@@ -896,7 +889,7 @@ final class FeaturePolicy
             return $html;
         }
         return (string)preg_replace_callback(
-            '/<a\b([^>]*?)\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+))([^>]*)>(.*?)<\/a>/is',
+            '/<a\b([^>]*?)(?<=\s)href\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s"\'=<>`]+))([^>]*)>(.*?)<\/a>/is',
             function (array $m): string {
                 $rawHref = $m[2] !== '' ? $m[2] : ($m[3] !== '' ? $m[3] : ($m[4] ?? ''));
                 $href    = html_entity_decode($rawHref, ENT_QUOTES | ENT_HTML5, 'UTF-8');

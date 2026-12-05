@@ -4,16 +4,16 @@
 // (GameApi's adjustment endpoint).
 require_once __DIR__ . '/../inc/functions.php';
 
-$tournamentExtId = trim($_GET['tournament'] ?? '');
-if ($tournamentExtId === '') {
-    flash('No tournament specified.', 'error');
+$tournamentExtId = is_string($_GET['tournament'] ?? null) ? trim($_GET['tournament']) : '';
+if ($tournamentExtId === '' || !trIsValidPathId($tournamentExtId)) {
+    flash($tournamentExtId === '' ? 'No tournament specified.' : 'Invalid tournament id.', 'error');
     redirect(BASE_URL . '/admin/feature?section=tournament-manage');
 }
 
 $backUrl = BASE_URL . '/admin/feature?section=tournament-manage';
 $selfUrl = BASE_URL . '/admin/feature?section=tournament-ranking&tournament=' . urlencode($tournamentExtId);
 
-$txt = [
+$txtMap = [
     'en' => [
         'back'              => '← Back to tournaments',
         'title'             => 'Players: %s',
@@ -56,11 +56,13 @@ $txt = [
         'existing_note'     => 'Correction actuelle : %+d/%+d — %s',
         'live_error'        => 'Impossible de charger ce tournoi depuis GameApi : %s',
     ],
-][getUiLang()] ?? [];
+];
+$txt = $txtMap[getUiLang()] ?? $txtMap['en'];
 
 // ── Handle POST ──────────────────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    $csrfPost = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+    if (!csrfValid($csrfPost)) {
         flash('Invalid token.', 'error');
         redirect($selfUrl);
     }
@@ -70,10 +72,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (isset($_POST['save_adjustment'])) {
-        $bgaUserId = trim($_POST['bga_user_id'] ?? '');
+        $bgaUserId = is_string($_POST['bga_user_id'] ?? null) ? trim($_POST['bga_user_id']) : '';
         $winsAdj   = (int)($_POST['wins_adjustment'] ?? 0);
         $lossesAdj = (int)($_POST['losses_adjustment'] ?? 0);
-        $note      = trim($_POST['adjustment_note'] ?? '');
+        $note      = is_string($_POST['adjustment_note'] ?? null) ? trim($_POST['adjustment_note']) : '';
+
+        if (!trIsValidPathId($bgaUserId)) {
+            flash('Invalid player id.', 'error');
+            redirect($selfUrl);
+        }
 
         if ($note === '') {
             flash($txt['note_required'], 'error');

@@ -5,9 +5,24 @@
 require_once __DIR__ . '/functions.php';
 
 header('Content-Type: application/json; charset=UTF-8');
+header('X-Content-Type-Options: nosniff');
 
-$_domain   = preg_replace('/[^a-z0-9_-]/', '', $_GET['_domain']   ?? '');
-$_endpoint = preg_replace('/[^a-z0-9_-]/', '', $_GET['_endpoint'] ?? '');
+// Prefer Apache rewrite env vars / REQUEST_URI path so client query params (?QSA) cannot override routing.
+$_rawDomain   = $_SERVER['REDIRECT_AC_API_DOMAIN']   ?? $_SERVER['AC_API_DOMAIN']   ?? null;
+$_rawEndpoint = $_SERVER['REDIRECT_AC_API_ENDPOINT'] ?? $_SERVER['AC_API_ENDPOINT'] ?? null;
+if (!is_string($_rawDomain) || !is_string($_rawEndpoint)) {
+    $_reqPath = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?? '');
+    $_relPath = '/' . ltrim(spaStripBaseUrl($_reqPath, defined('BASE_URL') ? (string)BASE_URL : ''), '/');
+    if (preg_match('#^/(?:p)?api/([a-z0-9_-]+)/([a-z0-9_-]+)/?$#', $_relPath, $_rm)) {
+        $_rawDomain   = $_rm[1];
+        $_rawEndpoint = $_rm[2];
+    } else {
+        $_rawDomain   = is_string($_GET['_domain']   ?? null) ? $_GET['_domain']   : '';
+        $_rawEndpoint = is_string($_GET['_endpoint'] ?? null) ? $_GET['_endpoint'] : '';
+    }
+}
+$_domain   = (string)preg_replace('/[^a-z0-9_-]/', '', $_rawDomain);
+$_endpoint = (string)preg_replace('/[^a-z0-9_-]/', '', $_rawEndpoint);
 
 if ($_domain === '' || $_endpoint === '') {
     apiReply(400, ['error' => 'Bad request']);
@@ -18,14 +33,14 @@ if ($_apiEntry === null) {
     apiReply(404, ['error' => 'API endpoint not found']);
 }
 
+if (!empty($_apiEntry['no_store'])) {
+    header('Cache-Control: private, no-store');
+}
+
 $_denied = apiGuard($_apiEntry);
 if ($_denied !== null) {
     [$_status, $_error, $_headers] = $_denied;
     apiReply($_status, ['error' => $_error], $_headers);
-}
-
-if (!empty($_apiEntry['no_store'])) {
-    header('Cache-Control: private, no-store');
 }
 
 require_once __DIR__ . '/json-gzip.php';

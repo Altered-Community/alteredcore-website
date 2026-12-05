@@ -1,7 +1,6 @@
 <?php
-// Link preview of a deck (Discord, Slack, social networks…), shared by features/cards/pages/deck.php
-// and Re:Builder's (frontend/rebuilder/meta.php): both serve /pages/deck?id=…, and a link-preview bot gets one or
-// the other depending on the « Beta Deckbuilder » cookie.
+// Link preview of a deck (Discord, Slack, social networks…), consumed by features/rebuilder/spa-hooks.php
+// and features/cards/api/deck-{image,oembed}.php for /pages/deck?id=….
 //
 //   og:title       the deck's name ($pageOgTitle)
 //   og:description hero · format ($pageDescription)
@@ -30,6 +29,19 @@ function deckPreviewVersion(array $deck): string {
 /** True for a deck id as the decks API issues them (UUID). */
 function deckPreviewValidId(string $id): bool {
     return (bool)preg_match('#^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$#i', $id);
+}
+
+/**
+ * Canonical origin for deck preview URLs (oEmbed provider_url, image QR code): prefers SITE_URL when
+ * configured, else validates HTTP_HOST against a strict hostname[:port] grammar so forged Host headers
+ * are never echoed into cached responses.
+ */
+function deckPreviewSiteUrl(): string {
+    if (defined('SITE_URL') && SITE_URL !== '') return rtrim((string)SITE_URL, '/');
+    $host = is_string($_SERVER['HTTP_HOST'] ?? null) ? strtolower($_SERVER['HTTP_HOST']) : '';
+    return preg_match('#^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$#', $host)
+        ? request_scheme() . '://' . $host
+        : '';
 }
 
 /**

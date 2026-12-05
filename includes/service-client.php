@@ -282,16 +282,33 @@ final class AcServiceClient
         }
 
         $prepared = [];
+        $shortCircuited = [];
         foreach ($requests as $k => $req) {
             $tok = $req->bearerToken ?? $sharedToken;
             if ($tok === null && $req->userId !== null && $req->userId > 0) {
                 $tok = ($this->tokenProvider)($req->userId, false);
+                if ($tok === null && !$req->allowAnonymousFallback) {
+                    $shortCircuited[$k] = new AcHttpResponse(401, null, '', '', true);
+                    continue;
+                }
             }
             $prepared[$k] = ['req' => $req, 'token' => $tok];
         }
 
+        if ($prepared === []) {
+            return $shortCircuited;
+        }
+
         ($this->sessionLock)(true);
-        return ($this->multiTransport)($prepared);
+        $transportResults = ($this->multiTransport)($prepared);
+        if ($shortCircuited === []) {
+            return $transportResults;
+        }
+        $out = [];
+        foreach ($requests as $k => $_) {
+            $out[$k] = $shortCircuited[$k] ?? $transportResults[$k];
+        }
+        return $out;
     }
 
     /**
@@ -359,6 +376,10 @@ final class AcServiceClient
             CURLOPT_TIMEOUT        => $req->timeout,
             CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
         ];
+        if ($req->followLocation) {
+            $opts[CURLOPT_MAXREDIRS]       = 5;
+            $opts[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+        }
         if (!$hasCustomUa) {
             $opts[CURLOPT_USERAGENT] = 'alteredcore.org/1.0';
         }
@@ -384,6 +405,9 @@ final class AcServiceClient
     public static function curlTransport(AcHttpRequest $req, ?string $token): AcHttpResponse
     {
         $ch = curl_init($req->url);
+        if ($ch === false) {
+            return new AcHttpResponse(0, null, '', 'curl_init_failed');
+        }
         curl_setopt_array($ch, self::buildCurlOptions($req, $token));
         $out = curl_exec($ch);
         $res = self::buildCurlResponse($ch, $out);
@@ -399,22 +423,28 @@ final class AcServiceClient
     {
         $mh      = curl_multi_init();
         $handles = [];
+        $results = [];
         foreach ($prepared as $k => $entry) {
             $ch = curl_init($entry['req']->url);
+            if ($ch === false) {
+                $results[$k] = new AcHttpResponse(0, null, '', 'curl_init_failed');
+                continue;
+            }
             curl_setopt_array($ch, self::buildCurlOptions($entry['req'], $entry['token']));
             curl_multi_add_handle($mh, $ch);
             $handles[$k] = $ch;
         }
 
-        $running = null;
-        do {
-            curl_multi_exec($mh, $running);
-            if ($running > 0) {
-                curl_multi_select($mh);
-            }
-        } while ($running > 0);
+        if ($handles !== []) {
+            $running = null;
+            do {
+                curl_multi_exec($mh, $running);
+                if ($running > 0 && curl_multi_select($mh) === -1) {
+                    usleep(1000);
+                }
+            } while ($running > 0);
+        }
 
-        $results = [];
         foreach ($handles as $k => $ch) {
             $out = curl_multi_getcontent($ch);
             $results[$k] = self::buildCurlResponse($ch, $out);

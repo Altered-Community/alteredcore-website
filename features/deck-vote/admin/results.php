@@ -7,7 +7,8 @@ require_once __DIR__ . '/../inc/functions.php';
 $_dcvUrl = BASE_URL . '/admin/feature?section=deck-vote';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    $csrfPost = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+    if (!csrfValid($csrfPost)) {
         flash('Invalid token.', 'error');
         redirect($_dcvUrl);
     }
@@ -15,24 +16,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('You do not have permission to edit.', 'error');
         redirect($_dcvUrl);
     }
-    $action = (string)($_POST['action'] ?? '');
+    $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
     if ($action === 'window') {
-        $tz   = new DateTimeZone(DCV_TZ);
-        $ok   = true;
+        $tz     = new DateTimeZone(DCV_TZ);
+        $parsed = [];
+        $valid  = true;
         foreach (['opens_at', 'closes_at'] as $key) {
-            $raw = trim((string)($_POST[$key] ?? ''));
-            $dt  = $raw === '' ? null : DateTimeImmutable::createFromFormat('Y-m-d\TH:i', $raw, $tz);
-            if ($raw !== '' && !$dt) { $ok = false; continue; }
-            $v = $dt ? $dt->format('Y-m-d H:i:s') : '';
-            saveSetting('dcv_' . $key, $v);
+            $raw = is_string($_POST[$key] ?? null) ? trim($_POST[$key]) : '';
+            if ($raw === '') {
+                $parsed[$key] = null;
+                continue;
+            }
+            $dt = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $raw, $tz);
+            if ($dt === false || $dt->format('Y-m-d\TH:i') !== $raw) {
+                $valid = false;
+                break;
+            }
+            $parsed[$key] = $dt;
         }
-        $ok ? flash('Voting window saved (Paris time).') : flash('Invalid date.', 'error');
+        if (!$valid) {
+            flash('Invalid date.', 'error');
+        } elseif ($parsed['opens_at'] !== null && $parsed['closes_at'] !== null && $parsed['opens_at'] > $parsed['closes_at']) {
+            flash('Opening date must be on or before closing date.', 'error');
+        } else {
+            foreach (['opens_at', 'closes_at'] as $key) {
+                $dt = $parsed[$key];
+                saveSetting('dcv_' . $key, $dt !== null ? $dt->format('Y-m-d H:i:s') : '');
+            }
+            flash('Voting window saved (Paris time).');
+        }
     } elseif ($action === 'toggle') {
-        $db->prepare(q("UPDATE {plugin_dcv_decks} SET active = 1 - active WHERE id = :id"))->execute([':id' => (string)($_POST['id'] ?? '')]);
+        $deckId = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
+        $db->prepare(q("UPDATE {plugin_dcv_decks} SET active = 1 - active WHERE id = :id"))->execute([':id' => $deckId]);
         flash('Deck updated.');
     } elseif ($action === 'refresh') {
         $all  = dcvDecks(false);
         $done = dcvRefreshDecks($all);
+        if ($done === count($all) && is_file(dcvRefreshBackoffPath())) {
+            @unlink(dcvRefreshBackoffPath());
+        }
         flash("Decklists refreshed: $done of " . count($all) . '.', $done === count($all) ? 'success' : 'error');
     }
     redirect($_dcvUrl);
@@ -112,7 +134,8 @@ $pct       = fn(?float $v): string => $v === null ? '–' : number_format($v * 1
                 <tbody>
                 <?php foreach ($decks as $d): ?>
                     <tr<?= $d['active'] ? '' : ' class="ac-text-muted"' ?>>
-                        <td><a href="<?= h($d['url']) ?>" target="_blank" rel="noopener noreferrer"><?= h($d['hero']) ?></a></td>
+                        <?php $deckUrl = is_string($d['url'] ?? null) ? trim($d['url']) : ''; ?>
+                        <td><?php if ($deckUrl !== '' && preg_match('#^https?://#i', $deckUrl) === 1): ?><a href="<?= h($deckUrl) ?>" target="_blank" rel="noopener noreferrer"><?= h($d['hero']) ?></a><?php else: ?><?= h($d['hero']) ?><?php endif; ?></td>
                         <td><?= h($d['author']) ?></td>
                         <td><?= h($d['difficulty']) ?></td>
                         <td><?= h($d['archetype']) ?></td>

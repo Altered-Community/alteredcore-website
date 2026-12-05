@@ -67,7 +67,16 @@ PHP;
         1 => ['pipe', 'w'],
         2 => ['pipe', 'w'],
     ];
-    $proc = proc_open([PHP_BINARY, $tmpFile], $descriptors, $pipes);
+    $loadedIni = php_ini_loaded_file();
+    $cmd = [PHP_BINARY];
+    if (is_string($loadedIni) && $loadedIni !== '') {
+        $cmd[] = '-c';
+        $cmd[] = $loadedIni;
+    }
+    $cmd[] = '-d';
+    $cmd[] = 'date.timezone=' . date_default_timezone_get();
+    $cmd[] = $tmpFile;
+    $proc = proc_open($cmd, $descriptors, $pipes);
     fclose($pipes[0]);
     $stdout = (string)stream_get_contents($pipes[1]);
     $stderr = (string)stream_get_contents($pipes[2]);
@@ -573,6 +582,7 @@ AcServiceClient::setDefault(null);
 $trDetailStub = static function (string $apiUrl, string $clientSetupPhp): string {
     return sprintf(<<<'PHP'
 define('BASE_URL', '');
+define('KC_URL', 'https://auth.example.test');
 define('TOURNAMENTS_API_URL', %s);
 $_GET['id'] = 't-42';
 function kcCurrentUserId(): int { return 9; }
@@ -741,3 +751,116 @@ assertSame(false, str_contains($kcCbSrc, "urlencode(\$_GET['error_description']"
 $dcvAdminSrc = (string)file_get_contents($rootDir . '/features/deck-vote/admin/results.php');
 assertTrue(str_contains($dcvAdminSrc, 'SUM(frustrating)'), 'deck-vote admin queries frustrating count');
 assertTrue(str_contains($dcvAdminSrc, '<th>Frustrating</th>'), 'deck-vote admin renders Frustrating column');
+
+// ── 13. Security & correctness regressions (WPC-007, WPC-008, WPC-009, WPC-011, WPC-014, WPC-029) ──
+
+// 13a. page.php primary branch (canViewAdminPanelEffective) + strict slug rejection
+$pageEffStub = static fn(string $slug, bool $effectiveAdmin): string => sprintf(<<<'PHP'
+$_GET['slug'] = %s;
+function initLang(): void {}
+function getLang(): string { return 'en'; }
+function getUiLang(): string { return 'en'; }
+function q(string $sql): string { return $sql; }
+function canViewAdminPanelEffective(): bool { return %s; }
+class FakePageEffStmt {
+    public function execute(array $p = []): bool { return true; }
+    public function fetch() {
+        return ['title_en' => 'Secret Draft', 'title_fr' => 'Brouillon', 'content_en' => '<p>Hello</p>', 'content_fr' => '', 'is_visible' => 0];
+    }
+}
+class FakePageEffDb {
+    public function prepare(string $sql): FakePageEffStmt { return new FakePageEffStmt(); }
+}
+function getDB(): FakePageEffDb { return new FakePageEffDb(); }
+PHP, var_export($slug, true), $effectiveAdmin ? 'true' : 'false');
+
+assertSame(200, $runEndpoint($pageEffStub('draft-page', true), 'api/v1/site/page.php')['reply']['status'] ?? null, 'page.php primary branch allows draft when canViewAdminPanelEffective()=true');
+assertSame(404, $runEndpoint($pageEffStub('draft-page', false), 'api/v1/site/page.php')['reply']['status'] ?? null, 'page.php primary branch hides draft when canViewAdminPanelEffective()=false');
+assertSame(404, $runEndpoint($pageEffStub('draft$page', true), 'api/v1/site/page.php')['reply']['status'] ?? null, 'page.php rejects invalid slug characters with 404 instead of stripping');
+
+// 13b. news.php clamps PHP_INT_MAX page without float overflow TypeError
+$newsOverflowRun = $runEndpoint(<<<'PHP'
+$_GET['page'] = (string)PHP_INT_MAX;
+$_GET['q'] = ['array-not-string'];
+define('BASE_URL', '');
+define('NEWS_PER_PAGE', 9);
+define('NEWS_PER_ROW', 3);
+function initLang(): void {}
+function getUiLang(): string { return 'en'; }
+function getCategories(): array { return []; }
+function getNewsList(int $limit = 0, ?int $cat = null, int $offset = 0): array { return []; }
+function countNews(?int $cat = null): int { return 0; }
+function getRssFeedsNeedingRefresh(): array { return []; }
+function fetchRssFeed(int $id): bool { return true; }
+PHP, 'api/v1/site/news.php');
+assertSame(200, $newsOverflowRun['reply']['status'] ?? null, 'news.php handles PHP_INT_MAX page and array q without TypeError');
+assertSame(10000, $newsOverflowRun['reply']['body']['page'] ?? null, 'news.php clamps page to 10000');
+
+// 13c. account.php delete_account returns 403 when 0 rows deleted (admin-only account)
+$accDelZero = $runEndpoint(<<<'PHP'
+define('BASE_URL', '');
+define('DEFAULT_LANG', 'en');
+define('LISTMONK_URL', '');
+$_SERVER['REQUEST_METHOD'] = 'POST';
+function initLang(): void {}
+function getUiLang(): string { return 'en'; }
+function getLang(): string { return 'en'; }
+function q(string $sql): string { return $sql; }
+function kcCurrentUserId(): int { return 1; }
+function kcUser(): array { return ['username' => 'admin', 'email' => '', 'sub' => '']; }
+function apiJsonBody(): array { return ['action' => 'delete_account']; }
+function clearAuthSession(): void { fwrite(STDERR, "CLEARED\n"); }
+class FakeDelZeroStmt {
+    public function execute(array $p = []): bool { return true; }
+    public function rowCount(): int { return 0; }
+}
+class FakeDelZeroDb {
+    public function prepare(string $sql): FakeDelZeroStmt { return new FakeDelZeroStmt(); }
+}
+function getDB(): FakeDelZeroDb { return new FakeDelZeroDb(); }
+PHP, 'api/v1/site/account.php');
+assertSame(403, $accDelZero['reply']['status'] ?? null, 'account.php delete_account returns 403 when 0 rows deleted');
+assertSame(false, $accDelZero['reply']['body']['deleted'] ?? null, 'account.php delete_account returns deleted=false when 0 rows deleted');
+assertSame(false, str_contains($accDelZero['stderr'], 'CLEARED'), 'account.php does not clear session when delete_account deletes 0 rows');
+
+$accSrc = (string)file_get_contents($rootDir . '/api/v1/site/account.php');
+assertTrue(str_contains($accSrc, "'blocklisted' ? 403 : 502"), 'account.php maps blocklisted newsletter subscribe to HTTP 403');
+
+// 13d. newsletter.php and projects.php honeypot _hp silently succeeds without DB writes
+$nlHp = $runEndpoint(<<<'PHP'
+define('SHOW_NEWSLETTER', true);
+define('LISTMONK_URL', '');
+function initLang(): void {}
+function getUiLang(): string { return 'en'; }
+function apiJsonBody(): array { return ['_hp' => 'bot-filled', 'email' => 'not-even-valid']; }
+function getDB(): never { throw new RuntimeException('DB should not be called on honeypot'); }
+PHP, 'api/v1/site/newsletter.php');
+assertSame(200, $nlHp['reply']['status'] ?? null, 'newsletter.php returns 200 on _hp honeypot without DB access');
+assertSame(true, $nlHp['reply']['body']['ok'] ?? null, 'newsletter.php honeypot returns ok=true');
+
+$projHp = $runEndpoint(<<<'PHP'
+$_SERVER['REQUEST_METHOD'] = 'POST';
+function initLang(): void {}
+function getUiLang(): string { return 'en'; }
+function apiJsonBody(): array { return ['_hp' => 'bot-filled']; }
+function getDB(): never { throw new RuntimeException('DB should not be called on honeypot'); }
+PHP, 'api/v1/site/projects.php');
+assertSame(200, $projHp['reply']['status'] ?? null, 'projects.php returns 200 on _hp honeypot without DB access');
+assertSame(true, $projHp['reply']['body']['ok'] ?? null, 'projects.php honeypot returns ok=true');
+
+// 13e. Auth callback/local guards static regression checks
+assertTrue(str_contains($kcCbSrc, 'hash_equals('), 'keycloak-callback.php compares OAuth state with hash_equals');
+assertSame(false, str_contains($kcCbSrc, 'die('), 'keycloak-callback.php redirects instead of calling die() on errors');
+$localLoginSrc = (string)file_get_contents($rootDir . '/auth/local-login.php');
+assertTrue(str_contains($localLoginSrc, "hash('sha256', \$token)"), 'auth/local-login.php stores SHA-256 hash of local_remember_token');
+$kcGuardPos = strpos($localLoginSrc, "KC_URL !== ''");
+$adminQueryPos = strpos($localLoginSrc, 'admin_password_hash');
+$regularQueryPos = strpos($localLoginSrc, 'local_password_hash');
+assertTrue(
+    $kcGuardPos !== false && $adminQueryPos !== false && $regularQueryPos !== false
+    && $kcGuardPos > $adminQueryPos && $kcGuardPos < $regularQueryPos,
+    'auth/local-login.php blocks regular local accounts in Keycloak mode while keeping break-glass admin_username login'
+);
+$localRegSrc = (string)file_get_contents($rootDir . '/auth/local-register.php');
+assertTrue(str_contains($localRegSrc, "KC_URL !== ''"), 'auth/local-register.php blocks local registration in Keycloak mode');
+assertTrue(str_contains($localRegSrc, 'lastInsertId()'), 'auth/local-register.php reads new user id via per-connection lastInsertId()');

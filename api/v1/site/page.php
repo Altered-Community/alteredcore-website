@@ -4,8 +4,9 @@ initLang();
 
 $lang = getLang();
 $uiLang = getUiLang();
-$slug = trim((string)($_GET['slug'] ?? ''));
-$navId = (int)($_GET['nav'] ?? 0);
+$slug = is_string($_GET['slug'] ?? null) ? trim($_GET['slug']) : '';
+$rawNav = $_GET['nav'] ?? 0;
+$navId = is_scalar($rawNav) ? (int)$rawNav : 0;
 
 if ($slug === 'privacy') {
     $content = getSetting('privacy_content_' . $lang)
@@ -33,17 +34,21 @@ if ($navId > 0 || $slug === 'iframe') {
     if (!$navItem) {
         apiReply(404, ['error' => 'Iframe page not found.']);
     }
+    $iframeUrl = resolveUrlLang((string)($navItem['url'] ?? ''));
+    if (class_exists('FeaturePolicy') && FeaturePolicy::current()->isUrlBlocked($iframeUrl)) {
+        apiReply(404, ['error' => 'Iframe page not found.']);
+    }
+    $navTitle = ($navItem['label_' . $lang] ?? '') ?: ($navItem['label_en'] ?? '');
     apiReply(200, [
         'type'        => 'iframe',
         'navId'       => $navId,
-        'title'       => (string)($navItem['label_' . $lang] ?? $navItem['label_en'] ?? ''),
-        'iframeUrl'   => resolveUrlLang((string)($navItem['url'] ?? '')),
+        'title'       => (string)$navTitle,
+        'iframeUrl'   => $iframeUrl,
         'isFullwidth' => !empty($navItem['is_fullwidth']),
     ]);
 }
 
-$slug = preg_replace('/[^a-z0-9_-]/', '', $slug);
-if ($slug === '') {
+if ($slug === '' || !preg_match('/^[a-z0-9_-]+$/', $slug)) {
     apiReply(404, ['error' => 'Page not found.']);
 }
 

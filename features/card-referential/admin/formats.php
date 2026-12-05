@@ -15,7 +15,7 @@ const CR_FORMATS_OUTCOME = 'cr_formats_outcome'; // session key: the last public
 
 $canEdit = adminCanEdit();
 $errors  = [];
-$action  = (string) ($_POST['action'] ?? '');
+$action  = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && in_array($action, ['publish_formats', 'publish_deckfmt'], true)) {
     if (($e = crPostError()) !== null) {
         $errors[] = $e;
@@ -25,9 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && in_array($action,
             $data = is_array($r['data']) ? $r['data'] : [];
             if ($action === 'publish_formats') {
                 [$tone, $text] = crFormatsPublishOutcome($data);
-                $_SESSION[CR_FORMATS_OUTCOME] = ['tone' => $tone, 'text' => $text, 'url' => null];
+                crSessionSet(CR_FORMATS_OUTCOME, ['tone' => $tone, 'text' => $text, 'url' => null]);
             } else {
-                $_SESSION[CR_FORMATS_OUTCOME] = ['tone' => 'success', 'text' => crDeckfmtPublishOutcome($data), 'url' => $data['manifestUrl'] ?? null];
+                crSessionSet(CR_FORMATS_OUTCOME, ['tone' => 'success', 'text' => crDeckfmtPublishOutcome($data), 'url' => $data['manifestUrl'] ?? null]);
             }
             redirect(crAdminUrl(CR_SECTION_FORMATS));
         }
@@ -36,8 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && in_array($action,
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && $action === 'activate_season') {
-    $format = (string) ($_POST['format'] ?? '');
-    $season = (string) ($_POST['season'] ?? '');
+    $format = is_string($_POST['format'] ?? null) ? $_POST['format'] : '';
+    $season = is_string($_POST['season'] ?? null) ? $_POST['season'] : '';
     if (($e = crPostError()) !== null) {
         $errors[] = $e;
     } elseif (preg_match('/^[A-Za-z0-9_-]{1,40}$/', $format) !== 1 || preg_match('/^[A-Za-z0-9_-]{1,40}$/', $season) !== 1) {
@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && $action === 'acti
                 saveSetting('uniques_frontier_format_synced_at', (string) time());
             }
             [$tone, $text] = crSeasonActivationOutcome($data);
-            $_SESSION[CR_FORMATS_OUTCOME] = ['tone' => $tone, 'text' => $text, 'url' => null];
+            crSessionSet(CR_FORMATS_OUTCOME, ['tone' => $tone, 'text' => $text, 'url' => null]);
             redirect(crAdminUrl(CR_SECTION_FORMATS));
         }
         $errors[] = $r['error'];
@@ -62,8 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && $action === 'acti
 
 if (!crPageStart(crT('formats_title'), 'list-checks', crT('formats_subtitle'))) return;
 
-$outcome = $_SESSION[CR_FORMATS_OUTCOME] ?? null;
-unset($_SESSION[CR_FORMATS_OUTCOME]);
+$outcome = crSessionPull(CR_FORMATS_OUTCOME);
 
 $res = crGetMany([
     'formats'    => ['/api/formats', []],
@@ -79,8 +78,9 @@ $pubError   = static fn(array $r): string => !$r['ok'] && $r['status'] !== 404 ?
 
 if (is_array($outcome)) {
     echo crNotice((string) $outcome['tone'], (string) $outcome['text'], null, $outcome['tone'] === 'success' ? 'circle-check' : 'info');
-    if (!empty($outcome['url'])) {
-        echo '<p class="ac-text-small mb-0"><a href="' . h((string) $outcome['url']) . '" target="_blank" rel="noopener">'
+    $safeOutcomeUrl = crSafeHttpUrl($outcome['url'] ?? null);
+    if ($safeOutcomeUrl !== null) {
+        echo '<p class="ac-text-small mb-0"><a href="' . h($safeOutcomeUrl) . '" target="_blank" rel="noopener noreferrer">'
             . ac_icon('external-link', 'ac-icon--14') . ' ' . h(crT('deckfmt_manifest')) . '</a></p>';
     }
 }
@@ -101,8 +101,8 @@ foreach ($groups as $g) $groupOf[(string) ($g['code'] ?? '')] = (string) ($g['la
         <p class="mb-0">
             <?php if (!empty($formatsPub['published'])): ?>
                 <?= h(crT('formats_published_line', (int) ($formatsPub['version'] ?? 0), crDate($formatsPub['publishedAt'] ?? null), (string) ($formatsPub['publishedBy'] ?? ''))) ?>
-                <?php if (!empty($formatsPub['url'])): ?>
-                · <a href="<?= h((string) $formatsPub['url']) ?>" target="_blank" rel="noopener"><?= ac_icon('external-link', 'ac-icon--14') ?> deck-formats.json</a>
+                <?php $safeFormatsUrl = crSafeHttpUrl($formatsPub['url'] ?? null); if ($safeFormatsUrl !== null): ?>
+                · <a href="<?= h($safeFormatsUrl) ?>" target="_blank" rel="noopener noreferrer"><?= ac_icon('external-link', 'ac-icon--14') ?> deck-formats.json</a>
                 <?php endif; ?>
                 <?php if (empty($formatsPub['upToDate'])): ?><br><span class="ac-text-small"><?= h(crT('formats_pending_text')) ?></span><?php endif; ?>
             <?php else: ?>
@@ -242,8 +242,8 @@ $plan = $res['plan']['data'] ?? [];
         <p class="mb-0">
             <?php if (!empty($deckfmtPub['publishedAt'])): ?>
                 <?= h(crT('deckfmt_published_line', crDate($deckfmtPub['publishedAt']))) ?>
-                <?php if (!empty($deckfmtPub['manifestUrl'])): ?>
-                · <a href="<?= h((string) $deckfmtPub['manifestUrl']) ?>" target="_blank" rel="noopener"><?= ac_icon('external-link', 'ac-icon--14') ?> <?= h(crT('deckfmt_manifest')) ?></a>
+                <?php $safeManifestUrl = crSafeHttpUrl($deckfmtPub['manifestUrl'] ?? null); if ($safeManifestUrl !== null): ?>
+                · <a href="<?= h($safeManifestUrl) ?>" target="_blank" rel="noopener noreferrer"><?= ac_icon('external-link', 'ac-icon--14') ?> <?= h(crT('deckfmt_manifest')) ?></a>
                 <?php endif; ?>
             <?php else: ?>
                 <?= h(crT('deckfmt_never')) ?>

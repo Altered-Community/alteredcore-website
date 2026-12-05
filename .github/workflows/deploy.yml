@@ -244,11 +244,27 @@ jobs:
           script: |
             TARGET_DIR="${{ vars.DEPLOY_SERVER_DIR }}"
             cd "${TARGET_DIR:-$HOME}"
-            # Supprime les anciennes pages PHP cœur remplacées par la Full-SPA (préserve pages/rss.php, pages/template_code.php et code pages)
+            # Migre une fois les fichiers JSON édités en admin depuis l'ancien dossier plugins/ avant bootstrap.php (ne jamais écraser)
+            mkdir -p features/cards/data features/events/data
+            for f in plugins/core-altered-cards/data/*.json; do
+              [ -f "$f" ] && cp -n "$f" features/cards/data/ || true
+            done
+            for f in plugins/reunion-events/data/*.json; do
+              [ -f "$f" ] && cp -n "$f" features/events/data/ || true
+            done
+            # Supprime les anciens plugins intégrés et pages PHP cœur remplacés par features/ et la Full-SPA
+            # (préserve pages/rss.php, pages/template_code.php, les code pages, plugins/.htaccess et d'éventuels plugins externes comme plugins/rules)
             rm -f pages/index.php pages/home.php pages/news.php pages/news-detail.php pages/login.php \
                   pages/register.php pages/account.php pages/projects.php pages/discover.php \
                   pages/feedback.php pages/privacy.php pages/iframe.php pages/design-system.php \
                   pages/maintenance.php pages/404.php pages/_router.php pages/template.php \
-                  api/v1/site/discover.php .deploy-hashes/data_discover .deploy-hashes/feature_equinox-import .deploy-hashes/themes
-            rm -rf data/discover features/equinox-import themes pages/_discover
+                  api/v1/site/discover.php plugins/plugin.schema.json bin/plugins.php \
+                  .deploy-hashes/data_discover .deploy-hashes/feature_equinox-import .deploy-hashes/themes \
+                  .deploy-hashes/plugin_*
+            rm -rf data/discover features/equinox-import themes pages/_discover \
+                   plugins/core-altered-cards plugins/card-referential plugins/card-scan \
+                   plugins/deck-contest-vote plugins/equinox-deck-import plugins/hello-world \
+                   plugins/hero-tier-list plugins/hidden-creatures plugins/ownership \
+                   plugins/rebuilder plugins/reunion-events plugins/tournament-reports \
+                   frontend/rebuilder frontend/hero-tier-list
             ${{ vars.PHP_BIN || 'php' }} sql/bootstrap.php

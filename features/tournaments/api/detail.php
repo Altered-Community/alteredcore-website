@@ -5,9 +5,12 @@ require_once __DIR__ . '/../config.php';
 
 $userId = kcCurrentUserId();
 
-$tournamentId = trim((string)($_GET['id'] ?? ''));
+$tournamentId = is_string($_GET['id'] ?? null) ? trim($_GET['id']) : '';
 if ($tournamentId === '') {
     apiReply(400, ['error' => 'Missing tournament id']);
+}
+if (!trIsValidPathId($tournamentId)) {
+    apiReply(400, ['error' => 'Invalid tournament id']);
 }
 
 if (!$userId) {
@@ -21,11 +24,16 @@ if (!$userId) {
 $live = trFetchLiveTournament($tournamentId, $userId);
 if (!$live['ok']) {
     if (!empty($live['authExpired'])) {
-        apiAuthExpiredReply([
-            'loggedIn'     => false,
+        $kcMode  = trIsKeycloakMode();
+        $payload = [
+            'loggedIn'     => !$kcMode,
             'tournamentId' => $tournamentId,
             'error'        => (string)($live['error'] ?? 'Unauthorized'),
-        ]);
+        ];
+        if ($kcMode) {
+            apiAuthExpiredReply($payload);
+        }
+        apiReply(401, $payload);
     }
     $errStatus = ($live['status'] ?? null) === 404
         ? 404

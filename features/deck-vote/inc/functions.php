@@ -150,10 +150,30 @@ function dcvRefreshDecks(array $decks): int {
     return $done;
 }
 
-/** Decks whose decklist was never fetched (or cached before the current format), fetched now so that the page is complete on its first view. */
-function dcvFillMissingDecks(array $decks): array {
+/** Backoff marker written when an automatic decklist refresh cannot hydrate all missing decks. */
+function dcvRefreshBackoffPath(): string {
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-dcv-refresh.fail';
+}
+
+/** Decks whose decklist was never fetched (or cached before the current format), fetched now with failure backoff. */
+function dcvFillMissingDecks(array $decks, int $backoffSeconds = 180): array {
     $missing = array_values(array_filter($decks, fn($d) => $d['deck_uuid'] !== '' && !str_contains((string)$d['data'], '"hero_ref"')));
-    if (!$missing || dcvRefreshDecks($missing) === 0) return $decks;
+    $marker  = dcvRefreshBackoffPath();
+    if (!$missing) {
+        if (is_file($marker)) @unlink($marker);
+        return $decks;
+    }
+    $mtime = is_file($marker) ? @filemtime($marker) : false;
+    if ($mtime !== false && (time() - $mtime) < $backoffSeconds) {
+        return $decks;
+    }
+    $refreshed = dcvRefreshDecks($missing);
+    if ($refreshed < count($missing)) {
+        @file_put_contents($marker, (string)time(), LOCK_EX);
+    } elseif (is_file($marker)) {
+        @unlink($marker);
+    }
+    if ($refreshed === 0) return $decks;
     return dcvDecks();
 }
 

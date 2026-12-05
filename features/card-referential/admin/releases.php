@@ -6,7 +6,7 @@ require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
 const CR_SECTION_RELEASES = 'cardref-releases';
-const CR_ENTITY_TYPES = ['cardFamily', 'print', 'uniquePrint', 'printEffects', 'effectFragment', 'loreStory', 'format', 'banlist', 'formatSeason', 'uniqueAllowlist', 'erratum'];
+const CR_ENTITY_TYPES = ['cardFamily', 'print', 'uniquePrint', 'printEffects', 'effectFragment', 'loreStory', 'ruling', 'format', 'banlist', 'formatSeason', 'uniqueAllowlist', 'erratum'];
 
 $canEdit = adminCanEdit();
 $errors  = [];
@@ -28,11 +28,12 @@ if (!crPageStart(crT('releases_title'), 'git-branch', crT('releases_subtitle')))
 $tab        = ($_GET['tab'] ?? '') === 'releases' ? 'releases' : 'pending';
 $page       = max(1, (int) ($_GET['page'] ?? 1));
 $entityType = in_array($_GET['type'] ?? '', CR_ENTITY_TYPES, true) ? $_GET['type'] : '';
-$mine       = !empty($_GET['mine']) && crActorId() !== '';
+$actorId    = crActorId();
+$mine       = !empty($_GET['mine']) && $actorId !== '';
 
 $requests = ['releases' => ['/api/admin/releases', []]];
 if ($tab === 'pending') {
-    $requests['changes'] = ['/api/admin/changes', ['pending' => 'true', 'entityType' => $entityType, 'actorId' => $mine ? crActorId() : null, 'page' => $page]];
+    $requests['changes'] = ['/api/admin/changes', ['pending' => 'true', 'entityType' => $entityType, 'actorId' => $mine ? $actorId : null, 'page' => $page]];
 }
 $res = crGetMany($requests);
 if (!$res['releases']['ok']) {
@@ -94,7 +95,7 @@ if ($tab === 'pending'):
                 <?php endforeach; ?>
             </select>
         </div>
-        <?php if (crActorId() !== ''): ?>
+        <?php if ($actorId !== ''): ?>
         <label class="ac-check"><input type="checkbox" name="mine" value="1"<?= $mine ? ' checked' : '' ?> onchange="this.form.submit()"> <?= h(crT('only_mine')) ?></label>
         <?php endif; ?>
         <noscript><button type="submit" class="ac-button ac-button--secondary ac-button--sm"><?= h(crT('filter')) ?></button></noscript>

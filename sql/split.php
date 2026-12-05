@@ -36,14 +36,39 @@ function sqlSplitStatements(string $sql): array {
             continue;
         }
 
-        // Strip `--` line comments outside quotes (mirrors previous /^\s*--.*$/m stripping).
-        if ($ch === '-' && $i + 1 < $len && $sql[$i + 1] === '-') {
+        // Strip `--` line comments outside quotes (MySQL requires whitespace or EOF after `--`,
+        // preserving arithmetic expressions like `SELECT 1--2`).
+        if (
+            $ch === '-'
+            && $i + 1 < $len
+            && $sql[$i + 1] === '-'
+            && ($i + 2 >= $len || $sql[$i + 2] === ' ' || $sql[$i + 2] === "\t" || $sql[$i + 2] === "\r" || $sql[$i + 2] === "\n")
+        ) {
             $nl = strpos($sql, "\n", $i + 2);
             if ($nl === false) {
                 break;
             }
             $i = $nl;
             $buf .= "\n";
+            continue;
+        }
+
+        // Skip `/* ... */` block comments outside quotes (while preserving MySQL `/*!...*/` executable comments).
+        if ($ch === '/' && $i + 1 < $len && $sql[$i + 1] === '*') {
+            $isExec = ($i + 2 < $len && $sql[$i + 2] === '!');
+            $end = strpos($sql, '*/', $i + 2);
+            if ($end === false) {
+                if ($isExec) {
+                    $buf .= substr($sql, $i);
+                }
+                break;
+            }
+            if ($isExec) {
+                $buf .= substr($sql, $i, ($end + 2) - $i);
+            } else {
+                $buf .= ' ';
+            }
+            $i = $end + 1;
             continue;
         }
 

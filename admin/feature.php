@@ -1,7 +1,8 @@
 <?php
 require_once dirname(__DIR__) . '/includes/functions.php';
 
-$_sectionSlug = preg_replace('/[^a-z0-9_-]/', '', $_GET['section'] ?? '');
+$_rawSection  = is_string($_GET['section'] ?? null) ? $_GET['section'] : '';
+$_sectionSlug = preg_replace('/[^a-z0-9_-]/', '', $_rawSection) ?? '';
 
 $_targetFile  = null;
 $_sectionInfo = null;

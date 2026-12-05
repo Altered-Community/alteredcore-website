@@ -2,21 +2,25 @@
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
 
-header('Content-Type: application/json');
+header('Cache-Control: private, no-store');
+header('X-Content-Type-Options: nosniff');
+header('Content-Type: application/json; charset=UTF-8');
 
-if (!adminCanEdit()) {
+if (!canViewAdminPanelEffective() || !adminCanEdit()) {
     http_response_code(403);
     echo json_encode(['error' => 'Forbidden']);
     exit;
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Allow: POST');
     http_response_code(405);
     echo json_encode(['error' => 'Method not allowed']);
     exit;
 }
 
-if (!csrfValid($_POST['csrf_token'] ?? '')) {
+$csrfToken = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+if (!csrfValid($csrfToken)) {
     http_response_code(403);
     echo json_encode(['error' => 'Invalid CSRF token']);
     exit;
@@ -31,6 +35,16 @@ if (!defined('TRANSLATE_URL') || !defined('TRANSLATE_API_KEY')) {
 $content = $_POST['content'] ?? '';
 $source  = $_POST['source']  ?? '';
 $target  = $_POST['target']  ?? '';
+if (!is_string($content) || !is_string($source) || !is_string($target)) {
+    http_response_code(400);
+    echo json_encode(['error' => 'Invalid input']);
+    exit;
+}
+if (strlen($content) > 200000) {
+    http_response_code(413);
+    echo json_encode(['error' => 'Content too large']);
+    exit;
+}
 
 $allowed = ['en', 'fr'];
 if (!in_array($source, $allowed, true) || !in_array($target, $allowed, true) || $source === $target) {

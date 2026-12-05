@@ -3,6 +3,41 @@
  * Shared helpers for `/api/v1/site/*` BFF endpoints.
  */
 
+/** Safely coerce a scalar request value to string; arrays/objects/null return $default. */
+function spaSiteStr(mixed $value, string $default = ''): string
+{
+    return is_scalar($value) ? (string)$value : $default;
+}
+
+/**
+ * Seconds remaining on a session-scoped cooldown bucket (0 when inactive or no active session).
+ */
+function spaSiteCooldownRemaining(string $bucket, int $windowSecs): int
+{
+    if ($windowSecs <= 0 || session_status() !== PHP_SESSION_ACTIVE) {
+        return 0;
+    }
+    $raw = $_SESSION['_ac_rl'][$bucket] ?? 0;
+    $lastAt = is_int($raw) ? $raw : (is_numeric($raw) ? (int)$raw : 0);
+    if ($lastAt <= 0) {
+        return 0;
+    }
+    $elapsed = time() - $lastAt;
+    return ($elapsed >= 0 && $elapsed < $windowSecs) ? ($windowSecs - $elapsed) : 0;
+}
+
+/** Record the current timestamp for a session-scoped cooldown bucket. */
+function spaSiteMarkCooldown(string $bucket): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return;
+    }
+    if (!isset($_SESSION['_ac_rl']) || !is_array($_SESSION['_ac_rl'])) {
+        $_SESSION['_ac_rl'] = [];
+    }
+    $_SESSION['_ac_rl'][$bucket] = time();
+}
+
 /** @return array<string, mixed> */
 function spaSiteReadInput(): array
 {
@@ -17,7 +52,7 @@ function spaSerializeNewsItem(array $news): array
     $date = (string)($news['published_at'] ?? $news['created_at'] ?? '');
     $img = (string)($news['image'] ?? '');
     $imgUrl = $img !== ''
-        ? (strpos($img, 'http') === 0 ? $img : assetUrl($img))
+        ? (preg_match('#^https?://#i', $img) ? $img : assetUrl($img))
         : null;
     $youtubeUrl = !$isRss && !empty($news['youtube_url'])
         ? youtubeEmbedUrl((string)$news['youtube_url'])

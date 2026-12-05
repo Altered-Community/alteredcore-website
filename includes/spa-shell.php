@@ -147,7 +147,7 @@ function spaResolveNavUrl(string $rawUrl, int $id, bool $isIframe): string
             $rawUrl
         );
     }
-    if ($base !== '' && $resolved[0] === '/' && strpos($resolved, $base . '/') !== 0 && $resolved !== $base) {
+    if ($base !== '' && $resolved[0] === '/' && strpos($resolved, '//') !== 0 && strpos($resolved, $base . '/') !== 0 && $resolved !== $base) {
         return $base . $resolved;
     }
     return $resolved;
@@ -526,8 +526,9 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
     $logoWidth   = null;
     $logoHeight  = null;
     if ($rawLogoPath !== '' && strpos($rawLogoPath, 'http://') !== 0 && strpos($rawLogoPath, 'https://') !== 0) {
-        $logoFile = dirname(__DIR__) . '/' . ltrim($rawLogoPath, '/');
-        if (is_file($logoFile)) {
+        $safeLogoRel = spaShellSafePath(ltrim($rawLogoPath, '/'));
+        $logoFile = $safeLogoRel !== null ? (dirname(__DIR__) . '/' . $safeLogoRel) : '';
+        if ($logoFile !== '' && is_file($logoFile)) {
             $logoSize = @getimagesize($logoFile);
             if (is_array($logoSize) && !empty($logoSize[0]) && !empty($logoSize[1])) {
                 $logoWidth  = (int)$logoSize[0];
@@ -642,12 +643,12 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
         return $meta;
     }
 
-    if (!preg_match('#^/pages/([a-z0-9_-]+)(?:/(.*))?$#', $relTrimmed, $m)) {
+    if (!preg_match('#^/pages/([a-z0-9_-]+)(?:/(.*))?$#i', $relTrimmed, $m)) {
         $meta['status'] = 404;
         $meta['robots'] = 'noindex, nofollow';
         return $meta;
     }
-    $slug    = $m[1];
+    $slug    = strtolower($m[1]);
     $subPath = (string)($m[2] ?? '');
 
     $aliasGroups = array_key_exists('slugAliasGroups', $ctx) ? $ctx['slugAliasGroups'] : null;
@@ -699,8 +700,8 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     }
 
     if ($slug === 'news-detail') {
-        $newsSlug = !empty($query['slug']) ? (string)$query['slug'] : null;
-        $newsId   = !empty($query['id']) ? (int)$query['id'] : 0;
+        $newsSlug = isset($query['slug']) && is_string($query['slug']) && $query['slug'] !== '' ? $query['slug'] : null;
+        $newsId   = isset($query['id']) && is_scalar($query['id']) ? (int)$query['id'] : 0;
         $news     = ($ctx['getNews'])($newsSlug, $newsId);
         if (!$news) {
             $meta['status'] = 404;
@@ -749,6 +750,13 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     ];
     if (isset($coreTitles[$slug])) {
         $meta['title'] = $coreTitles[$slug][$uiLang] ?? $coreTitles[$slug]['en'];
+        if ($slug === 'design-system') {
+            $meta['robots'] = 'noindex, nofollow';
+        } elseif ($slug === 'discover') {
+            $meta['description'] = $uiLang === 'fr'
+                ? 'Un jeu de cartes, gratuit en ligne, maintenu par une communauté.'
+                : 'A card game, free to play online, maintained by a community.';
+        }
         return $meta;
     }
 
@@ -788,7 +796,7 @@ function spaResolveRouteMeta(string $requestPath, array $query, ?array $spaHooks
     $policy        = FeaturePolicy::current($isAdmin);
     $hooks         = $spaHooks ?? $policy->spaHooks();
     $uiLang        = getUiLang();
-    $isNewsPreview = !empty($query['preview']) && function_exists('adminHasSection') && adminHasSection('news');
+    $isNewsPreview = !empty($query['preview']) && $isAdminOverride !== false && function_exists('adminHasSection') && adminHasSection('news');
     $maintTitle    = function_exists('maintenanceContent') ? maintenanceContent($uiLang)['title'] : '';
 
     return spaResolveRouteMetaWith($requestPath, $query, [
