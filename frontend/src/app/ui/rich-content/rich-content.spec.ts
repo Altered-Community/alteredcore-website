@@ -1,12 +1,22 @@
 import { DOCUMENT } from '@angular/common';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { vi } from 'vitest';
+import { Router, provideRouter } from '@angular/router';
+import { afterEach, vi } from 'vitest';
+import { CardCatalogService } from '../../features/shared/domain/card-catalog.service';
 import { AcOverlayService } from '../overlay';
+import { RichCardLightboxOverlay } from './rich-card-lightbox';
 import { AcRichContent } from './rich-content';
 import { needsBlockScope } from './rich-scripts';
 
+@Component({ selector: 'ac-dummy-card-page', template: '<p>card</p>' })
+class DummyCardPage {}
+
 describe('AcRichContent', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
   it('replaces inert CMS inline scripts, wraps const/let/class scripts only, and strips legacy shell scripts when executeScripts is true', async () => {
     const docHadOwnBefore = Object.prototype.hasOwnProperty.call(document, 'addEventListener');
     const winHadOwnBefore = Object.prototype.hasOwnProperty.call(window, 'addEventListener');
@@ -155,5 +165,48 @@ describe('AcRichContent', () => {
     embed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     embed.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
     expect(openSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('navigates to card detail without rewinding history when clicking View detail in RichCardLightboxOverlay', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'pages/news', component: DummyCardPage },
+          { path: 'pages/card', component: DummyCardPage },
+        ]),
+        { provide: CardCatalogService, useValue: { byReference: vi.fn() } },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const overlay = TestBed.inject(AcOverlayService);
+    await router.navigateByUrl('/pages/news');
+
+    const goSpy = vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    overlay.open(RichCardLightboxOverlay, {
+      title: 'ALT_CORE_B_AX_01_C',
+      width: 400,
+      bare: true,
+      data: {
+        ref: 'ALT_CORE_B_AX_01_C',
+        unique: false,
+        lang: 'en',
+        imgSrc: 'https://cdn.example/c.webp',
+        detailUrl: '/pages/card?ref=ALT_CORE_B_AX_01_C&card_lang=en',
+      },
+    });
+    TestBed.tick();
+
+    expect(overlay.openCount).toBe(1);
+    const btn = document.querySelector('ac-rich-card-lightbox button[acButton]') as HTMLButtonElement;
+    expect(btn).toBeTruthy();
+
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    TestBed.tick();
+
+    expect(goSpy).not.toHaveBeenCalled();
+    expect(overlay.openCount).toBe(0);
+    expect(router.url).toBe('/pages/card?ref=ALT_CORE_B_AX_01_C&card_lang=en');
   });
 });

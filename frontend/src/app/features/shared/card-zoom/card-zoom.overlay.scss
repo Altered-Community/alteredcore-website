@@ -1,20 +1,26 @@
+/* The arrows stand beside the card (the window is widened for them, see openCardZoom); the card, the controls and the link keep their width. */
 .ac-overlay-body {
+  --arrow: calc(var(--ac-control-md) + var(--ac-space-2));
+  --tilt-pad-y: var(--ac-space-8);
+  --tilt-pad-x: var(--ac-space-6);
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-3);
-  padding: 0;
+  /* Clearance so 3D tilt perspective overshoot isn't clipped by overflow-y: auto. */
+  padding: var(--tilt-pad-y) var(--tilt-pad-x) 0;
   container-type: inline-size;
+}
+.ac-overlay-body:has(> .viewer:last-child) {
+  padding-bottom: var(--tilt-pad-y);
 }
 /* The card gives way to the controls and the link, which always show whole (phone browsers' bars eat the height). */
 .controls,
 .detail {
   flex-shrink: 0;
 }
-/* The arrows stand beside the card (the window is widened for them, see openCardZoom); the card, the controls and the link keep their width. */
-.ac-overlay-body {
-  --arrow: calc(var(--ac-control-md) + var(--ac-space-2));
-}
 .viewer {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: stretch;
   gap: var(--ac-space-2);
@@ -24,6 +30,7 @@
 }
 .navigable {
   --side: var(--arrow);
+  padding-inline: 0;
   .controls,
   .detail {
     margin-inline: var(--side);
@@ -34,6 +41,8 @@
   }
 }
 .arrow {
+  position: relative;
+  z-index: 1;
   align-self: center;
   flex-shrink: 0;
 }

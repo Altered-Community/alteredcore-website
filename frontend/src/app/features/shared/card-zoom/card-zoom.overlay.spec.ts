@@ -1,6 +1,6 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -8,7 +8,10 @@ import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import type { Card } from '../domain/models';
 import { OwnershipApiService, type AltArtChoice } from '../domain/ownership-api.service';
-import { CardZoomOverlay, type CardZoomData } from './card-zoom.overlay';
+import { CardZoomOverlay, type CardZoomData, openCardZoom } from './card-zoom.overlay';
+
+@Component({ selector: 'ac-dummy-card-page', template: '<p>card</p>' })
+class DummyCardPage {}
 
 const SAMPLE_CARD: Card = {
   reference: 'ALT_CORE_B_AX_01_C',
@@ -43,6 +46,7 @@ const MULTI_CHOICE: AltArtChoice = {
 
 describe('CardZoomOverlay', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
 
@@ -175,5 +179,42 @@ describe('CardZoomOverlay', () => {
     expect(secondKeys[0].getAttribute('aria-pressed')).toBe('true');
     expect(secondKeys[1].getAttribute('aria-pressed')).toBe('false');
     expect(el.querySelector('.alt-arts__error')?.textContent).toBeTruthy();
+  });
+
+  it('navigates to /pages/card and closes the overlay when clicking View detail', async () => {
+    TestBed.configureTestingModule({
+      imports: [CardZoomOverlay],
+      providers: [
+        provideRouter([{ path: 'pages/card', component: DummyCardPage }]),
+        { provide: AuthService, useValue: { isLoggedIn: signal(false).asReadonly() } },
+        {
+          provide: FeatureAccess,
+          useValue: {
+            isPageVisible: () => true,
+            canUse: () => false,
+          },
+        },
+      ],
+    });
+
+    const router = TestBed.inject(Router);
+    const overlay = TestBed.inject(AcOverlayService);
+    await router.navigateByUrl('/');
+
+    const goSpy = vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    openCardZoom(overlay, { card: SAMPLE_CARD });
+    TestBed.tick();
+
+    expect(overlay.openCount).toBe(1);
+    const detailLink = document.querySelector('app-card-zoom a.detail') as HTMLAnchorElement;
+    expect(detailLink).toBeTruthy();
+
+    detailLink.click();
+    await new Promise((r) => setTimeout(r, 0));
+    TestBed.tick();
+
+    expect(goSpy).not.toHaveBeenCalled();
+    expect(overlay.openCount).toBe(0);
+    expect(router.url).toMatch(/^\/pages\/card\?ref=ALT_CORE_B_AX_01_C&card_lang=/);
   });
 });

@@ -151,7 +151,7 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
     </div>
 <?php endif; ?>
 
-<form method="post" novalidate>
+<form id="news-edit-form" method="post" novalidate>
     <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
 
     <div class="row g-4">
@@ -305,11 +305,15 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
 
 <script>
 var _saving = false;
+var newsForm = document.getElementById('news-edit-form');
 window.addEventListener('beforeunload', function (e) { if (!_saving) e.preventDefault(); });
-document.querySelector('form').addEventListener('submit', function () { _saving = true; });
+if (newsForm) {
+    newsForm.addEventListener('submit', function () { _saving = true; });
+}
 
 (function () {
-    var csrfToken = document.querySelector('[name="csrf_token"]').value;
+    var csrfInput = newsForm ? newsForm.querySelector('[name="csrf_token"]') : null;
+    var csrfToken = csrfInput ? csrfInput.value : '';
 
     document.querySelectorAll('.translate-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {

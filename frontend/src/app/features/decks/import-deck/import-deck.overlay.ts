@@ -59,6 +59,7 @@ export class ImportDeckOverlay {
   private readonly decksApi = inject(DecksApiService);
   private readonly auth = inject(AuthSession);
   private readonly features = inject(FeatureAccess, { optional: true });
+  private readonly overlay = inject(AcOverlayService, { optional: true });
   protected readonly bp = inject(AcBreakpointService);
   protected readonly name = signal('');
   protected readonly format = signal<DeckFormat>('standard');
@@ -96,9 +97,10 @@ export class ImportDeckOverlay {
   }
 
   protected signIn(): void {
+    this.overlay?.yieldHistoryToNavigation();
     this.ref.close();
     if (this.auth.login) this.auth.login();
-    else void this.router.navigateByUrl('/pages/login');
+    else void this.router.navigateByUrl('/pages/login', { replaceUrl: true });
   }
 
   run(): void {

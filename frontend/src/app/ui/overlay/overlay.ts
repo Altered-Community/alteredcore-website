@@ -129,8 +129,11 @@ export class AcOverlayService {
   constructor() {
     const router = inject(Router);
     router.events.pipe(filter((e): e is NavigationStart => e instanceof NavigationStart)).subscribe((e) => {
+      if (!this.stack.length) return;
       const path = (url: string) => url.split(/[?#]/)[0];
-      if (path(e.url) !== path(router.url)) this.closeAll();
+      if (path(e.url) !== path(router.url)) {
+        this.closeAll({ yieldHistory: e.navigationTrigger !== 'popstate' });
+      }
     });
     if (typeof window !== 'undefined') {
       window.addEventListener('popstate', () => {
@@ -306,8 +309,14 @@ export class AcOverlayService {
     }
   }
 
-  closeAll(): void {
-    [...this.stack].filter((r) => !r.isStep).reverse().forEach((r) => r.close());
+  closeAll(options?: { yieldHistory?: boolean }): void {
+    const yieldHistory = !!options?.yieldHistory && this.stack.length > 0;
+    if (yieldHistory) this.yieldHistory = true;
+    try {
+      [...this.stack].filter((r) => !r.isStep).reverse().forEach((r) => r.close());
+    } finally {
+      if (yieldHistory) this.yieldHistory = false;
+    }
   }
 }
 

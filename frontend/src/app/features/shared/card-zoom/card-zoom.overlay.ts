@@ -39,6 +39,8 @@ export interface CardZoomData {
 
 /** A navigation arrow and its gap, in px (the largest control, touch density). */
 const ARROW_WIDTH = 56;
+/** Horizontal clearance for 3D tilt overshoot when no arrows flank the card (matches `--ac-space-6`). */
+const TILT_PAD_X = 24;
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 
 interface TiltState {
@@ -275,10 +277,6 @@ export class CardZoomOverlay {
     }
   }
 
-  protected close(): void {
-    this.ref.close();
-  }
-
   protected setQuantity(n: number): void {
     this.quantity.set(n);
     this.data().quantity?.change(n);
@@ -330,8 +328,8 @@ export function openCardZoom(overlay: AcOverlayService, data: CardZoomData): AcO
   return overlay.open<CardZoomOverlay, void, CardZoomData>(CardZoomOverlay, {
     title: localizedText(data.card.name, cardLocale()) || data.card.reference,
     data,
-    // 360 px of card; with its siblings, the arrows beside it take 2 × (button + gap) more.
-    width: data.siblings && data.siblings.cards.length > 1 ? 360 + 2 * ARROW_WIDTH : 360,
+    // 360 px of card; with siblings, the arrows take 2 × ARROW_WIDTH; otherwise 2 × TILT_PAD_X keeps the card 360 px wide.
+    width: data.siblings && data.siblings.cards.length > 1 ? 360 + 2 * ARROW_WIDTH : 360 + 2 * TILT_PAD_X,
     bare: true,
   });
 }

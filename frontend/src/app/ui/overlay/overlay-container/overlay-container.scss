@@ -16,6 +16,7 @@
   background: none;
   border-radius: 0;
   box-shadow: none;
+  overflow: visible;
 }
 /* Title kept for screen readers and step focus. */
 :host(.ac-overlay--bare) .head {

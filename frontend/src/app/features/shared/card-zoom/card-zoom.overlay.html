@@ -80,6 +80,6 @@
     </div>
   }
   @if (cardDetailAvailable()) {
-    <a acButton class="detail" icon="info" [fullWidth]="true" routerLink="/pages/card" [queryParams]="detailQuery()" (click)="close()" i18n="@@cardZoom.detail">Accéder au détail</a>
+    <a acButton class="detail" icon="info" [fullWidth]="true" routerLink="/pages/card" [queryParams]="detailQuery()" [replaceUrl]="true" i18n="@@cardZoom.detail">Accéder au détail</a>
   }
 </div>
