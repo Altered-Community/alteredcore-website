@@ -1,4 +1,4 @@
-import { HAND_SIZE, commitMana, drawCard, handPool, handSummary, moveCard, newGame, shuffled, toggleManaPick } from './test-hand';
+import { HAND_SIZE, commitMana, drawCard, handPool, handSummary, moveCard, newGame, requiredStartingMana, shuffled, toggleManaPick } from './test-hand';
 import type { HydratedLine } from './models';
 
 const lines: HydratedLine[] = [
@@ -60,5 +60,19 @@ describe('game mode', () => {
     s = moveCard(s, 9, 'hand', 0);
     expect(s.hand).toEqual([9, 1]);
     expect(moveCard(newGame(order), 5, 'board')).toMatchObject({ phase: 'setup', board: [] });
+  });
+
+  it('allows committing mana on 1–2 card decks via requiredStartingMana()', () => {
+    expect(requiredStartingMana(6)).toBe(3);
+    expect(requiredStartingMana(2)).toBe(2);
+    expect(requiredStartingMana(1)).toBe(1);
+    expect(requiredStartingMana(0)).toBe(0);
+
+    let s = newGame([10, 20]);
+    s = toggleManaPick(s, 10);
+    expect(commitMana(s)).toBe(s);
+    s = toggleManaPick(s, 20);
+    s = commitMana(s);
+    expect(s).toMatchObject({ phase: 'play', hand: [], mana: [10, 20], manaPick: [] });
   });
 });

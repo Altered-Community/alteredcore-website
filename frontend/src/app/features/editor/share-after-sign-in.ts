@@ -19,11 +19,25 @@ export function takeShareAfterSignIn(deckId: string, now = Date.now()): boolean 
   try {
     const raw = sessionStorage.getItem(SHARE_AFTER_SIGN_IN_KEY);
     if (!raw) return false;
-    const entry = JSON.parse(raw) as { deckId?: unknown; at?: unknown };
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      sessionStorage.removeItem(SHARE_AFTER_SIGN_IN_KEY);
+      return false;
+    }
+    const entry = parsed as { deckId?: unknown; at?: unknown };
+    if (typeof entry.deckId !== 'string' || typeof entry.at !== 'number') {
+      sessionStorage.removeItem(SHARE_AFTER_SIGN_IN_KEY);
+      return false;
+    }
     if (entry.deckId !== deckId) return false;
     sessionStorage.removeItem(SHARE_AFTER_SIGN_IN_KEY);
-    return typeof entry.at === 'number' && now - entry.at <= SHARE_AFTER_SIGN_IN_TTL_MS;
+    return now - entry.at <= SHARE_AFTER_SIGN_IN_TTL_MS;
   } catch {
+    try {
+      sessionStorage.removeItem(SHARE_AFTER_SIGN_IN_KEY);
+    } catch {
+      // Storage blocked.
+    }
     return false;
   }
 }

@@ -11,13 +11,19 @@ export interface PrefetchedAnswer {
   body: string;
 }
 
-const pending = new Map<string, Promise<PrefetchedAnswer | null>>();
+const PREFETCH_TTL_MS = 30_000;
+
+interface PendingEntry {
+  promise: Promise<PrefetchedAnswer | null>;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+const pending = new Map<string, PendingEntry>();
 
 export function prefetch(url: string): void {
   if (pending.has(url)) return;
-  pending.set(
-    url,
-    fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+  const entry: PendingEntry = {
+    promise: fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(async (res) => {
         const body = await res.text();
         if (!res.ok) return null;
@@ -26,21 +32,30 @@ export function prefetch(url: string): void {
         return { status: res.status, statusText: res.statusText, headers, url: res.url, body };
       })
       .catch(() => null),
-  );
+    timer: setTimeout(() => {
+      if (pending.get(url) === entry) pending.delete(url);
+    }, PREFETCH_TTL_MS),
+  };
+  pending.set(url, entry);
 }
 
 export function takePrefetched(url: string): Promise<PrefetchedAnswer | null> | undefined {
-  const answer = pending.get(url);
+  const entry = pending.get(url);
+  if (!entry) return undefined;
+  if (entry.timer !== null) clearTimeout(entry.timer);
   pending.delete(url);
-  return answer;
+  return entry.promise;
 }
 
 export function clearPrefetched(): void {
+  for (const entry of pending.values()) {
+    if (entry.timer !== null) clearTimeout(entry.timer);
+  }
   pending.clear();
 }
 
 export function deckApiUrl(base: string, id: string, locale: string): string {
-  return `${base.replace(/\/$/, '')}/api/decks/${encodeURIComponent(id)}?locale=${encodeURIComponent(locale)}`;
+  return `${base.replace(/\/+$/, '')}/api/decks/${encodeURIComponent(id)}?locale=${encodeURIComponent(locale)}`;
 }
 
 /**
@@ -56,7 +71,13 @@ export function prefetchInitialRoute(bootstrap: SiteBootstrapPayload, pathname: 
   const route = toRouteUrl(`${rel}${search}`);
   if (!isBootstrapRouteVisible(bootstrap, route)) return;
   const match = /^\/pages\/decks\/([^/?#]+)/.exec(route);
-  const id = match ? decodeURIComponent(match[1]) : '';
+  if (!match) return;
+  let id: string;
+  try {
+    id = decodeURIComponent(match[1]);
+  } catch {
+    return;
+  }
   if (!id || id === 'new' || id.startsWith('guest-')) return;
   prefetch(deckApiUrl(decks, id, bootstrap.uiLang || 'fr'));
 }

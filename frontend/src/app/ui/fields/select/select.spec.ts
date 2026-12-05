@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { AcSelect, type AcOption } from './select';
 
 const HEROES: AcOption[] = [
@@ -17,6 +18,8 @@ const panel = () => document.querySelector<HTMLElement>('.cdk-overlay-container 
 const options = () => [...(panel()?.querySelectorAll<HTMLElement>('[role=option]') ?? [])];
 const texts = () => options().map((o) => o.querySelector('.ac-listbox__label')?.textContent);
 
+const cleanups: (() => void)[] = [];
+
 function setup(opts: AcOption[], value = '', inputs: Record<string, unknown> = {}) {
   const fixture = TestBed.createComponent(AcSelect);
   fixture.componentRef.setInput('options', opts);
@@ -31,14 +34,30 @@ function setup(opts: AcOption[], value = '', inputs: Record<string, unknown> = {
     target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     fixture.detectChanges();
   };
+  let cleaned = false;
   const done = () => {
+    if (cleaned) return;
+    cleaned = true;
     fixture.destroy();
     el.remove();
   };
+  cleanups.push(done);
   return { fixture, el, trigger, key, done };
 }
 
 describe('AcSelect (ac-listbox)', () => {
+  const origScrollIntoView = Element.prototype.scrollIntoView;
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    while (cleanups.length) cleanups.pop()!();
+    Element.prototype.scrollIntoView = origScrollIntoView;
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
   it('shows the selected option, with its dot, on a combobox button', () => {
     const { trigger, done } = setup(HEROES, 'teija');
     expect(trigger.getAttribute('role')).toBe('combobox');
@@ -68,6 +87,8 @@ describe('AcSelect (ac-listbox)', () => {
     fixture.detectChanges();
     const search = panel()!.querySelector<HTMLInputElement>('.ac-listbox__search input')!;
     expect(search).toBeTruthy();
+    expect(search.getAttribute('role')).toBe('combobox');
+    expect(search.getAttribute('aria-expanded')).toBe('true');
     search.value = 'yz';
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
@@ -76,7 +97,10 @@ describe('AcSelect (ac-listbox)', () => {
     search.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(options()).toHaveLength(0);
-    expect(panel()!.querySelector('.ac-listbox__empty')?.textContent).toContain('zzz');
+    const empty = panel()!.querySelector('.ac-listbox__empty');
+    expect(empty?.textContent).toContain('zzz');
+    expect(empty?.getAttribute('role')).toBe('status');
+    expect(empty?.getAttribute('aria-live')).toBe('polite');
     done();
   });
 
@@ -127,5 +151,17 @@ describe('AcSelect (ac-listbox)', () => {
     expect(panel()).toBeNull();
     expect(fixture.componentInstance.value()).toBe('della');
     done();
+  });
+
+  it('omits trailing comma from triggerName when no option matches and closes when disabled', () => {
+    const { trigger, fixture } = setup(HEROES, 'unknown');
+    expect(trigger.getAttribute('aria-label')).toBe('Hero');
+    trigger.click();
+    fixture.detectChanges();
+    expect(panel()).toBeTruthy();
+
+    fixture.componentRef.setInput('disabled', true);
+    fixture.detectChanges();
+    expect(panel()).toBeNull();
   });
 });

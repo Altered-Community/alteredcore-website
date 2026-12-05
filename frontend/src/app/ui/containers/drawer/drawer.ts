@@ -1,4 +1,4 @@
-import { Component, computed, input, signal, type WritableSignal } from '@angular/core';
+import { Component, DestroyRef, computed, input, signal, type WritableSignal } from '@angular/core';
 import { AcIcon } from '../../icon';
 
 /** Which edge: `end` = the right edge of a panel at the start of the page, `start` = the reverse. */
@@ -70,16 +70,27 @@ export class AcDrawerState {
   readonly leaving = signal(false);
   readonly enter = computed(() => (this.motion() ? `ac-drawer-enter--${this.side}` : null));
   private fallback?: ReturnType<typeof setTimeout>;
+  private destroyed = false;
 
   constructor(
     readonly open: WritableSignal<boolean>,
     private readonly side: AcDrawerSide,
     /** After the panel is shown or hidden (e.g. to move the focus). */
     private readonly changed?: (open: boolean) => void,
-  ) {}
+    destroyRef?: DestroyRef,
+  ) {
+    destroyRef?.onDestroy(() => this.destroy());
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    clearTimeout(this.fallback);
+    this.fallback = undefined;
+    this.leaving.set(false);
+  }
 
   set(next: boolean): void {
-    if (next === this.open() || this.leaving()) return;
+    if (this.destroyed || next === this.open() || this.leaving()) return;
     this.motion.set(true);
     if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.flip();
@@ -95,8 +106,9 @@ export class AcDrawerState {
   }
 
   private done(): void {
-    if (!this.leaving()) return;
+    if (this.destroyed || !this.leaving()) return;
     clearTimeout(this.fallback);
+    this.fallback = undefined;
     this.leaving.set(false);
     this.flip();
   }

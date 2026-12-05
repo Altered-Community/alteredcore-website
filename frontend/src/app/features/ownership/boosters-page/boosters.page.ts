@@ -1,6 +1,7 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
@@ -20,20 +21,23 @@ import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 
 @Component({
   selector: 'app-boosters-page',
-  imports: [AcButton, AcIconButton, AcIcon, AcUniqueCard, OwnershipSubnav],
+  imports: [CdkTrapFocus, AcButton, AcIconButton, AcIcon, AcUniqueCard, OwnershipSubnav],
   host: { '(document:keydown)': 'onKeydown($event)' },
   templateUrl: './boosters.page.html',
   styleUrl: './boosters.page.scss',
 })
-export class BoostersPage implements OnInit {
+export class BoostersPage {
   protected readonly auth = inject(AuthService);
   private readonly ownershipApi = inject(OwnershipApiService);
   private readonly features = inject(FeatureAccess);
   private readonly catalog = inject(CardCatalogService);
   private readonly overlay = inject(AcOverlayService);
   private readonly doc = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly stageDialog = viewChild<ElementRef<HTMLElement>>('stageDialog');
   private triggerBeforeStage: HTMLElement | null = null;
+  private savedBodyOverflow: string | null = null;
+  private loadToken = 0;
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
@@ -65,12 +69,46 @@ export class BoostersPage implements OnInit {
   protected readonly nextBoosterLabel = $localize`:@@boosters.nextBooster:Booster suivant`;
   protected readonly stageAriaLabel = $localize`:@@boosters.stageAria:Ouverture de booster`;
 
-  ngOnInit(): void {
-    if (!this.ownedEnabled() || !this.isLoggedIn()) {
-      this.loading.set(false);
-      return;
-    }
-    void this.load();
+  constructor() {
+    effect(() => {
+      const enabled = this.ownedEnabled();
+      const loggedIn = this.isLoggedIn();
+      if (!enabled || !loggedIn) {
+        this.loadToken++;
+        this.loading.set(false);
+        this.boosters.set([]);
+        this.stageIndex.set(null);
+        this.stageRevealed.set(null);
+        this.unlockBodyScroll();
+        return;
+      }
+      untracked(() => void this.load());
+    });
+    effect(() => {
+      if (this.stageBooster() !== null) {
+        this.lockBodyScroll();
+      } else {
+        this.unlockBodyScroll();
+      }
+    });
+    this.destroyRef.onDestroy(() => {
+      this.loadToken++;
+      this.unlockBodyScroll();
+    });
+  }
+
+  private lockBodyScroll(): void {
+    const body = this.doc.body;
+    if (!body || this.savedBodyOverflow !== null) return;
+    this.savedBodyOverflow = body.style.overflow;
+    body.style.overflow = 'hidden';
+  }
+
+  private unlockBodyScroll(): void {
+    if (this.savedBodyOverflow === null) return;
+    const body = this.doc.body;
+    if (body) body.style.overflow = this.savedBodyOverflow;
+    this.savedBodyOverflow = null;
   }
 
   protected markImageBroken(key: string): void {
@@ -82,21 +120,26 @@ export class BoostersPage implements OnInit {
   }
 
   private async load(preserveError = false): Promise<void> {
+    const token = ++this.loadToken;
     if (!preserveError) {
       this.loading.set(true);
       this.error.set(null);
     }
     try {
       const list = await firstValueFrom(this.ownershipApi.listBoosters());
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.boosters.set(list.filter((b) => (b.quantity ?? 0) > 0));
     } catch (err: unknown) {
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       if (err instanceof HttpErrorResponse && err.status === 401) {
         this.authExpired.set(true);
       } else {
         this.error.set(this.extractErrorMessage(err, $localize`:@@boosters.loadError:Impossible de charger vos boosters.`));
       }
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken && !this.destroyRef.destroyed) {
+        this.loading.set(false);
+      }
     }
   }
 

@@ -36,14 +36,14 @@
             }
           </span>
         </button>
-        <button type="button" class="bar-hero-swap" aria-haspopup="dialog" [attr.aria-label]="heroButtonLabel()" [title]="heroButtonLabel()" (click)="changeHero()">
+        <button type="button" class="bar-hero-swap" aria-haspopup="dialog" [disabled]="migrating()" [attr.aria-label]="heroButtonLabel()" [title]="heroButtonLabel()" (click)="changeHero()">
           <ac-icon name="arrow-left-right" [size]="12" [strokeWidth]="2.4" />
         </button>
       </span>
     }
     @if (deckTitle) {
       <button titles type="button" class="bar-deck" aria-haspopup="dialog" [attr.aria-label]="overviewLabel()" (click)="openOverview()">
-        <span class="bar-deck-name">{{ deck.name() || 'Deck' }}</span>
+        <span class="bar-deck-name">{{ deck.name() || labels.deck }}</span>
         <span class="bar-deck-sub">
           @if (rarityLimits().length) {
             <ac-rarity-limits [limits]="rarityLimits()" [commons]="deck.stats().rarity.C" [dense]="true" />
@@ -84,9 +84,18 @@
 }
 
 @if (deck.loadError()) {
-  <div class="page state">
-    <p>{{ deck.error() }}</p>
-    <a acButton variant="secondary" routerLink="/pages/decks" i18n="@@editor.backToDecks">Retour à mes decks</a>
+  <div class="page state" role="alert">
+    <ac-icon class="state-icon" [name]="deck.loadError() === 'private' ? 'lock' : 'circle-alert'" [size]="22" />
+    <p class="state-title">{{ deck.error() }}</p>
+    @if (deck.loadError() === 'server' || deck.loadError() === 'network') {
+      <p class="state-hint" i18n="@@deck.page.apiLater">L’API est actuellement indisponible. Veuillez réessayer plus tard.</p>
+    }
+    <div class="state-actions">
+      @if (deck.loadError() === 'private' && !auth.isLoggedIn()) {
+        <button type="button" acButton (click)="auth.login()" i18n="@@deck.page.signIn">Se connecter</button>
+      }
+      <a acButton variant="secondary" routerLink="/pages/decks" i18n="@@editor.backToDecks">Retour à mes decks</a>
+    </div>
   </div>
 } @else {
   @if (deck.opening()) {
@@ -97,7 +106,8 @@
       <div class="top">
         <app-deck-bar
           [reduced]="effectiveView() !== 'apercu'"
-          [editable]="deck.editable()"
+          [editable]="canEdit()"
+          [showProblems]="deck.steppersShown()"
           [legality]="legality()"
           [highlight]="highlight()"
           (openSettings)="openSettings()"
@@ -112,9 +122,9 @@
                   <span acSkeleton="control-sm"></span>
                 }
               } @else {
-                <!-- « Partager », « Copier en image » (their width in French), « ⋯ ». -->
-                <span acSkeleton="control-sm" width="95px"></span>
-                <span acSkeleton="control-sm" width="141px"></span>
+                <!-- « Partager », « Copier en image » (their settled width in French: 294 px total), « ⋯ ». -->
+                <span acSkeleton="control-sm" width="100px"></span>
+                <span acSkeleton="control-sm" width="150px"></span>
                 <span acSkeleton="control-sm" width="var(--ac-control-sm)"></span>
               }
             } @else {
@@ -127,12 +137,12 @@
             </button>
             @if (effectiveView() === 'apercu') {
               @if (imageSource(); as source) {
-                <app-deck-image-export size="sm" [source]="source" [name]="deck.name()" (notice)="flash($event)" />
+                <app-deck-image-export size="sm" [source]="source" [resolveSource]="resolveImageSource" [prepare]="prepareImageSave" [name]="deck.name()" (notice)="flash($event)" />
               }
               <button acButton variant="secondary" size="sm" icon="copy" (click)="copyList()" i18n="@@deck.page.copyList">Copier la liste</button>
               <button acButton variant="secondary" size="sm" icon="copy-plus" (click)="duplicate()" i18n="@@deck.page.duplicate">Dupliquer</button>
               @if (deck.editable()) {
-                <button acButton variant="danger" size="sm" icon="trash-2" (click)="remove()" i18n="@@deck.page.delete">Supprimer</button>
+                <button acButton variant="danger" size="sm" icon="trash-2" [disabled]="migrating()" (click)="remove()" i18n="@@deck.page.delete">Supprimer</button>
               }
             } @else {
               @if (imageSource()) {
@@ -169,7 +179,7 @@
           }
           <!-- Until the owner is known, the switch and the buttons have their places (in skeleton,
                at their widths): the row wraps, at narrow widths, before they come rather than when they do. -->
-          @if (effectiveView() === 'apercu' && !bp.compact()) {
+          @if (effectiveView() === 'apercu') {
             @if (altArts.canChoose()) {
               <ac-switch label="Regrouper les illustrations" i18n-label="@@editor.stackPrints" [checked]="altArts.stackPrints()" (checkedChange)="altArts.stackPrints.set($event)" />
             } @else if (altArts.tokensChoice() === null) {
@@ -177,12 +187,12 @@
             }
           }
           @if (altArts.canChoose()) {
-            <button acButton variant="secondary" size="sm" icon="layers" aria-haspopup="dialog" (click)="chooseTokenArts()" i18n="@@editor.tokenArts.short">Arts des jetons</button>
+            <button acButton variant="secondary" size="sm" icon="layers" aria-haspopup="dialog" [disabled]="migrating()" (click)="chooseTokenArts()" i18n="@@editor.tokenArts.short">Arts des jetons</button>
           } @else if (altArts.tokensChoice() === null) {
             <span acSkeleton="control-sm" width="137px"></span>
           }
           @if (altArts.canChoose()) {
-            <button acButton variant="secondary" size="sm" icon="wand-sparkles" aria-haspopup="dialog" (click)="applyAltArtDefaults()" i18n="@@editor.altArtDefaults.short">Arts par défaut</button>
+            <button acButton variant="secondary" size="sm" icon="wand-sparkles" aria-haspopup="dialog" [disabled]="migrating()" (click)="applyAltArtDefaults()" i18n="@@editor.altArtDefaults.short">Arts par défaut</button>
           } @else if (altArts.tokensChoice() === null) {
             <span acSkeleton="control-sm" width="138px"></span>
           }
@@ -205,25 +215,30 @@
 
       @if (readonlyServerDeck()) {
         <div class="banner" role="status">
-          <span i18n="@@editor.readonly">Ce deck appartient à un compte : il est en lecture seule sans connexion.</span>
-          <button acButton variant="secondary" size="sm" icon="copy-plus" (click)="duplicateToGuest()" i18n="@@editor.duplicate">Dupliquer en local</button>
+          @if (auth.isLoggedIn()) {
+            <span i18n="@@editor.readonlyOwnedByOther">Ce deck appartient à un autre compte : il est en lecture seule.</span>
+            <button acButton variant="secondary" size="sm" icon="copy-plus" (click)="duplicate()" i18n="@@deck.page.duplicate">Dupliquer</button>
+          } @else {
+            <span i18n="@@editor.readonly">Ce deck appartient à un compte : il est en lecture seule sans connexion.</span>
+            <button acButton variant="secondary" size="sm" icon="copy-plus" (click)="duplicateToGuest()" i18n="@@editor.duplicate">Dupliquer en local</button>
+          }
         </div>
       }
 
       @let view = effectiveView();
       @switch (view) {
         @case ('search') {
-          <app-card-search class="search" [class.under-app-bar]="deckAppBar()" [faction]="deck.hero()?.faction ?? null" [format]="deck.format()" [ready]="!deck.opening()" [memoryKey]="id() || null" />
+          <app-card-search class="search" [class.under-app-bar]="deckAppBar()" [class.is-locked]="migrating()" [attr.inert]="migrating() ? '' : null" [faction]="deck.hero()?.faction ?? null" [format]="deck.format()" [ready]="!deck.opening()" [memoryKey]="id() || null" />
         }
         @case ('apercu') {
           @if (bp.compact()) {
-            <app-deck-preview />
+            <app-deck-preview [readonly]="migrating()" />
           } @else {
-            <app-deck-board />
+            <app-deck-board [readonly]="migrating()" />
           }
         }
         @case ('deck') {
-          <app-deck-list-view (openSettings)="openSettings()" (changeHero)="changeHero()" (notice)="flash($event)" />
+          <app-deck-list-view [locked]="migrating()" (openSettings)="openSettings()" (changeHero)="changeHero()" (notice)="flash($event)" />
         }
         @case ('main') {
           @if (deck.opening()) {
@@ -249,13 +264,13 @@
       @let drawer = deckDrawer();
       @if (drawer.open()) {
         <div class="panel" [class.ac-drawer-leave--end]="drawer.leaving()" [animate.enter]="drawer.enter()" (animationend)="drawer.left($event)">
-          <app-deck-panel id="editor-deck-panel" />
+          <app-deck-panel id="editor-deck-panel" [readonly]="migrating()" />
           <button acDrawerHandle="start" aria-controls="editor-deck-panel" ariaLabel="Masquer le deck" i18n-ariaLabel="@@editor.hideDeck" (click)="drawer.set(false)"></button>
         </div>
       } @else {
-        <button class="deck-tab" acDrawerTab="end" [class.ac-drawer-leave--end]="drawer.leaving()" [animate.enter]="drawer.enter()" (animationend)="drawer.left($event)" aria-controls="editor-deck-panel" [ariaLabel]="deckTabLabel()" (click)="drawer.set(true)">
+        <button class="deck-tab" acDrawerTab="end" [class.ac-drawer-leave--end]="drawer.leaving()" [animate.enter]="drawer.enter()" (animationend)="drawer.left($event)" [ariaLabel]="deckTabLabel()" (click)="drawer.set(true)">
           <!-- While the deck opens: the label in skeleton, at its final length (the count takes two digits' room). -->
-          <span class="ac-drawer-tab__label" [class.ac-skeleton]="deck.opening()" i18n="@@editor.deckTab">Deck · <span class="count">{{ deck.total() }}</span> cartes</span>
+          <span class="ac-drawer-tab__label" [class.ac-skeleton]="deck.opening()"><ng-container i18n="@@editor.deck">Deck</ng-container> · <span class="count">{{ deck.total() }}</span>{{ ' ' }}<ng-container i18n="@@editor.deckTab">{deck.total(), plural, =0 {carte} =1 {carte} other {cartes}}</ng-container></span>
           @if (deck.opening()) {
             <span acSkeleton="circle" width="16px"></span>
           } @else {
@@ -286,15 +301,18 @@
       <hr class="ac-menu__divider" />
     }
     @if (imageSource()) {
-      <button type="button" class="ac-menu__item" cdkMenuItem (cdkMenuItemTriggered)="image('save')"><ac-icon name="download" [size]="18" /><ng-container i18n="@@deck.image.save">Enregistrer l’image</ng-container></button>
-      <button type="button" class="ac-menu__item" cdkMenuItem (cdkMenuItemTriggered)="image('open')"><ac-icon name="external-link" [size]="18" /><ng-container i18n="@@editor.imageOpen">Ouvrir l’image dans un nouvel onglet</ng-container></button>
+      @if (bp.compact()) {
+        <button type="button" class="ac-menu__item" cdkMenuItem [disabled]="imageBusy()" (cdkMenuItemTriggered)="image('copy')"><ac-icon name="image" [size]="18" /><ng-container i18n="@@deck.image.copy">Copier en image</ng-container></button>
+      }
+      <button type="button" class="ac-menu__item" cdkMenuItem [disabled]="imageBusy()" (cdkMenuItemTriggered)="image('save')"><ac-icon name="download" [size]="18" /><ng-container i18n="@@deck.image.save">Enregistrer l’image</ng-container></button>
+      <button type="button" class="ac-menu__item" cdkMenuItem [disabled]="imageBusy()" (cdkMenuItemTriggered)="image('open')"><ac-icon name="external-link" [size]="18" /><ng-container i18n="@@editor.imageOpen">Ouvrir l’image dans un nouvel onglet</ng-container></button>
       <hr class="ac-menu__divider" />
     }
     <button type="button" class="ac-menu__item" cdkMenuItem (cdkMenuItemTriggered)="copyList()"><ac-icon name="copy" [size]="18" /><ng-container i18n="@@deck.page.copyList">Copier la liste</ng-container></button>
     <button type="button" class="ac-menu__item" cdkMenuItem (cdkMenuItemTriggered)="duplicate()"><ac-icon name="copy-plus" [size]="18" /><ng-container i18n="@@deck.page.duplicate">Dupliquer</ng-container></button>
     @if (deck.editable()) {
       <hr class="ac-menu__divider" />
-      <button type="button" class="ac-menu__item ac-menu__item--danger" cdkMenuItem (cdkMenuItemTriggered)="remove()"><ac-icon name="trash-2" [size]="18" /><ng-container i18n="@@deck.page.delete">Supprimer</ng-container></button>
+      <button type="button" class="ac-menu__item ac-menu__item--danger" cdkMenuItem [disabled]="migrating()" (cdkMenuItemTriggered)="remove()"><ac-icon name="trash-2" [size]="18" /><ng-container i18n="@@deck.page.delete">Supprimer</ng-container></button>
     }
   </div>
 </ng-template>

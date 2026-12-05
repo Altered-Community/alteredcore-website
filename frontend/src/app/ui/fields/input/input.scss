@@ -6,13 +6,17 @@
 .wrap {
   position: relative;
 }
-.ac-input-icon ::ng-deep .ac-icon {
+.ac-input-icon > ac-icon ::ng-deep .ac-icon {
   position: absolute;
   left: var(--ac-space-3);
   top: 50%;
   transform: translateY(-50%);
   color: var(--ac-color-text-muted);
   pointer-events: none;
+}
+.ac-input.has-clear {
+  padding-right: var(--ac-hit-min);
+  text-overflow: ellipsis;
 }
 /* An `alteredicons` symbol in the icon's place (the picture variant is drawn by the design system). */
 .glyph {
@@ -34,4 +38,8 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+.clear ::ng-deep .ac-icon {
+  position: static;
+  transform: none;
 }

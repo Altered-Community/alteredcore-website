@@ -117,6 +117,7 @@ export interface SitePagePayload {
 export interface SiteAccountPayload {
   username: string;
   emailMasked: string;
+  emailFull?: string;
   accountType: 'keycloak' | 'local_admin' | 'local_user';
   hasKcSub: boolean;
   kcSub: string | null;
@@ -129,6 +130,7 @@ export interface SiteAccountPayload {
     blocklisted: boolean;
     subscribed: boolean;
     emailMasked: string;
+    emailFull?: string;
   };
 }
 

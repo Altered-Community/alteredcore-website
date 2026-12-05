@@ -278,4 +278,158 @@ describe('PlaysetPage', () => {
     const axCoreBtn = el.querySelector<HTMLButtonElement>('table.playset-heatmap button[data-faction="AX"][data-set="CORE"]');
     expect(axCoreBtn?.textContent).toContain('70%');
   });
+
+  it('folds COREKS and alt-art/promo (A/P) quantities into displayed playset count and writes booster delta (WND-004)', async () => {
+    const fixture = TestBed.createComponent(PlaysetPage);
+    fixture.detectChanges();
+    TestBed.flushEffects();
+
+    http.expectOne('/api/v1/services/collection/api/collection').flush([
+      { id: 21, cardReference: 'ALT_COREKS_B_AX_01_C', quantity: 3 },
+      { id: 22, cardReference: 'ALT_EOLE_A_AX_05_C', quantity: 2 },
+    ]);
+    http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset').flush({ byFactionAndSet: [] });
+    http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset/cards').flush({
+      items: [
+        {
+          baseReference: 'ALT_CORE_B_AX_01',
+          name: { en: 'Kelon Elemental' },
+          cardSet: 'CORE',
+          faction: 'AX',
+          versions: [{ reference: 'ALT_CORE_B_AX_01_C', faction: 'AX', rarity: 'COMMON', owned: 3 }],
+        },
+        {
+          baseReference: 'ALT_EOLE_B_AX_05',
+          name: { en: 'Brass Golem' },
+          cardSet: 'EOLE',
+          faction: 'AX',
+          versions: [{ reference: 'ALT_EOLE_B_AX_05_C', faction: 'AX', rarity: 'COMMON', owned: 2 }],
+        },
+      ],
+      totalItems: 2,
+      summary: { totalOwned: 5, totalVersions: 2, ownedBuckets: { '0': 0, '1-2': 1, '3': 1, '4plus': 0 } },
+    });
+
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('.playset-version'));
+    expect(rows[0].textContent).toContain('3/3');
+    expect(rows[1].textContent).toContain('2/3');
+
+    // Decrement on COREKS-only 3/3 card is disabled via aria-disabled (min = 3 non-booster copies)
+    const ksButtons = rows[0].querySelectorAll<HTMLButtonElement>('ac-stepper button');
+    expect(ksButtons[0].getAttribute('aria-disabled')).toBe('true');
+    ksButtons[0].click();
+    fixture.detectChanges();
+    expect(rows[0].textContent).toContain('3/3');
+
+    // Incrementing EOLE alt-art card from 2 -> 3 posts quantity: 1 for canonical B print
+    const altButtons = rows[1].querySelectorAll<HTMLButtonElement>('ac-stepper button');
+    altButtons[1].click();
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    expect(rows[1].textContent).toContain('3/3');
+
+    const postReq = http.expectOne('/api/v1/services/collection/api/collection');
+    expect(postReq.request.method).toBe('POST');
+    expect(postReq.request.body).toEqual({ cardReference: 'ALT_EOLE_B_AX_05_C', quantity: 1, isFoil: false });
+    postReq.flush({ id: 99, cardReference: 'ALT_EOLE_B_AX_05_C', quantity: 1 });
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset').flush({ byFactionAndSet: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Displayed cardsSummary updates locally without an extra /playset/cards request
+    expect(el.querySelector('.playset-explore-meta')?.textContent).toContain('6');
+  });
+
+  it('ignores stale out-of-order summary/cards responses and shows retryable cardsError alert (WND-005, WND-011, WND-040)', async () => {
+    const fixture = await mountWithInitialData();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Grand total button reflects active unfiltered state (WND-040)
+    const grandBtn = el.querySelector<HTMLButtonElement>('tfoot [data-cell="grand"]')!;
+    expect(grandBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // Keyboard focusin/focusout previews version image
+    const img = el.querySelector<HTMLImageElement>('.playset-card img.playset-card__img')!;
+    const versionRows = Array.from(el.querySelectorAll<HTMLElement>('.playset-version'));
+    versionRows[1].dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    fixture.detectChanges();
+    expect(img.src).toBe(cardImageUrl('ALT_CORE_B_BR_01_R2', cardLocale()));
+    versionRows[1].dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    fixture.detectChanges();
+    expect(img.src).toBe(cardImageUrl('ALT_CORE_B_AX_01_C', cardLocale()));
+
+    // Trigger two rapid card filter requests; flush newer first, then older stale response
+    el.querySelector<HTMLButtonElement>('.playset-filter-sets button[data-set="CORE"]')!.click();
+    fixture.detectChanges();
+    const req1 = http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset/cards');
+
+    el.querySelector<HTMLButtonElement>('.playset-filter-sets button[data-set="ALIZE"]')!.click();
+    fixture.detectChanges();
+    const req2 = http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset/cards');
+
+    req2.flush({
+      items: [
+        {
+          baseReference: 'ALT_ALIZE_B_AX_02',
+          name: { en: 'Newer Card' },
+          cardSet: 'ALIZE',
+          faction: 'AX',
+          versions: [{ reference: 'ALT_ALIZE_B_AX_02_C', faction: 'AX', rarity: 'COMMON', owned: 1 }],
+        },
+      ],
+      totalItems: 1,
+      summary: null,
+    });
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+
+    req1.flush({
+      items: [
+        {
+          baseReference: 'ALT_CORE_B_AX_99',
+          name: { en: 'Stale Card' },
+          cardSet: 'CORE',
+          faction: 'AX',
+          versions: [{ reference: 'ALT_CORE_B_AX_99_C', faction: 'AX', rarity: 'COMMON', owned: 0 }],
+        },
+      ],
+      totalItems: 99,
+      summary: null,
+    });
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Newer Card');
+    expect(el.textContent).not.toContain('Stale Card');
+
+    // Cards load failure shows role="alert" with retry button and clears totalCards
+    el.querySelector<HTMLButtonElement>('.playset-filter-factions button[data-faction="AX"]')!.click();
+    fixture.detectChanges();
+    const errReq = http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset/cards');
+    errReq.flush({ error: 'fail' }, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const alert = el.querySelector<HTMLElement>('[role="alert"]');
+    expect(alert).toBeTruthy();
+    const retryBtn = alert!.querySelector<HTMLButtonElement>('button')!;
+    expect(retryBtn).toBeTruthy();
+    retryBtn.click();
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset/cards').flush({
+      items: [],
+      totalItems: 0,
+      summary: null,
+    });
+    await fixture.whenStable();
+  });
 });

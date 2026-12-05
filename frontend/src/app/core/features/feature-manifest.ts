@@ -42,7 +42,6 @@ export const FEATURE_ALIAS_GROUPS: readonly (readonly string[])[] = Object.value
 );
 
 const rawPhpSlugs = new Set<string>();
-const allSpaSlugs = new Set<string>();
 const featureBySlug = new Map<string, FeatureId>();
 
 for (const id of FEATURE_IDS) {
@@ -52,13 +51,11 @@ for (const id of FEATURE_IDS) {
     const slug = page.slug.toLowerCase();
     ownSlugs.push(slug);
     if (page.raw_php) rawPhpSlugs.add(slug);
-    else allSpaSlugs.add(slug);
   }
   for (const group of def.slug_aliases ?? []) {
     for (const alias of group) {
       const s = alias.toLowerCase();
       ownSlugs.push(s);
-      if (!rawPhpSlugs.has(s)) allSpaSlugs.add(s);
     }
   }
   for (const s of ownSlugs) {
@@ -68,9 +65,6 @@ for (const id of FEATURE_IDS) {
 
 /** Feature slugs served directly by raw PHP handlers (never intercepted as SPA routes). */
 export const FEATURE_RAW_PHP_SLUGS: ReadonlySet<string> = rawPhpSlugs;
-
-/** All canonical & alias feature slugs routed by the Angular SPA (derives rebuilder forward roots). */
-export const FEATURE_ALL_SPA_SLUGS: ReadonlySet<string> = allSpaSlugs;
 
 /** Map from any canonical or alias feature page slug to its owning FeatureId. */
 export const FEATURE_BY_SLUG: ReadonlyMap<string, FeatureId> = featureBySlug;
@@ -93,7 +87,12 @@ export function expandFeatureSlugs(rawSlugs: readonly string[]): ReadonlySet<str
 
 export function stripBaseUrlFromPath(url: string, baseUrl: string): string {
   const base = baseUrl.replace(/\/+$/, '');
-  return base && url.startsWith(base) ? url.slice(base.length) : url;
+  if (!base) return url;
+  if (url === base) return '/';
+  if (url.startsWith(`${base}/`) || url.startsWith(`${base}?`) || url.startsWith(`${base}#`)) {
+    return url.slice(base.length);
+  }
+  return url;
 }
 
 /** Extract the `/pages/<slug>` slug from a same-site URL, or null for external / non-page URLs. */
@@ -126,10 +125,12 @@ export function extractPageSlug(url: string, baseUrl: string, currentOrigin?: st
       if (/^https?:\/\//i.test(baseUrl)) {
         try {
           const basePath = new URL(baseUrl).pathname.replace(/\/+$/, '');
-          if (basePath && path.startsWith(`${basePath}/`)) path = path.slice(basePath.length);
+          if (basePath) path = stripBaseUrlFromPath(path, basePath);
         } catch {
           // ignore
         }
+      } else if (baseUrl.startsWith('/')) {
+        path = stripBaseUrlFromPath(path, baseUrl);
       }
     } catch {
       return null;
@@ -152,27 +153,39 @@ export function isRawPhpPagePath(relPath: string, codePageSlugs?: readonly strin
   return !!codePageSlugs?.some((s) => s.trim().toLowerCase() === slug);
 }
 
+const expandedDisabledCache = new WeakMap<SiteBootstrapPayload['flags'], ReadonlySet<string>>();
+const expandedHiddenCache = new WeakMap<SiteBootstrapPayload['flags'], ReadonlySet<string>>();
+
 /** Pure check for whether a slug is hidden/disabled for a given bootstrap snapshot (usable before DI). */
 export function isBootstrapSlugHidden(bootstrap: Readonly<SiteBootstrapPayload>, slug: string): boolean {
   const normalized = slug.trim().toLowerCase();
   if (!normalized) return false;
 
-  const disabledFeatures = bootstrap.flags.disabledFeatures ?? [];
+  const flags = bootstrap.flags;
+  const disabledFeatures = flags.disabledFeatures ?? [];
   const owner = FEATURE_BY_SLUG.get(normalized);
   if (owner && disabledFeatures.includes(owner)) {
     return true;
   }
 
-  const disabledSlugs = expandFeatureSlugs(bootstrap.flags.disabledFeatureSlugs ?? []);
+  let disabledSlugs = expandedDisabledCache.get(flags);
+  if (!disabledSlugs) {
+    disabledSlugs = expandFeatureSlugs(flags.disabledFeatureSlugs ?? []);
+    expandedDisabledCache.set(flags, disabledSlugs);
+  }
   if (disabledSlugs.has(normalized)) {
     return true;
   }
 
-  if (bootstrap.flags.isAdmin || bootstrap.user?.isAdmin) {
+  if (flags.isAdmin || bootstrap.user?.isAdmin) {
     return false;
   }
 
-  const hiddenSlugs = expandFeatureSlugs(bootstrap.flags.hiddenFeatureSlugs ?? []);
+  let hiddenSlugs = expandedHiddenCache.get(flags);
+  if (!hiddenSlugs) {
+    hiddenSlugs = expandFeatureSlugs(flags.hiddenFeatureSlugs ?? []);
+    expandedHiddenCache.set(flags, hiddenSlugs);
+  }
   return hiddenSlugs.has(normalized);
 }
 

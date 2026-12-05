@@ -70,13 +70,18 @@ export type QrVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 /** Byte capacity of QR versions 1–10 at correction level M. */
 const QR_M_BYTES = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213];
+const utf8Encoder = new TextEncoder();
+
+/** Maximum cached QR SVG paths (LRU). */
+export const QR_CACHE_MAX = 500;
 
 /**
  * Version QRCode.js picks on the Altered site: it counts 3 bytes more than the text (a UTF-8 BOM
  * check that is always true), so a 24-character reference gets version 3, not 2.
  */
 export function qrVersion(text: string): QrVersion {
-  const i = QR_M_BYTES.findIndex((max) => text.length + 3 <= max);
+  const bytes = utf8Encoder.encode(text).length;
+  const i = QR_M_BYTES.findIndex((max) => bytes + 3 <= max);
   return (i === -1 ? 10 : i + 1) as QrVersion;
 }
 
@@ -87,17 +92,28 @@ export interface QrModules {
 }
 
 const qrCache = new Map<string, QrModules>();
+const EMPTY_QR: QrModules = { size: 0, path: '' };
 
 /**
- * QR for a unique reference (error correction M, no quiet zone). Cached: a reference does not
- * change, and Aperçu remounts cards that were already drawn in the list.
+ * QR for a unique reference (error correction M, no quiet zone). LRU-cached: a reference does not
+ * change, and Aperçu remounts cards that were already drawn in the list. Returns `{ size: 0, path: '' }`
+ * when the input overflows version 10 capacity.
  */
 export function qrModules(reference: string): QrModules {
   const hit = qrCache.get(reference);
-  if (hit) return hit;
-  const code = qrcode(qrVersion(reference), 'M');
-  code.addData(reference);
-  code.make();
+  if (hit) {
+    qrCache.delete(reference);
+    qrCache.set(reference, hit);
+    return hit;
+  }
+  let code: ReturnType<typeof qrcode>;
+  try {
+    code = qrcode(qrVersion(reference), 'M');
+    code.addData(reference);
+    code.make();
+  } catch {
+    return EMPTY_QR;
+  }
   const n = code.getModuleCount();
   let path = '';
   for (let r = 0; r < n; r++) {
@@ -113,6 +129,10 @@ export function qrModules(reference: string): QrModules {
     }
   }
   const value = { size: n, path };
+  if (qrCache.size >= QR_CACHE_MAX) {
+    const oldest = qrCache.keys().next().value;
+    if (oldest !== undefined) qrCache.delete(oldest);
+  }
   qrCache.set(reference, value);
   return value;
 }

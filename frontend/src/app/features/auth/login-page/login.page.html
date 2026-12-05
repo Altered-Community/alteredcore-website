@@ -73,14 +73,12 @@
 
         <ac-checkbox [label]="rememberLabel" [(checked)]="rememberMe" />
 
-        <button type="submit" acButton [fullWidth]="true" icon="log-in" [disabled]="busy()" i18n="@@login.submit">
-          Se connecter
-        </button>
+        <button type="submit" acButton [fullWidth]="true" icon="log-in" [disabled]="busy()" i18n="@@login.submit">Se connecter</button>
       </form>
 
       @if (allowRegister) {
         <p class="login-foot ac-text-small">
-          <a routerLink="/pages/register" i18n="@@login.registerLink">Pas encore de compte ? Créer un compte.</a>
+          <a routerLink="/pages/register" [queryParams]="registerQueryParams()" i18n="@@login.registerLink">Pas encore de compte ? Créer un compte.</a>
         </p>
       }
     </div>

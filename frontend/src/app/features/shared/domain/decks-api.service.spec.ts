@@ -55,6 +55,19 @@ describe('DecksApiService.listAllMine', () => {
     expectPage(2).flush({ member: decks(1, 2) });
     expect((await all).map((d) => d.id)).toEqual(['d1', 'd2']);
   });
+
+  it('uses a fresh seen set on each re-subscription', async () => {
+    const obs = api.listAllMine(2);
+    const first = lastValueFrom(obs);
+    expectPage(1).flush({ member: decks(1, 2) });
+    expectPage(2).flush({ member: decks(3, 1) });
+    expect((await first).map((d) => d.id)).toEqual(['d1', 'd2', 'd3']);
+
+    const second = lastValueFrom(obs);
+    expectPage(1).flush({ member: decks(1, 2) });
+    expectPage(2).flush({ member: decks(3, 1) });
+    expect((await second).map((d) => d.id)).toEqual(['d1', 'd2', 'd3']);
+  });
 });
 
 describe('DecksApiService.mineIds', () => {
@@ -144,5 +157,45 @@ describe('DecksApiService.addCardToDeck', () => {
     });
     patchReq.flush({ id: 'd42', name: 'Deck' });
     await done;
+  });
+
+  it('matches canonical lines by printKey, filters non-positive lines, and pins non-canonical prints', () => {
+    const patch = buildAddCardPatch(
+      {
+        id: 'd2',
+        name: 'Test',
+        canonicalCards: [
+          { cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 },
+          { cardReference: 'ALT_CORE_B_AX_99_C', quantity: 0 },
+        ],
+      },
+      'ALT_CORE_A_AX_01_C',
+    );
+    expect(patch).toEqual({
+      deckCards: [{ cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 }],
+      altArtOverrides: {
+        cards: { ALT_CORE_B_AX_01_C: [{ reference: 'ALT_CORE_A_AX_01_C', quantity: 1 }] },
+        tokens: [],
+      },
+    });
+
+    const ksPatch = buildAddCardPatch(
+      {
+        id: 'd3',
+        name: 'Test',
+        canonicalCards: [{ cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 }],
+      },
+      'ALT_COREKS_B_AX_02_C',
+    );
+    expect(ksPatch).toEqual({
+      deckCards: [
+        { cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 },
+        { cardReference: 'ALT_CORE_B_AX_02_C', quantity: 1 },
+      ],
+      altArtOverrides: {
+        cards: { ALT_CORE_B_AX_02_C: [{ reference: 'ALT_COREKS_B_AX_02_C', quantity: 1 }] },
+        tokens: [],
+      },
+    });
   });
 });

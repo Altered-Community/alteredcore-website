@@ -103,9 +103,9 @@
               </a>
             }
             @if (c.rarity?.reference; as rRef) {
-              <a routerLink="/pages/cards" [queryParams]="{ 'rarity[]': rRef }" class="ac-badge">
+              <a routerLink="/pages/cards" [queryParams]="{ 'rarity[]': rarityQueryValue(rRef) }" class="ac-badge">
                 @if (rarityGemUrl(rRef); as gUrl) {
-                  <img [src]="gUrl" [alt]="rRef" class="card-detail-badge-img" />
+                  <img [src]="gUrl" alt="" class="card-detail-badge-img" />
                 }
                 <span>{{ rarityLabel(rRef) }}</span>
               </a>
@@ -271,7 +271,17 @@
                     </div>
                   }
 
-                  @if (!filteredDecks().length) {
+                  @if (decksError()) {
+                    <div class="ac-notice ac-notice--danger ac-row ac-row--between" role="alert">
+                      <span class="ac-row">
+                        <ac-icon name="circle-alert" />
+                        <span i18n="@@common.error">Une erreur est survenue.</span>
+                      </span>
+                      <button type="button" acButton variant="secondary" size="sm" (click)="loadMyDecks()" i18n="@@common.retry">Réessayer</button>
+                    </div>
+                  } @else if (decksLoading()) {
+                    <span class="ac-skeleton ac-skeleton--panel" aria-hidden="true"></span>
+                  } @else if (!filteredDecks().length) {
                     <p class="ac-text-muted" i18n="@@cardDetail.noMatchingDecks">Aucun deck compatible trouvé.</p>
                   } @else {
                     <ul class="ac-list card-deck-list">
@@ -306,7 +316,7 @@
                             acButton
                             variant="add"
                             size="sm"
-                            [disabled]="deckBusyId() === d.id || isDeckAdded(d.id)"
+                            [disabled]="deckBusyForCurrent() || isDeckAdded(d.id)"
                             (click)="addToDeck(d.id)"
                           >
                             @if (isDeckAdded(d.id)) {
@@ -346,15 +356,15 @@
                   }
                   @let fPow = biomeStat(c, 'forest');
                   @if (fPow !== null) {
-                    <span class="ac-badge"><img [src]="biomeIcons.forest" alt="F" class="card-detail-badge-img" /> {{ fPow }}</span>
+                    <span class="ac-badge"><img [src]="biomeIcons.forest" i18n-alt="@@ui.terrain.forest" alt="Forêt" class="card-detail-badge-img" /> {{ fPow }}</span>
                   }
                   @let mPow = biomeStat(c, 'mountain');
                   @if (mPow !== null) {
-                    <span class="ac-badge"><img [src]="biomeIcons.mountain" alt="M" class="card-detail-badge-img" /> {{ mPow }}</span>
+                    <span class="ac-badge"><img [src]="biomeIcons.mountain" i18n-alt="@@ui.terrain.mountain" alt="Montagne" class="card-detail-badge-img" /> {{ mPow }}</span>
                   }
                   @let oPow = biomeStat(c, 'ocean');
                   @if (oPow !== null) {
-                    <span class="ac-badge"><img [src]="biomeIcons.ocean" alt="O" class="card-detail-badge-img" /> {{ oPow }}</span>
+                    <span class="ac-badge"><img [src]="biomeIcons.ocean" i18n-alt="@@ui.terrain.ocean" alt="Océan" class="card-detail-badge-img" /> {{ oPow }}</span>
                   }
                 </div>
 
@@ -364,7 +374,7 @@
                       @for (part of line; track $index) {
                         @switch (part.kind) {
                           @case ('icon') {
-                            <span class="alteredicons card-glyph" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
+                            <span class="alteredicons card-glyph" role="img" [attr.aria-label]="part.title" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
                           }
                           @case ('number') {
                             <span class="card-cost-digit">{{ part.glyph }}</span>

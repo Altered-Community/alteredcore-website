@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, viewChild, viewChildren } from '@angular/core';
 import { MAX_TIER_NAME, TIER_COLORS, moveHero, moveTier, removeTier, updateTier, type Tier, type TierColor } from '../../core/ranking';
 import type { Hero } from '../../core/heroes';
 import { TierListStore } from '../../core/tier-list.store';
@@ -37,6 +37,7 @@ export class TierRow {
   protected readonly store = inject(TierListStore);
   protected readonly drag = inject(HeroDrag);
   private readonly zone = viewChild.required<ElementRef<HTMLElement>>('zone');
+  private readonly swatchButtons = viewChildren<ElementRef<HTMLButtonElement>>('swatchBtn');
   readonly tier = input.required<Tier>();
   readonly heroes = input.required<Hero[]>();
   readonly index = input.required<number>();
@@ -69,7 +70,9 @@ export class TierRow {
   protected placeSelected(): void {
     const hero = this.selected();
     if (!hero) return;
-    this.store.apply((r) => moveHero(r, hero.id, this.tier().id));
+    if (!this.tier().heroes.includes(hero.id)) {
+      this.store.apply((r) => moveHero(r, hero.id, this.tier().id));
+    }
     this.store.select(null);
   }
 
@@ -85,6 +88,19 @@ export class TierRow {
 
   protected recolor(color: TierColor): void {
     this.store.apply((r) => updateTier(r, this.tier().id, { color }));
+  }
+
+  protected onSwatchKeydown(event: KeyboardEvent, index: number): void {
+    const len = this.colors.length;
+    let next = -1;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % len;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + len) % len;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = len - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    this.recolor(this.colors[next]);
+    this.swatchButtons()[next]?.nativeElement.focus();
   }
 
   protected move(delta: -1 | 1): void {

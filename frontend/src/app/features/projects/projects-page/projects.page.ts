@@ -1,7 +1,7 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { catchError, firstValueFrom, from, of, switchMap, tap } from 'rxjs';
+import { Subject, catchError, combineLatest, firstValueFrom, from, of, startWith, switchMap, tap } from 'rxjs';
 import { SiteApiService, type SiteProjectsPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -20,6 +20,8 @@ export class ProjectsPage {
   private readonly router = inject(Router);
   private readonly overlay = inject(AcOverlayService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly reload$ = new Subject<void>();
+  private submitModalOpen = false;
 
   protected readonly loading = signal(true);
   protected readonly error = signal(false);
@@ -28,9 +30,9 @@ export class ProjectsPage {
   protected readonly submitted = signal(false);
 
   constructor() {
-    this.route.queryParamMap
+    combineLatest([this.route.queryParamMap, this.reload$.pipe(startWith(undefined))])
       .pipe(
-        tap((params) => {
+        tap(([params]) => {
           const cat = (params.get('cat') ?? '').trim();
           this.activeCat.set(cat);
           this.loading.set(true);
@@ -52,6 +54,10 @@ export class ProjectsPage {
       });
   }
 
+  protected retry(): void {
+    this.reload$.next();
+  }
+
   protected selectCat(slug: string): void {
     void this.router.navigate(['/pages/projects'], {
       queryParams: slug ? { cat: slug } : {},
@@ -59,14 +65,20 @@ export class ProjectsPage {
   }
 
   protected async openSubmitModal(): Promise<void> {
-    const ok = await firstValueFrom(
-      this.overlay.open<SubmitProjectOverlay, boolean>(SubmitProjectOverlay, {
-        title: $localize`:@@projects.modal.title:Soumettre votre projet`,
-        width: 520,
-      }).afterClosed,
-    );
-    if (ok) {
-      this.submitted.set(true);
+    if (this.submitModalOpen) return;
+    this.submitModalOpen = true;
+    try {
+      const ok = await firstValueFrom(
+        this.overlay.open<SubmitProjectOverlay, boolean>(SubmitProjectOverlay, {
+          title: $localize`:@@projects.modal.title:Soumettre votre projet`,
+          width: 520,
+        }).afterClosed,
+      );
+      if (ok && !this.destroyRef.destroyed) {
+        this.submitted.set(true);
+      }
+    } finally {
+      this.submitModalOpen = false;
     }
   }
 }

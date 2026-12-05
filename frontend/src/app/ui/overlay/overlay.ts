@@ -1,10 +1,15 @@
-import { Dialog, DIALOG_DATA } from '@angular/cdk/dialog';
+import { Dialog } from '@angular/cdk/dialog';
 import { Overlay } from '@angular/cdk/overlay';
-import { Service, InjectionToken, Injector, inject, signal, type Type } from '@angular/core';
+import { DestroyRef, InjectionToken, Injector, Service, inject, signal, type Type } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
 import { Subject, filter, type Observable } from 'rxjs';
+import { toRouteUrl } from '../../core/router/site-url.serializer';
+import { nextId } from '../fields/value-accessor';
 import { AcBreakpointService } from '../layout.services';
 import { AcOverlayContainer } from './overlay-container/overlay-container';
+
+export type AcOverlayMode = 'dialog' | 'sheet' | 'fullscreen';
 
 export interface AcOverlayConfig<D = unknown> {
   title: string;
@@ -89,8 +94,17 @@ export class AcOverlayRef<R = unknown, D = unknown> {
     this.dialogRef?.close(result);
   }
 
-  /** Close asked by the user: goes through `closeGuard`. Returns whether the window closes. */
+  /** Close asked by the user: goes through `closeGuard` (from top active step down to root). Returns whether the window closes. */
   dismiss(): boolean {
+    const views = this.views();
+    if (views.length > 1) {
+      for (let i = views.length - 1; i >= 0; i--) {
+        const guard = views[i].ref.closeGuard();
+        if (guard && !guard()) return false;
+      }
+      this.close();
+      return true;
+    }
     const guard = this.closeGuard();
     if (guard && !guard()) return false;
     this.close();
@@ -104,7 +118,7 @@ export class AcOverlayRef<R = unknown, D = unknown> {
   }
 }
 
-export const AC_OVERLAY_CONTENT = new InjectionToken<{ ref: AcOverlayRef; mode: string; fill?: boolean; bare?: boolean; titleId: string }>(
+export const AC_OVERLAY_CONTENT = new InjectionToken<{ ref: AcOverlayRef; mode: AcOverlayMode; fill?: boolean; bare?: boolean; titleId: string }>(
   'AC_OVERLAY_CONTENT',
 );
 
@@ -117,9 +131,14 @@ export class AcOverlayService {
   private readonly dialog = inject(Dialog);
   private readonly overlay = inject(Overlay);
   private readonly breakpoints = inject(AcBreakpointService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly stack: AcOverlayRef[] = [];
   /** Resolves a programmatic close once the history entry pushed on open has been popped. */
   private pendingBack: (() => void) | null = null;
+  private pendingBackTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Active batch during `closeAll()` so owned history entries rewind once in stack order. */
+  private batchClosing: { ownedEntries: number; pendingNotifies: (() => void)[] } | null = null;
   /**
    * Set just before a `replaceUrl` navigation. The overlay entry is reused by that navigation,
    * so closing must not `history.back()` — that pop would cancel the route change.
@@ -127,19 +146,24 @@ export class AcOverlayService {
   private yieldHistory = false;
 
   constructor() {
-    const router = inject(Router);
-    router.events.pipe(filter((e): e is NavigationStart => e instanceof NavigationStart)).subscribe((e) => {
-      if (!this.stack.length) return;
-      const path = (url: string) => url.split(/[?#]/)[0];
-      if (path(e.url) !== path(router.url)) {
-        this.closeAll({ yieldHistory: e.navigationTrigger !== 'popstate' });
-      }
-    });
+    this.router.events
+      .pipe(
+        filter((e): e is NavigationStart => e instanceof NavigationStart),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((e) => {
+        if (!this.stack.length) return;
+        const path = (url: string) => toRouteUrl(url).split(/[?#]/)[0];
+        if (path(e.url) !== path(this.router.url)) {
+          this.closeAll({ yieldHistory: e.navigationTrigger !== 'popstate' });
+        }
+      });
     if (typeof window !== 'undefined') {
-      window.addEventListener('popstate', () => {
+      const onPopState = () => {
         if (this.pendingBack) {
           const done = this.pendingBack;
           this.pendingBack = null;
+          this.clearPendingBackTimer();
           // The router handles popstate in a macrotask; resolve after it so follow-up navigations win.
           setTimeout(done, 0);
           return;
@@ -148,6 +172,12 @@ export class AcOverlayService {
         if (!top || history.state?.acOverlay === this.stack.length) return;
         // Kept open by its guard: put back the history entry the Back button popped.
         if (!top.dismiss()) history.pushState({ ...(history.state ?? {}), acOverlay: this.stack.length }, '');
+      };
+      window.addEventListener('popstate', onPopState);
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('popstate', onPopState);
+        this.clearPendingBackTimer();
+        this.pendingBack = null;
       });
     }
   }
@@ -172,14 +202,14 @@ export class AcOverlayService {
   open<C, R = unknown, D = unknown>(component: Type<C>, config: AcOverlayConfig<D>): AcOverlayRef<R, D> {
     const compact = this.breakpoints.compact();
     const bare = !!config.bare;
-    const mode = compact && !bare ? (config.compact ?? 'sheet') : 'dialog';
+    const mode: AcOverlayMode = compact && !bare ? (config.compact ?? 'sheet') : 'dialog';
     const fill = mode === 'dialog' && config.height === 'fill';
     const ref = new AcOverlayRef<R, D>(config.data as D);
     ref.title.set(config.title);
     ref.subtitle.set(config.subtitle ?? '');
     ref.leading.set(config.leading ?? 'close');
 
-    const titleId = `ac-ov-${Math.random().toString(36).slice(2, 8)}`;
+    const titleId = nextId('ac-ov');
     const injector = Injector.create({
       providers: [
         { provide: AcOverlayRef, useValue: ref },
@@ -212,6 +242,7 @@ export class AcOverlayService {
       panelClass: ['ac-overlay-pane', `ac-overlay-pane--${mode}`, ...(fill ? ['ac-overlay-pane--fill'] : []), ...(bare ? ['ac-overlay-pane--bare'] : [])],
       backdropClass: 'ac-overlay-backdrop',
       hasBackdrop: true,
+      ariaModal: true,
       // Accessible name follows the visible title, which changes with steps.
       ariaLabel: config.ariaLabel,
       ariaLabelledBy: config.ariaLabel ? null : titleId,
@@ -275,8 +306,54 @@ export class AcOverlayService {
     }
   }
 
+  private clearPendingBackTimer(): void {
+    if (this.pendingBackTimer !== null) {
+      clearTimeout(this.pendingBackTimer);
+      this.pendingBackTimer = null;
+    }
+  }
+
+  private rewindHistory(steps: number, notify: () => void): void {
+    const prev = this.pendingBack;
+    if (prev) {
+      this.pendingBack = null;
+      this.clearPendingBackTimer();
+      prev();
+    }
+    let fired = false;
+    const once = () => {
+      if (fired) return;
+      fired = true;
+      this.clearPendingBackTimer();
+      notify();
+    };
+    this.pendingBack = once;
+    history.go(-steps);
+    this.pendingBackTimer = setTimeout(() => {
+      this.pendingBackTimer = null;
+      if (this.pendingBack === once) this.pendingBack = null;
+      once();
+    }, 400);
+  }
+
   /** Drops `ref` and the steps above it, rewinds their history entries, then notifies. */
   private release(ref: AcOverlayRef, notify: () => void): void {
+    if (this.batchClosing) {
+      const i = this.stack.indexOf(ref);
+      if (i === -1) {
+        this.batchClosing.pendingNotifies.push(notify);
+        return;
+      }
+      const removed = this.stack.splice(i);
+      this.batchClosing.ownedEntries += removed.length;
+      for (let j = removed.length - 1; j >= 1; j--) {
+        const stepRef = removed[j];
+        this.batchClosing.pendingNotifies.push(() => stepRef.notifyClosed(undefined));
+      }
+      this.batchClosing.pendingNotifies.push(notify);
+      return;
+    }
+
     const i = this.stack.indexOf(ref);
     if (i === -1) {
       notify();
@@ -292,32 +369,32 @@ export class AcOverlayService {
     }
     this.yieldHistory = false;
     if (ownsEntry) {
-      let fired = false;
-      const once = () => {
-        if (fired) return;
-        fired = true;
-        notify();
-      };
-      this.pendingBack = once;
-      history.go(-removed.length);
-      setTimeout(() => {
-        if (this.pendingBack === once) this.pendingBack = null;
-        once();
-      }, 400);
+      this.rewindHistory(removed.length, notify);
     } else {
       notify();
     }
   }
 
   closeAll(options?: { yieldHistory?: boolean }): void {
-    const yieldHistory = !!options?.yieldHistory && this.stack.length > 0;
-    if (yieldHistory) this.yieldHistory = true;
+    if (!this.stack.length) return;
+    const yieldHistory = !!options?.yieldHistory;
+    const initialDepth = this.stack.length;
+    const ownsTop = typeof history !== 'undefined' && history.state?.acOverlay === initialDepth;
+    const batch = { ownedEntries: 0, pendingNotifies: [] as (() => void)[] };
+    this.batchClosing = batch;
+    this.yieldHistory = false;
     try {
       [...this.stack].filter((r) => !r.isStep).reverse().forEach((r) => r.close());
     } finally {
-      if (yieldHistory) this.yieldHistory = false;
+      this.batchClosing = null;
+    }
+    const flush = () => {
+      for (const fn of batch.pendingNotifies) fn();
+    };
+    if (!yieldHistory && ownsTop && batch.ownedEntries > 0) {
+      this.rewindHistory(batch.ownedEntries, flush);
+    } else {
+      flush();
     }
   }
 }
-
-export { DIALOG_DATA };

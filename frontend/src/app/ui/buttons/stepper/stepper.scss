@@ -39,9 +39,6 @@ button[aria-disabled="true"] {
 .ac-stepper--overlay .inc .ring {
   background: var(--ac-color-primary);
 }
-.ac-stepper--overlay .inc .ring {
-  background: var(--ac-color-primary);
-}
 .ac-stepper--overlay .inc[aria-disabled="true"] .ring {
   opacity: 0.4;
 }
@@ -104,9 +101,6 @@ button[aria-disabled="true"] {
   border: 1px solid var(--ac-color-border-control);
 }
 @media (hover: hover) {
-  .ac-stepper--inline button:hover:not(:disabled) .ring {
-    background: var(--ac-color-bg-subtle);
-  }
   .ac-stepper--inline button:hover:not([aria-disabled="true"]) .ring {
     background: var(--ac-color-bg-subtle);
   }

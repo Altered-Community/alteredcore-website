@@ -29,4 +29,50 @@ describe('TestHand', () => {
     fixture.detectChanges();
     expect(tiles()).toBe(6);
   });
+
+  it('disables new hand and game mode on hero-only or empty pools and clears ghost game state (WND-030)', () => {
+    const fixture = TestBed.createComponent(TestHand);
+    fixture.componentRef.setInput('lines', lines);
+    fixture.detectChanges();
+    const cmp = fixture.componentInstance as unknown as {
+      toggleGame(): void;
+      game(): unknown;
+      remaining(): number;
+      manaCount(): number;
+    };
+    cmp.toggleGame();
+    fixture.detectChanges();
+    expect(cmp.game()).not.toBeNull();
+
+    // Empty to a hero-only deck: game state, drawn count, and remaining must reset and buttons disable.
+    fixture.componentRef.setInput('lines', [
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_01_C', name: 'Hero', cardType: { reference: 'HERO' } } },
+    ]);
+    fixture.detectChanges();
+    const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.toolbar button'));
+    expect(buttons[0].disabled).toBe(true);
+    expect(buttons[2].disabled).toBe(true);
+    expect(cmp.game()).toBeNull();
+    expect(cmp.remaining()).toBe(0);
+    expect(cmp.manaCount()).toBe(0);
+  });
+
+  it('disables game mode when pool has fewer than 3 cards and redeals on equal-size deck switch (WND-030)', () => {
+    const fixture = TestBed.createComponent(TestHand);
+    fixture.componentRef.setInput('lines', [
+      { quantity: 2, card: { reference: 'ALT_CORE_B_YZ_10_C', name: 'Zou', cardType: { reference: 'SPELL' }, mainCost: 2 } },
+    ]);
+    fixture.detectChanges();
+    const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.toolbar button'));
+    expect(buttons[0].disabled).toBe(false);
+    expect(buttons[2].disabled).toBe(true);
+
+    // Switch to another 2-card deck with different reference: newHand() must run.
+    const spy = vi.spyOn(fixture.componentInstance, 'newHand');
+    fixture.componentRef.setInput('lines', [
+      { quantity: 2, card: { reference: 'ALT_CORE_B_AX_99_C', name: 'Other', cardType: { reference: 'SPELL' }, mainCost: 1 } },
+    ]);
+    fixture.detectChanges();
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
 });

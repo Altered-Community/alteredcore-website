@@ -34,12 +34,32 @@
   }
 }
 .list {
-  display: flex;
-  flex-direction: column;
   background: var(--ac-color-surface);
   border: 1px solid var(--ac-color-border);
   border-radius: var(--ac-radius-card);
   padding: var(--ac-space-2);
+}
+.list-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+}
+.list-row__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.list-row__actions {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--ac-space-0-5, 2px);
+}
+.list-row__actions .is-fav {
+  color: var(--ac-cards-unique);
 }
 .state {
   display: flex;

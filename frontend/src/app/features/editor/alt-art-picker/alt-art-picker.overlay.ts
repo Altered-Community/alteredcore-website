@@ -1,14 +1,16 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { canRank, rankPrints } from '../../shared/domain/alt-art-defaults';
 import { cardImageUrl } from '../../shared/domain/card-art';
-import type { AltArtChoice } from '../../shared/domain/ownership-api.service';
+import { formatAltArtConflict, type AltArtChoice } from '../../shared/domain/ownership-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcSegmented, type AcSegment } from '../../../ui/fields';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
-import { printLabel, saveFailed } from '../alt-art-labels';
+import { notEnoughCopies, printLabel, saveFailed } from '../alt-art-labels';
 
 /** Where a choice of the brush applies: this deck only (its overrides) or every deck (the player's preferences). */
 export type AltArtScope = 'deck' | 'global';
@@ -47,6 +49,7 @@ export interface AltArtPickerData {
 export class AltArtPickerOverlay {
   protected readonly ref = inject<AcOverlayRef<void, AltArtPickerData>>(AcOverlayRef);
   private readonly features = inject(FeatureAccess, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly altArtsPageAvailable = computed(() => this.features?.isPageVisible('ownership-alt-arts') ?? true);
   private readonly data = this.ref.data!;
   private readonly choice = this.data.choice;
@@ -57,8 +60,13 @@ export class AltArtPickerOverlay {
     { value: 'global', label: $localize`:@@editor.altArtPicker.scopeGlobal:Partout` },
   ];
   protected readonly scopeLabel = $localize`:@@editor.altArtPicker.scope:Appliquer le choix`;
-  /** The illustration of each card, 1st first: this deck's, or the player's preferences (« Partout »). */
-  private readonly ranks = computed(() => (this.scope() === 'deck' ? this.data.cards() : rankPrints(this.choice())));
+  /** Capped to `choice.options.slots.length` when the family exposes fewer than 3 slots (e.g. 1-slot heroes/tokens). */
+  private readonly ranks = computed(() => {
+    const choice = this.choice();
+    const raw = this.scope() === 'deck' ? this.data.cards() : rankPrints(choice);
+    const cap = choice.options.slots.length;
+    return cap > 0 ? raw.slice(0, cap) : raw;
+  });
   private readonly copies = computed(() => this.data.prints().length);
   /** The deck follows the player's preferences for this card. */
   protected readonly followsDefaults = computed(() => !this.data.pinned());
@@ -70,6 +78,8 @@ export class AltArtPickerOverlay {
   protected readonly arts = computed(() => {
     const choice = this.choice();
     const ranks = this.ranks();
+    const scope = this.scope();
+    const copies = this.copies();
     return choice.options.options.map((o, i) => {
       const label = printLabel(i + 1);
       return {
@@ -86,7 +96,7 @@ export class AltArtPickerOverlay {
           suffix: cardSuffix(k),
           label: cardLabel(k),
           pressed: r === o.reference,
-          disabled: r !== o.reference && !canRank(choice, ranks, k, o.reference),
+          disabled: (scope === 'deck' && k >= copies) || (r !== o.reference && !canRank(choice, ranks, k, o.reference)),
         })),
       };
     });
@@ -101,23 +111,39 @@ export class AltArtPickerOverlay {
     return n === 1 ? summaryOne() : n === 2 ? summaryTwo() : summaryAll(n);
   });
 
+  protected setScope(next: AltArtScope | undefined): void {
+    if (this.saving()) return;
+    this.scope.set(next ?? 'deck');
+  }
+
   /** Card `rank` takes illustration `reference` in this deck, its copies too. */
   protected choose(reference: string, rank: number): void {
     const ranks = this.ranks();
-    if (ranks[rank] === reference || this.saving()) return;
+    if (this.scope() === 'deck' && rank >= this.copies()) return;
+    if (rank < 0 || rank >= ranks.length || ranks[rank] === reference || this.saving()) return;
     this.error.set(null);
     this.saving.set(true);
-    this.data.setCards(ranks.map((r, k) => (k === rank ? reference : r)), this.scope()).subscribe({
-      complete: () => this.saving.set(false),
-      error: () => {
-        this.saving.set(false);
-        this.error.set(saveFailed());
-      },
-    });
+    this.data
+      .setCards(
+        ranks.map((r, k) => (k === rank ? reference : r)),
+        this.scope(),
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        complete: () => this.saving.set(false),
+        error: (err: unknown) => {
+          this.saving.set(false);
+          const conflict = formatAltArtConflict(err);
+          if (conflict) this.error.set(`${notEnoughCopies()} ${conflict}`);
+          else if (err instanceof HttpErrorResponse && err.status === 409) this.error.set(notEnoughCopies());
+          else this.error.set(saveFailed());
+        },
+      });
   }
 
   /** « Utiliser mes arts par défaut »: the card follows the player's preferences again in this deck. */
   protected resetToDefaults(): void {
+    if (this.saving()) return;
     this.error.set(null);
     this.data.reset();
   }
@@ -152,7 +178,12 @@ export function openAltArtPicker(overlay: AcOverlayService, name: string, data: 
   const copies = data.prints().length;
   return overlay.open<AltArtPickerOverlay, void, AltArtPickerData>(AltArtPickerOverlay, {
     title: name,
-    subtitle: copies > 1 ? $localize`:@@editor.altArtPicker.copiesMany:${copies}:n: exemplaires dans ce deck` : $localize`:@@editor.altArtPicker.copiesOne:1 exemplaire dans ce deck`,
+    subtitle:
+      copies === 0
+        ? $localize`:@@editor.altArtPicker.copiesNone:Aucun exemplaire dans ce deck`
+        : copies > 1
+          ? $localize`:@@editor.altArtPicker.copiesMany:${copies}:n: exemplaires dans ce deck`
+          : $localize`:@@editor.altArtPicker.copiesOne:1 exemplaire dans ce deck`,
     data,
     width: 1000,
   });

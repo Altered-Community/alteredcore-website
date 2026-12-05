@@ -132,11 +132,17 @@ export class CardSearchStore {
       );
     },
   });
-  /** Pages accumulated for the current query; a failed page keeps the ones already shown. */
-  private readonly state = linkedSignal<{ query: SearchQuery; loaded: LoadedPage | undefined }, SearchState>({
-    source: () => ({ query: this.query(), loaded: this.pageRes.hasValue() ? this.pageRes.value() : undefined }),
-    computation: ({ query, loaded }, prev) => {
-      const current = prev && prev.source.query === query ? prev.value : emptyState(query.source, !this.auth.isLoggedIn());
+  /** Pages accumulated for the current query; a failed page keeps the ones already shown. Drops account results on sign-out. */
+  private readonly state = linkedSignal<{ query: SearchQuery; loggedIn: boolean; loaded: LoadedPage | undefined }, SearchState>({
+    source: () => ({
+      query: this.query(),
+      loggedIn: this.auth.isLoggedIn(),
+      loaded: this.pageRes.hasValue() ? this.pageRes.value() : undefined,
+    }),
+    computation: ({ query, loggedIn, loaded }, prev) => {
+      if (isAccountSource(query.source) && !loggedIn) return emptyState(query.source, true);
+      const authChanged = prev && isAccountSource(query.source) && prev.source.loggedIn !== loggedIn;
+      const current = prev && prev.source.query === query && !authChanged ? prev.value : emptyState(query.source, !loggedIn);
       if (!loaded || loaded.query !== query || loaded.page <= current.page) return current;
       const seen = new Set(current.cards.map((c) => c.reference));
       const cards = [...current.cards, ...loaded.res.member.filter((c) => !seen.has(c.reference))];
@@ -219,7 +225,15 @@ export class CardSearchStore {
   }
 
   clearAll(): void {
-    const empty = { ...defaultFilters(this.source(), this.format()), sets: [], rarities: [], types: [], q: '', order: this.filters().order };
+    const empty = {
+      ...defaultFilters(this.source(), this.format()),
+      sets: [],
+      rarities: [],
+      types: [],
+      environment: 'all' as const,
+      q: '',
+      order: this.filters().order,
+    };
     this.apply(empty);
   }
 

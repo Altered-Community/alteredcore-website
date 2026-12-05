@@ -5,7 +5,6 @@ import { Router } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../core/features/feature-access.service';
 import { AcOverlayService } from '../overlay';
-import { RichCardLightboxOverlay } from './rich-card-lightbox';
 import { parseCardEmbedDataset, resolveRichLinkRoute } from './rich-links';
 import { RichScriptRunner } from './rich-scripts';
 
@@ -34,6 +33,8 @@ export class AcRichContent implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly scripts = new RichScriptRunner();
+  private readonly blockedAnchors = new WeakMap<HTMLSpanElement, HTMLAnchorElement>();
+  private destroyed = false;
 
   readonly html = input('');
   readonly trusted = input(false);
@@ -52,15 +53,19 @@ export class AcRichContent implements OnDestroy {
   constructor() {
     afterRenderEffect(() => {
       const raw = this.html();
-      this.bootstrap.flags();
-      this.neutralizeBlockedAnchors();
-      this.enhanceCardEmbeds();
       const run = this.trusted() && this.executeScripts() && !!raw;
+      this.enhanceCardEmbeds();
       if (run) {
         void this.scripts.run(this.el, this.doc);
       } else {
         this.scripts.cleanup();
       }
+    });
+    afterRenderEffect(() => {
+      this.html();
+      this.bootstrap.flags();
+      this.bootstrap.isAdmin();
+      this.neutralizeBlockedAnchors();
     });
   }
 
@@ -70,11 +75,28 @@ export class AcRichContent implements OnDestroy {
       if (embed.matches('a[href], button')) continue;
       if (!embed.hasAttribute('tabindex')) embed.setAttribute('tabindex', '0');
       if (!embed.hasAttribute('role')) embed.setAttribute('role', 'button');
+      if (!embed.hasAttribute('aria-haspopup')) embed.setAttribute('aria-haspopup', 'dialog');
+      if (!embed.hasAttribute('aria-label') && !embed.hasAttribute('aria-labelledby')) {
+        const hasText = !!embed.textContent?.trim();
+        const hasImgAlt = !!embed.querySelector('img')?.alt?.trim();
+        if (!hasText && !hasImgAlt) {
+          const ref = embed.dataset['ref']?.trim();
+          embed.setAttribute(
+            'aria-label',
+            ref
+              ? $localize`:@@ui.cardTile.zoom:Agrandir ${ref}:name:`
+              : $localize`:@@ui.richContent.enlargeCard:Agrandir la carte`,
+          );
+        }
+      }
     }
   }
 
-  private openCardEmbed(embed: HTMLElement): void {
-    const data = parseCardEmbedDataset(embed.dataset, embed.querySelector('img')?.src ?? '');
+  private async openCardEmbed(embed: HTMLElement): Promise<void> {
+    const img = embed.querySelector('img');
+    const data = parseCardEmbedDataset(embed.dataset, img?.src ?? '', img?.alt ?? '');
+    const { RichCardLightboxOverlay } = await import('./rich-card-lightbox');
+    if (this.destroyed) return;
     this.overlay.open(RichCardLightboxOverlay, {
       title: data.ref || $localize`:@@cardZoom.detail:Accéder au détail`,
       width: 400,
@@ -84,18 +106,32 @@ export class AcRichContent implements OnDestroy {
   }
 
   private neutralizeBlockedAnchors(): void {
+    const spans = Array.from(this.el.querySelectorAll<HTMLSpanElement>('span[data-ac-blocked-link]'));
+    for (const span of spans) {
+      const orig = this.blockedAnchors.get(span);
+      if (!orig) continue;
+      const href = orig.getAttribute('href') ?? '';
+      if (this.features.isUrlVisible(href)) {
+        while (span.firstChild) orig.appendChild(span.firstChild);
+        span.replaceWith(orig);
+        this.blockedAnchors.delete(span);
+      }
+    }
     const anchors = Array.from(this.el.querySelectorAll<HTMLAnchorElement>('a[href]'));
     for (const anchor of anchors) {
       const href = anchor.getAttribute('href') ?? '';
       if (!this.features.isUrlVisible(href)) {
         const span = this.doc.createElement('span');
+        span.setAttribute('data-ac-blocked-link', '');
         while (anchor.firstChild) span.appendChild(anchor.firstChild);
+        this.blockedAnchors.set(span, anchor);
         anchor.replaceWith(span);
       }
     }
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.scripts.cleanup();
   }
 
@@ -106,7 +142,7 @@ export class AcRichContent implements OnDestroy {
     const embed = target.closest<HTMLElement>('.altered-card-embed');
     if (!embed || !this.el.contains(embed)) return;
     event.preventDefault();
-    this.openCardEmbed(embed);
+    void this.openCardEmbed(embed);
   }
 
   protected onClick(event: MouseEvent): void {
@@ -116,7 +152,7 @@ export class AcRichContent implements OnDestroy {
     const embed = target.closest<HTMLElement>('.altered-card-embed');
     if (embed && this.el.contains(embed)) {
       event.preventDefault();
-      this.openCardEmbed(embed);
+      void this.openCardEmbed(embed);
       return;
     }
 

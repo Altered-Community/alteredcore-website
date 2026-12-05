@@ -24,12 +24,15 @@
           <input
             id="reg-username"
             class="ac-input"
+            minlength="3"
             maxlength="50"
+            pattern="[a-zA-Z0-9_.-]{3,50}"
             autocomplete="username"
             [value]="username()"
             (input)="update(username, $event)"
             required
           />
+          <p class="ac-field__hint" i18n="@@register.usernameHint">3 à 50 caractères (lettres, chiffres, _, . ou -).</p>
         </div>
 
         <div class="ac-field">
@@ -79,7 +82,7 @@
       </form>
 
       <p class="register-foot ac-text-small">
-        <a routerLink="/pages/login" i18n="@@register.loginLink">Déjà inscrit ? Connectez-vous.</a>
+        <a routerLink="/pages/login" [queryParams]="loginQueryParams()" i18n="@@register.loginLink">Déjà inscrit ? Connectez-vous.</a>
       </p>
     }
   </div>

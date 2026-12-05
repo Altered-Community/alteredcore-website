@@ -44,6 +44,7 @@
   [cdkConnectedOverlayPush]="true"
   [cdkConnectedOverlayDisableClose]="true"
   (overlayOutsideClick)="onOutsideClick($event)"
+  (detach)="dismissed.set(true)"
 >
   <div class="ac-listbox__panel ac-listbox__panel--suggestions">
     <!-- A press in the list keeps the focus in the field (the field handles the keys, aria-activedescendant). -->
@@ -71,7 +72,7 @@
           }
         </div>
       } @empty {
-        <div class="ac-listbox__empty">{{ loading() ? searching : noResults }}</div>
+        <div class="ac-listbox__empty" role="status" aria-live="polite">{{ loading() ? searching : noResults }}</div>
       }
     </div>
   </div>

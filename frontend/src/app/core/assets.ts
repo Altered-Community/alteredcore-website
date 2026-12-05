@@ -18,15 +18,18 @@ export function gemSrc(rarity: string): string {
   return assetUrl(`assets/gems/${file}.png`);
 }
 
+const FACTION_CODE_RE = /^(AX|BR|LY|MU|OR|YZ)$/;
+
 /** A faction's mark at 64 px (`assets/faction/64`, WebP, ~3 KB): for the small sizes (chips), not the 1024 px PNG. */
 export function factionIconSrc(code: string): string {
-  return assetUrl(`assets/faction/64/${code.toUpperCase()}.webp`);
+  const c = code.toUpperCase();
+  return FACTION_CODE_RE.test(c) ? assetUrl(`assets/faction/64/${c}.webp`) : '';
 }
 
 export function factionSrc(code: string | undefined | null): string | null {
   if (!code) return null;
   const c = code.toUpperCase();
-  if (!/^(AX|BR|LY|MU|OR|YZ)$/.test(c)) return null;
+  if (!FACTION_CODE_RE.test(c)) return null;
   return assetUrl(`assets/faction/${c}.png`);
 }
 
@@ -64,5 +67,5 @@ export const SET_ICONS: Readonly<Record<string, string>> = {
 };
 
 export function setIconClass(setRef: string | undefined): string | null {
-  return setRef ? (SET_ICONS[setRef] ?? null) : null;
+  return setRef ? (SET_ICONS[setRef.toUpperCase()] ?? null) : null;
 }

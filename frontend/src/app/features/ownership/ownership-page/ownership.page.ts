@@ -31,7 +31,8 @@ export class OwnershipPage {
     effect(() => {
       const enabled = this.ownedEnabled();
       const loggedIn = this.isLoggedIn();
-      if (!enabled || !loggedIn) {
+      const boostersVisible = this.features.isPageVisible('boosters');
+      if (!enabled || !loggedIn || !boostersVisible) {
         this.loadToken++;
         this.boosterCount.set(null);
         return;

@@ -4,7 +4,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 20;
+  z-index: var(--ac-z-sticky);
 }
 nav {
   height: calc(var(--ac-bottom-nav-height) + env(safe-area-inset-bottom));
@@ -20,9 +20,17 @@ a {
   align-items: center;
   justify-content: center;
   gap: 3px;
+  min-width: 0;
+  overflow: hidden;
   color: var(--ac-color-text-2);
   font-size: var(--ac-font-size-small);
   font-weight: 600;
+}
+.label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 a.active {
   color: var(--ac-color-primary-strong);

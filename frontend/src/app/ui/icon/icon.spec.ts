@@ -13,6 +13,11 @@ describe('resolveIcon & AcIcon', () => {
     expect(resolveIcon('fa-kit fa-bga')).toEqual({ kind: 'glyph', classes: 'fa-kit fa-bga' });
     expect(resolveIcon('')).toBeNull();
     expect(resolveIcon('"><script>')).toBeNull();
+    expect(resolveIcon('constructor')).toBeNull();
+    expect(resolveIcon('toString')).toBeNull();
+    expect(resolveIcon('__proto__')).toBeNull();
+    expect(resolveIcon('fa-toString')).toBeNull();
+    expect(resolveIcon('fa-solid fa-constructor')).toBeNull();
     expect(resolveIconName('fa-solid fa-magnifying-glass')).toBe('search');
     expect(resolveIconName('fak fa-collection')).toBeNull();
   });
@@ -44,12 +49,25 @@ describe('resolveIcon & AcIcon', () => {
 
     fixture.componentRef.setInput('name', 'no-such-script"');
     fixture.detectChanges();
-    expect(host.innerHTML).toBe('');
+    expect(host.children.length).toBe(0);
+
+    fixture.componentRef.setInput('name', 'constructor');
+    fixture.detectChanges();
+    expect(host.children.length).toBe(0);
+
+    fixture.componentRef.setInput('name', 'fak fa-collection');
+    fixture.componentRef.setInput('size', Number.NaN);
+    fixture.detectChanges();
+    expect((host.querySelector('i.fak.fa-collection') as HTMLElement | null)?.style.fontSize).toBe('16px');
 
     fixture.componentRef.setInput('name', 'loader-circle');
+    fixture.componentRef.setInput('size', 16);
+    fixture.componentRef.setInput('strokeWidth', Number.POSITIVE_INFINITY);
     fixture.componentRef.setInput('spin', true);
     fixture.detectChanges();
-    expect(host.querySelector('svg.ac-icon.ac-icon--spin')).toBeTruthy();
+    const spinSvg = host.querySelector('svg.ac-icon.ac-icon--spin') as SVGElement | null;
+    expect(spinSvg).toBeTruthy();
+    expect(spinSvg?.style.getPropertyValue('--ac-icon-stroke')).toBe('2px');
 
     fixture.componentRef.setInput('spin', false);
     fixture.detectChanges();

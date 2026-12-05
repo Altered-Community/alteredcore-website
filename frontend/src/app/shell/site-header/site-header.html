@@ -1,6 +1,18 @@
 <header #header class="az-site-header site-header">
   <div class="az-topbar">
     <div class="az-topbar-inner">
+      @if (sidebarToggleItem(); as sb) {
+        <button
+          type="button"
+          class="ac-icon-button az-sidebar-btn"
+          [attr.aria-label]="sb.label"
+          [title]="sb.label"
+          (click)="openSidebarPanel()"
+        >
+          <ac-icon [name]="sb.icon || 'panel-left'" [size]="20" />
+        </button>
+      }
+
       <a class="az-brand" routerLink="/" [title]="siteName()" (click)="closePanels()">
         @if (logoPath(); as logo) {
           <img [src]="logo" [alt]="siteName()" [attr.width]="logoWidth()" [attr.height]="logoHeight()" class="navbar-logo-custom" />
@@ -17,8 +29,10 @@
         #accountBtn
         type="button"
         class="az-account-btn"
+        aria-haspopup="dialog"
+        [attr.aria-controls]="accountOpen() ? 'ac-account-menu' : null"
         [attr.aria-expanded]="accountOpen()"
-        [attr.aria-label]="labels.account"
+        [attr.aria-label]="accountAriaLabel()"
         (click)="toggleAccountMenu()"
       >
         @if (isLoggedIn()) {
@@ -33,10 +47,12 @@
       </button>
 
       <button
+        #burgerBtn
         type="button"
         class="az-burger"
         [acIconButton]="mobileMenuOpen() ? 'x' : 'menu'"
         [ariaLabel]="mobileMenuOpen() ? labels.closeMenu : labels.menu"
+        [attr.aria-controls]="mobileMenuOpen() ? 'ac-mobile-menu' : null"
         [attr.aria-expanded]="mobileMenuOpen()"
         (click)="toggleMobileMenu()"
       ></button>
@@ -60,6 +76,9 @@
             <button
               type="button"
               class="az-nav-link az-dropdown-toggle"
+              [attr.data-mega-id]="item.id"
+              aria-haspopup="true"
+              [attr.aria-controls]="openMegaId() === item.id ? 'ac-mega-' + item.id : null"
               [class.active]="isDropdownActive(item)"
               [class.show]="openMegaId() === item.id"
               [attr.aria-expanded]="openMegaId() === item.id"
@@ -80,6 +99,7 @@
               class="az-nav-link"
               [routerLink]="route.path"
               [queryParams]="route.queryParams"
+              [fragment]="route.fragment"
               routerLinkActive="active"
               [routerLinkActiveOptions]="{ exact: route.path === '/' && !route.queryParams }"
               [title]="item.label"
@@ -117,16 +137,16 @@
   </div>
 
   @if (openMegaItem(); as activeItem) {
-    <div class="az-mega">
+    <div class="az-mega" [attr.id]="'ac-mega-' + activeItem.id">
       <div class="az-mega-inner">
-        @for (col of columnsOf(activeItem); track $index) {
+        @for (col of openMegaColumns(); track $index) {
           <div class="az-mega-col">
             @if (col.title) {
               <div class="az-mega-title">{{ col.title }}</div>
             }
             @for (child of col.items; track child.id) {
               @if (routeOf(child); as route) {
-                <a class="az-mega-link" [routerLink]="route.path" [queryParams]="route.queryParams" routerLinkActive="active" (click)="closePanels()">
+                <a class="az-mega-link" [routerLink]="route.path" [queryParams]="route.queryParams" [fragment]="route.fragment" routerLinkActive="active" (click)="closePanels()">
                   @if (child.icon) {
                     <span class="az-mega-icon"><ac-icon [name]="child.icon" [size]="18" /></span>
                   }
@@ -165,13 +185,13 @@
 </header>
 
 @if (mobileMenuOpen()) {
-  <div class="az-mobile-menu">
+  <div id="ac-mobile-menu" class="az-mobile-menu" role="dialog" aria-modal="true" [attr.aria-label]="labels.menu" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
     <nav class="az-mm-nav" [attr.aria-label]="labels.menu">
       @if (mobileLinks().length) {
         <div class="az-mm-links">
           @for (item of mobileLinks(); track item.id) {
             @if (routeOf(item); as route) {
-              <a class="az-mm-pill" [routerLink]="route.path" [queryParams]="route.queryParams" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: route.path === '/' && !route.queryParams }" (click)="closePanels()">
+              <a class="az-mm-pill" [routerLink]="route.path" [queryParams]="route.queryParams" [fragment]="route.fragment" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: route.path === '/' && !route.queryParams }" (click)="closePanels()">
                 @if (item.icon) {
                   <ac-icon [name]="item.icon" [size]="18" />
                 }
@@ -200,7 +220,7 @@
           <div class="az-mm-tiles">
             @for (child of sec.flatChildren; track child.id) {
               @if (routeOf(child); as route) {
-                <a class="az-mm-tile" [routerLink]="route.path" [queryParams]="route.queryParams" routerLinkActive="active" (click)="closePanels()">
+                <a class="az-mm-tile" [routerLink]="route.path" [queryParams]="route.queryParams" [fragment]="route.fragment" routerLinkActive="active" (click)="closePanels()">
                   @if (child.icon) {
                     <ac-icon [name]="child.icon" [size]="20" />
                   }
@@ -230,16 +250,27 @@
 
 @if (accountOpen()) {
   <button type="button" class="az-am-backdrop" [attr.aria-label]="labels.closeMenu" (click)="closePanels()"></button>
-  <div class="az-account-menu" role="dialog" [attr.aria-label]="labels.account" [style.--az-am-caret]="accountCaretRight()">
+  <div
+    #accountMenu
+    id="ac-account-menu"
+    class="az-account-menu"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="labels.account"
+    [style.--az-am-caret]="accountCaretRight()"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+  >
+    <div class="az-am-scroll">
     @if (isLoggedIn()) {
       <div class="az-am-head">
         <span class="ac-avatar az-am-avatar is-user" aria-hidden="true">{{ userInitial() }}</span>
         <div class="az-am-who">
           <span class="az-am-name">{{ user()?.username }}</span>
           @if (maskedUserEmail(); as masked) {
-            <span class="az-am-sub ac-masked ac-tooltip-host" tabindex="0">
+            <span class="az-am-sub ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ac-account-email-tip">
               {{ masked }}
-              <span class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ user()?.email }}</span>
+              <span id="ac-account-email-tip" class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ user()?.email }}</span>
             </span>
           }
         </div>
@@ -254,13 +285,19 @@
             </a>
           } @else if (mi.type === 'link' && mi.label) {
             @if (routeOfUrl(mi.url); as route) {
-              <a class="az-am-link" [routerLink]="route.path" [queryParams]="route.queryParams" (click)="closePanels()">
+              <a class="az-am-link" [routerLink]="route.path" [queryParams]="route.queryParams" [fragment]="route.fragment" (click)="closePanels()">
                 <ac-icon [name]="mi.icon || 'link'" [size]="18" />
                 <span>{{ mi.label }}</span>
                 <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
               </a>
             } @else {
-              <a class="az-am-link" [href]="mi.url" (click)="closePanels()">
+              <a
+                class="az-am-link"
+                [href]="mi.url"
+                [attr.target]="isExternal(mi.url, false) ? '_blank' : null"
+                [attr.rel]="isExternal(mi.url, false) ? 'noopener noreferrer' : null"
+                (click)="closePanels()"
+              >
                 <ac-icon [name]="mi.icon || 'link'" [size]="18" />
                 <span>{{ mi.label }}</span>
                 <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
@@ -269,7 +306,7 @@
           }
         }
         @if (isAdmin()) {
-          <a class="az-am-link" [href]="baseUrl() + '/admin/'" target="_blank" rel="noopener noreferrer" (click)="closePanels()">
+          <a class="az-am-link" [href]="adminUrl()" target="_blank" rel="noopener noreferrer" (click)="closePanels()">
             <ac-icon name="gauge" [size]="18" />
             <span>{{ labels.admin }}</span>
             <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
@@ -282,8 +319,17 @@
           <span class="ac-avatar az-am-avatar" aria-hidden="true"><ac-icon name="user" [size]="20" /></span>
           <span class="az-am-sub" i18n="@@shell.header.notSignedIn">Vous n’êtes pas connecté</span>
         </div>
-        <button acButton [fullWidth]="true" icon="log-in" (click)="signIn()" i18n="@@shell.header.signIn">Connexion</button>
+        <button type="button" acButton [fullWidth]="true" icon="log-in" (click)="signIn()" i18n="@@shell.header.signIn">Connexion</button>
       </div>
+      @if (isAdmin()) {
+        <div class="az-am-links">
+          <a class="az-am-link" [href]="adminUrl()" target="_blank" rel="noopener noreferrer" (click)="closePanels()">
+            <ac-icon name="gauge" [size]="18" />
+            <span>{{ labels.admin }}</span>
+            <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
+          </a>
+        </div>
+      }
     }
 
     <div class="az-am-section">
@@ -302,5 +348,6 @@
         <span i18n="@@shell.header.signOut">Déconnexion</span>
       </button>
     }
+    </div>
   </div>
 }

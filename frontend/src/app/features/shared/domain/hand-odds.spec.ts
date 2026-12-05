@@ -78,6 +78,15 @@ describe('hand odds', () => {
     const empty = handStats([], 6);
     expect(empty.deckSize).toBe(0);
     expect(empty.plays.every((x) => x === 0)).toBe(true);
+    const skipped = handStats(
+      [
+        { cost: 1, isCharacter: true, qty: 0 },
+        { cost: 2, isCharacter: false, qty: -3 },
+        { cost: 1, isCharacter: true, qty: 4 },
+      ],
+      3,
+    );
+    expect(skipped.deckSize).toBe(4);
   });
 
   it('groups cards by name and rarity, uniques apart, and picks readable fractions', () => {

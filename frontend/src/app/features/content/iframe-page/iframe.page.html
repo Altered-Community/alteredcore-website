@@ -2,6 +2,14 @@
   <div class="ac-page">
     <span class="ac-skeleton ac-skeleton--panel iframe-skeleton" aria-hidden="true"></span>
   </div>
+} @else if (loadError()) {
+  <div class="ac-page">
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <span i18n="@@common.error">Une erreur est survenue.</span>
+      <button type="button" acButton variant="secondary" size="sm" (click)="retry()" i18n="@@common.retry">Réessayer</button>
+    </div>
+  </div>
 } @else if (notFound()) {
   <div class="ac-page">
     <div class="ac-empty">
@@ -12,16 +20,16 @@
   </div>
 } @else if (page(); as p) {
   <div class="iframe-shell" [class.iframe-shell--contained]="!p.isFullwidth">
-    <div id="iframe-bar" class="iframe-bar">
-      <ac-icon name="external-link" [size]="16" />
-      <span class="iframe-bar__url">{{ p.iframeUrl }}</span>
-      @if (safeHref(); as href) {
+    @if (safeHref(); as href) {
+      <div id="iframe-bar" class="iframe-bar">
+        <ac-icon name="external-link" [size]="16" />
+        <span class="iframe-bar__url">{{ href }}</span>
         <a [href]="href" target="_blank" rel="noopener noreferrer" class="iframe-bar__link">
           <ac-icon name="external-link" [size]="14" />
           <span i18n="@@iframe.openNewTab">Ouvrir dans un nouvel onglet</span>
         </a>
-      }
-    </div>
+      </div>
+    }
 
     <div id="iframe-wrap" class="iframe-wrap">
       @if (frameLoading()) {
@@ -37,6 +45,7 @@
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
           referrerpolicy="no-referrer-when-downgrade"
           (load)="onFrameLoad()"
+          (error)="onFrameLoad()"
         ></iframe>
       } @else {
         <div class="ac-empty">

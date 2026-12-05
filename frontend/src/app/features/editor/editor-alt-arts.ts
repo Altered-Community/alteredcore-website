@@ -1,6 +1,6 @@
-import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { EMPTY, type Observable, filter, map, of, switchMap, take, tap } from 'rxjs';
-import { toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../core/auth/auth.service';
 import { basePrint, familyCopies, familyPrints, rankPrints, withRanks } from '../shared/domain/alt-art-defaults';
 import { DeckStore } from '../shared/domain/deck-store';
@@ -28,7 +28,10 @@ export class EditorAltArts {
   private readonly deck = inject(DeckStore);
   private readonly ownership = inject(OwnershipApiService);
   private readonly auth = inject(AuthSession);
+  private readonly destroyRef = inject(DestroyRef);
   readonly enabled = computed(() => !!this.ownership.baseUrl && this.auth.isLoggedIn());
+  /** Temporarily blocks mutations while a guest deck migration (`moveToAccount`) is in flight. */
+  readonly locked = signal(false);
 
   /** Family of each reference asked so far (`null`: one illustration only); the prints of a family share it. */
   private readonly known = signal<ReadonlyMap<string, AltArtChoice | null>>(new Map());
@@ -80,10 +83,19 @@ export class EditorAltArts {
   /** The deck board (« Aperçu »): the prints of a card on one pile, copy 1 in front. Remembered in this browser. */
   readonly stackPrints = storedFlag('rebuilder.board.stackPrints', true);
 
-  /** « Arts des jetons », « Arts par défaut » and the brush: on an editable deck. */
-  readonly canChoose = computed(() => this.enabled() && this.deck.editable());
+  /** « Arts des jetons », « Arts par défaut » and the brush: on an editable deck (unlocked). */
+  readonly canChoose = computed(() => this.enabled() && this.deck.editable() && !this.locked());
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.waiting.clear());
+    let lastDeckId = untracked(() => this.deck.deckId());
+    effect(() => {
+      const currentDeckId = this.deck.deckId();
+      if (currentDeckId !== lastDeckId) {
+        lastDeckId = currentDeckId;
+        this.waiting.clear();
+      }
+    });
     effect(() => {
       const refs = this.deckRefs();
       if (this.enabled() && this.deck.editable()) untracked(() => this.request(refs));
@@ -115,23 +127,42 @@ export class EditorAltArts {
     const missing = unasked.filter((r) => !isUniqueReference(r));
     for (let i = 0; i < missing.length; i += CHUNK) {
       const chunk = missing.slice(i, i + CHUNK);
+      const requestDeckId = this.deck.deckId();
       chunk.forEach((r) => this.asked.add(r));
-      this.ownership.altArtChoices(chunk).subscribe((found) => {
-        this.known.update((m) => {
-          const next = new Map(m);
-          for (const ref of chunk) next.set(ref, found[ref] ?? next.get(ref) ?? null);
-          // Every print of a family is known with it (a print added by the brush or the search).
-          for (const choice of Object.values(found)) {
-            for (const o of choice.options.options) if (!next.get(o.reference)) next.set(o.reference, choice);
-          }
-          return next;
+      this.ownership
+        .altArtChoices(chunk)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (found) => {
+            for (const choice of Object.values(found)) {
+              for (const o of choice.options.options) this.asked.add(o.reference);
+            }
+            this.known.update((m) => {
+              const next = new Map(m);
+              for (const ref of chunk) next.set(ref, found[ref] ?? next.get(ref) ?? null);
+              // Every print of a family is known with it (a print added by the brush or the search).
+              for (const choice of Object.values(found)) {
+                for (const o of choice.options.options) {
+                  if (!next.get(o.reference)) next.set(o.reference, choice);
+                }
+              }
+              return next;
+            });
+            const sameDeck = this.deck.deckId() === requestDeckId;
+            for (const ref of chunk) {
+              const run = this.waiting.get(ref);
+              this.waiting.delete(ref);
+              if (sameDeck) run?.forEach((f) => f());
+            }
+          },
+          error: () => {
+            // Allow retry when `OwnershipApiService.altArtChoices()` propagates transient errors.
+            for (const ref of chunk) {
+              this.asked.delete(ref);
+              this.waiting.delete(ref);
+            }
+          },
         });
-        for (const ref of chunk) {
-          const run = this.waiting.get(ref);
-          this.waiting.delete(ref);
-          run?.forEach((f) => f());
-        }
-      });
     }
   }
 
@@ -212,6 +243,7 @@ export class EditorAltArts {
 
   /** Copies of `card`'s whole family (a pile of its prints): the pinned copies stay, the others take the preferences. */
   setFamilyQuantity(card: Card, quantity: number): void {
+    if (this.locked()) return;
     const choice = this.choiceFor(card.reference);
     if (choice) this.deck.setFamilyQuantity(card, choice, this.members(choice), quantity);
     else this.deck.setQuantity(card, quantity);
@@ -225,6 +257,7 @@ export class EditorAltArts {
 
   /** Copies of `card` from the search: the family's for a family card (`setFamilyQuantity`), that print otherwise. */
   setQuantity(card: Card, quantity: number): void {
+    if (this.locked()) return;
     // Asked but not answered yet: the change waits for the family, so that the copy takes its preferred alt art.
     if (this.asked.has(card.reference) && !this.known().has(card.reference)) {
       this.waiting.set(card.reference, [...(this.waiting.get(card.reference) ?? []), () => this.setQuantity(card, quantity)]);
@@ -261,6 +294,7 @@ export class EditorAltArts {
    * deck that does not pin this card), and this deck gives up its own choice for it; errors reach the caller.
    */
   setCards(card: Card, cards: readonly string[], scope: AltArtScope): Observable<void> {
+    if (this.locked()) return EMPTY;
     const choice = this.choiceFor(card.reference);
     if (!choice) return EMPTY;
     if (scope === 'deck') {
@@ -268,10 +302,13 @@ export class EditorAltArts {
       this.deck.pinPrints(card, choice, this.members(choice), cards.slice(0, copies));
       return of(undefined);
     }
+    const targetDeckId = this.deck.deckId();
     return this.ownership.setAltArtPreference(choice.family, [...cards]).pipe(
       tap(() => {
         this.setPreferences(choice, withRanks(choice, cards));
-        this.deck.pinPrints(card, this.choiceFor(card.reference), this.members(choice), []);
+        if (this.deck.deckId() === targetDeckId) {
+          this.deck.pinPrints(card, this.choiceFor(card.reference), this.members(choice), []);
+        }
       }),
       map(() => undefined),
     );
@@ -289,13 +326,15 @@ export class EditorAltArts {
 
   /** « Utiliser mes arts par défaut » in the brush: `card`'s family follows the player's preferences again here. */
   resetCards(card: Card): void {
+    if (this.locked()) return;
     const choice = this.choiceFor(card.reference);
     if (choice) this.deck.pinPrints(card, choice, this.members(choice), []);
   }
 
   /** « Arts par défaut », once the deck's families are known: `false` when the deck pinned no print. */
   applyDefaults(): Observable<boolean> {
-    return this.ready$.pipe(map(() => this.deck.clearPins()));
+    if (this.locked()) return of(false);
+    return this.ready$.pipe(map(() => (this.locked() ? false : this.deck.clearPins())));
   }
 }
 

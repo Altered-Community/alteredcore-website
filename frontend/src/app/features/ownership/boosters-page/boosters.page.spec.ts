@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import {
+  SiteBootstrapService,
   resetRuntimeConfigForTests,
   setRuntimeConfigForTests,
 } from '../../../core/bootstrap/site-bootstrap.service';
@@ -211,5 +212,29 @@ describe('BoostersPage', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.ac-notice--warning')).not.toBeNull();
+  });
+
+  it('locks body scroll while stage is open, restores on destroy, and clears subnav badge on sign-out', async () => {
+    const fixture = TestBed.createComponent(BoostersPage);
+    fixture.detectChanges();
+
+    http.expectOne('/api/v1/services/ownership/api/boosters').flush([
+      { boosterTypeKey: 'unique-random-core', name: 'Core Unique', quantity: 2, imagePath: null },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-ownership-subnav .ac-count')?.textContent?.trim()).toBe('2');
+
+    el.querySelector<HTMLButtonElement>('.boosters-item button[acbutton]')!.click();
+    fixture.detectChanges();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    TestBed.inject(SiteBootstrapService).setAuthState(null);
+    fixture.detectChanges();
+    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(el.querySelector('app-ownership-subnav .ac-count')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
   });
 });

@@ -221,12 +221,12 @@
           <div class="ac-listbox__panel ac-listbox__panel--suggestions">
             <div class="ac-listbox__list" id="ds-suggest-list" role="listbox" aria-label="Card">
               <div class="ac-listbox__option is-active" role="option" id="ds-suggest-o0" aria-selected="false">
-                <img class="ac-listbox__thumb" src="https://cdn.alteredcore.org/cards/en/CORE/ALT_CORE_B_AX_04_C.webp" alt="" />
+                <img class="ac-listbox__thumb" [src]="sampleCommonThumbUrl()" alt="" />
                 <span class="ac-listbox__label"><mark>Kelon</mark> Elemental</span>
                 <span class="ac-listbox__meta">Common</span>
               </div>
               <div class="ac-listbox__option" role="option" id="ds-suggest-o1" aria-selected="false">
-                <img class="ac-listbox__thumb" src="https://cdn.alteredcore.org/cards/en/CORE/ALT_CORE_B_AX_04_R1.webp" alt="" />
+                <img class="ac-listbox__thumb" [src]="sampleRareThumbUrl()" alt="" />
                 <span class="ac-listbox__label"><mark>Kelon</mark> Elemental</span>
                 <span class="ac-listbox__meta">Rare</span>
               </div>
@@ -251,8 +251,8 @@
           <label class="ac-field__label" for="ds-file">Collection export (.zip)</label>
           <span class="ac-file-input__control">
             <ac-icon name="upload" [size]="18" />
-            <span class="ac-file-input__name ac-file-input__name--empty">Choose a file…</span>
-            <input type="file" id="ds-file" accept=".zip,application/zip" />
+            <span class="ac-file-input__name" [class.ac-file-input__name--empty]="!selectedFileName()">{{ selectedFileName() ?? 'Choose a file…' }}</span>
+            <input type="file" id="ds-file" accept=".zip,application/zip" (change)="onFileChange($event)" />
           </span>
         </div>
         <div class="ac-stack ac-stack--sm">
@@ -494,7 +494,7 @@
             type="button"
             class="ac-drawer-tab ac-drawer-tab--start"
             aria-expanded="false"
-            aria-controls="ds-drawer-live"
+            [attr.aria-controls]="drawerStartOpen() ? 'ds-drawer-live' : null"
             aria-label="Show the filters, 3 active"
             (click)="drawerStartOpen.set(true)"
           >
@@ -509,7 +509,7 @@
             type="button"
             class="ac-drawer-tab ac-drawer-tab--end"
             aria-expanded="false"
-            aria-controls="ds-drawer-live-end"
+            [attr.aria-controls]="drawerEndOpen() ? 'ds-drawer-live-end' : null"
             aria-label="Show the deck, 39 cards"
             (click)="drawerEndOpen.set(true)"
           >
@@ -568,18 +568,18 @@
       </div>
       <div class="ds-demo ds-align-start">
         <ul class="ac-menu" role="menu">
-          <li class="ac-menu__label">Deck</li>
-          <li>
+          <li class="ac-menu__label" role="none">Deck</li>
+          <li role="none">
             <a class="ac-menu__item" role="menuitem" href="#design-system"><ac-icon name="pencil" /> Edit</a>
           </li>
-          <li>
+          <li role="none">
             <button type="button" class="ac-menu__item is-active" role="menuitem"><ac-icon name="copy" /> Duplicate</button>
           </li>
-          <li>
+          <li role="none">
             <button type="button" class="ac-menu__item" role="menuitem" disabled><ac-icon name="lock" /> Archive</button>
           </li>
-          <li><hr class="ac-menu__divider" /></li>
-          <li>
+          <li role="none"><hr class="ac-menu__divider" /></li>
+          <li role="none">
             <button type="button" class="ac-menu__item ac-menu__item--danger" role="menuitem"><ac-icon name="trash-2" /> Delete</button>
           </li>
         </ul>
@@ -673,7 +673,7 @@
         </div>
         <div class="ac-card ac-stack">
           <div class="ac-row"><span class="ac-spinner" aria-hidden="true"></span> Loading…</div>
-          <div class="ac-progress" role="progressbar" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100">
+          <div class="ac-progress" role="progressbar" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100" aria-label="Deck progress: 60%">
             <div class="ac-progress__bar ds-w60"></div>
           </div>
           <div class="ac-progress ac-progress--success" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" aria-label="Rares: 15 of 15">
@@ -752,7 +752,7 @@
     <h2 class="ac-section-title" id="ds-tooltip">Tooltip, masked value</h2>
     <div class="ac-stack">
       <p>
-        Signed in as <span class="ac-masked ac-tooltip-host" tabindex="0">cam***&#64;gmail.com<span class="ac-tooltip" role="tooltip">camille.durand&#64;gmail.com</span></span>
+        Signed in as <span class="ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ds-tip-email">cam***&#64;example.com<span class="ac-tooltip" role="tooltip" id="ds-tip-email">camille.durand&#64;example.com</span></span>
       </p>
       <div class="ac-row ac-row--lg">
         <span class="ac-tooltip-host" tabindex="0" aria-describedby="ds-tip-start">

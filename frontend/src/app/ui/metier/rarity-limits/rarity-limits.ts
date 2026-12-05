@@ -15,7 +15,7 @@ export interface RarityLimitItem extends RarityLimit {
 
 export function rarityLimitItems(limits: readonly RarityLimit[]): RarityLimitItem[] {
   return limits.map((r) => {
-    const { src: icon, label: name, width: iconWidth, height: iconHeight } = RARITY_ICONS.find((i) => i.key === r.key)!;
+    const { src: icon, label: name, width: iconWidth, height: iconHeight } = RARITY_ICONS.find((i) => i.key === r.key) ?? RARITY_ICONS[0];
     return {
       ...r,
       icon,
@@ -32,7 +32,7 @@ const TONES = { under: 'neutral', at: 'green', over: 'red' } as const;
 
 /** The Commons, which no format caps: their icon, their name and « Commune : 20 ». */
 export function commonItem(count: number) {
-  const { src: icon, label: name, width: iconWidth, height: iconHeight } = RARITY_ICONS.find((i) => i.key === 'C')!;
+  const { src: icon, label: name, width: iconWidth, height: iconHeight } = RARITY_ICONS.find((i) => i.key === 'C') ?? RARITY_ICONS[0];
   return { icon, iconWidth, iconHeight, count, label: $localize`:@@ui.rarityLimits.common:${name}:rarity: : ${count}:count:` };
 }
 

@@ -25,8 +25,24 @@ interface RawCollectionEntry {
   id?: number;
   cardReference?: string;
   quantity?: number;
+  isFoil?: boolean;
   updatedAt?: string | null;
   createdAt?: string | null;
+}
+
+interface BulkCollectionCard {
+  cardReference: string;
+  quantity: number;
+  isFoil: boolean;
+}
+
+const MERGE_PATCH_HEADERS = new HttpHeaders({
+  'Content-Type': 'application/merge-patch+json',
+  Accept: 'application/json',
+});
+
+function entryKey(cardReference: string, isFoil: boolean): string {
+  return `${cardReference}|${isFoil ? '1' : '0'}`;
 }
 
 export function extractCollectionEntries(raw: unknown): RawCollectionEntry[] {
@@ -80,8 +96,8 @@ export function summarizeCollectionEntries(entries: readonly RawCollectionEntry[
     totalQty += qty;
     const r = normalizedRarityCode(ref);
     if (r === 'C') byRarity.C += qty;
-    else if (r === 'R1') byRarity.R += qty;
-    else if (r === 'R2') byRarity.E += qty;
+    else if (r === 'R1' || r === 'R2') byRarity.R += qty;
+    else if (r === 'E') byRarity.E += qty;
     else if (r === 'U') byRarity.U += qty;
   }
   lines.sort();
@@ -302,6 +318,10 @@ export class CollectionService {
   private readonly inFlight = new Set<string>();
   /** Last quantity asked per card while its request runs: sent once it ends. */
   private readonly queued = new Map<string, number>();
+  private sessionGen = 0;
+  private bulkGen = 0;
+  private bulkBusy = false;
+  private bulkQueue: Promise<unknown> = Promise.resolve();
   private readonly configured = computed(
     () =>
       this.auth.isLoggedIn() &&
@@ -315,21 +335,26 @@ export class CollectionService {
   readonly confirmedRevision = signal(0);
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const base = this.bootstrap.collectionApiUrl();
       const user = this.configured() ? this.auth.username() : null;
+      const gen = ++this.sessionGen;
       untracked(() => {
         this.on.set(false);
         this.quantities.set(new Map());
         this.entryIds.clear();
+        this.inFlight.clear();
+        this.queued.clear();
         if (!user || !base) return;
-        this.http.get<unknown>(`${base}/api/collection`).subscribe({
+        const sub = this.http.get<unknown>(`${base}/api/collection`).subscribe({
           next: (raw) => {
+            if (gen !== this.sessionGen) return;
             this.syncEntries(extractCollectionEntries(raw));
             this.on.set(true);
           },
           error: () => undefined,
         });
+        onCleanup(() => sub.unsubscribe());
       });
     });
   }
@@ -341,23 +366,25 @@ export class CollectionService {
   /** Shown at once; back to the site's quantity if the change fails. Changes made while one runs: the last one is sent next. */
   set(reference: string, quantity: number): void {
     const base = this.bootstrap.collectionApiUrl();
-    if (!this.enabled() || !base) return;
+    if (!this.enabled() || !base || this.bulkBusy) return;
     const qty = Math.max(0, Math.min(COLLECTION_MAX, Math.round(quantity)));
     const before = this.quantity(reference);
     this.write(reference, qty);
     if (this.inFlight.has(reference)) this.queued.set(reference, qty);
-    else this.send(base, reference, qty, before);
+    else this.send(base, reference, qty, before, this.sessionGen, this.bulkGen);
   }
 
-  private send(base: string, reference: string, qty: number, before: number): void {
+  private send(base: string, reference: string, qty: number, before: number, gen: number, opBulkGen: number): void {
     this.inFlight.add(reference);
     const entryId = this.entryIds.get(reference) ?? 0;
+    const isCurrent = () => gen === this.sessionGen && opBulkGen === this.bulkGen;
     const done = (saved: number, succeeded: boolean) => {
+      if (!isCurrent()) return;
       this.inFlight.delete(reference);
       const next = this.queued.get(reference);
       this.queued.delete(reference);
       if (next !== undefined && next !== saved) {
-        this.send(base, reference, next, saved);
+        this.send(base, reference, next, saved, gen, opBulkGen);
         return;
       }
       this.write(reference, saved);
@@ -369,6 +396,7 @@ export class CollectionService {
     if (entryId > 0 && qty === 0) {
       this.http.delete<void>(`${base}/api/collection/${entryId}`).subscribe({
         next: () => {
+          if (!isCurrent()) return;
           this.entryIds.delete(reference);
           done(0, true);
         },
@@ -379,11 +407,7 @@ export class CollectionService {
 
     if (entryId > 0) {
       this.http
-        .patch<RawCollectionEntry>(
-          `${base}/api/collection/${entryId}`,
-          { quantity: qty },
-          { headers: new HttpHeaders({ 'Content-Type': 'application/merge-patch+json', Accept: 'application/json' }) },
-        )
+        .patch<RawCollectionEntry>(`${base}/api/collection/${entryId}`, { quantity: qty }, { headers: MERGE_PATCH_HEADERS })
         .subscribe({
           next: () => done(qty, true),
           error: () => done(before, false),
@@ -400,6 +424,7 @@ export class CollectionService {
       .post<RawCollectionEntry>(`${base}/api/collection`, { cardReference: reference, quantity: qty, isFoil: false })
       .subscribe({
         next: (res) => {
+          if (!isCurrent()) return;
           const newId = Number(res?.id ?? 0);
           if (newId > 0) this.entryIds.set(reference, newId);
           done(qty, true);
@@ -436,9 +461,10 @@ export class CollectionService {
     return this.configured();
   }
 
-  private async withRetry<T>(op: () => Promise<T>, maxAttempts = 3): Promise<T> {
+  private async withRetry<T>(op: () => Promise<T>, maxAttempts = 3, gen?: number): Promise<T> {
     let lastError: unknown;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (gen !== undefined && gen !== this.sessionGen) throw new Error('Session changed');
       try {
         return await op();
       } catch (err) {
@@ -454,44 +480,165 @@ export class CollectionService {
     throw lastError;
   }
 
-  private async deleteAllExisting(base: string): Promise<void> {
-    const existing = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
-    const ids = existing.map((e) => Number(e.id ?? 0)).filter((id) => id > 0);
+  private runBulkLocked<T>(op: (gen: number) => Promise<T>): Promise<T> {
+    const gen = this.sessionGen;
+    const run = async (): Promise<T> => {
+      if (gen !== this.sessionGen) throw new Error('Session changed');
+      this.bulkBusy = true;
+      this.bulkGen++;
+      this.inFlight.clear();
+      this.queued.clear();
+      try {
+        return await op(gen);
+      } finally {
+        this.bulkBusy = false;
+      }
+    };
+    const next = this.bulkQueue.then(run, run);
+    this.bulkQueue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  private async deleteIdBatches(base: string, ids: readonly number[], gen: number): Promise<void> {
     for (let i = 0; i < ids.length; i += 100) {
       const chunk = ids.slice(i, i + 100);
-      await this.withRetry(() => firstValueFrom(this.http.delete<void>(`${base}/api/collection/batch`, { body: { ids: chunk } })));
+      await this.withRetry(
+        () => firstValueFrom(this.http.delete<void>(`${base}/api/collection/batch`, { body: { ids: chunk } })),
+        3,
+        gen,
+      );
     }
   }
 
-  private async postCardBatches(
-    base: string,
-    cards: readonly { cardReference: string; quantity: number; isFoil: boolean }[],
-  ): Promise<void> {
+  private async postCardBatches(base: string, cards: readonly BulkCollectionCard[], gen: number): Promise<void> {
     for (let i = 0; i < cards.length; i += 100) {
+      if (gen !== this.sessionGen) throw new Error('Session changed');
       const chunk = cards.slice(i, i + 100);
-      await this.withRetry(() => firstValueFrom(this.http.post<void>(`${base}/api/collection/batch`, { cards: chunk })));
+      await firstValueFrom(this.http.post<void>(`${base}/api/collection/batch`, { cards: chunk }));
     }
   }
 
-  private async replaceCollection(
-    cards: readonly { cardReference: string; quantity: number; isFoil: boolean }[],
-  ): Promise<CollectionSummary & { ok: boolean }> {
-    if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
-    const base = this.bootstrap.collectionApiUrl();
-    await this.deleteAllExisting(base);
-    await this.postCardBatches(base, cards);
-    const refreshed = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
-    this.syncEntries(refreshed);
-    return { ok: true, ...summarizeCollectionEntries(refreshed, true) };
+  private async resyncBestEffort(base: string, gen: number): Promise<void> {
+    if (gen !== this.sessionGen) return;
+    try {
+      const refreshed = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+      if (gen === this.sessionGen) {
+        this.syncEntries(refreshed);
+        this.on.set(true);
+        this.confirmedRevision.update((n) => n + 1);
+      }
+    } catch {
+      // Preserve the original write failure when recovery sync also fails.
+    }
+  }
+
+  private replaceCollection(cards: readonly BulkCollectionCard[]): Promise<CollectionSummary & { ok: boolean }> {
+    return this.runBulkLocked(async (gen) => {
+      if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
+      const base = this.bootstrap.collectionApiUrl();
+      const existing = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+      if (gen !== this.sessionGen) throw new Error('Session changed');
+
+      const desired = new Map<string, BulkCollectionCard>();
+      for (const card of cards) {
+        const ref = card.cardReference.trim();
+        const qty = Math.min(COLLECTION_MAX, Math.round(card.quantity));
+        if (!ref || qty <= 0) continue;
+        const isFoil = Boolean(card.isFoil);
+        const key = entryKey(ref, isFoil);
+        const prev = desired.get(key);
+        desired.set(key, {
+          cardReference: ref,
+          quantity: prev ? Math.min(COLLECTION_MAX, prev.quantity + qty) : qty,
+          isFoil,
+        });
+      }
+
+      const existingByKey = new Map<string, { id: number; quantity: number }>();
+      const allExistingIds: number[] = [];
+      for (const entry of existing) {
+        const id = Number(entry?.id ?? 0);
+        if (id > 0) allExistingIds.push(id);
+        const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
+        const qty = Number(entry?.quantity ?? 0);
+        if (!ref || id <= 0) continue;
+        const key = entryKey(ref, Boolean(entry.isFoil));
+        if (!existingByKey.has(key)) {
+          existingByKey.set(key, { id, quantity: qty });
+        }
+      }
+
+      const toAdd: BulkCollectionCard[] = [];
+      const toPatch: { id: number; quantity: number }[] = [];
+      const keptIds = new Set<number>();
+      for (const [key, card] of desired.entries()) {
+        const current = existingByKey.get(key);
+        if (current) {
+          keptIds.add(current.id);
+          if (current.quantity !== card.quantity) {
+            toPatch.push({ id: current.id, quantity: card.quantity });
+          }
+        } else {
+          toAdd.push(card);
+        }
+      }
+      const deleteIds = allExistingIds.filter((id) => !keptIds.has(id));
+
+      let mutated = false;
+      try {
+        if (toAdd.length > 0) {
+          mutated = true;
+          await this.postCardBatches(base, toAdd, gen);
+        }
+        for (const item of toPatch) {
+          mutated = true;
+          await this.withRetry(
+            () =>
+              firstValueFrom(
+                this.http.patch<RawCollectionEntry>(
+                  `${base}/api/collection/${item.id}`,
+                  { quantity: item.quantity },
+                  { headers: MERGE_PATCH_HEADERS },
+                ),
+              ),
+            3,
+            gen,
+          );
+        }
+        if (deleteIds.length > 0) {
+          mutated = true;
+          await this.deleteIdBatches(base, deleteIds, gen);
+        }
+      } catch (err) {
+        if (mutated) await this.resyncBestEffort(base, gen);
+        throw err;
+      }
+
+      if (gen !== this.sessionGen) throw new Error('Session changed');
+      const refreshed = mutated
+        ? extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)))
+        : existing;
+      if (gen !== this.sessionGen) throw new Error('Session changed');
+      this.syncEntries(refreshed);
+      this.on.set(true);
+      this.confirmedRevision.update((n) => n + 1);
+      return { ok: true, ...summarizeCollectionEntries(refreshed, true) };
+    });
   }
 
   /** Fetches the physical collection summary and editable text directly from the collection service relay. */
   async getSummary(): Promise<CollectionSummary> {
     if (!this.isCollectionConfigured()) return emptyCollectionSummary(false);
+    const gen = this.sessionGen;
     const base = this.bootstrap.collectionApiUrl();
     const entries = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
-    this.syncEntries(entries);
-    this.on.set(true);
+    if (gen === this.sessionGen) {
+      this.syncEntries(entries);
+      this.on.set(true);
+    }
     return summarizeCollectionEntries(entries, true);
   }
 
@@ -503,12 +650,26 @@ export class CollectionService {
   }
 
   /** Clears the physical collection. */
-  async clearAll(): Promise<CollectionSummary & { ok: boolean }> {
-    if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
-    const base = this.bootstrap.collectionApiUrl();
-    await this.deleteAllExisting(base);
-    this.syncEntries([]);
-    return { ok: true, ...emptyCollectionSummary(true) };
+  clearAll(): Promise<CollectionSummary & { ok: boolean }> {
+    return this.runBulkLocked(async (gen) => {
+      if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
+      const base = this.bootstrap.collectionApiUrl();
+      const existing = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+      if (gen !== this.sessionGen) throw new Error('Session changed');
+      const ids = existing.map((e) => Number(e.id ?? 0)).filter((id) => id > 0);
+      if (ids.length > 0) {
+        try {
+          await this.deleteIdBatches(base, ids, gen);
+        } catch (err) {
+          await this.resyncBestEffort(base, gen);
+          throw err;
+        }
+      }
+      if (gen !== this.sessionGen) throw new Error('Session changed');
+      this.syncEntries([]);
+      this.confirmedRevision.update((n) => n + 1);
+      return { ok: true, ...emptyCollectionSummary(true) };
+    });
   }
 
   /** Replaces the physical collection in batched 100-card chunks. */

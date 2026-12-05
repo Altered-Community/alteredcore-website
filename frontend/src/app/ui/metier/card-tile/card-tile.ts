@@ -9,7 +9,7 @@ import { AcBadge } from '../../chips';
 import { AcIcon } from '../../icon';
 import { AcCardArt } from '../card-art/card-art';
 import { AcUniqueCard } from '../unique-card/unique-card';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 
 /** Search / preview / consultation tile — ac-card-tile (DS-Metier). */
 @Component({
@@ -63,7 +63,10 @@ export class AcCardTile {
   );
   protected readonly quantityLabel = computed(() => {
     const n = this.quantity();
-    return n === 1 ? $localize`:@@ui.cardTile.quantityOne:${n}:count: exemplaire(s)` : $localize`:@@ui.cardTile.quantity:${n}:count: exemplaire(s)`;
+    const singular = uiLocale() === 'fr' ? n <= 1 : n === 1;
+    return singular
+      ? $localize`:@@ui.cardTile.quantityOne:${n}:count: exemplaire`
+      : $localize`:@@ui.cardTile.quantity:${n}:count: exemplaires`;
   });
   protected readonly unique = computed(() => isUniqueReference(this.card().reference));
 

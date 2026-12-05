@@ -118,13 +118,15 @@ export class FiltersPanel {
       if (!n && !picked.has(k.code)) return [];
       const text = `${termLabel(k)} · ${fmt.format(n)}`;
       // The same object while the count holds: the list (CDK listbox) keeps its checked options by reference.
-      const key = `${id}|${text}`;
-      let option = this.countedSubtypes.get(key);
-      if (!option) this.countedSubtypes.set(key, (option = { id, text }));
+      let option = this.countedSubtypes.get(id);
+      if (!option || option.text !== text) {
+        option = { id, text };
+        this.countedSubtypes.set(id, option);
+      }
       return [option];
     });
   });
-  private readonly countedSubtypes = new Map<string, ComboOption>();
+  private readonly countedSubtypes = new Map<number, ComboOption>();
   /** Every promo edition (`id`: index in `PROMO_SETS`), allocated once so CDK listbox keeps stable references. */
   private readonly allPromos: ComboOption[] = PROMO_SETS.map((p, id) => ({ id, text: termLabel(p) }));
   /** Promo editions of the chosen sets (`id`: index in `PROMO_SETS`). */
@@ -181,9 +183,15 @@ export class FiltersPanel {
     this.value.set(withRarities(this.value(), rarities));
   }
 
+  setSets(nextSets: string[]): void {
+    const allowed = new Set(PROMO_SETS.filter((p) => nextSets.includes(p.parent)).map((p) => p.code));
+    const promoSets = this.value().promoSets.filter((code) => allowed.has(code));
+    this.set({ sets: nextSets, promoSets });
+  }
+
   toggleSet(ref: string, on: boolean): void {
     const cur = this.value().sets.filter((s) => s !== ref);
-    this.set({ sets: on ? [...cur, ref] : cur });
+    this.setSets(on ? [...cur, ref] : cur);
   }
 
   toggleFaction(code: string, on: boolean): void {

@@ -29,39 +29,57 @@ h2 {
   display: flex;
   align-items: center;
 }
+.tbl {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
 .tbl-row {
-  display: flex;
-  align-items: center;
-  gap: var(--ac-space-2-5);
-  min-height: var(--ac-control-md);
-  padding: 0 var(--ac-space-3);
   border-bottom: 1px solid var(--ac-color-divider);
 }
-.tbl-row:last-child {
+tbody .tbl-row:last-child {
   border-bottom: none;
 }
+.tbl th,
+.tbl td {
+  box-sizing: border-box;
+  height: var(--ac-control-md);
+  padding: 0 calc(var(--ac-space-2-5) / 2);
+  vertical-align: middle;
+  text-align: left;
+}
+.tbl th:first-child,
+.tbl td:first-child {
+  padding-left: var(--ac-space-3);
+}
+.tbl th:last-child,
+.tbl td:last-child {
+  padding-right: var(--ac-space-3);
+}
 .tbl-row.cols {
-  min-height: var(--ac-control-sm);
+  border-bottom-color: var(--ac-color-border);
+}
+.tbl-row.cols th {
+  height: var(--ac-control-sm);
   font-size: var(--ac-font-size-caption);
   font-weight: 700;
   color: var(--ac-color-text-muted);
-  border-bottom-color: var(--ac-color-border);
 }
 .q {
-  width: 28px;
-  flex-shrink: 0;
+  width: calc(28px + var(--ac-space-3) + var(--ac-space-2-5) / 2);
 }
 .qty {
   font-size: var(--ac-font-size-body);
   font-weight: 800;
 }
 .n {
-  flex-grow: 1;
+  font-size: var(--ac-font-size-body);
+}
+.name-wrap {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--ac-space-2);
-  font-size: var(--ac-font-size-body);
 }
 .n img {
   height: 14px;
@@ -94,9 +112,17 @@ button.name:focus-visible {
   outline-offset: 2px;
 }
 .c {
-  width: 54px;
-  flex-shrink: 0;
-  display: flex;
+  width: calc(54px + var(--ac-space-2-5));
+  text-align: center;
+}
+.tbl th.c,
+.tbl td.c,
+.tbl th.p,
+.tbl td.p {
+  text-align: center;
+}
+.cost-wrap {
+  display: inline-flex;
   justify-content: center;
   align-items: center;
   gap: 3px;
@@ -125,16 +151,19 @@ button.name:focus-visible {
   justify-content: center;
 }
 .p {
-  width: 30px;
-  flex-shrink: 0;
-  display: flex;
-  justify-content: center;
+  width: calc(30px + var(--ac-space-2-5));
+}
+.tbl th.p:last-child,
+.tbl td.p:last-child {
+  width: calc(30px + var(--ac-space-2-5) / 2 + var(--ac-space-3));
 }
 .val {
   font-size: var(--ac-font-size-body);
   font-weight: 700;
 }
 .sq {
+  display: inline-block;
+  vertical-align: middle;
   width: 12px;
   height: 12px;
   border-radius: var(--ac-radius-xs);

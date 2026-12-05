@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { isUniqueReference } from '../../../features/shared/domain/card-art';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import type { Card } from '../../../features/shared/domain/models';
 import { localizedText } from '../../../features/shared/domain/models';
 import { AcStepper } from '../../buttons';
@@ -51,7 +51,8 @@ export class AcCardPile {
   protected readonly layers = computed(() => this.behind().map((i) => ({ i, reference: this.prints()?.[i + 1] ?? this.card().reference })));
   protected readonly zoomLabel = computed(() => {
     const n = this.quantity();
-    return n === 1
+    const singular = uiLocale() === 'fr' ? n <= 1 : n === 1;
+    return singular
       ? $localize`:@@ui.cardPile.zoomOne:Agrandir ${this.name()}:name:, ${n}:count: exemplaire`
       : $localize`:@@ui.cardPile.zoom:Agrandir ${this.name()}:name:, ${n}:count: exemplaires`;
   });

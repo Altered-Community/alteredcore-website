@@ -1,4 +1,4 @@
-import { Component, forwardRef, input, model } from '@angular/core';
+import { Component, computed, forwardRef, input, model } from '@angular/core';
 import { NG_VALUE_ACCESSOR } from '@angular/forms';
 import { nextId, ValueAccessor } from '../value-accessor';
 
@@ -17,6 +17,14 @@ export class AcTextarea extends ValueAccessor<string> {
   /** Visible lines before the field scrolls (the user can make it taller). */
   readonly rows = input(4);
   readonly maxlength = input<number | null>(null);
+  readonly required = input(false);
+  readonly disabled = input(false);
   readonly invalid = input(false);
+  readonly describedBy = input<string | null>(null);
   protected readonly id = nextId('ac-textarea');
+  protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
+
+  override writeValue(v: string | null | undefined): void {
+    this.value.set(v ?? '');
+  }
 }

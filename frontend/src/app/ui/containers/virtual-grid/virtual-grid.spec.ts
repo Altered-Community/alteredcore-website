@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { AcVirtualGrid, visibleRows } from './virtual-grid';
 
 describe('visibleRows', () => {
@@ -38,6 +39,28 @@ class Host {
 }
 
 describe('AcVirtualGrid', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {
+          /* stub */
+        }
+        unobserve(): void {
+          /* stub */
+        }
+        disconnect(): void {
+          /* stub */
+        }
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
+  });
+
   it('renders the first cells with their position in the whole list until it is measured', () => {
     const fixture = TestBed.createComponent(Host);
     fixture.detectChanges();

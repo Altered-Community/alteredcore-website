@@ -40,9 +40,19 @@ export function uniqueCardId(ref: string): string | null {
   return UNIQUE_REF.exec(ref)?.[1] ?? null;
 }
 
+function safeSegment(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === '.' || trimmed === '..') return null;
+  return encodeURIComponent(trimmed);
+}
+
 /** CDN card image, `{CDN_URL}/cards/{lang}/{SET}/{REFERENCE}.webp` (docs/backend-api.md). */
 export function cardImageUrl(ref: string, locale: Locale = cardLocale()): string {
-  return `${cdnBase()}/cards/${locale}/${setOfReference(ref)}/${ref}.webp`;
+  const segLocale = safeSegment(locale);
+  const segSet = safeSegment(setOfReference(ref));
+  const segRef = safeSegment(ref);
+  if (!segLocale || !segSet || !segRef) return cardBackUrl();
+  return `${cdnBase()}/cards/${segLocale}/${segSet}/${segRef}.webp`;
 }
 
 /**
@@ -56,11 +66,18 @@ export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
   const id = uniqueCardId(ref);
   const back = cardBackUrl();
   if (!id) return [back];
-  const cdn = cdnBase();
   const set = setOfReference(ref);
-  const out = [`${cdn}/illustrations/${set}/${id}_U_FRAMELESS_${frame}.webp`];
-  if (set === 'COREKS') out.push(`${cdn}/illustrations/CORE/${id.replace('_COREKS_', '_CORE_')}_U_FRAMELESS_${frame}.webp`);
-  out.push(`${cdn}/cards/assets/${set}/${id}_U.webp`, back);
+  const segSet = safeSegment(set);
+  const segId = safeSegment(id);
+  const segFrame = safeSegment(frame);
+  if (!segSet || !segId || !segFrame) return [back];
+  const cdn = cdnBase();
+  const out = [`${cdn}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`];
+  if (set === 'COREKS') {
+    const coreId = safeSegment(id.replace('_COREKS_', '_CORE_'));
+    if (coreId) out.push(`${cdn}/illustrations/CORE/${coreId}_U_FRAMELESS_${segFrame}.webp`);
+  }
+  out.push(`${cdn}/cards/assets/${segSet}/${segId}_U.webp`, back);
   return out;
 }
 
@@ -69,19 +86,29 @@ export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
  * (`illustrations/`, every hero), then `cards/assets/` (the art with the Altered logo), then the card.
  */
 export function heroArtSources(ref: string, locale: Locale = cardLocale()): string[] {
+  const back = cardBackUrl();
+  const segSet = safeSegment(setOfReference(ref));
+  const segRef = safeSegment(ref);
+  if (!segSet || !segRef) return [back];
   const cdn = cdnBase();
-  const set = setOfReference(ref);
-  return [`${cdn}/illustrations/${set}/${ref}_FRAMELESS_T1.webp`, `${cdn}/cards/assets/${set}/${ref}.webp`, cardImageUrl(ref, locale), cardBackUrl()];
+  return [
+    `${cdn}/illustrations/${segSet}/${segRef}_FRAMELESS_T1.webp`,
+    `${cdn}/cards/assets/${segSet}/${segRef}.webp`,
+    cardImageUrl(ref, locale),
+    back,
+  ];
 }
 
 /** Canonical cropped Hero Portrait Reference URL (`cards/hero/{CANONICAL}_1.webp`). */
 export function heroPortraitUrl(heroRef: string): string {
-  if (!heroRef) return '';
-  const p = heroRef.split('_');
+  const trimmed = heroRef.trim();
+  if (!trimmed || trimmed === '.' || trimmed === '..') return '';
+  const p = trimmed.split('_').slice(0, 6);
   if (p[2] === 'A' || p[2] === 'P') p[2] = 'B';
   if (p[1] === 'BISE') p[1] = 'CORE';
-  if (p[1]?.endsWith('TOP')) p[1] = p[1].slice(0, -3);
-  return `${cdnBase()}/cards/hero/${encodeURIComponent(p.join('_'))}_1.webp`;
+  if (p[1]) p[1] = p[1].replace(/(?:TOP|CB|OP)$/, '');
+  const seg = safeSegment(p.join('_'));
+  return seg ? `${cdnBase()}/cards/hero/${seg}_1.webp` : '';
 }
 
 /** Ordered sources for an <img>: the card image (the unique illustration for uniques), then the card back. */
@@ -91,9 +118,10 @@ export function cardImageSources(ref: string, locale: Locale = cardLocale()): st
 
 /** Full artwork sources (`cards/assets/` first, falling back to standard card image sources). */
 export function cardArtworkSources(ref: string, locale: Locale = cardLocale()): string[] {
-  const setCode = setOfReference(ref);
-  const assetRef = isUniqueReference(ref) ? ref.replace(/_\d+$/, '') : ref;
-  return [`${cdnBase()}/cards/assets/${setCode}/${assetRef}.webp`, ...cardImageSources(ref, locale)];
+  const segSet = safeSegment(setOfReference(ref));
+  const segAsset = safeSegment(isUniqueReference(ref) ? ref.replace(/_\d+$/, '') : ref);
+  if (!segSet || !segAsset) return cardImageSources(ref, locale);
+  return [`${cdnBase()}/cards/assets/${segSet}/${segAsset}.webp`, ...cardImageSources(ref, locale)];
 }
 
 /**
@@ -103,9 +131,11 @@ export function cardArtworkSources(ref: string, locale: Locale = cardLocale()): 
  */
 /** Set art behind an extension tile (`features/cards/assets/set/small_bg`, 192 × 108 WebP), as on the site's search. */
 export function setBackgroundUrl(setRef: string): string {
-  return assetUrl(`assets/set-bg/${setRef}.webp`);
+  const seg = safeSegment(setRef);
+  return seg ? assetUrl(`assets/set-bg/${seg}.webp`) : '';
 }
 
 export function setImageUrl(setRef: string): string {
-  return assetUrl(`assets/set-logos/${setRef}.svg`);
+  const seg = safeSegment(setRef);
+  return seg ? assetUrl(`assets/set-logos/${seg}.svg`) : '';
 }

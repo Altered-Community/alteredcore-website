@@ -42,4 +42,31 @@ describe('AcTitleStrategy & PageTitle', () => {
     await router.navigateByUrl('/pages/decks');
     expect(title.getTitle()).toBe('Decks — AlteredCore');
   });
+
+  it('updates meta[name="robots"] from route data and restores default on navigation away', async () => {
+    const robotsMeta = document.createElement('meta');
+    robotsMeta.name = 'robots';
+    robotsMeta.content = 'index, follow';
+    document.head.appendChild(robotsMeta);
+    try {
+      setRuntimeConfigForTests({ siteName: 'AlteredCore' });
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'pages/decks', title: 'Decks', component: DummyPage },
+            { path: 'pages/design-system', title: 'Design system', data: { robots: 'noindex, nofollow' }, component: DummyPage },
+          ]),
+          { provide: TitleStrategy, useClass: AcTitleStrategy },
+        ],
+      });
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/pages/design-system');
+      expect(robotsMeta.content).toBe('noindex, nofollow');
+
+      await router.navigateByUrl('/pages/decks');
+      expect(robotsMeta.content).toBe('index, follow');
+    } finally {
+      robotsMeta.remove();
+    }
+  });
 });

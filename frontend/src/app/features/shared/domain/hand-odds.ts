@@ -100,6 +100,7 @@ export function handStats(cards: OddsCard[], handSize: number): HandStats {
   const byKey = new Map<string, { cost: number; isChar: boolean; size: number }>();
   let N = 0;
   for (const c of cards) {
+    if (c.qty <= 0) continue;
     const cost = Math.min(Math.max(Math.trunc(c.cost) || 0, 0), 5);
     const key = `${cost}${c.isCharacter ? 'C' : 'N'}`;
     const b = byKey.get(key) ?? { cost, isChar: c.isCharacter, size: 0 };

@@ -26,6 +26,7 @@ const card = (reference: string): Card => ({ reference, name: 'Élémentaire de 
 
 describe('EditorAltArts', () => {
   let answers: Subject<Record<string, AltArtChoice>>;
+  let deckId: ReturnType<typeof signal<string | null>>;
   let lines: ReturnType<typeof signal<HydratedLine[]>>;
   let pins: ReturnType<typeof signal<ReadonlyMap<string, readonly string[]>>>;
   let familyAdds: number[];
@@ -37,6 +38,7 @@ describe('EditorAltArts', () => {
 
   function setup(): EditorAltArts {
     answers = new Subject();
+    deckId = signal<string | null>('deck-1');
     lines = signal<HydratedLine[]>([]);
     pins = signal<ReadonlyMap<string, readonly string[]>>(new Map());
     familyAdds = [];
@@ -61,6 +63,7 @@ describe('EditorAltArts', () => {
         {
           provide: DeckStore,
           useValue: {
+            deckId,
             lines,
             pins,
             hero: signal(null),
@@ -191,5 +194,59 @@ describe('EditorAltArts', () => {
     expect(spy).toHaveBeenCalledWith([BASE]);
     answers.next({ [BASE]: kelon });
     expect(alt.canIllustrate(card(uniqueRef))).toBe(false);
+  });
+
+  it('marks cached sibling prints as asked so subsequent requests do not refetch them (WND-029)', () => {
+    const alt = setup();
+    const spy = vi.spyOn(TestBed.inject(OwnershipApiService), 'altArtChoices');
+    alt.request([BASE]);
+    answers.next({ [BASE]: kelon });
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    alt.request([ALT, NONE]);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops queued waiting callbacks when switching decks or on destroy, and guards setCards on deck switch (WND-029)', () => {
+    const alt = setup();
+    alt.request([BASE]);
+    alt.setQuantity(card(BASE), 1);
+    deckId.set('deck-2');
+    TestBed.tick();
+    answers.next({ [BASE]: kelon });
+    expect(familyAdds).toEqual([]);
+
+    // Global setCards must not unpin prints in a newly opened deck.
+    const pref$ = new Subject<void>();
+    vi.spyOn(TestBed.inject(OwnershipApiService), 'setAltArtPreference').mockReturnValue(pref$);
+    lines.set([{ card: card(BASE), quantity: 2 }]);
+    alt.setCards(card(BASE), [BASE, BASE, BASE], 'global').subscribe();
+    deckId.set('deck-3');
+    pref$.next();
+    expect(pinned).toEqual([]);
+  });
+
+  it('allows retrying a chunk when altArtChoices errors transiently and blocks edits when locked (WND-002, WND-029)', () => {
+    const alt = setup();
+    const ownership = TestBed.inject(OwnershipApiService);
+    const spy = vi.spyOn(ownership, 'altArtChoices').mockReturnValueOnce(throwError(() => new Error('502')));
+    alt.request([BASE]);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    // Retry succeeds after transient error cleared `asked`.
+    spy.mockReturnValueOnce(of({ [BASE]: kelon }));
+    alt.request([BASE]);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(alt.canIllustrate(card(BASE))).toBe(true);
+
+    // Locked blocks mutations during guest moveToAccount().
+    alt.locked.set(true);
+    expect(alt.canChoose()).toBe(false);
+    alt.setQuantity(card(BASE), 2);
+    alt.setFamilyQuantity(card(BASE), 2);
+    alt.setCards(card(BASE), [BASE, BASE], 'deck').subscribe();
+    alt.resetCards(card(BASE));
+    expect(familyAdds).toEqual([]);
+    expect(pinned).toEqual([]);
   });
 });

@@ -201,23 +201,33 @@ describe('EffectEditorOverlay narrowing', () => {
     );
   });
 
-  it('asks again for the other criteria when a value is checked, never for the list being checked', () => {
+  it('lazy-narrows only the active criterion, deduplicating unchanged tabs and never narrowing the list being checked (WND-046)', () => {
     const asked: [AbilityKind, EffectFilterBlock][] = [];
     const narrowAbilities: Narrow = (_q, _i, block, kind) => {
       asked.push([kind, block]);
       return kind === 'conditions' ? throwError(() => new Error('down')) : of(new Set(kind === 'triggers' ? [24, 22] : [3, 4, 5]));
     };
     const { el, detect } = setup(EMPTY, api, { query, index: 0, narrowAbilities });
+    // Opening on desktop only narrows the active 'triggers' tab (1 request, not 3).
+    expect(asked.map(([kind]) => kind)).toEqual(['triggers']);
     const before = listed(el);
     asked.length = 0;
     check(el, 'Joué de partout', detect);
     check(el, 'Joué depuis la Main', detect);
     expect(listed(el)).toEqual(before);
-    expect(asked.map(([kind]) => kind)).toEqual(['conditions', 'effects', 'conditions', 'effects']);
-    expect(asked.at(-1)![1]).toEqual({ triggers: [24, 22], conditions: [], effects: [] });
-    // The API failed for the conditions: their whole list stays.
+    // Inactive tabs are not requested while checking triggers.
+    expect(asked).toEqual([]);
+    // Switching to 'Si' narrows conditions once with both triggers; error keeps full list.
     select(el, 'Si', detect);
+    expect(asked).toEqual([['conditions', { triggers: [24, 22], conditions: [], effects: [] }]]);
     expect(listed(el)).toEqual(['Sans condition', 'Si vous contrôlez un jeton']);
+    // Switching to 'Alors' narrows effects once with both triggers.
+    select(el, 'Alors', detect);
+    expect(asked.at(-1)).toEqual(['effects', { triggers: [24, 22], conditions: [], effects: [] }]);
+    // Returning to 'Quand' with unchanged conditions/effects reuses cache (0 extra requests).
+    const countBefore = asked.length;
+    select(el, 'Quand', detect);
+    expect(asked.length).toBe(countBefore);
   });
 
   it('shows every value without the search it belongs to, or for an exact reference', () => {

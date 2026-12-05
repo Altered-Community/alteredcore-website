@@ -12,11 +12,6 @@ button {
   cursor: pointer;
   padding: 0;
 }
-@media (hover: hover) {
-  button:hover {
-    background: var(--ac-color-primary-strong);
-  }
-}
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -36,4 +31,13 @@ button.sm::after {
   width: var(--ac-hit-min);
   height: var(--ac-hit-min);
   transform: translate(-50%, -50%);
+}
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: var(--ac-color-primary-strong);
+  }
+  button.sm:hover:not(:disabled) {
+    background: var(--ac-card-add-bg, var(--ac-color-primary-strong));
+    filter: brightness(0.9);
+  }
 }

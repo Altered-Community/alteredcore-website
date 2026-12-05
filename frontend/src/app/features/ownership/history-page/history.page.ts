@@ -1,16 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { uiLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
-import { cardImageUrl, isUniqueReference } from '../../shared/domain/card-art';
+import { isUniqueReference } from '../../shared/domain/card-art';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { mergeUniqueFace } from '../../shared/domain/deck-view';
 import type { Card } from '../../shared/domain/models';
@@ -21,6 +21,7 @@ import {
 } from '../../shared/domain/ownership-api.service';
 import { OwnershipSubnav } from '../ownership-subnav/ownership-subnav';
 import { HistoryDetailOverlay, type HistoryDetailData, type HistoryLine } from './history-detail.overlay';
+import { resolveHistoryBoosterThumbUrl, resolveHistoryCardThumbUrl } from './history-media';
 
 @Component({
   selector: 'app-history-page',
@@ -35,6 +36,7 @@ export class HistoryPage implements OnInit {
   private readonly features = inject(FeatureAccess);
   private readonly catalog = inject(CardCatalogService);
   private readonly overlay = inject(AcOverlayService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
@@ -75,7 +77,8 @@ export class HistoryPage implements OnInit {
   protected formatDate(iso: string | undefined): string {
     if (!iso) return '';
     try {
-      return new Date(iso).toLocaleString(uiLocale());
+      const date = new Date(iso);
+      return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(uiLocale());
     } catch {
       return iso;
     }
@@ -111,19 +114,11 @@ export class HistoryPage implements OnInit {
   }
 
   protected cardThumbUrl(item: HistoryPreviewItem): string {
-    if (/^ALT_/i.test(item.reference)) {
-      return cardImageUrl(item.reference, cardLocale());
-    }
-    return item.imagePath || cardImageUrl(item.reference, cardLocale());
+    return resolveHistoryCardThumbUrl(item.reference, item.imagePath);
   }
 
   protected boosterThumbUrl(item: HistoryPreviewItem): string | null {
-    const raw = item.imagePath?.trim();
-    if (!raw) return null;
-    if (/^https?:\/\//i.test(raw)) return raw;
-    const file = raw.split('/').pop()?.trim() ?? '';
-    if (!file || !/^[A-Za-z0-9._-]+$/.test(file)) return null;
-    return this.bootstrap.siteUrl(`/features/ownership/assets/boosters/${file}`);
+    return resolveHistoryBoosterThumbUrl(item.imagePath, (p) => this.bootstrap.siteUrl(p));
   }
 
   protected markBoosterBroken(ref: string): void {
@@ -151,15 +146,22 @@ export class HistoryPage implements OnInit {
   }
 
   protected async openEvent(evt: HistoryEventSummary): Promise<void> {
-    if (this.detailLoadingId() || !this.ownershipApi.baseUrl) return;
+    if (this.detailLoadingId() !== null || !this.ownershipApi.baseUrl) return;
     this.detailLoadingId.set(evt.id);
     this.error.set(null);
     try {
       const detail = await firstValueFrom(this.ownershipApi.historyDetail<HistoryDetailData>(evt.id));
-      if (evt.cardCount === 1) {
+      if (this.destroyRef.destroyed) return;
+      const received = detail.received ?? [];
+      const given = detail.given ?? [];
+      const hasOtherBoosterLines =
+        !this.isBoosterOpened(evt) &&
+        (received.some((l) => l.isBooster) || given.some((l) => l.isBooster));
+      if (evt.cardCount === 1 && !hasOtherBoosterLines) {
         const singleLine = this.findSingleCardLine(detail);
         if (singleLine) {
           const card = await this.resolveCardForZoom(singleLine);
+          if (this.destroyRef.destroyed) return;
           openCardZoom(this.overlay, { card });
           return;
         }
@@ -170,13 +172,16 @@ export class HistoryPage implements OnInit {
         data: detail,
       });
     } catch (err: unknown) {
+      if (this.destroyRef.destroyed) return;
       if (err instanceof HttpErrorResponse && err.status === 401) {
         this.authExpired.set(true);
       } else {
         this.error.set($localize`:@@history.loadError:Impossible de charger votre historique.`);
       }
     } finally {
-      this.detailLoadingId.set(null);
+      if (!this.destroyRef.destroyed) {
+        this.detailLoadingId.set(null);
+      }
     }
   }
 

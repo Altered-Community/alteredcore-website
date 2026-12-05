@@ -6,6 +6,7 @@ export function toSafeYoutubeUrl(sanitizer: DomSanitizer, url: string | null): S
   try {
     const parsed = new URL(url.trim());
     if (parsed.protocol !== 'https:') return null;
+    if (parsed.port || parsed.username || parsed.password) return null;
     if (parsed.hostname !== 'www.youtube.com' && parsed.hostname !== 'www.youtube-nocookie.com') return null;
     if (!/^\/embed\/[A-Za-z0-9_-]+$/.test(parsed.pathname)) return null;
     return sanitizer.bypassSecurityTrustResourceUrl(parsed.href);

@@ -16,6 +16,12 @@ export const SITE_LANG_OPTIONS: { value: SiteLang; label: string }[] = [
   { value: 'de', label: 'DE' },
 ];
 
+const VALID_SITE_LANGS = new Set<string>(SITE_LANG_OPTIONS.map((o) => o.value));
+
+function isSiteLang(value: string): value is SiteLang {
+  return VALID_SITE_LANGS.has(value);
+}
+
 let currentUi: UiLang = 'fr';
 let currentSite: SiteLang = 'fr';
 
@@ -60,14 +66,13 @@ export class LocaleService {
   readonly selection = linkedSignal<SiteLang>(() => this.lang());
 
   async selectLanguage(next: string | undefined): Promise<boolean> {
-    if (!next || next === this.lang()) {
+    if (!next || !isSiteLang(next) || next === this.lang()) {
       this.selection.set(this.lang());
       return false;
     }
-    const target = next as SiteLang;
-    this.selection.set(target);
+    this.selection.set(next);
     try {
-      const changed = await this.switchLanguage(target);
+      const changed = await this.switchLanguage(next);
       if (!changed) {
         this.selection.set(this.lang());
       }

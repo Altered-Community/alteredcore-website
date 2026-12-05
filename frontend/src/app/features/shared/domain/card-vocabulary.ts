@@ -59,7 +59,7 @@ const BY_API_CODE = new Map(KEYWORDS.map((k) => [k.en.replace(/\d+\/\d+\/\d+/g, 
  * trailing number kept (`TOUGH_7` → Coriace 7).
  */
 export function keywordLabel(code: string, locale: 'fr' | 'en'): string | null {
-  const known = KEYWORD_CODES[code];
+  const known = Object.hasOwn(KEYWORD_CODES, code) ? KEYWORD_CODES[code] : undefined;
   if (known) return known[locale];
   const m = /^(.+?)_(\d+)$/.exec(code);
   const parts = (m ? m[1] : code).split('_');

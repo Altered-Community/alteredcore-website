@@ -33,6 +33,10 @@
   justify-content: center;
   cursor: pointer;
 }
+.clear ::ng-deep .ac-icon {
+  position: static;
+  transform: none;
+}
 /* In the CDK overlay pane, as wide as the field (280 px at least: listbox.css). */
 .ac-listbox__panel {
   width: 100%;

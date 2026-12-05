@@ -12,7 +12,11 @@
     <ac-probability-bars [rows]="cardBars()" />
     <p class="mid" i18n="@@deck.calc.among">cartes parmi</p>
     <ac-combobox keepOpen [options]="options()" [(values)]="cards" placeholder="Choisir…" i18n-placeholder="@@deck.calc.pick" />
-    <p class="foot" i18n="@@deck.calc.drawing">en piochant <strong>{{ drawn() }}</strong> cartes</p>
+    @if (drawn() === 1) {
+      <p class="foot" i18n="@@deck.calc.drawingOne">en piochant <strong>1</strong> carte</p>
+    } @else {
+      <p class="foot" i18n="@@deck.calc.drawing">en piochant <strong>{{ drawn() }}</strong> cartes</p>
+    }
     @if (cardRatio(); as r) {
       <p class="ratio">{{ r }}</p>
     }
@@ -29,7 +33,11 @@
       <span class="group-label" aria-hidden="true">B</span>
       <ac-combobox keepOpen [options]="options()" [(values)]="groupB" placeholder="Choisir… (B)" i18n-placeholder="@@deck.calc.pickB" />
     </div>
-    <p class="foot" i18n="@@deck.calc.drawing">en piochant <strong>{{ drawn() }}</strong> cartes</p>
+    @if (drawn() === 1) {
+      <p class="foot" i18n="@@deck.calc.drawingOne">en piochant <strong>1</strong> carte</p>
+    } @else {
+      <p class="foot" i18n="@@deck.calc.drawing">en piochant <strong>{{ drawn() }}</strong> cartes</p>
+    }
     @if (comboRatio(); as r) {
       <p class="ratio">{{ r }}</p>
     }

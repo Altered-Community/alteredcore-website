@@ -4,23 +4,40 @@ import { setOfReference } from '../shared/domain/card-art';
 
 interface CardLike {
   reference?: string;
+  cardReference?: string;
   set?: { reference?: string } | null;
 }
 
-function fillMissingSet(item: unknown): void {
-  if (!item || typeof item !== 'object') return;
+function withFilledSet(item: unknown): { value: unknown; changed: boolean } {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return { value: item, changed: false };
   const card = item as CardLike;
-  if ((!card.set || !card.set.reference) && typeof card.reference === 'string') {
-    const setRef = setOfReference(card.reference);
+  const ref = typeof card.reference === 'string' ? card.reference : typeof card.cardReference === 'string' ? card.cardReference : null;
+  if ((!card.set || !card.set.reference) && ref) {
+    const setRef = setOfReference(ref);
     if (setRef) {
-      card.set = { ...(card.set ?? {}), reference: setRef };
+      return {
+        value: { ...card, set: { ...(card.set ?? {}), reference: setRef } },
+        changed: true,
+      };
     }
   }
+  return { value: item, changed: false };
+}
+
+function patchList(items: unknown[]): { value: unknown[]; changed: boolean } {
+  let changed = false;
+  const next = items.map((item) => {
+    const res = withFilledSet(item);
+    if (res.changed) changed = true;
+    return res.value;
+  });
+  return changed ? { value: next, changed: true } : { value: items, changed: false };
 }
 
 /**
  * Replaces the legacy global fetch patch in `includes/footer.php`: ensures `card.set.reference`
- * is always populated from `card.reference` (`ALT_<SET>_...`) on Cards API responses.
+ * is always populated from `card.reference` / `card.cardReference` (`ALT_<SET>_...`) on Cards API
+ * responses without mutating response objects in place.
  */
 export const cardsSetFallbackInterceptor: HttpInterceptorFn = (req, next) => {
   if (!/\/api\/cards\b/.test(req.url)) return next(req);
@@ -30,9 +47,16 @@ export const cardsSetFallbackInterceptor: HttpInterceptorFn = (req, next) => {
         return event;
       }
       const body = event.body as { member?: unknown[] } | unknown[];
-      const list = Array.isArray(body) ? body : Array.isArray(body.member) ? body.member : [body];
-      list.forEach(fillMissingSet);
-      return event;
+      if (Array.isArray(body)) {
+        const res = patchList(body);
+        return res.changed ? event.clone({ body: res.value }) : event;
+      }
+      if (Array.isArray(body.member)) {
+        const res = patchList(body.member);
+        return res.changed ? event.clone({ body: { ...body, member: res.value } }) : event;
+      }
+      const res = withFilledSet(body);
+      return res.changed ? event.clone({ body: res.value }) : event;
     }),
   );
 };

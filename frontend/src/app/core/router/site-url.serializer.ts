@@ -17,9 +17,21 @@ interface Parts {
   hash: string;
 }
 
-function split(url: string): Parts {
-  const u = new URL(url, 'http://x');
-  return { path: u.pathname.split('/').filter(Boolean).map(decodeURIComponent), query: u.searchParams, hash: u.hash };
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function split(url: string): Parts | null {
+  try {
+    const u = new URL(url, 'http://x');
+    return { path: u.pathname.split('/').filter(Boolean).map(safeDecode), query: u.searchParams, hash: u.hash };
+  } catch {
+    return null;
+  }
 }
 
 function join({ path, query, hash }: Parts): string {
@@ -33,6 +45,7 @@ const REBUILDER_FORWARD_ROOTS = new Set(['decks', 'deck', 'deckbuilder']);
 export function toRouteUrl(url: string): string {
   if (/^\/pages\/rebuilder(\/|$|\?|#)/.test(url)) {
     const parts = split(url);
+    if (!parts) return url;
     const tail = parts.path.slice(2);
     if (tail.length === 0) {
       const id = parts.query.get('id') ?? '';
@@ -54,6 +67,7 @@ export function toRouteUrl(url: string): string {
   }
   if (!/^\/pages\/deck(builder)?([?#]|$)/.test(url)) return url;
   const parts = split(url);
+  if (!parts) return url;
   const page = PAGES[parts.path[1] as Page];
   const id = parts.query.get('id');
   const sub = parts.query.get(page.key) ?? '';
@@ -67,7 +81,9 @@ export function toRouteUrl(url: string): string {
 export function toSiteUrl(url: string): string {
   if (!url.startsWith('/pages/decks/')) return url;
   const parts = split(url);
+  if (!parts) return url;
   const [, , id, ...rest] = parts.path;
+  if (!id) return url;
   if (id === 'new' && !rest.length) return join({ ...parts, path: ['pages', 'deckbuilder'] });
   const name: Page = rest[0] === 'edit' ? 'deckbuilder' : 'deck';
   const page = PAGES[name];
@@ -78,6 +94,8 @@ export function toSiteUrl(url: string): string {
   }
   const query = new URLSearchParams({ id });
   if (sub && page.subs.has(sub)) query.set(page.key, sub);
+  parts.query.delete('id');
+  if (sub && page.subs.has(sub)) parts.query.delete(page.key);
   parts.query.forEach((v, k) => query.append(k, v));
   return join({ ...parts, path: ['pages', name], query });
 }

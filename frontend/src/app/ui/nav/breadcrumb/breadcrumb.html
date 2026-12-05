@@ -1,5 +1,5 @@
 <nav class="ac-breadcrumb" aria-label="Fil d’Ariane" i18n-aria-label="@@ui.breadcrumb.label">
-  @for (it of items(); track it.label) {
+  @for (it of items(); track $index) {
     @if (it.route && !$last) {
       <a [routerLink]="it.route">{{ it.label }}</a>
     } @else {

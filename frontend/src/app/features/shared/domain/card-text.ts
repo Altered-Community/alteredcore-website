@@ -49,10 +49,10 @@ export const ICONS: Record<string, { glyph: string; scale: number; title: string
   H: { glyph: '\ue023', scale: 1, title: $localize`:@@rules.icon.playedFromHand:Joué depuis la Main` },
   T: { glyph: '\ue027', scale: 1, title: $localize`:@@rules.icon.exhaustMe:Épuisez-moi` },
   D: { glyph: '\ue029', scale: 1.2, title: $localize`:@@rules.icon.discardMeFromReserve:Défaussez-moi de la Réserve` },
-  O: { glyph: '\ue02d', scale: 1, title: 'O' },
-  M: { glyph: '\ue025', scale: 1, title: 'M' },
-  V: { glyph: '\ue037', scale: 1, title: 'V' },
-  I: { glyph: '\ue02f', scale: 0.8, title: 'I' },
+  O: { glyph: '\ue02d', scale: 1, title: $localize`:@@rules.icon.ocean:Océan` },
+  M: { glyph: '\ue025', scale: 1, title: $localize`:@@rules.icon.mountain:Montagne` },
+  V: { glyph: '\ue037', scale: 1, title: $localize`:@@rules.icon.forest:Forêt` },
+  I: { glyph: '\ue02f', scale: 0.8, title: $localize`:@@rules.icon.support:Capacité de soutien` },
 };
 /** Pen glyph before the artist name in the card footer. */
 export const PEN_GLYPH = '\ue02e';
@@ -71,17 +71,17 @@ export function effectLines(text: string | null | undefined): EffectLine[] {
   if (!text?.trim()) return [];
   return text
     .replace(/—/g, '-')
-    .split('  ')
+    .split(/\r?\n| {2}/)
     .map(parseLine)
     .filter((line) => line.some((p) => p.kind !== 'text' || p.text.trim()));
 }
 
 function parseLine(line: string): EffectLine {
   const parts: EffectLine = [];
-  let italic = false;
+  let italicDepth = 0;
   const push = (text: string, style: TextStyle = {}) => {
     if (!text) return;
-    const s: TextStyle = { ...style, ...(italic ? { italic: true } : {}) };
+    const s: TextStyle = { ...style, ...(italicDepth > 0 ? { italic: true } : {}) };
     const last = parts[parts.length - 1];
     if (last?.kind === 'text' && sameStyle(last, s)) last.text += text;
     else parts.push({ kind: 'text', text, ...s });
@@ -102,9 +102,9 @@ function parseLine(line: string): EffectLine {
       else push(code, { bold: true });
     } else if (all === '(') {
       push('(');
-      italic = true;
+      italicDepth++;
     } else {
-      italic = false;
+      italicDepth = Math.max(0, italicDepth - 1);
       push(')');
     }
   }
@@ -130,7 +130,8 @@ export function linesHtml(lines: EffectLine[]): string {
 function partHtml(part: EffectPart): string {
   if (part.kind === 'icon') {
     const label = esc(part.title);
-    return `<span class="glyph" role="img" style="font-size: ${part.scale}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
+    const scale = Number(part.scale);
+    return `<span class="glyph" role="img" style="font-size: ${Number.isFinite(scale) ? scale : 1}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
   }
   if (part.kind === 'number') return `<span class="num" role="img" aria-label="${esc(part.text)}">${esc(part.glyph)}</span>`;
   const cls = [part.bold && 'b', part.italic && 'i', part.underline && 'u', part.gold && 'gold'].filter(Boolean).join(' ');

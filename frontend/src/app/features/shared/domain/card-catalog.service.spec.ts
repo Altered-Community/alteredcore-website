@@ -80,6 +80,9 @@ describe('buildUnifiedSearchParams & effectMatchCounts', () => {
     expect(hp.get('faction.code')).toBe('AX');
     expect(hp.get('random')).toBe('true');
     expect(hp.getAll('mainCost[]')).toEqual(['2']);
+
+    const byName = buildLegacyCardsSearchParams({ order: 'name-desc' });
+    expect(byName.get('order[name]')).toBe('desc');
   });
 });
 
@@ -95,20 +98,25 @@ describe('toAbilityRefs & toCard', () => {
         { alteredId: 15, text: { fr: 'Beta legacy sort' }, spellOnly: true },
         { alteredId: 16, text: { fr: 'Beta héros' }, cardTypes: ['HERO'] },
         { alteredId: 99, text: { fr: '[]' } },
+        { alteredId: 100, text: { fr: '[]' } },
+        { alteredId: 101, text: { fr: '{D}:' } },
       ],
       NO_CONDITION,
     );
     expect(refs.map((r) => [r.text, r.typeRank ?? 0])).toEqual([
       [NO_CONDITION, 0],
       ['Alpha sort', 0],
+      ['Défaussez-moi de la Réserve', 0],
       ['Zebra perso', 0],
       ['Beta legacy sort', 1],
       ['Zebra sort', 1],
       ['Alpha repère', 2],
       ['Beta héros', 2],
     ]);
+    expect(refs[0].extraIds).toEqual([100]);
     expect(refs[1].extraIds).toEqual([14]);
     expect(refs[1].spellOnly).toBeUndefined();
+    expect(refs[2].glyph).toBe('\ue029');
   });
 
   it('maps CardV2 locales, expanded keywords, and legalFormats onto Card', () => {
@@ -153,6 +161,35 @@ describe('CardCatalogService', () => {
     catalog.search({ q: 'ALT_CORE_B_AX_04_U_1', page: 1, itemsPerPage: 36 }).subscribe((r) => (byRef = r));
     http.expectOne(`${catalog.baseUrl}/api/v2/card/ALT_CORE_B_AX_04_U_1`).flush({ reference: 'ALT_CORE_B_AX_04_U_1' });
     expect(byRef?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_U_1']);
+
+    // Partial ALT_ prefix must go to /api/v2/search, not /api/v2/card/ALT_CORE.
+    catalog.search({ q: 'ALT_CORE', page: 1, itemsPerPage: 36 }).subscribe();
+    const partialReq = http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search` && r.params.get('q') === 'ALT_CORE');
+    partialReq.flush({ iter: { total: 0 }, cards: [] });
+  });
+
+  it('does not cache failed heroes() or artists() responses', () => {
+    let artistRes: string[] | undefined;
+    catalog.artists().subscribe((a) => (artistRes = a));
+    http.expectOne(`${catalog.baseUrl}/api/v2/artists`).flush('down', { status: 500, statusText: 'Server Error' });
+    expect(artistRes).toEqual([]);
+
+    catalog.artists().subscribe((a) => (artistRes = a));
+    http.expectOne(`${catalog.baseUrl}/api/v2/artists`).flush({ artists: ['Tarakanovich'] });
+    expect(artistRes).toEqual(['Tarakanovich']);
+
+    let heroErr = false;
+    catalog.heroes().subscribe({ error: () => (heroErr = true) });
+    http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`).flush('down', { status: 500, statusText: 'Server Error' });
+    http.expectOne((r) => r.url === `${catalog.legacyBaseUrl}/api/card_groups`).flush('down', { status: 500, statusText: 'Server Error' });
+    expect(heroErr).toBe(true);
+
+    let heroCount = 0;
+    catalog.heroes().subscribe((h) => (heroCount = h.length));
+    http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`).flush({
+      cards: [{ reference: 'ALT_CORE_B_AX_01_C', name: { en_US: 'Sierra' }, faction: { code: 'AX', name: 'Axiom' } }],
+    });
+    expect(heroCount).toBe(1);
   });
 
   it('looks an exact reference up in the format (Frontier) list via /api/v2/search: a Unique off the list is no result', () => {
@@ -212,6 +249,13 @@ describe('CardCatalogService', () => {
       legacyCatalog.search({ factions: ['AX'] }).subscribe((r) => (col = r));
       legacyHttp.expectOne((r) => r.url === `${legacyCatalog.legacyBaseUrl}/api/cards`).flush({ member: [{ reference: 'ALT_1' }], totalItems: 1 });
       expect(col?.member[0].reference).toBe('ALT_1');
+
+      let emptyAbilities: unknown;
+      legacyCatalog.abilities('triggers').subscribe((r) => (emptyAbilities = r));
+      expect(emptyAbilities).toEqual([]);
+      let emptyNarrow: Set<number> | undefined;
+      legacyCatalog.narrowAbilities({}, 0, fx([], [], []), 'effects').subscribe((r) => (emptyNarrow = r));
+      expect(emptyNarrow?.size).toBe(0);
       legacyHttp.verify();
     } finally {
       resetRuntimeConfigForTests();
@@ -328,6 +372,8 @@ describe('CardCatalogService', () => {
             { reference: 'ALT_CORE_B_AX_04_C', cardSet: { reference: 'CORE', name: 'Beyond the Gates' }, variation: 'standard' },
             { reference: 'ALT_CORE_A_AX_04_C', set: { reference: 'CORE' } },
             { reference: 'ALT_DUSTERCB_P_AX_04_C_001' },
+            { reference: 'ALT_DUSTERCB_P_AX_04_C_1234' },
+            { reference: 'ALT_DUSTERCB_P_AX_04_C_XXX' },
           ],
         },
         {
@@ -412,12 +458,13 @@ describe('CardCatalogService', () => {
         .expectOne((r) => r.url === 'https://search.altered.re/api/v2/card/ALT_CORE_B_AX_04_U_1')
         .flush({
           reference: 'ALT_CORE_B_AX_04_U_1',
-          name: { en: 'Kelon Fallback' },
-          faction: { reference: 'AX' },
+          name: { en_US: 'Kelon Fallback' },
+          faction: { code: 'AX', name: 'Axiom' },
           cardType: { reference: 'CHARACTER' },
           rarity: { reference: 'UNIQUE' },
-          cardSet: { reference: 'CORE' },
-          elements: { MAIN_COST: '2', RECALL_COST: '2' },
+          set: { reference: 'CORE' },
+          mainCost: 2,
+          recallCost: 2,
         });
       expect(fallbackName).toEqual({ en: 'Kelon Fallback' });
 

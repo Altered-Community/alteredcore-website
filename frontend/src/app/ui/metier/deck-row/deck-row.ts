@@ -39,4 +39,12 @@ export class AcDeckRow {
   protected readonly issuesLabel = computed(() => this.issues().join(' · '));
   protected readonly blocked = computed(() => !!this.blockedReason() && this.max() === 0 && this.quantity() === 0);
   protected readonly blockedShort = $localize`:@@ui.deckRow.blocked:Interdite`;
+  protected readonly mainCostLabel = computed(() => {
+    const cost = this.card().mainCost ?? '–';
+    return $localize`:@@ui.uniqueCard.mainCost:Coût de main ${cost}:cost:`;
+  });
+  protected readonly reserveCostLabel = computed(() => {
+    const cost = this.card().recallCost ?? '–';
+    return $localize`:@@ui.uniqueCard.reserveCost:Coût de réserve ${cost}:cost:`;
+  });
 }

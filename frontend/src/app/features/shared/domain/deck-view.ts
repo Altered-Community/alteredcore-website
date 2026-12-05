@@ -1,4 +1,4 @@
-import { isUniqueReference } from './card-art';
+import { factionOfReference, isUniqueReference } from './card-art';
 import { echoText } from './card-text';
 import { rarityCountsFromRefs, rarityOf, typeOf, type RarityCounts } from './deck-rules';
 import { formatInfo } from './formats';
@@ -105,7 +105,7 @@ export function heroOf(deck: Deck): DeckHero | null {
 }
 
 export function factionFromReference(ref: string): string {
-  return /^ALT_[^_]+_[^_]+_([A-Z]{2})_/.exec(ref)?.[1] ?? '';
+  return factionOfReference(ref);
 }
 
 export interface DeckListItem {
@@ -290,7 +290,7 @@ export function groupByCost(lines: HydratedLine[]): DeckGroup[] {
   return [...buckets.keys()]
     .sort((a, b) => a - b)
     .map((c) => {
-      const rows = buckets.get(c) ?? [];
+      const rows = [...(buckets.get(c) ?? [])].sort(compareLines);
       return {
         id: 'other' as DeckGroupId,
         label: c >= 7 ? $localize`:@@core.deckGroup.cost7Plus:Coût 7+` : $localize`:@@core.deckGroup.cost:Coût ${c}:cost:`,
@@ -331,7 +331,7 @@ export function deckStats(lines: HydratedLine[]): DeckStatsView {
 
 /** Plain-text decklist, one "qty reference" per line (the format the community site imports). */
 export function decklistText(lines: HydratedLine[], hero?: DeckHero | null): string {
-  const rows = lines.filter((l) => l.quantity > 0 && typeOf(l.card) !== 'HERO');
+  const rows = lines.filter((l) => l.quantity > 0 && typeOf(l.card) !== 'HERO' && l.card.reference !== hero?.reference);
   const out = hero ? [`1 ${hero.reference}`] : [];
   for (const l of rows) out.push(`${l.quantity} ${l.card.reference}`);
   return out.join('\n');

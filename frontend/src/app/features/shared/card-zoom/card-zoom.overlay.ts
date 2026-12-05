@@ -86,8 +86,11 @@ export class CardZoomOverlay {
     const i = this.index();
     if (i < 0) return this.initial;
     const card = this.cards[i];
-    if (card.reference === this.initial.card.reference) return this.initial;
-    return { card, ...this.initial.siblings?.controls?.(card) };
+    const fresh = this.initial.siblings?.controls?.(card);
+    if (card.reference === this.initial.card.reference) {
+      return fresh ? { ...this.initial, ...fresh } : this.initial;
+    }
+    return { card, ...fresh };
   });
   protected readonly quantity = linkedSignal(() => this.data().quantity?.value ?? 0);
   protected readonly name = computed(() => localizedText(this.data().card.name, cardLocale()) || this.data().card.reference);
@@ -144,24 +147,44 @@ export class CardZoomOverlay {
   constructor() {
     // Device orientation tilt on touch phones without a pointer.
     const win = this.doc.defaultView;
+    let rafId: number | null = null;
+    let pendingTilt: TiltState | null = null;
     const onOrientation = (event: DeviceOrientationEvent): void => {
       if (this.prefersReducedMotion() || event.beta === null || event.gamma === null) return;
-      const x = clamp(event.gamma, -18, 18);
-      const y = clamp(event.beta - 45, -18, 18);
-      const px = ((x + 18) / 36) * 100;
-      const py = ((y + 18) / 36) * 100;
-      this.tilt.set({
-        x: `${-x}deg`,
-        y: `${y}deg`,
+      const x = clamp(event.beta - 45, -18, 18);
+      const y = clamp(event.gamma, -18, 18);
+      const px = ((y + 18) / 36) * 100;
+      const py = ((x + 18) / 36) * 100;
+      pendingTilt = {
+        x: `${x}deg`,
+        y: `${-y}deg`,
         px: `${px}%`,
         py: `${py}%`,
         opacity: '1',
+      };
+      if (rafId !== null || !win) return;
+      rafId = win.requestAnimationFrame(() => {
+        rafId = null;
+        if (pendingTilt) {
+          this.tilt.set(pendingTilt);
+          pendingTilt = null;
+        }
       });
     };
-    win?.addEventListener('deviceorientation', onOrientation);
+    win?.addEventListener('deviceorientation', onOrientation, { passive: true });
     this.destroyRef.onDestroy(() => {
       win?.removeEventListener('deviceorientation', onOrientation);
+      if (rafId !== null) {
+        win?.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      pendingTilt = null;
       this.altArtGeneration++;
+    });
+
+    // Keep accessible dialog title synchronized across sibling navigation.
+    effect(() => {
+      this.ref.title.set(this.name());
     });
 
     // Load single-family Ownership default alt arts for browse lightboxes when signed in.
@@ -180,6 +203,7 @@ export class CardZoomOverlay {
         this.altArtSaving = false;
         this.altArtPending = false;
         this.altArtError.set(null);
+        pendingTilt = null;
         this.tilt.set(REST_TILT);
       });
 
@@ -265,7 +289,7 @@ export class CardZoomOverlay {
         }
       } while (this.altArtPending && gen === this.altArtGeneration);
     } finally {
-      this.altArtSaving = false;
+      if (gen === this.altArtGeneration) this.altArtSaving = false;
     }
 
     if (failed && gen === this.altArtGeneration) {
@@ -325,11 +349,15 @@ const keysGroupLabel = (label: string) => $localize`:@@cardZoom.altArts.keysGrou
 const slotAriaLabel = (n: number) => $localize`:@@cardZoom.altArts.slot:Exemplaire ${n}:n:`;
 
 export function openCardZoom(overlay: AcOverlayService, data: CardZoomData): AcOverlayRef<void, CardZoomData> {
+  const hasNav =
+    !!data.siblings &&
+    data.siblings.cards.length > 1 &&
+    data.siblings.cards.some((c) => c.reference === data.card.reference);
   return overlay.open<CardZoomOverlay, void, CardZoomData>(CardZoomOverlay, {
     title: localizedText(data.card.name, cardLocale()) || data.card.reference,
     data,
     // 360 px of card; with siblings, the arrows take 2 × ARROW_WIDTH; otherwise 2 × TILT_PAD_X keeps the card 360 px wide.
-    width: data.siblings && data.siblings.cards.length > 1 ? 360 + 2 * ARROW_WIDTH : 360 + 2 * TILT_PAD_X,
+    width: hasNav ? 360 + 2 * ARROW_WIDTH : 360 + 2 * TILT_PAD_X,
     bare: true,
   });
 }

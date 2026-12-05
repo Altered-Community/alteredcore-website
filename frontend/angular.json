@@ -33,6 +33,12 @@
             ],
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
+            "allowedCommonJsDependencies": [
+              "jsqr"
+            ],
+            "externalDependencies": [
+              "assets/unique-card/fonts/*"
+            ],
             "outputPath": {
               "base": "dist",
               "browser": "browser"

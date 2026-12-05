@@ -1,6 +1,6 @@
 <div class="ac-overlay-body">
   <div class="scope">
-    <ac-segmented [ariaLabel]="scopeLabel" [options]="scopes" [value]="scope()" (valueChange)="scope.set($event ?? 'deck')" />
+    <ac-segmented [ariaLabel]="scopeLabel" [options]="scopes" [value]="scope()" (valueChange)="setScope($event)" />
     <p class="defaults-note">
       @if (scope() === 'deck') {
         <ng-container i18n="@@editor.altArtPicker.noteDeck">Ce choix ne vaut que pour ce deck : vos arts par défaut ne changent pas.</ng-container>
@@ -26,7 +26,7 @@
                   class="ac-key"
                   [attr.aria-pressed]="k.pressed"
                   [attr.aria-label]="k.label"
-                  [disabled]="k.disabled"
+                  [disabled]="k.disabled || saving()"
                   (click)="choose(a.reference, k.rank)"
                 >
                   <span class="ac-key__num">{{ k.num }}<sup>{{ k.suffix }}</sup></span>
@@ -64,9 +64,9 @@
 </div>
 <div class="ac-overlay-footer">
   @if (altArtsPageAvailable()) {
-    <a class="settings" routerLink="/pages/ownership-alt-arts" [replaceUrl]="true" i18n="@@editor.altArtPicker.settings">Modifier mes arts par défaut</a>
+    <a class="settings" routerLink="/pages/alt-arts" [replaceUrl]="true" i18n="@@editor.altArtPicker.settings">Modifier mes arts par défaut</a>
   }
-  <button acButton variant="secondary" class="secondary-action" icon="wand-sparkles" [disabled]="followsDefaults()" (click)="resetToDefaults()" i18n="@@editor.altArtPicker.useDefaults">Utiliser mes arts par défaut</button>
+  <button acButton variant="secondary" class="secondary-action" icon="wand-sparkles" [disabled]="followsDefaults() || saving()" (click)="resetToDefaults()" i18n="@@editor.altArtPicker.useDefaults">Utiliser mes arts par défaut</button>
   <button acButton (click)="ref.close()" i18n="@@editor.altArtPicker.close">Fermer</button>
 </div>
 

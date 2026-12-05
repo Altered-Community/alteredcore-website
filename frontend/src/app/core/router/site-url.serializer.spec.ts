@@ -21,4 +21,11 @@ describe('site-url.serializer', () => {
     expect(toRouteUrl('/pages/rebuilder/cards?faction=AX')).toBe('/pages/rebuilder/cards?faction=AX');
     expect(toRouteUrl('/pages/rebuilder/unknown/deep/path')).toBe('/pages/rebuilder/unknown/deep/path');
   });
+
+  it('handles malformed percent-encoding, trailing /pages/decks/, and duplicate id query params safely', () => {
+    expect(() => toRouteUrl('/pages/rebuilder/%E0%A4%A')).not.toThrow();
+    expect(() => toSiteUrl('/pages/decks/%E0%A4%A')).not.toThrow();
+    expect(toSiteUrl('/pages/decks/')).toBe('/pages/decks/');
+    expect(toSiteUrl('/pages/decks/abc?id=other&foo=1')).toBe('/pages/deck?id=abc&foo=1');
+  });
 });

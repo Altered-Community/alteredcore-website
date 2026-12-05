@@ -1,4 +1,5 @@
-import { Service } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Service, inject } from '@angular/core';
 import { assetUrl } from '../../../core/asset-url';
 
 /** Size of a printed card image (Altered-Card-Renderer, the CDN's card images). */
@@ -32,8 +33,35 @@ function dataUrl(blob: Blob): Promise<string> {
  */
 @Service()
 export class AcUniqueSnapshot {
+  private readonly doc = inject(DOCUMENT);
   private fontCss?: Promise<string>;
   private readonly cache = new Map<string, Promise<string | null>>();
+  private readonly refCounts = new Map<string, number>();
+  /** Evicted entries still displayed by mounted tiles; revoked once their refCount drops to 0. */
+  private readonly pendingRevoke = new Map<string, Set<Promise<string | null>>>();
+
+  /** Marks `key` as actively referenced by a mounted tile so eviction defers `URL.revokeObjectURL()`. */
+  acquire(key: string): void {
+    if (!key) return;
+    this.refCounts.set(key, (this.refCounts.get(key) ?? 0) + 1);
+  }
+
+  /** Releases one active reference to `key`, revoking any deferred evicted object URLs when count hits 0. */
+  release(key: string): void {
+    if (!key) return;
+    const next = (this.refCounts.get(key) ?? 0) - 1;
+    if (next > 0) {
+      this.refCounts.set(key, next);
+      return;
+    }
+    this.refCounts.delete(key);
+    const deferred = this.pendingRevoke.get(key);
+    if (!deferred) return;
+    this.pendingRevoke.delete(key);
+    for (const pending of deferred) {
+      this.revokeWhenReady(pending);
+    }
+  }
 
   /** Object URL of the PNG, or null when the card could not be drawn. Same key, same promise. */
   snapshot(key: string, node: HTMLElement): Promise<string | null> {
@@ -58,8 +86,23 @@ export class AcUniqueSnapshot {
     while (this.cache.size > CACHE_SIZE) {
       const [oldest, url] = this.cache.entries().next().value as [string, Promise<string | null>];
       this.cache.delete(oldest);
-      void url.then((u) => u && URL.revokeObjectURL(u));
+      if ((this.refCounts.get(oldest) ?? 0) > 0) {
+        let deferred = this.pendingRevoke.get(oldest);
+        if (!deferred) {
+          deferred = new Set();
+          this.pendingRevoke.set(oldest, deferred);
+        }
+        deferred.add(url);
+      } else {
+        this.revokeWhenReady(url);
+      }
     }
+  }
+
+  private revokeWhenReady(pending: Promise<string | null>): void {
+    void pending.then((u) => {
+      if (u) URL.revokeObjectURL(u);
+    });
   }
 
   /**
@@ -68,7 +111,7 @@ export class AcUniqueSnapshot {
    */
   private async draw(node: HTMLElement): Promise<string | null> {
     const [{ toBlob }, fontEmbedCSS] = await Promise.all([import('html-to-image'), this.fonts()]);
-    const box = document.createElement('div');
+    const box = this.doc.createElement('div');
     box.setAttribute('aria-hidden', 'true');
     box.style.cssText =
       `position:fixed;left:-10000px;top:0;width:${SNAPSHOT_WIDTH}px;height:${SNAPSHOT_HEIGHT}px;` +
@@ -80,12 +123,15 @@ export class AcUniqueSnapshot {
     // CSS transform / containment turns `position: fixed` into a local containing block and flashes
     // the full-size 744x1039 clone on the left side of the viewport.
     const root = node.getRootNode();
-    const mount = root instanceof ShadowRoot ? root : document.body;
+    const mount = root instanceof ShadowRoot ? root : this.doc.body;
     mount.appendChild(box);
     try {
       await Promise.all([...copy.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined)));
       // html-to-image copies an <svg> as is, without its children's computed styles: the QR code's class fills.
-      for (const el of copy.querySelectorAll<SVGElement>('svg *')) el.style.fill = getComputedStyle(el).fill;
+      const win = this.doc.defaultView;
+      if (win) {
+        for (const el of copy.querySelectorAll<SVGElement>('svg *')) el.style.fill = win.getComputedStyle(el).fill;
+      }
       const blob = await toBlob(copy, { fontEmbedCSS, width: SNAPSHOT_WIDTH, height: SNAPSHOT_HEIGHT, pixelRatio: 1 });
       return blob ? URL.createObjectURL(blob) : null;
     } finally {

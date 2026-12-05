@@ -8,5 +8,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["*.ts", "../../features/*/e2e/**/*.ts", "../../frontend/*/e2e/**/*.ts"]
+  "include": ["*.ts", "../../features/*/e2e/**/*.ts", "../../frontend/e2e/**/*.ts"]
 }

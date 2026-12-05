@@ -36,8 +36,9 @@ export interface VoteDeck {
 
 export interface DeckVoteDetailData {
   deck: VoteDeck;
-  canVote: boolean;
+  canVote: boolean | (() => boolean);
   isFrustrating: () => boolean;
+  isSaving?: () => boolean;
   toggleFrustrating: () => Promise<void>;
 }
 
@@ -51,6 +52,19 @@ export function difficultyLabel(raw: string): string {
       return $localize`:@@vote.difficulty.medium:Moyen`;
     case 'Complex':
       return $localize`:@@vote.difficulty.complex:Complexe`;
+    default:
+      return raw;
+  }
+}
+
+export function archetypeLabel(raw: string): string {
+  switch (raw) {
+    case 'Balanced':
+      return $localize`:@@vote.archetype.balanced:Équilibré`;
+    case 'Control':
+      return $localize`:@@vote.archetype.control:Contrôle`;
+    case 'Buildup':
+      return $localize`:@@vote.archetype.buildup:Montée en puissance`;
     default:
       return raw;
   }
@@ -137,7 +151,21 @@ export class DeckVoteDetailOverlay {
     });
   }
 
+  protected canVote(): boolean {
+    const v = this.data.canVote;
+    return typeof v === 'function' ? v() : v;
+  }
+
+  protected isSaving(): boolean {
+    return this.data.isSaving?.() ?? false;
+  }
+
+  protected archetypeText(raw: string): string {
+    return archetypeLabel(raw);
+  }
+
   protected toggleFrustrating(): void {
+    if (this.isSaving() || !this.canVote()) return;
     void this.data.toggleFrustrating();
   }
 

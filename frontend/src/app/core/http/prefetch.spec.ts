@@ -99,4 +99,16 @@ describe('prefetchInitialRoute & prefetchInterceptor', () => {
     expect((await secondPromise).name).toBe('Fresh');
     http.verify();
   });
+
+  it('ignores malformed percent-encoding without throwing and trims multiple trailing slashes', () => {
+    const requested: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      requested.push(url);
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    }) as typeof fetch;
+
+    expect(() => prefetchInitialRoute(makeBootstrap(), '/pages/decks/%E0%A4%A', '')).not.toThrow();
+    expect(requested).toEqual([]);
+    expect(deckApiUrl('https://decks.test///', 'abc', 'fr')).toBe('https://decks.test/api/decks/abc?locale=fr');
+  });
 });

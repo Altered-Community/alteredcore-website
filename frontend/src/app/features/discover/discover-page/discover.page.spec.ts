@@ -309,4 +309,92 @@ describe('DiscoverPage native Angular rendering', () => {
       window.matchMedia = origMatchMedia;
     }
   });
+
+  it('formats shippedUpdatedFormatted in UTC and updates meta description without static video autoplay', () => {
+    const dtfSpy = vi.spyOn(Intl, 'DateTimeFormat');
+    const fixture = TestBed.createComponent(DiscoverPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const timeEl = el.querySelector<HTMLTimeElement>('.discover-project__updated time');
+    expect(timeEl?.getAttribute('datetime')).toBe('2026-10-16');
+    expect(timeEl?.textContent).toContain('16');
+    expect(dtfSpy).toHaveBeenCalledWith('fr', expect.objectContaining({ timeZone: 'UTC' }));
+
+    const metaDesc = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    expect(metaDesc?.content).toBe(resolveDiscoverTexts('fr')['meta.description']);
+
+    const video = el.querySelector<HTMLVideoElement>('video.discover-visual__video');
+    expect(video?.hasAttribute('autoplay')).toBe(false);
+
+    fixture.destroy();
+    expect(document.querySelector('meta[name="description"]')).toBeNull();
+  });
+
+  it('clears setArtChanging and faction slot changing on preload error, supersede, and resets hover pause on tab switch', async () => {
+    vi.useFakeTimers();
+    let mode: 'ok' | 'fail' = 'ok';
+    class ControlledImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      complete = false;
+      naturalWidth = 0;
+      set src(_val: string) {
+        if (mode === 'ok') {
+          this.complete = true;
+          this.naturalWidth = 100;
+          queueMicrotask(() => this.onload?.());
+        } else {
+          queueMicrotask(() => this.onerror?.());
+        }
+      }
+    }
+    window.Image = ControlledImage as unknown as typeof window.Image;
+
+    const fixture = TestBed.createComponent(DiscoverPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Trigger intro rotation so setArtChanging enters true (mid 300ms fade)
+    await vi.advanceTimersByTimeAsync(5000);
+    fixture.detectChanges();
+    expect(el.querySelector('.discover-set__img')?.classList.contains('is-changing')).toBe(true);
+
+    // Hover to pause, then supersede by switching away to Axiom before fade finishes
+    el.querySelector('.discover-set')?.dispatchEvent(new Event('mouseenter'));
+    el.querySelector<HTMLButtonElement>('#world-tab-axiom')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('.discover-set__img')?.classList.contains('is-changing')).toBe(false);
+
+    // Load initial Axiom pair
+    for (const r of http.match((req) => req.url.includes('/api/cards/reference/'))) {
+      const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
+      r.flush({ reference: ref, name: { fr: ref }, artists: [{ name: 'Artist' }] });
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    for (const img of el.querySelectorAll<HTMLImageElement>('#world-panel-axiom .discover-art__img')) {
+      img.dispatchEvent(new Event('load'));
+    }
+    fixture.detectChanges();
+
+    // Fail preload on next Axiom hero auto-rotation (also proves hover pause cleared on tab change)
+    mode = 'fail';
+    await vi.advanceTimersByTimeAsync(3000);
+    const rotateReqs = http.match((req) => req.url.includes('/api/cards/reference/'));
+    expect(rotateReqs).toHaveLength(1);
+    const nextRef = decodeURIComponent(rotateReqs[0].request.url.split('/').pop() ?? '');
+    rotateReqs[0].flush({ reference: nextRef, name: { fr: nextRef }, artists: [{ name: 'Artist 2' }] });
+    await vi.advanceTimersByTimeAsync(50);
+    fixture.detectChanges();
+    expect(el.querySelector('#world-panel-axiom [data-slot="hero"] img')?.classList.contains('is-changing')).toBe(false);
+
+    // Return to intro while preload fails: changing stays false
+    el.querySelector<HTMLButtonElement>('#world-tab-intro')?.click();
+    await vi.advanceTimersByTimeAsync(50);
+    fixture.detectChanges();
+    expect(el.querySelector('.discover-set__img')?.classList.contains('is-changing')).toBe(false);
+
+    fixture.destroy();
+  });
 });

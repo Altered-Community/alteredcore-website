@@ -198,4 +198,31 @@ describe('AccountPage masked email tooltips', () => {
     expect(hosts2[1].getAttribute('aria-describedby')).toBeNull();
     expect(hosts2[1].querySelector('[role="tooltip"]')).toBeNull();
   });
+
+  it('renders role="alert" danger notice and Retry button when loading account fails', async () => {
+    setRuntimeConfigForTests({
+      user: { id: 42, username: 'Camille', email: null, sub: null, isAdmin: false },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AccountPage);
+    fixture.detectChanges();
+
+    http.expectOne('/api/v1/site/account').flush('err', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.ac-notice--danger[role="alert"]')).not.toBeNull();
+    const retryBtn = el.querySelector<HTMLButtonElement>('button[acbutton]');
+    expect(retryBtn).not.toBeNull();
+    retryBtn!.click();
+    http.expectOne('/api/v1/site/account').flush(makeAccountPayload());
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.account-dl')).not.toBeNull();
+    http.verify();
+  });
 });

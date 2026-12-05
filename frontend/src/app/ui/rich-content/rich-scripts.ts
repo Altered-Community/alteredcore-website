@@ -1,5 +1,32 @@
 const externalScriptLoads = new Map<string, Promise<void>>();
 
+/** Explicit allowlist of third-party CDN hosts allowed for `<script src="https://...">` (must also carry SRI `integrity`). */
+export const ALLOWED_EXTERNAL_SCRIPT_HOSTS: ReadonlySet<string> = new Set([
+  'cdn.jsdelivr.net',
+  'cdnjs.cloudflare.com',
+]);
+
+const EXTERNAL_SCRIPT_TIMEOUT_MS = 15_000;
+
+const REGEX_PREV_KEYWORDS = new Set([
+  'return',
+  'typeof',
+  'void',
+  'delete',
+  'in',
+  'of',
+  'new',
+  'case',
+  'throw',
+  'else',
+  'do',
+  'yield',
+  'await',
+  'instanceof',
+]);
+const IDENT_START = /[$_A-Za-z\u00C0-\u024F]/;
+const IDENT_PART = /[$_A-Za-z0-9\u00C0-\u024F]/;
+
 /** Defensive skip-list for legacy PHP shell scripts that may exist in mirrored CMS HTML (kept in sync with docker/stack/mirror-prod.php). */
 export function isLegacyShellScript(script: HTMLScriptElement): boolean {
   const src = script.getAttribute('src') ?? '';
@@ -15,7 +42,265 @@ export function isLegacyShellScript(script: HTMLScriptElement): boolean {
 
 /** True when a classic inline script has top-level `const`/`let`/`class` declarations that would throw on SPA re-entry. */
 export function needsBlockScope(code: string, type: string): boolean {
-  return type !== 'module' && /^(?:const|let|class)\s+/m.test(code);
+  if (type === 'module') return false;
+  const len = code.length;
+  let i = 0;
+  let braceDepth = 0;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  const templateBraceDepths: number[] = [];
+  let inTemplate = false;
+  let canStartDecl = true;
+  let lastSig = '';
+  let lastWord = '';
+
+  const skipWs = (pos: number): number => {
+    let p = pos;
+    while (p < len && (code[p] === ' ' || code[p] === '\t' || code[p] === '\r' || code[p] === '\n' || code[p] === '\f' || code[p] === '\v')) {
+      p++;
+    }
+    return p;
+  };
+
+  while (i < len) {
+    if (inTemplate) {
+      const ch = code[i];
+      if (ch === '\\') {
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        inTemplate = false;
+        lastSig = 'lit';
+        lastWord = '';
+        canStartDecl = false;
+        i++;
+        continue;
+      }
+      if (ch === '$' && code[i + 1] === '{') {
+        inTemplate = false;
+        braceDepth++;
+        templateBraceDepths.push(braceDepth);
+        lastSig = '{';
+        lastWord = '';
+        canStartDecl = false;
+        i += 2;
+        continue;
+      }
+      i++;
+      continue;
+    }
+
+    const ch = code[i];
+    if (ch === ' ' || ch === '\t' || ch === '\f' || ch === '\v') {
+      i++;
+      continue;
+    }
+    if (ch === '\r' || ch === '\n') {
+      if (braceDepth === 0 && parenDepth === 0 && bracketDepth === 0) {
+        if (
+          lastSig === '' ||
+          lastSig === ';' ||
+          lastSig === '}' ||
+          lastSig === 'id' ||
+          lastSig === 'lit' ||
+          lastSig === 'post' ||
+          lastSig === ')' ||
+          lastSig === ']'
+        ) {
+          canStartDecl = true;
+        }
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === '/') {
+      const next = code[i + 1];
+      if (next === '/') {
+        i += 2;
+        while (i < len && code[i] !== '\n' && code[i] !== '\r') i++;
+        continue;
+      }
+      if (next === '*') {
+        i += 2;
+        while (i < len && !(code[i] === '*' && code[i + 1] === '/')) i++;
+        i = i < len ? i + 2 : len;
+        continue;
+      }
+      const regexAllowed =
+        lastSig === '' ||
+        '=(,[!&|?:;{~^+-*%<>'.includes(lastSig) ||
+        (lastSig === 'id' && REGEX_PREV_KEYWORDS.has(lastWord));
+      if (regexAllowed) {
+        i++;
+        let inClass = false;
+        while (i < len && code[i] !== '\n' && code[i] !== '\r') {
+          if (code[i] === '\\') {
+            i += 2;
+            continue;
+          }
+          if (code[i] === '[') inClass = true;
+          else if (code[i] === ']') inClass = false;
+          else if (code[i] === '/' && !inClass) {
+            i++;
+            while (i < len && IDENT_PART.test(code[i])) i++;
+            break;
+          }
+          i++;
+        }
+        lastSig = 'lit';
+        lastWord = '';
+        canStartDecl = false;
+        continue;
+      }
+      lastSig = '/';
+      lastWord = '';
+      canStartDecl = false;
+      i++;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i++;
+      while (i < len) {
+        if (code[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (code[i] === quote) {
+          i++;
+          break;
+        }
+        if (code[i] === '\n' || code[i] === '\r') break;
+        i++;
+      }
+      lastSig = 'lit';
+      lastWord = '';
+      canStartDecl = false;
+      continue;
+    }
+
+    if (ch === '`') {
+      inTemplate = true;
+      i++;
+      continue;
+    }
+
+    if (ch === '{') {
+      braceDepth++;
+      lastSig = '{';
+      lastWord = '';
+      canStartDecl = false;
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      if (templateBraceDepths.length > 0 && templateBraceDepths[templateBraceDepths.length - 1] === braceDepth) {
+        templateBraceDepths.pop();
+        braceDepth--;
+        inTemplate = true;
+        i++;
+        continue;
+      }
+      if (braceDepth > 0) braceDepth--;
+      lastSig = '}';
+      lastWord = '';
+      canStartDecl = braceDepth === 0 && parenDepth === 0 && bracketDepth === 0;
+      i++;
+      continue;
+    }
+    if (ch === '(') {
+      parenDepth++;
+      lastSig = '(';
+      lastWord = '';
+      canStartDecl = false;
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      if (parenDepth > 0) parenDepth--;
+      lastSig = ')';
+      lastWord = '';
+      canStartDecl = false;
+      i++;
+      continue;
+    }
+    if (ch === '[') {
+      bracketDepth++;
+      lastSig = '[';
+      lastWord = '';
+      canStartDecl = false;
+      i++;
+      continue;
+    }
+    if (ch === ']') {
+      if (bracketDepth > 0) bracketDepth--;
+      lastSig = ']';
+      lastWord = '';
+      canStartDecl = false;
+      i++;
+      continue;
+    }
+    if (ch === ';') {
+      lastSig = ';';
+      lastWord = '';
+      canStartDecl = braceDepth === 0 && parenDepth === 0 && bracketDepth === 0;
+      i++;
+      continue;
+    }
+
+    if (IDENT_START.test(ch)) {
+      const start = i;
+      i++;
+      while (i < len && IDENT_PART.test(code[i])) i++;
+      const word = code.slice(start, i);
+      const atTop = braceDepth === 0 && parenDepth === 0 && bracketDepth === 0;
+      if (atTop && canStartDecl && lastSig !== '.') {
+        if (word === 'const' || word === 'let') {
+          const after = skipWs(i);
+          const nextCh = code[after] ?? '';
+          const separated = after > i || nextCh === '{' || nextCh === '[';
+          if (separated && (IDENT_START.test(nextCh) || nextCh === '{' || nextCh === '[')) {
+            return true;
+          }
+        } else if (word === 'class') {
+          const after = skipWs(i);
+          const nextCh = code[after] ?? '';
+          if (after > i && IDENT_START.test(nextCh)) {
+            return true;
+          }
+        }
+      }
+      lastSig = 'id';
+      lastWord = word;
+      canStartDecl = false;
+      continue;
+    }
+
+    if (ch >= '0' && ch <= '9') {
+      while (i < len && (IDENT_PART.test(code[i]) || code[i] === '.')) i++;
+      lastSig = 'lit';
+      lastWord = '';
+      canStartDecl = false;
+      continue;
+    }
+
+    if ((ch === '+' || ch === '-') && code[i + 1] === ch) {
+      lastSig = 'post';
+      lastWord = '';
+      canStartDecl = false;
+      i += 2;
+      continue;
+    }
+
+    lastSig = ch;
+    lastWord = '';
+    canStartDecl = false;
+    i++;
+  }
+  return false;
 }
 
 interface PendingReadyCallback {
@@ -111,6 +396,12 @@ export class RichScriptRunner {
     }
   }
 
+  /**
+   * Intercepts synchronous `document`/`window.addEventListener` calls during initial execution
+   * and replayed `DOMContentLoaded`/`load` handlers so `cleanup()` can detach them on unmount.
+   * Note: listeners registered asynchronously (e.g. inside `setTimeout`, `fetch().then(...)`,
+   * `type="module"`, or external scripts) are not tracked automatically.
+   */
   private withListenerTracking(doc: Document, pendingReady: PendingReadyCallback[] | null, fn: () => void): void {
     const win = doc.defaultView;
     const docReadyPast = doc.readyState !== 'loading';
@@ -183,58 +474,89 @@ export class RichScriptRunner {
     };
   }
 
-  private isAllowedExternalSrc(doc: Document, src: string): boolean {
+  private parseExternalSrc(
+    doc: Document,
+    src: string,
+    integrity: string,
+  ): { href: string; thirdParty: boolean } | null {
     try {
       const parsed = new URL(src, doc.baseURI);
       const origin = doc.defaultView?.location?.origin ?? '';
-      if (parsed.protocol === 'https:') {
-        return true;
+      const hasOrigin = origin !== '' && origin !== 'null';
+      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && hasOrigin && parsed.origin === origin) {
+        return { href: parsed.href, thirdParty: false };
       }
-      if (parsed.protocol === 'http:' && origin !== '' && parsed.origin === origin) {
-        return true;
+      if (
+        parsed.protocol === 'https:' &&
+        !parsed.port &&
+        !parsed.username &&
+        !parsed.password &&
+        ALLOWED_EXTERNAL_SCRIPT_HOSTS.has(parsed.hostname.toLowerCase()) &&
+        integrity.length > 0
+      ) {
+        return { href: parsed.href, thirdParty: true };
       }
-      return false;
+      return null;
     } catch {
-      return false;
+      return null;
     }
   }
 
   private loadExternalScript(doc: Document, host: HTMLElement, src: string, template: HTMLScriptElement): Promise<void> {
-    if (!this.isAllowedExternalSrc(doc, src)) {
+    const integrity = (template.getAttribute('integrity') ?? '').trim();
+    const resolved = this.parseExternalSrc(doc, src, integrity);
+    if (!resolved) {
       return Promise.resolve();
     }
-    const existing = externalScriptLoads.get(src);
+    const { href, thirdParty } = resolved;
+    const existing = externalScriptLoads.get(href);
     if (existing) return existing;
 
-    const alreadyInDom = doc.querySelector<HTMLScriptElement>(`script[src="${CSS.escape(src)}"]`);
-    if (alreadyInDom && !host.contains(alreadyInDom)) {
-      const resolved = Promise.resolve();
-      externalScriptLoads.set(src, resolved);
-      return resolved;
+    const alreadyInDom = Array.from(doc.querySelectorAll<HTMLScriptElement>('script[src]')).find(
+      (el) => !host.contains(el) && el.src === href,
+    );
+    if (alreadyInDom) {
+      const done = Promise.resolve();
+      externalScriptLoads.set(href, done);
+      return done;
     }
 
     const promise = new Promise<void>((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        externalScriptLoads.delete(href);
+        finish();
+      }, EXTERNAL_SCRIPT_TIMEOUT_MS);
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
       const live = doc.createElement('script');
-      live.src = src;
+      live.src = href;
       live.async = false;
       const type = template.getAttribute('type');
       if (type) live.type = type;
-      const integrity = template.getAttribute('integrity');
       if (integrity) live.integrity = integrity;
-      const crossOrigin = template.getAttribute('crossorigin');
-      if (crossOrigin !== null) live.crossOrigin = crossOrigin;
-      live.addEventListener('load', () => resolve(), { once: true });
+      if (thirdParty) {
+        live.crossOrigin = 'anonymous';
+      } else {
+        const crossOrigin = template.getAttribute('crossorigin');
+        if (crossOrigin !== null) live.crossOrigin = crossOrigin;
+      }
+      live.addEventListener('load', finish, { once: true });
       live.addEventListener(
         'error',
         () => {
-          externalScriptLoads.delete(src);
-          resolve();
+          externalScriptLoads.delete(href);
+          finish();
         },
         { once: true },
       );
       doc.head.appendChild(live);
     });
-    externalScriptLoads.set(src, promise);
+    externalScriptLoads.set(href, promise);
     return promise;
   }
 }

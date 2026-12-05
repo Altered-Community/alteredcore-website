@@ -48,6 +48,7 @@
     <div class="ac-notice ac-notice--danger" role="alert">
       <ac-icon name="circle-alert" />
       <span i18n="@@projects.loadError">Impossible de charger les projets.</span>
+      <button type="button" acButton variant="secondary" size="sm" (click)="retry()" i18n="@@common.retry">Réessayer</button>
     </div>
   } @else if (!(data()?.projects?.length)) {
     <div class="ac-empty">
@@ -59,13 +60,21 @@
       @for (p of data()!.projects; track p.id) {
         <article class="news-card">
           <div class="project-media">
-            <a [href]="p.url" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+            @if (p.url) {
+              <a [href]="p.url" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+                @if (p.imageUrl) {
+                  <img [src]="p.imageUrl" alt="" class="news-card-img" loading="lazy" />
+                } @else {
+                  <div class="news-card-img-placeholder"><ac-icon name="rocket" [size]="32" /></div>
+                }
+              </a>
+            } @else {
               @if (p.imageUrl) {
-                <img [src]="p.imageUrl" [alt]="p.title" class="news-card-img" loading="lazy" />
+                <img [src]="p.imageUrl" alt="" class="news-card-img" loading="lazy" />
               } @else {
                 <div class="news-card-img-placeholder"><ac-icon name="rocket" [size]="32" /></div>
               }
-            </a>
+            }
             @if (p.categoryName) {
               <button type="button" class="badge-category project-cat" (click)="selectCat(p.categorySlug)">
                 {{ p.categoryName }}
@@ -75,10 +84,14 @@
 
           <div class="news-card-body">
             <h2 class="news-card-title">
-              <a [href]="p.url" target="_blank" rel="noopener noreferrer">
-                {{ p.title }}
-                <ac-icon name="external-link" [size]="14" />
-              </a>
+              @if (p.url) {
+                <a [href]="p.url" target="_blank" rel="noopener noreferrer">
+                  {{ p.title }}
+                  <ac-icon name="external-link" [size]="14" />
+                </a>
+              } @else {
+                <span>{{ p.title }}</span>
+              }
             </h2>
             @if (p.description) {
               <p class="news-card-excerpt">{{ p.description }}</p>

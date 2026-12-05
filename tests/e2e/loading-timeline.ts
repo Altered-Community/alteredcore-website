@@ -145,6 +145,8 @@ async function compose(browser: Browser, runs: Run[], file: string): Promise<voi
       for (const f of r.frames) writeFileSync(join(dir, `${f.ms}.png`), Buffer.from(f.src.split(',')[1], 'base64'));
     });
   }
+  const escapeHtml = (value: string): string =>
+    value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const frameWidth = wide ? 360 : 195;
   await page.setContent(`<!doctype html><style>
       body { margin: 0; background: #fff; font: 600 15px system-ui, sans-serif; color: #0c1a32; }
@@ -156,7 +158,7 @@ async function compose(browser: Browser, runs: Run[], file: string): Promise<voi
       img { width: 100%; display: block; border: 3px solid transparent; box-sizing: border-box; }
       .empty img { border-color: #d00000; }
       .empty figcaption, .shift { color: #b00020; }
-    </style><main>${rows.map((r, i) => `<section><h2>${r.label} · CLS ${runs[i].report.cls}${runs[i].report.issues.length ? ` · ${runs[i].report.issues.map((x) => x.kind).join(', ')}` : ''}</h2><div class="row">${r.frames
+    </style><main>${rows.map((r, i) => `<section><h2>${escapeHtml(r.label)} · CLS ${runs[i].report.cls}${runs[i].report.issues.length ? ` · ${escapeHtml(runs[i].report.issues.map((x) => x.kind).join(', '))}` : ''}</h2><div class="row">${r.frames
       .map((f) => `<figure class="${f.empty ? 'empty' : ''}"><figcaption>${f.ms} ms${f.empty ? ' · vide' : ''}${f.shift ? ` <span class="shift">· décalage ${f.shift}</span>` : ''}</figcaption><img src="${f.src}"></figure>`)
       .join('')}</div></section>`).join('')}</main>`);
   await page.locator('main').screenshot({ path: file });
@@ -164,9 +166,9 @@ async function compose(browser: Browser, runs: Run[], file: string): Promise<voi
 
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
-const runs: (Run & { label?: string })[] = [];
+const runs: Run[] = [];
 for (const base of bases) runs.push(await capture(browser, base));
-await compose(browser, runs.map((r) => ({ ...r, label: '' })), join(out, `${name}.png`));
+await compose(browser, runs, join(out, `${name}.png`));
 writeFileSync(join(out, `${name}.json`), JSON.stringify(runs.map(({ base, url, report }) => ({ base, url, report })), null, 2));
 await browser.close();
 for (const r of runs) {

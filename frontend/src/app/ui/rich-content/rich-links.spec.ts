@@ -16,6 +16,15 @@ describe('rich-links', () => {
       imgSrc: 'https://cdn.example/card.jpg',
       detailUrl: '/pages/card?ref=ALT_CORE_B_AX_01_C',
     });
+
+    expect(parseCardEmbedDataset(dataset, 'https://cdn.example/card.jpg', '  Robin Hood  ')).toEqual({
+      ref: 'ALT_CORE_B_AX_01_C',
+      unique: true,
+      lang: 'en',
+      imgSrc: 'https://cdn.example/card.jpg',
+      imgAlt: 'Robin Hood',
+      detailUrl: '/pages/card?ref=ALT_CORE_B_AX_01_C',
+    });
   });
 
   it('resolves internal SPA links and strips baseUrl and .php suffix', () => {

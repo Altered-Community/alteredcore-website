@@ -15,8 +15,8 @@
 }
 @if (readonly() || plain()) {
   <span class="costs">
-    <span class="c main" title="Coût main" i18n-title="@@ui.costChart.main">{{ card().mainCost ?? '–' }}</span>
-    <span class="c res" title="Coût réserve" i18n-title="@@ui.deckStats.reserve">{{ card().recallCost ?? '–' }}</span>
+    <span class="c main" role="img" [attr.aria-label]="mainCostLabel()" title="Coût main" i18n-title="@@ui.costChart.main">{{ card().mainCost ?? '–' }}</span>
+    <span class="c res" role="img" [attr.aria-label]="reserveCostLabel()" title="Coût réserve" i18n-title="@@ui.deckStats.reserve">{{ card().recallCost ?? '–' }}</span>
   </span>
 } @else if (blocked()) {
   <span class="blocked" [title]="blockedReason()">

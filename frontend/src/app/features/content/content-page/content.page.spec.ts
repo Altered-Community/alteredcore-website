@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject } from 'rxjs';
@@ -64,5 +65,37 @@ describe('ContentPage', () => {
     expect(el.querySelector('h1.content-title')?.textContent?.trim()).toBe('Politique de confidentialité');
     expect(el.textContent).toContain('Données protégées.');
     expect(setTitle).toHaveBeenCalledWith('Politique de confidentialité');
+  });
+
+  it('shows a retryable error banner instead of 404 on HTTP 500', async () => {
+    const paramMap$ = new BehaviorSubject(convertToParamMap({ slug: 'rules' }));
+    const getPage = vi
+      .fn()
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 500, statusText: 'Server Error' }))
+      .mockResolvedValueOnce({ type: 'content', slug: 'rules', title: 'Règles', contentHtml: '<p>OK</p>' });
+
+    TestBed.configureTestingModule({
+      imports: [ContentPage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable(), snapshot: { data: {} } } },
+        { provide: SiteApiService, useValue: { getPage } },
+        { provide: PageTitle, useValue: { set: vi.fn() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ContentPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-not-found-page')).toBeNull();
+    const retryBtn = el.querySelector<HTMLButtonElement>('[role="alert"] button');
+    expect(retryBtn).not.toBeNull();
+    retryBtn!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('h1.content-title')?.textContent?.trim()).toBe('Règles');
   });
 });

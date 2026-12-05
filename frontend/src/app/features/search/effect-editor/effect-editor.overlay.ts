@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal, type Signal, type WritableSignal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { catchError, concat, of, switchMap } from 'rxjs';
+import { catchError, concat, distinctUntilChanged, filter, of, switchMap } from 'rxjs';
 import { SUPPORT_TITLE, abilityRefIds, type AbilityRef, type EffectBlock } from '../../shared/domain/card-filters';
 import { CardCatalogService, type AbilityKind, type EffectSlot } from '../../shared/domain/card-catalog.service';
 import type { CardSearchParams, EffectFilterBlock } from '../../shared/domain/models';
@@ -92,10 +92,12 @@ export class EffectEditorOverlay {
     effects: signal(this.ref.data.effect.effects),
   };
 
-  protected readonly criteria: Criterion[] = KINDS.map((kind) => ({ kind, ...TEXTS[kind], options: this.options(kind), picked: this.picked[kind] }));
-
   /** Window: the criterion whose list is shown. */
   protected readonly active = signal<AbilityKind>('triggers');
+  /** Compact: the criterion step opened by the user (`null` until one is tapped). */
+  private readonly compactOpened = signal<AbilityKind | null>(null);
+
+  protected readonly criteria: Criterion[] = KINDS.map((kind) => ({ kind, ...TEXTS[kind], options: this.options(kind), picked: this.picked[kind] }));
 
   constructor() {
     this.ref.title.set(effectTitle(this.ref.data.index));
@@ -107,6 +109,7 @@ export class EffectEditorOverlay {
 
   /** Compact: the criterion's checkbox list as a step of the same sheet. */
   protected openPicker(c: Criterion): void {
+    this.compactOpened.set(c.kind);
     this.ref.openStep<AbilityPickerStep, void, AbilityPickerData>(AbilityPickerStep, {
       title: c.label,
       subtitle: c.sub,
@@ -143,14 +146,22 @@ export class EffectEditorOverlay {
     const { query, index } = this.ref.data;
     const exactRef = !!(query?.q?.trim() && /^ALT_[A-Z0-9_]+$/i.test(query.q.trim()));
     if (!query || exactRef) return signal(null);
-    const others = computed(() => KINDS.filter((k) => k !== kind).map((k) => this.picked[k]()));
+    const trigger = computed(() => {
+      const visible = this.bp.compact() ? this.compactOpened() === kind : this.active() === kind;
+      if (!visible) return null;
+      return KINDS.filter((k) => k !== kind)
+        .map((k) => this.picked[k]().flatMap(abilityRefIds).join(','))
+        .join('|');
+    });
     const ids = (values: Record<AbilityKind, AbilityRef[]>): EffectFilterBlock => ({
       triggers: values.triggers.flatMap(abilityRefIds),
       conditions: values.conditions.flatMap(abilityRefIds),
       effects: values.effects.flatMap(abilityRefIds),
     });
     return toSignal(
-      toObservable(others).pipe(
+      toObservable(trigger).pipe(
+        filter((key): key is string => key !== null),
+        distinctUntilChanged(),
         switchMap(() => concat(of(null), this.catalog.narrowAbilities(query, index, ids(this.values()), kind).pipe(catchError(() => of(null))))),
       ),
       { initialValue: null },

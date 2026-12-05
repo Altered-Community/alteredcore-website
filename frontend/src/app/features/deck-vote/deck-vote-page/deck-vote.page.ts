@@ -1,6 +1,6 @@
 import { LowerCasePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -10,6 +10,7 @@ import { AcOverlayService } from '../../../ui/overlay';
 import { heroPortraitUrl } from '../../shared/domain/card-art';
 import {
   DeckVoteDetailOverlay,
+  archetypeLabel,
   difficultyLabel,
   type DeckVoteDetailData,
   type VoteDeck,
@@ -50,9 +51,11 @@ export class DeckVotePage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly overlay = inject(AcOverlayService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(AuthService);
 
   protected readonly loading = signal(true);
+  protected readonly loadError = signal(false);
   protected readonly payload = signal<DeckVoteStatePayload | null>(null);
   protected readonly votes = signal<Record<string, BallotEntry>>({});
   protected readonly placedCount = signal(0);
@@ -61,8 +64,13 @@ export class DeckVotePage implements OnInit {
   protected readonly factionFilter = signal<string>('');
   protected readonly statusMessage = signal('');
   protected readonly statusError = signal(false);
+  protected readonly savingDecks = signal<ReadonlySet<string>>(new Set());
 
   private activeDragDeckId: string | null = null;
+  private loadToken = 0;
+  private placedSeq = 0;
+  private readonly confirmedVotes = new Map<string, BallotEntry | undefined>();
+  private readonly pendingDecks = new Set<string>();
 
   protected readonly legendDifficulties = LEGEND_DIFFICULTIES;
   protected readonly legendArchetypes = LEGEND_ARCHETYPES;
@@ -110,8 +118,18 @@ export class DeckVotePage implements OnInit {
     return difficultyLabel(raw);
   }
 
+  protected archetypeText(raw: string): string {
+    return archetypeLabel(raw);
+  }
+
   protected deckTileLabel(deck: VoteDeck): string {
-    const parts = [deck.hero, deck.author, difficultyLabel(deck.difficulty), deck.archetypes.join('/')].filter(Boolean);
+    const parts = [
+      deck.hero,
+      deck.author,
+      difficultyLabel(deck.difficulty),
+      deck.archetypes.map((a) => archetypeLabel(a)).join('/'),
+      this.isFrustrating(deck.id) ? $localize`:@@vote.toggleFrustrating:Frustrant` : '',
+    ].filter(Boolean);
     return parts.join(' · ');
   }
 
@@ -129,6 +147,10 @@ export class DeckVotePage implements OnInit {
     return !!this.votes()[deckId]?.frustrating;
   }
 
+  protected isDeckSaving(deckId: string): boolean {
+    return this.savingDecks().has(deckId);
+  }
+
   protected badges(deck: VoteDeck): string {
     const emoji = this.payload()?.emoji ?? {};
     return [deck.difficulty, ...deck.archetypes].map((k) => emoji[k] ?? '').join('');
@@ -144,8 +166,9 @@ export class DeckVotePage implements OnInit {
       width: 896,
       data: {
         deck,
-        canVote: this.canVote(),
+        canVote: () => this.canVote(),
         isFrustrating: () => this.isFrustrating(deck.id),
+        isSaving: () => this.isDeckSaving(deck.id),
         toggleFrustrating: () => this.toggleFrustrating(deck.id),
       },
     });
@@ -185,7 +208,12 @@ export class DeckVotePage implements OnInit {
     this.dragOverZone.set(zoneKey);
   }
 
-  protected onDragLeave(zoneKey: string): void {
+  protected onDragLeave(zoneKey: string, event: DragEvent): void {
+    const current = event.currentTarget;
+    const related = event.relatedTarget;
+    if (current instanceof HTMLElement && related instanceof Node && current.contains(related)) {
+      return;
+    }
     if (this.dragOverZone() === zoneKey) this.dragOverZone.set(null);
   }
 
@@ -194,60 +222,136 @@ export class DeckVotePage implements OnInit {
     const id = this.activeDragDeckId || event.dataTransfer?.getData('text/plain') || null;
     this.activeDragDeckId = null;
     this.dragOverZone.set(null);
-    if (id && this.canVote()) {
+    const known = !!id && (this.payload()?.decks.some((d) => d.id === id) ?? false);
+    if (id && known && this.canVote()) {
       this.moveDeck(id, tier);
     }
   }
 
   protected async toggleFrustrating(deckId: string): Promise<void> {
     if (!this.canVote()) return;
-    const current = this.votes()[deckId] ?? { tier: null, frustrating: false };
-    const next: BallotEntry = { tier: current.tier ?? null, frustrating: !current.frustrating };
+    const current = this.votes()[deckId];
+    if (!this.confirmedVotes.has(deckId)) {
+      this.confirmedVotes.set(deckId, current ? { ...current } : undefined);
+    }
+    const next: BallotEntry = { tier: current?.tier ?? null, frustrating: !current?.frustrating };
     this.votes.update((map) => ({ ...map, [deckId]: next }));
-    await this.saveVote(deckId, next);
+    await this.enqueueVote(deckId);
   }
 
   private moveDeck(deckId: string, tier: number | null): void {
-    const current = this.votes()[deckId] ?? { tier: null, frustrating: false };
-    if (current.tier === tier) {
+    const current = this.votes()[deckId];
+    const currentTier = current?.tier ?? null;
+    if (currentTier === tier) {
       this.selectedDeckId.set(null);
       return;
     }
-    const next: BallotEntry = { tier, frustrating: !!current.frustrating };
+    if (!this.confirmedVotes.has(deckId)) {
+      this.confirmedVotes.set(deckId, current ? { ...current } : undefined);
+    }
+    const next: BallotEntry = { tier, frustrating: !!current?.frustrating };
     this.votes.update((map) => ({ ...map, [deckId]: next }));
     this.selectedDeckId.set(null);
-    void this.saveVote(deckId, next);
+    void this.enqueueVote(deckId);
   }
 
-  private async saveVote(deckId: string, entry: BallotEntry): Promise<void> {
-    this.statusError.set(false);
+  private async enqueueVote(deckId: string): Promise<void> {
+    if (this.savingDecks().has(deckId)) {
+      this.pendingDecks.add(deckId);
+      return;
+    }
+    const gen = this.loadToken;
+    this.setDeckSaving(deckId, true);
+    let failed: boolean;
+
     try {
-      const res = await firstValueFrom(
-        this.http.post<{ ok: boolean; placed: number }>(this.bootstrap.siteUrl('/api/deck-vote/vote'), {
-          deck: deckId,
-          tier: entry.tier,
-          frustrating: !!entry.frustrating,
-        }),
-      );
-      this.placedCount.set(res.placed);
-      this.statusMessage.set($localize`:@@vote.saved:Vote enregistré (${res.placed}:placed: classés).`);
-    } catch {
+      do {
+        this.pendingDecks.delete(deckId);
+        if (gen !== this.loadToken || this.destroyRef.destroyed) return;
+        const entry = this.votes()[deckId] ?? { tier: null, frustrating: false };
+        const seq = ++this.placedSeq;
+        this.statusError.set(false);
+        try {
+          const res = await firstValueFrom(
+            this.http.post<{ ok: boolean; placed: number }>(this.bootstrap.siteUrl('/api/deck-vote/vote'), {
+              deck: deckId,
+              tier: entry.tier,
+              frustrating: !!entry.frustrating,
+            }),
+          );
+          if (gen !== this.loadToken || this.destroyRef.destroyed) return;
+          if (!res?.ok) {
+            failed = true;
+            continue;
+          }
+          this.confirmedVotes.set(deckId, { tier: entry.tier, frustrating: !!entry.frustrating });
+          failed = false;
+          if (seq === this.placedSeq) {
+            this.placedCount.set(res.placed);
+            this.statusMessage.set($localize`:@@vote.saved:Vote enregistré (${res.placed}:placed: classés).`);
+          }
+        } catch {
+          if (gen !== this.loadToken || this.destroyRef.destroyed) return;
+          failed = true;
+        }
+      } while (this.pendingDecks.has(deckId) && gen === this.loadToken && !this.destroyRef.destroyed);
+    } finally {
+      if (gen === this.loadToken && !this.destroyRef.destroyed) {
+        this.setDeckSaving(deckId, false);
+      }
+    }
+
+    if (failed && gen === this.loadToken && !this.destroyRef.destroyed) {
+      const confirmed = this.confirmedVotes.get(deckId);
+      this.votes.update((map) => {
+        const next = { ...map };
+        if (confirmed) {
+          next[deckId] = { ...confirmed };
+        } else {
+          delete next[deckId];
+        }
+        return next;
+      });
       this.statusError.set(true);
       this.statusMessage.set($localize`:@@vote.saveError:Impossible d’enregistrer le vote.`);
     }
   }
 
-  private async load(): Promise<void> {
+  private setDeckSaving(deckId: string, saving: boolean): void {
+    this.savingDecks.update((prev) => {
+      const next = new Set(prev);
+      if (saving) next.add(deckId);
+      else next.delete(deckId);
+      return next;
+    });
+  }
+
+  protected async load(): Promise<void> {
+    const token = ++this.loadToken;
     this.loading.set(true);
+    this.loadError.set(false);
     try {
       const data = await firstValueFrom(
         this.http.get<DeckVoteStatePayload>(this.bootstrap.siteUrl('/api/deck-vote/state')),
       );
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
+      const initialVotes = data.votes ?? {};
+      this.confirmedVotes.clear();
+      this.pendingDecks.clear();
+      this.savingDecks.set(new Set());
+      for (const [id, entry] of Object.entries(initialVotes)) {
+        this.confirmedVotes.set(id, { tier: entry.tier ?? null, frustrating: !!entry.frustrating });
+      }
       this.payload.set(data);
-      this.votes.set(data.votes ?? {});
+      this.votes.set(initialVotes);
       this.placedCount.set(data.placed ?? 0);
+    } catch {
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
+      this.loadError.set(true);
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken && !this.destroyRef.destroyed) {
+        this.loading.set(false);
+      }
     }
   }
 }

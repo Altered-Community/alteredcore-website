@@ -1,6 +1,6 @@
 <div class="ac-overlay-body">
   @if (ref.data.showFormat) {
-    <ac-select label="Format" [options]="ref.data.formats" [value]="draft().format" (valueChange)="patch({ format: $event })" />
+    <ac-select label="Format" i18n-label="@@search.filters.format" [options]="ref.data.formats" [value]="draft().format" (valueChange)="patch({ format: $event })" />
   }
   @if (ref.data.showHero) {
     <ac-select label="Héros" i18n-label="@@decks.filters.hero" [options]="heroes()" [value]="draft().hero" (valueChange)="patch({ hero: $event })" />
@@ -37,7 +37,7 @@
     <ac-checkbox label="Joués en tournoi" i18n-label="@@decks.page.tournamentOnly" [checked]="draft().tournament" (checkedChange)="patch({ tournament: $event })" />
   }
   <div class="field">
-    <span class="label">Faction</span>
+    <span class="label" i18n="@@search.filters.faction">Faction</span>
     <div class="chips">
       @for (f of factions; track f.code) {
         <ac-chip [label]="f.name" [image]="f.icon" [selected]="draft().factions.includes(f.code)" (selectedChange)="toggle(f.code, $event)" />

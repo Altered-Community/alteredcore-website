@@ -1,8 +1,10 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, ElementRef, OnDestroy, OnInit, effect, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
+import { normalizeCardRef } from '../qr-ref';
 import { QrScannerService } from '../qr-scanner.service';
 
 interface ZoomCapability {
@@ -40,10 +42,12 @@ const VIDEO_CONSTRAINTS: MediaTrackConstraints = {
 @Component({
   selector: 'app-qrscan-page',
   imports: [AcButton, AcIconButton, AcIcon],
+  host: { '(document:visibilitychange)': 'onVisibilityChange()' },
   templateUrl: './qrscan.page.html',
   styleUrl: './qrscan.page.scss',
 })
 export class QrscanPage implements OnInit, OnDestroy {
+  private readonly doc = inject(DOCUMENT);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly scanner = inject(QrScannerService);
@@ -57,6 +61,8 @@ export class QrscanPage implements OnInit, OnDestroy {
   protected readonly errorMsg = signal('');
   protected readonly torchSupported = signal(false);
   protected readonly torchOn = signal(false);
+  protected readonly canZoomIn = signal(false);
+  protected readonly canZoomOut = signal(false);
   /** CSS scale applied to `<video>` when hardware optical zoom is unavailable (1 when hardware zoom is active). */
   protected readonly cssZoom = signal(1);
 
@@ -85,20 +91,31 @@ export class QrscanPage implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     const qp = this.route.snapshot.queryParamMap;
-    const legacyRef = qp.get('r');
-    if (legacyRef) {
+    const rawLegacyRef = qp.get('r');
+    if (rawLegacyRef !== null && rawLegacyRef.trim() !== '') {
+      const safeRef = normalizeCardRef(rawLegacyRef);
+      if (!safeRef) {
+        this.errorMsg.set($localize`:@@qrscan.qrUnsupported:Ce QR code n’est pas pris en charge.`);
+        return;
+      }
       if (this.features.isPageVisible('card')) {
         const lang = qp.get('l') || 'en';
         void this.router.navigate(['/pages/card'], {
-          queryParams: { ref: legacyRef, card_lang: lang },
+          queryParams: { ref: safeRef, card_lang: lang },
           replaceUrl: true,
         });
         return;
       }
-      this.errorMsg.set(legacyRef);
+      this.errorMsg.set($localize`:@@qrscan.cardPageHidden:Carte détectée (${safeRef}:ref:), mais la fiche carte est désactivée.`);
       return;
     }
     void this.startCamera();
+  }
+
+  protected onVisibilityChange(): void {
+    if (this.doc.hidden && this.scanning()) {
+      this.stopCamera();
+    }
   }
 
   ngOnDestroy(): void {
@@ -222,6 +239,8 @@ export class QrscanPage implements OnInit, OnDestroy {
     if (!this.zoomState) return;
     const clamped = Math.min(this.zoomState.max, Math.max(this.zoomState.min, Number(nextValue.toFixed(4))));
     this.zoomState.value = clamped;
+    this.canZoomOut.set(clamped > this.zoomState.min + 1e-6);
+    this.canZoomIn.set(clamped < this.zoomState.max - 1e-6);
     if (this.zoomState.software) {
       this.cssZoom.set(clamped);
     } else {
@@ -254,12 +273,23 @@ export class QrscanPage implements OnInit, OnDestroy {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    const video = this.videoRef()?.nativeElement;
+    if (video && video.srcObject) {
+      video.srcObject = null;
+    }
     if (this.stream) {
       for (const t of this.stream.getTracks()) t.stop();
       this.stream = null;
     }
+    if (this.canvas) {
+      this.canvas.width = 0;
+      this.canvas.height = 0;
+      this.canvas = null;
+    }
     this.track = null;
     this.zoomState = null;
+    this.canZoomIn.set(false);
+    this.canZoomOut.set(false);
     this.cssZoom.set(1);
     this.scanning.set(false);
     this.torchOn.set(false);
@@ -324,7 +354,7 @@ export class QrscanPage implements OnInit, OnDestroy {
     if (!this.canvas) this.canvas = document.createElement('canvas');
     this.canvas.width = width;
     this.canvas.height = height;
-    const ctx = this.canvas.getContext('2d');
+    const ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
     ctx.drawImage(video, Math.floor(sx), Math.floor(sy), width, height, 0, 0, width, height);
     const img = ctx.getImageData(0, 0, width, height);
@@ -373,11 +403,12 @@ export class QrscanPage implements OnInit, OnDestroy {
     try {
       const res = await this.scanner.resolveRawQr(raw);
       if (this.destroyed) return;
-      if (res.ref) {
+      const safeRef = normalizeCardRef(res.ref);
+      if (safeRef) {
         if (this.features.isPageVisible('card')) {
-          await this.router.navigate(['/pages/card'], { queryParams: { ref: res.ref } });
+          await this.router.navigate(['/pages/card'], { queryParams: { ref: safeRef } });
         } else {
-          this.errorMsg.set(res.ref);
+          this.errorMsg.set($localize`:@@qrscan.cardPageHidden:Carte détectée (${safeRef}:ref:), mais la fiche carte est désactivée.`);
         }
         return;
       }

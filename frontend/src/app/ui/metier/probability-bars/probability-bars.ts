@@ -29,8 +29,9 @@ export class AcProbabilityBars {
   protected precise(p: number): string {
     return formatPrecisePercent(p, uiLocale());
   }
-  /** Tiny non-zero odds still show a sliver. */
+  /** Tiny non-zero odds still show a sliver, clamped to [0, 100]. */
   protected width(p: number | null): number {
-    return !p || p <= 0 ? 0 : Math.max(p * 100, 0.8);
+    if (p === null || !Number.isFinite(p) || p <= 0) return 0;
+    return Math.min(100, Math.max(p * 100, 0.8));
   }
 }

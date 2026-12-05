@@ -1,16 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
 import { slotPrints } from '../../shared/domain/alt-art-defaults';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import { DeckStore } from '../../shared/domain/deck-store';
-import { OwnershipApiService, familyKey, type AltArtChoice } from '../../shared/domain/ownership-api.service';
+import { OwnershipApiService, familyKey, formatAltArtConflict, type AltArtChoice } from '../../shared/domain/ownership-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcSegmented, type AcSegment } from '../../../ui/fields';
 import type { AltArtScope } from '../alt-art-picker/alt-art-picker.overlay';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
-import { printLabel, saveFailed } from '../alt-art-labels';
+import { notEnoughCopies, printLabel, saveFailed } from '../alt-art-labels';
 
 /**
  * « Illustrations des jetons »: one illustration a token, « pour ce deck » (the deck's `altArtOverrides.tokens`, saved
@@ -28,6 +28,7 @@ export class TokenArtsOverlay {
   protected readonly ref = inject(AcOverlayRef);
   private readonly ownership = inject(OwnershipApiService);
   private readonly deck = inject(DeckStore);
+  private readonly destroyRef = inject(DestroyRef);
   /** Opened on a deck the player can edit: « Pour ce deck » is offered (and chosen first). */
   protected readonly forDeck = this.deck.editable();
   protected readonly scope = signal<AltArtScope>(this.forDeck ? 'deck' : 'global');
@@ -36,8 +37,16 @@ export class TokenArtsOverlay {
     { value: 'global', label: $localize`:@@editor.altArtPicker.scopeGlobal:Partout` },
   ];
   protected readonly scopeLabel = $localize`:@@editor.altArtPicker.scope:Appliquer le choix`;
-  /** `undefined` while loading, `[]` when no token has several illustrations (or on an error). */
-  private readonly families = toSignal(this.ownership.tokenAltArts().pipe(catchError(() => of([]))));
+  protected readonly loadError = signal(false);
+  /** `undefined` while loading, `[]` when no token has several illustrations (or on an error flagged by `loadError`). */
+  private readonly families = toSignal(
+    this.ownership.tokenAltArts().pipe(
+      catchError(() => {
+        this.loadError.set(true);
+        return of([]);
+      }),
+    ),
+  );
   /** Illustrations chosen here, by family key (before the service confirms). */
   private readonly chosen = signal<Readonly<Record<string, string>>>({});
   /** A token whose choice was refused, with the reason. */
@@ -55,6 +64,16 @@ export class TokenArtsOverlay {
       const preference = chosen[key] ?? slotPrints(f)[0] ?? f.options.options[0]?.reference ?? '';
       const own = this.deck.tokenPrintOf(refs);
       const current = forDeck ? (own ?? preference) : preference;
+      const rawPrints = f.options.options.map((o, j) => ({
+        reference: o.reference,
+        src: cardImageUrl(o.reference),
+        on: o.reference === current,
+        unowned: o.ownedQuantity === 0,
+        label: o.ownedQuantity === 0 ? notOwnedLabel(j + 1) : printLabel(j + 1),
+      }));
+      const activeEnabled = rawPrints.findIndex((p) => p.on && !p.unowned);
+      const firstEnabled = rawPrints.findIndex((p) => !p.unowned);
+      const tabIndex = activeEnabled !== -1 ? activeEnabled : firstEnabled;
       return {
         key,
         family: f,
@@ -64,13 +83,7 @@ export class TokenArtsOverlay {
         current,
         src: cardImageUrl(current),
         count: availableLabel(f.options.options.length),
-        prints: f.options.options.map((o, j) => ({
-          reference: o.reference,
-          src: cardImageUrl(o.reference),
-          on: o.reference === current,
-          unowned: o.ownedQuantity === 0,
-          label: o.ownedQuantity === 0 ? notOwnedLabel(j + 1) : printLabel(j + 1),
-        })),
+        prints: rawPrints.map((p, j) => ({ ...p, tabStop: j === tabIndex })),
       };
     });
   });
@@ -80,36 +93,86 @@ export class TokenArtsOverlay {
     this.deck.setTokenPrint(token.refs, null);
   }
 
+  protected onRadioKey(
+    event: KeyboardEvent,
+    token: { key: string; family: AltArtChoice; refs: string[]; current: string; prints: readonly { reference: string; unowned: boolean }[] },
+    reference: string,
+  ): void {
+    const enabled = token.prints.filter((p) => !p.unowned);
+    if (!enabled.length) return;
+    const index = enabled.findIndex((p) => p.reference === reference);
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = index === -1 ? 0 : (index + 1) % enabled.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = index <= 0 ? enabled.length - 1 : index - 1;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = enabled.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = enabled[nextIndex];
+    this.pick(token, target.reference);
+    const group = (event.currentTarget as HTMLElement | null)?.closest('[role="radiogroup"]');
+    const targetPos = token.prints.findIndex((p) => p.reference === target.reference);
+    group?.querySelectorAll<HTMLButtonElement>('button[role="radio"]')?.[targetPos]?.focus();
+  }
+
   protected pick(token: { key: string; family: AltArtChoice; refs: string[]; current: string }, reference: string): void {
     if (reference === token.current || this.saving.has(token.key)) return;
     if (this.scope() === 'deck') {
       this.deck.setTokenPrint(token.refs, reference);
       return;
     }
-    const before = this.chosen();
-    this.chosen.set({ ...before, [token.key]: reference });
+    const snapshot = this.chosen();
+    const hadPrev = Object.prototype.hasOwnProperty.call(snapshot, token.key);
+    const prev = snapshot[token.key];
+    const targetDeckId = this.deck.deckId();
+    this.chosen.update((map) => ({ ...map, [token.key]: reference }));
     this.error.set(null);
     this.saving.add(token.key);
-    this.ownership.setAltArtPreference(token.family.family, [reference]).subscribe({
-      next: () => {
-        this.saving.delete(token.key);
-        // « Partout »: this deck follows the new preference too.
-        if (this.deck.tokenPrintOf(token.refs)) this.deck.setTokenPrint(token.refs, null);
-      },
-      complete: () => this.saving.delete(token.key),
-      error: (err: unknown) => {
-        this.saving.delete(token.key);
-        this.chosen.set(before);
-        this.error.set({ key: token.key, message: err instanceof HttpErrorResponse && err.status === 409 ? notEnoughCopies() : saveFailed() });
-      },
-    });
+    this.ownership
+      .setAltArtPreference(token.family.family, [reference])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.saving.delete(token.key);
+          // « Partout »: this deck follows the new preference too (guarded against switching decks mid-save).
+          if (targetDeckId && this.deck.deckId() === targetDeckId && this.deck.tokenPrintOf(token.refs)) {
+            this.deck.setTokenPrint(token.refs, null);
+          }
+        },
+        complete: () => this.saving.delete(token.key),
+        error: (err: unknown) => {
+          this.saving.delete(token.key);
+          this.chosen.update((map) => {
+            const next = { ...map };
+            if (hadPrev) next[token.key] = prev;
+            else delete next[token.key];
+            return next;
+          });
+          const conflict = formatAltArtConflict(err);
+          const message = conflict
+            ? `${notEnoughCopies()} ${conflict}`
+            : err instanceof HttpErrorResponse && err.status === 409
+              ? notEnoughCopies()
+              : saveFailed();
+          this.error.set({ key: token.key, message });
+        },
+      });
   }
 }
 
 const tokenLabel = (n: number) => $localize`:@@editor.tokenArts.token:Jeton ${n}:n:`;
 const notOwnedLabel = (n: number) => $localize`:@@editor.tokenArts.notOwned:Illustration ${n}:n: (non possédée)`;
-const availableLabel = (n: number) => $localize`:@@editor.tokenArts.available:${n}:n: illustrations disponibles`;
-const notEnoughCopies = () => $localize`:@@altArt.notEnoughCopies:Vous n’avez pas assez d’exemplaires de cet art alternatif.`;
+const availableLabel = (n: number) =>
+  n === 0
+    ? $localize`:@@editor.tokenArts.availableZero:0 illustration disponible`
+    : n === 1
+      ? $localize`:@@editor.tokenArts.availableOne:1 illustration disponible`
+      : $localize`:@@editor.tokenArts.available:${n}:n: illustrations disponibles`;
 
 export function openTokenArts(overlay: AcOverlayService): AcOverlayRef<void> {
   return overlay.open<TokenArtsOverlay, void>(TokenArtsOverlay, {

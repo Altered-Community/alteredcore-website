@@ -20,9 +20,7 @@
         <div class="ac-stack ac-stack--sm">
           <span i18n="@@ownership.sessionExpired">Votre session a expiré. Veuillez vous reconnecter.</span>
           <div>
-            <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/alt-arts')" i18n="@@login.submit">
-              Se connecter
-            </button>
+            <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/alt-arts')" i18n="@@login.submit">Se connecter</button>
           </div>
         </div>
       </div>
@@ -30,9 +28,7 @@
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@altArts.loginPrompt">Connectez-vous pour gérer vos arts alternatifs par défaut.</p>
         <div>
-          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/alt-arts')" i18n="@@login.submit">
-            Se connecter
-          </button>
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/alt-arts')" i18n="@@login.submit">Se connecter</button>
         </div>
       </div>
     } @else {
@@ -187,7 +183,7 @@
                           [attr.aria-label]="zoomIllusLabel($index + 1)"
                           (click)="openZoom(opt.reference, f.name)"
                         >
-                          <img [src]="imgOf(opt.reference)" [alt]="opt.reference" class="alt-arts-thumb" loading="lazy" />
+                          <img [src]="imgOf(opt.reference)" alt="" class="alt-arts-thumb" loading="lazy" />
                         </button>
                         <span class="ac-text-caption ac-text-muted">{{ ownedLabel(opt.ownedQuantity) }}</span>
                       </div>
@@ -208,7 +204,7 @@
                           [attr.aria-label]="zoomFanLabel(slot, optData)"
                           (click)="openZoom(slot.reference, f.name)"
                         >
-                          <img [src]="imgOf(slot.reference)" [alt]="slot.reference" loading="lazy" />
+                          <img [src]="imgOf(slot.reference)" alt="" loading="lazy" />
                         </button>
                       }
                     </div>

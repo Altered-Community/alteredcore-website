@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { ThemeService } from '../../../core/theme/theme.service';
 import { assetUrl } from '../../../core/asset-url';
 import { AcSelect, type AcOption } from '../../../ui/fields/select/select';
@@ -12,6 +13,7 @@ import { AcDensityService } from '../../../ui/layout.services';
   styleUrl: './design-system.page.scss',
 })
 export class DesignSystemPage {
+  private readonly bootstrap = inject(SiteBootstrapService);
   private readonly theme = inject(ThemeService);
   private readonly density = inject(AcDensityService);
 
@@ -24,6 +26,14 @@ export class DesignSystemPage {
   protected readonly toastVisible = signal(false);
   protected readonly selectedFormat = signal('standard');
   protected readonly selectedHero = signal('teija');
+  protected readonly selectedFileName = signal<string | null>(null);
+
+  protected readonly sampleCommonThumbUrl = computed(
+    () => `${this.bootstrap.cdnUrl()}/cards/en/CORE/ALT_CORE_B_AX_04_C.webp`,
+  );
+  protected readonly sampleRareThumbUrl = computed(
+    () => `${this.bootstrap.cdnUrl()}/cards/en/CORE/ALT_CORE_B_AX_04_R1.webp`,
+  );
 
   protected readonly formatOptions: AcOption[] = [
     { value: 'standard', label: 'Standard' },
@@ -216,5 +226,10 @@ export class DesignSystemPage {
 
   protected hideToast(): void {
     this.toastVisible.set(false);
+  }
+
+  protected onFileChange(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    this.selectedFileName.set(input?.files?.[0]?.name ?? null);
   }
 }

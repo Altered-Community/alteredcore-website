@@ -37,9 +37,9 @@
           [class.long]="long()"
           [attr.aria-label]="labels.name"
           [value]="deck.name()"
-          maxlength="120"
-          (keydown.enter)="endRename(field.value)"
-          (keydown.escape)="endRename(null)"
+          maxlength="150"
+          (keydown.enter)="endRename(field.value, true)"
+          (keydown.escape)="endRename(null, true)"
           (blur)="endRename(field.value)"
         />
       } @else {
@@ -59,10 +59,15 @@
         }
       </span>
     } @else {
-      <span class="meta">{{ deck.hero()?.name }}<span class="dot" aria-hidden="true">·</span>{{ formatLabel() }}</span>
+      <span class="meta">
+        @if (deck.hero(); as h) { {{ h.name }}<span class="dot" aria-hidden="true">·</span> }{{ formatLabel() }}
+        @if (!editable() && deck.owner(); as owner) {
+          <span class="dot" aria-hidden="true">·</span><span i18n="@@deck.page.owner">par {{ owner }}</span>
+        }
+      </span>
       <span class="badges">
         <ng-container [ngTemplateOutlet]="legalityBadge" />
-        @if (deck.isDraft() && !editable()) {
+        @if (deck.isDraft() && !editable() && deck.owned() && !deck.isGuest()) {
           <ac-badge tone="neutral" i18n="@@ui.deckCard.draft">Archivé</ac-badge>
         }
         <ac-badge tone="neutral" [icon]="deck.isPublic() ? 'eye' : 'lock'">{{ deck.isPublic() ? labels.public : labels.private }}</ac-badge>

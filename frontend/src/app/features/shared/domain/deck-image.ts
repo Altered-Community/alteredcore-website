@@ -32,7 +32,7 @@ export function deckImageSource(id: string, guest?: Deck | null): DeckImageSourc
 export function deckImageFileName(name: string): string {
   const slug = name
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -41,30 +41,47 @@ export function deckImageFileName(name: string): string {
   return `${slug || 'deck'}.jpg`;
 }
 
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
 async function fetchImage({ url, body }: DeckImageSource): Promise<Blob> {
   let res: Response;
   try {
-    res = await fetch(
-      url,
-      body === undefined
-        ? { credentials: 'same-origin' }
-        : { method: 'POST', credentials: 'same-origin', body, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': runtimeConfig().csrf } },
-    );
+    let init: RequestInit;
+    if (body === undefined) {
+      init = { credentials: 'same-origin', cache: 'no-store' };
+    } else {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (url.startsWith('/') && !url.startsWith('//')) {
+        headers['X-CSRF-Token'] = runtimeConfig().csrf;
+      }
+      init = { method: 'POST', credentials: 'same-origin', body, headers };
+    }
+    res = await fetch(url, init);
   } catch {
     throw new DeckImageUnavailable('network');
   }
   if (!res.ok) throw new DeckImageUnavailable(String(res.status));
-  return res.blob();
+  const ct = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  if (!ALLOWED_IMAGE_TYPES.has(ct)) {
+    throw new DeckImageUnavailable('invalid-content-type');
+  }
+  const blob = await res.blob();
+  return new Blob([blob], { type: ct });
 }
 
 /** Clipboards take PNG images only. */
 async function toPng(image: Blob): Promise<Blob> {
   const bitmap = await createImageBitmap(image);
   const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0);
-  bitmap.close();
+  try {
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas-2d');
+    ctx.drawImage(bitmap, 0, 0);
+  } finally {
+    bitmap.close();
+  }
   return new Promise((resolve, reject) => canvas.toBlob((png) => (png ? resolve(png) : reject(new Error('png'))), 'image/png'));
 }
 
@@ -101,8 +118,12 @@ export async function openDeckImage(source: DeckImageSource): Promise<void> {
   const tab = window.open('', '_blank');
   try {
     const href = URL.createObjectURL(await fetchImage(source));
-    if (tab) tab.location.href = href;
-    else window.open(href, '_blank');
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = href;
+    } else {
+      window.open(href, '_blank', 'noopener,noreferrer');
+    }
     setTimeout(() => URL.revokeObjectURL(href), 60_000);
   } catch (err) {
     tab?.close();

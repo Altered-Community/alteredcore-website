@@ -84,6 +84,36 @@ describe('card browser URL', () => {
     expect(sourceFromParams((k) => ({ source: 'owned', tab: 'unique' })[k] ?? null)).toBe('owned');
     expect(sourceFromParams((k) => ({ source: 'nope' })[k] ?? null)).toBe('all');
     expect(sourceFromParams(() => null)).toBe('all');
+    expect(sourceFromParams((k) => ({ tab: 'toString' })[k] ?? null)).toBe('all');
+    expect(sourceFromParams((k) => ({ tab: 'constructor' })[k] ?? null)).toBe('all');
+    expect(sourceFromParams((k) => ({ tab: '__proto__' })[k] ?? null)).toBe('all');
+  });
+
+  it('infers owned source from defaultFilters("owned"), avoids ?source=owned&tab=unique clobber, and validates/normalizes URL lists', () => {
+    const ownedBase = defaultFilters('owned');
+    expect(filtersToParams(ownedBase, ownedBase)['source']).toBe('owned');
+
+    const mixedMap = convertToParamMap({ source: 'owned', tab: 'unique' });
+    expect(filtersFromParams(ownedBase, (k) => mixedMap.getAll(k), (k) => mixedMap.get(k)).rarities).toEqual([
+      'COMMON',
+      'RARE',
+      'EXALTED',
+      'UNIQUE',
+    ]);
+
+    const dirtyMap = convertToParamMap({
+      'faction[]': ['ax', 'AX', 'NOPE'],
+      'rarity[]': ['c', 'R1', 'R2', 'e', 'u', 'FOO', 'R'],
+      'set[]': ['core', 'CORE', 'BOGUS'],
+      'subtype[]': ['animal', 'UNKNOWN'],
+      'promoSet[]': ['eolecb', 'BAD'],
+    });
+    const parsed = filtersFromParams(defaultFilters('all'), (k) => dirtyMap.getAll(k), (k) => dirtyMap.get(k));
+    expect(parsed.factions).toEqual(['AX']);
+    expect(parsed.rarities).toEqual(['COMMON', 'RARE', 'EXALTED', 'UNIQUE']);
+    expect(parsed.sets).toEqual(['CORE']);
+    expect(parsed.subtypes).toEqual(['ANIMAL']);
+    expect(parsed.promoSets).toEqual(['EOLECB']);
   });
 
   it('includes legacy URL keys in SEARCH_URL_KEYS so reset clears them, while preserving active account source tabs', () => {

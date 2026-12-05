@@ -3,7 +3,9 @@ import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
-import { AcIcon, AcIconButton, AcSegmented } from '../../ui';
+import { AcIconButton } from '../../ui/buttons/icon-button/icon-button';
+import { AcSegmented } from '../../ui/fields/segmented/segmented';
+import { AcIcon } from '../../ui/icon/icon';
 import { AcRichContent } from '../../ui/rich-content/rich-content';
 import { resolveSiteRouteTarget } from '../site-route';
 

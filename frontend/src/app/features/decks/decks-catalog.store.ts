@@ -1,5 +1,5 @@
-import { Service, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { DestroyRef, Service, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { concatMap, finalize, from, map, of, switchMap, timer, toArray } from 'rxjs';
 import { AuthSession } from '../../core/auth/auth.service';
 import { CardCatalogService } from '../shared/domain/card-catalog.service';
@@ -41,6 +41,7 @@ export class DecksCatalogStore {
   private readonly guests = inject(GuestDeckService);
   private readonly uniques = inject(CardCatalogService);
   private readonly auth = inject(AuthSession);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Active tab, synced by `DecksPage` from route query params and guest/auth default. */
   readonly tab = signal<Tab>('mine');
@@ -161,9 +162,9 @@ export class DecksCatalogStore {
     return (tab === 'mine' && this.mineLoading()) || (tab === 'community' && this.communityLoading()) || (tab === 'contest' && this.contestLoading());
   });
 
-  /** Likes toggled on this page, over what the API listed; dropped when the account changes. */
+  /** Likes toggled on this page, over what the API listed; dropped when the session changes or expires. */
   private readonly likes = linkedSignal<string | null, Record<string, LikeState>>({
-    source: () => this.auth.username(),
+    source: () => this.sessionKey(),
     computation: () => ({}),
   });
   private readonly pendingLikes = new Set<string>();
@@ -231,8 +232,8 @@ export class DecksCatalogStore {
         const hero = this.filters().hero;
         if (!/^ALT_/i.test(hero)) return;
         const ref = hero.toUpperCase();
-        const base = ref.replace(/^(ALT_[^_]+)_[BP]_/, '$1_');
-        const match = mine.find((d) => d.hero && (d.hero.reference === ref || d.hero.reference.replace(/^(ALT_[^_]+)_[BP]_/, '$1_') === base));
+        const base = ref.replace(/^(ALT_[^_]+)_[BAP]_/, '$1_');
+        const match = mine.find((d) => d.hero && (d.hero.reference === ref || d.hero.reference.replace(/^(ALT_[^_]+)_[BAP]_/, '$1_') === base));
         this.patchFilters({ hero: match?.hero?.name ?? '' });
       });
     });
@@ -271,6 +272,18 @@ export class DecksCatalogStore {
   /** Reloads account decks when signed in (e.g. returning from editor or after import). */
   reloadMine(): void {
     if (this.auth.isLoggedIn()) this.serverRes.reload();
+  }
+
+  retryMine(): void {
+    this.reloadMine();
+  }
+
+  retryContest(): void {
+    if (this.tab() === 'contest') this.contestRes.reload();
+  }
+
+  retryCommunity(): void {
+    if (this.tab() === 'community') this.communityRes.reload();
   }
 
   patchFilters(p: Partial<DeckFilters>): void {
@@ -370,15 +383,23 @@ export class DecksCatalogStore {
       return;
     }
     if (this.pendingLikes.has(deck.id)) return;
+    const session = this.sessionKey();
     this.pendingLikes.add(deck.id);
     const before = { likes: deck.likes, liked: deck.liked };
     this.setLike(deck.id, { likes: Math.max(0, deck.likes + (deck.liked ? -1 : 1)), liked: !deck.liked });
     this.decksApi
       .upvote(deck.id)
-      .pipe(finalize(() => this.pendingLikes.delete(deck.id)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.pendingLikes.delete(deck.id)),
+      )
       .subscribe({
-        next: (r) => this.setLike(deck.id, { likes: r.upvoteCount, liked: r.hasUpvoted }),
+        next: (r) => {
+          if (this.sessionKey() !== session) return;
+          this.setLike(deck.id, { likes: r.upvoteCount, liked: r.hasUpvoted });
+        },
         error: (err: { status?: number }) => {
+          if (this.sessionKey() !== session) return;
           this.setLike(deck.id, before);
           if (err.status === 401) onUnauthorized?.();
         },

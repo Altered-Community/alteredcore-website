@@ -43,7 +43,7 @@ export const KEYWORD_CODES: Readonly<Record<string, { fr: string; en: string }>>
   FLEETING_CHAR: { fr: "Fugace", en: "Fleeting" },
   GIFT: { fr: "Don", en: "Gift" },
   GIGANTIC: { fr: "Gigantesque", en: "Gigantic" },
-  GIGANTIC_CHA_P: { fr: "Gigantic", en: "Gigantic" },
+  GIGANTIC_CHA_P: { fr: "Gigantesques", en: "Gigantic" },
   GIGANTIC_TKN_P: { fr: "Gigantesques", en: "Gigantic" },
   HALUA: { fr: "2/2/2 Halua", en: "Halua 2/2/2" },
   IN_CONTACT: { fr: "En Contact", en: "In Contact" },

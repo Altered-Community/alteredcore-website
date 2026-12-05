@@ -30,8 +30,8 @@ export type DeckActionsResult = 'copy' | 'duplicate' | 'archive' | 'delete' | { 
 })
 export class DeckActionsSheet {
   protected readonly ref = inject<AcOverlayRef<DeckActionsResult, DeckActionsData>>(AcOverlayRef);
-  /** « Supprimer » only for the user's own decks. */
-  protected readonly canDelete = this.ref.data?.canDelete !== false;
+  /** « Supprimer » only for the user's own decks (fail-closed when omitted). */
+  protected readonly canDelete = this.ref.data?.canDelete === true;
   protected readonly imageSource = this.ref.data?.image ?? null;
   protected readonly archived = this.ref.data?.archived ?? null;
 

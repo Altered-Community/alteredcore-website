@@ -1,4 +1,5 @@
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
@@ -22,10 +23,12 @@ export class IframePage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly doc = inject(DOCUMENT);
   private loadToken = 0;
+  private lastNav = 0;
 
   protected readonly loading = signal(true);
   protected readonly frameLoading = signal(true);
   protected readonly notFound = signal(false);
+  protected readonly loadError = signal(false);
   protected readonly page = signal<SitePagePayload | null>(null);
 
   protected readonly safeHref = computed<string | null>(() => this.externalUrl(this.page()?.iframeUrl));
@@ -39,36 +42,53 @@ export class IframePage {
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const nav = Number(params.get('nav') || '0');
+      this.lastNav = nav;
       void this.load(nav);
     });
   }
 
+  protected retry(): void {
+    void this.load(this.lastNav);
+  }
+
+  private markNotFound(): void {
+    this.page.set(null);
+    this.frameLoading.set(false);
+    this.loadError.set(false);
+    this.notFound.set(true);
+    this.pageTitle.set($localize`:@@title.notFound:Page introuvable`);
+  }
+
   private async load(nav: number): Promise<void> {
     const token = ++this.loadToken;
-    if (!nav || nav <= 0) {
+    if (!Number.isInteger(nav) || nav <= 0) {
       this.loading.set(false);
-      this.frameLoading.set(false);
-      this.notFound.set(true);
+      this.markNotFound();
       return;
     }
     this.loading.set(true);
     this.frameLoading.set(true);
     this.notFound.set(false);
+    this.loadError.set(false);
     try {
       const res = await this.api.getPage({ nav });
-      if (token !== this.loadToken) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.page.set(res);
       if (!this.externalUrl(res.iframeUrl)) this.frameLoading.set(false);
       if (res.title) {
         this.pageTitle.set(res.title);
       }
-    } catch {
-      if (token === this.loadToken) {
+    } catch (err: unknown) {
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
+      if (err instanceof HttpErrorResponse && err.status !== 404) {
+        this.page.set(null);
         this.frameLoading.set(false);
-        this.notFound.set(true);
+        this.loadError.set(true);
+      } else {
+        this.markNotFound();
       }
     } finally {
-      if (token === this.loadToken) this.loading.set(false);
+      if (token === this.loadToken && !this.destroyRef.destroyed) this.loading.set(false);
     }
   }
 

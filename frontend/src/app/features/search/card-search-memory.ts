@@ -1,6 +1,16 @@
 import { Service } from '@angular/core';
-import { defaultEnvironment, type CardSource, type SearchFilters } from '../shared/domain/card-filters';
-import type { DeckFormat } from '../shared/domain/models';
+import {
+  defaultEnvironment,
+  defaultFilters,
+  emptySupport,
+  newEffectId,
+  type AbilityRef,
+  type AltArtsMode,
+  type CardSource,
+  type EffectBlock,
+  type SearchFilters,
+} from '../shared/domain/card-filters';
+import type { CardOrder, DeckFormat } from '../shared/domain/models';
 
 /** The editor's search of one deck: the last tab, and the filters of each tab. */
 interface RememberedSearch {
@@ -10,10 +20,80 @@ interface RememberedSearch {
 
 const KEY_PREFIX = 'rebuilder.search.';
 const VALID_SOURCES: ReadonlySet<string> = new Set<CardSource>(['all', 'collection', 'owned', 'favorites']);
+const VALID_ALT_ARTS: ReadonlySet<string> = new Set<AltArtsMode>(['off', 'with', 'only']);
+const VALID_ENVIRONMENTS: ReadonlySet<string> = new Set(['all', 'frontier']);
 
-function normalizeSource(raw: string | undefined): CardSource | null {
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeSource(raw: unknown): CardSource | null {
   if (raw === 'uniques') return 'all';
-  return raw && VALID_SOURCES.has(raw) ? (raw as CardSource) : null;
+  return typeof raw === 'string' && VALID_SOURCES.has(raw) ? (raw as CardSource) : null;
+}
+
+function stringArray(raw: unknown, fallback: string[]): string[] {
+  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : fallback;
+}
+
+function abilityArray(raw: unknown): AbilityRef[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (v): v is AbilityRef => isPlainRecord(v) && typeof v['id'] === 'number' && Number.isFinite(v['id']) && typeof v['text'] === 'string',
+  );
+}
+
+function sanitizeEffectBlock(raw: unknown, fallbackId: () => string): EffectBlock | null {
+  if (!isPlainRecord(raw)) return null;
+  return {
+    id: typeof raw['id'] === 'string' && raw['id'] ? raw['id'] : fallbackId(),
+    triggers: abilityArray(raw['triggers']),
+    conditions: abilityArray(raw['conditions']),
+    effects: abilityArray(raw['effects']),
+  };
+}
+
+function mergeFilters(raw: unknown, source: CardSource, format: DeckFormat | null): SearchFilters | undefined {
+  if (!isPlainRecord(raw)) return undefined;
+  const base = defaultFilters(source, format);
+  const str = (k: keyof SearchFilters, fb: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : fb);
+  const bool = (k: keyof SearchFilters, fb: boolean) => (typeof raw[k] === 'boolean' ? (raw[k] as boolean) : fb);
+  const effects = Array.isArray(raw['effects'])
+    ? raw['effects'].map((b) => sanitizeEffectBlock(b, newEffectId)).filter((b): b is EffectBlock => b !== null)
+    : base.effects;
+  const support = sanitizeEffectBlock(raw['support'], () => emptySupport().id) ?? base.support;
+  const altArts = typeof raw['altArts'] === 'string' && VALID_ALT_ARTS.has(raw['altArts']) ? (raw['altArts'] as AltArtsMode) : base.altArts;
+  const environment =
+    typeof raw['environment'] === 'string' && VALID_ENVIRONMENTS.has(raw['environment'])
+      ? (raw['environment'] as SearchFilters['environment'])
+      : base.environment;
+  return {
+    ...base,
+    q: str('q', base.q),
+    text: str('text', base.text),
+    mainCost: str('mainCost', base.mainCost),
+    recallCost: str('recallCost', base.recallCost),
+    forestPower: str('forestPower', base.forestPower),
+    mountainPower: str('mountainPower', base.mountainPower),
+    oceanPower: str('oceanPower', base.oceanPower),
+    factions: stringArray(raw['factions'], base.factions),
+    otherFactions: stringArray(raw['otherFactions'], base.otherFactions),
+    sets: stringArray(raw['sets'], base.sets),
+    promoSets: stringArray(raw['promoSets'], base.promoSets),
+    rarities: stringArray(raw['rarities'], base.rarities),
+    types: stringArray(raw['types'], base.types),
+    subtypes: stringArray(raw['subtypes'], base.subtypes),
+    artists: stringArray(raw['artists'], base.artists),
+    legalOnly: bool('legalOnly', base.legalOnly),
+    zeroPower: bool('zeroPower', base.zeroPower),
+    noEffect: bool('noEffect', base.noEffect),
+    isErrated: bool('isErrated', base.isErrated),
+    altArts,
+    environment,
+    order: typeof raw['order'] === 'string' && raw['order'] ? (raw['order'] as CardOrder) : base.order,
+    effects,
+    support,
+  };
 }
 
 /**
@@ -35,9 +115,11 @@ export class CardSearchMemory {
    * follows it for Frontier, as `CardSearchStore.configure()` does while the search is open.
    */
   filters(deck: string, source: CardSource, format: DeckFormat | null): SearchFilters | undefined {
-    const tab = this.read(deck)?.tabs[source];
-    if (!tab) return undefined;
-    return tab.format !== format && source === 'all' ? { ...tab.filters, environment: defaultEnvironment(source, format) } : tab.filters;
+    const tab = this.read(deck)?.tabs?.[source];
+    if (!isPlainRecord(tab)) return undefined;
+    const merged = mergeFilters(tab['filters'], source, format);
+    if (!merged) return undefined;
+    return tab['format'] !== format && source === 'all' ? { ...merged, environment: defaultEnvironment(source, format) } : merged;
   }
 
   save(deck: string, source: CardSource, filters: SearchFilters, format: DeckFormat | null): void {
@@ -54,9 +136,19 @@ export class CardSearchMemory {
   private read(deck: string): RememberedSearch | undefined {
     try {
       const raw = sessionStorage.getItem(KEY_PREFIX + deck);
-      if (raw) return JSON.parse(raw) as RememberedSearch;
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (isPlainRecord(parsed) && isPlainRecord(parsed['tabs'])) {
+          return parsed as unknown as RememberedSearch;
+        }
+        sessionStorage.removeItem(KEY_PREFIX + deck);
+      }
     } catch {
-      // Blocked or unreadable: the copy in memory.
+      try {
+        sessionStorage.removeItem(KEY_PREFIX + deck);
+      } catch {
+        // Storage blocked.
+      }
     }
     return this.fallback.get(deck);
   }

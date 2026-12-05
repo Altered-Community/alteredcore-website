@@ -46,4 +46,35 @@ describe('IframePage', () => {
     fixture.detectChanges();
     expect(el.querySelector('.iframe-loader')).toBeNull();
   });
+
+  it('hides iframe bar and iframe when iframeUrl uses a disallowed scheme', async () => {
+    const queryParamMap$ = new BehaviorSubject(convertToParamMap({ nav: '6' }));
+    const payload: SitePagePayload = {
+      type: 'iframe',
+      navId: 6,
+      title: 'Unsafe',
+      iframeUrl: 'javascript:alert(1)',
+      isFullwidth: false,
+    };
+
+    TestBed.configureTestingModule({
+      imports: [IframePage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParamMap$.asObservable() } },
+        { provide: SiteApiService, useValue: { getPage: () => Promise.resolve(payload) } },
+        { provide: PageTitle, useValue: { set: vi.fn() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(IframePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#iframe-bar')).toBeNull();
+    expect(el.querySelector('iframe')).toBeNull();
+    expect(el.textContent).not.toContain('javascript:');
+  });
 });

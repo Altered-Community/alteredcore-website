@@ -90,7 +90,14 @@
 
     <form class="ac-card ac-stack" (submit)="submit($event)" novalidate>
       <div class="feedback-hp" aria-hidden="true">
-        <input type="text" tabindex="-1" autocomplete="off" [value]="honeypot()" (input)="onTextInput(honeypot, $event)" />
+        <input
+          type="text"
+          name="ac_hp_field"
+          tabindex="-1"
+          autocomplete="new-password"
+          [value]="honeypot()"
+          (input)="onTextInput(honeypot, $event)"
+        />
       </div>
 
       <div class="feedback-grid">

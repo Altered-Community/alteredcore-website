@@ -81,6 +81,15 @@ export const DECK_FORMATS: readonly FormatInfo[] = [
     badgeTone: 'neutral',
     hidden: true,
   },
+  {
+    value: 'sealed',
+    label: 'Sealed',
+    description: $localize`:@@format.sealed.description:Format scellé`,
+    short: $localize`:@@format.sealed.short:Format scellé`,
+    bga: 'unavailable',
+    badgeTone: 'neutral',
+    hidden: true,
+  },
 ];
 
 /**
@@ -164,7 +173,7 @@ export function setBgaTesterEnabled(enabled: boolean): void {
 /** The formats offered in the pickers and filters: the hidden `test` format only for the BGA test team, as on the site. */
 export function visibleFormats(): readonly FormatInfo[] {
   const tester = bgaTesterEnabled();
-  return DECK_FORMATS.filter((f) => !f.hidden || tester);
+  return DECK_FORMATS.filter((f) => !f.hidden || (f.value === 'test' && tester));
 }
 
 export function formatInfo(format: DeckFormat | string | null | undefined): FormatInfo {

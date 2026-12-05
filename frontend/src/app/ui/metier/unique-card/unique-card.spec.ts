@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { Card } from '../../../features/shared/domain/models';
+import { AcUniqueSnapshot } from '../../../features/shared/domain/unique-snapshot';
 import { AcCardTile } from '../card-tile/card-tile';
 import { AcUniqueCard } from './unique-card';
 
@@ -56,6 +57,46 @@ describe('AcUniqueCard', () => {
     expect(el.querySelector('.cost')).toBeNull();
     expect(el.querySelector('.text')).toBeNull();
     expect(el.querySelector('.name')?.textContent).toBe('Jeanne d’Arc');
+  });
+
+  it('acquires and releases snapshot keys across card changes and destroy', async () => {
+    const acquired: string[] = [];
+    const released: string[] = [];
+    const stub = {
+      acquire: (key: string) => acquired.push(key),
+      release: (key: string) => released.push(key),
+      snapshot: async (key: string) => `blob:${key.slice(0, 8)}`,
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: AcUniqueSnapshot, useValue: stub }] });
+    const fixture = TestBed.createComponent(AcUniqueCard);
+    fixture.componentRef.setInput('card', unique);
+    fixture.componentRef.setInput('eager', true);
+    document.body.appendChild(fixture.nativeElement as HTMLElement);
+    try {
+      fixture.detectChanges();
+      const img = (fixture.nativeElement as HTMLElement).querySelector<HTMLImageElement>('ac-card-art img')!;
+      Object.defineProperty(img, 'complete', { value: true, configurable: true });
+      Object.defineProperty(img, 'naturalWidth', { value: 100, configurable: true });
+      (fixture.nativeElement as HTMLElement).dispatchEvent(new Event('pointerdown'));
+      await new Promise((r) => setTimeout(r, 25));
+      fixture.detectChanges();
+      expect(acquired.length).toBe(1);
+      expect(released.length).toBe(0);
+
+      fixture.componentRef.setInput('card', { ...unique, mainCost: 5 });
+      fixture.detectChanges();
+      expect(released).toEqual([acquired[0]]);
+
+      (fixture.nativeElement as HTMLElement).dispatchEvent(new Event('pointerdown'));
+      await new Promise((r) => setTimeout(r, 25));
+      fixture.detectChanges();
+      expect(acquired.length).toBe(2);
+
+      fixture.destroy();
+      expect(released).toEqual([acquired[0], acquired[1]]);
+    } finally {
+      (fixture.nativeElement as HTMLElement).remove();
+    }
   });
 });
 

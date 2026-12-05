@@ -19,9 +19,7 @@
           @if (d.error) {
             <p class="ac-text-small ac-text-muted">{{ d.error }}</p>
           }
-          <button type="button" (click)="auth.login('/pages/tournament?id=' + d.tournamentId)" acButton size="sm" icon="log-in" i18n="@@login.submit">
-            Se connecter
-          </button>
+          <button type="button" (click)="auth.login(loginReturnUrl(d.tournamentId))" acButton size="sm" icon="log-in" i18n="@@login.submit">Se connecter</button>
         </div>
       </div>
     } @else if (d.error) {
@@ -34,7 +32,7 @@
         <div class="ac-row ac-row--between">
           <h1 class="ac-page-header__title">{{ d.tournamentName || d.tournamentId }}</h1>
           @if (d.bgaUrl) {
-            <a [href]="d.bgaUrl" target="_blank" rel="noopener" acButton variant="secondary" size="sm" icon="external-link" i18n="@@tournament.bgaLink">
+            <a [href]="d.bgaUrl" target="_blank" rel="noopener noreferrer" acButton variant="secondary" size="sm" icon="external-link" i18n="@@tournament.bgaLink">
               Voir sur Board Game Arena
             </a>
           }
@@ -238,9 +236,14 @@
             </div>
 
             @if (feedback(); as fb) {
-              <div class="ac-notice ac-notice--danger" role="alert">
-                <ac-icon name="circle-alert" />
-                <span>{{ fb }}</span>
+              <div
+                class="ac-notice"
+                [class.ac-notice--danger]="fb.tone === 'danger'"
+                [class.ac-notice--success]="fb.tone === 'success'"
+                [attr.role]="fb.tone === 'danger' ? 'alert' : 'status'"
+              >
+                <ac-icon [name]="fb.tone === 'danger' ? 'circle-alert' : 'circle-check'" />
+                <span>{{ fb.message }}</span>
               </div>
             }
 
@@ -267,7 +270,7 @@
                 <button
                   type="button"
                   class="tr-hero-banner"
-                  [style.background-image]="'url(' + heroBannerUrl(hero.reference) + ')'"
+                  [style.background-image]="heroBannerStyle(hero.reference)"
                   [attr.aria-label]="zoomAriaLabel(resolveCardName(hero.reference))"
                   (click)="openZoom(hero)"
                 >

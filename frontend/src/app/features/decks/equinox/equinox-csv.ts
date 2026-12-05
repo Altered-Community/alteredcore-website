@@ -21,9 +21,39 @@ export interface EquinoxDeck {
 const REFERENCE = /^ALT_[A-Z0-9_]+$/;
 const MAX_QUANTITY = 99;
 
-/** A card the decks API gets: `ALT_…` reference, 1 to 99 copies (the site's importer `Card`). */
-export function validCards(cards: DeckCardRef[]): boolean {
-  return cards.every((c) => REFERENCE.test(c.cardReference) && Number.isInteger(c.quantity) && c.quantity >= 1 && c.quantity <= MAX_QUANTITY);
+/** Splits normalized LF CSV text into logical records, keeping newlines embedded inside quoted fields. */
+function splitCsvRecords(text: string): string[] {
+  const records: string[] = [];
+  let start = 0;
+  let fieldStart = true;
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') i++;
+        else inQuotes = false;
+      }
+      continue;
+    }
+    if (fieldStart && (ch === ' ' || ch === '\t')) continue;
+    if (fieldStart && ch === '"') {
+      inQuotes = true;
+      fieldStart = false;
+      continue;
+    }
+    if (ch === ';') {
+      fieldStart = true;
+    } else if (ch === '\n') {
+      records.push(text.slice(start, i));
+      start = i + 1;
+      fieldStart = true;
+    } else {
+      fieldStart = false;
+    }
+  }
+  if (start < text.length) records.push(text.slice(start));
+  return records;
 }
 
 /**
@@ -60,7 +90,7 @@ export function splitCsvLine(line: string): string[] {
 
 export function parseEquinoxCsv(raw: string): EquinoxDeck[] {
   const decks = new Map<string, { name: string; format: string; hero: string; cards: Map<string, number> }>();
-  const lines = raw.replace(/^\uFEFF/, '').replace(/\r/g, '').split('\n');
+  const lines = splitCsvRecords(raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
   let header = true;
   for (const rawLine of lines) {
     const line = rawLine.trim();

@@ -37,7 +37,7 @@ export async function readZipText(file: Blob, name: string): Promise<string | nu
   const tail = new DataView(await file.slice(tailStart).arrayBuffer());
   let eocd = -1;
   for (let i = tail.byteLength - 22; i >= 0; i--) {
-    if (tail.getUint32(i, true) === EOCD) {
+    if (tail.getUint32(i, true) === EOCD && tail.getUint16(i + 20, true) === tail.byteLength - (i + 22)) {
       eocd = i;
       break;
     }
@@ -46,6 +46,10 @@ export async function readZipText(file: Blob, name: string): Promise<string | nu
   const count = tail.getUint16(eocd + 10, true);
   const cdSize = tail.getUint32(eocd + 12, true);
   const cdOffset = tail.getUint32(eocd + 16, true);
+  if (count === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    throw new ZipError('ZIP64 unsupported');
+  }
+  if (cdOffset + cdSize > file.size) throw new ZipError('corrupt central directory');
   const cd = new DataView(await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
   const decoder = new TextDecoder();
   const entries: ZipEntryRecord[] = [];
@@ -58,6 +62,7 @@ export async function readZipText(file: Blob, name: string): Promise<string | nu
     const extraLength = cd.getUint16(p + 30, true);
     const commentLength = cd.getUint16(p + 32, true);
     const localOffset = cd.getUint32(p + 42, true);
+    if (p + 46 + nameLength > cd.byteLength) throw new ZipError('corrupt central directory');
     const path = decoder.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLength));
     p += 46 + nameLength + extraLength + commentLength;
     if (path.endsWith('/') || path.endsWith('\\')) continue;
@@ -75,8 +80,9 @@ export async function readZipText(file: Blob, name: string): Promise<string | nu
   const { method, compressedSize, size, localOffset } = target;
   if (size > MAX_ENTRY_BYTES || compressedSize > MAX_ENTRY_BYTES) throw new ZipError('entry too large');
   const local = new DataView(await file.slice(localOffset, localOffset + 30).arrayBuffer());
-  if (local.getUint32(0, true) !== LOCAL) throw new ZipError('corrupt local header');
+  if (local.byteLength < 30 || local.getUint32(0, true) !== LOCAL) throw new ZipError('corrupt local header');
   const start = localOffset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+  if (start + compressedSize > file.size) throw new ZipError('corrupt archive');
   const data = file.slice(start, start + compressedSize);
   if (method === 0) return data.text();
   if (method !== 8) throw new ZipError(`unsupported compression method ${method}`);

@@ -59,8 +59,13 @@ export class DeckPreview {
     return !this.readonly() && !!this.altArts?.canIllustrate(card);
   }
 
+  protected setQuantity(card: Card, quantity: number): void {
+    if (!this.readonly()) this.deck.setQuantity(card, quantity);
+  }
+
   /** The brush of a card: its illustrations in this deck. */
   protected illustrate(card: Card): void {
+    if (this.readonly()) return;
     const data = this.altArts?.pickerFor(card);
     if (data) openAltArtPicker(this.overlay, displayName(card), data);
   }

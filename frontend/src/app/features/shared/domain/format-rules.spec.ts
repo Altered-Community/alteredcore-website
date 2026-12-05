@@ -41,6 +41,7 @@ describe('format rules (GET /api/formats)', () => {
     // A card's own flags (in another format's list) do not count: only this format's lists.
     expect(allowedInFormat({ reference: 'ALT_CORE_B_AX_04_C', isBanned: true, isSuspended: true }, rules())).toBe(true);
     expect(allowedInFormat({ reference: 'ALT_CORE_B_AX_04_U_3' }, rules({ uniqueAllowlist: ['ALT_CORE_B_AX_04_U_4'] }))).toBe(false);
+    expect(allowedInFormat({ reference: 'alt_core_b_ax_04_u_4' }, rules({ uniqueAllowlist: [' ALT_CORE_B_AX_04_U_4 '] }))).toBe(true);
     expect(allowedInFormat({ reference: 'ALT_FUGUE_B_AX_04_C' }, null)).toBe(true);
   });
 
@@ -53,6 +54,7 @@ describe('format rules (GET /api/formats)', () => {
     const singleton = rules({ uniqueLimitsByHero: { '3': ['teija'], '5': ['sierra'] } }, { unique: null, rare: null, exalted: null });
     expect(uniqueLimit(singleton, 'Sierra')).toBe(5);
     expect(uniqueLimit(singleton, 'Inconnu')).toBe(3);
+    expect(uniqueLimit(rules({ uniqueLimitsByHero: { bad: ['teija'] } }, { unique: 2 }), 'Inconnu')).toBe(2);
     expect(rarityLimits({ R: 2, E: 0, U: 4 }, singleton, 'Sierra')).toEqual([{ key: 'U', count: 4, limit: 5 }]);
     expect(rarityLimits({ R: 2, E: 1, U: 0 }, rules())).toEqual([
       { key: 'R', count: 2, limit: 15 },

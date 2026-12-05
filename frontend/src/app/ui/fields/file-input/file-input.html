@@ -4,5 +4,5 @@
 <span class="ac-file-input__control">
   <ac-icon name="upload" [size]="18" />
   <span class="ac-file-input__name" [class.ac-file-input__name--empty]="!file()">{{ file()?.name || placeholder }}</span>
-  <input #field [id]="id" type="file" [accept]="accept()" [disabled]="disabled()" (change)="pick(field)" />
+  <input #field [id]="id" type="file" [accept]="accept()" [disabled]="disabled()" [attr.aria-label]="label() ? null : ariaLabel() || placeholder" (change)="pick(field)" />
 </span>

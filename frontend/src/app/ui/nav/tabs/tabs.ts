@@ -27,7 +27,7 @@ export interface AcTab {
   host: {
     role: 'tablist',
     class: 'ac-tabs',
-    '[attr.aria-label]': 'ariaLabel()',
+    '[attr.aria-label]': 'ariaLabel() || null',
     '[class.ac-tabs--underline]': "appearance() === 'underline'",
     '[class.ac-tabs--pill]': "appearance() === 'pill'",
     '[class.ac-tabs--fill]': 'maxTabs() !== null',
@@ -55,9 +55,21 @@ export class AcTabs {
   protected readonly overflow = computed(() => this.tabs().slice(this.shown().length));
   protected readonly picked = computed(() => this.overflow().find((t) => t.id === this.active()) ?? null);
   protected readonly short = computed(() => this.maxTabs() !== null);
+  protected readonly focusableIndex = computed(() => {
+    const shown = this.shown();
+    const active = this.active();
+    const activeIdx = shown.findIndex((t) => t.id === active && !t.disabled);
+    if (activeIdx !== -1) return activeIdx;
+    const picked = this.picked();
+    if (picked && !picked.disabled) return shown.length;
+    const firstEnabled = shown.findIndex((t) => !t.disabled);
+    if (firstEnabled !== -1) return firstEnabled;
+    return this.overflow().some((t) => !t.disabled) ? shown.length : -1;
+  });
 
   /** Arrow keys from the button at `from`: a tab becomes active (skipping disabled tabs), the « Plus » tab only takes the focus. */
-  step(from: number, delta: number): void {
+  step(from: number, delta: number, event?: Event): void {
+    event?.preventDefault();
     const shown = this.shown();
     const hasOverflow = this.overflow().length > 0;
     const count = shown.length + (hasOverflow ? 1 : 0);
@@ -70,6 +82,34 @@ export class AcTabs {
       }
       this.buttons()[n]?.nativeElement.focus();
       return;
+    }
+  }
+
+  /** Home / End: jump to the first or last enabled tab in the row. */
+  jump(edge: 'first' | 'last', event?: Event): void {
+    event?.preventDefault();
+    const shown = this.shown();
+    const hasOverflow = this.overflow().length > 0;
+    if (edge === 'first') {
+      const first = shown.findIndex((t) => !t.disabled);
+      if (first !== -1) {
+        this.active.set(shown[first].id);
+        this.buttons()[first]?.nativeElement.focus();
+      } else if (hasOverflow) {
+        this.buttons()[shown.length]?.nativeElement.focus();
+      }
+      return;
+    }
+    if (hasOverflow) {
+      this.buttons()[shown.length]?.nativeElement.focus();
+      return;
+    }
+    for (let i = shown.length - 1; i >= 0; i--) {
+      if (!shown[i].disabled) {
+        this.active.set(shown[i].id);
+        this.buttons()[i]?.nativeElement.focus();
+        return;
+      }
     }
   }
 }

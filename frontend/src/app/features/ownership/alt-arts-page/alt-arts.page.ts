@@ -66,6 +66,7 @@ export class AltArtsPage implements OnInit {
   private readonly overlay = inject(AcOverlayService);
 
   private searchToken = 0;
+  private resetToken = 0;
   private readonly savedRefs = new Map<string, string[]>();
   private readonly savingFamilies = new Set<string>();
   private readonly pendingFamilies = new Set<string>();
@@ -169,14 +170,24 @@ export class AltArtsPage implements OnInit {
       );
       if (token !== this.searchToken) return;
       if (append) {
-        this.families.update((prev) => [...prev, ...res.families]);
-        this.optionsMap.update((prev) => ({ ...prev, ...res.options }));
+        this.families.update((prev) => {
+          const seen = new Set(prev.map((item) => familyKey(item)));
+          const added = res.families.filter((item) => {
+            const k = familyKey(item);
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          });
+          return added.length ? [...prev, ...added] : prev;
+        });
+        this.optionsMap.update((prev) => ({ ...res.options, ...prev }));
         for (const [k, optData] of Object.entries(res.options)) {
           if (!this.savedRefs.has(k)) {
             this.savedRefs.set(k, optData.slots.map((s) => s.reference));
           }
         }
       } else {
+        this.resetToken++;
         this.savedRefs.clear();
         this.savingFamilies.clear();
         this.pendingFamilies.clear();
@@ -307,29 +318,31 @@ export class AltArtsPage implements OnInit {
       return;
     }
     this.savingFamilies.add(k);
-    const gen = this.searchToken;
+    const gen = this.resetToken;
     let lastErr: unknown;
 
     try {
       do {
         this.pendingFamilies.delete(k);
         const currentData = this.optionsMap()[k];
-        if (!currentData || gen !== this.searchToken) return;
+        if (!currentData || gen !== this.resetToken) return;
         const refs = currentData.slots.map((s) => s.reference);
         try {
           await firstValueFrom(this.ownership.setAltArtPreference(f, refs));
-          if (gen !== this.searchToken) return;
+          if (gen !== this.resetToken) return;
           this.savedRefs.set(k, refs);
           lastErr = null;
         } catch (err: unknown) {
           lastErr = err;
         }
-      } while (this.pendingFamilies.has(k) && gen === this.searchToken);
+      } while (this.pendingFamilies.has(k) && gen === this.resetToken);
     } finally {
-      this.savingFamilies.delete(k);
+      if (gen === this.resetToken) {
+        this.savingFamilies.delete(k);
+      }
     }
 
-    if (lastErr && gen === this.searchToken) {
+    if (lastErr && gen === this.resetToken) {
       if (lastErr instanceof HttpErrorResponse && lastErr.status === 401) {
         this.authExpired.set(true);
       }

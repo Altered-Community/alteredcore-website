@@ -113,9 +113,6 @@
 }
 
 .ds-toolbar {
-  position: sticky;
-  top: calc(var(--ac-header-height) + var(--ac-space-2));
-  z-index: var(--ac-z-sticky);
   padding: var(--ac-space-2);
   background: var(--ac-color-surface);
   border: 1px solid var(--ac-color-border);

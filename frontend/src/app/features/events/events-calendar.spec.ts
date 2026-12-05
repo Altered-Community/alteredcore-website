@@ -101,15 +101,70 @@ describe('events-calendar', () => {
     expect(bgaDay10?.bgaCount).toBe(1);
   });
 
-  it('formats start_instant_iso into local timezone with or without time and falls back cleanly', () => {
+  it('formats start_instant_iso into local timezone for timed events and literal UTC date for date-only events', () => {
     const iso = '2026-05-15T18:30:00Z';
     const expectedWithTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
-    const expectedDateOnly = new Intl.DateTimeFormat('en-US', { dateStyle: 'long' }).format(new Date(iso));
+    const expectedDateOnly = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(
+      new Date(Date.UTC(2026, 4, 15)),
+    );
 
     expect(formatEventStartLocal(iso, true, 'en-US', 'fallback')).toBe(expectedWithTime);
     expect(formatEventStartLocal(iso, false, 'en-US', 'fallback')).toBe(expectedDateOnly);
+    expect(formatEventStartLocal('2026-05-14T15:00:00Z', false, 'en-US', 'fallback', '2026-05-15')).toBe(expectedDateOnly);
     expect(formatEventStartLocal(null, true, 'en-US', 'fallback')).toBe('fallback');
     expect(formatEventStartLocal('not-a-date', true, 'en-US', 'fallback')).toBe('fallback');
+  });
+
+  it('buckets timed events by local date of start_instant_iso and keeps date-only physical events on their literal day', () => {
+    const timedIso = '2026-05-15T23:30:00Z';
+    const expectedTimedKey = toIsoDate(new Date(timedIso));
+    const payload = makePayload({
+      physical: [
+        {
+          id: 'tokyo-date-only',
+          name: 'Tokyo Store Cup',
+          date: '2026-05-15',
+          formattedDate: '15/05/2026',
+          start_instant_iso: '2026-05-14T15:00:00Z',
+          start_has_time: false,
+          location: 'Tokyo',
+          format: 'Standard',
+          players: '16',
+          distance: null,
+          description: '',
+          url: '',
+          source: 'physical',
+        },
+      ],
+      bga: [
+        {
+          id: 500,
+          name: 'Late Night Open',
+          series: '',
+          date: '2026-05-10', // intentionally different from start_instant_iso local date
+          start_instant_iso: timedIso,
+          start_has_time: true,
+          format: 'Swiss',
+          deck_format: 'Standard',
+          game_mode: 'Normal',
+          game_pace: 'Real-Time',
+          max_players: 32,
+          url: 'https://bga.example/500',
+          frontierColor: null,
+          source: 'bga',
+        },
+      ],
+    });
+
+    const cells = buildCalendarCells(payload, new Date(2026, 4, 1), 'all', '2026-05-01', 'en-US');
+    const timedCell = cells.find((c) => c.dateKey === expectedTimedKey);
+    expect(timedCell?.events.some((e) => e.id === 'b-500')).toBe(true);
+    expect(cells.find((c) => c.dateKey === '2026-05-10')?.events.some((e) => e.id === 'b-500')).toBe(false);
+
+    const physCell = cells.find((c) => c.dateKey === '2026-05-15');
+    const tokyo = physCell?.events.find((e) => e.id === 'p-tokyo-date-only');
+    expect(tokyo).toBeDefined();
+    expect(tokyo?.timeLabel).toContain('15');
   });
 
   it('hides Frontier seasons on physical-only filter and repeats ribbon on day 1 of multi-month seasons', () => {

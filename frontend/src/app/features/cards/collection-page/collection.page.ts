@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
@@ -13,13 +13,17 @@ import { AcOverlayService } from '../../../ui/overlay';
 import { openConfirm } from '../../shared/confirm/confirm.overlay';
 
 const DISCLAIMER_KEY = 'coll_disclaimer_ok';
-const MAX_ZIP_BYTES = 500 * 1024;
+/** Matches `MAX_FILE_BYTES` enforced by `core/zip.ts` (streaming inflation capped separately at 20 MB). */
+const MAX_ZIP_BYTES = 50 * 1024 * 1024;
 
 @Component({
   selector: 'app-collection-page',
   imports: [RouterLink, AcButton, AcIcon],
   templateUrl: './collection.page.html',
   styleUrl: './collection.page.scss',
+  host: {
+    '(window:beforeunload)': 'onBeforeUnload($event)',
+  },
 })
 export class CollectionPage implements OnInit {
   private readonly coll = inject(CollectionService);
@@ -28,12 +32,19 @@ export class CollectionPage implements OnInit {
   private readonly doc = inject(DOCUMENT);
 
   protected readonly loading = signal(true);
+  protected readonly loadError = signal(false);
   protected readonly summary = signal<CollectionSummary | null>(null);
   protected readonly text = signal('');
   protected readonly disclaimerAccepted = storedFlag(DISCLAIMER_KEY, this.readLegacyDisclaimer());
   protected readonly busy = signal(false);
   protected readonly zipFile = signal<File | null>(null);
   protected readonly zipBusy = signal(false);
+  protected readonly confirming = signal(false);
+  protected readonly anyBusy = computed(() => this.busy() || this.zipBusy() || this.confirming());
+  protected readonly dirty = computed(() => {
+    const s = this.summary();
+    return Boolean(s?.enabled && this.text() !== (s.text ?? ''));
+  });
   protected readonly zipStatus = signal<{ tone: 'info' | 'success' | 'danger'; text: string } | null>(null);
   protected readonly notice = signal<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
@@ -51,13 +62,21 @@ export class CollectionPage implements OnInit {
     }
   }
 
-  private async load(): Promise<void> {
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!this.dirty() || this.busy() || this.zipBusy()) return;
+    event.preventDefault();
+  }
+
+  protected async load(): Promise<void> {
     this.loading.set(true);
+    this.loadError.set(false);
+    this.notice.set(null);
     try {
       const res = await this.coll.getSummary();
       this.summary.set(res);
       this.text.set(res.text ?? '');
     } catch {
+      this.loadError.set(true);
       this.notice.set({ tone: 'danger', text: $localize`:@@collection.dbError:Impossible de charger votre collection.` });
     } finally {
       this.loading.set(false);
@@ -74,6 +93,7 @@ export class CollectionPage implements OnInit {
   }
 
   protected onZipPicked(event: Event): void {
+    if (this.anyBusy()) return;
     const el = event.target;
     if (el instanceof HTMLInputElement) {
       this.zipFile.set(el.files?.[0] ?? null);
@@ -83,7 +103,7 @@ export class CollectionPage implements OnInit {
 
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.busy()) return;
+    if (this.anyBusy()) return;
     this.busy.set(true);
     this.notice.set(null);
     try {
@@ -92,24 +112,30 @@ export class CollectionPage implements OnInit {
       this.text.set(res.text ?? '');
       this.notice.set({ tone: 'success', text: $localize`:@@collection.savedOk:Collection enregistrée.` });
     } catch {
-      this.notice.set({ tone: 'danger', text: $localize`:@@collection.dbError:Impossible de charger votre collection.` });
+      this.notice.set({ tone: 'danger', text: $localize`:@@collection.saveErr:Impossible d'enregistrer votre collection.` });
     } finally {
       this.busy.set(false);
     }
   }
 
   protected async clear(): Promise<void> {
-    if (this.busy()) return;
-    const ok = await firstValueFrom(
-      openConfirm(this.overlay, {
-        title: $localize`:@@collection.clearBtn:Vider la collection`,
-        message: $localize`:@@collection.clearConfirm:Vider toute votre collection ? Cette action est irréversible.`,
-        confirmLabel: $localize`:@@collection.clearBtn:Vider la collection`,
-        icon: 'trash-2',
-        danger: true,
-      }),
-    );
-    if (!ok) return;
+    if (this.anyBusy()) return;
+    this.confirming.set(true);
+    let ok: boolean;
+    try {
+      ok = await firstValueFrom(
+        openConfirm(this.overlay, {
+          title: $localize`:@@collection.clearBtn:Vider la collection`,
+          message: $localize`:@@collection.clearConfirm:Vider toute votre collection ? Cette action est irréversible.`,
+          confirmLabel: $localize`:@@collection.clearBtn:Vider la collection`,
+          icon: 'trash-2',
+          danger: true,
+        }),
+      );
+    } finally {
+      this.confirming.set(false);
+    }
+    if (!ok || this.anyBusy()) return;
     this.busy.set(true);
     this.notice.set(null);
     try {
@@ -118,7 +144,7 @@ export class CollectionPage implements OnInit {
       this.text.set('');
       this.notice.set({ tone: 'success', text: $localize`:@@collection.clearedOk:Collection vidée.` });
     } catch {
-      this.notice.set({ tone: 'danger', text: $localize`:@@collection.dbError:Impossible de charger votre collection.` });
+      this.notice.set({ tone: 'danger', text: $localize`:@@collection.clearErr:Impossible de vider votre collection.` });
     } finally {
       this.busy.set(false);
     }
@@ -126,22 +152,28 @@ export class CollectionPage implements OnInit {
 
   protected async importZip(): Promise<void> {
     const file = this.zipFile();
-    if (!file || this.zipBusy()) return;
+    if (!file || this.anyBusy()) return;
     if (file.size > MAX_ZIP_BYTES) {
-      this.zipStatus.set({ tone: 'danger', text: $localize`:@@collection.importErrSize:Le fichier ZIP doit faire moins de 500 Ko.` });
+      this.zipStatus.set({ tone: 'danger', text: $localize`:@@collection.importErrSize:Le fichier ZIP doit faire moins de 50 Mo.` });
       return;
     }
 
-    const ok = await firstValueFrom(
-      openConfirm(this.overlay, {
-        title: $localize`:@@collection.importTitle:Importer depuis Altered.gg`,
-        message: $localize`:@@collection.importConfirm:Ceci remplacera toute votre collection actuelle. Continuer ?`,
-        confirmLabel: $localize`:@@collection.importBtn:Importer`,
-        icon: 'upload',
-        danger: true,
-      }),
-    );
-    if (!ok) return;
+    this.confirming.set(true);
+    let ok: boolean;
+    try {
+      ok = await firstValueFrom(
+        openConfirm(this.overlay, {
+          title: $localize`:@@collection.importTitle:Importer depuis Altered.gg`,
+          message: $localize`:@@collection.importConfirm:Ceci remplacera toute votre collection actuelle. Continuer ?`,
+          confirmLabel: $localize`:@@collection.importBtn:Importer`,
+          icon: 'upload',
+          danger: true,
+        }),
+      );
+    } finally {
+      this.confirming.set(false);
+    }
+    if (!ok || this.anyBusy() || this.zipFile() !== file) return;
 
     this.zipBusy.set(true);
     this.zipStatus.set({ tone: 'info', text: $localize`:@@collection.importLoading:Importation…` });
@@ -153,7 +185,7 @@ export class CollectionPage implements OnInit {
       }
       const cards = parseCollectionCsv(csv);
       if (!cards.length) {
-        this.zipStatus.set({ tone: 'danger', text: $localize`:@@collection.importNoColl:Fichier clear/collection.csv introuvable dans ce ZIP.` });
+        this.zipStatus.set({ tone: 'danger', text: $localize`:@@collection.importEmptyCsv:Aucune carte valide trouvée dans clear/collection.csv.` });
         return;
       }
       const done = await this.coll.importEntries(cards);

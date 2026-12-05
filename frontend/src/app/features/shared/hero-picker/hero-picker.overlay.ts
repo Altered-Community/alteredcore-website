@@ -91,6 +91,8 @@ export class HeroPickerOverlay {
   protected readonly heroes = computed(() => heroChoices(this.load.heroes(), { altArts: this.altArts(), serialized: this.serialized() }));
   protected readonly error = this.load.error;
   protected readonly picked = signal<AcHeroOption | null>(this.ref.data?.selected ?? null);
+  /** Pin preference captured when selecting a hero (preserves existing hero's pin status when unchanged). */
+  private pickedDefaultArt: boolean | undefined = this.ref.data?.selected?.defaultArt;
   protected readonly faction = signal(this.ref.data?.selected?.faction || 'AX');
 
   constructor() {
@@ -102,10 +104,26 @@ export class HeroPickerOverlay {
     return factionName(code);
   }
 
+  protected onAltArtsChange(enabled: boolean): void {
+    this.altArts.set(enabled);
+    if (!enabled) this.serialized.set(false);
+  }
+
+  protected onSelectHero(option: AcHeroOption | null): void {
+    this.picked.set(option);
+    // Without « Alt arts », a newly selected hero takes the player's default alt art.
+    this.pickedDefaultArt = option ? !this.altArts() : undefined;
+  }
+
   confirm(): void {
     const p = this.picked();
-    // Without « Alt arts », the hero takes the player's default alt art.
-    if (p) this.ref.close({ reference: p.reference, name: p.name, faction: p.faction, ...(this.altArts() ? {} : { defaultArt: true }) });
+    if (!p) return;
+    this.ref.close({
+      reference: p.reference,
+      name: p.name,
+      faction: p.faction,
+      ...(this.pickedDefaultArt ? { defaultArt: true } : {}),
+    });
   }
 }
 

@@ -160,5 +160,20 @@ describe('AcSiteHeader navigation links', () => {
     expect(links[1].getAttribute('href')).toBe('/pages/custom-tool');
     // Native anchor (not Angular routerLink): no ng-reflect-router-link and clicking won't intercept as SPA route
     expect(links[1].hasAttribute('ng-reflect-router-link')).toBe(false);
+    // Mobile topbar exposes a sidebar toggle button when a nav item has isSidebarToggle
+    expect(el.querySelector('button.az-sidebar-btn')?.getAttribute('aria-label')).toBe('Sidebar');
+  });
+
+  it('exposes the Admin link for Super Admin (user: null, flags.isAdmin: true) without double slashes', () => {
+    const el = mountNav([], {
+      baseUrl: '/sub/',
+      user: null,
+      flags: { isAdmin: true },
+    });
+    const accountBtn = el.querySelector<HTMLButtonElement>('.az-account-btn');
+    accountBtn?.click();
+    TestBed.flushEffects();
+    const adminLink = el.querySelector<HTMLAnchorElement>('.az-account-menu a[href$="/admin/"]');
+    expect(adminLink?.getAttribute('href')).toBe('/sub/admin/');
   });
 });

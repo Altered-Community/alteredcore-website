@@ -131,22 +131,57 @@ export function toIsoDate(d: Date): string {
 }
 
 /**
- * Formats an event's UTC instant (`start_instant_iso`) in the visitor's local timezone via
- * `Intl.DateTimeFormat`, showing time only when `hasTime` is true.
+ * Derives the calendar `YYYY-MM-DD` bucket key for an event.
+ * Timed events with a valid UTC `start_instant_iso` are bucketed in the visitor's local timezone
+ * so cell placement matches the rendered local start time.
+ */
+export function eventDateKey(
+  date: string,
+  startInstantIso: string | null | undefined,
+  startHasTime: boolean,
+): string {
+  if (startHasTime && startInstantIso) {
+    const d = new Date(startInstantIso);
+    if (!Number.isNaN(d.getTime())) return toIsoDate(d);
+  }
+  return (date || '').slice(0, 10);
+}
+
+function parseLiteralIsoDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const day = Number(match[3]);
+  const d = new Date(Date.UTC(y, m - 1, day));
+  if (d.getUTCFullYear() !== y || d.getUTCMonth() !== m - 1 || d.getUTCDate() !== day) return null;
+  return d;
+}
+
+/**
+ * Formats an event start date via `Intl.DateTimeFormat`:
+ * - When `hasTime` is true, renders `iso` in the visitor's local timezone with date + time.
+ * - When `hasTime` is false (date-only), formats from the literal `YYYY-MM-DD` parts using
+ *   `timeZone: 'UTC'` (preferring `literalDate` over `iso` so venue-midnight UTC offsets never
+ *   shift the calendar day by one).
  */
 export function formatEventStartLocal(
   iso: string | null | undefined,
   hasTime: boolean,
   locale: string,
   fallback = '',
+  literalDate?: string | null,
 ): string {
+  if (!hasTime) {
+    const literal = parseLiteralIsoDate(literalDate) ?? parseLiteralIsoDate(iso);
+    if (!literal) return fallback;
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(literal);
+  }
   if (!iso) return fallback;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return fallback;
-  const opts: Intl.DateTimeFormatOptions = hasTime
-    ? { dateStyle: 'long', timeStyle: 'short' }
-    : { dateStyle: 'long' };
-  return new Intl.DateTimeFormat(locale, opts).format(d);
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' }).format(d);
 }
 
 /** Compact label for narrow mobile calendar cells (e.g. "Frontier #4" -> "#4", "Season 3" -> "S3"). */
@@ -203,7 +238,7 @@ function weekdayFillsForMonth(
   const prefix = `${year}-${String(month + 1).padStart(2, '0')}-`;
   const fills = new Map<string, Set<number>>();
   for (const brand of brands) {
-    if (!brand.logo_url || !brand.show_every_weekday) continue;
+    if (!brand.logo_url || !brand.show_every_weekday || brand.source === 'physical') continue;
     const weekdays = new Set<number>();
     for (const [ds, events] of byDate.entries()) {
       if (!ds.startsWith(prefix)) continue;
@@ -286,10 +321,16 @@ export function buildCalendarCells(
   if (payload) {
     if (sourceFilter !== 'bga') {
       for (const ev of payload.physical) {
-        const dk = (ev.date || '').slice(0, 10);
+        const dk = eventDateKey(ev.date, ev.start_instant_iso, Boolean(ev.start_has_time));
         if (!dk) continue;
         const matchedBrand = brandsForEvent(ev, brands)[0] ?? null;
-        const localTime = formatEventStartLocal(ev.start_instant_iso, ev.start_has_time, locale, ev.formattedDate);
+        const localTime = formatEventStartLocal(
+          ev.start_instant_iso,
+          ev.start_has_time,
+          locale,
+          ev.formattedDate,
+          ev.date,
+        );
         appendItem({
           id: `p-${ev.id}`,
           name: ev.name,
@@ -322,10 +363,16 @@ export function buildCalendarCells(
     }
     if (sourceFilter !== 'physical') {
       for (const ev of payload.bga) {
-        const dk = (ev.date || '').slice(0, 10);
+        const dk = eventDateKey(ev.date, ev.start_instant_iso, Boolean(ev.start_has_time));
         if (!dk) continue;
         const matchedBrand = brandsForEvent(ev, brands)[0] ?? null;
-        const localTime = formatEventStartLocal(ev.start_instant_iso, ev.start_has_time, locale, ev.date);
+        const localTime = formatEventStartLocal(
+          ev.start_instant_iso,
+          ev.start_has_time,
+          locale,
+          ev.date,
+          ev.date,
+        );
         const daySeasons = seasonsForDate(dk, seasons);
         const bgaFrontierColor =
           ev.frontierColor || (isFrontierDeckFormat(ev.deck_format) ? (daySeasons[0]?.color ?? null) : null);

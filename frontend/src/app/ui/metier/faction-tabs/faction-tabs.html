@@ -5,7 +5,7 @@
     role="tab"
     [attr.aria-selected]="active() === f.code"
     [attr.aria-controls]="controls() || null"
-    [tabIndex]="active() === f.code ? 0 : -1"
+    [tabIndex]="focusableCode() === f.code ? 0 : -1"
     [style.--fc]="f.color"
     (click)="activate(f.code)"
   >

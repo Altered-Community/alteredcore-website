@@ -14,8 +14,10 @@ describe('extractDirectRef', () => {
     expect(extractDirectRef('https://www.altered.gg/en-us/cards/ALT_CORE_B_YZ_04_U1')).toBe('ALT_CORE_B_YZ_04_U1');
   });
 
-  it('returns null for arbitrary or opaque QR strings', () => {
+  it('returns null for arbitrary or opaque QR strings and non-ALT r parameters', () => {
     expect(extractDirectRef('https://qr.altered.gg/abc123')).toBeNull();
+    expect(extractDirectRef('https://evil.example/scan?r=not-a-card')).toBeNull();
+    expect(extractDirectRef('https://www.altered.gg/en-us/cards/alt_core_b_yz_04_u1')).toBe('ALT_CORE_B_YZ_04_U1');
     expect(extractDirectRef('not a card ref')).toBeNull();
   });
 });

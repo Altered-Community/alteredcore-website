@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
 import type { Deck, DeckWrite } from '../../shared/domain/models';
@@ -48,6 +48,7 @@ interface Harness {
   togglePause(): void;
   cancel(): void;
   phase(): string;
+  progress(): number;
   rows(): { deck: { name: string }; status: string; attempts: number }[];
 }
 
@@ -204,5 +205,54 @@ describe('EquinoxImport', () => {
     cmp.cancel();
     expect(cmp.phase()).toBe('done');
     expect(cmp.rows().filter((r) => r.status === 'cancelled').length).toBe(2 - importedWhilePaused);
+  });
+
+  it('skips POST /api/decks when cancelled mid-dedup, normalizes unknown format to standard, and reaches 100% progress on cancel after failure (WND-021)', async () => {
+    // Unknown format normalized to 'standard'
+    const { cmp } = setup();
+    cmp.pickFile(zipFile('clear/decks.csv', ['id;name;format;hero;x;ref;x;qty', 'd1;Legacy;legacy_altered_gg;ALT_HERO;x;ALT_A;x;1'].join('\n')));
+    const p1 = cmp.start();
+    await vi.advanceTimersByTimeAsync(2000);
+    await p1;
+    expect(created[0].format).toBe('standard');
+
+    // Progress reaches 100% when cancelling while a row is in 'failed' state
+    TestBed.resetTestingModule();
+    failNext = 1;
+    const failedRun = setup();
+    await run(failedRun.cmp);
+    expect(failedRun.cmp.rows()[0].status).toBe('failed');
+    failedRun.cmp.cancel();
+    expect(failedRun.cmp.phase()).toBe('done');
+    expect(failedRun.cmp.progress()).toBe(100);
+
+    // Cancelling while decksApi.get() dedup lookup is pending prevents POST /api/decks
+    TestBed.resetTestingModule();
+    const getSubject = new Subject<Deck>();
+    const createSpy = vi.fn(() => of({ id: 'should-not-create' } as Deck));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthSession, useValue: new SignedIn() },
+        {
+          provide: DecksApiService,
+          useValue: {
+            listAllMine: () => of([{ id: 'old-alpha', name: 'Alpha' } as Deck]),
+            get: () => getSubject.asObservable(),
+            create: createSpy,
+          },
+        },
+      ],
+    });
+    const fix = TestBed.createComponent(EquinoxImport);
+    const inst = fix.componentInstance as unknown as Harness;
+    inst.pickFile(zipFile('clear/decks.csv', ['id;name;format;hero;x;ref;x;qty', 'd1;Alpha;standard;ALT_HERO;x;ALT_A;x;3'].join('\n')));
+    const pending = inst.start();
+    await vi.advanceTimersByTimeAsync(0);
+    inst.cancel();
+    getSubject.next({ id: 'old-alpha', name: 'Alpha', deckCards: [{ cardReference: 'ALT_OTHER', quantity: 1 }] } as Deck);
+    getSubject.complete();
+    await vi.advanceTimersByTimeAsync(100);
+    await pending;
+    expect(createSpy).not.toHaveBeenCalled();
   });
 });

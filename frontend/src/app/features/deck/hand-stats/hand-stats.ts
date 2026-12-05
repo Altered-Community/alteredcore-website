@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { typeOf } from '../../shared/domain/deck-rules';
 import { formatPercent, formatPrecisePercent, handStats, oddsCards } from '../../shared/domain/hand-odds';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import type { HydratedLine } from '../../shared/domain/models';
@@ -32,9 +33,13 @@ export class HandStats {
     const t = { character: 0, spell: 0, permanent: 0 };
     let total = 0;
     for (const l of this.lines()) {
-      const type = (l.card.cardType?.reference ?? '').toUpperCase();
-      if (type === 'HERO' || l.quantity <= 0) continue;
-      t[type === 'CHARACTER' ? 'character' : type === 'SPELL' ? 'spell' : 'permanent'] += l.quantity;
+      if (l.quantity <= 0) continue;
+      const type = typeOf(l.card);
+      if (type === 'HERO') continue;
+      if (type === 'CHARACTER') t.character += l.quantity;
+      else if (type === 'SPELL') t.spell += l.quantity;
+      else if (type.includes('PERMANENT')) t.permanent += l.quantity;
+      else continue;
       total += l.quantity;
     }
     const perHand = (qty: number) =>
@@ -66,7 +71,12 @@ export class HandStats {
   protected readonly expensiveBars = computed<AcProbabilityBar[]>(() =>
     this.stats().expensive.map((p, k) => ({
       key: `${k}`,
-      label: k === 1 ? $localize`:@@deck.handStats.cardOne:${k}:count: carte` : $localize`:@@deck.handStats.cards:${k}:count: cartes`,
+      label:
+        k === 0
+          ? $localize`:@@deck.handStats.cardZero:0 carte`
+          : k === 1
+            ? $localize`:@@deck.handStats.cardOne:${k}:count: carte`
+            : $localize`:@@deck.handStats.cards:${k}:count: cartes`,
       p,
       warn: k >= 3,
     })),
@@ -75,7 +85,12 @@ export class HandStats {
   protected readonly playBars = computed<AcProbabilityBar[]>(() =>
     this.stats().plays.map((p, k) => ({
       key: `${k}`,
-      label: k === 1 ? $localize`:@@deck.handStats.playOne:${k}:count: play` : $localize`:@@deck.handStats.plays:${k}:count: plays`,
+      label:
+        k === 0
+          ? $localize`:@@deck.handStats.playZero:0 play`
+          : k === 1
+            ? $localize`:@@deck.handStats.playOne:${k}:count: play`
+            : $localize`:@@deck.handStats.plays:${k}:count: plays`,
       p,
       warn: k === 0,
     })),

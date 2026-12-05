@@ -22,6 +22,8 @@ describe('GuestDeckService · the site builder guest deck', () => {
       deckCards: [{ cardReference: 'ALT_CORE_B_YZ_10_C', quantity: 3, cardTypeReference: 'SPELL', mainCost: 2 }],
     });
     expect(fromSiteGuestDeck({ name: 'vide', cards: {} }, 'fr')).toBeNull();
+    expect(fromSiteGuestDeck({ ...SITE_DECK, format: 'test' }, 'fr')?.format).toBe('test');
+    expect(fromSiteGuestDeck({ ...SITE_DECK, format: 'SEALED' }, 'fr')?.format).toBe('sealed');
   });
 
   it('adds it once to the guest decks, follows its changes, and forgets it once saved on the account', () => {

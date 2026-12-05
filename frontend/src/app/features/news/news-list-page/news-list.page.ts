@@ -29,9 +29,20 @@ export class NewsListPage {
 
   protected readonly items = computed(() => this.payload()?.items ?? []);
 
-  protected readonly pages = computed(() => {
+  protected readonly pages = computed<(number | 'ellipsis-start' | 'ellipsis-end')[]>(() => {
     const total = this.payload()?.totalPages ?? 1;
-    return Array.from({ length: total }, (_, idx) => idx + 1);
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, idx) => idx + 1);
+    }
+    const cur = Math.min(total, Math.max(1, this.activePage()));
+    const start = Math.max(2, cur - 2);
+    const end = Math.min(total - 1, cur + 2);
+    const out: (number | 'ellipsis-start' | 'ellipsis-end')[] = [1];
+    if (start > 2) out.push('ellipsis-start');
+    for (let p = start; p <= end; p++) out.push(p);
+    if (end < total - 1) out.push('ellipsis-end');
+    out.push(total);
+    return out;
   });
 
   protected readonly searchPlaceholder = $localize`:@@news.search.placeholder:Rechercher une actualité…`;
@@ -41,9 +52,10 @@ export class NewsListPage {
       const catRaw = params.get('cat');
       const cat = catRaw ? Number(catRaw) : null;
       const pRaw = params.get('p') ?? params.get('page');
-      const page = Math.max(1, Number(pRaw || '1') || 1);
+      const parsedPage = Number(pRaw || '1');
+      const page = Number.isFinite(parsedPage) ? Math.max(1, Math.floor(parsedPage)) : 1;
       const q = (params.get('q') ?? '').trim();
-      this.activeCat.set(cat && Number.isFinite(cat) ? cat : null);
+      this.activeCat.set(cat !== null && Number.isInteger(cat) && cat > 0 ? cat : null);
       this.activePage.set(page);
       this.committedQuery.set(q);
       this.searchQuery.set(q);

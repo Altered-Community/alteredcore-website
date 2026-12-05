@@ -1,6 +1,6 @@
 import { Injector, Service, inject } from '@angular/core';
-import { Title } from '@angular/platform-browser';
-import { Router, TitleStrategy, type RouterStateSnapshot } from '@angular/router';
+import { Meta, Title } from '@angular/platform-browser';
+import { Router, TitleStrategy, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@angular/router';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
 
 @Service({ factory: () => new DocumentPageTitle() })
@@ -31,9 +31,17 @@ class DocumentPageTitle extends PageTitle {
   }
 }
 
+function deepestRouteData(root: ActivatedRouteSnapshot): Record<string, unknown> {
+  let r = root;
+  while (r.firstChild) r = r.firstChild;
+  return r.data;
+}
+
 @Service({ autoProvided: false })
 export class AcTitleStrategy extends TitleStrategy {
   private readonly pageTitle = inject(PageTitle);
+  private readonly meta = inject(Meta);
+  private readonly defaultRobots = this.meta.getTag('name="robots"')?.content ?? null;
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
     const title = this.buildTitle(snapshot);
@@ -43,6 +51,12 @@ export class AcTitleStrategy extends TitleStrategy {
       } else {
         this.pageTitle.set(title);
       }
+    }
+    const robots = deepestRouteData(snapshot.root)['robots'];
+    if (typeof robots === 'string' && robots) {
+      this.meta.updateTag({ name: 'robots', content: robots });
+    } else if (this.defaultRobots !== null) {
+      this.meta.updateTag({ name: 'robots', content: this.defaultRobots });
     }
   }
 }

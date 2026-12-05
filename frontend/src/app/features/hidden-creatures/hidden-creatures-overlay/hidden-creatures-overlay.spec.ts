@@ -100,4 +100,51 @@ describe('HiddenCreaturesOverlay', () => {
     const message = host.querySelector('.ac-toast__message')?.textContent?.trim();
     expect(message).toBe('Luciole, déjà trouvé (1/3) · Code : SECRET-1');
   });
+
+  it('does not mark spot locally found on POST error and allows retrying the click', async () => {
+    const { fixture, http } = await mount(true);
+    const creature = document.querySelector('cotton-fall')!;
+    creature.dispatchEvent(new MouseEvent('click'));
+
+    http.expectOne('/api/hidden-creatures/find').flush({ error: 'server' }, { status: 500, statusText: 'Server Error' });
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(localStorage.getItem('acHiddenCreatures')).toBeNull();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.ac-toast__message')?.textContent).toContain('erreur');
+
+    // Retry click must send a fresh request instead of staying stuck on announced=true
+    creature.dispatchEvent(new MouseEvent('click'));
+    const retryReq = http.expectOne('/api/hidden-creatures/find');
+    retryReq.flush({ code: 'OK-1', new: true, found: ['news'] });
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(host.querySelector('.ac-toast__message')?.textContent).toContain('OK-1');
+  });
+
+  it('aborts in-flight state load on destroy without appending <cotton-fall>', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'pages/news', component: DummyPage }]),
+      ],
+    });
+    const fixture = TestBed.createComponent(HiddenCreaturesOverlay);
+    const http = TestBed.inject(HttpTestingController);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/pages/news');
+    const req = http.expectOne('/api/hidden-creatures/state?page=news');
+    fixture.destroy();
+    req.flush({
+      loggedIn: false,
+      totalSpots: 1,
+      found: [],
+      spots: [{ id: 'news', when: 'load', found: false, creature: { id: 'c', name: 'C', normalUrl: '', clickUrl: '' } }],
+    });
+    await Promise.resolve();
+    expect(document.querySelector('cotton-fall')).toBeNull();
+  });
 });

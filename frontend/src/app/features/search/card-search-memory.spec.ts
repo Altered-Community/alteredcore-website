@@ -36,4 +36,35 @@ describe('CardSearchMemory', () => {
     memory.save('d1', 'all', { ...defaultFilters('all', 'standard'), q: 'Sierra' }, 'standard');
     expect(memory.filters('d1', 'all', 'frontier')).toMatchObject({ q: 'Sierra', environment: 'frontier' });
   });
+
+  it('handles corrupt sessionStorage JSON lacking tabs and merges partial legacy filter schemas over defaults (WND-007)', () => {
+    const memory = TestBed.inject(CardSearchMemory);
+    sessionStorage.setItem('rebuilder.search.bad1', '{}');
+    expect(memory.filters('bad1', 'all', 'standard')).toBeUndefined();
+    expect(sessionStorage.getItem('rebuilder.search.bad1')).toBeNull();
+
+    sessionStorage.setItem('rebuilder.search.bad2', '123');
+    expect(memory.source('bad2')).toBeNull();
+    expect(sessionStorage.getItem('rebuilder.search.bad2')).toBeNull();
+
+    sessionStorage.setItem('rebuilder.search.bad3', '{not-json');
+    expect(memory.filters('bad3', 'all', 'standard')).toBeUndefined();
+    expect(sessionStorage.getItem('rebuilder.search.bad3')).toBeNull();
+
+    sessionStorage.setItem(
+      'rebuilder.search.legacy',
+      JSON.stringify({ source: 'uniques', tabs: { all: { format: 'standard', filters: { q: 'Akesha', rarities: ['COMMON', 42] } } } }),
+    );
+    expect(memory.source('legacy')).toBe('all');
+    const restored = memory.filters('legacy', 'all', 'standard');
+    expect(restored).toBeDefined();
+    expect(restored!.q).toBe('Akesha');
+    expect(restored!.rarities).toEqual(['COMMON']);
+    expect(restored!.promoSets).toEqual([]);
+    expect(restored!.otherFactions).toEqual([]);
+    expect(restored!.artists).toEqual([]);
+    expect(restored!.isErrated).toBe(false);
+    expect(restored!.effects).toEqual([]);
+    expect(restored!.support.triggers).toEqual([]);
+  });
 });

@@ -1,7 +1,36 @@
 import { inject } from '@angular/core';
-import { Router, type Routes } from '@angular/router';
+import {
+  Router,
+  type CanDeactivateFn,
+  type RouterStateSnapshot,
+  type Routes,
+  type UrlTree,
+} from '@angular/router';
+import type { Observable } from 'rxjs';
 import { authGuard } from './core/auth/auth.guard';
 import { featureRouteGroup, featureRouteGuard } from './core/features/feature-route';
+import { toRouteUrl } from './core/router/site-url.serializer';
+
+export interface CanComponentDeactivate {
+  canDeactivate?(
+    nextState?: RouterStateSnapshot,
+  ): boolean | UrlTree | Observable<boolean | UrlTree> | Promise<boolean | UrlTree>;
+}
+
+export const editorCanDeactivateGuard: CanDeactivateFn<CanComponentDeactivate> = (
+  component,
+  currentRoute,
+  _currentState,
+  nextState,
+) => {
+  const id = currentRoute.params['id'];
+  if (typeof id === 'string' && id) {
+    const nextRoute = toRouteUrl(nextState.url || '').split(/[?#]/, 1)[0];
+    const prefix = `/pages/decks/${encodeURIComponent(id)}/edit`;
+    if (nextRoute === prefix || nextRoute.startsWith(`${prefix}/`)) return true;
+  }
+  return component?.canDeactivate?.(nextState) ?? true;
+};
 
 export const featureVisibleGuard = featureRouteGuard();
 
@@ -81,11 +110,13 @@ export const appRoutes: Routes = [
   },
   {
     path: 'pages/iframe',
+    title: '',
     loadComponent: () => import('./features/content/iframe-page/iframe.page').then((m) => m.IframePage),
   },
   {
     path: 'pages/design-system',
-    title: 'Design system',
+    title: $localize`:@@title.designSystem:Design system`,
+    data: { robots: 'noindex, nofollow' },
     loadComponent: () => import('./features/design-system/design-system-page/design-system.page').then((m) => m.DesignSystemPage),
   },
   {
@@ -136,14 +167,17 @@ export const appRoutes: Routes = [
       title: $localize`:@@title.newDeck:Nouveau deck`,
       loadComponent: () => import('./features/decks/new-deck-page/new-deck.page').then((m) => m.NewDeckPage),
     },
-    { path: 'pages/decks/:id/edit', title: $localize`:@@title.editor:Modifier le deck`, loadComponent: editor, data: { view: 'search' } },
-    { path: 'pages/decks/:id/edit/apercu', title: $localize`:@@title.preview:Aperçu du deck`, loadComponent: editor, data: { view: 'apercu' } },
-    { path: 'pages/decks/:id/edit/deck', title: $localize`:@@title.myDeck:Mon deck`, loadComponent: editor, data: { view: 'deck' } },
-    { path: 'pages/decks/:id/edit/main', title: $localize`:@@title.editorHand:Main de départ`, loadComponent: editor, data: { view: 'main' } },
+    { path: 'pages/decks/:id/edit', title: $localize`:@@title.editor:Modifier le deck`, canDeactivate: [editorCanDeactivateGuard], loadComponent: editor, data: { view: 'search' } },
+    { path: 'pages/decks/:id/edit/apercu', title: $localize`:@@title.preview:Aperçu du deck`, canDeactivate: [editorCanDeactivateGuard], loadComponent: editor, data: { view: 'apercu' } },
+    { path: 'pages/decks/:id/edit/deck', title: $localize`:@@title.myDeck:Mon deck`, canDeactivate: [editorCanDeactivateGuard], loadComponent: editor, data: { view: 'deck' } },
+    { path: 'pages/decks/:id/edit/main', title: $localize`:@@title.editorHand:Main de départ`, canDeactivate: [editorCanDeactivateGuard], loadComponent: editor, data: { view: 'main' } },
     { path: 'pages/decks/:id/deck', title: $localize`:@@title.decklist:Deck — Decklist`, loadComponent: deck, data: { tab: 'decklist' } },
     { path: 'pages/decks/:id/description', title: $localize`:@@title.deckDescription:Deck — Description`, loadComponent: deck, data: { tab: 'description' } },
     { path: 'pages/decks/:id/main', title: $localize`:@@title.deckHand:Deck — Main de départ`, loadComponent: deck, data: { tab: 'main' } },
-    { path: 'pages/decks/:id/cartes', redirectTo: ({ params }) => `/pages/decks/${params['id']}` },
+    {
+      path: 'pages/decks/:id/cartes',
+      redirectTo: ({ params }) => inject(Router).createUrlTree(['/pages/decks', params['id'] ?? '']),
+    },
     { path: 'pages/decks/:id', title: $localize`:@@title.deck:Deck`, loadComponent: deck, data: { tab: 'cartes' } },
   ]),
 
@@ -157,6 +191,11 @@ export const appRoutes: Routes = [
       path: 'pages/card',
       title: $localize`:@@title.cardDetail:Carte`,
       loadComponent: () => import('./features/cards/card-detail-page/card-detail.page').then((m) => m.CardDetailPage),
+    },
+    {
+      path: 'pages/tr-card',
+      pathMatch: 'full',
+      redirectTo: ({ queryParams }) => inject(Router).createUrlTree(['/pages/card'], { queryParams }),
     },
     {
       path: 'pages/collection',
@@ -269,6 +308,7 @@ export const appRoutes: Routes = [
 
   {
     path: 'pages/:slug',
+    title: '',
     canMatch: [featureVisibleGuard],
     loadComponent: content,
   },

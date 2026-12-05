@@ -1,6 +1,6 @@
-import { Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { CommunityBuildersService } from '../../shared/domain/community-builders.service';
@@ -36,13 +36,14 @@ export { cardOption };
 @Component({
   selector: 'app-decks-page',
   providers: [DecksCatalogStore],
-  imports: [AcAppBar, AcBottomNav, AcTabs, AcButton, AcIconButton, AcInput, AcAutocomplete, AcSelect, AcSegmented, AcSwitch, AcChip, AcDeckCard, AcIcon, AcCount, AcInfiniteSentinel, AcSkeleton],
+  imports: [RouterLink, AcAppBar, AcBottomNav, AcTabs, AcButton, AcIconButton, AcInput, AcAutocomplete, AcSelect, AcSegmented, AcSwitch, AcChip, AcDeckCard, AcIcon, AcCount, AcInfiniteSentinel, AcSkeleton],
   templateUrl: './decks.page.html',
   styleUrl: './decks.page.scss',
 })
 export class DecksPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly overlay = inject(AcOverlayService);
   private readonly guests = inject(GuestDeckService);
   private readonly store = inject(DeckStore);
@@ -51,6 +52,7 @@ export class DecksPage {
   protected readonly bp = inject(AcBreakpointService);
   /** The site's community deckbuilders: a banner above the tabs on wide screens, as on the site's decks page. */
   protected readonly builders = toSignal(inject(CommunityBuildersService).list(), { initialValue: [] });
+  private destroyed = false;
 
   /** `?tab=`, with the site's names too (`my`, `public`). */
   private readonly queryTab = toSignal(this.route.queryParamMap.pipe(map((q) => tabFromParam(q.get('tab')))), { initialValue: undefined });
@@ -171,6 +173,9 @@ export class DecksPage {
   });
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+    });
     this.guests.reload();
     const initialTab = this.tab();
     this.catalog.tab.set(initialTab);
@@ -241,6 +246,23 @@ export class DecksPage {
     this.catalog.patchFilters(p);
   }
 
+  protected setSort(value: string): void {
+    const sort = SORTS.find((s) => s.value === value)?.value;
+    if (sort) this.patch({ sort });
+  }
+
+  protected retryMine(): void {
+    this.catalog.retryMine();
+  }
+
+  protected retryContest(): void {
+    this.catalog.retryContest();
+  }
+
+  protected retryCommunity(): void {
+    this.catalog.retryCommunity();
+  }
+
   protected setCard(choice: AcSuggestion | null): void {
     this.catalog.setCard(choice);
   }
@@ -258,21 +280,28 @@ export class DecksPage {
   }
 
   protected newDeck(): void {
-    openNewDeck(this.overlay).afterClosed.subscribe((res) => {
-      if (!res) return;
-      this.store.createDeck(res).subscribe((deck) => void this.router.navigate(['/pages/decks', deck.id, 'edit']));
-    });
+    openNewDeck(this.overlay)
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((res) => {
+        if (!res) return;
+        this.store
+          .createDeck(res)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe((deck) => void this.router.navigate(['/pages/decks', deck.id, 'edit']));
+      });
   }
 
   protected importDeck(): void {
     // Signed in, the window opens on the altered.gg export (the site shows its import link to
     // signed-in users only). Both imports make account decks when signed in, a guest deck otherwise.
-    openImportDeck(this.overlay, this.auth.isLoggedIn() ? 'equinox' : 'list').afterClosed.subscribe((res) => {
-      // The export import creates account decks even when the window is closed with its cross mid-import,
-      // and the list stays alive behind the deck page (DecksListReuseStrategy): reload it either way.
-      this.catalog.reloadMine();
-      if (res?.deckId) void this.router.navigate(['/pages/decks', res.deckId]);
-    });
+    openImportDeck(this.overlay, this.auth.isLoggedIn() ? 'equinox' : 'list')
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((res) => {
+        // The export import creates account decks even when the window is closed with its cross mid-import,
+        // and the list stays alive behind the deck page (DecksListReuseStrategy): reload it either way.
+        this.catalog.reloadMine();
+        if (res?.deckId) void this.router.navigate(['/pages/decks', res.deckId]);
+      });
   }
 
   /** « Non légal » on a deck tile: the deck's rules window, as on the site's decks page. */
@@ -281,7 +310,9 @@ export class DecksPage {
   }
 
   protected saveLocalDecks(): void {
-    this.catalog.saveLocalDecks((id) => void this.router.navigate(['/pages/decks', id]));
+    this.catalog.saveLocalDecks((id) => {
+      if (!this.destroyed) void this.router.navigate(['/pages/decks', id]);
+    });
   }
 
   /** « Ignorer »: the guest decks are deleted from this device, after a confirmation (as on the site). */
@@ -292,9 +323,11 @@ export class DecksPage {
       confirmLabel: $localize`:@@decks.local.discardAction:Supprimer`,
       icon: 'trash-2',
       danger: true,
-    }).subscribe((confirmed) => {
-      if (confirmed) this.catalog.discardLocalDecks();
-    });
+    })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (confirmed) this.catalog.discardLocalDecks();
+      });
   }
 
   protected showBuilders(): void {
@@ -322,7 +355,8 @@ export class DecksPage {
           suggestCards: (q: string) => this.catalog.suggestCards(q),
         },
       })
-      .afterClosed.subscribe((res) => {
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((res) => {
         if (!res) return;
         const { cardChoice, ...f } = res;
         this.catalog.pickedCard.set(cardChoice);
@@ -331,10 +365,7 @@ export class DecksPage {
   }
 
   protected toggleLike(deck: DeckListItem): void {
-    this.catalog.toggleLike(deck, () => {
-      if (this.auth.login) this.auth.login();
-      else void this.router.navigateByUrl('/pages/login');
-    });
+    this.catalog.toggleLike(deck, () => this.auth.login());
   }
 
   protected onSentinel(visible: boolean): void {

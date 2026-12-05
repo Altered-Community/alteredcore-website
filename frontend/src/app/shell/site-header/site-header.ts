@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -9,7 +10,10 @@ import type { SiteNavItem } from '../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
-import { AcButton, AcIcon, AcIconButton, AcSegmented, type AcSegment } from '../../ui';
+import { AcButton } from '../../ui/buttons/button/button';
+import { AcIconButton } from '../../ui/buttons/icon-button/icon-button';
+import { AcSegmented, type AcSegment } from '../../ui/fields/segmented/segmented';
+import { AcIcon } from '../../ui/icon/icon';
 import { resolveSiteRouteTarget, type SiteRouteTarget } from '../site-route';
 
 interface NavColumn {
@@ -40,9 +44,9 @@ function splitColumns(children: SiteNavItem[] = []): NavColumn[] {
 
 @Component({
   selector: 'ac-site-header',
-  imports: [RouterLink, RouterLinkActive, AcButton, AcIcon, AcIconButton, AcSegmented],
+  imports: [CdkTrapFocus, RouterLink, RouterLinkActive, AcButton, AcIcon, AcIconButton, AcSegmented],
   host: {
-    '(document:keydown.escape)': 'closePanels()',
+    '(document:keydown.escape)': 'onEscape()',
     '(document:click)': 'onDocumentClick($event)',
   },
   templateUrl: './site-header.html',
@@ -59,6 +63,8 @@ export class AcSiteHeader {
   private readonly headerEl = viewChild<ElementRef<HTMLElement>>('header');
   private readonly navListEl = viewChild<ElementRef<HTMLElement>>('navList');
   private readonly accountBtnEl = viewChild<ElementRef<HTMLElement>>('accountBtn');
+  private readonly accountMenuEl = viewChild<ElementRef<HTMLElement>>('accountMenu');
+  private readonly burgerBtnEl = viewChild<ElementRef<HTMLElement>>('burgerBtn');
 
   readonly openSidebar = output<void>();
 
@@ -70,6 +76,16 @@ export class AcSiteHeader {
   protected readonly openMegaItem = computed(
     () => this.navItems().find((n) => n.id === this.openMegaId() && n.children?.length) ?? null,
   );
+  protected readonly openMegaColumns = computed(() => {
+    const item = this.openMegaItem();
+    return item ? splitColumns(item.children) : [];
+  });
+  protected readonly sidebarToggleItem = computed(() => this.navItems().find((n) => n.isSidebarToggle) ?? null);
+  protected readonly adminUrl = computed(() => this.bootstrap.siteUrl('/admin/'));
+  protected readonly accountAriaLabel = computed(() => {
+    const name = this.user()?.username;
+    return name ? `${name} — ${this.labels.account}` : this.labels.account;
+  });
 
   protected readonly siteName = this.bootstrap.siteName;
   protected readonly logoPath = this.bootstrap.logoPath;
@@ -117,7 +133,7 @@ export class AcSiteHeader {
     theme: $localize`:@@shell.theme.label:Thème`,
     language: $localize`:@@shell.lang.label:Langue`,
     myAccount: $localize`:@@shell.header.myAccount:Mon compte`,
-    admin: 'Admin',
+    admin: $localize`:@@shell.header.admin:Admin`,
   };
 
   constructor() {
@@ -138,6 +154,17 @@ export class AcSiteHeader {
       this.isLoggedIn();
       this.user();
       queueMicrotask(() => this.fitHeader());
+    });
+
+    effect((onCleanup) => {
+      if (!this.mobileMenuOpen()) return;
+      const body = this.doc.body;
+      if (!body) return;
+      const prevOverflow = body.style.overflow;
+      body.style.overflow = 'hidden';
+      onCleanup(() => {
+        body.style.overflow = prevOverflow;
+      });
     });
 
     afterNextRender(() => {
@@ -201,7 +228,10 @@ export class AcSiteHeader {
     for (const cls of steps) header.classList.remove(cls);
     for (const item of items) item.classList.remove('az-nav-item-icon');
 
-    if (!win.matchMedia(minWidthQuery(BREAKPOINTS.medium)).matches) return;
+    if (!win.matchMedia(minWidthQuery(BREAKPOINTS.medium)).matches) {
+      if (this.openMegaId() !== null) this.openMegaId.set(null);
+      return;
+    }
 
     const overflows = () =>
       header.scrollWidth > header.clientWidth ||
@@ -228,10 +258,6 @@ export class AcSiteHeader {
     return resolveSiteRouteTarget(url, this.baseUrl(), this.bootstrap.codePageSlugs());
   }
 
-  protected columnsOf(item: SiteNavItem): NavColumn[] {
-    return splitColumns(item.children);
-  }
-
   protected isExternal(url: string, isBlank: boolean): boolean {
     return isBlank || /^https?:\/\//i.test(url);
   }
@@ -243,12 +269,38 @@ export class AcSiteHeader {
   }
 
   protected onDocumentClick(event: Event): void {
-    if (this.openMegaId() === null) return;
     const target = event.target;
     if (!(target instanceof Node)) return;
-    if (!this.headerEl()?.nativeElement.contains(target)) {
+    if (this.openMegaId() !== null && !this.headerEl()?.nativeElement.contains(target)) {
       this.openMegaId.set(null);
     }
+    if (this.accountOpen()) {
+      const inBtn = this.accountBtnEl()?.nativeElement.contains(target) ?? false;
+      const inMenu = this.accountMenuEl()?.nativeElement.contains(target) ?? false;
+      if (!inBtn && !inMenu) {
+        this.accountOpen.set(false);
+      }
+    }
+  }
+
+  protected onEscape(): void {
+    const restoreAccount = this.accountOpen();
+    const restoreBurger = this.mobileMenuOpen();
+    const megaId = this.openMegaId();
+    if (!restoreAccount && !restoreBurger && megaId === null) return;
+    this.closePanels();
+    if (restoreAccount) {
+      this.accountBtnEl()?.nativeElement.focus();
+    } else if (restoreBurger) {
+      this.burgerBtnEl()?.nativeElement.focus();
+    } else if (megaId !== null) {
+      this.navListEl()?.nativeElement.querySelector<HTMLElement>(`[data-mega-id="${megaId}"]`)?.focus();
+    }
+  }
+
+  protected openSidebarPanel(): void {
+    this.closePanels();
+    this.openSidebar.emit();
   }
 
   protected toggleMobileMenu(): void {
@@ -294,6 +346,8 @@ export class AcSiteHeader {
 
   protected signOut(): void {
     this.closePanels();
-    void this.auth.logout();
+    void this.auth.logout().catch((err: unknown) => {
+      console.error('Logout failed', err);
+    });
   }
 }

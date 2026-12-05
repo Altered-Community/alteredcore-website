@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Service, computed, inject, signal, type Signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
@@ -101,36 +101,67 @@ export class AuthService extends AuthSession {
   async logout(): Promise<void> {
     const win = this.doc.defaultView;
     const auth = this.bootstrap.auth();
-    if (auth.provider === 'keycloak') {
-      if (this.http) {
-        const res = await firstValueFrom(this.http.post<{ ok?: boolean; redirectUrl?: string }>(auth.logoutUrl, {}));
-        this.bootstrap.setAuthState(null);
-        win?.location.assign(res?.redirectUrl || `${this.bootstrap.baseUrl()}/`);
-      } else {
-        const form = this.doc.createElement('form');
-        form.method = 'POST';
-        form.action = auth.logoutUrl;
-        const input = this.doc.createElement('input');
-        input.type = 'hidden';
-        input.name = 'csrf_token';
-        input.value = this.bootstrap.csrf();
-        form.appendChild(input);
-        this.doc.body?.appendChild(form);
-        form.submit();
-      }
+    if (!this.http) {
+      this.submitLogoutForm(auth.logoutUrl);
       return;
     }
-    if (this.http) {
-      await firstValueFrom(this.http.post(auth.logoutUrl, {}));
+    if (auth.provider === 'keycloak') {
+      const res = await this.postWithCsrfRetry<{ ok?: boolean; redirectUrl?: string }>(auth.logoutUrl, {});
       this.bootstrap.setAuthState(null);
-      await this.bootstrap.refresh();
-    } else {
-      win?.location.assign(auth.logoutUrl);
+      win?.location.assign(this.safeLogoutRedirect(res?.redirectUrl, win.location.origin));
+      return;
+    }
+    await this.postWithCsrfRetry(auth.logoutUrl, {});
+    this.bootstrap.setAuthState(null);
+    await this.bootstrap.refresh();
+  }
+
+  private async postWithCsrfRetry<T = unknown>(url: string, body: unknown): Promise<T> {
+    if (!this.http) return undefined as T;
+    try {
+      return await firstValueFrom(this.http.post<T>(url, body));
+    } catch (err) {
+      if (err instanceof HttpErrorResponse && err.status === 403) {
+        await this.bootstrap.refresh();
+        return await firstValueFrom(this.http.post<T>(url, body));
+      }
+      throw err;
     }
   }
 
+  private safeLogoutRedirect(raw: string | undefined, origin?: string): string {
+    const fallback = this.bootstrap.siteUrl('/');
+    const candidate = raw?.trim();
+    if (!candidate) return fallback;
+    if (candidate.startsWith('/') && !candidate.startsWith('//')) {
+      return safeInternalReturnPath(candidate) ?? fallback;
+    }
+    try {
+      const parsed = new URL(candidate, origin || 'https://ac.invalid');
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin === 'https://ac.invalid' ? fallback : parsed.href;
+      }
+    } catch {
+      // Fall through to safe site root.
+    }
+    return fallback;
+  }
+
+  private submitLogoutForm(actionUrl: string): void {
+    const form = this.doc.createElement('form');
+    form.method = 'POST';
+    form.action = actionUrl;
+    const input = this.doc.createElement('input');
+    input.type = 'hidden';
+    input.name = 'csrf_token';
+    input.value = this.bootstrap.csrf();
+    form.appendChild(input);
+    this.doc.body?.appendChild(form);
+    form.submit();
+  }
+
   async localLogin(identifier: string, password: string, rememberMe: boolean): Promise<LocalLoginResult> {
-    if (!this.http) return { ok: false, error: 'HTTP unavailable' };
+    if (!this.http) return { ok: false, error: $localize`:@@auth.error.httpUnavailable:Service réseau indisponible.` };
     try {
       const res = await firstValueFrom(
         this.http.post<LocalLoginResult>(this.bootstrap.siteUrl('/auth/local-login'), {
@@ -145,12 +176,12 @@ export class AuthService extends AuthSession {
       }
       return res;
     } catch (err: unknown) {
-      return { ok: false, error: extractApiError(err, 'Login failed') };
+      return { ok: false, error: extractApiError(err, $localize`:@@auth.error.loginFailed:Échec de la connexion.`) };
     }
   }
 
   async localRegister(username: string, email: string, password: string, passwordConfirm: string): Promise<LocalLoginResult> {
-    if (!this.http) return { ok: false, error: 'HTTP unavailable' };
+    if (!this.http) return { ok: false, error: $localize`:@@auth.error.httpUnavailable:Service réseau indisponible.` };
     try {
       const res = await firstValueFrom(
         this.http.post<LocalLoginResult>(this.bootstrap.siteUrl('/auth/local-register'), {
@@ -166,7 +197,7 @@ export class AuthService extends AuthSession {
       }
       return res;
     } catch (err: unknown) {
-      return { ok: false, error: extractApiError(err, 'Registration failed') };
+      return { ok: false, error: extractApiError(err, $localize`:@@auth.error.registerFailed:Échec de l’inscription.`) };
     }
   }
 

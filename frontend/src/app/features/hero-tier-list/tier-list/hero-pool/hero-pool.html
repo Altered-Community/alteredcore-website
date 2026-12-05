@@ -1,7 +1,9 @@
 <div class="head">
   <h2 class="title">
     <span i18n="@@pool.title">Héros à classer</span>
-    <span class="ac-count ac-count--soft">{{ store.pool().length }}</span>
+    @if (store.status() !== 'loading') {
+      <span class="ac-count ac-count--soft">{{ store.pool().length }}</span>
+    }
   </h2>
   <div class="ac-input-icon search">
     <ac-icon name="search" />

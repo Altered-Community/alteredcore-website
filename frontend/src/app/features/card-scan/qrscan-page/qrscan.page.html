@@ -16,11 +16,11 @@
       <div class="qrscan-reticle" aria-hidden="true"></div>
     </div>
     <div class="qrscan-controls">
-      <button type="button" acIconButton="zoom-out" variant="secondary" [ariaLabel]="zoomOutLabel" (click)="zoomOut()"></button>
+      <button type="button" acIconButton="zoom-out" variant="secondary" [ariaLabel]="zoomOutLabel" [disabled]="!canZoomOut()" (click)="zoomOut()"></button>
       @if (torchSupported()) {
-        <button type="button" acIconButton="zap" [variant]="torchOn() ? 'primary' : 'secondary'" [ariaLabel]="torchLabel" (click)="toggleTorch()"></button>
+        <button type="button" acIconButton="zap" [variant]="torchOn() ? 'primary' : 'secondary'" [ariaLabel]="torchLabel" [attr.aria-pressed]="torchOn()" (click)="toggleTorch()"></button>
       }
-      <button type="button" acIconButton="zoom-in" variant="secondary" [ariaLabel]="zoomInLabel" (click)="zoomIn()"></button>
+      <button type="button" acIconButton="zoom-in" variant="secondary" [ariaLabel]="zoomInLabel" [disabled]="!canZoomIn()" (click)="zoomIn()"></button>
       <button type="button" acButton variant="secondary" size="sm" (click)="stopCamera()" i18n="@@qrscan.stop">Arrêter</button>
     </div>
   } @else {

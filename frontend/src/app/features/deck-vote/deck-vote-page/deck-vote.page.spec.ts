@@ -194,4 +194,122 @@ describe('DeckVotePage & DeckVoteDetailOverlay', () => {
     cardBtn.click();
     expect(overlayOpen).toHaveBeenCalledTimes(1);
   });
+
+  it('shows error banner with retry when /api/deck-vote/state fails', async () => {
+    TestBed.configureTestingModule({
+      imports: [DeckVotePage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { isLoggedIn: signal(true).asReadonly(), login: vi.fn() } },
+        { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p } },
+        { provide: AcOverlayService, useValue: { open: vi.fn() } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(DeckVotePage);
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/deck-vote/state').flush('boom', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const alert = el.querySelector('.ac-notice--danger[role="alert"]');
+    expect(alert).not.toBeNull();
+    const retryBtn = alert!.querySelector<HTMLButtonElement>('button')!;
+    expect(retryBtn).not.toBeNull();
+    retryBtn.click();
+    fixture.detectChanges();
+    httpMock.expectOne('/api/deck-vote/state').flush({
+      state: 'open',
+      opensAt: null,
+      tiers: [{ points: 5, letter: 'S', label: 'Top' }],
+      decks: [],
+      votes: {},
+      placed: 0,
+      emoji: {},
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.ac-notice--danger[role="alert"]')).toBeNull();
+    httpMock.verify();
+  });
+
+  it('serializes rapid votes per deck and rolls back to server-confirmed state on POST error', async () => {
+    TestBed.configureTestingModule({
+      imports: [DeckVotePage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { isLoggedIn: signal(true).asReadonly(), login: vi.fn() } },
+        { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p } },
+        { provide: AcOverlayService, useValue: { open: vi.fn() } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(DeckVotePage);
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/deck-vote/state').flush({
+      state: 'open',
+      opensAt: null,
+      tiers: [
+        { points: 5, letter: 'S', label: 'Top' },
+        { points: 4, letter: 'A', label: 'Good' },
+      ],
+      decks: [
+        {
+          id: 'd1',
+          faction: 'Axiom',
+          author: 'Alice',
+          difficulty: 'Easy',
+          archetypes: ['Balanced'],
+          url: '/pages/deck?id=1',
+          explanation: '',
+          hero: 'Sierra & Oddball',
+          heroRef: 'ALT_CORE_B_AX_01_C',
+          cards: [],
+        },
+      ],
+      votes: {},
+      placed: 0,
+      emoji: {},
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tileBtn = () => el.querySelector<HTMLButtonElement>('.vote-tile-main')!;
+    const tierBtns = () => el.querySelectorAll<HTMLButtonElement>('.vote-tier-label');
+
+    // Move d1 to S, then immediately to A while first POST is in flight
+    tileBtn().click();
+    fixture.detectChanges();
+    tierBtns()[0].click();
+    fixture.detectChanges();
+
+    tileBtn().click();
+    fixture.detectChanges();
+    tierBtns()[1].click();
+    fixture.detectChanges();
+
+    const firstPost = httpMock.expectOne('/api/deck-vote/vote');
+    expect(firstPost.request.body).toEqual({ deck: 'd1', tier: 5, frustrating: false });
+    firstPost.flush({ error: 'closed' }, { status: 409, statusText: 'Conflict' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const secondPost = httpMock.expectOne('/api/deck-vote/vote');
+    expect(secondPost.request.body).toEqual({ deck: 'd1', tier: 4, frustrating: false });
+    secondPost.flush({ error: 'closed' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Must roll back to unranked pool and display error status
+    expect(el.querySelectorAll('.vote-pool .vote-tile').length).toBe(1);
+    expect(el.querySelectorAll('.vote-tier .vote-tile').length).toBe(0);
+    expect(el.querySelector('.vote-status--err')).not.toBeNull();
+    httpMock.verify();
+  });
 });

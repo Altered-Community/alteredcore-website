@@ -22,14 +22,35 @@ export interface ScrollPreservationOptions {
 export function attachScrollPreservation(options: ScrollPreservationOptions): void {
   const router = inject(Router);
   const destroyRef = inject(DestroyRef);
+  if (typeof window === 'undefined') return;
+
   let savedScroll = 0;
   let trackScroll = true;
+  let manualRestoration = false;
+  let rafId = 0;
+
+  const restoreAutoScroll = () => {
+    if (manualRestoration && typeof history !== 'undefined' && 'scrollRestoration' in history) {
+      history.scrollRestoration = 'auto';
+    }
+    manualRestoration = false;
+  };
+  const cancelRaf = () => {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  };
 
   const onScroll = () => {
     if (trackScroll && options.isTargetUrl(router.url)) savedScroll = window.scrollY;
   };
   window.addEventListener('scroll', onScroll, { passive: true });
-  destroyRef.onDestroy(() => window.removeEventListener('scroll', onScroll));
+  destroyRef.onDestroy(() => {
+    window.removeEventListener('scroll', onScroll);
+    cancelRaf();
+    restoreAutoScroll();
+  });
 
   router.events.pipe(takeUntilDestroyed(destroyRef)).subscribe((e) => {
     if (e instanceof NavigationStart && options.isTargetUrl(router.url) && !options.isTargetUrl(e.url)) {
@@ -39,26 +60,40 @@ export function attachScrollPreservation(options: ScrollPreservationOptions): vo
       options.onLeave?.();
     }
     if (e instanceof NavigationStart && e.navigationTrigger === 'popstate' && options.isTargetUrl(e.url)) {
-      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
+        history.scrollRestoration = 'manual';
+        manualRestoration = true;
+      }
     }
-    if ((e instanceof NavigationCancel || e instanceof NavigationError) && options.isTargetUrl(router.url)) {
-      trackScroll = true;
-    }
-    if (e instanceof NavigationEnd && options.isTargetUrl(e.urlAfterRedirects)) {
-      options.onRouteMatch?.();
-    }
-    if (e instanceof NavigationEnd && options.isTargetUrl(e.urlAfterRedirects) && !trackScroll) {
-      options.onReturn?.();
-      const y = savedScroll;
-      // Instant: the site's Bootstrap makes the root scroll smooth, and the app scrolls to the top of each page it opens.
-      const apply = () => window.scrollTo({ top: y, behavior: 'instant' });
-      apply();
-      requestAnimationFrame(() => {
-        apply();
+    if (e instanceof NavigationCancel || e instanceof NavigationError) {
+      restoreAutoScroll();
+      if (options.isTargetUrl(router.url)) {
         trackScroll = true;
-        options.onRestored?.();
-        if ('scrollRestoration' in history) history.scrollRestoration = 'auto';
-      });
+      }
+    }
+    if (e instanceof NavigationEnd) {
+      if (options.isTargetUrl(e.urlAfterRedirects)) {
+        options.onRouteMatch?.();
+        if (!trackScroll) {
+          options.onReturn?.();
+          const y = savedScroll;
+          // Instant: the site's Bootstrap makes the root scroll smooth, and the app scrolls to the top of each page it opens.
+          const apply = () => window.scrollTo({ top: y, behavior: 'instant' });
+          apply();
+          cancelRaf();
+          rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            apply();
+            trackScroll = true;
+            options.onRestored?.();
+            restoreAutoScroll();
+          });
+        } else {
+          restoreAutoScroll();
+        }
+      } else {
+        restoreAutoScroll();
+      }
     }
   });
 }

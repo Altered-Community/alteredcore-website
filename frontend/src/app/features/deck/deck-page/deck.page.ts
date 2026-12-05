@@ -1,8 +1,8 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { LocationStrategy, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { map } from 'rxjs';
+import { finalize, map } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { factionSrc } from '../../../core/assets';
@@ -41,6 +41,13 @@ type DeckTab = 'cartes' | 'decklist' | 'description' | 'main';
 
 /** Path of each tab under `/pages/decks/:id` (`cartes` is the deck page itself). */
 const TAB_PATHS: Record<DeckTab, string | null> = { cartes: null, decklist: 'deck', description: 'description', main: 'main' };
+/** Fallback route title per tab when the deck fails to load. */
+const TAB_TITLES: Record<DeckTab, () => string> = {
+  cartes: () => $localize`:@@title.deck:Deck`,
+  decklist: () => $localize`:@@title.decklist:Deck — Decklist`,
+  description: () => $localize`:@@title.deckDescription:Deck — Description`,
+  main: () => $localize`:@@title.deckHand:Deck — Main de départ`,
+};
 
 /**
  * Consultation: Aperçu / Decklist / Description / Main de départ, read-only. From 768 px the deck bar (art, stats,
@@ -85,6 +92,7 @@ export class DeckPage {
   private readonly overlay = inject(AcOverlayService);
   private readonly locationStrategy = inject(LocationStrategy);
   private readonly guestDecks = inject(GuestDeckService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly auth = inject(AuthSession);
   protected readonly deck = inject(DeckStore);
   protected readonly bp = inject(AcBreakpointService);
@@ -95,12 +103,14 @@ export class DeckPage {
   });
   protected readonly grouping = signal<'type' | 'cost'>('type');
   protected readonly statsOpen = signal(true);
+  protected readonly archiving = signal(false);
   protected readonly toast = signal<string | null>(null);
   private toastTimer?: ReturnType<typeof setTimeout>;
+  private destroyed = false;
 
   protected readonly tabs = [
     { id: 'cartes', label: $localize`:@@deck.page.tabPreview:Aperçu` },
-    { id: 'decklist', label: 'Decklist' },
+    { id: 'decklist', label: $localize`:@@deck.page.tabDecklist:Decklist` },
     { id: 'description', label: $localize`:@@deck.page.tabDescription:Description` },
     { id: 'main', label: $localize`:@@deck.page.tabHand:Main de départ` },
   ];
@@ -112,24 +122,32 @@ export class DeckPage {
     public: $localize`:@@deck.page.public:Public`,
     private: $localize`:@@deck.page.private:Privé`,
   };
-  protected readonly moreLabel = computed(() =>
-    this.deck.owned()
-      ? $localize`:@@deck.page.moreOwned:Plus d’actions (copier en image, copier la liste, dupliquer, archiver, supprimer)`
-      : $localize`:@@deck.page.more:Plus d’actions (copier en image, copier la liste, dupliquer)`,
-  );
+  protected readonly canArchive = computed(() => this.deck.owned() === true && !this.deck.isGuest());
+  protected readonly moreLabel = computed(() => {
+    if (this.canArchive()) return $localize`:@@deck.page.moreOwned:Plus d’actions (copier en image, copier la liste, dupliquer, archiver, supprimer)`;
+    if (this.deck.owned()) return $localize`:@@deck.page.moreGuest:Plus d’actions (copier en image, copier la liste, dupliquer, supprimer)`;
+    return $localize`:@@deck.page.more:Plus d’actions (copier en image, copier la liste, dupliquer)`;
+  });
   protected readonly info = computed(() => formatInfo(this.deck.format()));
   protected readonly legality = this.deck.legality;
   protected readonly legal = computed(() => this.legality().state === 'legal');
   protected readonly groups = computed(() => (this.grouping() === 'type' ? this.deck.groups() : groupByCost(this.deck.lines())));
   protected readonly loadingLabel = $localize`:@@deck.page.loading:Chargement du deck…`;
-  protected readonly navItems = computed<AcBottomNavItem[]>(() => [
-    { route: `/pages/decks/${this.id()}`, icon: 'eye', label: $localize`:@@deck.page.navPreview:Aperçu` },
-    { route: `/pages/decks/${this.id()}/deck`, icon: 'layers', label: 'Deck', badge: this.deck.opening() ? undefined : this.deck.total(), badgeTone: this.legal() ? 'success' : 'dark' },
-    { route: `/pages/decks/${this.id()}/description`, icon: 'text', label: $localize`:@@deck.page.navDescription:Infos` },
-    { route: `/pages/decks/${this.id()}/main`, icon: 'hand', label: $localize`:@@deck.page.navHand:Main` },
-  ]);
+  protected readonly navItems = computed<AcBottomNavItem[]>(() => {
+    const id = encodeURIComponent(this.id());
+    return [
+      { route: `/pages/decks/${id}`, icon: 'eye', label: $localize`:@@deck.page.navPreview:Aperçu` },
+      { route: `/pages/decks/${id}/deck`, icon: 'layers', label: $localize`:@@editor.deck:Deck`, badge: this.deck.opening() ? undefined : this.deck.total(), badgeTone: this.legal() ? 'success' : 'dark' },
+      { route: `/pages/decks/${id}/description`, icon: 'text', label: $localize`:@@deck.page.navDescription:Infos` },
+      { route: `/pages/decks/${id}/main`, icon: 'hand', label: $localize`:@@deck.page.navHand:Main` },
+    ];
+  });
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      clearTimeout(this.toastTimer);
+    });
     effect(() => {
       const id = this.id();
       if (id) untracked(() => this.deck.load(id));
@@ -137,8 +155,12 @@ export class DeckPage {
     // The deck's name as the page title (as on the site's deck page), over the route's « Deck ».
     const pageTitle = inject(PageTitle);
     effect(() => {
+      const tab = this.tab();
+      if (this.deck.error()) {
+        pageTitle.set(TAB_TITLES[tab]());
+        return;
+      }
       const name = this.deck.deckId() === this.id() && !this.deck.loading() ? this.deck.name() : '';
-      this.tab();
       if (name) pageTitle.set(name);
     });
   }
@@ -184,57 +206,77 @@ export class DeckPage {
   }
 
   protected duplicate(): void {
-    openDuplicateDeck(this.overlay).afterClosed.subscribe((id) => {
-      if (!id) return;
-      // The copy is the user's: it opens in the editor, on « Aperçu ».
-      void this.router.navigate(['/pages/decks', id, 'edit', 'apercu']);
-    });
+    openDuplicateDeck(this.overlay)
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((id) => {
+        if (!id) return;
+        // The copy is the user's: it opens in the editor, on « Aperçu ».
+        void this.router.navigate(['/pages/decks', id, 'edit', 'apercu']);
+      });
   }
 
   /** An archived deck (isDraft) is hidden in BGA only: it stays in « Mes decks » and stays shared. */
   protected toggleArchived(): void {
+    if (!this.canArchive() || this.archiving()) return;
     const archive = !this.deck.isDraft();
-    this.deck.setArchived(archive).subscribe((ok) => {
-      if (ok) {
-        this.flash(
-          archive
-            ? $localize`:@@deck.page.archived:Deck archivé : il n’apparaît plus dans BGA.`
-            : $localize`:@@deck.page.unarchived:Deck désarchivé.`,
-        );
-      } else {
-        this.flash(this.deck.actionError() ?? '');
-      }
-    });
+    this.archiving.set(true);
+    this.deck
+      .setArchived(archive)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.archiving.set(false)),
+      )
+      .subscribe((ok) => {
+        if (ok) {
+          this.flash(
+            archive
+              ? $localize`:@@deck.page.archived:Deck archivé : il n’apparaît plus dans BGA.`
+              : $localize`:@@deck.page.unarchived:Deck désarchivé.`,
+          );
+        } else {
+          this.flash(this.deck.actionError() || $localize`:@@deck.page.archiveFailed:Impossible de modifier le statut d’archive.`);
+        }
+      });
   }
 
   protected remove(): void {
-    confirmDeleteDeck(this.overlay, this.deck).subscribe((result) => {
-      if (result === true) void this.router.navigateByUrl('/pages/decks');
-      else if (result) this.flash(result);
-    });
+    confirmDeleteDeck(this.overlay, this.deck)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => {
+        if (result === true) void this.router.navigateByUrl('/pages/decks');
+        else if (result) this.flash(result);
+      });
   }
 
   protected more(): void {
     const owned = this.deck.owned() === true;
-    const data: DeckActionsData = { canDelete: owned, archived: owned ? this.deck.isDraft() === true : null, image: this.imageSource(), name: this.deck.name() };
+    const data: DeckActionsData = {
+      canDelete: owned,
+      archived: owned && !this.deck.isGuest() ? this.deck.isDraft() === true : null,
+      image: this.imageSource(),
+      name: this.deck.name(),
+    };
     this.overlay
-      .open<DeckActionsSheet, DeckActionsResult>(DeckActionsSheet, { title: 'Actions', width: 400, data })
-      .afterClosed.subscribe((a) => {
+      .open<DeckActionsSheet, DeckActionsResult>(DeckActionsSheet, { title: $localize`:@@deck.play.actions:Actions`, width: 400, data })
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((a) => {
         if (a === 'copy') void this.copyList();
         if (a === 'duplicate') this.duplicate();
         if (a === 'delete') this.remove();
         if (a === 'archive') this.toggleArchived();
-        if (typeof a === 'object') void this.imageDone(a.image);
+        if (a !== null && typeof a === 'object') void this.imageDone(a.image);
       });
   }
 
   /** An image action of the sheet: « Génération… » until the image is there. */
   private async imageDone(image: Promise<string | null>): Promise<void> {
+    const busy = deckImageBusyMessage();
     clearTimeout(this.toastTimer);
-    this.toast.set(deckImageBusyMessage());
+    this.toast.set(busy);
     const message = await image;
+    if (this.destroyed) return;
     if (message) this.flash(message);
-    else this.toast.set(null);
+    else if (this.toast() === busy) this.toast.set(null);
   }
 
   protected flash(message: string): void {

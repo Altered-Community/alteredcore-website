@@ -41,4 +41,29 @@ describe('AcTabs', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.active()).toBe('all');
   });
+
+  it('keeps one enabled tab focusable when active has no match, supports Home/End with preventDefault, and omits empty aria-label', () => {
+    const { fixture, el, buttons } = setup(
+      [
+        { id: 'disabled-first', label: 'Disabled', disabled: true },
+        { id: 'one', label: 'One' },
+        { id: 'two', label: 'Two' },
+      ],
+      '',
+    );
+    expect(el.getAttribute('aria-label')).toBeNull();
+    expect(buttons().map((b) => b.getAttribute('tabindex'))).toEqual(['-1', '0', '-1']);
+
+    const endEv = new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true });
+    buttons()[1].dispatchEvent(endEv);
+    fixture.detectChanges();
+    expect(endEv.defaultPrevented).toBe(true);
+    expect(fixture.componentInstance.active()).toBe('two');
+
+    const homeEv = new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true });
+    buttons()[2].dispatchEvent(homeEv);
+    fixture.detectChanges();
+    expect(homeEv.defaultPrevented).toBe(true);
+    expect(fixture.componentInstance.active()).toBe('one');
+  });
 });

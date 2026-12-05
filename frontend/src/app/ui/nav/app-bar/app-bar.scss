@@ -2,7 +2,7 @@
   display: block;
   position: sticky;
   top: var(--ac-page-top);
-  z-index: 20;
+  z-index: var(--ac-z-sticky);
 }
 header {
   height: var(--ac-app-bar-height);

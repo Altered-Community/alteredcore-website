@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -35,6 +36,10 @@ export class AccountPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly overlay = inject(AcOverlayService);
+  private readonly destroyRef = inject(DestroyRef);
+  private loadToken = 0;
+  private lastPlus = false;
+  private confirmOpen = false;
 
   private readonly tooltipUid = ++nextEmailTooltipId;
   protected readonly profileEmailTooltipId = `account-profile-email-tip-${this.tooltipUid}`;
@@ -54,20 +59,37 @@ export class AccountPage implements OnInit {
   );
 
   ngOnInit(): void {
-    const plus = this.route.snapshot.queryParamMap.has('plus');
-    void this.load(plus);
+    if (this.route.queryParamMap) {
+      this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+        this.lastPlus = params.has('plus');
+        void this.load(this.lastPlus);
+      });
+    } else {
+      this.lastPlus = this.route.snapshot.queryParamMap.has('plus');
+      void this.load(this.lastPlus);
+    }
+  }
+
+  protected reload(): void {
+    this.notice.set(null);
+    void this.load(this.lastPlus);
   }
 
   private async load(plus: boolean): Promise<void> {
+    const token = ++this.loadToken;
     this.loading.set(true);
     try {
       const res = await this.api.getAccount(plus);
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.account.set(res);
       this.langPref.set(res.langPref);
     } catch {
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.notice.set({ tone: 'danger', text: $localize`:@@common.error:Une erreur est survenue.` });
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken && !this.destroyRef.destroyed) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -105,9 +127,14 @@ export class AccountPage implements OnInit {
         });
         this.notice.set({
           tone: 'success',
-          text: subscribe
+          text: res.subscribed
             ? $localize`:@@account.newsletter.subscribed:Vous êtes inscrit à la newsletter.`
             : $localize`:@@account.newsletter.unsubscribed:Vous êtes désinscrit de la newsletter.`,
+        });
+      } else if (!res.ok) {
+        this.notice.set({
+          tone: 'danger',
+          text: res.error ?? $localize`:@@account.newsletter.error:Le service de newsletter n'a pas répondu. Réessayez plus tard.`,
         });
       }
     } catch {
@@ -121,24 +148,35 @@ export class AccountPage implements OnInit {
   }
 
   protected async confirmDelete(): Promise<void> {
-    if (this.deleting()) return;
+    if (this.deleting() || this.confirmOpen) return;
+    this.confirmOpen = true;
     const extraNote = this.account()?.hasKcSub
       ? ` ${$localize`:@@account.delete.kcNote:Votre compte Altered (altered.gg) ne sera pas affecté.`}`
       : '';
-    const ok = await firstValueFrom(
-      openConfirm(this.overlay, {
-        title: $localize`:@@account.delete.title:Supprimer le compte`,
-        message: `${$localize`:@@account.delete.confirm:Cela supprimera définitivement votre compte sur ce site. Cette action est irréversible.`}${extraNote}`,
-        confirmLabel: $localize`:@@account.delete.confirmBtn:Oui, supprimer mon compte`,
-        icon: 'trash-2',
-        danger: true,
-      }),
-    );
-    if (!ok) return;
+    let ok: boolean;
+    try {
+      ok = await firstValueFrom(
+        openConfirm(this.overlay, {
+          title: $localize`:@@account.delete.title:Supprimer le compte`,
+          message: `${$localize`:@@account.delete.confirm:Cela supprimera définitivement votre compte sur ce site. Cette action est irréversible.`}${extraNote}`,
+          confirmLabel: $localize`:@@account.delete.confirmBtn:Oui, supprimer mon compte`,
+          icon: 'trash-2',
+          danger: true,
+        }),
+      );
+    } finally {
+      this.confirmOpen = false;
+    }
+    if (!ok || this.destroyRef.destroyed) return;
     this.deleting.set(true);
     try {
-      await this.auth.deleteAccount();
-      void this.router.navigateByUrl('/');
+      const res = await this.auth.deleteAccount();
+      if (res.ok) {
+        void this.router.navigateByUrl('/');
+      } else {
+        this.notice.set({ tone: 'danger', text: $localize`:@@common.error:Une erreur est survenue.` });
+        this.deleting.set(false);
+      }
     } catch {
       this.notice.set({ tone: 'danger', text: $localize`:@@common.error:Une erreur est survenue.` });
       this.deleting.set(false);

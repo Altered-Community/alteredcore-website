@@ -5,14 +5,19 @@ import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.ser
 import type { FormatRules } from './format-rules';
 import { deckApiUrl } from '../../../core/http/prefetch';
 import { uiLocale } from '../../../core/i18n/locale.service';
-import type { AltArtOverrides, Deck, DeckWrite } from './models';
+import { canonicalOf } from './card-suggestions';
+import { expand as expandPrints, isPinnedPrint, printKey, runs } from './deck-prints';
+import type { AltArtOverrides, Deck, DeckWrite, PrintQuantity } from './models';
 
 /** Builds the PATCH payload that increments or appends one copy of `cardRef` while preserving `altArtOverrides`. */
 export function buildAddCardPatch(deck: Deck, cardRef: string): Partial<DeckWrite> {
   const normalize = (lines: readonly { cardReference?: string; quantity?: number }[] | null | undefined) =>
     (lines ?? [])
-      .filter((l): l is { cardReference: string; quantity?: number } => typeof l?.cardReference === 'string' && l.cardReference !== '')
-      .map((l) => ({ cardReference: l.cardReference, quantity: Math.max(1, Math.round(l.quantity ?? 1)) }));
+      .filter(
+        (l): l is { cardReference: string; quantity: number } =>
+          typeof l?.cardReference === 'string' && l.cardReference !== '' && Math.round(l.quantity ?? 0) > 0,
+      )
+      .map((l) => ({ cardReference: l.cardReference, quantity: Math.round(l.quantity) }));
 
   const canonical = normalize(deck.canonicalCards);
   let deckCards: { cardReference: string; quantity: number }[];
@@ -21,19 +26,39 @@ export function buildAddCardPatch(deck: Deck, cardRef: string): Partial<DeckWrit
   if (canonical.length > 0) {
     deckCards = canonical;
     if (deck.altArtOverrides != null) {
+      const cardsCopy: Record<string, PrintQuantity[]> = {};
+      for (const [k, v] of Object.entries(deck.altArtOverrides.cards ?? {})) {
+        cardsCopy[k] = v.map((r) => ({ reference: r.reference, quantity: r.quantity }));
+      }
       altArtOverrides = {
-        cards: deck.altArtOverrides.cards ? { ...deck.altArtOverrides.cards } : {},
-        tokens: Array.isArray(deck.altArtOverrides.tokens) ? [...deck.altArtOverrides.tokens] : [],
+        cards: cardsCopy,
+        tokens: Array.isArray(deck.altArtOverrides.tokens)
+          ? deck.altArtOverrides.tokens.map((t) => ({ reference: t.reference, quantity: t.quantity }))
+          : [],
       };
+    }
+    const targetKey = printKey(cardRef);
+    const existing = deckCards.find((line) => printKey(line.cardReference) === targetKey);
+    let canonRef: string;
+    if (existing) {
+      existing.quantity += 1;
+      canonRef = existing.cardReference;
+    } else {
+      canonRef = canonicalOf(cardRef);
+      deckCards.push({ cardReference: canonRef, quantity: 1 });
+    }
+    if (isPinnedPrint(cardRef, canonRef)) {
+      altArtOverrides ??= { cards: {}, tokens: [] };
+      const cards = altArtOverrides.cards ?? (altArtOverrides.cards = {});
+      cards[canonRef] = runs([...expandPrints(cards[canonRef]), cardRef]);
     }
   } else {
     const prints = normalize(deck.cards);
     deckCards = prints.length > 0 ? prints : normalize(deck.deckCards);
+    const existing = deckCards.find((line) => line.cardReference === cardRef);
+    if (existing) existing.quantity += 1;
+    else deckCards.push({ cardReference: cardRef, quantity: 1 });
   }
-
-  const existing = deckCards.find((line) => line.cardReference === cardRef);
-  if (existing) existing.quantity += 1;
-  else deckCards.push({ cardReference: cardRef, quantity: 1 });
 
   const patch: Partial<DeckWrite> = { deckCards };
   if (altArtOverrides !== null) patch.altArtOverrides = altArtOverrides;
@@ -128,21 +153,23 @@ export class DecksApiService {
    * that brings no new deck, ends the loop (each further request would return the same decks).
    */
   listAllMine(itemsPerPage = 100, maxPages = 50): Observable<Deck[]> {
-    const seen = new Set<string>();
-    const fetch = (page: number) =>
-      this.listMine(page, itemsPerPage).pipe(
-        map((body) => {
-          const decks = Array.isArray(body) ? body : (body.member ?? []);
-          const fresh = decks.filter((d) => !seen.has(d.id)).length;
-          decks.forEach((d) => seen.add(d.id));
-          return { page, decks, last: decks.length !== itemsPerPage || fresh === 0 };
-        }),
+    return defer(() => {
+      const seen = new Set<string>();
+      const fetch = (page: number) =>
+        this.listMine(page, itemsPerPage).pipe(
+          map((body) => {
+            const decks = Array.isArray(body) ? body : (body.member ?? []);
+            const fresh = decks.filter((d) => !seen.has(d.id)).length;
+            decks.forEach((d) => seen.add(d.id));
+            return { page, decks, last: decks.length !== itemsPerPage || fresh === 0 };
+          }),
+        );
+      return fetch(1).pipe(
+        expand(({ page, last }) => (last || page >= maxPages ? EMPTY : fetch(page + 1))),
+        reduce((all: Deck[], { decks }) => [...all, ...decks], []),
+        map((all) => [...new Map(all.map((d) => [d.id, d])).values()]),
       );
-    return fetch(1).pipe(
-      expand(({ page, last }) => (last || page >= maxPages ? EMPTY : fetch(page + 1))),
-      reduce((all: Deck[], { decks }) => [...all, ...decks], []),
-      map((all) => [...new Map(all.map((d) => [d.id, d])).values()]),
-    );
+    });
   }
 
   /**

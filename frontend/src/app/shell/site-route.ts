@@ -1,22 +1,31 @@
 import { runtimeConfig } from '../core/bootstrap/site-bootstrap.service';
-import { isRawPhpPagePath } from '../core/features/feature-manifest';
+import { isRawPhpPagePath, stripBaseUrlFromPath } from '../core/features/feature-manifest';
 
 export interface SiteRouteTarget {
   path: string;
-  queryParams?: Record<string, string>;
+  queryParams?: Record<string, string | string[]>;
+  fragment?: string;
 }
+
+const URI_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 
 export function resolveSiteRoute(
   url: string,
   baseUrl: string,
   codePageSlugs: readonly string[] = runtimeConfig().flags.codePageSlugs ?? [],
 ): string | null {
-  if (!url || url === '#') return null;
-  if (/^https?:\/\//i.test(url) || url.startsWith('//')) return null;
-  const base = baseUrl.replace(/\/+$/, '');
-  const rel = base && url.startsWith(base) ? url.slice(base.length) : url;
+  const trimmed = (url || '').trim();
+  if (!trimmed || trimmed === '#') return null;
+  if (URI_SCHEME_RE.test(trimmed) || trimmed.startsWith('//')) return null;
+  const rel = stripBaseUrlFromPath(trimmed, baseUrl);
   const normalized = rel.startsWith('/') ? rel : `/${rel}`;
-  if (isRawPhpPagePath(normalized, codePageSlugs) || normalized.startsWith('/admin') || normalized.startsWith('/auth/')) {
+  const pathOnly = normalized.split(/[?#]/, 1)[0];
+  if (
+    isRawPhpPagePath(normalized, codePageSlugs) ||
+    pathOnly === '/admin' ||
+    pathOnly.startsWith('/admin/') ||
+    pathOnly.startsWith('/auth/')
+  ) {
     return null;
   }
   return normalized;
@@ -29,13 +38,30 @@ export function resolveSiteRouteTarget(
 ): SiteRouteTarget | null {
   const rel = resolveSiteRoute(url, baseUrl, codePageSlugs);
   if (!rel) return null;
-  const qIndex = rel.indexOf('?');
-  if (qIndex < 0) return { path: rel };
-  const path = rel.slice(0, qIndex) || '/';
-  const params = new URLSearchParams(rel.slice(qIndex + 1));
-  const queryParams: Record<string, string> = {};
-  params.forEach((v, k) => {
-    queryParams[k] = v;
-  });
-  return Object.keys(queryParams).length ? { path, queryParams } : { path };
+  const hashIndex = rel.indexOf('#');
+  const withoutHash = hashIndex >= 0 ? rel.slice(0, hashIndex) : rel;
+  const fragment = hashIndex >= 0 ? rel.slice(hashIndex + 1) : undefined;
+  const qIndex = withoutHash.indexOf('?');
+  const path = (qIndex >= 0 ? withoutHash.slice(0, qIndex) : withoutHash) || '/';
+
+  const target: SiteRouteTarget = { path };
+  if (qIndex >= 0) {
+    const params = new URLSearchParams(withoutHash.slice(qIndex + 1));
+    const queryParams: Record<string, string | string[]> = {};
+    params.forEach((v, k) => {
+      if (Object.hasOwn(queryParams, k)) {
+        const prev = queryParams[k];
+        queryParams[k] = Array.isArray(prev) ? [...prev, v] : [prev, v];
+      } else {
+        queryParams[k] = v;
+      }
+    });
+    if (Object.keys(queryParams).length) {
+      target.queryParams = queryParams;
+    }
+  }
+  if (fragment) {
+    target.fragment = fragment;
+  }
+  return target;
 }

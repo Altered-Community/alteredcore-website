@@ -16,7 +16,7 @@ import { AcFeatureLink } from '../../ui/feature-link/feature-link';
 import { AcRichContent } from '../../ui/rich-content/rich-content';
 import { FavoritesService } from '../../features/shared/domain/favorites.service';
 import { FeatureAccess } from './feature-access.service';
-import { FEATURE_BY_SLUG, FEATURE_IDS } from './feature-manifest';
+import { FEATURE_BY_SLUG, FEATURE_IDS, extractPageSlug, stripBaseUrlFromPath } from './feature-manifest';
 
 function mountBootstrap(patch: RuntimeConfigPatch): void {
   document.getElementById('ac-bootstrap')?.remove();
@@ -146,5 +146,13 @@ describe('FeatureAccess & feature-aware seams', () => {
     expect(FEATURE_BY_SLUG.get('deckbuilder')).toBe('rebuilder');
     expect(FEATURE_BY_SLUG.get('vote')).toBe('deck-vote');
     expect(FEATURE_BY_SLUG.get('equinox-import')).toBe('equinox-import');
+  });
+
+  it('stripBaseUrlFromPath checks path boundaries and extractPageSlug handles relative baseUrl on absolute same-origin URLs', () => {
+    expect(stripBaseUrlFromPath('/apple/pages/cards', '/app')).toBe('/apple/pages/cards');
+    expect(stripBaseUrlFromPath('/app/pages/cards', '/app')).toBe('/pages/cards');
+    expect(stripBaseUrlFromPath('/app', '/app')).toBe('/');
+    expect(extractPageSlug('https://example.org/sub/pages/events?tab=1', '/sub', 'https://example.org')).toBe('events');
+    expect(extractPageSlug('https://evil.org/sub/pages/events', '/sub', 'https://example.org')).toBeNull();
   });
 });

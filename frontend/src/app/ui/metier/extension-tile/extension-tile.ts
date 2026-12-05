@@ -12,5 +12,9 @@ export class AcExtensionTile {
   readonly extension = input.required<SetInfo>();
   readonly selected = model(false);
   protected readonly logo = computed(() => setImageUrl(this.extension().reference));
-  protected readonly background = computed(() => `url('${setBackgroundUrl(this.extension().reference)}')`);
+  protected readonly background = computed(() => {
+    const raw = setBackgroundUrl(this.extension().reference);
+    const escaped = raw.replace(/[\r\n\0]/g, '').replace(/[\\')]/g, '\\$&');
+    return `url('${escaped}')`;
+  });
 }

@@ -129,7 +129,56 @@ describe('ImportDeckOverlay (list)', () => {
 });
 
 describe('parseDecklist', () => {
-  it('adds up the lines of one card, up to 99 copies, and leaves out a line at 0', () => {
-    expect(parseDecklist('60 ALT_CORE_B_AX_04_C\nALT_CORE_B_AX_04_C x50\n0 ALT_CORE_B_AX_05_C')).toEqual([{ reference: 'ALT_CORE_B_AX_04_C', quantity: 99 }]);
+  it('adds up the lines of one card, up to 99 copies, supports 3xALT_ without space, and leaves out a line at 0 (WND-022)', () => {
+    expect(parseDecklist('60 ALT_CORE_B_AX_04_C\nALT_CORE_B_AX_04_C x50\n0 ALT_CORE_B_AX_05_C\n3xALT_CORE_B_AX_06_C')).toEqual([
+      { reference: 'ALT_CORE_B_AX_04_C', quantity: 99 },
+      { reference: 'ALT_CORE_B_AX_06_C', quantity: 3 },
+    ]);
+  });
+
+  it('rejects malformed lines and multiple heroes in run(), and matches mixed-case API references (WND-022)', () => {
+    const hero2: Card = { reference: 'ALT_CORE_B_YZ_02_C', name: 'Akesha', cardType: { reference: 'HERO' }, faction: { code: 'YZ', name: 'Yzmir' } };
+    const lowerZou: Card = { ...ZOU, reference: ZOU.reference.toLowerCase() };
+    const created: DeckWrite[] = [];
+    const closed: (ImportResult | undefined)[] = [];
+    const ref = new AcOverlayRef<ImportResult, { mode: 'list' }>({ mode: 'list' });
+    ref.dialogRef = { close: (r) => closed.push(r as ImportResult | undefined) };
+    Session.signedIn = true;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AcOverlayRef, useValue: ref },
+        { provide: AuthSession, useValue: new Session() },
+        { provide: CardCatalogService, useValue: { batch: () => of([HERO, hero2, lowerZou]) } },
+        {
+          provide: DecksApiService,
+          useValue: {
+            create: (body: DeckWrite) => {
+              created.push(body);
+              return of({ id: 'srv-1', name: body.name } as Deck);
+            },
+          },
+        },
+      ],
+    });
+    const cmp = TestBed.createComponent(ImportDeckOverlay).componentInstance as unknown as Harness;
+
+    // Malformed line is rejected instead of silently dropped
+    cmp.text.set(`1 ${HERO.reference}\n3 ALT_CORE-B_AX_04_C`);
+    cmp.run();
+    expect(cmp.error()).toContain('ALT_CORE-B_AX_04_C');
+    expect(created).toEqual([]);
+
+    // Multiple heroes are rejected
+    cmp.text.set(`1 ${HERO.reference}\n1 ${hero2.reference}\n3 ${ZOU.reference}`);
+    cmp.run();
+    expect(cmp.error()).toBeTruthy();
+    expect(created).toEqual([]);
+
+    // Comment lines are ignored and lowercase API reference matches uppercased parsed ref
+    cmp.text.set(`# my deck\n1 ${HERO.reference}\n3x${ZOU.reference}`);
+    cmp.run();
+    expect(created).toHaveLength(1);
+    expect(closed).toEqual([{ deckId: 'srv-1' }]);
   });
 });

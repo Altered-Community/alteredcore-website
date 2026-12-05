@@ -1,8 +1,9 @@
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, type CdkDragDrop } from '@angular/cdk/drag-drop';
-import { Component, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { uiLocale } from '../../../core/i18n/locale.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
-import { localizedText } from '../../shared/domain/models';
+import { typeOf } from '../../shared/domain/deck-rules';
+import { displayName } from '../../shared/domain/deck-store';
 import type { HydratedLine } from '../../shared/domain/models';
 import {
   HAND_SIZE,
@@ -41,6 +42,7 @@ import { openPlayZone } from '../play-zone/play-zone.overlay';
 })
 export class TestHand {
   private readonly overlay = inject(AcOverlayService);
+  private readonly destroyRef = inject(DestroyRef);
   /** « Mode jeu » is desktop only: hidden in the compact layout. */
   protected readonly compact = inject(AcBreakpointService).compact;
   readonly lines = input.required<HydratedLine[]>();
@@ -49,8 +51,16 @@ export class TestHand {
   private readonly drawn = signal(0);
 
   private readonly pool = computed(() => handPool(this.lines()));
-  /** Changes with the deck contents only, not with late card data (a new `pool` array each time). */
-  private readonly poolSize = computed(() => this.pool().length);
+  protected readonly poolSize = computed(() => this.pool().length);
+  /** Game mode setup commits `STARTING_MANA` cards; disable entering Game mode when fewer cards exist. */
+  protected readonly canPlayGame = computed(() => this.poolSize() >= STARTING_MANA);
+  /** Changes with deck references/quantities (catches equal-size guest deck switch), not late unique faces. */
+  private readonly poolSignature = computed(() =>
+    this.lines()
+      .filter((l) => l.quantity > 0 && typeOf(l.card) !== 'HERO')
+      .map((l) => `${l.card.reference}:${l.quantity}`)
+      .join('|'),
+  );
   protected readonly hand = computed(() => {
     const pool = this.pool();
     const ids = this.game()?.hand ?? this.order().slice(0, this.drawn());
@@ -78,10 +88,21 @@ export class TestHand {
   };
 
   constructor() {
-    // New deck contents (loaded, or another deck): deal again.
+    // New deck contents (loaded, or another deck): deal again; clear ghost state when empty.
     effect(() => {
-      const size = this.poolSize();
-      untracked(() => (size ? this.newHand() : this.order.set([])));
+      const sig = this.poolSignature();
+      untracked(() => {
+        if (!sig) {
+          this.order.set([]);
+          this.drawn.set(0);
+          this.game.set(null);
+          return;
+        }
+        if (this.game() && this.pool().length < STARTING_MANA) {
+          this.game.set(null);
+        }
+        this.newHand();
+      });
     });
     // Window narrowed to the compact layout during a game: back to the plain hand.
     effect(() => {
@@ -110,6 +131,7 @@ export class TestHand {
       this.game.set(null);
       return;
     }
+    if (!this.canPlayGame()) return;
     this.game.set(newGame([]));
     this.newHand();
   }
@@ -129,7 +151,8 @@ export class TestHand {
     }
     this.overlay
       .open<PlayActionsSheet, PlayAction, { zone: PlayZone }>(PlayActionsSheet, { title: this.labels.actions, width: 360, data: { zone } })
-      .afterClosed.subscribe((action) => {
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((action) => {
         if (action === 'zoom') openCardZoom(this.overlay, { card: card.card });
         else if (action) this.move(card.id, action);
       });
@@ -150,7 +173,7 @@ export class TestHand {
   }
 
   protected cardLabel(c: DrawnCard): string {
-    const name = localizedText(c.card.name, cardLocale()) || c.card.reference;
+    const name = displayName(c.card);
     return this.setup() ? $localize`:@@deck.play.pickLabel:${name}:name: : mettre en mana` : $localize`:@@deck.play.cardLabel:${name}:name: : actions`;
   }
 

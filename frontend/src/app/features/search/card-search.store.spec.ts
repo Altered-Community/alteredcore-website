@@ -200,4 +200,57 @@ describe('CardSearchStore (infinite scroll)', () => {
     await answer(page2Reqs[0], 2, 3);
     expect(store.cards().length).toBe(PAGE_SIZE.all * 2);
   });
+
+  it('clearAll() resets environment to all in Frontier decks (WND-017)', async () => {
+    store.configure('all', 'AX', 'frontier');
+    expect(store.filters().environment).toBe('frontier');
+    await answer(pending()[0], 1, 1);
+
+    store.clearAll();
+    expect(store.filters().environment).toBe('all');
+    expect(store.chips().some((c) => c.label === 'Frontier')).toBe(false);
+    const req = pending().at(-1)!;
+    expect(req.request.params.has('format')).toBe(false);
+    await answer(req, 1, 1);
+  });
+});
+
+describe('CardSearchStore (account sign-out reset, WND-043)', () => {
+  it('clears previous user cards and total when auth logs out on an account source', async () => {
+    const { signal } = await import('@angular/core');
+    const { AuthSession } = await import('../../core/auth/auth.service');
+    const loggedIn = signal(true);
+    TestBed.configureTestingModule({
+      providers: [
+        CardSearchStore,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthSession,
+          useValue: { isLoggedIn: loggedIn.asReadonly(), username: signal('alice').asReadonly(), login: () => undefined },
+        },
+      ],
+    });
+    const store = TestBed.inject(CardSearchStore);
+    const http = TestBed.inject(HttpTestingController);
+    flushFormats(http);
+
+    store.configure('favorites', null);
+    TestBed.tick();
+    http.expectOne((r) => r.url.includes('/api/cards/favorites-search')).flush({
+      member: [{ reference: 'ALT_CORE_B_AX_01_C', name: 'Akesha' }],
+      totalItems: 1,
+      lastPage: 1,
+    });
+    await new Promise((r) => setTimeout(r));
+    TestBed.tick();
+    expect(store.total()).toBe(1);
+    expect(store.cards()).toHaveLength(1);
+
+    loggedIn.set(false);
+    TestBed.tick();
+    expect(store.total()).toBe(0);
+    expect(store.cards()).toEqual([]);
+    http.verify();
+  });
 });

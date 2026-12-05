@@ -4,7 +4,7 @@
   </header>
 
   @if (notice(); as n) {
-    <div class="ac-notice" [class.ac-notice--success]="n.tone === 'success'" [class.ac-notice--danger]="n.tone === 'danger'" role="status">
+    <div class="ac-notice" [class.ac-notice--success]="n.tone === 'success'" [class.ac-notice--danger]="n.tone === 'danger'" [attr.role]="n.tone === 'danger' ? 'alert' : 'status'">
       <ac-icon [name]="n.tone === 'success' ? 'circle-check' : 'circle-alert'" />
       <span>{{ n.text }}</span>
     </div>
@@ -68,7 +68,7 @@
       @if (a.kcAccountUrl) {
         <hr class="ac-divider" />
         <div class="account-kc-actions">
-          <a [href]="a.kcAccountUrl" target="_blank" rel="noopener" acButton variant="secondary" size="sm" icon="square-pen" i18n="@@account.editProfile">
+          <a [href]="a.kcAccountUrl" target="_blank" rel="noopener noreferrer" acButton variant="secondary" size="sm" icon="square-pen" i18n="@@account.editProfile">
             Modifier mon profil
           </a>
           <p class="ac-text-caption ac-text-muted" i18n="@@account.editProfileNote">
@@ -161,9 +161,7 @@
 
     <section class="ac-card ac-stack">
       <h2 class="ac-section-title" i18n="@@account.delete.title">Supprimer le compte</h2>
-      <p class="ac-text-small ac-text-muted" i18n="@@account.delete.confirm">
-        Cela supprimera définitivement votre compte sur ce site. Cette action est irréversible.
-      </p>
+      <p class="ac-text-small ac-text-muted" i18n="@@account.delete.confirm">Cela supprimera définitivement votre compte sur ce site. Cette action est irréversible.</p>
       <div>
         <button
           type="button"
@@ -179,5 +177,9 @@
         </button>
       </div>
     </section>
+  } @else {
+    <div>
+      <button type="button" acButton variant="secondary" size="sm" (click)="reload()" i18n="@@common.retry">Réessayer</button>
+    </div>
   }
 </div>

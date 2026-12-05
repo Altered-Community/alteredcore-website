@@ -259,7 +259,7 @@ describe('DeckStore (guest mode)', () => {
     expect(store.legality()).toMatchObject({ state: 'illegal', rules: ['bannedCards'], errors: ['Card ALT_X is banned'] });
   });
 
-  it('refetches the same deck after an error', async () => {
+  it('refetches the same deck after an error, and does not refetch an already-loaded empty deck', async () => {
     store.load('flaky');
     TestBed.tick();
     http.expectOne((r) => r.url.endsWith('/api/decks/flaky')).flush({}, { status: 500, statusText: 'Server Error' });
@@ -271,6 +271,18 @@ describe('DeckStore (guest mode)', () => {
     await settle();
     expect(store.error()).toBeNull();
     expect(store.name()).toBe('Retour');
+
+    // Already loaded empty hero-less deck should not refetch on repeat load().
+    store.load('flaky');
+    TestBed.tick();
+    http.expectNone((r) => r.url.endsWith('/api/decks/flaky'));
+  });
+
+  it('normalizes legacy guest decks with isDraft: true to isDraft: false', () => {
+    localStorage.setItem(GUEST_DECKS_KEY, JSON.stringify([{ id: 'guest-legacy', name: 'Legacy', format: 'standard', isDraft: true, guest: true }]));
+    TestBed.inject(GuestDeckService).reload();
+    store.load('guest-legacy');
+    expect(store.isDraft()).toBe(false);
   });
 });
 
@@ -577,6 +589,30 @@ describe('DeckStore (signed in)', () => {
     kept.flush({ id: 'source', name: 'En cours' });
     expect(store.saveState()).toBe('saved');
   });
+
+  it('ignores stale makePublic/setArchived/delete responses after switching decks', async () => {
+    let pubOk = false;
+    store.makePublic().subscribe((r) => (pubOk = r));
+    const pubReq = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/api/decks/source'));
+
+    store.load('other');
+    TestBed.tick();
+    http.expectOne((r) => r.url.endsWith('/api/decks/other')).flush({ id: 'other', name: 'Autre', format: 'standard', isPublic: false, isDraft: false, cards: [] });
+    await settle();
+
+    pubReq.flush({ id: 'source', isPublic: true });
+    expect(pubOk).toBe(true);
+    expect(store.deckId()).toBe('other');
+    expect(store.isPublic()).toBe(false);
+  });
+
+  it('does not mark dirty or schedule PATCH on no-op setQuantity()', () => {
+    const martengale: Card = { reference: 'ALT_CORE_B_LY_04_C', name: 'Martengale', cardType: { reference: 'CHARACTER' } };
+    store.setQuantity(martengale, 2);
+    expect(store.dirty()).toBe(false);
+    store.flush();
+    http.expectNone((r) => r.method === 'PATCH');
+  });
 });
 
 describe('DeckStore.createDeck (signed in)', () => {
@@ -713,6 +749,51 @@ describe('DeckStore.moveToAccount (signed in)', () => {
     expect(store.saveError()).toBe('Impossible d’enregistrer le deck sur votre compte (HTTP 500).');
     expect(store.deckId()).toBe(guestId);
     expect(stored().map((d) => d.id)).toEqual([guestId]);
+    expect(store.migrating()).toBe(false);
+  });
+
+  it('preserves guest deck edits made while moveToAccount() POST is in flight and exposes migrating()', () => {
+    let migratedId: string | null = null;
+    store.moveToAccount().subscribe((r) => (migratedId = r));
+    expect(store.migrating()).toBe(true);
+    const req = postReq();
+
+    // User edits the guest deck while POST /api/decks is still running.
+    store.setQuantity(zou, 3);
+    store.rename('Moyo Edited');
+
+    req.flush({ id: 'account-deck-2', name: 'Moyo' });
+    expect(migratedId).toBe('account-deck-2');
+    expect(store.migrating()).toBe(false);
+    expect(store.deckId()).toBe('account-deck-2');
+    expect(store.isGuest()).toBe(false);
+    expect(store.name()).toBe('Moyo Edited');
+    expect(store.quantityOf(zou.reference)).toBe(3);
+    expect(store.dirty()).toBe(true);
+
+    // Flushing sends the preserved edits onto the new account deck.
+    store.flush();
+    const patch = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/api/decks/account-deck-2'));
+    expect(patch.request.body).toMatchObject({
+      name: 'Moyo Edited',
+      deckCards: [
+        { cardReference: hero.reference, quantity: 1 },
+        { cardReference: zou.reference, quantity: 3 },
+      ],
+    });
+    patch.flush({ id: 'account-deck-2', name: 'Moyo Edited' });
+    expect(store.dirty()).toBe(false);
+  });
+
+  it('clears saving and migrating when moveToAccount() subscriber unsubscribes mid-flight', () => {
+    const sub = store.moveToAccount().subscribe();
+    expect(store.saving()).toBe(true);
+    expect(store.migrating()).toBe(true);
+    const req = postReq();
+    sub.unsubscribe();
+    expect(req.cancelled).toBe(true);
+    expect(store.saving()).toBe(false);
+    expect(store.migrating()).toBe(false);
   });
 });
 

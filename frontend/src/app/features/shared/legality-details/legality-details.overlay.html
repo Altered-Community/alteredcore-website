@@ -20,7 +20,7 @@
     <section>
       <h3 i18n="@@deck.legality.rules">Erreurs de légalité</h3>
       <ul>
-        @for (r of rules; track r) {
+        @for (r of rules; track $index) {
           <li>{{ r }}</li>
         }
       </ul>

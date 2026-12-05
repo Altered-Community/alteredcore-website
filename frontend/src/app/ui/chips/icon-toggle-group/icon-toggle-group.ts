@@ -3,7 +3,7 @@ import { Component, input, model } from '@angular/core';
 /** Multi-toggle group of icon buttons (rarity filter). */
 @Component({
   selector: 'ac-icon-toggle-group',
-  host: { role: 'group', '[attr.aria-label]': 'ariaLabel()', '[style.--cols]': 'options().length' },
+  host: { role: 'group', '[attr.aria-label]': 'ariaLabel() || null', '[style.--cols]': 'options().length' },
   templateUrl: './icon-toggle-group.html',
   styleUrl: './icon-toggle-group.scss',
 })

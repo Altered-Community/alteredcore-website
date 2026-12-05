@@ -7,5 +7,5 @@ import { Component, input } from '@angular/core';
   styleUrl: './logic-divider.scss',
 })
 export class AcLogicDivider {
-  readonly label = input('et');
+  readonly label = input($localize`:@@ui.logicDivider.and:et`);
 }

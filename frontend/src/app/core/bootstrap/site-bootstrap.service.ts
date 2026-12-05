@@ -187,6 +187,7 @@ export class SiteBootstrapService {
   private readonly doc = inject(DOCUMENT);
   private readonly http = inject(HttpClient, { optional: true });
   private readonly state = signal<SiteBootstrapPayload>(activePayload ?? readBootstrapPayload(this.doc));
+  private refreshSeq = 0;
 
   readonly payload = this.state.asReadonly();
   readonly baseUrl = computed(() => this.state().baseUrl);
@@ -268,12 +269,15 @@ export class SiteBootstrapService {
 
   /** Update user + optional fresh CSRF token after login/logout/expiry. */
   setAuthState(user: SiteUser | null, csrf?: string): void {
+    this.refreshSeq++;
     const nextCsrf = csrf ?? this.state().csrf;
     this.state.update((prev) => {
-      const next = {
+      const clearAdminFlag = user === null && Boolean(prev.user?.isAdmin);
+      const next: SiteBootstrapPayload = {
         ...prev,
         user,
         csrf: nextCsrf,
+        flags: clearAdminFlag ? { ...prev.flags, isAdmin: false } : prev.flags,
       };
       activePayload = next;
       return next;
@@ -301,12 +305,14 @@ export class SiteBootstrapService {
 
   async refresh(): Promise<void> {
     if (!this.http) return;
+    const seq = ++this.refreshSeq;
     try {
       const next = await firstValueFrom(
         this.http.get<RuntimeConfigPatch>(this.siteUrl('/api/v1/site/bootstrap')),
       );
+      if (seq !== this.refreshSeq) return;
       if (next && typeof next === 'object') {
-        const merged = mergeBootstrapPayload(next);
+        const merged = mergeBootstrapPayload(next, this.state());
         activePayload = merged;
         setSiteLocale(merged.lang);
         this.state.set(merged);

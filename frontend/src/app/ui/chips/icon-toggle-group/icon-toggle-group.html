@@ -1,8 +1,8 @@
 @for (o of options(); track o.value) {
-  <button type="button" [attr.aria-pressed]="values().includes(o.value)" [title]="o.label" (click)="toggle(o.value)">
+  <button type="button" [attr.aria-pressed]="values().includes(o.value)" [attr.aria-label]="o.label" [title]="o.label" (click)="toggle(o.value)">
     <img [src]="o.icon" alt="" />
     @if (o.short) {
-      <span>{{ o.short }}</span>
+      <span aria-hidden="true">{{ o.short }}</span>
     } @else {
       <span class="ac-sr-only">{{ o.label }}</span>
     }

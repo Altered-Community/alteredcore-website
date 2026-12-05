@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
@@ -21,19 +21,37 @@ import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 /** Copies of one card at most, as the Equinox import (`equinox-csv.ts`) and the decks API allow. */
 const MAX_QUANTITY = 99;
 
-/** Parses "3 ALT_CORE_B_AX_04_C" / "ALT_… x3" lines into reference → quantity (1 to 99; a line at 0 is left out). */
-export function parseDecklist(text: string): { reference: string; quantity: number }[] {
+const DECKLIST_LEADING_QTY = /^(\d{1,3})\s*(?:[x×]\s*|\s+)(ALT_[A-Z0-9_]+)$/i;
+const DECKLIST_TRAILING_QTY = /^(ALT_[A-Z0-9_]+)\s*(?:[x×]\s*|\s+)(\d{1,3})$/i;
+
+/** Parses decklist text and also collects unrecognized non-comment lines so typos are never silently dropped. */
+export function parseDecklistDetailed(text: string): {
+  rows: { reference: string; quantity: number }[];
+  invalidLines: string[];
+} {
   const out = new Map<string, number>();
+  const invalidLines: string[] = [];
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
-    if (!line) continue;
-    const m = /^(\d{1,3})\s*[x×]?\s+(ALT_[A-Z0-9_]+)$/i.exec(line) ?? /^(ALT_[A-Z0-9_]+)\s*[x×]?\s*(\d{1,3})$/i.exec(line);
-    if (!m) continue;
+    if (!line || line.startsWith('#') || line.startsWith('//')) continue;
+    const m = DECKLIST_LEADING_QTY.exec(line) ?? DECKLIST_TRAILING_QTY.exec(line);
+    if (!m) {
+      invalidLines.push(line);
+      continue;
+    }
     const [qty, ref] = /^\d/.test(m[1]) ? [Number(m[1]), m[2]] : [Number(m[2]), m[1]];
     const key = ref.toUpperCase();
     out.set(key, (out.get(key) ?? 0) + qty);
   }
-  return [...out].filter(([, quantity]) => quantity > 0).map(([reference, quantity]) => ({ reference, quantity: Math.min(quantity, MAX_QUANTITY) }));
+  const rows = [...out]
+    .filter(([, quantity]) => quantity > 0)
+    .map(([reference, quantity]) => ({ reference, quantity: Math.min(quantity, MAX_QUANTITY) }));
+  return { rows, invalidLines };
+}
+
+/** Parses "3 ALT_CORE_B_AX_04_C" / "3xALT_…" / "ALT_… x3" lines into reference → quantity (1 to 99; 0 left out). */
+export function parseDecklist(text: string): { reference: string; quantity: number }[] {
+  return parseDecklistDetailed(text).rows;
 }
 
 export type ImportMode = 'list' | 'equinox';
@@ -53,7 +71,7 @@ export interface ImportResult {
 })
 export class ImportDeckOverlay {
   protected readonly ref = inject<AcOverlayRef<ImportResult, { mode: ImportMode }>>(AcOverlayRef);
-  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly api = inject(CardCatalogService);
   private readonly guests = inject(GuestDeckService);
   private readonly decksApi = inject(DecksApiService);
@@ -92,6 +110,16 @@ export class ImportDeckOverlay {
     );
   }
 
+  protected setMode(next: ImportMode | undefined): void {
+    if (this.busy()) return;
+    this.mode.set(next ?? 'list');
+  }
+
+  protected onTextInput(event: Event): void {
+    const el = event.target;
+    if (el instanceof HTMLTextAreaElement) this.text.set(el.value);
+  }
+
   protected setFormat(value: string): void {
     this.format.set(this.formatList.find((f) => f.value === value)?.value ?? 'standard');
   }
@@ -99,66 +127,86 @@ export class ImportDeckOverlay {
   protected signIn(): void {
     this.overlay?.yieldHistoryToNavigation();
     this.ref.close();
-    if (this.auth.login) this.auth.login();
-    else void this.router.navigateByUrl('/pages/login', { replaceUrl: true });
+    this.auth.login();
   }
 
   run(): void {
-    const rows = parseDecklist(this.text());
+    if (this.busy()) return;
+    const { rows, invalidLines } = parseDecklistDetailed(this.text());
+    if (invalidLines.length) {
+      const sample = invalidLines.slice(0, 3).join(', ');
+      this.error.set($localize`:@@decks.import.invalidLines:Lignes non reconnues : ${sample}:lines:. Corrigez la liste puis réessayez.`);
+      return;
+    }
     if (!rows.length) {
       this.error.set($localize`:@@decks.import.noLines:Aucune ligne reconnue. Format attendu : « quantité référence ».`);
       return;
     }
     this.setBusy(true);
     this.error.set(null);
-    this.api.batch(rows.map((r) => r.reference), cardLocale()).subscribe({
-      error: () => {
-        this.setBusy(false);
-        this.error.set($localize`:@@decks.import.errCards:Impossible de vérifier les cartes de la liste. Réessayez.`);
-      },
-      next: (cards) => {
-        const byRef = new Map(cards.map((c) => [c.reference, c]));
-        // A reference the cards API does not know would make a deck line without a card.
-        const unknown = rows.filter((r) => !byRef.has(r.reference)).map((r) => r.reference);
-        if (unknown.length) {
+    this.api
+      .batch(
+        rows.map((r) => r.reference),
+        cardLocale(),
+      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        error: () => {
           this.setBusy(false);
-          this.error.set($localize`:@@decks.import.unknownRefs:Références inconnues : ${unknown.join(', ')}:refs:. Corrigez la liste puis réessayez.`);
-          return;
-        }
-        let hero: DeckHero | null = null;
-        const lines: DeckCardLine[] = rows.map((r) => {
-          const card = byRef.get(r.reference)!;
-          if (typeOf(card) === 'HERO' && !hero) {
-            hero = {
-              reference: card.reference,
-              name: localizedText(card.name, cardLocale()) || card.reference,
-              faction: card.faction?.code ?? factionFromReference(card.reference),
-            };
+          this.error.set($localize`:@@decks.import.errCards:Impossible de vérifier les cartes de la liste. Réessayez.`);
+        },
+        next: (cards) => {
+          const byRef = new Map(cards.map((c) => [c.reference.toUpperCase(), c]));
+          // A reference the cards API does not know would make a deck line without a card.
+          const unknown = rows.filter((r) => !byRef.has(r.reference)).map((r) => r.reference);
+          if (unknown.length) {
+            this.setBusy(false);
+            this.error.set($localize`:@@decks.import.unknownRefs:Références inconnues : ${unknown.join(', ')}:refs:. Corrigez la liste puis réessayez.`);
+            return;
           }
-          return cardToLine(card, typeOf(card) === 'HERO' ? 1 : r.quantity);
-        });
-        const name = this.name().trim() || $localize`:@@decks.import.defaultName:Deck importé`;
-        const format = this.format();
-        if (!this.auth.isLoggedIn()) {
-          const deck = this.guests.create({ name, format, hero, deckCards: lines });
-          this.setBusy(false);
-          this.ref.close({ deckId: deck.id });
-          return;
-        }
-        // Signed in: an account deck, as « Nouveau deck » does. On a refusal the window stays open with the list.
-        const deckCards = lines.map((l) => ({ cardReference: l.cardReference, quantity: l.quantity }));
-        this.decksApi.create({ name, format, isPublic: false, isDraft: false, deckCards }).subscribe({
-          next: (deck) => {
+          const heroRows = rows.filter((r) => typeOf(byRef.get(r.reference)!) === 'HERO');
+          if (heroRows.length > 1) {
+            this.setBusy(false);
+            this.error.set($localize`:@@decks.import.multipleHeroes:La liste contient plusieurs héros. Gardez un seul héros puis réessayez.`);
+            return;
+          }
+          let hero: DeckHero | null = null;
+          const lines: DeckCardLine[] = rows.map((r) => {
+            const card = byRef.get(r.reference)!;
+            if (typeOf(card) === 'HERO' && !hero) {
+              hero = {
+                reference: card.reference,
+                name: localizedText(card.name, cardLocale()) || card.reference,
+                faction: card.faction?.code ?? factionFromReference(card.reference),
+              };
+            }
+            return cardToLine(card, typeOf(card) === 'HERO' ? 1 : r.quantity);
+          });
+          const name = this.name().trim() || $localize`:@@decks.import.defaultName:Deck importé`;
+          const format = this.format();
+          if (!this.auth.isLoggedIn()) {
+            const deck = this.guests.create({ name, format, hero, deckCards: lines });
             this.setBusy(false);
             this.ref.close({ deckId: deck.id });
-          },
-          error: (err: unknown) => {
-            this.setBusy(false);
-            this.error.set(importErrorMessage(err));
-          },
-        });
-      },
-    });
+            return;
+          }
+          // Signed in: an account deck, as « Nouveau deck » does. On a refusal the window stays open with the list.
+          const deckCards = lines.map((l) => ({ cardReference: l.cardReference, quantity: l.quantity }));
+          this.decksApi
+            .create({ name, format, isPublic: false, isDraft: false, deckCards })
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (deck) => {
+                this.setBusy(false);
+                this.ref.close({ deckId: deck.id });
+              },
+              error: (err: unknown) => {
+                this.setBusy(false);
+                this.error.set(importErrorMessage(err));
+              },
+            });
+        },
+      });
   }
 
   /** While a list is imported, a close by the user (cross, Escape, backdrop, Back) is ignored. */

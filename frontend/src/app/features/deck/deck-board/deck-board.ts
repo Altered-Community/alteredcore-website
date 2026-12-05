@@ -63,7 +63,7 @@ export class DeckBoard {
     for (const line of lines) {
       const choice = alt.choiceFor(line.card.reference);
       const members = choice ? alt.members(choice) : null;
-      if (!choice || !members || members.size < 2) {
+      if (!choice || !members || choice.options.options.length < 2) {
         out.push(line);
         continue;
       }
@@ -72,8 +72,8 @@ export class DeckBoard {
       done.add(key);
       const prints = alt.copyPrints(line.card) ?? [];
       const front = lines.find((l) => l.card.reference === prints[0])?.card ?? line.card;
-      out.push({ card: front, quantity: prints.length });
-      stacks.set(front.reference, { key, prints, issues: [...new Set([...members].flatMap((r) => issues.get(r) ?? []))] });
+      out.push({ card: front, quantity: prints.length || line.quantity });
+      stacks.set(front.reference, { key, prints: prints.length ? prints : Array<string>(line.quantity).fill(line.card.reference), issues: [...new Set([...members].flatMap((r) => issues.get(r) ?? []))] });
     }
     return { lines: out, stacks };
   });
@@ -105,6 +105,7 @@ export class DeckBoard {
 
   /** A pile's copies: of the card's whole family on a pile of its prints. */
   protected setQuantity(card: Card, quantity: number): void {
+    if (!this.editable()) return;
     if (this.altArts && this.stacks().has(card.reference)) this.altArts.setFamilyQuantity(card, quantity);
     else this.deck.setQuantity(card, quantity);
   }
@@ -127,13 +128,14 @@ export class DeckBoard {
 
   /** The brush of a card: its illustrations in this deck. */
   protected illustrate(card: Card): void {
+    if (!this.editable()) return;
     const data = this.altArts?.pickerFor(card);
     if (data) openAltArtPicker(this.overlay, displayName(card), data);
   }
 
   /** The card large, with its copies and prints when the deck can be edited (the site's card lightbox). */
   protected zoom(card: Card): void {
-    const editable = this.editable();
+    const editable = !this.readonly() && this.deck.editable();
     const controls = (c: Card) => ({
       quantity: editable ? { value: this.quantityOf(c), max: this.maxOf(c), change: (n: number) => this.setQuantity(c, n) } : undefined,
       illustrations: editable ? (this.altArts?.pickerFor(c) ?? undefined) : undefined,

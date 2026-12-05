@@ -1,7 +1,18 @@
 import { uiLocale } from './i18n/locale.service';
 
-const short = new Intl.RelativeTimeFormat(uiLocale(), { numeric: 'auto', style: 'short' });
-const long = new Intl.RelativeTimeFormat(uiLocale(), { numeric: 'auto' });
+let cachedLocale: string | null = null;
+let shortFmt: Intl.RelativeTimeFormat | null = null;
+let longFmt: Intl.RelativeTimeFormat | null = null;
+
+function formatters(): { short: Intl.RelativeTimeFormat; long: Intl.RelativeTimeFormat } {
+  const loc = uiLocale();
+  if (cachedLocale !== loc || !shortFmt || !longFmt) {
+    cachedLocale = loc;
+    shortFmt = new Intl.RelativeTimeFormat(loc, { numeric: 'auto', style: 'short' });
+    longFmt = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
+  }
+  return { short: shortFmt, long: longFmt };
+}
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -16,6 +27,7 @@ export function relativeTime(iso: string, now = Date.now()): string {
   if (!iso || Number.isNaN(t)) return '';
   const ago = Math.max(0, now - t);
   if (ago < MINUTE) return $localize`:@@time.justNow:à l’instant`;
+  const { short, long } = formatters();
   if (ago < HOUR) return short.format(-Math.floor(ago / MINUTE), 'minute');
   if (ago < DAY) return short.format(-Math.floor(ago / HOUR), 'hour');
   const days = Math.floor(ago / DAY);

@@ -128,4 +128,57 @@ describe('SearchResults digital ownership read-only badge', () => {
     expect(tile!.querySelector('ac-card-add')).not.toBeNull();
     cleanup();
   });
+
+  it('exposes physical collection steppers, aria-busy, and zoom button in browse list view (WND-019)', async () => {
+    setRuntimeConfigForTests({
+      services: {
+        cards: 'https://cards.alteredcore.org',
+        cdn: 'https://cdn.alteredcore.org',
+        uniques: 'https://search.altered.re',
+        collection: '/api/v1/services/collection',
+      },
+      flags: { collectionMode: true },
+    });
+    TestBed.configureTestingModule({
+      imports: [SearchResults],
+      providers: [
+        CardSearchStore,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AuthSession, useValue: makeAuth(true) },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const store = TestBed.inject(CardSearchStore);
+    const fixture = TestBed.createComponent(SearchResults);
+    fixture.componentRef.setInput('browse', true);
+    fixture.componentRef.setInput('source', 'all');
+    fixture.componentRef.setInput('layout', 'list');
+    fixture.detectChanges();
+    flushFormats(http);
+    http.match((r) => r.url.endsWith('/api/collection')).forEach((r) =>
+      r.flush([{ id: 10, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 }]),
+    );
+    store.configure('all', null);
+    TestBed.tick();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.list')?.getAttribute('aria-busy')).toBe('true');
+
+    http.expectOne((r) => r.url.includes('/api/v2/search')).flush({
+      iter: { total: 1, page: 1 },
+      cards: [{ reference: 'ALT_CORE_B_AX_01_C', name: { en: 'Akesha' }, rarity: { reference: 'COMMON' } }],
+    });
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+
+    expect(el.querySelector('.list')?.getAttribute('aria-busy')).toBe('false');
+    expect(el.querySelector('.list ac-stepper')).not.toBeNull();
+    expect(el.querySelector('.list button[aria-label*="Agrandir"]')).not.toBeNull();
+    http.match(() => true).forEach((r) => {
+      if (!r.cancelled) r.flush({});
+    });
+    fixture.destroy();
+  });
 });

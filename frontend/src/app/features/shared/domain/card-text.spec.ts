@@ -19,6 +19,33 @@ describe('effectLines', () => {
     expect(effectLines('')).toEqual([]);
     expect(effectLines(null)).toEqual([]);
   });
+
+  it('splits non-unique effects on LF and CRLF newlines as well as double spaces', () => {
+    const lf = effectLines('{H} Piochez une carte.\n{R} [Sabotez].');
+    expect(lf).toHaveLength(2);
+    expect(lf[0][0]).toMatchObject({ kind: 'icon', glyph: '\ue023' });
+    expect(lf[1][0]).toMatchObject({ kind: 'icon', glyph: '\ue024' });
+
+    const crlf = effectLines('Première ligne.\r\nDeuxième ligne.  Troisième ligne.');
+    expect(crlf).toHaveLength(3);
+  });
+
+  it('exposes descriptive localized titles for O/M/V/I icons and preserves nested parenthetical italics', () => {
+    const icons = effectLines('{O}{M}{V}{I}')[0];
+    expect(icons.map((p) => (p.kind === 'icon' ? p.title : ''))).toEqual([
+      'Océan',
+      'Montagne',
+      'Forêt',
+      'Capacité de soutien',
+    ]);
+
+    const nested = effectLines('Texte (rappel (détail) suite) fin')[0];
+    expect(nested).toEqual([
+      { kind: 'text', text: 'Texte (' },
+      { kind: 'text', text: 'rappel (détail) suite', italic: true },
+      { kind: 'text', text: ') fin' },
+    ]);
+  });
 });
 
 describe('echoText', () => {
@@ -54,5 +81,8 @@ describe('linesHtml', () => {
     expect(html).toContain('class="b">Sabotez');
     expect(html).toContain('a &lt; b');
     expect(html.match(/<\/span><span/g)?.length).toBeGreaterThan(0);
+
+    const invalidScaleHtml = linesHtml([[{ kind: 'icon', glyph: '\ue02d', scale: Number.NaN, title: 'Océan' }]]);
+    expect(invalidScaleHtml).toContain('font-size: 1em');
   });
 });

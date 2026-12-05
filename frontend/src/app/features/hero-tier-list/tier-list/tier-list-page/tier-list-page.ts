@@ -1,9 +1,10 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { MAX_TIERS, MAX_TITLE, type Ranking, addTier, moveHero, setTitle, shiftHero, tierOf, unrankAll } from '../../core/ranking';
 import { exportFileName, renderTierListPng } from '../../core/png-export';
 import { TierListStore, type TileSize } from '../../core/tier-list.store';
 import { AcIcon } from '../../../../ui/icon';
+import { HeroDrag } from '../drag/hero-drag';
 import { HeroPool } from '../hero-pool/hero-pool';
 import { HeroTile } from '../hero-tile/hero-tile';
 import { TierRow } from '../tier-row/tier-row';
@@ -24,6 +25,7 @@ const SIZES: { id: TileSize; label: string }[] = [
 @Component({
   selector: 'ac-hero-tier-list',
   imports: [TierRow, HeroPool, HeroTile, AcIcon],
+  providers: [HeroDrag],
   templateUrl: './tier-list-page.html',
   styleUrl: './tier-list-page.scss',
   host: {
@@ -33,6 +35,7 @@ const SIZES: { id: TileSize; label: string }[] = [
 export class TierListPage {
   protected readonly store = inject(TierListStore);
   private readonly doc = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly sizes = SIZES;
   protected readonly maxTitle = MAX_TITLE;
@@ -50,11 +53,20 @@ export class TierListPage {
     const hero = this.store.selected();
     return hero ? tierOf(this.store.ranking(), hero.id) : null;
   });
+  protected readonly selectedRow = computed(() => {
+    const hero = this.store.selected();
+    return hero ? (this.store.rows().find((r) => r.tier.heroes.includes(hero.id)) ?? null) : null;
+  });
   protected readonly selectedIndex = computed(() => {
     const hero = this.store.selected();
-    const tier = this.selectedTier();
-    return hero && tier ? tier.heroes.indexOf(hero.id) : -1;
+    const row = this.selectedRow();
+    return hero && row ? row.heroes.findIndex((h) => h.id === hero.id) : -1;
   });
+  protected readonly selectedTierCount = computed(() => this.selectedRow()?.heroes.length ?? 0);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => clearTimeout(this.toastTimer));
+  }
 
   protected rename(value: string): void {
     this.store.apply((r) => setTitle(r, value));
@@ -75,13 +87,17 @@ export class TierListPage {
   protected place(tierId: string | null): void {
     const hero = this.store.selected();
     if (!hero) return;
-    this.store.apply((r) => moveHero(r, hero.id, tierId));
+    if ((this.selectedTier()?.id ?? null) !== tierId) {
+      this.store.apply((r) => moveHero(r, hero.id, tierId));
+    }
     this.store.select(null);
   }
 
   protected shift(delta: -1 | 1): void {
     const hero = this.store.selected();
-    if (hero) this.store.apply((r) => shiftHero(r, hero.id, delta));
+    if (!hero) return;
+    const visibleIds = new Set(this.store.heroById().keys());
+    this.store.apply((r) => shiftHero(r, hero.id, delta, visibleIds));
   }
 
   protected undoFromToast(): void {
@@ -95,7 +111,7 @@ export class TierListPage {
     try {
       const ranked = this.store.rankedCount();
       const total = this.store.heroes().length;
-      const date = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: 'long' }).format(new Date());
+      const date = new Intl.DateTimeFormat(this.doc.documentElement.lang || undefined, { dateStyle: 'long' }).format(new Date());
       const blob = await renderTierListPng({
         title: this.heading(),
         subtitle: $localize`:@@export.subtitle:${ranked}:ranked: héros classés sur ${total}:total: · ${date}:date:`,
@@ -103,18 +119,24 @@ export class TierListPage {
         rows: this.store.rows(),
         themeSource: this.doc.documentElement,
       });
+      if (this.destroyRef.destroyed) return;
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = exportFileName(this.heading());
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      try {
+        const a = this.doc.createElement('a');
+        a.href = url;
+        a.download = exportFileName(this.heading());
+        a.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }
       this.showToast($localize`:@@toast.exported:Image PNG téléchargée.`, false);
     } catch (err) {
       console.error('Hero tier list: PNG export failed', err);
-      this.showToast($localize`:@@toast.export-failed:L’export PNG a échoué. Réessaie dans un instant.`, false);
+      if (!this.destroyRef.destroyed) {
+        this.showToast($localize`:@@toast.export-failed:L’export PNG a échoué. Réessaie dans un instant.`, false);
+      }
     } finally {
-      this.exporting.set(false);
+      if (!this.destroyRef.destroyed) this.exporting.set(false);
     }
   }
 

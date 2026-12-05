@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { AuthService, safeInternalReturnPath } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
@@ -46,6 +47,7 @@ export class LoginPage implements OnInit {
   private readonly doc = inject(DOCUMENT);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly isKeycloak = this.bootstrap.auth().provider === 'keycloak';
   protected readonly allowRegister = this.bootstrap.auth().allowRegister;
@@ -57,21 +59,34 @@ export class LoginPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly rememberLabel = $localize`:@@login.remember:Rester connecté`;
 
+  protected readonly registerQueryParams = signal<Record<string, string> | null>(null);
+
   private returnTo = '/';
   private hasExplicitRedirect = false;
 
   ngOnInit(): void {
-    const kcError = this.route.snapshot.queryParamMap.get('kc_error')?.trim();
-    if (kcError) {
-      this.error.set(mapKeycloakError(kcError));
+    if (this.route.queryParamMap) {
+      this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((qp) => {
+        this.applyQueryParams(qp);
+      });
+    } else {
+      this.applyQueryParams(this.route.snapshot.queryParamMap);
     }
-    const raw =
-      this.route.snapshot.queryParamMap.get('redirect') ??
-      this.route.snapshot.queryParamMap.get('return');
+  }
+
+  private applyQueryParams(qp: ParamMap): void {
+    const kcError = qp.get('kc_error')?.trim();
+    this.error.set(kcError ? mapKeycloakError(kcError) : null);
+    const raw = qp.get('redirect') ?? qp.get('return');
     const safeRaw = safeInternalReturnPath(raw, this.bootstrap.baseUrl());
     if (safeRaw !== null) {
       this.returnTo = safeRaw;
       this.hasExplicitRedirect = true;
+      this.registerQueryParams.set({ redirect: safeRaw });
+    } else {
+      this.returnTo = '/';
+      this.hasExplicitRedirect = false;
+      this.registerQueryParams.set(null);
     }
     if (this.auth.isLoggedIn()) {
       this.navigateAfterLogin(this.returnTo);

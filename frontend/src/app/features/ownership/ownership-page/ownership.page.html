@@ -18,9 +18,7 @@
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@ownership.loginPrompt">Connectez-vous pour gérer votre propriété numérique.</p>
         <div>
-          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/ownership')" i18n="@@login.submit">
-            Se connecter
-          </button>
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/ownership')" i18n="@@login.submit">Se connecter</button>
         </div>
       </div>
     } @else {
@@ -63,7 +61,7 @@
         }
 
         @if (importUrl(); as url) {
-          <a [href]="url" target="_blank" rel="noopener" class="ac-card ac-card--interactive own-hub-tile">
+          <a [href]="url" target="_blank" rel="noopener noreferrer" class="ac-card ac-card--interactive own-hub-tile">
             <span class="own-hub-icon"><ac-icon name="external-link" [size]="28" /></span>
             <div class="ac-card__title" i18n="@@ownership.tile.importTitle">Import Equinox</div>
             <div class="ac-card__meta" i18n="@@ownership.tile.importDesc">

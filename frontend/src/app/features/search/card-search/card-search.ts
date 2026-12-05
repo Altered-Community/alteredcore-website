@@ -1,10 +1,10 @@
 import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { AuthSession } from '../../../core/auth/auth.service';
-import { ORDER_OPTIONS, activeFilterCount, defaultFilters, effectAt, hasInvalidNumericFilters, toSearchParams, withEditedEffect, type CardSource, type SearchFilters } from '../../shared/domain/card-filters';
+import { ORDER_OPTIONS, activeFilterCount, defaultFilters, effectAt, hasEffectCriteria, hasInvalidNumericFilters, isAccountSource, toSearchParams, withEditedEffect, type CardSource, type SearchFilters } from '../../shared/domain/card-filters';
 import { CardCatalogService, type EffectSlot } from '../../shared/domain/card-catalog.service';
 import { filtersFromParams, filtersToParams, sourceFromParams } from '../../shared/domain/search-url';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -64,6 +64,20 @@ function storedColumns(): number | null {
 /** Filters typed into a text field: a change is applied once the typing pauses. */
 const TEXT_FILTERS = ['q', 'text', 'mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower'] as const satisfies readonly (keyof SearchFilters)[];
 
+/** Effective filter signature ignoring empty placeholder effect blocks and synthetic block IDs. */
+function effectiveFiltersKey(f: SearchFilters): string {
+  const normBlock = (b: SearchFilters['support']) => ({
+    t: b.triggers.map((x) => x.id),
+    c: b.conditions.map((x) => x.id),
+    e: b.effects.map((x) => x.id),
+  });
+  return JSON.stringify({
+    ...f,
+    effects: f.effects.filter(hasEffectCriteria).map(normBlock),
+    support: hasEffectCriteria(f.support) ? normBlock(f.support) : null,
+  });
+}
+
 /**
  * Card search shared by the deck editor and the card browser: source tabs (`?source=`), filters
  * (aside ≥ 1200 px, sheet below), active-filter chips, sort, grid / list results.
@@ -88,6 +102,7 @@ export class CardSearch {
   protected readonly search = inject(CardSearchStore);
   private readonly memory = inject(CardSearchMemory);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly sources = input<CardSourceTab[]>(CARD_SOURCES);
@@ -130,12 +145,35 @@ export class CardSearch {
   readonly lockedSource = input<CardSource | null>(null);
   /** Hides the `<ac-tabs>` source switcher when embedded on a single-source page. */
   readonly hideTabs = input<boolean>(false);
-  /** The remembered tab has been put back in the URL (once, when the search opens). */
+  /** The remembered tab has been put back in the URL (once per deck `memoryKey`). */
   private restoredSource = false;
+  /** Last `memoryKey` seen while checking source restoration. */
+  private lastMemoryKey: string | null = null;
+  /** `memoryKey` whose filters are currently loaded in `CardSearchStore` (prevents cross-deck overwrites). */
+  private configuredKey: string | null = null;
+  /** Last serialized URL written by this component's own browse URL sync effect. */
+  private lastWrittenUrl: string | null = null;
+  /** Last observed query-param signature in browse mode (detects Back/Forward changes with same `source`). */
+  private lastQueryKey: string | null = null;
+  private abilitiesPrefetched = false;
+  private prefetchIdleId: number | null = null;
+  private prefetchTimer?: ReturnType<typeof setTimeout>;
 
   private readonly requestedSource = toSignal(
     this.route.queryParamMap.pipe(map((q) => sourceFromParams((k) => q.get(k)))),
     { initialValue: 'all' as CardSource },
+  );
+  private readonly queryParamsKey = toSignal(
+    this.route.queryParamMap.pipe(
+      map((q) =>
+        q.keys
+          .slice()
+          .sort()
+          .map((k) => `${k}=${q.getAll(k).join('\0')}`)
+          .join('&'),
+      ),
+    ),
+    { initialValue: '' },
   );
   protected readonly source = computed<CardSource>(() => {
     const locked = this.lockedSource();
@@ -234,6 +272,12 @@ export class CardSearch {
       const format = this.format();
       const ready = this.ready();
       const key = this.memoryKey();
+      const browse = this.browse();
+      const qKey = browse ? this.queryParamsKey() : '';
+      if (key !== this.lastMemoryKey) {
+        this.lastMemoryKey = key;
+        this.restoredSource = false;
+      }
       // Back on the search with no tab in the URL (« Recherche » after « Aperçu »…): the deck's last tab.
       if (key && !this.restoredSource && !this.lockedSource()) {
         this.restoredSource = true;
@@ -250,8 +294,36 @@ export class CardSearch {
       }
       if (!ready) return;
       untracked(() => {
-        if (!this.search.configured() || source !== this.search.source() || faction !== this.search.faction() || format !== this.search.format() || (this.search.page() === 0 && !this.search.loading())) {
-          this.search.configure(source, faction, format, this.browse() ? this.urlFilters(source, format) : key ? this.memory.filters(key, source, format) : undefined);
+        const keyChanged = key !== this.configuredKey;
+        let externalUrlChange = false;
+        if (browse && qKey !== this.lastQueryKey) {
+          this.lastQueryKey = qKey;
+          if (this.lastWrittenUrl !== null && this.router.url === this.lastWrittenUrl) {
+            this.lastWrittenUrl = null;
+          } else if (this.search.configured()) {
+            const incoming = this.urlFilters(source, format);
+            externalUrlChange = effectiveFiltersKey(incoming) !== effectiveFiltersKey(this.search.filters());
+          }
+        }
+        const guestAccount = isAccountSource(source) && !this.auth.isLoggedIn();
+        const needsInitialLoad = this.search.page() === 0 && !this.search.loading() && !this.search.error() && !guestAccount;
+        if (
+          !this.search.configured() ||
+          keyChanged ||
+          externalUrlChange ||
+          source !== this.search.source() ||
+          faction !== this.search.faction() ||
+          format !== this.search.format() ||
+          needsInitialLoad
+        ) {
+          clearTimeout(this.applyTimer);
+          const initial = browse
+            ? this.urlFilters(source, format)
+            : key
+              ? (this.memory.filters(key, source, format) ?? (keyChanged ? defaultFilters(source, format) : undefined))
+              : undefined;
+          this.configuredKey = key;
+          this.search.configure(source, faction, format, initial);
           this.draft.set(this.search.filters());
         }
       });
@@ -262,12 +334,12 @@ export class CardSearch {
       untracked(() => this.draft.set(f));
     });
 
-    // Editor: the tab and filters applied, remembered for this deck.
+    // Editor: the tab and filters applied, remembered for this deck (never cross-write during deck transitions).
     effect(() => {
       const key = this.memoryKey();
       const source = this.search.source();
       const filters = this.search.filters();
-      if (!key || !this.search.configured()) return;
+      if (!key || !this.search.configured() || key !== this.configuredKey) return;
       untracked(() => this.memory.save(key, source, filters, this.search.format()));
     });
 
@@ -280,7 +352,9 @@ export class CardSearch {
         const params = filtersToParams(filters, defaultFilters(source, this.search.format()), source);
         if (this.lockedSource()) delete params['source'];
         const next = this.router.createUrlTree([], { relativeTo: this.route, queryParams: params, queryParamsHandling: 'merge' });
-        if (this.router.serializeUrl(next) === this.router.url) return;
+        const serialized = this.router.serializeUrl(next);
+        if (serialized === this.router.url) return;
+        this.lastWrittenUrl = serialized;
         void this.router.navigateByUrl(next, { replaceUrl: true });
       });
     });
@@ -301,14 +375,26 @@ export class CardSearch {
         const gap = grid ? parseFloat(getComputedStyle(grid).columnGap) : NaN;
         if (Number.isFinite(gap)) this.gridGap.set(gap);
       };
+      measure();
+      if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(measure);
       observer.observe(results);
-      measure();
-      this.injector.get(DestroyRef).onDestroy(() => observer.disconnect());
+      this.destroyRef.onDestroy(() => observer.disconnect());
     }, { injector: this.injector });
 
-    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const host = this.el;
     let measuring = 0;
+    let readyFrame = 0;
+    const measureDrawer = () => {
+      if (this.bp.compact()) return;
+      // Card browser: the source tabs stick above the panel, which sits under them.
+      const tabs = host.querySelector<HTMLElement>('ac-tabs');
+      host.style.setProperty('--app-tabs-height', tabs ? `${tabs.offsetHeight}px` : '0px');
+      const drawer = host.querySelector<HTMLElement>('.filters-drawer');
+      if (!drawer) return;
+      const below = drawer.getBoundingClientRect().top - (parseFloat(getComputedStyle(drawer).top) || 0);
+      host.style.setProperty('--app-filters-offset', `${Math.max(0, Math.round(below))}px`);
+    };
     const onScroll = () => {
       const next = window.scrollY > 170;
       if (next !== this.condensed()) this.condensed.set(next);
@@ -318,48 +404,70 @@ export class CardSearch {
       if (measuring || this.bp.compact()) return;
       measuring = requestAnimationFrame(() => {
         measuring = 0;
-        // Card browser: the source tabs stick above the panel, which sits under them.
-        const tabs = host.querySelector<HTMLElement>('ac-tabs');
-        host.style.setProperty('--app-tabs-height', tabs ? `${tabs.offsetHeight}px` : '0px');
-        const drawer = host.querySelector<HTMLElement>('.filters-drawer');
-        if (!drawer) return;
-        const below = drawer.getBoundingClientRect().top - (parseFloat(getComputedStyle(drawer).top) || 0);
-        host.style.setProperty('--app-filters-offset', `${Math.max(0, Math.round(below))}px`);
+        measureDrawer();
       });
     };
-    onScroll();
-    // Measured again once the panel is on the page: at first, and each time it is shown again from its tab.
+    const nextCondensed = window.scrollY > 170;
+    if (nextCondensed !== this.condensed()) this.condensed.set(nextCondensed);
+    // Measure synchronously before the first paint (avoids shifting `.filters-foot` on frame 2 — XRP-013),
+    // and enable height transitions only after the initial settled layout has painted.
     effect(() => {
-      if (this.filtersOpen()) afterNextRender(onScroll, { injector: this.injector });
+      if (this.filtersOpen()) {
+        afterNextRender(() => {
+          measureDrawer();
+          if (!readyFrame && !host.classList.contains('filters-ready') && typeof requestAnimationFrame === 'function') {
+            readyFrame = requestAnimationFrame(() => {
+              readyFrame = 0;
+              host.classList.add('filters-ready');
+            });
+          }
+        }, { injector: this.injector });
+      }
     });
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
-    inject(DestroyRef).onDestroy(() => {
+    this.destroyRef.onDestroy(() => {
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
       cancelAnimationFrame(measuring);
+      cancelAnimationFrame(readyFrame);
       clearTimeout(this.applyTimer);
+      clearTimeout(this.prefetchTimer);
+      if (this.prefetchIdleId !== null && typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(this.prefetchIdleId);
+      }
     });
   }
 
   /** The effect editor needs the vocabularies (one `/api/v2/effects` call); fetch them while the user reads the uniques. */
   private prefetchAbilities(): void {
-    const run = () => this.catalog.abilities('triggers').subscribe({ error: () => undefined });
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2000 });
-    else setTimeout(run, 300);
+    if (this.abilitiesPrefetched) return;
+    this.abilitiesPrefetched = true;
+    const run = () => {
+      this.prefetchIdleId = null;
+      this.prefetchTimer = undefined;
+      this.catalog.abilities('triggers').pipe(takeUntilDestroyed(this.destroyRef)).subscribe({ error: () => undefined });
+    };
+    if (typeof requestIdleCallback === 'function') this.prefetchIdleId = requestIdleCallback(run, { timeout: 2000 });
+    else this.prefetchTimer = setTimeout(run, 300);
   }
 
   /** Another tab starts from its own default filters (editor: the ones last used there), the URL keeps the tab alone. Disabled/absent tabs are ignored. */
   protected setSource(id: string): void {
     if (this.lockedSource()) return;
     if (!this.displayedSources().some((t) => t.id === id && !t.disabled)) return;
+    clearTimeout(this.applyTimer);
     void this.router.navigate([], { relativeTo: this.route, queryParams: { source: id === 'all' ? null : id }, replaceUrl: true });
   }
 
   /** The card browser's URL filters over the tab's defaults. */
   private urlFilters(source: CardSource, format: DeckFormat | null): SearchFilters {
     const q = this.route.snapshot.queryParamMap;
-    return filtersFromParams(defaultFilters(source, format), (k) => q.getAll(k), (k) => q.get(k));
+    const parsed = filtersFromParams(defaultFilters(source, format), (k) => q.getAll(k), (k) => q.get(k));
+    if (source === 'all' && this.catalog.supportsUnified && parsed.order === 'random') {
+      return { ...parsed, order: 'setDate-desc' };
+    }
+    return parsed;
   }
 
   protected onDraft(next: SearchFilters): void {
@@ -369,8 +477,16 @@ export class CardSearch {
     if (hasInvalidNumericFilters(next, this.search.source())) return;
     // Free-text fields (name, card text, costs, powers) wait for the typing to pause.
     const textChanged = TEXT_FILTERS.some((key) => prev[key] !== next[key]);
-    if (textChanged) this.applyTimer = setTimeout(() => this.search.apply(this.draft()), 350);
-    else this.search.apply(next);
+    if (textChanged) {
+      this.applyTimer = setTimeout(() => {
+        const cur = this.draft();
+        if (hasInvalidNumericFilters(cur, this.search.source())) return;
+        this.search.apply(cur);
+      }, 350);
+      return;
+    }
+    if (effectiveFiltersKey(next) === effectiveFiltersKey(this.search.filters())) return;
+    this.search.apply(next);
   }
 
   protected applyNow(): void {
@@ -382,21 +498,25 @@ export class CardSearch {
   }
 
   protected resetFilters(): void {
+    clearTimeout(this.applyTimer);
     this.search.reset();
     this.draft.set(this.search.filters());
   }
 
   protected removeChip(id: string): void {
+    clearTimeout(this.applyTimer);
     this.search.removeChip(id);
     this.draft.set(this.search.filters());
   }
 
   protected clearAll(): void {
+    clearTimeout(this.applyTimer);
     this.search.clearAll();
     this.draft.set(this.search.filters());
   }
 
   protected setOrder(order: string): void {
+    clearTimeout(this.applyTimer);
     this.search.patch({ order: order as CardOrder });
     this.draft.set(this.search.filters());
   }
@@ -404,7 +524,12 @@ export class CardSearch {
   protected setQuery(q: string): void {
     this.draft.update((d) => ({ ...d, q }));
     clearTimeout(this.applyTimer);
-    this.applyTimer = setTimeout(() => this.search.apply(this.draft()), 350);
+    if (hasInvalidNumericFilters(this.draft(), this.search.source())) return;
+    this.applyTimer = setTimeout(() => {
+      const cur = this.draft();
+      if (hasInvalidNumericFilters(cur, this.search.source())) return;
+      this.search.apply(cur);
+    }, 350);
   }
 
   protected setSizeLevel(level: number): void {
@@ -418,26 +543,36 @@ export class CardSearch {
   }
 
   protected openFilters(): void {
+    clearTimeout(this.applyTimer);
     openFiltersSheet(this.overlay, {
       source: this.search.source(),
       faction: this.search.faction(),
       format: this.search.format(),
       filters: this.search.filters(),
       factionFilter: this.browse(),
-    }).afterClosed.subscribe((f) => {
-      if (!f) return;
-      this.search.apply(f);
-      this.draft.set(f);
-      window.scrollTo({ top: 0 });
-    });
+    })
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((f) => {
+        if (!f) return;
+        this.search.apply(f);
+        this.draft.set(f);
+        window.scrollTo({ top: 0 });
+      });
   }
 
   protected editEffect(index: EffectSlot): void {
     const effect = effectAt(this.draft(), index);
     if (!effect) return;
-    openEffectEditor(this.overlay, { effect, index, query: toSearchParams(this.draft(), this.search.faction(), 1, 1) }).afterClosed.subscribe((next) =>
-      this.onDraft(withEditedEffect(this.draft(), index, next)),
-    );
+    openEffectEditor(this.overlay, { effect, index, query: toSearchParams(this.draft(), this.search.faction(), 1, 1) })
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((next) => {
+        const updated = withEditedEffect(this.draft(), index, next);
+        if (next === undefined) {
+          this.draft.set(updated);
+          return;
+        }
+        this.onDraft(updated);
+      });
   }
 
   protected scrollTop(): void {

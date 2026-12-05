@@ -1,7 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
-import { AC_ICONS, BRAND_ICONS, FA_ICON_MAP, type AcIconName } from "./icon-data.generated";
+import { AC_ICONS, BRAND_ICONS, FA_ICON_MAP, type AcIconName } from './icon-data.generated';
 
 export { AC_ICONS, type AcIconName };
 
@@ -10,12 +10,31 @@ export type ResolvedIcon =
   | { kind: 'inline'; name: AcIconName; spin: boolean }
   | { kind: 'sprite'; name: string; spin: boolean };
 
+type IconViewModel =
+  | { kind: 'glyph'; classes: string }
+  | { kind: 'inline'; spin: boolean; brand: boolean; markup: SafeHtml }
+  | { kind: 'sprite'; spin: boolean; href: string };
+
 const FA_STYLE_OR_SIZE =
   /^(fa|fas|far|fab|fa-(solid|regular|brands|light|thin|duotone|sharp|fw|xs|sm|lg|[0-9]+x|spin|pulse|beat|fade|flip|shake|bounce|inverse|border|pull-left|pull-right|stack|stack-1x|stack-2x|ul|li))$/i;
 const SAFE_CLASS_TOKEN = /^[a-z0-9_-]+$/i;
 const SAFE_ICON_NAME = /^[a-z0-9-]+$/;
+const MAX_INLINE_CACHE = 500;
 
-const cache = new Map<string, SafeHtml>();
+const inlineMarkupCache = new Map<AcIconName, SafeHtml>();
+
+function isSafeSpriteName(name: string): boolean {
+  return SAFE_ICON_NAME.test(name) && !Object.hasOwn(Object.prototype, name);
+}
+
+function sanitizeBaseUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if ((trimmed.startsWith('/') && !trimmed.startsWith('//')) || /^https?:\/\//i.test(trimmed)) {
+    return encodeURI(trimmed);
+  }
+  return '';
+}
 
 /**
  * Resolves a Lucide name, a sprite symbol name, an Altered glyph (`fak fa-...`), or a legacy
@@ -34,8 +53,8 @@ export function resolveIcon(raw: string): ResolvedIcon | null {
   }
 
   if (!trimmed.includes(' ') && !trimmed.startsWith('fa-')) {
-    if (trimmed in AC_ICONS) return { kind: 'inline', name: trimmed as AcIconName, spin: false };
-    return SAFE_ICON_NAME.test(trimmed) ? { kind: 'sprite', name: trimmed, spin: false } : null;
+    if (Object.hasOwn(AC_ICONS, trimmed)) return { kind: 'inline', name: trimmed as AcIconName, spin: false };
+    return isSafeSpriteName(trimmed) ? { kind: 'sprite', name: trimmed, spin: false } : null;
   }
 
   const tokens = trimmed.split(/\s+/);
@@ -49,12 +68,12 @@ export function resolveIcon(raw: string): ResolvedIcon | null {
     if (FA_STYLE_OR_SIZE.test(cls)) continue;
     if (cls.startsWith('fa-') && candidate === null) {
       const fa = cls.slice(3);
-      candidate = (FA_ICON_MAP as Record<string, string>)[fa] ?? fa;
+      candidate = Object.hasOwn(FA_ICON_MAP, fa) ? (FA_ICON_MAP as Record<string, string>)[fa] : fa;
     }
   }
   if (!candidate) return null;
-  if (candidate in AC_ICONS) return { kind: 'inline', name: candidate as AcIconName, spin };
-  return SAFE_ICON_NAME.test(candidate) ? { kind: 'sprite', name: candidate, spin } : null;
+  if (Object.hasOwn(AC_ICONS, candidate)) return { kind: 'inline', name: candidate as AcIconName, spin };
+  return isSafeSpriteName(candidate) ? { kind: 'sprite', name: candidate, spin } : null;
 }
 
 /**
@@ -76,7 +95,6 @@ export function resolveIconName(raw: string): string | null {
   selector: 'ac-icon',
   host: {
     'aria-hidden': 'true',
-    '[innerHTML]': 'svg()',
   },
   templateUrl: './icon.html',
   styleUrl: './icon.scss',
@@ -89,45 +107,55 @@ export class AcIcon {
   readonly strokeWidth = input<number>(2);
   readonly spin = input<boolean>(false);
 
-  protected readonly svg = computed(() => {
-    const raw = this.name();
-    const size = this.size();
-    const strokeWidth = this.strokeWidth();
-    const forceSpin = this.spin();
-    const base = (this.bootstrap?.baseUrl?.() ?? '').replace(/\/+$/, '');
-    const key = `${base}|${raw}|${size}|${strokeWidth}|${forceSpin ? 1 : 0}`;
-    let out = cache.get(key);
-    if (out !== undefined) return out;
+  protected readonly safeSize = computed(() => {
+    const n = this.size();
+    return Number.isFinite(n) && n > 0 ? n : 16;
+  });
 
-    const resolved = resolveIcon(raw);
-    if (!resolved) {
-      out = this.sanitizer.bypassSecurityTrustHtml('');
-    } else if (resolved.kind === 'glyph') {
+  protected readonly safeStrokeWidth = computed(() => {
+    const n = this.strokeWidth();
+    return Number.isFinite(n) && n >= 0 ? n : 2;
+  });
+
+  protected readonly sizePx = computed(() => `${this.safeSize()}px`);
+  protected readonly strokePx = computed(() => `${this.safeStrokeWidth()}px`);
+
+  protected readonly vm = computed<IconViewModel | null>(() => {
+    const resolved = resolveIcon(this.name());
+    if (!resolved) return null;
+    const forceSpin = this.spin();
+    if (resolved.kind === 'glyph') {
       const classes =
         forceSpin && !resolved.classes.split(/\s+/).includes('ac-icon--spin')
           ? `${resolved.classes} ac-icon--spin`
           : resolved.classes;
-      out = this.sanitizer.bypassSecurityTrustHtml(
-        `<i class="${classes}" aria-hidden="true" style="font-size: ${size}px"></i>`,
-      );
-    } else if (resolved.kind === 'inline') {
-      const brand = BRAND_ICONS.has(resolved.name);
-      const cls = forceSpin || resolved.spin ? 'ac-icon ac-icon--spin' : 'ac-icon';
-      out = this.sanitizer.bypassSecurityTrustHtml(
-        `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" ` +
-          `fill="${brand ? 'currentColor' : 'none'}" stroke="${brand ? 'none' : 'currentColor'}" ` +
-          `stroke-linecap="round" stroke-linejoin="round" ` +
-          `style="--ac-icon-size: ${size}px; --ac-icon-stroke: ${strokeWidth}px">${AC_ICONS[resolved.name]}</svg>`,
-      );
-    } else {
-      const cls = forceSpin || resolved.spin ? 'ac-icon ac-icon--spin' : 'ac-icon';
-      out = this.sanitizer.bypassSecurityTrustHtml(
-        `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" ` +
-          `style="--ac-icon-size: ${size}px; --ac-icon-stroke: ${strokeWidth}px">` +
-          `<use href="${base}/design-system/icons/sprite.svg#${resolved.name}"></use></svg>`,
-      );
+      return { kind: 'glyph', classes };
     }
-    cache.set(key, out);
-    return out;
+    if (resolved.kind === 'inline') {
+      return {
+        kind: 'inline',
+        spin: forceSpin || resolved.spin,
+        brand: BRAND_ICONS.has(resolved.name),
+        markup: this.trustInlineMarkup(resolved.name),
+      };
+    }
+    const base = sanitizeBaseUrl(this.bootstrap?.baseUrl?.() ?? '');
+    return {
+      kind: 'sprite',
+      spin: forceSpin || resolved.spin,
+      href: `${base}/design-system/icons/sprite.svg#${resolved.name}`,
+    };
   });
+
+  private trustInlineMarkup(name: AcIconName): SafeHtml {
+    const cached = inlineMarkupCache.get(name);
+    if (cached !== undefined) return cached;
+    if (inlineMarkupCache.size >= MAX_INLINE_CACHE) {
+      const oldest = inlineMarkupCache.keys().next().value;
+      if (oldest !== undefined) inlineMarkupCache.delete(oldest);
+    }
+    const safe = this.sanitizer.bypassSecurityTrustHtml(AC_ICONS[name]);
+    inlineMarkupCache.set(name, safe);
+    return safe;
+  }
 }

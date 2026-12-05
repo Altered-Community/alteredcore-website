@@ -63,4 +63,40 @@ describe('ProjectsPage', () => {
       expect(link.getAttribute('aria-hidden')).toBeNull();
     }
   });
+
+  it('omits anchor tags when project url is empty instead of emitting href=""', async () => {
+    const payload: SiteProjectsPayload = {
+      categories: [],
+      activeCat: '',
+      projects: [
+        {
+          id: 12,
+          title: 'Offline Tool',
+          description: 'No public URL',
+          url: '',
+          imageUrl: null,
+          submittedBy: 'Carol',
+          categoryName: '',
+          categorySlug: '',
+        },
+      ],
+    };
+    const queryParams$ = new BehaviorSubject(convertToParamMap({}));
+    TestBed.configureTestingModule({
+      imports: [ProjectsPage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+        { provide: SiteApiService, useValue: { getProjects: () => Promise.resolve(payload) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(ProjectsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('article a[href]')).toHaveLength(0);
+    expect(el.querySelector('.news-card-title')?.textContent?.trim()).toBe('Offline Tool');
+  });
 });

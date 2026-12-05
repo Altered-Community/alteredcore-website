@@ -3,12 +3,17 @@
     <h1 class="ac-page-header__title" i18n="@@events.title">Événements</h1>
   </header>
 
-  <div class="ac-tabs ac-tabs--underline ac-tabs--fill events-tabs" role="tablist">
+  <div class="ac-tabs ac-tabs--underline ac-tabs--fill events-tabs" role="tablist" aria-label="Événements" i18n-aria-label="@@events.title">
     <button
+      #tabBtn
       type="button"
       role="tab"
+      id="events-tab-calendar"
+      aria-controls="events-panel-calendar"
       [attr.aria-selected]="activeTab() === 'calendar'"
+      [tabindex]="activeTab() === 'calendar' ? 0 : -1"
       (click)="setTab('calendar')"
+      (keydown)="onTabKeydown($event, 0)"
     >
       <ac-icon name="calendar-days" [size]="18" />
       <span i18n="@@events.tabCalendar">Calendrier</span>
@@ -17,10 +22,15 @@
       }
     </button>
     <button
+      #tabBtn
       type="button"
       role="tab"
+      id="events-tab-physical"
+      aria-controls="events-panel-physical"
       [attr.aria-selected]="activeTab() === 'physical'"
+      [tabindex]="activeTab() === 'physical' ? 0 : -1"
       (click)="setTab('physical')"
+      (keydown)="onTabKeydown($event, 1)"
     >
       <ac-icon name="map-pin" [size]="18" />
       <span i18n="@@events.tabPhysical">Physique</span>
@@ -29,10 +39,15 @@
       }
     </button>
     <button
+      #tabBtn
       type="button"
       role="tab"
+      id="events-tab-bga"
+      aria-controls="events-panel-bga"
       [attr.aria-selected]="activeTab() === 'bga'"
+      [tabindex]="activeTab() === 'bga' ? 0 : -1"
       (click)="setTab('bga')"
+      (keydown)="onTabKeydown($event, 2)"
     >
       <ac-icon name="globe" [size]="18" />
       <span i18n="@@events.tabBga">En ligne (BGA)</span>
@@ -43,20 +58,27 @@
   </div>
 
   @if (loading()) {
-    <div class="ac-card events-loading">
-      <div class="ac-spinner" role="status"></div>
+    <div class="ac-card events-loading" role="status">
+      <div class="ac-spinner" aria-hidden="true"></div>
       <span i18n="@@events.loading">Chargement des événements…</span>
     </div>
   } @else if (payload(); as data) {
+    @if (data.error) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-x" />
+        <span i18n="@@events.errorLoading">Impossible de charger les événements. Veuillez réessayer plus tard.</span>
+        <button type="button" acButton variant="secondary" size="sm" (click)="retryFetch()" i18n="@@common.retry">Réessayer</button>
+      </div>
+    }
     @if (activeTab() === 'calendar') {
-      <section class="events-section">
+      <section class="events-section" role="tabpanel" id="events-panel-calendar" aria-labelledby="events-tab-calendar">
         <p class="events-cal-legend">
           <ac-icon name="info" [size]="14" />
           <span i18n="@@events.calLegend">Événements physiques et en ligne</span>
         </p>
 
         <div class="events-cal-toolbar">
-          <div class="events-source-filters" role="group">
+          <div class="events-source-filters" role="group" aria-label="Événements physiques et en ligne" i18n-aria-label="@@events.calLegend">
             <button
               type="button"
               class="ac-chip"
@@ -122,6 +144,7 @@
                   type="button"
                   class="events-cal-day"
                   [class.is-today]="cell.isToday"
+                  [attr.aria-label]="dayCellAriaLabel(cell)"
                   [attr.aria-pressed]="selectedDate() === cell.dateKey"
                   [class.has-events]="cell.hasEvents || cell.frontierSeasons.length > 0"
                   [class.has-frontier]="!!cell.frontierColor"
@@ -198,9 +221,9 @@
                 [class.events-day-item--branded]="!!ev.brandLogoUrl && !ev.frontierColor"
                 [class.events-day-item--frontier]="!!ev.frontierColor"
                 [style.--re-frontier-color]="ev.frontierColor"
-                [href]="ev.url"
-                target="_blank"
-                rel="noopener"
+                [attr.href]="ev.url || null"
+                [attr.target]="ev.url ? '_blank' : null"
+                [attr.rel]="ev.url ? 'noopener noreferrer' : null"
               >
                 @if (ev.brandLogoUrl) {
                   <img class="events-cal-brand-logo events-cal-brand-logo--card" [src]="ev.brandLogoUrl" [alt]="ev.brandName ?? ''" loading="lazy" />
@@ -272,7 +295,9 @@
                     }
                   </div>
                 </div>
-                <ac-icon name="external-link" />
+                @if (ev.url) {
+                  <ac-icon name="external-link" />
+                }
               </a>
             } @empty {
               @if (selectedDayFrontierSeasons().length === 0) {
@@ -283,9 +308,9 @@
         }
       </section>
     } @else if (activeTab() === 'physical') {
-      <section class="events-section">
+      <section class="events-section" role="tabpanel" id="events-panel-physical" aria-labelledby="events-tab-physical">
         <div class="events-phys-actions">
-          <a href="https://altered-tournament-tools.com/tournaments/create" class="ac-button ac-button--sm" target="_blank" rel="noopener">
+          <a href="https://altered-tournament-tools.com/tournaments/create" class="ac-button ac-button--sm" target="_blank" rel="noopener noreferrer">
             <ac-icon name="plus" />
             <span i18n="@@events.createTournament">Créer un tournoi</span>
           </a>
@@ -342,25 +367,20 @@
             </div>
           </div>
           @if (geoError()) {
-            <p class="events-error">{{ geoError() }}</p>
+            <p class="events-error" role="alert">{{ geoError() }}</p>
           }
         </form>
 
-        @if (data.error) {
-          <div class="ac-notice ac-notice--danger" role="alert">
-            <ac-icon name="circle-x" />
-            <span i18n="@@events.errorLoading">Impossible de charger les événements. Veuillez réessayer plus tard.</span>
-          </div>
-        } @else {
+        @if (!data.error || data.physical.length > 0) {
           <div class="events-list">
             @for (ev of data.physical; track ev.id) {
               @let brand = primaryBrandFor(ev);
               <a
                 class="ac-card events-card"
                 [class.events-card--branded]="!!brand"
-                [href]="ev.url"
-                target="_blank"
-                rel="noopener"
+                [attr.href]="ev.url || null"
+                [attr.target]="ev.url ? '_blank' : null"
+                [attr.rel]="ev.url ? 'noopener noreferrer' : null"
               >
                 @if (brand) {
                   <img class="events-cal-brand-logo events-cal-brand-logo--card" [src]="brand.logo_url" [alt]="brand.name" loading="lazy" />
@@ -388,10 +408,12 @@
                     }
                   </div>
                   @if (ev.description) {
-                    <p class="events-card-desc">{{ ev.description.slice(0, 200) }}</p>
+                    <p class="events-card-desc">{{ ev.description.length > 200 ? ev.description.slice(0, 200) + '…' : ev.description }}</p>
                   }
                 </div>
-                <ac-icon name="external-link" />
+                @if (ev.url) {
+                  <ac-icon name="external-link" />
+                }
               </a>
             } @empty {
               <div class="ac-card ac-empty">
@@ -403,18 +425,20 @@
         }
       </section>
     } @else {
-      <section class="events-section">
+      <section class="events-section" role="tabpanel" id="events-panel-bga" aria-labelledby="events-tab-bga">
         <div class="events-bga-top">
           <div class="events-bga-stats">
             <span class="ac-badge ac-badge--blue">{{ filteredBga().length }}</span>
-            @if (data.bgaExportedAt) {
-              <span class="events-meta">{{ data.bgaExportedAt | date: 'short' }}</span>
+            @if (bgaExportedAtFormatted(); as exportedLabel) {
+              <span class="events-meta">{{ exportedLabel }}</span>
             }
           </div>
-          <a [href]="data.bgaListUrl" class="ac-button ac-button--secondary ac-button--sm" target="_blank" rel="noopener">
-            <ac-icon name="external-link" />
-            <span i18n="@@events.openBga">Voir sur BGA</span>
-          </a>
+          @if (data.bgaListUrl) {
+            <a [href]="data.bgaListUrl" class="ac-button ac-button--secondary ac-button--sm" target="_blank" rel="noopener noreferrer">
+              <ac-icon name="external-link" />
+              <span i18n="@@events.openBga">Voir sur BGA</span>
+            </a>
+          }
         </div>
 
         <div class="ac-card events-search-form">
@@ -452,18 +476,19 @@
           </div>
         </div>
 
-        <div class="events-list">
-          @for (b of filteredBga(); track b.id) {
-            @let brand = primaryBrandFor(b);
-            <a
-              class="ac-card events-card"
-              [class.events-card--branded]="!!brand && !b.frontierColor"
-              [class.events-card--frontier]="!!b.frontierColor"
-              [href]="b.url"
-              [style.--re-frontier-color]="b.frontierColor"
-              target="_blank"
-              rel="noopener"
-            >
+        @if (!data.error || filteredBga().length > 0) {
+          <div class="events-list">
+            @for (b of filteredBga(); track b.id) {
+              @let brand = primaryBrandFor(b);
+              <a
+                class="ac-card events-card"
+                [class.events-card--branded]="!!brand && !b.frontierColor"
+                [class.events-card--frontier]="!!b.frontierColor"
+                [attr.href]="b.url || null"
+                [style.--re-frontier-color]="b.frontierColor"
+                [attr.target]="b.url ? '_blank' : null"
+                [attr.rel]="b.url ? 'noopener noreferrer' : null"
+              >
               @if (brand) {
                 <img class="events-cal-brand-logo events-cal-brand-logo--card" [src]="brand.logo_url" [alt]="brand.name" loading="lazy" />
               }
@@ -505,7 +530,9 @@
                   }
                 </div>
               </div>
-              <ac-icon name="external-link" />
+              @if (b.url) {
+                <ac-icon name="external-link" />
+              }
             </a>
           } @empty {
             <div class="ac-card ac-empty">
@@ -513,10 +540,11 @@
               <p i18n="@@events.noBgaEvents">Aucun tournoi BGA ne correspond à ces filtres.</p>
             </div>
           }
-        </div>
+          </div>
+        }
       </section>
     }
   }
 
-  <p class="events-credit">Plugin by <strong>Benhol</strong> and <strong>Re:Union team</strong></p>
+  <p class="events-credit" i18n="@@events.credit">Plugin par <strong>Benhol</strong> et l’équipe <strong>Re:Union</strong></p>
 </div>

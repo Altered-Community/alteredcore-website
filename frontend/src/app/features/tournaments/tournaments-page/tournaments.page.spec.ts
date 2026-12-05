@@ -83,4 +83,34 @@ describe('TournamentsPage', () => {
     expect(link?.querySelector('.tr-row__main')).not.toBeNull();
     expect(link?.querySelector('.tr-row__chevron')).not.toBeNull();
   });
+
+  it('windows pagination buttons with ellipses and prev/next controls on large page counts', () => {
+    const fixture = setup();
+    httpMock.expectOne('/api/tournaments/list?page=1').flush({
+      loggedIn: true,
+      modes: [],
+      tournaments: [
+        {
+          id: '42',
+          name: '',
+          players: 10,
+          games: 20,
+          mode: { label: '', color: '' },
+          lastGameAt: null,
+        },
+      ],
+      totalCount: 400,
+      totalPages: 20,
+      page: 10,
+      error: null,
+    });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Tournoi #42');
+    const ellipses = el.querySelectorAll('.ac-pagination__ellipsis');
+    expect(ellipses.length).toBe(2);
+    const items = Array.from(el.querySelectorAll('.ac-pagination li')).map((li) => li.textContent?.trim());
+    expect(items).toEqual(['Précédent', '1', '…', '8', '9', '10', '11', '12', '…', '20', 'Suivant']);
+  });
 });

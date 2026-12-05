@@ -82,4 +82,31 @@ describe('readZipText', () => {
     const missing = await zip([{ name: 'export/other.csv', text: 'nope' }]);
     expect(await readZipText(missing, 'clear/collection.csv')).toBeNull();
   });
+
+  it('throws ZipError (not RangeError) on truncated central directory, local header, or stored entry', async () => {
+    const valid = await zip([{ name: 'decks.csv', text: 'id;name' }]);
+    const bytes = new Uint8Array(await valid.arrayBuffer());
+    const dv = new DataView(bytes.buffer);
+    // Corrupt nameLength past central directory end
+    const badName = new Uint8Array(bytes);
+    const eocdOff = badName.length - 22;
+    const cdOff = dv.getUint32(eocdOff + 16, true);
+    new DataView(badName.buffer).setUint16(cdOff + 28, 999, true);
+    await expect(readZipText(new Blob([badName]), 'decks.csv')).rejects.toBeInstanceOf(ZipError);
+
+    // Corrupt localOffset past EOF
+    const badLocal = new Uint8Array(bytes);
+    new DataView(badLocal.buffer).setUint32(cdOff + 42, badLocal.length - 5, true);
+    await expect(readZipText(new Blob([badLocal]), 'decks.csv')).rejects.toBeInstanceOf(ZipError);
+
+    // Corrupt compressedSize past EOF
+    const badSize = new Uint8Array(bytes);
+    new DataView(badSize.buffer).setUint32(cdOff + 20, 5000, true);
+    await expect(readZipText(new Blob([badSize]), 'decks.csv')).rejects.toBeInstanceOf(ZipError);
+
+    // ZIP64 sentinel
+    const zip64 = new Uint8Array(bytes);
+    new DataView(zip64.buffer).setUint16(eocdOff + 10, 0xffff, true);
+    await expect(readZipText(new Blob([zip64]), 'decks.csv')).rejects.toBeInstanceOf(ZipError);
+  });
 });

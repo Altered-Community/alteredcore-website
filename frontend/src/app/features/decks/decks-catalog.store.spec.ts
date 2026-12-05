@@ -190,4 +190,65 @@ describe('DecksCatalogStore', () => {
     expect(store.list()[0].liked).toBe(false);
     expect(store.heroes().map((h) => h.value)).toEqual(['', 'ALT_CORE_B_AX_01_C']);
   });
+
+  it('drops optimistic like state on session expiry and ignores in-flight upvote from prior session (WND-023)', async () => {
+    store.tab.set('community');
+    TestBed.tick();
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks')).flush([]);
+    const pubPayload = {
+      member: [
+        {
+          id: 'pub-1',
+          name: 'Public Akesha',
+          format: 'standard',
+          isPublic: true,
+          legal: true,
+          upvoteCount: 7,
+          hasUpvoted: false,
+          hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Akesha', faction: 'AX' },
+        },
+      ],
+      totalItems: 1,
+      currentPage: 1,
+      lastPage: 1,
+    };
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public')).flush(pubPayload);
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public/heroes')).flush([
+      { reference: 'ALT_CORE_B_AX_01_C', name: 'Akesha' },
+    ]);
+    await settle();
+
+    store.toggleLike(store.list()[0]);
+    expect(store.list()[0].liked).toBe(true);
+    const upvoteReq = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/decks/pub-1/upvote'));
+
+    // Session expires while upvote is in flight (username stays 'alice' as in TestAuthSession!)
+    auth.loggedIn.set(false);
+    TestBed.tick();
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks/public')).flush(pubPayload);
+    await settle();
+    expect(store.list()[0].liked).toBe(false);
+
+    // Late response from old session must NOT pollute guest session's likes map
+    upvoteReq.flush({ upvoteCount: 8, hasUpvoted: true });
+    expect(store.list()[0].liked).toBe(false);
+    expect(store.list()[0].likes).toBe(7);
+  });
+
+  it('matches alt-art (_A_) hero URL references on the mine tab (WND-048)', async () => {
+    store.patchFilters({ hero: 'ALT_CORE_A_YZ_01_C' });
+    TestBed.tick();
+    http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/api/decks')).flush([
+      {
+        id: 'd1',
+        name: 'Moyo Alt',
+        format: 'standard',
+        isPublic: false,
+        isDraft: false,
+        cards: [{ cardReference: 'ALT_CORE_B_YZ_01_C', quantity: 1, name: 'Moyo', factionCode: 'YZ', cardTypeReference: 'HERO' }],
+      },
+    ]);
+    await settle();
+    expect(store.filters().hero).toBe('Moyo');
+  });
 });

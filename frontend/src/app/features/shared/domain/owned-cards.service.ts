@@ -102,8 +102,24 @@ export function ownedParams(source: OwnedSource, f: SearchFilters, factions: str
 
 function collectionCard(c: Card & CollectionItem): Card {
   const reference = c.cardReference || c.reference || '';
-  const powers = c.forest === undefined ? {} : { forestPower: c.forest, mountainPower: c.mountain, oceanPower: c.ocean };
-  return { ...c, ...powers, reference, name: c.name ?? reference, faction: factionOf(c.faction) } as Card;
+  const powers: Partial<Pick<Card, 'forestPower' | 'mountainPower' | 'oceanPower'>> = {
+    ...(c.forest !== undefined ? { forestPower: c.forest } : {}),
+    ...(c.mountain !== undefined ? { mountainPower: c.mountain } : {}),
+    ...(c.ocean !== undefined ? { oceanPower: c.ocean } : {}),
+  };
+  return {
+    ...c,
+    ...powers,
+    reference,
+    name: c.name ?? reference,
+    faction: factionOf(c.faction),
+    rarity: rarityOfItem(c.rarity),
+  } as Card;
+}
+
+function rarityOfItem(rarity: Card['rarity'] | string | undefined): Card['rarity'] {
+  if (typeof rarity !== 'string') return rarity;
+  return rarity ? { reference: rarity } : undefined;
 }
 
 /**

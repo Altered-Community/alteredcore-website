@@ -46,8 +46,10 @@ export class AcDeckCard {
   protected readonly updatedLabel = computed(() => relativeTime(this.deck().updatedAt));
   protected readonly legalLabel = $localize`:@@ui.deckCard.legal:Légal`;
   protected readonly illegalText = $localize`:@@ui.deckCard.illegal:Non légal`;
-  protected readonly publicLabel =$localize`:@@ui.deckCard.public:Public`;
+  protected readonly publicLabel = $localize`:@@ui.deckCard.public:Public`;
   protected readonly privateLabel = $localize`:@@ui.deckCard.private:Privé`;
+  protected readonly draftLabel = $localize`:@@ui.deckCard.draft:Archivé`;
+  protected readonly winnerLabel = $localize`:@@ui.deckCard.winner:Gagnant`;
   protected readonly noHero = $localize`:@@ui.deckCard.noHero:Sans héros`;
   protected readonly likeLabel = computed(() => {
     const { name, likes } = this.deck();
@@ -81,7 +83,27 @@ export class AcDeckCard {
   });
   protected readonly ariaLabel = computed(() => {
     const d = this.deck();
-    return [d.name, d.formatLabel, this.variant() === 'community' && d.author ? $localize`:@@ui.deckCard.by:par ${d.author}:author:` : null, this.record()?.spoken]
+    const v = this.variant();
+    const countLabel =
+      v !== 'community'
+        ? (uiLocale() === 'fr' ? d.total <= 1 : d.total === 1)
+          ? $localize`:@@ui.deckCard.countOne:${d.total}:count: carte`
+          : $localize`:@@ui.deckCard.count:${d.total}:count: cartes`
+        : null;
+    const legality = d.legal ? this.legalLabel : this.illegal() ? this.illegalText : null;
+    const visibility = v === 'mine' ? (d.isPublic ? this.publicLabel : this.privateLabel) : null;
+    return [
+      d.name,
+      d.hero?.name || this.noHero,
+      d.formatLabel,
+      countLabel,
+      legality,
+      visibility,
+      this.showDraft() ? this.draftLabel : null,
+      d.winner ? this.winnerLabel : null,
+      v === 'community' && d.author ? $localize`:@@ui.deckCard.by:par ${d.author}:author:` : null,
+      this.record()?.spoken,
+    ]
       .filter(Boolean)
       .join(', ');
   });

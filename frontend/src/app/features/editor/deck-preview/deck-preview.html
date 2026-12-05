@@ -35,7 +35,7 @@
           [max]="altArts?.maxFor(l.card, false) ?? deck.maxFor(l.card)"
           [readonly]="readonly() || !deck.steppersShown()"
           [zoomable]="true"
-          (quantityChange)="deck.setQuantity(l.card, $event)"
+          (quantityChange)="setQuantity(l.card, $event)"
           (zoom)="zoom(l.card)"
           [illustrations]="canIllustrate(l.card)"
           (illustrate)="illustrate(l.card)"
@@ -48,7 +48,11 @@
 } @empty {
   <div class="empty">
     <strong i18n="@@editor.preview.emptyTitle">Deck vide</strong>
-    <p i18n="@@editor.preview.empty">Ajoutez des cartes depuis la recherche.</p>
+    @if (!readonly() && deck.steppersShown()) {
+      <p i18n="@@editor.preview.empty">Ajoutez des cartes depuis la recherche.</p>
+    } @else {
+      <p i18n="@@deck.page.noCards">Ce deck ne contient encore aucune carte.</p>
+    }
   </div>
 }
 }

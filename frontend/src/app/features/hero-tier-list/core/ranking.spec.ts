@@ -5,6 +5,7 @@ import {
   moveTier,
   normalizeRanking,
   removeTier,
+  setTitle,
   shiftHero,
   tierOf,
   unrankAll,
@@ -44,6 +45,13 @@ describe('moveHero', () => {
     expect(heroesOf(moveHero(r, 'b', 't0'), 'S')).toEqual(['a', 'b']);
     expect(moveHero(r, 'b', 'nope')).toBe(r);
   });
+
+  it('returns the same ranking reference on no-op moves', () => {
+    const r = ranking({ S: ['a', 'b'] });
+    expect(moveHero(r, 'unranked', null)).toBe(r);
+    expect(moveHero(r, 'a', 't0', 0)).toBe(r);
+    expect(moveHero(r, 'b', 't0')).toBe(r);
+  });
 });
 
 describe('shiftHero', () => {
@@ -54,14 +62,40 @@ describe('shiftHero', () => {
     expect(shiftHero(r, 'a', -1)).toBe(r);
     expect(shiftHero(r, 'z', 1)).toBe(r);
   });
+
+  it('skips unknown hero ids when visibleIds is provided', () => {
+    const visible = new Set(['a', 'b']);
+    const leading = ranking({ S: ['ghost', 'a', 'b', 'ghost2'] });
+    expect(shiftHero(leading, 'a', -1, visible)).toBe(leading);
+    expect(shiftHero(leading, 'b', 1, visible)).toBe(leading);
+
+    const gapped = ranking({ S: ['ghost', 'a', 'mid-ghost', 'b', 'tail-ghost'] });
+    const right = shiftHero(gapped, 'a', 1, visible);
+    expect(heroesOf(right, 'S')?.filter((id) => visible.has(id))).toEqual(['b', 'a']);
+    const left = shiftHero(right, 'a', -1, visible);
+    expect(heroesOf(left, 'S')?.filter((id) => visible.has(id))).toEqual(['a', 'b']);
+  });
 });
 
 describe('tiers', () => {
   it('renames and recolours, keeping the old name when the new one is blank', () => {
-    let r = updateTier(emptyRanking(), 't0', { name: '  Top  ', color: 'blue' });
+    const r = updateTier(emptyRanking(), 't0', { name: '  Top  ', color: 'blue' });
     expect(r.tiers[0]).toMatchObject({ name: 'Top', color: 'blue' });
-    r = updateTier(r, 't0', { name: '   ' });
-    expect(r.tiers[0].name).toBe('Top');
+    const sameBlank = updateTier(r, 't0', { name: '   ' });
+    expect(sameBlank).toBe(r);
+    expect(sameBlank.tiers[0].name).toBe('Top');
+    expect(updateTier(r, 't0', { color: 'blue' })).toBe(r);
+    expect(updateTier(r, 't0', { name: 'Top' })).toBe(r);
+    expect(updateTier(r, 'missing', { name: 'X' })).toBe(r);
+  });
+
+  it('keeps reference identity on no-op removeTier, setTitle, and unrankAll', () => {
+    const r = setTitle(emptyRanking(), '  My Tiers  ');
+    expect(r.title).toBe('My Tiers');
+    expect(setTitle(r, 'My Tiers')).toBe(r);
+    expect(setTitle(r, '  My Tiers  ')).toBe(r);
+    expect(removeTier(r, 'unknown-tier')).toBe(r);
+    expect(unrankAll(r)).toBe(r);
   });
 
   it('adds, moves and removes tiers; removed heroes return to the pool', () => {

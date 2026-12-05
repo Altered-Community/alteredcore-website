@@ -87,6 +87,8 @@ for (const viewportName of scenario.viewports ?? ['desktop', 'mobile']) {
     // Board: the variants side by side, at the viewport's CSS size.
     const { width, height } = VIEWPORTS[viewportName].viewport;
     const board = await browser.newPage({ deviceScaleFactor: VIEWPORTS[viewportName].deviceScaleFactor });
+    const escapeHtml = (s) =>
+      String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     await board.setContent(`<!doctype html>
       <style>
         body { margin: 0; background: #fff; font: 700 20px system-ui, sans-serif; color: #0c1a32; }
@@ -94,7 +96,7 @@ for (const viewportName of scenario.viewports ?? ['desktop', 'mobile']) {
         figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
         img { width: ${width}px; height: ${height}px; display: block; box-shadow: 0 0 0 1px #c9d6ea; }
       </style>
-      <main>${shots.map((s) => `<figure><figcaption>${s.label}</figcaption><img src="${dataUrl(s.path)}"></figure>`).join('')}</main>`);
+      <main>${shots.map((s) => `<figure><figcaption>${escapeHtml(s.label)}</figcaption><img src="${dataUrl(s.path)}"></figure>`).join('')}</main>`);
     const target = join(dir, `${viewportName}-${scene.name}.png`);
     await board.locator('main').screenshot({ path: target });
     await board.close();

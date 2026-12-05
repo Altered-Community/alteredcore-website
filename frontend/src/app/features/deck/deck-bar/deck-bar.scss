@@ -236,6 +236,15 @@
 :host(.reduced) .actions {
   padding: var(--ac-space-2) 0;
 }
+:host(.reduced) .actions:not(:empty) {
+  min-width: 294px;
+  display: flex;
+  justify-content: flex-end;
+}
+:host(.reduced) .cards {
+  min-width: 365px;
+  justify-content: flex-end;
+}
 :host(.reduced) .art {
   flex-basis: 96px;
 }

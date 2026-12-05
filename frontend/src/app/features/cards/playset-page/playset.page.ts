@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { factionSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -101,6 +101,30 @@ interface HeatmapModel {
 
 const PLAYSET_EXCLUDED_SETS = new Set(['COREKS', 'FUGUE']);
 const ALL_DASHBOARD_RARITIES = ['COMMON', 'RARE', 'EXALTED'] as const;
+const CANONICAL_BOOSTER_RE = /^ALT_([^_]+)_B_(.+)$/;
+const FOLDED_PRODUCTS = ['B', 'A', 'P'] as const;
+
+function extraPlaysetVariants(canonicalRef: string): string[] {
+  const match = CANONICAL_BOOSTER_RE.exec(canonicalRef);
+  if (!match) return [];
+  const [, setCode, rest] = match;
+  const sets = setCode === 'CORE' ? ['CORE', 'COREKS'] : [setCode];
+  const variants: string[] = [];
+  for (const s of sets) {
+    for (const p of FOLDED_PRODUCTS) {
+      const ref = `ALT_${s}_${p}_${rest}`;
+      if (ref !== canonicalRef) variants.push(ref);
+    }
+  }
+  return variants;
+}
+
+function copiesBucketOf(qty: number): PlaysetCopiesBucket {
+  if (qty <= 0) return '0';
+  if (qty <= 2) return '1-2';
+  if (qty === 3) return '3';
+  return '4plus';
+}
 
 @Component({
   selector: 'app-playset-page',
@@ -108,7 +132,7 @@ const ALL_DASHBOARD_RARITIES = ['COMMON', 'RARE', 'EXALTED'] as const;
   templateUrl: './playset.page.html',
   styleUrl: './playset.page.scss',
 })
-export class PlaysetPage implements OnInit {
+export class PlaysetPage {
   protected readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SiteBootstrapService);
   protected readonly features = inject(FeatureAccess);
@@ -148,12 +172,48 @@ export class PlaysetPage implements OnInit {
   protected readonly cardsSummary = signal<PlaysetCardsSummary | null>(null);
   protected readonly totalCards = signal(0);
   protected readonly error = signal(false);
+  protected readonly cardsError = signal(false);
+
+  /**
+   * Extra folded copies from `v.owned` not accounted for by canonical booster or known `COREKS`/`A`/`P`
+   * entries in `CollectionService` at the moment the current cards batch synced with `coll`.
+   */
+  private readonly baselineExtraByRef = signal<ReadonlyMap<string, number>>(new Map());
+  private baselineBatchId = 0;
+  private syncedBaselineBatchId = -1;
 
   private readonly hoveredRefByCard = signal<Record<string, string>>({});
   private readonly failedUrls = signal<ReadonlySet<string>>(new Set());
 
   // Last CollectionService confirmed revision synced into summaryRows.
-  private lastConfirmedRevision = 0;
+  private lastConfirmedRevision = untracked(() => this.coll.confirmedRevision());
+  private summaryToken = 0;
+  private cardsToken = 0;
+  private wasReady = false;
+
+  /** Reflects optimistic/confirmed stepper changes on the active page without extra HTTP refreshes. */
+  protected readonly displayedCardsSummary = computed<PlaysetCardsSummary | null>(() => {
+    const base = this.cardsSummary();
+    if (!base || !this.coll.enabled()) return base;
+    let totalOwned = base.totalOwned;
+    const ownedBuckets = { ...base.ownedBuckets };
+    let changed = false;
+    for (const c of this.cards()) {
+      for (const v of c.versions) {
+        const live = this.qtyForVersion(v);
+        if (live === v.owned) continue;
+        changed = true;
+        totalOwned += live - v.owned;
+        const prevB = copiesBucketOf(v.owned);
+        const nextB = copiesBucketOf(live);
+        if (prevB !== nextB) {
+          ownedBuckets[prevB] = Math.max(0, (ownedBuckets[prevB] ?? 0) - 1);
+          ownedBuckets[nextB] = (ownedBuckets[nextB] ?? 0) + 1;
+        }
+      }
+    }
+    return changed ? { ...base, totalOwned: Math.max(0, totalOwned), ownedBuckets } : base;
+  });
 
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCards() / 30)));
   protected readonly hasActiveFilters = computed(
@@ -237,22 +297,70 @@ export class PlaysetPage implements OnInit {
 
   constructor() {
     effect(() => {
+      const ready = this.collectionEnabled() && this.isLoggedIn();
+      if (ready === this.wasReady) return;
+      this.wasReady = ready;
+      untracked(() => {
+        if (ready) {
+          this.lastConfirmedRevision = this.coll.confirmedRevision();
+          void this.loadSummary();
+          void this.loadCards();
+        } else {
+          this.summaryToken++;
+          this.cardsToken++;
+          this.summaryLoading.set(false);
+          this.cardsLoading.set(false);
+          this.summaryRows.set([]);
+          this.cards.set([]);
+          this.totalCards.set(0);
+          this.cardsSummary.set(null);
+          this.error.set(false);
+          this.cardsError.set(false);
+          this.baselineExtraByRef.set(new Map());
+          this.syncedBaselineBatchId = -1;
+        }
+      });
+    });
+
+    effect(() => {
+      const enabled = this.coll.enabled();
+      const batch = this.cards();
+      if (!enabled) {
+        untracked(() => {
+          this.syncedBaselineBatchId = -1;
+          this.baselineExtraByRef.set(new Map());
+        });
+        return;
+      }
+      if (this.syncedBaselineBatchId === this.baselineBatchId) return;
+      this.syncedBaselineBatchId = this.baselineBatchId;
+      untracked(() => {
+        const extra = new Map<string, number>();
+        for (const c of batch) {
+          for (const v of c.versions) {
+            const liveFolded = this.coll.quantity(v.reference) + this.collOtherQty(v.reference);
+            if (v.owned > liveFolded) {
+              extra.set(v.reference, v.owned - liveFolded);
+            }
+          }
+        }
+        this.baselineExtraByRef.set(extra);
+      });
+    });
+
+    effect(() => {
       const rev = this.coll.confirmedRevision();
       if (rev === this.lastConfirmedRevision) return;
       this.lastConfirmedRevision = rev;
+      if (!this.collectionEnabled() || !this.isLoggedIn()) return;
       untracked(() => {
         void this.loadSummary(true);
       });
     });
   }
 
-  ngOnInit(): void {
-    if (!this.collectionEnabled() || !this.isLoggedIn()) return;
-    void this.loadSummary();
-    void this.loadCards();
-  }
-
   protected async loadSummary(silent = false): Promise<void> {
+    const token = ++this.summaryToken;
     const rarities = this.dashboardRarities();
     if (!rarities.length) {
       this.summaryRows.set([]);
@@ -265,16 +373,22 @@ export class PlaysetPage implements OnInit {
       this.error.set(false);
     }
     try {
-      this.summaryRows.set(await this.coll.getPlaysetSummary(rarities));
+      const rows = await this.coll.getPlaysetSummary(rarities);
+      if (token !== this.summaryToken) return;
+      this.summaryRows.set(rows);
+      if (!silent) this.error.set(false);
     } catch {
+      if (token !== this.summaryToken) return;
       if (!silent) this.error.set(true);
     } finally {
-      if (!silent) this.summaryLoading.set(false);
+      if (token === this.summaryToken) this.summaryLoading.set(false);
     }
   }
 
   protected async loadCards(): Promise<void> {
+    const token = ++this.cardsToken;
     this.cardsLoading.set(true);
+    this.cardsError.set(false);
     try {
       const res = await this.coll.getPlaysetCards({
         page: this.page(),
@@ -284,14 +398,20 @@ export class PlaysetPage implements OnInit {
         copies: this.selectedCopies(),
         name: this.nameQuery(),
       });
+      if (token !== this.cardsToken) return;
+      this.baselineBatchId++;
+      this.syncedBaselineBatchId = -1;
       this.cards.set(res.cards);
       this.totalCards.set(res.totalItems);
       this.cardsSummary.set(res.summary);
     } catch {
+      if (token !== this.cardsToken) return;
       this.cards.set([]);
+      this.totalCards.set(0);
       this.cardsSummary.set(null);
+      this.cardsError.set(true);
     } finally {
-      this.cardsLoading.set(false);
+      if (token === this.cardsToken) this.cardsLoading.set(false);
     }
   }
 
@@ -381,7 +501,7 @@ export class PlaysetPage implements OnInit {
     const sSel = this.selectedSets();
     const fMatch = faction ? fSel.length === 1 && fSel[0] === faction : fSel.length === 0;
     const sMatch = setCode ? sSel.length === 1 && sSel[0] === setCode : sSel.length === 0;
-    return fMatch && sMatch && (faction !== null || setCode !== null);
+    return fMatch && sMatch;
   }
 
   protected cardKey(c: PlaysetCard): string {
@@ -436,6 +556,13 @@ export class PlaysetPage implements OnInit {
     });
   }
 
+  protected onVersionFocusOut(c: PlaysetCard, event: FocusEvent): void {
+    const host = event.currentTarget;
+    const next = event.relatedTarget;
+    if (host instanceof HTMLElement && next instanceof Node && host.contains(next)) return;
+    this.clearPreview(c);
+  }
+
   protected versionRarity(v: PlaysetCardVersion): string {
     return v.rarity || rarityFromReference(v.reference);
   }
@@ -470,8 +597,30 @@ export class PlaysetPage implements OnInit {
     return factionSrc(this.versionFactionCode(v));
   }
 
+  private collOtherQty(canonicalRef: string): number {
+    let sum = 0;
+    for (const variant of extraPlaysetVariants(canonicalRef)) {
+      sum += this.coll.quantity(variant);
+    }
+    return sum;
+  }
+
+  protected otherOwnedForVersion(v: PlaysetCardVersion): number {
+    if (!this.coll.enabled()) return 0;
+    return this.collOtherQty(v.reference) + (this.baselineExtraByRef().get(v.reference) ?? 0);
+  }
+
+  protected minQtyForVersion(v: PlaysetCardVersion): number {
+    return this.otherOwnedForVersion(v);
+  }
+
+  protected maxQtyForVersion(v: PlaysetCardVersion): number {
+    return Math.min(999, 99 + this.otherOwnedForVersion(v));
+  }
+
   protected qtyForVersion(v: PlaysetCardVersion): number {
-    return this.coll.enabled() ? this.coll.quantity(v.reference) : v.owned;
+    if (!this.coll.enabled()) return v.owned;
+    return this.coll.quantity(v.reference) + this.otherOwnedForVersion(v);
   }
 
   protected versionProgressPct(v: PlaysetCardVersion): number {
@@ -510,7 +659,8 @@ export class PlaysetPage implements OnInit {
 
   protected onStepperChange(v: PlaysetCardVersion, qty: number): void {
     if (!this.coll.enabled()) return;
-    if (qty === this.coll.quantity(v.reference)) return;
-    this.coll.set(v.reference, qty);
+    const nextBooster = Math.max(0, qty - this.otherOwnedForVersion(v));
+    if (nextBooster === this.coll.quantity(v.reference)) return;
+    this.coll.set(v.reference, nextBooster);
   }
 }

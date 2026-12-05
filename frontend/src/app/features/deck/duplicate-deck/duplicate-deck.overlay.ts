@@ -1,10 +1,27 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput } from '../../../ui/fields';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
+
+/** Maximum deck name length accepted by `DeckApi` (`DeckWriteRequest`). */
+export const MAX_DECK_NAME_LENGTH = 150;
+
+/** Clamps a pre-filled duplicate name to `MAX_DECK_NAME_LENGTH`, keeping its suffix (` (copie)`) when possible. */
+export function clampDuplicateName(baseName: string, suggested: string): string {
+  if (suggested.length <= MAX_DECK_NAME_LENGTH) return suggested;
+  const base = baseName || 'Deck';
+  if (suggested.startsWith(base)) {
+    const suffix = suggested.slice(base.length);
+    if (suffix.length < MAX_DECK_NAME_LENGTH) {
+      return `${base.slice(0, MAX_DECK_NAME_LENGTH - suffix.length).trimEnd()}${suffix}`;
+    }
+  }
+  return suggested.slice(0, MAX_DECK_NAME_LENGTH);
+}
 
 /**
  * « Dupliquer le deck »: name of the copy, pre-filled « <nom> (copie) ». Signed in, the copy is a
@@ -22,27 +39,39 @@ export class DuplicateDeckOverlay {
   protected readonly bp = inject(AcBreakpointService);
   protected readonly auth = inject(AuthSession);
   private readonly deck = inject(DeckStore);
+  private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly name = signal(this.deck.duplicateName());
+  protected readonly name = signal(clampDuplicateName(this.deck.name(), this.deck.duplicateName()));
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
 
+  constructor() {
+    this.ref.closeGuard.set(() => !this.busy());
+  }
+
+  protected onNameChange(value: string): void {
+    this.name.set(value.slice(0, MAX_DECK_NAME_LENGTH));
+  }
+
   submit(): void {
     if (this.busy()) return;
-    const name = this.name().trim();
+    const name = this.name().trim().slice(0, MAX_DECK_NAME_LENGTH);
     if (!name) {
       this.error.set($localize`:@@deck.duplicate.nameRequired:Nom requis.`);
       return;
     }
     this.busy.set(true);
     this.error.set(null);
-    this.deck.duplicate(name).subscribe({
-      next: (id) => this.ref.close(id),
-      error: (err: Error) => {
-        this.busy.set(false);
-        this.error.set(err.message);
-      },
-    });
+    this.deck
+      .duplicate(name)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (id) => this.ref.close(id),
+        error: (err: Error) => {
+          this.busy.set(false);
+          this.error.set(err.message);
+        },
+      });
   }
 }
 

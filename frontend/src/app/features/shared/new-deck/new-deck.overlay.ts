@@ -35,7 +35,7 @@ export class NewDeckOverlay {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly ref = inject<AcOverlayRef<NewDeckResult>>(AcOverlayRef);
   protected readonly bp = inject(AcBreakpointService);
-  protected readonly formats = visibleFormats();
+  protected readonly formats = computed(() => visibleFormats());
   /** BGA tag of a format, « Héros indispo. BGA » when the chosen hero is not on Board Game Arena (as on the site). */
   protected tagOf(f: FormatInfo): { label: string; tone: 'green' | 'violet' | 'red' } {
     const hero = this.form.hero();

@@ -60,4 +60,21 @@ describe('addCommunityPage', () => {
     expect(p2.items.map((d) => d.id)).toEqual(['a', 'e']);
     expect(p2).toMatchObject({ total: null, page: 2, lastPage: 2 });
   });
+
+  it('clamps total at items.length so mid-pagination shrinkage never produces negative totals (WND-047)', () => {
+    const query = toCommunityQuery({ ...EMPTY_DECK_FILTERS, sort: 'likes' });
+    const p1 = addCommunityPage(EMPTY_COMMUNITY, query, 1, {
+      member: [deck('a', 'AX'), deck('b', 'YZ', false), deck('c', 'LY', false)],
+      totalItems: 3,
+      currentPage: 1,
+      lastPage: 2,
+    });
+    const p2 = addCommunityPage(p1, query, 2, {
+      member: [deck('d', 'MU'), deck('e', 'OR', false)],
+      totalItems: 1,
+      currentPage: 2,
+      lastPage: 2,
+    });
+    expect(p2.total).toBe(2);
+  });
 });

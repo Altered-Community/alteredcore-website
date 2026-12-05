@@ -2,7 +2,7 @@ import { Service, computed, effect, inject, signal, untracked } from '@angular/c
 import { rxResource } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subscription, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
-import { catchError, map, switchMap } from 'rxjs/operators';
+import { catchError, finalize, map, switchMap } from 'rxjs/operators';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
@@ -27,8 +27,7 @@ import {
   deckLines,
   localizedText,
 } from './models';
-import { cardLocale } from '../../../core/i18n/locale.service';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { heroArtSources } from './card-art';
 
 export type { DeckSaveState } from './deck-autosave-queue';
@@ -59,6 +58,14 @@ export class DeckStore {
   private readonly createFailure = inject(DeckCreateFailurePrompt);
   /** In-flight fill of unique faces; cancelled when another deck is applied. */
   private uniqueFaces?: Subscription;
+  /** Id of the deck currently hydrated via `apply()` (avoids refetching an empty hero-less deck). */
+  private loadedId: string | null = null;
+  /** Per-deck monotonic edit sequence to preserve edits made while `moveToAccount()` is in flight. */
+  private readonly editedDeckSeq = new Map<string, number>();
+  private lastAuthUser: string | null | undefined = undefined;
+  private readonly migratingState = signal(false);
+  /** `true` while `moveToAccount()` `POST /api/decks` is in flight. */
+  readonly migrating = this.migratingState.asReadonly();
 
   private readonly printModel = new DeckPrintModel();
   private readonly autosave = new DeckAutosaveQueue({
@@ -184,6 +191,15 @@ export class DeckStore {
       const deck = this.serverDeck.value();
       untracked(() => this.apply({ ...deck, guest: false }));
     });
+    effect(() => {
+      const user = this.auth.isLoggedIn() ? this.auth.username() : null;
+      untracked(() => {
+        if (this.lastAuthUser !== undefined && this.lastAuthUser !== user) {
+          this.createdIds.set(new Set());
+        }
+        this.lastAuthUser = user;
+      });
+    });
   }
 
   quantityOf(reference: string): number {
@@ -260,6 +276,7 @@ export class DeckStore {
         this.apply(deck);
         return deck;
       }),
+      finalize(() => this.autosave.setSaving(false)),
       catchError((err: unknown) => {
         this.autosave.setSaving(false);
         return this.createFailure.ask(apiErrorMessage(err, createErrorHead)).pipe(
@@ -268,7 +285,7 @@ export class DeckStore {
               case 'retry':
                 return this.createDeck(input);
               case 'local':
-                return of(this.create(input));
+                return of(this.create({ ...input, hero: plainHero(input.hero) }));
               case 'cancel':
                 return EMPTY;
             }
@@ -280,7 +297,7 @@ export class DeckStore {
 
   /** Loads a guest deck synchronously, or a server deck (public decks need no token). */
   load(id: string): void {
-    if (this.deckId() === id && !this.error() && (this.lines().length || this.hero())) return;
+    if (this.deckId() === id && this.loadedId === id && !this.error()) return;
     if (this.serverId() === id && this.loading()) return;
     this.flush();
     this.error.set(null);
@@ -309,7 +326,8 @@ export class DeckStore {
     if (!this.editable()) return;
     const qty = Math.max(0, Math.min(this.maxFor(card), Math.round(quantity)));
     const before = this.quantityOf(card.reference);
-    if (qty !== before) this.lastChange.set({ card, quantity: qty, delta: qty - before });
+    if (qty === before) return;
+    this.lastChange.set({ card, quantity: qty, delta: qty - before });
     this.lines.update((current) => {
       const i = current.findIndex((l) => l.card.reference === card.reference);
       if (i === -1) return qty > 0 ? [...current, { card, quantity: qty }] : current;
@@ -322,7 +340,7 @@ export class DeckStore {
     const heroCopy = this.hero() && printKey(this.hero()!.reference) === key ? 1 : 0;
     this.printModel.learn(card.reference);
     this.printModel.repin(card.reference, before, qty, this.keyQuantity(key) + heroCopy);
-    this.autosave.touch();
+    this.markEdited();
   }
 
   /** The prints the deck pins for `card`'s card, 1st copy first. */
@@ -339,7 +357,7 @@ export class DeckStore {
     const result = this.printModel.pinPrints(card, this.lines(), choice, members, pinned);
     if (!result) return;
     if (result.nextLines) this.lines.set(result.nextLines);
-    this.autosave.touch();
+    this.markEdited();
   }
 
   /**
@@ -353,7 +371,7 @@ export class DeckStore {
     if (!result) return;
     this.lastChange.set(result.lastChange);
     this.lines.set(result.nextLines);
-    this.autosave.touch();
+    this.markEdited();
   }
 
   /**
@@ -372,7 +390,7 @@ export class DeckStore {
    */
   clearPins(): boolean {
     if (!this.editable() || !this.printModel.clearPins()) return false;
-    this.autosave.touch();
+    this.markEdited();
     return true;
   }
 
@@ -385,7 +403,7 @@ export class DeckStore {
   setTokenPrint(family: readonly string[], reference: string | null): void {
     if (!this.editable()) return;
     this.printModel.setTokenPrint(family, reference);
-    this.autosave.touch();
+    this.markEdited();
   }
 
   addCard(card: Card): void {
@@ -410,19 +428,25 @@ export class DeckStore {
     if (settings.isPublic !== undefined) this.isPublic.set(settings.isPublic);
     if (settings.name?.trim()) this.name.set(settings.name.trim());
     if (settings.description !== undefined) this.description.set(settings.description);
-    this.autosave.touch();
+    this.markEdited();
   }
 
   /** A blank name is shown while typing but not saved. */
   rename(name: string): void {
     if (!this.editable()) return;
     this.name.set(name);
-    if (name.trim()) this.autosave.touch();
+    if (name.trim()) this.markEdited();
   }
 
-  /** Default name of a copy: « <name> (copie) ». */
+  /** Default name of a copy: « <name> (copie) », clamped to 150 chars while keeping the localized suffix. */
   duplicateName(): string {
-    return $localize`:@@core.deckStore.copyName:${this.name() || 'Deck'}:name: (copie)`;
+    const base = this.name() || 'Deck';
+    const raw = $localize`:@@core.deckStore.copyName:${base}:name: (copie)`;
+    const max = 150;
+    if (raw.length <= max) return raw;
+    const trimmed = base.slice(0, Math.max(0, base.length - (raw.length - max))).trimEnd();
+    const at = raw.indexOf(base);
+    return at >= 0 ? `${raw.slice(0, at)}${trimmed}${raw.slice(at + base.length)}` : raw.slice(0, max);
   }
 
   /** Copies the open deck into a new private guest deck (this browser) and returns its id. */
@@ -467,11 +491,11 @@ export class DeckStore {
     this.actionError.set(null);
     return this.decksApi.patch(id, { isPublic: true }).pipe(
       map(() => {
-        this.isPublic.set(true);
+        if (this.deckId() === id) this.isPublic.set(true);
         return true;
       }),
       catchError((err: unknown) => {
-        this.actionError.set(apiErrorMessage(err, makePublicErrorHead));
+        if (this.deckId() === id) this.actionError.set(apiErrorMessage(err, makePublicErrorHead));
         return of(false);
       }),
     );
@@ -487,11 +511,11 @@ export class DeckStore {
     this.actionError.set(null);
     return this.decksApi.patch(id, { isDraft: archived }).pipe(
       map(() => {
-        this.isDraft.set(archived);
+        if (this.deckId() === id) this.isDraft.set(archived);
         return true;
       }),
       catchError((err: unknown) => {
-        this.actionError.set(apiErrorMessage(err, archiveErrorHead));
+        if (this.deckId() === id) this.actionError.set(apiErrorMessage(err, archiveErrorHead));
         return of(false);
       }),
     );
@@ -502,6 +526,7 @@ export class DeckStore {
     if (!id) return of(false);
     if (GuestDeckService.isGuestId(id)) {
       this.guests.delete(id);
+      this.editedDeckSeq.delete(id);
       this.clear();
       return of(true);
     }
@@ -509,11 +534,12 @@ export class DeckStore {
     return this.decksApi.delete(id).pipe(
       map(() => {
         this.autosave.dropQueued(id);
-        this.clear();
+        this.editedDeckSeq.delete(id);
+        if (this.deckId() === id) this.clear();
         return true;
       }),
       catchError((err: unknown) => {
-        this.actionError.set(apiErrorMessage(err, deleteErrorHead));
+        if (this.deckId() === id) this.actionError.set(apiErrorMessage(err, deleteErrorHead));
         return of(false);
       }),
     );
@@ -538,9 +564,12 @@ export class DeckStore {
    */
   moveToAccount(): Observable<string | null> {
     const id = this.deckId();
-    if (!id || !GuestDeckService.isGuestId(id) || !this.auth.isLoggedIn()) return of(null);
+    if (!id || !GuestDeckService.isGuestId(id) || !this.auth.isLoggedIn() || this.migratingState()) return of(null);
     // The guest copy is written first: it is what stays on this device if the account refuses the deck.
     this.flush();
+    const startSeq = this.editedDeckSeq.get(id) ?? 0;
+    const startUser = this.auth.username();
+    const startHero = this.hero();
     const description = this.description().trim();
     const lines = this.serializeLines();
     const body: DeckWrite = {
@@ -551,25 +580,60 @@ export class DeckStore {
       ...(description ? { description } : {}),
       ...this.printModel.writeCards(this.shownLines()),
     };
+    this.migratingState.set(true);
     this.autosave.setError(null);
     this.autosave.setSaving(true);
     return this.decksApi.create(body).pipe(
       map((created) => {
+        this.migratingState.set(false);
         this.autosave.setSaving(false);
+        if (this.auth.username() === startUser) {
+          this.createdIds.update((ids) => new Set([...ids, created.id]));
+        }
+        const editedDuringFlight = (this.editedDeckSeq.get(id) ?? 0) !== startSeq;
+        if (this.deckId() !== id) {
+          // User switched decks while POST was in flight: keep local copy if it gained unsent edits.
+          if (!editedDuringFlight) {
+            this.guests.forgetSiteDeck(id);
+            this.guests.delete(id);
+            this.editedDeckSeq.delete(id);
+          }
+          return created.id;
+        }
         // As « Enregistrer sur mon compte » on the decks page: the site builder's copy goes too, or it comes back.
         this.guests.forgetSiteDeck(id);
         this.guests.delete(id);
-        this.createdIds.update((ids) => new Set([...ids, created.id]));
-        // A change made during the request would be written to the deleted guest deck.
+        this.editedDeckSeq.delete(id);
         this.autosave.cancelPending();
         this.serverId.set(null);
-        this.apply({ ...created, hero: created.hero ?? this.hero(), deckCards: created.deckCards ?? lines, guest: false });
+        if (editedDuringFlight) {
+          // Keep in-flight edits in the editor and schedule an immediate autosave onto the new account deck.
+          this.deckId.set(created.id);
+          this.loadedId = created.id;
+          this.isGuest.set(false);
+          this.isDraft.set(typeof created.isDraft === 'boolean' ? created.isDraft : false);
+          this.createdAt.set(created.createdAt ?? created.updatedAt ?? this.createdAt());
+          this.owner.set(authorOf(created));
+          this.apiLegality.set(null);
+          this.mineWanted.set(true);
+          this.printModel.absorbAnswer(created);
+          this.autosave.resetDeckStatus();
+          this.actionError.set(null);
+          this.autosave.touch();
+          return created.id;
+        }
+        this.apply({ ...created, hero: created.hero ?? startHero, deckCards: created.deckCards ?? lines, guest: false });
         return created.id;
       }),
       catchError((err: unknown) => {
-        this.autosave.setSaving(false);
-        this.autosave.setError(apiErrorMessage(err, moveErrorHead));
+        if (this.deckId() === id) {
+          this.autosave.setError(apiErrorMessage(err, moveErrorHead));
+        }
         return of(null);
+      }),
+      finalize(() => {
+        this.migratingState.set(false);
+        this.autosave.setSaving(false);
       }),
     );
   }
@@ -580,6 +644,9 @@ export class DeckStore {
   }
 
   reset(): void {
+    this.uniqueFaces?.unsubscribe();
+    this.uniqueFaces = undefined;
+    this.loadedId = null;
     this.deckId.set(null);
     this.name.set('');
     this.description.set('');
@@ -614,15 +681,22 @@ export class DeckStore {
     return [...(hero ? [{ reference: hero.reference, quantity: 1 }] : []), ...this.lines().map((l) => ({ reference: l.card.reference, quantity: l.quantity }))];
   }
 
+  private markEdited(): void {
+    const id = this.deckId();
+    if (id) this.editedDeckSeq.set(id, (this.editedDeckSeq.get(id) ?? 0) + 1);
+    this.autosave.touch();
+  }
+
   private saveGuestDeck(id: string): void {
     const existing = this.guests.get(id);
     this.guests.save({
       ...(existing ?? { id }),
       id,
-      name: this.name() || $localize`:@@core.deck.defaultName:Nouveau deck`,
+      name: this.name().trim() || $localize`:@@core.deck.defaultName:Nouveau deck`,
       description: this.description().trim(),
       format: this.format(),
       isPublic: this.isPublic(),
+      isDraft: false,
       hero: this.hero(),
       deckCards: this.serializeLines(),
       guest: true,
@@ -647,16 +721,18 @@ export class DeckStore {
     // Another deck replaces the open one (created, duplicated): its waiting change goes first.
     if (this.deckId() !== deck.id) this.flush();
     const hero = heroOf(deck);
+    const guest = !!deck.guest || GuestDeckService.isGuestId(deck.id);
     this.deckId.set(deck.id);
+    this.loadedId = deck.id;
     this.name.set(deck.name || $localize`:@@core.deck.untitled:Sans nom`);
     this.description.set(deck.description ?? '');
-    this.isDraft.set(typeof deck.isDraft === 'boolean' ? deck.isDraft : null);
+    this.isDraft.set(guest ? false : typeof deck.isDraft === 'boolean' ? deck.isDraft : null);
     this.format.set((deck.format as DeckFormat) || 'standard');
     this.isPublic.set(!!deck.isPublic);
     this.hero.set(hero);
     this.createdAt.set(deck.createdAt ?? deck.updatedAt ?? null);
     this.owner.set(authorOf(deck));
-    this.isGuest.set(!!deck.guest || GuestDeckService.isGuestId(deck.id));
+    this.isGuest.set(guest);
     this.apiLegality.set(this.isGuest() ? null : legalityFromApi(deck));
     if (!this.isGuest()) this.mineWanted.set(true);
     this.lines.set(

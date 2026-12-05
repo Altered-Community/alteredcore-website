@@ -1,7 +1,7 @@
 import { setOfReference } from './card-art';
 import { familyOf, printParts } from './deck-prints';
+import { rarityOf } from './deck-rules';
 import type { Card } from './models';
-import { rarityFromReference } from './models';
 
 /**
  * A format's rules as the decks API describes them (`GET /api/formats`). The decks API validates every saved deck and is
@@ -40,13 +40,6 @@ export interface FormatRules {
 /** Copies of one card when the format sets no limit (or its rules are not known yet). */
 export const NO_COPY_LIMIT = 99;
 
-type Rarity = 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED';
-
-function rarityOfCard(card: Card): Rarity {
-  const r = (card.rarity?.reference || rarityFromReference(card.reference)).toUpperCase();
-  return r === 'RARE' || r === 'UNIQUE' || r === 'EXALTED' ? r : 'COMMON';
-}
-
 /** Uniques allowed with this hero (Singleton: 3 to 5 by hero, the lowest when the hero is not listed); `null` = no limit. */
 export function uniqueLimit(rules: FormatRules | null | undefined, heroName?: string | null): number | null {
   if (!rules) return null;
@@ -54,8 +47,14 @@ export function uniqueLimit(rules: FormatRules | null | undefined, heroName?: st
   if (!byHero || !Object.keys(byHero).length) return rules.limits.unique;
   const first = (heroName ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
   const found = Object.entries(byHero).find(([, names]) => names.some((n) => n.toLowerCase() === first));
-  if (found) return Number(found[0]);
-  return Math.min(...Object.keys(byHero).map(Number).filter((n) => !Number.isNaN(n)));
+  if (found) {
+    const parsed = Number(found[0]);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const numeric = Object.keys(byHero)
+    .map(Number)
+    .filter((n) => Number.isFinite(n));
+  return numeric.length ? Math.min(...numeric) : rules.limits.unique;
 }
 
 /** The format refuses every Unique. */
@@ -75,7 +74,7 @@ export function maxCopiesFor(card: Card, rules: FormatRules | null | undefined):
   if ((card.cardType?.reference || '').toUpperCase() === 'HERO') return 1;
   if (!rules) return NO_COPY_LIMIT;
   const perName = rules.limits.maxCopiesPerName;
-  if (rarityOfCard(card) === 'UNIQUE') {
+  if (rarityOf(card) === 'UNIQUE') {
     if (uniquesForbidden(rules)) return 0;
     return perName === null ? NO_COPY_LIMIT : 1;
   }
@@ -156,11 +155,14 @@ export function cardFormatVerdict(
  */
 export function allowedInFormat(card: Card, rules: FormatRules | null | undefined): boolean {
   if (!rules) return true;
-  const set = setOfReference(card.reference);
+  const set = setOfReference(card.reference).trim().toUpperCase();
   if (rules.sets?.forbidden?.includes(set)) return false;
   if (rules.sets?.allowed?.length && !rules.sets.allowed.includes(set)) return false;
   if (maxCopiesFor(card, rules) === 0) return false;
-  if (rules.uniqueAllowlist && rarityOfCard(card) === 'UNIQUE' && !rules.uniqueAllowlist.includes(card.reference)) return false;
+  if (rules.uniqueAllowlist && rarityOf(card) === 'UNIQUE') {
+    const full = card.reference.trim().toUpperCase();
+    if (!rules.uniqueAllowlist.some((ref) => typeof ref === 'string' && ref.trim().toUpperCase() === full)) return false;
+  }
   // Only the format's lists count: a card's own banned / suspended flags say "in at least one group's list", not this one.
   if (!rules.allowBanned && listed(rules.bannedCards, card.reference)) return false;
   return !(!rules.allowSuspended && listed(rules.suspendedCards, card.reference));

@@ -1,13 +1,16 @@
-import { Component, computed, inject, model } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { DOCUMENT } from '@angular/common';
+import { Component, computed, effect, inject, model } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import type { SiteSidebarItem } from '../../core/bootstrap/site-bootstrap.models';
-import { AcIcon, AcIconButton } from '../../ui';
+import { AcIconButton } from '../../ui/buttons/icon-button/icon-button';
+import { AcIcon } from '../../ui/icon/icon';
 import { resolveSiteRouteTarget } from '../site-route';
 
 @Component({
   selector: 'ac-site-sidebar',
-  imports: [RouterLink, AcIcon, AcIconButton],
+  imports: [CdkTrapFocus, RouterLink, AcIcon, AcIconButton],
   host: {
     '(document:keydown.escape)': 'onEscape()',
   },
@@ -16,6 +19,7 @@ import { resolveSiteRouteTarget } from '../site-route';
 })
 export class AcSiteSidebar {
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly doc = inject(DOCUMENT);
   readonly open = model(false);
 
   protected readonly siteName = this.bootstrap.siteName;
@@ -29,6 +33,22 @@ export class AcSiteSidebar {
     })),
   );
   protected readonly closeLabel = $localize`:@@shell.sidebar.close:Fermer le menu latéral`;
+
+  constructor() {
+    effect((onCleanup) => {
+      if (!this.open()) return;
+      const previouslyFocused = this.doc.activeElement instanceof HTMLElement ? this.doc.activeElement : null;
+      const body = this.doc.body;
+      const prevOverflow = body?.style.overflow ?? '';
+      if (body) body.style.overflow = 'hidden';
+      onCleanup(() => {
+        if (body) body.style.overflow = prevOverflow;
+        if (previouslyFocused?.isConnected) {
+          previouslyFocused.focus();
+        }
+      });
+    });
+  }
 
   protected close(): void {
     this.open.set(false);

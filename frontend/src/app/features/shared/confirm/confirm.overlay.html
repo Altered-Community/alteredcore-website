@@ -2,8 +2,9 @@
   <p class="message">{{ ref.data.message }}</p>
 </div>
 <div class="ac-overlay-footer">
-  <button acButton variant="secondary" class="secondary-action" (click)="ref.close(false)" i18n="@@shared.confirm.cancel">Annuler</button>
+  <button type="button" acButton variant="secondary" class="secondary-action" (click)="ref.close(false)" i18n="@@shared.confirm.cancel">Annuler</button>
   <button
+    type="button"
     acButton
     [variant]="ref.data.danger ? 'danger' : 'primary'"
     [icon]="ref.data.icon"

@@ -53,6 +53,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-basis: 0;
+  min-width: 0;
   padding: 0 var(--ac-space-2);
   font: var(--ac-font-micro);
   font-variant-numeric: tabular-nums;

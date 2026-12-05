@@ -35,4 +35,28 @@ describe('parseCollectionCsv', () => {
 
     expect(parseCollectionCsv('ALT_CORE_B_AX_01_C;Sierra;COMMON;2')).toEqual([]);
   });
+
+  it('resolves reordered card_reference and quantity columns and supports quoted newlines', () => {
+    const csv = [
+      'card_name;notes;quantity;card_reference',
+      '"Sierra\nMech Trainer";"Line 1\nLine 2";4;ALT_CORE_B_AX_01_C',
+      '"Robin";"Single";2;ALT_CORE_B_AX_02_C',
+    ].join('\n');
+
+    expect(parseCollectionCsv(csv)).toEqual([
+      { cardReference: 'ALT_CORE_B_AX_01_C', quantity: 4, isFoil: false },
+      { cardReference: 'ALT_CORE_B_AX_02_C', quantity: 2, isFoil: false },
+    ]);
+  });
+
+  it('falls back to column index 3 when quantity header is absent', () => {
+    const csv = [
+      'card_reference;card_name;rarity;count',
+      'ALT_CORE_B_AX_01_C;Sierra;COMMON;3',
+    ].join('\n');
+
+    expect(parseCollectionCsv(csv)).toEqual([
+      { cardReference: 'ALT_CORE_B_AX_01_C', quantity: 3, isFoil: false },
+    ]);
+  });
 });

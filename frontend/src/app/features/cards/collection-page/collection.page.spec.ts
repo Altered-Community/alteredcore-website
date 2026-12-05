@@ -172,4 +172,85 @@ describe('CollectionPage', () => {
       expect(labelEl?.textContent?.trim().length).toBeGreaterThan(0);
     }
   });
+
+  it('uses distinct messages for empty CSV vs missing CSV, save/clear errors, and prevents concurrent mutations (WND-015, WND-068)', async () => {
+    let resolveImport!: (v: CollectionSummary) => void;
+    collStub.importEntries.mockReturnValue(
+      new Promise<CollectionSummary>((r) => {
+        resolveImport = r;
+      }),
+    );
+    collStub.saveText.mockRejectedValue(new Error('save boom'));
+    collStub.clearAll.mockRejectedValue(new Error('clear boom'));
+
+    const fixture = TestBed.createComponent(CollectionPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // WND-068: no stray space before comma after altered.gg link
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('personal-data ,');
+    expect(el.textContent).toContain('personal-data,');
+
+    const comp = fixture.componentInstance as unknown as {
+      zipFile: { set: (f: File | null) => void };
+      zipStatus: () => { tone: string; text: string } | null;
+      notice: () => { tone: string; text: string } | null;
+      importZip: () => Promise<void>;
+      save: (e: Event) => Promise<void>;
+      clear: () => Promise<void>;
+    };
+
+    // Missing CSV vs empty CSV emit distinct danger texts
+    comp.zipFile.set(buildZipFile([{ name: 'other.txt', text: 'hello' }]));
+    await comp.importZip();
+    const missingText = comp.zipStatus()?.text;
+
+    comp.zipFile.set(buildZipFile([{ name: 'clear/collection.csv', text: 'card_reference;quantity\nBAD;0\n' }]));
+    await comp.importZip();
+    const emptyText = comp.zipStatus()?.text;
+    expect(missingText).toBeTruthy();
+    expect(emptyText).toBeTruthy();
+    expect(emptyText).not.toBe(missingText);
+
+    // Concurrent save() is blocked while importZip() is in flight
+    comp.zipFile.set(buildZipFile([{ name: 'clear/collection.csv', text: 'card_reference;quantity\nALT_CORE_B_LY_05_C;2\n' }]));
+    const inFlight = comp.importZip();
+    await new Promise((r) => setTimeout(r, 10));
+    await comp.save(new Event('submit'));
+    expect(collStub.saveText).not.toHaveBeenCalled();
+
+    resolveImport(initialSummary);
+    await inFlight;
+
+    // Save/clear failure messages do not say "charger"
+    await comp.save(new Event('submit'));
+    expect(comp.notice()?.tone).toBe('danger');
+    expect(comp.notice()?.text).not.toContain('charger');
+
+    await comp.clear();
+    expect(comp.notice()?.tone).toBe('danger');
+    expect(comp.notice()?.text).not.toContain('charger');
+  });
+
+  it('shows a Retry button when initial load fails (WND-015)', async () => {
+    collStub.getSummary.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(initialSummary);
+    const fixture = TestBed.createComponent(CollectionPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const alert = el.querySelector<HTMLElement>('[role="alert"]');
+    expect(alert).toBeTruthy();
+    const retryBtn = alert!.querySelector<HTMLButtonElement>('button')!;
+    expect(retryBtn).toBeTruthy();
+
+    retryBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(collStub.getSummary).toHaveBeenCalledTimes(2);
+    expect(el.querySelector('textarea.coll-textarea')).toBeTruthy();
+  });
 });

@@ -45,7 +45,7 @@ const scenariosWanted = opt('scenarios', 'decks,deck,editor').split(',');
 
 const DECK_SOURCE = opt('deck', '');
 if (!label || !DECK_SOURCE) throw new Error('usage: node perf-ab.mjs <label> --deck <public deck id> [options]');
-const stateFileOf = (base) => join(OUT, `alice-state-${new URL(base).port}.json`);
+const stateFileOf = (base) => join(OUT, `alice-state-${new URL(base).host.replace(/[^a-z0-9.-]/gi, '_')}.json`);
 const editorDeckFile = join(OUT, `editor-deck-${DECK_SOURCE}.json`);
 mkdirSync(OUT, { recursive: true });
 
@@ -113,7 +113,7 @@ const INIT = (ready) => `
     if (root && !P.marks.ready) { try { if (isReady(root)) P.marks.ready = performance.now(); } catch {} }
     if (P.marks.ready && !P.marks.visual) {
       const imgs = [...root.querySelectorAll('img')].filter(inView);
-      if (imgs.every((i) => i.complete && i.naturalWidth > 0)) { P.marks.visual = performance.now(); P.visualImgs = imgs.length; }
+      if (imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0)) { P.marks.visual = performance.now(); P.visualImgs = imgs.length; }
     }
     if (!P.marks.visual) requestAnimationFrame(tick);
   }
@@ -196,7 +196,7 @@ async function measure(browser, BASE, sc, prof, mode) {
   const firstApi = Math.min(...list.filter((r) => /\/api\/v1\/services\/|cards\.alteredcore|search\.altered\.re|\/api\/(?:cards|ownership|rebuilder|events|equinox-import|deck-vote|hidden-creatures)\//.test(r.url)).map((r) => rel(r.start)));
   const tbt = P.lt.filter(([s]) => s >= (P.fcp ?? 0) && s <= tti(P.lt, P.marks.ready, P.fcp ?? 0)).reduce((a, [, d]) => a + Math.max(0, d - 50), 0);
   const res = {
-    ttfb: Math.round(P.ttfb), fcp: Math.round(P.fcp), lcp: Math.round(P.lcp), drawn: Math.round(P.marks.drawn), ready: Math.round(P.marks.ready),
+    ttfb: Math.round(P.ttfb), fcp: P.fcp != null ? Math.round(P.fcp) : null, lcp: Math.round(P.lcp), drawn: P.marks.drawn != null ? Math.round(P.marks.drawn) : null, ready: Math.round(P.marks.ready),
     visual: Math.round(P.marks.visual), tti: Math.round(tti(P.lt, P.marks.ready, P.fcp ?? 0)), tbt: Math.round(tbt), cls: +P.cls.toFixed(3),
     jsDone: jsEnd, firstApi: Number.isFinite(firstApi) ? firstApi : null,
     jsKB: +(sum((r) => isOurJs(r)) / 1024).toFixed(1), cssKB: +(sum((r) => r.type === 'Stylesheet') / 1024).toFixed(1),

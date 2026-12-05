@@ -50,6 +50,9 @@ a {
   flex-wrap: wrap;
   right: 44px;
 }
+:host:has(.like) .badges {
+  right: 80px;
+}
 .badges ac-badge {
   background: var(--ac-color-surface);
 }

@@ -3,6 +3,7 @@ import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect,
 import { lastValueFrom } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
+import { DECK_FORMATS } from '../../shared/domain/formats';
 import { deckLines, type Deck, type DeckFormat } from '../../shared/domain/models';
 import { ZipError, readZipText } from '../../../core/zip';
 import { AcButton } from '../../../ui/buttons';
@@ -55,6 +56,13 @@ const STATUS_TONES: Record<ImportStatus, 'blue' | 'green' | 'neutral' | 'red' | 
 };
 
 const DONE: readonly ImportStatus[] = ['imported', 'skipped', 'failedFinal', 'cancelled'];
+const KNOWN_FORMATS: ReadonlySet<string> = new Set(DECK_FORMATS.map((f) => f.value));
+const DECKS_CSV_ZIP_PATH = 'clear/decks.csv';
+
+function normalizeEquinoxFormat(raw: string): DeckFormat {
+  const code = raw.trim().toLowerCase();
+  return KNOWN_FORMATS.has(code) ? (code as DeckFormat) : 'standard';
+}
 
 /**
  * Import of the decks of an altered.gg personal-data export (Equinox ZIP) into the account, with
@@ -107,7 +115,9 @@ export class EquinoxImport {
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly statusTones = STATUS_TONES;
   protected readonly isRunning = computed(() => this.phase() === 'importing' || this.phase() === 'paused');
-  protected readonly processed = computed(() => this.rows().filter((r) => DONE.includes(r.status)).length);
+  protected readonly processed = computed(
+    () => this.rows().filter((r) => DONE.includes(r.status) || (this.phase() === 'done' && r.status === 'failed')).length,
+  );
   protected readonly progress = computed(() => (this.rows().length ? Math.round((100 * this.processed()) / this.rows().length) : 0));
   protected readonly counts = computed(() => {
     const c: Record<ImportStatus, number> = { pending: 0, current: 0, imported: 0, skipped: 0, failed: 0, failedFinal: 0, cancelled: 0 };
@@ -186,7 +196,7 @@ export class EquinoxImport {
     this.error.set(null);
     let decks: EquinoxDeck[];
     try {
-      const csv = await readZipText(file, 'decks.csv');
+      const csv = await readZipText(file, DECKS_CSV_ZIP_PATH);
       if (csv === null) throw new ZipError('no decks.csv');
       if (csv === '') {
         this.fail($localize`:@@decks.equinox.emptyCsv:Le fichier decks.csv est vide.`);
@@ -306,9 +316,16 @@ export class EquinoxImport {
       const cards = withHero(row.deck.hero, row.deck.cards);
       const deck = { name: row.deck.name, cards };
       let status: ImportStatus = 'skipped';
-      if (!(await this.alreadyThere(deck))) {
+      if (!(await this.alreadyThere(deck, stale))) {
+        if (stale()) return;
         await lastValueFrom(
-          this.decksApi.create({ name: deck.name, format: row.deck.format as DeckFormat, isPublic: false, isDraft: false, deckCards: deck.cards }),
+          this.decksApi.create({
+            name: deck.name,
+            format: normalizeEquinoxFormat(row.deck.format),
+            isPublic: false,
+            isDraft: false,
+            deckCards: deck.cards,
+          }),
         );
         status = 'imported';
       }
@@ -328,14 +345,16 @@ export class EquinoxImport {
   }
 
   /** Account decks with the same name, compared card by card (the list does not carry the cards). */
-  private async alreadyThere(deck: { name: string; cards: DeckCardRef[] }): Promise<boolean> {
+  private async alreadyThere(deck: { name: string; cards: DeckCardRef[] }, stale: () => boolean): Promise<boolean> {
     const name = deck.name.trim().toLowerCase();
     for (const candidate of this.existing.filter((d) => (d.name ?? '').trim().toLowerCase() === name)) {
+      if (stale()) return false;
       try {
         candidate.cards ??= deckLines(await lastValueFrom(this.decksApi.get(candidate.id)));
       } catch {
         continue;
       }
+      if (stale()) return false;
       if (sameDeck(deck, { name: candidate.name, cards: candidate.cards })) return true;
     }
     return false;

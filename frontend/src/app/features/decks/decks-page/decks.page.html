@@ -1,5 +1,5 @@
 @if (bp.compact()) {
-  <ac-app-bar title="Decks">
+  <ac-app-bar title="Decks" i18n-title="@@title.decks">
     <button actions class="new-compact" acIconButton="plus" variant="primary" ariaLabel="Nouveau deck" i18n-ariaLabel="@@decks.page.newDeck" [iconSize]="22" (click)="newDeck()"></button>
   </ac-app-bar>
 }
@@ -7,7 +7,7 @@
 <div class="page" [class.with-nav]="bp.compact()">
   @if (!bp.compact()) {
     <div class="head">
-      <h1>Decks</h1>
+      <h1 i18n="@@title.decks">Decks</h1>
       <div class="actions">
         <button acButton variant="secondary" icon="upload" (click)="importDeck()" i18n="@@decks.page.import">Importer</button>
         <button acButton icon="plus" (click)="newDeck()" i18n="@@decks.page.newDeck">Nouveau deck</button>
@@ -23,7 +23,7 @@
   }
 
   @if (!bp.compact()) {
-    <ac-tabs ariaLabel="Decks" [tabs]="tabs()" [active]="tab()" (activeChange)="setTab($event)" />
+    <ac-tabs ariaLabel="Decks" i18n-ariaLabel="@@title.decks" [tabs]="tabs()" [active]="tab()" (activeChange)="setTab($event)" />
   }
 
   @if (tab() === 'contest') {
@@ -49,7 +49,7 @@
         <strong>{{ countLabel() }}</strong>
       }
       @if (tab() !== 'contest') {
-        <ac-select ariaLabel="Trier par" i18n-ariaLabel="@@decks.page.sortBy" [options]="sorts" [value]="filters().sort" (valueChange)="patch({ sort: $any($event) })" />
+        <ac-select ariaLabel="Trier par" i18n-ariaLabel="@@decks.page.sortBy" [options]="sorts" [value]="filters().sort" (valueChange)="setSort($event)" />
       }
     </div>
   } @else {
@@ -57,7 +57,7 @@
       <div class="filter-row">
         <ac-input class="q" icon="search" ariaLabel="Rechercher un deck" i18n-ariaLabel="@@decks.page.search" placeholder="Rechercher un deck…" i18n-placeholder="@@decks.page.searchPlaceholder" [clearable]="true" [value]="filters().q" (valueChange)="patch({ q: $event })" />
         @if (tab() !== 'contest') {
-          <ac-select ariaLabel="Format" [options]="formats()" [value]="filters().format" (valueChange)="patch({ format: $event })" />
+          <ac-select ariaLabel="Format" i18n-ariaLabel="@@search.filters.format" [options]="formats()" [value]="filters().format" (valueChange)="patch({ format: $event })" />
         }
         <ac-select ariaLabel="Héros" i18n-ariaLabel="@@decks.page.hero" [options]="heroes()" [value]="filters().hero" (valueChange)="patch({ hero: $event })" />
         @if (tab() === 'mine') {
@@ -66,7 +66,7 @@
         }
         <span class="grow"></span>
         @if (tab() !== 'contest') {
-          <ac-select label="Trier par" i18n-label="@@decks.page.sortBy" [inlineLabel]="true" [options]="sorts" [value]="filters().sort" (valueChange)="patch({ sort: $any($event) })" />
+          <ac-select label="Trier par" i18n-label="@@decks.page.sortBy" [inlineLabel]="true" [options]="sorts" [value]="filters().sort" (valueChange)="setSort($event)" />
         }
       </div>
       @if (tab() === 'community') {
@@ -87,8 +87,8 @@
           <ac-switch label="Légaux uniquement" i18n-label="@@decks.page.legalOnly" [checked]="filters().legalOnly" (checkedChange)="patch({ legalOnly: $event })" />
         </div>
       }
-      <div class="filter-row factions" role="group" aria-label="Faction">
-        <span class="overline">Faction</span>
+      <div class="filter-row factions" role="group" aria-label="Faction" i18n-aria-label="@@search.filters.faction">
+        <span class="overline" i18n="@@search.filters.faction">Faction</span>
         @for (f of factions; track f.code) {
           <ac-chip [label]="f.name" [image]="f.icon" [selected]="filters().factions.includes(f.code)" (selectedChange)="toggleFaction(f.code, $event)" />
         }
@@ -114,13 +114,16 @@
       }
     </div>
   }
-  @if (tab() === 'mine' && serverError()) {
-    <p class="notice" role="status">{{ serverError() }}</p>
+  @if (tab() === 'mine' && serverError(); as e) {
+    <div class="notice ac-row ac-row--between" role="alert">
+      <span>{{ e }}</span>
+      <button type="button" acButton variant="secondary" size="sm" (click)="retryMine()" i18n="@@common.retry">Réessayer</button>
+    </div>
   }
   @if (tab() === 'mine' && !auth.isLoggedIn()) {
     <p class="notice guest" role="note" i18n="@@decks.page.guestNotice">
       <ac-icon name="lock" [size]="14" />
-      Mode invité : vos decks sont enregistrés sur cet appareil. <a href="/pages/login" (click)="auth.login(); $event.preventDefault()">Se connecter</a>
+      Mode invité : vos decks sont enregistrés sur cet appareil. <a routerLink="/pages/login" (click)="auth.login(); $event.preventDefault()">Se connecter</a>
     </p>
   }
 
@@ -143,7 +146,7 @@
     }
   </div>
 
-  @if (tab() === 'mine' && !mineLoading() && !list().length) {
+  @if (tab() === 'mine' && !mineLoading() && !serverError() && !list().length) {
     <div class="empty">
       @if (mine().length) {
         <p i18n="@@decks.page.noMatch">Aucun deck ne correspond à ces filtres.</p>
@@ -157,7 +160,10 @@
     </div>
   }
   @if (tab() === 'contest' && contestError(); as e) {
-    <p class="notice" role="alert">{{ e }}</p>
+    <div class="notice ac-row ac-row--between" role="alert">
+      <span>{{ e }}</span>
+      <button type="button" acButton variant="secondary" size="sm" (click)="retryContest()" i18n="@@common.retry">Réessayer</button>
+    </div>
   } @else if (tab() === 'contest' && !contestLoading() && !list().length) {
     <div class="empty">
       <p i18n="@@decks.page.noMatch">Aucun deck ne correspond à ces filtres.</p>
@@ -165,7 +171,10 @@
   }
   @if (tab() === 'community') {
     @if (communityError(); as e) {
-      <p class="notice" role="alert">{{ e }}</p>
+      <div class="notice ac-row ac-row--between" role="alert">
+        <span>{{ e }}</span>
+        <button type="button" acButton variant="secondary" size="sm" (click)="retryCommunity()" i18n="@@common.retry">Réessayer</button>
+      </div>
     } @else if (!communityLoading() && communityComplete() && !list().length) {
       <div class="empty">
         <p i18n="@@decks.page.noMatch">Aucun deck ne correspond à ces filtres.</p>
@@ -180,5 +189,5 @@
 </div>
 
 @if (bp.compact()) {
-  <ac-bottom-nav ariaLabel="Decks" [items]="navItems()" />
+  <ac-bottom-nav ariaLabel="Decks" i18n-ariaLabel="@@title.decks" [items]="navItems()" />
 }

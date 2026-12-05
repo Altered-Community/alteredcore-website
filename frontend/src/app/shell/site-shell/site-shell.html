@@ -1,19 +1,30 @@
+<a class="ac-skip-link" href="#main-content" i18n="@@shell.skipToContent">Aller au contenu principal</a>
+
 <div class="site-wrapper">
   <ac-site-header (openSidebar)="sidebarOpen.set(true)" />
   <ac-site-sidebar [(open)]="sidebarOpen" />
 
   @if (flash(); as f) {
     <div class="shell-flash ac-page">
-      <div class="ac-notice" [class.ac-notice--danger]="f.type === 'error'" [class.ac-notice--success]="f.type === 'success'" role="alert">
+      <div
+        class="ac-notice"
+        [class.ac-notice--danger]="f.type === 'error'"
+        [class.ac-notice--success]="f.type === 'success'"
+        [class.ac-notice--warning]="f.type === 'warning'"
+        [class.ac-notice--info]="f.type === 'info'"
+        [attr.role]="f.type === 'error' || f.type === 'warning' ? 'alert' : 'status'"
+      >
         <span>{{ f.msg }}</span>
         <button type="button" acIconButton="x" variant="ghost" size="sm" [ariaLabel]="closeLabel" (click)="dismissFlash()"></button>
       </div>
     </div>
   }
 
-  <main class="site-main">
+  <main id="main-content" class="site-main" tabindex="-1">
     @if (showMaintenance()) {
-      <app-maintenance-page />
+      @defer (on immediate) {
+        <app-maintenance-page />
+      }
     } @else {
       <router-outlet />
     }
@@ -23,21 +34,25 @@
 <ac-site-footer />
 <ac-cookie-consent />
 @if (showCardScanFab()) {
-  <app-card-scan-fab />
+  @defer (on immediate) {
+    <app-card-scan-fab />
+  }
 }
 @if (showHiddenCreatures()) {
-  <app-hidden-creatures-overlay />
+  @defer (on immediate) {
+    <app-hidden-creatures-overlay />
+  }
 }
 
 @if (pwa.installAvailable()) {
-  <div class="ac-pwa-toast" role="dialog" aria-labelledby="ac-pwa-title">
-    <img class="ac-pwa-toast-icon" [src]="logoIconUrl" alt="" width="40" height="40" />
+  <div class="ac-pwa-toast" role="region" aria-labelledby="ac-pwa-title">
+    <img class="ac-pwa-toast-icon" [src]="logoIconUrl()" alt="" width="40" height="40" />
     <div class="ac-pwa-toast-body">
       <div id="ac-pwa-title" class="ac-pwa-toast-title" i18n="@@shell.pwa.title">Installer l’application</div>
       <div class="ac-pwa-toast-text" i18n="@@shell.pwa.text">Ajoutez-la à votre écran d’accueil ou à votre bureau pour l’ouvrir comme une application.</div>
       <div class="ac-pwa-toast-actions">
-        <button acButton size="sm" (click)="pwa.promptInstall()" i18n="@@shell.pwa.install">Installer</button>
-        <button acButton variant="ghost" size="sm" (click)="pwa.dismiss()" i18n="@@shell.pwa.later">Plus tard</button>
+        <button type="button" acButton size="sm" (click)="installPwa()" i18n="@@shell.pwa.install">Installer</button>
+        <button type="button" acButton variant="ghost" size="sm" (click)="pwa.dismiss()" i18n="@@shell.pwa.later">Plus tard</button>
       </div>
     </div>
     <button type="button" acIconButton="x" variant="ghost" size="sm" [ariaLabel]="closeLabel" (click)="pwa.dismiss()"></button>

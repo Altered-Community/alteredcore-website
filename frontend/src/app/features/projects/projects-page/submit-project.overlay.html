@@ -15,14 +15,14 @@
       <label class="ac-field__label" for="proj-title">
         <span i18n="@@projects.form.title">Nom du projet</span> <span class="ac-field__required">*</span>
       </label>
-      <input id="proj-title" class="ac-input" [value]="title()" (input)="update(title, $event)" required />
+      <input id="proj-title" class="ac-input" maxlength="200" [value]="title()" (input)="update(title, $event)" required />
     </div>
 
     <div class="ac-field">
       <label class="ac-field__label" for="proj-url">
         <span i18n="@@projects.form.url">URL du projet</span> <span class="ac-field__required">*</span>
       </label>
-      <input id="proj-url" type="url" class="ac-input" [placeholder]="urlPh" [value]="url()" (input)="update(url, $event)" required />
+      <input id="proj-url" type="url" class="ac-input" maxlength="500" [placeholder]="urlPh" [value]="url()" (input)="update(url, $event)" required />
     </div>
 
     <div class="ac-field">
@@ -31,6 +31,7 @@
         id="proj-desc"
         class="ac-textarea"
         rows="3"
+        maxlength="4000"
         [placeholder]="descPh"
         [value]="description()"
         (input)="update(description, $event)"
@@ -41,12 +42,12 @@
       <label class="ac-field__label" for="proj-contact">
         <span i18n="@@projects.form.contact">Votre nom, e-mail ou Discord</span> <span class="ac-field__required">*</span>
       </label>
-      <input id="proj-contact" class="ac-input" [placeholder]="contactPh" [value]="contact()" (input)="update(contact, $event)" required />
+      <input id="proj-contact" class="ac-input" maxlength="200" [placeholder]="contactPh" [value]="contact()" (input)="update(contact, $event)" required />
     </div>
 
     <div class="ac-field">
       <label class="ac-field__label" for="proj-shot" i18n="@@projects.form.screenshot">URL d'une capture d'écran</label>
-      <input id="proj-shot" type="url" class="ac-input" [placeholder]="screenshotPh" [value]="screenshot()" (input)="update(screenshot, $event)" />
+      <input id="proj-shot" type="url" class="ac-input" maxlength="500" [placeholder]="screenshotPh" [value]="screenshot()" (input)="update(screenshot, $event)" />
       <p class="ac-field__hint" i18n="@@projects.form.screenshotHint">Optionnel — lien vers une image illustrant votre outil.</p>
     </div>
   </div>

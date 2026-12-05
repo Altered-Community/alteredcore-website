@@ -1,4 +1,4 @@
-import { Component, input, model } from '@angular/core';
+import { Component, ElementRef, effect, input, model, viewChild } from '@angular/core';
 import { AcIcon } from '../../icon';
 import { nextId } from '../value-accessor';
 
@@ -15,11 +15,22 @@ import { nextId } from '../value-accessor';
 export class AcFileInput {
   readonly file = model<File | null>(null);
   readonly label = input('');
+  readonly ariaLabel = input('');
   /** `accept` of the native input, e.g. `.zip,application/zip`. */
   readonly accept = input('');
   readonly disabled = input(false);
   protected readonly id = nextId('ac-file-input');
   protected readonly placeholder = $localize`:@@ui.fileInput.choose:Choisir un fichier…`;
+  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+
+  constructor() {
+    effect(() => {
+      if (this.file() === null) {
+        const el = this.field()?.nativeElement;
+        if (el) el.value = '';
+      }
+    });
+  }
 
   protected pick(input: HTMLInputElement): void {
     this.file.set(input.files?.[0] ?? null);

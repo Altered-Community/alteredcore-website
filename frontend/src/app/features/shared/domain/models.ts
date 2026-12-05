@@ -8,6 +8,7 @@ export type CardTypeRef =
   | 'CHARACTER'
   | 'SPELL'
   | 'LANDMARK_PERMANENT'
+  | 'EXPEDITION_PERMANENT'
   | 'PERMANENT'
   | 'HERO'
   | 'TOKEN'

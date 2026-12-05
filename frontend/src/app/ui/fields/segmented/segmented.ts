@@ -15,7 +15,7 @@ export interface AcSegment<T = string> {
   host: {
     role: 'group',
     class: 'ac-segmented',
-    '[attr.aria-label]': 'ariaLabel()',
+    '[attr.aria-label]': 'ariaLabel() || null',
     '[class.ac-segmented--full]': 'fullWidth()',
     '[class.ac-segmented--lg]': "size() === 'lg'",
   },

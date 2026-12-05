@@ -107,13 +107,13 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
   it('hides unified effects & Frontier environment section when catalog.supportsUnified is false', () => {
     setRuntimeConfigForTests({ services: { uniques: '' } });
     const legacy = setup(defaultFilters('all'), true, 'all');
-    expect(legacy.el.querySelector('.scope-section--uniques')).toBeNull();
+    expect(legacy.el.querySelector('.scope-section--unified')).toBeNull();
     legacy.done();
 
     TestBed.resetTestingModule();
     setRuntimeConfigForTests({ services: { uniques: 'https://search.altered.re' } });
     const unified = setup(defaultFilters('all'), true, 'all');
-    expect(unified.el.querySelector('.scope-section--uniques')).not.toBeNull();
+    expect(unified.el.querySelector('.scope-section--unified')).not.toBeNull();
     unified.done();
   });
 
@@ -141,5 +141,32 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
       expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
       done();
     }
+  });
+
+  it('prunes orphaned promoSets when unchecking parent sets or clicking Aucune (WND-044)', () => {
+    const promo = PROMO_SETS[0];
+    const { fixture, el, done } = setup({
+      ...defaultFilters('all'),
+      sets: [promo.parent, 'CORE'],
+      altArts: 'with',
+      promoSets: [promo.code],
+    });
+    fixture.componentInstance.toggleSet(promo.parent, false);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().sets).toEqual(['CORE']);
+    expect(fixture.componentInstance.value().promoSets).toEqual([]);
+
+    fixture.componentRef.setInput('value', {
+      ...defaultFilters('all'),
+      sets: [promo.parent],
+      altArts: 'with',
+      promoSets: [promo.code],
+    });
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('ac-filter-section button.link')!.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().sets).toEqual([]);
+    expect(fixture.componentInstance.value().promoSets).toEqual([]);
+    done();
   });
 });

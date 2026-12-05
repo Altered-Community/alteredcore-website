@@ -1,6 +1,7 @@
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { Injectable } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { afterEach } from 'vitest';
 import { AcCombobox, type ComboOption } from './combobox';
 
 const MAIN: ComboOption = { id: 1, text: 'Joué depuis la Main' };
@@ -53,6 +54,13 @@ describe('AcCombobox picker', () => {
   const panel = () => document.querySelector<HTMLElement>('.cdk-overlay-container .panel');
   const options = () => [...(panel()?.querySelectorAll<HTMLElement>('[role=option]') ?? [])];
 
+  const cleanups: (() => void)[] = [];
+
+  afterEach(() => {
+    while (cleanups.length) cleanups.pop()!();
+    TestBed.resetTestingModule();
+  });
+
   function setup(opts: ComboOption[], values: ComboOption[] = []) {
     const fixture = TestBed.createComponent(AcCombobox);
     fixture.componentRef.setInput('options', opts);
@@ -70,10 +78,14 @@ describe('AcCombobox picker', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
+    let cleaned = false;
     const done = () => {
+      if (cleaned) return;
+      cleaned = true;
       fixture.destroy();
       el.remove();
     };
+    cleanups.push(done);
     return { fixture, el, toggle, open, settle, done };
   }
 
@@ -207,6 +219,13 @@ describe('AcCombobox keepOpen', () => {
   const panel = () => document.querySelector<HTMLElement>('.cdk-overlay-container .panel');
   const options = () => [...(panel()?.querySelectorAll<HTMLElement>('[role=option]') ?? [])];
 
+  const cleanups: (() => void)[] = [];
+
+  afterEach(() => {
+    while (cleanups.length) cleanups.pop()!();
+    TestBed.resetTestingModule();
+  });
+
   function setup(values: ComboOption[] = []) {
     const fixture = TestBed.createComponent(AcCombobox);
     fixture.componentRef.setInput('options', [MAIN, EXPEDITION]);
@@ -217,10 +236,14 @@ describe('AcCombobox keepOpen', () => {
     document.body.appendChild(el);
     el.querySelector<HTMLButtonElement>('.field [role=combobox]')!.click();
     fixture.detectChanges();
+    let cleaned = false;
     const done = () => {
+      if (cleaned) return;
+      cleaned = true;
       fixture.destroy();
       el.remove();
     };
+    cleanups.push(done);
     return { fixture, el, done };
   }
 
@@ -309,7 +332,11 @@ describe('AcCombobox in a shadow root', () => {
     document.body.appendChild(shadowHost);
     TestBed.configureTestingModule({ providers: [{ provide: OverlayContainer, useClass: TestShadowOverlayContainer }] });
   });
-  afterEach(() => shadowHost.remove());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    shadowRoot.replaceChildren();
+    shadowHost.remove();
+  });
 
   it('a press on an option picks it, a press elsewhere in the shadow root closes the list', () => {
     const fixture = TestBed.createComponent(AcCombobox);

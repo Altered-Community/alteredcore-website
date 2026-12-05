@@ -3,12 +3,14 @@ import { isRawPhpPagePath } from '../../core/features/feature-manifest';
 import type { RichCardLightboxData } from './rich-card-lightbox';
 
 /** Reads card lightbox metadata from an `.altered-card-embed` element's dataset. */
-export function parseCardEmbedDataset(dataset: DOMStringMap, imgSrc: string): RichCardLightboxData {
+export function parseCardEmbedDataset(dataset: DOMStringMap, imgSrc: string, imgAlt = ''): RichCardLightboxData {
+  const trimmedAlt = imgAlt.trim();
   return {
     ref: dataset['ref'] ?? '',
     unique: dataset['unique'] === '1',
     lang: dataset['lang'] || 'en',
     imgSrc,
+    ...(trimmedAlt ? { imgAlt: trimmedAlt } : {}),
     detailUrl: dataset['url'] ?? '',
   };
 }

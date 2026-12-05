@@ -1,4 +1,4 @@
-import { signal, type WritableSignal } from '@angular/core';
+import { signal, untracked, type WritableSignal } from '@angular/core';
 
 /**
  * A boolean remembered in this browser (`localStorage`), such as a side panel left closed.
@@ -22,6 +22,6 @@ export function storedFlag(key: string, initial: boolean): WritableSignal<boolea
       // Not remembered: the panel still opens and closes for this visit.
     }
   };
-  flag.update = (fn: (value: boolean) => boolean) => flag.set(fn(flag()));
+  flag.update = (fn: (value: boolean) => boolean) => flag.set(fn(untracked(flag)));
   return flag;
 }

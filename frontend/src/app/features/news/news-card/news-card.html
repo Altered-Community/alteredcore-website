@@ -6,12 +6,12 @@
     </div>
   } @else if (it.imageUrl) {
     @if (it.isRss) {
-      <a [href]="it.url" target="_blank" rel="noopener noreferrer" tabindex="-1">
-        <img [src]="it.imageUrl" [alt]="it.title" class="news-card-img" loading="lazy" />
+      <a [href]="it.url" target="_blank" rel="noopener noreferrer" tabindex="-1" aria-hidden="true">
+        <img [src]="it.imageUrl" alt="" class="news-card-img" loading="lazy" />
       </a>
     } @else {
-      <a routerLink="/pages/news-detail" [queryParams]="routeQuery()" tabindex="-1">
-        <img [src]="it.imageUrl" [alt]="it.title" class="news-card-img" loading="lazy" />
+      <a routerLink="/pages/news-detail" [queryParams]="routeQuery()" tabindex="-1" aria-hidden="true">
+        <img [src]="it.imageUrl" alt="" class="news-card-img" loading="lazy" />
       </a>
     }
   } @else {
@@ -57,11 +57,11 @@
     <div class="news-card-footer">
       @if (it.isRss) {
         <a [href]="it.url" target="_blank" rel="noopener noreferrer" class="btn-read-more">
-          <span i18n="@@news.readMore">Lire la suite</span> →
+          <span i18n="@@news.readMore">Lire la suite</span><span class="ac-sr-only"> : {{ it.title }}</span> <span aria-hidden="true">→</span>
         </a>
       } @else {
         <a routerLink="/pages/news-detail" [queryParams]="routeQuery()" class="btn-read-more">
-          <span i18n="@@news.readMore">Lire la suite</span> →
+          <span i18n="@@news.readMore">Lire la suite</span><span class="ac-sr-only"> : {{ it.title }}</span> <span aria-hidden="true">→</span>
         </a>
       }
     </div>

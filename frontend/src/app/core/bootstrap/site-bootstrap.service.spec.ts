@@ -304,4 +304,33 @@ describe('SiteBootstrapService', () => {
 
     expect(bootstrap.cardApiUrl()).toBe('https://cardapi.test');
   });
+
+  it('clears flags.isAdmin when an admin user logs out, preserves Super Admin, and drops stale refresh()', async () => {
+    mountBootstrapScript({
+      baseUrl: '/sub',
+      user: { id: 1, username: 'Admin', email: null, sub: null, isAdmin: true },
+      flags: { isAdmin: true },
+      csrf: 'c1',
+    });
+    initRuntimeBootstrap(document);
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+    });
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+    const http = TestBed.inject(HttpTestingController);
+
+    const staleRefresh = bootstrap.refresh();
+    const req = http.expectOne('/sub/api/v1/site/bootstrap');
+
+    bootstrap.setAuthState(null, 'c2');
+    expect(bootstrap.isAdmin()).toBe(false);
+    expect(bootstrap.csrf()).toBe('c2');
+
+    req.flush({ user: { id: 1, username: 'Admin', email: null, sub: null, isAdmin: true }, csrf: 'stale-csrf' });
+    await staleRefresh;
+    expect(bootstrap.user()).toBeNull();
+    expect(bootstrap.csrf()).toBe('c2');
+    expect(bootstrap.baseUrl()).toBe('/sub');
+    http.verify();
+  });
 });

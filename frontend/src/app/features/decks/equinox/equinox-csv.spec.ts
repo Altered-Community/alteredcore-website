@@ -39,6 +39,16 @@ describe('parseEquinoxCsv', () => {
     expect(splitCsvLine('"a""b"c;x')).toEqual(['a"bc', 'x']);
     expect(splitCsvLine('')).toEqual(['']);
   });
+
+  it('keeps embedded newlines inside quoted deck names (WND-070)', () => {
+    const [deck] = parseEquinoxCsv(`${HEADER}\nD1;"Line 1\nLine 2";standard;ALT_HERO;x;ALT_CARD_A;y;2\n`);
+    expect(deck).toEqual({
+      name: 'Line 1\nLine 2',
+      format: 'standard',
+      hero: 'ALT_HERO',
+      cards: [{ cardReference: 'ALT_CARD_A', quantity: 2 }],
+    });
+  });
 });
 
 describe('withHero', () => {

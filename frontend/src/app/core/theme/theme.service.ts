@@ -34,9 +34,9 @@ export class ThemeService {
 
   private syncThemeColor(): void {
     const meta = this.doc.querySelector('meta[name="theme-color"][data-ac-auto]');
-    const getStyle = this.doc.defaultView?.getComputedStyle;
-    if (!meta || typeof getStyle !== 'function') return;
-    const bg = getStyle(this.doc.documentElement).getPropertyValue('--ac-header-bg').trim();
+    const win = this.doc.defaultView;
+    if (!meta || typeof win?.getComputedStyle !== 'function') return;
+    const bg = win.getComputedStyle(this.doc.documentElement).getPropertyValue('--ac-header-bg').trim();
     if (bg) meta.setAttribute('content', bg);
   }
 }

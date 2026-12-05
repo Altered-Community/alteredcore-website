@@ -25,15 +25,42 @@ export class FavoritesService {
   private readonly features = inject(FeatureAccess);
   private readonly refs = signal<ReadonlySet<string>>(new Set());
   private readonly pending = new Set<string>();
+  private readonly localOverrides = new Map<string, boolean>();
+  private loading = false;
+  private sessionGen = 0;
   /** Favorites can be read and changed: a signed-in user on the site while cards feature is active. */
   readonly enabled = computed(() => this.auth.isLoggedIn() && this.features.isActive('cards'));
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const user = this.enabled() ? this.auth.username() : null;
+      const gen = ++this.sessionGen;
       untracked(() => {
         this.refs.set(new Set());
-        if (user) this.loadAll().subscribe({ next: (refs) => this.refs.set(new Set(refs)), error: () => undefined });
+        this.pending.clear();
+        this.localOverrides.clear();
+        this.loading = false;
+        if (!user) return;
+        this.loading = true;
+        const sub = this.loadAll().subscribe({
+          next: (refs) => {
+            if (gen !== this.sessionGen) return;
+            this.loading = false;
+            const merged = new Set(refs);
+            for (const [ref, favorited] of this.localOverrides) {
+              if (favorited) merged.add(ref);
+              else merged.delete(ref);
+            }
+            this.localOverrides.clear();
+            this.refs.set(merged);
+          },
+          error: () => {
+            if (gen !== this.sessionGen) return;
+            this.loading = false;
+            this.localOverrides.clear();
+          },
+        });
+        onCleanup(() => sub.unsubscribe());
       });
     });
   }
@@ -44,8 +71,10 @@ export class FavoritesService {
 
   /** Adds or removes `card`; the star follows the site's answer. */
   toggle(card: Card): void {
+    if (!this.enabled()) return;
     const ref = card.reference;
     if (this.pending.has(ref)) return;
+    const gen = this.sessionGen;
     this.pending.add(ref);
     const body = new URLSearchParams({
       card_ref: ref,
@@ -59,16 +88,22 @@ export class FavoritesService {
       })
       .subscribe({
         next: (res) => {
+          if (gen !== this.sessionGen) return;
           this.pending.delete(ref);
           if (!res?.ok) return;
+          const favorited = Boolean(res.favorited);
+          if (this.loading) this.localOverrides.set(ref, favorited);
           this.refs.update((set) => {
             const next = new Set(set);
-            if (res.favorited) next.add(ref);
+            if (favorited) next.add(ref);
             else next.delete(ref);
             return next;
           });
         },
-        error: () => this.pending.delete(ref),
+        error: () => {
+          if (gen !== this.sessionGen) return;
+          this.pending.delete(ref);
+        },
       });
   }
 

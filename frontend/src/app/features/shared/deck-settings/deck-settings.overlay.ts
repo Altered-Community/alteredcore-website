@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { heroArtSources } from '../domain/card-art';
-import { BGA_LABEL, bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../domain/formats';
+import { bgaTag, heroOnBga, visibleFormats, type FormatInfo } from '../domain/formats';
 import type { DeckFormat, DeckHero } from '../domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput, AcRadioCard, AcSegmented, AcTextarea } from '../../../ui/fields';
@@ -32,8 +32,7 @@ export interface DeckSettings {
 export class DeckSettingsOverlay {
   protected readonly ref = inject<AcOverlayRef<DeckSettings, DeckSettings>>(AcOverlayRef);
   protected readonly bp = inject(AcBreakpointService);
-  protected readonly formats = visibleFormats();
-  protected readonly bga = BGA_LABEL;
+  protected readonly formats = computed(() => visibleFormats());
   /** BGA tag of a format, « Héros indispo. BGA » when the chosen hero is not on Board Game Arena (as on the site). */
   protected tagOf(f: FormatInfo): { label: string; tone: 'green' | 'violet' | 'red' } {
     const hero = this.hero();

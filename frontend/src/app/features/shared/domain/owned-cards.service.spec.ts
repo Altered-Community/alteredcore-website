@@ -194,6 +194,17 @@ describe('OwnedCardsService', () => {
   });
 
   it('asks the cards API nothing without a Unique', async () => {
-    expect((await search('collection', [common])).member.length).toBe(1);
+    const page = await search('collection', [common]);
+    expect(page.member.length).toBe(1);
+    expect(page.member[0].rarity).toEqual({ reference: 'COMMON' });
+  });
+
+  it('maps mountain/ocean independently when forest is undefined and normalizes string rarity', async () => {
+    const partial = { cardReference: 'ALT_CORE_B_AX_09_R1', quantity: 1, rarity: 'RARE', mountain: 4, ocean: 2 };
+    const page = await search('owned', [partial]);
+    expect(page.member[0].forestPower).toBeUndefined();
+    expect(page.member[0].mountainPower).toBe(4);
+    expect(page.member[0].oceanPower).toBe(2);
+    expect(page.member[0].rarity).toEqual({ reference: 'RARE' });
   });
 });

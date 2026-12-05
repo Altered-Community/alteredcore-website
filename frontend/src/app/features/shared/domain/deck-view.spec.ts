@@ -67,8 +67,13 @@ describe('groupLines / groupByCost', () => {
     expect(groups[0].lines.map((l) => l.card.name)).toEqual(['Apprenti', 'Baba Yaga']);
   });
 
-  it('buckets 7+ costs together', () => {
+  it('buckets 7+ costs together and sorts lines inside each bucket', () => {
     expect(groupByCost(rows).map((g) => g.label)).toEqual(['Coût 1', 'Coût 2', 'Coût 3', 'Coût 7+']);
+    const sameCost: HydratedLine[] = [
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_20_C', name: 'Zebra', mainCost: 2 } },
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_21_C', name: 'Alpha', mainCost: 2 } },
+    ];
+    expect(groupByCost(sameCost)[0].lines.map((l) => l.card.name)).toEqual(['Alpha', 'Zebra']);
   });
 });
 
@@ -135,10 +140,10 @@ describe('toDeckListItem', () => {
 });
 
 describe('decklistText', () => {
-  it('writes "qty reference" lines with the hero first', () => {
-    expect(decklistText(rows.slice(0, 1), { reference: 'ALT_CORE_B_YZ_01_C', name: 'Moyo', faction: 'YZ' })).toBe(
-      '1 ALT_CORE_B_YZ_01_C\n3 ALT_CORE_B_YZ_10_C',
-    );
+  it('writes "qty reference" lines with the hero first and avoids duplicating hero lines missing cardType', () => {
+    const hero = { reference: 'ALT_CORE_B_YZ_01_C', name: 'Moyo', faction: 'YZ' };
+    const withBareHero: HydratedLine[] = [{ quantity: 1, card: { reference: hero.reference } }, rows[0]];
+    expect(decklistText(withBareHero, hero)).toBe('1 ALT_CORE_B_YZ_01_C\n3 ALT_CORE_B_YZ_10_C');
   });
 });
 

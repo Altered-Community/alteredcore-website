@@ -43,7 +43,7 @@ button[aria-pressed='true'] {
   border-color: var(--ac-color-primary);
 }
 button[aria-pressed='true']::before {
-  background: color-mix(in srgb, var(--ac-color-overlay-control) 12%, transparent);
+  background: color-mix(in srgb, var(--ac-color-overlay-control) 38%, transparent);
 }
 .logo,
 .name {

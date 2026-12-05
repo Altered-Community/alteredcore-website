@@ -168,4 +168,62 @@ describe('AltArtsPage', () => {
     expect(illus1Group.querySelector('button[aria-label="2ème carte"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(el.querySelector('article [role="alert"]')?.textContent).toContain(`${ALT1} (2/0)`);
   });
+
+  it('keeps in-flight PUT rollback active across "load more" pagination and deduplicates appended families', async () => {
+    const page1 = { ...mockSearchPayload(), hasMore: true };
+    const fixture = TestBed.createComponent(AltArtsPage);
+    fixture.detectChanges();
+
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search').flush(page1);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const illus2Group = el.querySelector<HTMLElement>('[role="group"][aria-label="Cartes de Illustration 2"]')!;
+    const card1Btn = illus2Group.querySelector<HTMLButtonElement>('button[aria-label="1ère carte"]')!;
+    card1Btn.click();
+    fixture.detectChanges();
+
+    const putReq = http.expectOne('/api/v1/services/ownership/api/alt-arts/preferences');
+
+    // Click "Charger plus" while PUT is still in flight; API returns overlapping family 1 + new family 2
+    const loadMoreBtn = el.querySelector<HTMLButtonElement>('.alt-arts-more button')!;
+    loadMoreBtn.click();
+    fixture.detectChanges();
+    const moreReq = http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search' && r.params.get('skip') === '1');
+    moreReq.flush({
+      families: [
+        page1.families[0],
+        { familyId: 2, faction: 'BR', rarity: 'C', cardType: 'SPELL', name: 'Flamme', reference: 'ALT_CORE_B_BR_01_C' },
+      ],
+      options: [
+        ...page1.options,
+        {
+          familyId: 2,
+          faction: 'BR',
+          rarity: 'C',
+          options: [{ reference: 'ALT_CORE_B_BR_01_C', ownedQuantity: null }],
+          slots: [{ slotIndex: 1, reference: 'ALT_CORE_B_BR_01_C', isExplicitChoice: false }],
+        },
+      ],
+      hasMore: false,
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    // Overlapping family 1 is deduplicated (2 articles total, not 3)
+    expect(el.querySelectorAll('article').length).toBe(2);
+
+    // Now the in-flight PUT fails with 409 — must STILL roll back and show the family error!
+    putReq.flush([{ reference: ALT1, requested: 1, owned: 0 }], { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const rolledBackBtn = el
+      .querySelector<HTMLElement>('[role="group"][aria-label="Cartes de Illustration 2"]')!
+      .querySelector<HTMLButtonElement>('button[aria-label="1ère carte"]')!;
+    expect(rolledBackBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(el.querySelector('article [role="alert"]')?.textContent).toContain(`${ALT1} (1/0)`);
+  });
 });

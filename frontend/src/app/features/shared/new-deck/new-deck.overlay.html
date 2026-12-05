@@ -47,7 +47,7 @@
     <fieldset>
       <legend class="label" i18n="@@newDeck.formatRequired">Format <span class="req" aria-hidden="true">*</span></legend>
       <div class="formats" role="radiogroup" aria-label="Format" i18n-aria-label="@@newDeck.format">
-        @for (f of formats; track f.value) {
+        @for (f of formats(); track f.value) {
           <ac-radio-card
             name="new-deck-format"
             layout="compact"
@@ -78,6 +78,6 @@
       }
     </span>
   }
-  <button acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@newDeck.cancel">Annuler</button>
-  <button acButton [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="!form.ready()" (click)="create()" i18n="@@newDeck.create">Créer le deck</button>
+  <button type="button" acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@newDeck.cancel">Annuler</button>
+  <button type="button" acButton [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="!form.ready()" (click)="create()" i18n="@@newDeck.create">Créer le deck</button>
 </div>

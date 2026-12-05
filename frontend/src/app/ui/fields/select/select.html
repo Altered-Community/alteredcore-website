@@ -53,6 +53,8 @@
         <input
           #search
           type="search"
+          role="combobox"
+          aria-expanded="true"
           autocomplete="off"
           enterkeyhint="done"
           aria-autocomplete="list"
@@ -102,7 +104,7 @@
         }
       }
       @if (!view().rows.length) {
-        <div class="ac-listbox__empty">{{ query().trim() ? noResults() : noOptions }}</div>
+        <div class="ac-listbox__empty" role="status" aria-live="polite">{{ query().trim() ? noResults() : noOptions }}</div>
       }
     </div>
   </div>

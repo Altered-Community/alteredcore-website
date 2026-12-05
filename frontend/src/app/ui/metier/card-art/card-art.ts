@@ -1,4 +1,4 @@
-import { Component, ElementRef, Service, afterNextRender, afterRenderEffect, computed, inject, input, linkedSignal, signal, viewChild, type OnDestroy } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, inject, input, linkedSignal, signal, viewChild, type OnDestroy } from '@angular/core';
 import { cardImageSources } from '../../../features/shared/domain/card-art';
 import { factionColor } from '../factions';
 import { cardLocale } from '../../../core/i18n/locale.service';
@@ -26,6 +26,7 @@ export class AcCardArt implements OnDestroy {
   private readonly viewport = inject(AcViewportLoader);
   /** Art starts downloading once the tile is ~1.5 screens from the viewport (or immediately when eager). */
   private readonly inView = signal(false);
+  private observing = false;
   readonly reference = input.required<string>();
   readonly faction = input<string | null | undefined>(null);
   readonly placeholder = input($localize`:@@ui.cardArt.placeholder:Visuel de la carte`);
@@ -58,8 +59,21 @@ export class AcCardArt implements OnDestroy {
   protected readonly instant = linkedSignal({ source: this.src, computation: () => false });
 
   constructor() {
-    afterNextRender(() => {
-      if (!this.eager()) this.viewport.observe(this.host.nativeElement, () => this.inView.set(true));
+    afterRenderEffect(() => {
+      if (this.eager() || this.inView()) {
+        if (this.observing) {
+          this.viewport.unobserve(this.host.nativeElement);
+          this.observing = false;
+        }
+        return;
+      }
+      if (!this.observing) {
+        this.observing = true;
+        this.viewport.observe(this.host.nativeElement, () => {
+          this.observing = false;
+          this.inView.set(true);
+        });
+      }
     });
     // Eager art only (portraits): the tiles of a grid load lazily and keep their fade, without this check each.
     afterRenderEffect(() => {
@@ -72,6 +86,7 @@ export class AcCardArt implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.observing = false;
     this.viewport.unobserve(this.host.nativeElement);
   }
 
@@ -100,9 +115,20 @@ function slowNetwork(): boolean {
 
 @Service()
 export class AcViewportLoader {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly callbacks = new Map<Element, () => void>();
   private readonly timers = new Map<Element, ReturnType<typeof setTimeout>>();
   private observer?: IntersectionObserver;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      for (const t of this.timers.values()) clearTimeout(t);
+      this.timers.clear();
+      this.callbacks.clear();
+      this.observer?.disconnect();
+      this.observer = undefined;
+    });
+  }
 
   observe(el: Element, onVisible: () => void): void {
     if (typeof IntersectionObserver === 'undefined') {

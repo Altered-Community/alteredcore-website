@@ -27,4 +27,26 @@ describe('ThemeService', () => {
     expect(doc.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(localStorage.getItem('acTheme')).toBe('dark');
   });
+
+  it('invokes getComputedStyle with defaultView as receiver when syncing theme-color meta', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.setAttribute('data-ac-auto', '');
+    meta.content = '#ffffff';
+    document.head.appendChild(meta);
+    let sawWindowReceiver = false;
+    const orig = window.getComputedStyle;
+    window.getComputedStyle = function (this: unknown, el: Element) {
+      sawWindowReceiver = this === window;
+      return orig.call(window, el);
+    };
+    try {
+      const svc = TestBed.inject(ThemeService);
+      svc.setTheme(true);
+      expect(sawWindowReceiver).toBe(true);
+    } finally {
+      window.getComputedStyle = orig;
+      meta.remove();
+    }
+  });
 });

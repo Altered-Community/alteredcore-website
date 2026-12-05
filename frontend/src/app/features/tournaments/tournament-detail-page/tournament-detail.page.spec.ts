@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, type Observable, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -18,23 +18,29 @@ describe('TournamentDetailPage', () => {
   let httpMock: HttpTestingController;
   let overlayOpen: ReturnType<typeof vi.fn>;
   let batchSpy: ReturnType<typeof vi.fn>;
+  let loginSpy: ReturnType<typeof vi.fn>;
+  let createDeckSpy: ReturnType<typeof vi.fn>;
 
-  function setup() {
+  function setup(opts: { decksBaseUrl?: string; deckVisible?: boolean; batchImpl?: (refs: string[]) => Observable<unknown> } = {}) {
     overlayOpen = vi.fn();
-    batchSpy = vi.fn((refs: string[]) =>
-      of(
-        refs.map((r) => ({
-          reference: r,
-          name:
-            r === 'ALT_CORE_B_AX_01_C'
-              ? { fr: 'Sierra & Oddball', en: 'Sierra & Oddball' }
-              : r === 'ALT_CORE_B_AX_10_C'
-                ? { fr: 'Brassbug Hive', en: 'Brassbug Hive' }
-                : { fr: `Card ${r}`, en: `Card ${r}` },
-          cardType: { reference: r === 'ALT_CORE_B_AX_01_C' ? 'HERO' : 'CHARACTER' },
-          faction: { code: 'AX', name: 'Axiom' },
-        })),
-      ),
+    loginSpy = vi.fn();
+    createDeckSpy = vi.fn(() => of({ id: 'new-deck-1' }));
+    batchSpy = vi.fn(
+      opts.batchImpl ??
+        ((refs: string[]) =>
+          of(
+            refs.map((r) => ({
+              reference: r,
+              name:
+                r === 'ALT_CORE_B_AX_01_C'
+                  ? { fr: 'Sierra & Oddball', en: 'Sierra & Oddball' }
+                  : r === 'ALT_CORE_B_AX_10_C'
+                    ? { fr: 'Brassbug Hive', en: 'Brassbug Hive' }
+                    : { fr: `Card ${r}`, en: `Card ${r}` },
+              cardType: { reference: r === 'ALT_CORE_B_AX_01_C' ? 'HERO' : 'CHARACTER' },
+              faction: { code: 'AX', name: 'Axiom' },
+            })),
+          )),
     );
 
     TestBed.configureTestingModule({
@@ -44,18 +50,22 @@ describe('TournamentDetailPage', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { queryParamMap: query$.asObservable() } },
-        { provide: AuthService, useValue: { login: vi.fn() } },
+        { provide: AuthService, useValue: { login: loginSpy } },
         {
           provide: SiteBootstrapService,
           useValue: { siteUrl: (p: string) => p, uiLang: () => 'fr' },
         },
         {
           provide: FeatureAccess,
-          useValue: { isPageVisible: () => true, isUrlVisible: () => true, canUse: () => true },
+          useValue: {
+            isPageVisible: (page: string) => (page === 'deck' ? (opts.deckVisible ?? true) : true),
+            isUrlVisible: () => true,
+            canUse: () => true,
+          },
         },
         { provide: PageTitle, useValue: { set: vi.fn() } },
         { provide: CardCatalogService, useValue: { batch: batchSpy } },
-        { provide: DecksApiService, useValue: { baseUrl: '', create: vi.fn() } },
+        { provide: DecksApiService, useValue: { baseUrl: opts.decksBaseUrl ?? '', create: createDeckSpy } },
         { provide: AcOverlayService, useValue: { open: overlayOpen } },
       ],
     });
@@ -153,5 +163,167 @@ describe('TournamentDetailPage', () => {
     expect(spotSpy).toHaveBeenCalledTimes(1);
     expect((spotSpy.mock.calls[0][0] as CustomEvent).detail).toBe('tournament-heroes');
     window.removeEventListener('ac-hidden-spot', spotSpy);
+  });
+
+  it('encodes tournamentId in auth.login() return URL', () => {
+    const rawId = '123&next=/evil#frag';
+    query$.next(convertToParamMap({ id: rawId }));
+    const fixture = setup();
+    const req = httpMock.expectOne((r) => r.url === '/api/tournaments/detail');
+    req.flush({ error: 'Unauthorized' }, { status: 401, statusText: 'Unauthorized' });
+    fixture.detectChanges();
+
+    const btn = fixture.nativeElement.querySelector('button[icon="log-in"]') as HTMLButtonElement;
+    btn.click();
+    expect(loginSpy).toHaveBeenCalledWith(`/pages/tournament?id=${encodeURIComponent(rawId)}`);
+  });
+
+  it('gates duplicate button on decksApi.baseUrl, prepends missing hero, and shows confirmation when deck page is hidden', async () => {
+    query$.next(convertToParamMap({ id: 't-dup' }));
+    const fixtureHidden = setup({ decksBaseUrl: '' });
+    httpMock.expectOne('/api/tournaments/detail?id=t-dup').flush({
+      loggedIn: true,
+      tournamentId: 't-dup',
+      tournamentName: 'Cup',
+      players: [
+        {
+          rank: 1,
+          id: 'p1',
+          name: 'Alice',
+          faction: 'AX',
+          hero: 'ALT_CORE_B_AX_01_C',
+          wins: 3,
+          losses: 0,
+          decks: [{ games: 3, cards: [{ reference: 'ALT_CORE_B_AX_10_C', quantity: 3 }] }],
+        },
+      ],
+      error: null,
+    });
+    fixtureHidden.detectChanges();
+    expect(fixtureHidden.nativeElement.querySelector('button[icon="copy-plus"]')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const fixture = setup({ decksBaseUrl: 'https://decks.example', deckVisible: false });
+    httpMock.expectOne('/api/tournaments/detail?id=t-dup').flush({
+      loggedIn: true,
+      tournamentId: 't-dup',
+      tournamentName: 'Cup',
+      players: [
+        {
+          rank: 1,
+          id: 'p1',
+          name: 'Alice',
+          faction: 'AX',
+          hero: 'ALT_CORE_B_AX_01_C',
+          wins: 3,
+          losses: 0,
+          decks: [{ games: 3, cards: [{ reference: 'ALT_CORE_B_AX_10_C', quantity: 3 }] }],
+        },
+      ],
+      error: null,
+    });
+    fixture.detectChanges();
+
+    const dupBtn = fixture.nativeElement.querySelector('button[icon="copy-plus"]') as HTMLButtonElement;
+    expect(dupBtn).not.toBeNull();
+    dupBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(createDeckSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deckCards: [
+          { cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 },
+          { cardReference: 'ALT_CORE_B_AX_10_C', quantity: 3 },
+        ],
+      }),
+    );
+    const notice = fixture.nativeElement.querySelector('.ac-notice--success[role="status"]');
+    expect(notice).not.toBeNull();
+  });
+
+  it('shows error feedback when copyDecklist fails', async () => {
+    query$.next(convertToParamMap({ id: 't-copy' }));
+    const fixture = setup();
+    httpMock.expectOne('/api/tournaments/detail?id=t-copy').flush({
+      loggedIn: true,
+      tournamentId: 't-copy',
+      tournamentName: 'Cup',
+      players: [
+        {
+          rank: 1,
+          id: 'p1',
+          name: 'Alice',
+          faction: 'AX',
+          hero: 'ALT_CORE_B_AX_01_C',
+          wins: 3,
+          losses: 0,
+          decks: [{ games: 3, cards: [{ reference: 'ALT_CORE_B_AX_10_C', quantity: 3 }] }],
+        },
+      ],
+      error: null,
+    });
+    fixture.detectChanges();
+
+    const origClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    try {
+      const copyBtn = fixture.nativeElement.querySelector('button[icon="copy"]') as HTMLButtonElement;
+      copyBtn.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.ac-notice--danger[role="alert"]')).not.toBeNull();
+      expect(copyBtn.textContent).not.toContain('Copié');
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: origClipboard });
+    }
+  });
+
+  it('allows retrying card batch hydration after a transient catalog error', () => {
+    let attempts = 0;
+    query$.next(convertToParamMap({ id: 't-retry-1' }));
+    const fixture = setup({
+      batchImpl: (refs: string[]) => {
+        attempts++;
+        if (attempts === 1) return throwError(() => new Error('network'));
+        return of(
+          refs.map((r) => ({
+            reference: r,
+            name: { fr: 'Recovered Hero', en: 'Recovered Hero' },
+            cardType: { reference: 'HERO' },
+            faction: { code: 'AX', name: 'Axiom' },
+          })),
+        );
+      },
+    });
+
+    httpMock.expectOne('/api/tournaments/detail?id=t-retry-1').flush({
+      loggedIn: true,
+      tournamentId: 't-retry-1',
+      players: [
+        { rank: 1, id: 'p1', name: 'Alice', faction: 'AX', hero: 'ALT_CORE_B_AX_01_C', wins: 1, losses: 0, decks: [] },
+      ],
+      error: null,
+    });
+    fixture.detectChanges();
+
+    // Switching tournaments re-triggers hydration for the previously failed reference
+    query$.next(convertToParamMap({ id: 't-retry-2' }));
+    httpMock.expectOne('/api/tournaments/detail?id=t-retry-2').flush({
+      loggedIn: true,
+      tournamentId: 't-retry-2',
+      players: [
+        { rank: 1, id: 'p1', name: 'Alice', faction: 'AX', hero: 'ALT_CORE_B_AX_01_C', wins: 1, losses: 0, decks: [] },
+      ],
+      error: null,
+    });
+    fixture.detectChanges();
+
+    expect(attempts).toBeGreaterThanOrEqual(2);
+    expect(fixture.nativeElement.textContent).toContain('Recovered Hero');
   });
 });

@@ -40,18 +40,41 @@ export class SubmitProjectOverlay {
     this.ref.close(false);
   }
 
+  private isHttpUrl(raw: string): boolean {
+    if (!/^https?:\/\//i.test(raw)) return false;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
     if (this.busy()) return;
+    const title = this.title().trim();
+    const url = this.url().trim();
+    const description = this.description().trim();
+    const contact = this.contact().trim();
+    const screenshot = this.screenshot().trim();
+    if (!title || !url || !contact) {
+      this.error.set($localize`:@@login.error.empty:Veuillez remplir tous les champs.`);
+      return;
+    }
+    if (!this.isHttpUrl(url) || (screenshot !== '' && !this.isHttpUrl(screenshot))) {
+      this.error.set($localize`:@@projects.form.invalidUrl:Veuillez saisir une URL http(s) valide.`);
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     try {
       const res = await this.api.submitProject({
-        title: this.title().trim(),
-        url: this.url().trim(),
-        description: this.description().trim(),
-        contact: this.contact().trim(),
-        screenshot: this.screenshot().trim(),
+        title,
+        url,
+        description,
+        contact,
+        screenshot,
       });
       if (res.ok) {
         this.ref.close(true);

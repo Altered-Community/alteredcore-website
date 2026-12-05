@@ -1,4 +1,5 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defaultFilters, effectAt, hasInvalidNumericFilters, toSearchParams, withEditedEffect, type CardSource, type SearchFilters } from '../../shared/domain/card-filters';
 import type { DeckFormat } from '../../shared/domain/models';
 import type { EffectSlot } from '../../shared/domain/card-catalog.service';
@@ -33,6 +34,7 @@ const FILTERS_TITLE = $localize`:@@search.card.filters:Filtres`;
 })
 export class FiltersSheetOverlay {
   protected readonly ref = inject<AcOverlayRef<SearchFilters, FiltersSheetData>>(AcOverlayRef);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly draft = signal<SearchFilters>(this.ref.data.filters);
   protected readonly canApply = computed(() => !hasInvalidNumericFilters(this.draft(), this.ref.data.source));
 
@@ -45,9 +47,9 @@ export class FiltersSheetOverlay {
   editEffect(index: EffectSlot): void {
     const effect = effectAt(this.draft(), index);
     if (!effect) return;
-    openEffectEditorStep(this.ref, { effect, index, query: toSearchParams(this.draft(), this.ref.data.faction, 1, 1) }).afterClosed.subscribe((next) =>
-      this.draft.set(withEditedEffect(this.draft(), index, next)),
-    );
+    openEffectEditorStep(this.ref, { effect, index, query: toSearchParams(this.draft(), this.ref.data.faction, 1, 1) })
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((next) => this.draft.set(withEditedEffect(this.draft(), index, next)));
   }
 
   apply(): void {

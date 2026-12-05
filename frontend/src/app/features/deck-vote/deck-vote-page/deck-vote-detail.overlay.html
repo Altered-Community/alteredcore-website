@@ -3,7 +3,7 @@
     <span>{{ data.deck.author }}</span>
     <span class="ac-badge">{{ difficultyText }}</span>
     @for (a of data.deck.archetypes; track a) {
-      <span class="ac-badge ac-badge--blue">{{ a }}</span>
+      <span class="ac-badge ac-badge--blue">{{ archetypeText(a) }}</span>
     }
     @if (showDeckLink()) {
       <a class="ac-button ac-button--sm ac-button--secondary" [href]="data.deck.url" target="_blank" rel="noopener noreferrer">
@@ -11,20 +11,19 @@
         <span i18n="@@vote.openDeck">Ouvrir le deck</span>
       </a>
     }
-    @if (data.canVote) {
+    @if (canVote()) {
       <button
         type="button"
         acButton
         size="sm"
         [variant]="data.isFrustrating() ? 'primary' : 'secondary'"
         [attr.aria-pressed]="data.isFrustrating()"
+        [disabled]="isSaving()"
         i18n-title="@@vote.toggleFrustratingHint"
         title="Signaler ce deck comme frustrant à affronter"
         (click)="toggleFrustrating()"
         i18n="@@vote.toggleFrustrating"
-      >
-        Frustrant
-      </button>
+      >Frustrant</button>
     }
   </div>
 

@@ -6,6 +6,12 @@
       <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
       <span class="ac-skeleton ac-skeleton--panel news-detail-skeleton" aria-hidden="true"></span>
     </div>
+  } @else if (loadError()) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <span i18n="@@common.error">Une erreur est survenue.</span>
+      <button type="button" acButton variant="secondary" size="sm" (click)="retry()" i18n="@@common.retry">Réessayer</button>
+    </div>
   } @else if (notFound()) {
     <div class="ac-empty">
       <ac-icon name="newspaper" [size]="28" />

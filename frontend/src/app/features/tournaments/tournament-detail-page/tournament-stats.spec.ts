@@ -53,4 +53,30 @@ describe('tournament-stats', () => {
     ]);
     expect(bg).toBe('conic-gradient(var(--ac-faction-axiom) 0% 60%, var(--ac-faction-bravos) 60% 100%)');
   });
+
+  it('closes 3-way and 7-way ties cleanly at exactly 100% without float artifacts', () => {
+    const threeWay = computeFactionDistribution([
+      { faction: 'AX' },
+      { faction: 'BR' },
+      { faction: 'LY' },
+    ]).segments;
+    const bg3 = donutBackground(threeWay);
+    expect(bg3.endsWith('100%)')).toBe(true);
+    expect(bg3).toContain('0% 33.333%');
+    expect(bg3).toContain('33.333% 66.667%');
+    expect(bg3).toContain('66.667% 100%');
+    expect(bg3).not.toMatch(/\d+\.\d{4,}%/);
+
+    const sevenWay = Array.from({ length: 7 }, (_, i) => ({
+      key: `H${i}`,
+      label: `Hero ${i}`,
+      count: 1,
+      pct: 14.3, // 7 * 14.3 = 100.1 if naively summed
+      color: `c${i}`,
+    }));
+    const bg7 = donutBackground(sevenWay);
+    expect(bg7.endsWith('100%)')).toBe(true);
+    expect(bg7).not.toContain('100.1%');
+    expect(bg7).not.toMatch(/\d+\.\d{4,}%/);
+  });
 });

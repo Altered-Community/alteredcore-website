@@ -1,6 +1,6 @@
 // Writes dist/app-manifest.json after `ng build --stats-json` for spa-entry.php (includes/spa-shell.php).
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,7 +32,7 @@ function preloads() {
   if (!statsFile) throw new Error('app-manifest: dist/browser-stats.json missing (ng build --stats-json)');
   const { outputs } = JSON.parse(readFileSync(statsFile, 'utf8'));
   rmSync(statsFile);
-  const name = (p) => p.replace(/^.*\//, '');
+  const name = (p) => p.replace(/^.*[/\\]/, '');
   const byEntry = new Map(
     Object.entries(outputs)
       .filter(([, o]) => o.entryPoint)
@@ -54,7 +54,10 @@ function preloads() {
   const out = {};
   for (const [key, entry] of Object.entries(PRELOAD_ENTRIES)) {
     const file = byEntry.get(entry);
-    if (!file) continue;
+    if (!file) {
+      console.warn(`app-manifest: preload entry "${entry}" (key "${key}") not found in stats outputs`);
+      continue;
+    }
     const list = closure(file, key === '*' ? common : new Set(common));
     for (const f of list) {
       if (!files.includes(f)) throw new Error(`app-manifest: ${f} not in ${browser}`);
@@ -73,4 +76,11 @@ const manifest = {
   preload: preloads(),
 };
 writeFileSync(join(dist, 'app-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
-console.log(`app-manifest: ${JSON.stringify(manifest)}`);
+const eagerJs = [...manifest.js, ...(manifest.preload['*'] ?? [])];
+const eagerBytes = eagerJs.reduce((sum, f) => sum + statSync(join(browser, f)).size, 0);
+const eagerKb = (eagerBytes / 1024).toFixed(1);
+const EAGER_JS_WARN_BYTES = 850 * 1024;
+if (eagerBytes > EAGER_JS_WARN_BYTES) {
+  console.warn(`app-manifest: eager JS (js + preload['*']) is ${eagerKb} kB raw (warning threshold 850.0 kB)`);
+}
+console.log(`app-manifest: ${eagerJs.length} eager JS files (${eagerKb} kB raw) -> ${JSON.stringify(manifest)}`);

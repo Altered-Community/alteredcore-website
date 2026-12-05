@@ -72,7 +72,9 @@
           }
           @for (p of pages(); track p) {
             <li>
-              @if (p === activePage()) {
+              @if (p === 'ellipsis-start' || p === 'ellipsis-end') {
+                <span aria-hidden="true">…</span>
+              } @else if (p === activePage()) {
                 <span aria-current="page">{{ p }}</span>
               } @else {
                 <button type="button" (click)="goPage(p)">{{ p }}</button>

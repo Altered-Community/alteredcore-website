@@ -7,6 +7,12 @@
         <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
         <span class="ac-skeleton ac-skeleton--panel content-skeleton" aria-hidden="true"></span>
       </div>
+    } @else if (loadError()) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <span i18n="@@common.error">Une erreur est survenue.</span>
+        <button type="button" acButton variant="secondary" size="sm" (click)="retry()" i18n="@@common.retry">Réessayer</button>
+      </div>
     } @else if (page(); as p) {
       <header class="content-header">
         <div class="section-title content-header__title">
@@ -15,7 +21,7 @@
       </header>
       @if (p.contentHtml) {
         <div class="content-body">
-          <ac-rich-content [html]="p.contentHtml" [trusted]="true" [executeScripts]="p.slug !== 'privacy'" />
+          <ac-rich-content [html]="p.contentHtml" [trusted]="true" [executeScripts]="p.type !== 'privacy' && p.slug !== 'privacy'" />
         </div>
       } @else {
         <p class="ac-text-muted" i18n="@@content.empty">Contenu à venir.</p>

@@ -5,7 +5,9 @@ import { ActivatedRoute, NavigationEnd, NavigationStart, Router, RouterOutlet, t
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../core/features/feature-access.service';
 import { PwaService } from '../../core/pwa/pwa.service';
-import { AcButton, AcIconButton, AcNavigationHistory } from '../../ui';
+import { AcButton } from '../../ui/buttons/button/button';
+import { AcIconButton } from '../../ui/buttons/icon-button/icon-button';
+import { AcNavigationHistory } from '../../ui/nav/navigation-history';
 import { CardScanFab } from '../../features/card-scan/card-scan-fab/card-scan-fab';
 import { MaintenancePage } from '../../features/content/maintenance-page/maintenance.page';
 import { HiddenCreaturesOverlay } from '../../features/hidden-creatures/hidden-creatures-overlay/hidden-creatures-overlay';
@@ -13,6 +15,18 @@ import { AcCookieConsent } from '../cookie-consent/cookie-consent';
 import { AcSiteFooter } from '../site-footer/site-footer';
 import { AcSiteHeader } from '../site-header/site-header';
 import { AcSiteSidebar } from '../site-sidebar/site-sidebar';
+
+interface ScrollPageKey {
+  component: Route['loadComponent'];
+  id: unknown;
+  slug: unknown;
+  ref: unknown;
+  nav: unknown;
+}
+
+function sameScrollPage(a: ScrollPageKey, b: ScrollPageKey): boolean {
+  return a.component === b.component && a.id === b.id && a.slug === b.slug && a.ref === b.ref && a.nav === b.nav;
+}
 
 @Component({
   selector: 'ac-site-shell',
@@ -41,14 +55,18 @@ export class AcSiteShell {
 
   protected readonly sidebarOpen = signal(false);
   protected readonly flash = this.bootstrap.flash;
-  protected readonly logoIconUrl = this.bootstrap.siteUrl('/assets/favicon/favicon-96x96.png');
+  protected readonly logoIconUrl = computed(() => this.bootstrap.siteUrl('/assets/favicon/favicon-96x96.png'));
   protected readonly closeLabel = $localize`:@@shell.close:Fermer`;
-  private readonly currentUrl = signal(this.router.url);
+  private readonly currentUrl = signal(
+    this.router.navigated
+      ? this.router.url
+      : this.bootstrap.stripBaseUrl(this.doc.defaultView?.location?.pathname || '/') || '/',
+  );
 
   protected readonly showMaintenance = computed(() => {
     if (!this.bootstrap.flags().maintenanceEnabled || this.bootstrap.isAdmin()) return false;
     const path = this.currentUrl().split(/[?#]/, 1)[0];
-    return !/^\/(?:pages\/)?(?:login|register|forgot-password|reset-password)(?:\/|$)/.test(path);
+    return !/^\/(?:pages\/)?(?:login|register)(?:\/|$)/.test(path);
   });
 
   protected readonly showCardScanFab = computed(
@@ -62,7 +80,7 @@ export class AcSiteShell {
     inject(AcNavigationHistory);
     this.pwa.init();
 
-    let page: { component: Route['loadComponent']; id: unknown } | null = null;
+    let page: ScrollPageKey | null = null;
     let popstate = false;
     this.router.events.pipe(takeUntilDestroyed()).subscribe((e) => {
       if (e instanceof NavigationStart) popstate = e.navigationTrigger === 'popstate';
@@ -70,8 +88,14 @@ export class AcSiteShell {
       this.currentUrl.set(e.urlAfterRedirects);
       let r = this.route.snapshot;
       while (r.firstChild) r = r.firstChild;
-      const next = { component: r.routeConfig?.loadComponent, id: r.params['id'] };
-      if (page && (next.component !== page.component || next.id !== page.id) && !popstate) {
+      const next: ScrollPageKey = {
+        component: r.routeConfig?.loadComponent,
+        id: r.params['id'] ?? r.queryParams['id'],
+        slug: r.params['slug'] ?? r.queryParams['slug'],
+        ref: r.queryParams['ref'],
+        nav: r.queryParams['nav'],
+      };
+      if (page && !sameScrollPage(page, next) && !popstate && !r.fragment) {
         this.doc.defaultView?.scrollTo({ top: 0, behavior: 'instant' });
       }
       page = next;
@@ -80,5 +104,9 @@ export class AcSiteShell {
 
   protected dismissFlash(): void {
     this.bootstrap.clearFlash();
+  }
+
+  protected installPwa(): void {
+    void this.pwa.promptInstall();
   }
 }

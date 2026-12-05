@@ -130,7 +130,7 @@ function drawTile(
   ctx.clip();
   ctx.fillStyle = color.ink;
   ctx.fillRect(x, y, TILE_W, TILE_H);
-  if (img) {
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
     const w = TILE_W - 6;
     const h = TILE_H - 6;
     const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
@@ -162,7 +162,7 @@ function loadArt(hero: Hero): Promise<HTMLImageElement | null> {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.decoding = 'async';
-      img.onload = () => resolve(img);
+      img.onload = () => (img.naturalWidth > 0 && img.naturalHeight > 0 ? resolve(img) : tryAt(i + 1));
       img.onerror = () => tryAt(i + 1);
       img.src = sources[i];
     };
@@ -204,7 +204,7 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, cx: number, cy: n
 export function exportFileName(title: string): string {
   const slug = title
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')

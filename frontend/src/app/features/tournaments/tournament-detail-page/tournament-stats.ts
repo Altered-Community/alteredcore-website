@@ -90,14 +90,25 @@ export function computeHeroDistribution(
   return { total, segments };
 }
 
+function formatStopPct(value: number): string {
+  return `${Math.round(value * 1000) / 1000}%`;
+}
+
 export function donutBackground(segments: readonly DistributionSegment[]): string {
   if (!segments.length) return 'var(--ac-color-track)';
+  const countTotal = segments.reduce((sum, seg) => sum + Math.max(0, seg.count), 0);
+  const useCounts = countTotal > 0;
+  const total = useCounts ? countTotal : segments.reduce((sum, seg) => sum + Math.max(0, seg.pct), 0);
+  if (total <= 0) return 'var(--ac-color-track)';
+
   let acc = 0;
   const stops: string[] = [];
-  for (const seg of segments) {
-    const start = acc;
-    acc += seg.pct;
-    stops.push(`${seg.color} ${start}% ${acc}%`);
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const start = i === 0 ? '0%' : formatStopPct((acc / total) * 100);
+    acc += Math.max(0, useCounts ? seg.count : seg.pct);
+    const end = i === segments.length - 1 ? '100%' : formatStopPct((acc / total) * 100);
+    stops.push(`${seg.color} ${start} ${end}`);
   }
   return `conic-gradient(${stops.join(', ')})`;
 }

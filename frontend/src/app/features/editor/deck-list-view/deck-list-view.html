@@ -28,7 +28,7 @@
     [unknown]="legality().state === 'unknown'"
     [issues]="legality().rules"
     [rarity]="deck.stats().rarity"
-    [editable]="deck.editable()"
+    [editable]="deck.editable() && !locked()"
     (openSettings)="openSettings.emit()"
     (changeHero)="changeHero.emit()"
     (showLegality)="showLegality()"
@@ -39,10 +39,8 @@
 </ac-collapsible>
 @if (!readonly() && altArts?.canChoose()) {
   <div class="alt-arts">
-    <button acButton variant="secondary" icon="layers" [fullWidth]="true" aria-haspopup="dialog" (click)="chooseTokenArts()" i18n="@@editor.tokenArts.open">Illustrations des jetons</button>
-    @if (altArts.canChoose()) {
-      <button acButton variant="secondary" icon="wand-sparkles" [fullWidth]="true" aria-haspopup="dialog" (click)="applyDefaults()" i18n="@@editor.altArtDefaults.open">Appliquer les arts par défaut</button>
-    }
+    <button acButton variant="secondary" icon="layers" [fullWidth]="true" aria-haspopup="dialog" [disabled]="locked()" (click)="chooseTokenArts()" i18n="@@editor.tokenArts.open">Illustrations des jetons</button>
+    <button acButton variant="secondary" icon="wand-sparkles" [fullWidth]="true" aria-haspopup="dialog" [disabled]="locked()" (click)="applyDefaults()" i18n="@@editor.altArtDefaults.open">Appliquer les arts par défaut</button>
   </div>
 } @else if (!readonly() && altArts?.tokensChoice() === null) {
   <div class="alt-arts">
@@ -59,8 +57,8 @@
         [max]="altArts?.maxFor(l.card, false) ?? deck.maxFor(l.card)"
         [issues]="issues().get(l.card.reference) ?? noIssues"
         [warning]="altArts?.warnings()?.get(l.card.reference) ?? null"
-        [readonly]="readonly() || !deck.steppersShown()"
-        (quantityChange)="deck.setQuantity(l.card, $event)"
+        [readonly]="readonly() || locked() || !deck.steppersShown()"
+        (quantityChange)="setQuantity(l.card, $event)"
       />
     }
   </ac-deck-section>

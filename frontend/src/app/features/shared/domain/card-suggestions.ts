@@ -36,7 +36,7 @@ export function canonicalOf(reference: string): string {
   const known = guessCanonical(ref);
   if (known) return known;
   const p = printParts(ref);
-  if (!p) return ref;
+  if (!p || !ALL_CARDS_SETS.includes(p.set)) return ref;
   return guessCanonical(ref.replace(`_${p.set}_${p.product}_`, `_${p.set}_B_`)) ?? ref;
 }
 

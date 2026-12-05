@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { afterEach } from 'vitest';
 import { AcAutocomplete, type AcSuggestion } from './autocomplete';
 
 const KELON: AcSuggestion = { value: 'ALT_CORE_B_AX_04_C', label: 'Élémentaire de Kélon', meta: 'Commune', thumb: 'kelon.webp' };
@@ -8,6 +9,13 @@ describe('AcAutocomplete', () => {
   /** The list is a CDK overlay: it renders in the overlay container, not inside the component. */
   const panel = () => document.querySelector<HTMLElement>('.cdk-overlay-container .ac-listbox__panel--suggestions');
   const options = () => [...(panel()?.querySelectorAll<HTMLElement>('[role=option]') ?? [])];
+
+  const cleanups: (() => void)[] = [];
+
+  afterEach(() => {
+    while (cleanups.length) cleanups.pop()!();
+    TestBed.resetTestingModule();
+  });
 
   function setup() {
     const fixture = TestBed.createComponent(AcAutocomplete);
@@ -28,10 +36,14 @@ describe('AcAutocomplete', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
       fixture.detectChanges();
     };
+    let cleaned = false;
     const done = () => {
+      if (cleaned) return;
+      cleaned = true;
       fixture.destroy();
       el.remove();
     };
+    cleanups.push(done);
     return { fixture, el, input, queries, type, key, done };
   }
 
@@ -57,7 +69,10 @@ describe('AcAutocomplete', () => {
     type('zzz');
     fixture.componentRef.setInput('loading', true);
     fixture.detectChanges();
-    expect(panel()?.querySelector('.ac-listbox__empty')?.textContent?.trim()).toBe('Recherche…');
+    const empty = panel()?.querySelector('.ac-listbox__empty');
+    expect(empty?.textContent?.trim()).toBe('Recherche…');
+    expect(empty?.getAttribute('role')).toBe('status');
+    expect(empty?.getAttribute('aria-live')).toBe('polite');
     fixture.componentRef.setInput('loading', false);
     fixture.detectChanges();
     expect(panel()?.querySelector('.ac-listbox__empty')?.textContent?.trim()).toBe('Aucun résultat');

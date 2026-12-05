@@ -12,9 +12,11 @@
   overflow-x: auto;
   min-width: 0;
   flex-grow: 1;
-  padding-right: 110px;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
+}
+:host:has(.clear) .scroller {
+  padding-right: 110px;
 }
 .scroller::-webkit-scrollbar {
   display: none;
@@ -28,8 +30,10 @@
   align-items: center;
   padding-left: 36px;
   background: linear-gradient(to right, transparent, var(--ac-filter-bar-bg) 36px);
+  pointer-events: none;
 }
 .clear button {
+  pointer-events: auto;
   height: var(--ac-control-sm);
   padding: 0 var(--ac-space-1);
   border: none;

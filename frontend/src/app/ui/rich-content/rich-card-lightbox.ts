@@ -7,22 +7,25 @@ import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.servic
 import { FeatureAccess } from '../../core/features/feature-access.service';
 import { CardCatalogService } from '../../features/shared/domain/card-catalog.service';
 import type { Card } from '../../features/shared/domain/models';
-import { AcButton } from '../buttons';
+import { AcButton, AcIconButton } from '../buttons';
 import { AcCardTile } from '../metier';
 import { AcOverlayRef, AcOverlayService } from '../overlay';
 import { resolveRichLinkRoute } from './rich-links';
+
+const ALLOWED_EXTERNAL_DETAIL_HOSTS: ReadonlySet<string> = new Set(['altered.gg', 'www.altered.gg']);
 
 export interface RichCardLightboxData {
   ref: string;
   unique: boolean;
   lang: string;
   imgSrc: string;
+  imgAlt?: string;
   detailUrl: string;
 }
 
 @Component({
   selector: 'ac-rich-card-lightbox',
-  imports: [AcButton, AcCardTile],
+  imports: [AcButton, AcIconButton, AcCardTile],
   host: { class: 'ac-overlay-content' },
   templateUrl: './rich-card-lightbox.html',
   styleUrl: './rich-card-lightbox.scss',
@@ -38,6 +41,7 @@ export class RichCardLightboxOverlay {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly data = this.ref.data;
+  protected readonly imgAlt = this.data.imgAlt?.trim() || this.data.ref;
   protected readonly showDetail = computed(
     () => !!this.data.detailUrl && (this.features?.isUrlVisible(this.data.detailUrl) ?? true),
   );
@@ -55,19 +59,57 @@ export class RichCardLightboxOverlay {
     }
   }
 
+  protected close(): void {
+    this.ref.dismiss();
+  }
+
   protected openDetail(): void {
     const url = this.data.detailUrl.trim();
+    if (!url) {
+      this.ref.close();
+      return;
+    }
     const spaPath = resolveRichLinkRoute(url, this.bootstrap?.baseUrl() ?? '', this.bootstrap?.codePageSlugs());
-    const internalTarget = spaPath ?? (url.startsWith('/') && !url.startsWith('//') ? url : null);
-    if (internalTarget || /^https?:\/\//i.test(url)) {
+    if (spaPath) {
       this.overlay?.yieldHistoryToNavigation();
       this.ref.close();
-      if (internalTarget) {
-        void this.router.navigateByUrl(internalTarget, { replaceUrl: true });
-      } else {
-        this.doc.defaultView?.location.assign(url);
-      }
+      void this.router.navigateByUrl(spaPath, { replaceUrl: true });
       return;
+    }
+    const win = this.doc.defaultView;
+    if (url.startsWith('/') && !url.startsWith('//')) {
+      this.overlay?.yieldHistoryToNavigation();
+      this.ref.close();
+      win?.location.assign(url);
+      return;
+    }
+    try {
+      const parsed = new URL(url, this.doc.baseURI);
+      const origin = win?.location?.origin ?? '';
+      if (
+        (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+        origin !== '' &&
+        origin !== 'null' &&
+        parsed.origin === origin
+      ) {
+        this.overlay?.yieldHistoryToNavigation();
+        this.ref.close();
+        win?.location.assign(parsed.href);
+        return;
+      }
+      if (
+        parsed.protocol === 'https:' &&
+        !parsed.port &&
+        !parsed.username &&
+        !parsed.password &&
+        ALLOWED_EXTERNAL_DETAIL_HOSTS.has(parsed.hostname.toLowerCase())
+      ) {
+        this.ref.close();
+        win?.open(parsed.href, '_blank', 'noopener,noreferrer');
+        return;
+      }
+    } catch {
+      // Ignore malformed URLs.
     }
     this.ref.close();
   }

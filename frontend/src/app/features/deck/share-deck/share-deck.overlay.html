@@ -35,11 +35,16 @@
         }
       </button>
     </div>
+    @if (copyError(); as ce) {
+      <p class="error" role="alert">{{ ce }}</p>
+    }
     <ng-container [ngTemplateOutlet]="savedLine" />
-    <div class="qr">
-      <svg role="img" [attr.aria-label]="qrLabel" [attr.viewBox]="'-2 -2 ' + (qr().size + 4) + ' ' + (qr().size + 4)" shape-rendering="crispEdges">
-        <path [attr.d]="qr().path" />
-      </svg>
-    </div>
+    @if (qr(); as q) {
+      <div class="qr">
+        <svg role="img" [attr.aria-label]="qrLabel" [attr.viewBox]="'-2 -2 ' + (q.size + 4) + ' ' + (q.size + 4)" shape-rendering="crispEdges">
+          <path [attr.d]="q.path" />
+        </svg>
+      </div>
+    }
   </div>
 }

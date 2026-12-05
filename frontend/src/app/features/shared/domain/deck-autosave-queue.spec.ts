@@ -1,4 +1,5 @@
 import { Subject } from 'rxjs';
+import { vi } from 'vitest';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
 import type { Deck, DeckWrite } from './models';
 
@@ -146,5 +147,110 @@ describe('DeckAutosaveQueue', () => {
     patches[0].subject.error(new Error('500'));
     expect(queue.saveState()).toBe('error');
     expect(queue.leavePage()).toBe(true);
+  });
+
+  it('ignores stale errors from an older plain PATCH after a newer keepalive PATCH succeeds', () => {
+    const { queue, patches, setName } = setup('deck-1');
+    setName('V1');
+    queue.touch();
+    queue.flush();
+    const plain = patches[0];
+
+    setName('V2');
+    queue.touch();
+    queue.flush({ keepalive: true });
+    const kept = patches[1];
+
+    kept.subject.next({ id: 'deck-1', name: 'V2', format: 'standard' });
+    kept.subject.complete();
+    plain.subject.error(new Error('aborted'));
+
+    expect(queue.saveError()).toBeNull();
+    expect(queue.dirty()).toBe(false);
+    expect(queue.saveState()).toBe('saved');
+  });
+
+  it('ignores stale onRemoteSaved when a newer save failed', () => {
+    const { queue, patches, remoteSaved, setName } = setup('deck-1');
+    setName('V1');
+    queue.touch();
+    queue.flush();
+    const plain = patches[0];
+
+    setName('V2');
+    queue.touch();
+    queue.flush({ keepalive: true });
+    const kept = patches[1];
+
+    kept.subject.error(new Error('500'));
+    plain.subject.next({ id: 'deck-1', name: 'V1', format: 'standard' });
+    plain.subject.complete();
+
+    expect(remoteSaved).toEqual([]);
+    expect(queue.saveState()).toBe('error');
+    expect(queue.dirty()).toBe(true);
+  });
+
+  it('tracks acked revisions per deck across keepalive flushes', () => {
+    const { queue, patches, setName, setDeckId } = setup('deck-1');
+    setName('D1-A');
+    queue.touch();
+    queue.flush();
+    setName('D1-B');
+    queue.touch();
+    queue.flush();
+
+    setDeckId('deck-2');
+    queue.resetDeckStatus();
+    setName('D2-V1');
+    queue.touch();
+    queue.flush({ keepalive: true }); // sends D1-B keepalive and D2-V1 keepalive
+    expect(patches.map((p) => p.id)).toEqual(['deck-1', 'deck-1', 'deck-2']);
+
+    setName('D2-V2');
+    queue.touch();
+    queue.flush({ keepalive: true });
+    const d2V1 = patches[2];
+    const d2V2 = patches[3];
+
+    // Confirm D2-V2, then confirm D1-B (different deck must not clobber D2's acked revision).
+    d2V2.subject.next({ id: 'deck-2', name: 'D2-V2', format: 'standard' });
+    d2V2.subject.complete();
+    patches[1].subject.next({ id: 'deck-1', name: 'D1-B', format: 'standard' });
+    patches[1].subject.complete();
+
+    // Now D2-V1 arrives late: must still be detected as overtaken and trigger a resend of D2-V2.
+    d2V1.subject.next({ id: 'deck-2', name: 'D2-V1', format: 'standard' });
+    d2V1.subject.complete();
+    expect(patches.at(-1)?.id).toBe('deck-2');
+    expect(patches.at(-1)?.payload).toEqual({ name: 'D2-V2' });
+  });
+
+  it('settles saveNow() when session expires before a debounce timer fires', () => {
+    vi.useFakeTimers();
+    try {
+      const { queue, patches, setName, setLoggedIn } = setup('deck-1', true);
+      setName('V1');
+      queue.touch();
+      queue.flush();
+
+      const out: boolean[] = [];
+      queue.saveNow().subscribe((ok) => out.push(ok));
+
+      // Edit again while V1 is in flight, creating a pending debounce timer.
+      setName('V2');
+      queue.touch();
+      patches[0].subject.next({ id: 'deck-1', name: 'V1', format: 'standard' });
+      patches[0].subject.complete();
+      expect(out).toEqual([]);
+
+      // Session expires before the debounce timer runs.
+      setLoggedIn(false);
+      vi.advanceTimersByTime(60);
+      expect(out).toEqual([false]);
+      expect(queue.saveError()).toBe('unauthorized');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

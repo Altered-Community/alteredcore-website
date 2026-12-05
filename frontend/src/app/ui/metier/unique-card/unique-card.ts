@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, input, linkedSignal, type OnDestroy } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, linkedSignal, type OnDestroy } from '@angular/core';
 import { DomSanitizer } from '@angular/platform-browser';
 import { factionOfReference, setOfReference, uniqueArtSources } from '../../../features/shared/domain/card-art';
 import { PEN_GLYPH, cardEffects, linesHtml, printedLength } from '../../../features/shared/domain/card-text';
@@ -117,7 +117,21 @@ export class AcUniqueCard implements OnDestroy {
     JSON.stringify([cardLocale(), this.card().reference, this.name(), this.type(), this.card().mainCost, this.card().recallCost, this.biomes().map((b) => b.value), this.effects(), this.frame()]),
   );
   protected readonly snapshot = linkedSignal<string, string | null>({ source: this.snapshotKey, computation: () => null });
+  private acquiredKey: string | null = null;
   private timer?: ReturnType<typeof setTimeout>;
+  private destroyed = false;
+
+  constructor() {
+    effect((onCleanup) => {
+      const key = this.snapshotKey();
+      onCleanup(() => {
+        if (this.acquiredKey === key) {
+          this.acquiredKey = null;
+          this.snapshots.release(key);
+        }
+      });
+    });
+  }
 
   protected prepareSnapshot(event: PointerEvent): void {
     if (this.snapshot() || this.timer) return;
@@ -132,17 +146,38 @@ export class AcUniqueCard implements OnDestroy {
 
   private async drawSnapshot(): Promise<void> {
     this.timer = undefined;
+    if (this.destroyed) return;
     const key = this.snapshotKey();
     const node = this.host.nativeElement;
+    if (!node.isConnected) return;
     const art = node.querySelector<HTMLImageElement>('ac-card-art img');
     // The illustration must be there, or the image would be a frame on grey.
     if (!art?.complete || !art.naturalWidth) return;
-    await document.fonts.ready;
-    const url = await this.snapshots.snapshot(key, node);
-    if (url && key === this.snapshotKey()) this.snapshot.set(url);
+    if (document.fonts?.ready) await document.fonts.ready;
+    if (this.destroyed || !node.isConnected || key !== this.snapshotKey()) return;
+    this.snapshots.acquire(key);
+    let kept = false;
+    try {
+      const url = await this.snapshots.snapshot(key, node);
+      if (!this.destroyed && node.isConnected && url && key === this.snapshotKey()) {
+        const prev = this.acquiredKey;
+        this.acquiredKey = key;
+        kept = true;
+        if (prev) this.snapshots.release(prev);
+        this.snapshot.set(url);
+      }
+    } finally {
+      if (!kept) this.snapshots.release(key);
+    }
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.cancelSnapshot();
+    if (this.acquiredKey) {
+      const key = this.acquiredKey;
+      this.acquiredKey = null;
+      this.snapshots.release(key);
+    }
   }
 }

@@ -72,10 +72,10 @@
         </div>
       }
       @if (data().illustrations) {
-        <button acButton variant="secondary" icon="brush" [fullWidth]="true" aria-haspopup="dialog" (click)="chooseIllustrations()" i18n="@@cardZoom.chooseIllustrations">Choisir les illustrations</button>
+        <button type="button" acButton variant="secondary" icon="brush" [fullWidth]="true" aria-haspopup="dialog" (click)="chooseIllustrations()" i18n="@@cardZoom.chooseIllustrations">Choisir les illustrations</button>
       }
       @if (data().changeHero) {
-        <button acButton variant="secondary" icon="arrow-left-right" [fullWidth]="true" aria-haspopup="dialog" (click)="changeHero()" i18n="@@ui.deckSummary.changeHero">Changer de héros</button>
+        <button type="button" acButton variant="secondary" icon="arrow-left-right" [fullWidth]="true" aria-haspopup="dialog" (click)="changeHero()" i18n="@@ui.deckSummary.changeHero">Changer de héros</button>
       }
     </div>
   }

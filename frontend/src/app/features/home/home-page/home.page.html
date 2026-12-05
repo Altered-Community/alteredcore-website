@@ -22,7 +22,7 @@
     <section
       class="hero"
       [class.hero--image]="!!d.banner.bgImageUrl"
-      [style.background-image]="d.banner.bgImageUrl ? 'url(' + d.banner.bgImageUrl + ')' : null"
+      [style.background-image]="bannerBgImage(d.banner.bgImageUrl)"
     >
       @if (d.banner.bgImageUrl) {
         <div class="hero-overlay"></div>
@@ -48,7 +48,7 @@
         [class.ac-notice--warning]="tone === 'warning'"
         [class.ac-notice--danger]="tone === 'danger'"
         [class.ac-notice--neutral]="tone === 'neutral'"
-        role="alert"
+        [attr.role]="tone === 'danger' ? 'alert' : 'status'"
       >
         <div class="container home-announcement-inner">
           @if (ann.icon) {

@@ -43,31 +43,51 @@ export function tierOf(ranking: Ranking, heroId: string): Tier | null {
  */
 export function moveHero(ranking: Ranking, heroId: string, tierId: string | null, index = Number.MAX_SAFE_INTEGER): Ranking {
   if (tierId !== null && !ranking.tiers.some((t) => t.id === tierId)) return ranking;
+  let changed = false;
   const tiers = ranking.tiers.map((t) => {
-    const heroes = t.heroes.filter((id) => id !== heroId);
+    const hadHero = t.heroes.includes(heroId);
+    if (!hadHero && t.id !== tierId) return t;
+    const heroes = hadHero ? t.heroes.filter((id) => id !== heroId) : [...t.heroes];
     if (t.id === tierId) heroes.splice(Math.max(0, Math.min(index, heroes.length)), 0, heroId);
-    return heroes.length === t.heroes.length && t.id !== tierId ? t : { ...t, heroes };
+    if (heroes.length === t.heroes.length && heroes.every((id, i) => id === t.heroes[i])) return t;
+    changed = true;
+    return { ...t, heroes };
   });
-  return { ...ranking, tiers };
+  return changed ? { ...ranking, tiers } : ranking;
 }
 
-/** Moves a hero one place left (-1) or right (+1) in its tier. */
-export function shiftHero(ranking: Ranking, heroId: string, delta: -1 | 1): Ranking {
+/** Moves a hero one place left (-1) or right (+1) in its tier, optionally skipping hidden/unknown hero ids. */
+export function shiftHero(ranking: Ranking, heroId: string, delta: -1 | 1, visibleIds?: ReadonlySet<string>): Ranking {
   const tier = tierOf(ranking, heroId);
   if (!tier) return ranking;
-  const index = tier.heroes.indexOf(heroId) + delta;
+  const rawIndex = tier.heroes.indexOf(heroId);
+  if (visibleIds) {
+    const visibleIndices: number[] = [];
+    for (let i = 0; i < tier.heroes.length; i++) {
+      if (visibleIds.has(tier.heroes[i])) visibleIndices.push(i);
+    }
+    const pos = visibleIndices.indexOf(rawIndex);
+    const nextPos = pos + delta;
+    if (pos < 0 || nextPos < 0 || nextPos >= visibleIndices.length) return ranking;
+    return moveHero(ranking, heroId, tier.id, visibleIndices[nextPos]);
+  }
+  const index = rawIndex + delta;
   if (index < 0 || index >= tier.heroes.length) return ranking;
   return moveHero(ranking, heroId, tier.id, index);
 }
 
 export function updateTier(ranking: Ranking, tierId: string, change: Partial<Pick<Tier, 'name' | 'color'>>): Ranking {
   const name = change.name === undefined ? undefined : change.name.trim().slice(0, MAX_TIER_NAME);
-  return {
-    ...ranking,
-    tiers: ranking.tiers.map((t) =>
-      t.id === tierId ? { ...t, ...(change.color ? { color: change.color } : {}), ...(name ? { name } : {}) } : t,
-    ),
-  };
+  let changed = false;
+  const tiers = ranking.tiers.map((t) => {
+    if (t.id !== tierId) return t;
+    const nextColor = change.color ?? t.color;
+    const nextName = name || t.name;
+    if (nextColor === t.color && nextName === t.name) return t;
+    changed = true;
+    return { ...t, color: nextColor, name: nextName };
+  });
+  return changed ? { ...ranking, tiers } : ranking;
 }
 
 export function addTier(ranking: Ranking, name: string, id = newTierId()): Ranking {
@@ -79,7 +99,8 @@ export function addTier(ranking: Ranking, name: string, id = newTierId()): Ranki
 /** Removes a tier; its heroes go back to the pool. The last tier stays. */
 export function removeTier(ranking: Ranking, tierId: string): Ranking {
   if (ranking.tiers.length <= 1) return ranking;
-  return { ...ranking, tiers: ranking.tiers.filter((t) => t.id !== tierId) };
+  const tiers = ranking.tiers.filter((t) => t.id !== tierId);
+  return tiers.length === ranking.tiers.length ? ranking : { ...ranking, tiers };
 }
 
 export function moveTier(ranking: Ranking, tierId: string, delta: -1 | 1): Ranking {
@@ -93,11 +114,13 @@ export function moveTier(ranking: Ranking, tierId: string, delta: -1 | 1): Ranki
 
 /** Every hero back to the pool; tiers, names and colours stay. */
 export function unrankAll(ranking: Ranking): Ranking {
-  return { ...ranking, tiers: ranking.tiers.map((t) => ({ ...t, heroes: [] })) };
+  if (ranking.tiers.every((t) => t.heroes.length === 0)) return ranking;
+  return { ...ranking, tiers: ranking.tiers.map((t) => (t.heroes.length === 0 ? t : { ...t, heroes: [] })) };
 }
 
 export function setTitle(ranking: Ranking, title: string): Ranking {
-  return { ...ranking, title: title.trim().slice(0, MAX_TITLE) };
+  const next = title.trim().slice(0, MAX_TITLE);
+  return next === ranking.title ? ranking : { ...ranking, title: next };
 }
 
 function newTierId(): string {

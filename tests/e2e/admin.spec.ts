@@ -1,3 +1,4 @@
+import type { Cookie } from '@playwright/test';
 import { csrfOf, expect, test, type Page } from './fixtures';
 
 const DESTRUCTIVE_OR_SPECIAL_LINK = /(delete|logout|remove|reset|download|export|suggest=)/i;
@@ -169,7 +170,7 @@ test.describe('Admin · tabs, internal links & Referential', () => {
   test.describe.configure({ mode: 'serial' });
   test.setTimeout(300_000);
 
-  let authCookies: Awaited<ReturnType<Page['context']['cookies']>> = [];
+  let authCookies: Cookie[] = [];
   let cardApiConfigured = false;
   let representativeAdminSubpages: string[] = [];
   let representativePublicLinks: string[] = [];

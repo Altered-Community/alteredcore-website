@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
@@ -88,7 +88,7 @@ describe('CardZoomOverlay', () => {
 
     const fixture = TestBed.createComponent(CardZoomOverlay);
     fixture.detectChanges();
-    return { fixture, altArtChoices, setAltArtPreference };
+    return { fixture, ref, altArtChoices, setAltArtPreference };
   }
 
   it('applies 3D pointer tilt CSS variables and renders holo layers only on Unique cards', () => {
@@ -216,5 +216,139 @@ describe('CardZoomOverlay', () => {
     expect(goSpy).not.toHaveBeenCalled();
     expect(overlay.openCount).toBe(0);
     expect(router.url).toMatch(/^\/pages\/card\?ref=ALT_CORE_B_AX_01_C&card_lang=/);
+  });
+
+  it('computes fresh sibling controls on returning to initial card and syncs dialog title', () => {
+    let countA = 1;
+    const controls = (card: Card) => ({
+      quantity: {
+        value: card.reference === SAMPLE_CARD.reference ? countA : 0,
+        max: 3,
+        change: (n: number) => {
+          if (card.reference === SAMPLE_CARD.reference) countA = n;
+        },
+      },
+    });
+    const { fixture, ref } = setup({
+      data: {
+        card: SAMPLE_CARD,
+        ...controls(SAMPLE_CARD),
+        siblings: { cards: [SAMPLE_CARD, SAMPLE_UNIQUE], controls },
+      },
+    });
+    const el = fixture.nativeElement as HTMLElement;
+    expect(ref.title()).toBe('Automate');
+
+    countA = 2;
+    const arrows = Array.from(el.querySelectorAll('button.arrow')) as HTMLButtonElement[];
+    arrows[1].click(); // -> SAMPLE_UNIQUE
+    fixture.detectChanges();
+    expect(ref.title()).toBe('Automate Unique');
+
+    arrows[0].click(); // <- back to SAMPLE_CARD
+    fixture.detectChanges();
+    expect(ref.title()).toBe('Automate');
+    expect((fixture.componentInstance as unknown as { quantity: () => number }).quantity()).toBe(2);
+  });
+
+  it('does not clear card B altArtSaving lock when card A in-flight save settles after navigation', async () => {
+    const choiceB: AltArtChoice = {
+      family: { familyId: 8, faction: 'AX', rarity: 'U' },
+      options: {
+        options: [
+          { reference: SAMPLE_UNIQUE.reference, ownedQuantity: null },
+          { reference: 'ALT_COREKS_B_AX_10_U_42', ownedQuantity: 2 },
+        ],
+        slots: [
+          { slotIndex: 1, reference: SAMPLE_UNIQUE.reference, isExplicitChoice: false },
+          { slotIndex: 2, reference: SAMPLE_UNIQUE.reference, isExplicitChoice: false },
+        ],
+      },
+    };
+    const saveA = new Subject<void>();
+    const saveB = new Subject<void>();
+    const altArtChoices = vi.fn((refs: string[]) =>
+      of(refs[0] === SAMPLE_CARD.reference ? { [SAMPLE_CARD.reference]: MULTI_CHOICE } : { [SAMPLE_UNIQUE.reference]: choiceB }),
+    );
+    const setAltArtPreference = vi.fn().mockReturnValueOnce(saveA).mockReturnValueOnce(saveB).mockReturnValue(of(undefined));
+
+    const { fixture } = setup({
+      data: { card: SAMPLE_CARD, siblings: { cards: [SAMPLE_CARD, SAMPLE_UNIQUE] } },
+      loggedIn: true,
+      ownershipActive: true,
+      altArtChoices,
+      setAltArtPreference,
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    // Start save on card A (stays in flight).
+    (el.querySelectorAll('.alt-arts__item')[1].querySelectorAll('.ac-key')[0] as HTMLButtonElement).click();
+    expect(setAltArtPreference).toHaveBeenCalledTimes(1);
+
+    // Navigate to card B and start save on card B.
+    (el.querySelectorAll('button.arrow')[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const bKeys = Array.from(el.querySelectorAll('.alt-arts__item')[1].querySelectorAll('.ac-key')) as HTMLButtonElement[];
+    bKeys[0].click();
+    expect(setAltArtPreference).toHaveBeenCalledTimes(2);
+
+    // Card A's stale request finishes: must NOT clear card B's in-flight lock.
+    saveA.next();
+    saveA.complete();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Clicking slot 2 on card B while saveB is still running must queue instead of launching a 3rd concurrent PUT.
+    bKeys[1].click();
+    expect(setAltArtPreference).toHaveBeenCalledTimes(2);
+
+    saveB.next();
+    saveB.complete();
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    await fixture.whenStable();
+    expect(setAltArtPreference).toHaveBeenCalledTimes(3);
+  });
+
+  it('swaps deviceorientation tilt axes (beta -> x, gamma -> y) and coalesces via rAF', () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+
+    const { fixture } = setup({ data: { card: SAMPLE_CARD } });
+    const cardEl = (fixture.nativeElement as HTMLElement).querySelector('.own-tilt-card') as HTMLElement;
+    rafCallbacks.length = 0;
+
+    const ev1 = new Event('deviceorientation') as DeviceOrientationEvent;
+    Object.defineProperties(ev1, { beta: { value: 55 }, gamma: { value: -10 } });
+    window.dispatchEvent(ev1);
+    const ev2 = new Event('deviceorientation') as DeviceOrientationEvent;
+    Object.defineProperties(ev2, { beta: { value: 60 }, gamma: { value: 12 } });
+    window.dispatchEvent(ev2);
+
+    // Coalesced into a single rAF frame.
+    expect(rafCallbacks).toHaveLength(1);
+    rafCallbacks[0](16);
+    fixture.detectChanges();
+    expect(cardEl.style.getPropertyValue('--own-tilt-x')).toBe('15deg');
+    expect(cardEl.style.getPropertyValue('--own-tilt-y')).toBe('-12deg');
+  });
+
+  it('widens openCardZoom() for arrows only when data.card is inside siblings.cards', () => {
+    const open = vi.fn();
+    const fakeOverlay = { open } as unknown as AcOverlayService;
+    const other: Card = { reference: 'ALT_CORE_B_BR_01_C', name: 'Other' };
+
+    openCardZoom(fakeOverlay, { card: SAMPLE_CARD, siblings: { cards: [SAMPLE_UNIQUE, other] } });
+    expect(open).toHaveBeenLastCalledWith(CardZoomOverlay, expect.objectContaining({ width: 360 + 2 * 24 }));
+
+    openCardZoom(fakeOverlay, { card: SAMPLE_CARD, siblings: { cards: [SAMPLE_CARD, SAMPLE_UNIQUE] } });
+    expect(open).toHaveBeenLastCalledWith(CardZoomOverlay, expect.objectContaining({ width: 360 + 2 * 56 }));
   });
 });

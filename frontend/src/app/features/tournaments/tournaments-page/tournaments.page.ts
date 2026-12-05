@@ -46,7 +46,7 @@ export class TournamentsPage {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly thresholds = [0, 25, 50, 100];
@@ -56,9 +56,23 @@ export class TournamentsPage {
   protected readonly currentPage = signal(1);
   protected readonly data = signal<TournamentsListResponse | null>(null);
 
-  protected readonly pages = computed(() => {
-    const total = this.data()?.totalPages ?? 1;
-    return Array.from({ length: total }, (_, idx) => idx + 1);
+  protected readonly pageItems = computed<readonly (number | 'ellipsis-start' | 'ellipsis-end')[]>(() => {
+    const d = this.data();
+    const total = d?.totalPages ?? 1;
+    const current = Math.min(Math.max(1, d?.page ?? this.currentPage()), Math.max(1, total));
+    if (total <= 7) {
+      return Array.from({ length: total }, (_, idx) => idx + 1);
+    }
+    const items: (number | 'ellipsis-start' | 'ellipsis-end')[] = [1];
+    const start = Math.max(2, current - 2);
+    const end = Math.min(total - 1, current + 2);
+    if (start === 3) items.push(2);
+    else if (start > 3) items.push('ellipsis-start');
+    for (let p = start; p <= end; p++) items.push(p);
+    if (end === total - 2) items.push(total - 1);
+    else if (end < total - 2) items.push('ellipsis-end');
+    items.push(total);
+    return items;
   });
 
   constructor() {
@@ -101,6 +115,10 @@ export class TournamentsPage {
         this.data.set(res);
         this.loading.set(false);
       });
+  }
+
+  protected tournamentTitle(t: TournamentRow): string {
+    return t.name || $localize`:@@tournaments.untitled:Tournoi #${t.id}:id:`;
   }
 
   protected navigateFilters(mode: string, minPlayers: number, page = 1): void {

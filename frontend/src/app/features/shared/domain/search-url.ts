@@ -1,6 +1,17 @@
 import type { Params } from '@angular/router';
 import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
-import { ORDER_OPTIONS, typeOptionOf, type AltArtsMode, type CardSource, type CostRelation, type SearchFilters } from './card-filters';
+import {
+  ALL_CARDS_SETS,
+  FACTION_OPTIONS,
+  ORDER_OPTIONS,
+  sourceOfDefaultFilters,
+  typeOptionOf,
+  type AltArtsMode,
+  type CardSource,
+  type CostRelation,
+  type SearchFilters,
+} from './card-filters';
+import { PROMO_SETS, SUBTYPES } from './card-vocabulary';
 import type { CardOrder } from './models';
 
 /**
@@ -15,11 +26,47 @@ const LEGACY_TABS: Record<string, CardSource> = { unique: 'all', collection: 'co
 
 const SOURCES: readonly CardSource[] = ['all', 'favorites', 'collection', 'owned'];
 
+const ALLOWED_FACTIONS = new Set<string>(FACTION_OPTIONS.map((f) => f.code));
+const ALLOWED_SETS = new Set<string>(ALL_CARDS_SETS);
+const ALLOWED_SUBTYPES = new Set<string>(SUBTYPES.map((s) => s.code));
+const ALLOWED_PROMO_SETS = new Set<string>(PROMO_SETS.map((p) => p.code));
+const RARITY_ALIASES: Record<string, string> = {
+  C: 'COMMON',
+  COMMON: 'COMMON',
+  R: 'RARE',
+  R1: 'RARE',
+  R2: 'RARE',
+  RARE: 'RARE',
+  E: 'EXALTED',
+  EXALTED: 'EXALTED',
+  U: 'UNIQUE',
+  UNIQUE: 'UNIQUE',
+};
+
+function normalizeRarity(raw: string): string | undefined {
+  const code = raw.trim().toUpperCase();
+  return Object.hasOwn(RARITY_ALIASES, code) ? RARITY_ALIASES[code] : undefined;
+}
+
+function allowlisted(values: readonly string[], allowed: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of values) {
+    const code = raw.trim().toUpperCase();
+    if (allowed.has(code) && !seen.has(code)) {
+      seen.add(code);
+      out.push(code);
+    }
+  }
+  return out;
+}
+
 /** The tab in the URL: `?source=`, else the former search's `?tab=`, else « Toutes les cartes ». */
 export function sourceFromParams(get: (key: string) => string | null): CardSource {
   const source = get('source');
   if (source && (SOURCES as readonly string[]).includes(source)) return source as CardSource;
-  return LEGACY_TABS[get('tab') ?? ''] ?? 'all';
+  const tab = get('tab') ?? '';
+  return Object.hasOwn(LEGACY_TABS, tab) ? LEGACY_TABS[tab] : 'all';
 }
 
 /** Lists: the key, `[]` added (`set[]`), as PHP and the site's search read them. */
@@ -63,13 +110,17 @@ export const SEARCH_URL_KEYS: readonly string[] = [
 ];
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((v) => b.includes(v));
+  const setA = new Set(a);
+  const setB = new Set(b);
+  return setA.size === setB.size && [...setA].every((v) => setB.has(v));
 }
 
 function inferSourceFromBase(base: SearchFilters): CardSource {
+  const tagged = sourceOfDefaultFilters(base);
+  if (tagged) return tagged;
   if (!base.rarities.includes('UNIQUE')) return 'all';
   if (base.sets.length === 0) return 'favorites';
-  return base.types.length === 0 ? 'owned' : 'collection';
+  return 'collection';
 }
 
 function parseCostRelationParam(raw: string | null): CostRelation {
@@ -118,10 +169,33 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   for (const [field, key] of Object.entries(LISTS) as [keyof typeof LISTS, string][]) {
     if (!has(key)) continue;
     let values = getAll(key).filter(Boolean);
-    if (field === 'types') values = [...new Set(values.map(typeOptionOf).filter((t): t is string => !!t))];
+    switch (field) {
+      case 'factions':
+        values = allowlisted(values, ALLOWED_FACTIONS);
+        break;
+      case 'types':
+        values = [...new Set(values.map(typeOptionOf).filter((t): t is string => !!t))];
+        break;
+      case 'rarities':
+        values = [...new Set(values.map(normalizeRarity).filter((r): r is string => !!r))];
+        break;
+      case 'sets':
+        values = allowlisted(values, ALLOWED_SETS);
+        break;
+      case 'subtypes':
+        values = allowlisted(values, ALLOWED_SUBTYPES);
+        break;
+      case 'promoSets':
+        values = allowlisted(values, ALLOWED_PROMO_SETS);
+        break;
+      case 'artists':
+        values = [...new Set(values)];
+        break;
+    }
     f[field] = values;
   }
-  const legacyUnique = get('tab') === 'unique' || get('source') === 'uniques';
+  const rawSource = get('source');
+  const legacyUnique = (rawSource === null || rawSource === 'uniques') && (get('tab') === 'unique' || rawSource === 'uniques');
   if (legacyUnique) {
     if (!has('rarity[]')) f.rarities = ['UNIQUE'];
     if (!has('set[]') && !f.sets.includes('COREKS')) f.sets = [...f.sets, 'COREKS'];

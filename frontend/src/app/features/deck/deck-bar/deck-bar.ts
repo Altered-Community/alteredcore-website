@@ -1,4 +1,4 @@
-import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { illegalLabel, problemCount, type DeckLegality } from '../../shared/domain/deck-legality';
@@ -38,6 +38,8 @@ export class DeckBar {
   readonly legality = input.required<DeckLegality>();
   /** Editor: the art opens « Choisir un héros », the settings button on it, the rename button next to the name, the number of problems. */
   readonly editable = input(false);
+  /** Shows the problem count on the illegal badge while ownership is resolving (prevents reduced-bar width shift). */
+  readonly showProblems = input(false);
   /** Bucket of the mini curve outlined (cost of the last card added). */
   readonly highlight = input<number | null>(null);
   readonly openSettings = output<void>();
@@ -66,7 +68,7 @@ export class DeckBar {
   });
   protected readonly formatLabel = computed(() => formatInfo(this.deck.format()).label);
   protected readonly problems = computed(() => problemCount(this.legality()));
-  protected readonly illegalLabel = computed(() => illegalLabel(this.editable() ? this.problems() : 0));
+  protected readonly illegalLabel = computed(() => illegalLabel(this.editable() || this.showProblems() ? this.problems() : 0));
   protected readonly labels = {
     legalDetails: $localize`:@@deck.bar.legalDetails:Légal : voir les règles du format`,
     illegalDetails: $localize`:@@deck.page.illegalDetails:Non légal : voir le détail`,
@@ -77,7 +79,16 @@ export class DeckBar {
     public: $localize`:@@deck.page.public:Public`,
     private: $localize`:@@deck.page.private:Privé`,
   };
-  protected readonly zoomLabel = computed(() => $localize`:@@ui.cardTile.zoom:Agrandir ${this.deck.hero()?.name ?? ''}:name:`);
+  protected readonly zoomLabel = computed(() => {
+    const name = this.deck.hero()?.name;
+    return name ? $localize`:@@ui.cardTile.zoom:Agrandir ${name}:name:` : this.labels.changeHero;
+  });
+
+  constructor() {
+    effect(() => {
+      if (!this.editable()) untracked(() => this.renaming.set(false));
+    });
+  }
 
   /**
    * The portrait: the hero's card large; on an editable deck, with « Changer de héros » (also the chip on the portrait).
@@ -90,6 +101,7 @@ export class DeckBar {
   }
 
   protected startRename(): void {
+    if (!this.editable()) return;
     this.renaming.set(true);
     afterNextRender(
       () => {
@@ -102,11 +114,11 @@ export class DeckBar {
   }
 
   /** Enter or leaving the field keeps the name (an empty one is ignored), Escape cancels. */
-  protected endRename(value: string | null): void {
+  protected endRename(value: string | null, restoreFocus = false): void {
     if (!this.renaming()) return;
     this.renaming.set(false);
     const name = value?.trim();
-    if (name && name !== this.deck.name()) this.deck.rename(name);
-    afterNextRender(() => this.el.querySelector<HTMLElement>('.rename-button')?.focus(), { injector: this.injector });
+    if (name && name !== this.deck.name() && this.editable()) this.deck.rename(name);
+    if (restoreFocus) afterNextRender(() => this.el.querySelector<HTMLElement>('.rename-button')?.focus(), { injector: this.injector });
   }
 }

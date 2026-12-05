@@ -232,6 +232,9 @@
        the header. The footer is a flex sibling of the scroller, so the action row is never scrolled away. */
     height: calc(100dvh - var(--app-filters-top) - var(--ac-space-6) - var(--app-filters-offset, 0px));
     max-height: calc(100dvh - var(--app-filters-top) - var(--ac-space-6));
+  }
+
+  :host(.filters-ready) .filters-drawer {
     transition: height 120ms ease-out;
   }
 

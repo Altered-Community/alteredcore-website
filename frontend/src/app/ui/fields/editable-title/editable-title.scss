@@ -26,14 +26,18 @@ input {
   background: transparent;
   min-width: 6ch;
   max-width: 100%;
-  outline: none;
+  outline: 2px solid transparent;
 }
 @media (hover: hover) {
-  input:hover {
+  input:not(:read-only):hover {
     border-color: var(--ac-color-border);
   }
 }
-input:focus {
+input:not(:read-only):focus {
   border-color: var(--ac-color-primary);
   background: var(--ac-color-surface);
+}
+input:not(:read-only):focus-visible {
+  outline: 2px solid var(--ac-color-focus);
+  outline-offset: -2px;
 }

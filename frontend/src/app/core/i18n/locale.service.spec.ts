@@ -168,4 +168,18 @@ describe('LocaleService & cardLocale', () => {
     expect(fakeDoc.documentElement.lang).toBe('en');
     http.verify();
   });
+
+  it('selectLanguage rejects invalid language codes without issuing HTTP requests', async () => {
+    setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const locale = TestBed.inject(LocaleService);
+    const http = TestBed.inject(HttpTestingController);
+
+    expect(await locale.selectLanguage('xx')).toBe(false);
+    expect(locale.selection()).toBe('fr');
+    http.expectNone('/api/v1/site/lang');
+    http.verify();
+  });
 });

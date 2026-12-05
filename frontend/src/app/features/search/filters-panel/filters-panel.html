@@ -55,7 +55,7 @@
   <ng-container *ngTemplateOutlet="subtypeField" />
   <ng-container *ngTemplateOutlet="costs" />
   @if (supportsEffects()) {
-    <div class="scope-section scope-section--uniques">
+    <div class="scope-section scope-section--unified">
       <ac-filter-section title="Environnement" i18n-title="@@search.filters.environment" [headless]="true">
         <ac-segmented
           ariaLabel="Environnement" i18n-ariaLabel="@@search.filters.environment"
@@ -150,7 +150,7 @@
 <ng-template #setTiles>
   <!-- Title row with « Toutes » / « Aucune » on its right: the link reads as the sets' own. -->
   <ac-filter-section title="Extensions" i18n-title="@@search.filters.sets">
-    <button action type="button" class="link" (click)="set({ sets: value().sets.length ? [] : allSets() })">{{ value().sets.length ? labels.none : labels.all }}</button>
+    <button action type="button" class="link" (click)="setSets(value().sets.length ? [] : allSets())">{{ value().sets.length ? labels.none : labels.all }}</button>
     <div class="sets" role="group" aria-label="Extensions" i18n-aria-label="@@search.filters.sets">
       @for (s of sets(); track s.reference) {
         <ac-extension-tile [extension]="s" [selected]="value().sets.includes(s.reference)" (selectedChange)="toggleSet(s.reference, $event)" />

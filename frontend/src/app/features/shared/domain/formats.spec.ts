@@ -23,8 +23,12 @@ describe('visibleFormats & bgaTesterEnabled', () => {
     expect(reactiveFormats()).not.toContain('test');
   });
 
-  it('names a Test deck whatever the flag', () => {
+  it('names Test and Sealed decks while keeping Sealed out of visibleFormats()', () => {
     expect(formatInfo('test').label).toBe('Test');
+    expect(formatInfo('sealed').label).toBe('Sealed');
+    expect(formatInfo('sealed').value).toBe('sealed');
+    setBgaTesterEnabled(true);
+    expect(visibleFormats().map((f) => f.value)).not.toContain('sealed');
   });
 });
 

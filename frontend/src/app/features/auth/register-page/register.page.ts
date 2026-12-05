@@ -1,9 +1,13 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '../../../core/auth/auth.service';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthService, safeInternalReturnPath } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
+
+const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,50}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 @Component({
   selector: 'app-register-page',
@@ -14,6 +18,8 @@ import { AcIcon } from '../../../ui/icon';
 export class RegisterPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly doc = inject(DOCUMENT);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
   protected readonly allowRegister = this.bootstrap.auth().allowRegister;
@@ -23,15 +29,35 @@ export class RegisterPage implements OnInit {
   protected readonly passwordConfirm = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly loginQueryParams = signal<Record<string, string> | null>(null);
+
+  private returnTo = '/';
 
   ngOnInit(): void {
+    const raw =
+      this.route.snapshot.queryParamMap.get('redirect') ??
+      this.route.snapshot.queryParamMap.get('return');
+    const safeRaw = safeInternalReturnPath(raw, this.bootstrap.baseUrl());
+    if (safeRaw !== null) {
+      this.returnTo = safeRaw;
+      this.loginQueryParams.set({ redirect: safeRaw });
+    }
     if (this.bootstrap.auth().provider === 'keycloak') {
-      void this.router.navigateByUrl('/pages/login');
+      void this.router.navigate(['/pages/login'], { queryParams: this.loginQueryParams() ?? undefined });
       return;
     }
     if (this.auth.isLoggedIn()) {
-      void this.router.navigateByUrl('/');
+      this.navigateAfterRegister(this.returnTo);
     }
+  }
+
+  private navigateAfterRegister(target: string): void {
+    const safe = safeInternalReturnPath(target, this.bootstrap.baseUrl()) ?? '/';
+    if (/(?:^|\/)admin(?:\/|[?#]|$)/.test(safe) || /\.php(?:[?#]|$)/i.test(safe)) {
+      this.doc.defaultView?.location.assign(this.bootstrap.siteUrl(safe));
+      return;
+    }
+    void this.router.navigateByUrl(safe);
   }
 
   protected update(target: typeof this.username, event: Event): void {
@@ -50,6 +76,16 @@ export class RegisterPage implements OnInit {
       this.error.set($localize`:@@register.error.empty:Tous les champs sont requis.`);
       return;
     }
+    if (!USERNAME_RE.test(u)) {
+      this.error.set(
+        $localize`:@@register.error.username:Le pseudo doit contenir entre 3 et 50 caractères (lettres, chiffres, _, . ou -).`,
+      );
+      return;
+    }
+    if (!EMAIL_RE.test(em)) {
+      this.error.set($localize`:@@register.error.email:Veuillez saisir une adresse e-mail valide.`);
+      return;
+    }
     if (pw.length < 8) {
       this.error.set($localize`:@@register.error.short:Le mot de passe doit contenir au moins 8 caractères.`);
       return;
@@ -63,7 +99,7 @@ export class RegisterPage implements OnInit {
     try {
       const res = await this.auth.localRegister(u, em, pw, cf);
       if (res.ok) {
-        void this.router.navigateByUrl('/');
+        this.navigateAfterRegister(this.returnTo);
       } else {
         this.error.set(res.error ?? $localize`:@@register.error.failed:Impossible de créer le compte.`);
       }

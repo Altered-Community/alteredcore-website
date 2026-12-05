@@ -69,12 +69,12 @@ export function problemCount(legality: DeckLegality): number {
 
 /** Label of a failed rule; an unknown key is shown as is. */
 export function legalityRuleLabel(rule: string): string {
-  return RULE_LABELS[rule] ?? rule;
+  return Object.hasOwn(RULE_LABELS, rule) ? RULE_LABELS[rule] : rule;
 }
 
 /** Label of a rule in the passed / failed list; an unknown key is shown as is. */
 export function legalityCheckLabel(rule: string): string {
-  return CHECK_LABELS[rule] ?? rule;
+  return Object.hasOwn(CHECK_LABELS, rule) ? CHECK_LABELS[rule] : rule;
 }
 
 /**

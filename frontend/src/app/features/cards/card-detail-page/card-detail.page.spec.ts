@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { initRuntimeBootstrap, resetRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
@@ -84,7 +84,7 @@ describe('CardDetailPage', () => {
     );
     expect(badgeHrefs.length).toBe(4);
     expect(parseHrefFilters(badgeHrefs[0]).factions).toEqual(['AX']);
-    expect(parseHrefFilters(badgeHrefs[1]).rarities).toEqual(['C']);
+    expect(parseHrefFilters(badgeHrefs[1]).rarities).toEqual(['COMMON']);
     expect(parseHrefFilters(badgeHrefs[2]).types).toEqual(['CHARACTER']);
     expect(parseHrefFilters(badgeHrefs[3]).subtypes).toEqual(['ELEMENTAL']);
 
@@ -587,5 +587,123 @@ describe('CardDetailPage', () => {
     const deckLink = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a.card-deck-name');
     expect(deckLink).toBeTruthy();
     expect(deckLink!.getAttribute('href')).toBe('/pages/decks/01a23d9f-c633-71e2-a4f7-4e40b87cc8b9');
+  });
+
+  it('resets prints tab on Unique switch, renders all echoEffect entries, preserves showArt on lang switch, and toggles faction chip (WND-012, WND-014, WND-039)', async () => {
+    const commonCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_R2',
+      name: { en: 'Kelon Elemental', fr: 'Élémentaire' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'R2' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character' } },
+      echoEffect: [{ en: '{D} First echo.' }, { en: '{D} Second echo.' }],
+      forestPower: 2,
+      set: { reference: 'CORE' },
+    };
+    const uniqueCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_U_99',
+      name: { en: 'Kelon Unique' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'U' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character' } },
+      set: { reference: 'CORE' },
+    };
+
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ ref: commonCard.reference, card_lang: 'en' }));
+    const authStub = { isLoggedIn: signal(true), login: vi.fn() };
+    const decks: Deck[] = [
+      { id: 'd-ax', name: 'AX Deck', format: 'standard', hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Sierra', faction: 'AX' } },
+      { id: 'd-br', name: 'BR Deck', format: 'standard', hero: { reference: 'ALT_CORE_B_BR_01_C', name: 'Kojo', faction: 'BR' } },
+    ];
+    const addSubject = new Subject<void>();
+    const listAllMineSpy = vi.fn().mockReturnValueOnce(throwError(() => new Error('boom'))).mockReturnValueOnce(of(decks));
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: authStub },
+        { provide: DecksApiService, useValue: { listAllMine: listAllMineSpy, addCardToDeck: () => addSubject.asObservable(), formats: () => of([]) } },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: (r: string) => of(r === uniqueCard.reference ? uniqueCard : commonCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    // WND-014: R2 normalized to RARE
+    const badgeHrefs = Array.from(el.querySelectorAll<HTMLAnchorElement>('.card-detail-badges a')).map((a) => a.getAttribute('href') ?? '');
+    expect(parseHrefFilters(badgeHrefs[1]).rarities).toEqual(['RARE']);
+    // WND-039: rarity gem has decorative empty alt=""
+    expect(el.querySelector('.card-detail-badges a:nth-child(2) img')?.getAttribute('alt')).toBe('');
+    // WND-012: both echoEffect entries rendered
+    expect(el.textContent).toContain('First echo.');
+    expect(el.textContent).toContain('Second echo.');
+    // WND-039: glyph has role="img" and aria-label
+    const glyph = el.querySelector<HTMLElement>('.card-glyph');
+    expect(glyph?.getAttribute('role')).toBe('img');
+    expect(glyph?.getAttribute('aria-label')).toBeTruthy();
+
+    // WND-039: showArt stays true across card_lang change on same ref
+    const artBtn = el.querySelector<HTMLButtonElement>('.card-detail-art-btn')!;
+    artBtn.click();
+    fixture.detectChanges();
+    expect(artBtn.getAttribute('aria-pressed')).toBe('true');
+    queryParams$.next(convertToParamMap({ ref: commonCard.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(artBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // WND-013: loadMyDecks failed -> shows error + Retry succeeds; faction chip toggles off to show all decks
+    const comp = fixture.componentInstance as unknown as { activeTab: { (): string; set: (v: string) => void } };
+    comp.activeTab.set('deck');
+    fixture.detectChanges();
+    const retryBtn = el.querySelector<HTMLButtonElement>('[role="alert"] button')!;
+    expect(retryBtn).toBeTruthy();
+    retryBtn.click();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.card-deck-item')).toHaveLength(1);
+
+    el.querySelector<HTMLButtonElement>('.card-deck-factions button[data-faction="AX"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.card-deck-item')).toHaveLength(2);
+
+    // WND-013: addToDeck resolves AFTER navigating to uniqueCard -> does NOT mark uniqueCard as added
+    el.querySelector<HTMLButtonElement>('.card-deck-item button')!.click();
+    fixture.detectChanges();
+
+    // WND-012: navigating from prints tab to Unique resets activeTab to general
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    queryParams$.next(convertToParamMap({ ref: uniqueCard.reference, card_lang: 'en' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(comp.activeTab()).toBe('general');
+
+    addSubject.next();
+    addSubject.complete();
+    await fixture.whenStable();
+    comp.activeTab.set('deck');
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('.card-deck-item button')?.disabled).toBe(false);
   });
 });

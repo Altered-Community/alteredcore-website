@@ -29,10 +29,12 @@ if (!/^\d+$/.test(pr ?? '')) {
   process.exit(1);
 }
 
-const names = readdirSync(dir)
+const dirEntries = readdirSync(dir);
+const dirFiles = new Set(dirEntries);
+const names = dirEntries
   .filter((f) => /^desktop-.+\.png$/.test(f))
   .map((f) => f.slice('desktop-'.length, -'.png'.length))
-  .filter((n) => readdirSync(dir).includes(`mobile-${n}.png`) && (!only || only.includes(n)))
+  .filter((n) => dirFiles.has(`mobile-${n}.png`) && (!only || only.includes(n)))
   .sort();
 if (!names.length) {
   console.error(`no desktop-<name>.png / mobile-<name>.png pair in ${dir}`);

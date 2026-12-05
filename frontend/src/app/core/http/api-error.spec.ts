@@ -13,4 +13,12 @@ describe('extractApiError', () => {
     expect(extractApiError({ error: { error: '   ' } }, 'Fallback')).toBe('Fallback');
     expect(extractApiError(null, 'Fallback')).toBe('Fallback');
   });
+
+  it('rejects raw HTML error pages and overly long string bodies', () => {
+    const htmlErr = new HttpErrorResponse({ status: 502, error: '<!DOCTYPE html><html><body>Bad Gateway</body></html>' });
+    expect(extractApiError(htmlErr, 'Fallback')).toBe('Fallback');
+
+    const longErr = new HttpErrorResponse({ status: 500, error: 'x'.repeat(400) });
+    expect(extractApiError(longErr, 'Fallback')).toBe('Fallback');
+  });
 });

@@ -28,7 +28,10 @@ export class AcDonutChart {
   readonly ariaLabel = input('');
   /** conic-gradient slices, in the tone colours of the tokens. */
   protected readonly ring = computed(() => {
-    const segs = this.segments();
+    const segs = this.segments().map((s) => ({
+      tone: s.tone,
+      value: Number.isFinite(s.value) ? Math.max(0, s.value) : 0,
+    }));
     const total = segs.reduce((n, s) => n + s.value, 0);
     if (!total) return 'var(--ac-color-track)';
     let from = 0;

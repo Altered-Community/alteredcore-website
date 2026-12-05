@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, of, switchMap, tap } from 'rxjs';
@@ -106,14 +106,17 @@ export class TournamentDetailPage {
   protected readonly deckViewMode = signal<'cards' | 'list'>('cards');
   protected readonly copying = signal(false);
   protected readonly duplicating = signal(false);
-  protected readonly feedback = signal<string | null>(null);
+  protected readonly feedback = signal<{ tone: 'danger' | 'success'; message: string } | null>(null);
+  private copyTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Hydrated cards from `CardCatalogService.batch()`, keyed by uppercase card reference. */
   protected readonly cardMap = signal<ReadonlyMap<string, Card>>(new Map());
   private readonly requestedRefs = new Set<string>();
 
   protected readonly searchPh = $localize`:@@tournament.searchPh:Rechercher un joueur…`;
-  protected readonly canDuplicateToDeck = computed(() => this.features.canUse('rebuilder', 'decks'));
+  protected readonly canDuplicateToDeck = computed(
+    () => Boolean(this.decksApi.baseUrl) && this.features.canUse('rebuilder', 'decks'),
+  );
 
   protected readonly factions = computed(() => {
     const set = new Set<string>();
@@ -152,7 +155,7 @@ export class TournamentDetailPage {
     const q = this.searchPlayer().trim().toLowerCase();
     return (this.detail()?.players ?? [])
       .filter((p) => !f || p.faction === f)
-      .filter((p) => !h || (p.hero ?? '') === h)
+      .filter((p) => !h || (p.hero ?? '').trim() === h)
       .filter((p) => !q || p.name.toLowerCase().includes(q));
   });
 
@@ -213,6 +216,8 @@ export class TournamentDetailPage {
   });
 
   constructor() {
+    this.destroyRef.onDestroy(() => clearTimeout(this.copyTimer));
+
     effect(() => {
       const pl = this.activePlayer();
       if (!pl) return;
@@ -309,8 +314,17 @@ export class TournamentDetailPage {
     return code ? factionIconSrc(code) : '';
   }
 
+  protected loginReturnUrl(id: string): string {
+    return '/pages/tournament?id=' + encodeURIComponent(id);
+  }
+
   protected heroBannerUrl(ref: string): string {
     return heroPortraitUrl(ref);
+  }
+
+  protected heroBannerStyle(ref: string): string {
+    const safeUrl = this.heroBannerUrl(ref).replace(/["\\\r\n]/g, '');
+    return `url("${safeUrl}")`;
   }
 
   protected resolveCardName(ref: string | null | undefined, fallback?: string): string {
@@ -393,7 +407,7 @@ export class TournamentDetailPage {
     });
   }
 
-  protected copyDecklist(cards: TournamentDeckCard[]): void {
+  protected async copyDecklist(cards: TournamentDeckCard[]): Promise<void> {
     const heroRef = this.activeDeckHero()?.reference ?? null;
     const lines: string[] = [];
     if (heroRef && !cards.some((c) => c.reference.toUpperCase() === heroRef.toUpperCase())) {
@@ -406,9 +420,33 @@ export class TournamentDetailPage {
         lines.push(`${c.quantity} ${c.reference}`);
       }
     }
-    void navigator.clipboard?.writeText(lines.join('\n'));
-    this.copying.set(true);
-    setTimeout(() => this.copying.set(false), 1800);
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) {
+      this.copying.set(false);
+      this.feedback.set({
+        tone: 'danger',
+        message: $localize`:@@deck.page.copyFailed:Copie impossible dans ce navigateur.`,
+      });
+      return;
+    }
+    try {
+      await clipboard.writeText(lines.join('\n'));
+      if (this.destroyRef.destroyed) return;
+      this.feedback.set(null);
+      this.copying.set(true);
+      clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => {
+        this.copyTimer = undefined;
+        if (!this.destroyRef.destroyed) this.copying.set(false);
+      }, 1800);
+    } catch {
+      if (this.destroyRef.destroyed) return;
+      this.copying.set(false);
+      this.feedback.set({
+        tone: 'danger',
+        message: $localize`:@@deck.page.copyFailed:Copie impossible dans ce navigateur.`,
+      });
+    }
   }
 
   protected async duplicateDeck(player: TournamentPlayer, cards: TournamentDeckCard[]): Promise<void> {
@@ -417,6 +455,10 @@ export class TournamentDetailPage {
     const deckCards = cards
       .filter((c) => !!c.reference)
       .map((c) => ({ cardReference: c.reference, quantity: Math.max(1, Math.round(c.quantity || 1)) }));
+    const heroRef = this.activeDeckHero()?.reference?.trim() ?? '';
+    if (heroRef && !deckCards.some((c) => c.cardReference.trim().toUpperCase() === heroRef.toUpperCase())) {
+      deckCards.unshift({ cardReference: heroRef, quantity: 1 });
+    }
     if (!deckCards.length) return;
     const fmt = formatInfo(d.deckFormat).value;
     this.duplicating.set(true);
@@ -431,17 +473,24 @@ export class TournamentDetailPage {
           deckCards,
         }),
       );
+      if (this.destroyRef.destroyed) return;
       if (created?.id) {
         if (this.features.isPageVisible('deck')) {
           void this.router.navigate(['/pages/decks', created.id]);
+        } else {
+          this.feedback.set({
+            tone: 'success',
+            message: $localize`:@@deck.page.duplicated:Deck dupliqué.`,
+          });
         }
       } else {
-        this.feedback.set($localize`:@@common.error:Une erreur est survenue.`);
+        this.feedback.set({ tone: 'danger', message: $localize`:@@common.error:Une erreur est survenue.` });
       }
     } catch {
-      this.feedback.set($localize`:@@common.error:Une erreur est survenue.`);
+      if (this.destroyRef.destroyed) return;
+      this.feedback.set({ tone: 'danger', message: $localize`:@@common.error:Une erreur est survenue.` });
     } finally {
-      this.duplicating.set(false);
+      if (!this.destroyRef.destroyed) this.duplicating.set(false);
     }
   }
 
@@ -469,7 +518,7 @@ export class TournamentDetailPage {
   }
 
   private hydrateReferences(rawRefs: readonly string[]): void {
-    const current = this.cardMap();
+    const current = untracked(() => this.cardMap());
     const missing: string[] = [];
     for (const raw of rawRefs) {
       const key = raw.trim().toUpperCase();
@@ -481,7 +530,10 @@ export class TournamentDetailPage {
     this.catalog
       .batch(missing, cardLocale())
       .pipe(
-        catchError(() => of([] as Card[])),
+        catchError(() => {
+          for (const key of missing) this.requestedRefs.delete(key);
+          return of([] as Card[]);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((cards) => {

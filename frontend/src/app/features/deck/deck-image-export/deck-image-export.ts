@@ -14,6 +14,10 @@ import { deckImageBusyMessage, runDeckImageAction, type DeckImageAction } from '
 })
 export class DeckImageExport {
   readonly source = input.required<DeckImageSource>();
+  /** Optional fresh-source builder called synchronously on click (e.g. after flushing a guest deck). */
+  readonly resolveSource = input<(() => DeckImageSource | null) | null>(null);
+  /** Optional async preparation hook before fetching (e.g. saving a dirty server deck). */
+  readonly prepare = input<(() => Promise<boolean> | null) | null>(null);
   /** The deck's name: the saved file's. */
   readonly name = input('');
   readonly size = input<'md' | 'sm'>('md');
@@ -35,8 +39,16 @@ export class DeckImageExport {
 
   protected async run(action: string): Promise<void> {
     if (this.busy()) return;
+    const source = this.resolveSource()?.() ?? this.source();
+    const prep = this.prepare();
+    const pending = prep?.() ?? null;
     this.busy.set(true);
-    const message = await runDeckImageAction(action as DeckImageAction, this.source(), this.name());
+    const message = await runDeckImageAction(
+      action as DeckImageAction,
+      source,
+      this.name(),
+      pending ? () => pending : undefined,
+    );
     this.busy.set(false);
     if (message) this.notice.emit(message);
   }

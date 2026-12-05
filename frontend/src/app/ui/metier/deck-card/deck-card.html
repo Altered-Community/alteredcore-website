@@ -20,7 +20,7 @@
     <span class="name-row">
       <span class="name">{{ deck().name }}</span>
       @if (layout() === 'row' && variant() === 'mine') {
-        <span class="vis-inline"><ac-icon [name]="deck().isPublic ? 'eye' : 'lock'" [size]="14" /></span>
+        <span class="vis-inline" [title]="deck().isPublic ? publicLabel : privateLabel"><ac-icon [name]="deck().isPublic ? 'eye' : 'lock'" [size]="14" /></span>
       }
     </span>
     <span class="hero">

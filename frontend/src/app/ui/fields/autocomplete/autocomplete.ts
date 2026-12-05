@@ -1,8 +1,8 @@
 import { CdkConnectedOverlay, CdkOverlayOrigin, createRepositionScrollStrategy, type ConnectedPosition } from '@angular/cdk/overlay';
 import { _getEventTarget } from '@angular/cdk/platform';
-import { Component, ElementRef, Injector, computed, effect, inject, input, model, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterRenderEffect, computed, inject, input, linkedSignal, model, output, signal, viewChild } from '@angular/core';
 import { AcIcon } from '../../icon';
-import { normalizeSearch } from '../option-list';
+import { highlightMatch } from '../option-list';
 import { nextId } from '../value-accessor';
 
 /** A suggestion of `ac-autocomplete`. */
@@ -59,7 +59,8 @@ export class AcAutocomplete {
   protected readonly query = signal('');
   protected readonly focused = signal(false);
   protected readonly dismissed = signal(false);
-  protected readonly active = signal(-1);
+  /** New suggestions reset selection until arrows move. */
+  protected readonly active = linkedSignal({ source: this.options, computation: () => -1 });
   protected readonly noResults = $localize`:@@ui.autocomplete.noResults:Aucun résultat`;
   protected readonly searching = $localize`:@@ui.autocomplete.loading:Recherche…`;
   protected readonly clearLabel = $localize`:@@ui.input.clear:Effacer`;
@@ -72,13 +73,8 @@ export class AcAutocomplete {
   protected readonly activeId = computed(() => (this.open() && this.active() >= 0 ? this.optionId(this.active()) : null));
 
   constructor() {
-    // New suggestions: none active until the arrows move.
-    effect(() => {
-      this.options();
-      this.active.set(-1);
-    });
     // The active option stays visible while the arrows move (ids are generated: no escaping needed).
-    effect(() => {
+    afterRenderEffect(() => {
       const id = this.activeId();
       if (id) this.list()?.nativeElement.querySelector(`#${id}`)?.scrollIntoView?.({ block: 'nearest' });
     });
@@ -90,10 +86,7 @@ export class AcAutocomplete {
 
   /** The part of `label` that matches the text typed, for `<mark>`. */
   protected highlight(label: string): { before: string; match: string; after: string } {
-    const q = normalizeSearch(this.query().trim());
-    const at = q ? normalizeSearch(label).indexOf(q) : -1;
-    if (at < 0) return { before: label, match: '', after: '' };
-    return { before: label.slice(0, at), match: label.slice(at, at + q.length), after: label.slice(at + q.length) };
+    return highlightMatch(label, this.query());
   }
 
   protected onInput(value: string): void {
@@ -107,7 +100,7 @@ export class AcAutocomplete {
     const n = this.options().length;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (!this.open() && !this.selected()) this.dismissed.set(false);
-      if (!n) return;
+      if (!this.open() || !n) return;
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
       this.active.update((i) => (i < 0 ? (step > 0 ? 0 : n - 1) : (i + step + n) % n));

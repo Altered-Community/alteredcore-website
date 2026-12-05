@@ -1,9 +1,10 @@
-import { canonicalFromAnswer, deckWriteCards, familyOf, guessCanonical, printKey, readDeckPrints, runs } from './deck-prints';
+import { canonicalFromAnswer, deckWriteCards, familyOf, guessCanonical, isPinnedPrint, printKey, readDeckPrints, runs } from './deck-prints';
 
 describe('deck prints', () => {
   it('reads a card’s family and gameplay key from its reference', () => {
     expect(familyOf('ALT_CORE_A_AX_4_R2')).toBe('AX_04');
     expect(printKey('ALT_DUSTER_P_AX_04_C')).toBe('AX_04_C');
+    expect(printKey('ALT_DUSTERCB_P_AX_01_C_042')).toBe('AX_01_C');
     expect(printKey('ALT_CORE_B_AX_04_U_12')).toBe('ALT_CORE_B_AX_04_U_12');
   });
 
@@ -11,6 +12,9 @@ describe('deck prints', () => {
     expect(guessCanonical('ALT_CORE_B_AX_04_C')).toBe('ALT_CORE_B_AX_04_C');
     expect(guessCanonical('ALT_COREKS_B_AX_04_C')).toBe('ALT_CORE_B_AX_04_C');
     expect(guessCanonical('ALT_CORE_A_AX_04_C')).toBeNull();
+    expect(guessCanonical('ALT_DUSTERCB_B_AX_01_C_042')).toBeNull();
+    expect(guessCanonical('ALT_DUSTERCB_P_AX_01_C_042')).toBeNull();
+    expect(isPinnedPrint('ALT_DUSTERCB_P_AX_01_C_042')).toBe(true);
     expect(guessCanonical('ALT_CORE_B_AX_04_U_12')).toBe('ALT_CORE_B_AX_04_U_12');
   });
 
@@ -51,6 +55,15 @@ describe('deck prints', () => {
     });
     expect(prints.pins.get('AX_04_C')).toEqual(['ALT_DUSTER_P_AX_04_C', 'ALT_DUSTER_P_AX_04_C']);
     expect(prints.canonical.get('AX_04_C')).toBe('ALT_CORE_B_AX_04_C');
+  });
+
+  it('clamps negative line quantities in non-canonical decks without throwing', () => {
+    const prints = readDeckPrints({
+      id: 'd',
+      name: 'D',
+      deckCards: [{ cardReference: 'ALT_DUSTER_P_AX_04_C', quantity: -2 }],
+    });
+    expect(prints.pins.get('AX_04_C')).toEqual([]);
   });
 
   it('writes one canonical reference per card and the pins as overrides, capped to the copies', () => {

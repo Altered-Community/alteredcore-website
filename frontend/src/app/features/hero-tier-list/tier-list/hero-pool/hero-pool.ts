@@ -106,7 +106,7 @@ function toggle<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
 function normalize(text: string): string {
   return text
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
 }

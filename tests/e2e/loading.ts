@@ -136,6 +136,7 @@ export async function throttle(page: Page, profile: Profile): Promise<void> {
 /** A first visit: no HTTP cache, no service worker (its own requests would escape the throttling). */
 export async function emptyCache(page: Page): Promise<void> {
   await page.evaluate(async () => {
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     for (const registration of (await navigator.serviceWorker?.getRegistrations()) ?? []) await registration.unregister();
   });
   const cdp = await page.context().newCDPSession(page);

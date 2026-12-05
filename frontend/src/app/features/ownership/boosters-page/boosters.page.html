@@ -9,7 +9,7 @@
       <span i18n="@@ownership.unavailable">Le service de propriété numérique n'est pas configuré sur ce site.</span>
     </div>
   } @else {
-    <app-ownership-subnav active="boosters" [boosterCount]="totalCount()" />
+    <app-ownership-subnav active="boosters" [boosterCount]="isLoggedIn() && !authExpired() ? totalCount() : null" />
 
     @if (authExpired()) {
       <div class="ac-notice ac-notice--danger boosters-expired" role="alert">
@@ -17,9 +17,7 @@
         <div class="ac-stack ac-stack--sm">
           <span i18n="@@ownership.sessionExpired">Votre session a expiré. Veuillez vous reconnecter.</span>
           <div>
-            <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/boosters')" i18n="@@login.submit">
-              Se connecter
-            </button>
+            <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/boosters')" i18n="@@login.submit">Se connecter</button>
           </div>
         </div>
       </div>
@@ -27,9 +25,7 @@
       <div class="ac-card ac-stack">
         <p class="ac-text-muted" i18n="@@boosters.loginPrompt">Connectez-vous pour consulter et ouvrir vos boosters numériques.</p>
         <div>
-          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/boosters')" i18n="@@login.submit">
-            Se connecter
-          </button>
+          <button type="button" acButton size="sm" icon="log-in" (click)="auth.login('/pages/boosters')" i18n="@@login.submit">Se connecter</button>
         </div>
       </div>
     } @else {
@@ -78,9 +74,7 @@
                 icon="gift"
                 (click)="openStage($index)"
                 i18n="@@boosters.open"
-              >
-                Ouvrir
-              </button>
+              >Ouvrir</button>
             </article>
           } @empty {
             <div class="ac-empty">
@@ -92,9 +86,11 @@
       }
 
       @if (stageBooster(); as staged) {
-        <div class="boosters-stage-backdrop" tabindex="-1" (click)="onBackdropClick($event)" (keydown.escape)="closeStage()">
+        <div class="boosters-stage-backdrop" tabindex="-1" (click)="onBackdropClick($event)" (keydown)="onKeydown($event)">
           <div
             #stageDialog
+            cdkTrapFocus
+            [cdkTrapFocusAutoCapture]="true"
             class="boosters-stage-dialog"
             role="dialog"
             aria-modal="true"
@@ -148,7 +144,7 @@
                   </button>
                   <div class="boosters-stage__caption">{{ pulled[0].name || cardRef(pulled[0]) }}</div>
                 </div>
-              } @else {
+              } @else if (pulled.length > 1) {
                 <div class="boosters-stage__multi">
                   <h2 class="ac-section-title boosters-stage__heading" i18n="@@boosters.openedTitle">Cartes obtenues</h2>
                   <div class="boosters-pulled-grid">
@@ -171,6 +167,8 @@
                     }
                   </div>
                 </div>
+              } @else {
+                <p class="boosters-stage__caption" i18n="@@boosters.empty">Aucun booster à ouvrir.</p>
               }
 
               <div class="boosters-stage__actions">
@@ -186,9 +184,7 @@
                     En ouvrir un autre
                   </button>
                 }
-                <button type="button" acButton variant="secondary" (click)="closeStage()" i18n="@@common.close">
-                  Fermer
-                </button>
+                <button type="button" acButton variant="secondary" (click)="closeStage()" i18n="@@common.close">Fermer</button>
               </div>
             } @else {
               <div class="boosters-stage__pack-wrap">
@@ -230,9 +226,7 @@
                   [disabled]="stageOpening() || staged.quantity <= 0"
                   (click)="revealStagedBooster()"
                   i18n="@@boosters.open"
-                >
-                  Ouvrir
-                </button>
+                >Ouvrir</button>
               </div>
             }
           </div>

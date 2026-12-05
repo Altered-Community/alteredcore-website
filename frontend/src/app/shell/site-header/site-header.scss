@@ -54,8 +54,8 @@
   object-fit: contain;
 }
 
-.az-site-header .az-burger {
-  margin-left: var(--ac-space-1);
+.az-site-header .az-burger,
+.az-site-header .az-sidebar-btn {
   border-color: var(--ac-header-button-border);
   background: none;
   color: var(--ac-header-button-text);
@@ -70,6 +70,10 @@
       color: var(--ac-header-text);
     }
   }
+}
+
+.az-site-header .az-burger {
+  margin-left: var(--ac-space-1);
 }
 
 .az-account-btn {
@@ -191,6 +195,10 @@
   background: var(--ac-color-surface);
   box-shadow: var(--ac-shadow-e2);
   z-index: calc(var(--ac-z-header) - 1);
+
+  @media (max-width: 767.98px) {
+    display: none;
+  }
 }
 
 .az-mega-inner {
@@ -348,7 +356,7 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
-    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
     white-space: nowrap;
   }
 }
@@ -368,15 +376,11 @@
 }
 
 .az-account-menu {
-  display: flex;
-  flex-direction: column;
   position: fixed;
   top: calc(var(--ac-header-height, 64px) + var(--ac-space-2));
   right: var(--ac-space-3);
   z-index: calc(var(--ac-z-header) - 1);
   width: min(318px, calc(100vw - 2 * var(--ac-space-3)));
-  max-height: calc(100dvh - 80px);
-  overflow-y: auto;
   border-radius: var(--ac-radius-dialog);
   background: var(--ac-color-surface);
   box-shadow: var(--ac-shadow-dialog);
@@ -390,7 +394,17 @@
     height: 12px;
     background: var(--ac-color-surface);
     transform: rotate(45deg);
+    pointer-events: none;
   }
+}
+
+.az-am-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
+  border-radius: inherit;
 }
 
 .az-am-head {
@@ -561,7 +575,7 @@
   }
 
   @media (hover: hover) {
-    &:hover {
+    &:not(.active):hover {
       border-color: var(--ac-color-primary);
       color: var(--ac-color-primary-strong);
     }

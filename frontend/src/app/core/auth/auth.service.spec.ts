@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@angular/router';
@@ -176,5 +176,64 @@ describe('AuthService & authGuard', () => {
 
     expect(service.isLoggedIn()).toBe(false);
     expect(assigned).toEqual(['https://kc.test/logout']);
+  });
+
+  it('rejects unsafe redirectUrl on keycloak logout, retries on 403, and uses POST form when HTTP is absent', async () => {
+    const assigned: string[] = [];
+    const fakeDoc = {
+      getElementById: () => null,
+      defaultView: {
+        location: { origin: 'https://ac.test', pathname: '/', search: '', hash: '', assign: (url: string) => assigned.push(url) },
+      },
+    };
+    setRuntimeConfigForTests({
+      baseUrl: '/sub/',
+      csrf: 'stale',
+      auth: { provider: 'keycloak', loginUrl: '/sub/auth/keycloak-login', logoutUrl: '/sub/auth/keycloak-logout', allowRegister: false },
+      user: { id: 1, username: 'alice', email: null, sub: 's1', isAdmin: false },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+    });
+    const service = TestBed.inject(AuthService);
+    const httpMock = TestBed.inject(HttpTestingController);
+
+    const pending = service.logout();
+    httpMock.expectOne('/sub/auth/keycloak-logout').flush({ error: 'csrf' }, { status: 403, statusText: 'Forbidden' });
+    await new Promise((r) => setTimeout(r, 0));
+    httpMock.expectOne('/sub/api/v1/site/bootstrap').flush({ csrf: 'fresh' });
+    await new Promise((r) => setTimeout(r, 0));
+    httpMock.expectOne('/sub/auth/keycloak-logout').flush({ ok: true, redirectUrl: 'javascript:alert(1)' });
+    await pending;
+    httpMock.verify();
+    expect(assigned).toEqual(['/sub/']);
+
+    TestBed.resetTestingModule();
+    let submitted: { method: string; action: string; csrf: string } | null = null;
+    const formDoc = {
+      getElementById: () => null,
+      defaultView: { location: { origin: 'https://ac.test', pathname: '/', search: '', hash: '', assign: () => undefined } },
+      body: { appendChild: () => undefined },
+      createElement: (tag: string) => {
+        if (tag === 'input') return { type: '', name: '', value: '' };
+        const children: { name: string; value: string }[] = [];
+        const f = {
+          method: '',
+          action: '',
+          appendChild: (c: { name: string; value: string }) => children.push(c),
+          submit: () => {
+            submitted = { method: f.method, action: f.action, csrf: children[0]?.value ?? '' };
+          },
+        };
+        return f;
+      },
+    };
+    setRuntimeConfigForTests({
+      csrf: 'tok-local',
+      auth: { provider: 'local', loginUrl: '/pages/login', logoutUrl: '/auth/local-logout', allowRegister: false },
+    });
+    TestBed.configureTestingModule({ providers: [{ provide: DOCUMENT, useValue: formDoc }, { provide: HttpClient, useValue: null }] });
+    await TestBed.inject(AuthService).logout();
+    expect(submitted).toEqual({ method: 'POST', action: '/auth/local-logout', csrf: 'tok-local' });
   });
 });

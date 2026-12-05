@@ -1,12 +1,13 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { rarityOf, typeOf } from '../../shared/domain/deck-rules';
+import { displayName } from '../../shared/domain/deck-store';
 import type { DeckGroup } from '../../shared/domain/deck-view';
 import type { HydratedLine } from '../../shared/domain/models';
-import { cardLocale } from '../../../core/i18n/locale.service';
-import { localizedText } from '../../shared/domain/models';
 import { rarityIcon } from '../../../ui/chips';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
+
+let nextTableId = 0;
 
 /** Desktop decklist card: Qty · Card · Cost · Forest / Mountain / Ocean. */
 @Component({
@@ -17,6 +18,7 @@ import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 export class DecklistTable {
   private readonly overlay = inject(AcOverlayService);
   readonly group = input.required<DeckGroup>();
+  protected readonly headingId = `ac-decklist-table-${++nextTableId}`;
   protected readonly rows = computed(() => this.group().lines.map(toRow));
 
   /** A card name: the card large, as on the site's decklist. */
@@ -32,7 +34,7 @@ function toRow(l: HydratedLine) {
   return {
     ref: l.card.reference,
     qty: l.quantity,
-    name: localizedText(l.card.name, cardLocale()) || l.card.reference,
+    name: displayName(l.card),
     icon: rarityIcon(rarityOf(l.card)),
     main: l.card.mainCost ?? '–',
     res: l.card.recallCost ?? '–',

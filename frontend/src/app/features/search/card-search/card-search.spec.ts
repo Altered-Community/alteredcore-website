@@ -227,4 +227,67 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
 
     cleanup();
   });
+
+  it('does not overwrite Deck B remembered filters when memoryKey transitions across decks with same faction/format (WND-006)', async () => {
+    sessionStorage.clear();
+    const { fixture, http, cleanup } = await setup({ loggedIn: true, browse: false });
+    const store = TestBed.inject(CardSearchStore);
+
+    // Pre-populate Deck B remembered filters
+    sessionStorage.setItem(
+      'rebuilder.search.deck-b',
+      JSON.stringify({ source: 'all', tabs: { all: { format: 'frontier', filters: { ...store.filters(), q: 'DeckB' } } } }),
+    );
+
+    fixture.componentRef.setInput('memoryKey', 'deck-a');
+    fixture.detectChanges();
+    store.patch({ q: 'DeckA' });
+    fixture.detectChanges();
+
+    // Switch to Deck B with identical faction ('AX') and format ('frontier')
+    fixture.componentRef.setInput('memoryKey', 'deck-b');
+    fixture.detectChanges();
+
+    expect(store.filters().q).toBe('DeckB');
+    const savedA = JSON.parse(sessionStorage.getItem('rebuilder.search.deck-a')!);
+    const savedB = JSON.parse(sessionStorage.getItem('rebuilder.search.deck-b')!);
+    expect(savedA.tabs.all.filters.q).toBe('DeckA');
+    expect(savedB.tabs.all.filters.q).toBe('DeckB');
+
+    http.match(() => true).forEach((r) => {
+      if (!r.cancelled) r.flush({ iter: { total: 0 }, cards: [], artists: [] });
+    });
+    cleanup();
+    sessionStorage.clear();
+  });
+
+  it('normalizes ?sort=random on unified browse and re-reads URL query params on Back/Forward with same source (WND-020, WND-045)', async () => {
+    const { fixture, router, cleanup } = await setup({
+      loggedIn: false,
+      browse: true,
+      url: '/?faction[]=AX&sort=random',
+    });
+    const store = TestBed.inject(CardSearchStore);
+    expect(store.filters().order).toBe('setDate-desc');
+    expect(store.filters().factions).toEqual(['AX']);
+
+    await router.navigateByUrl('/?faction[]=LY');
+    fixture.detectChanges();
+    expect(store.filters().factions).toEqual(['LY']);
+    cleanup();
+  });
+
+  it('does not restart search when adding an empty effect block via onDraft (WND-018)', async () => {
+    const { fixture, http, cleanup } = await setup({ loggedIn: false, browse: true });
+    http.match((r) => r.url.includes('/api/v2/search')).forEach((r) => r.flush({ iter: { total: 1 }, cards: [] }));
+    const comp = fixture.componentInstance as unknown as {
+      draft: () => ReturnType<CardSearchStore['filters']>;
+      onDraft: (f: ReturnType<CardSearchStore['filters']>) => void;
+    };
+    const next = { ...comp.draft(), effects: [{ id: 'tmp', triggers: [], conditions: [], effects: [] }] };
+    comp.onDraft(next);
+    fixture.detectChanges();
+    expect(http.match((r) => r.url.includes('/api/v2/search'))).toHaveLength(0);
+    cleanup();
+  });
 });

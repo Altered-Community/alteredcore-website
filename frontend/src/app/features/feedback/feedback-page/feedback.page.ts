@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { extractApiError } from '../../../core/http/api-error';
@@ -119,18 +120,25 @@ export class FeedbackPage implements OnInit {
       if (res.ok) {
         this.issueUrl.set(res.issueUrl ?? '');
         const prev = this.status();
-        if (prev) {
-          const wait = res.waitSecondsLeft ?? 600;
-          this.status.set({
-            ...prev,
-            isRateLimited: wait > 0,
-            waitSecondsLeft: wait,
-          });
-        }
+        const wait = res.waitSecondsLeft ?? 600;
+        this.status.set({
+          githubRepo: prev?.githubRepo ?? '',
+          isRateLimited: wait > 0,
+          waitSecondsLeft: wait,
+        });
       } else {
         this.error.set(res.error ?? $localize`:@@feedback.err.api:Une erreur est survenue lors de la soumission.`);
       }
     } catch (err: unknown) {
+      if (err instanceof HttpErrorResponse && err.status === 429) {
+        const body = err.error as { waitSecondsLeft?: unknown } | null;
+        const wait = typeof body?.waitSecondsLeft === 'number' && body.waitSecondsLeft > 0 ? body.waitSecondsLeft : 600;
+        this.status.set({
+          githubRepo: this.status()?.githubRepo ?? '',
+          isRateLimited: true,
+          waitSecondsLeft: wait,
+        });
+      }
       this.error.set(extractApiError(err, $localize`:@@feedback.err.api:Une erreur est survenue lors de la soumission.`));
     } finally {
       this.busy.set(false);

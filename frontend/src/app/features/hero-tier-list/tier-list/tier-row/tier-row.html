@@ -14,14 +14,17 @@
     <div class="swatches" role="radiogroup" i18n-aria-label="@@tier.edit.color" aria-label="Couleur du tier">
       @for (c of colors; track c) {
         <button
+          #swatchBtn
           type="button"
           role="radio"
           class="swatch"
           [style.--ac-tier-swatch]="'var(--ac-tier-' + c + ')'"
           [attr.aria-checked]="t.color === c"
+          [tabindex]="t.color === c ? 0 : -1"
           [attr.aria-label]="colorNames[c]"
           [attr.title]="colorNames[c]"
           (click)="recolor(c)"
+          (keydown)="onSwatchKeydown($event, $index)"
         >
           @if (t.color === c) {
             <ac-icon name="check" [size]="14" [strokeWidth]="3" />

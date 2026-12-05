@@ -1,6 +1,13 @@
 @if (open()) {
   <button type="button" class="sidebar-backdrop" [attr.aria-label]="closeLabel" (click)="close()"></button>
-  <aside class="site-sidebar" [attr.aria-label]="siteName()">
+  <aside
+    class="site-sidebar"
+    role="dialog"
+    aria-modal="true"
+    [attr.aria-label]="siteName()"
+    cdkTrapFocus
+    [cdkTrapFocusAutoCapture]="true"
+  >
     <div class="sidebar-header">
       <a routerLink="/" class="sidebar-brand" (click)="close()">
         @if (logoPath(); as logo) {
@@ -17,7 +24,7 @@
         } @else if (item.isSectionHeader) {
           <div class="sidebar-section-title">{{ item.label }}</div>
         } @else if (item.route; as route) {
-          <a [routerLink]="route.path" [queryParams]="route.queryParams" class="sidebar-link" (click)="close()">
+          <a [routerLink]="route.path" [queryParams]="route.queryParams" [fragment]="route.fragment" class="sidebar-link" (click)="close()">
             @if (item.icon) {
               <ac-icon [name]="item.icon" [size]="18" />
             }

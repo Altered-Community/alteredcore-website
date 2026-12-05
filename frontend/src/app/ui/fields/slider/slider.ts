@@ -12,5 +12,9 @@ export class AcSlider {
   readonly step = input(1);
   readonly value = model(0);
   /** Value as a share of the range, for the filled part of the track. */
-  protected readonly fill = computed(() => `${((this.value() - this.min()) / ((this.max() - this.min()) || 1)) * 100}%`);
+  protected readonly fill = computed(() => {
+    const pct = ((this.value() - this.min()) / ((this.max() - this.min()) || 1)) * 100;
+    const clamped = Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0;
+    return `${clamped}%`;
+  });
 }

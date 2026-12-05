@@ -75,7 +75,7 @@
         }
       </div>
     } @else {
-      <div class="empty" [id]="listId">{{ query() ? noResults : noValues }}</div>
+      <div class="empty" [id]="listId" role="status" aria-live="polite">{{ query() ? noResults : noValues }}</div>
     }
   </div>
 </ng-template>

@@ -26,7 +26,7 @@
     </span>
   </div>
   @if (editable()) {
-    <button acIconButton="sliders-horizontal" ariaLabel="Réglages du deck : héros, format, visibilité" i18n-ariaLabel="@@ui.deckSummary.settings" [iconSize]="20" (click)="openSettings.emit()"></button>
+    <button type="button" acIconButton="sliders-horizontal" ariaLabel="Réglages du deck : héros, format, visibilité" i18n-ariaLabel="@@ui.deckSummary.settings" [iconSize]="20" (click)="openSettings.emit()"></button>
   }
 </div>
 <div class="counts">

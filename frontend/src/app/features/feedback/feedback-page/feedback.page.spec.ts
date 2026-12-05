@@ -144,4 +144,30 @@ describe('FeedbackPage', () => {
     expect(el.querySelector('form')).not.toBeNull();
     http.verify();
   });
+
+  it('transitions to rate-limited view when POST returns HTTP 429', async () => {
+    const { fixture, http } = await mountFeedback(
+      { isRateLimited: false, waitSecondsLeft: 0, githubRepo: 'org/repo' },
+      'Alice',
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    const titleEl = el.querySelector<HTMLInputElement>('#fb-title')!;
+    titleEl.value = 'Rate limited bug';
+    titleEl.dispatchEvent(new Event('input'));
+    const descEl = el.querySelector<HTMLTextAreaElement>('#fb-desc')!;
+    descEl.value = 'This description is comfortably longer than twenty characters.';
+    descEl.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    http
+      .expectOne('/api/v1/site/feedback')
+      .flush({ ok: false, error: 'Too many requests', waitSecondsLeft: 180 }, { status: 429, statusText: 'Too Many Requests' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('.ac-notice--warning')?.textContent).toContain('3');
+    http.verify();
+  });
 });

@@ -11,6 +11,30 @@
   gap: var(--ac-space-3);
 }
 
+.state p {
+  margin: 0;
+}
+
+.state-icon {
+  color: var(--ac-color-text-muted);
+}
+
+.state-title {
+  font-weight: 600;
+}
+
+.state-hint {
+  font-size: var(--ac-font-size-small);
+  color: var(--ac-color-text-muted);
+}
+
+.state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ac-space-2);
+}
+
 /* ---------- compact first ---------- */
 .editor {
   display: flex;
@@ -29,6 +53,11 @@
 /* « Revenir en haut » sits above the bottom navigation. */
 .search {
   --app-search-bottom-inset: calc(var(--ac-bottom-nav-height) + env(safe-area-inset-bottom));
+}
+
+.search.is-locked {
+  pointer-events: none;
+  opacity: 0.7;
 }
 
 /* The app bar stays on screen with the hero and the rarities (phones, editable deck): the search head sticks below it. */
@@ -112,6 +141,12 @@
   .bar-actions.row {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
+    min-width: 294px;
+  }
+
+  .bar-actions.row > .ac-skeleton {
+    flex-shrink: 0;
   }
 
   .bar-actions > button[acButton] {

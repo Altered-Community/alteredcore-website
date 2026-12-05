@@ -14,7 +14,7 @@
               @for (link of col.links; track link.id) {
                 <li>
                   @if (link.route; as route) {
-                    <a [routerLink]="route.path" [queryParams]="route.queryParams">
+                    <a [routerLink]="route.path" [queryParams]="route.queryParams" [fragment]="route.fragment">
                       @if (link.icon) {
                         <ac-icon [name]="link.icon" [size]="15" />
                       }
@@ -46,7 +46,7 @@
 
     <div class="footer-bottom">
       <span>
-        &copy; {{ year }} {{ siteName() }} — {{ footer().rights }}
+        &copy; {{ year }} {{ siteName() }}@if (footer().rights; as rights) { — {{ rights }}}
         &nbsp;·&nbsp;
         <a href="https://github.com/Altered-Community/alteredcore-website" target="_blank" rel="noopener noreferrer" i18n="@@shell.footer.madeBy">Site créé par PolluxTroy</a>
         &nbsp;·&nbsp;

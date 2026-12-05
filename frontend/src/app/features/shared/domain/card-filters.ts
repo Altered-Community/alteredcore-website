@@ -121,7 +121,6 @@ export const CARD_SETS: readonly SetInfo[] = [
 ];
 
 export const ALL_CARDS_SETS = ['FUGUE', 'EOLE', 'DUSTER', 'CYCLONE', 'BISE', 'ALIZE', 'COREKS', 'CORE'];
-export const UNIQUES_SETS = ['EOLE', 'DUSTER', 'CYCLONE', 'BISE', 'ALIZE', 'COREKS', 'CORE'];
 /**
  * Offered but left out by default: the set not on BGA yet (FUGUE), and the Kickstarter edition (COREKS) except on
  * account tabs.
@@ -236,8 +235,15 @@ export function defaultEnvironment(source: CardSource, format: DeckFormat | null
   return source === 'all' && format === 'frontier' ? 'frontier' : 'all';
 }
 
+const DEFAULT_FILTER_SOURCE = new WeakMap<SearchFilters, CardSource>();
+
+/** Returns the `CardSource` a `defaultFilters(source)` baseline was built for, when known. */
+export function sourceOfDefaultFilters(base: SearchFilters): CardSource | undefined {
+  return DEFAULT_FILTER_SOURCE.get(base);
+}
+
 export function defaultFilters(source: CardSource, format: DeckFormat | null = null): SearchFilters {
-  return {
+  const filters: SearchFilters = {
     q: '',
     text: '',
     mainCost: '',
@@ -265,6 +271,8 @@ export function defaultFilters(source: CardSource, format: DeckFormat | null = n
     otherFactions: [],
     legalOnly: true,
   };
+  DEFAULT_FILTER_SOURCE.set(filters, source);
+  return filters;
 }
 
 /**
@@ -426,10 +434,8 @@ export function filterChips(filters: SearchFilters, source: CardSource): FilterC
   }
   if (filters.sets.length) chips.push({ id: 'sets', label: filters.sets.length === 1 ? $localize`:@@search.filters.chip.oneSet:1 extension` : $localize`:@@search.filters.chip.sets:${filters.sets.length}:count: extensions` });
   if (filters.rarities.length) {
-    chips.push({
-      id: 'rarities',
-      label: rarityOptionsFor().filter((r) => filters.rarities.includes(r.value)).map((r) => r.short).join(' · '),
-    });
+    const label = rarityOptionsFor().filter((r) => filters.rarities.includes(r.value)).map((r) => r.short).join(' · ');
+    if (label) chips.push({ id: 'rarities', label });
   }
   if (filters.types.length) {
     chips.push({ id: 'types', label: filters.types.length === 1 ? TYPE_OPTIONS.find((t) => t.value === filters.types[0])?.label ?? $localize`:@@search.filters.chip.oneType:1 type` : $localize`:@@search.filters.chip.types:${filters.types.length}:count: types` });
@@ -441,7 +447,8 @@ export function filterChips(filters: SearchFilters, source: CardSource): FilterC
   if (filters.costRelation) chips.push({ id: 'costRelation', label: COST_RELATION_LABELS[filters.costRelation] });
   if (supportsZeroPower(source) && filters.zeroPower) chips.push({ id: 'zeroPower', label: ZERO_POWER_LABEL });
   const power = (id: 'forestPower' | 'mountainPower' | 'oceanPower', label: string) => {
-    if (filters[id].trim()) chips.push({ id, label: `${label} : ${filters[id].trim()}` });
+    const value = filters[id].trim();
+    if (value) chips.push({ id, label: $localize`:@@search.filters.chip.power:${label}:terrain: : ${value}:value:` });
   };
   power('forestPower', $localize`:@@ui.terrain.forest:Forêt`);
   power('mountainPower', $localize`:@@ui.terrain.mountain:Montagne`);
@@ -522,7 +529,7 @@ export function removeChip(filters: SearchFilters, id: string): SearchFilters {
 
 /** Filters that differ from an empty search, shown as the count badge on the filters button. */
 export function activeFilterCount(filters: SearchFilters, source: CardSource): number {
-  return filterChips(filters, source).filter((c) => c.id !== 'environment' || filters.environment !== 'all').length;
+  return filterChips(filters, source).length;
 }
 
 export function newEffectId(): string {

@@ -1,5 +1,4 @@
-# Block direct execution of PHP files inside this directory.
-# CSS, JS, images and fonts are served normally.
+# Block direct execution of PHP files and expose only compiled dist/browser/ assets.
 <FilesMatch "\.php$">
     <IfModule mod_authz_core.c>
         Require all denied
@@ -9,3 +8,19 @@
         Deny from all
     </IfModule>
 </FilesMatch>
+
+<Files "app-manifest.json">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Deny,Allow
+        Deny from all
+    </IfModule>
+</Files>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Deny direct HTTP access to sources, configs, scripts, node_modules, and build metadata outside dist/browser/.
+    RewriteRule ^(?!dist/browser/) - [F,L]
+</IfModule>

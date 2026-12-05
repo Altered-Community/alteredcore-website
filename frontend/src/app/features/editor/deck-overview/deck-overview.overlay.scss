@@ -59,6 +59,9 @@ h3 {
 .legality.ok {
   background: var(--ac-color-success-soft);
 }
+.legality.unknown {
+  background: var(--ac-color-info-soft);
+}
 .legality-head {
   display: flex;
   align-items: center;

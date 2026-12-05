@@ -14,9 +14,7 @@
         <div class="ac-empty">
           <ac-icon name="log-in" [size]="28" />
           <p class="ac-empty__title" i18n="@@tournaments.loginRequired">Connectez-vous pour voir les tournois synchronisés depuis GameApi.</p>
-          <button type="button" (click)="auth.login('/pages/tournaments')" acButton size="sm" icon="log-in" i18n="@@login.submit">
-            Se connecter
-          </button>
+          <button type="button" (click)="auth.login(router.url)" acButton size="sm" icon="log-in" i18n="@@login.submit">Se connecter</button>
         </div>
       </div>
     } @else if (d.error) {
@@ -29,7 +27,7 @@
         @if (d.modes.length) {
           <div class="ac-stack ac-stack--sm">
             <div class="ac-text-overline" i18n="@@tournaments.filterMode">Mode</div>
-            <div class="ac-row">
+            <div class="ac-row" role="group" aria-label="Mode" i18n-aria-label="@@tournaments.filterMode">
               <button
                 type="button"
                 class="ac-chip"
@@ -56,7 +54,7 @@
 
         <div class="ac-stack ac-stack--sm">
           <div class="ac-text-overline" i18n="@@tournaments.filterPlayers">Joueurs</div>
-          <div class="ac-row">
+          <div class="ac-row" role="group" aria-label="Joueurs" i18n-aria-label="@@tournaments.filterPlayers">
             @for (th of thresholds; track th) {
               <button
                 type="button"
@@ -81,7 +79,7 @@
                 <ac-feature-link path="/pages/tournament" [queryParams]="{ id: t.id }" linkClass="ac-list__item" fallbackTag="div">
                   <div class="tr-row__main">
                     <div class="tr-row__title">
-                      <span class="ac-text-strong">{{ t.name || 'Tournament #' + t.id }}</span>
+                      <span class="ac-text-strong">{{ tournamentTitle(t) }}</span>
                       @if (t.mode.label) {
                         <span class="ac-badge">
                           <span class="ac-chip__dot" [style.--ac-chip-dot]="t.mode.color || 'var(--ac-color-primary)'"></span>
@@ -116,15 +114,23 @@
         @if (d.totalPages > 1) {
           <nav aria-label="Pagination" i18n-aria-label="@@common.pagination" class="tr-pagination">
             <ul class="ac-pagination">
-              @for (p of pages(); track p) {
+              <li>
+                <button type="button" [disabled]="d.page <= 1" (click)="navigateFilters(selectedMode(), minPlayers(), d.page - 1)" i18n="@@common.previous">Précédent</button>
+              </li>
+              @for (item of pageItems(); track item) {
                 <li>
-                  @if (p === d.page) {
-                    <span aria-current="page">{{ p }}</span>
+                  @if (item === 'ellipsis-start' || item === 'ellipsis-end') {
+                    <span class="ac-pagination__ellipsis" aria-hidden="true">…</span>
+                  } @else if (item === d.page) {
+                    <span aria-current="page">{{ item }}</span>
                   } @else {
-                    <button type="button" (click)="navigateFilters(selectedMode(), minPlayers(), p)">{{ p }}</button>
+                    <button type="button" (click)="navigateFilters(selectedMode(), minPlayers(), item)">{{ item }}</button>
                   }
                 </li>
               }
+              <li>
+                <button type="button" [disabled]="d.page >= d.totalPages" (click)="navigateFilters(selectedMode(), minPlayers(), d.page + 1)" i18n="@@common.next">Suivant</button>
+              </li>
             </ul>
           </nav>
         }

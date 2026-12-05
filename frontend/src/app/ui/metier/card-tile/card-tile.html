@@ -39,6 +39,7 @@
           appearance="overlay"
           orientation="vertical"
           [label]="copiesLabel()"
+          [itemName]="name()"
           [value]="quantity()"
           [max]="max()"
           (valueChange)="changeQuantity($event)"

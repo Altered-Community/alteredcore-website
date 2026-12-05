@@ -45,20 +45,20 @@ export function familyOf(reference: string): string | null {
  */
 export function printKey(reference: string): string {
   const p = printParts(reference);
-  if (!p || p.serial !== null || p.rarity === 'U') return reference;
+  if (!p || p.rarity === 'U') return reference;
   return `${p.faction}_${p.number}_${p.rarity}`;
 }
 
 /**
- * The canonical reference of a print when its reference tells it: itself for a booster print (`_B_`) or a Unique, the
- * `CORE` print of a Kickstarter one (`COREKS`). `null` for an alt art, a promo or an unknown shape: only the decks API
- * knows its card (`canonicalCards`).
+ * The canonical reference of a print when its reference tells it: itself for an unserialized booster print (`_B_`) or
+ * a Unique, the `CORE` print of a Kickstarter one (`COREKS`). `null` for an alt art, promo, serialized non-Unique, or
+ * unknown shape: only the decks API knows its card (`canonicalCards`).
  */
 export function guessCanonical(reference: string): string | null {
   const p = printParts(reference);
   if (!p) return null;
-  if (p.serial !== null || p.rarity === 'U') return reference;
-  if (p.product !== 'B') return null;
+  if (p.rarity === 'U') return reference;
+  if (p.product !== 'B' || p.serial !== null) return null;
   return p.set === 'COREKS' ? reference.replace('_COREKS_', '_CORE_') : reference;
 }
 
@@ -116,7 +116,7 @@ export function readDeckPrints(deck: Deck, heroReference?: string | null): DeckP
     const key = printKey(line.cardReference);
     if (guess === line.cardReference) canonical.set(key, guess);
     if (!isPinnedPrint(line.cardReference)) continue;
-    pins.set(key, [...(pins.get(key) ?? []), ...Array<string>(line.quantity).fill(line.cardReference)]);
+    pins.set(key, [...(pins.get(key) ?? []), ...Array<string>(Math.max(0, line.quantity)).fill(line.cardReference)]);
   }
   return { pins, canonical, tokens };
 }

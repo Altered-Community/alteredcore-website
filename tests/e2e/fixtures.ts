@@ -1,5 +1,5 @@
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export { expect };
@@ -68,12 +68,27 @@ export async function evidence(page: Page, testInfo: TestInfo, name: string): Pr
   // Card art loads lazily and fades in: capture the settled page. Bounded: a page that keeps fetching (infinite scroll,
   // polling) never goes idle, and the test's own timeout would end it here.
   await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
-  await page.waitForTimeout(400);
+  await page
+    .evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 400);
+          const finiteAnims = document
+            .getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+            .map((a) => a.finished);
+          void Promise.allSettled([document.fonts?.ready, ...finiteAnims]).finally(() => {
+            clearTimeout(timer);
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          });
+        }),
+    )
+    .catch(() => undefined);
   const body = await page.screenshot({ fullPage: false });
   await testInfo.attach(name, { body, contentType: 'image/png' });
   const dir = process.env['E2E_EVIDENCE_DIR'];
   if (dir) {
     mkdirSync(dir, { recursive: true });
-    await page.screenshot({ path: join(dir, `${testInfo.project.name}-${name}.png`), fullPage: false });
+    writeFileSync(join(dir, `${testInfo.project.name}-${name}.png`), body);
   }
 }

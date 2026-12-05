@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Meta } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -75,6 +76,7 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly catalog = inject(CardCatalogService);
   private readonly pageTitle = inject(PageTitle);
+  private readonly meta = inject(Meta);
   private readonly doc = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -156,12 +158,24 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
   protected readonly shippedUpdatedFormatted = computed(() => {
     const lang = this.bootstrap.lang();
     try {
-      return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(
+      return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
         new Date(`${PROJECT_SHIPPED_UPDATED}T00:00:00Z`),
       );
     } catch {
       return PROJECT_SHIPPED_UPDATED;
     }
+  });
+
+  protected readonly playStepSegments = computed<Record<string, DiscoverRichSegment[]>>(() => {
+    const texts = this.texts();
+    const map: Record<string, DiscoverRichSegment[]> = {};
+    for (const track of PLAY_TRACKS) {
+      for (const i of this.stepNumbers) {
+        const key = `play.${track.id}.step${i}`;
+        map[key] = parseDiscoverRich(texts[key] ?? key);
+      }
+    }
+    return map;
   });
 
   protected readonly shippedUpdatedParts = computed(() => {
@@ -185,20 +199,28 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
   private swapTimers: ReturnType<typeof setTimeout>[] = [];
 
   private observer: IntersectionObserver | null = null;
-  private videoTimers: ReturnType<typeof setTimeout>[] = [];
+  private videoTimer: ReturnType<typeof setTimeout> | undefined;
   private videoCleanup: (() => void) | null = null;
   private initialScrollTarget: DiscoverSectionId | null = null;
   private viewReady = false;
+  private readonly prevMetaDesc: string | null;
+  private updatedMetaDesc = false;
 
   private readonly onHashChange = (): void => {
     this.applyHash(true);
   };
 
   constructor() {
+    this.prevMetaDesc = this.meta.getTag('name="description"')?.content ?? null;
     this.initialScrollTarget = this.applyHash(false);
     effect(() => {
       const title = this.texts()['meta.title'];
       if (title) this.pageTitle.set(title);
+      const description = this.texts()['meta.description'];
+      if (description) {
+        this.meta.updateTag({ name: 'description', content: description });
+        this.updatedMetaDesc = true;
+      }
     });
   }
 
@@ -220,16 +242,19 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
     this.clearCarouselTimers();
     for (const t of this.swapTimers) clearTimeout(t);
     this.swapTimers = [];
-    for (const t of this.videoTimers) clearTimeout(t);
-    this.videoTimers = [];
+    clearTimeout(this.videoTimer);
+    this.videoTimer = undefined;
+    if (this.updatedMetaDesc) {
+      if (this.prevMetaDesc !== null) {
+        this.meta.updateTag({ name: 'description', content: this.prevMetaDesc });
+      } else {
+        this.meta.removeTag('name="description"');
+      }
+    }
   }
 
   protected t(key: string): string {
     return this.texts()[key] ?? key;
-  }
-
-  protected rich(key: string): DiscoverRichSegment[] {
-    return parseDiscoverRich(this.t(key));
   }
 
   protected factionLogoSrc(marker: DiscoverFaction['marker']): string {
@@ -266,10 +291,13 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
   }
 
   protected selectFaction(slug: DiscoverFactionTab, updateHash = true): void {
-    const changed = slug !== this.selectedFaction();
+    const prev = this.selectedFaction();
+    const changed = slug !== prev;
     this.selectedFaction.set(slug);
     if (updateHash) this.replaceHash(`#world-${slug}`);
     if (changed) {
+      this.carouselPaused = false;
+      this.cancelTabTransition(prev);
       if (slug === 'intro') {
         this.advanceSetArt();
       } else {
@@ -277,6 +305,22 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
         if (faction) void this.loadFactionPair(faction.marker);
       }
       this.restartCarousel();
+    }
+  }
+
+  private cancelTabTransition(tab: DiscoverFactionTab): void {
+    if (tab === 'intro') {
+      this.setArtToken++;
+      this.setArtChanging.set(false);
+      return;
+    }
+    const faction = WORLD_FACTIONS.find((f) => f.slug === tab);
+    if (!faction) return;
+    for (const slot of ['hero', 'card'] as const) {
+      this.nextSlotToken(faction.marker, slot);
+      if (this.factionArt(faction.marker)[slot].changing) {
+        this.updateFactionSlot(faction.marker, slot, (prev) => ({ ...prev, changing: false }));
+      }
     }
   }
 
@@ -431,7 +475,7 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
     this.swapTimers.push(id);
   }
 
-  private preloadImage(src: string, onReady: () => void): void {
+  private preloadImage(src: string, onReady: () => void, onError?: () => void): void {
     const win = this.doc.defaultView;
     if (!win || typeof win.Image !== 'function') {
       onReady();
@@ -446,7 +490,9 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
     };
     pre.onload = done;
     pre.onerror = () => {
+      if (settled || this.destroyRef.destroyed) return;
       settled = true;
+      onError?.();
     };
     pre.src = src;
     if (pre.complete && pre.naturalWidth > 0) {
@@ -458,22 +504,30 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
 
   private advanceSetArt(): void {
     const next = this.introQueue.next();
-    if (next.slug === this.currentSetArt().slug) return;
     const token = ++this.setArtToken;
+    this.setArtChanging.set(false);
+    if (next.slug === this.currentSetArt().slug) return;
     const src = this.bootstrap.siteUrl(`/assets/img/discover/sets/${next.slug}.webp`);
     if (this.prefersReducedMotion()) {
       this.currentSetArt.set(next);
-      this.setArtChanging.set(false);
       return;
     }
-    this.preloadImage(src, () => {
-      if (token !== this.setArtToken || this.destroyRef.destroyed) return;
-      this.setArtChanging.set(true);
-      this.trackSwapTimer(() => {
+    this.preloadImage(
+      src,
+      () => {
         if (token !== this.setArtToken || this.destroyRef.destroyed) return;
-        this.currentSetArt.set(next);
-      }, SWAP_FADE_MS);
-    });
+        this.setArtChanging.set(true);
+        this.trackSwapTimer(() => {
+          if (token !== this.setArtToken || this.destroyRef.destroyed) return;
+          this.currentSetArt.set(next);
+        }, SWAP_FADE_MS);
+      },
+      () => {
+        if (token === this.setArtToken && !this.destroyRef.destroyed) {
+          this.setArtChanging.set(false);
+        }
+      },
+    );
   }
 
   private async loadFactionPair(marker: DiscoverFaction['marker']): Promise<void> {
@@ -484,11 +538,19 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
     const q = this.getFactionQueue(marker);
     const ref = q[slot].next();
     const token = this.nextSlotToken(marker, slot);
+    if (this.factionArt(marker)[slot].changing) {
+      this.updateFactionSlot(marker, slot, (prev) => ({ ...prev, changing: false }));
+    }
     const nextArt = await this.fetchCardArt(ref);
     if (!this.isSlotTokenCurrent(marker, slot, token)) return;
 
     const current = this.factionArt(marker)[slot];
-    if (current.art?.src === nextArt.src) return;
+    if (current.art?.src === nextArt.src) {
+      if (current.changing) {
+        this.updateFactionSlot(marker, slot, (prev) => ({ ...prev, changing: false }));
+      }
+      return;
+    }
 
     // First image for this slot: skeleton stays until the <img> fires (load).
     if (!current.loaded) {
@@ -501,14 +563,22 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
       return;
     }
 
-    this.preloadImage(nextArt.src, () => {
-      if (!this.isSlotTokenCurrent(marker, slot, token)) return;
-      this.updateFactionSlot(marker, slot, (prev) => ({ ...prev, changing: true }));
-      this.trackSwapTimer(() => {
+    this.preloadImage(
+      nextArt.src,
+      () => {
         if (!this.isSlotTokenCurrent(marker, slot, token)) return;
-        this.updateFactionSlot(marker, slot, () => ({ art: nextArt, loaded: true, changing: true }));
-      }, SWAP_FADE_MS);
-    });
+        this.updateFactionSlot(marker, slot, (prev) => ({ ...prev, changing: true }));
+        this.trackSwapTimer(() => {
+          if (!this.isSlotTokenCurrent(marker, slot, token)) return;
+          this.updateFactionSlot(marker, slot, () => ({ art: nextArt, loaded: true, changing: true }));
+        }, SWAP_FADE_MS);
+      },
+      () => {
+        if (this.isSlotTokenCurrent(marker, slot, token)) {
+          this.updateFactionSlot(marker, slot, (prev) => ({ ...prev, changing: false }));
+        }
+      },
+    );
   }
 
   private fetchCardArt(ref: string): Promise<FactionCardArt> {
@@ -637,24 +707,29 @@ export class DiscoverPage implements AfterViewInit, OnDestroy {
       this.activePhase.set(phaseKey);
     };
 
+    const scheduleVideo = (fn: () => void, ms: number) => {
+      clearTimeout(this.videoTimer);
+      this.videoTimer = setTimeout(() => {
+        this.videoTimer = undefined;
+        if (!this.destroyRef.destroyed) fn();
+      }, ms);
+    };
+
     const restart = () => {
       holding = true;
       video.currentTime = 0;
       this.activePhase.set(null);
       this.activeCue.set(-1);
-      this.videoTimers.push(
-        setTimeout(() => {
-          if (this.destroyRef.destroyed) return;
-          holding = false;
-          update();
-          video.playbackRate = rate;
-          void video.play()?.catch?.(() => undefined);
-        }, holdStart),
-      );
+      scheduleVideo(() => {
+        holding = false;
+        update();
+        video.playbackRate = rate;
+        void video.play()?.catch?.(() => undefined);
+      }, holdStart);
     };
 
     const onEnded = () => {
-      this.videoTimers.push(setTimeout(restart, holdEnd));
+      scheduleVideo(restart, holdEnd);
     };
 
     video.muted = true;

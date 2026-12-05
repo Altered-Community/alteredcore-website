@@ -157,7 +157,7 @@ export class AcCombobox {
         const checked = new Set(this.values().map((v) => v.id));
         const first = this.filtered().find((o) => !checked.has(o.id));
         if (first) this.setChecked(first, true);
-        this.query.set('');
+        this.setQuery('');
         return;
       }
       const first = this.filtered()[0];
@@ -208,6 +208,6 @@ export class AcCombobox {
 
   private dismiss(): void {
     this.open.set(false);
-    this.query.set('');
+    if (this.query()) this.setQuery('');
   }
 }

@@ -1,5 +1,6 @@
 import { Service, computed, signal } from '@angular/core';
 import { cardLocale } from '../../../core/i18n/locale.service';
+import { factionOfReference } from './card-art';
 import type { Deck, DeckCardLine, DeckFormat, DeckHero } from './models';
 
 export const GUEST_DECKS_KEY = 'arb.guest-decks';
@@ -16,7 +17,7 @@ interface SiteGuestDeck {
   cards?: Record<string, { qty?: number; name?: string | Record<string, string>; type?: string; factionCode?: string | null; mainCost?: number; recallCost?: number; forestPower?: number; mountainPower?: number; oceanPower?: number; isBanned?: boolean; isSuspended?: boolean }>;
 }
 
-const FORMATS: readonly DeckFormat[] = ['standard', 'frontier', 'nuc', 'singleton', 'singleton_nuc', 'sandbox'];
+const FORMATS: readonly DeckFormat[] = ['standard', 'frontier', 'nuc', 'singleton', 'singleton_nuc', 'sandbox', 'test', 'sealed'];
 
 /** A guest deck of the site's builder as a Re:Builder guest deck; `null` when it has no hero and no card. */
 export function fromSiteGuestDeck(raw: SiteGuestDeck, lang: string): GuestDeckInput | null {
@@ -30,7 +31,7 @@ export function fromSiteGuestDeck(raw: SiteGuestDeck, lang: string): GuestDeckIn
     name: raw.name?.trim() || undefined,
     format,
     hero: heroRef
-      ? { reference: heroRef, name: text(raw.hero?.name, heroRef), faction: raw.hero?.factionCode || (/^ALT_[^_]+_[^_]+_([A-Z]{2})_/.exec(heroRef)?.[1] ?? '') }
+      ? { reference: heroRef, name: text(raw.hero?.name, heroRef), faction: raw.hero?.factionCode || factionOfReference(heroRef) }
       : null,
     deckCards: cards.map(([ref, c]) => ({
       cardReference: ref,

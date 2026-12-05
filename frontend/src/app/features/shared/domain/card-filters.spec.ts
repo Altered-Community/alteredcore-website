@@ -201,6 +201,9 @@ describe('toSearchParams (cards API)', () => {
 
     const mixed = filterChips({ ...defaultFilters('all'), rarities: ['COMMON', 'UNIQUE'] }, 'all');
     expect(mixed.find((c) => c.id === 'rarities')?.label).toBe('C · U');
+
+    const unknownOnly = filterChips({ ...defaultFilters('all'), rarities: ['FOO'] }, 'all');
+    expect(unknownOnly.some((c) => c.id === 'rarities')).toBe(false);
   });
 });
 

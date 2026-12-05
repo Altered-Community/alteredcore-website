@@ -9,9 +9,9 @@
   },
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
+    "watch": "ng build --watch",
     "build": "ng build --stats-json && node scripts/write-app-manifest.mjs",
-    "test": "ng test --watch=false",
+    "test": "node scripts/run-tests.mjs",
     "lint": "ng lint && npm run i18n:check",
     "i18n:extract": "ng extract-i18n",
     "i18n:check": "npm run i18n:extract && node scripts/check-i18n.mjs"

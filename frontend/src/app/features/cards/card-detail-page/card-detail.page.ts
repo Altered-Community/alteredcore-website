@@ -1,5 +1,5 @@
 import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -94,17 +94,18 @@ export class CardDetailPage {
 
   protected readonly myDecks = signal<Deck[]>([]);
   protected readonly decksLoaded = signal(false);
+  protected readonly decksLoading = signal(false);
+  protected readonly decksError = signal(false);
   protected readonly deckFilter = signal('');
   protected readonly deckFaction = signal('');
-  protected readonly deckBusyId = signal<string | null>(null);
+  private readonly deckBusy = signal<{ ref: string; deckId: string } | null>(null);
+  protected readonly deckBusyForCurrent = computed(() => this.deckBusy()?.ref === this.ref());
   protected readonly deckAddedIds = signal<ReadonlySet<string>>(new Set());
   protected readonly deckError = signal<string | null>(null);
 
   protected readonly factions = FACTIONS;
   protected readonly isLoggedIn = this.auth.isLoggedIn;
-  protected readonly isUnique = computed(
-    () => isUniqueReference(this.ref()) || rarityOfReference(this.ref()).toUpperCase().startsWith('U'),
-  );
+  protected readonly isUnique = computed(() => this.isUniqueRef(this.ref()));
   protected readonly availableLangs = computed(() => (this.isUnique() ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es']));
   protected readonly biomeIcons = {
     forest: biomeIconSrc('F'),
@@ -146,12 +147,7 @@ export class CardDetailPage {
   protected readonly uniqueRenderCard = computed<Card | null>(() => {
     const c = this.card();
     if (!c) return null;
-    const lang = this.cardLang();
-    const pick = (v: Localized | string | null | undefined): string => {
-      if (v == null) return '';
-      if (typeof v === 'string') return v;
-      return v[lang] || v['en'] || Object.values(v).find((s): s is string => !!s) || '';
-    };
+    const pick = (v: Localized | string | null | undefined): string => this.locField(v ?? undefined);
     const pickEcho = (v: Card['echoEffect']): string | null => {
       if (!v) return null;
       const list = Array.isArray(v) ? v : [v];
@@ -190,9 +186,12 @@ export class CardDetailPage {
 
   protected readonly echoEffectLines = computed(() => {
     const rawVal = this.card()?.echoEffect;
-    const item = Array.isArray(rawVal) ? rawVal[0] : rawVal;
-    const raw = this.locField(item ?? undefined);
-    return raw ? effectLines(raw) : [];
+    if (!rawVal) return [];
+    const items = Array.isArray(rawVal) ? rawVal : [rawVal];
+    return items.flatMap((item) => {
+      const raw = this.locField(item ?? undefined);
+      return raw ? effectLines(raw) : [];
+    });
   });
 
   protected readonly tabs = computed<AcTab[]>(() => {
@@ -224,17 +223,36 @@ export class CardDetailPage {
   });
 
   constructor() {
+    effect(() => {
+      const loggedIn = this.isLoggedIn();
+      const current = this.card();
+      const canUseDecks = this.features.canUse('rebuilder', 'decks');
+      untracked(() => {
+        if (!loggedIn) {
+          this.decksToken++;
+          this.myDecks.set([]);
+          this.decksLoaded.set(false);
+          this.decksLoading.set(false);
+          this.decksError.set(false);
+          return;
+        }
+        if (current && this.isDeckable(current) && canUseDecks && !this.decksLoaded() && !this.decksLoading() && !this.decksError()) {
+          void this.loadMyDecks();
+        }
+      });
+    });
+
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const r = (params.get('ref') ?? '').trim();
       const langParam = (params.get('card_lang') ?? '').trim();
       const tId = (params.get('tournament') ?? '').trim();
       this.tournamentId.set(tId);
-      const valid = rarityOfReference(r).toUpperCase().startsWith('U') ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es'];
+      const valid = this.isUniqueRef(r) ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es'];
       const chosen = valid.includes(langParam) ? langParam : valid.includes(siteLocale()) ? siteLocale() : 'en';
       this.cardLang.set(chosen);
-      this.showArt.set(false);
       if (r !== this.ref()) {
         this.ref.set(r);
+        this.showArt.set(false);
         this.rulings.set([]);
         this.lore.set([]);
         this.prints.set([]);
@@ -242,15 +260,23 @@ export class CardDetailPage {
         this.deckError.set(null);
         this.deckFilter.set('');
         this.deckFaction.set('');
+        if (this.isUniqueRef(r) && this.activeTab() === 'prints') {
+          this.activeTab.set('general');
+        }
         if (r) {
+          this.card.set(null);
           void this.loadCard(r, chosen, true);
         } else {
+          this.loadToken++;
+          this.card.set(null);
           this.loading.set(false);
           this.notFound.set(true);
         }
       } else if (r) {
         void this.loadCard(r, chosen, false);
       } else {
+        this.loadToken++;
+        this.card.set(null);
         this.loading.set(false);
         this.notFound.set(true);
       }
@@ -258,10 +284,16 @@ export class CardDetailPage {
   }
 
   private loadToken = 0;
+  private decksToken = 0;
+
+  private isUniqueRef(reference: string): boolean {
+    return isUniqueReference(reference) || rarityOfReference(reference).toUpperCase().startsWith('U');
+  }
 
   private async loadCard(reference: string, lang: string, isNewRef: boolean): Promise<void> {
     const token = ++this.loadToken;
     if (!/^[A-Za-z0-9_-]+$/.test(reference)) {
+      this.card.set(null);
       this.loading.set(false);
       this.notFound.set(true);
       return;
@@ -277,16 +309,29 @@ export class CardDetailPage {
       if (!this.isDeckable(c) && this.activeTab() === 'deck') {
         this.activeTab.set('general');
       }
+      if (this.isUnique() && this.activeTab() === 'prints') {
+        this.activeTab.set('general');
+      }
       if (isNewRef || !this.deckFaction()) {
         this.deckFaction.set(c.faction?.code ?? factionOfReference(reference));
       }
       this.pageTitle.set(this.locField(c.name) || reference);
       void this.loadGroupDetails(reference, c, lang, token);
-      if (this.isDeckable(c) && this.isLoggedIn() && !this.decksLoaded() && this.features.canUse('rebuilder', 'decks')) {
+      if (
+        this.isDeckable(c) &&
+        this.isLoggedIn() &&
+        !this.decksLoaded() &&
+        !this.decksLoading() &&
+        (isNewRef || !this.decksError()) &&
+        this.features.canUse('rebuilder', 'decks')
+      ) {
         void this.loadMyDecks();
       }
     } catch {
-      if (token === this.loadToken) this.notFound.set(true);
+      if (token === this.loadToken) {
+        if (isNewRef) this.card.set(null);
+        this.notFound.set(true);
+      }
     } finally {
       if (token === this.loadToken) this.loading.set(false);
     }
@@ -312,13 +357,22 @@ export class CardDetailPage {
     this.prints.set(siblings.length ? siblings : Array.isArray(details.prints) ? details.prints : []);
   }
 
-  private async loadMyDecks(): Promise<void> {
-    this.decksLoaded.set(true);
+  protected async loadMyDecks(): Promise<void> {
+    if (this.decksLoading()) return;
+    const token = ++this.decksToken;
+    this.decksLoading.set(true);
+    this.decksError.set(false);
     try {
       const list = await firstValueFrom(this.decksApi.listAllMine());
+      if (token !== this.decksToken) return;
       this.myDecks.set(list);
+      this.decksLoaded.set(true);
     } catch {
+      if (token !== this.decksToken) return;
       this.myDecks.set([]);
+      this.decksError.set(true);
+    } finally {
+      if (token === this.decksToken) this.decksLoading.set(false);
     }
   }
 
@@ -343,9 +397,19 @@ export class CardDetailPage {
     return rarityRef ? gemSrc(rarityRef) : null;
   }
 
+  protected rarityQueryValue(rarityRef: string): string {
+    const up = rarityRef.trim().toUpperCase();
+    if (up === 'C' || up === 'COMMON') return 'COMMON';
+    if (up === 'R' || up === 'R1' || up === 'R2' || up === 'RARE') return 'RARE';
+    if (up === 'E' || up === 'EXALTED') return 'EXALTED';
+    if (up === 'U' || up === 'UNIQUE') return 'UNIQUE';
+    return rarityOptionsFor().find((r) => r.value === up || r.short === up)?.value ?? rarityFromReference(this.ref()) ?? up;
+  }
+
   protected rarityLabel(rarityRef: string | undefined): string {
     if (!rarityRef) return '';
-    return rarityOptionsFor().find((r) => r.value === rarityRef || r.short === rarityRef)?.label ?? rarityRef;
+    const norm = this.rarityQueryValue(rarityRef);
+    return rarityOptionsFor().find((r) => r.value === norm || r.value === rarityRef || r.short === rarityRef)?.label ?? rarityRef;
   }
 
   protected setLabelByCode(ref: string | undefined, fallbackName?: string): string {
@@ -459,7 +523,7 @@ export class CardDetailPage {
   }
 
   protected selectDeckFaction(code: string): void {
-    this.deckFaction.set(code);
+    this.deckFaction.update((cur) => (cur === code ? '' : code));
   }
 
   protected deckFactionCode(d: Deck): string {
@@ -488,16 +552,23 @@ export class CardDetailPage {
   protected async addToDeck(deckId: string): Promise<void> {
     const current = this.card();
     const cardRef = current?.reference;
-    if (!current || !this.isDeckable(current) || !cardRef || this.deckBusyId() || this.deckAddedIds().has(deckId)) return;
-    this.deckBusyId.set(deckId);
+    if (!current || !this.isDeckable(current) || !cardRef || this.deckBusyForCurrent() || this.deckAddedIds().has(deckId)) return;
+    const marker = { ref: cardRef, deckId };
+    this.deckBusy.set(marker);
     this.deckError.set(null);
     try {
       await firstValueFrom(this.decksApi.addCardToDeck(deckId, cardRef));
-      this.deckAddedIds.update((prev) => new Set([...prev, deckId]));
+      if (this.ref() === cardRef) {
+        this.deckAddedIds.update((prev) => new Set([...prev, deckId]));
+      }
     } catch {
-      this.deckError.set($localize`:@@cardDetail.deckAddErr:Impossible d'ajouter cette carte au deck.`);
+      if (this.ref() === cardRef) {
+        this.deckError.set($localize`:@@cardDetail.deckAddErr:Impossible d'ajouter cette carte au deck.`);
+      }
     } finally {
-      this.deckBusyId.set(null);
+      if (this.deckBusy() === marker) {
+        this.deckBusy.set(null);
+      }
     }
   }
 }

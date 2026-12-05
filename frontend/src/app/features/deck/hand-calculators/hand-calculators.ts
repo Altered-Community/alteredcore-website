@@ -1,4 +1,4 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, signal } from '@angular/core';
 import { bestFraction, oddsGroups, pAtLeast, pAtLeastOne, pComboBoth, type OddsGroup } from '../../shared/domain/hand-odds';
 import type { HydratedLine } from '../../shared/domain/models';
 import { cardImageSources } from '../../shared/domain/card-art';
@@ -22,22 +22,44 @@ import { AcProbabilityBars, type AcProbabilityBar } from '../../../ui/metier';
 export class HandCalculators {
   readonly lines = input.required<HydratedLine[]>();
 
+  /** Stable numeric id per `OddsGroup.key` so removing/reordering lines never remaps selected chips onto another card. */
+  private readonly keyIds = new Map<string, number>();
+  private nextId = 0;
+
   private readonly groups = computed(() => oddsGroups(this.lines()));
+  private readonly indexedGroups = computed(() =>
+    this.groups().map((g) => ({ ...g, stableId: this.idFor(g.key) })),
+  );
   protected readonly deckSize = computed(() => this.groups().reduce((n, g) => n + g.qty, 0));
   /** Card thumbnails, grouped by type (the site's calculators list). */
   protected readonly options = computed<ComboOption[]>(() =>
-    this.groups().map((g) => ({ id: g.id, text: optionText(g), thumb: cardImageSources(g.reference)[0], group: GROUP_LABELS[groupIdOfType(g.type)].label })),
+    this.indexedGroups().map((g) => ({
+      id: g.stableId,
+      text: optionText(g),
+      thumb: cardImageSources(g.reference)[0],
+      group: GROUP_LABELS[groupIdOfType(g.type)].label,
+    })),
   );
 
   protected readonly drawnInput = signal(String(HAND_SIZE));
   protected readonly drawn = computed(() => {
-    const n = Number.parseInt(this.drawnInput(), 10) || HAND_SIZE;
+    const parsed = Number.parseInt(this.drawnInput(), 10);
+    const n = Number.isNaN(parsed) ? HAND_SIZE : parsed;
     return Math.max(1, Math.min(n, this.deckSize() || HAND_SIZE));
   });
 
-  protected readonly cards = signal<ComboOption[]>([]);
-  protected readonly groupA = signal<ComboOption[]>([]);
-  protected readonly groupB = signal<ComboOption[]>([]);
+  protected readonly cards = linkedSignal<ComboOption[], ComboOption[]>({
+    source: this.options,
+    computation: (opts, prev) => reconcilePicked(opts, prev?.value),
+  });
+  protected readonly groupA = linkedSignal<ComboOption[], ComboOption[]>({
+    source: this.options,
+    computation: (opts, prev) => reconcilePicked(opts, prev?.value),
+  });
+  protected readonly groupB = linkedSignal<ComboOption[], ComboOption[]>({
+    source: this.options,
+    computation: (opts, prev) => reconcilePicked(opts, prev?.value),
+  });
 
   protected readonly cardBars = computed<AcProbabilityBar[]>(() => {
     const K = this.copies(this.cards());
@@ -77,8 +99,16 @@ export class HandCalculators {
     return a && b ? this.ratioText(pComboBoth(this.deckSize(), a, b, this.drawn())) : '';
   });
 
+  private idFor(key: string): number {
+    const existing = this.keyIds.get(key);
+    if (existing !== undefined) return existing;
+    const id = this.nextId++;
+    this.keyIds.set(key, id);
+    return id;
+  }
+
   private copies(picked: ComboOption[]): number {
-    const byId = new Map(this.groups().map((g) => [g.id, g.qty]));
+    const byId = new Map(this.indexedGroups().map((g) => [g.stableId, g.qty]));
     return picked.reduce((n, o) => n + (byId.get(o.id) ?? 0), 0);
   }
 
@@ -90,6 +120,16 @@ export class HandCalculators {
       ? $localize`:@@deck.calc.ratioHands:≈ ${f.x}:x: sur ${f.y}:y: mains`
       : $localize`:@@deck.calc.ratio:≈ ${f.x}:x: chances sur ${f.y}:y:`;
   }
+}
+
+/** Drops removed options and refreshes `text`/`thumb` for kept selections when `lines()` changes. */
+function reconcilePicked(options: readonly ComboOption[], previous: readonly ComboOption[] | undefined): ComboOption[] {
+  if (!previous?.length) return [];
+  const byId = new Map(options.map((o) => [o.id, o]));
+  return previous.flatMap((picked) => {
+    const fresh = byId.get(picked.id);
+    return fresh ? [fresh] : [];
+  });
 }
 
 /** « Fée Clochette C ×3 »; a unique shows its costs instead (each unique is a card of its own). */

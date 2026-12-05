@@ -25,7 +25,7 @@
         } @else {
           <span class="vote-tile-noimg">{{ deck.hero }}</span>
         }
-        <span class="vote-tile-badges" aria-hidden="true">{{ badges(deck) }}</span>
+        <span class="vote-tile-badges" aria-hidden="true">{{ badges(deck) }}@if (isFrustrating(deck.id)) { <ac-icon name="triangle-alert" [size]="11" />}</span>
         <span class="vote-tile-author">{{ deck.author }}</span>
       </button>
       <button
@@ -44,6 +44,12 @@
     <div class="ac-card vote-loading">
       <div class="ac-spinner" role="status"></div>
       <span i18n="@@vote.loading">Chargement du vote…</span>
+    </div>
+  } @else if (loadError()) {
+    <div class="ac-notice ac-notice--danger vote-notice" role="alert">
+      <ac-icon name="circle-alert" />
+      <span i18n="@@common.error">Une erreur est survenue.</span>
+      <button type="button" acButton variant="secondary" size="sm" (click)="load()" i18n="@@common.retry">Réessayer</button>
     </div>
   } @else if (payload(); as data) {
     @if (data.state === 'before') {
@@ -86,7 +92,7 @@
             <span>{{ data.emoji[diff] ?? '' }} {{ difficultyText(diff) }}</span>
           }
           @for (arch of legendArchetypes; track arch) {
-            <span>{{ data.emoji[arch] ?? '' }} {{ arch }}</span>
+            <span>{{ data.emoji[arch] ?? '' }} {{ archetypeText(arch) }}</span>
           }
         </p>
       </section>
@@ -109,7 +115,7 @@
               class="vote-drop"
               [class.is-over]="dragOverZone() === 't-' + tier.points"
               (dragover)="onDragOver('t-' + tier.points, $event)"
-              (dragleave)="onDragLeave('t-' + tier.points)"
+              (dragleave)="onDragLeave('t-' + tier.points, $event)"
               (drop)="onDrop(tier.points, $event)"
             >
               @for (deck of decksInTier(tier.points); track deck.id) {
@@ -128,9 +134,7 @@
                   class="vote-place-btn"
                   (click)="onZoneClick(tier.points)"
                   i18n="@@vote.dropHere"
-                >
-                  Déposer ici
-                </button>
+                >Déposer ici</button>
               }
             </div>
           </section>
@@ -167,7 +171,7 @@
           class="vote-drop"
           [class.is-over]="dragOverZone() === 'pool'"
           (dragover)="onDragOver('pool', $event)"
-          (dragleave)="onDragLeave('pool')"
+          (dragleave)="onDragLeave('pool', $event)"
           (drop)="onDrop(null, $event)"
         >
           @for (deck of poolDecks(); track deck.id) {
@@ -186,9 +190,7 @@
               class="vote-place-btn"
               (click)="onZoneClick(null)"
               i18n="@@vote.dropHere"
-            >
-              Déposer ici
-            </button>
+            >Déposer ici</button>
           }
         </div>
       </section>

@@ -50,9 +50,12 @@
       @if (summaryLoading()) {
         <span class="ac-skeleton ac-skeleton--panel playset-skeleton" aria-hidden="true"></span>
       } @else if (error()) {
-        <div class="ac-notice ac-notice--danger" role="alert">
-          <ac-icon name="circle-alert" />
-          <span i18n="@@common.error">Une erreur est survenue.</span>
+        <div class="ac-notice ac-notice--danger ac-row ac-row--between" role="alert">
+          <span class="ac-row">
+            <ac-icon name="circle-alert" />
+            <span i18n="@@common.error">Une erreur est survenue.</span>
+          </span>
+          <button type="button" acButton variant="secondary" size="sm" (click)="loadSummary()" i18n="@@common.retry">Réessayer</button>
         </div>
       } @else {
         @let kpi = stats();
@@ -200,6 +203,8 @@
                         type="button"
                         class="playset-hm-btn"
                         data-cell="grand"
+                        [class.is-selected]="isCellSelected(null, null)"
+                        [attr.aria-pressed]="isCellSelected(null, null)"
                         [style.background]="heatmapBg(hm.grand.pct)"
                         [attr.title]="cellTitle(allFactionsLabel, allSetsLabel, hm.grand)"
                         [attr.aria-label]="cellTitle(allFactionsLabel, allSetsLabel, hm.grand)"
@@ -338,7 +343,7 @@
         </div>
       </div>
 
-      @if (cardsSummary(); as cs) {
+      @if (displayedCardsSummary(); as cs) {
         <div class="ac-row ac-text-caption ac-text-muted playset-explore-meta">
           <span>{{ totalCards() | number }} <span i18n="@@cardDetail.deckCards">cartes</span></span>
           <span>·</span>
@@ -356,6 +361,14 @@
           <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
           <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
           <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
+        </div>
+      } @else if (cardsError()) {
+        <div class="ac-notice ac-notice--danger ac-row ac-row--between" role="alert">
+          <span class="ac-row">
+            <ac-icon name="circle-alert" />
+            <span i18n="@@common.error">Une erreur est survenue.</span>
+          </span>
+          <button type="button" acButton variant="secondary" size="sm" (click)="loadCards()" i18n="@@common.retry">Réessayer</button>
         </div>
       } @else if (!cards().length) {
         <div class="ac-empty">
@@ -395,6 +408,8 @@
                     class="playset-version"
                     (mouseenter)="previewVersion(c, v.reference)"
                     (mouseleave)="clearPreview(c)"
+                    (focusin)="previewVersion(c, v.reference)"
+                    (focusout)="onVersionFocusOut(c, $event)"
                   >
                     <div class="playset-version__head">
                       <span class="playset-version__label">
@@ -426,8 +441,8 @@
                       @if (coll.enabled()) {
                         <ac-stepper
                           [value]="qty"
-                          [min]="0"
-                          [max]="99"
+                          [min]="minQtyForVersion(v)"
+                          [max]="maxQtyForVersion(v)"
                           [itemName]="versionItemName(c, v)"
                           (valueChange)="onStepperChange(v, $event)"
                         />
@@ -446,12 +461,8 @@
           <div class="ac-row ac-row--between">
             <span class="ac-text-caption ac-text-muted">{{ page() }} / {{ totalPages() }}</span>
             <div class="ac-row">
-              <button type="button" acButton variant="secondary" size="sm" [disabled]="page() <= 1" (click)="goPage(page() - 1)" i18n="@@common.previous">
-                Précédent
-              </button>
-              <button type="button" acButton variant="secondary" size="sm" [disabled]="page() >= totalPages()" (click)="goPage(page() + 1)" i18n="@@common.next">
-                Suivant
-              </button>
+              <button type="button" acButton variant="secondary" size="sm" [disabled]="page() <= 1" (click)="goPage(page() - 1)" i18n="@@common.previous">Précédent</button>
+              <button type="button" acButton variant="secondary" size="sm" [disabled]="page() >= totalPages()" (click)="goPage(page() + 1)" i18n="@@common.next">Suivant</button>
             </div>
           </div>
         }

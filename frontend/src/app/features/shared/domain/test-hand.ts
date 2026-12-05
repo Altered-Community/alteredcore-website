@@ -74,6 +74,11 @@ export interface PlayState {
 /** Cards put in mana at the start of the game. */
 export const STARTING_MANA = 3;
 
+/** Starting mana cards required for an opening hand (supports 1–2 card decks without soft-locking setup). */
+export function requiredStartingMana(handLength: number): number {
+  return Math.min(STARTING_MANA, Math.max(0, handLength));
+}
+
 /** A new game from a shuffled draw order (ids of the pool): the opening hand, the rest as the draw pile. */
 export function newGame(order: readonly number[]): PlayState {
   const n = Math.min(HAND_SIZE, order.length);
@@ -84,13 +89,13 @@ export function newGame(order: readonly number[]): PlayState {
 export function toggleManaPick(state: PlayState, id: number): PlayState {
   if (state.phase !== 'setup' || !state.hand.includes(id)) return state;
   if (state.manaPick.includes(id)) return { ...state, manaPick: state.manaPick.filter((p) => p !== id) };
-  if (state.manaPick.length >= STARTING_MANA) return state;
+  if (state.manaPick.length >= requiredStartingMana(state.hand.length)) return state;
   return { ...state, manaPick: [...state.manaPick, id] };
 }
 
-/** Setup: the 3 picked cards go to mana and the game starts. */
+/** Setup: the picked starting mana cards go to mana and the game starts. */
 export function commitMana(state: PlayState): PlayState {
-  if (state.phase !== 'setup' || state.manaPick.length !== STARTING_MANA) return state;
+  if (state.phase !== 'setup' || state.manaPick.length !== requiredStartingMana(state.hand.length)) return state;
   return {
     ...state,
     phase: 'play',

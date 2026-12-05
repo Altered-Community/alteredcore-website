@@ -30,6 +30,7 @@ export function visibleRows(opts: { top: number; viewport: number; rowHeight: nu
 })
 export class AcVirtualGrid<T> {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
   readonly items = input.required<readonly T[]>();
   /** Viewports of rows kept above and below the screen. */
   readonly overscan = input(1.5);
@@ -58,9 +59,12 @@ export class AcVirtualGrid<T> {
   );
 
   constructor() {
-    const destroyRef = inject(DestroyRef);
     let frame = 0;
     const schedule = () => (frame ||= requestAnimationFrame(() => this.update(() => (frame = 0))));
+    this.destroyRef.onDestroy(() => {
+      if (frame && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(frame);
+      frame = 0;
+    });
 
     // New pages or a new query: recompute the rows once the list is rendered.
     effect(() => {
@@ -70,30 +74,36 @@ export class AcVirtualGrid<T> {
 
     afterNextRender(() => {
       const el = this.host.nativeElement;
-      const resize = new ResizeObserver(() => {
-        this.measure();
-        schedule();
-      });
+      const resize =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver(() => {
+              this.measure();
+              schedule();
+            })
+          : null;
       // Border box: swapping rows for padding keeps it, so only a new width or new items trigger a measure.
-      resize.observe(el, { box: 'border-box' });
+      resize?.observe(el, { box: 'border-box' });
       addEventListener('scroll', schedule, { passive: true });
       addEventListener('resize', schedule, { passive: true });
-      destroyRef.onDestroy(() => {
-        resize.disconnect();
+      this.destroyRef.onDestroy(() => {
+        resize?.disconnect();
         removeEventListener('scroll', schedule);
         removeEventListener('resize', schedule);
-        cancelAnimationFrame(frame);
       });
     });
   }
 
   /** Columns from the computed grid template, row height from the first cell (fractional, so padding does not drift). */
   private measure(): void {
+    if (this.slice().length === 0) return;
     const el = this.host.nativeElement;
+    const cell = el.firstElementChild;
+    if (!cell) return;
+    const height = cell.getBoundingClientRect().height;
+    if (height <= 0) return;
     const style = getComputedStyle(el);
     this.cols.set(Math.max(1, style.gridTemplateColumns.split(' ').filter(Boolean).length));
-    const cell = el.firstElementChild;
-    if (cell) this.rowHeight.set(cell.getBoundingClientRect().height + (parseFloat(style.rowGap) || 0));
+    this.rowHeight.set(height + (parseFloat(style.rowGap) || 0));
   }
 
   private update(done: () => void): void {

@@ -1,6 +1,5 @@
-import { DatePipe } from '@angular/common';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -33,15 +32,28 @@ export type {
   SourceFilter,
 } from '../events-calendar';
 
+const LOCALE_MAP: Record<string, string> = {
+  fr: 'fr-FR',
+  en: 'en-US',
+  de: 'de-DE',
+  es: 'es-ES',
+  it: 'it-IT',
+};
+
+const TAB_ORDER: readonly EventsTab[] = ['calendar', 'physical', 'bga'];
+
 @Component({
   selector: 'app-events-page',
-  imports: [FormsModule, DatePipe, AcButton, AcIconButton, AcIcon],
+  imports: [FormsModule, AcButton, AcIconButton, AcIcon],
   templateUrl: './events.page.html',
   styleUrl: './events.page.scss',
 })
 export class EventsPage implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabBtn');
+  private fetchSeq = 0;
 
   protected readonly loading = signal(true);
   protected readonly payload = signal<EventsStatePayload | null>(null);
@@ -63,7 +75,22 @@ export class EventsPage implements OnInit {
 
   protected readonly radiusOptions = [10, 25, 50, 100, 200, 500];
 
-  protected readonly dateLocale = computed(() => (this.bootstrap.uiLang() === 'fr' ? 'fr-FR' : 'en-US'));
+  protected readonly dateLocale = computed(() => {
+    const lang = (this.bootstrap.uiLang() || '').trim().toLowerCase();
+    return LOCALE_MAP[lang] ?? (lang || 'en-US');
+  });
+
+  protected readonly bgaExportedAtFormatted = computed(() => {
+    const raw = this.payload()?.bgaExportedAt;
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return raw;
+    try {
+      return new Intl.DateTimeFormat(this.dateLocale(), { dateStyle: 'short', timeStyle: 'short' }).format(d);
+    } catch {
+      return raw;
+    }
+  });
 
   protected readonly physicalCount = computed(() => this.payload()?.physical.length ?? 0);
   protected readonly bgaCount = computed(() => this.payload()?.bga.length ?? 0);
@@ -109,25 +136,51 @@ export class EventsPage implements OnInit {
     );
   });
 
-  protected readonly weekdayLabels = computed(() =>
-    this.bootstrap.uiLang() === 'fr' ? ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-  );
+  protected readonly weekdayLabels = computed(() => {
+    const fmt = new Intl.DateTimeFormat(this.dateLocale(), { weekday: 'short', timeZone: 'UTC' });
+    // 2024-01-01 is a Monday; iterate Mon..Sun in UTC.
+    return Array.from({ length: 7 }, (_, i) => {
+      const label = fmt.format(new Date(Date.UTC(2024, 0, 1 + i))).replace(/\.$/, '');
+      return label ? label.charAt(0).toUpperCase() + label.slice(1) : '';
+    });
+  });
 
   protected readonly geoAriaLabel = $localize`:@@events.geoAria:Utiliser ma position`;
   protected readonly resetSearchLabel = $localize`:@@events.resetSearch:Réinitialiser`;
   protected readonly prevMonthLabel = $localize`:@@events.prevMonth:Mois précédent`;
   protected readonly nextMonthLabel = $localize`:@@events.nextMonth:Mois suivant`;
+  private readonly sourcePhysicalLabel = $localize`:@@events.sourcePhysical:Physique`;
+  private readonly sourceBgaLabel = $localize`:@@events.sourceBga:En ligne`;
 
   ngOnInit(): void {
     void this.fetchState();
   }
 
   protected formatPhysicalStart(ev: PhysicalEvent): string {
-    return formatEventStartLocal(ev.start_instant_iso, ev.start_has_time, this.dateLocale(), ev.formattedDate);
+    return formatEventStartLocal(ev.start_instant_iso, ev.start_has_time, this.dateLocale(), ev.formattedDate, ev.date);
   }
 
   protected formatBgaStart(b: BgaEvent): string {
-    return formatEventStartLocal(b.start_instant_iso, b.start_has_time, this.dateLocale(), b.date);
+    return formatEventStartLocal(b.start_instant_iso, b.start_has_time, this.dateLocale(), b.date, b.date);
+  }
+
+  protected dayCellAriaLabel(cell: CalendarCell): string {
+    const [y, m, d] = cell.dateKey.split('-').map(Number);
+    const dateLabel =
+      y && m && d
+        ? new Intl.DateTimeFormat(this.dateLocale(), {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+            timeZone: 'UTC',
+          }).format(new Date(Date.UTC(y, m - 1, d)))
+        : cell.dateKey;
+    const parts: string[] = [dateLabel];
+    if (cell.physicalCount > 0) parts.push(`${cell.physicalCount} ${this.sourcePhysicalLabel}`);
+    if (cell.bgaCount > 0) parts.push(`${cell.bgaCount} ${this.sourceBgaLabel}`);
+    if (cell.frontierStartLabel) parts.push(cell.frontierStartLabel);
+    return parts.join(', ');
   }
 
   protected primaryBrandFor(ev: { name?: string; series?: string; source?: string }): EventBrand | null {
@@ -144,6 +197,23 @@ export class EventsPage implements OnInit {
     this.activeTab.set(tab);
   }
 
+  protected onTabKeydown(event: KeyboardEvent, index: number): void {
+    const len = TAB_ORDER.length;
+    let next = -1;
+    if (event.key === 'ArrowRight') next = (index + 1) % len;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + len) % len;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = len - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    this.setTab(TAB_ORDER[next]);
+    this.tabButtons()[next]?.nativeElement.focus();
+  }
+
+  protected retryFetch(): void {
+    void this.fetchState(this.payload()?.isSearch ?? false);
+  }
+
   protected shiftMonth(delta: number): void {
     const cur = this.currentMonth();
     this.selectedDate.set(null);
@@ -152,7 +222,7 @@ export class EventsPage implements OnInit {
 
   protected async searchPhysical(): Promise<void> {
     await this.fetchState(true);
-    this.activeTab.set('physical');
+    if (!this.destroyRef.destroyed) this.activeTab.set('physical');
   }
 
   protected async resetPhysical(): Promise<void> {
@@ -173,11 +243,13 @@ export class EventsPage implements OnInit {
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        if (this.destroyRef.destroyed) return;
         this.coords.set({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         this.city.set(`${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`);
         void this.searchPhysical();
       },
       () => {
+        if (this.destroyRef.destroyed) return;
         this.geoError.set($localize`:@@events.geoError:Impossible de récupérer votre position.`);
       },
       { timeout: 8000 },
@@ -191,6 +263,7 @@ export class EventsPage implements OnInit {
   }
 
   private async fetchState(withFilters = false): Promise<void> {
+    const seq = ++this.fetchSeq;
     this.loading.set(true);
     let params = new HttpParams();
     if (withFilters) {
@@ -208,8 +281,10 @@ export class EventsPage implements OnInit {
       const data = await firstValueFrom(
         this.http.get<EventsStatePayload>(this.bootstrap.siteUrl('/api/events/state'), { params }),
       );
+      if (this.destroyRef.destroyed || seq !== this.fetchSeq) return;
       this.payload.set(data);
     } catch {
+      if (this.destroyRef.destroyed || seq !== this.fetchSeq) return;
       this.payload.set({
         error: true,
         isSearch: withFilters,
@@ -224,7 +299,9 @@ export class EventsPage implements OnInit {
         eventBrands: [],
       });
     } finally {
-      this.loading.set(false);
+      if (!this.destroyRef.destroyed && seq === this.fetchSeq) {
+        this.loading.set(false);
+      }
     }
   }
 }

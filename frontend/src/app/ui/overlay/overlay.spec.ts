@@ -73,4 +73,108 @@ describe('AcOverlayRef close guard', () => {
     expect(overlay.openCount).toBe(0);
     expect(router.url).toBe('/pages/card?ref=ALT_1');
   });
+
+  it('sets aria-modal="true" on the dialog container', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const overlay = TestBed.inject(AcOverlayService);
+    overlay.open(TestContent, { title: 'Modal test' });
+    TestBed.tick();
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.getAttribute('aria-modal')).toBe('true');
+  });
+
+  it('evaluates closeGuard from top step down to root on root.dismiss() / backdrop / header close', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const overlay = TestBed.inject(AcOverlayService);
+    const root = overlay.open(TestContent, { title: 'Root' });
+    const step = root.openStep(TestContent, { title: 'Step' });
+    TestBed.tick();
+
+    const order: string[] = [];
+    let allowStep = false;
+    let allowRoot = false;
+    step.closeGuard.set(() => {
+      order.push('step');
+      return allowStep;
+    });
+    root.closeGuard.set(() => {
+      order.push('root');
+      return allowRoot;
+    });
+
+    expect(root.dismiss()).toBe(false);
+    expect(order).toEqual(['step']);
+    expect(overlay.openCount).toBe(2);
+
+    order.length = 0;
+    allowStep = true;
+    expect(root.dismiss()).toBe(false);
+    expect(order).toEqual(['step', 'root']);
+    expect(overlay.openCount).toBe(2);
+
+    order.length = 0;
+    allowRoot = true;
+    vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    expect(root.dismiss()).toBe(true);
+    expect(order).toEqual(['step', 'root']);
+    expect(overlay.openCount).toBe(0);
+  });
+
+  it('rewinds stacked history entries once in closeAll() and notifies in stack order', () => {
+    vi.useFakeTimers();
+    try {
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      const overlay = TestBed.inject(AcOverlayService);
+      const a = overlay.open(TestContent, { title: 'A' });
+      const b = overlay.open(TestContent, { title: 'B' });
+      TestBed.tick();
+
+      const closedOrder: string[] = [];
+      a.afterClosed.subscribe(() => closedOrder.push('A'));
+      b.afterClosed.subscribe(() => closedOrder.push('B'));
+
+      const goSpy = vi.spyOn(history, 'go').mockImplementation(() => undefined);
+      overlay.closeAll();
+
+      expect(goSpy).toHaveBeenCalledTimes(1);
+      expect(goSpy).toHaveBeenCalledWith(-2);
+      expect(closedOrder).toEqual([]);
+
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      vi.advanceTimersByTime(0);
+      expect(closedOrder).toEqual(['B', 'A']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes open overlays when deck query identity changes under SiteUrlSerializer URLs', async () => {
+    const { SiteUrlSerializer } = await import('../../core/router/site-url.serializer');
+    const { UrlSerializer } = await import('@angular/router');
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'pages/decks/:id/edit', component: DummyCardPage }]),
+        { provide: UrlSerializer, useClass: SiteUrlSerializer },
+      ],
+    });
+    const overlay = TestBed.inject(AcOverlayService);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/pages/deckbuilder?id=deck-a');
+
+    vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    overlay.open(TestContent, { title: 'Deck overlay' });
+    TestBed.tick();
+    expect(overlay.openCount).toBe(1);
+
+    await router.navigateByUrl('/pages/deckbuilder?id=deck-b');
+    expect(overlay.openCount).toBe(0);
+  });
+
+  it('removes window popstate listener on injector destroy', () => {
+    const removeSpy = vi.spyOn(window, 'removeEventListener');
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.inject(AcOverlayService);
+    TestBed.resetTestingModule();
+    expect(removeSpy).toHaveBeenCalledWith('popstate', expect.any(Function));
+  });
 });

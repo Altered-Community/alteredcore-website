@@ -1,4 +1,5 @@
-import { Component, afterNextRender, inject } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { DeckStore } from '../../shared/domain/deck-store';
@@ -18,26 +19,32 @@ export class NewDeckPage {
   private readonly store = inject(DeckStore);
   private readonly history = inject(AcNavigationHistory);
   private readonly location = inject(Location);
+  private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     afterNextRender(() => {
-      openNewDeck(this.overlay).afterClosed.subscribe((res) => {
-        if (!res) {
-          this.leave();
-          return;
-        }
-        let created = false;
-        this.store.createDeck(res).subscribe({
-          next: (deck) => {
-            created = true;
-            void this.router.navigate(['/pages/decks', deck.id, 'edit'], { replaceUrl: true });
-          },
-          // « Annuler » in the create-failure window ends without a deck.
-          complete: () => {
-            if (!created) this.leave();
-          },
+      openNewDeck(this.overlay)
+        .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe((res) => {
+          if (!res) {
+            this.leave();
+            return;
+          }
+          let created = false;
+          this.store
+            .createDeck(res)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: (deck) => {
+                created = true;
+                void this.router.navigate(['/pages/decks', deck.id, 'edit'], { replaceUrl: true });
+              },
+              // « Annuler » in the create-failure window ends without a deck.
+              complete: () => {
+                if (!created) this.leave();
+              },
+            });
         });
-      });
     });
   }
 

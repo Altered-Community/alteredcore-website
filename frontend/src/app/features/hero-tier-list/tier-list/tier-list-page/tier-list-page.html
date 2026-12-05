@@ -14,7 +14,7 @@
         <ac-icon name="redo-2" />
       </button>
       <button type="button" class="ac-button" [disabled]="exporting() || store.status() !== 'ready'" (click)="exportPng()">
-        <ac-icon [name]="exporting() ? 'loader-circle' : 'download'" />
+        <ac-icon [name]="exporting() ? 'loader-circle' : 'download'" [spin]="exporting()" />
         <span i18n="@@action.export">Exporter en PNG</span>
       </button>
     </div>
@@ -53,7 +53,9 @@
       <ac-icon name="rotate-ccw" />
       <span i18n="@@toolbar.reset">Tout retirer</span>
     </button>
-    <span class="progress" i18n="@@toolbar.progress">{{ store.rankedCount() }} / {{ store.heroes().length }} classés</span>
+    @if (store.status() !== 'loading') {
+      <span class="progress" i18n="@@toolbar.progress">{{ store.rankedCount() }} / {{ store.heroes().length }} classés</span>
+    }
   </div>
 
   <div class="workspace">
@@ -88,12 +90,12 @@
               {{ row.tier.name }}
             </button>
           }
-          @if (selectedTier(); as tier) {
+          @if (selectedTier()) {
             <span class="action-bar__sep" aria-hidden="true"></span>
             <button type="button" class="ac-icon-button ac-icon-button--sm" [disabled]="selectedIndex() <= 0" (click)="shift(-1)" i18n-aria-label="@@bar.left" aria-label="Avancer d’une place" i18n-title="@@bar.left" title="Avancer d’une place">
               <ac-icon name="chevron-left" />
             </button>
-            <button type="button" class="ac-icon-button ac-icon-button--sm" [disabled]="selectedIndex() >= tier.heroes.length - 1" (click)="shift(1)" i18n-aria-label="@@bar.right" aria-label="Reculer d’une place" i18n-title="@@bar.right" title="Reculer d’une place">
+            <button type="button" class="ac-icon-button ac-icon-button--sm" [disabled]="selectedIndex() < 0 || selectedIndex() >= selectedTierCount() - 1" (click)="shift(1)" i18n-aria-label="@@bar.right" aria-label="Reculer d’une place" i18n-title="@@bar.right" title="Reculer d’une place">
               <ac-icon name="chevron-right" />
             </button>
             <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="place(null)" i18n="@@bar.unrank">Retirer</button>

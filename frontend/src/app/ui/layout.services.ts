@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Service, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { windowSizeFor, type WindowSize } from '../core/breakpoints';
 
 function readWidth(): number {
@@ -9,6 +9,7 @@ function readWidth(): number {
 /** Logical window size: compact < 768, medium 768–1199, expanded ≥ 1200. */
 @Service()
 export class AcBreakpointService {
+  private readonly destroyRef = inject(DestroyRef);
   readonly width = signal(readWidth());
   readonly size = computed<WindowSize>(() => windowSizeFor(this.width()));
   readonly compact = computed(() => this.size() === 'compact');
@@ -17,14 +18,15 @@ export class AcBreakpointService {
   constructor() {
     if (typeof window === 'undefined') return;
     let frame = 0;
-    window.addEventListener(
-      'resize',
-      () => {
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => this.width.set(readWidth()));
-      },
-      { passive: true },
-    );
+    const onResize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => this.width.set(readWidth()));
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('resize', onResize);
+      cancelAnimationFrame(frame);
+    });
   }
 
   /** Test hook. */
@@ -41,16 +43,19 @@ export class AcBreakpointService {
 @Service()
 export class AcDensityService {
   private readonly root = inject(DOCUMENT).documentElement;
+  private readonly destroyRef = inject(DestroyRef);
   private readonly value = signal(readDensity(this.root));
 
   readonly density = this.value.asReadonly();
 
   constructor() {
     if (typeof MutationObserver === 'undefined') return;
-    new MutationObserver(() => this.value.set(readDensity(this.root))).observe(this.root, {
+    const observer = new MutationObserver(() => this.value.set(readDensity(this.root)));
+    observer.observe(this.root, {
       attributes: true,
       attributeFilter: ['data-density'],
     });
+    this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   set(mode: 'pointer' | 'touch'): void {

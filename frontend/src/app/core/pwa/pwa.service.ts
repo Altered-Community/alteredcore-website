@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Service, inject, signal } from '@angular/core';
+import { DestroyRef, Service, inject, signal } from '@angular/core';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -11,11 +11,11 @@ interface BeforeInstallPromptEvent extends Event {
 export class PwaService {
   private readonly doc = inject(DOCUMENT);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly destroyRef = inject(DestroyRef);
   private deferredPrompt: BeforeInstallPromptEvent | null = null;
   private initialized = false;
 
   readonly installAvailable = signal(false);
-  readonly iosInstallHint = signal(false);
 
   init(): void {
     if (this.initialized) return;
@@ -29,42 +29,42 @@ export class PwaService {
       win.navigator.serviceWorker.register(swUrl, { scope }).catch(() => undefined);
     }
 
-    const ua = win.navigator.userAgent ?? '';
-    const isIpadOs = /Macintosh/i.test(ua) && (win.navigator.maxTouchPoints ?? 0) > 1;
-    const isIos = /iPhone|iPad|iPod/i.test(ua) || isIpadOs;
-    const isStandalone =
-      win.matchMedia?.('(display-mode: standalone)').matches === true ||
-      Boolean((win.navigator as Navigator & { standalone?: boolean }).standalone);
-    if (isIos && !isStandalone && !this.isDismissed()) {
-      this.iosInstallHint.set(true);
-    }
-
-    win.addEventListener('beforeinstallprompt', (e) => {
+    const onBeforeInstall = (e: Event): void => {
       e.preventDefault();
       this.deferredPrompt = e as BeforeInstallPromptEvent;
       if (!this.isDismissed()) {
         this.installAvailable.set(true);
       }
-    });
-
-    win.addEventListener('appinstalled', () => {
+    };
+    const onAppInstalled = (): void => {
       this.deferredPrompt = null;
       this.installAvailable.set(false);
-      this.iosInstallHint.set(false);
+    };
+
+    win.addEventListener('beforeinstallprompt', onBeforeInstall);
+    win.addEventListener('appinstalled', onAppInstalled);
+    this.destroyRef.onDestroy(() => {
+      win.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      win.removeEventListener('appinstalled', onAppInstalled);
     });
   }
 
   async promptInstall(): Promise<void> {
-    if (!this.deferredPrompt) return;
-    await this.deferredPrompt.prompt();
-    await this.deferredPrompt.userChoice;
-    this.deferredPrompt = null;
-    this.installAvailable.set(false);
+    const prompt = this.deferredPrompt;
+    if (!prompt) return;
+    try {
+      await prompt.prompt();
+      await prompt.userChoice;
+    } catch {
+      // Ignore rejected or expired browser install prompts.
+    } finally {
+      this.deferredPrompt = null;
+      this.installAvailable.set(false);
+    }
   }
 
   dismiss(): void {
     this.installAvailable.set(false);
-    this.iosInstallHint.set(false);
     try {
       this.doc.defaultView?.localStorage.setItem('acPwaDismissed', String(Date.now()));
     } catch {

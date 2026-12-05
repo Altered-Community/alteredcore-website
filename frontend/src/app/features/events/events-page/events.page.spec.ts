@@ -145,4 +145,153 @@ describe('EventsPage', () => {
     expect(bgaCardText).toContain('60%');
     expect(bgaCardText).toContain('Normal');
   });
+
+  it('displays the error alert banner with retry button on calendar, physical, and bga tabs', async () => {
+    TestBed.configureTestingModule({
+      imports: [EventsPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p, uiLang: () => 'fr' } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EventsPage);
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/events/state').flush('boom', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+
+    // Default calendar tab shows alert
+    expect(el.querySelector('.ac-notice--danger[role="alert"]')).not.toBeNull();
+    // Physical tab shows alert
+    tabs[1].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.ac-notice--danger[role="alert"]')).not.toBeNull();
+    // BGA tab shows alert and suppresses misleading empty-filter state
+    tabs[2].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.ac-notice--danger[role="alert"]')).not.toBeNull();
+    expect(el.querySelector('.ac-empty')).toBeNull();
+
+    // Retry triggers a fresh fetchState()
+    const retryBtn = el.querySelector<HTMLButtonElement>('.ac-notice--danger button');
+    expect(retryBtn).not.toBeNull();
+    retryBtn!.click();
+    fixture.detectChanges();
+    httpMock.expectOne('/api/events/state').flush({
+      error: false,
+      isSearch: false,
+      totalResults: 0,
+      physical: [],
+      bga: [],
+      bgaExportedAt: null,
+      bgaFilterOpts: { formats: [], decks: [], paces: [] },
+      bgaListUrl: '',
+      frontierSeasons: [],
+      frontierLogoUrl: '',
+      eventBrands: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.ac-notice--danger[role="alert"]')).toBeNull();
+  });
+
+  it('ignores stale out-of-order fetchState() responses', async () => {
+    TestBed.configureTestingModule({
+      imports: [EventsPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p, uiLang: () => 'fr' } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EventsPage);
+    fixture.detectChanges();
+
+    const firstReq = httpMock.expectOne('/api/events/state');
+
+    // Trigger a second overlapping request before the first resolves
+    const page = fixture.componentInstance as unknown as { fetchState: (withFilters?: boolean) => Promise<void> };
+    void page.fetchState(false);
+    const secondReq = httpMock.expectOne('/api/events/state');
+
+    // Resolve the newer request first
+    secondReq.flush({
+      error: false,
+      isSearch: false,
+      totalResults: 1,
+      physical: [
+        {
+          id: 'fresh',
+          name: 'Fresh Event',
+          date: '2026-05-20',
+          formattedDate: '20/05/2026',
+          start_instant_iso: null,
+          start_has_time: false,
+          location: 'Lyon',
+          format: 'Standard',
+          players: '',
+          distance: null,
+          description: '',
+          url: '',
+          source: 'physical',
+        },
+      ],
+      bga: [],
+      bgaExportedAt: null,
+      bgaFilterOpts: { formats: [], decks: [], paces: [] },
+      bgaListUrl: '',
+      frontierSeasons: [],
+      frontierLogoUrl: '',
+      eventBrands: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Now resolve the older stale request; it must be ignored
+    firstReq.flush({
+      error: false,
+      isSearch: false,
+      totalResults: 1,
+      physical: [
+        {
+          id: 'stale',
+          name: 'Stale Event',
+          date: '2026-05-10',
+          formattedDate: '10/05/2026',
+          start_instant_iso: null,
+          start_has_time: false,
+          location: 'Old',
+          format: 'Standard',
+          players: '',
+          distance: null,
+          description: '',
+          url: '',
+          source: 'physical',
+        },
+      ],
+      bga: [],
+      bgaExportedAt: null,
+      bgaFilterOpts: { formats: [], decks: [], paces: [] },
+      bgaListUrl: '',
+      frontierSeasons: [],
+      frontierLogoUrl: '',
+      eventBrands: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    tabs[1].click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Fresh Event');
+    expect(el.textContent).not.toContain('Stale Event');
+  });
 });

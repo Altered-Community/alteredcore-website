@@ -9,7 +9,9 @@
       <ng-container i18n="@@editor.tokenArts.introGlobal">Choisissez une illustration par jeton : elle s’applique dans tous vos decks qui n’ont pas choisi la leur.</ng-container>
     }
   </p>
-  @if (tokens(); as list) {
+  @if (loadError()) {
+    <p class="error" role="alert" i18n="@@editor.tokenArts.loadError">Impossible de charger les illustrations des jetons.</p>
+  } @else if (tokens(); as list) {
     @for (t of list; track t.key) {
       <section class="token">
         <img class="preview" [src]="t.src" [alt]="t.name" />
@@ -17,7 +19,7 @@
           <h3>{{ t.name }}</h3>
           <div class="prints" role="radiogroup" [attr.aria-label]="t.name">
             @for (p of t.prints; track p.reference) {
-              <button type="button" role="radio" class="print" [class.on]="p.on" [attr.aria-checked]="p.on" [attr.aria-label]="p.label" [disabled]="p.unowned" (click)="pick(t, p.reference)">
+              <button type="button" role="radio" class="print" [class.on]="p.on" [attr.aria-checked]="p.on" [attr.tabindex]="p.tabStop ? 0 : -1" [attr.aria-label]="p.label" [disabled]="p.unowned" (click)="pick(t, p.reference)" (keydown)="onRadioKey($event, t, p.reference)">
                 <img [src]="p.src" alt="" loading="lazy" />
               </button>
             }

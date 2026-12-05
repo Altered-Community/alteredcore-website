@@ -64,7 +64,8 @@
 .boosters-stage-backdrop {
   position: fixed;
   inset: 0;
-  z-index: calc(var(--ac-z-overlay) + 10);
+  /* Strictly above --ac-z-header (1000) and below .cdk-overlay-container (--ac-z-overlay: 1050) so CardZoomOverlay stacks on top. */
+  z-index: calc(var(--ac-z-overlay) - 1);
   display: flex;
   align-items: center;
   justify-content: center;

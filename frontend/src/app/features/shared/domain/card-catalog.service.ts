@@ -229,7 +229,7 @@ export class CardCatalogService {
     const page = params.page ?? 1;
     const limit = params.itemsPerPage ?? 36;
     const q = params.q?.trim();
-    if (q && /^ALT_[A-Z0-9_]+$/i.test(q)) {
+    if (q && looksLikeReference(q)) {
       if (page > 1) return of({ member: [], totalItems: 0, currentPage: page, itemsPerPage: limit, lastPage: 1 });
       return this.byReferenceV2OrEmpty(q, params.format).pipe(
         map((cards) => ({ member: cards, totalItems: cards.length, currentPage: page, itemsPerPage: limit, lastPage: 1 })),
@@ -322,14 +322,14 @@ export class CardCatalogService {
       })
       .pipe(map((body) => (body.member ?? []).map(toHeroGroup).filter((h): h is HeroGroup => !!h)));
 
-    if (this.baseUrl) {
-      this.heroes$ ??= this.heroesFromV2().pipe(
-        catchError(() => legacy$),
-        shareReplay(1),
-      );
-    } else {
-      this.heroes$ ??= legacy$.pipe(shareReplay(1));
-    }
+    const source$ = this.baseUrl ? this.heroesFromV2().pipe(catchError(() => legacy$)) : legacy$;
+    this.heroes$ ??= source$.pipe(
+      catchError((err: unknown) => {
+        this.heroes$ = undefined;
+        return throwError(() => err);
+      }),
+      shareReplay(1),
+    );
     return this.heroes$;
   }
 
@@ -380,7 +380,7 @@ export class CardCatalogService {
           if (cg.rarity?.reference?.toUpperCase() === 'UNIQUE') continue;
           for (const c of cg.cards ?? []) {
             if (!c.reference || seen.has(c.reference)) continue;
-            if (/_(C|R1|R2|E)_\d{3}$/i.test(c.reference)) continue;
+            if (/_(C|R1|R2|E)_(\d{3,}|XXX)$/i.test(c.reference)) continue;
             seen.add(c.reference);
             out.push(normalizeSiblingPrint(c, cg.rarity));
           }
@@ -415,14 +415,18 @@ export class CardCatalogService {
     if (!this.baseUrl) return of([]);
     this.artists$ ??= this.http.get<{ artists?: string[] }>(`${this.baseUrl}/api/v2/artists`).pipe(
       map((res) => (res.artists ?? []).filter((a) => !!a?.trim())),
-      catchError(() => of([])),
+      catchError((err: unknown) => {
+        this.artists$ = undefined;
+        return throwError(() => err);
+      }),
       shareReplay({ bufferSize: 1, refCount: false }),
     );
-    return this.artists$;
+    return this.artists$.pipe(catchError(() => of([])));
   }
 
   /** Trigger / condition / effect vocabularies from `GET /api/v2/effects` (main or echo/support). */
   abilities(kind: AbilityKind, support = false): Observable<AbilityRef[]> {
+    if (!this.baseUrl) return of([]);
     this.effects$ ??= this.http.get<EffectsResponse>(`${this.baseUrl}/api/v2/effects`).pipe(
       catchError((err: unknown) => {
         this.effects$ = undefined;
@@ -448,6 +452,7 @@ export class CardCatalogService {
    * Accepts the single unified `CardSearchParams` query shape.
    */
   narrowAbilities(params: CardSearchParams, slot: EffectSlot, block: EffectFilterBlock, kind: AbilityKind): Observable<Set<number>> {
+    if (!this.baseUrl) return of(new Set<number>());
     const hp = buildEffectsFilteredParams(params, slot, block, kind);
     return this.http
       .get<{ idGds?: number[] }>(`${this.baseUrl}/api/v2/effects/filtered`, { params: hp })
@@ -723,6 +728,8 @@ const LEGACY_TIE_BREAK: [string, string][] = [['order[setDate]', 'desc'], ['orde
 const LEGACY_ORDER_PARAM: Record<string, [string, string][]> = {
   'setDate-desc': [['order[setDate]', 'desc'], ['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
   'setDate-asc': [['order[setDate]', 'asc'], ['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
+  'name-asc': [['order[name]', 'asc'], ...LEGACY_TIE_BREAK],
+  'name-desc': [['order[name]', 'desc'], ...LEGACY_TIE_BREAK],
   'number-asc': [['order[cardNumber]', 'asc'], ['order[collectorNumberFormatedId]', 'asc']],
   'number-desc': [['order[cardNumber]', 'desc'], ['order[collectorNumberFormatedId]', 'asc']],
   'collector-asc': [['order[collectorNumberFormatedId]', 'asc']],
@@ -998,12 +1005,17 @@ export function toAbilityRefs(
   for (const row of rows) {
     const raw = localizedText(row.text, cardLocale()).trim();
     if (raw === '[]') {
-      if (emptyLabel && !empty) empty = { id: row.alteredId, text: emptyLabel };
+      if (emptyLabel) {
+        if (!empty) empty = { id: row.alteredId, text: emptyLabel };
+        else if (row.alteredId !== empty.id && !empty.extraIds?.includes(row.alteredId)) {
+          empty.extraIds = [...(empty.extraIds ?? []), row.alteredId];
+        }
+      }
       continue;
     }
     const rank = effectTypeRank(row);
     const code = /^\{([A-Z])\}[\s\u00a0]*:?$/.exec(raw)?.[1];
-    if (code && (PLAY_TRIGGERS.includes(code) || code === 'T')) {
+    if (code && (PLAY_TRIGGERS.includes(code) || code === 'T' || code === 'D')) {
       const icon = ICONS[code];
       const existingIcon = seen.get(icon.title);
       if (!existingIcon) {
@@ -1050,8 +1062,6 @@ export function toAbilityRefs(
 
 function cleanAbilityText(text: string): string {
   return text
-    .replace(/^\{T\}[\s\u00a0]*:?$/, $localize`:@@rules.icon.exhaustMe:Épuisez-moi`)
-    .replace(/^\{D\}[\s\u00a0]*:?$/, $localize`:@@rules.icon.discardMeFromReserve:Défaussez-moi de la Réserve`)
     .replace(/^\{I\}[\s\u00a0]*/, '')
     .replace(/[\s\u00a0:\u2014\u2013]+$/g, '')
     .replace(/[\s\u00a0]+/g, ' ')

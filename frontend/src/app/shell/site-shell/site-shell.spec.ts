@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { AcSiteShell } from './site-shell';
@@ -23,6 +23,7 @@ describe('AcSiteShell maintenance mode', () => {
       flags: { maintenanceEnabled, disabledFeatures },
     });
     TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Playthrough,
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -35,6 +36,8 @@ describe('AcSiteShell maintenance mode', () => {
     const router = TestBed.inject(Router);
     await router.navigateByUrl(url);
     const fixture = TestBed.createComponent(AcSiteShell);
+    fixture.detectChanges();
+    await fixture.whenStable();
     fixture.detectChanges();
     return fixture;
   }
@@ -74,6 +77,30 @@ describe('AcSiteShell maintenance mode', () => {
       flags: { maintenanceEnabled: true, isAdmin: true },
     });
     TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Playthrough,
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: '', component: DummyRoute }]),
+      ],
+    });
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/');
+    const fixture = TestBed.createComponent(AcSiteShell);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-maintenance-page')).toBeNull();
+    expect(el.querySelector('.dummy-route')).not.toBeNull();
+  });
+
+  it('renders skip-to-content link and warning/info flash variants', async () => {
+    setRuntimeConfigForTests({
+      flash: { type: 'warning', msg: 'Maintenance prévue' },
+    });
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Playthrough,
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -85,7 +112,10 @@ describe('AcSiteShell maintenance mode', () => {
     const fixture = TestBed.createComponent(AcSiteShell);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('app-maintenance-page')).toBeNull();
-    expect(el.querySelector('.dummy-route')).not.toBeNull();
+    expect(el.querySelector('a.ac-skip-link')?.getAttribute('href')).toBe('#main-content');
+    expect(el.querySelector('main#main-content')).not.toBeNull();
+    const notice = el.querySelector('.ac-notice');
+    expect(notice?.classList.contains('ac-notice--warning')).toBe(true);
+    expect(notice?.getAttribute('role')).toBe('alert');
   });
 });

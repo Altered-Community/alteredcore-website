@@ -42,20 +42,58 @@
       }
     </ac-virtual-grid>
   } @else {
-    <div class="list" role="list" aria-label="Cartes" i18n-aria-label="@@search.results.cards">
-      @for (c of search.cards(); track c.reference) {
-        <ac-deck-row
-          role="listitem"
-          appearance="panel"
-          [plain]="browse() && !ownedBrowse()"
-          [readonly]="ownedBrowse()"
-          [card]="c"
-          [quantity]="quantityOf(c)"
-          [max]="maxOf(c)"
-          [blockedReason]="blockedReason(c)"
-          (quantityChange)="setQuantity(c, $event)"
-        />
-      }
+    <div class="list" [attr.aria-busy]="search.loading()">
+      <ac-virtual-grid #listGrid class="list-grid" role="list" aria-label="Cartes" i18n-aria-label="@@search.results.cards" [items]="search.cards()">
+        @for (c of listGrid.slice(); track c.reference) {
+          <div
+            class="list-row"
+            role="listitem"
+            [attr.aria-posinset]="listGrid.first() + $index + 1"
+            [attr.aria-setsize]="search.cards().length"
+          >
+            <ac-deck-row
+              class="list-row__main"
+              appearance="panel"
+              [plain]="browse() && !collecting() && !ownedBrowse()"
+              [readonly]="ownedBrowse()"
+              [card]="c"
+              [quantity]="quantityOf(c)"
+              [max]="maxOf(c)"
+              [blockedReason]="blockedReason(c)"
+              (quantityChange)="setQuantity(c, $event)"
+            />
+            <span class="list-row__actions">
+              @if (favorites.enabled()) {
+                <button
+                  type="button"
+                  acIconButton="star"
+                  variant="ghost"
+                  size="sm"
+                  [class.is-fav]="favorites.has(c.reference)"
+                  [attr.aria-pressed]="favorites.has(c.reference)"
+                  [ariaLabel]="favoriteLabel(c)"
+                  [iconSize]="16"
+                  (click)="favorites.toggle(c)"
+                ></button>
+              }
+              <button
+                type="button"
+                acIconButton="zoom-in"
+                variant="ghost"
+                size="sm"
+                [ariaLabel]="zoomLabel(c)"
+                [iconSize]="16"
+                (click)="zoom(c)"
+              ></button>
+            </span>
+          </div>
+        }
+        @if (search.loading() && listGrid.atEnd()) {
+          @for (s of skeletons(); track $index) {
+            <span acSkeleton="control"></span>
+          }
+        }
+      </ac-virtual-grid>
     </div>
   }
 

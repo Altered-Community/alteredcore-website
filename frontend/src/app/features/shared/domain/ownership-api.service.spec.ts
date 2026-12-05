@@ -54,7 +54,7 @@ describe('OwnershipApiService', () => {
     expect(req.request.params.getAll('type[]')).toEqual(['CHARACTER', 'SPELL']);
     expect(req.request.params.getAll('rarity[]')).toEqual(['COMMON', 'RARE']);
     req.flush({
-      families: [{ familyId: 1, faction: 'AX', rarity: 'C', cardType: 'CHARACTER', name: 'Fée' }],
+      families: [{ familyId: 1, faction: 'AX', rarity: 'C', cardType: 'CHARACTER', name: { fr: 'Fée', en: 'Fairy' } }],
       options: [
         {
           familyId: 1,
@@ -72,6 +72,7 @@ describe('OwnershipApiService', () => {
     const res = await resP;
     expect(res.hasMore).toBe(true);
     expect(res.families).toHaveLength(1);
+    expect(res.families[0].name).toBe('Fée');
     expect(res.options['1:AX:C'].slots.map((s) => s.slotIndex)).toEqual([1, 2]);
   });
 
@@ -121,10 +122,14 @@ describe('OwnershipApiService', () => {
     http.expectOne('/api/v1/services/ownership/api/boosters').flush([
       { boosterTypeKey: 'core', quantity: 2, imagePath: '/img/boosters/core.webp' },
       { boosterTypeKey: 'bad', quantity: 1, imagePath: '../evil.png' },
+      { boosterTypeKey: 'dot', quantity: 1, imagePath: 'foo/..' },
+      { boosterTypeKey: 'cur', quantity: 1, imagePath: '.' },
     ]);
     const boosters = await listP;
     expect(boosters[0].imagePath).toBe('/features/ownership/assets/boosters/core.webp');
     expect(boosters[1].imagePath).toBe('/features/ownership/assets/boosters/evil.png');
+    expect(boosters[2].imagePath).toBeNull();
+    expect(boosters[3].imagePath).toBeNull();
 
     const openP = lastValueFrom(api.openBooster('core', 1));
     const openReq = http.expectOne((r) => r.url === '/api/v1/services/ownership/api/boosters/core/open' && r.method === 'POST');
@@ -163,5 +168,36 @@ describe('OwnershipApiService', () => {
     const detP = lastValueFrom(api.historyDetail<{ id: number; name: string }>(7));
     http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history/7').flush({ id: 7, name: 'Opening' });
     expect(await detP).toEqual({ id: 7, name: 'Opening' });
+  });
+
+  it('paginates tokenAltArts() while hasMore is true and normalizes localized names with en fallback', async () => {
+    const tokensP = lastValueFrom(api.tokenAltArts());
+    const p1 = http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search' && r.params.get('skip') === '0');
+    p1.flush({
+      families: [{ familyId: 1, faction: 'AX', rarity: 'C', cardType: 'TOKEN', name: { en: 'Brassbug' } }],
+      options: [{ familyId: 1, faction: 'AX', rarity: 'C', options: [{ reference: 'ALT_CORE_B_AX_31_C', ownedQuantity: null }], slots: [] }],
+      hasMore: true,
+    });
+    const p2 = http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search' && r.params.get('skip') === '25');
+    p2.flush({
+      families: [{ familyId: 2, faction: 'BR', rarity: 'C', cardType: 'TOKEN', name: 'Recrue' }],
+      options: [{ familyId: 2, faction: 'BR', rarity: 'C', options: [{ reference: 'ALT_CORE_B_BR_31_C', ownedQuantity: null }], slots: [] }],
+      hasMore: false,
+    });
+    const tokens = await tokensP;
+    expect(tokens.map((t) => [t.family.familyId, t.name])).toEqual([
+      [1, 'Brassbug'],
+      [2, 'Recrue'],
+    ]);
+  });
+
+  it('rejects setAltArtPreference() and historyDetail() without HTTP calls when baseUrl is empty', async () => {
+    setRuntimeConfigForTests({ services: { ownership: '' } });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    const unconfigured = TestBed.inject(OwnershipApiService);
+    await expect(lastValueFrom(unconfigured.setAltArtPreference({ familyId: 1, faction: 'AX', rarity: 'C' }, []))).rejects.toThrow();
+    await expect(lastValueFrom(unconfigured.historyDetail(1))).rejects.toThrow();
   });
 });

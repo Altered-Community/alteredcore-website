@@ -11,6 +11,7 @@ import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { CardZoomOverlay, type CardZoomData } from '../../shared/card-zoom/card-zoom.overlay';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { HistoryDetailOverlay, type HistoryDetailData } from './history-detail.overlay';
+import { resolveHistoryBoosterThumbUrl } from './history-media';
 import { HistoryPage } from './history.page';
 
 describe('HistoryPage & HistoryDetailOverlay', () => {
@@ -195,5 +196,50 @@ describe('HistoryPage & HistoryDetailOverlay', () => {
     expect(openSpy.mock.calls[0][0]).toBe(CardZoomOverlay);
     const zoomData = openSpy.mock.calls[0][1].data as CardZoomData;
     expect(zoomData.card.reference).toBe('ALT_CORE_B_AX_09_C');
+  });
+
+  it('rejects traversal filenames in resolveHistoryBoosterThumbUrl and falls back on malformed dates', async () => {
+    expect(resolveHistoryBoosterThumbUrl('/img/boosters/..', (p) => p)).toBeNull();
+    expect(resolveHistoryBoosterThumbUrl('/img/boosters/.', (p) => p)).toBeNull();
+    expect(resolveHistoryBoosterThumbUrl('foo..bar.webp', (p) => p)).toBeNull();
+    expect(resolveHistoryBoosterThumbUrl('/img/boosters/core.webp', (p) => p)).toBe(
+      '/features/ownership/assets/boosters/core.webp',
+    );
+
+    const fixture = TestBed.createComponent(HistoryPage);
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history').flush([
+      {
+        id: 30,
+        name: 'Trade with booster',
+        kind: 'Trade',
+        createdAt: 'not-a-date',
+        cardCount: 1,
+        cardsReceived: 1,
+        boostersReceived: 1,
+        preview: [],
+      },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const row = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.history-row')!;
+    expect(row.textContent).toContain('not-a-date');
+    expect(row.textContent).not.toContain('Invalid Date');
+
+    // Non-BoosterOpened event with 1 card + 1 booster must open HistoryDetailOverlay (not CardZoomOverlay)
+    row.click();
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history/30').flush({
+      id: 30,
+      name: 'Trade with booster',
+      received: [
+        { reference: 'ALT_CORE_B_AX_09_C', name: 'Card', quantity: 1, isBooster: false },
+        { reference: 'booster-1', name: 'Booster', quantity: 1, isBooster: true },
+      ],
+      given: [],
+    });
+    await vi.waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1));
+    expect(openSpy.mock.calls[0][0]).toBe(HistoryDetailOverlay);
   });
 });

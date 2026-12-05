@@ -5,7 +5,8 @@
     placeholder="Nom du deck…" i18n-placeholder="@@deck.duplicate.placeholder"
     enterkeyhint="done"
     [invalid]="!!error()"
-    [(value)]="name"
+    [value]="name()"
+    (valueChange)="onNameChange($event)"
     (enter)="submit()"
   />
   <p class="note">
@@ -20,7 +21,7 @@
   }
 </div>
 <div class="ac-overlay-footer">
-  <button acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@deck.duplicate.cancel">Annuler</button>
+  <button acButton variant="secondary" class="secondary-action" [disabled]="busy()" (click)="ref.close()" i18n="@@deck.duplicate.cancel">Annuler</button>
   <button acButton icon="copy-plus" [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="busy()" (click)="submit()">
     @if (busy()) {
       <ng-container i18n="@@deck.duplicate.busy">Duplication…</ng-container>

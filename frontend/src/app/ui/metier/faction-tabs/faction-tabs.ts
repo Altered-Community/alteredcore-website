@@ -1,4 +1,4 @@
-import { Component, ElementRef, afterRenderEffect, inject, input, model, viewChildren } from '@angular/core';
+import { Component, ElementRef, afterRenderEffect, computed, inject, input, model, viewChildren } from '@angular/core';
 import { AcDensityService } from '../../layout.services';
 import { FACTIONS } from '../factions';
 import { scrollIntoViewInline } from '../scroll';
@@ -31,6 +31,10 @@ export class AcFactionTabs {
   /** Id of the tab panel (hero grid) the tabs control. */
   readonly controls = input('');
   protected readonly factions = FACTIONS;
+  protected readonly focusableCode = computed(() => {
+    const a = this.active();
+    return this.factions.some((f) => f.code === a) ? a : (this.factions[0]?.code ?? '');
+  });
   private readonly tabs = viewChildren<ElementRef<HTMLButtonElement>>('tab');
 
   constructor() {
@@ -49,8 +53,19 @@ export class AcFactionTabs {
   protected onKeydown(e: KeyboardEvent): void {
     const i = this.factions.findIndex((f) => f.code === this.active());
     const n = this.factions.length;
+    if (!n) return;
     const next =
-      e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+      e.key === 'ArrowRight'
+        ? (i + 1) % n
+        : e.key === 'ArrowLeft'
+          ? i < 0
+            ? n - 1
+            : (i - 1 + n) % n
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? n - 1
+              : -1;
     if (next < 0) return;
     e.preventDefault();
     this.active.set(this.factions[next].code);

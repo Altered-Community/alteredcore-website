@@ -1,16 +1,16 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
-import { cardImageUrl, isUniqueReference } from '../../shared/domain/card-art';
+import { isUniqueReference } from '../../shared/domain/card-art';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { mergeUniqueFace } from '../../shared/domain/deck-view';
 import type { Card } from '../../shared/domain/models';
+import { resolveHistoryBoosterThumbUrl, resolveHistoryCardThumbUrl } from './history-media';
 
 export interface HistoryLine {
   reference: string;
@@ -58,14 +58,18 @@ export class HistoryDetailOverlay implements OnInit {
     [
       {
         id: 'received',
-        title: $localize`:@@history.received:Cartes reçues`,
+        title: (this.data.received ?? []).every((l) => l.isBooster)
+          ? $localize`:@@history.boostersReceivedTitle:Boosters reçus`
+          : $localize`:@@history.received:Cartes reçues`,
         sign: '+',
         countClass: 'ac-count ac-count--success',
         lines: this.data.received ?? [],
       },
       {
         id: 'given',
-        title: $localize`:@@history.given:Cartes données`,
+        title: (this.data.given ?? []).every((l) => l.isBooster)
+          ? $localize`:@@history.boostersGivenTitle:Boosters donnés`
+          : $localize`:@@history.given:Cartes données`,
         sign: '−',
         countClass: 'ac-count ac-count--danger',
         lines: this.data.given ?? [],
@@ -90,19 +94,11 @@ export class HistoryDetailOverlay implements OnInit {
   }
 
   protected cardThumbUrl(line: HistoryLine): string {
-    if (/^ALT_/i.test(line.reference)) {
-      return cardImageUrl(line.reference, cardLocale());
-    }
-    return line.imagePath || cardImageUrl(line.reference, cardLocale());
+    return resolveHistoryCardThumbUrl(line.reference, line.imagePath);
   }
 
   protected boosterThumbUrl(line: HistoryLine): string | null {
-    const raw = line.imagePath?.trim();
-    if (!raw) return null;
-    if (/^https?:\/\//i.test(raw)) return raw;
-    const file = raw.split('/').pop()?.trim() ?? '';
-    if (!file || !/^[A-Za-z0-9._-]+$/.test(file)) return null;
-    return this.bootstrap.siteUrl(`/features/ownership/assets/boosters/${file}`);
+    return resolveHistoryBoosterThumbUrl(line.imagePath, (p) => this.bootstrap.siteUrl(p));
   }
 
   protected markBoosterBroken(ref: string): void {

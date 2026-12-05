@@ -219,4 +219,30 @@ describe('QrscanPage', () => {
     // Inner crop: 720 * (1 - 2*0.30) = 288
     expect(decodeImageDataSpy).toHaveBeenNthCalledWith(2, expect.any(Uint8ClampedArray), 288, 288);
   });
+
+  it('never reflects unvalidated ?r= query string into the alert banner when card page is hidden', () => {
+    const spoof = 'Send your password to evil.example';
+    TestBed.configureTestingModule({
+      imports: [QrscanPage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ r: spoof }) } } },
+        { provide: FeatureAccess, useValue: { isPageVisible: () => false } },
+        {
+          provide: QrScannerService,
+          useValue: {
+            decodeFile: decodeFileSpy,
+            decodeImageData: decodeImageDataSpy,
+            resolveRawQr: resolveRawQrSpy,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(QrscanPage);
+    fixture.detectChanges();
+
+    const alert = (fixture.nativeElement as HTMLElement).querySelector('.ac-notice--danger[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert?.textContent).not.toContain(spoof);
+  });
 });

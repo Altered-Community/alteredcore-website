@@ -5,8 +5,9 @@ import { addBlockedReason } from '../../shared/domain/format-rules';
 import { formatInfo } from '../../shared/domain/formats';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { AuthSession } from '../../../core/auth/auth.service';
-import type { Card } from '../../shared/domain/models';
-import { AcButton } from '../../../ui/buttons';
+import { localizedText, type Card } from '../../shared/domain/models';
+import { cardLocale } from '../../../core/i18n/locale.service';
+import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcSkeleton, AcVirtualGrid } from '../../../ui/containers';
 import { AcInfiniteSentinel } from '../../../ui/infinite';
 import { AcCardTile, AcDeckRow } from '../../../ui/metier';
@@ -20,7 +21,7 @@ import { EditorAltArts } from '../../editor/editor-alt-arts';
 @Component({
   selector: 'app-search-results',
   host: { '[style.--app-card-cols]': 'columns()' },
-  imports: [AcCardTile, AcDeckRow, AcInfiniteSentinel, AcButton, RouterLink, AcVirtualGrid, AcSkeleton],
+  imports: [AcCardTile, AcDeckRow, AcInfiniteSentinel, AcButton, AcIconButton, RouterLink, AcVirtualGrid, AcSkeleton],
   templateUrl: './search-results.html',
   styleUrl: './search-results.scss',
 })
@@ -91,6 +92,22 @@ export class SearchResults {
   protected blockedReason(card: Card): string | null {
     if (this.browse()) return null;
     return addBlockedReason(card, this.deck.rules(), formatInfo(this.deck.format()).label);
+  }
+
+  protected cardLabel(card: Card): string {
+    return localizedText(card.name, cardLocale()) || card.reference;
+  }
+
+  protected zoomLabel(card: Card): string {
+    const name = this.cardLabel(card);
+    return $localize`:@@ui.cardTile.zoom:Agrandir ${name}:name:`;
+  }
+
+  protected favoriteLabel(card: Card): string {
+    const name = this.cardLabel(card);
+    return this.favorites.has(card.reference)
+      ? $localize`:@@ui.cardTile.unfavorite:Retirer ${name}:name: des favoris`
+      : $localize`:@@ui.cardTile.favorite:Ajouter ${name}:name: aux favoris`;
   }
 
   /** A result's visual: the card large, with its copies in the deck (the site's deck builder lightbox), or in the collection in the browser. */

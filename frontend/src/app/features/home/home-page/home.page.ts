@@ -61,6 +61,13 @@ export class HomePage {
   protected readonly emailPlaceholder = $localize`:@@home.newsletter.placeholder:Votre adresse e-mail`;
   protected readonly shopAlt = $localize`:@@home.shop.alt:Prototypes Dotouffu boutique`;
 
+  protected bannerBgImage(rawUrl: string | null | undefined): string | null {
+    const url = rawUrl?.trim();
+    if (!url) return null;
+    const escaped = url.replace(/["\\()\r\n]/g, (ch) => encodeURIComponent(ch));
+    return `url("${escaped}")`;
+  }
+
   constructor() {
     afterNextRender(() => {
       void this.load();

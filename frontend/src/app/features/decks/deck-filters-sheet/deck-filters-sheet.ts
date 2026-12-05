@@ -72,7 +72,7 @@ export class DeckFiltersSheet {
   }
 
   protected reset(): void {
-    this.draft.set(this.empty);
+    this.draft.update((d) => ({ ...this.empty, q: d.q, sort: d.sort }));
     this.cardChoice.set(null);
   }
 

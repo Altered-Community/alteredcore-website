@@ -3,7 +3,10 @@ import { Service, inject } from '@angular/core';
 import jsQR from 'jsqr';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
-import { extractDirectRef } from './qr-ref';
+import { extractDirectRef, normalizeCardRef } from './qr-ref';
+
+const MAX_DECODE_SIDE = 1920;
+const PRIVATE_QR_PREFIX_RE = /^(?:wifi:|otpauth(?:-migration)?:|mailto:|tel:|smsto?:|begin:vcard|bitcoin:|ethereum:)/i;
 
 @Service()
 export class QrScannerService {
@@ -17,6 +20,7 @@ export class QrScannerService {
 
   async decodeFile(file: File): Promise<string | null> {
     const url = URL.createObjectURL(file);
+    let canvas: HTMLCanvasElement | null = null;
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
         const el = new Image();
@@ -24,31 +28,47 @@ export class QrScannerService {
         el.onerror = () => reject(new Error('Image load failed'));
         el.src = url;
       });
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth || img.width;
-      canvas.height = img.naturalHeight || img.height;
-      const ctx = canvas.getContext('2d');
+      const srcW = img.naturalWidth || img.width;
+      const srcH = img.naturalHeight || img.height;
+      if (srcW <= 0 || srcH <= 0) return null;
+      const scale = Math.min(1, MAX_DECODE_SIDE / Math.max(srcW, srcH));
+      const width = Math.max(1, Math.round(srcW * scale));
+      const height = Math.max(1, Math.round(srcH * scale));
+      canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) return null;
-      ctx.drawImage(img, 0, 0);
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, width, height);
+      const imageData = ctx.getImageData(0, 0, width, height);
       return this.decodeImageData(imageData.data, imageData.width, imageData.height);
     } finally {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       URL.revokeObjectURL(url);
     }
   }
 
   async resolveRawQr(raw: string): Promise<{ ref: string | null; reason: 'qr' | 'resolve' | null }> {
-    const direct = extractDirectRef(raw);
+    const trimmed = raw.trim();
+    const direct = extractDirectRef(trimmed);
+    if (direct) {
+      return { ref: direct, reason: null };
+    }
+    if (!trimmed || PRIVATE_QR_PREFIX_RE.test(trimmed)) {
+      return { ref: null, reason: 'qr' };
+    }
     const apiUrl = this.bootstrap.flags().cardScanApiUrl || 'https://qr.altered.re/api.php';
     try {
       const res = await firstValueFrom(
-        this.http.get<{ ref?: string }>(apiUrl, { params: { q: raw } }),
+        this.http.get<{ ref?: string }>(apiUrl, { params: { q: trimmed } }),
       );
-      if (res?.ref) return { ref: res.ref, reason: null };
-      if (direct) return { ref: direct, reason: null };
+      const safeRef = normalizeCardRef(res?.ref);
+      if (safeRef) return { ref: safeRef, reason: null };
       return { ref: null, reason: 'qr' };
     } catch {
-      if (direct) return { ref: direct, reason: null };
       return { ref: null, reason: 'resolve' };
     }
   }

@@ -1,5 +1,7 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DeckStore } from '../../shared/domain/deck-store';
+import type { Card } from '../../shared/domain/models';
 import { formatInfo } from '../../shared/domain/formats';
 import { AcCollapsible, AcSkeleton } from '../../../ui/containers';
 import { AcDeckRow, AcDeckSection, AcDeckStats, AcDeckSummary } from '../../../ui/metier';
@@ -21,7 +23,10 @@ export class DeckListView {
   protected readonly altArts = inject(EditorAltArts, { optional: true });
   protected readonly deck = inject(DeckStore);
   private readonly overlay = inject(AcOverlayService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly readonly = input(false);
+  /** Temporarily disables edits (e.g. while a guest deck moves to the account) without hiding the summary card. */
+  readonly locked = input(false);
   readonly openSettings = output<void>();
   readonly changeHero = output<void>();
   /** A message for the page's notice (« Arts par défaut »). */
@@ -37,13 +42,21 @@ export class DeckListView {
   }
 
   protected chooseTokenArts(): void {
+    if (this.readonly() || this.locked()) return;
     openTokenArts(this.overlay);
   }
 
+  protected setQuantity(card: Card, quantity: number): void {
+    if (this.readonly() || this.locked()) return;
+    this.deck.setQuantity(card, quantity);
+  }
+
   protected applyDefaults(): void {
-    if (!this.altArts) return;
-    confirmAltArtDefaults(this.overlay, this.altArts).subscribe((message) => {
-      if (message) this.notice.emit(message);
-    });
+    if (!this.altArts || this.readonly() || this.locked()) return;
+    confirmAltArtDefaults(this.overlay, this.altArts)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((message) => {
+        if (message) this.notice.emit(message);
+      });
   }
 }

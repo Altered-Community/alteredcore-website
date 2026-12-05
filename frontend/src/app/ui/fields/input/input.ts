@@ -1,4 +1,4 @@
-import { Component, ElementRef, forwardRef, input, model, output, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, forwardRef, input, model, output, viewChild } from '@angular/core';
 import { NG_VALUE_ACCESSOR } from '@angular/forms';
 import { AcIcon, type AcIconName } from '../../icon';
 import { nextId, ValueAccessor } from '../value-accessor';
@@ -25,15 +25,25 @@ export class AcInput extends ValueAccessor<string> {
   readonly leadGlyph = input<string | null>(null);
   readonly required = input(false);
   readonly invalid = input(false);
+  readonly disabled = input(false);
   readonly clearable = input(false);
   /** Shown, not edited (a link to copy); focusing it selects the text. */
   readonly readonly = input(false);
+  readonly autocomplete = input('off');
+  readonly maxlength = input<number | null>(null);
+  readonly describedBy = input<string | null>(null);
   readonly appearance = input<'default' | 'subtle'>('default');
   readonly inputmode = input<string | null>(null);
   readonly enterkeyhint = input<string | null>(null);
   readonly enter = output<string>();
   protected readonly id = nextId('ac-input');
+  protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
+  protected readonly showClear = computed(() => this.clearable() && !this.readonly() && !this.isDisabled() && !!this.value());
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+
+  override writeValue(v: string | null | undefined): void {
+    this.value.set(v ?? '');
+  }
 
   focus(): void {
     this.field()?.nativeElement.focus();

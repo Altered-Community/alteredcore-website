@@ -1,9 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthService, AuthSession } from '../../../core/auth/auth.service';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { CollectionService, parseCollectionText, summarizeCollectionEntries } from './collection.service';
+
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+}
 
 describe('CollectionService pure helpers', () => {
   it('parses text lines, ignores foilers and clamps to 99', () => {
@@ -14,19 +19,28 @@ describe('CollectionService pure helpers', () => {
     expect(parsed.size).toBe(2);
   });
 
-  it('computes rarity totals, updatedAt, and sorted text from entries', () => {
+  it('computes rarity totals (R1+R2 -> R, E -> E), updatedAt, and sorted text from entries', () => {
     const summary = summarizeCollectionEntries([
       { id: 1, cardReference: 'ALT_CORE_B_AX_02_R', quantity: 2, updatedAt: '2026-05-01T10:00:00Z' },
       { id: 2, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 3, updatedAt: '2026-05-02T10:00:00Z' },
       { id: 3, cardReference: 'ALT_CORE_B_AX_03_R2', quantity: 1 },
-      { id: 4, cardReference: 'ALT_CORE_B_AX_04_U_1', quantity: 1 },
+      { id: 4, cardReference: 'ALT_CORE_B_AX_05_R1', quantity: 4 },
+      { id: 5, cardReference: 'ALT_CORE_B_AX_06_E', quantity: 2 },
+      { id: 6, cardReference: 'ALT_CORE_B_AX_04_U_1', quantity: 1 },
     ]);
-    expect(summary.lineCount).toBe(4);
-    expect(summary.totalQty).toBe(7);
-    expect(summary.byRarity).toEqual({ C: 3, R: 2, E: 1, U: 1 });
+    expect(summary.lineCount).toBe(6);
+    expect(summary.totalQty).toBe(13);
+    expect(summary.byRarity).toEqual({ C: 3, R: 7, E: 2, U: 1 });
     expect(summary.updatedAt).toBe('2026-05-02T10:00:00Z');
     expect(summary.text).toBe(
-      ['1 ALT_CORE_B_AX_03_R2', '1 ALT_CORE_B_AX_04_U_1', '2 ALT_CORE_B_AX_02_R', '3 ALT_CORE_B_AX_01_C'].join('\n'),
+      [
+        '1 ALT_CORE_B_AX_03_R2',
+        '1 ALT_CORE_B_AX_04_U_1',
+        '2 ALT_CORE_B_AX_02_R',
+        '2 ALT_CORE_B_AX_06_E',
+        '3 ALT_CORE_B_AX_01_C',
+        '4 ALT_CORE_B_AX_05_R1',
+      ].join('\n'),
     );
   });
 });
@@ -157,5 +171,179 @@ describe('CollectionService relay operations', () => {
       totalVersions: 20,
       ownedBuckets: { '0': 5, '1-2': 6, '3': 7, '4plus': 2 },
     });
+  });
+
+  it('diffs replaceCollection safely (POST added, PATCH changed, DELETE removed last) and increments confirmedRevision', async () => {
+    const startRev = service.confirmedRevision();
+    const saveP = service.saveText('4 ALT_CORE_B_AX_01_C\n2 ALT_CORE_B_AX_03_C');
+    await flushMicrotasks();
+
+    // Interleaved single-card set() is ignored while bulk write holds the lock.
+    service.set('ALT_CORE_B_AX_99_C', 1);
+
+    const getExisting = http.expectOne('/api/v1/services/collection/api/collection');
+    expect(getExisting.request.method).toBe('GET');
+    getExisting.flush([
+      { id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 },
+      { id: 12, cardReference: 'ALT_CORE_B_AX_02_C', quantity: 1 },
+    ]);
+    await flushMicrotasks();
+
+    const postReq = http.expectOne('/api/v1/services/collection/api/collection/batch');
+    expect(postReq.request.method).toBe('POST');
+    expect(postReq.request.body).toEqual({
+      cards: [{ cardReference: 'ALT_CORE_B_AX_03_C', quantity: 2, isFoil: false }],
+    });
+    postReq.flush(null);
+    await flushMicrotasks();
+
+    const patchReq = http.expectOne('/api/v1/services/collection/api/collection/11');
+    expect(patchReq.request.method).toBe('PATCH');
+    expect(patchReq.request.body).toEqual({ quantity: 4 });
+    patchReq.flush({ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 4 });
+    await flushMicrotasks();
+
+    const delReq = http.expectOne('/api/v1/services/collection/api/collection/batch');
+    expect(delReq.request.method).toBe('DELETE');
+    expect(delReq.request.body).toEqual({ ids: [12] });
+    delReq.flush(null);
+    await flushMicrotasks();
+
+    const refreshReq = http.expectOne('/api/v1/services/collection/api/collection');
+    refreshReq.flush([
+      { id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 4 },
+      { id: 13, cardReference: 'ALT_CORE_B_AX_03_C', quantity: 2 },
+    ]);
+
+    const res = await saveP;
+    expect(res.ok).toBe(true);
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(4);
+    expect(service.quantity('ALT_CORE_B_AX_02_C')).toBe(0);
+    expect(service.quantity('ALT_CORE_B_AX_03_C')).toBe(2);
+    expect(service.quantity('ALT_CORE_B_AX_99_C')).toBe(0);
+    expect(service.confirmedRevision()).toBe(startRev + 1);
+  });
+
+  it('does not delete existing entries or retry non-idempotent POST on failure, and resyncs local state', async () => {
+    const saveP = service.saveText('1 ALT_CORE_B_AX_09_C');
+    // Attach handler before rejecting so Vitest never sees an unhandled rejection.
+    const caught = saveP.then(
+      () => null,
+      (err: unknown) => err,
+    );
+    await flushMicrotasks();
+
+    http.expectOne('/api/v1/services/collection/api/collection').flush([
+      { id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 },
+    ]);
+    await flushMicrotasks();
+
+    const postReq = http.expectOne('/api/v1/services/collection/api/collection/batch');
+    expect(postReq.request.method).toBe('POST');
+    postReq.flush('Server error', { status: 500, statusText: 'Internal Server Error' });
+    await flushMicrotasks();
+
+    // No retry on POST and no DELETE issued; resync GET runs instead.
+    http.expectNone((r) => r.url.endsWith('/batch'));
+    const resync = http.expectOne('/api/v1/services/collection/api/collection');
+    resync.flush([{ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 }]);
+
+    expect(await caught).not.toBeNull();
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(2);
+  });
+
+  it('serializes clearAll after replaceCollection and increments confirmedRevision', async () => {
+    const startRev = service.confirmedRevision();
+    const saveP = service.saveText('2 ALT_CORE_B_AX_01_C');
+    const clearP = service.clearAll();
+    await flushMicrotasks();
+
+    // Only the first operation fetches initially.
+    const firstGet = http.expectOne('/api/v1/services/collection/api/collection');
+    firstGet.flush([{ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 }]);
+    await saveP;
+    await flushMicrotasks();
+
+    // Now clearAll runs.
+    const secondGet = http.expectOne('/api/v1/services/collection/api/collection');
+    secondGet.flush([{ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 }]);
+    await flushMicrotasks();
+
+    const delReq = http.expectOne('/api/v1/services/collection/api/collection/batch');
+    expect(delReq.request.method).toBe('DELETE');
+    expect(delReq.request.body).toEqual({ ids: [11] });
+    delReq.flush(null);
+
+    const cleared = await clearP;
+    expect(cleared.totalQty).toBe(0);
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(0);
+    expect(service.confirmedRevision()).toBe(startRev + 2);
+  });
+});
+
+describe('CollectionService session isolation', () => {
+  let http: HttpTestingController;
+  let service: CollectionService;
+  const loggedIn = signal(true);
+  const username = signal<string | null>('alice');
+
+  beforeEach(() => {
+    loggedIn.set(true);
+    username.set('alice');
+    setRuntimeConfigForTests({
+      services: { collection: '/api/v1/services/collection' },
+      flags: { collectionMode: true },
+    });
+    const stubSession: AuthSession = {
+      isLoggedIn: loggedIn.asReadonly(),
+      username: username.asReadonly(),
+      login: () => undefined,
+    };
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: stubSession }],
+    });
+    http = TestBed.inject(HttpTestingController);
+    service = TestBed.inject(CollectionService);
+  });
+
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
+
+  it('cancels in-flight initial load when user signs out', () => {
+    TestBed.flushEffects();
+    const aliceReq = http.expectOne('/api/v1/services/collection/api/collection');
+    expect(aliceReq.cancelled).toBe(false);
+
+    loggedIn.set(false);
+    username.set(null);
+    TestBed.flushEffects();
+
+    expect(aliceReq.cancelled).toBe(true);
+    expect(service.enabled()).toBe(false);
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(0);
+  });
+
+  it('drops queued writes and ignores stale write responses after account switch', () => {
+    TestBed.flushEffects();
+    http.expectOne('/api/v1/services/collection/api/collection').flush([
+      { id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 },
+    ]);
+
+    service.set('ALT_CORE_B_AX_01_C', 2);
+    service.set('ALT_CORE_B_AX_01_C', 3); // queued behind PATCH 2
+    const stalePatch = http.expectOne('/api/v1/services/collection/api/collection/11');
+
+    // Switch account to bob before alice's PATCH finishes.
+    username.set('bob');
+    TestBed.flushEffects();
+    http.expectOne('/api/v1/services/collection/api/collection').flush([]);
+
+    stalePatch.flush({ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 });
+
+    // Queued PATCH for alice must NOT fire for bob, and bob's state stays empty.
+    http.expectNone('/api/v1/services/collection/api/collection/11');
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(0);
   });
 });

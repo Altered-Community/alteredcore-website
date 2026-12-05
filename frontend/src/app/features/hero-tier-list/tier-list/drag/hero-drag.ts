@@ -68,7 +68,7 @@ const SLIDE = { duration: 170, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
  * and drop was not used: its wrapping (« mixed ») lists insert before the nearest hero, so the end of a tier could
  * not be reached.
  */
-@Service()
+@Service({ autoProvided: false })
 export class HeroDrag {
   private readonly store = inject(TierListStore);
   private readonly doc = inject(DOCUMENT);
@@ -78,13 +78,20 @@ export class HeroDrag {
   readonly target = signal<DropTarget | null>(null);
 
   private readonly zones = new Set<Zone>();
+  private readonly activeAnims = new Set<Animation>();
   private press: Press | null = null;
   private session: Session | null = null;
+  private activePreview: HTMLElement | null = null;
   private settling = false;
+  private destroyed = false;
   private savedBodyStyles: { cursor: string; userSelect: string; webkitUserSelect: string; dragCursor: string } | null = null;
 
+  private get win(): Window | null {
+    return this.doc.defaultView;
+  }
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.restoreBodyDragStyles());
+    inject(DestroyRef).onDestroy(() => this.teardown());
   }
 
   register(zone: Zone): () => void {
@@ -94,19 +101,25 @@ export class HeroDrag {
 
   /** `pointerdown` on a hero's slot. */
   start(event: PointerEvent, slot: HTMLElement, heroId: string, from: string): void {
-    if (event.button !== 0 || this.press || this.session || this.settling) return;
+    if (this.destroyed || event.button !== 0 || this.press || this.session || this.settling) return;
+    const win = this.win;
+    if (!win) return;
     const touch = event.pointerType !== 'mouse';
     this.press = { slot, heroId, from, pointerId: event.pointerId, touch, x0: event.clientX, y0: event.clientY, x: event.clientX, y: event.clientY };
-    if (touch) this.press.timer = setTimeout(() => this.press && this.begin(this.press), TOUCH_DELAY);
-    window.addEventListener('pointermove', this.onMove, { passive: true });
-    window.addEventListener('pointerup', this.onUp);
-    window.addEventListener('pointercancel', this.onCancel);
-    window.addEventListener('keydown', this.onKey);
+    if (touch) {
+      this.press.timer = setTimeout(() => {
+        if (!this.destroyed && this.press) this.begin(this.press);
+      }, TOUCH_DELAY);
+    }
+    win.addEventListener('pointermove', this.onMove, { passive: true });
+    win.addEventListener('pointerup', this.onUp);
+    win.addEventListener('pointercancel', this.onCancel);
+    win.addEventListener('keydown', this.onKey);
     // Not passive: once a touch drag has started, its moves must not scroll the page. The touch events also carry the
     // drag on their own when the browser sends `pointercancel` (it took the gesture for a scroll) after the long press.
-    document.addEventListener('touchmove', this.onTouchMove, { passive: false });
-    document.addEventListener('touchend', this.onTouchEnd);
-    document.addEventListener('touchcancel', this.onTouchCancel);
+    this.doc.addEventListener('touchmove', this.onTouchMove, { passive: false });
+    this.doc.addEventListener('touchend', this.onTouchEnd);
+    this.doc.addEventListener('touchcancel', this.onTouchCancel);
     slot.addEventListener('contextmenu', this.onContextMenu);
   }
 
@@ -130,11 +143,15 @@ export class HeroDrag {
   };
 
   private readonly onUp = (e: PointerEvent): void => {
-    if (this.session && e.pointerId === this.session.pointerId) this.finish(true);
+    const active = this.session ?? this.press;
+    if (!active || e.pointerId !== active.pointerId) return;
+    if (this.session) this.finish(true);
     else this.release();
   };
 
-  private readonly onCancel = (): void => {
+  private readonly onCancel = (e: PointerEvent): void => {
+    const active = this.session ?? this.press;
+    if (!active || e.pointerId !== active.pointerId) return;
     // A touch drag goes on with the touch events (onTouchMove / onTouchEnd).
     if (this.session?.touch) return;
     if (this.session) this.finish(false);
@@ -175,6 +192,7 @@ export class HeroDrag {
   private begin(p: Press): void {
     clearTimeout(p.timer);
     this.press = null;
+    if (this.destroyed) return;
     const tile = p.slot.querySelector('ac-hero-tile') as HTMLElement | null;
     const rect = (tile ?? p.slot).getBoundingClientRect();
     const preview = (tile ?? p.slot).cloneNode(true) as HTMLElement;
@@ -194,12 +212,13 @@ export class HeroDrag {
       willChange: 'transform',
     });
     this.doc.body.appendChild(preview);
+    this.activePreview = preview;
     this.setBodyDragStyles();
     // Grab point: where the button went down on the tile, not where the pointer is now (a quick gesture is already
     // far from it at its first move), so the art stays under the finger at the spot it was taken by.
     this.session = { ...p, preview, dx: p.x0 - rect.left, dy: p.y0 - rect.top };
     this.placePreview();
-    navigator.vibrate?.(8);
+    this.win?.navigator?.vibrate?.(8);
 
     const zone = [...this.zones].find((z) => z.list === p.from);
     const index = zone ? this.slotsOf(zone).indexOf(p.slot) : -1;
@@ -216,10 +235,11 @@ export class HeroDrag {
   /** One frame: auto-scroll, then the landing place under the pointer. Runs while the drag lasts. */
   private scheduleFrame(): void {
     const s = this.session;
-    if (!s || s.frame !== undefined) return;
-    s.frame = requestAnimationFrame(() => {
+    const win = this.win;
+    if (!s || s.frame !== undefined || !win || this.destroyed) return;
+    s.frame = win.requestAnimationFrame(() => {
       s.frame = undefined;
-      if (this.session !== s) return;
+      if (this.destroyed || this.session !== s) return;
       const scrolled = this.autoScroll(s);
       this.updateTarget(s);
       if (scrolled) this.scheduleFrame();
@@ -237,16 +257,23 @@ export class HeroDrag {
       else if (r.bottom - s.y < EDGE / 2) z.items.scrollTop += speed((r.bottom - s.y) * 2);
       if (z.items.scrollTop !== before) return true;
     }
+    const win = this.win;
+    if (!win) return false;
     const top = this.pageTop();
-    const before = window.scrollY;
-    if (s.y - top < EDGE) window.scrollBy(0, -speed(Math.max(0, s.y - top)));
-    else if (window.innerHeight - s.y < EDGE) window.scrollBy(0, speed(window.innerHeight - s.y));
-    return window.scrollY !== before;
+    const before = win.scrollY;
+    if (s.y - top < EDGE) win.scrollBy(0, -speed(Math.max(0, s.y - top)));
+    else if (win.innerHeight - s.y < EDGE) win.scrollBy(0, speed(win.innerHeight - s.y));
+    return win.scrollY !== before;
   }
 
   /** Top of the page content, under the site's fixed header. */
   private pageTop(): number {
-    return parseFloat(getComputedStyle(this.doc.documentElement).getPropertyValue('--ac-page-top')) || 0;
+    const win = this.win;
+    return win ? parseFloat(win.getComputedStyle(this.doc.documentElement).getPropertyValue('--ac-page-top')) || 0 : 0;
+  }
+
+  private prefersReducedMotion(): boolean {
+    return Boolean(this.win?.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   }
 
   private updateTarget(s: Session): void {
@@ -283,6 +310,10 @@ export class HeroDrag {
 
   /** Runs `change`, then slides every hero of the lists from where it was to where the new layout puts it. */
   private animateLayout(change: () => void): void {
+    if (this.destroyed || this.prefersReducedMotion()) {
+      change();
+      return;
+    }
     const before = new Map<HTMLElement, DOMRect>();
     for (const z of this.zones) {
       for (const el of z.items.querySelectorAll<HTMLElement>(':scope > .slot, :scope > .drop-slot')) before.set(el, el.getBoundingClientRect());
@@ -290,14 +321,22 @@ export class HeroDrag {
     change();
     afterNextRender(
       {
-        read: () => {
+        earlyRead: () => {
+          if (this.destroyed) return [] as { el: HTMLElement; dx: number; dy: number }[];
+          const moves: { el: HTMLElement; dx: number; dy: number }[] = [];
           for (const [el, old] of before) {
             if (!el.isConnected) continue;
             const now = el.getBoundingClientRect();
             const dx = old.left - now.left;
             const dy = old.top - now.top;
-            if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-            el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], SLIDE);
+            if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) moves.push({ el, dx, dy });
+          }
+          return moves;
+        },
+        write: (moves) => {
+          if (this.destroyed) return;
+          for (const { el, dx, dy } of moves) {
+            el.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], SLIDE);
           }
         },
       },
@@ -309,7 +348,7 @@ export class HeroDrag {
   private finish(commit: boolean): void {
     const s = this.session;
     if (!s) return;
-    if (s.frame !== undefined) cancelAnimationFrame(s.frame);
+    if (s.frame !== undefined) this.win?.cancelAnimationFrame(s.frame);
     this.session = null;
     this.removeListeners(s.slot);
     this.settling = true;
@@ -320,6 +359,11 @@ export class HeroDrag {
     const target = commit ? this.target() : null;
     const back = !target || (target.list === POOL_LIST && s.from === POOL_LIST);
     const done = () => {
+      if (this.destroyed) {
+        s.preview.remove();
+        if (this.activePreview === s.preview) this.activePreview = null;
+        return;
+      }
       if (!back && target) {
         this.store.apply((r) => moveRanking(r, s.heroId, target));
       }
@@ -329,6 +373,7 @@ export class HeroDrag {
         {
           write: () => {
             s.preview.remove();
+            if (this.activePreview === s.preview) this.activePreview = null;
             this.restoreBodyDragStyles();
           },
         },
@@ -343,7 +388,21 @@ export class HeroDrag {
       const index = zone ? this.slotsOf(zone).indexOf(s.slot) : 0;
       this.animateLayout(() => this.target.set({ list: s.from, index: Math.max(0, index) }));
     }
-    afterNextRender({ read: () => this.settle(s, back, done) }, { injector: this.injector });
+    afterNextRender(
+      {
+        earlyRead: () => {
+          if (this.destroyed) return null;
+          const to = back && s.from === POOL_LIST ? s.slot : (this.doc.querySelector('.drop-slot') as HTMLElement | null);
+          const fade = !to || (!back && this.target()?.list === POOL_LIST);
+          return { fade, rect: !fade && to ? to.getBoundingClientRect() : null };
+        },
+        write: (info) => {
+          if (this.destroyed || !info) return;
+          this.settle(s, info.fade, info.rect, done);
+        },
+      },
+      { injector: this.injector },
+    );
   }
 
   /** The target under the release point, without waiting for the next frame. */
@@ -353,20 +412,54 @@ export class HeroDrag {
     this.session = null;
   }
 
-  private settle(s: Session, back: boolean, done: () => void): void {
-    const to = back && s.from === POOL_LIST ? s.slot : (this.doc.querySelector('.drop-slot') as HTMLElement | null);
-    if (!to || (!back && this.target()?.list === POOL_LIST)) {
-      s.preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 }).finished.then(done, done);
-      s.preview.style.opacity = '0';
+  private settle(s: Session, fade: boolean, rect: DOMRect | null, done: () => void): void {
+    if (this.prefersReducedMotion() || typeof s.preview.animate !== 'function') {
+      done();
       return;
     }
-    const r = to.getBoundingClientRect();
+    const track = (anim: Animation) => {
+      this.activeAnims.add(anim);
+      const onDone = () => {
+        this.activeAnims.delete(anim);
+        done();
+      };
+      anim.finished.then(onDone, onDone);
+    };
+    if (fade || !rect) {
+      const anim = s.preview.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120 });
+      s.preview.style.opacity = '0';
+      track(anim);
+      return;
+    }
     s.preview.classList.add('is-settling');
     const anim = s.preview.animate(
-      [{ transform: s.preview.style.transform }, { transform: `translate3d(${r.left}px, ${r.top}px, 0) rotate(0deg) scale(1)` }],
+      [{ transform: s.preview.style.transform }, { transform: `translate3d(${rect.left}px, ${rect.top}px, 0) rotate(0deg) scale(1)` }],
       { duration: SETTLE_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' },
     );
-    anim.finished.then(done, done);
+    track(anim);
+  }
+
+  private teardown(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.release();
+    if (this.session) {
+      if (this.session.frame !== undefined) this.win?.cancelAnimationFrame(this.session.frame);
+      this.removeListeners(this.session.slot);
+      this.session.preview.remove();
+      this.session = null;
+    }
+    if (this.activePreview) {
+      this.activePreview.remove();
+      this.activePreview = null;
+    }
+    for (const anim of this.activeAnims) anim.cancel();
+    this.activeAnims.clear();
+    this.settling = false;
+    this.dragging.set(null);
+    this.target.set(null);
+    this.zones.clear();
+    this.restoreBodyDragStyles();
   }
 
   private release(): void {
@@ -405,13 +498,14 @@ export class HeroDrag {
   }
 
   private removeListeners(slot: HTMLElement): void {
-    window.removeEventListener('pointermove', this.onMove);
-    window.removeEventListener('pointerup', this.onUp);
-    window.removeEventListener('pointercancel', this.onCancel);
-    window.removeEventListener('keydown', this.onKey);
-    document.removeEventListener('touchmove', this.onTouchMove);
-    document.removeEventListener('touchend', this.onTouchEnd);
-    document.removeEventListener('touchcancel', this.onTouchCancel);
+    const win = this.win;
+    win?.removeEventListener('pointermove', this.onMove);
+    win?.removeEventListener('pointerup', this.onUp);
+    win?.removeEventListener('pointercancel', this.onCancel);
+    win?.removeEventListener('keydown', this.onKey);
+    this.doc.removeEventListener('touchmove', this.onTouchMove);
+    this.doc.removeEventListener('touchend', this.onTouchEnd);
+    this.doc.removeEventListener('touchcancel', this.onTouchCancel);
     slot.removeEventListener('contextmenu', this.onContextMenu);
   }
 }

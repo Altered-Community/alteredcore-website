@@ -1,11 +1,11 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkConnectedOverlay, CdkOverlayOrigin, createRepositionScrollStrategy, type ConnectedPosition } from '@angular/cdk/overlay';
 import { _getEventTarget } from '@angular/cdk/platform';
-import { Component, ElementRef, Injector, afterNextRender, computed, forwardRef, inject, input, model, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, forwardRef, inject, input, linkedSignal, model, signal, viewChild } from '@angular/core';
 import { NG_VALUE_ACCESSOR } from '@angular/forms';
 import { AcIcon } from '../../icon';
 import { nextId, ValueAccessor } from '../value-accessor';
-import { normalizeSearch } from '../option-list';
+import { highlightMatch, normalizeSearch } from '../option-list';
 
 export interface AcOption<T = string> {
   value: T;
@@ -61,7 +61,6 @@ export class AcSelect extends ValueAccessor<string> {
   readonly searchable = input<'auto' | boolean>('auto');
   readonly searchPlaceholder = input($localize`:@@ui.select.search:Rechercher…`);
   readonly disabled = input(false);
-  private readonly formDisabled = signal(false);
   protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
 
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
@@ -76,7 +75,6 @@ export class AcSelect extends ValueAccessor<string> {
   protected readonly scrollStrategy = createRepositionScrollStrategy(this.injector);
   protected readonly open = signal(false);
   protected readonly query = signal('');
-  protected readonly active = signal(-1);
   /** Width of the field when the list opens: the panel is at least as wide. */
   protected readonly panelMinWidth = signal(0);
   private typed = '';
@@ -87,7 +85,9 @@ export class AcSelect extends ValueAccessor<string> {
     const s = this.searchable();
     return s === 'auto' ? this.options().length >= SEARCH_FROM : s;
   });
-  protected readonly triggerName = computed(() => (this.label() ? null : `${this.ariaLabel()}, ${this.selected()?.label ?? ''}`));
+  protected readonly triggerName = computed(() =>
+    this.label() ? null : [this.ariaLabel(), this.selected()?.label].filter(Boolean).join(', ') || null,
+  );
 
   /** Options without a group first, then the groups, filtered by the search (names, then group names). */
   protected readonly view = computed(() => {
@@ -113,7 +113,27 @@ export class AcSelect extends ValueAccessor<string> {
     const rows = [...loose, ...groups.flatMap((g) => g.rows)].sort((a, b) => a.index - b.index);
     return { loose, groups, rows };
   });
-  protected readonly activeId = computed(() => (this.open() && this.active() >= 0 ? this.optionId(this.active()) : null));
+  protected readonly active = linkedSignal<Row[], number>({
+    source: () => this.view().rows,
+    computation: (rows, prev) => {
+      if (!prev || prev.value < 0) return -1;
+      if (prev.value < rows.length && !rows[prev.value].option.disabled) return prev.value;
+      return rows.findIndex((r) => !r.option.disabled);
+    },
+  });
+  protected readonly activeId = computed(() => {
+    const i = this.active();
+    return this.open() && i >= 0 && i < this.view().rows.length ? this.optionId(i) : null;
+  });
+
+  constructor() {
+    super();
+    effect(() => {
+      if (this.isDisabled() && this.open()) {
+        this.dismiss();
+      }
+    });
+  }
 
   protected optionId(i: number): string {
     return `${this.id}-o${i}`;
@@ -122,15 +142,13 @@ export class AcSelect extends ValueAccessor<string> {
     return `${this.id}-g${i}`;
   }
   protected highlight(label: string): { before: string; match: string; after: string } {
-    const q = normalizeSearch(this.query().trim());
-    const i = q ? normalizeSearch(label).indexOf(q) : -1;
-    return i < 0 ? { before: label, match: '', after: '' } : { before: label.slice(0, i), match: label.slice(i, i + q.length), after: label.slice(i + q.length) };
+    return highlightMatch(label, this.query());
   }
   protected readonly noResults = computed(() => $localize`:@@ui.select.noResults:Aucun résultat pour « ${this.query().trim()}:query: »`);
   protected readonly noOptions = $localize`:@@ui.select.noOptions:Aucune option`;
 
-  setDisabledState(disabled: boolean): void {
-    this.formDisabled.set(disabled);
+  override writeValue(v: string | null | undefined): void {
+    this.value.set(v ?? '');
   }
 
   protected focusTrigger(): void {
@@ -156,7 +174,7 @@ export class AcSelect extends ValueAccessor<string> {
   }
 
   protected pick(row: Row): void {
-    if (row.option.disabled) return;
+    if (this.isDisabled() || row.option.disabled) return;
     if (row.option.value !== this.value()) this.emit(row.option.value);
     this.onTouched();
     this.close();
@@ -275,7 +293,11 @@ export class AcSelect extends ValueAccessor<string> {
   private move(step: 1 | -1, from = this.active()): void {
     const rows = this.view().rows;
     const n = rows.length;
-    let i = from;
+    if (!n) {
+      this.active.set(-1);
+      return;
+    }
+    let i = from < 0 && step < 0 ? 0 : from;
     for (let k = 0; k < n; k++) {
       i = (i + step + n) % n;
       if (!rows[i].option.disabled) {

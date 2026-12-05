@@ -1,5 +1,5 @@
 @if (bp.compact()) {
-  <ac-app-bar title="Deck">
+  <ac-app-bar title="Deck" i18n-title="@@title.deck">
     <ac-back-button leading fallback="/pages/decks" />
     <!-- Nothing to act on when the deck could not be opened (one node per block, for the [actions] slot). Until the owner
          is known (deck opening, account list loading), skeletons: a « Modifier » shown then removed would mislead. -->
@@ -23,14 +23,17 @@
     <ac-badge [tone]="info().badgeTone">{{ info().label }}</ac-badge>
     <!-- No legality badge while the decks API has not computed it (state 'unknown'), as on the site. -->
     @if (legality().state === 'legal') {
-      <ac-badge tone="green" icon="check" i18n="@@deck.page.legal">Légal</ac-badge>
+      <button type="button" class="legal-details" aria-haspopup="dialog" aria-label="Légal : voir les règles du format" i18n-aria-label="@@deck.bar.legalDetails" (click)="showLegality()">
+        <ac-badge tone="green" icon="check" i18n="@@deck.page.legal">Légal</ac-badge>
+        <ac-icon name="chevron-right" [size]="16" />
+      </button>
     } @else if (legality().state === 'illegal') {
       <button type="button" class="legal-details" aria-haspopup="dialog" aria-label="Non légal : voir le détail" i18n-aria-label="@@deck.page.illegalDetails" (click)="showLegality()">
         <ac-badge tone="orange" icon="circle-alert" i18n="@@deck.page.illegal">Non légal</ac-badge>
         <ac-icon name="chevron-right" [size]="16" />
       </button>
     }
-    @if (deck.isDraft()) {
+    @if (deck.isDraft() && canArchive()) {
       <ac-badge tone="neutral" i18n="@@ui.deckCard.draft">Archivé</ac-badge>
     }
     <ac-badge tone="neutral" [icon]="deck.isPublic() ? 'eye' : 'lock'">{{ deck.isPublic() ? visibilityLabels.public : visibilityLabels.private }}</ac-badge>
@@ -81,10 +84,12 @@
             <button acButton variant="secondary" size="sm" icon="copy" (click)="copyList()" i18n="@@deck.page.copyList">Copier la liste</button>
             <button acButton variant="secondary" size="sm" icon="copy-plus" (click)="duplicate()" i18n="@@deck.page.duplicate">Dupliquer</button>
             @if (deck.owned()) {
-              @if (deck.isDraft()) {
-                <button acButton variant="secondary" size="sm" icon="archive-restore" (click)="toggleArchived()" i18n="@@deck.page.unarchive">Désarchiver</button>
-              } @else {
-                <button acButton variant="secondary" size="sm" icon="archive" (click)="toggleArchived()" i18n="@@deck.page.archive">Archiver</button>
+              @if (canArchive()) {
+                @if (deck.isDraft()) {
+                  <button acButton variant="secondary" size="sm" icon="archive-restore" [disabled]="archiving()" (click)="toggleArchived()" i18n="@@deck.page.unarchive">Désarchiver</button>
+                } @else {
+                  <button acButton variant="secondary" size="sm" icon="archive" [disabled]="archiving()" (click)="toggleArchived()" i18n="@@deck.page.archive">Archiver</button>
+                }
               }
               <button acButton variant="danger" size="sm" icon="trash-2" (click)="remove()" i18n="@@deck.page.delete">Supprimer</button>
             }
@@ -112,7 +117,7 @@
           <div class="m-top">
             <span class="m-thumb">
               @if (deck.hero(); as h) {
-                <ac-card-art [reference]="h.reference" [faction]="h.faction" placeholder="" position="center 20%" />
+                <ac-card-art [reference]="h.reference" [sources]="deck.heroArt()" [faction]="h.faction" placeholder="" position="center 20%" />
               }
             </span>
             <div class="m-meta">
@@ -127,7 +132,7 @@
           </div>
           <ng-container [ngTemplateOutlet]="badges" />
           <div class="m-counts">
-            <span i18n="@@deck.page.cardCount"><strong>{{ deck.total() }}</strong> cartes</span>
+            <span><strong>{{ deck.total() }}</strong>{{ ' ' }}<ng-container i18n="@@deck.page.cardCount">{deck.total(), plural, =0 {carte} =1 {carte} other {cartes}}</ng-container></span>
             <span class="sep" aria-hidden="true"></span>
             <ac-rarity-summary [counts]="deck.stats().rarity" [gap]="12" />
           </div>
@@ -187,7 +192,7 @@
             @if (deck.opening()) {
               <span acSkeleton="panel" class="stats-skeleton"></span>
             } @else {
-              <ac-collapsible title="Stats" class="m-stats" [(open)]="statsOpen">
+              <ac-collapsible title="Stats" i18n-title="@@panel.stats" class="m-stats" [(open)]="statsOpen">
                 <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" />
               </ac-collapsible>
             }
