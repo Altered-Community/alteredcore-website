@@ -3,6 +3,7 @@ import type { DeckImageSource } from '../../shared/domain/deck-image';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayRef } from '../../../ui/overlay';
 import { runDeckImageAction, type DeckImageAction } from '../deck-image-actions';
+import { handleMenuKeydown } from '../menu-keydown';
 
 export interface DeckActionsData {
   canDelete?: boolean;
@@ -34,6 +35,7 @@ export class DeckActionsSheet {
   protected readonly canDelete = this.ref.data?.canDelete === true;
   protected readonly imageSource = this.ref.data?.image ?? null;
   protected readonly archived = this.ref.data?.archived ?? null;
+  protected readonly onMenuKeydown = handleMenuKeydown;
 
   protected image(action: DeckImageAction): void {
     if (!this.imageSource) return;

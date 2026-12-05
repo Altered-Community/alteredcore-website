@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { computed, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, type Data, type ParamMap } from '@angular/router';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
@@ -64,6 +64,7 @@ describe('DeckPage', () => {
     }));
 
     TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),

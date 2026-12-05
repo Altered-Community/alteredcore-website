@@ -164,7 +164,7 @@ export class EquinoxImport {
     // The list follows the deck being imported.
     afterRenderEffect(() => {
       const i = this.currentIndex();
-      if (i >= 0) this.list()?.nativeElement.children[i]?.scrollIntoView({ block: 'nearest' });
+      if (i >= 0) this.list()?.nativeElement.children[i]?.scrollIntoView?.({ block: 'nearest' });
     });
     const guard = (e: BeforeUnloadEvent) => {
       if (this.isRunning()) e.preventDefault();

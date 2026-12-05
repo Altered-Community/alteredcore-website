@@ -181,4 +181,61 @@ describe('SearchResults digital ownership read-only badge', () => {
     });
     fixture.destroy();
   });
+
+  it('replaces skeleton DOM nodes when loaded cards arrive so initial skeletons never shift offscreen (CLS)', async () => {
+    setRuntimeConfigForTests({
+      services: {
+        cards: 'https://cards.alteredcore.org',
+        cdn: 'https://cdn.alteredcore.org',
+        uniques: 'https://search.altered.re',
+      },
+      flags: {},
+    });
+    TestBed.configureTestingModule({
+      imports: [SearchResults],
+      providers: [
+        CardSearchStore,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AuthSession, useValue: makeAuth(false) },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const store = TestBed.inject(CardSearchStore);
+    const fixture = TestBed.createComponent(SearchResults);
+    fixture.componentRef.setInput('browse', true);
+    fixture.componentRef.setInput('source', 'all');
+    fixture.componentRef.setInput('layout', 'grid');
+    fixture.detectChanges();
+    flushFormats(http);
+
+    store.setWantMore(true);
+    store.configure('all', null);
+    TestBed.tick();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const initial = Array.from(el.querySelectorAll('span.ac-skeleton--card'));
+    expect(initial.length).toBe(6);
+
+    http.expectOne((r) => r.url.includes('/api/v2/search')).flush({
+      iter: { total: 100, page: 1 },
+      cards: [{ reference: 'ALT_CORE_B_AX_01_C', name: { en: 'Akesha' }, rarity: { reference: 'COMMON' } }],
+    });
+    await new Promise((r) => setTimeout(r));
+    TestBed.tick();
+    fixture.detectChanges();
+
+    const tail = Array.from(el.querySelectorAll('span.ac-skeleton--card'));
+    expect(tail.length).toBe(3);
+    for (const node of tail) {
+      expect(initial.includes(node)).toBe(false);
+    }
+
+    http.match(() => true).forEach((r) => {
+      if (!r.cancelled) r.flush({ iter: { total: 100, page: 2 }, cards: [] });
+    });
+    fixture.destroy();
+  });
 });

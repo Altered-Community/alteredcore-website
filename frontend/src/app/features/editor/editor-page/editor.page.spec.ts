@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { computed, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter, type Data, type ParamMap, type RouterStateSnapshot } from '@angular/router';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
@@ -96,6 +96,7 @@ describe('EditorPage', () => {
     const load = vi.fn((id: string) => deckId.set(id));
 
     TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -299,6 +300,7 @@ describe('EditorPage', () => {
     TestBed.resetTestingModule();
     const second = setup({ id: 'copy-2', view: 'apercu' });
     expect(second.cmp.notice()).toBe('Deck dupliqué.');
+    second.fixture.destroy();
   });
 
   it('renders alert load-error with sign-in CTA, resets PageTitle, encodes base URL, and fixes missing-hero label & pluralization (WND-058, WND-060, WND-063, WND-065, WND-074, WND-078)', () => {

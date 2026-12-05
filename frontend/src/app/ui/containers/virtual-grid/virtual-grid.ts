@@ -95,7 +95,6 @@ export class AcVirtualGrid<T> {
 
   /** Columns from the computed grid template, row height from the first cell (fractional, so padding does not drift). */
   private measure(): void {
-    if (this.slice().length === 0) return;
     const el = this.host.nativeElement;
     const cell = el.firstElementChild;
     if (!cell) return;

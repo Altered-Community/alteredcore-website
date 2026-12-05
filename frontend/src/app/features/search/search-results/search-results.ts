@@ -49,7 +49,11 @@ export class SearchResults {
   /** Uniques are read, not only recognised: the grid keeps at most 7 columns. */
   readonly readable = input(false);
   protected readonly accountTab = computed(() => isAccountSource(this.activeSource()));
-  protected readonly skeletons = computed(() => Array.from({ length: this.search.cards().length ? 3 : 6 }));
+  /** Keyed by loaded count so page loads replace initial skeletons instead of moving DOM nodes below new rows (CLS). */
+  protected readonly skeletons = computed(() => {
+    const listed = this.search.cards().length;
+    return Array.from({ length: listed ? 3 : 6 }, (_, i) => `${listed}-${i}`);
+  });
 
   constructor() {
     // The families of the results: the copies a card counts and the print an added copy takes.

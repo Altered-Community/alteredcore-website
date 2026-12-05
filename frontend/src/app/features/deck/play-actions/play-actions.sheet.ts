@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import type { PlayZone } from '../../shared/domain/test-hand';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayRef } from '../../../ui/overlay';
+import { handleMenuKeydown } from '../menu-keydown';
 
 export type PlayAction = PlayZone | 'zoom';
 
@@ -16,4 +17,5 @@ export type PlayAction = PlayZone | 'zoom';
 export class PlayActionsSheet {
   protected readonly ref = inject<AcOverlayRef<PlayAction, { zone: PlayZone }>>(AcOverlayRef);
   protected readonly zone = this.ref.data.zone;
+  protected readonly onMenuKeydown = handleMenuKeydown;
 }

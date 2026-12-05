@@ -258,7 +258,7 @@ test.describe('ReBuilder in the shell · signed in', () => {
       const query = new URL((await request).url()).searchParams;
       expect(query.getAll('rarity[]')).toEqual([]);
       expect(query.getAll('cardType[]').length).toBeGreaterThan(1);
-      if (!compact) await expect(page.getByRole('group', { name: 'Rareté' }).getByRole('button', { name: 'U', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      if (!compact) await expect(page.getByRole('group', { name: 'Rareté' }).getByRole('button', { name: 'Unique', exact: true })).toHaveAttribute('aria-pressed', 'true');
       // The APIs give the Unique's costs only: its stats and effects come from the cards API (ALT_ALIZE_B_AX_32_U_2).
       const unique = tiles.locator('ac-unique-card');
       await expect(unique.locator('.main-text')).toContainText('Au Crépuscule');
@@ -562,7 +562,7 @@ test.describe('ReBuilder in the shell · Unified search & effects', () => {
     const columns = () => page.locator('ac-virtual-grid.grid').evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(' ').length);
     await expect(page.locator('ac-card-tile').first()).toBeVisible();
     const all = await columns();
-    await page.getByRole('group', { name: 'Rareté' }).getByRole('button', { name: 'U', exact: true }).click();
+    await page.getByRole('group', { name: 'Rareté' }).getByRole('button', { name: 'Unique', exact: true }).click();
     await expect(page.locator('ac-card-tile').first()).toBeVisible();
     expect(all).toBeGreaterThan(7);
     await expect.poll(columns).toBe(7);
@@ -577,7 +577,7 @@ test.describe('ReBuilder in the shell · Unified search & effects', () => {
     page.on('request', (r) => {
       if (r.url().includes('/api/v2/search')) searches.push(new URL(r.url()));
     });
-    await page.getByRole('group', { name: 'Rareté' }).getByRole('button', { name: 'U', exact: true }).click();
+    await page.getByRole('group', { name: 'Rareté' }).getByRole('button', { name: 'Unique', exact: true }).click();
     await expect(page.locator('ac-card-tile').first()).toBeVisible();
 
     /** Checks `text` (exact) in the criterion `index` of the open effect window: its list stays open. */
@@ -637,7 +637,7 @@ test.describe('ReBuilder in the shell · Unified search & effects', () => {
     await createDeck(page, `E2E uniques narrowing ${Date.now()}`);
     await expect(page.locator('ac-card-tile').first()).toBeVisible();
     if (compact) await page.getByRole('button', { name: /^Filtres/ }).first().click();
-    await page.getByRole('group', { name: 'Rareté' }).getByRole('button', { name: 'U', exact: true }).click();
+    await page.getByRole('group', { name: 'Rareté' }).getByRole('button', { name: 'Unique', exact: true }).click();
     await expect(page.locator('ac-card-tile').first()).toBeVisible();
 
     const narrowing = (editing: string) =>

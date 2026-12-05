@@ -36,7 +36,7 @@
         />
       }
       @if (search.loading() && grid.atEnd()) {
-        @for (s of skeletons(); track $index) {
+        @for (s of skeletons(); track s) {
           <span acSkeleton="card"></span>
         }
       }
@@ -89,7 +89,7 @@
           </div>
         }
         @if (search.loading() && listGrid.atEnd()) {
-          @for (s of skeletons(); track $index) {
+          @for (s of skeletons(); track s) {
             <span acSkeleton="control"></span>
           }
         }
