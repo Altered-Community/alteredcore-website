@@ -275,6 +275,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: var(--ac-space-1);
   padding: var(--ac-space-2) var(--ac-space-1);
   min-height: var(--ac-control-lg);
@@ -289,9 +290,8 @@
   background: color-mix(in srgb, var(--discover-faction) 14%, var(--ac-color-surface));
   border: 2px solid var(--discover-faction);
 }
-.discover-chip { position: relative; }
-/* "Recommended": a badge straddling the top edge of the chip, so every chip keeps the same height */
-.discover-chip__flag { position: absolute; top: calc(var(--ac-space-2) * -1); right: var(--ac-space-2); box-shadow: 0 0 0 2px var(--ac-color-surface); }
+/* "Recommended": inline inside the chip flow so it never overlaps the label or neighboring grid rows */
+.discover-chip__flag { max-width: 100%; }
 .discover-chip__icon { display: grid; place-items: center; width: var(--ac-space-8); height: var(--ac-space-8); font-size: var(--ac-space-6); line-height: 1; color: var(--discover-faction); }
 .discover-chip__logo { width: var(--ac-space-8); height: var(--ac-space-8); object-fit: contain; }
 @media (hover: hover) {
@@ -529,6 +529,7 @@
 /* Formats picker: the faction picker's pattern, in the primary colour */
 .discover-formats { --discover-faction: var(--ac-color-primary); }
 .discover-formats .discover-chips { grid-template-columns: repeat(2, 1fr); }
+.discover-formats .discover-chip { padding-inline: var(--ac-space-2); }
 .discover-format__links { display: flex; flex-direction: column; gap: var(--ac-space-1); margin: 0; }
 .discover-table {
   flex: 0 1 17.5rem;
