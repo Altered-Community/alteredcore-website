@@ -88,9 +88,9 @@ Number bubble, 20 px tall, at least 20 px wide, 11 px extra-bold.
 | Class | Colours |
 |---|---|
 | (default) | inverse / on-inverse (dark bubble in light theme, light in dark) |
-| `ac-count--success` | success / on-strong |
+| `ac-count--success` | success / on-success |
 | `ac-count--soft` | track / text-2 |
-| `ac-count--danger` | danger / on-strong |
+| `ac-count--danger` | danger / on-danger |
 
 ```php
 <a class="ac-menu__item" href="…"><?= ac_icon('bell') ?> <?= h(t('nav.notifications')) ?>

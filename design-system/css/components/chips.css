@@ -129,9 +129,9 @@
   justify-content: center;
   flex-shrink: 0;
 }
-.ac-count--success { background: var(--ac-color-success); color: var(--ac-color-on-strong); }
+.ac-count--success { background: var(--ac-color-success); color: var(--ac-color-on-success); }
 .ac-count--soft { background: var(--ac-color-track); color: var(--ac-color-text-2); }
-.ac-count--danger { background: var(--ac-color-danger); color: var(--ac-color-on-strong); }
+.ac-count--danger { background: var(--ac-color-danger); color: var(--ac-color-on-danger); }
 
 /* Avatar: initials in a circle. */
 .ac-avatar {

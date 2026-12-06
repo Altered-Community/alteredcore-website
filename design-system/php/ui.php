@@ -39,21 +39,30 @@ function dsDocumentStylesheets(): array {
  * manifest): 'light' reads `:root`, 'dark' reads `:root[data-theme='dark']` (then `:root`). A `var()`
  * value is resolved. null if missing.
  */
-function dsToken(string $name, string $theme = 'light'): ?string {
+function dsToken(string $name, string $theme = 'light', array $visited = []): ?string {
     static $blocks = null;
     if ($blocks === null) {
         $css = (string)file_get_contents(dsDir() . '/tokens/tokens.css');
+        // Strip CSS block comments before matching so commented examples/notes never leak.
+        $css = (string)preg_replace('#/\*.*?\*/#s', '', $css);
         $blocks = ['light' => '', 'dark' => ''];
-        if (preg_match('/^:root \{(.*?)^\}/ms', $css, $m)) $blocks['light'] = $m[1];
-        if (preg_match("/^:root\[data-theme='dark'\] \{(.*?)^\}/ms", $css, $m)) $blocks['dark'] = $m[1];
+        if (preg_match('/^:root\s*\{(.*?)^\}/ms', $css, $m)) $blocks['light'] = $m[1];
+        if (preg_match("/^:root\[data-theme=(['\"])dark\\1\]\s*\{(.*?)^\}/ms", $css, $m)) $blocks['dark'] = $m[2];
     }
+    if (!preg_match('/^--[\w-]+$/', $name) || isset($visited[$name]) || count($visited) >= 16) {
+        return null;
+    }
+    $visited[$name] = true;
     // The dark block only lists what changes: a token missing there takes its light value.
     $value = null;
+    $pattern = '/(?:^|[;\s])' . preg_quote($name, '/') . '\s*:\s*([^;]+);/m';
     foreach ($theme === 'dark' ? ['dark', 'light'] : ['light'] as $t) {
-        if (preg_match('/' . preg_quote($name, '/') . ':\s*([^;]+);/', $blocks[$t] ?? '', $m)) { $value = trim($m[1]); break; }
+        if (preg_match($pattern, $blocks[$t] ?? '', $m)) { $value = trim($m[1]); break; }
     }
     // A token that points at another one (var(--ac-…)) is resolved in the same theme.
-    if ($value !== null && preg_match('/^var\((--[\w-]+)\)$/', $value, $m)) return dsToken($m[1], $theme);
+    if ($value !== null && preg_match('/^var\(\s*(--[\w-]+)\s*\)$/', $value, $m)) {
+        return dsToken($m[1], $theme, $visited);
+    }
     return $value;
 }
 
@@ -96,15 +105,16 @@ function dsResolveIcon(string $ref, ?array &$extraClasses = null): ?string {
         return isset($icons[$ref]) ? $ref : null;
     }
     $name = null;
+    $faModifiers = '/^(fa|fas|far|fab|fa-(solid|regular|brands|light|thin|duotone|sharp|fw|xs|sm|lg|[0-9]+x|beat|beat-fade|bounce|fade|flip|flip-horizontal|flip-vertical|flip-both|shake|rotate-(90|180|270|by)|inverse|border|pull-left|pull-right|stack|stack-1x|stack-2x|ul|li))$/i';
     foreach (preg_split('/\s+/', $ref) as $cls) {
-        if (in_array($cls, ['fa-solid', 'fa-regular', 'fa-brands', 'fas', 'far', 'fab', 'fa', 'fa-fw'], true)) continue;
+        if (in_array(strtolower($cls), ['fa-spin', 'fa-pulse'], true)) { $extraClasses[] = 'ac-icon--spin'; continue; }
+        if (preg_match($faModifiers, $cls)) continue;
         if (strpos($cls, 'fa-') === 0 && $name === null) {
             $fa   = substr($cls, 3);
             $map  = dsFaMap();
             $cand = $map[$fa] ?? $fa;
             if (isset($icons[$cand])) { $name = $cand; continue; }
         }
-        if (in_array($cls, ['fa-spin', 'fa-pulse'], true)) { $extraClasses[] = 'ac-icon--spin'; continue; }
         if (strpos($cls, 'fa-') === 0) continue;
         $extraClasses[] = $cls;
     }
@@ -135,14 +145,18 @@ function ac_masked_email(string $email, string $tooltipClass = ''): string {
 }
 
 function ac_icon(string $ref, string $class = '', ?string $label = null): string {
-    if (preg_match('/(^|\s)(fak|fa-kit)(\s|$)/', $ref)) {
-        return '<i class="' . htmlspecialchars(trim($ref . ' ' . $class), ENT_QUOTES, 'UTF-8') . '" aria-hidden="true"></i>';
+    $hasLabel = $label !== null && $label !== '';
+    if (preg_match('/(^|\s)(fak|fa-kit)(\s|$)/i', $ref)) {
+        $a11y = $hasLabel
+            ? ' role="img" aria-label="' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '"'
+            : ' aria-hidden="true"';
+        return '<i class="' . htmlspecialchars(trim($ref . ' ' . $class), ENT_QUOTES, 'UTF-8') . '"' . $a11y . '></i>';
     }
     $extra = [];
     $name  = dsResolveIcon($ref, $extra);
     if ($name === null) return '';
     $classes = trim('ac-icon ' . implode(' ', $extra) . ' ' . $class);
-    $a11y    = $label !== null && $label !== ''
+    $a11y    = $hasLabel
         ? ' role="img" aria-label="' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '"'
         : ' aria-hidden="true" focusable="false"';
     return '<svg class="' . htmlspecialchars($classes, ENT_QUOTES, 'UTF-8') . '" viewBox="0 0 24 24" fill="none" stroke="currentColor"'

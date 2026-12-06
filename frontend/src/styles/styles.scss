@@ -44,8 +44,15 @@ body {
   margin-top: 0;
 }
 
-a {
+:where(a) {
   text-decoration: none;
+}
+
+/* Keep inline editorial/CMS links distinguishable without relying on colour alone (WCAG 1.4.1). */
+:where(.ac-prose, .news-detail-content, ac-rich-content) :where(a:not(.ac-button, .ac-chip, .ac-badge, .ac-menu__item, .ac-list__item, .btn, [class*='btn-'], .card, .altered-card-embed)) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: from-font;
 }
 
 button {
@@ -241,6 +248,7 @@ ac-icon > :is(.fak, .fa-kit) {
   padding: var(--ac-space-3) var(--ac-space-4);
   background: var(--ac-color-bg-subtle);
   border-top: 1px solid var(--ac-color-divider);
+  border-radius: 0 0 calc(var(--ac-radius-card) - 1px) calc(var(--ac-radius-card) - 1px);
 }
 
 .card-title {
@@ -404,45 +412,46 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 .align-items-baseline { align-items: baseline; }
 .justify-content-between { justify-content: space-between; }
 .justify-content-center { justify-content: center; }
+/* Bootstrap 5 spacing scale: 1=4px, 2=8px, 3=16px, 4=24px, 5=48px (matches .row.g-* and admin preview). */
 .gap-1 { gap: var(--ac-space-1); }
 .gap-2 { gap: var(--ac-space-2); }
-.gap-3 { gap: var(--ac-space-3); }
-.gap-4 { gap: var(--ac-space-4); }
+.gap-3 { gap: var(--ac-space-4); }
+.gap-4 { gap: var(--ac-space-6); }
 
 .m-0 { margin: 0; }
 .mx-auto { margin-inline: auto; }
 .my-2 { margin-block: var(--ac-space-2); }
-.my-3 { margin-block: var(--ac-space-3); }
-.my-4 { margin-block: var(--ac-space-4); }
+.my-3 { margin-block: var(--ac-space-4); }
+.my-4 { margin-block: var(--ac-space-6); }
 .mt-1 { margin-top: var(--ac-space-1); }
 .mt-2 { margin-top: var(--ac-space-2); }
-.mt-3 { margin-top: var(--ac-space-3); }
-.mt-4 { margin-top: var(--ac-space-4); }
-.mt-5 { margin-top: var(--ac-space-6); }
+.mt-3 { margin-top: var(--ac-space-4); }
+.mt-4 { margin-top: var(--ac-space-6); }
+.mt-5 { margin-top: var(--ac-space-12); }
 .mb-0 { margin-bottom: 0; }
 .mb-1 { margin-bottom: var(--ac-space-1); }
 .mb-2 { margin-bottom: var(--ac-space-2); }
-.mb-3 { margin-bottom: var(--ac-space-3); }
-.mb-4 { margin-bottom: var(--ac-space-4); }
-.mb-5 { margin-bottom: var(--ac-space-6); }
+.mb-3 { margin-bottom: var(--ac-space-4); }
+.mb-4 { margin-bottom: var(--ac-space-6); }
+.mb-5 { margin-bottom: var(--ac-space-12); }
 .ms-1 { margin-left: var(--ac-space-1); }
 .ms-2 { margin-left: var(--ac-space-2); }
 .me-1 { margin-right: var(--ac-space-1); }
 .me-2 { margin-right: var(--ac-space-2); }
 .p-0 { padding: 0; }
 .p-2 { padding: var(--ac-space-2); }
-.p-3 { padding: var(--ac-space-3); }
+.p-3 { padding: var(--ac-space-4); }
 .p-4 { padding: var(--ac-space-6); }
 .p-5 { padding: var(--ac-space-12); }
-.pt-3 { padding-top: var(--ac-space-3); }
+.pt-3 { padding-top: var(--ac-space-4); }
 .py-2 { padding-block: var(--ac-space-2); }
-.py-3 { padding-block: var(--ac-space-3); }
-.py-4 { padding-block: var(--ac-space-4); }
-.py-5 { padding-block: var(--ac-space-6); }
+.py-3 { padding-block: var(--ac-space-4); }
+.py-4 { padding-block: var(--ac-space-6); }
+.py-5 { padding-block: var(--ac-space-12); }
 .px-0 { padding-inline: 0; }
 .px-2 { padding-inline: var(--ac-space-2); }
-.px-3 { padding-inline: var(--ac-space-3); }
-.px-4 { padding-inline: var(--ac-space-4); }
+.px-3 { padding-inline: var(--ac-space-4); }
+.px-4 { padding-inline: var(--ac-space-6); }
 
 @media (min-width: 768px) {
   .p-md-4 { padding: var(--ac-space-6); }
@@ -462,10 +471,12 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 .fs-5 { font-size: var(--ac-font-size-title-sm); }
 .small { font-size: var(--ac-font-size-small); }
 .lead { font-size: var(--ac-font-size-title); font-weight: 300; line-height: 1.5; }
-.h1, .h2, .h3 { font: var(--ac-font-display); }
-.h4 { font-size: var(--ac-font-size-title-sm); font-weight: 700; line-height: 1.3; }
-.h5 { font-size: var(--ac-font-size-heading); font-weight: 700; line-height: 1.3; }
-.h6 { font-size: var(--ac-font-size-prose); font-weight: 700; line-height: 1.3; }
+.h1 { font: var(--ac-font-display); letter-spacing: var(--ac-letter-spacing-display); }
+.h2 { font: var(--ac-font-title); letter-spacing: var(--ac-letter-spacing-display); }
+.h3 { font-size: var(--ac-font-size-title-sm); font-weight: 800; line-height: 1.25; }
+.h4 { font: var(--ac-font-heading); }
+.h5 { font-size: var(--ac-font-size-prose); font-weight: 700; line-height: 1.3; }
+.h6 { font-size: var(--ac-font-size-body-strong); font-weight: 700; line-height: 1.35; }
 .text-uppercase { text-transform: uppercase; }
 .text-lowercase { text-transform: lowercase; }
 .text-capitalize { text-transform: capitalize; }
@@ -483,22 +494,33 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
   opacity: 1;
 }
 
-:where(ac-rich-content h2, ac-rich-content h3) {
+:where(ac-rich-content h1) {
   font: var(--ac-font-display);
   letter-spacing: var(--ac-letter-spacing-display);
+}
+
+:where(ac-rich-content h2) {
+  font: var(--ac-font-title);
+  letter-spacing: var(--ac-letter-spacing-display);
+}
+
+:where(ac-rich-content h3) {
+  font-size: var(--ac-font-size-title-sm);
+  font-weight: 800;
+  line-height: 1.25;
 }
 
 :where(ac-rich-content h4) {
   font: var(--ac-font-heading);
 }
 
-:where(ac-rich-content > :is(h1, h2, h3, h4, h5, h6), ac-rich-content.ac-prose :is(h1, h2, h3, h4, h5, h6)) {
-  color: var(--ac-color-text);
+/* Custom-themed CMS sections (e.g. dark dashboard wrappers like .sdu-wrap) inherit their container text color. */
+:where(ac-rich-content:not(.ac-prose) * :is(h1, h2, h3, h4, h5, h6)) {
+  color: inherit;
 }
 
-/* Custom-themed CMS sections (e.g. dark dashboard wrappers like .sdu-wrap) inherit their container text color. */
-:where(ac-rich-content * :is(h1, h2, h3, h4, h5, h6)) {
-  color: inherit;
+:where(ac-rich-content > :is(h1, h2, h3, h4, h5, h6), ac-rich-content.ac-prose :is(h1, h2, h3, h4, h5, h6)) {
+  color: var(--ac-color-text);
 }
 
 :where(*) {

@@ -61,6 +61,11 @@
   border-color: var(--ac-color-primary);
   box-shadow: 0 0 0 1px var(--ac-color-primary);
 }
+.ac-input:focus-visible,
+.ac-textarea:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
 .ac-input--subtle { background: var(--ac-color-bg-subtle); }
 .ac-input[aria-invalid='true'],
 .ac-textarea[aria-invalid='true'] { border-color: var(--ac-color-required); }
@@ -69,8 +74,8 @@
   background: var(--ac-color-bg-subtle);
   color: var(--ac-color-text-disabled);
 }
-/* Read only: shown, selectable, not editable. Subtle like disabled, but the value stays readable
-   and focus keeps only a plain border (a ring would invite typing). */
+/* Read only: shown, selectable, not editable. Subtle like disabled, value stays readable;
+   pointer focus skips the typing ring, while keyboard focus (:focus-visible) stays visible (WCAG 2.4.7). */
 .ac-input:read-only:not(:disabled),
 .ac-textarea:read-only:not(:disabled) {
   background: var(--ac-color-bg-subtle);
@@ -81,6 +86,11 @@
 .ac-textarea:read-only:not(:disabled):focus {
   border-color: var(--ac-color-border-control);
   box-shadow: none;
+}
+.ac-input:read-only:not(:disabled):focus-visible,
+.ac-textarea:read-only:not(:disabled):focus-visible {
+  outline: 2px solid var(--ac-color-focus);
+  outline-offset: 2px;
 }
 
 /* Input with a leading icon: <div class="ac-input-icon">{icon}<input class="ac-input"></div> */
@@ -138,7 +148,8 @@
   cursor: pointer;
 }
 .ac-select:focus {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--ac-color-primary);
   box-shadow: 0 0 0 1px var(--ac-color-primary);
 }

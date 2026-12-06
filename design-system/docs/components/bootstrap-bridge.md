@@ -39,7 +39,7 @@ loaded by `spa-entry.php`: the Angular SPA (`frontend/`) uses the `ac-*` classes
 | `.list-group` | Surface, dividers, primary-soft active item | `ac-list` |
 | `.accordion` | Surface, bold buttons, chevron inverted in dark | — |
 | `.modal`, `.modal-backdrop`, `.offcanvas` | Surface, dialog radius and shadow, scrim | `ac-dialog`, `ac-scrim` |
-| `.toast`, `.popover`, `.tooltip` | Surface and border | — |
+| `.toast`, `.popover`, `.tooltip` | Surface and border (`.tooltip`: inverse background and text) | — |
 | `.dropdown-menu`, `.dropdown-item`, `.dropdown-header` | Same look as `ac-menu` | `ac-menu`, `ac-menu__item`, `ac-menu__label` |
 | `.nav-tabs`, `.nav-pills` | Underline tabs, pills | `ac-tabs--underline`, `ac-tabs--pill` |
 | `.pagination` | Inverse current page, `--ac-radius-md` | `ac-pagination` |

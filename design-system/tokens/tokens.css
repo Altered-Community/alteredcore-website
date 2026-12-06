@@ -83,8 +83,10 @@
   /* ---------- Colours · semantic ---------- */
   --ac-color-success: #166534;
   --ac-color-success-soft: #e3f4e8;
+  --ac-color-on-success: #ffffff;
   --ac-color-danger: #9f2b1f;
   --ac-color-danger-soft: #fdecea;
+  --ac-color-on-danger: #ffffff;
   --ac-color-required: #b42318;        /* asterisk, danger button */
   --ac-color-accent: #5b2ea6;          /* Frontier / BGA badges */
   --ac-color-accent-soft: #efe7fb;
@@ -122,11 +124,11 @@
 
   /* ---------- Shell: home hero banner (text sits on the gradient or on the admin's banner image) ---------- */
   --ac-color-hero-from: #1050aa;
-  --ac-color-hero-to: #1976d2;
+  --ac-color-hero-to: #176cc4;
   --ac-color-on-hero: #ffffff;
-  --ac-color-on-hero-muted: rgba(255, 255, 255, 0.84);
-  --ac-color-hero-button: #2577e6;                 /* hero call to action: a brighter blue than the gradient */
-  --ac-color-hero-button-hover: #1a6ad6;
+  --ac-color-on-hero-muted: rgba(255, 255, 255, 0.92);
+  --ac-color-hero-button: #1d6dd8;                 /* hero call to action: a brighter blue than the gradient */
+  --ac-color-hero-button-hover: #165dc0;
   --ac-color-hero-button-border: #72b4f6;
   --ac-color-on-hero-button: #ffffff;
   /* image placeholder (news card without a picture) */
@@ -139,6 +141,9 @@
   --ac-color-scrim: rgba(12, 16, 24, 0.45);
   /* chevron of .ac-select, muted text colour */
   --ac-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233f5f94' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  /* Bootstrap bridge icons (.btn-close, .accordion-button::after) and unchecked switch knob */
+  --ac-icon-invert-filter: none;
+  --ac-switch-knob-svg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e");
   --ac-color-overlay-control: #14171f;             /* dark counter on a card */
   --ac-color-overlay-chip: rgba(10, 12, 18, 0.72); /* cost chips on artwork */
   --ac-color-overlay-label: rgba(10, 12, 18, 0.55);
@@ -250,10 +255,10 @@
   --ac-cards-type-character: #2f7d57;       /* starting-hand composition donut */
   --ac-cards-type-spell: #c9a84c;
   --ac-cards-type-other: #5b7aa8;
-  --ac-cards-status-complete: #3aa856;      /* playset: 3/3 (fills with white text) */
-  --ac-cards-status-extra: #1e7a3a;         /* playset: 4+ */
-  --ac-cards-status-progress: #d18a22;      /* playset: 1–2 */
-  --ac-cards-status-missing: #d64545;       /* playset: 0 */
+  --ac-cards-status-complete: #26823e;      /* playset: 3/3 (fills with white text) */
+  --ac-cards-status-extra: #166534;         /* playset: 4+ */
+  --ac-cards-status-progress: #9c630b;      /* playset: 1–2 */
+  --ac-cards-status-missing: #cc3636;       /* playset: 0 */
   --ac-cards-heatmap-0: #f1f2f4;            /* playset heatmap stops, blended in JS */
   --ac-cards-heatmap-50: #e2ba8d;
   --ac-cards-heatmap-100: #87c998;
@@ -343,7 +348,7 @@
   --ac-color-on-inverse: #111f36;
   --ac-color-on-strong: #ffffff;
 
-  --ac-color-primary: #4c9bf5;
+  --ac-color-primary: #5ea7f8;
   --ac-color-primary-strong: #7bbbff;
   --ac-color-primary-border: #2f5a9a;
   --ac-color-primary-soft: #1d3a66;
@@ -378,20 +383,23 @@
 
   --ac-color-success: #6cc990;
   --ac-color-success-soft: #15301f;
+  --ac-color-on-success: #0c1a32;
   --ac-color-danger: #f08a7e;
   --ac-color-danger-soft: #3a1b18;
-  --ac-color-required: #f27a6c;
+  --ac-color-on-danger: #0c1a32;
+  --ac-color-required: #f48376;
   --ac-color-accent: #b793f0;
   --ac-color-accent-soft: #2a1f40;
   --ac-color-warning: #e7a95c;
   --ac-color-warning-soft: #36260f;
-  --ac-color-like: #f27a6c;
+  --ac-color-like: #f48376;
 
   --ac-color-chart-main: #4c9bf5;
   --ac-color-chart-reserve: #a07ddb;
 
   --ac-color-scrim: rgba(0, 0, 0, 0.6);
   --ac-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3b8da' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ac-icon-invert-filter: invert(1) grayscale(100%) brightness(200%);
 
   --ac-color-hero-from: #173e86;
   --ac-color-hero-to: #2256ae;

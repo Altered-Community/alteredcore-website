@@ -64,7 +64,7 @@ The neutrals are blue-tinted: a very light blue page
 | `--ac-color-bg-subtle` | Hovered row, table header, subtle input, disabled field. |
 | `--ac-color-surface` | Cards, panels, menus, dialogs, inputs. |
 | `--ac-color-inverse` / `--ac-color-on-inverse` | High-emphasis fills and their text: counts, active pill tab, current page in pagination. Dark in the light theme, light in the dark theme. |
-| `--ac-color-on-strong` | White text on a strong, theme-independent colour: faction colour, artwork, user-chosen group colour, success count. |
+| `--ac-color-on-strong` | White text on a strong, theme-independent colour: faction colour, artwork, user-chosen group colour. |
 
 ## Colours · brand
 
@@ -83,8 +83,8 @@ The neutrals are blue-tinted: a very light blue page
 
 | Token | Role |
 |---|---|
-| `--ac-color-success`, `--ac-color-success-soft` | Done, valid, public. |
-| `--ac-color-danger`, `--ac-color-danger-soft` | Errors, invalid state. |
+| `--ac-color-success`, `--ac-color-success-soft`, `--ac-color-on-success` | Done, valid, public (and contrasting ink on solid `--ac-color-success`: white in light, dark in dark). |
+| `--ac-color-danger`, `--ac-color-danger-soft`, `--ac-color-on-danger` | Errors, invalid state (and contrasting ink on solid `--ac-color-danger` / `--ac-color-required`: white in light, dark in dark). |
 | `--ac-color-required` | Required asterisk, error text and border, danger buttons and menu items. |
 | `--ac-color-warning`, `--ac-color-warning-soft` | Something to check, pending. |
 | `--ac-color-info`, `--ac-color-info-soft` | Information (aliases of primary-strong / primary-soft). |
@@ -115,6 +115,7 @@ The neutrals are blue-tinted: a very light blue page
 | `--ac-shadow-on-image` | Text shadow for text over artwork. |
 | `--ac-color-scrim` | Backdrop behind dialogs, drawers, the loader. |
 | `--ac-select-chevron` | Chevron image of `.ac-select` (an SVG data URL in the muted colour, one per theme). |
+| `--ac-icon-invert-filter`, `--ac-switch-knob-svg` | Dark-theme icon inversion filter (`.btn-close`, `.accordion-button::after`) and unchecked switch knob SVG for the Bootstrap bridge. |
 | `--ac-color-overlay-control`, `-chip`, `-label`, `-strong`, `-light` | Controls and labels drawn over card artwork (counters, cost chips, lightbox, quantity badge, light buttons). |
 
 ## Typography

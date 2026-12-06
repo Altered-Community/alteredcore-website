@@ -38,7 +38,7 @@
 
 /* Same specificity as Bootstrap's reboot (which reads --bs-link-color-rgb): classes still win. */
 a { color: var(--ac-color-link); }
-a:hover { color: var(--ac-color-link-hover); }
+@media (hover: hover) { a:hover { color: var(--ac-color-link-hover); } }
 h1, .h1 { font-weight: 800; letter-spacing: var(--ac-letter-spacing-display); }
 h2, .h2, h3, .h3 { font-weight: 800; }
 h4, .h4, h5, .h5, h6, .h6 { font-weight: 700; }
@@ -58,8 +58,8 @@ hr { border-color: var(--ac-color-divider); opacity: 1; }
 
 .bg-primary { background-color: var(--ac-color-primary) !important; color: var(--ac-color-on-primary); }
 .bg-secondary { background-color: var(--ac-color-track) !important; color: var(--ac-color-text-2); }
-.bg-success { background-color: var(--ac-color-success) !important; color: var(--ac-color-on-strong); }
-.bg-danger { background-color: var(--ac-color-required) !important; color: var(--ac-color-on-strong); }
+.bg-success { background-color: var(--ac-color-success) !important; color: var(--ac-color-on-success); }
+.bg-danger { background-color: var(--ac-color-required) !important; color: var(--ac-color-on-danger); }
 .bg-warning { background-color: var(--ac-color-warning-soft) !important; color: var(--ac-color-warning); }
 .bg-info { background-color: var(--ac-color-info-soft) !important; color: var(--ac-color-info); }
 .bg-light, .bg-body-tertiary, .bg-body-secondary { background-color: var(--ac-color-bg-subtle) !important; }
@@ -169,9 +169,9 @@ hr { border-color: var(--ac-color-divider); opacity: 1; }
   --bs-btn-color: var(--ac-color-success);
   --bs-btn-hover-bg: var(--ac-color-success);
   --bs-btn-hover-border-color: var(--ac-color-success);
-  --bs-btn-hover-color: var(--ac-color-on-strong);
+  --bs-btn-hover-color: var(--ac-color-on-success);
   --bs-btn-active-bg: var(--ac-color-success);
-  --bs-btn-active-color: var(--ac-color-on-strong);
+  --bs-btn-active-color: var(--ac-color-on-success);
 }
 .btn-warning, .btn-outline-warning, .btn-info, .btn-outline-info {
   --bs-btn-bg: var(--ac-color-warning-soft);
@@ -205,8 +205,10 @@ hr { border-color: var(--ac-color-divider); opacity: 1; }
   --bs-btn-hover-color: var(--ac-color-link-hover);
   --bs-btn-font-weight: 600;
 }
-.btn-close { --bs-btn-close-focus-shadow: 0 0 0 2px var(--ac-color-focus); }
-:root[data-theme='dark'] .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
+.btn-close {
+  --bs-btn-close-focus-shadow: 0 0 0 2px var(--ac-color-focus);
+  filter: var(--ac-icon-invert-filter);
+}
 
 /* ---------- Forms ---------- */
 .form-label, .col-form-label {
@@ -263,7 +265,7 @@ hr { border-color: var(--ac-color-divider); opacity: 1; }
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac-color-primary) 35%, transparent);
 }
 .form-switch .form-check-input:not(:checked) { background-color: var(--ac-color-border-control); border-color: var(--ac-color-border-control); }
-.form-switch .form-check-input:not(:checked):not(:focus) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23fff'/%3e%3c/svg%3e"); }
+.form-switch .form-check-input:not(:checked):not(:focus) { --bs-form-switch-bg: var(--ac-switch-knob-svg); }
 .input-group-text {
   border-color: var(--ac-color-border-control);
   background-color: var(--ac-color-bg-subtle);
@@ -309,7 +311,7 @@ hr { border-color: var(--ac-color-divider); opacity: 1; }
   --bs-accordion-btn-focus-box-shadow: 0 0 0 2px var(--ac-color-focus);
 }
 .accordion-button { font-weight: 700; }
-:root[data-theme='dark'] .accordion-button::after { filter: invert(1) grayscale(100%) brightness(200%); }
+.accordion-button::after { filter: var(--ac-icon-invert-filter); }
 
 .modal {
   --bs-modal-bg: var(--ac-color-surface);
@@ -337,7 +339,8 @@ hr { border-color: var(--ac-color-divider); opacity: 1; }
   --bs-toast-header-bg: var(--ac-color-bg-subtle);
   --bs-toast-header-color: var(--ac-color-text);
 }
-.popover, .tooltip { --bs-popover-bg: var(--ac-color-surface); --bs-popover-border-color: var(--ac-color-border); }
+.popover { --bs-popover-bg: var(--ac-color-surface); --bs-popover-border-color: var(--ac-color-border); }
+.tooltip { --bs-tooltip-bg: var(--ac-color-inverse); --bs-tooltip-color: var(--ac-color-on-inverse); }
 
 /* ---------- Dropdown menu (same look as .ac-menu) ---------- */
 .dropdown-menu {
