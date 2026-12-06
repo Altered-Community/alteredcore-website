@@ -102,5 +102,32 @@ This project is licensed under **GPL-3.0** with an attribution requirement. If y
 Deployments to **preprod** (on push to `preprod`) and **production** (on push to `main`) are fully automated by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (also runnable manually via `workflow_dispatch`):
 
 1. **Build**: compiles the unified Angular 22 SPA on Node 22 (`cd frontend && npm ci && npm run build`) into `frontend/dist/`.
-2. **Allowlist sync (`lftp`)**: transfers only allowlisted directories, root files, and `frontend/dist/` over FTP/FTPS/SFTP (hash-gated per directory; server-only files such as `config.local.php`, `uploads/`, and admin-edited feature `.json` files — shipped as `.json.dist` — are preserved).
-3. **Bootstrap & DB migrations (SSH)**: runs `php sql/bootstrap.php` on the server to seed missing `.json` files from `.json.dist`, initialize a fresh schema, or apply pending SQL migrations.
+2. **Allowlist sync (`lftp`)**: transfers only allowlisted directories, root files, and `frontend/dist/` over FTPS/SFTP — plaintext `ftp` is rejected, and `DEPLOY_VERIFY_CERT` (`VERIFY_CERT`) must remain `'yes'` (hash-gated per directory; server-only files such as `config.local.php`, `uploads/`, and admin-edited feature `.json` files — shipped as `.json.dist` — are preserved).
+3. **Bootstrap & DB migrations (SSH)**: runs `php sql/bootstrap.php` on the server to seed missing `.json` files from `.json.dist`, initialize a fresh schema, or apply pending SQL migrations. On a brand-new empty DB (`COUNT(is_admin = 1) = 0`), `sql/bootstrap.php` provisions an initial `admin` Super Admin from `AC_INIT_ADMIN_PASSWORD` (env var or `config.local.php` constant), or prints a random 20-character password once to `STDERR`.
+
+### Required environment secrets & host verification
+
+Configure these per GitHub environment (`preprod` and `prod`). Both SFTP and SSH host verification **fail closed**: deployment aborts before sending `DEPLOY_PASSWORD` when a required verification value is missing or when `DEPLOY_VERIFY_CERT` is not `'yes'`.
+
+| Name | Type | Required | Purpose |
+|---|---|---|---|
+| `DEPLOY_PROTOCOL` | Variable or Secret | Yes | Transfer protocol: `sftp` or `ftps` (plaintext `ftp` is rejected). |
+| `DEPLOY_HOST` | Variable or Secret | Yes | Target server hostname (reused by `lftp` and SSH). |
+| `DEPLOY_USER` | Variable or Secret | Yes | Target server username (reused by `lftp` and SSH). |
+| `DEPLOY_PASSWORD` | Secret | Yes | Target server password (reused by `lftp` and SSH). |
+| `DEPLOY_SSH_KNOWN_HOSTS` / `SSH_KNOWN_HOSTS` | Variable or Secret (`DEPLOY_SSH_KNOWN_HOSTS`), or Secret (`SSH_KNOWN_HOSTS`) | When `DEPLOY_PROTOCOL=sftp` | OpenSSH `known_hosts` line(s) appended to `~/.ssh/known_hosts` with `sftp:auto-confirm no`. Resolved in order: `vars.DEPLOY_SSH_KNOWN_HOSTS`, `secrets.DEPLOY_SSH_KNOWN_HOSTS`, `secrets.SSH_KNOWN_HOSTS`. |
+| `SSH_HOST_FINGERPRINT` | Secret | Yes | SHA-256 host key fingerprint (`SHA256:<base64>`) verified by `appleboy/ssh-action` (`fingerprint`) before running `sql/bootstrap.php`. |
+| `DEPLOY_VERIFY_CERT` | Variable | Optional (default `'yes'`) | Mapped to `VERIFY_CERT` for `lftp`; must remain `'yes'` (any other value fails the job — TLS certificate verification cannot be disabled). |
+
+Optional environment variables: `DEPLOY_PORT` (default `22` for SFTP / `21` for FTPS), `DEPLOY_SSH_PORT` (default `22`), `DEPLOY_SERVER_DIR` (default `.` for `lftp` / `$HOME` for SSH), `DEPLOY_PARALLEL` (default `8`), and `PHP_BIN` (default `php`).
+
+Obtain the host verification values and cross-check them against your hosting provider before saving them:
+
+```bash
+# SFTP known_hosts entry (DEPLOY_SSH_KNOWN_HOSTS / SSH_KNOWN_HOSTS)
+ssh-keyscan -p <port> <host>
+
+# SSH SHA-256 fingerprint (SSH_HOST_FINGERPRINT) — copy the SHA256:<base64> column
+# for the negotiated host key type (e.g. ED25519)
+ssh-keyscan -p <ssh-port> <host> | ssh-keygen -E sha256 -lf -
+```

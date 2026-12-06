@@ -14,7 +14,7 @@ Zero-framework server core in plain PHP and SQL, paired with the Angular 22 publ
 
 ## Requirements
 
-- Apache with `mod_rewrite` enabled
+- Apache with `mod_rewrite` enabled (`mod_headers` recommended for `.htaccess` security headers and `Cache-Control: immutable` on hashed assets in `frontend/dist/browser/`)
 - PHP 8.4 (8.2 and 8.3 also run the code)
 - MariaDB 10.x
 
@@ -29,7 +29,7 @@ cp config.local.php.example config.local.php
 docker compose up --build
 ```
 
-Site available at **http://localhost:8080**. phpMyAdmin at **http://localhost:8081**. The demo admin account is `admin` / `admin` — change it before any public deployment.
+Site available at **http://localhost:8080** (`WEB_PORT` to override). phpMyAdmin at **http://localhost:8081** (`PMA_PORT` to override). Ports bind to `127.0.0.1` by default (set `BIND_ADDR` to override the `web` bind address; phpMyAdmin stays loopback-only). The demo admin account (`admin` / `admin`) comes from `AC_INIT_ADMIN_PASSWORD` in the local dev Compose files (`docker-compose.yml`, `docker-compose.stack.yml`) only — override or change it before any public deployment.
 
 To reset the database: `docker compose down -v && docker compose up`
 
@@ -51,15 +51,17 @@ cp config.local.php.example config.local.php
 cd frontend && npm ci && npm run build
 ```
 
-**3. Initialize the database and runtime files** — creates `uploads/`, seeds `.json` files from `.json.dist` if missing, creates the database if permitted, imports `sql/schema.sql` with `DB_PREFIX`, and baselines or applies migrations (idempotent):
+**3. Initialize the database and runtime files** — creates `uploads/`, seeds `.json` files from `.json.dist` if missing, creates the database if permitted, imports `sql/schema.sql` with `DB_PREFIX`, seeds the initial `admin` Super Admin when no `is_admin = 1` account exists, and baselines or applies migrations (idempotent):
 
 ```bash
-php sql/bootstrap.php
+AC_INIT_ADMIN_PASSWORD='your-strong-password' php sql/bootstrap.php
 ```
 
-*(Without SSH/CLI access, substitute `{prefix}` in `sql/schema.sql` and import it manually: `sed 's/{prefix}//g' sql/schema.sql | mariadb -u alteredcore -p alteredcore`.)*
+`sql/schema.sql` no longer ships a default password hash. If `AC_INIT_ADMIN_PASSWORD` is omitted (neither set as an environment variable nor defined as a constant in `config.local.php`), `sql/bootstrap.php` generates a random 20-character URL-safe password and prints it once to `STDERR`.
 
-**4. Log in** — the schema seeds a default admin account: `admin` / `admin`. Change the password immediately from the admin panel.
+*(Without SSH/CLI access, substitute `{prefix}` in `sql/schema.sql` and import it manually — e.g. `sed 's/{prefix}//g' sql/schema.sql | mariadb -u alteredcore -p alteredcore` — then generate a bcrypt hash locally with `php -r "echo password_hash('your-strong-password', PASSWORD_BCRYPT);"` and insert the initial Super Admin row manually into `{prefix}users` with `is_admin = 1`, `group_id = 1`, `admin_username = 'admin'`, and `admin_password_hash = '<hash>'`.)*
+
+**4. Log in** — sign in as `admin` with the password supplied via `AC_INIT_ADMIN_PASSWORD`, printed once to `STDERR` by `sql/bootstrap.php`, or hashed manually above. Remove any temporary `AC_INIT_ADMIN_PASSWORD` constant from `config.local.php` and store or rotate the password after first login.
 
 **5. Apache** — `mod_rewrite` must be enabled and `AllowOverride All` set. If the site runs in a subdirectory, set `BASE_URL` in `config.local.php`:
 
@@ -83,6 +85,17 @@ define('BASE_URL', '/alteredcore'); // leave empty if at domain root
 |---|---|
 | Card collection tracking | `COLLECTION_MODE` |
 | Community feedback form | `GITHUB_APP_*` — requires a GitHub App |
+
+### Security defaults
+
+See `config.local.php.example` for full comments on each constant.
+
+| Setting / behavior | Default | Notes |
+|---|---|---|
+| `SITE_URL` | unset | Recommended in production (e.g. `https://altered.re`). Canonical origin for RSS links (`pages/rss.php`) and deck preview QR codes (`features/cards/api/deck-image.php`); prevents `Host`-derived URLs and `Vary: Host` cache variance. |
+| `TOURNAMENTS_API_URL` | unset | Pins the Tournament Reports GameApi server-side base URL (`features/tournaments`) in `config.local.php` rather than the admin DB setting so bearer tokens and API keys are only ever sent to the trusted upstream host. |
+| `ALLOW_ADMIN_PHP_EDITOR` | `false` | Opt-in constant in `config.local.php`. Gates the raw PHP `type='code'` page editor (`Admin > Pages`) and keeping `<script>` tags in CMS HTML sanitization (`admin/includes/content-sanitize.php`) to true Super Admins (not previewing a group). |
+| `[executeScripts]` (`type='content'` pages) | `false` | Disabled by default in `frontend/src/app/features/content/content-page/content.page.ts` (and always disabled on `privacy`); executes scripts only when the server payload explicitly sets `allowScripts: true`. |
 
 ---
 
