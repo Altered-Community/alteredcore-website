@@ -103,13 +103,13 @@ ac-card-art {
 }
 
 .powers {
+  display: block;
   inset: 0;
   margin: 0;
   padding: 0;
-  list-style: none;
   pointer-events: none;
 }
-.powers li {
+.powers [role='listitem'] {
   position: absolute;
   left: 10.5%;
   transform: translateY(-50%);
@@ -121,6 +121,7 @@ ac-card-art {
 }
 
 .text {
+  display: block;
   left: 8%;
   line-height: 1.2;
 }
@@ -135,53 +136,48 @@ ac-card-art {
   top: calc(85.5% - 0.6em + 0.08em);
   font-size: var(--support-fs);
 }
-/*
- * Effect markup is one innerHTML string, so it does not get the emulated `_ngcontent` attribute.
- * These rules have to pierce that, or keywords lose their weight and lines lose `pre-wrap`.
- */
-:host ::ng-deep {
-  .text p {
-    margin: 0;
-    white-space: pre-wrap;
-    overflow-wrap: break-word;
-  }
-  /* After two lines the text narrows to 64 % to clear the QR code (`maxLines` / `maxWidth2`). */
-  .gap-top {
-    float: right;
-    width: 0;
-    height: 2.4em;
-  }
-  .gap {
-    float: right;
-    clear: right;
-    width: 21cqw;
-    height: 100cqw;
-  }
-  .b {
-    font-weight: 800;
-  }
-  .i {
-    font-style: italic;
-  }
-  .u {
-    text-decoration: underline;
-  }
-  .gold {
-    color: var(--ac-card-gold);
-  }
-  .glyph {
-    position: relative;
-    top: card(-4);
-    font-family: var(--ac-card-icons);
-    font-style: normal;
-    font-weight: 400;
-    line-height: 0;
-  }
-  .num {
-    font-family: var(--ac-card-circled);
-    font-size: 1.3em;
-    line-height: 0;
-  }
+.text .line {
+  display: block;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* After two lines the text narrows to 64 % to clear the QR code (`maxLines` / `maxWidth2`). */
+.gap-top {
+  float: right;
+  width: 0;
+  height: 2.4em;
+}
+.gap {
+  float: right;
+  clear: right;
+  width: 21cqw;
+  height: 100cqw;
+}
+.b {
+  font-weight: 800;
+}
+.i {
+  font-style: italic;
+}
+.u {
+  text-decoration: underline;
+}
+.gold {
+  color: var(--ac-card-gold);
+}
+.glyph {
+  position: relative;
+  top: card(-4);
+  font-family: var(--ac-card-icons);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 0;
+}
+.num {
+  font-family: var(--ac-card-circled);
+  font-size: 1.3em;
+  line-height: 0;
 }
 
 .qr {

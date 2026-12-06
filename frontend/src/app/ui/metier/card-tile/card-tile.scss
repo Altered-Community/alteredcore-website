@@ -5,16 +5,16 @@
   contain: layout style;
   /* The column of the star, « + » and the stepper: under the printed faction flag, at its width (measured on the cards:
      the flag spans 84.3–95.2 % of the width, its tip at 16.8 % of the height, i.e. 23.5 % of the width at 5:7). */
-  --app-tile-col-w: max(10.9cqw, 20px);
-  --app-tile-col-right: calc(10.2cqw - var(--app-tile-col-w) / 2);
-  --app-tile-col-top: calc(23.5cqw + var(--ac-space-1));
+  --ac-tile-col-w: max(10.9cqw, 20px);
+  --ac-tile-col-right: calc(10.2cqw - var(--ac-tile-col-w) / 2);
+  --ac-tile-col-top: calc(23.5cqw + var(--ac-space-1));
   /* Discreet on the artwork: the dark translucent fill of the cost chips. */
-  --ac-stepper-ring: var(--app-tile-col-w);
+  --ac-stepper-ring: var(--ac-tile-col-w);
   --ac-stepper-bg: var(--ac-color-overlay-chip);
   --ac-stepper-inc-bg: transparent;
   --ac-stepper-dec-bg: transparent;
   --ac-stepper-shadow: none;
-  --ac-card-add-size: var(--app-tile-col-w);
+  --ac-card-add-size: var(--ac-tile-col-w);
   --ac-card-add-bg: var(--ac-color-overlay-chip);
   --ac-card-add-shadow: none;
 }
@@ -41,10 +41,10 @@ button.visual:focus-visible {
 /* The column under the faction flag: the star, then « + » or the stepper. */
 .col {
   position: absolute;
-  top: var(--app-tile-col-top);
-  right: var(--app-tile-col-right);
+  top: var(--ac-tile-col-top);
+  right: var(--ac-tile-col-right);
   z-index: 2;
-  width: var(--app-tile-col-w);
+  width: var(--ac-tile-col-w);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -71,13 +71,17 @@ button.visual:focus-visible {
   position: absolute;
   right: 10px;
   bottom: 10px;
+  display: flex;
+  cursor: help;
+  box-shadow: var(--ac-shadow-fab);
+  border-radius: var(--ac-radius-pill);
 }
 /* Copies out of hover (pointer screens): « ×n » at the top of the stepper's place, under the star. */
 .qty.idle {
   top: 0;
   right: auto;
   bottom: auto;
-  min-width: var(--app-tile-col-w);
+  min-width: var(--ac-tile-col-w);
   height: auto;
   padding: 2px var(--ac-space-1);
   box-sizing: border-box;
@@ -116,12 +120,6 @@ button.visual:focus-visible {
   .favorite {
     transition: none;
   }
-}
-.blocked {
-  display: flex;
-  cursor: help;
-  box-shadow: var(--ac-shadow-fab);
-  border-radius: var(--ac-radius-pill);
 }
 .qty {
   position: absolute;
@@ -185,8 +183,8 @@ button.visual:focus-visible {
 /* Favorite star: first in the column under the faction flag, before the copies (shown as the controls are, above). */
 .favorite {
   position: relative;
-  width: var(--app-tile-col-w);
-  height: var(--app-tile-col-w);
+  width: var(--ac-tile-col-w);
+  height: var(--ac-tile-col-w);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -210,8 +208,8 @@ button.visual:focus-visible {
   height: max(100%, var(--ac-hit-min));
   transform: translate(-50%, -50%);
 }
-.favorite.on ac-icon ::ng-deep svg {
-  fill: currentColor;
+.favorite.on ac-icon {
+  --ac-icon-fill: currentColor;
 }
 .favorite:focus-visible {
   outline: 2px solid var(--ac-color-primary);

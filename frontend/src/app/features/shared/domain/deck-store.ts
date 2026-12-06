@@ -43,6 +43,16 @@ export interface NewDeckInput {
 /** Why a deck could not be opened: private (401/403), unknown id (404), unreachable API, other HTTP error. */
 export type DeckLoadError = 'private' | 'notFound' | 'network' | 'server';
 
+export interface DeckLastChange {
+  card: Card;
+  quantity: number;
+  delta: number;
+  /** Signed total family copy delta (may exceed ±1 on bulk `setFamilyQuantity`). */
+  familyDelta?: number;
+  /** Explicit pinned prints for the card's `printKey` immediately before the change. */
+  previousPins?: readonly string[];
+}
+
 /**
  * Editor state for one deck. Guests (no Keycloak token) autosave to localStorage;
  * with a token, changes are PATCHed to the decks API, which validates each save: the legality shown is its answer.
@@ -173,7 +183,7 @@ export class DeckStore {
   readonly steppersShown = computed(() => this.owned() !== false);
 
   /** Last copy count changed from the editor (`delta` > 0: added), for the « Annuler » toast. */
-  readonly lastChange = signal<{ card: Card; quantity: number; delta: number } | null>(null);
+  readonly lastChange = signal<DeckLastChange | null>(null);
 
   constructor() {
     effect(() => {
@@ -327,7 +337,10 @@ export class DeckStore {
     const qty = Math.max(0, Math.min(this.maxFor(card), Math.round(quantity)));
     const before = this.quantityOf(card.reference);
     if (qty === before) return;
-    this.lastChange.set({ card, quantity: qty, delta: qty - before });
+    const key = printKey(card.reference);
+    const previousPins = [...(this.printModel.pins().get(key) ?? [])];
+    const diff = qty - before;
+    this.lastChange.set({ card, quantity: qty, delta: diff, familyDelta: diff, previousPins });
     this.lines.update((current) => {
       const i = current.findIndex((l) => l.card.reference === card.reference);
       if (i === -1) return qty > 0 ? [...current, { card, quantity: qty }] : current;
@@ -336,7 +349,6 @@ export class DeckStore {
       next[i] = { ...next[i], quantity: qty };
       return next;
     });
-    const key = printKey(card.reference);
     const heroCopy = this.hero() && printKey(this.hero()!.reference) === key ? 1 : 0;
     this.printModel.learn(card.reference);
     this.printModel.repin(card.reference, before, qty, this.keyQuantity(key) + heroCopy);

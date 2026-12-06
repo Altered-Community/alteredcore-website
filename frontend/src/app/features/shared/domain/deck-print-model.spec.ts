@@ -48,7 +48,13 @@ describe('DeckPrintModel', () => {
 
     const qtyRes = model.setFamilyQuantity(cardB, pinRes!.nextLines!, martengaleChoice, members, 1);
     expect(qtyRes?.nextLines.map((l) => [l.card.reference, l.quantity])).toEqual([[P, 1]]);
-    expect(qtyRes?.lastChange).toMatchObject({ card: { reference: A }, quantity: 0, delta: -1 });
+    expect(qtyRes?.lastChange).toMatchObject({
+      card: { reference: A },
+      quantity: 0,
+      delta: -1,
+      familyDelta: -2,
+      previousPins: [P],
+    });
 
     expect(model.clearPins()).toBe(true);
     expect(model.clearPins()).toBe(false);

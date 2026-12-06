@@ -117,6 +117,13 @@ describe('OwnershipApiService', () => {
     expect(choices['ALT_EOLE_B_AX_02_C']?.family.familyId).toBe(20);
   });
 
+  it('propagates primary HTTP errors from altArtChoices() so callers can retry transient failures (WND-029)', async () => {
+    const failedP = lastValueFrom(api.altArtChoices(['ALT_CORE_B_AX_01_C']));
+    const req = http.expectOne('/api/v1/services/ownership/api/alt-arts/resolve-references');
+    req.flush('gateway timeout', { status: 504, statusText: 'Gateway Timeout' });
+    await expect(failedP).rejects.toMatchObject({ status: 504 });
+  });
+
   it('lists and opens boosters and fetches ownership history via the ownership relay', async () => {
     const listP = lastValueFrom(api.listBoosters());
     http.expectOne('/api/v1/services/ownership/api/boosters').flush([

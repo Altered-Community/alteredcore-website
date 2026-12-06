@@ -1,4 +1,7 @@
+import type { RarityLimit } from '../../../ui/metier/card-models';
 import { setOfReference } from './card-art';
+
+export type { RarityLimit };
 import { familyOf, printParts } from './deck-prints';
 import { rarityOf } from './deck-rules';
 import type { Card } from './models';
@@ -172,13 +175,6 @@ export function allowedInFormat(card: Card, rules: FormatRules | null | undefine
 export function addBlockedReason(card: Card, rules: FormatRules | null | undefined, formatLabel: string): string | null {
   if (maxCopiesFor(card, rules) > 0) return null;
   return $localize`:@@core.rules.noUniques:Cartes uniques interdites en ${formatLabel}:format:`;
-}
-
-/** A rarity the format caps: its copies in the deck and the cap. */
-export interface RarityLimit {
-  key: 'R' | 'E' | 'U';
-  count: number;
-  limit: number;
 }
 
 /** Rares, Exalteds and Uniques against the format's caps (the hero's for Uniques); a rarity without a cap is left out. */

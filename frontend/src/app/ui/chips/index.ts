@@ -6,5 +6,4 @@ export * from './icon-toggle-group/icon-toggle-group';
 export * from './logic-divider/logic-divider';
 export * from './rarity-summary/rarity-summary';
 export * from './rarity';
-export * from './tag/tag';
 export * from './terrain-totals/terrain-totals';

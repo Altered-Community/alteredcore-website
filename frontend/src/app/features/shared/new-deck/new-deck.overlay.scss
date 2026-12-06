@@ -45,20 +45,20 @@
   flex-direction: column;
   gap: var(--ac-space-4);
   min-width: 0;
+  --ac-field-label-size: var(--ac-font-size-prose);
+  --ac-field-label-weight: 700;
+  --ac-field-required-color: var(--ac-color-required);
 }
 .field {
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-1-5);
 }
-.label,
-.side ::ng-deep ac-input .ac-field__label,
-.side ::ng-deep ac-textarea .ac-field__label {
+.label {
   font-size: var(--ac-font-size-prose);
   font-weight: 700;
 }
-.req,
-.side ::ng-deep ac-input .ac-field__required {
+.req {
   color: var(--ac-color-required);
 }
 fieldset {
@@ -110,10 +110,9 @@ legend {
   .side {
     flex: 0 0 calc(360px + 2 * var(--ac-space-6));
     gap: var(--ac-space-4);
+    --ac-field-label-size: var(--ac-font-size-body);
   }
-  .label,
-  .side ::ng-deep ac-input .ac-field__label,
-  .side ::ng-deep ac-textarea .ac-field__label {
+  .label {
     font-size: var(--ac-font-size-body);
   }
   .new-deck-footer {

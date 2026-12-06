@@ -9,7 +9,7 @@ import { AcProgressBar } from '../../../ui/containers';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardArt, factionName, rarityLimitItems } from '../../../ui/metier';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
-import { editorLegality } from '../editor-legality';
+import { editorLegality } from '../../deck/deck-legality';
 
 /** What the summary leads to once closed: the hero picker, the legality details or the « Deck » view. */
 export type DeckOverviewAction = 'hero' | 'legality' | 'deck';

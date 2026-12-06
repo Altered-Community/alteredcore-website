@@ -42,11 +42,14 @@
   gap: var(--ac-space-1-5);
 }
 .label,
-legend,
-ac-input ::ng-deep .ac-field__label,
-ac-textarea ::ng-deep .ac-field__label {
+legend {
   font-size: var(--ac-field-font-size);
   font-weight: 700;
+}
+ac-input,
+ac-textarea {
+  --ac-field-label-size: var(--ac-field-font-size);
+  --ac-field-label-weight: 700;
 }
 fieldset {
   border: none;

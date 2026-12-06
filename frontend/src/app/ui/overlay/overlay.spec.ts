@@ -1,7 +1,8 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, RouterLink, provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AcBreakpointService } from '../layout.services';
 import { AcOverlayRef, AcOverlayService } from './overlay';
 
 @Component({ selector: 'ac-test-content', template: '<p>content</p>' })
@@ -176,5 +177,29 @@ describe('AcOverlayRef close guard', () => {
     TestBed.inject(AcOverlayService);
     TestBed.resetTestingModule();
     expect(removeSpy).toHaveBeenCalledWith('popstate', expect.any(Function));
+  });
+
+  it('renders ref.description() and links aria-describedby on compact sheet and fullscreen modes (WNC-082)', () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AcBreakpointService, useValue: { compact: signal(true) } }],
+    });
+    const overlay = TestBed.inject(AcOverlayService);
+    const ref = overlay.open(TestContent, { title: 'Héros', compact: 'sheet' });
+    ref.description.set('Le héros détermine votre faction.');
+    TestBed.tick();
+
+    const desc = document.querySelector('ac-overlay-container.ac-overlay--sheet .desc') as HTMLElement | null;
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement | null;
+    expect(desc?.textContent?.trim()).toBe('Le héros détermine votre faction.');
+    expect(desc?.id).toBeTruthy();
+    expect(dialog?.getAttribute('aria-describedby')).toBe(desc?.id);
+
+    ref.description.set('');
+    TestBed.tick();
+    expect(document.querySelector('ac-overlay-container.ac-overlay--sheet .desc')).toBeNull();
+    expect(dialog?.getAttribute('aria-describedby')).toBeNull();
+
+    vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    ref.close();
   });
 });

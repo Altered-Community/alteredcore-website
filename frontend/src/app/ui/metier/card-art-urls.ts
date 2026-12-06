@@ -1,0 +1,135 @@
+import { assetUrl } from '../../core/asset-url';
+import { runtimeConfig } from '../../core/bootstrap/site-bootstrap.service';
+import { cardLocale } from '../../core/i18n/locale.service';
+import { printParts, type Locale } from './card-models';
+
+function cdnBase(): string {
+  return runtimeConfig().services.cdn.replace(/\/$/, '');
+}
+
+/** Local fallback from `features/cards/assets/img`. */
+export function cardBackUrl(): string {
+  return assetUrl('assets/img/cardback.webp');
+}
+
+export function setOfReference(ref: string): string {
+  return printParts(ref)?.set ?? ref.split('_')[1] ?? '';
+}
+
+export function factionOfReference(ref: string): string {
+  return printParts(ref)?.faction ?? ref.split('_')[3] ?? '';
+}
+
+export function rarityOfReference(ref: string): string {
+  return printParts(ref)?.rarity ?? ref.split('_')[5] ?? '';
+}
+
+export function isOutOfFactionReference(ref: string): boolean {
+  return rarityOfReference(ref).toUpperCase() === 'R2';
+}
+
+const UNIQUE_REF = /^(ALT_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$/;
+
+export function isUniqueReference(ref: string): boolean {
+  return UNIQUE_REF.test(ref);
+}
+
+/** Printed card a unique belongs to: ALT_EOLE_B_OR_109_U_374 → ALT_EOLE_B_OR_109. */
+export function uniqueCardId(ref: string): string | null {
+  return UNIQUE_REF.exec(ref)?.[1] ?? null;
+}
+
+function safeSegment(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === '.' || trimmed === '..') return null;
+  return encodeURIComponent(trimmed);
+}
+
+/** CDN card image, `{CDN_URL}/cards/{lang}/{SET}/{REFERENCE}.webp` (docs/backend-api.md). */
+export function cardImageUrl(ref: string, locale: Locale = cardLocale()): string {
+  const segLocale = safeSegment(locale);
+  const segSet = safeSegment(setOfReference(ref));
+  const segRef = safeSegment(ref);
+  if (!segLocale || !segSet || !segRef) return cardBackUrl();
+  return `${cdnBase()}/cards/${segLocale}/${segSet}/${segRef}.webp`;
+}
+
+/**
+ * Unique illustration, shared by every unique of a printed card (not the common art).
+ * Each unique only differs by its stats and effects, so there is no per-unique image: the CDN has
+ * no `cards/{lang}/…/…_U_374.webp` and the API `imagePath` (Equinox S3) answers 403.
+ * Same order as Altered-Card-Renderer: the frameless art cut for the frame (`T1`…`T4`), the CORE
+ * copy for Kickstarter cards (some are missing), then `cards/assets/`, which covers every set.
+ */
+export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
+  const id = uniqueCardId(ref);
+  const back = cardBackUrl();
+  if (!id) return [back];
+  const set = setOfReference(ref);
+  const segSet = safeSegment(set);
+  const segId = safeSegment(id);
+  const segFrame = safeSegment(frame);
+  if (!segSet || !segId || !segFrame) return [back];
+  const cdn = cdnBase();
+  const out = [`${cdn}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`];
+  if (set === 'COREKS') {
+    const coreId = safeSegment(id.replace('_COREKS_', '_CORE_'));
+    if (coreId) out.push(`${cdn}/illustrations/CORE/${coreId}_U_FRAMELESS_${segFrame}.webp`);
+  }
+  out.push(`${cdn}/cards/assets/${segSet}/${segId}_U.webp`, back);
+  return out;
+}
+
+/**
+ * Hero illustration without the card frame, for small portraits: the frameless cut
+ * (`illustrations/`, every hero), then `cards/assets/` (the art with the Altered logo), then the card.
+ */
+export function heroArtSources(ref: string, locale: Locale = cardLocale()): string[] {
+  const back = cardBackUrl();
+  const segSet = safeSegment(setOfReference(ref));
+  const segRef = safeSegment(ref);
+  if (!segSet || !segRef) return [back];
+  const cdn = cdnBase();
+  return [
+    `${cdn}/illustrations/${segSet}/${segRef}_FRAMELESS_T1.webp`,
+    `${cdn}/cards/assets/${segSet}/${segRef}.webp`,
+    cardImageUrl(ref, locale),
+    back,
+  ];
+}
+
+/** Canonical cropped Hero Portrait Reference URL (`cards/hero/{CANONICAL}_1.webp`). */
+export function heroPortraitUrl(heroRef: string): string {
+  const trimmed = heroRef.trim();
+  if (!trimmed || trimmed === '.' || trimmed === '..') return '';
+  const p = trimmed.split('_').slice(0, 6);
+  if (p[2] === 'A' || p[2] === 'P') p[2] = 'B';
+  if (p[1] === 'BISE') p[1] = 'CORE';
+  if (p[1]) p[1] = p[1].replace(/(?:TOP|CB|OP)$/, '');
+  const seg = safeSegment(p.join('_'));
+  return seg ? `${cdnBase()}/cards/hero/${seg}_1.webp` : '';
+}
+
+/** Ordered sources for an <img>: the card image (the unique illustration for uniques), then the card back. */
+export function cardImageSources(ref: string, locale: Locale = cardLocale()): string[] {
+  return isUniqueReference(ref) ? uniqueArtSources(ref) : [cardImageUrl(ref, locale), cardBackUrl()];
+}
+
+/** Full artwork sources (`cards/assets/` first, falling back to standard card image sources). */
+export function cardArtworkSources(ref: string, locale: Locale = cardLocale()): string[] {
+  const segSet = safeSegment(setOfReference(ref));
+  const segAsset = safeSegment(isUniqueReference(ref) ? ref.replace(/_\d+$/, '') : ref);
+  if (!segSet || !segAsset) return cardImageSources(ref, locale);
+  return [`${cdnBase()}/cards/assets/${segSet}/${segAsset}.webp`, ...cardImageSources(ref, locale)];
+}
+
+/** Set art behind an extension tile (`features/cards/assets/set/small_bg`, 192 × 108 WebP), as on the site's search. */
+export function setBackgroundUrl(setRef: string): string {
+  const seg = safeSegment(setRef);
+  return seg ? assetUrl(`assets/set-bg/${seg}.webp`) : '';
+}
+
+export function setImageUrl(setRef: string): string {
+  const seg = safeSegment(setRef);
+  return seg ? assetUrl(`assets/set-logos/${seg}.svg`) : '';
+}

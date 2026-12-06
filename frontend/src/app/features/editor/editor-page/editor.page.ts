@@ -30,14 +30,15 @@ import { openDeckOverview } from '../deck-overview/deck-overview.overlay';
 import { EditorAltArts, confirmAltArtDefaults } from '../editor-alt-arts';
 import { CardSearchStore } from '../../search/card-search.store';
 import { CardSearch } from '../../search/card-search/card-search';
-import { DeckListView } from '../deck-list-view/deck-list-view';
+import { DECK_ALT_ARTS } from '../../deck/deck-alt-arts';
+import { DeckListView } from '../../deck/deck-list-view/deck-list-view';
 import { DeckPanel } from '../deck-panel/deck-panel';
-import { DeckPreview } from '../deck-preview/deck-preview';
+import { DeckPreview } from '../../deck/deck-preview/deck-preview';
 import { HandSkeleton } from '../../shared/hand-skeleton/hand-skeleton';
 import { TestHand } from '../../deck/test-hand/test-hand';
 import { HandStats } from '../../deck/hand-stats/hand-stats';
 import { HandCalculators } from '../../deck/hand-calculators/hand-calculators';
-import { editorLegality, openEditorLegality } from '../editor-legality';
+import { editorLegality, openEditorLegality } from '../../deck/deck-legality';
 import { DeckBar } from '../../deck/deck-bar/deck-bar';
 import { DeckBoard } from '../../deck/deck-board/deck-board';
 import { DeckImageExport } from '../../deck/deck-image-export/deck-image-export';
@@ -62,12 +63,21 @@ const VIEW_TITLES: Record<EditorView, () => string> = {
   main: () => $localize`:@@title.editorHand:Main de départ`,
 };
 
+/** Backward-compatible view of `DeckStore.lastChange` including optional WND-032 fields. */
+interface LastChangeDetail {
+  card: Card;
+  quantity: number;
+  delta: number;
+  familyDelta?: number;
+  previousPins?: readonly string[];
+}
+
 /** Post-duplicate notice handoff across sibling-route teardown (e.g. `/edit` → `/edit/apercu`) and same-route reuse. */
 let pendingEditorNotice: { deckId: string; message: string } | null = null;
 
 @Component({
   selector: 'app-editor-page',
-  providers: [CardSearchStore, EditorAltArts],
+  providers: [CardSearchStore, EditorAltArts, { provide: DECK_ALT_ARTS, useExisting: EditorAltArts }],
   imports: [
     AcSwitch,
     AcToast,
@@ -272,6 +282,7 @@ export class EditorPage {
     name: string;
     quantity: number;
     delta: number;
+    familyDelta?: number;
     prevPins: readonly string[];
   } | null>(null);
   protected readonly undoLabel = $localize`:@@editor.toast.undo:Annuler`;
@@ -292,7 +303,11 @@ export class EditorPage {
     const current = this.toast();
     this.toast.set(null);
     if (!this.canEdit() || !current || this.deck.deckId() !== current.deckId) return;
-    this.deck.setQuantity(card, previous);
+    if (current.familyDelta !== undefined && Math.abs(current.familyDelta) > 1 && this.altArts.choiceFor(card.reference)) {
+      this.altArts.setFamilyQuantity(card, Math.max(0, this.altArts.familyQuantity(card) - current.familyDelta));
+    } else {
+      this.deck.setQuantity(card, previous);
+    }
     this.undone = this.deck.lastChange();
     this.lastHandledChange = this.undone;
     const nowPins = this.deck.pinsOf(card);
@@ -320,9 +335,11 @@ export class EditorPage {
         this.lastPins = currentPins;
         if (!change || change === this.undone || change === this.lastHandledChange) return;
         this.lastHandledChange = change;
-        const prevPins = [...(prevPinsMap.get(printKey(change.card.reference)) ?? [])];
+        const detail: LastChangeDetail = change;
+        const prevPins = [...(detail.previousPins ?? prevPinsMap.get(printKey(change.card.reference)) ?? [])];
         this.toast.set({
           ...change,
+          familyDelta: detail.familyDelta,
           deckId: this.deck.deckId(),
           name: displayName(change.card),
           prevPins,

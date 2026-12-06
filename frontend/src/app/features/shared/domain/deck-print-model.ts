@@ -126,13 +126,15 @@ export class DeckPrintModel {
     choice: AltArtChoice,
     members: ReadonlySet<string>,
     target: number,
-  ): { nextLines: HydratedLine[]; lastChange: { card: Card; quantity: number; delta: number } } | null {
+  ): { nextLines: HydratedLine[]; lastChange: { card: Card; quantity: number; delta: number; familyDelta: number; previousPins: readonly string[] } } | null {
     const prints = familyPrints(lines, members);
     if (target === prints.length) return null;
     const key = printKey(card.reference);
-    const pinned = (this.pins().get(key) ?? []).slice(0, target);
+    const previousPins = [...(this.pins().get(key) ?? [])];
+    const pinned = previousPins.slice(0, target);
     const next = slotDefaults(choice, [...pinned, ...Array<null>(target - pinned.length).fill(null)]);
-    const delta = target > prints.length ? 1 : -1;
+    const familyDelta = target - prints.length;
+    const delta = familyDelta > 0 ? 1 : -1;
     const was = counts(prints);
     const now = counts(next);
     const grew = (r: string) => (now.get(r) ?? 0) > (was.get(r) ?? 0);
@@ -143,7 +145,7 @@ export class DeckPrintModel {
     this.setPinsOf(key, pinned);
     return {
       nextLines: withFamilyPrints(lines, members, card, next),
-      lastChange: { card: printOf(card, reference), quantity: now.get(reference) ?? 0, delta },
+      lastChange: { card: printOf(card, reference), quantity: now.get(reference) ?? 0, delta, familyDelta, previousPins },
     };
   }
 

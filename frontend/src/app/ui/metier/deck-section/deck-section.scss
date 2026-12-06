@@ -49,6 +49,11 @@
 .chev.closed {
   transform: rotate(-90deg);
 }
+@media (prefers-reduced-motion: reduce) {
+  .chev {
+    transition: none;
+  }
+}
 .title {
   font: var(--ac-font-heading);
   font-size: calc(var(--ac-field-font-size) + 3px); /* 17 px, 19 px in touch */

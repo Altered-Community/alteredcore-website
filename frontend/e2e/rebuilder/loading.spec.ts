@@ -1,4 +1,4 @@
-import { expect, login, setBeta, test, type Page } from '../../../tests/e2e/fixtures';
+import { expect, login, test, type Page } from '../../../tests/e2e/fixtures';
 import { clsWarning, emptyCache, loadingProblems, loadingReport, throttle, watchLoading } from '../../../tests/e2e/loading';
 import budgets from './loading-budgets.json';
 import { createServerDeck } from './decks';
@@ -23,8 +23,6 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
   await page.waitForTimeout(1000);
 }
-
-test.beforeEach(async ({ page }) => setBeta(page, true));
 
 test.describe('ReBuilder in the shell · loading on a slow phone network', () => {
   const runs = [{ visit: 'first' }, { visit: 'second' }, { visit: 'second', width: 1280 }, { visit: 'second', width: 1024 }] as const;

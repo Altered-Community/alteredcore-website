@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import type { Card } from '../../../features/shared/domain/models';
-import { AcUniqueSnapshot } from '../../../features/shared/domain/unique-snapshot';
+import type { Card } from '../card-models';
+import { AcUniqueSnapshot } from './unique-snapshot';
 import { AcCardTile } from '../card-tile/card-tile';
 import { AcUniqueCard } from './unique-card';
 
@@ -38,8 +38,8 @@ describe('AcUniqueCard', () => {
     expect(el.querySelector('.type')?.textContent).toBe('Personnage - Soldat');
     expect(el.querySelector('.main')?.textContent?.trim()).toBe('4');
     expect(el.querySelector('.recall')?.textContent?.trim()).toBe('3');
-    expect([...el.querySelectorAll('.powers li')].map((li) => li.getAttribute('aria-label'))).toEqual(['Forêt 3', 'Montagne 2', 'Océan 0']);
-    const lines = [...el.querySelectorAll('.text p')].map((p) => p.textContent);
+    expect([...el.querySelectorAll('.powers [role="listitem"]')].map((li) => li.getAttribute('aria-label'))).toEqual(['Forêt 3', 'Montagne 2', 'Océan 0']);
+    const lines = [...el.querySelectorAll('.text .line')].map((p) => p.textContent);
     expect(lines[0]).toMatch(/Sabotez\.$/);
     expect(lines[1]).toMatch(/Piochez une carte\.$/);
     expect(el.querySelector('.text .b')?.textContent).toBe('Sabotez');
@@ -50,6 +50,11 @@ describe('AcUniqueCard', () => {
   it('draws on the unique illustration, not the common print', () => {
     const img = render(unique).querySelector('ac-card-art img');
     expect(img?.getAttribute('src')).toBe('https://cdn.alteredcore.org/illustrations/CORE/ALT_CORE_B_OR_17_U_FRAMELESS_T3.webp');
+  });
+
+  it('uses the FUGUE set logo SVG for FUGUE uniques', () => {
+    const el = render({ ...unique, reference: 'ALT_FUGUE_B_AX_01_U_1' });
+    expect(el.querySelector('.set')?.getAttribute('src')).toContain('FUGUE.svg');
   });
 
   it('keeps the illustration alone when a deck line has no stats', () => {
@@ -109,5 +114,17 @@ describe('AcCardTile with a unique', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('ac-unique-card')).not.toBeNull();
     expect(el.querySelector('button[aria-label="Ajouter Jeanne d’Arc au deck"]')).not.toBeNull();
+  });
+
+  it('uses phrasing-only elements inside a zoomable card tile button (no nested flow or button elements)', () => {
+    const fixture = TestBed.createComponent(AcCardTile);
+    fixture.componentRef.setInput('card', unique);
+    fixture.componentRef.setInput('zoomable', true);
+    fixture.componentRef.setInput('quantity', 1);
+    fixture.componentRef.setInput('max', 1);
+    fixture.detectChanges();
+    const zoomBtn = (fixture.nativeElement as HTMLElement).querySelector('button.visual.zoom');
+    expect(zoomBtn).not.toBeNull();
+    expect(zoomBtn!.querySelector('ul, li, div, p, button')).toBeNull();
   });
 });

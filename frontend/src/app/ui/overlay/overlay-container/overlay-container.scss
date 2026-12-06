@@ -26,7 +26,7 @@
   padding: 0;
   border: 0;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 :host(.ac-overlay--dialog.ac-overlay--fill) {
@@ -80,7 +80,7 @@
   padding: 4px 8px 8px 20px;
 }
 :host(.ac-overlay--fullscreen) .head {
-  height: var(--ac-app-bar-height);
+  min-height: var(--ac-app-bar-height);
   padding: 0 12px 0 6px;
   gap: var(--ac-space-1);
 }
@@ -95,10 +95,22 @@
   margin: 2px 0 0;
   font-size: var(--ac-font-size-body);
   color: var(--ac-color-text-muted);
+  overflow-wrap: break-word;
 }
-.head:has(.desc) {
+:host(.ac-overlay--dialog) .head:has(.desc) {
   border-bottom: none;
   padding: 18px 20px 6px;
+}
+:host(.ac-overlay--sheet) .head:has(.desc) {
+  padding: 6px 8px 8px 20px;
+}
+:host(.ac-overlay--fullscreen) .head:has(.desc) {
+  padding: var(--ac-space-2) 12px var(--ac-space-2) 6px;
+}
+:host(.ac-overlay--sheet) .desc,
+:host(.ac-overlay--fullscreen) .desc {
+  font-size: var(--ac-font-size-small);
+  line-height: 1.3;
 }
 .title {
   margin: 0;
@@ -117,6 +129,8 @@
 .icon-btn {
   width: var(--ac-control-md);
   height: var(--ac-control-md);
+  min-width: var(--ac-hit-min);
+  min-height: var(--ac-hit-min);
   border-radius: var(--ac-radius-control);
   border: none;
   background: none;

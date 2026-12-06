@@ -4,12 +4,22 @@ import { RouterLink } from '@angular/router';
 import { factionSrc } from '../../../core/assets';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { relativeTime } from '../../../core/relative-time';
-import type { DeckListItem } from '../../../features/shared/domain/deck-view';
+import type { DeckListItem } from '../card-models';
 import { AcLikeButton } from '../../buttons';
 import { AcBadge, AcRaritySummary } from '../../chips';
 import { AcIcon } from '../../icon';
 import { AcCardArt } from '../card-art/card-art';
 import { factionName } from '../factions';
+
+const numberFormatters = new Map<string, { num: Intl.NumberFormat; pct: Intl.NumberFormat }>();
+function formattersFor(locale: string): { num: Intl.NumberFormat; pct: Intl.NumberFormat } {
+  let hit = numberFormatters.get(locale);
+  if (!hit) {
+    hit = { num: new Intl.NumberFormat(locale), pct: new Intl.NumberFormat(locale, { style: 'percent' }) };
+    numberFormatters.set(locale, hit);
+  }
+  return hit;
+}
 
 /**
  * Deck in the deck list: grid card (expanded) or row (compact).
@@ -61,8 +71,7 @@ export class AcDeckCard {
   protected readonly record = computed(() => {
     const t = this.variant() === 'community' ? this.deck().tournament : null;
     if (!t) return null;
-    const nf = new Intl.NumberFormat(uiLocale());
-    const pf = new Intl.NumberFormat(uiLocale(), { style: 'percent' });
+    const { num: nf, pct: pf } = formattersFor(uiLocale());
     const wins = nf.format(t.wins);
     const losses = nf.format(t.losses);
     const rate = t.winRate === null ? null : pf.format(t.winRate / 100);

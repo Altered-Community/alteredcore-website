@@ -1,22 +1,14 @@
+import type { RarityCounts } from '../../../ui/chips/rarity';
+import { rarityOf } from '../../../ui/metier/card-models';
 import type { Card } from './models';
 import { rarityFromReference } from './models';
+
+export { rarityOf, type RarityCounts };
 
 /**
  * Card helpers shared by the deck views (rarity, type, rarity counts). A deck's legality is the decks API's
  * (`deck-legality.ts`); the formats' rules are read from it too (`format-rules.ts`).
  */
-
-export interface RarityCounts {
-  C: number;
-  R: number;
-  U: number;
-  E: number;
-}
-
-export function rarityOf(card: Card): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED' {
-  const r = (card.rarity?.reference || rarityFromReference(card.reference)).toUpperCase();
-  return r === 'RARE' || r === 'UNIQUE' || r === 'EXALTED' ? r : 'COMMON';
-}
 
 export function typeOf(card: Card): string {
   return (card.cardType?.reference || '').toUpperCase();

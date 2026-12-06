@@ -9,13 +9,13 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
+import { E2E_TEST_PASSWORD } from './credentials.mjs';
 
 const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
   mobile: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 };
 const USERS = { alice: 'alice', bob: 'bob' };
-const PASSWORD = 'TestPassword1234';
 const BASE_URL = process.env['E2E_BASE_URL'] ?? 'http://localhost:8080';
 
 const args = process.argv.slice(2);
@@ -56,7 +56,7 @@ async function applyVariant(page, css) {
 async function login(page, user) {
   await page.goto(`/auth/keycloak-login?return=${encodeURIComponent('/pages/index')}`);
   await page.locator('#username').fill(USERS[user]);
-  await page.locator('#password').fill(PASSWORD);
+  await page.locator('#password').fill(E2E_TEST_PASSWORD);
   await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((url) => !url.pathname.includes('/realms/') && !url.pathname.includes('/auth/'));
 }
@@ -67,8 +67,6 @@ const browser = await chromium.launch();
 for (const viewportName of scenario.viewports ?? ['desktop', 'mobile']) {
   const context = await browser.newContext({ ...VIEWPORTS[viewportName], baseURL: BASE_URL });
   const cookies = [{ name: 'alteredcore_consent', value: '1', url: BASE_URL }];
-  // « Beta Deckbuilder » is on by default: '0' for the site's own pages.
-  if (!scenario.beta) cookies.push({ name: 'ac_beta', value: '0', url: BASE_URL });
   await context.addCookies(cookies);
   const page = await context.newPage();
   if (scenario.user) await login(page, scenario.user);

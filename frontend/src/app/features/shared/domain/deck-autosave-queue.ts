@@ -1,16 +1,11 @@
 import { computed, signal } from '@angular/core';
 import { Observable, Subject, of } from 'rxjs';
 import { filter, map, take } from 'rxjs/operators';
+import type { DeckSaveState } from '../../../ui/metier/card-models';
 import type { Deck, DeckWrite } from './models';
 
 export const SAVE_DELAY_MS = 400;
-
-/**
- * Autosave of the open deck: nothing changed yet (`idle`), a change waits for the save delay
- * (`pending`), a request is running (`saving`), everything is written (`saved`), or the last
- * save failed (`error`, message in `saveError`).
- */
-export type DeckSaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error';
+export type { DeckSaveState };
 
 export interface DeckAutosavePorts {
   currentDeckId: () => string | null;

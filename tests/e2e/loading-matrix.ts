@@ -16,6 +16,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { chromium, type Browser, type BrowserContextOptions } from '@playwright/test';
+import { E2E_TEST_PASSWORD } from './credentials.mjs';
 import { VIEWPORTS, emptyCache, loadingReport, throttle, watchLoading, type LoadingReport, type Profile } from './loading.ts';
 import { createServerDeck } from '../../frontend/e2e/rebuilder/decks.ts';
 import { FORBIDDEN_TEXTS, SCREENS } from '../../frontend/e2e/rebuilder/screens.ts';
@@ -38,18 +39,17 @@ const visits = list('visits', ['first', 'second']);
 const runs = Number(option('runs', '1'));
 const profile = option('profile', 'phone') as Profile;
 const out = resolve(option('out', 'test-results/loading/matrix.json')!);
-const PASSWORD = 'TestPassword1234'; // docker/stack/players-realm.json
 
 type State = BrowserContextOptions['storageState'];
 
 /** Signs alice in once (the contexts of the loads reuse her cookies) and creates the deck of the deck screens. */
 async function signIn(browser: Browser): Promise<{ state: State; deckId: string }> {
   const context = await browser.newContext();
-  await context.addCookies([{ name: 'alteredcore_consent', value: '1', url: base }, { name: 'ac_beta', value: '1', url: base }]);
+  await context.addCookies([{ name: 'alteredcore_consent', value: '1', url: base }]);
   const page = await context.newPage();
   await page.goto(`${base}/auth/keycloak-login?return=${encodeURIComponent('/pages/decks')}`);
   await page.locator('#username').fill('alice');
-  await page.locator('#password').fill(PASSWORD);
+  await page.locator('#password').fill(E2E_TEST_PASSWORD);
   await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((u) => u.pathname.startsWith('/pages/decks'));
   await page.locator('ac-root').waitFor();

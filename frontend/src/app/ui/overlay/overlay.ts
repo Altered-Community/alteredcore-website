@@ -118,7 +118,7 @@ export class AcOverlayRef<R = unknown, D = unknown> {
   }
 }
 
-export const AC_OVERLAY_CONTENT = new InjectionToken<{ ref: AcOverlayRef; mode: AcOverlayMode; fill?: boolean; bare?: boolean; titleId: string }>(
+export const AC_OVERLAY_CONTENT = new InjectionToken<{ ref: AcOverlayRef; mode: AcOverlayMode; fill?: boolean; bare?: boolean; titleId: string; descId: string }>(
   'AC_OVERLAY_CONTENT',
 );
 
@@ -210,10 +210,11 @@ export class AcOverlayService {
     ref.leading.set(config.leading ?? 'close');
 
     const titleId = nextId('ac-ov');
+    const descId = nextId('ac-ov-desc');
     const injector = Injector.create({
       providers: [
         { provide: AcOverlayRef, useValue: ref },
-        { provide: AC_OVERLAY_CONTENT, useValue: { ref, mode, fill, bare, titleId } },
+        { provide: AC_OVERLAY_CONTENT, useValue: { ref, mode, fill, bare, titleId, descId } },
       ],
     });
     ref.views.set([{ component, ref: ref as AcOverlayRef, injector }]);

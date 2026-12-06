@@ -6,10 +6,9 @@ import { formatInfo } from '../../shared/domain/formats';
 import { AcCollapsible, AcSkeleton } from '../../../ui/containers';
 import { AcDeckRow, AcDeckSection, AcDeckStats, AcDeckSummary } from '../../../ui/metier';
 import { AcOverlayService } from '../../../ui/overlay';
-import { EditorAltArts, confirmAltArtDefaults } from '../editor-alt-arts';
-import { openTokenArts } from '../token-arts/token-arts.overlay';
+import { DECK_ALT_ARTS } from '../deck-alt-arts';
 import { AcButton } from '../../../ui/buttons';
-import { editorLegality, lineIssues, openEditorLegality } from '../editor-legality';
+import { editorLegality, lineIssues, openEditorLegality } from '../deck-legality';
 
 /** Mobile « Mon deck »: summary card, Stats card, flat grouped lists (steppers or read-only). */
 @Component({
@@ -20,7 +19,7 @@ import { editorLegality, lineIssues, openEditorLegality } from '../editor-legali
 })
 export class DeckListView {
   /** Editor only (not the deck page): illustrations used more times than owned. */
-  protected readonly altArts = inject(EditorAltArts, { optional: true });
+  protected readonly altArts = inject(DECK_ALT_ARTS, { optional: true });
   protected readonly deck = inject(DeckStore);
   private readonly overlay = inject(AcOverlayService);
   private readonly destroyRef = inject(DestroyRef);
@@ -29,6 +28,7 @@ export class DeckListView {
   readonly locked = input(false);
   readonly openSettings = output<void>();
   readonly changeHero = output<void>();
+  readonly openTokenArts = output<void>();
   /** A message for the page's notice (« Arts par défaut »). */
   readonly notice = output<string>();
   protected readonly statsOpen = signal(true);
@@ -43,7 +43,7 @@ export class DeckListView {
 
   protected chooseTokenArts(): void {
     if (this.readonly() || this.locked()) return;
-    openTokenArts(this.overlay);
+    this.openTokenArts.emit();
   }
 
   protected setQuantity(card: Card, quantity: number): void {
@@ -53,7 +53,8 @@ export class DeckListView {
 
   protected applyDefaults(): void {
     if (!this.altArts || this.readonly() || this.locked()) return;
-    confirmAltArtDefaults(this.overlay, this.altArts)
+    this.altArts
+      .confirmDefaults(this.overlay)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((message) => {
         if (message) this.notice.emit(message);

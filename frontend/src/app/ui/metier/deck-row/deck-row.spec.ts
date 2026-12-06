@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { Card } from '../../../features/shared/domain/models';
+import type { Card } from '../card-models';
 import { AcDeckRow } from './deck-row';
 
 const card: Card = { reference: 'ALT_CORE_B_LY_10_C', name: 'Chanteuse', cardType: { reference: 'CHARACTER' } };

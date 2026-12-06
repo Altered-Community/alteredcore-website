@@ -38,11 +38,11 @@
 }
 
 .footer-col-title {
+  margin: 0 0 var(--ac-space-1);
   font: var(--ac-font-overline);
   text-transform: uppercase;
   letter-spacing: var(--ac-letter-spacing-overline);
   color: var(--ac-color-text-muted);
-  margin-bottom: var(--ac-space-1);
 }
 
 .footer-col-content {
@@ -50,8 +50,8 @@
   color: var(--ac-color-text-2);
 }
 
-.footer-col--mobile .footer-col-content ::ng-deep img {
-  filter: var(--ac-footer-logo-filter, none);
+.footer-col--mobile .footer-col-content {
+  --ac-rich-img-filter: var(--ac-footer-logo-filter, none);
 }
 
 .footer-links {

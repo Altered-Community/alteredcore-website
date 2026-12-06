@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
+import { ALT_ART_PICKER_OPENER } from '../domain/alt-art-picker.token';
 import type { Card } from '../domain/models';
 import { OwnershipApiService, type AltArtChoice } from '../domain/ownership-api.service';
 import { CardZoomOverlay, type CardZoomData, openCardZoom } from './card-zoom.overlay';
@@ -350,5 +351,34 @@ describe('CardZoomOverlay', () => {
 
     openCardZoom(fakeOverlay, { card: SAMPLE_CARD, siblings: { cards: [SAMPLE_CARD, SAMPLE_UNIQUE] } });
     expect(open).toHaveBeenLastCalledWith(CardZoomOverlay, expect.objectContaining({ width: 360 + 2 * 56 }));
+  });
+
+  it('delegates chooseIllustrations() through ALT_ART_PICKER_OPENER after closing zoom (WNC-059)', () => {
+    const opener = vi.fn();
+    const overlayStub = { open: vi.fn() } as unknown as AcOverlayService;
+    const illustrations = {
+      choice: () => MULTI_CHOICE,
+      prints: () => [SAMPLE_CARD.reference],
+      cards: () => [SAMPLE_CARD.reference],
+      copies: () => [SAMPLE_CARD.reference],
+      pinned: () => false,
+      setCards: () => of(undefined),
+      reset: () => undefined,
+    };
+    const ref = new AcOverlayRef<void, CardZoomData>({ card: SAMPLE_CARD, illustrations });
+    const closeSpy = vi.spyOn(ref, 'close');
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AcOverlayRef, useValue: ref },
+        { provide: AcOverlayService, useValue: overlayStub },
+        { provide: ALT_ART_PICKER_OPENER, useValue: opener },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardZoomOverlay);
+    fixture.detectChanges();
+    (fixture.componentInstance as unknown as { chooseIllustrations(): void }).chooseIllustrations();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(opener).toHaveBeenCalledWith(overlayStub, 'Automate', illustrations);
   });
 });

@@ -1,14 +1,15 @@
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { E2E_TEST_PASSWORD } from './credentials.mjs';
 
-export { expect };
+export { E2E_TEST_PASSWORD, expect };
 export type { Page };
 
 /** Keycloak users of docker/stack/players-realm.json. */
 export const USERS = {
-  alice: { username: 'alice', password: 'TestPassword1234', pseudo: 'Alice' },
-  bob: { username: 'bob', password: 'TestPassword1234', pseudo: 'Bob' },
+  alice: { username: 'alice', password: E2E_TEST_PASSWORD, pseudo: 'Alice' },
+  bob: { username: 'bob', password: E2E_TEST_PASSWORD, pseudo: 'Bob' },
 } as const;
 
 
@@ -31,15 +32,6 @@ export async function login(page: Page, user: keyof typeof USERS = 'alice', retu
   await page.locator('#password').fill(password);
   await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((url) => !url.pathname.includes('/realms/') && !url.pathname.includes('/auth/'));
-}
-
-/** Cookie toggling the deckbuilder variant (`ac_beta=0` disables it; default is Re:Builder Full-SPA). */
-export const BETA_COOKIE = 'ac_beta';
-
-/** Turns « Beta Deckbuilder » on (default) or off (`ac_beta=0`) in this browser. */
-export async function setBeta(page: Page, on: boolean): Promise<void> {
-  if (on) await page.context().clearCookies({ name: BETA_COOKIE });
-  else await page.context().addCookies([{ name: BETA_COOKIE, value: '0', url: test.info().project.use.baseURL! }]);
 }
 
 /** CSRF token of the current page (`#ac-bootstrap` JSON payload or `/api/v1/site/bootstrap`). */

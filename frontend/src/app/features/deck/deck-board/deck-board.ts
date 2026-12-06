@@ -1,14 +1,13 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal } from '@angular/core';
-import { DeckStore, displayName } from '../../shared/domain/deck-store';
+import { DeckStore } from '../../shared/domain/deck-store';
 import type { Card, HydratedLine } from '../../shared/domain/models';
 import { familyKey } from '../../shared/domain/ownership-api.service';
 import { AcCardPile } from '../../../ui/metier';
 import { AcSkeleton } from '../../../ui/containers';
 import { AcOverlayService } from '../../../ui/overlay';
-import { EditorAltArts } from '../../editor/editor-alt-arts';
-import { lineIssues } from '../../editor/editor-legality';
+import { DECK_ALT_ARTS } from '../deck-alt-arts';
+import { lineIssues } from '../deck-legality';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
-import { openAltArtPicker } from '../../editor/alt-art-picker/alt-art-picker.overlay';
 import { boardGroups, fitColumns, layoutBoard } from './board-layout';
 
 /** Narrowest card the board shows, to keep it readable: a wider board gets more columns, so fewer rows. */
@@ -42,7 +41,7 @@ export class DeckBoard {
   protected readonly deck = inject(DeckStore);
   private readonly overlay = inject(AcOverlayService);
   /** Editor only: prints of the deck's cards (per-deck alt-art mode). */
-  protected readonly altArts = inject(EditorAltArts, { optional: true });
+  protected readonly altArts = inject(DECK_ALT_ARTS, { optional: true });
   readonly readonly = input(false);
   /** The board's width, measured: the number of card columns follows it. */
   private readonly width = signal(0);
@@ -129,8 +128,7 @@ export class DeckBoard {
   /** The brush of a card: its illustrations in this deck. */
   protected illustrate(card: Card): void {
     if (!this.editable()) return;
-    const data = this.altArts?.pickerFor(card);
-    if (data) openAltArtPicker(this.overlay, displayName(card), data);
+    this.altArts?.openPicker(this.overlay, card);
   }
 
   /** The card large, with its copies and prints when the deck can be edited (the site's card lightbox). */

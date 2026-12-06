@@ -1,6 +1,5 @@
 import { Component, input } from '@angular/core';
-import type { RarityCounts } from '../../../features/shared/domain/deck-rules';
-import { RARITY_ICONS } from '../rarity';
+import { RARITY_ICONS, type RarityCounts } from '../rarity';
 
 /** C / R / U / E counters; never wraps inside, wraps as a whole. */
 @Component({

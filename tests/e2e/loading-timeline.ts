@@ -21,6 +21,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
+import { E2E_TEST_PASSWORD } from './credentials.mjs';
 import { VIEWPORTS, emptyCache, loadingReport, throttle, watchLoading, type LoadingReport, type Profile } from './loading.ts';
 import { createServerDeck } from '../../frontend/e2e/rebuilder/decks.ts';
 import { FORBIDDEN_TEXTS, SCREENS } from '../../frontend/e2e/rebuilder/screens.ts';
@@ -48,19 +49,18 @@ const profile = option('profile', 'phone') as Profile;
 const user = option('user', 'alice')!;
 const out = resolve(option('out', 'test-results/loading')!);
 const name = `${screen?.key ?? 'page'}-${size}-${firstVisit ? 'first' : 'second'}-visit`;
-const PASSWORD = 'TestPassword1234'; // docker/stack/players-realm.json
 
 interface Frame { ms: number; png: Buffer }
 interface Run { base: string; url: string; frames: Frame[]; report: LoadingReport }
 
 async function capture(browser: Browser, base: string): Promise<Run> {
   const context = await browser.newContext({ ...VIEWPORTS[size], deviceScaleFactor: Math.min(VIEWPORTS[size].deviceScaleFactor ?? 1, 2), serviceWorkers: 'block' });
-  await context.addCookies([{ name: 'alteredcore_consent', value: '1', url: base }, { name: 'ac_beta', value: '1', url: base }]);
+  await context.addCookies([{ name: 'alteredcore_consent', value: '1', url: base }]);
   const page = await context.newPage();
   if (user !== 'none') {
     await page.goto(`${base}/auth/keycloak-login?return=${encodeURIComponent('/pages/decks')}`);
     await page.locator('#username').fill(user);
-    await page.locator('#password').fill(PASSWORD);
+    await page.locator('#password').fill(E2E_TEST_PASSWORD);
     await page.locator('#kc-login, form button[type="submit"]').first().click();
     await page.waitForURL((u) => u.pathname.startsWith('/pages/decks'));
     await page.locator('ac-root').waitFor();

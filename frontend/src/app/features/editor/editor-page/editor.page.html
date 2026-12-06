@@ -238,7 +238,7 @@
           }
         }
         @case ('deck') {
-          <app-deck-list-view [locked]="migrating()" (openSettings)="openSettings()" (changeHero)="changeHero()" (notice)="flash($event)" />
+          <app-deck-list-view [locked]="migrating()" (openSettings)="openSettings()" (changeHero)="changeHero()" (openTokenArts)="chooseTokenArts()" (notice)="flash($event)" />
         }
         @case ('main') {
           @if (deck.opening()) {

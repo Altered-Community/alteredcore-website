@@ -12,15 +12,15 @@ import { formatInfo } from '../../shared/domain/formats';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcBadge, AcRaritySummary } from '../../../ui/chips';
-import { AcCollapsible, AcSkeleton } from '../../../ui/containers';
+import { AcCollapsible, AcSkeleton, AcToast } from '../../../ui/containers';
 import { AcSegmented } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcCardArt, AcDeckStats, factionName } from '../../../ui/metier';
 import { AcAppBar, AcBackButton, AcBottomNav, AcTabs, type AcBottomNavItem } from '../../../ui/nav';
 import { AcOverlayService } from '../../../ui/overlay';
-import { DeckListView } from '../../editor/deck-list-view/deck-list-view';
-import { DeckPreview } from '../../editor/deck-preview/deck-preview';
+import { DeckListView } from '../deck-list-view/deck-list-view';
+import { DeckPreview } from '../deck-preview/deck-preview';
 import { DecklistTable } from '../decklist-table/decklist-table';
 import { DeckActionsSheet, type DeckActionsData, type DeckActionsResult } from '../deck-actions-sheet/deck-actions-sheet';
 import { deckImageBusyMessage } from '../deck-image-actions';
@@ -82,6 +82,7 @@ const TAB_TITLES: Record<DeckTab, () => string> = {
     HandCalculators,
     HandSkeleton,
     AcSkeleton,
+    AcToast,
   ],
   templateUrl: './deck.page.html',
   styleUrl: './deck.page.scss',

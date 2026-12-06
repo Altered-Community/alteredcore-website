@@ -1,6 +1,6 @@
+import { FACTION_OPTIONS, type AbilityRef, type EffectBlock, type SetInfo } from '../../../ui/metier/card-models';
 import { TOKEN_CARD_TYPES, type CardOrder, type CardSearchParams, type DeckFormat } from './models';
 import type { EffectSlot } from './card-catalog.service';
-import type { RichPart } from './card-text';
 import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
 import { assetUrl } from '../../../core/asset-url';
 import { cardLocale } from '../../../core/i18n/locale.service';
@@ -8,34 +8,13 @@ import { parseCostExpression, parseNumericFilter } from './numeric-filter';
 import type { OwnedSource } from './owned-cards.service';
 import { PROMO_SETS, SUBTYPES, VARIATIONS, termLabel } from './card-vocabulary';
 
+export { FACTION_OPTIONS, type AbilityRef, type EffectBlock, type SetInfo };
 export { parseCostExpression, parseNumericFilter, type ParsedNumericFilter } from './numeric-filter';
 
 export type CardSource = 'all' | 'collection' | 'owned' | 'favorites';
 
-export interface AbilityRef {
-  id: number;
-  /** Additional idGds merged into this option when distinct EN wordings share the same localized label. */
-  extraIds?: number[];
-  text: string;
-  /** `alteredicons` glyph printed before the text ({H} main, {R} réserve, {J} partout, {T} épuiser). */
-  glyph?: string;
-  /** The text as the card prints it (`{D}` symbols, keywords in bold), when it has more than plain words; `text` is its plain reading. */
-  rich?: RichPart[];
-  /** True when this ability part only appears on Spell cards (legacy fallback when `typeRank` is absent). */
-  spellOnly?: boolean;
-  /** Ordering tier in effect pickers: 0 = Character (incl. Uniques), 1 = Spell, 2 = rest (Permanents, Heroes…). */
-  typeRank?: 0 | 1 | 2;
-}
-
 export function abilityRefIds(a: AbilityRef): number[] {
   return a.extraIds?.length ? [a.id, ...a.extraIds] : [a.id];
-}
-
-export interface EffectBlock {
-  id: string;
-  triggers: AbilityRef[];
-  conditions: AbilityRef[];
-  effects: AbilityRef[];
 }
 
 export interface SearchFilters {
@@ -102,11 +81,6 @@ const COST_RELATION_LABELS: Record<Exclude<CostRelation, ''>, string> = {
   main_gt: $localize`:@@search.filters.costRelation.mainGt:Main > Réserve`,
   recall_gt: $localize`:@@search.filters.costRelation.recallGt:Réserve > Main`,
 };
-
-export interface SetInfo {
-  reference: string;
-  name: string;
-}
 
 /** Set names (French source, translated), newest first (Altered Re:Union naming). */
 export const CARD_SETS: readonly SetInfo[] = [
@@ -191,15 +165,6 @@ export function typeOptionOf(code: string): string | undefined {
   if (code === 'PERMANENT') return 'LANDMARK_PERMANENT';
   return TYPE_OPTIONS.find((o) => o.value === code || o.codes.includes(code))?.value;
 }
-
-export const FACTION_OPTIONS = [
-  { code: 'AX', name: 'Axiom' },
-  { code: 'BR', name: 'Bravos' },
-  { code: 'LY', name: 'Lyra' },
-  { code: 'MU', name: 'Muna' },
-  { code: 'OR', name: 'Ordis' },
-  { code: 'YZ', name: 'Yzmir' },
-] as const;
 
 /**
  * Sort options for `GET /api/v2/search` & `/api/v2/cards` (and fallback `/api/cards`).

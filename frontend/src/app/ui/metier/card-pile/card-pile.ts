@@ -1,9 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
-import { isUniqueReference } from '../../../features/shared/domain/card-art';
+import { isUniqueReference } from '../card-art-urls';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
-import type { Card } from '../../../features/shared/domain/models';
-import { localizedText } from '../../../features/shared/domain/models';
+import { localizedText, type Card } from '../card-models';
 import { AcStepper } from '../../buttons';
 import { AcIcon } from '../../icon';
 import { AcCardArt } from '../card-art/card-art';

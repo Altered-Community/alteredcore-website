@@ -19,6 +19,11 @@
     color 0.15s,
     transform 0.1s;
 }
+@media (prefers-reduced-motion: reduce) {
+  :host {
+    transition: none;
+  }
+}
 /* Hit area of at least --ac-hit-min around the pill. */
 :host::before {
   content: '';
@@ -41,8 +46,8 @@
   background: var(--ac-color-surface);
   color: var(--ac-color-like);
 }
-:host(.ac-like-button--liked) ac-icon ::ng-deep svg {
-  fill: currentColor;
+:host(.ac-like-button--liked) ac-icon {
+  --ac-icon-fill: currentColor;
 }
 .count {
   font-variant-numeric: tabular-nums;

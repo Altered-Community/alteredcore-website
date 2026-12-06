@@ -15,6 +15,7 @@ import { AC_OVERLAY_CONTENT } from '../overlay';
   styleUrl: './overlay-container.scss',
 })
 export class AcOverlayContainer {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly content = inject(AC_OVERLAY_CONTENT);
   protected readonly root = this.content.ref;
   protected readonly top = computed(() => this.root.views().at(-1)!);
@@ -23,6 +24,15 @@ export class AcOverlayContainer {
   private depth = 1;
 
   constructor() {
+    // Link `aria-describedby` on the enclosing CDK dialog container only when a description is visible.
+    afterRenderEffect(() => {
+      const hasDesc = Boolean(this.top().ref.description());
+      const dialog = this.host.nativeElement.closest('[role="dialog"], [role="alertdialog"]');
+      if (!dialog) return;
+      if (hasDesc) dialog.setAttribute('aria-describedby', this.content.descId);
+      else if (dialog.getAttribute('aria-describedby') === this.content.descId) dialog.removeAttribute('aria-describedby');
+    });
+
     // Step change: focus the new title (announced by screen readers); back: return focus to the opener.
     afterRenderEffect(() => {
       const depth = this.root.views().length;

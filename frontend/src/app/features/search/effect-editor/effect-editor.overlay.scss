@@ -105,9 +105,7 @@
   padding: 0 var(--ac-space-3) var(--ac-space-3);
   /* Above the head's cover for its own buttons (remove a value) only. */
   pointer-events: none;
-}
-.card-values ::ng-deep :is(button, a, input) {
-  pointer-events: auto;
+  --ac-or-values-button-pointer-events: auto;
 }
 .pane {
   display: flex;

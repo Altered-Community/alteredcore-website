@@ -5,7 +5,7 @@ import { DeckStore } from '../../shared/domain/deck-store';
 import type { Card, HydratedLine } from '../../shared/domain/models';
 import type { AltArtChoice } from '../../shared/domain/ownership-api.service';
 import { AcOverlayService } from '../../../ui/overlay';
-import { EditorAltArts } from '../../editor/editor-alt-arts';
+import { DECK_ALT_ARTS } from '../deck-alt-arts';
 import { DeckBoard } from './deck-board';
 
 const BASE = 'ALT_CORE_B_AX_04_C';
@@ -55,7 +55,7 @@ describe('DeckBoard', () => {
           },
         },
         {
-          provide: EditorAltArts,
+          provide: DECK_ALT_ARTS,
           useValue: {
             stackPrints,
             choiceFor: (ref: string) => (ref === BASE || ref === ALT ? choice : null),

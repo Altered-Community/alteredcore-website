@@ -5,11 +5,11 @@ import { Router } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../core/features/feature-access.service';
-import { CardCatalogService } from '../../features/shared/domain/card-catalog.service';
-import type { Card } from '../../features/shared/domain/models';
+import type { Card } from '../metier/card-models';
 import { AcButton, AcIconButton } from '../buttons';
 import { AcCardTile } from '../metier';
 import { AcOverlayRef, AcOverlayService } from '../overlay';
+import { RICH_CARD_LOADER } from './rich-card-loader';
 import { resolveRichLinkRoute } from './rich-links';
 
 const ALLOWED_EXTERNAL_DETAIL_HOSTS: ReadonlySet<string> = new Set(['altered.gg', 'www.altered.gg']);
@@ -34,7 +34,7 @@ export class RichCardLightboxOverlay {
   private readonly ref = inject<AcOverlayRef<void, RichCardLightboxData>>(AcOverlayRef);
   private readonly router = inject(Router);
   private readonly doc = inject(DOCUMENT);
-  private readonly catalog = inject(CardCatalogService);
+  private readonly loadCard = inject(RICH_CARD_LOADER, { optional: true });
   private readonly features = inject(FeatureAccess, { optional: true });
   private readonly overlay = inject(AcOverlayService, { optional: true });
   private readonly bootstrap = inject(SiteBootstrapService, { optional: true });
@@ -49,13 +49,16 @@ export class RichCardLightboxOverlay {
 
   constructor() {
     if (this.data.unique && this.data.ref) {
-      this.catalog
-        .byReference(this.data.ref, this.data.lang)
-        .pipe(
-          catchError(() => of<Card>({ reference: this.data.ref, name: this.data.ref })),
-          takeUntilDestroyed(this.destroyRef),
-        )
-        .subscribe((card) => this.uniqueCard.set(card));
+      if (this.loadCard) {
+        this.loadCard(this.data.ref, this.data.lang)
+          .pipe(
+            catchError(() => of<Card>({ reference: this.data.ref, name: this.data.ref })),
+            takeUntilDestroyed(this.destroyRef),
+          )
+          .subscribe((card) => this.uniqueCard.set(card));
+      } else {
+        this.uniqueCard.set({ reference: this.data.ref, name: this.data.ref });
+      }
     }
   }
 

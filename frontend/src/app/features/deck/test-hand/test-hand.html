@@ -13,22 +13,50 @@
       <p class="hint" role="status" i18n="@@deck.play.setupHint">Sélectionnez 3 cartes à mettre en mana</p>
     }
     <div class="table">
-      <section class="zone board" cdkDropList cdkDropListOrientation="mixed" [cdkDropListData]="zones.board" (cdkDropListDropped)="drop($event)" aria-label="En jeu" i18n-aria-label="@@deck.play.boardLabel">
-        <span class="zone-label" i18n="@@deck.play.board">En jeu (Expéditions, Réserve, Permanents)</span>
-        <ul class="board-cards">
-          @for (c of board(); track c.id) {
-            <li cdkDrag cdkDragPreviewContainer="parent" [cdkDragData]="c.id" [cdkDragDisabled]="dragLocked()" [cdkDragStartDelay]="dragDelay">
-              <button type="button" class="card" aria-haspopup="menu" [attr.aria-label]="cardLabel(c)" (click)="cardClick(c, 'board')"><ac-card-tile [card]="c.card" [plain]="true" /></button>
-              <div class="drop-placeholder" *cdkDragPlaceholder></div>
-            </li>
-          }
-        </ul>
-        <button type="button" class="mana" (click)="showMana()" [attr.aria-label]="labels.mana">
-          <ac-icon name="droplet" [size]="16" /><span i18n="@@deck.play.mana">Mana</span><strong>{{ manaCount() }}</strong>
-        </button>
-      </section>
+      <div class="board-wrap">
+        <section
+          class="zone board"
+          #boardList="cdkDropList"
+          cdkDropList
+          cdkDropListOrientation="mixed"
+          [cdkDropListData]="zones.board"
+          [cdkDropListConnectedTo]="[manaList, discardList, handList]"
+          (cdkDropListDropped)="drop($event)"
+          aria-label="En jeu"
+          i18n-aria-label="@@deck.play.boardLabel"
+        >
+          <span class="zone-label" i18n="@@deck.play.board">En jeu (Expéditions, Réserve, Permanents)</span>
+          <ul class="board-cards">
+            @for (c of board(); track c.id) {
+              <li cdkDrag cdkDragPreviewContainer="parent" [cdkDragData]="c.id" [cdkDragDisabled]="dragLocked()" [cdkDragStartDelay]="dragDelay">
+                <button type="button" class="card" aria-haspopup="menu" [attr.aria-label]="cardLabel(c)" (click)="cardClick(c, 'board')"><ac-card-tile [card]="c.card" [plain]="true" /></button>
+                <div class="drop-placeholder" *cdkDragPlaceholder></div>
+              </li>
+            }
+          </ul>
+        </section>
+        <div
+          class="mana-drop"
+          role="group"
+          #manaList="cdkDropList"
+          cdkDropList
+          [cdkDropListData]="zones.mana"
+          [cdkDropListConnectedTo]="[handList, boardList]"
+          [cdkDropListSortingDisabled]="true"
+          [cdkDropListDisabled]="dragLocked()"
+          [class.is-hover]="manaHover()"
+          [attr.aria-label]="labels.manaDrop"
+          (cdkDropListEntered)="manaHover.set(true)"
+          (cdkDropListExited)="manaHover.set(false)"
+          (cdkDropListDropped)="drop($event)"
+        >
+          <button type="button" class="mana" (click)="showMana()" [attr.aria-label]="labels.mana">
+            <ac-icon name="droplet" [size]="16" /><span i18n="@@deck.play.mana">Mana</span><strong>{{ manaCount() }}</strong>
+          </button>
+        </div>
+      </div>
       <div class="side">
-        <div class="zone pile" cdkDropList [cdkDropListData]="zones.discard" (cdkDropListDropped)="drop($event)">
+        <div class="zone pile" #discardList="cdkDropList" cdkDropList [cdkDropListData]="zones.discard" (cdkDropListDropped)="drop($event)">
           <button type="button" class="pile-button" (click)="showDiscard()" [attr.aria-label]="labels.discard">
             <span class="zone-label" i18n="@@deck.play.discard">Défausse</span>
             <span class="pile-face">
@@ -54,7 +82,17 @@
         <span i18n="@@deck.hand.averageCost">Coût moyen <strong>{{ averageCost() }}</strong></span>
       </p>
     }
-    <ul class="grid hand-zone" cdkDropList cdkDropListOrientation="mixed" [cdkDropListData]="zones.hand" (cdkDropListDropped)="drop($event)" aria-label="Main de départ" i18n-aria-label="@@deck.hand.title">
+    <ul
+      class="grid hand-zone"
+      #handList="cdkDropList"
+      cdkDropList
+      cdkDropListOrientation="mixed"
+      [cdkDropListData]="zones.hand"
+      [cdkDropListConnectedTo]="[manaList, discardList, boardList]"
+      (cdkDropListDropped)="drop($event)"
+      aria-label="Main de départ"
+      i18n-aria-label="@@deck.hand.title"
+    >
       @for (c of hand(); track c.id) {
         <li cdkDrag cdkDragPreviewContainer="parent" [cdkDragData]="c.id" [cdkDragDisabled]="dragLocked()" [cdkDragStartDelay]="dragDelay">
           <button type="button" class="card" [class.picked]="picked().has(c.id)" [attr.aria-pressed]="setup() ? picked().has(c.id) : null" [attr.aria-haspopup]="setup() ? null : 'menu'" [attr.aria-label]="cardLabel(c)" (click)="cardClick(c, 'hand')">

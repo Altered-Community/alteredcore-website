@@ -31,8 +31,8 @@ import { openPlayZone } from '../play-zone/play-zone.overlay';
 
 /**
  * « Main de départ » tab: a shuffled opening hand of 6, a new hand, one more card from the deck (the site's hand
- * tester). « Mode jeu » adds its playground: 3 cards of the hand to mana, then draw, play to the board, discard, by
- * drag and drop or from a card's menu.
+ * tester). « Mode jeu » adds its playground: 3 cards of the hand to mana, then draw, play to the board, put in mana,
+ * discard, by drag and drop or from a card's menu.
  */
 @Component({
   selector: 'app-test-hand',
@@ -79,10 +79,13 @@ export class TestHand {
   protected readonly picked = computed(() => new Set(this.game()?.manaPick ?? []));
   protected readonly setup = computed(() => this.game()?.phase === 'setup');
   protected readonly startingMana = STARTING_MANA;
+  /** True while a dragged card hovers over the mana pill drop target. */
+  protected readonly manaHover = signal(false);
   /** Drop lists' data (a typed zone, not a template string). */
   protected readonly zones: Record<PlayZone, PlayZone> = { hand: 'hand', mana: 'mana', board: 'board', discard: 'discard' };
   protected readonly labels = {
     mana: $localize`:@@deck.play.manaList:Cartes en mana`,
+    manaDrop: $localize`:@@deck.play.manaDrop:Déposer une carte en mana`,
     discard: $localize`:@@deck.play.discardList:Défausse`,
     actions: $localize`:@@deck.play.actions:Actions`,
   };
@@ -96,10 +99,12 @@ export class TestHand {
           this.order.set([]);
           this.drawn.set(0);
           this.game.set(null);
+          this.manaHover.set(false);
           return;
         }
         if (this.game() && this.pool().length < STARTING_MANA) {
           this.game.set(null);
+          this.manaHover.set(false);
         }
         this.newHand();
       });
@@ -116,6 +121,7 @@ export class TestHand {
     const size = this.pool().length;
     this.order.set(shuffled([...Array(size).keys()]));
     this.drawn.set(Math.min(HAND_SIZE, size));
+    this.manaHover.set(false);
     if (this.game()) this.game.set(newGame(this.order()));
   }
 
@@ -127,6 +133,7 @@ export class TestHand {
 
   /** On: a new game from a new hand (the site's toggle). Off: back to the plain hand. */
   protected toggleGame(): void {
+    this.manaHover.set(false);
     if (this.game()) {
       this.game.set(null);
       return;
@@ -159,9 +166,10 @@ export class TestHand {
   }
 
   protected drop(event: CdkDragDrop<PlayZone, PlayZone, number>): void {
-    // The discard pile shows its top card only: a dropped card goes on top.
+    this.manaHover.set(false);
+    // Mana and discard are unindexed piles: a dropped card appends to the end.
     const to = event.container.data;
-    this.move(event.item.data, to, to === 'discard' ? undefined : event.currentIndex);
+    this.move(event.item.data, to, to === 'discard' || to === 'mana' ? undefined : event.currentIndex);
   }
 
   protected showMana(): void {

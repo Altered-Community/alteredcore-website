@@ -23,6 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { chromium } from '@playwright/test';
+import { E2E_TEST_PASSWORD } from './credentials.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, 'test-results', 'perf');
@@ -52,11 +53,11 @@ mkdirSync(OUT, { recursive: true });
 async function loginAlice(browser, BASE) {
   const stateFile = stateFileOf(BASE);
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block' });
-  await ctx.addCookies([{ name: 'alteredcore_consent', value: '1', url: BASE }, { name: 'ac_beta', value: '1', url: BASE }]);
+  await ctx.addCookies([{ name: 'alteredcore_consent', value: '1', url: BASE }]);
   const page = await ctx.newPage();
   await page.goto(`${BASE}/auth/keycloak-login?return=${encodeURIComponent('/pages/index')}`);
   await page.locator('#username').fill('alice');
-  await page.locator('#password').fill('TestPassword1234');
+  await page.locator('#password').fill(E2E_TEST_PASSWORD);
   await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((u) => !u.pathname.includes('/realms/') && !u.pathname.includes('/auth/'));
   // A copy of a 39-card public deck, owned by alice, for the editor.
@@ -153,7 +154,7 @@ async function measure(browser, BASE, sc, prof, mode) {
     viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36',
   });
-  await ctx.addCookies([{ name: 'alteredcore_consent', value: '1', url: BASE }, { name: 'ac_beta', value: '1', url: BASE }]);
+  await ctx.addCookies([{ name: 'alteredcore_consent', value: '1', url: BASE }]);
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Network.enable');

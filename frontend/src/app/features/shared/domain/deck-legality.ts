@@ -1,23 +1,8 @@
+import type { DeckLegality } from '../../../ui/metier/card-models';
 import { printKey } from './deck-prints';
-import type { Deck, DeckIssue } from './models';
+import type { Deck } from './models';
 
-/**
- * A deck's legality, from the decks API only: it validates every save (not a deck saved as a draft) and answers with
- * `legal`, `errors` (`{code, reference, message}`, translated with `?locale=`), `formatErrors` (their messages) and
- * `legalityDetail` (rule → passed). The editor has no rule engine of its own: a guest deck, a deck not saved yet, or a
- * draft, is `unknown` (no badge).
- */
-export interface DeckLegality {
-  state: 'legal' | 'illegal' | 'unknown';
-  /** Failed rules (`legalityDetail` keys). */
-  rules: string[];
-  /** Messages of the problems (`errors`, else `formatErrors`). */
-  errors: string[];
-  /** The problems with their code and card (`errors`); empty with the former decks API. */
-  issues: DeckIssue[];
-  /** Every rule of `legalityDetail`, passed or failed, in the API's order. */
-  checks: { rule: string; ok: boolean }[];
-}
+export type { DeckLegality };
 
 export const UNKNOWN_LEGALITY: DeckLegality = { state: 'unknown', rules: [], errors: [], issues: [], checks: [] };
 

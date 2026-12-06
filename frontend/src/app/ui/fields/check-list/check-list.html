@@ -19,7 +19,7 @@
       <div class="group" role="presentation">{{ o.group }}</div>
     }
     <label class="ac-check option" [class.on]="checked().has(o.id)">
-      <input type="checkbox" [checked]="checked().has(o.id)" (change)="setChecked(o, $any($event.target).checked)" />
+      <input #el type="checkbox" [checked]="checked().has(o.id)" (change)="setChecked(o, el.checked)" />
       <span><ac-rich-label [value]="o" /></span>
     </label>
   } @empty {

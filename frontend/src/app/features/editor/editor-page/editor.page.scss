@@ -98,13 +98,13 @@
 }
 
 /* « Partager » while the deck is being saved first. */
-.waiting ::ng-deep .ac-icon {
-  animation: ac-icon-spin 1s linear infinite;
+.waiting {
+  --ac-icon-animation: ac-icon-spin 1s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .waiting ::ng-deep .ac-icon {
-    animation-duration: 3s;
+  .waiting {
+    --ac-icon-animation: ac-icon-spin 3s linear infinite;
   }
 }
 
@@ -164,16 +164,10 @@
   /* The mode labels stay whole: the segmented control ellipsizes spans once a button may shrink. */
   .modes ac-segmented {
     flex-shrink: 0;
-  }
-
-  .modes ac-segmented ::ng-deep button {
-    min-width: max-content;
-    overflow: visible;
-  }
-
-  .modes ac-segmented ::ng-deep button span {
-    overflow: visible;
-    text-overflow: clip;
+    --ac-segmented-button-min-width: max-content;
+    --ac-segmented-button-overflow: visible;
+    --ac-segmented-label-overflow: visible;
+    --ac-segmented-label-ellipsis: clip;
   }
 
   .hint {

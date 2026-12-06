@@ -1,18 +1,9 @@
 /*
  * Field, label and input are drawn by .ac-field / .ac-input / .ac-input-icon
- * (design-system/css/components/field.css). Here: the leading icon, whose <svg> sits inside the
- * <ac-icon> element (the design system expects it as a direct child), and the clear button.
+ * (design-system/css/components/field.css + styles.scss). Here: clear button spacing and glyph lead.
  */
 .wrap {
   position: relative;
-}
-.ac-input-icon > ac-icon ::ng-deep .ac-icon {
-  position: absolute;
-  left: var(--ac-space-3);
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--ac-color-text-muted);
-  pointer-events: none;
 }
 .ac-input.has-clear {
   padding-right: var(--ac-hit-min);
@@ -38,8 +29,4 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-}
-.clear ::ng-deep .ac-icon {
-  position: static;
-  transform: none;
 }

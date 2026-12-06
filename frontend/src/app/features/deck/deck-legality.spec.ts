@@ -4,7 +4,7 @@ import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DeckStore } from '../shared/domain/deck-store';
 import type { Card, Deck } from '../shared/domain/models';
-import { editorLegality, lineIssues } from './editor-legality';
+import { editorLegality, lineIssues } from './deck-legality';
 
 const moyo = { reference: 'ALT_CORE_B_YZ_65_C', name: 'Moyo', faction: 'YZ' };
 const yzmir = (i: number): Card => ({

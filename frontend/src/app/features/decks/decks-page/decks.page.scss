@@ -28,10 +28,7 @@
 
 .search-row .q {
   flex-grow: 1;
-}
-
-.search-row .q ::ng-deep input {
-  border-radius: var(--ac-radius-lg);
+  --ac-radius-control: var(--ac-radius-lg);
 }
 
 .filters-btn {
@@ -54,10 +51,6 @@
   align-items: center;
   justify-content: space-between;
   font-size: var(--ac-font-size-body-strong);
-}
-
-.count-row ac-select ::ng-deep select {
-  height: var(--ac-control-sm);
 }
 
 .contest-head {
@@ -273,10 +266,6 @@
 
   .card-filter {
     width: 360px;
-  }
-
-  .filter-row ac-select ::ng-deep select {
-    font-size: var(--ac-font-size-body);
   }
 
   .grow {

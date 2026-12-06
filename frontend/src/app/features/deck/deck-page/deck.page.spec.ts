@@ -167,8 +167,11 @@ describe('DeckPage', () => {
     sheetClosed$.next({ image: imgPromise });
     expect(cmp.toast()).toContain('Génération');
 
-    // A newer toast replaces the busy message before the image finishes.
+    // A newer toast replaces the busy message before the image finishes, rendered via <ac-toast> (WND-079).
     cmp.flash('Liste copiée');
+    fixture.detectChanges();
+    const toastEl = (fixture.nativeElement as HTMLElement).querySelector('ac-toast.ac-toast[role="status"]');
+    expect(toastEl?.textContent?.trim()).toBe('Liste copiée');
     resolveImg(null);
     await Promise.resolve();
     await Promise.resolve();

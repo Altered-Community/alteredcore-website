@@ -1,9 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { _getFocusedElementPierceShadowDom } from '@angular/cdk/platform';
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, output } from '@angular/core';
-import { isUniqueReference } from '../../../features/shared/domain/card-art';
-import type { Card } from '../../../features/shared/domain/models';
-import { localizedText } from '../../../features/shared/domain/models';
+import { isUniqueReference } from '../card-art-urls';
+import { localizedText, type Card } from '../card-models';
 import { AcCardAdd, AcStepper } from '../../buttons';
 import { AcBadge } from '../../chips';
 import { AcIcon } from '../../icon';

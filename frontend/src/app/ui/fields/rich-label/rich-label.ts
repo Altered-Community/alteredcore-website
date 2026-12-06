@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import type { RichPart } from '../../../features/shared/domain/card-text';
+import type { RichPart } from '../types';
 
 /** What `ac-rich-label` shows: the plain text, a leading glyph, and the text as the card prints it when there is one. */
 export interface RichLabelValue {

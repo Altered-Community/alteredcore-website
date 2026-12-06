@@ -1,5 +1,8 @@
+import { printParts, type PrintParts } from '../../../ui/metier/card-models';
 import type { AltArtOverrides, Deck, PrintQuantity } from './models';
 import { deckLines } from './models';
+
+export { printParts, type PrintParts };
 
 /**
  * Prints and gameplay identity. The decks API stores a deck by gameplay card: one canonical reference per family
@@ -11,27 +14,6 @@ import { deckLines } from './models';
  * pins, 1st copy first (`pins`), the canonical print included (the base art forced in this deck). Only an explicit
  * override pins. This file goes from one to the other.
  */
-
-/** Parts of a card reference `ALT_{SET}_{PRODUCT}_{FACTION}_{NUM}_{RARITY}[_{SERIAL}]`. */
-export interface PrintParts {
-  set: string;
-  product: string;
-  faction: string;
-  /** Collector number, two digits at least (`04`). */
-  number: string;
-  /** `C`, `R1`, `R2`, `E`, `U`. */
-  rarity: string;
-  /** Unique serial, `null` otherwise. */
-  serial: string | null;
-}
-
-const REFERENCE = /^ALT_([A-Z0-9]+)_([A-Z]+)_([A-Z]{2})_(\d+)_([A-Z]\d*)(?:_(\d+))?$/;
-
-export function printParts(reference: string): PrintParts | null {
-  const m = REFERENCE.exec(reference);
-  if (!m) return null;
-  return { set: m[1], product: m[2], faction: m[3], number: m[4].padStart(2, '0'), rarity: m[5], serial: m[6] ?? null };
-}
 
 /** Card family, as the decks API counts copies (`AX_04`): every rarity, set and print of the card. */
 export function familyOf(reference: string): string | null {

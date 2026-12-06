@@ -10,11 +10,10 @@ import { cardImageUrl, isUniqueReference } from '../domain/card-art';
 import type { Card } from '../domain/models';
 import { localizedText, type DeckHero } from '../domain/models';
 import { OwnershipApiService, type AltArtChoice } from '../domain/ownership-api.service';
+import { ALT_ART_PICKER_OPENER, type AltArtPickerData } from '../domain/alt-art-picker.token';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
 import { AcCardTile } from '../../../ui/metier';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
-import { printLabel, saveFailed } from '../../editor/alt-art-labels';
-import { openAltArtPicker, type AltArtPickerData } from '../../editor/alt-art-picker/alt-art-picker.overlay';
 
 export interface CardZoomData {
   card: Card;
@@ -74,6 +73,7 @@ export class CardZoomOverlay {
   private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(AuthService, { optional: true });
   private readonly ownershipApi = inject(OwnershipApiService, { optional: true });
+  private readonly openAltArtPicker = inject(ALT_ART_PICKER_OPENER, { optional: true });
   private readonly features = inject(FeatureAccess, { optional: true });
   protected readonly cardDetailAvailable = computed(() => this.features?.isPageVisible('card') ?? true);
   private readonly initial = this.ref.data;
@@ -327,7 +327,7 @@ export class CardZoomOverlay {
     if (!data) return;
     const name = this.name();
     this.ref.close();
-    openAltArtPicker(this.overlay, name, data);
+    this.openAltArtPicker?.(this.overlay, name, data);
   }
 
   /** The hero picker is a window of its own too: the zoom closes first. */
@@ -339,6 +339,8 @@ export class CardZoomOverlay {
   }
 }
 
+const printLabel = (n: number) => $localize`:@@altArt.tile:Illustration ${n}:n:`;
+const saveFailed = () => $localize`:@@altArt.saveError:Impossible d’enregistrer votre choix.`;
 const unlimitedLabel = () => $localize`:@@cardZoom.altArts.unlimited:Illimitée`;
 const notOwnedLabel = () => $localize`:@@cardZoom.altArts.notOwned:Non possédée`;
 const ownedCountLabel = (n: number) =>

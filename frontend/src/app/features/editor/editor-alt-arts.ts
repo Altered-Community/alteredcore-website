@@ -3,12 +3,13 @@ import { EMPTY, type Observable, filter, map, of, switchMap, take, tap } from 'r
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../core/auth/auth.service';
 import { basePrint, familyCopies, familyPrints, rankPrints, withRanks } from '../shared/domain/alt-art-defaults';
-import { DeckStore } from '../shared/domain/deck-store';
+import { DeckStore, displayName } from '../shared/domain/deck-store';
 import { isUniqueReference } from '../shared/domain/card-art';
 import { storedFlag } from '../../core/stored-flag';
 import type { Card } from '../shared/domain/models';
 import { OwnershipApiService, familyKey, type AltArtChoice } from '../shared/domain/ownership-api.service';
-import type { AltArtPickerData, AltArtScope } from './alt-art-picker/alt-art-picker.overlay';
+import type { DeckAltArts } from '../deck/deck-alt-arts';
+import { openAltArtPicker, type AltArtPickerData, type AltArtScope } from './alt-art-picker/alt-art-picker.overlay';
 import { openConfirm } from '../shared/confirm/confirm.overlay';
 import type { AcOverlayService } from '../../ui/overlay';
 
@@ -24,7 +25,7 @@ const CHUNK = 60;
  * Arena shows the base art for the missing copies). Needs the ownership service and a signed-in player.
  */
 @Service({ autoProvided: false })
-export class EditorAltArts {
+export class EditorAltArts implements DeckAltArts {
   private readonly deck = inject(DeckStore);
   private readonly ownership = inject(OwnershipApiService);
   private readonly auth = inject(AuthSession);
@@ -335,6 +336,17 @@ export class EditorAltArts {
   applyDefaults(): Observable<boolean> {
     if (this.locked()) return of(false);
     return this.ready$.pipe(map(() => (this.locked() ? false : this.deck.clearPins())));
+  }
+
+  /** Opens the per-card alt-art brush overlay when the card has several illustrations (`DeckAltArts`). */
+  openPicker(overlay: AcOverlayService, card: Card): void {
+    const data = this.pickerFor(card);
+    if (data) openAltArtPicker(overlay, displayName(card), data);
+  }
+
+  /** Prompts and resets deck alt-art overrides back to global preferences (`DeckAltArts`). */
+  confirmDefaults(overlay: AcOverlayService): Observable<string | null> {
+    return confirmAltArtDefaults(overlay, this);
   }
 }
 

@@ -1,7 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
-import { heroArtSources } from '../../../features/shared/domain/card-art';
-import { type RarityCounts } from '../../../features/shared/domain/deck-rules';
-import type { DeckHero } from '../../../features/shared/domain/models';
+import { heroArtSources } from '../card-art-urls';
+import type { DeckHero, RarityCounts } from '../card-models';
 import { AcIconButton } from '../../buttons';
 import { AcBadge, AcRaritySummary } from '../../chips';
 import { AcIcon } from '../../icon';

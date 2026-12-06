@@ -291,6 +291,17 @@ export const JOIN_CARDS: readonly DiscoverJoinCard[] = [
   },
 ];
 
+export function nextDiscoverTabIndex(event: KeyboardEvent, currentIndex: number, length: number): number | null {
+  let next: number | null = null;
+  if (event.key === 'ArrowRight') next = (currentIndex + 1) % length;
+  else if (event.key === 'ArrowLeft') next = (currentIndex - 1 + length) % length;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = length - 1;
+  if (next === null) return null;
+  event.preventDefault();
+  return next;
+}
+
 export function pickRandom<T>(list: readonly T[]): T {
   return list[Math.floor(Math.random() * list.length)];
 }

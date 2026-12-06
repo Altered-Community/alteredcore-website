@@ -35,11 +35,7 @@
 
 .search-row .q {
   flex-grow: 1;
-}
-
-.search-row .q ::ng-deep input {
-  border-radius: var(--ac-radius-lg);
-  height: var(--ac-control-md);
+  --ac-radius-control: var(--ac-radius-lg);
 }
 
 .filters-btn {
@@ -92,12 +88,9 @@
   margin: 0 calc(-1 * var(--ac-page-padding));
 }
 
-:host(.compact) .chips ::ng-deep .scroller {
-  padding-left: var(--ac-page-padding);
-}
-
-:host(.compact) .chips ::ng-deep .clear {
-  padding-right: var(--ac-page-padding);
+:host(.compact) .chips {
+  --ac-filter-bar-padding-start: var(--ac-page-padding);
+  --ac-filter-bar-padding-end: var(--ac-page-padding);
 }
 
 .toolbar {
@@ -119,10 +112,6 @@
   align-items: center;
   gap: var(--ac-space-1);
   flex-shrink: 0;
-}
-
-.tools ac-select ::ng-deep select {
-  height: var(--ac-control-sm);
 }
 
 .tools .size {
@@ -187,10 +176,6 @@
 
   .tools {
     gap: var(--ac-space-2);
-  }
-
-  .tools ac-select ::ng-deep select {
-    height: var(--ac-control-md);
   }
 
   .results {

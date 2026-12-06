@@ -198,4 +198,21 @@ describe('DecksApiService.addCardToDeck', () => {
       },
     });
   });
+
+  it('forwards legal=true|false on listPublic() when specified (WND-047)', async () => {
+    const p1 = lastValueFrom(api.listPublic({ legal: true }));
+    const r1 = http.expectOne((r) => r.url === '/api/v1/services/decks/api/decks/public' && r.params.get('legal') === 'true');
+    r1.flush({ member: [], totalItems: 0, currentPage: 1, lastPage: 1 });
+    await p1;
+
+    const p2 = lastValueFrom(api.listPublic({ legal: false }));
+    const r2 = http.expectOne((r) => r.url === '/api/v1/services/decks/api/decks/public' && r.params.get('legal') === 'false');
+    r2.flush({ member: [], totalItems: 0, currentPage: 1, lastPage: 1 });
+    await p2;
+
+    const p3 = lastValueFrom(api.listPublic({}));
+    const r3 = http.expectOne((r) => r.url === '/api/v1/services/decks/api/decks/public' && !r.params.has('legal'));
+    r3.flush({ member: [], totalItems: 0, currentPage: 1, lastPage: 1 });
+    await p3;
+  });
 });

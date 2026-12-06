@@ -48,6 +48,7 @@ test.describe('Design system', () => {
 
   test('legacy Font Awesome markup is drawn with Lucide', async ({ page }) => {
     await page.goto('/pages/design-system');
+    await expect(page.getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible();
     const drawn = await page.evaluate(() => {
       const i = document.createElement('i');
       i.className = 'fa-solid fa-house';
@@ -61,20 +62,23 @@ test.describe('Design system', () => {
 
   test('the dark theme survives a reload and reaches the shell', async ({ page }) => {
     await page.goto('/pages/index');
+    await expect(page.locator('.site-header')).toBeVisible();
     await page.evaluate(() => localStorage.setItem('acTheme', 'dark'));
     await page.reload();
-    expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
-    const header = await page.evaluate(() => getComputedStyle(document.querySelector('.site-header')!).backgroundColor);
-    expect(header).toBe('rgb(26, 95, 200)'); // --ac-header-bg, dark: a deeper blue
+    const header = page.locator('.site-header');
+    await expect(header).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(header).toHaveCSS('background-color', 'rgb(26, 95, 200)'); // --ac-header-bg, dark: a deeper blue
   });
 
   test('the site header is the production blue in the light theme', async ({ page }) => {
     await page.goto('/pages/index');
+    await expect(page.locator('.site-header')).toBeVisible();
     await page.evaluate(() => localStorage.setItem('acTheme', 'light'));
     await page.reload();
-    const header = await page.evaluate(() => getComputedStyle(document.querySelector('.site-header')!).backgroundColor);
-    expect(header).toBe('rgb(26, 111, 217)'); // --ac-header-bg, light: the production blue
-    const themeColor = await page.evaluate(() => document.querySelector('meta[name="theme-color"]')!.getAttribute('content'));
-    expect(themeColor).toBe('#1a6fd9');
+    const header = page.locator('.site-header');
+    await expect(header).toBeVisible();
+    await expect(header).toHaveCSS('background-color', 'rgb(26, 111, 217)'); // --ac-header-bg, light: the production blue
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#1a6fd9');
   });
 });

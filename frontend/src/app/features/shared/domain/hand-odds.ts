@@ -232,17 +232,4 @@ export function bestFraction(p: number): { x: number; y: number } | null {
   return best;
 }
 
-/** Rounded percentage with its extremes: 0 %, « < 1 % », « > 99 % », 100 %. */
-export function formatPercent(p: number, locale: string): string {
-  const pct = (v: number, digits = 0) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: digits }).format(v);
-  if (p <= 0) return pct(0);
-  if (p >= 1) return pct(1);
-  if (p < 0.01) return `< ${pct(0.01)}`;
-  if (p > 0.99) return `> ${pct(0.99)}`;
-  return pct(p);
-}
-
-/** Two-decimal percentage (tooltip of the headline numbers). */
-export function formatPrecisePercent(p: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(p);
-}
+export { formatPercent, formatPrecisePercent } from '../../../ui/metier/card-models';

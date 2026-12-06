@@ -1,12 +1,10 @@
-import { csrfOf, expect, login, setBeta, test } from './fixtures';
+import { csrfOf, expect, login, test } from './fixtures';
 
 /**
  * The shell's side of the unified Angular 22 Full-SPA: routing, `#ac-bootstrap` contract,
  * `/api/v1/site/*`, service relay, CSRF enforcement, and session remember restore.
  */
 test.describe('Shell · Full-SPA pages', () => {
-  test.beforeEach(async ({ page }) => setBeta(page, true));
-
   test('routes public /pages/* slugs and legacy aliases cleanly without PHP fatal or false 404s', async ({ request }) => {
     for (const path of ['/pages/decks', '/pages/deckbuilder', '/pages/equinox-import', '/pages/vote', '/pages/history', '/pages/alt-arts']) {
       const res = await request.get(path);

@@ -10,9 +10,9 @@ import {
   resetRuntimeConfigForTests,
   setRuntimeConfigForTests,
 } from '../../core/bootstrap/site-bootstrap.service';
-import { CardCatalogService } from '../../features/shared/domain/card-catalog.service';
 import { AcOverlayService } from '../overlay';
 import { RichCardLightboxOverlay } from './rich-card-lightbox';
+import { RICH_CARD_LOADER } from './rich-card-loader';
 import { AcRichContent } from './rich-content';
 import { needsBlockScope } from './rich-scripts';
 
@@ -200,7 +200,7 @@ describe('AcRichContent', () => {
           { path: 'pages/news', component: DummyCardPage },
           { path: 'pages/card', component: DummyCardPage },
         ]),
-        { provide: CardCatalogService, useValue: { byReference: vi.fn() } },
+        { provide: RICH_CARD_LOADER, useValue: vi.fn() },
       ],
     });
 
@@ -330,7 +330,7 @@ describe('AcRichContent', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
-        { provide: CardCatalogService, useValue: { byReference: vi.fn() } },
+        { provide: RICH_CARD_LOADER, useValue: vi.fn() },
       ],
     });
     const overlay = TestBed.inject(AcOverlayService);

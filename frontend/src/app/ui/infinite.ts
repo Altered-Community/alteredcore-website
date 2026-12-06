@@ -1,4 +1,4 @@
-import { Directive, ElementRef, afterNextRender, inject, input, output, type OnDestroy } from '@angular/core';
+import { Directive, ElementRef, afterRenderEffect, inject, input, output, type OnDestroy } from '@angular/core';
 
 /**
  * Emits `visible` while the host sits within `lookahead` viewports below the fold.
@@ -12,14 +12,17 @@ export class AcInfiniteSentinel implements OnDestroy {
   private observer?: IntersectionObserver;
 
   constructor() {
-    afterNextRender(() => {
+    afterRenderEffect(() => {
+      const lookahead = this.lookahead();
+      this.observer?.disconnect();
+      this.observer = undefined;
       if (typeof IntersectionObserver === 'undefined') {
         this.visible.emit(true);
         return;
       }
       this.observer = new IntersectionObserver(
         (entries) => this.visible.emit(entries.some((e) => e.isIntersecting)),
-        { rootMargin: `0px 0px ${this.lookahead() * 100}% 0px` },
+        { rootMargin: `0px 0px ${lookahead * 100}% 0px` },
       );
       this.observer.observe(this.el.nativeElement);
     });

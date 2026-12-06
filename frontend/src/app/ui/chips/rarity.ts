@@ -1,5 +1,12 @@
 import { assetUrl } from '../../core/asset-url';
 
+export interface RarityCounts {
+  C: number;
+  R: number;
+  U: number;
+  E: number;
+}
+
 /**
  * Rarity icons with their files' sizes (`width` / `height` attributes): an icon sized in CSS by its height only takes
  * its width before the image loads, so a row of icons does not grow (or wrap) when they arrive.

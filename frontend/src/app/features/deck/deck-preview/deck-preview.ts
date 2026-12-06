@@ -4,11 +4,10 @@ import { AcSkeleton } from '../../../ui/containers';
 import { AcCardTile, AcDeckSection } from '../../../ui/metier';
 import { AcOverlayService } from '../../../ui/overlay';
 import { FavoritesService } from '../../shared/domain/favorites.service';
-import { EditorAltArts } from '../editor-alt-arts';
+import { DECK_ALT_ARTS } from '../deck-alt-arts';
 import type { Card } from '../../shared/domain/models';
-import { DeckStore, displayName } from '../../shared/domain/deck-store';
+import { DeckStore } from '../../shared/domain/deck-store';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
-import { openAltArtPicker } from '../alt-art-picker/alt-art-picker.overlay';
 
 /** « Aperçu » / « Cartes »: count line, « Tout replier », one section per type with tiles. */
 @Component({
@@ -22,7 +21,7 @@ export class DeckPreview {
   private readonly overlay = inject(AcOverlayService);
   protected readonly favorites = inject(FavoritesService);
   /** Editor only: prints of the deck's cards (per-deck alt-art mode). */
-  protected readonly altArts = inject(EditorAltArts, { optional: true });
+  protected readonly altArts = inject(DECK_ALT_ARTS, { optional: true });
   readonly readonly = input(false);
   /** Three columns on compact (consultation « Cartes »). */
   readonly dense = input(false);
@@ -66,8 +65,7 @@ export class DeckPreview {
   /** The brush of a card: its illustrations in this deck. */
   protected illustrate(card: Card): void {
     if (this.readonly()) return;
-    const data = this.altArts?.pickerFor(card);
-    if (data) openAltArtPicker(this.overlay, displayName(card), data);
+    this.altArts?.openPicker(this.overlay, card);
   }
 
   toggleAll(): void {

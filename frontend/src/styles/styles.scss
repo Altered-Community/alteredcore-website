@@ -626,3 +626,40 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
   gap: var(--ac-space-2);
   cursor: pointer;
 }
+
+/* Global hooks replacing host-scoped deep-piercing combinators (WNC-101). */
+ac-rich-content img {
+  max-width: 100%;
+  height: auto;
+  filter: var(--ac-rich-img-filter, none);
+}
+
+ac-app-bar .actions > .ac-skeleton--circle {
+  --ac-skeleton-width: 36px;
+  margin: 0 var(--ac-space-1);
+}
+
+.ac-input-icon > ac-icon > .ac-icon {
+  position: absolute;
+  left: var(--ac-space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ac-color-text-muted);
+  pointer-events: none;
+}
+
+.ac-input-icon .clear .ac-icon {
+  position: static;
+  transform: none;
+}
+
+ac-input .ac-field__label,
+ac-textarea .ac-field__label {
+  font-size: var(--ac-field-label-size, var(--ac-font-size-small));
+  font-weight: var(--ac-field-label-weight, 700);
+}
+
+ac-input .ac-field__required,
+ac-textarea .ac-field__required {
+  color: var(--ac-field-required-color, var(--ac-color-required));
+}

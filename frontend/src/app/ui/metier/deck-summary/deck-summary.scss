@@ -74,7 +74,9 @@ button.thumb:focus-visible {
   padding-top: var(--ac-space-2-5);
   border-top: 1px solid var(--ac-color-divider);
 }
+/* Hit area of at least --ac-hit-min around the badge. */
 .legality {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -84,10 +86,6 @@ button.thumb:focus-visible {
   color: var(--ac-color-text-muted);
   cursor: pointer;
   border-radius: var(--ac-radius-pill);
-}
-/* Hit area of at least --ac-hit-min around the badge. */
-.legality {
-  position: relative;
 }
 .legality::after {
   content: '';

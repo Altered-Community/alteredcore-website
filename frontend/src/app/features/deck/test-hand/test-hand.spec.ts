@@ -1,5 +1,9 @@
+import { CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
+import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import type { HydratedLine } from '../../shared/domain/models';
+import type { PlayState, PlayZone } from '../../shared/domain/test-hand';
+import { AcOverlayService } from '../../../ui/overlay';
 import { TestHand } from './test-hand';
 
 const lines: HydratedLine[] = [
@@ -74,5 +78,113 @@ describe('TestHand', () => {
     ]);
     fixture.detectChanges();
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes mana pill as a sibling cdkDropList connected to hand/board, highlights on hover, accepts drops, and preserves click-to-view (WND-064)', () => {
+    const overlayOpen = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [{ provide: AcOverlayService, useValue: { open: overlayOpen } }],
+    });
+    const fixture = TestBed.createComponent(TestHand);
+    fixture.componentRef.setInput('lines', lines);
+    fixture.detectChanges();
+
+    const cmp = fixture.componentInstance as unknown as {
+      toggleGame(): void;
+      cardClick(card: { id: number; card: HydratedLine['card'] }, zone: PlayZone): void;
+      commitMana(): void;
+      drop(event: CdkDragDrop<PlayZone, PlayZone, number>): void;
+      game(): PlayState | null;
+      hand(): { id: number; card: HydratedLine['card'] }[];
+      board(): { id: number; card: HydratedLine['card'] }[];
+      manaCount(): number;
+      manaHover(): boolean;
+    };
+
+    cmp.toggleGame();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const boardSection = el.querySelector('section.board')!;
+    const manaDropDe = fixture.debugElement.query(By.css('.mana-drop'));
+    const manaDropEl = manaDropDe.nativeElement as HTMLElement;
+    const manaList = manaDropDe.injector.get(CdkDropList<PlayZone>);
+    const manaBtn = manaDropEl.querySelector<HTMLButtonElement>('button.mana')!;
+
+    // Mana drop list is a sibling of board (never nested inside it) so board cannot steal hits.
+    expect(boardSection.contains(manaDropEl)).toBe(false);
+    expect(manaDropEl.getAttribute('aria-label')).toBeTruthy();
+    expect(manaBtn.getAttribute('aria-label')).toBe('Cartes en mana');
+    expect(manaList.data).toBe('mana');
+    expect(manaList.sortingDisabled).toBe(true);
+    // Disabled during setup phase until 3 starting mana cards are committed.
+    expect(manaList.disabled).toBe(true);
+
+    // Commit 3 starting mana cards to enter play phase.
+    for (const c of cmp.hand().slice(0, 3)) cmp.cardClick(c, 'hand');
+    cmp.commitMana();
+    fixture.detectChanges();
+    expect(manaList.disabled).toBe(false);
+    expect(cmp.manaCount()).toBe(3);
+
+    // Hover highlight toggles cleanly via entered/exited events.
+    manaList.entered.emit({} as never);
+    fixture.detectChanges();
+    expect(manaDropEl.classList.contains('is-hover')).toBe(true);
+    manaList.exited.emit({} as never);
+    fixture.detectChanges();
+    expect(manaDropEl.classList.contains('is-hover')).toBe(false);
+
+    // Verify hand and board lists connect to manaList.
+    const boardList = fixture.debugElement.query(By.css('section.board')).injector.get(CdkDropList<PlayZone>);
+    const handList = fixture.debugElement.query(By.css('ul.hand-zone')).injector.get(CdkDropList<PlayZone>);
+    expect(handList.connectedTo).toContain(manaList);
+    expect(boardList.connectedTo).toContain(manaList);
+
+    // Drop a card from hand into mana (clears hover highlight too).
+    const fromHand = cmp.hand()[0];
+    manaList.entered.emit({} as never);
+    manaList.dropped.emit({
+      container: { data: 'mana' },
+      previousContainer: { data: 'hand' },
+      item: { data: fromHand.id },
+      currentIndex: 0,
+      previousIndex: 0,
+      isPointerOverContainer: true,
+      distance: { x: 0, y: 0 },
+      dropPoint: { x: 0, y: 0 },
+      event: new MouseEvent('mouseup'),
+    } as unknown as CdkDragDrop<PlayZone, PlayZone, number>);
+    fixture.detectChanges();
+    expect(cmp.manaHover()).toBe(false);
+    expect(cmp.manaCount()).toBe(4);
+    expect(cmp.game()?.mana.at(-1)).toBe(fromHand.id);
+    expect(cmp.hand().some((c) => c.id === fromHand.id)).toBe(false);
+
+    // Move another card to board, then drop it from board into mana.
+    const toBoard = cmp.hand()[0];
+    boardList.dropped.emit({
+      container: { data: 'board' },
+      previousContainer: { data: 'hand' },
+      item: { data: toBoard.id },
+      currentIndex: 0,
+    } as unknown as CdkDragDrop<PlayZone, PlayZone, number>);
+    fixture.detectChanges();
+    expect(cmp.board().map((c) => c.id)).toContain(toBoard.id);
+
+    manaList.dropped.emit({
+      container: { data: 'mana' },
+      previousContainer: { data: 'board' },
+      item: { data: toBoard.id },
+      currentIndex: 0,
+    } as unknown as CdkDragDrop<PlayZone, PlayZone, number>);
+    fixture.detectChanges();
+    expect(cmp.manaCount()).toBe(5);
+    expect(cmp.game()?.mana.at(-1)).toBe(toBoard.id);
+    expect(cmp.board().some((c) => c.id === toBoard.id)).toBe(false);
+
+    // Clicking the mana button still opens the mana overlay.
+    manaBtn.click();
+    expect(overlayOpen).toHaveBeenCalledTimes(1);
   });
 });

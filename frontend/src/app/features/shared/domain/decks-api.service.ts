@@ -75,6 +75,8 @@ export interface PublicDeckQuery {
   format?: string;
   /** Canonical reference of a card the deck holds (exact match on the decks API's stored references). */
   cardReference?: string;
+  /** Optional legality filter forwarded as `legal=true|false` to `GET /api/decks/public` (`WND-047`). */
+  legal?: boolean;
   /**
    * Which decks: without it the API lists the deckbuilders' decks only (`user`); `tournament`: the decks imported from
    * the BGA tournament lists only; `all`: both.
@@ -186,6 +188,7 @@ export class DecksApiService {
     if (query.hero) params['hero'] = query.hero;
     if (query.format) params['format'] = query.format;
     if (query.cardReference) params['cardReference'] = query.cardReference;
+    if (query.legal !== undefined) params['legal'] = query.legal ? 'true' : 'false';
     if (query.source) params['source'] = query.source;
     if (query.order) params[`order[${query.order}]`] = query.dir ?? (query.order === 'name' ? 'asc' : 'desc');
     return this.http.get<PublicDeckPage>(`${this.baseUrl}/api/decks/public`, { headers: this.headers(), params });

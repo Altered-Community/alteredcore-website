@@ -31,7 +31,8 @@ describe('toCommunityQuery: tournament and card', () => {
       source: 'tournament',
       cardReference: 'ALT_CORE_B_AX_04_C',
     });
-    expect(toCommunityQuery(EMPTY_DECK_FILTERS)).toMatchObject({ source: 'all', cardReference: undefined });
+    expect(toCommunityQuery(EMPTY_DECK_FILTERS)).toMatchObject({ source: 'all', cardReference: undefined, legal: true, legalOnly: true });
+    expect(toCommunityQuery({ ...EMPTY_DECK_FILTERS, legalOnly: false })).toMatchObject({ legal: undefined, legalOnly: undefined });
   });
 });
 

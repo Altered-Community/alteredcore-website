@@ -14,7 +14,9 @@ import type { Card, DeckFormat, DeckHero, HydratedLine } from '../../shared/doma
 import { OwnershipApiService } from '../../shared/domain/ownership-api.service';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcOverlayService } from '../../../ui/overlay';
+import { DECK_ALT_ARTS } from '../../deck/deck-alt-arts';
 import type { ShareDeckData } from '../../deck/share-deck/share-deck.overlay';
+import { EditorAltArts } from '../editor-alt-arts';
 import { EditorPage } from './editor.page';
 
 const ALT_CARD: Card = { reference: 'ALT_CORE_A_AX_04_C', name: 'Kelon', cardType: { reference: 'CHARACTER' }, mainCost: 2 };
@@ -66,7 +68,13 @@ describe('EditorPage', () => {
     const loadError = signal<DeckLoadError | null>(null);
     const error = signal<string | null>(null);
     const hero = signal<DeckHero | null>(opts.hero === undefined ? { reference: 'ALT_CORE_B_AX_01_C', name: 'Sierra', faction: 'AX' } : opts.hero);
-    const lastChange = signal<{ card: Card; quantity: number; delta: number } | null>(null);
+    const lastChange = signal<{
+      card: Card;
+      quantity: number;
+      delta: number;
+      familyDelta?: number;
+      previousPins?: readonly string[];
+    } | null>(null);
     const isLoggedIn = signal(opts.loggedIn ?? true);
     const login = vi.fn();
     const pageTitleSet = vi.fn();
@@ -319,5 +327,32 @@ describe('EditorPage', () => {
     const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Se connecter');
     expect(pageTitleSet).toHaveBeenLastCalledWith('Aperçu du deck');
+  });
+
+  it('provides DECK_ALT_ARTS backed by EditorAltArts and honors previousPins/familyDelta on undo (WND-032, WND-066)', () => {
+    const { fixture, cmp, lastChange, pins, pinPrints, setQuantity } = setup();
+    const token = fixture.debugElement.injector.get(DECK_ALT_ARTS);
+    const service = fixture.debugElement.injector.get(EditorAltArts);
+    expect(token).toBe(service);
+
+    // Explicit previousPins from DeckLastChange takes precedence over stale lastPins snapshot.
+    pins.set(new Map([[printKey(ALT_CARD.reference), [ALT_CARD.reference]]]));
+    fixture.detectChanges();
+    const expectedPrev = [ALT_CARD.reference, 'ALT_CORE_B_AX_04_C'];
+    const choiceSpy = vi.spyOn(service, 'choiceFor').mockReturnValue({
+      family: { familyId: 302, faction: 'AX', rarity: 'C' },
+      options: { options: [{ reference: ALT_CARD.reference, ownedQuantity: 2 }], slots: [] },
+    });
+    vi.spyOn(service, 'members').mockReturnValue(new Set([ALT_CARD.reference]));
+    vi.spyOn(service, 'familyQuantity').mockReturnValue(0);
+    const familySpy = vi.spyOn(service, 'setFamilyQuantity').mockImplementation(() => undefined);
+
+    lastChange.set({ card: ALT_CARD, quantity: 0, delta: -1, familyDelta: -2, previousPins: expectedPrev });
+    fixture.detectChanges();
+    cmp.undo(ALT_CARD, 1);
+
+    expect(familySpy).toHaveBeenCalledWith(ALT_CARD, 2);
+    expect(setQuantity).not.toHaveBeenCalled();
+    expect(pinPrints).toHaveBeenCalledWith(ALT_CARD, choiceSpy.mock.results[0].value, expect.any(Set), expectedPrev);
   });
 });

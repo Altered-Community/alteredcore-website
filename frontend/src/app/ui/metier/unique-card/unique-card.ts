@@ -1,18 +1,16 @@
 import { Component, ElementRef, computed, effect, inject, input, linkedSignal, type OnDestroy } from '@angular/core';
-import { DomSanitizer } from '@angular/platform-browser';
-import { factionOfReference, setOfReference, uniqueArtSources } from '../../../features/shared/domain/card-art';
-import { PEN_GLYPH, cardEffects, linesHtml, printedLength } from '../../../features/shared/domain/card-text';
-import type { Card } from '../../../features/shared/domain/models';
-import { localizedText } from '../../../features/shared/domain/models';
-import { EFFECT_Y, biomeVariants, collectorNumber, cqw, effectFontPx, qrModules, supportFontPx, typeLine, uniqueFrame } from '../../../features/shared/domain/unique-layout';
+import { factionOfReference, setOfReference, uniqueArtSources } from '../card-art-urls';
+import { PEN_GLYPH, cardEffects, printedLength } from '../card-text';
+import { FACTION_OPTIONS, localizedText, type Card } from '../card-models';
+import { EFFECT_Y, biomeVariants, collectorNumber, cqw, effectFontPx, qrModules, supportFontPx, typeLine, uniqueFrame } from './unique-layout';
 import { AcCardArt } from '../card-art/card-art';
 import { assetUrl } from '../../../core/asset-url';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { AcUniqueSnapshot } from '../../../features/shared/domain/unique-snapshot';
+import { AcUniqueSnapshot } from './unique-snapshot';
 
 const ASSETS = assetUrl('assets/unique-card');
-const FACTIONS = ['AX', 'BR', 'LY', 'MU', 'OR', 'YZ'];
-const SET_LOGOS = ['ALIZE', 'BISE', 'CORE', 'COREKS', 'CYCLONE', 'DUSTER', 'EOLE'];
+const FACTIONS: readonly string[] = FACTION_OPTIONS.map((f) => f.code);
+const SET_LOGOS = ['ALIZE', 'BISE', 'CORE', 'COREKS', 'CYCLONE', 'DUSTER', 'EOLE', 'FUGUE'];
 const BIOMES = [
   { key: 'forest', file: 'FOREST', label: $localize`:@@ui.terrain.forest:Forêt`, row: 'f' },
   { key: 'mountain', file: 'MOUNTAIN', label: $localize`:@@ui.terrain.mountain:Montagne`, row: 'm' },
@@ -43,7 +41,6 @@ const BADGE_FILE = { zero: 'ZERO', small: 'SMALL', normal: 'MID', best: 'BIG' } 
   styleUrl: './unique-card.scss',
 })
 export class AcUniqueCard implements OnDestroy {
-  private readonly sanitizer = inject(DomSanitizer);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly snapshots = inject(AcUniqueSnapshot);
   readonly card = input.required<Card>();
@@ -86,12 +83,9 @@ export class AcUniqueCard implements OnDestroy {
   protected readonly mainSize = computed(() => `${cqw(effectFontPx(printedLength(this.effects().main)))}cqw`);
   protected readonly supportSize = computed(() => `${cqw(supportFontPx(printedLength(this.effects().echo)))}cqw`);
   protected readonly effectY = computed(() => `${EFFECT_Y[this.frame()]}%`);
-  protected readonly mainHtml = computed(() =>
-    this.sanitizer.bypassSecurityTrustHtml(
-      (this.narrow() ? '<span class="gap-top"></span><span class="gap"></span>' : '') + linesHtml(this.effects().main),
-    ),
-  );
-  protected readonly supportHtml = computed(() => this.sanitizer.bypassSecurityTrustHtml(linesHtml(this.effects().echo)));
+  protected safeScale(scale: number): number {
+    return Number.isFinite(scale) ? scale : 1;
+  }
 
   /** `{number} · ` + ` {pen} {artist} · ` + `Altered Fan Content`, spaces kept (`elements.json`, infoLine). */
   protected readonly foot = computed(() => {

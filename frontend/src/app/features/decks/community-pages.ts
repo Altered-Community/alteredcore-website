@@ -7,10 +7,10 @@ export const COMMUNITY_PAGE_SIZE = 24;
 /**
  * Query of the community tab. `GET /api/decks/public` takes a single `faction`: with two factions or more, none is
  * sent and `factions` filters the loaded pages here (the infinite scroll keeps loading pages while the list is short).
- * `legalOnly` drops illegal decks client-side (keeping `DeckApi`'s `legal` flag authoritative even when the client wrapper
- * does not forward `legal=true`).
+ * When `legalOnly` is set, `legal: true` is sent to `DeckApi` (`PublicDeckQuery.legal`) and illegal decks are also
+ * dropped client-side as a safeguard.
  */
-export type CommunityQuery = PublicDeckQuery & { factions?: string[]; legalOnly?: boolean };
+export type CommunityQuery = PublicDeckQuery & { factions?: string[]; legalOnly?: boolean; legal?: boolean };
 
 export interface CommunityState {
   items: DeckListItem[];
@@ -45,6 +45,7 @@ export function toCommunityQuery(f: DeckFilters): CommunityQuery {
     cardReference: f.card || undefined,
     // The API lists the deckbuilders' decks only by default: `all` adds the tournament ones (those with a record).
     source: f.tournament ? 'tournament' : 'all',
+    legal: f.legalOnly ? true : undefined,
     legalOnly: f.legalOnly || undefined,
     ...API_ORDER[f.sort],
   };

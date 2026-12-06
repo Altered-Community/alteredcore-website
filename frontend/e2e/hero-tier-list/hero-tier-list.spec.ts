@@ -98,7 +98,7 @@ test.describe('hero tier list', () => {
     await hero.scrollIntoViewIfNeeded();
     const a = (await hero.boundingBox())!;
     const cdp = await page.context().newCDPSession(page);
-    const touch = (type: string, x: number, y: number) =>
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x: number, y: number) =>
       cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     const x0 = a.x + a.width / 2;
     const y0 = a.y + a.height / 2;

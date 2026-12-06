@@ -12,18 +12,18 @@
 @if (hasStats()) {
   <span class="cost main" [attr.aria-label]="mainCostLabel()">{{ card().mainCost }}</span>
   <span class="cost recall" [attr.aria-label]="reserveCostLabel()">{{ card().recallCost }}</span>
-  <ul class="powers" aria-label="Puissances" i18n-aria-label="@@ui.uniqueCard.powers">
+  <span class="powers" role="list" aria-label="Puissances" i18n-aria-label="@@ui.uniqueCard.powers">
     @for (b of biomes(); track b.key) {
-      <li [class]="b.row" [attr.aria-label]="b.label + ' ' + b.value">{{ b.value }}</li>
+      <span role="listitem" [class]="b.row" [attr.aria-label]="b.label + ' ' + b.value">{{ b.value }}</span>
     }
-  </ul>
+  </span>
 }
 
 @if (effects().main.length) {
-  <div class="text main-text" [class.narrow]="narrow()" [innerHTML]="mainHtml()"></div>
+  <span class="text main-text" [class.narrow]="narrow()">@if (narrow()) {<span class="gap-top"></span><span class="gap"></span>}@for (line of effects().main; track $index) {<span class="line">@for (part of line; track $index) {@if (part.kind === 'icon') {<span class="glyph" role="img" [style.font-size.em]="safeScale(part.scale)" [attr.aria-label]="part.title" [attr.title]="part.title">{{ part.glyph }}</span>} @else if (part.kind === 'number') {<span class="num" role="img" [attr.aria-label]="part.text">{{ part.glyph }}</span>} @else {<span [class.b]="part.bold" [class.i]="part.italic" [class.u]="part.underline" [class.gold]="part.gold">{{ part.text }}</span>}}</span>}</span>
 }
 @if (showSupport()) {
-  <div class="text support" [innerHTML]="supportHtml()"></div>
+  <span class="text support">@for (line of effects().echo; track $index) {<span class="line">@for (part of line; track $index) {@if (part.kind === 'icon') {<span class="glyph" role="img" [style.font-size.em]="safeScale(part.scale)" [attr.aria-label]="part.title" [attr.title]="part.title">{{ part.glyph }}</span>} @else if (part.kind === 'number') {<span class="num" role="img" [attr.aria-label]="part.text">{{ part.glyph }}</span>} @else {<span [class.b]="part.bold" [class.i]="part.italic" [class.u]="part.underline" [class.gold]="part.gold">{{ part.text }}</span>}}</span>}</span>
 }
 
 <svg class="qr" [attr.viewBox]="'0 0 ' + qr().size + ' ' + qr().size" shape-rendering="crispEdges" aria-hidden="true">

@@ -30,6 +30,8 @@ describe('DiscoverPage native Angular rendering', () => {
 
   beforeEach(() => {
     originalImage = window.Image;
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     window.history.replaceState(null, '', window.location.pathname);
     setRuntimeConfigForTests({
       lang: 'fr',
@@ -396,5 +398,45 @@ describe('DiscoverPage native Angular rendering', () => {
     expect(el.querySelector('.discover-set__img')?.classList.contains('is-changing')).toBe(false);
 
     fixture.destroy();
+  });
+
+  it('loads faction art on initial #world-axiom deep link and switches on hashchange to #world-bravos', async () => {
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = vi.fn();
+    window.history.replaceState(null, '', '#world-axiom');
+
+    try {
+      const fixture = TestBed.createComponent(DiscoverPage);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect(el.querySelector('#world-panel-axiom')?.hasAttribute('hidden')).toBe(false);
+      expect(el.querySelector('#world-panel-intro')?.hasAttribute('hidden')).toBe(true);
+      const axReqs = http.match((r) => r.url.includes('/api/cards/reference/'));
+      expect(axReqs).toHaveLength(2);
+      for (const r of axReqs) {
+        const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
+        r.flush({ reference: ref, name: { fr: ref }, artists: [{ name: 'Axiom Artist' }] });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      window.history.replaceState(null, '', '#world-bravos');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      fixture.detectChanges();
+      expect(el.querySelector('#world-panel-bravos')?.hasAttribute('hidden')).toBe(false);
+      expect(el.querySelector('#world-panel-axiom')?.hasAttribute('hidden')).toBe(true);
+      const brReqs = http.match((r) => r.url.includes('/api/cards/reference/'));
+      expect(brReqs).toHaveLength(2);
+      for (const r of brReqs) {
+        const ref = decodeURIComponent(r.request.url.split('/').pop() ?? '');
+        r.flush({ reference: ref, name: { fr: ref }, artists: [{ name: 'Bravos Artist' }] });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+      fixture.destroy();
+    } finally {
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    }
   });
 });

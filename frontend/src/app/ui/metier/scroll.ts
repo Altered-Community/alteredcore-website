@@ -1,4 +1,4 @@
-/** Scrolls the nearest horizontal scroller so `el` is fully visible, without moving any vertical scroller. */
+/** Scrolls `el`'s immediate parent horizontal scroller so `el` is fully visible, without moving any vertical scroller. */
 export function scrollIntoViewInline(el: HTMLElement): void {
   const scroller = el.parentElement;
   if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return;

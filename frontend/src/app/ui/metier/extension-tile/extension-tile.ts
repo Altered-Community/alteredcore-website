@@ -1,6 +1,6 @@
 import { Component, computed, input, model } from '@angular/core';
-import { setBackgroundUrl, setImageUrl } from '../../../features/shared/domain/card-art';
-import type { SetInfo } from '../../../features/shared/domain/card-filters';
+import { setBackgroundUrl, setImageUrl } from '../card-art-urls';
+import type { SetInfo } from '../card-models';
 
 /** A set to filter by: its art behind its mark and name, as the site's search draws it. */
 @Component({

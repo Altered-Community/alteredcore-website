@@ -22,6 +22,11 @@ img {
 :host(.instant) img {
   transition: none;
 }
+@media (prefers-reduced-motion: reduce) {
+  img {
+    transition: none;
+  }
+}
 .ph {
   position: absolute;
   left: 50%;

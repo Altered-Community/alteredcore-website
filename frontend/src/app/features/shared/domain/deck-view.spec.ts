@@ -75,6 +75,24 @@ describe('groupLines / groupByCost', () => {
     ];
     expect(groupByCost(sameCost)[0].lines.map((l) => l.card.name)).toEqual(['Alpha', 'Zebra']);
   });
+
+  it('keeps 0-cost cards distinct from null/undefined cost cards and assigns unique keys (WNC-095)', () => {
+    const mixed: HydratedLine[] = [
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_30_C', name: 'Unhydrated', mainCost: null } },
+      { quantity: 2, card: { reference: 'ALT_CORE_B_YZ_31_C', name: 'Missing' } },
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_32_C', name: 'Freebie', mainCost: 0 } },
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_33_C', name: 'OneDrop', mainCost: 1 } },
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_34_C', name: 'SevenDrop', mainCost: 8 } },
+    ];
+    const groups = groupByCost(mixed);
+    expect(groups.map((g) => [g.key, g.label, g.count])).toEqual([
+      ['cost-0', 'Coût 0', 1],
+      ['cost-1', 'Coût 1', 1],
+      ['cost-7+', 'Coût 7+', 1],
+      ['cost-unknown', 'Coût inconnu', 3],
+    ]);
+    expect(groups[3].lines.map((l) => l.card.name)).toEqual(['Missing', 'Unhydrated']);
+  });
 });
 
 describe('deckStats', () => {
@@ -82,8 +100,23 @@ describe('deckStats', () => {
     const s = deckStats(rows);
     expect(s.main).toEqual([1, 3, 2, 0, 0, 0, 1]);
     expect(s.reserve).toEqual([1, 2, 0, 3, 0, 0, 1]);
+    expect(s.mainZero).toBe(0);
+    expect(s.reserveZero).toBe(0);
     expect(s.terrain).toEqual({ foret: 7, montagne: 4, ocean: 4 });
     expect(s.rarity).toEqual({ C: 5, R: 2, U: 0, E: 0 });
+  });
+
+  it('tracks explicit 0-cost separately and skips null/undefined costs instead of inflating bucket 1 (WNC-095)', () => {
+    const s = deckStats([
+      { quantity: 2, card: { reference: 'ALT_CORE_B_YZ_40_C', name: 'Zero', mainCost: 0, recallCost: 0 } },
+      { quantity: 3, card: { reference: 'ALT_CORE_B_YZ_41_C', name: 'Null', mainCost: null, recallCost: undefined } },
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_42_C', name: 'One', mainCost: 1, recallCost: 2 } },
+    ]);
+    expect(s.main).toEqual([1, 0, 0, 0, 0, 0, 0]);
+    expect(s.reserve).toEqual([0, 1, 0, 0, 0, 0, 0]);
+    expect(s.mainZero).toBe(2);
+    expect(s.reserveZero).toBe(2);
+    expect(s.rarity.C).toBe(6);
   });
 });
 

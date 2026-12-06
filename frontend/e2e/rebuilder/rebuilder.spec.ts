@@ -1,11 +1,11 @@
 import { deflateRawSync } from 'node:zlib';
 import type { Locator } from '@playwright/test';
-import { evidence, expect, login, setBeta, test, type Page } from '../../../tests/e2e/fixtures';
+import { E2E_TEST_PASSWORD, evidence, expect, login, test, type Page } from '../../../tests/e2e/fixtures';
 import { emptyCache } from '../../../tests/e2e/loading';
 import { createServerDeck } from './decks';
 
 /**
- * Re:Builder's decks section (feature `rebuilder`): with « Beta Deckbuilder » on (cookie ac_beta), the shell serves it
+ * Re:Builder's decks section (feature `rebuilder`): the shell serves it directly as the Angular Full-SPA
  * on the site's decks pages, at their URLs (/pages/decks, /pages/deck?id=…, /pages/deckbuilder?id=…): decks list
  * (mine / community), deck page and editor, against the local stack: Keycloak session of the site, decks API,
  * production cards API. Playwright locators pierce the open shadow root, so the SPA is driven like any page.
@@ -65,7 +65,7 @@ function decksTab(page: Page, compact: boolean, name: string, lang: Lang = 'fr')
  */
 async function addTwoCards(page: Page): Promise<string[]> {
   const tiles = page.locator('app-search-results ac-card-tile');
-  const addButton = (scope: Locator) => scope.getByRole('button', { name: /^Ajouter .* au deck$/ });
+  const addButton = (scope: Page | Locator) => scope.getByRole('button', { name: /^Ajouter .* au deck$/ });
   const inDeck = tiles.filter({ has: page.getByRole('group', { name: /Exemplaires de/ }) });
   await expect(tiles.first()).toBeVisible();
   const before = await inDeck.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
@@ -114,8 +114,6 @@ async function editorDeckId(page: Page): Promise<string> {
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const at = (path: string, more = false) => new RegExp(`${escape(path)}${more ? '(&|$)' : '$'}`);
-
-test.beforeEach(async ({ page }) => setBeta(page, true));
 
 test.describe('ReBuilder in the shell · signed in', () => {
   test('creates a deck from the decks list, edits it, finds it in the list and opens its page', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
@@ -1535,7 +1533,7 @@ test.describe('ReBuilder in the shell · « Partager » in the editor', () => {
 
     // The site's Keycloak login, then back to the editor.
     await page.locator('#username').fill('bob');
-    await page.locator('#password').fill('TestPassword1234');
+    await page.locator('#password').fill(E2E_TEST_PASSWORD);
     await page.locator('#kc-login, form button[type="submit"]').first().click();
     const dialog = page.getByRole('dialog', { name: 'Partager ce deck' });
     await expect(dialog).toContainText('Deck enregistré sur votre compte : vous pouvez le partager.');

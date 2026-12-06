@@ -269,7 +269,6 @@ export class OwnershipApiService {
           }),
         );
       }),
-      catchError(() => of({})),
     );
   }
 

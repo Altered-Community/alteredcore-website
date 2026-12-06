@@ -1,4 +1,5 @@
 <input
+  #el
   type="range"
   class="ac-slider"
   [attr.aria-label]="ariaLabel()"
@@ -7,5 +8,5 @@
   [step]="step()"
   [value]="value()"
   [style.--ac-slider-fill]="fill()"
-  (input)="value.set(+$any($event.target).value)"
+  (input)="value.set(+el.value)"
 />

@@ -1,27 +1,34 @@
-import type { Locale } from '../../../core/i18n/locale.service';
 import type { NumericFilterInput } from './numeric-filter';
+import type {
+  Card,
+  CardRarity,
+  CardSet,
+  CardType,
+  CardTypeRef,
+  DeckFormat,
+  DeckHero,
+  DeckIssue,
+  Faction,
+  Locale,
+  Localized,
+  RarityRef,
+} from '../../../ui/metier/card-models';
 
-export type { Locale };
-
-export type RarityRef = 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED' | string;
-export type CardTypeRef =
-  | 'CHARACTER'
-  | 'SPELL'
-  | 'LANDMARK_PERMANENT'
-  | 'EXPEDITION_PERMANENT'
-  | 'PERMANENT'
-  | 'HERO'
-  | 'TOKEN'
-  | string;
-
-export type Localized = Record<string, string | undefined>;
-
-export interface Faction {
-  id?: number;
-  name: string;
-  code: string;
-  position?: number;
-}
+export { localizedText, rarityFromReference } from '../../../ui/metier/card-models';
+export type {
+  Card,
+  CardRarity,
+  CardSet,
+  CardType,
+  CardTypeRef,
+  DeckFormat,
+  DeckHero,
+  DeckIssue,
+  Faction,
+  Locale,
+  Localized,
+  RarityRef,
+};
 
 export interface HeroGroup {
   slug: string;
@@ -31,57 +38,6 @@ export interface HeroGroup {
   reference: string;
   /** Every print of the hero (promo, alt arts, trophy prints), for the « Alt arts » choice. */
   prints: { reference: string; variation: string }[];
-}
-
-export interface CardType {
-  id?: number;
-  reference: CardTypeRef;
-  name?: Localized | string;
-}
-
-export interface CardSet {
-  name?: string;
-  code?: string;
-  reference?: string;
-}
-
-export interface CardRarity {
-  id?: number;
-  reference: RarityRef;
-}
-
-export interface Card {
-  reference: string;
-  name?: Localized | string;
-  rarity?: CardRarity;
-  faction?: Faction;
-  cardType?: CardType;
-  cardSubTypes?: { reference?: string; name?: Localized | string }[];
-  mainCost?: number | null;
-  recallCost?: number | null;
-  displayPowers?: {
-    forest?: number | null;
-    mountain?: number | null;
-    ocean?: number | null;
-  };
-  forestPower?: number | null;
-  mountainPower?: number | null;
-  oceanPower?: number | null;
-  mainEffect?: Localized | string | null;
-  echoEffect?: Localized | string | (Localized | string)[] | null;
-  /** Printed collector number, e.g. `ROC-002-U-1`: tells two uniques of the same card apart. */
-  collectorNumberFormatedId?: string;
-  /** Unique whose faction differs from the printed card it belongs to. */
-  transfuge?: boolean;
-  artists?: { name: string }[];
-  /** `/api/cards?locale=` returns a URL string; batch and card groups return a locale map. */
-  imagePath?: Localized | string;
-  set?: CardSet;
-  isBanned?: boolean;
-  isErrated?: boolean;
-  isSuspended?: boolean;
-  /** Formats a Unique is played in (`['FRONTIER']` when it is on the Frontier list), from the cards API. */
-  gameplayFormat?: string[];
 }
 
 export interface CardCollection {
@@ -153,16 +109,6 @@ export interface CardSearchParams {
   locale?: Locale;
 }
 
-export type DeckFormat =
-  | 'standard'
-  | 'nuc'
-  | 'singleton'
-  | 'singleton_nuc'
-  | 'sandbox'
-  | 'test'
-  | 'frontier'
-  | 'sealed';
-
 export interface DeckCardLine {
   cardReference: string;
   quantity: number;
@@ -197,15 +143,6 @@ export interface DeckStats {
   exalted?: number;
   hero?: { reference: string; name?: string | null } | null;
   byRarity?: { C?: number; R?: number; U?: number; E?: number } | null;
-}
-
-/** One legality problem of a deck, from the decks API (`errors`), translated with `?locale=`. */
-export interface DeckIssue {
-  /** Stable code (`card.family.copies`, `deck.size`…), see the decks API's `Validation/ValidationError.cs`. */
-  code: string;
-  /** The card the problem is about (canonical reference), `null` for a deck-level problem. */
-  reference: string | null;
-  message: string;
 }
 
 /** A print and its copies (an override line). */
@@ -277,16 +214,6 @@ export interface Deck {
   hero?: DeckHero | null;
 }
 
-export interface DeckHero {
-  reference: string;
-  name: string;
-  faction: string;
-  /**
-   * Picked without « Alt arts »: the deck pins no print for it, the player's global preference shows (`DeckStore`).
-   */
-  defaultArt?: boolean;
-}
-
 export interface DeckWrite {
   name: string;
   description?: string | null;
@@ -318,40 +245,7 @@ export function isFoilerReference(ref: string): boolean {
   return ref.toUpperCase().includes('FOILER');
 }
 
-export function localizedText(
-  value: Localized | string | null | undefined,
-  locale: string,
-  fallbackLocale?: string,
-): string {
-  if (value == null) return '';
-  if (typeof value === 'string') return value;
-  return (
-    value[locale] ||
-    (fallbackLocale ? value[fallbackLocale] : undefined) ||
-    value['en'] ||
-    Object.values(value).find(Boolean) ||
-    ''
-  );
-}
-
 export function deckLines(deck: Deck | null | undefined): DeckCardLine[] {
   if (!deck) return [];
   return deck.deckCards ?? deck.cards ?? [];
-}
-
-export function rarityFromReference(ref: string): RarityRef {
-  const m = /_([CRUE])\d*(?:_\d+)?$/.exec(ref);
-  if (!m) return 'COMMON';
-  switch (m[1]) {
-    case 'C':
-      return 'COMMON';
-    case 'R':
-      return 'RARE';
-    case 'U':
-      return 'UNIQUE';
-    case 'E':
-      return 'EXALTED';
-    default:
-      return 'COMMON';
-  }
 }
