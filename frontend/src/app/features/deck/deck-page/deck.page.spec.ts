@@ -22,6 +22,7 @@ interface Harness {
   navItems(): { route: string; label: string }[];
   toast: ReturnType<typeof signal<string | null>>;
   toggleArchived(): void;
+  share(): Promise<void>;
   more(): void;
   flash(msg: string): void;
 }
@@ -37,8 +38,11 @@ describe('DeckPage', () => {
     tab?: string;
     compact?: boolean;
     owned?: boolean | null;
+    isPublic?: boolean;
     isGuest?: boolean;
     isDraft?: boolean | null;
+    dirty?: boolean;
+    saveNow$?: Subject<boolean>;
     legality?: DeckLegality;
     setArchived$?: Subject<boolean>;
   } = {}) {
@@ -57,6 +61,7 @@ describe('DeckPage', () => {
     const isDraft = signal<boolean | null>(opts.isDraft ?? false);
     const hero = signal<DeckHero | null>({ reference: 'ALT_CORE_B_YZ_01_C', name: 'Akesha', faction: 'YZ' });
     const setArchived = vi.fn(() => (opts.setArchived$ ? opts.setArchived$.asObservable() : of(false)));
+    const saveNow = vi.fn(() => (opts.saveNow$ ? opts.saveNow$.asObservable() : of(true)));
     const pageTitleSet = vi.fn();
     const sheetClosed$ = new Subject<DeckActionsResult | undefined>();
     const overlayOpen = vi.fn<(...args: unknown[]) => { afterClosed: ReturnType<typeof sheetClosed$.asObservable> }>(() => ({
@@ -80,7 +85,7 @@ describe('DeckPage', () => {
             name,
             description: signal(''),
             format: signal<DeckFormat>('standard'),
-            isPublic: signal(true),
+            isPublic: signal(opts.isPublic ?? true),
             isDraft,
             isGuest,
             owned,
@@ -88,6 +93,10 @@ describe('DeckPage', () => {
             steppersShown: computed(() => owned() !== false),
             opening: signal(false),
             loading: signal(false),
+            dirty: signal(opts.dirty ?? false),
+            saving: signal(false),
+            saveError: signal<string | null>(null),
+            saveNow,
             error,
             loadError,
             actionError,
@@ -120,6 +129,7 @@ describe('DeckPage', () => {
       loadError,
       actionError,
       setArchived,
+      saveNow,
       pageTitleSet,
       overlayOpen,
       sheetClosed$,
@@ -206,5 +216,22 @@ describe('DeckPage', () => {
     loadError.set('notFound');
     fixture.detectChanges();
     expect(pageTitleSet).toHaveBeenLastCalledWith('Deck');
+  });
+
+  it('awaits saveNow() before opening share overlay and requires owned() for privateOwned (NSD-003, NDK-009)', async () => {
+    const save$ = new Subject<boolean>();
+    const { cmp, overlayOpen, saveNow } = setup({ owned: true, isPublic: false, dirty: true, saveNow$: save$ });
+    const p = cmp.share();
+    expect(saveNow).toHaveBeenCalledTimes(1);
+    expect(overlayOpen).not.toHaveBeenCalled();
+    save$.next(true);
+    save$.complete();
+    await p;
+    expect(overlayOpen).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ data: expect.objectContaining({ privateOwned: true }) }));
+
+    TestBed.resetTestingModule();
+    const ro = setup({ owned: false, isPublic: false });
+    await ro.cmp.share();
+    expect(ro.overlayOpen).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ data: expect.objectContaining({ privateOwned: false }) }));
   });
 });

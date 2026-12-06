@@ -108,7 +108,19 @@ export class AcUniqueCard implements OnDestroy {
    */
   /** What the face prints: a card whose effect arrives later is drawn again. */
   private readonly snapshotKey = computed(() =>
-    JSON.stringify([cardLocale(), this.card().reference, this.name(), this.type(), this.card().mainCost, this.card().recallCost, this.biomes().map((b) => b.value), this.effects(), this.frame()]),
+    JSON.stringify([
+      cardLocale(),
+      this.card().reference,
+      this.faction(),
+      this.name(),
+      this.type(),
+      this.card().mainCost,
+      this.card().recallCost,
+      this.biomes().map((b) => b.value),
+      this.effects(),
+      this.frame(),
+      this.foot(),
+    ]),
   );
   protected readonly snapshot = linkedSignal<string, string | null>({ source: this.snapshotKey, computation: () => null });
   private acquiredKey: string | null = null;

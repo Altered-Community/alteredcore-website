@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { factionSrc } from '../../../core/assets';
+import { factionIconSrc } from '../../../core/assets';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { relativeTime } from '../../../core/relative-time';
 import type { DeckListItem } from '../card-models';
@@ -51,7 +51,10 @@ export class AcDeckCard {
   protected readonly showDraft = computed(() => this.variant() === 'mine' && this.deck().draft);
   protected readonly illegalLabel = computed(() => $localize`:@@ui.deckCard.illegalRules:Non légal : voir le détail de ${this.deck().name}:name:`);
   protected readonly link = computed(() => (this.openInEditor() ? ['/pages/decks', this.deck().id, 'edit', 'apercu'] : ['/pages/decks', this.deck().id]));
-  protected readonly factionLogo = computed(() => factionSrc(this.deck().hero?.faction));
+  protected readonly factionLogo = computed(() => {
+    const code = this.deck().hero?.faction;
+    return code ? factionIconSrc(code) || null : null;
+  });
   protected readonly factionLabel = computed(() => factionName(this.deck().hero?.faction));
   protected readonly updatedLabel = computed(() => relativeTime(this.deck().updatedAt));
   protected readonly legalLabel = $localize`:@@ui.deckCard.legal:Légal`;

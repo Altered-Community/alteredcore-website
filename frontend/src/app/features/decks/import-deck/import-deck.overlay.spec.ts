@@ -181,4 +181,52 @@ describe('parseDecklist', () => {
     expect(created).toHaveLength(1);
     expect(closed).toEqual([{ deckId: 'srv-1' }]);
   });
+
+  it('rejects overlong ALT_ references, avoids quadratic backtracking on whitespace, truncates unknown list, and caps deck name to 150 chars (NDK-002, NDK-013)', () => {
+    expect(parseDecklist(`1 ALT_${'A'.repeat(81)}`)).toEqual([]);
+    expect(parseDecklist(`1${' '.repeat(20_000)}!`)).toEqual([]);
+
+    const batchSpy = vi.fn(() => of<Card[]>([]));
+    const created: DeckWrite[] = [];
+    const ref = new AcOverlayRef<ImportResult, { mode: 'list' }>({ mode: 'list' });
+    ref.dialogRef = { close: vi.fn() };
+    Session.signedIn = true;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: AcOverlayRef, useValue: ref },
+        { provide: AuthSession, useValue: new Session() },
+        { provide: CardCatalogService, useValue: { batch: batchSpy } },
+        {
+          provide: DecksApiService,
+          useValue: {
+            create: (body: DeckWrite) => {
+              created.push(body);
+              return of({ id: 'srv-2', name: body.name } as Deck);
+            },
+          },
+        },
+      ],
+    });
+    const cmp = TestBed.createComponent(ImportDeckOverlay).componentInstance as unknown as Harness;
+
+    // Batch cap (> 500 distinct refs) rejected before calling catalog.batch().
+    cmp.text.set(Array.from({ length: 501 }, (_, i) => `1 ALT_CORE_B_AX_${i}_C`).join('\n'));
+    cmp.run();
+    expect(batchSpy).not.toHaveBeenCalled();
+    expect(cmp.error()).toBeTruthy();
+
+    // Unknown references truncated to 10 with (+N) overflow indicator.
+    cmp.text.set(Array.from({ length: 14 }, (_, i) => `1 ALT_CORE_B_AX_${i}_C`).join('\n'));
+    cmp.run();
+    expect(cmp.error()).toContain('(+4)');
+    expect(cmp.error()).not.toContain('ALT_CORE_B_AX_13_C');
+
+    // Deck name clamped to 150 chars.
+    batchSpy.mockReturnValue(of([HERO]));
+    cmp.name.set('N'.repeat(180));
+    cmp.text.set(`1 ${HERO.reference}`);
+    cmp.run();
+    expect(created[0].name).toHaveLength(150);
+  });
 });

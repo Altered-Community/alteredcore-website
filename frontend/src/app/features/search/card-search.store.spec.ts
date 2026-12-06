@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, type TestRequest } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import type { Card } from '../shared/domain/models';
-import { CardSearchStore, PAGE_SIZE, SLOW_MS } from './card-search.store';
+import { CardSearchStore, MAX_EMPTY_AUTO_PAGES, PAGE_SIZE, SLOW_MS } from './card-search.store';
 
 const page = (n: number, size: number): Card[] =>
   Array.from({ length: size }, (_, i) => ({ reference: `ALT_CORE_B_YZ_${n}${String(i).padStart(2, '0')}_C` }));
@@ -212,6 +212,88 @@ describe('CardSearchStore (infinite scroll)', () => {
     const req = pending().at(-1)!;
     expect(req.request.params.has('format')).toBe(false);
     await answer(req, 1, 1);
+  });
+
+  it('stops paginating when a response returns an empty member list even if total implies more pages (NCD-001)', async () => {
+    store.configure('all', null);
+    store.setWantMore(true);
+    await answer(pending()[0], 1, 5);
+    expect(store.hasMore()).toBe(true);
+
+    const [page2] = pending();
+    page2.flush({ iter: { total: PAGE_SIZE.all * 5, page: 2 }, cards: [] });
+    await settle();
+
+    expect(store.hasMore()).toBe(false);
+    expect(pending()).toHaveLength(0);
+    expect(store.cards().length).toBe(PAGE_SIZE.all);
+  });
+
+  it('forces total to 0 when the only page has empty cards and no next page (NCD-002)', async () => {
+    store.configure('all', null);
+    const [req] = pending();
+    req.flush({ iter: { total: 42, page: 1 }, cards: [] });
+    await settle();
+
+    expect(store.hasMore()).toBe(false);
+    expect(store.cards()).toEqual([]);
+    expect(store.total()).toBe(0);
+  });
+
+  it('deduplicates intra-page and cross-page references incrementally without emitting duplicate cards (NCD-002)', async () => {
+    store.configure('all', null);
+    const [p1] = pending();
+    p1.flush({
+      iter: { total: 100, page: 1 },
+      cards: [
+        { reference: 'ALT_CORE_B_AX_01_C' },
+        { reference: 'ALT_CORE_B_AX_01_C' },
+        { reference: 'ALT_CORE_B_AX_02_C' },
+      ],
+    });
+    await settle();
+    expect(store.cards().map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_01_C', 'ALT_CORE_B_AX_02_C']);
+
+    store.loadMore();
+    const [p2] = pending();
+    p2.flush({
+      iter: { total: 100, page: 2 },
+      cards: [{ reference: 'ALT_CORE_B_AX_02_C' }, { reference: 'ALT_CORE_B_AX_03_C' }],
+    });
+    await settle();
+    expect(store.cards().map((c) => c.reference)).toEqual([
+      'ALT_CORE_B_AX_01_C',
+      'ALT_CORE_B_AX_02_C',
+      'ALT_CORE_B_AX_03_C',
+    ]);
+  });
+
+  it('pauses auto-loading after MAX_EMPTY_AUTO_PAGES consecutive duplicate/empty pages and allows manual loadMore (NCD-001)', async () => {
+    store.configure('all', null);
+    store.setWantMore(true);
+    const dupCard = { reference: 'ALT_CORE_B_AX_01_C' };
+    // Page 1 adds 1 card; pages 2..(1+MAX_EMPTY_AUTO_PAGES) only return duplicates -> added.length === 0
+    pending()[0].flush({ iter: { total: 1000, page: 1 }, cards: [dupCard] });
+    await settle();
+    for (let i = 0; i < MAX_EMPTY_AUTO_PAGES; i++) {
+      const [req] = pending();
+      expect(req).toBeDefined();
+      req.flush({ iter: { total: 1000, page: i + 2 }, cards: [dupCard] });
+      await settle();
+    }
+    expect(store.autoLoadPaused()).toBe(true);
+    expect(store.hasMore()).toBe(true);
+    expect(pending()).toHaveLength(0);
+
+    // Manual continuation still fetches the next page
+    store.loadMore();
+    const [manualReq] = pending();
+    expect(manualReq).toBeDefined();
+    store.setWantMore(false);
+    manualReq.flush({ iter: { total: 1000, page: MAX_EMPTY_AUTO_PAGES + 2 }, cards: [{ reference: 'ALT_CORE_B_AX_99_C' }] });
+    await settle();
+    expect(store.autoLoadPaused()).toBe(false);
+    expect(store.cards().map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_01_C', 'ALT_CORE_B_AX_99_C']);
   });
 });
 

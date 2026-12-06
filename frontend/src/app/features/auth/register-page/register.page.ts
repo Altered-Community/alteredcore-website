@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService, safeInternalReturnPath } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -8,6 +8,9 @@ import { AcIcon } from '../../../ui/icon';
 
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,50}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Matches PHP `PASSWORD_BCRYPT` 72-byte UTF-8 input cap to prevent silent password truncation. */
+const MAX_PASSWORD_BYTES = 72;
+const UTF8_ENCODER = new TextEncoder();
 
 @Component({
   selector: 'app-register-page',
@@ -21,6 +24,7 @@ export class RegisterPage implements OnInit {
   private readonly doc = inject(DOCUMENT);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly allowRegister = this.bootstrap.auth().allowRegister;
   protected readonly username = signal('');
@@ -90,6 +94,10 @@ export class RegisterPage implements OnInit {
       this.error.set($localize`:@@register.error.short:Le mot de passe doit contenir au moins 8 caractères.`);
       return;
     }
+    if (UTF8_ENCODER.encode(pw).length > MAX_PASSWORD_BYTES) {
+      this.error.set($localize`:@@register.error.tooLong:Le mot de passe ne doit pas dépasser 72 octets.`);
+      return;
+    }
     if (pw !== cf) {
       this.error.set($localize`:@@register.error.mismatch:Les mots de passe ne correspondent pas.`);
       return;
@@ -98,13 +106,14 @@ export class RegisterPage implements OnInit {
     this.error.set(null);
     try {
       const res = await this.auth.localRegister(u, em, pw, cf);
+      if (this.destroyRef.destroyed) return;
       if (res.ok) {
         this.navigateAfterRegister(this.returnTo);
       } else {
         this.error.set(res.error ?? $localize`:@@register.error.failed:Impossible de créer le compte.`);
       }
     } finally {
-      this.busy.set(false);
+      if (!this.destroyRef.destroyed) this.busy.set(false);
     }
   }
 }

@@ -62,9 +62,11 @@ describe('ShareDeckOverlay', () => {
     cmp.makePublic();
     cmp.makePublic();
     expect(makePublic).toHaveBeenCalledTimes(1);
+    expect(ref.closeGuard()?.()).toBe(false);
 
     subject.next(false);
     fixture.detectChanges();
+    expect(ref.closeGuard()?.()).toBe(true);
     const alert = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Impossible de rendre ce deck public');
   });

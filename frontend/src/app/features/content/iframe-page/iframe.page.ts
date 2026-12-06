@@ -73,8 +73,11 @@ export class IframePage {
     try {
       const res = await this.api.getPage({ nav });
       if (token !== this.loadToken || this.destroyRef.destroyed) return;
+      if (!this.externalUrl(res.iframeUrl)) {
+        this.markNotFound();
+        return;
+      }
       this.page.set(res);
-      if (!this.externalUrl(res.iframeUrl)) this.frameLoading.set(false);
       if (res.title) {
         this.pageTitle.set(res.title);
       }
@@ -97,6 +100,11 @@ export class IframePage {
     if (!/^https?:\/\//i.test(trimmed)) return null;
     try {
       const target = new URL(trimmed);
+      if (target.username || target.password) return null;
+      const isHttps = target.protocol === 'https:';
+      const isLocalHttp =
+        target.protocol === 'http:' && (target.hostname === 'localhost' || target.hostname === '127.0.0.1');
+      if (!isHttps && !isLocalHttp) return null;
       const origin = this.doc.location?.origin;
       if (origin && target.origin === origin) return null;
       return target.href;

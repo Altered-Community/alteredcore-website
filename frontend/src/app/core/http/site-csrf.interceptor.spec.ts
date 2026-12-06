@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -47,5 +48,39 @@ describe('siteCsrfInterceptor', () => {
     expect(req.request.headers.has('X-CSRF-Token')).toBe(false);
     req.flush({});
     await p;
+  });
+
+  it('rejects /\\ and // URLs and supports same-origin absolute baseUrl (NCS-006)', async () => {
+    for (const url of ['/\\evil.com/sub/api', '//evil.com/sub/api', '/sub/../other/api']) {
+      const p = lastValueFrom(http.post(url, {}));
+      const req = ctrl.expectOne(url);
+      expect(req.request.headers.has('X-CSRF-Token')).toBe(false);
+      req.flush({});
+      await p;
+    }
+
+    TestBed.resetTestingModule();
+    setRuntimeConfigForTests({ baseUrl: 'https://ac.test/sub/', csrf: 'csrf-abs' });
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([siteCsrfInterceptor])),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: { getElementById: () => null, defaultView: { location: { origin: 'https://ac.test' } } } },
+      ],
+    });
+    http = TestBed.inject(HttpClient);
+    ctrl = TestBed.inject(HttpTestingController);
+
+    const pOk = lastValueFrom(http.post('https://ac.test/sub/api/item', {}));
+    const reqOk = ctrl.expectOne('https://ac.test/sub/api/item');
+    expect(reqOk.request.headers.get('X-CSRF-Token')).toBe('csrf-abs');
+    reqOk.flush({});
+    await pOk;
+
+    const pOut = lastValueFrom(http.post('https://ac.test/other/api/item', {}));
+    const reqOut = ctrl.expectOne('https://ac.test/other/api/item');
+    expect(reqOut.request.headers.has('X-CSRF-Token')).toBe(false);
+    reqOut.flush({});
+    await pOut;
   });
 });

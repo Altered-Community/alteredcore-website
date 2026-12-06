@@ -1,6 +1,14 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { afterEach, vi } from 'vitest';
 import { AcDrawerState } from './drawer';
+
+@Component({ selector: 'ac-drawer-host-test', template: '' })
+class DrawerHost {
+  readonly open = signal(true);
+  readonly changed = vi.fn();
+  readonly drawer = new AcDrawerState(this.open, 'start', this.changed);
+}
 
 describe('AcDrawerState', () => {
   const animationEnd = (target: EventTarget) => ({ target, currentTarget: target }) as unknown as AnimationEvent;
@@ -64,5 +72,16 @@ describe('AcDrawerState', () => {
     vi.advanceTimersByTime(500);
     expect(open()).toBe(true);
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('auto-registers DestroyRef cleanup when constructed inside an injection context (NUB-007)', () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(DrawerHost);
+    fixture.componentInstance.drawer.set(false);
+    fixture.destroy();
+    vi.advanceTimersByTime(500);
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(fixture.componentInstance.changed).not.toHaveBeenCalled();
+    TestBed.resetTestingModule();
   });
 });

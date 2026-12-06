@@ -19,7 +19,7 @@
         <ac-card-tile
           role="listitem"
           [attr.aria-posinset]="grid.first() + $index + 1"
-          [attr.aria-setsize]="search.cards().length"
+          [attr.aria-setsize]="search.total() ?? -1"
           [card]="c"
           [eager]="grid.first() + $index < 6"
           [plain]="browse() && !collecting() && !ownedBrowse()"
@@ -35,12 +35,14 @@
           (favoriteToggle)="favorites.toggle(c)"
         />
       }
-      @if (search.loading() && grid.atEnd()) {
+    </ac-virtual-grid>
+    @if (search.loading() && grid.atEnd()) {
+      <div class="grid" [class.grid--readable]="readable()" [class.grid--cols]="columns() !== null" [class.skeleton-tail]="search.cards().length > 0" aria-hidden="true">
         @for (s of skeletons(); track s) {
           <span acSkeleton="card"></span>
         }
-      }
-    </ac-virtual-grid>
+      </div>
+    }
   } @else {
     <div class="list" [attr.aria-busy]="search.loading()">
       <ac-virtual-grid #listGrid class="list-grid" role="list" aria-label="Cartes" i18n-aria-label="@@search.results.cards" [items]="search.cards()">
@@ -49,7 +51,7 @@
             class="list-row"
             role="listitem"
             [attr.aria-posinset]="listGrid.first() + $index + 1"
-            [attr.aria-setsize]="search.cards().length"
+            [attr.aria-setsize]="search.total() ?? -1"
           >
             <ac-deck-row
               class="list-row__main"
@@ -88,12 +90,14 @@
             </span>
           </div>
         }
-        @if (search.loading() && listGrid.atEnd()) {
+      </ac-virtual-grid>
+      @if (search.loading() && listGrid.atEnd()) {
+        <div class="list-grid" aria-hidden="true">
           @for (s of skeletons(); track s) {
             <span acSkeleton="control"></span>
           }
-        }
-      </ac-virtual-grid>
+        </div>
+      }
     </div>
   }
 
@@ -105,13 +109,17 @@
   @if (search.error(); as e) {
     <div class="state" role="alert">
       <p>{{ e }}</p>
-      <button acButton variant="secondary" (click)="search.retry()" i18n="@@search.results.retry">Réessayer</button>
+      <button type="button" acButton variant="secondary" (click)="search.retry()" i18n="@@search.results.retry">Réessayer</button>
     </div>
-  } @else if (!search.loading() && search.total() === 0) {
+  } @else if (!search.loading() && (search.total() === 0 || (!search.hasMore() && search.cards().length === 0))) {
     <div class="state">
       <strong i18n="@@search.results.emptyTitle">Aucune carte</strong>
       <p i18n="@@search.results.empty">Aucune carte ne correspond à ces filtres.</p>
-      <button acButton variant="secondary" (click)="search.reset()" i18n="@@search.results.resetFilters">Réinitialiser les filtres</button>
+      <button type="button" acButton variant="secondary" (click)="onReset()" i18n="@@search.results.resetFilters">Réinitialiser les filtres</button>
+    </div>
+  } @else if (!search.loading() && search.hasMore() && (search.autoLoadPaused() || search.cards().length === 0)) {
+    <div class="state">
+      <button type="button" acButton variant="secondary" (click)="search.loadMore()" i18n="@@altArts.loadMore">Charger plus</button>
     </div>
   } @else if (!search.hasMore() && search.cards().length) {
     <p class="end" i18n="@@search.results.end">{search.cards().length, plural, =1 {1 carte affichée · fin des résultats} other {{{ search.cards().length }} cartes affichées · fin des résultats}}</p>

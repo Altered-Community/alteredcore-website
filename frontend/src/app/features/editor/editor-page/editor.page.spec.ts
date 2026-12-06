@@ -34,6 +34,7 @@ interface Harness {
   act(action: 'share'): void;
   duplicate(): void;
   openSettings(): void;
+  beforeUnload(event: BeforeUnloadEvent): void;
 }
 
 describe('EditorPage', () => {
@@ -47,8 +48,10 @@ describe('EditorPage', () => {
     view?: 'search' | 'apercu' | 'deck' | 'main';
     loggedIn?: boolean;
     owned?: boolean | null;
+    isPublic?: boolean;
     isGuest?: boolean;
     dirty?: boolean;
+    migrating?: boolean;
     saveError?: string | null;
     hero?: DeckHero | null;
     saveNow$?: Subject<boolean>;
@@ -124,9 +127,10 @@ describe('EditorPage', () => {
             name,
             description: signal(''),
             format: signal<DeckFormat>('standard'),
-            isPublic: signal(true),
+            isPublic: signal(opts.isPublic ?? true),
             isDraft: signal(false),
             isGuest,
+            migrating: signal(opts.migrating ?? false),
             owned,
             editable: computed(() => owned() === true),
             steppersShown: computed(() => owned() !== false),
@@ -354,5 +358,34 @@ describe('EditorPage', () => {
     expect(familySpy).toHaveBeenCalledWith(ALT_CARD, 2);
     expect(setQuantity).not.toHaveBeenCalled();
     expect(pinPrints).toHaveBeenCalledWith(ALT_CARD, choiceSpy.mock.results[0].value, expect.any(Set), expectedPrev);
+  });
+
+  it('guards shareGuest() success against deck switches, prevents beforeUnload while migrating, and gates privateOwned on editable() (NED-001, NED-008, NED-011)', async () => {
+    const move$ = new Subject<string | null>();
+    const { cmp, deckId, overlayOpen } = setup({ id: 'guest-1', isGuest: true, isPublic: false, moveToAccount$: move$ });
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    cmp.act('share');
+    expect(cmp.waiting()).toBe('share');
+
+    // beforeUnload must call preventDefault() during migration even when dirty() is false.
+    const ev = { preventDefault: vi.fn(), returnValue: undefined as unknown } as unknown as BeforeUnloadEvent;
+    cmp.beforeUnload(ev);
+    expect(ev.preventDefault).toHaveBeenCalledTimes(1);
+
+    // User switches to another deck while moveToAccount() is in flight: late success must NOT hijack navigation.
+    deckId.set('deck-2');
+    move$.next('server-99');
+    move$.complete();
+    await Promise.resolve();
+    expect(navSpy).not.toHaveBeenCalled();
+    expect(overlayOpen).not.toHaveBeenCalled();
+
+    // Read-only private deck must NOT expose privateOwned: true.
+    TestBed.resetTestingModule();
+    const ro = setup({ owned: false, isPublic: false });
+    ro.cmp.act('share');
+    expect((ro.overlayOpen.mock.calls[0][1] as { data: ShareDeckData }).data.privateOwned).toBe(false);
   });
 });

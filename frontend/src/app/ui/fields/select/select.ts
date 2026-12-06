@@ -60,6 +60,9 @@ export class AcSelect extends ValueAccessor<string> {
   /** Search field: `'auto'` shows it from 8 options. */
   readonly searchable = input<'auto' | boolean>('auto');
   readonly searchPlaceholder = input($localize`:@@ui.select.search:Rechercher…`);
+  readonly required = input(false);
+  readonly invalid = input(false);
+  readonly describedBy = input<string | null>(null);
   readonly disabled = input(false);
   protected readonly isDisabled = computed(() => this.disabled() || this.formDisabled());
 
@@ -261,6 +264,7 @@ export class AcSelect extends ValueAccessor<string> {
         return true;
       case 'Tab':
         this.dismiss();
+        this.onTouched();
         return false;
       default:
         return false;
@@ -269,14 +273,20 @@ export class AcSelect extends ValueAccessor<string> {
 
   /** A press outside the list closes it; on the button, the button's own click does. */
   protected onOutsideClick(e: MouseEvent): void {
-    if (!this.trigger().nativeElement.contains(_getEventTarget(e) as Node | null)) this.dismiss();
+    if (!this.trigger().nativeElement.contains(_getEventTarget(e) as Node | null)) {
+      this.dismiss();
+      this.onTouched();
+    }
   }
 
-  /** Focus leaving both the button and the panel closes the list. */
+  /** Focus leaving both the button and the panel closes the list and marks the control touched. */
   protected onFocusOut(e: FocusEvent): void {
     const next = e.relatedTarget as Node | null;
     const panel = this.list()?.nativeElement.closest('.ac-listbox__panel');
-    if (next && !this.trigger().nativeElement.contains(next) && !panel?.contains(next)) this.dismiss();
+    const stayingInside = !!next && (this.trigger().nativeElement.contains(next) || !!panel?.contains(next));
+    if (stayingInside) return;
+    if (next) this.dismiss();
+    if (!this.open()) this.onTouched();
   }
 
   /** The overlay went away on its own (navigation): keep the state in step. */

@@ -294,4 +294,74 @@ describe('EventsPage', () => {
     expect(el.textContent).toContain('Fresh Event');
     expect(el.textContent).not.toContain('Stale Event');
   });
+
+  it('rounds GPS coordinates to 3 decimals, guards concurrent geolocate(), keeps tab when user switches mid-search, and avoids Plugin term (NCP-007, NCP-013)', async () => {
+    TestBed.configureTestingModule({
+      imports: [EventsPage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p, uiLang: () => 'fr' } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EventsPage);
+    fixture.detectChanges();
+    const emptyPayload = {
+      error: false,
+      isSearch: false,
+      totalResults: 0,
+      physical: [],
+      bga: [],
+      bgaExportedAt: null,
+      bgaFilterOpts: { formats: [], decks: [], paces: [] },
+      bgaListUrl: '',
+      frontierSeasons: [],
+      frontierLogoUrl: '',
+      eventBrands: [],
+    };
+    httpMock.expectOne('/api/events/state').flush(emptyPayload);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.events-credit')?.textContent).toContain('Module par');
+    expect(el.querySelector('.events-credit')?.textContent).not.toContain('Plugin');
+
+    let savedSuccess: ((pos: GeolocationPosition) => void) | null = null;
+    let geoCalls = 0;
+    const origGeo = navigator.geolocation;
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (ok: (pos: GeolocationPosition) => void) => {
+          geoCalls++;
+          savedSuccess = ok;
+        },
+      },
+    });
+    try {
+      const page = fixture.componentInstance as unknown as {
+        geolocate: () => void;
+        activeTab: { (): string; set: (v: 'calendar' | 'physical' | 'bga') => void };
+      };
+      page.geolocate();
+      page.geolocate();
+      expect(geoCalls).toBe(1);
+
+      // Deliver high-precision GPS coords -> must be rounded to 3 decimals in query string
+      savedSuccess!({ coords: { latitude: 48.85661412345678, longitude: 2.35222198765432 } } as GeolocationPosition);
+      const req = httpMock.expectOne((r) => r.url === '/api/events/state');
+      expect(req.request.params.get('lat')).toBe('48.857');
+      expect(req.request.params.get('lon')).toBe('2.352');
+
+      // User switches to BGA tab while search is in flight -> tab must NOT be hijacked back to physical
+      page.activeTab.set('bga');
+      req.flush({ ...emptyPayload, isSearch: true });
+      await fixture.whenStable();
+      expect(page.activeTab()).toBe('bga');
+    } finally {
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: origGeo });
+    }
+  });
 });

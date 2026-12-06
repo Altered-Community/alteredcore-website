@@ -474,6 +474,9 @@ export class RichScriptRunner {
     };
   }
 
+  private static readonly VALID_SRI_ATTR =
+    /^(?:sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==)(?:\s+(?:sha256-[A-Za-z0-9+/]{43}=|sha384-[A-Za-z0-9+/]{64}|sha512-[A-Za-z0-9+/]{86}==))*$/;
+
   private parseExternalSrc(
     doc: Document,
     src: string,
@@ -492,7 +495,7 @@ export class RichScriptRunner {
         !parsed.username &&
         !parsed.password &&
         ALLOWED_EXTERNAL_SCRIPT_HOSTS.has(parsed.hostname.toLowerCase()) &&
-        integrity.length > 0
+        RichScriptRunner.VALID_SRI_ATTR.test(integrity)
       ) {
         return { href: parsed.href, thirdParty: true };
       }
@@ -521,18 +524,9 @@ export class RichScriptRunner {
       return done;
     }
 
+    let failed = false;
     const promise = new Promise<void>((resolve) => {
       let settled = false;
-      const timer = setTimeout(() => {
-        externalScriptLoads.delete(href);
-        finish();
-      }, EXTERNAL_SCRIPT_TIMEOUT_MS);
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve();
-      };
       const live = doc.createElement('script');
       live.src = href;
       live.async = false;
@@ -545,18 +539,35 @@ export class RichScriptRunner {
         const crossOrigin = template.getAttribute('crossorigin');
         if (crossOrigin !== null) live.crossOrigin = crossOrigin;
       }
-      live.addEventListener('load', finish, { once: true });
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      const fail = () => {
+        if (settled) return;
+        failed = true;
+        externalScriptLoads.delete(href);
+        live.remove();
+        finish();
+      };
+      const timer = setTimeout(fail, EXTERNAL_SCRIPT_TIMEOUT_MS);
       live.addEventListener(
-        'error',
+        'load',
         () => {
-          externalScriptLoads.delete(href);
+          if (settled) return;
+          live.setAttribute('data-ac-loaded', '1');
           finish();
         },
         { once: true },
       );
+      live.addEventListener('error', fail, { once: true });
       doc.head.appendChild(live);
     });
-    externalScriptLoads.set(href, promise);
+    if (!failed) {
+      externalScriptLoads.set(href, promise);
+    }
     return promise;
   }
 }

@@ -18,6 +18,9 @@
       [attr.aria-controls]="open() ? listId : null"
       [attr.aria-labelledby]="label() ? labelId + ' ' + valueId : null"
       [attr.aria-label]="triggerName()"
+      [attr.aria-required]="required() || null"
+      [attr.aria-invalid]="invalid() || null"
+      [attr.aria-describedby]="describedBy() || null"
       [attr.aria-activedescendant]="activeId()"
       (click)="toggle()"
       (keydown)="onTriggerKey($event)"
@@ -74,7 +77,7 @@
       role="listbox"
       [id]="listId"
       [attr.aria-labelledby]="label() ? labelId : null"
-      [attr.aria-label]="label() ? null : ariaLabel()"
+      [attr.aria-label]="label() ? null : ariaLabel() || null"
       (pointerdown)="$event.preventDefault()"
     >
       @for (row of view().loose; track row.option.value) {

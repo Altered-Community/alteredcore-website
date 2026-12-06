@@ -271,17 +271,39 @@ export function rarityOf(card: Card): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED' {
   return r === 'RARE' || r === 'UNIQUE' || r === 'EXALTED' ? r : 'COMMON';
 }
 
+const percentFormatters = new Map<string, Intl.NumberFormat>();
+const precisePercentFormatters = new Map<string, Intl.NumberFormat>();
+
+function getPercentFormatter(locale: string): Intl.NumberFormat {
+  let fmt = percentFormatters.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+    percentFormatters.set(locale, fmt);
+  }
+  return fmt;
+}
+
+function getPrecisePercentFormatter(locale: string): Intl.NumberFormat {
+  let fmt = precisePercentFormatters.get(locale);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    precisePercentFormatters.set(locale, fmt);
+  }
+  return fmt;
+}
+
 /** Rounded percentage with its extremes: 0 %, « < 1 % », « > 99 % », 100 %. */
 export function formatPercent(p: number, locale: string): string {
-  const pct = (v: number, digits = 0) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: digits }).format(v);
-  if (p <= 0) return pct(0);
-  if (p >= 1) return pct(1);
-  if (p < 0.01) return `< ${pct(0.01)}`;
-  if (p > 0.99) return `> ${pct(0.99)}`;
-  return pct(p);
+  const fmt = getPercentFormatter(locale);
+  if (!Number.isFinite(p) || p <= 0) return fmt.format(0);
+  if (p >= 1) return fmt.format(1);
+  if (p < 0.01) return `< ${fmt.format(0.01)}`;
+  if (p > 0.99) return `> ${fmt.format(0.99)}`;
+  return fmt.format(p);
 }
 
 /** Two-decimal percentage (tooltip of the headline numbers). */
 export function formatPrecisePercent(p: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(p);
+  const safe = Number.isFinite(p) ? p : 0;
+  return getPrecisePercentFormatter(locale).format(safe);
 }

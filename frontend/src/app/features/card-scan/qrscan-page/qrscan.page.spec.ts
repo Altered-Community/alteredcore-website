@@ -245,4 +245,56 @@ describe('QrscanPage', () => {
     expect(alert).not.toBeNull();
     expect(alert?.textContent).not.toContain(spoof);
   });
+
+  it('stops MediaStream tracks if tab becomes hidden while getUserMedia is starting and guards toggleTorch after stop (NPF-003)', async () => {
+    let resolveStream!: (stream: MediaStream) => void;
+    const pending = new Promise<MediaStream>((resolve) => {
+      resolveStream = resolve;
+    });
+    const getUserMedia = vi.fn(() => pending);
+    const fixture = configure(getUserMedia);
+
+    const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    const stopSpy = vi.fn();
+    const fakeStream = {
+      getTracks: () => [{ stop: stopSpy }],
+      getVideoTracks: () => [{ stop: stopSpy }],
+    } as unknown as MediaStream;
+    resolveStream(fakeStream);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+    const cmp = fixture.componentInstance as unknown as {
+      scanning: () => boolean;
+      starting: () => boolean;
+      torchOn: () => boolean;
+      startCamera: () => Promise<void>;
+      stopCamera: () => void;
+      toggleTorch: () => Promise<void>;
+    };
+    expect(cmp.scanning()).toBe(false);
+    expect(cmp.starting()).toBe(false);
+
+    // toggleTorch resolving after stopCamera() must NOT set torchOn=true
+    hiddenSpy.mockReturnValue(false);
+    let resolveTorch!: () => void;
+    const torchTrack = {
+      stop: vi.fn(),
+      getCapabilities: () => ({ torch: true }),
+      applyConstraints: vi.fn(() => new Promise<void>((r) => (resolveTorch = r))),
+    };
+    getUserMedia.mockResolvedValueOnce({
+      getTracks: () => [torchTrack],
+      getVideoTracks: () => [torchTrack],
+    } as unknown as MediaStream);
+    await cmp.startCamera();
+    const torchP = cmp.toggleTorch();
+    cmp.stopCamera();
+    resolveTorch();
+    await torchP;
+    expect(cmp.torchOn()).toBe(false);
+  });
 });

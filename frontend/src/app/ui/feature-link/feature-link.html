@@ -4,11 +4,11 @@
     <ng-container [ngTemplateOutlet]="body" />
   </a>
 } @else if (fallbackTag() === 'div') {
-  <div [class]="linkClass()">
+  <div [class]="inactiveClass()">
     <ng-container [ngTemplateOutlet]="body" />
   </div>
 } @else {
-  <span [class]="linkClass()">
+  <span [class]="inactiveClass()">
     <ng-container [ngTemplateOutlet]="body" />
   </span>
 }

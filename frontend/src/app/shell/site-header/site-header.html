@@ -185,7 +185,20 @@
 </header>
 
 @if (mobileMenuOpen()) {
-  <div id="ac-mobile-menu" class="az-mobile-menu" role="dialog" aria-modal="true" [attr.aria-label]="labels.menu" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+  <div #mobileMenu id="ac-mobile-menu" class="az-mobile-menu" role="dialog" aria-modal="true" [attr.aria-label]="labels.menu" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+    <div class="az-mm-head">
+      <span class="az-mm-heading">{{ labels.menu }}</span>
+      <button
+        type="button"
+        class="az-mm-close"
+        acIconButton="x"
+        variant="ghost"
+        size="sm"
+        cdkFocusInitial
+        [ariaLabel]="labels.closeMenu"
+        (click)="closeMobileMenu()"
+      ></button>
+    </div>
     <nav class="az-mm-nav" [attr.aria-label]="labels.menu">
       @if (mobileLinks().length) {
         <div class="az-mm-links">
@@ -274,6 +287,16 @@
             </span>
           }
         </div>
+        <button
+          type="button"
+          class="az-am-close"
+          acIconButton="x"
+          variant="ghost"
+          size="sm"
+          cdkFocusInitial
+          [ariaLabel]="labels.closeMenu"
+          (click)="closeAccountMenu()"
+        ></button>
       </div>
       <div class="az-am-links">
         @for (mi of userMenu(); track $index) {
@@ -318,6 +341,16 @@
         <div class="az-am-guest">
           <span class="ac-avatar az-am-avatar" aria-hidden="true"><ac-icon name="user" [size]="20" /></span>
           <span class="az-am-sub" i18n="@@shell.header.notSignedIn">Vous n’êtes pas connecté</span>
+          <button
+            type="button"
+            class="az-am-close"
+            acIconButton="x"
+            variant="ghost"
+            size="sm"
+            cdkFocusInitial
+            [ariaLabel]="labels.closeMenu"
+            (click)="closeAccountMenu()"
+          ></button>
         </div>
         <button type="button" acButton [fullWidth]="true" icon="log-in" (click)="signIn()" i18n="@@shell.header.signIn">Connexion</button>
       </div>

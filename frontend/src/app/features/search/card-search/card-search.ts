@@ -4,7 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { AuthSession } from '../../../core/auth/auth.service';
-import { ORDER_OPTIONS, activeFilterCount, defaultFilters, effectAt, hasEffectCriteria, hasInvalidNumericFilters, isAccountSource, toSearchParams, withEditedEffect, type CardSource, type SearchFilters } from '../../shared/domain/card-filters';
+import { ORDER_OPTIONS, activeFilterCount, defaultFilters, effectAt, hasEffectCriteria, hasInvalidNumericFilters, isAccountSource, removeChip as removeFilterChip, toSearchParams, withEditedEffect, type CardSource, type SearchFilters } from '../../shared/domain/card-filters';
 import { CardCatalogService, type EffectSlot } from '../../shared/domain/card-catalog.service';
 import { filtersFromParams, filtersToParams, sourceFromParams } from '../../shared/domain/search-url';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -248,10 +248,14 @@ export class CardSearch {
       : $localize`:@@search.card.showFilters:Afficher les filtres`,
   );
   /** Hides or shows the filters, with their motion; the focus moves to the control that undoes it. */
-  protected readonly filters = new AcDrawerState(this.filtersOpen, 'start', (open) =>
-    afterNextRender(() => this.el.querySelector<HTMLElement>(open ? '.filters-drawer .ac-drawer-handle' : '.filters-tab')?.focus(), {
-      injector: this.injector,
-    }),
+  protected readonly filters = new AcDrawerState(
+    this.filtersOpen,
+    'start',
+    (open) =>
+      afterNextRender(() => this.el.querySelector<HTMLElement>(open ? '.filters-drawer .ac-drawer-handle' : '.filters-tab')?.focus(), {
+        injector: this.injector,
+      }),
+    this.destroyRef,
   );
   protected readonly sourceLabel = computed(() => this.displayedSources().find((s) => s.id === this.search.source())?.label ?? '');
   protected readonly orderLabel = computed(() => ORDER_OPTIONS.find((o) => o.value === this.search.filters().order)?.label ?? '');
@@ -316,7 +320,7 @@ export class CardSearch {
           format !== this.search.format() ||
           needsInitialLoad
         ) {
-          clearTimeout(this.applyTimer);
+          this.clearApplyTimer();
           const initial = browse
             ? this.urlFilters(source, format)
             : key
@@ -431,7 +435,7 @@ export class CardSearch {
       window.removeEventListener('resize', onScroll);
       cancelAnimationFrame(measuring);
       cancelAnimationFrame(readyFrame);
-      clearTimeout(this.applyTimer);
+      this.clearApplyTimer();
       clearTimeout(this.prefetchTimer);
       if (this.prefetchIdleId !== null && typeof cancelIdleCallback === 'function') {
         cancelIdleCallback(this.prefetchIdleId);
@@ -456,7 +460,7 @@ export class CardSearch {
   protected setSource(id: string): void {
     if (this.lockedSource()) return;
     if (!this.displayedSources().some((t) => t.id === id && !t.disabled)) return;
-    clearTimeout(this.applyTimer);
+    this.clearApplyTimer();
     void this.router.navigate([], { relativeTo: this.route, queryParams: { source: id === 'all' ? null : id }, replaceUrl: true });
   }
 
@@ -470,15 +474,28 @@ export class CardSearch {
     return parsed;
   }
 
+  private clearApplyTimer(): void {
+    clearTimeout(this.applyTimer);
+    this.applyTimer = undefined;
+  }
+
+  private draftBaseForAction(): SearchFilters {
+    const draft = this.draft();
+    return hasInvalidNumericFilters(draft, this.search.source())
+      ? { ...this.search.filters(), q: draft.q, text: draft.text }
+      : draft;
+  }
+
   protected onDraft(next: SearchFilters): void {
     const prev = this.draft();
     this.draft.set(next);
-    clearTimeout(this.applyTimer);
+    this.clearApplyTimer();
     if (hasInvalidNumericFilters(next, this.search.source())) return;
     // Free-text fields (name, card text, costs, powers) wait for the typing to pause.
     const textChanged = TEXT_FILTERS.some((key) => prev[key] !== next[key]);
     if (textChanged) {
       this.applyTimer = setTimeout(() => {
+        this.applyTimer = undefined;
         const cur = this.draft();
         if (hasInvalidNumericFilters(cur, this.search.source())) return;
         this.search.apply(cur);
@@ -490,7 +507,7 @@ export class CardSearch {
   }
 
   protected applyNow(): void {
-    clearTimeout(this.applyTimer);
+    this.clearApplyTimer();
     const next = this.draft();
     if (hasInvalidNumericFilters(next, this.search.source())) return;
     this.search.apply(next);
@@ -498,34 +515,40 @@ export class CardSearch {
   }
 
   protected resetFilters(): void {
-    clearTimeout(this.applyTimer);
+    this.clearApplyTimer();
     this.search.reset();
     this.draft.set(this.search.filters());
   }
 
+  protected onResultsReset(): void {
+    this.clearApplyTimer();
+    this.draft.set(this.search.filters());
+  }
+
   protected removeChip(id: string): void {
-    clearTimeout(this.applyTimer);
-    this.search.removeChip(id);
+    this.clearApplyTimer();
+    this.search.apply(removeFilterChip(this.draftBaseForAction(), id));
     this.draft.set(this.search.filters());
   }
 
   protected clearAll(): void {
-    clearTimeout(this.applyTimer);
+    this.clearApplyTimer();
     this.search.clearAll();
     this.draft.set(this.search.filters());
   }
 
   protected setOrder(order: string): void {
-    clearTimeout(this.applyTimer);
-    this.search.patch({ order: order as CardOrder });
+    this.clearApplyTimer();
+    this.search.apply({ ...this.draftBaseForAction(), order: order as CardOrder });
     this.draft.set(this.search.filters());
   }
 
   protected setQuery(q: string): void {
     this.draft.update((d) => ({ ...d, q }));
-    clearTimeout(this.applyTimer);
+    this.clearApplyTimer();
     if (hasInvalidNumericFilters(this.draft(), this.search.source())) return;
     this.applyTimer = setTimeout(() => {
+      this.applyTimer = undefined;
       const cur = this.draft();
       if (hasInvalidNumericFilters(cur, this.search.source())) return;
       this.search.apply(cur);
@@ -543,17 +566,29 @@ export class CardSearch {
   }
 
   protected openFilters(): void {
-    clearTimeout(this.applyTimer);
+    const hadPending = this.applyTimer !== undefined;
+    this.clearApplyTimer();
     openFiltersSheet(this.overlay, {
       source: this.search.source(),
       faction: this.search.faction(),
       format: this.search.format(),
-      filters: this.search.filters(),
+      filters: this.draft(),
       factionFilter: this.browse(),
     })
       .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((f) => {
-        if (!f) return;
+        if (!f) {
+          if (hadPending) {
+            const cur = this.draft();
+            if (
+              !hasInvalidNumericFilters(cur, this.search.source()) &&
+              effectiveFiltersKey(cur) !== effectiveFiltersKey(this.search.filters())
+            ) {
+              this.search.apply(cur);
+            }
+          }
+          return;
+        }
         this.search.apply(f);
         this.draft.set(f);
         window.scrollTo({ top: 0 });

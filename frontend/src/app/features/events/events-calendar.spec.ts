@@ -273,4 +273,19 @@ describe('events-calendar', () => {
     const physCells = buildCalendarCells(payload, new Date(2026, 4, 1), 'physical', '2026-05-01', 'en-US');
     expect(physCells.find((c) => c.dateKey === '2026-05-11')?.brands).toEqual([]);
   });
+
+  it('labels the newly starting Frontier season when two seasons overlap and falls back on invalid locales (NCP-007, NCP-008)', () => {
+    const payload = makePayload({
+      frontierSeasons: [
+        { id: 's1', name: 'Frontier #1', start_date: '2026-05-01', end_date: '2026-05-20', color: '#111111' },
+        { id: 's2', name: 'Frontier #2', start_date: '2026-05-10', end_date: '2026-05-30', color: '#222222' },
+      ],
+    });
+    const cells = buildCalendarCells(payload, new Date(2026, 4, 1), 'all', '2026-05-01', 'invalid_locale!!!');
+    expect(cells.find((c) => c.dateKey === '2026-05-01')?.frontierStartLabel).toBe('Frontier #1');
+    const overlapStart = cells.find((c) => c.dateKey === '2026-05-10');
+    expect(overlapStart?.frontierStartLabel).toBe('Frontier #2');
+    expect(overlapStart?.frontierColor).toBe('#222222');
+    expect(cells.find((c) => c.dateKey === '2026-05-12')?.frontierStartLabel).toBeNull();
+  });
 });

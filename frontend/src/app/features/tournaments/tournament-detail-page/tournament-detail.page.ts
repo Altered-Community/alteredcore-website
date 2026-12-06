@@ -247,15 +247,17 @@ export class TournamentDetailPage {
           this.heroFilter.set('');
           this.searchPlayer.set('');
           const hp = new HttpParams().set('id', id);
+          const defaultTitle = $localize`:@@title.tournamentDetail:Tournoi`;
           return this.http.get<TournamentDetailResponse>(this.bootstrap.siteUrl('/api/tournaments/detail'), { params: hp }).pipe(
             tap((res) => {
-              if (res.tournamentName) {
-                this.pageTitle.set(res.tournamentName);
+              if (!this.destroyRef.destroyed) {
+                this.pageTitle.set(res.tournamentName || defaultTitle);
               }
             }),
             catchError((err: unknown) => {
               if (err instanceof HttpErrorResponse) {
                 if (err.status === 401) {
+                  if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
                   return of<TournamentDetailResponse>({
                     loggedIn: false,
                     tournamentId: id,
@@ -266,12 +268,15 @@ export class TournamentDetailPage {
                   });
                 }
                 if (err.status === 404) {
+                  const notFoundTitle = $localize`:@@tournament.notFound:Tournoi introuvable`;
+                  if (!this.destroyRef.destroyed) this.pageTitle.set(notFoundTitle);
                   return of<TournamentDetailResponse>({
                     loggedIn: true,
                     tournamentId: id,
-                    error: extractApiError(err, $localize`:@@tournament.notFound:Tournoi introuvable`),
+                    error: extractApiError(err, notFoundTitle),
                   });
                 }
+                if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
                 return of<TournamentDetailResponse>({
                   loggedIn: true,
                   tournamentId: id,
@@ -281,6 +286,7 @@ export class TournamentDetailPage {
                   ),
                 });
               }
+              if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
               return of<TournamentDetailResponse>({
                 loggedIn: true,
                 tournamentId: id,
@@ -322,9 +328,9 @@ export class TournamentDetailPage {
     return heroPortraitUrl(ref);
   }
 
-  protected heroBannerStyle(ref: string): string {
-    const safeUrl = this.heroBannerUrl(ref).replace(/["\\\r\n]/g, '');
-    return `url("${safeUrl}")`;
+  protected heroBannerStyle(ref: string): string | null {
+    const safeUrl = this.heroBannerUrl(ref).replace(/["\\\r\n]/g, '').trim();
+    return safeUrl ? `url("${safeUrl}")` : null;
   }
 
   protected resolveCardName(ref: string | null | undefined, fallback?: string): string {

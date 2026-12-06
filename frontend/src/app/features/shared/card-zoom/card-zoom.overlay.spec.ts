@@ -381,4 +381,79 @@ describe('CardZoomOverlay', () => {
     expect(closeSpy).toHaveBeenCalledTimes(1);
     expect(opener).toHaveBeenCalledWith(overlayStub, 'Automate', illustrations);
   });
+
+  it('does not reload altArtChoices when only the reactive sibling quantity changes (NSC-001)', async () => {
+    const qty = signal(1);
+    const controls = () => ({
+      quantity: { value: qty(), max: 3, change: (n: number) => qty.set(n) },
+    });
+    const altArtChoices = vi.fn(() => of({ [SAMPLE_CARD.reference]: MULTI_CHOICE }));
+    const { fixture } = setup({
+      data: {
+        card: SAMPLE_CARD,
+        ...controls(),
+        siblings: { cards: [SAMPLE_CARD, SAMPLE_UNIQUE], controls },
+      },
+      loggedIn: true,
+      ownershipActive: true,
+      altArtChoices,
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(altArtChoices).toHaveBeenCalledTimes(1);
+
+    qty.set(2);
+    fixture.detectChanges();
+    qty.set(3);
+    fixture.detectChanges();
+    expect(altArtChoices).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes queued altArtPending choice even after navigating to another card and keeps all 3 slots when API returns < 3 (NSC-008)', async () => {
+    const partialChoice: AltArtChoice = {
+      family: { familyId: 7, faction: 'AX', rarity: 'C' },
+      options: {
+        options: [
+          { reference: 'ALT_CORE_B_AX_01_C', ownedQuantity: null },
+          { reference: 'ALT_COREKS_B_AX_01_C', ownedQuantity: 2 },
+        ],
+        slots: [{ slotIndex: 1, reference: 'ALT_CORE_B_AX_01_C', isExplicitChoice: false }],
+      },
+    };
+    const firstPut = new Subject<void>();
+    const altArtChoices = vi.fn((refs: string[]) =>
+      of(refs[0] === SAMPLE_CARD.reference ? { [SAMPLE_CARD.reference]: partialChoice } : {}),
+    );
+    const setAltArtPreference = vi.fn().mockReturnValueOnce(firstPut).mockReturnValue(of(undefined));
+
+    const { fixture } = setup({
+      data: { card: SAMPLE_CARD, siblings: { cards: [SAMPLE_CARD, SAMPLE_UNIQUE] } },
+      loggedIn: true,
+      ownershipActive: true,
+      altArtChoices,
+      setAltArtPreference,
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const keys = Array.from(el.querySelectorAll('.alt-arts__item')[1].querySelectorAll('.ac-key')) as HTMLButtonElement[];
+    expect(keys).toHaveLength(3);
+
+    // Click slot 1 (in flight), then queue slot 2, then navigate away before slot 1 completes.
+    keys[0].click();
+    keys[1].click();
+    (el.querySelectorAll('button.arrow')[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    firstPut.next();
+    firstPut.complete();
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(setAltArtPreference).toHaveBeenCalledTimes(2);
+    expect(setAltArtPreference).toHaveBeenLastCalledWith(partialChoice.family, [
+      'ALT_COREKS_B_AX_01_C',
+      'ALT_COREKS_B_AX_01_C',
+      'ALT_CORE_B_AX_01_C',
+    ]);
+  });
 });

@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { ThemeService } from '../../../core/theme/theme.service';
 import { assetUrl } from '../../../core/asset-url';
+import { factionIconSrc } from '../../../core/assets';
 import { AcSelect, type AcOption } from '../../../ui/fields/select/select';
 import { AcIcon, type AcIconName } from '../../../ui/icon';
 import { AcDensityService } from '../../../ui/layout.services';
@@ -54,8 +55,8 @@ export class DesignSystemPage {
   ];
 
   protected readonly biomeForestUrl = assetUrl('assets/biome/F.webp');
-  protected readonly factionAxUrl = assetUrl('assets/faction/AX.png');
-  protected readonly factionBrUrl = assetUrl('assets/faction/BR.png');
+  protected readonly factionAxUrl = factionIconSrc('AX');
+  protected readonly factionBrUrl = factionIconSrc('BR');
 
   protected readonly colourGroups: { group: string; names: string[] }[] = [
     {

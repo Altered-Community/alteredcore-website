@@ -42,9 +42,71 @@ describe('IframePage', () => {
 
     const frame = el.querySelector<HTMLIFrameElement>('.iframe-wrap iframe')!;
     expect(frame).toBeTruthy();
+    const sandbox = frame.getAttribute('sandbox') ?? '';
+    expect(sandbox).toContain('allow-scripts');
+    expect(sandbox).not.toContain('allow-same-origin');
+    expect(frame.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
     frame.dispatchEvent(new Event('load'));
     fixture.detectChanges();
     expect(el.querySelector('.iframe-loader')).toBeNull();
+  });
+
+  it('rejects non-HTTPS external URLs and URLs with credentials without setting pageTitle to res.title (NCP-002)', async () => {
+    for (const badUrl of ['http://insecure.example/view', 'https://user:pass@bracket.example/view', 'https://user@bracket.example/view']) {
+      TestBed.resetTestingModule();
+      const setTitle = vi.fn();
+      const queryParamMap$ = new BehaviorSubject(convertToParamMap({ nav: '7' }));
+      const payload: SitePagePayload = {
+        type: 'iframe',
+        navId: 7,
+        title: 'Secret Title',
+        iframeUrl: badUrl,
+        isFullwidth: false,
+      };
+      TestBed.configureTestingModule({
+        imports: [IframePage],
+        providers: [
+          provideRouter([]),
+          { provide: ActivatedRoute, useValue: { queryParamMap: queryParamMap$.asObservable() } },
+          { provide: SiteApiService, useValue: { getPage: () => Promise.resolve(payload) } },
+          { provide: PageTitle, useValue: { set: setTitle } },
+        ],
+      });
+      const fixture = TestBed.createComponent(IframePage);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('iframe')).toBeNull();
+      expect(el.querySelector('#iframe-bar')).toBeNull();
+      expect(setTitle).not.toHaveBeenCalledWith('Secret Title');
+      expect(setTitle).toHaveBeenCalledWith('Page introuvable');
+    }
+  });
+
+  it('allows http://localhost and http://127.0.0.1 embeds for local dev (NCP-002)', async () => {
+    const queryParamMap$ = new BehaviorSubject(convertToParamMap({ nav: '8' }));
+    const payload: SitePagePayload = {
+      type: 'iframe',
+      navId: 8,
+      title: 'Local Dev Tool',
+      iframeUrl: 'http://127.0.0.1:4999/embed',
+      isFullwidth: false,
+    };
+    TestBed.configureTestingModule({
+      imports: [IframePage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParamMap$.asObservable() } },
+        { provide: SiteApiService, useValue: { getPage: () => Promise.resolve(payload) } },
+        { provide: PageTitle, useValue: { set: vi.fn() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(IframePage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('iframe')).not.toBeNull();
   });
 
   it('hides iframe bar and iframe when iframeUrl uses a disallowed scheme', async () => {

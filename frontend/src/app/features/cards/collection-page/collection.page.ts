@@ -88,6 +88,7 @@ export class CollectionPage implements OnInit {
   }
 
   protected onTextInput(event: Event): void {
+    if (this.anyBusy()) return;
     const el = event.target;
     if (el instanceof HTMLTextAreaElement) this.text.set(el.value);
   }

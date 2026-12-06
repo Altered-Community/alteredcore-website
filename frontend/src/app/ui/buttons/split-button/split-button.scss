@@ -120,10 +120,6 @@
   }
 }
 
-.item > ac-icon {
-  flex-shrink: 0;
-}
-
 .text {
   flex: 1;
   min-width: 0;
@@ -153,20 +149,4 @@
   background: var(--ac-color-primary-soft);
   color: var(--ac-color-primary-strong);
   font: var(--ac-font-micro);
-}
-
-.spin {
-  animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
-  }
 }

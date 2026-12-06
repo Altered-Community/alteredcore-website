@@ -291,7 +291,8 @@ class SignedIn extends AuthSession {
   /** Set to false to end the session (expired). */
   readonly loggedIn = signal(true);
   readonly isLoggedIn = this.loggedIn.asReadonly();
-  readonly username = signal<string | null>('alice').asReadonly();
+  readonly user = signal<string | null>('alice');
+  readonly username = this.user.asReadonly();
   login(): void {
     void 0;
   }
@@ -613,6 +614,25 @@ describe('DeckStore (signed in)', () => {
     store.flush();
     http.expectNone((r) => r.method === 'PATCH');
   });
+
+  it('cancels pending autosave timer on delete() and blocks makePublic/setArchived when not editable', () => {
+    store.rename('Pending edit');
+    expect(store.dirty()).toBe(true);
+    store.delete().subscribe();
+    expect(store.dirty()).toBe(false);
+    http.expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/api/decks/source')).flush({});
+    store.flush();
+    http.expectNone((r) => r.method === 'PATCH');
+
+    session.loggedIn.set(false);
+    let pub = true;
+    let arch = true;
+    store.makePublic().subscribe((r) => (pub = r));
+    store.setArchived(true).subscribe((r) => (arch = r));
+    expect(pub).toBe(false);
+    expect(arch).toBe(false);
+    http.expectNone((r) => r.method === 'PATCH');
+  });
 });
 
 describe('DeckStore.createDeck (signed in)', () => {
@@ -698,11 +718,13 @@ describe('DeckStore.createDeck (signed in)', () => {
 describe('DeckStore.moveToAccount (signed in)', () => {
   let store: DeckStore;
   let http: HttpTestingController;
+  let session: SignedIn;
   const postReq = () => http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/decks'));
 
   beforeEach(() => {
     localStorage.clear();
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: new SignedIn() }] });
+    session = new SignedIn();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: session }] });
     store = TestBed.inject(DeckStore);
     http = TestBed.inject(HttpTestingController);
     flushFormats(http);
@@ -752,7 +774,8 @@ describe('DeckStore.moveToAccount (signed in)', () => {
     expect(store.migrating()).toBe(false);
   });
 
-  it('preserves guest deck edits made while moveToAccount() POST is in flight and exposes migrating()', () => {
+  it('preserves guest deck edits made while moveToAccount() POST is in flight and keeps local copy until catch-up PATCH succeeds', () => {
+    const guestId = store.deckId()!;
     let migratedId: string | null = null;
     store.moveToAccount().subscribe((r) => (migratedId = r));
     expect(store.migrating()).toBe(true);
@@ -763,16 +786,14 @@ describe('DeckStore.moveToAccount (signed in)', () => {
     store.rename('Moyo Edited');
 
     req.flush({ id: 'account-deck-2', name: 'Moyo' });
-    expect(migratedId).toBe('account-deck-2');
     expect(store.migrating()).toBe(false);
     expect(store.deckId()).toBe('account-deck-2');
     expect(store.isGuest()).toBe(false);
     expect(store.name()).toBe('Moyo Edited');
     expect(store.quantityOf(zou.reference)).toBe(3);
-    expect(store.dirty()).toBe(true);
 
-    // Flushing sends the preserved edits onto the new account deck.
-    store.flush();
+    // Immediate catch-up PATCH is dispatched; local guest copy stays until the PATCH succeeds.
+    expect(stored().find((d) => d.id === guestId)?.name).toBe('Moyo Edited');
     const patch = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/api/decks/account-deck-2'));
     expect(patch.request.body).toMatchObject({
       name: 'Moyo Edited',
@@ -782,7 +803,38 @@ describe('DeckStore.moveToAccount (signed in)', () => {
       ],
     });
     patch.flush({ id: 'account-deck-2', name: 'Moyo Edited' });
+    expect(migratedId).toBe('account-deck-2');
     expect(store.dirty()).toBe(false);
+    expect(stored().find((d) => d.id === guestId)).toBeUndefined();
+  });
+
+  it('retains the local guest deck when the catch-up PATCH fails and cleans it up once retry succeeds', () => {
+    const guestId = store.deckId()!;
+    store.moveToAccount().subscribe();
+    const req = postReq();
+    store.rename('Edited');
+    req.flush({ id: 'account-deck-3', name: 'Moyo' });
+
+    const failedPatch = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/api/decks/account-deck-3'));
+    failedPatch.flush({}, { status: 500, statusText: 'Server Error' });
+    expect(stored().find((d) => d.id === guestId)?.name).toBe('Edited');
+
+    store.retrySave();
+    http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/api/decks/account-deck-3')).flush({ id: 'account-deck-3', name: 'Edited' });
+    expect(stored().find((d) => d.id === guestId)).toBeUndefined();
+  });
+
+  it('does not delete the guest deck or switch deckId when the signed-in account changes mid-flight', () => {
+    const guestId = store.deckId()!;
+    let migratedId: string | null = 'unset';
+    store.moveToAccount().subscribe((r) => (migratedId = r));
+    const req = postReq();
+    session.user.set('bob');
+    req.flush({ id: 'alice-deck', name: 'Moyo' });
+    expect(migratedId).toBeNull();
+    expect(store.deckId()).toBe(guestId);
+    expect(stored().map((d) => d.id)).toEqual([guestId]);
+    expect(store.saveError()).toContain('HTTP 401');
   });
 
   it('clears saving and migrating when moveToAccount() subscriber unsubscribes mid-flight', () => {
@@ -962,5 +1014,36 @@ describe('DeckStore (signed in, deck prints)', () => {
     store.setQuantity(rare, 2);
     expect(store.quantityOf(rare.reference)).toBe(0);
     http.match(() => true);
+  });
+
+  it('does not pin global hero alt-art preference or clear canonical hero pin when saving settings without changing hero', async () => {
+    const { store, http } = setup();
+    await open(store, http, ['source']);
+    const heroB = 'ALT_CORE_B_LY_03_C';
+    const heroA = 'ALT_CORE_A_LY_03_C';
+    const heroChoice: AltArtChoice = {
+      family: { familyId: 1, faction: 'LY', rarity: 'C' },
+      options: {
+        options: [
+          { reference: heroB, ownedQuantity: null },
+          { reference: heroA, ownedQuantity: 1 },
+        ],
+        slots: [{ slotIndex: 1, reference: heroA }],
+      },
+    };
+    store.showPreferences({ [heroB]: heroChoice });
+    expect(store.hero()?.reference).toBe(heroA);
+    expect(store.pins().has('LY_03_C')).toBe(false);
+
+    // Saving unchanged hero with another description must NOT pin heroA.
+    store.updateSettings({ hero: store.hero()!, description: 'Updated' });
+    expect(store.pins().has('LY_03_C')).toBe(false);
+
+    // Saving settings with identical values does not mark the deck dirty.
+    store.flush();
+    http.expectOne((r) => r.method === 'PATCH').flush({ id: 'source', name: 'Kojo' });
+    expect(store.dirty()).toBe(false);
+    store.updateSettings({ hero: store.hero()!, name: 'Kojo', description: 'Updated', format: 'standard', isPublic: false });
+    expect(store.dirty()).toBe(false);
   });
 });

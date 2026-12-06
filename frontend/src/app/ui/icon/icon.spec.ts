@@ -73,4 +73,19 @@ describe('resolveIcon & AcIcon', () => {
     fixture.detectChanges();
     expect(host.querySelector('svg.ac-icon.ac-icon--spin')).toBeNull();
   });
+
+  it('rejects backslash and protocol-relative baseUrl values in sprite hrefs (NUB-002)', () => {
+    for (const badBase of ['/\\evil.com', '//evil.com', 'javascript:alert(1)']) {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [AcIcon],
+        providers: [{ provide: SiteBootstrapService, useValue: { baseUrl: () => badBase } }],
+      });
+      const fixture = TestBed.createComponent(AcIcon);
+      fixture.componentRef.setInput('name', 'key');
+      fixture.detectChanges();
+      const useEl = (fixture.nativeElement as HTMLElement).querySelector('svg.ac-icon use');
+      expect(useEl?.getAttribute('href')).toBe('/design-system/icons/sprite.svg#key');
+    }
+  });
 });

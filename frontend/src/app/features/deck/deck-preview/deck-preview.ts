@@ -45,7 +45,13 @@ export class DeckPreview {
   protected zoom(card: Card): void {
     const editable = !this.readonly() && this.deck.editable();
     const controls = (c: Card) => ({
-      quantity: editable ? { value: this.deck.quantities().get(c.reference) ?? 0, max: this.deck.maxFor(c), change: (n: number) => this.deck.setQuantity(c, n) } : undefined,
+      quantity: editable
+        ? {
+            value: this.deck.quantities().get(c.reference) ?? 0,
+            max: this.altArts?.maxFor(c, false) ?? this.deck.maxFor(c),
+            change: (n: number) => this.deck.setQuantity(c, n),
+          }
+        : undefined,
       illustrations: editable ? (this.altArts?.pickerFor(c) ?? undefined) : undefined,
     });
     // The cards of the sections left open, in the order they are shown.
@@ -55,7 +61,7 @@ export class DeckPreview {
 
   /** `card` has a brush (several illustrations, the deck editable). */
   protected canIllustrate(card: Card): boolean {
-    return !this.readonly() && !!this.altArts?.canIllustrate(card);
+    return !this.readonly() && this.deck.steppersShown() && !!this.altArts?.canIllustrate(card);
   }
 
   protected setQuantity(card: Card, quantity: number): void {

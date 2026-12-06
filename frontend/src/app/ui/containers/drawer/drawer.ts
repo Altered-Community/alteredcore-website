@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, input, signal, type WritableSignal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, signal, type WritableSignal } from '@angular/core';
 import { AcIcon } from '../../icon';
 
 /** Which edge: `end` = the right edge of a panel at the start of the page, `start` = the reverse. */
@@ -79,7 +79,15 @@ export class AcDrawerState {
     private readonly changed?: (open: boolean) => void,
     destroyRef?: DestroyRef,
   ) {
-    destroyRef?.onDestroy(() => this.destroy());
+    let resolvedDestroyRef = destroyRef;
+    if (!resolvedDestroyRef) {
+      try {
+        resolvedDestroyRef = inject(DestroyRef, { optional: true }) ?? undefined;
+      } catch {
+        // Constructed outside an injection context; caller owns `.destroy()`.
+      }
+    }
+    resolvedDestroyRef?.onDestroy(() => this.destroy());
   }
 
   destroy(): void {

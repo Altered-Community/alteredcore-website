@@ -1,7 +1,9 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse, HttpResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, tap, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { isSameSiteUrl } from './safe-url';
 
 /**
  * Watches same-origin responses for `X-Ac-Auth-State: unauthenticated` and flips client auth
@@ -9,8 +11,10 @@ import { AuthService } from '../auth/auth.service';
  */
 export const authExpiryInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
-  const sameOrigin = req.url.startsWith('/') && !req.url.startsWith('//');
-  if (!sameOrigin) return next(req);
+  const doc = inject(DOCUMENT);
+  if (!isSameSiteUrl(req.url, '', doc.defaultView?.location?.origin)) {
+    return next(req);
+  }
 
   return next(req).pipe(
     tap((event) => {

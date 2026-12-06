@@ -1,11 +1,13 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import jsQR from 'jsqr';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { extractDirectRef, normalizeCardRef } from './qr-ref';
 
 const MAX_DECODE_SIDE = 1920;
+export const MAX_QR_QUERY_LENGTH = 512;
+export const QR_RESOLVE_TIMEOUT_MS = 10_000;
 const PRIVATE_QR_PREFIX_RE = /^(?:wifi:|otpauth(?:-migration)?:|mailto:|tel:|smsto?:|begin:vcard|bitcoin:|ethereum:)/i;
 
 @Service()
@@ -57,13 +59,13 @@ export class QrScannerService {
     if (direct) {
       return { ref: direct, reason: null };
     }
-    if (!trimmed || PRIVATE_QR_PREFIX_RE.test(trimmed)) {
+    if (!trimmed || trimmed.length > MAX_QR_QUERY_LENGTH || PRIVATE_QR_PREFIX_RE.test(trimmed)) {
       return { ref: null, reason: 'qr' };
     }
     const apiUrl = this.bootstrap.flags().cardScanApiUrl || 'https://qr.altered.re/api.php';
     try {
       const res = await firstValueFrom(
-        this.http.get<{ ref?: string }>(apiUrl, { params: { q: trimmed } }),
+        this.http.get<{ ref?: string }>(apiUrl, { params: { q: trimmed } }).pipe(timeout(QR_RESOLVE_TIMEOUT_MS)),
       );
       const safeRef = normalizeCardRef(res?.ref);
       if (safeRef) return { ref: safeRef, reason: null };

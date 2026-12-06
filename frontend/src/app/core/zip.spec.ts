@@ -1,10 +1,12 @@
-import { ZipError, readZipText } from './zip';
+import { ZipError, crc32, readZipText } from './zip';
 
 /**
- * A minimal ZIP writer for the tests: entries stored (method 0) or deflated (method 8). `size`
- * overrides the declared uncompressed size.
+ * A minimal ZIP writer for the tests: entries stored (method 0) or deflated (method 8). `size`,
+ * `flags`, and `crc` override the declared header fields for corruption/security tests.
  */
-async function zip(entries: { name: string; text: string; deflate?: boolean; size?: number }[]): Promise<Blob> {
+async function zip(
+  entries: { name: string; text: string; deflate?: boolean; size?: number; flags?: number; crc?: number }[],
+): Promise<Blob> {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
   const central: Uint8Array[] = [];
@@ -12,16 +14,24 @@ async function zip(entries: { name: string; text: string; deflate?: boolean; siz
   for (const e of entries) {
     const name = enc.encode(e.name);
     const raw = enc.encode(e.text);
-    const data = e.deflate ? new Uint8Array(await new Response(new Response(raw).body!.pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()) : raw;
+    const checksum = e.crc ?? crc32(raw);
+    const flags = e.flags ?? 0;
+    const data = e.deflate
+      ? new Uint8Array(await new Response(new Response(raw).body!.pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())
+      : raw;
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
+    local.setUint16(6, flags, true);
     local.setUint16(8, e.deflate ? 8 : 0, true);
+    local.setUint32(14, checksum, true);
     local.setUint32(18, data.length, true);
     local.setUint32(22, e.size ?? raw.length, true);
     local.setUint16(26, name.length, true);
     const cd = new DataView(new ArrayBuffer(46));
     cd.setUint32(0, 0x02014b50, true);
+    cd.setUint16(8, flags, true);
     cd.setUint16(10, e.deflate ? 8 : 0, true);
+    cd.setUint32(16, checksum, true);
     cd.setUint32(20, data.length, true);
     cd.setUint32(24, e.size ?? raw.length, true);
     cd.setUint16(28, name.length, true);
@@ -39,6 +49,13 @@ async function zip(entries: { name: string; text: string; deflate?: boolean; siz
   eocd.setUint32(16, offset, true);
   return new Blob([...parts, ...central, new Uint8Array(eocd.buffer)] as BlobPart[]);
 }
+
+describe('crc32', () => {
+  it('matches the standard IEEE 802.3 CRC-32 test vectors', () => {
+    expect(crc32(new Uint8Array())).toBe(0);
+    expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926);
+  });
+});
 
 describe('readZipText', () => {
   it('finds a stored entry in any folder', async () => {
@@ -81,6 +98,34 @@ describe('readZipText', () => {
 
     const missing = await zip([{ name: 'export/other.csv', text: 'nope' }]);
     expect(await readZipText(missing, 'clear/collection.csv')).toBeNull();
+  });
+
+  it('rejects encrypted entries, path traversal segments, CRC-32 mismatches, and truncated entry counts (NDK-003)', async () => {
+    // Encrypted entry (general-purpose bit 0 set)
+    await expect(readZipText(await zip([{ name: 'decks.csv', text: 'secret', flags: 1 }]), 'decks.csv')).rejects.toThrow(/encrypted/i);
+
+    // Path traversal segments (`..`) in archive entries or lookup target
+    await expect(readZipText(await zip([{ name: '../decks.csv', text: 'x' }]), 'decks.csv')).rejects.toBeInstanceOf(ZipError);
+    await expect(readZipText(await zip([{ name: 'export\\..\\decks.csv', text: 'x' }]), 'decks.csv')).rejects.toBeInstanceOf(ZipError);
+    await expect(readZipText(await zip([{ name: 'decks.csv', text: 'x' }]), '../decks.csv')).rejects.toBeInstanceOf(ZipError);
+
+    // CRC-32 mismatch (stored and deflated)
+    await expect(readZipText(await zip([{ name: 'decks.csv', text: 'id;name', crc: 0xdeadbeef }]), 'decks.csv')).rejects.toThrow(/checksum/i);
+    await expect(
+      readZipText(await zip([{ name: 'decks.csv', text: 'id;name', deflate: true, crc: 0xdeadbeef }]), 'decks.csv'),
+    ).rejects.toThrow(/checksum/i);
+
+    // Declared entry count exceeds central directory records (n !== count)
+    const valid = await zip([{ name: 'decks.csv', text: 'id;name' }]);
+    const bytes = new Uint8Array(await valid.arrayBuffer());
+    const eocdOff = bytes.length - 22;
+    const badCount = new Uint8Array(bytes);
+    new DataView(badCount.buffer).setUint16(eocdOff + 8, 2, true);
+    new DataView(badCount.buffer).setUint16(eocdOff + 10, 2, true);
+    await expect(readZipText(new Blob([badCount]), 'decks.csv')).rejects.toBeInstanceOf(ZipError);
+
+    // Stored entry with compressedSize !== size
+    await expect(readZipText(await zip([{ name: 'decks.csv', text: 'id;name', size: 99 }]), 'decks.csv')).rejects.toBeInstanceOf(ZipError);
   });
 
   it('throws ZipError (not RangeError) on truncated central directory, local header, or stored entry', async () => {

@@ -1,6 +1,8 @@
+import { DOCUMENT } from '@angular/common';
 import type { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
+import { isSameSiteUrl } from './safe-url';
 
 /**
  * Adds X-CSRF-Token on same-origin writes and Accept: application/json on same-origin calls.
@@ -8,12 +10,10 @@ import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
  */
 export const siteCsrfInterceptor: HttpInterceptorFn = (req, next) => {
   const bootstrap = inject(SiteBootstrapService);
-  const baseUrl = bootstrap.baseUrl().replace(/\/+$/, '');
-  const isSameOrigin = req.url.startsWith('/') && !req.url.startsWith('//');
-  if (!isSameOrigin) return next(req);
-
-  const isSitePath = baseUrl === '' || req.url.startsWith(`${baseUrl}/`);
-  if (!isSitePath) return next(req);
+  const doc = inject(DOCUMENT);
+  if (!isSameSiteUrl(req.url, bootstrap.baseUrl(), doc.defaultView?.location?.origin)) {
+    return next(req);
+  }
 
   const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
   const headers: Record<string, string> = {};

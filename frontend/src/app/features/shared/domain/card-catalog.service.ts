@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { Observable, catchError, forkJoin, map, of, shareReplay, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, throwError, toArray } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeReference, toSuggestions } from './card-suggestions';
@@ -32,11 +32,23 @@ export type EffectSlot = number | 'support';
 
 /** Pages kept in memory, least recently used first out (a search page is ~90 KB of JSON). */
 const SEARCH_CACHE_SIZE = 80;
+/** Hydrated Unique card faces kept in memory per session (LRU cap). */
+const FACES_CACHE_SIZE = 2000;
+/** Maximum references sent in a single V2 or legacy batch request. */
+const BATCH_CHUNK_SIZE = 200;
+/** Maximum parallel batch requests in flight at once. */
+const BATCH_CONCURRENCY = 4;
+/** Defensive page cap for hero listing pagination. */
+const MAX_HERO_PAGES = 20;
 
-/** Bounded LRU cache shared across search, legacy fallback, and subtype facets. */
+/** Bounded LRU cache shared across search, legacy fallback, subtype facets, and hydrated unique faces. */
 class LruCache<K, V> {
   private readonly entries = new Map<K, V>();
   constructor(private readonly capacity: number) {}
+
+  has(key: K): boolean {
+    return this.entries.has(key);
+  }
 
   get(key: K): V | undefined {
     const hit = this.entries.get(key);
@@ -210,8 +222,8 @@ export class CardCatalogService {
   private effects$?: Observable<EffectsResponse>;
   private artists$?: Observable<string[]>;
   private heroes$?: Observable<HeroGroup[]>;
-  /** Unique faces fetched this session, by `locale|reference`. */
-  private readonly faces = new Map<string, Card>();
+  /** Unique faces fetched this session, by `locale|reference` (bounded LRU). */
+  private readonly faces = new LruCache<string, Card>(FACES_CACHE_SIZE);
 
   /** True when the unified search API (`uniquesApiUrl`) is configured. */
   get supportsUnified(): boolean {
@@ -232,7 +244,10 @@ export class CardCatalogService {
     if (q && looksLikeReference(q)) {
       if (page > 1) return of({ member: [], totalItems: 0, currentPage: page, itemsPerPage: limit, lastPage: 1 });
       return this.byReferenceV2OrEmpty(q, params.format).pipe(
-        map((cards) => ({ member: cards, totalItems: cards.length, currentPage: page, itemsPerPage: limit, lastPage: 1 })),
+        map((cards) => {
+          const filtered = cards.filter((c) => matchesExactRefConstraints(c, params));
+          return { member: filtered, totalItems: filtered.length, currentPage: page, itemsPerPage: limit, lastPage: 1 };
+        }),
       );
     }
 
@@ -300,14 +315,21 @@ export class CardCatalogService {
    */
   uniqueFaces(cards: Card[]): Observable<Map<string, Card>> {
     const locale = cardLocale();
-    const refs = [...new Set(cards.filter(uniqueNeedsPrintedEffect).map((c) => c.reference))];
-    const known = () =>
-      new Map(refs.flatMap((r) => (this.faces.has(`${locale}|${r}`) ? [[r, this.faces.get(`${locale}|${r}`)!] as const] : [])));
-    const missing = refs.filter((r) => !this.faces.has(`${locale}|${r}`));
+    const rawRefs = [...new Set(cards.filter(uniqueNeedsPrintedEffect).map((c) => c.reference).filter(Boolean))];
+    const normalized = rawRefs.map((raw) => ({ raw, norm: raw.trim().toUpperCase() }));
+    const known = () => {
+      const out = new Map<string, Card>();
+      for (const { raw, norm } of normalized) {
+        const hit = this.faces.get(`${locale}|${norm}`);
+        if (hit) out.set(raw, hit);
+      }
+      return out;
+    };
+    const missing = [...new Set(normalized.filter(({ norm }) => !this.faces.has(`${locale}|${norm}`)).map(({ norm }) => norm))];
     if (!missing.length) return of(known());
     return this.batch(missing, locale).pipe(
       map((full) => {
-        full.forEach((c) => this.faces.set(`${locale}|${c.reference}`, c));
+        full.forEach((c) => this.faces.set(`${locale}|${c.reference.trim().toUpperCase()}`, c));
         return known();
       }),
       catchError(() => of(known())),
@@ -517,16 +539,20 @@ export class CardCatalogService {
 
   private searchBatchV2(refs: readonly string[]): Observable<Card[]> {
     const chunks: string[][] = [];
-    for (let i = 0; i < refs.length; i += 200) chunks.push(refs.slice(i, i + 200));
+    for (let i = 0; i < refs.length; i += BATCH_CHUNK_SIZE) chunks.push(refs.slice(i, i + BATCH_CHUNK_SIZE));
     const headers = new HttpHeaders({ 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' });
-    return forkJoin(
-      chunks.map((chunk) => {
-        const body = [...chunk.map((r) => `ref[]=${encodeURIComponent(r)}`), `limit=${chunk.length}`].join('&');
-        return this.http.post<SearchResponse>(`${this.baseUrl}/api/v2/search`, body, { headers }).pipe(
-          map((res) => (res.cards ?? []).map(toCard)),
-        );
-      }),
-    ).pipe(map((pages) => pages.flat()));
+    const fetchChunk = (chunk: string[]) => {
+      const body = [...chunk.map((r) => `ref[]=${encodeURIComponent(r)}`), `limit=${chunk.length}`].join('&');
+      return this.http.post<SearchResponse>(`${this.baseUrl}/api/v2/search`, body, { headers }).pipe(
+        map((res) => (res.cards ?? []).map(toCard)),
+      );
+    };
+    if (chunks.length === 1) return fetchChunk(chunks[0]);
+    return from(chunks).pipe(
+      mergeMap(fetchChunk, BATCH_CONCURRENCY),
+      toArray(),
+      map((pages) => pages.flat()),
+    );
   }
 
   private heroesFromV2(): Observable<HeroGroup[]> {
@@ -538,7 +564,7 @@ export class CardCatalogService {
       switchMap((first) => {
         const firstCards = first.cards ?? [];
         const total = first.iter?.total ?? firstCards.length;
-        const totalPages = Math.max(1, Math.ceil(total / 200));
+        const totalPages = Math.min(MAX_HERO_PAGES, Math.max(1, Math.ceil(total / 200)));
         if (totalPages <= 1) return of(firstCards);
         const rest$ = Array.from({ length: totalPages - 1 }, (_, i) => fetchPage(i + 2).pipe(map((r) => r.cards ?? [])));
         return forkJoin(rest$).pipe(map((pages) => [...firstCards, ...pages.flat()]));
@@ -569,12 +595,35 @@ export class CardCatalogService {
   }
 
   private batchFromLegacy(refs: readonly string[], locale: string): Observable<Card[]> {
-    return this.http
-      .post<Card[] | { member: Card[] }>(`${this.legacyBaseUrl}/api/cards/batch`, { references: refs }, {
-        params: { locale },
-      })
-      .pipe(map((body) => (Array.isArray(body) ? body : body.member ?? [])));
+    if (!refs.length) return of([]);
+    const chunks: string[][] = [];
+    for (let i = 0; i < refs.length; i += BATCH_CHUNK_SIZE) chunks.push(refs.slice(i, i + BATCH_CHUNK_SIZE));
+    const fetchChunk = (chunk: string[]) =>
+      this.http
+        .post<Card[] | { member: Card[] }>(`${this.legacyBaseUrl}/api/cards/batch`, { references: chunk }, {
+          params: { locale },
+        })
+        .pipe(map((body) => (Array.isArray(body) ? body : body.member ?? [])));
+    if (chunks.length === 1) return fetchChunk(chunks[0]);
+    return from(chunks).pipe(
+      mergeMap(fetchChunk, BATCH_CONCURRENCY),
+      toArray(),
+      map((pages) => pages.flat()),
+    );
   }
+}
+
+/** Enforces active faction and card-type constraints (including locked editor faction and HERO/TOKEN exclusions) on exact-reference lookups. */
+function matchesExactRefConstraints(card: Card, params: CardSearchParams): boolean {
+  if (params.factions?.length) {
+    const code = card.faction?.code?.toUpperCase();
+    if (!code || !params.factions.some((f) => f.toUpperCase() === code)) return false;
+  }
+  if (params.types?.length) {
+    const cardType = card.cardType?.reference?.toUpperCase();
+    if (!cardType || !params.types.some((t) => t.toUpperCase() === cardType)) return false;
+  }
+  return true;
 }
 
 // ── Unified query builders ───────────────────────────────────────────────────

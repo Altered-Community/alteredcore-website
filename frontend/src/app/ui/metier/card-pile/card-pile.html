@@ -9,7 +9,7 @@
   @for (l of layers(); track l.i) {
     <span class="face layer" [style.--i]="l.i" aria-hidden="true"><ng-container [ngTemplateOutlet]="face" [ngTemplateOutletContext]="{ $implicit: l.reference }" /></span>
   }
-  <span class="face front"><ng-container [ngTemplateOutlet]="face" [ngTemplateOutletContext]="{ $implicit: card().reference }" /></span>
+  <span class="face front"><ng-container [ngTemplateOutlet]="face" [ngTemplateOutletContext]="{ $implicit: frontReference() }" /></span>
 </button>
 @if (issues().length && quantity() > 0) {
   <span class="marker" role="img" [attr.aria-label]="issueLabel()" [title]="issueLabel()"><ac-icon name="circle-alert" [size]="16" [strokeWidth]="2.4" /></span>

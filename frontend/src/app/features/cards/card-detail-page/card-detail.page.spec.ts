@@ -706,4 +706,101 @@ describe('CardDetailPage', () => {
     fixture.detectChanges();
     expect(el.querySelector<HTMLButtonElement>('.card-deck-item button')?.disabled).toBe(false);
   });
+
+  it('normalizes lowercase ref, keeps displayed card on transient language-switch error, sets aria-pressed on favorite button, and skips pageTitle after destroy (NCD-005, NCD-006)', async () => {
+    const sampleCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { en: 'Kelon Elemental' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const deck: Deck = {
+      id: 'd-1',
+      name: 'Axiom Deck',
+      format: 'standard',
+      hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Sierra', faction: 'AX' },
+    };
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ ref: 'alt_core_b_ax_04_c', card_lang: 'en' }));
+    const delayed$ = new Subject<Card>();
+    const byReference = vi
+      .fn()
+      .mockReturnValueOnce(of(sampleCard))
+      .mockReturnValueOnce(throwError(() => ({ status: 500 })))
+      .mockReturnValueOnce(delayed$.asObservable());
+    const authStub = { isLoggedIn: signal(true), login: vi.fn() };
+    const { FavoritesService } = await import('../../shared/domain/favorites.service');
+    const { PageTitle } = await import('../../../core/router/ac-title.strategy');
+    const favLastError = signal(0);
+    const favStub = {
+      enabled: signal(true),
+      has: vi.fn().mockReturnValue(true),
+      toggle: vi.fn(),
+      lastError: favLastError.asReadonly(),
+    };
+    const pageTitleStub = { set: vi.fn() };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: authStub },
+        { provide: FavoritesService, useValue: favStub },
+        { provide: PageTitle, useValue: pageTitleStub },
+        { provide: DecksApiService, useValue: { listAllMine: () => of([deck]), addCardToDeck: () => of(undefined), formats: () => of([]) } },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference,
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(byReference).toHaveBeenCalledWith('ALT_CORE_B_AX_04_C', 'en');
+    // Favorite button exposes aria-pressed
+    const favBtn = el.querySelector<HTMLButtonElement>('.card-detail-account-actions button');
+    expect(favBtn?.getAttribute('aria-pressed')).toBe('true');
+
+    // Add to deck works despite initial lowercase URL ref
+    (fixture.componentInstance as unknown as { activeTab: { set: (v: string) => void } }).activeTab.set('deck');
+    fixture.detectChanges();
+    const addBtn = el.querySelector<HTMLButtonElement>('.card-deck-item button')!;
+    addBtn.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(addBtn.disabled).toBe(true);
+
+    // Language switch fails -> card remains rendered (NOT 404) and toast is shown
+    queryParams$.next(convertToParamMap({ ref: 'alt_core_b_ax_04_c', card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Kelon Elemental');
+    expect(el.querySelector('.ac-empty')).toBeNull();
+    expect(el.querySelector('ac-toast')).not.toBeNull();
+
+    // Pending load resolving after destroy does NOT overwrite pageTitle
+    pageTitleStub.set.mockClear();
+    queryParams$.next(convertToParamMap({ ref: 'ALT_CORE_B_AX_05_C', card_lang: 'en' }));
+    fixture.destroy();
+    delayed$.next({ ...sampleCard, reference: 'ALT_CORE_B_AX_05_C', name: { en: 'Late Card' } });
+    delayed$.complete();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pageTitleStub.set).not.toHaveBeenCalled();
+  });
 });

@@ -9,7 +9,7 @@ import { canRank, rankPrints, withRanks } from '../domain/alt-art-defaults';
 import { cardImageUrl, isUniqueReference } from '../domain/card-art';
 import type { Card } from '../domain/models';
 import { localizedText, type DeckHero } from '../domain/models';
-import { OwnershipApiService, type AltArtChoice } from '../domain/ownership-api.service';
+import { OwnershipApiService, familyKey, type AltArtChoice } from '../domain/ownership-api.service';
 import { ALT_ART_PICKER_OPENER, type AltArtPickerData } from '../domain/alt-art-picker.token';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
 import { AcCardTile } from '../../../ui/metier';
@@ -93,6 +93,8 @@ export class CardZoomOverlay {
     return { card, ...fresh };
   });
   protected readonly quantity = linkedSignal(() => this.data().quantity?.value ?? 0);
+  private readonly currentCardRef = computed(() => this.data().card.reference);
+  private readonly hasEditorBrush = computed(() => !!this.data().illustrations);
   protected readonly name = computed(() => localizedText(this.data().card.name, cardLocale()) || this.data().card.reference);
   protected readonly isUnique = computed(() => isUniqueReference(this.data().card.reference));
   protected readonly tilt = signal<TiltState>(REST_TILT);
@@ -100,17 +102,18 @@ export class CardZoomOverlay {
   // Ownership default alt-art strip (shown outside the editor when signed in and the card has multiple prints).
   private readonly altArtChoice = signal<AltArtChoice | null>(null);
   private savedAltArtRanks: readonly string[] = [];
-  private altArtSaving = false;
-  private altArtPending = false;
+  /** Per-family queued preference saves so pending clicks finish even after sibling navigation or close. */
+  private readonly altArtSaves = new Map<
+    string,
+    { saving: boolean; family: AltArtChoice['family']; pendingRefs: string[] | null }
+  >();
   private altArtGeneration = 0;
   protected readonly altArtError = signal<string | null>(null);
 
   protected readonly altArtItems = computed(() => {
     const choice = this.altArtChoice();
     if (!choice || choice.options.options.length < 2) return [];
-    const ranks = rankPrints(choice);
-    const slotCount = choice.options.slots.length > 0 ? Math.min(choice.options.slots.length, ranks.length) : ranks.length;
-    const activeRanks = ranks.slice(0, slotCount);
+    const activeRanks = this.currentSlots(choice);
     return choice.options.options.map((o, i) => {
       const label = printLabel(i + 1);
       return {
@@ -188,10 +191,10 @@ export class CardZoomOverlay {
     });
 
     // Load single-family Ownership default alt arts for browse lightboxes when signed in.
+    // Track primitive `currentCardRef` and `hasEditorBrush` so quantity +/- clicks do not reload the strip.
     effect((onCleanup) => {
-      const current = this.data();
-      const cardRef = current.card.reference;
-      const hasEditorBrush = !!current.illustrations;
+      const cardRef = this.currentCardRef();
+      const hasEditorBrush = this.hasEditorBrush();
       const loggedIn = this.auth?.isLoggedIn() ?? false;
       const ownActive = this.features?.canUse('ownership', 'ownership') ?? false;
       const api = this.ownershipApi;
@@ -200,8 +203,6 @@ export class CardZoomOverlay {
         this.altArtGeneration++;
         this.altArtChoice.set(null);
         this.savedAltArtRanks = [];
-        this.altArtSaving = false;
-        this.altArtPending = false;
         this.altArtError.set(null);
         pendingTilt = null;
         this.tilt.set(REST_TILT);
@@ -215,8 +216,9 @@ export class CardZoomOverlay {
           if (gen !== this.altArtGeneration) return;
           const hit = map[cardRef];
           if (!hit || hit.options.options.length < 2) return;
-          this.altArtChoice.set(hit);
+          const pending = this.altArtSaves.get(familyKey(hit.family))?.pendingRefs;
           this.savedAltArtRanks = this.currentSlots(hit);
+          this.altArtChoice.set(pending ? withRanks(hit, pending) : hit);
         },
         error: () => undefined,
       });
@@ -253,43 +255,41 @@ export class CardZoomOverlay {
     const next = slots.map((r, k) => (k === rank ? reference : r));
     this.altArtError.set(null);
     this.altArtChoice.set(withRanks(choice, next));
-    void this.flushAltArtSave();
+    void this.enqueueAltArtSave(choice.family, next, this.altArtGeneration);
   }
 
   private currentSlots(choice: AltArtChoice): string[] {
-    const ranks = rankPrints(choice);
-    const len = choice.options.slots.length > 0 ? Math.min(choice.options.slots.length, ranks.length) : ranks.length;
-    return ranks.slice(0, len);
+    return rankPrints(choice);
   }
 
-  private async flushAltArtSave(): Promise<void> {
-    if (this.altArtSaving) {
-      this.altArtPending = true;
-      return;
-    }
+  private async enqueueAltArtSave(family: AltArtChoice['family'], refs: readonly string[], gen: number): Promise<void> {
     const api = this.ownershipApi;
     if (!api) return;
-    this.altArtSaving = true;
-    const gen = this.altArtGeneration;
-    let failed: boolean;
+    const key = familyKey(family);
+    const existing = this.altArtSaves.get(key);
+    const state = existing ?? { saving: false, family, pendingRefs: null };
+    state.family = family;
+    state.pendingRefs = [...refs];
+    this.altArtSaves.set(key, state);
+    if (state.saving) return;
+    state.saving = true;
+    let failed = false;
 
     try {
-      do {
-        this.altArtPending = false;
-        const choice = this.altArtChoice();
-        if (!choice || gen !== this.altArtGeneration) return;
-        const refs = this.currentSlots(choice);
+      while (state.pendingRefs) {
+        const toSend = state.pendingRefs;
+        state.pendingRefs = null;
         try {
-          await firstValueFrom(api.setAltArtPreference(choice.family, refs));
-          if (gen !== this.altArtGeneration) return;
-          this.savedAltArtRanks = refs;
+          await firstValueFrom(api.setAltArtPreference(state.family, toSend));
+          if (gen === this.altArtGeneration) this.savedAltArtRanks = toSend;
           failed = false;
         } catch {
           failed = true;
         }
-      } while (this.altArtPending && gen === this.altArtGeneration);
+      }
     } finally {
-      if (gen === this.altArtGeneration) this.altArtSaving = false;
+      state.saving = false;
+      if (!state.pendingRefs) this.altArtSaves.delete(key);
     }
 
     if (failed && gen === this.altArtGeneration) {

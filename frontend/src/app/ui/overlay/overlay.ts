@@ -361,7 +361,13 @@ export class AcOverlayService {
       return;
     }
     const removed = this.stack.splice(i);
-    removed.slice(1).forEach((r) => r.notifyClosed(undefined));
+    for (let j = removed.length - 1; j >= 1; j--) {
+      const r = removed[j];
+      if (!r.isStep) {
+        r.dialogRef?.close();
+      }
+      r.notifyClosed(undefined);
+    }
     const ownsEntry = typeof history !== 'undefined' && history.state?.acOverlay === i + removed.length;
     if (ownsEntry && this.yieldHistory) {
       this.yieldHistory = false;

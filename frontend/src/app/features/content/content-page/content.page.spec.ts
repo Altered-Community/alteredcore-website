@@ -98,4 +98,37 @@ describe('ContentPage', () => {
     fixture.detectChanges();
     expect(el.querySelector('h1.content-title')?.textContent?.trim()).toBe('Règles');
   });
+
+  it('disables script execution by default on standard CMS content pages unless explicitly authorized by server (NCP-001)', async () => {
+    const paramMap$ = new BehaviorSubject(convertToParamMap({ slug: 'rules' }));
+    const payload: SitePagePayload = {
+      type: 'content',
+      slug: 'rules',
+      title: 'Règles',
+      contentHtml: '<p>Texte</p><script>window.__ncp001Ran = true;</script>',
+    };
+
+    TestBed.configureTestingModule({
+      imports: [ContentPage],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable(), snapshot: { data: {} } } },
+        { provide: SiteApiService, useValue: { getPage: () => Promise.resolve(payload) } },
+        { provide: PageTitle, useValue: { set: vi.fn() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ContentPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      allowScripts: (p: SitePagePayload & { allowScripts?: boolean }) => boolean;
+    };
+    expect(comp.allowScripts(payload)).toBe(false);
+    expect(comp.allowScripts({ ...payload, allowScripts: true })).toBe(true);
+    expect(comp.allowScripts({ type: 'privacy', slug: 'privacy', title: 'P', contentHtml: '', allowScripts: true })).toBe(false);
+    expect((window as unknown as { __ncp001Ran?: boolean }).__ncp001Ran).toBeUndefined();
+  });
 });

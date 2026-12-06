@@ -20,6 +20,17 @@ export interface DeckAutosavePorts {
   delayMs?: number;
 }
 
+interface InFlightEntry {
+  revision: number;
+  keepalive: boolean;
+}
+
+interface QueuedSave {
+  revision: number;
+  payload: Partial<DeckWrite>;
+  overtaken?: boolean;
+}
+
 /**
  * Single-flight, revision-tracked autosave state machine for `DeckStore`.
  * Guarantees at most one plain PATCH is in flight at a time, preserves queued saves for decks
@@ -43,22 +54,25 @@ export class DeckAutosaveQueue {
   });
 
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveTimerDeckId: string | null = null;
   /** Bumped by each change; a save only marks the deck clean when no change came after what it sent. */
   private revision = 0;
-  /** Revision carried by the running request, `null` when none runs. */
-  private inFlight: number | null = null;
-  /** The running request is a `keepalive` one (it survives the page). */
-  private inFlightKeepalive = false;
+  /** Active save requests per deck ID (multiple may run concurrently during `keepalive` flushes). */
+  private readonly inFlightByDeck = new Map<string, Set<InFlightEntry>>();
+  /** Out-of-band operation (`createDeck`, `moveToAccount`) sharing the saving indicator. */
+  private externalSaving = false;
   /**
    * Saves that waited for the running request, by deck: the payload is built when queued, so it
    * still writes that deck after another one is opened meanwhile.
    */
-  private readonly queued = new Map<string, { revision: number; payload: Partial<DeckWrite> }>();
+  private readonly queued = new Map<string, QueuedSave>();
   /**
    * Newest revision the decks API confirmed, per deck. A `keepalive` save runs next to a plain one: when the
-   * older one answers last, it may have been written last too, so the current state is sent again.
+   * older one answers last, it may have been written last too, so the latest acknowledged state is sent again.
    */
   private readonly acked = new Map<string, number>();
+  /** Newest acknowledged payload per deck while older requests for that deck are still in flight. */
+  private readonly ackedPayload = new Map<string, { revision: number; payload: Partial<DeckWrite> }>();
   /** Highest revision actually dispatched to the decks API, per deck (to drop stale responses after newer failures). */
   private readonly highestSent = new Map<string, number>();
   /** A save request answered (and the next queued one, if any, was sent): `saveNow()` checks whether it is done. */
@@ -74,9 +88,13 @@ export class DeckAutosaveQueue {
   touch(): void {
     this.revision++;
     this.dirty.set(true);
-    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.clearSaveTimer();
+    const scheduledId = this.ports.currentDeckId();
+    this.saveTimerDeckId = scheduledId;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
+      this.saveTimerDeckId = null;
+      if (this.ports.currentDeckId() !== scheduledId) return;
       this.save();
     }, this.delayMs);
   }
@@ -97,8 +115,7 @@ export class DeckAutosaveQueue {
       }
     }
     if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = null;
+      this.clearSaveTimer();
       this.save(keepalive);
     } else if (keepalive && this.dirty()) {
       this.save(true);
@@ -113,7 +130,9 @@ export class DeckAutosaveQueue {
   leavePage(): boolean {
     const failed = !!this.saveError();
     this.flush({ keepalive: true });
-    return failed || (this.dirty() && !this.saving());
+    const id = this.ports.currentDeckId();
+    const currentSaving = id ? this.hasDeckInFlight(id) : this.saving();
+    return failed || (this.dirty() && !currentSaving);
   }
 
   /**
@@ -122,17 +141,15 @@ export class DeckAutosaveQueue {
    * and the deck page show the latest changes. A failed save is sent again.
    */
   saveNow(): Observable<boolean> {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer);
-      this.saveTimer = null;
-    }
+    this.clearSaveTimer();
     if (this.dirty() || this.saveError()) this.save();
     const id = this.ports.currentDeckId();
     // Signed out meanwhile (session expired): the changes cannot be sent, say so instead of failing silently.
     if (this.dirty() && id && !this.ports.isGuestId(id) && !this.ports.canSaveRemote()) {
       this.saveError.set(this.ports.unauthorizedError());
     }
-    const done = () => !this.saveTimer && this.inFlight === null;
+    const done = () =>
+      !this.saveTimer && (id ? !this.hasDeckInFlight(id) && !this.queued.has(id) : this.inFlightByDeck.size === 0);
     const saved = () => !this.saveError() && !this.dirty();
     if (done()) return of(saved());
     return this.settled.pipe(filter(done), take(1), map(saved));
@@ -140,27 +157,30 @@ export class DeckAutosaveQueue {
 
   /** Sends the deck again after a failed save (« Réessayer »). */
   retrySave(): void {
-    if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = null;
+    this.clearSaveTimer();
     this.save();
   }
 
-  /** Drops any queued save for a deleted deck. */
+  /** Drops any queued save and pending timer for a deleted deck. */
   dropQueued(id: string): void {
+    if (this.saveTimer && (this.saveTimerDeckId === id || this.ports.currentDeckId() === id)) {
+      this.clearSaveTimer();
+    }
     this.queued.delete(id);
     this.acked.delete(id);
+    this.ackedPayload.delete(id);
     this.highestSent.delete(id);
   }
 
-  /** Cancels a pending debounce timer and clears dirty (used after `moveToAccount()` replaces a guest deck). */
+  /** Cancels a pending debounce timer and clears dirty (used before delete or after `moveToAccount()` replaces a guest deck). */
   cancelPending(): void {
-    if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = null;
+    this.clearSaveTimer();
     this.dirty.set(false);
   }
 
   /** Resets the per-deck UI status signals (in-flight/queued saves for previous decks keep running). */
   resetDeckStatus(): void {
+    this.clearSaveTimer();
     this.dirty.set(false);
     this.saveError.set(null);
     this.saved.set(false);
@@ -168,7 +188,8 @@ export class DeckAutosaveQueue {
 
   /** Sets `saving` for out-of-band operations (`createDeck`, `moveToAccount`) sharing the indicator. */
   setSaving(value: boolean): void {
-    this.saving.set(value);
+    this.externalSaving = value;
+    this.syncSaving();
   }
 
   /** Sets `saveError` for out-of-band operations (`moveToAccount`) sharing the error channel. */
@@ -176,9 +197,23 @@ export class DeckAutosaveQueue {
     this.saveError.set(message);
   }
 
+  private clearSaveTimer(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    this.saveTimerDeckId = null;
+  }
+
+  private hasDeckInFlight(id: string): boolean {
+    return (this.inFlightByDeck.get(id)?.size ?? 0) > 0;
+  }
+
+  private syncSaving(): void {
+    this.saving.set(this.externalSaving || this.inFlightByDeck.size > 0);
+  }
+
   private save(keepalive = false): void {
     const id = this.ports.currentDeckId();
-    if (!id) return;
+    if (!id || (!this.dirty() && !this.saveError())) return;
     if (this.ports.isGuestId(id)) {
       this.ports.saveGuest(id);
       this.dirty.set(false);
@@ -193,9 +228,14 @@ export class DeckAutosaveQueue {
       return;
     }
     const revision = this.revision;
-    if (keepalive && this.inFlight === revision && this.inFlightKeepalive) return;
+    const deckFlight = this.inFlightByDeck.get(id);
+    if (keepalive && deckFlight) {
+      for (const active of deckFlight) {
+        if (active.revision === revision && active.keepalive) return;
+      }
+    }
     const payload = this.ports.buildPayload();
-    if (this.inFlight !== null && !keepalive) {
+    if (this.inFlightByDeck.size > 0 && !keepalive) {
       // One request at a time, so an older state never lands after a newer one.
       this.queued.set(id, { revision, payload });
       return;
@@ -205,40 +245,75 @@ export class DeckAutosaveQueue {
     this.send(id, revision, payload, keepalive);
   }
 
+  private sendCurrentIfAllowed(id: string, revision: number, payload: Partial<DeckWrite>): void {
+    if (this.ports.isGuestId(id)) {
+      this.ports.saveGuest(id);
+      this.dirty.set(false);
+      this.saved.set(true);
+      this.saveError.set(null);
+      return;
+    }
+    if (!this.ports.canSaveRemote()) {
+      if (this.dirty()) this.saveError.set(this.ports.unauthorizedError());
+      return;
+    }
+    this.send(id, revision, payload, false);
+  }
+
   private send(id: string, revision: number, payload: Partial<DeckWrite>, keepalive: boolean): void {
-    this.inFlight = revision;
-    this.inFlightKeepalive = keepalive;
+    const entry: InFlightEntry = { revision, keepalive };
+    let set = this.inFlightByDeck.get(id);
+    if (!set) {
+      set = new Set();
+      this.inFlightByDeck.set(id, set);
+    }
+    set.add(entry);
     this.highestSent.set(id, Math.max(this.highestSent.get(id) ?? 0, revision));
-    this.saving.set(true);
+    this.syncSaving();
     if (this.ports.currentDeckId() === id) this.saveError.set(null);
     this.ports.patchRemote(id, payload, { keepalive }).subscribe({
       next: (saved) => {
         const prevAcked = this.acked.get(id) ?? 0;
         const overtaken = prevAcked > revision;
-        if (!overtaken) this.acked.set(id, revision);
-        const stale = revision < (this.highestSent.get(id) ?? 0);
-        if (this.settle(id, revision)) {
-          if (overtaken) {
-            // A newer save answered first: this older state may have been written last.
-            this.queued.set(id, { revision: this.revision, payload: this.ports.buildPayload() });
-          } else if (!stale) {
-            this.saved.set(true);
-            this.ports.onRemoteSaved(saved);
-            if (revision === this.revision) this.dirty.set(false);
-          }
+        if (!overtaken) {
+          this.acked.set(id, revision);
+          this.ackedPayload.set(id, { revision, payload });
         }
+        const stale = revision < (this.highestSent.get(id) ?? 0);
+        const isCurrent = this.settle(id, entry);
+        if (overtaken) {
+          // A newer save answered first: this older state may have been written last.
+          if (isCurrent) {
+            this.dirty.set(true);
+            this.queued.set(id, { revision: this.revision, payload: this.ports.buildPayload(), overtaken: true });
+          } else {
+            const existing = this.queued.get(id);
+            const latest = this.ackedPayload.get(id);
+            if (latest && (!existing || existing.revision < latest.revision)) {
+              this.queued.set(id, { revision: latest.revision, payload: latest.payload, overtaken: true });
+            }
+          }
+        } else if (isCurrent && !stale) {
+          this.saveError.set(null);
+          this.saved.set(true);
+          this.ports.onRemoteSaved(saved);
+          if (revision === this.revision) this.dirty.set(false);
+        }
+        if (!this.hasDeckInFlight(id)) this.ackedPayload.delete(id);
         // Also when the deck was left meanwhile: a queued save may be another deck's.
         this.sendQueued();
         this.settled.next();
       },
       error: (err: unknown) => {
         const prevAcked = this.acked.get(id) ?? 0;
-        const staleError = revision < prevAcked || (this.inFlight !== null && this.inFlight > revision);
-        if (this.settle(id, revision) && !staleError) {
+        const highest = this.highestSent.get(id) ?? 0;
+        const staleError = revision < prevAcked || highest > revision;
+        if (this.settle(id, entry) && !staleError) {
           // Changes made meanwhile stay dirty: they go with « Réessayer » or the next change.
           this.queued.delete(id);
           this.saveError.set(this.ports.formatError(err));
         }
+        if (!this.hasDeckInFlight(id)) this.ackedPayload.delete(id);
         this.sendQueued();
         this.settled.next();
       },
@@ -250,22 +325,30 @@ export class DeckAutosaveQueue {
    * state (unless a change is about to be saved anyway), or the payload queued for a deck left since.
    */
   private sendQueued(): void {
-    if (this.inFlight !== null) return;
-    const next = this.queued.entries().next();
-    if (next.done) return;
-    const [id, q] = next.value;
-    this.queued.delete(id);
-    if (id !== this.ports.currentDeckId()) this.send(id, q.revision, q.payload, false);
-    else if (!this.saveTimer) this.save();
-    else this.sendQueued();
+    for (const [id, q] of [...this.queued]) {
+      if (this.hasDeckInFlight(id)) continue;
+      if (!q.overtaken && this.inFlightByDeck.size > 0) continue;
+      this.queued.delete(id);
+      if (id !== this.ports.currentDeckId()) {
+        this.send(id, q.revision, q.payload, false);
+        return;
+      }
+      if (!this.saveTimer) {
+        if (q.overtaken) this.sendCurrentIfAllowed(id, this.revision, this.ports.buildPayload());
+        else this.save();
+        return;
+      }
+    }
   }
 
-  /** Ends the running request; `false` when the deck was left meanwhile (its answer is ignored). */
-  private settle(id: string, revision: number): boolean {
-    if (this.inFlight === revision) {
-      this.inFlight = null;
-      this.saving.set(false);
+  /** Ends one running request; `false` when the deck was left meanwhile (its UI status is ignored). */
+  private settle(id: string, entry: InFlightEntry): boolean {
+    const set = this.inFlightByDeck.get(id);
+    if (set) {
+      set.delete(entry);
+      if (set.size === 0) this.inFlightByDeck.delete(id);
     }
+    this.syncSaving();
     return this.ports.currentDeckId() === id;
   }
 }

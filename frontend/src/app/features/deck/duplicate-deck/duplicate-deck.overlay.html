@@ -2,6 +2,7 @@
   <ac-input
     label="Nom du nouveau deck" i18n-label="@@deck.duplicate.name"
     [required]="true"
+    [maxlength]="maxNameLength"
     placeholder="Nom du deck…" i18n-placeholder="@@deck.duplicate.placeholder"
     enterkeyhint="done"
     [invalid]="!!error()"

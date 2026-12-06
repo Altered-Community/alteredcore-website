@@ -1,6 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { sanitizeSafeBaseUrl } from '../../core/http/safe-url';
 import { AC_ICONS, BRAND_ICONS, FA_ICON_MAP, type AcIconName } from './icon-data.generated';
 
 export { AC_ICONS, type AcIconName };
@@ -28,12 +29,7 @@ function isSafeSpriteName(name: string): boolean {
 }
 
 function sanitizeBaseUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, '');
-  if (!trimmed) return '';
-  if ((trimmed.startsWith('/') && !trimmed.startsWith('//')) || /^https?:\/\//i.test(trimmed)) {
-    return encodeURI(trimmed);
-  }
-  return '';
+  return sanitizeSafeBaseUrl(raw);
 }
 
 /**

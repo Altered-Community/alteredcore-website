@@ -473,4 +473,55 @@ describe('CardCatalogService', () => {
       resetRuntimeConfigForTests();
     }
   });
+
+  it('enforces active faction and card-type constraints on exact-ref search (NSC-005)', () => {
+    let offFaction: CardCollection | undefined;
+    catalog.search({ q: 'ALT_CORE_B_BR_04_C', factions: ['AX'], types: ['CHARACTER', 'SPELL'] }).subscribe((r) => (offFaction = r));
+    http.expectOne(`${catalog.baseUrl}/api/v2/card/ALT_CORE_B_BR_04_C`).flush({
+      reference: 'ALT_CORE_B_BR_04_C',
+      faction: { code: 'BR', name: 'Bravos' },
+      cardType: { reference: 'CHARACTER' },
+    });
+    expect(offFaction?.member).toEqual([]);
+
+    let heroBlocked: CardCollection | undefined;
+    catalog.search({ q: 'ALT_CORE_B_AX_01_C', factions: ['AX'], types: ['CHARACTER', 'SPELL'] }).subscribe((r) => (heroBlocked = r));
+    http.expectOne(`${catalog.baseUrl}/api/v2/card/ALT_CORE_B_AX_01_C`).flush({
+      reference: 'ALT_CORE_B_AX_01_C',
+      faction: { code: 'AX', name: 'Axiom' },
+      cardType: { reference: 'HERO' },
+    });
+    expect(heroBlocked?.member).toEqual([]);
+
+    let allowed: CardCollection | undefined;
+    catalog.search({ q: 'ALT_CORE_B_AX_04_C', factions: ['AX'], types: ['CHARACTER', 'SPELL'] }).subscribe((r) => (allowed = r));
+    http.expectOne(`${catalog.baseUrl}/api/v2/card/ALT_CORE_B_AX_04_C`).flush({
+      reference: 'ALT_CORE_B_AX_04_C',
+      faction: { code: 'AX', name: 'Axiom' },
+      cardType: { reference: 'CHARACTER' },
+    });
+    expect(allowed?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_C']);
+  });
+
+  it('chunks batchFromLegacy requests into batches of 200 on unified fallback (NSC-006)', () => {
+    setRuntimeConfigForTests({ services: { uniques: '' } });
+    try {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+      const legacyCatalog = TestBed.inject(CardCatalogService);
+      const legacyHttp = TestBed.inject(HttpTestingController);
+
+      const refs = Array.from({ length: 450 }, (_, i) => `ALT_CORE_B_AX_${i}_C`);
+      let result: Card[] = [];
+      legacyCatalog.batch(refs, 'fr').subscribe((c) => (result = c));
+
+      const reqs = legacyHttp.match((r) => r.method === 'POST' && r.url === `${legacyCatalog.legacyBaseUrl}/api/cards/batch`);
+      expect(reqs.map((r) => (r.request.body as { references: string[] }).references.length)).toEqual([200, 200, 50]);
+      reqs.forEach((r) => r.flush((r.request.body as { references: string[] }).references.map((ref) => ({ reference: ref }))));
+      expect(result).toHaveLength(450);
+      legacyHttp.verify();
+    } finally {
+      resetRuntimeConfigForTests();
+    }
+  });
 });

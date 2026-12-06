@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { gemSrc } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -59,15 +59,19 @@ function expandCardTypes(selected: readonly string[]): string[] {
   templateUrl: './alt-arts.page.html',
   styleUrl: './alt-arts.page.scss',
 })
-export class AltArtsPage implements OnInit {
+export class AltArtsPage {
   protected readonly auth = inject(AuthService);
   private readonly ownership = inject(OwnershipApiService);
   private readonly features = inject(FeatureAccess);
   private readonly overlay = inject(AcOverlayService);
+  private readonly destroyRef = inject(DestroyRef);
 
   private searchToken = 0;
   private resetToken = 0;
+  private rawOffset = 0;
+  private submittedName = '';
   private readonly savedRefs = new Map<string, string[]>();
+  private readonly latestSlotsByFamily = new Map<string, string[]>();
   private readonly savingFamilies = new Set<string>();
   private readonly pendingFamilies = new Set<string>();
 
@@ -106,9 +110,50 @@ export class AltArtsPage implements OnInit {
   protected readonly rarityLabel = $localize`:@@search.filters.rarity:Rareté`;
   protected readonly costLabel = $localize`:@@altArts.filterCost:Coût en mana`;
 
-  ngOnInit(): void {
-    if (!this.ownedEnabled() || !this.isLoggedIn()) return;
-    void this.search(false);
+  constructor() {
+    effect(() => {
+      const enabled = this.ownedEnabled();
+      const loggedIn = this.isLoggedIn();
+      const user = loggedIn ? (this.auth.username?.() ?? '') : null;
+      if (!enabled || !loggedIn || user === null) {
+        untracked(() => {
+          this.searchToken++;
+          this.resetToken++;
+          this.rawOffset = 0;
+          this.submittedName = '';
+          this.loading.set(false);
+          this.loadingMore.set(false);
+          this.hasMore.set(false);
+          this.error.set(null);
+          this.authExpired.set(false);
+          this.familyErrors.set({});
+          this.families.set([]);
+          this.optionsMap.set({});
+          this.savedRefs.clear();
+          this.latestSlotsByFamily.clear();
+          this.savingFamilies.clear();
+          this.pendingFamilies.clear();
+        });
+        return;
+      }
+      untracked(() => {
+        this.resetToken++;
+        this.authExpired.set(false);
+        this.savedRefs.clear();
+        this.latestSlotsByFamily.clear();
+        this.savingFamilies.clear();
+        this.pendingFamilies.clear();
+        void this.search(false);
+      });
+    });
+
+    this.destroyRef.onDestroy(() => {
+      this.searchToken++;
+      this.resetToken++;
+      this.pendingFamilies.clear();
+      this.savingFamilies.clear();
+      this.latestSlotsByFamily.clear();
+    });
   }
 
   protected onNameInput(event: Event): void {
@@ -147,28 +192,35 @@ export class AltArtsPage implements OnInit {
   }
 
   protected async search(append: boolean): Promise<void> {
+    if (this.destroyRef.destroyed) return;
     if (append) {
       if (this.loadingMore()) return;
       this.loadingMore.set(true);
+      this.error.set(null);
     } else {
       this.loading.set(true);
       this.error.set(null);
       this.familyErrors.set({});
+      this.submittedName = this.nameQuery();
+      this.rawOffset = 0;
     }
     const token = ++this.searchToken;
+    const queryName = this.submittedName;
+    const skip = append ? this.rawOffset : 0;
     try {
       const res = await firstValueFrom(
         this.ownership.searchAltArts({
-          name: this.nameQuery(),
+          name: queryName,
           hideNonChoices: this.hideNonChoices(),
-          skip: append ? this.families().length : 0,
+          skip,
           factions: this.selectedFactions(),
           cardTypes: expandCardTypes(this.selectedTypes()),
           rarities: this.selectedRarities(),
           cost: this.selectedCost(),
         }),
       );
-      if (token !== this.searchToken) return;
+      if (token !== this.searchToken || this.destroyRef.destroyed) return;
+      this.rawOffset = skip + res.families.length;
       if (append) {
         this.families.update((prev) => {
           const seen = new Set(prev.map((item) => familyKey(item)));
@@ -182,24 +234,32 @@ export class AltArtsPage implements OnInit {
         });
         this.optionsMap.update((prev) => ({ ...res.options, ...prev }));
         for (const [k, optData] of Object.entries(res.options)) {
-          if (!this.savedRefs.has(k)) {
+          if (!this.savedRefs.has(k) && !this.savingFamilies.has(k)) {
             this.savedRefs.set(k, optData.slots.map((s) => s.reference));
           }
         }
       } else {
-        this.resetToken++;
-        this.savedRefs.clear();
-        this.savingFamilies.clear();
-        this.pendingFamilies.clear();
+        const prevOptions = this.optionsMap();
+        const mergedOptions: Record<string, AltArtOptions> = { ...res.options };
+        for (const key of Array.from(this.savedRefs.keys())) {
+          if (!this.savingFamilies.has(key) && !this.pendingFamilies.has(key)) {
+            this.savedRefs.delete(key);
+          }
+        }
         for (const [k, optData] of Object.entries(res.options)) {
-          this.savedRefs.set(k, optData.slots.map((s) => s.reference));
+          if (this.savingFamilies.has(k) || this.pendingFamilies.has(k)) {
+            const optimistic = prevOptions[k];
+            if (optimistic) mergedOptions[k] = optimistic;
+          } else {
+            this.savedRefs.set(k, optData.slots.map((s) => s.reference));
+          }
         }
         this.families.set(res.families);
-        this.optionsMap.set(res.options);
+        this.optionsMap.set(mergedOptions);
       }
-      this.hasMore.set(res.hasMore);
+      this.hasMore.set(Boolean(res.hasMore) && res.families.length > 0);
     } catch (err: unknown) {
-      if (token === this.searchToken) {
+      if (token === this.searchToken && !this.destroyRef.destroyed) {
         if (err instanceof HttpErrorResponse && err.status === 401) {
           this.authExpired.set(true);
         } else {
@@ -207,7 +267,7 @@ export class AltArtsPage implements OnInit {
         }
       }
     } finally {
-      if (token === this.searchToken) {
+      if (token === this.searchToken && !this.destroyRef.destroyed) {
         this.loading.set(false);
         this.loadingMore.set(false);
       }
@@ -308,11 +368,16 @@ export class AltArtsPage implements OnInit {
       return next;
     });
     this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: nextSlots } }));
+    this.latestSlotsByFamily.set(
+      k,
+      nextSlots.map((s) => s.reference),
+    );
 
     void this.enqueueSave(f, k);
   }
 
   private async enqueueSave(f: AltArtFamily, k: string): Promise<void> {
+    if (this.destroyRef.destroyed) return;
     if (this.savingFamilies.has(k)) {
       this.pendingFamilies.add(k);
       return;
@@ -324,25 +389,28 @@ export class AltArtsPage implements OnInit {
     try {
       do {
         this.pendingFamilies.delete(k);
+        if (gen !== this.resetToken || this.destroyRef.destroyed) return;
         const currentData = this.optionsMap()[k];
-        if (!currentData || gen !== this.resetToken) return;
-        const refs = currentData.slots.map((s) => s.reference);
+        const refs = currentData ? currentData.slots.map((s) => s.reference) : this.latestSlotsByFamily.get(k);
+        if (!refs) return;
         try {
           await firstValueFrom(this.ownership.setAltArtPreference(f, refs));
-          if (gen !== this.resetToken) return;
+          if (gen !== this.resetToken || this.destroyRef.destroyed) return;
           this.savedRefs.set(k, refs);
           lastErr = null;
         } catch (err: unknown) {
+          if (gen !== this.resetToken || this.destroyRef.destroyed) return;
           lastErr = err;
         }
-      } while (this.pendingFamilies.has(k) && gen === this.resetToken);
+      } while (this.pendingFamilies.has(k) && gen === this.resetToken && !this.destroyRef.destroyed);
     } finally {
-      if (gen === this.resetToken) {
+      if (gen === this.resetToken && !this.destroyRef.destroyed) {
         this.savingFamilies.delete(k);
+        this.latestSlotsByFamily.delete(k);
       }
     }
 
-    if (lastErr && gen === this.resetToken) {
+    if (lastErr && gen === this.resetToken && !this.destroyRef.destroyed) {
       if (lastErr instanceof HttpErrorResponse && lastErr.status === 401) {
         this.authExpired.set(true);
       }

@@ -62,7 +62,7 @@
         <ac-icon name="lock" />
         <span i18n="@@vote.closed">Le vote est terminé. Consultation uniquement.</span>
       </div>
-    } @else if (!auth.isLoggedIn()) {
+    } @else if (!auth.isLoggedIn() || data.loggedIn === false) {
       <div class="ac-notice vote-notice" role="status">
         <ac-icon name="user" />
         <span i18n="@@vote.loginToVote">Connectez-vous pour enregistrer votre classement.</span>

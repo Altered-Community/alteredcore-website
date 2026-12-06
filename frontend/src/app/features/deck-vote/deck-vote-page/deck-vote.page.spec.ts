@@ -296,13 +296,13 @@ describe('DeckVotePage & DeckVoteDetailOverlay', () => {
 
     const firstPost = httpMock.expectOne('/api/deck-vote/vote');
     expect(firstPost.request.body).toEqual({ deck: 'd1', tier: 5, frustrating: false });
-    firstPost.flush({ error: 'closed' }, { status: 409, statusText: 'Conflict' });
+    firstPost.flush({ error: 'server' }, { status: 500, statusText: 'Server Error' });
     await Promise.resolve();
     await Promise.resolve();
 
     const secondPost = httpMock.expectOne('/api/deck-vote/vote');
     expect(secondPost.request.body).toEqual({ deck: 'd1', tier: 4, frustrating: false });
-    secondPost.flush({ error: 'closed' }, { status: 409, statusText: 'Conflict' });
+    secondPost.flush({ error: 'server' }, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -310,6 +310,124 @@ describe('DeckVotePage & DeckVoteDetailOverlay', () => {
     expect(el.querySelectorAll('.vote-pool .vote-tile').length).toBe(1);
     expect(el.querySelectorAll('.vote-tier .vote-tile').length).toBe(0);
     expect(el.querySelector('.vote-status--err')).not.toBeNull();
+    httpMock.verify();
+  });
+
+  it('keeps placedCount accurate across concurrent votes when one succeeds and one rolls back, and handles 409 closed / 401 / loggedIn=false (NPF-005, NPF-006)', async () => {
+    const makeDeck = (id: string, author: string) => ({
+      id,
+      faction: 'Axiom',
+      author,
+      difficulty: 'Easy',
+      archetypes: ['Balanced'],
+      url: `/pages/deck?id=${id}`,
+      explanation: '',
+      hero: 'Sierra & Oddball',
+      heroRef: 'ALT_CORE_B_AX_01_C',
+      cards: [],
+    });
+
+    TestBed.configureTestingModule({
+      imports: [DeckVotePage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { isLoggedIn: signal(true).asReadonly(), login: vi.fn() } },
+        { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p } },
+        { provide: AcOverlayService, useValue: { open: vi.fn(), openCount: 0 } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(DeckVotePage);
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/deck-vote/state').flush({
+      state: 'open',
+      loggedIn: true,
+      opensAt: null,
+      tiers: [{ points: 5, letter: 'S', label: 'Top' }],
+      decks: [makeDeck('d1', 'Alice'), makeDeck('d2', 'Bob')],
+      votes: {},
+      placed: 0,
+      emoji: {},
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      placedCount: () => number;
+      canVote: () => boolean;
+      payload: () => { state: string; loggedIn?: boolean } | null;
+      statusMessage: () => string;
+    };
+    const el = fixture.nativeElement as HTMLElement;
+    const poolTiles = () => el.querySelectorAll<HTMLButtonElement>('.vote-pool .vote-tile-main');
+    const tierBtn = () => el.querySelector<HTMLButtonElement>('.vote-tier-label')!;
+
+    // Vote d1 and d2 concurrently
+    poolTiles()[0].click();
+    fixture.detectChanges();
+    tierBtn().click();
+    fixture.detectChanges();
+
+    poolTiles()[0].click();
+    fixture.detectChanges();
+    tierBtn().click();
+    fixture.detectChanges();
+
+    const posts = httpMock.match('/api/deck-vote/vote');
+    expect(posts).toHaveLength(2);
+    // d1 succeeds while d2 fails -> placedCount must stay 1 (not stuck at 0!)
+    posts[0].flush({ ok: true, placed: 1 });
+    posts[1].flush({ error: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(comp.placedCount()).toBe(1);
+
+    // Next vote hits 409 closed -> switches poll state to closed & rolls back d2
+    poolTiles()[0].click();
+    fixture.detectChanges();
+    tierBtn().click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/deck-vote/vote')
+      .flush({ error: 'closed' }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(comp.payload()?.state).toBe('closed');
+    expect(comp.canVote()).toBe(false);
+    expect(comp.placedCount()).toBe(1);
+    expect(comp.statusMessage()).toContain('terminé');
+    httpMock.verify();
+
+    // Respect loggedIn: false from /state even when client auth signal is stale true
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [DeckVotePage],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { isLoggedIn: signal(true).asReadonly(), login: vi.fn() } },
+        { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p } },
+        { provide: AcOverlayService, useValue: { open: vi.fn(), openCount: 0 } },
+      ],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    const f2 = TestBed.createComponent(DeckVotePage);
+    f2.detectChanges();
+    httpMock.expectOne('/api/deck-vote/state').flush({
+      state: 'open',
+      loggedIn: false,
+      opensAt: null,
+      tiers: [{ points: 5, letter: 'S', label: 'Top' }],
+      decks: [makeDeck('d1', 'Alice')],
+      votes: {},
+      placed: 0,
+      emoji: {},
+    });
+    await f2.whenStable();
+    f2.detectChanges();
+    expect((f2.componentInstance as unknown as { canVote: () => boolean }).canVote()).toBe(false);
     httpMock.verify();
   });
 });

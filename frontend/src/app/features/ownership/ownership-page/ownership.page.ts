@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -20,6 +20,7 @@ export class OwnershipPage {
   private readonly ownershipApi = inject(OwnershipApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
   protected readonly features = inject(FeatureAccess);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
@@ -39,16 +40,19 @@ export class OwnershipPage {
       }
       untracked(() => void this.loadBoosterCount());
     });
+    this.destroyRef.onDestroy(() => {
+      this.loadToken++;
+    });
   }
 
   private async loadBoosterCount(): Promise<void> {
     const token = ++this.loadToken;
     try {
       const list = await firstValueFrom(this.ownershipApi.listBoosters());
-      if (token !== this.loadToken) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.boosterCount.set(list.reduce((sum, b) => sum + (Number(b.quantity) || 0), 0));
     } catch {
-      if (token !== this.loadToken) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.boosterCount.set(null);
     }
   }

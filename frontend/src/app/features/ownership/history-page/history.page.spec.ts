@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import {
+  SiteBootstrapService,
   resetRuntimeConfigForTests,
   setRuntimeConfigForTests,
 } from '../../../core/bootstrap/site-bootstrap.service';
@@ -11,7 +12,7 @@ import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { CardZoomOverlay, type CardZoomData } from '../../shared/card-zoom/card-zoom.overlay';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { HistoryDetailOverlay, type HistoryDetailData } from './history-detail.overlay';
-import { resolveHistoryBoosterThumbUrl } from './history-media';
+import { resolveHistoryBoosterThumbUrl, resolveHistoryCardThumbUrl } from './history-media';
 import { HistoryPage } from './history.page';
 
 describe('HistoryPage & HistoryDetailOverlay', () => {
@@ -241,5 +242,35 @@ describe('HistoryPage & HistoryDetailOverlay', () => {
     });
     await vi.waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1));
     expect(openSpy.mock.calls[0][0]).toBe(HistoryDetailOverlay);
+  });
+
+  it('rejects external http(s)/protocol-relative/schemed URLs in history-media and reacts to auth changes (NPF-012, NPF-016)', async () => {
+    expect(resolveHistoryBoosterThumbUrl('https://evil.example/tracker.webp', (p) => p)).toBeNull();
+    expect(resolveHistoryBoosterThumbUrl('http://insecure.example/b.webp', (p) => p)).toBeNull();
+    expect(resolveHistoryBoosterThumbUrl('//evil.example/b.webp', (p) => p)).toBeNull();
+    expect(resolveHistoryBoosterThumbUrl('javascript:alert(1)', (p) => p)).toBeNull();
+    expect(resolveHistoryBoosterThumbUrl('/img/../boosters/core.webp', (p) => p)).toBeNull();
+    expect(resolveHistoryCardThumbUrl('NON_ALT_1', 'https://evil.example/x.png')).not.toContain('evil.example');
+    expect(resolveHistoryCardThumbUrl('NON_ALT_1', 'javascript:alert(1)')).not.toContain('javascript:');
+    expect(resolveHistoryCardThumbUrl('NON_ALT_1', '/safe/local.webp')).toBe('/safe/local.webp');
+
+    const fixture = TestBed.createComponent(HistoryPage);
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history').flush([
+      { id: 1, name: 'Event 1', kind: 'Trade', createdAt: '2026-05-01T10:00:00Z', cardCount: 0, preview: [] },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.history-row').length).toBe(1);
+
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+    bootstrap.setAuthState(null);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.history-row').length).toBe(0);
+
+    bootstrap.setAuthState({ id: 2, username: 'bob', email: 'bob@example.com', sub: 'bob', isAdmin: false });
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/history').flush([]);
+    await fixture.whenStable();
   });
 });

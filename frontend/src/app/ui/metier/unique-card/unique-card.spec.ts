@@ -97,8 +97,27 @@ describe('AcUniqueCard', () => {
       fixture.detectChanges();
       expect(acquired.length).toBe(2);
 
-      fixture.destroy();
+      // Hydrating faction or foot (collector number / artist) invalidates the snapshot key (NUM-004)
+      fixture.componentRef.setInput('card', { ...unique, mainCost: 5, faction: { code: 'BR', name: 'Bravos' } });
+      fixture.detectChanges();
       expect(released).toEqual([acquired[0], acquired[1]]);
+
+      (fixture.nativeElement as HTMLElement).dispatchEvent(new Event('pointerdown'));
+      await new Promise((r) => setTimeout(r, 25));
+      fixture.detectChanges();
+      expect(acquired.length).toBe(3);
+
+      fixture.componentRef.setInput('card', {
+        ...unique,
+        mainCost: 5,
+        faction: { code: 'BR', name: 'Bravos' },
+        artists: [{ name: 'Jane Doe' }],
+      });
+      fixture.detectChanges();
+      expect(released).toEqual([acquired[0], acquired[1], acquired[2]]);
+
+      fixture.destroy();
+      expect(released).toEqual([acquired[0], acquired[1], acquired[2]]);
     } finally {
       (fixture.nativeElement as HTMLElement).remove();
     }

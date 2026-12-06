@@ -76,6 +76,7 @@ export class QrscanPage implements OnInit, OnDestroy {
   private rafId: number | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private destroyed = false;
+  private startSeq = 0;
 
   constructor() {
     effect(() => {
@@ -113,7 +114,7 @@ export class QrscanPage implements OnInit, OnDestroy {
   }
 
   protected onVisibilityChange(): void {
-    if (this.doc.hidden && this.scanning()) {
+    if (this.doc.hidden && (this.scanning() || this.starting())) {
       this.stopCamera();
     }
   }
@@ -136,9 +137,10 @@ export class QrscanPage implements OnInit, OnDestroy {
       return;
     }
     this.starting.set(true);
+    const seq = ++this.startSeq;
     try {
       const mediaStream = await this.requestCameraStream();
-      if (this.destroyed) {
+      if (this.destroyed || this.doc.hidden || seq !== this.startSeq) {
         for (const t of mediaStream.getTracks()) t.stop();
         return;
       }
@@ -147,11 +149,11 @@ export class QrscanPage implements OnInit, OnDestroy {
       this.setupControls();
       this.scanning.set(true);
     } catch (err: unknown) {
-      if (!this.destroyed) {
+      if (!this.destroyed && !this.doc.hidden && seq === this.startSeq) {
         this.errorMsg.set(this.cameraErrorMessage(err));
       }
     } finally {
-      if (!this.destroyed) {
+      if (!this.destroyed && seq === this.startSeq) {
         this.starting.set(false);
       }
     }
@@ -163,7 +165,7 @@ export class QrscanPage implements OnInit, OnDestroy {
         video: { facingMode: { exact: 'environment' }, ...VIDEO_CONSTRAINTS },
       });
     } catch (err: unknown) {
-      if (this.destroyed) throw err;
+      if (this.destroyed || this.doc.hidden) throw err;
       const name = err instanceof DOMException || err instanceof Error ? err.name : '';
       if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
         throw err;
@@ -269,6 +271,8 @@ export class QrscanPage implements OnInit, OnDestroy {
   }
 
   protected stopCamera(): void {
+    this.startSeq++;
+    this.starting.set(false);
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -293,6 +297,7 @@ export class QrscanPage implements OnInit, OnDestroy {
     this.cssZoom.set(1);
     this.scanning.set(false);
     this.torchOn.set(false);
+    this.torchSupported.set(false);
   }
 
   protected zoomIn(): void {
@@ -306,11 +311,14 @@ export class QrscanPage implements OnInit, OnDestroy {
   }
 
   protected async toggleTorch(): Promise<void> {
-    if (!this.track) return;
+    const activeTrack = this.track;
+    if (!activeTrack || this.destroyed) return;
     const next = !this.torchOn();
     try {
-      await this.track.applyConstraints({ advanced: [{ torch: next }] } as unknown as MediaTrackConstraints);
-      this.torchOn.set(next);
+      await activeTrack.applyConstraints({ advanced: [{ torch: next }] } as unknown as MediaTrackConstraints);
+      if (!this.destroyed && this.track === activeTrack) {
+        this.torchOn.set(next);
+      }
     } catch {
       // Unsupported on device
     }

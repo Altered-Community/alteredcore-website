@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
+import { crc32 } from '../../../core/zip';
 import type { Deck, DeckWrite } from '../../shared/domain/models';
 import { EquinoxImport } from './equinox-import';
 
@@ -12,13 +13,16 @@ function zipFile(name: string, text: string): File {
   const enc = new TextEncoder();
   const path = enc.encode(name);
   const data = enc.encode(text);
+  const crc = crc32(data);
   const local = new DataView(new ArrayBuffer(30));
   local.setUint32(0, 0x04034b50, true);
+  local.setUint32(14, crc, true);
   local.setUint32(18, data.length, true);
   local.setUint32(22, data.length, true);
   local.setUint16(26, path.length, true);
   const cd = new DataView(new ArrayBuffer(46));
   cd.setUint32(0, 0x02014b50, true);
+  cd.setUint32(16, crc, true);
   cd.setUint32(20, data.length, true);
   cd.setUint32(24, data.length, true);
   cd.setUint16(28, path.length, true);
@@ -249,6 +253,46 @@ describe('EquinoxImport', () => {
     const pending = inst.start();
     await vi.advanceTimersByTimeAsync(0);
     inst.cancel();
+    getSubject.next({ id: 'old-alpha', name: 'Alpha', deckCards: [{ cardReference: 'ALT_OTHER', quantity: 1 }] } as Deck);
+    getSubject.complete();
+    await vi.advanceTimersByTimeAsync(100);
+    await pending;
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('bounds deck name to 150 chars without newlines and skips HTTP calls after component destroy (NDK-003, NDK-010)', async () => {
+    const longName = `${'A'.repeat(100)}\n${'B'.repeat(80)}`;
+    const { cmp } = setup();
+    cmp.pickFile(zipFile('clear/decks.csv', `id;name;format;hero;x;ref;x;qty\nd1;"${longName}";standard;ALT_HERO;x;ALT_A;x;1`));
+    const p = cmp.start();
+    await vi.advanceTimersByTimeAsync(2000);
+    await p;
+    expect(created[0].name).toHaveLength(150);
+    expect(created[0].name).not.toContain('\n');
+
+    // Destroying during decksApi.get() dedup lookup prevents POST /api/decks.
+    TestBed.resetTestingModule();
+    const getSubject = new Subject<Deck>();
+    const createSpy = vi.fn(() => of({ id: 'should-not-create' } as Deck));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthSession, useValue: new SignedIn() },
+        {
+          provide: DecksApiService,
+          useValue: {
+            listAllMine: () => of([{ id: 'old-alpha', name: 'Alpha' } as Deck]),
+            get: () => getSubject.asObservable(),
+            create: createSpy,
+          },
+        },
+      ],
+    });
+    const fix = TestBed.createComponent(EquinoxImport);
+    const inst = fix.componentInstance as unknown as Harness;
+    inst.pickFile(zipFile('clear/decks.csv', 'id;name;format;hero;x;ref;x;qty\nd1;Alpha;standard;ALT_HERO;x;ALT_A;x;3'));
+    const pending = inst.start();
+    await vi.advanceTimersByTimeAsync(0);
+    fix.destroy();
     getSubject.next({ id: 'old-alpha', name: 'Alpha', deckCards: [{ cardReference: 'ALT_OTHER', quantity: 1 }] } as Deck);
     getSubject.complete();
     await vi.advanceTimersByTimeAsync(100);

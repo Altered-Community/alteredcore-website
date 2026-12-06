@@ -253,4 +253,114 @@ describe('DeckAutosaveQueue', () => {
       vi.useRealTimers();
     }
   });
+
+  it('clears saveError when a parallel keepalive PATCH of the same revision succeeds after the plain PATCH fails', () => {
+    const { queue, patches, setName } = setup('deck-1');
+    setName('V1');
+    queue.touch();
+    queue.flush();
+    const plain = patches[0];
+
+    queue.flush({ keepalive: true });
+    const kept = patches[1];
+    expect(kept.keepalive).toBe(true);
+
+    plain.subject.error(new Error('500'));
+    expect(queue.saving()).toBe(true);
+    expect(queue.saveError()).toBe('save failed');
+
+    kept.subject.next({ id: 'deck-1', name: 'V1', format: 'standard' });
+    kept.subject.complete();
+    expect(queue.saving()).toBe(false);
+    expect(queue.saveError()).toBeNull();
+    expect(queue.dirty()).toBe(false);
+    expect(queue.saveState()).toBe('saved');
+  });
+
+  it('resends the previous deck’s acknowledged snapshot on overtaken after switching decks', () => {
+    const { queue, patches, setName, setDeckId } = setup('deck-1');
+    setName('D1-V1');
+    queue.touch();
+    queue.flush();
+    const plain = patches[0];
+
+    setName('D1-V2');
+    queue.touch();
+    queue.flush({ keepalive: true });
+    const kept = patches[1];
+
+    kept.subject.next({ id: 'deck-1', name: 'D1-V2', format: 'standard' });
+    kept.subject.complete();
+
+    setDeckId('deck-2');
+    queue.resetDeckStatus();
+    setName('D2-NEW');
+
+    // Older D1-V1 arrives after the user switched to deck-2: must re-send D1-V2, never D2-NEW.
+    plain.subject.next({ id: 'deck-1', name: 'D1-V1', format: 'standard' });
+    plain.subject.complete();
+    expect(patches.length).toBe(3);
+    expect(patches[2].id).toBe('deck-1');
+    expect(patches[2].payload).toEqual({ name: 'D1-V2' });
+  });
+
+  it('keeps saving true and saveNow() waiting until every in-flight write for that deck settles', () => {
+    const { queue, patches, setName } = setup('deck-1');
+    setName('V1');
+    queue.touch();
+    queue.flush();
+    queue.flush({ keepalive: true });
+    const [plain, kept] = patches;
+
+    const results: boolean[] = [];
+    queue.saveNow().subscribe((ok) => results.push(ok));
+
+    plain.subject.next({ id: 'deck-1', name: 'V1', format: 'standard' });
+    plain.subject.complete();
+    expect(queue.saving()).toBe(true);
+    expect(results).toEqual([]);
+
+    kept.subject.next({ id: 'deck-1', name: 'V1', format: 'standard' });
+    kept.subject.complete();
+    expect(queue.saving()).toBe(false);
+    expect(results).toEqual([true]);
+  });
+
+  it('scopes staleError per deck so another deck’s higher revision never hides the current deck’s error', () => {
+    const { queue, patches, setName, setDeckId } = setup('deck-1');
+    setName('D1-V1');
+    queue.touch();
+    queue.flush();
+    const d1 = patches[0];
+
+    // Switch to deck-2, queue & keepalive-flush a higher global revision on deck-2, then switch back to deck-1.
+    setDeckId('deck-2');
+    queue.resetDeckStatus();
+    setName('D2-V1');
+    queue.touch();
+    queue.flush({ keepalive: true });
+
+    setDeckId('deck-1');
+    d1.subject.error(new Error('500'));
+    expect(queue.saveError()).toBe('save failed');
+  });
+
+  it('cancels pending debounce timer in dropQueued() and resetDeckStatus()', () => {
+    vi.useFakeTimers();
+    try {
+      const { queue, patches, setName } = setup('deck-1');
+      setName('Draft');
+      queue.touch();
+      queue.dropQueued('deck-1');
+      vi.advanceTimersByTime(100);
+      expect(patches).toEqual([]);
+
+      queue.touch();
+      queue.resetDeckStatus();
+      vi.advanceTimersByTime(100);
+      expect(patches).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

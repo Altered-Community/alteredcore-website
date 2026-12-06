@@ -2,13 +2,13 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { DeckStore } from '../../shared/domain/deck-store';
+import { MAX_DECK_NAME_LENGTH } from '../../shared/domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { AcInput } from '../../../ui/fields';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 
-/** Maximum deck name length accepted by `DeckApi` (`DeckWriteRequest`). */
-export const MAX_DECK_NAME_LENGTH = 150;
+export { MAX_DECK_NAME_LENGTH };
 
 /** Clamps a pre-filled duplicate name to `MAX_DECK_NAME_LENGTH`, keeping its suffix (` (copie)`) when possible. */
 export function clampDuplicateName(baseName: string, suggested: string): string {
@@ -41,6 +41,7 @@ export class DuplicateDeckOverlay {
   private readonly deck = inject(DeckStore);
   private readonly destroyRef = inject(DestroyRef);
 
+  protected readonly maxNameLength = MAX_DECK_NAME_LENGTH;
   protected readonly name = signal(clampDuplicateName(this.deck.name(), this.deck.duplicateName()));
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);

@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../core/features/feature-access.service';
+import { hasControlOrBackslash, isSafeRelativePath } from '../../core/http/safe-url';
 import type { Card } from '../metier/card-models';
 import { AcButton, AcIconButton } from '../buttons';
 import { AcCardTile } from '../metier';
@@ -68,7 +69,7 @@ export class RichCardLightboxOverlay {
 
   protected openDetail(): void {
     const url = this.data.detailUrl.trim();
-    if (!url) {
+    if (!url || hasControlOrBackslash(url) || url.startsWith('//')) {
       this.ref.close();
       return;
     }
@@ -80,7 +81,7 @@ export class RichCardLightboxOverlay {
       return;
     }
     const win = this.doc.defaultView;
-    if (url.startsWith('/') && !url.startsWith('//')) {
+    if (isSafeRelativePath(url)) {
       this.overlay?.yieldHistoryToNavigation();
       this.ref.close();
       win?.location.assign(url);

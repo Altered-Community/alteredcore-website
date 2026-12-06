@@ -326,4 +326,26 @@ describe('TournamentDetailPage', () => {
     expect(attempts).toBeGreaterThanOrEqual(2);
     expect(fixture.nativeElement.textContent).toContain('Recovered Hero');
   });
+
+  it('returns null from heroBannerStyle on empty URL and resets stale pageTitle across navigation/errors (NCP-012)', () => {
+    query$.next(convertToParamMap({ id: 't-title-1' }));
+    const fixture = setup();
+    const pageTitle = TestBed.inject(PageTitle) as unknown as { set: ReturnType<typeof vi.fn> };
+    httpMock.expectOne('/api/tournaments/detail?id=t-title-1').flush({
+      loggedIn: true,
+      tournamentId: 't-title-1',
+      tournamentName: 'Paris Open',
+      players: [],
+      error: null,
+    });
+    expect(pageTitle.set).toHaveBeenLastCalledWith('Paris Open');
+
+    const comp = fixture.componentInstance as unknown as { heroBannerStyle: (ref: string) => string | null };
+    expect(comp.heroBannerStyle('')).toBeNull();
+    expect(comp.heroBannerStyle('not-a-ref')).toBeNull();
+
+    query$.next(convertToParamMap({ id: 't-missing' }));
+    httpMock.expectOne('/api/tournaments/detail?id=t-missing').flush({ error: 'nope' }, { status: 404, statusText: 'Not Found' });
+    expect(pageTitle.set).toHaveBeenLastCalledWith('Tournoi introuvable');
+  });
 });

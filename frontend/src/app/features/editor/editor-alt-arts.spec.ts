@@ -30,6 +30,7 @@ describe('EditorAltArts', () => {
   let lines: ReturnType<typeof signal<HydratedLine[]>>;
   let pins: ReturnType<typeof signal<ReadonlyMap<string, readonly string[]>>>;
   let familyAdds: number[];
+  let directAdds: [string, number][];
   let pinned: (readonly string[])[];
   let shown: Record<string, AltArtChoice>[];
   let preferences: [AltArtChoice['family'], string[]][];
@@ -42,6 +43,7 @@ describe('EditorAltArts', () => {
     lines = signal<HydratedLine[]>([]);
     pins = signal<ReadonlyMap<string, readonly string[]>>(new Map());
     familyAdds = [];
+    directAdds = [];
     pinned = [];
     shown = [];
     preferences = [];
@@ -73,7 +75,7 @@ describe('EditorAltArts', () => {
             maxFor: () => 1,
             quantityOf: (ref: string) => lines().find((l) => l.card.reference === ref)?.quantity ?? 0,
             pinsOf: (c: Pick<Card, 'reference'>) => pins().get(printKey(c.reference)) ?? [],
-            setQuantity: () => undefined,
+            setQuantity: (c: Card, n: number) => directAdds.push([c.reference, n]),
             setFamilyQuantity: (_card: Card, _choice: AltArtChoice, _members: Set<string>, n: number) => familyAdds.push(n),
             pinPrints: (c: Card, _choice: AltArtChoice | null, _members: Set<string>, prints: readonly string[]) => {
               pinned.push(prints);
@@ -248,5 +250,34 @@ describe('EditorAltArts', () => {
     alt.resetCards(card(BASE));
     expect(familyAdds).toEqual([]);
     expect(pinned).toEqual([]);
+    expect(alt.controlsVisible()).toBe(true);
+  });
+
+  it('flushes queued setQuantity() fallback on altArtChoices error and guards applyDefaults() against errors and deck switch (NED-002)', () => {
+    const alt = setup();
+    alt.request([BASE]);
+    alt.setQuantity(card(BASE), 2);
+    answers.error(new Error('502'));
+    expect(directAdds).toEqual([[BASE, 2]]);
+
+    // applyDefaults() retries transient errors and resolves false instead of hanging if retry fails.
+    lines.set([{ card: card(BASE), quantity: 1 }]);
+    const spy = vi.spyOn(TestBed.inject(OwnershipApiService), 'altArtChoices').mockReturnValueOnce(throwError(() => new Error('503')));
+    const errOut: boolean[] = [];
+    alt.applyDefaults().subscribe((v) => errOut.push(v));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(errOut).toEqual([false]);
+    expect(cleared).toBe(0);
+
+    // applyDefaults() cancels and never clears pins when switching decks before ready$.
+    const slow$ = new Subject<Record<string, AltArtChoice>>();
+    spy.mockReturnValueOnce(slow$);
+    const switchOut: boolean[] = [];
+    alt.applyDefaults().subscribe((v) => switchOut.push(v));
+    deckId.set('deck-2');
+    TestBed.tick();
+    slow$.next({ [BASE]: kelon });
+    expect(switchOut).toEqual([false]);
+    expect(cleared).toBe(0);
   });
 });

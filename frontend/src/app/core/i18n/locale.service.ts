@@ -5,6 +5,7 @@ import { loadTranslations } from '@angular/localize';
 import { firstValueFrom } from 'rxjs';
 import type { SiteLang, UiLang } from '../bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
+import { normalizeSameOriginPath } from '../http/safe-url';
 
 export type Locale = UiLang;
 
@@ -146,7 +147,7 @@ export class LocaleService {
       if (params.has('lang')) {
         params.delete('lang');
         const qs = params.toString();
-        const nextUrl = `${loc.pathname}${qs ? `?${qs}` : ''}${loc.hash ?? ''}`;
+        const nextUrl = normalizeSameOriginPath(loc.pathname, qs ? `?${qs}` : '', loc.hash ?? '');
         loc.replace(nextUrl);
         return;
       }

@@ -18,7 +18,7 @@ export interface EquinoxDeck {
   cards: DeckCardRef[];
 }
 
-const REFERENCE = /^ALT_[A-Z0-9_]+$/;
+const REFERENCE = /^ALT_[A-Z0-9_]{1,80}$/;
 const MAX_QUANTITY = 99;
 
 /** Splits normalized LF CSV text into logical records, keeping newlines embedded inside quoted fields. */

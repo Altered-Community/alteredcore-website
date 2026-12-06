@@ -58,7 +58,7 @@ describe('DeckSettingsOverlay', () => {
     stepRef.notifyClosed({ reference: 'ALT_CORE_B_BR_01_C', name: 'Kojo & Booda', faction: 'BR' });
     fixture.componentInstance.save();
     expect(closeSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ hero: { reference: 'ALT_CORE_B_BR_01_C', name: 'Kojo & Booda', faction: 'BR' } }),
+      expect.objectContaining({ hero: { reference: 'ALT_CORE_B_BR_01_C', name: 'Kojo & Booda', faction: 'BR' }, heroChanged: true }),
     );
   });
 

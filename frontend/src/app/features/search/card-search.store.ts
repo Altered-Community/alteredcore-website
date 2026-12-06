@@ -23,6 +23,8 @@ export const PAGE_SIZE: Record<CardSource, number> = { all: 36, collection: 36, 
 
 /** A page still loading after this long gets a « still searching » notice. */
 export const SLOW_MS = 3000;
+/** Maximum consecutive empty pages auto-chained while the sentinel stays visible before pausing for manual continuation. */
+export const MAX_EMPTY_AUTO_PAGES = 5;
 
 /** Sources of the user's own cards (the site's endpoints): nothing to fetch for a guest. */
 interface SearchQuery {
@@ -64,10 +66,12 @@ interface LoadedPage {
 
 interface SearchState {
   cards: Card[];
+  seen: Set<string>;
   total: number | null;
   dropped: number;
   page: number;
   next: number | null;
+  emptyPages: number;
   timings: number[];
 }
 
@@ -75,8 +79,8 @@ const FIRST_PAGE: PageRequest = { page: 1, from: null };
 
 function emptyState(source: CardSource, guest: boolean): SearchState {
   return guest && isAccountSource(source)
-    ? { cards: [], total: 0, dropped: 0, page: 0, next: null, timings: [] }
-    : { cards: [], total: null, dropped: 0, page: 0, next: null, timings: [] };
+    ? { cards: [], seen: new Set(), total: 0, dropped: 0, page: 0, next: null, emptyPages: 0, timings: [] }
+    : { cards: [], seen: new Set(), total: null, dropped: 0, page: 0, next: null, emptyPages: 0, timings: [] };
 }
 
 /**
@@ -144,15 +148,26 @@ export class CardSearchStore {
       const authChanged = prev && isAccountSource(query.source) && prev.source.loggedIn !== loggedIn;
       const current = prev && prev.source.query === query && !authChanged ? prev.value : emptyState(query.source, !loggedIn);
       if (!loaded || loaded.query !== query || loaded.page <= current.page) return current;
-      const seen = new Set(current.cards.map((c) => c.reference));
-      const cards = [...current.cards, ...loaded.res.member.filter((c) => !seen.has(c.reference))];
+      const seen = current.seen;
+      const added: Card[] = [];
+      for (const c of loaded.res.member) {
+        if (!seen.has(c.reference)) {
+          seen.add(c.reference);
+          added.push(c);
+        }
+      }
+      const cards = added.length ? [...current.cards, ...added] : current.cards;
       const dropped = current.dropped + (loaded.res.filteredOut ?? 0);
+      const next = loaded.res.next;
+      const emptyPages = added.length === 0 ? current.emptyPages + 1 : 0;
       return {
         cards,
-        total: Math.max(cards.length, loaded.res.totalItems - dropped),
+        seen,
+        total: next === null && cards.length === 0 ? 0 : Math.max(cards.length, loaded.res.totalItems - dropped),
         dropped,
         page: loaded.page,
-        next: loaded.res.next,
+        next,
+        emptyPages,
         timings: [...current.timings, loaded.ms],
       };
     },
@@ -171,6 +186,8 @@ export class CardSearchStore {
       : $localize`:@@search.store.error:Impossible de charger les cartes.`;
   });
   readonly hasMore = computed(() => this.state().next !== null);
+  /** True when auto-loading paused after `MAX_EMPTY_AUTO_PAGES` consecutive empty (e.g. client-filtered) pages. */
+  readonly autoLoadPaused = computed(() => this.state().next !== null && this.state().emptyPages >= MAX_EMPTY_AUTO_PAGES);
   readonly chips = computed(() => filterChips(this.filters(), this.source()));
   /** Timings of the last pages, for diagnostics / perf numbers. */
   readonly timings = computed(() => this.state().timings);
@@ -184,7 +201,7 @@ export class CardSearchStore {
     // session cache (`loading()` stays false and `page()` stays 1, e.g. clearing an artist filter).
     effect(() => {
       const s = this.state();
-      if (!this.wantMore() || this.loading() || s.page === 0 || s.next === null) return;
+      if (!this.wantMore() || this.loading() || s.page === 0 || s.next === null || this.autoLoadPaused()) return;
       this.loadMore();
     });
 
@@ -280,14 +297,18 @@ export class CardSearchStore {
             member,
             totalItems: res.totalItems,
             filteredOut: res.member.length - member.length,
-            next: page < res.lastPage ? page + 1 : null,
+            next: res.member.length > 0 && page < res.lastPage ? page + 1 : null,
           };
         }),
       );
     }
     const params = toSearchParams(query.filters, query.faction, page, size);
     return this.catalog.search(params).pipe(
-      map((res): ResultPage => ({ member: res.member, totalItems: res.totalItems, next: page < res.lastPage ? page + 1 : null })),
+      map((res): ResultPage => ({
+        member: res.member,
+        totalItems: res.totalItems,
+        next: res.member.length > 0 && page < res.lastPage ? page + 1 : null,
+      })),
     );
   }
 }

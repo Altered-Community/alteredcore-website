@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { factionSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -137,6 +137,7 @@ export class PlaysetPage {
   private readonly bootstrap = inject(SiteBootstrapService);
   protected readonly features = inject(FeatureAccess);
   protected readonly coll = inject(CollectionService);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly collectionEnabled = computed(() => this.bootstrap.flags().collectionMode);
@@ -179,6 +180,8 @@ export class PlaysetPage {
    * entries in `CollectionService` at the moment the current cards batch synced with `coll`.
    */
   private readonly baselineExtraByRef = signal<ReadonlyMap<string, number>>(new Map());
+  /** Tracks pre-edit booster quantities and baseline extras for refs with local edits not yet reflected by `/playset/cards`. */
+  private readonly unconfirmedEdits = new Map<string, { extra: number; preQty: number }>();
   private baselineBatchId = 0;
   private syncedBaselineBatchId = -1;
 
@@ -296,6 +299,11 @@ export class PlaysetPage {
   protected readonly completeLabel = $localize`:@@playset.complete:Complètes`;
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.summaryToken++;
+      this.cardsToken++;
+    });
+
     effect(() => {
       const ready = this.collectionEnabled() && this.isLoggedIn();
       if (ready === this.wasReady) return;
@@ -317,6 +325,7 @@ export class PlaysetPage {
           this.error.set(false);
           this.cardsError.set(false);
           this.baselineExtraByRef.set(new Map());
+          this.unconfirmedEdits.clear();
           this.syncedBaselineBatchId = -1;
         }
       });
@@ -338,8 +347,20 @@ export class PlaysetPage {
         const extra = new Map<string, number>();
         for (const c of batch) {
           for (const v of c.versions) {
-            const liveFolded = this.coll.quantity(v.reference) + this.collOtherQty(v.reference);
-            if (v.owned > liveFolded) {
+            const otherQty = this.collOtherQty(v.reference);
+            const liveFolded = this.coll.quantity(v.reference) + otherQty;
+            const pending = this.unconfirmedEdits.get(v.reference);
+            if (pending) {
+              if (v.owned <= liveFolded + pending.extra) {
+                const diff = v.owned - liveFolded;
+                if (diff > 0) extra.set(v.reference, diff);
+                this.unconfirmedEdits.delete(v.reference);
+              } else {
+                const effectiveFolded = Math.max(liveFolded, pending.preQty + otherQty);
+                const diff = Math.max(pending.extra, v.owned - effectiveFolded);
+                if (diff > 0) extra.set(v.reference, diff);
+              }
+            } else if (v.owned > liveFolded) {
               extra.set(v.reference, v.owned - liveFolded);
             }
           }
@@ -376,7 +397,7 @@ export class PlaysetPage {
       const rows = await this.coll.getPlaysetSummary(rarities);
       if (token !== this.summaryToken) return;
       this.summaryRows.set(rows);
-      if (!silent) this.error.set(false);
+      this.error.set(false);
     } catch {
       if (token !== this.summaryToken) return;
       if (!silent) this.error.set(true);
@@ -401,6 +422,7 @@ export class PlaysetPage {
       if (token !== this.cardsToken) return;
       this.baselineBatchId++;
       this.syncedBaselineBatchId = -1;
+      this.hoveredRefByCard.set({});
       this.cards.set(res.cards);
       this.totalCards.set(res.totalItems);
       this.cardsSummary.set(res.summary);
@@ -659,8 +681,14 @@ export class PlaysetPage {
 
   protected onStepperChange(v: PlaysetCardVersion, qty: number): void {
     if (!this.coll.enabled()) return;
+    const curBooster = this.coll.quantity(v.reference);
     const nextBooster = Math.max(0, qty - this.otherOwnedForVersion(v));
-    if (nextBooster === this.coll.quantity(v.reference)) return;
+    if (nextBooster === curBooster) return;
+    const prev = this.unconfirmedEdits.get(v.reference);
+    this.unconfirmedEdits.set(v.reference, {
+      extra: prev?.extra ?? (this.baselineExtraByRef().get(v.reference) ?? 0),
+      preQty: prev ? Math.max(prev.preQty, curBooster) : curBooster,
+    });
     this.coll.set(v.reference, nextBooster);
   }
 }

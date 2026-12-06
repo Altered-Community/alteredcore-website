@@ -257,6 +257,8 @@ describe('AcRichContent', () => {
       return origAppend(node);
     });
 
+    const validSha384 = `sha384-${'A'.repeat(64)}`;
+    const validSha256 = `sha256-${'B'.repeat(43)}=`;
     const fixture = TestBed.createComponent(AcRichContent);
     fixture.componentRef.setInput('trusted', true);
     fixture.componentRef.setInput('executeScripts', true);
@@ -264,18 +266,99 @@ describe('AcRichContent', () => {
       'html',
       '<script src="javascript:alert(1)"></script>' +
         '<script src="data:text/javascript,window.__bad=1"></script>' +
-        '<script src="https://evil.example/x.js" integrity="sha384-abc"></script>' +
+        `<script src="https://evil.example/x.js" integrity="${validSha384}"></script>` +
         '<script src="https://cdn.jsdelivr.net/npm/no-sri@1/a.js"></script>' +
-        '<script src="https://cdn.jsdelivr.net/npm/with-sri@1/a.js" integrity="sha384-valid"></script>' +
+        '<script src="https://cdn.jsdelivr.net/npm/bad-none@1/a.js" integrity="none"></script>' +
+        '<script src="https://cdn.jsdelivr.net/npm/bad-md5@1/a.js" integrity="md5-1234567890abcdef"></script>' +
+        '<script src="https://cdn.jsdelivr.net/npm/bad-short@1/a.js" integrity="sha384-valid"></script>' +
+        `<script src="https://cdn.jsdelivr.net/npm/bad-mixed@1/a.js" integrity="${validSha256} none"></script>` +
+        `<script src="https://cdn.jsdelivr.net/npm/with-sri@1/a.js" integrity="${validSha384}"></script>` +
         '<script src="/js/same-origin-widget.js"></script>',
     );
     fixture.detectChanges();
     await vi.waitFor(() => expect(added.length).toBe(2));
 
     expect(added[0].src).toBe('https://cdn.jsdelivr.net/npm/with-sri@1/a.js');
-    expect(added[0].integrity).toBe('sha384-valid');
+    expect(added[0].integrity).toBe(validSha384);
     expect(added[0].crossOrigin).toBe('anonymous');
     expect(added[1].src).toBe(new URL('/js/same-origin-widget.js', document.baseURI).href);
+  });
+
+  it('removes failed external scripts from document.head so subsequent visits retry cleanly (NUB-005)', async () => {
+    TestBed.configureTestingModule({
+      imports: [AcRichContent],
+      providers: [provideRouter([]), { provide: DOCUMENT, useValue: document }],
+    });
+
+    let attempts = 0;
+    const origAppend = document.head.appendChild.bind(document.head);
+    vi.spyOn(document.head, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+      if (node instanceof HTMLScriptElement && node.src.includes('retry-widget.js')) {
+        node.setAttribute('data-ac-test-ext', '1');
+        attempts++;
+        const ev = attempts === 1 ? 'error' : 'load';
+        queueMicrotask(() => node.dispatchEvent(new Event(ev)));
+      }
+      return origAppend(node);
+    });
+
+    const f1 = TestBed.createComponent(AcRichContent);
+    f1.componentRef.setInput('trusted', true);
+    f1.componentRef.setInput('executeScripts', true);
+    f1.componentRef.setInput('html', '<script src="/js/retry-widget.js"></script>');
+    f1.detectChanges();
+    await vi.waitFor(() => expect(attempts).toBe(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.head.querySelector('script[src*="retry-widget.js"]')).toBeNull();
+    f1.destroy();
+
+    const f2 = TestBed.createComponent(AcRichContent);
+    f2.componentRef.setInput('trusted', true);
+    f2.componentRef.setInput('executeScripts', true);
+    f2.componentRef.setInput('html', '<script src="/js/retry-widget.js"></script>');
+    f2.detectChanges();
+    await vi.waitFor(() => expect(attempts).toBe(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.head.querySelector('script[src*="retry-widget.js"]')?.getAttribute('data-ac-loaded')).toBe('1');
+    f2.destroy();
+  });
+
+  it('hardens target="_blank" links, checks isUrlVisible before target="_blank" on click, and re-neutralizes when trusted toggles (NUB-003)', () => {
+    setRuntimeConfigForTests({
+      baseUrl: '',
+      flags: { disabledFeatures: ['events'] },
+    });
+    TestBed.configureTestingModule({
+      imports: [AcRichContent],
+      providers: [provideRouter([]), { provide: DOCUMENT, useValue: document }],
+    });
+
+    const fixture = TestBed.createComponent(AcRichContent);
+    fixture.componentRef.setInput('trusted', false);
+    fixture.componentRef.setInput(
+      'html',
+      '<p><a class="ext" href="https://example.org" target="_blank">Ext</a> <a href="/pages/events">Events</a></p>',
+    );
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('a[href="/pages/events"]')).toBeNull();
+    expect(host.querySelector('a.ext')?.getAttribute('rel')).toBe('noopener noreferrer');
+
+    // Toggle trusted without changing html: blocked links must still be neutralized
+    fixture.componentRef.setInput('trusted', true);
+    fixture.detectChanges();
+    expect(host.querySelector('a[href="/pages/events"]')).toBeNull();
+    expect(host.querySelector('a.ext')?.getAttribute('rel')).toBe('noopener noreferrer');
+
+    // Dynamically injected blocked link with target="_blank" must still be prevented on click
+    const dyn = document.createElement('a');
+    dyn.href = '/pages/events';
+    dyn.target = '_blank';
+    host.appendChild(dyn);
+    const clickEv = new MouseEvent('click', { bubbles: true, cancelable: true });
+    dyn.dispatchEvent(clickEv);
+    expect(clickEv.defaultPrevented).toBe(true);
   });
 
   it('keeps active CMS script listeners alive across bootstrap.refresh() and restores unblocked links', async () => {
@@ -373,5 +456,26 @@ describe('AcRichContent', () => {
     TestBed.tick();
     expect(openSpy).not.toHaveBeenCalled();
     expect(overlay.openCount).toBe(0);
+
+    // Rejects backslash and protocol-relative redirects (NUB-002)
+    for (const badDetail of ['/\\evil.com', '//evil.com']) {
+      openSpy.mockClear();
+      overlay.open(RichCardLightboxOverlay, {
+        title: 'ALT_BAD',
+        bare: true,
+        data: {
+          ref: 'ALT_BAD',
+          unique: false,
+          lang: 'en',
+          imgSrc: 'https://cdn.example/c.webp',
+          detailUrl: badDetail,
+        },
+      });
+      TestBed.tick();
+      (document.querySelector('ac-rich-card-lightbox button[acButton]') as HTMLButtonElement).click();
+      TestBed.tick();
+      expect(openSpy).not.toHaveBeenCalled();
+      expect(overlay.openCount).toBe(0);
+    }
   });
 });

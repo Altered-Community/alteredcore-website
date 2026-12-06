@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { LocationStrategy, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize, map } from 'rxjs';
+import { finalize, firstValueFrom, map } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { factionSrc } from '../../../core/assets';
@@ -107,6 +107,7 @@ export class DeckPage {
   protected readonly archiving = signal(false);
   protected readonly toast = signal<string | null>(null);
   private toastTimer?: ReturnType<typeof setTimeout>;
+  private sharing = false;
   private destroyed = false;
 
   protected readonly tabs = [
@@ -195,14 +196,28 @@ export class DeckPage {
    * The share window (link, « Copier », QR code), as on the site's deck page; never the system share sheet. The user's
    * own private deck shows « Ce deck est privé » first (« Rendre public & partager »).
    */
-  protected share(): void {
-    const url = GuestDeckService.isGuestId(this.id()) ? '' : deckShareUrl(this.router, this.locationStrategy, this.id());
+  protected async share(): Promise<void> {
+    const targetId = this.id();
+    const url = GuestDeckService.isGuestId(targetId) ? '' : deckShareUrl(this.router, this.locationStrategy, targetId);
     if (!url) {
       this.flash($localize`:@@deck.page.guestShare:Deck invité : enregistré sur cet appareil uniquement. Copiez la liste pour le partager.`);
       return;
     }
-    // The decks API serves a private deck to its owner only: a private deck shown here is the user's.
-    const privateOwned = !this.deck.isPublic();
+    if (this.deck.editable() && (this.deck.dirty() || this.deck.saving() || this.deck.saveError())) {
+      if (this.sharing) return;
+      this.sharing = true;
+      try {
+        const ok = await firstValueFrom(this.deck.saveNow(), { defaultValue: false });
+        if (this.destroyed || this.id() !== targetId) return;
+        if (!ok) {
+          this.flash(this.deck.saveError() || $localize`:@@deck.share.makePublicFailed:Impossible de rendre ce deck public.`);
+          return;
+        }
+      } finally {
+        this.sharing = false;
+      }
+    }
+    const privateOwned = !this.deck.isPublic() && this.deck.owned() === true && this.deck.editable();
     openShareDeck(this.overlay, { url, privateOwned });
   }
 

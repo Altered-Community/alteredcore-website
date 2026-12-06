@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -29,7 +29,7 @@ import { resolveHistoryBoosterThumbUrl, resolveHistoryCardThumbUrl } from './his
   templateUrl: './history.page.html',
   styleUrl: './history.page.scss',
 })
-export class HistoryPage implements OnInit {
+export class HistoryPage {
   protected readonly auth = inject(AuthService);
   private readonly ownershipApi = inject(OwnershipApiService);
   private readonly bootstrap = inject(SiteBootstrapService);
@@ -37,6 +37,7 @@ export class HistoryPage implements OnInit {
   private readonly catalog = inject(CardCatalogService);
   private readonly overlay = inject(AcOverlayService);
   private readonly destroyRef = inject(DestroyRef);
+  private loadToken = 0;
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
@@ -48,29 +49,54 @@ export class HistoryPage implements OnInit {
   protected readonly brokenBoosters = signal<ReadonlySet<string>>(new Set());
   private readonly uniqueFaces = signal<Record<string, Card>>({});
 
-  ngOnInit(): void {
-    if (!this.ownedEnabled() || !this.isLoggedIn()) {
-      this.loading.set(false);
-      return;
-    }
-    void this.load();
+  constructor() {
+    effect(() => {
+      const enabled = this.ownedEnabled();
+      const loggedIn = this.isLoggedIn();
+      const user = loggedIn ? (this.auth.username?.() ?? '') : null;
+      if (!enabled || !loggedIn || user === null) {
+        untracked(() => {
+          this.loadToken++;
+          this.loading.set(false);
+          this.events.set([]);
+          this.error.set(null);
+          this.authExpired.set(false);
+          this.detailLoadingId.set(null);
+          this.uniqueFaces.set({});
+        });
+        return;
+      }
+      untracked(() => {
+        this.authExpired.set(false);
+        void this.load();
+      });
+    });
+
+    this.destroyRef.onDestroy(() => {
+      this.loadToken++;
+    });
   }
 
   private async load(): Promise<void> {
+    const token = ++this.loadToken;
     this.loading.set(true);
     this.error.set(null);
     try {
       const list = await firstValueFrom(this.ownershipApi.listHistory());
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.events.set(list);
-      void this.hydratePreviewUniques(list);
+      void this.hydratePreviewUniques(list, token);
     } catch (err: unknown) {
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       if (err instanceof HttpErrorResponse && err.status === 401) {
         this.authExpired.set(true);
       } else {
         this.error.set($localize`:@@history.loadError:Impossible de charger votre historique.`);
       }
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken && !this.destroyRef.destroyed) {
+        this.loading.set(false);
+      }
     }
   }
 
@@ -147,11 +173,12 @@ export class HistoryPage implements OnInit {
 
   protected async openEvent(evt: HistoryEventSummary): Promise<void> {
     if (this.detailLoadingId() !== null || !this.ownershipApi.baseUrl) return;
+    const token = this.loadToken;
     this.detailLoadingId.set(evt.id);
     this.error.set(null);
     try {
       const detail = await firstValueFrom(this.ownershipApi.historyDetail<HistoryDetailData>(evt.id));
-      if (this.destroyRef.destroyed) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       const received = detail.received ?? [];
       const given = detail.given ?? [];
       const hasOtherBoosterLines =
@@ -160,8 +187,8 @@ export class HistoryPage implements OnInit {
       if (evt.cardCount === 1 && !hasOtherBoosterLines) {
         const singleLine = this.findSingleCardLine(detail);
         if (singleLine) {
-          const card = await this.resolveCardForZoom(singleLine);
-          if (this.destroyRef.destroyed) return;
+          const card = await this.resolveCardForZoom(singleLine, token);
+          if (token !== this.loadToken || this.destroyRef.destroyed) return;
           openCardZoom(this.overlay, { card });
           return;
         }
@@ -172,14 +199,14 @@ export class HistoryPage implements OnInit {
         data: detail,
       });
     } catch (err: unknown) {
-      if (this.destroyRef.destroyed) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       if (err instanceof HttpErrorResponse && err.status === 401) {
         this.authExpired.set(true);
       } else {
         this.error.set($localize`:@@history.loadError:Impossible de charger votre historique.`);
       }
     } finally {
-      if (!this.destroyRef.destroyed) {
+      if (token === this.loadToken && !this.destroyRef.destroyed) {
         this.detailLoadingId.set(null);
       }
     }
@@ -189,11 +216,12 @@ export class HistoryPage implements OnInit {
     return (detail.received ?? []).find((l) => !l.isBooster) ?? (detail.given ?? []).find((l) => !l.isBooster) ?? null;
   }
 
-  private async resolveCardForZoom(line: HistoryLine): Promise<Card> {
+  private async resolveCardForZoom(line: HistoryLine, token = this.loadToken): Promise<Card> {
     const base: Card = this.uniqueFaces()[line.reference] ?? { reference: line.reference, name: line.name };
     if (!line.isUnique && !isUniqueReference(line.reference)) return base;
     try {
       const faces = await firstValueFrom(this.catalog.uniqueFaces([base]));
+      if (token !== this.loadToken || this.destroyRef.destroyed) return base;
       const full = faces.get(line.reference);
       if (full) {
         const merged = mergeUniqueFace(base, full);
@@ -206,7 +234,7 @@ export class HistoryPage implements OnInit {
     return base;
   }
 
-  private async hydratePreviewUniques(list: readonly HistoryEventSummary[]): Promise<void> {
+  private async hydratePreviewUniques(list: readonly HistoryEventSummary[], token = this.loadToken): Promise<void> {
     const uniques: Card[] = [];
     const seen = new Set<string>();
     for (const evt of list) {
@@ -219,7 +247,7 @@ export class HistoryPage implements OnInit {
     if (!uniques.length) return;
     try {
       const faces = await firstValueFrom(this.catalog.uniqueFaces(uniques));
-      if (!faces.size) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed || !faces.size) return;
       this.uniqueFaces.update((prev) => {
         const next = { ...prev };
         for (const [ref, full] of faces) {

@@ -120,6 +120,9 @@ export class HiddenCreaturesOverlay implements OnDestroy {
       for (const spot of data.spots ?? []) {
         this.armSpot(spot);
       }
+      if (this.pendingScrollSpots.length > 0) {
+        this.onScroll();
+      }
     } catch {
       // Disabled or unavailable: stay silent.
     }
@@ -151,6 +154,7 @@ export class HiddenCreaturesOverlay implements OnDestroy {
    * once when the visitor returns (or immediately if opened in a new tab).
    */
   private followLink(spot: HiddenCreatureSpot, url: string): void {
+    if (!url) return;
     const key = `${STORAGE_KEY}:waiting:${spot.id}`;
     const waiting = (): boolean => {
       try {
@@ -174,7 +178,10 @@ export class HiddenCreaturesOverlay implements OnDestroy {
       setWaiting(false);
       void this.release(spot, true);
     };
-    if (waiting()) releaseOnce();
+    if (waiting()) {
+      releaseOnce();
+      return;
+    }
 
     const onPageShow = (ev: PageTransitionEvent): void => {
       if (ev.persisted && waiting()) releaseOnce();
@@ -206,19 +213,28 @@ export class HiddenCreaturesOverlay implements OnDestroy {
     el.setAttribute('density', '1000');
     el.setAttribute('size', String(Math.round(Math.min(200, window.innerWidth * 0.3))));
     el.setAttribute('min-count', '1');
-    if (spot.creature.name) el.setAttribute('aria-label', spot.creature.name);
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.setAttribute('aria-label', spot.creature.name || spot.creature.id);
     if (once) {
       el.setAttribute('once', '');
       el.setAttribute('spawn', 'viewport');
     }
 
     let announced = false;
-    el.addEventListener('click', () => {
+    const triggerCapture = (): void => {
       if (announced) return;
       announced = true;
       void this.capture(spot).then((recorded) => {
         if (!recorded) announced = false;
       });
+    };
+    el.addEventListener('click', triggerCapture);
+    el.addEventListener('keydown', (ev: KeyboardEvent) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        triggerCapture();
+      }
     });
     el.addEventListener('cotton-fall-end', () => {
       this.activeElements = this.activeElements.filter((x) => x !== el);
@@ -283,7 +299,14 @@ export class HiddenCreaturesOverlay implements OnDestroy {
       const script = document.createElement('script');
       script.src = this.bootstrap.siteUrl('/features/hidden-creatures/assets/cotton-fall.js');
       script.async = true;
-      script.onload = () => resolve(typeof customElements !== 'undefined' && !!customElements.get('cotton-fall'));
+      script.onload = () => {
+        const ok = typeof customElements !== 'undefined' && !!customElements.get('cotton-fall');
+        if (!ok) {
+          cottonFallLoadPromise = null;
+          script.remove();
+        }
+        resolve(ok);
+      };
       script.onerror = () => {
         cottonFallLoadPromise = null;
         script.remove();

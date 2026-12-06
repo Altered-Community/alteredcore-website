@@ -108,7 +108,7 @@
         </span>
       </div>
     }
-    <app-search-results [source]="activeSource()" [layout]="resultsLayout()" [columns]="bp.compact() ? null : columns()" [readable]="readable()" [browse]="browse()" />
+    <app-search-results [source]="activeSource()" [layout]="resultsLayout()" [columns]="bp.compact() ? null : columns()" [readable]="readable()" [browse]="browse()" (resetFilters)="onResultsReset()" />
     <!-- Desktop: at the bottom right of the results column, clear of the editor's deck panel. -->
     @if (!bp.compact() && condensed()) {
       <button class="to-top in-column" acIconButton="chevron-up" ariaLabel="Revenir en haut" i18n-ariaLabel="@@search.card.toTop" [iconSize]="22" (click)="scrollTop()"></button>

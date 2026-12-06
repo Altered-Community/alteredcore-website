@@ -290,4 +290,30 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
     expect(http.match((r) => r.url.includes('/api/v2/search'))).toHaveLength(0);
     cleanup();
   });
+
+  it('preserves in-progress debounced draft().q when changing sort order or removing a chip (NCD-003)', async () => {
+    const { fixture, http, cleanup } = await setup({ loggedIn: false, browse: true, url: '/?faction[]=AX' });
+    const store = TestBed.inject(CardSearchStore);
+    http.match((r) => r.url.includes('/api/v2/search')).forEach((r) => r.flush({ iter: { total: 0 }, cards: [] }));
+    const comp = fixture.componentInstance as unknown as {
+      draft: () => ReturnType<CardSearchStore['filters']>;
+      setQuery: (q: string) => void;
+      setOrder: (order: string) => void;
+      removeChip: (id: string) => void;
+    };
+
+    comp.setQuery('kelon');
+    expect(comp.draft().q).toBe('kelon');
+    comp.setOrder('name-asc');
+    expect(store.filters().q).toBe('kelon');
+    expect(store.filters().order).toBe('name-asc');
+
+    comp.setQuery('kelon elemental');
+    const factionChip = store.chips().find((c) => c.id.includes('AX') || c.id.startsWith('faction'));
+    if (factionChip) {
+      comp.removeChip(factionChip.id);
+      expect(store.filters().q).toBe('kelon elemental');
+    }
+    cleanup();
+  });
 });

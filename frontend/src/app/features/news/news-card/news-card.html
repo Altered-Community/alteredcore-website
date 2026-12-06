@@ -2,7 +2,7 @@
 <article class="news-card">
   @if (safeYoutube(); as yt) {
     <div class="news-card-video">
-      <iframe [src]="yt" [title]="it.title" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>
+      <iframe [src]="yt" [title]="it.title" tabindex="-1" aria-hidden="true" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe>
     </div>
   } @else if (it.imageUrl) {
     @if (it.isRss) {

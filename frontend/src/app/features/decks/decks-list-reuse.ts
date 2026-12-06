@@ -38,7 +38,7 @@ export class DecksListReuseStrategy extends BaseRouteReuseStrategy {
     if (!this.stored) return false;
     if (key === null) {
       const path = route.routeConfig?.path;
-      if (path && !path.startsWith('pages/decks')) this.discard();
+      if (path !== undefined && !path.startsWith('pages/decks')) this.discard();
       return false;
     }
     if (this.stored.key !== key) {

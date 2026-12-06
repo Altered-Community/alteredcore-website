@@ -432,4 +432,69 @@ describe('PlaysetPage', () => {
     });
     await fixture.whenStable();
   });
+
+  it('clears error banner on silent loadSummary(true) recovery and guards baselineExtraByRef against decrement race (NCD-007)', async () => {
+    const fixture = await mountWithInitialData();
+    const el = fixture.nativeElement as HTMLElement;
+
+    // 1. Trigger a summary error via dashboard rarity toggle, then recover via silent confirmed edit
+    const comp = fixture.componentInstance as unknown as {
+      error: () => boolean;
+      loadSummary: (silent?: boolean) => Promise<void>;
+    };
+    const errP = comp.loadSummary(false);
+    http
+      .expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset')
+      .flush({ error: 'boom' }, { status: 500, statusText: 'Server Error' });
+    await errP;
+    expect(comp.error()).toBe(true);
+
+    const silentP = comp.loadSummary(true);
+    http
+      .expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset')
+      .flush({ byFactionAndSet: [] });
+    await silentP;
+    expect(comp.error()).toBe(false);
+
+    // 2. Decrement optimistically 2 -> 1 while PATCH stays in flight, trigger a /playset/cards filter fetch
+    //    returning stale owned=2 -> must stay 1/3 (min=0), and if PATCH fails roll back to 2/3 (NOT 3/3!).
+    const firstRow = el.querySelectorAll<HTMLElement>('.playset-version')[0];
+    const decBtn = firstRow.querySelectorAll<HTMLButtonElement>('ac-stepper button')[0];
+    decBtn.click();
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    const patchReq = http.expectOne('/api/v1/services/collection/api/collection/11');
+
+    el.querySelector<HTMLButtonElement>('.playset-filter-sets button[data-set="CORE"]')!.click();
+    fixture.detectChanges();
+    const staleCardsReq = http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset/cards');
+
+    staleCardsReq.flush({
+      items: [
+        {
+          baseReference: 'ALT_CORE_B_AX_01',
+          name: { en: 'Kelon Elemental' },
+          cardSet: 'CORE',
+          faction: 'AX',
+          versions: [{ reference: 'ALT_CORE_B_AX_01_C', faction: 'AX', rarity: 'COMMON', owned: 2 }],
+        },
+      ],
+      totalItems: 1,
+      summary: null,
+    });
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const updatedRow = el.querySelectorAll<HTMLElement>('.playset-version')[0];
+    expect(updatedRow.textContent).toContain('1/3');
+    expect(updatedRow.querySelectorAll<HTMLButtonElement>('ac-stepper button')[0].getAttribute('aria-disabled')).not.toBe('true');
+
+    // Roll back PATCH -> must return to 2/3, NOT phantom 3/3
+    patchReq.flush({ error: 'fail' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    fixture.detectChanges();
+    expect(el.querySelectorAll<HTMLElement>('.playset-version')[0].textContent).toContain('2/3');
+  });
 });

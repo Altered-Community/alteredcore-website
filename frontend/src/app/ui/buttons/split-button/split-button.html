@@ -1,7 +1,7 @@
 <div class="split" #split>
   <button type="button" class="main" [disabled]="busy()" [attr.aria-busy]="busy()" (click)="press.emit()">
     @if (busy()) {
-      <ac-icon class="spin" name="loader-circle" [size]="iconSize()" />
+      <ac-icon name="loader-circle" [size]="iconSize()" [spin]="true" />
     } @else if (icon(); as name) {
       <ac-icon [name]="name" [size]="iconSize()" />
     }

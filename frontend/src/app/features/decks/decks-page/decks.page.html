@@ -44,7 +44,7 @@
     </div>
     <div class="count-row">
       @if (listLoading() && !list().length) {
-        <strong class="counting" role="status"><ac-icon class="spin" name="loader-circle" [size]="16" /><ng-container i18n="@@decks.page.countLoading">Chargement…</ng-container></strong>
+        <strong class="counting" role="status"><ac-icon name="loader-circle" [size]="16" [spin]="true" /><ng-container i18n="@@decks.page.countLoading">Chargement…</ng-container></strong>
       } @else {
         <strong>{{ countLabel() }}</strong>
       }
@@ -95,7 +95,7 @@
         <!-- In this row's free space, so that the list does not move when the loading ends. -->
         @if (tab() === 'mine' && mineLoading()) {
           <p class="notice loading" role="status">
-            <ac-icon class="spin" name="loader-circle" [size]="14" /><span i18n="@@decks.page.mineLoading">Chargement de vos decks… Cela peut prendre un moment si vous en avez beaucoup.</span>
+            <ac-icon name="loader-circle" [size]="14" [spin]="true" /><span i18n="@@decks.page.mineLoading">Chargement de vos decks… Cela peut prendre un moment si vous en avez beaucoup.</span>
           </p>
         }
       </div>

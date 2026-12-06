@@ -118,6 +118,7 @@
               class="ac-textarea coll-textarea"
               rows="12"
               aria-labelledby="coll-textarea-intro"
+              [disabled]="anyBusy()"
               [placeholder]="textareaPh"
               [value]="text()"
               (input)="onTextInput($event)"

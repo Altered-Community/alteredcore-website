@@ -82,7 +82,12 @@ export class TournamentsPage {
           const mode = (params.get('mode') ?? '').trim();
           const mpRaw = Number(params.get('minPlayers') || '0');
           const mp = this.thresholds.includes(mpRaw) ? mpRaw : 0;
-          const p = Math.max(1, Number(params.get('page') || '1') || 1);
+          const rawPage = (params.get('page') ?? '').trim();
+          const parsedPage = /^\d+$/.test(rawPage) ? Number(rawPage) : NaN;
+          const p =
+            Number.isInteger(parsedPage) && parsedPage >= 1 && parsedPage <= Number.MAX_SAFE_INTEGER
+              ? parsedPage
+              : 1;
           this.selectedMode.set(mode);
           this.minPlayers.set(mp);
           this.currentPage.set(p);

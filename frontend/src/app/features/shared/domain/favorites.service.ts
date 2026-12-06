@@ -30,6 +30,8 @@ export class FavoritesService {
   private sessionGen = 0;
   /** Favorites can be read and changed: a signed-in user on the site while cards feature is active. */
   readonly enabled = computed(() => this.auth.isLoggedIn() && this.features.isActive('cards'));
+  /** Monotonically incremented whenever a `toggle()` fails (HTTP error or `{ ok: false }`). */
+  readonly lastError = signal(0);
 
   constructor() {
     effect((onCleanup) => {
@@ -90,7 +92,10 @@ export class FavoritesService {
         next: (res) => {
           if (gen !== this.sessionGen) return;
           this.pending.delete(ref);
-          if (!res?.ok) return;
+          if (!res?.ok) {
+            this.lastError.update((n) => n + 1);
+            return;
+          }
           const favorited = Boolean(res.favorited);
           if (this.loading) this.localOverrides.set(ref, favorited);
           this.refs.update((set) => {
@@ -103,6 +108,7 @@ export class FavoritesService {
         error: () => {
           if (gen !== this.sessionGen) return;
           this.pending.delete(ref);
+          this.lastError.update((n) => n + 1);
         },
       });
   }

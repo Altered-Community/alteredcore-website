@@ -98,14 +98,25 @@ export function heroArtSources(ref: string, locale: Locale = cardLocale()): stri
   ];
 }
 
-/** Canonical cropped Hero Portrait Reference URL (`cards/hero/{CANONICAL}_1.webp`). */
+/**
+ * Canonical cropped Hero Portrait Reference URL (`cards/hero/{CANONICAL}_1.webp`).
+ * Matches PHP `CardRef::heroPortraitRef()` (serialized 7-part `DUSTERCB` maps onto the regular
+ * `DUSTER` alt-art `_A_` print per `GLOSSARY.md` / commit `dbe8732`; other promo/suffix prints
+ * strip `TOP|CB|OP` before mapping `BISE -> CORE` and `A|P -> B`).
+ */
 export function heroPortraitUrl(heroRef: string): string {
-  const trimmed = heroRef.trim();
+  const trimmed = heroRef.trim().toUpperCase();
   if (!trimmed || trimmed === '.' || trimmed === '..') return '';
-  const p = trimmed.split('_').slice(0, 6);
-  if (p[2] === 'A' || p[2] === 'P') p[2] = 'B';
+  const raw = trimmed.split('_');
+  if (raw.length < 6 || raw[0] !== 'ALT' || raw.slice(0, 6).some((part) => !part)) return '';
+  if (raw.length > 6 && raw[1] === 'DUSTERCB') {
+    const seg = safeSegment(`ALT_DUSTER_A_${raw[3]}_${raw[4]}_${raw[5]}`);
+    return seg ? `${cdnBase()}/cards/hero/${seg}_1.webp` : '';
+  }
+  const p = raw.slice(0, 6);
+  p[1] = p[1].replace(/(?:TOP|CB|OP)$/, '');
   if (p[1] === 'BISE') p[1] = 'CORE';
-  if (p[1]) p[1] = p[1].replace(/(?:TOP|CB|OP)$/, '');
+  if (p[2] === 'A' || p[2] === 'P') p[2] = 'B';
   const seg = safeSegment(p.join('_'));
   return seg ? `${cdnBase()}/cards/hero/${seg}_1.webp` : '';
 }

@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { AfterViewInit, Component, DestroyRef, OnDestroy, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
@@ -56,6 +56,7 @@ export class DiscoverWorld implements OnInit, AfterViewInit, OnDestroy {
   private readonly catalog = inject(CardCatalogService);
   private readonly doc = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly texts = input.required<DiscoverTexts>();
   readonly worldLang = input.required<string>();
@@ -91,6 +92,8 @@ export class DiscoverWorld implements OnInit, AfterViewInit, OnDestroy {
 
   private activeTab: DiscoverFactionTab = 'intro';
   private carouselPaused = false;
+  private inViewport = true;
+  private viewportObserver: IntersectionObserver | null = null;
   private carouselTimeouts: ReturnType<typeof setTimeout>[] = [];
   private carouselIntervals: ReturnType<typeof setInterval>[] = [];
   private swapTimers: ReturnType<typeof setTimeout>[] = [];
@@ -107,10 +110,28 @@ export class DiscoverWorld implements OnInit, AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.viewReady = true;
+    const win = this.doc.defaultView;
+    const IO =
+      win?.IntersectionObserver ?? (typeof IntersectionObserver === 'function' ? IntersectionObserver : undefined);
+    if (IO) {
+      this.inViewport = false;
+      this.viewportObserver = new IO((entries) => {
+        if (this.destroyRef.destroyed) return;
+        const visible = entries.some((e) => e.isIntersecting);
+        if (visible === this.inViewport) return;
+        this.inViewport = visible;
+        if (visible) this.restartCarousel();
+        else this.clearCarouselTimers();
+      });
+      this.viewportObserver.observe(this.hostEl.nativeElement);
+      return;
+    }
     this.restartCarousel();
   }
 
   ngOnDestroy(): void {
+    this.viewportObserver?.disconnect();
+    this.viewportObserver = null;
     this.clearCarouselTimers();
     for (const t of this.swapTimers) clearTimeout(t);
     this.swapTimers = [];
@@ -178,6 +199,13 @@ export class DiscoverWorld implements OnInit, AfterViewInit, OnDestroy {
   protected resumeCarousel(): void {
     this.carouselPaused = false;
     this.restartCarousel();
+  }
+
+  protected onContainerFocusOut(event: FocusEvent): void {
+    const container = event.currentTarget;
+    const next = event.relatedTarget;
+    if (container instanceof HTMLElement && next instanceof Node && container.contains(next)) return;
+    this.resumeCarousel();
   }
 
   private cancelTabTransition(tab: DiscoverFactionTab): void {
@@ -404,10 +432,10 @@ export class DiscoverWorld implements OnInit, AfterViewInit, OnDestroy {
 
   private restartCarousel(): void {
     this.clearCarouselTimers();
-    if (!this.viewReady || this.prefersReducedMotion()) return;
+    if (!this.viewReady || !this.inViewport || this.prefersReducedMotion()) return;
     const tab = this.activeTab;
     const guard = (fn: () => void) => () => {
-      if (!this.carouselPaused && !this.doc.hidden) fn();
+      if (!this.carouselPaused && this.inViewport && !this.doc.hidden) fn();
     };
     if (tab === 'intro') {
       this.scheduleEvery(INTRO_CAROUSEL_MS, INTRO_CAROUSEL_MS, guard(() => this.advanceSetArt()));

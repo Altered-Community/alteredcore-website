@@ -44,6 +44,7 @@ import {
 } from '../../shared/domain/models';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcStepper } from '../../../ui/buttons';
+import { AcToast } from '../../../ui/containers';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardArt, AcUniqueCard, FACTIONS, factionColor } from '../../../ui/metier';
@@ -56,6 +57,7 @@ import { AcTabs, type AcTab } from '../../../ui/nav';
     UpperCasePipe,
     RouterLink,
     AcButton,
+    AcToast,
     AcFeatureLink,
     AcIcon,
     AcCardArt,
@@ -85,6 +87,8 @@ export class CardDetailPage {
   protected readonly tournamentId = signal('');
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
+  protected readonly loadError = signal(false);
+  protected readonly toast = signal<string | null>(null);
   protected readonly card = signal<Card | null>(null);
   protected readonly showArt = signal(false);
   protected readonly activeTab = signal('general');
@@ -99,7 +103,7 @@ export class CardDetailPage {
   protected readonly deckFilter = signal('');
   protected readonly deckFaction = signal('');
   private readonly deckBusy = signal<{ ref: string; deckId: string } | null>(null);
-  protected readonly deckBusyForCurrent = computed(() => this.deckBusy()?.ref === this.ref());
+  protected readonly deckBusyForCurrent = computed(() => this.deckBusy()?.ref.toUpperCase() === this.ref().toUpperCase());
   protected readonly deckAddedIds = signal<ReadonlySet<string>>(new Set());
   protected readonly deckError = signal<string | null>(null);
 
@@ -222,7 +226,34 @@ export class CardDetailPage {
       .filter((d) => !q || (d.name ?? '').toLowerCase().includes(q));
   });
 
+  private lastFavErrorSeq = untracked(() => this.fav.lastError?.() ?? 0);
+  private lastCollErrorSeq = untracked(() => this.coll.lastError?.() ?? 0);
+  private toastTimer?: ReturnType<typeof setTimeout>;
+  private lastLoadedLang = '';
+
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.loadToken++;
+      this.decksToken++;
+      clearTimeout(this.toastTimer);
+    });
+
+    effect(() => {
+      const seq = this.coll.lastError?.() ?? 0;
+      if (seq > this.lastCollErrorSeq) {
+        this.lastCollErrorSeq = seq;
+        untracked(() => this.showToast($localize`:@@common.error:Une erreur est survenue.`));
+      }
+    });
+
+    effect(() => {
+      const seq = this.fav.lastError?.() ?? 0;
+      if (seq > this.lastFavErrorSeq) {
+        this.lastFavErrorSeq = seq;
+        untracked(() => this.showToast($localize`:@@common.error:Une erreur est survenue.`));
+      }
+    });
+
     effect(() => {
       const loggedIn = this.isLoggedIn();
       const current = this.card();
@@ -243,7 +274,7 @@ export class CardDetailPage {
     });
 
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const r = (params.get('ref') ?? '').trim();
+      const r = (params.get('ref') ?? '').trim().toUpperCase();
       const langParam = (params.get('card_lang') ?? '').trim();
       const tId = (params.get('tournament') ?? '').trim();
       this.tournamentId.set(tId);
@@ -252,6 +283,7 @@ export class CardDetailPage {
       this.cardLang.set(chosen);
       if (r !== this.ref()) {
         this.ref.set(r);
+        this.lastLoadedLang = '';
         this.showArt.set(false);
         this.rulings.set([]);
         this.lore.set([]);
@@ -270,14 +302,18 @@ export class CardDetailPage {
           this.loadToken++;
           this.card.set(null);
           this.loading.set(false);
+          this.loadError.set(false);
           this.notFound.set(true);
         }
       } else if (r) {
-        void this.loadCard(r, chosen, false);
+        if (chosen !== this.lastLoadedLang || !this.card() || this.loadError()) {
+          void this.loadCard(r, chosen, false);
+        }
       } else {
         this.loadToken++;
         this.card.set(null);
         this.loading.set(false);
+        this.loadError.set(false);
         this.notFound.set(true);
       }
     });
@@ -302,17 +338,19 @@ export class CardDetailPage {
       this.loading.set(true);
     }
     this.notFound.set(false);
+    this.loadError.set(false);
     try {
       const c = await firstValueFrom(this.catalog.byReference(reference, lang));
-      if (token !== this.loadToken) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.card.set(c);
+      this.lastLoadedLang = lang;
       if (!this.isDeckable(c) && this.activeTab() === 'deck') {
         this.activeTab.set('general');
       }
       if (this.isUnique() && this.activeTab() === 'prints') {
         this.activeTab.set('general');
       }
-      if (isNewRef || !this.deckFaction()) {
+      if (isNewRef) {
         this.deckFaction.set(c.faction?.code ?? factionOfReference(reference));
       }
       this.pageTitle.set(this.locField(c.name) || reference);
@@ -327,14 +365,38 @@ export class CardDetailPage {
       ) {
         void this.loadMyDecks();
       }
-    } catch {
-      if (token === this.loadToken) {
-        if (isNewRef) this.card.set(null);
+    } catch (err: unknown) {
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
+      if (!isNewRef && this.card()) {
+        if (this.lastLoadedLang) this.cardLang.set(this.lastLoadedLang);
+        this.showToast($localize`:@@common.error:Une erreur est survenue.`);
+        return;
+      }
+      if (isNewRef) this.card.set(null);
+      const status = (err as { status?: number } | null)?.status;
+      if (status !== undefined && status !== 404) {
+        this.loadError.set(true);
+      } else {
         this.notFound.set(true);
       }
     } finally {
-      if (token === this.loadToken) this.loading.set(false);
+      if (token === this.loadToken && !this.destroyRef.destroyed) this.loading.set(false);
     }
+  }
+
+  protected retryLoad(): void {
+    const r = this.ref();
+    if (r) void this.loadCard(r, this.cardLang(), !this.card());
+  }
+
+  private showToast(message: string): void {
+    if (this.destroyRef.destroyed) return;
+    this.toast.set(message);
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toast.set(null);
+      this.toastTimer = undefined;
+    }, 5000);
   }
 
   private async loadGroupDetails(reference: string, card: Card, lang: string, token: number): Promise<void> {
@@ -558,15 +620,15 @@ export class CardDetailPage {
     this.deckError.set(null);
     try {
       await firstValueFrom(this.decksApi.addCardToDeck(deckId, cardRef));
-      if (this.ref() === cardRef) {
+      if (!this.destroyRef.destroyed && this.ref().toUpperCase() === cardRef.toUpperCase()) {
         this.deckAddedIds.update((prev) => new Set([...prev, deckId]));
       }
     } catch {
-      if (this.ref() === cardRef) {
+      if (!this.destroyRef.destroyed && this.ref().toUpperCase() === cardRef.toUpperCase()) {
         this.deckError.set($localize`:@@cardDetail.deckAddErr:Impossible d'ajouter cette carte au deck.`);
       }
     } finally {
-      if (this.deckBusy() === marker) {
+      if (!this.destroyRef.destroyed && this.deckBusy() === marker) {
         this.deckBusy.set(null);
       }
     }

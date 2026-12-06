@@ -64,7 +64,8 @@ export class AcSiteHeader {
   private readonly navListEl = viewChild<ElementRef<HTMLElement>>('navList');
   private readonly accountBtnEl = viewChild<ElementRef<HTMLElement>>('accountBtn');
   private readonly accountMenuEl = viewChild<ElementRef<HTMLElement>>('accountMenu');
-  private readonly burgerBtnEl = viewChild<ElementRef<HTMLElement>>('burgerBtn');
+  private readonly burgerBtnEl = viewChild<AcIconButton, ElementRef<HTMLElement>>('burgerBtn', { read: ElementRef });
+  private readonly mobileMenuEl = viewChild<ElementRef<HTMLElement>>('mobileMenu');
 
   readonly openSidebar = output<void>();
 
@@ -232,6 +233,7 @@ export class AcSiteHeader {
       if (this.openMegaId() !== null) this.openMegaId.set(null);
       return;
     }
+    if (this.mobileMenuOpen()) this.mobileMenuOpen.set(false);
 
     const overflows = () =>
       header.scrollWidth > header.clientWidth ||
@@ -281,6 +283,13 @@ export class AcSiteHeader {
         this.accountOpen.set(false);
       }
     }
+    if (this.mobileMenuOpen()) {
+      const inBurger = this.burgerBtnEl()?.nativeElement.contains(target) ?? false;
+      const inMenu = this.mobileMenuEl()?.nativeElement.contains(target) ?? false;
+      if (!inBurger && !inMenu) {
+        this.mobileMenuOpen.set(false);
+      }
+    }
   }
 
   protected onEscape(): void {
@@ -323,6 +332,16 @@ export class AcSiteHeader {
       }
     }
     this.accountOpen.set(opening);
+  }
+
+  protected closeMobileMenu(): void {
+    this.mobileMenuOpen.set(false);
+    this.burgerBtnEl()?.nativeElement.focus();
+  }
+
+  protected closeAccountMenu(): void {
+    this.accountOpen.set(false);
+    this.accountBtnEl()?.nativeElement.focus();
   }
 
   protected closePanels(): void {

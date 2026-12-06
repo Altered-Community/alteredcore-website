@@ -8,7 +8,23 @@ import { CollectionService, type CollectionSummary } from '../../shared/domain/c
 import { AcOverlayService } from '../../../ui/overlay';
 import { CollectionPage } from './collection.page';
 
-/** Builds an uncompressed ZIP File for testing importZip(). */
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(data: Uint8Array): number {
+  let c = 0xffffffff;
+  for (const b of data) c = CRC32_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** Builds an uncompressed ZIP File with valid IEEE CRC-32 checksums for testing importZip(). */
 function buildZipFile(entries: { name: string; text: string }[], filename = 'export.zip'): File {
   const enc = new TextEncoder();
   const parts: Uint8Array[] = [];
@@ -17,15 +33,18 @@ function buildZipFile(entries: { name: string; text: string }[], filename = 'exp
   for (const e of entries) {
     const name = enc.encode(e.name);
     const data = enc.encode(e.text);
+    const crc = crc32(data);
     const local = new DataView(new ArrayBuffer(30));
     local.setUint32(0, 0x04034b50, true);
     local.setUint16(8, 0, true);
+    local.setUint32(14, crc, true);
     local.setUint32(18, data.length, true);
     local.setUint32(22, data.length, true);
     local.setUint16(26, name.length, true);
     const cd = new DataView(new ArrayBuffer(46));
     cd.setUint32(0, 0x02014b50, true);
     cd.setUint16(10, 0, true);
+    cd.setUint32(16, crc, true);
     cd.setUint32(20, data.length, true);
     cd.setUint32(24, data.length, true);
     cd.setUint16(28, name.length, true);
@@ -252,5 +271,32 @@ describe('CollectionPage', () => {
     fixture.detectChanges();
     expect(collStub.getSummary).toHaveBeenCalledTimes(2);
     expect(el.querySelector('textarea.coll-textarea')).toBeTruthy();
+  });
+
+  it('disables the collection textarea while save is in flight (NCD-008)', async () => {
+    let resolveSave!: (v: CollectionSummary) => void;
+    collStub.saveText.mockReturnValue(
+      new Promise<CollectionSummary>((r) => {
+        resolveSave = r;
+      }),
+    );
+    const fixture = TestBed.createComponent(CollectionPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const textarea = el.querySelector<HTMLTextAreaElement>('textarea.coll-textarea')!;
+    expect(textarea.disabled).toBe(false);
+
+    const comp = fixture.componentInstance as unknown as { save: (e: Event) => Promise<void> };
+    const saving = comp.save(new Event('submit'));
+    fixture.detectChanges();
+    expect(textarea.disabled).toBe(true);
+
+    resolveSave(initialSummary);
+    await saving;
+    fixture.detectChanges();
+    expect(textarea.disabled).toBe(false);
   });
 });

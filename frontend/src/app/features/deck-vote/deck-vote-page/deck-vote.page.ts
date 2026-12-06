@@ -1,5 +1,5 @@
 import { LowerCasePipe, NgTemplateOutlet } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -29,6 +29,7 @@ interface BallotEntry {
 
 interface DeckVoteStatePayload {
   state: 'before' | 'open' | 'closed';
+  loggedIn?: boolean;
   opensAt: string | null;
   tiers: VoteTier[];
   decks: VoteDeck[];
@@ -58,7 +59,16 @@ export class DeckVotePage implements OnInit {
   protected readonly loadError = signal(false);
   protected readonly payload = signal<DeckVoteStatePayload | null>(null);
   protected readonly votes = signal<Record<string, BallotEntry>>({});
-  protected readonly placedCount = signal(0);
+  protected readonly placedCount = computed(() => {
+    const decks = this.payload()?.decks ?? [];
+    const map = this.votes();
+    let count = 0;
+    for (const d of decks) {
+      const tier = map[d.id]?.tier;
+      if (tier !== null && tier !== undefined) count++;
+    }
+    return count;
+  });
   protected readonly selectedDeckId = signal<string | null>(null);
   protected readonly dragOverZone = signal<string | null>(null);
   protected readonly factionFilter = signal<string>('');
@@ -68,7 +78,6 @@ export class DeckVotePage implements OnInit {
 
   private activeDragDeckId: string | null = null;
   private loadToken = 0;
-  private placedSeq = 0;
   private readonly confirmedVotes = new Map<string, BallotEntry | undefined>();
   private readonly pendingDecks = new Set<string>();
 
@@ -77,7 +86,7 @@ export class DeckVotePage implements OnInit {
 
   protected readonly canVote = computed(() => {
     const p = this.payload();
-    return p?.state === 'open' && this.auth.isLoggedIn();
+    return p?.state === 'open' && this.auth.isLoggedIn() && p.loggedIn !== false;
   });
 
   protected readonly opensAtMessage = computed(() => {
@@ -105,6 +114,7 @@ export class DeckVotePage implements OnInit {
   });
 
   protected onEscape(): void {
+    if ((this.overlay.openCount ?? 0) > 0) return;
     if (this.selectedDeckId()) {
       this.selectedDeckId.set(null);
     }
@@ -262,14 +272,13 @@ export class DeckVotePage implements OnInit {
     }
     const gen = this.loadToken;
     this.setDeckSaving(deckId, true);
-    let failed: boolean;
+    let failKind: 'generic' | 'closed' | 'unauthorized' | null;
 
     try {
       do {
         this.pendingDecks.delete(deckId);
         if (gen !== this.loadToken || this.destroyRef.destroyed) return;
         const entry = this.votes()[deckId] ?? { tier: null, frustrating: false };
-        const seq = ++this.placedSeq;
         this.statusError.set(false);
         try {
           const res = await firstValueFrom(
@@ -281,18 +290,34 @@ export class DeckVotePage implements OnInit {
           );
           if (gen !== this.loadToken || this.destroyRef.destroyed) return;
           if (!res?.ok) {
-            failed = true;
+            failKind = 'generic';
             continue;
           }
           this.confirmedVotes.set(deckId, { tier: entry.tier, frustrating: !!entry.frustrating });
-          failed = false;
-          if (seq === this.placedSeq) {
-            this.placedCount.set(res.placed);
-            this.statusMessage.set($localize`:@@vote.saved:Vote enregistré (${res.placed}:placed: classés).`);
-          }
-        } catch {
+          failKind = null;
+          const placed = this.placedCount();
+          this.statusMessage.set($localize`:@@vote.saved:Vote enregistré (${placed}:placed: classés).`);
+        } catch (err: unknown) {
           if (gen !== this.loadToken || this.destroyRef.destroyed) return;
-          failed = true;
+          if (err instanceof HttpErrorResponse && err.status === 409) {
+            const code = (err.error as { error?: unknown } | null)?.error;
+            if (code === 'closed') {
+              failKind = 'closed';
+              this.pendingDecks.delete(deckId);
+              this.selectedDeckId.set(null);
+              this.payload.update((p) => (p ? { ...p, state: 'closed' } : p));
+              break;
+            }
+          }
+          if (err instanceof HttpErrorResponse && err.status === 401) {
+            failKind = 'unauthorized';
+            this.pendingDecks.delete(deckId);
+            this.selectedDeckId.set(null);
+            this.payload.update((p) => (p ? { ...p, loggedIn: false } : p));
+            (this.auth as { markUnauthenticated?: () => void }).markUnauthenticated?.();
+            break;
+          }
+          failKind = 'generic';
         }
       } while (this.pendingDecks.has(deckId) && gen === this.loadToken && !this.destroyRef.destroyed);
     } finally {
@@ -301,7 +326,7 @@ export class DeckVotePage implements OnInit {
       }
     }
 
-    if (failed && gen === this.loadToken && !this.destroyRef.destroyed) {
+    if (failKind !== null && gen === this.loadToken && !this.destroyRef.destroyed) {
       const confirmed = this.confirmedVotes.get(deckId);
       this.votes.update((map) => {
         const next = { ...map };
@@ -313,7 +338,13 @@ export class DeckVotePage implements OnInit {
         return next;
       });
       this.statusError.set(true);
-      this.statusMessage.set($localize`:@@vote.saveError:Impossible d’enregistrer le vote.`);
+      this.statusMessage.set(
+        failKind === 'closed'
+          ? $localize`:@@vote.closed:Le vote est terminé. Consultation uniquement.`
+          : failKind === 'unauthorized'
+            ? $localize`:@@vote.loginToVote:Connectez-vous pour enregistrer votre classement.`
+            : $localize`:@@vote.saveError:Impossible d’enregistrer le vote.`,
+      );
     }
   }
 
@@ -344,7 +375,9 @@ export class DeckVotePage implements OnInit {
       }
       this.payload.set(data);
       this.votes.set(initialVotes);
-      this.placedCount.set(data.placed ?? 0);
+      if (data.loggedIn === false) {
+        this.selectedDeckId.set(null);
+      }
     } catch {
       if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.loadError.set(true);

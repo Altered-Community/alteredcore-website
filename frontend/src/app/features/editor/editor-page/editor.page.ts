@@ -203,9 +203,9 @@ export class EditorPage {
     afterNextRender(() => this.el.querySelector<HTMLElement>(open ? '.panel > .ac-drawer-handle' : '.deck-tab')?.focus(), {
       injector: this.injector,
     });
-  private readonly searchDrawer = new AcDrawerState(this.deckOpen, 'end', this.drawerFocus);
+  private readonly searchDrawer = new AcDrawerState(this.deckOpen, 'end', this.drawerFocus, this.destroyRef);
   /** « Aperçu » shows the whole deck already: the panel starts hidden there, behind its tab. */
-  private readonly apercuDrawer = new AcDrawerState(signal(false), 'end', this.drawerFocus);
+  private readonly apercuDrawer = new AcDrawerState(signal(false), 'end', this.drawerFocus, this.destroyRef);
   protected readonly deckDrawer = computed(() => (this.effectiveView() === 'apercu' ? this.apercuDrawer : this.searchDrawer));
   protected readonly subtitle = computed(() => `${this.formatLabel()} · ${this.deck.isPublic() ? this.labels.public : this.labels.private}`);
   /**
@@ -415,8 +415,9 @@ export class EditorPage {
   canDeactivate(nextState?: RouterStateSnapshot): boolean | Promise<boolean> {
     const currentId = this.id();
     if (nextState && currentId && this.isSameDeckEditor(nextState.url, currentId)) return true;
-    if (!this.deck.editable() || this.deck.loadError()) return true;
-    if (this.waiting() === 'share') return this.confirmLeave();
+    if (this.deck.loadError()) return true;
+    if (this.waiting() === 'share' || this.deck.migrating()) return this.confirmLeave();
+    if (!this.deck.editable()) return true;
     if (this.deck.isGuest()) {
       if (this.deck.dirty()) this.deck.flush();
       if (!this.deck.saveError() && !this.deck.dirty()) return true;
@@ -517,23 +518,50 @@ export class EditorPage {
         this.stopped.set('share');
         return;
       }
-      this.waiting.set(null);
-      // Same view of the editor, on the account deck (explicit route array avoids raw substring replace).
-      const view = this.view();
-      const commands = view === 'search' ? ['/pages/decks', created, 'edit'] : ['/pages/decks', created, 'edit', view];
-      void this.router.navigate(commands, { replaceUrl: true, queryParamsHandling: 'preserve' }).then((ok) => {
-        if (ok && !this.destroyed && this.deck.deckId() === created) {
+      // User switched decks while moveToAccount() was in flight: do not reset waiting or hijack navigation.
+      if (this.deck.deckId() !== created) return;
+      const finishShare = () => {
+        if (this.destroyed || this.deck.deckId() !== created) return;
+        this.waiting.set(null);
+        // Same view of the editor, on the account deck (explicit route array avoids raw substring replace).
+        const view = this.view();
+        const commands = view === 'search' ? ['/pages/decks', created, 'edit'] : ['/pages/decks', created, 'edit', view];
+        void this.router.navigate(commands, { replaceUrl: true, queryParamsHandling: 'preserve' }).then((ok) => {
+          if (!ok || this.destroyed || this.deck.deckId() !== created) return;
+          if (this.deck.saveError()) {
+            this.stopped.set('share');
+            return;
+          }
           this.openShare(this.labels.savedToAccount);
-        }
-      });
+        });
+      };
+      if ((this.deck.dirty() || this.deck.saving()) && !this.deck.saveError()) {
+        this.deck
+          .saveNow()
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe((ok) => {
+            if (this.deck.deckId() !== created) return;
+            if (!ok) {
+              this.waiting.set(null);
+              this.stopped.set('share');
+              return;
+            }
+            finishShare();
+          });
+        return;
+      }
+      finishShare();
     });
   }
 
   private openShare(saved?: string): void {
     const id = this.deck.deckId();
     if (!id) return;
-    // The decks API serves a private deck to its owner only: « Rendre public & partager » comes first.
-    openShareDeck(this.overlay, { url: deckShareUrl(this.router, this.locationStrategy, id), privateOwned: !this.deck.isPublic(), saved });
+    openShareDeck(this.overlay, {
+      url: deckShareUrl(this.router, this.locationStrategy, id),
+      privateOwned: this.deck.editable() && !this.deck.isPublic(),
+      saved,
+    });
   }
 
   protected setMode(mode: string | undefined): void {
@@ -621,6 +649,7 @@ export class EditorPage {
 
   protected openSettings(): void {
     if (!this.canEdit()) return;
+    const targetId = this.deck.deckId();
     openDeckSettings(this.overlay, {
       name: this.deck.name(),
       description: this.deck.description(),
@@ -630,8 +659,14 @@ export class EditorPage {
     })
       .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((s) => {
-        if (!s || !this.canEdit()) return;
-        this.deck.updateSettings({ name: s.name, description: s.description, hero: s.hero ?? undefined, format: s.format, isPublic: s.isPublic });
+        if (!s || !this.canEdit() || this.deck.deckId() !== targetId) return;
+        this.deck.updateSettings({
+          name: s.name,
+          description: s.description,
+          ...(s.heroChanged && s.hero ? { hero: s.hero } : {}),
+          format: s.format,
+          isPublic: s.isPublic,
+        });
       });
   }
 
@@ -668,7 +703,8 @@ export class EditorPage {
    * (it outlives the page); the browser asks for confirmation only when they may still be lost.
    */
   protected beforeUnload(event: BeforeUnloadEvent): void {
-    if (!this.deck.editable() || !this.deck.leavePage()) return;
+    const isMigrating = this.migrating() || this.deck.migrating();
+    if (!isMigrating && (!this.deck.editable() || !this.deck.leavePage())) return;
     event.preventDefault();
     // Older browsers show the dialog only when returnValue is set.
     event.returnValue = '';

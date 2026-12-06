@@ -1,9 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
-import { QrScannerService } from './qr-scanner.service';
+import { MAX_QR_QUERY_LENGTH, QR_RESOLVE_TIMEOUT_MS, QrScannerService } from './qr-scanner.service';
 
 describe('QrScannerService.resolveRawQr', () => {
   let service: QrScannerService;
@@ -50,5 +50,24 @@ describe('QrScannerService.resolveRawQr', () => {
       .expectOne((r) => r.url === 'https://qr.altered.re/api.php' && r.params.get('q') === 'https://qr.altered.gg/bad')
       .flush({ ref: 'not-a-valid-ref' });
     expect(await invalidPromise).toEqual({ ref: null, reason: 'qr' });
+  });
+
+  it('rejects oversized QR payloads exceeding MAX_QR_QUERY_LENGTH without calling external resolver (NPF-001)', async () => {
+    const oversized = `https://qr.altered.gg/${'a'.repeat(MAX_QR_QUERY_LENGTH)}`;
+    expect(await service.resolveRawQr(oversized)).toEqual({ ref: null, reason: 'qr' });
+    http.expectNone(() => true);
+  });
+
+  it('returns reason=resolve when the external QR resolver times out (NPF-001)', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = service.resolveRawQr('https://qr.altered.gg/slow');
+      const req = http.expectOne((r) => r.url === 'https://qr.altered.re/api.php');
+      vi.advanceTimersByTime(QR_RESOLVE_TIMEOUT_MS + 50);
+      expect(await pending).toEqual({ ref: null, reason: 'resolve' });
+      expect(req.cancelled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

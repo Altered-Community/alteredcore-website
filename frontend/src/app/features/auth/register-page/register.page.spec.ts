@@ -167,4 +167,35 @@ describe('RegisterPage', () => {
     expect(navigateByUrlSpy).not.toHaveBeenCalled();
     expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
   });
+
+  it('rejects passwords exceeding 72 UTF-8 bytes including multi-byte characters (NCP-003)', async () => {
+    const { fixture, mockAuth } = setup();
+    const el = fixture.nativeElement as HTMLElement;
+
+    setField(el, 'reg-username', 'alice_01');
+    setField(el, 'reg-email', 'alice@example.com');
+
+    // 73 ASCII bytes -> rejected
+    const ascii73 = 'a'.repeat(73);
+    setField(el, 'reg-pw', ascii73);
+    setField(el, 'reg-pw2', ascii73);
+    await submitForm(fixture);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('72');
+    expect(mockAuth.localRegister).not.toHaveBeenCalled();
+
+    // 19 4-byte emojis = 76 UTF-8 bytes (only 38 UTF-16 code units) -> rejected
+    const emoji76 = '🔥'.repeat(19);
+    setField(el, 'reg-pw', emoji76);
+    setField(el, 'reg-pw2', emoji76);
+    await submitForm(fixture);
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('72');
+    expect(mockAuth.localRegister).not.toHaveBeenCalled();
+
+    // 18 4-byte emojis = exactly 72 UTF-8 bytes -> accepted
+    const emoji72 = '🔥'.repeat(18);
+    setField(el, 'reg-pw', emoji72);
+    setField(el, 'reg-pw2', emoji72);
+    await submitForm(fixture);
+    expect(mockAuth.localRegister).toHaveBeenCalledWith('alice_01', 'alice@example.com', emoji72, emoji72);
+  });
 });

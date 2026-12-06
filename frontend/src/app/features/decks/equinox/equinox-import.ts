@@ -4,7 +4,7 @@ import { lastValueFrom } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
 import { DECK_FORMATS } from '../../shared/domain/formats';
-import { deckLines, type Deck, type DeckFormat } from '../../shared/domain/models';
+import { MAX_DECK_NAME_LENGTH, deckLines, type Deck, type DeckFormat } from '../../shared/domain/models';
 import { ZipError, readZipText } from '../../../core/zip';
 import { AcButton } from '../../../ui/buttons';
 import { AcBadge } from '../../../ui/chips';
@@ -58,6 +58,11 @@ const STATUS_TONES: Record<ImportStatus, 'blue' | 'green' | 'neutral' | 'red' | 
 const DONE: readonly ImportStatus[] = ['imported', 'skipped', 'failedFinal', 'cancelled'];
 const KNOWN_FORMATS: ReadonlySet<string> = new Set(DECK_FORMATS.map((f) => f.value));
 const DECKS_CSV_ZIP_PATH = 'clear/decks.csv';
+const MAX_EQUINOX_DECKS = 2000;
+
+function normalizeDeckName(raw: string): string {
+  return raw.replace(/\s*\r?\n\s*/g, ' ').trim().slice(0, MAX_DECK_NAME_LENGTH);
+}
 
 function normalizeEquinoxFormat(raw: string): DeckFormat {
   const code = raw.trim().toLowerCase();
@@ -197,13 +202,15 @@ export class EquinoxImport {
     let decks: EquinoxDeck[];
     try {
       const csv = await readZipText(file, DECKS_CSV_ZIP_PATH);
+      if (this.destroyed) return;
       if (csv === null) throw new ZipError('no decks.csv');
       if (csv === '') {
         this.fail($localize`:@@decks.equinox.emptyCsv:Le fichier decks.csv est vide.`);
         return;
       }
-      decks = parseEquinoxCsv(csv);
+      decks = parseEquinoxCsv(csv).slice(0, MAX_EQUINOX_DECKS);
     } catch {
+      if (this.destroyed) return;
       this.fail($localize`:@@decks.equinox.cantRead:Impossible de lire le fichier ZIP : il doit contenir un fichier decks.csv.`);
       return;
     }
@@ -214,9 +221,10 @@ export class EquinoxImport {
     // A deck without a name or without a valid card cannot be created: given up at once.
     const invalid = $localize`:@@decks.equinox.invalidDeck:Ce deck ne contient aucune carte valide et ne peut pas être importé.`;
     this.rows.set(
-      decks.map((deck) =>
-        deck.name && deck.cards.length ? { deck, status: 'pending', attempts: 0 } : { deck, status: 'failedFinal', attempts: MAX_ATTEMPTS, error: invalid },
-      ),
+      decks.map((rawDeck) => {
+        const deck = { ...rawDeck, name: normalizeDeckName(rawDeck.name) };
+        return deck.name && deck.cards.length ? { deck, status: 'pending', attempts: 0 } : { deck, status: 'failedFinal', attempts: MAX_ATTEMPTS, error: invalid };
+      }),
     );
     const run = ++this.run;
     const existing = await this.loadMine();
@@ -308,8 +316,8 @@ export class EquinoxImport {
     const started = Date.now();
     this.setRow(i, { status: 'current' });
     const row = this.rows()[i];
-    // A cancel, or a new file, while the request was in flight: its answer is dropped.
-    const stale = () => this.cancelled() || run !== this.run;
+    // A cancel, component destroy, or a new file while the request was in flight: its answer is dropped.
+    const stale = () => this.cancelled() || this.destroyed || run !== this.run;
     try {
       // The prints as exported: the decks API keeps the canonical cards (an alt art or promo becomes the deck's own
       // print), the other copies show the user's global alt-art preferences.
@@ -332,7 +340,7 @@ export class EquinoxImport {
       // Cancelled while the deck was being created: it is on the account all the same, shown so
       // while its row is still displayed.
       if (stale()) {
-        if (status === 'imported' && this.rows()[i]?.deck === row.deck) this.setRow(i, { status, error: undefined });
+        if (!this.destroyed && status === 'imported' && this.rows()[i]?.deck === row.deck) this.setRow(i, { status, error: undefined });
         return;
       }
       this.durations.update((d) => [...d, Date.now() - started].slice(-ETA_WINDOW));

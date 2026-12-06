@@ -10,7 +10,7 @@ import { DecksApiService } from '../../shared/domain/decks-api.service';
 import { visibleFormats } from '../../shared/domain/formats';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import type { DeckCardLine, DeckFormat, DeckHero } from '../../shared/domain/models';
-import { localizedText } from '../../shared/domain/models';
+import { MAX_DECK_NAME_LENGTH, localizedText } from '../../shared/domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcInput, AcSegmented, AcSelect } from '../../../ui/fields';
@@ -20,9 +20,13 @@ import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 
 /** Copies of one card at most, as the Equinox import (`equinox-csv.ts`) and the decks API allow. */
 const MAX_QUANTITY = 99;
+/** Maximum distinct references accepted in a single text import batch. */
+const MAX_IMPORT_ROWS = 500;
+/** Maximum unknown references rendered verbatim in the error banner. */
+const MAX_UNKNOWN_DISPLAY = 10;
 
-const DECKLIST_LEADING_QTY = /^(\d{1,3})\s*(?:[x×]\s*|\s+)(ALT_[A-Z0-9_]+)$/i;
-const DECKLIST_TRAILING_QTY = /^(ALT_[A-Z0-9_]+)\s*(?:[x×]\s*|\s+)(\d{1,3})$/i;
+const DECKLIST_LEADING_QTY = /^(\d{1,3})(?:\s*[x×]\s*|\s+)(ALT_[A-Z0-9_]{1,80})$/i;
+const DECKLIST_TRAILING_QTY = /^(ALT_[A-Z0-9_]{1,80})(?:\s*[x×]\s*|\s+)(\d{1,3})$/i;
 
 /** Parses decklist text and also collects unrecognized non-comment lines so typos are never silently dropped. */
 export function parseDecklistDetailed(text: string): {
@@ -79,6 +83,7 @@ export class ImportDeckOverlay {
   private readonly features = inject(FeatureAccess, { optional: true });
   private readonly overlay = inject(AcOverlayService, { optional: true });
   protected readonly bp = inject(AcBreakpointService);
+  protected readonly maxNameLength = MAX_DECK_NAME_LENGTH;
   protected readonly name = signal('');
   protected readonly format = signal<DeckFormat>('standard');
   private readonly formatList = visibleFormats();
@@ -142,6 +147,10 @@ export class ImportDeckOverlay {
       this.error.set($localize`:@@decks.import.noLines:Aucune ligne reconnue. Format attendu : « quantité référence ».`);
       return;
     }
+    if (rows.length > MAX_IMPORT_ROWS) {
+      this.error.set(importErrorMessage(new HttpErrorResponse({ status: 400 })));
+      return;
+    }
     this.setBusy(true);
     this.error.set(null);
     this.api
@@ -161,7 +170,11 @@ export class ImportDeckOverlay {
           const unknown = rows.filter((r) => !byRef.has(r.reference)).map((r) => r.reference);
           if (unknown.length) {
             this.setBusy(false);
-            this.error.set($localize`:@@decks.import.unknownRefs:Références inconnues : ${unknown.join(', ')}:refs:. Corrigez la liste puis réessayez.`);
+            const shown =
+              unknown.length > MAX_UNKNOWN_DISPLAY
+                ? `${unknown.slice(0, MAX_UNKNOWN_DISPLAY).join(', ')} (+${unknown.length - MAX_UNKNOWN_DISPLAY})`
+                : unknown.join(', ');
+            this.error.set($localize`:@@decks.import.unknownRefs:Références inconnues : ${shown}:refs:. Corrigez la liste puis réessayez.`);
             return;
           }
           const heroRows = rows.filter((r) => typeOf(byRef.get(r.reference)!) === 'HERO');
@@ -182,7 +195,7 @@ export class ImportDeckOverlay {
             }
             return cardToLine(card, typeOf(card) === 'HERO' ? 1 : r.quantity);
           });
-          const name = this.name().trim() || $localize`:@@decks.import.defaultName:Deck importé`;
+          const name = this.name().trim().slice(0, MAX_DECK_NAME_LENGTH) || $localize`:@@decks.import.defaultName:Deck importé`;
           const format = this.format();
           if (!this.auth.isLoggedIn()) {
             const deck = this.guests.create({ name, format, hero, deckCards: lines });

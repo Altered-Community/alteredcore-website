@@ -44,10 +44,17 @@ export class AcCardPile {
 
   protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
   protected readonly unique = computed(() => isUniqueReference(this.card().reference));
+  /** Front card print (`prints[0]` when provided, otherwise `card().reference`). */
+  protected readonly frontReference = computed(() => this.prints()?.[0] ?? this.card().reference);
   /** Copies behind the front one (a pile at 0 shows one card). */
   protected readonly behind = computed(() => Array.from({ length: Math.max(0, Math.min(this.quantity(), 3) - 1) }, (_, i) => i));
-  /** The print of each copy behind the front one. */
-  protected readonly layers = computed(() => this.behind().map((i) => ({ i, reference: this.prints()?.[i + 1] ?? this.card().reference })));
+  /** The print of each copy behind the front one, back-most first (`i = 0` at `top: 0`). */
+  protected readonly layers = computed(() => {
+    const indices = this.behind();
+    const prints = this.prints();
+    const fallback = this.card().reference;
+    return indices.map((i) => ({ i, reference: prints?.[indices.length - i] ?? fallback }));
+  });
   protected readonly zoomLabel = computed(() => {
     const n = this.quantity();
     const singular = uiLocale() === 'fr' ? n <= 1 : n === 1;

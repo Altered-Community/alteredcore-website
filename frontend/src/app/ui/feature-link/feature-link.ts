@@ -22,8 +22,11 @@ export class AcFeatureLink {
   readonly path = input.required<string>();
   readonly queryParams = input<Params | null>(null);
   readonly linkClass = input('');
+  /** Optional class used on the non-interactive fallback element when hidden; defaults to `linkClass`. */
+  readonly fallbackClass = input<string | null>(null);
   readonly fallbackTag = input<'span' | 'div'>('span');
   readonly linkClick = output<void>();
 
   protected readonly visible = computed(() => this.features?.isUrlVisible(this.path()) ?? true);
+  protected readonly inactiveClass = computed(() => this.fallbackClass() ?? this.linkClass());
 }

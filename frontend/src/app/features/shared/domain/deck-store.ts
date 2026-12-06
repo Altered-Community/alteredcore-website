@@ -24,6 +24,7 @@ import {
   type DeckHero,
   type DeckWrite,
   type HydratedLine,
+  MAX_DECK_NAME_LENGTH,
   deckLines,
   localizedText,
 } from './models';
@@ -72,6 +73,8 @@ export class DeckStore {
   private loadedId: string | null = null;
   /** Per-deck monotonic edit sequence to preserve edits made while `moveToAccount()` is in flight. */
   private readonly editedDeckSeq = new Map<string, number>();
+  /** Local guest deck IDs awaiting confirmation of the catch-up `PATCH` after `moveToAccount()` with in-flight edits. */
+  private readonly pendingGuestCleanup = new Map<string, string>();
   private lastAuthUser: string | null | undefined = undefined;
   private readonly migratingState = signal(false);
   /** `true` while `moveToAccount()` `POST /api/decks` is in flight. */
@@ -81,11 +84,13 @@ export class DeckStore {
   private readonly autosave = new DeckAutosaveQueue({
     currentDeckId: () => this.deckId(),
     isGuestId: (id) => GuestDeckService.isGuestId(id),
-    canSaveRemote: () => this.auth.isLoggedIn(),
+    canSaveRemote: () => this.auth.isLoggedIn() && this.editable() && !this.migratingState(),
     saveGuest: (id) => this.saveGuestDeck(id),
     buildPayload: () => this.payload(),
     patchRemote: (id, payload, options) => this.decksApi.patch(id, payload, options),
     onRemoteSaved: (saved) => {
+      const currentId = this.deckId();
+      if (currentId) this.cleanupGuestCopy(currentId);
       if (!saved) return;
       this.printModel.absorbAnswer(saved);
       // The verdict on what was sent: the newest the API gave, until the next answer.
@@ -430,17 +435,39 @@ export class DeckStore {
   /** A blank `name` keeps the current one. */
   updateSettings(settings: { hero?: DeckHero; format?: DeckFormat; isPublic?: boolean; name?: string; description?: string }): void {
     if (!this.editable()) return;
+    let changed = false;
     const hero = settings.hero;
     if (hero) {
       const before = this.hero();
-      this.hero.set(plainHero(hero));
-      this.printModel.replaceHero(before, hero);
+      const heroRefChanged = hero.reference !== before?.reference;
+      const heroMetaChanged = hero.name !== before?.name || hero.faction !== before?.faction;
+      if (heroRefChanged || hero.defaultArt !== undefined) {
+        this.hero.set(plainHero(hero));
+        this.printModel.replaceHero(before, hero);
+        changed = true;
+      } else if (heroMetaChanged) {
+        this.hero.set(plainHero(hero));
+        changed = true;
+      }
     }
-    if (settings.format) this.format.set(settings.format);
-    if (settings.isPublic !== undefined) this.isPublic.set(settings.isPublic);
-    if (settings.name?.trim()) this.name.set(settings.name.trim());
-    if (settings.description !== undefined) this.description.set(settings.description);
-    this.markEdited();
+    if (settings.format && settings.format !== this.format()) {
+      this.format.set(settings.format);
+      changed = true;
+    }
+    if (settings.isPublic !== undefined && settings.isPublic !== this.isPublic()) {
+      this.isPublic.set(settings.isPublic);
+      changed = true;
+    }
+    const trimmedName = settings.name?.trim();
+    if (trimmedName && trimmedName !== this.name()) {
+      this.name.set(trimmedName);
+      changed = true;
+    }
+    if (settings.description !== undefined && settings.description !== this.description()) {
+      this.description.set(settings.description);
+      changed = true;
+    }
+    if (changed) this.markEdited();
   }
 
   /** A blank name is shown while typing but not saved. */
@@ -454,7 +481,7 @@ export class DeckStore {
   duplicateName(): string {
     const base = this.name() || 'Deck';
     const raw = $localize`:@@core.deckStore.copyName:${base}:name: (copie)`;
-    const max = 150;
+    const max = MAX_DECK_NAME_LENGTH;
     if (raw.length <= max) return raw;
     const trimmed = base.slice(0, Math.max(0, base.length - (raw.length - max))).trimEnd();
     const at = raw.indexOf(base);
@@ -499,7 +526,7 @@ export class DeckStore {
    */
   makePublic(): Observable<boolean> {
     const id = this.deckId();
-    if (!id || GuestDeckService.isGuestId(id)) return of(false);
+    if (!id || GuestDeckService.isGuestId(id) || !this.editable() || this.migratingState()) return of(false);
     this.actionError.set(null);
     return this.decksApi.patch(id, { isPublic: true }).pipe(
       map(() => {
@@ -519,7 +546,7 @@ export class DeckStore {
    */
   setArchived(archived: boolean): Observable<boolean> {
     const id = this.deckId();
-    if (!id || GuestDeckService.isGuestId(id)) return of(false);
+    if (!id || GuestDeckService.isGuestId(id) || !this.editable() || this.migratingState()) return of(false);
     this.actionError.set(null);
     return this.decksApi.patch(id, { isDraft: archived }).pipe(
       map(() => {
@@ -536,6 +563,7 @@ export class DeckStore {
   delete(): Observable<boolean> {
     const id = this.deckId();
     if (!id) return of(false);
+    this.autosave.cancelPending();
     if (GuestDeckService.isGuestId(id)) {
       this.guests.delete(id);
       this.editedDeckSeq.delete(id);
@@ -547,6 +575,7 @@ export class DeckStore {
       map(() => {
         this.autosave.dropQueued(id);
         this.editedDeckSeq.delete(id);
+        this.pendingGuestCleanup.delete(id);
         if (this.deckId() === id) this.clear();
         return true;
       }),
@@ -596,12 +625,15 @@ export class DeckStore {
     this.autosave.setError(null);
     this.autosave.setSaving(true);
     return this.decksApi.create(body).pipe(
-      map((created) => {
+      switchMap((created) => {
         this.migratingState.set(false);
         this.autosave.setSaving(false);
-        if (this.auth.username() === startUser) {
-          this.createdIds.update((ids) => new Set([...ids, created.id]));
+        // Signed out or switched account mid-flight: never delete the local guest deck or switch onto startUser's deck.
+        if (!this.auth.isLoggedIn() || this.auth.username() !== startUser) {
+          if (this.deckId() === id) this.autosave.setError(saveErrorHead(401));
+          return of(null);
         }
+        this.createdIds.update((ids) => new Set([...ids, created.id]));
         const editedDuringFlight = (this.editedDeckSeq.get(id) ?? 0) !== startSeq;
         if (this.deckId() !== id) {
           // User switched decks while POST was in flight: keep local copy if it gained unsent edits.
@@ -610,16 +642,14 @@ export class DeckStore {
             this.guests.delete(id);
             this.editedDeckSeq.delete(id);
           }
-          return created.id;
+          return of(created.id);
         }
-        // As « Enregistrer sur mon compte » on the decks page: the site builder's copy goes too, or it comes back.
-        this.guests.forgetSiteDeck(id);
-        this.guests.delete(id);
-        this.editedDeckSeq.delete(id);
         this.autosave.cancelPending();
         this.serverId.set(null);
         if (editedDuringFlight) {
-          // Keep in-flight edits in the editor and schedule an immediate autosave onto the new account deck.
+          // Persist latest in-flight edits locally and keep the guest copy until the catch-up PATCH succeeds.
+          this.saveGuestDeck(id);
+          this.pendingGuestCleanup.set(created.id, id);
           this.deckId.set(created.id);
           this.loadedId = created.id;
           this.isGuest.set(false);
@@ -632,10 +662,19 @@ export class DeckStore {
           this.autosave.resetDeckStatus();
           this.actionError.set(null);
           this.autosave.touch();
-          return created.id;
+          return this.autosave.saveNow().pipe(
+            map((ok) => {
+              if (ok) this.cleanupGuestCopy(created.id);
+              return created.id;
+            }),
+          );
         }
+        // As « Enregistrer sur mon compte » on the decks page: the site builder's copy goes too, or it comes back.
+        this.guests.forgetSiteDeck(id);
+        this.guests.delete(id);
+        this.editedDeckSeq.delete(id);
         this.apply({ ...created, hero: created.hero ?? startHero, deckCards: created.deckCards ?? lines, guest: false });
-        return created.id;
+        return of(created.id);
       }),
       catchError((err: unknown) => {
         if (this.deckId() === id) {
@@ -648,6 +687,15 @@ export class DeckStore {
         this.autosave.setSaving(false);
       }),
     );
+  }
+
+  private cleanupGuestCopy(accountDeckId: string): void {
+    const guestId = this.pendingGuestCleanup.get(accountDeckId);
+    if (!guestId) return;
+    this.pendingGuestCleanup.delete(accountDeckId);
+    this.guests.forgetSiteDeck(guestId);
+    this.guests.delete(guestId);
+    this.editedDeckSeq.delete(guestId);
   }
 
   /** Sends the deck again after a failed save (« Réessayer »). */

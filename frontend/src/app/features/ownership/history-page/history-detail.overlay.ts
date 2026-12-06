@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
@@ -48,6 +48,7 @@ export class HistoryDetailOverlay implements OnInit {
   private readonly ref = inject<AcOverlayRef<void, HistoryDetailData>>(AcOverlayRef);
   private readonly overlay = inject(AcOverlayService);
   private readonly catalog = inject(CardCatalogService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly bootstrap = inject(SiteBootstrapService);
 
   protected readonly data = this.ref.data;
@@ -134,7 +135,7 @@ export class HistoryDetailOverlay implements OnInit {
     if (!uniques.length) return;
     try {
       const faces = await firstValueFrom(this.catalog.uniqueFaces(uniques));
-      if (!faces.size) return;
+      if (this.destroyRef.destroyed || !faces.size) return;
       this.uniqueFaces.update((prev) => {
         const next = { ...prev };
         for (const [ref, full] of faces) {

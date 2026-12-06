@@ -225,4 +225,65 @@ describe('AccountPage masked email tooltips', () => {
     expect(el.querySelector('.account-dl')).not.toBeNull();
     http.verify();
   });
+
+  it('hides delete-account section for local_admin accounts and handles newsletter pending state (NCP-010)', async () => {
+    const adminFixture = await mountAccount(
+      makeAccountPayload({
+        accountType: 'local_admin',
+        hasKcSub: false,
+        newsletter: {
+          enabled: true,
+          unavailable: false,
+          blocklisted: false,
+          subscribed: false,
+          emailMasked: 'a•••@local.test',
+          emailFull: 'admin@local.test',
+        },
+      }),
+      null,
+    );
+    const adminEl = adminFixture.nativeElement as HTMLElement;
+    expect(adminEl.textContent).not.toContain('Supprimer mon compte');
+
+    TestBed.resetTestingModule();
+    setRuntimeConfigForTests({
+      user: { id: 42, username: 'Camille', email: 'c@example.com', sub: 'sub-42', isAdmin: false },
+    });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AccountPage);
+    fixture.detectChanges();
+    http.expectOne('/api/v1/site/account').flush(
+      makeAccountPayload({
+        accountType: 'local_user',
+        hasKcSub: false,
+        newsletter: {
+          enabled: true,
+          unavailable: false,
+          blocklisted: false,
+          subscribed: false,
+          emailMasked: 'c•••@example.com',
+          emailFull: 'c@example.com',
+        },
+      }),
+    );
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Supprimer mon compte');
+    const subBtn = Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+      (b.textContent ?? '').includes("M'inscrire"),
+    );
+    expect(subBtn).toBeTruthy();
+    subBtn!.click();
+    const postReq = http.expectOne('/api/v1/site/account');
+    postReq.flush({ ok: true, subscribed: false, status: 'pending' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('en attente de confirmation');
+    http.verify();
+  });
 });

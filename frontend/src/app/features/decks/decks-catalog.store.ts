@@ -8,8 +8,7 @@ import { guestDeckToWrite } from '../shared/domain/deck-print-model';
 import { factionFromReference, toDeckListItem, type DeckListItem } from '../shared/domain/deck-view';
 import { DecksApiService, type PublicDeckPage } from '../shared/domain/decks-api.service';
 import { GuestDeckService } from '../shared/domain/guest-deck.service';
-import { uiLocale } from '../../core/i18n/locale.service';
-import { cardLocale } from '../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../core/i18n/locale.service';
 import { rarityIcon } from '../../ui/chips/rarity';
 import type { AcSuggestion } from '../../ui/fields';
 import { addCommunityPage, EMPTY_COMMUNITY, toCommunityQuery, type CommunityQuery, type CommunityState } from './community-pages';
@@ -20,6 +19,8 @@ import type { Tab } from './decks-url-codec';
 const SEARCH_DEBOUNCE_MS = 300;
 /** Card filter: suggestions wait for a pause in the typing. */
 const SUGGEST_DEBOUNCE_MS = 250;
+/** Cap consecutive auto-chained community pages while client-side multi-faction filtering is active. */
+const MAX_MULTI_FACTION_AUTO_PAGES = 5;
 
 type LikeState = Pick<DeckListItem, 'likes' | 'liked'>;
 
@@ -248,10 +249,25 @@ export class DecksCatalogStore {
         this.patchFilters({ hero: byRef && this.heroes().some((o) => o.value === byRef) ? byRef : '' });
       });
     });
-    // Keeps loading pages while the sentinel stays visible (fast scroll, tall screens).
+    // Keeps loading pages while the sentinel stays visible (fast scroll, tall screens), capped on multi-faction client filters.
+    let lastAutoScope: unknown;
+    let autoChainCount = 0;
     effect(() => {
+      const scope = this.communityScope();
+      const wantMore = this.wantMore();
       const { page, lastPage } = this.communityState();
-      if (!this.wantMore() || this.communityLoading() || this.communityError() || page === 0 || page >= lastPage) return;
+      if (scope !== lastAutoScope) {
+        lastAutoScope = scope;
+        autoChainCount = 0;
+      }
+      if (!wantMore) {
+        autoChainCount = 0;
+        return;
+      }
+      if (this.communityLoading() || this.communityError() || page === 0 || page >= lastPage) return;
+      const multiFaction = this.filters().factions.length >= 2;
+      if (multiFaction && autoChainCount >= MAX_MULTI_FACTION_AUTO_PAGES) return;
+      if (multiFaction) autoChainCount++;
       untracked(() => this.communityPage.set(page + 1));
     });
     // Recover public heroes if auth state changes before heroes loaded (e.g., 401 session expiry fallback to guest),

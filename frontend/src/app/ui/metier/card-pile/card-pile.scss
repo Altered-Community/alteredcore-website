@@ -47,7 +47,7 @@
 .marker {
   position: absolute;
   left: var(--ac-space-1-5);
-  top: var(--ac-space-1-5);
+  top: calc(var(--pile-behind, 0) * var(--pile-offset) + var(--ac-space-1-5));
   width: 24px;
   height: 24px;
   display: flex;

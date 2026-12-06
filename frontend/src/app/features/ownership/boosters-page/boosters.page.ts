@@ -73,16 +73,24 @@ export class BoostersPage {
     effect(() => {
       const enabled = this.ownedEnabled();
       const loggedIn = this.isLoggedIn();
-      if (!enabled || !loggedIn) {
+      const user = loggedIn ? (this.auth.username?.() ?? '') : null;
+      if (!enabled || !loggedIn || user === null) {
         this.loadToken++;
         this.loading.set(false);
+        this.stageOpening.set(false);
         this.boosters.set([]);
+        this.hydratedCards.set({});
+        this.error.set(null);
+        this.authExpired.set(false);
         this.stageIndex.set(null);
         this.stageRevealed.set(null);
         this.unlockBodyScroll();
         return;
       }
-      untracked(() => void this.load());
+      untracked(() => {
+        this.authExpired.set(false);
+        void this.load();
+      });
     });
     effect(() => {
       if (this.stageBooster() !== null) {
@@ -202,11 +210,13 @@ export class BoostersPage {
   protected async revealStagedBooster(): Promise<void> {
     const booster = this.stageBooster();
     if (!booster || booster.quantity <= 0 || this.stageOpening() || !this.ownershipApi.baseUrl) return;
+    const token = this.loadToken;
     this.stageOpening.set(true);
     this.stageRevealed.set(null);
     this.error.set(null);
     try {
       const rawCards = await firstValueFrom(this.ownershipApi.openBooster(booster.boosterTypeKey, 1));
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       const cards = rawCards.map((c) => ({ ...c, reference: this.cardRef(c) }));
       this.seedCards(cards);
       this.stageRevealed.set(cards);
@@ -215,8 +225,9 @@ export class BoostersPage {
           b.boosterTypeKey === booster.boosterTypeKey ? { ...b, quantity: Math.max(0, b.quantity - 1) } : b,
         ),
       );
-      void this.hydrateUniqueCards(cards);
+      void this.hydrateUniqueCards(cards, token);
     } catch (err: unknown) {
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.stageOpening.set(false);
       if (err instanceof HttpErrorResponse && err.status === 401) {
         this.closeStage();
@@ -231,7 +242,9 @@ export class BoostersPage {
       }
       return;
     }
-    this.stageOpening.set(false);
+    if (token === this.loadToken && !this.destroyRef.destroyed) {
+      this.stageOpening.set(false);
+    }
   }
 
   protected cardRef(card: OpenedCard): string {
@@ -277,14 +290,14 @@ export class BoostersPage {
     });
   }
 
-  private async hydrateUniqueCards(cards: readonly OpenedCard[]): Promise<void> {
+  private async hydrateUniqueCards(cards: readonly OpenedCard[], token = this.loadToken): Promise<void> {
     const uniqueBase = cards
       .filter((c) => this.isUnique(c))
       .map((c) => this.cardOf(c));
     if (!uniqueBase.length) return;
     try {
       const faces = await firstValueFrom(this.catalog.uniqueFaces(uniqueBase));
-      if (!faces.size) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed || !faces.size) return;
       this.hydratedCards.update((prev) => {
         const next = { ...prev };
         for (const [ref, full] of faces) {

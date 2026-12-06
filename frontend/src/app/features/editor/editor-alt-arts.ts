@@ -1,5 +1,5 @@
 import { DestroyRef, Service, computed, effect, inject, signal, untracked } from '@angular/core';
-import { EMPTY, type Observable, filter, map, of, switchMap, take, tap } from 'rxjs';
+import { EMPTY, Subject, type Observable, filter, map, merge, of, switchMap, take, tap } from 'rxjs';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../core/auth/auth.service';
 import { basePrint, familyCopies, familyPrints, rankPrints, withRanks } from '../shared/domain/alt-art-defaults';
@@ -39,6 +39,9 @@ export class EditorAltArts implements DeckAltArts {
   private readonly asked = new Set<string>();
   /** Changes waiting for the family of their reference (a card added before its family arrived). */
   private readonly waiting = new Map<string, (() => void)[]>();
+  private readonly requestFailed$ = new Subject<void>();
+  private readonly deckChanged$ = new Subject<void>();
+  private requestErrorSeq = 0;
 
   /** References of the deck (hero included). */
   private readonly deckRefs = computed(() => {
@@ -84,17 +87,24 @@ export class EditorAltArts implements DeckAltArts {
   /** The deck board (« Aperçu »): the prints of a card on one pile, copy 1 in front. Remembered in this browser. */
   readonly stackPrints = storedFlag('rebuilder.board.stackPrints', true);
 
+  /** Keeps alt-art toolbar controls mounted (disabled) during `locked()` migration to avoid layout shifts. */
+  readonly controlsVisible = computed(() => this.enabled() && this.deck.editable());
   /** « Arts des jetons », « Arts par défaut » and the brush: on an editable deck (unlocked). */
-  readonly canChoose = computed(() => this.enabled() && this.deck.editable() && !this.locked());
+  readonly canChoose = computed(() => this.controlsVisible() && !this.locked());
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.waiting.clear());
+    this.destroyRef.onDestroy(() => {
+      this.waiting.clear();
+      this.requestFailed$.complete();
+      this.deckChanged$.complete();
+    });
     let lastDeckId = untracked(() => this.deck.deckId());
     effect(() => {
       const currentDeckId = this.deck.deckId();
       if (currentDeckId !== lastDeckId) {
         lastDeckId = currentDeckId;
         this.waiting.clear();
+        this.deckChanged$.next();
       }
     });
     effect(() => {
@@ -157,11 +167,17 @@ export class EditorAltArts implements DeckAltArts {
             }
           },
           error: () => {
-            // Allow retry when `OwnershipApiService.altArtChoices()` propagates transient errors.
+            // Allow retry when `OwnershipApiService.altArtChoices()` propagates transient errors,
+            // and fall back queued `setQuantity()` clicks for the same deck so edits are not silently lost.
+            const sameDeck = this.deck.deckId() === requestDeckId;
             for (const ref of chunk) {
               this.asked.delete(ref);
+              const run = this.waiting.get(ref);
               this.waiting.delete(ref);
+              if (sameDeck) run?.forEach((f) => f());
             }
+            this.requestErrorSeq++;
+            this.requestFailed$.next();
           },
         });
     }
@@ -332,10 +348,23 @@ export class EditorAltArts implements DeckAltArts {
     if (choice) this.deck.pinPrints(card, choice, this.members(choice), []);
   }
 
-  /** « Arts par défaut », once the deck's families are known: `false` when the deck pinned no print. */
+  /** « Arts par défaut », once the deck's families are known: `false` when the deck pinned no print, switched, or loading failed. */
   applyDefaults(): Observable<boolean> {
     if (this.locked()) return of(false);
-    return this.ready$.pipe(map(() => (this.locked() ? false : this.deck.clearPins())));
+    const targetDeckId = this.deck.deckId();
+    if (this.ready()) return of(this.deck.clearPins());
+    const errSeqBefore = this.requestErrorSeq;
+    this.request(this.deckRefs());
+    if (this.requestErrorSeq !== errSeqBefore) return of(false);
+    if (this.ready()) return of(!this.locked() && this.deck.deckId() === targetDeckId ? this.deck.clearPins() : false);
+    return merge(
+      this.ready$.pipe(map(() => true)),
+      this.requestFailed$.pipe(map(() => false)),
+      this.deckChanged$.pipe(map(() => false)),
+    ).pipe(
+      take(1),
+      map((ok) => (ok && !this.locked() && this.deck.deckId() === targetDeckId ? this.deck.clearPins() : false)),
+    );
   }
 
   /** Opens the per-card alt-art brush overlay when the card has several illustrations (`DeckAltArts`). */

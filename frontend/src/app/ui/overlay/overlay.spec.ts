@@ -202,4 +202,26 @@ describe('AcOverlayRef close guard', () => {
     vi.spyOn(history, 'go').mockImplementation(() => undefined);
     ref.close();
   });
+
+  it('closes stacked upper root dialogs when a lower root overlay is closed (NUB-006)', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const overlay = TestBed.inject(AcOverlayService);
+    vi.spyOn(history, 'go').mockImplementation(() => undefined);
+
+    const lower = overlay.open(TestContent, { title: 'Lower' });
+    const upper = overlay.open(TestContent, { title: 'Upper' });
+    TestBed.tick();
+    expect(document.querySelectorAll('[role="dialog"]').length).toBe(2);
+
+    const upperClosed = vi.fn();
+    upper.afterClosed.subscribe(upperClosed);
+
+    lower.close();
+    TestBed.tick();
+
+    expect(overlay.openCount).toBe(0);
+    expect(upperClosed).toHaveBeenCalledTimes(1);
+    expect(upperClosed).toHaveBeenCalledWith(undefined);
+    expect(document.querySelectorAll('[role="dialog"]').length).toBe(0);
+  });
 });

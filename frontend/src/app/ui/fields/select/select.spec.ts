@@ -164,4 +164,35 @@ describe('AcSelect (ac-listbox)', () => {
     fixture.detectChanges();
     expect(panel()).toBeNull();
   });
+
+  it('calls CVA onTouched on blur/Tab leaving the control and binds validation ARIA attributes (NUB-009)', () => {
+    const { trigger, fixture, key } = setup(HEROES, '', {
+      required: true,
+      invalid: true,
+      describedBy: 'hero-err',
+    });
+    expect(trigger.getAttribute('aria-required')).toBe('true');
+    expect(trigger.getAttribute('aria-invalid')).toBe('true');
+    expect(trigger.getAttribute('aria-describedby')).toBe('hero-err');
+
+    const touched = vi.fn();
+    fixture.componentInstance.registerOnTouched(touched);
+
+    // Moving focus out while closed marks touched
+    trigger.dispatchEvent(new FocusEvent('focusout', { relatedTarget: null, bubbles: true }));
+    expect(touched).toHaveBeenCalledTimes(1);
+
+    // Opening and moving focus into the search input does NOT mark touched
+    touched.mockClear();
+    trigger.click();
+    fixture.detectChanges();
+    const search = panel()!.querySelector<HTMLInputElement>('.ac-listbox__search input')!;
+    trigger.dispatchEvent(new FocusEvent('focusout', { relatedTarget: search, bubbles: true }));
+    expect(touched).not.toHaveBeenCalled();
+
+    // Pressing Tab dismisses the panel and marks touched
+    key(search, 'Tab');
+    expect(panel()).toBeNull();
+    expect(touched).toHaveBeenCalledTimes(1);
+  });
 });

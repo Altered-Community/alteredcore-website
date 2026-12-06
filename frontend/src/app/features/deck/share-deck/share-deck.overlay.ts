@@ -60,9 +60,14 @@ export class ShareDeckOverlay {
   protected readonly qr = computed(() => qrPath(this.url));
   protected readonly qrLabel = $localize`:@@deck.share.qr:QR code du lien`;
   private copiedTimer?: ReturnType<typeof setTimeout>;
+  private destroyed = false;
 
   constructor() {
-    this.destroyRef.onDestroy(() => clearTimeout(this.copiedTimer));
+    this.ref.closeGuard.set(() => !this.busy());
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      clearTimeout(this.copiedTimer);
+    });
   }
 
   protected makePublic(): void {
@@ -83,10 +88,12 @@ export class ShareDeckOverlay {
     this.copyError.set(null);
     try {
       await navigator.clipboard.writeText(this.url);
+      if (this.destroyed) return;
       this.copied.set(true);
       clearTimeout(this.copiedTimer);
       this.copiedTimer = setTimeout(() => this.copied.set(false), 2000);
     } catch {
+      if (this.destroyed) return;
       this.copied.set(false);
       this.copyError.set($localize`:@@deck.page.copyFailed:Copie impossible dans ce navigateur.`);
     }

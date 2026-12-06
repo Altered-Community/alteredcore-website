@@ -14,7 +14,7 @@
       (click)="selectFaction('intro')"
       (keydown)="onFactionTabKeydown($event, 0)"
     >
-      <i class="fa-kit fa-ext-coreset discover-chip__icon" aria-hidden="true"></i>
+      <span class="discover-chip__icon" aria-hidden="true"><ac-icon name="fa-kit fa-ext-coreset" /></span>
       <span class="discover-chip__name">{{ t('world.intro.name') }}</span>
     </button>
     @for (f of factions; track f.slug) {
@@ -50,7 +50,7 @@
         <p class="discover-faction__copy">{{ t('world.intro.' + b + '.body') }}</p>
       }
     </div>
-    <figure class="discover-set" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()">
+    <figure class="discover-set" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()" (focusin)="pauseCarousel()" (focusout)="onContainerFocusOut($event)">
       <img
         class="discover-set__img"
         [class.is-changing]="setArtChanging()"
@@ -88,7 +88,7 @@
           {{ factionLinkLabel(f.code, f.slug) }} <ac-icon name="arrow-right" [size]="14" />
         </ac-feature-link>
       </div>
-      <div class="discover-faction__art" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()">
+      <div class="discover-faction__art" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()" (focusin)="pauseCarousel()" (focusout)="onContainerFocusOut($event)">
         @let pair = factionArt(f.marker);
         <figure class="discover-art" data-slot="hero">
           <div class="discover-art__frame" [class.ac-skeleton]="!pair.hero.loaded">

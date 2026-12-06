@@ -82,6 +82,41 @@ describe('LocaleService & cardLocale', () => {
     http.verify();
   });
 
+  it('normalizes leading double slashes and rejects backslashes when stripping ?lang= (NCS-003)', async () => {
+    const replaced: string[] = [];
+    const fakeDoc = {
+      documentElement: { lang: 'fr' },
+      getElementById: () => null,
+      defaultView: {
+        location: {
+          pathname: '//evil.com',
+          search: '?lang=fr&x=1',
+          hash: '',
+          reload: () => undefined,
+          replace: (url: string) => replaced.push(url),
+        },
+      },
+    };
+    setRuntimeConfigForTests({ lang: 'fr', uiLang: 'fr' });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+    });
+    const locale = TestBed.inject(LocaleService);
+    const http = TestBed.inject(HttpTestingController);
+
+    const p1 = locale.switchLanguage('en');
+    http.expectOne('/api/v1/site/lang').flush({ ok: true, lang: 'en', uiLang: 'en' });
+    await p1;
+    expect(replaced[0]).toBe('/evil.com?x=1');
+
+    fakeDoc.defaultView.location.pathname = '/\\evil.com';
+    const p2 = locale.switchLanguage('de');
+    http.expectOne('/api/v1/site/lang').flush({ ok: true, lang: 'de', uiLang: 'en' });
+    await p2;
+    expect(replaced[1]).toBe('/');
+    http.verify();
+  });
+
   it('switchLanguage refreshes CSRF and retries once after HTTP 403', async () => {
     let reloaded = false;
     const fakeDoc = {

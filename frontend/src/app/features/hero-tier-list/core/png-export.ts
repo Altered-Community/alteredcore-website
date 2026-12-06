@@ -24,6 +24,10 @@ const GAP = 8;
 /** Vertical anchor of the crop in the full art (744 × 1039): the heroes' faces sit in the upper third. */
 const ART_FOCUS_Y = 0.22;
 const FONT = "'Figtree', system-ui, sans-serif";
+/** Safety ceiling below iOS Safari/WebKit's 16,777,216 px canvas backing-store limit. */
+export const MAX_CANVAS_AREA = 16_770_000;
+const MAX_CANVAS_SIDE = 16_384;
+export const ART_LOAD_TIMEOUT_MS = 10_000;
 
 /**
  * Draws the tier list on a canvas, as a PNG: title, one row per tier (its colour and name, then its heroes' full
@@ -52,65 +56,74 @@ export async function renderTierListPng(input: ExportInput): Promise<Blob> {
   const footer = 56;
   const height = header + input.rows.reduce((sum, r) => sum + rowHeight(r.heroes.length) + GAP, 0) + footer;
 
-  const scale = 2;
+  const areaScale = Math.sqrt(MAX_CANVAS_AREA / (WIDTH * height));
+  const sideScale = MAX_CANVAS_SIDE / Math.max(WIDTH, height);
+  const scale = Math.min(2, areaScale, sideScale);
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH * scale;
-  canvas.height = height * scale;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('canvas 2D unavailable');
-  ctx.scale(scale, scale);
+  canvas.width = Math.max(1, Math.floor(WIDTH * scale));
+  canvas.height = Math.max(1, Math.floor(height * scale));
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas 2D unavailable');
+    ctx.scale(scale, scale);
 
-  ctx.fillStyle = color.bg;
-  ctx.fillRect(0, 0, WIDTH, height);
+    ctx.fillStyle = color.bg;
+    ctx.fillRect(0, 0, WIDTH, height);
 
-  ctx.fillStyle = color.text;
-  ctx.font = `800 40px ${FONT}`;
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(input.title, PAD, PAD + 36, WIDTH - 2 * PAD);
-  ctx.fillStyle = color.muted;
-  ctx.font = `600 18px ${FONT}`;
-  ctx.fillText(input.subtitle, PAD, PAD + 68, WIDTH - 2 * PAD);
-
-  let y = header;
-  for (const { tier, heroes } of input.rows) {
-    const h = rowHeight(heroes.length);
-    const x0 = PAD;
-    const rowWidth = WIDTH - 2 * PAD;
-
-    roundRect(ctx, x0, y, rowWidth, h, 14);
-    ctx.fillStyle = color.row;
-    ctx.fill();
-    ctx.strokeStyle = color.border;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    ctx.save();
-    roundRect(ctx, x0, y, LABEL, h, [14, 0, 0, 14]);
-    ctx.fillStyle = token(`--ac-tier-${tier.color}`);
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = color.onTier;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const labelSize = tier.name.length <= 3 ? 44 : tier.name.length <= 8 ? 26 : 20;
-    ctx.font = `800 ${labelSize}px ${FONT}`;
-    wrapText(ctx, tier.name, x0 + LABEL / 2, y + h / 2, LABEL - 20, labelSize * 1.15, 3);
-    ctx.textAlign = 'left';
+    ctx.fillStyle = color.text;
+    ctx.font = `800 40px ${FONT}`;
     ctx.textBaseline = 'alphabetic';
+    ctx.fillText(input.title, PAD, PAD + 36, WIDTH - 2 * PAD);
+    ctx.fillStyle = color.muted;
+    ctx.font = `600 18px ${FONT}`;
+    ctx.fillText(input.subtitle, PAD, PAD + 68, WIDTH - 2 * PAD);
 
-    heroes.forEach((hero, i) => {
-      const x = x0 + LABEL + GAP + (i % cols) * (TILE_W + GAP);
-      const ty = y + GAP + Math.floor(i / cols) * (TILE_H + GAP);
-      drawTile(ctx, hero, images.get(hero.id) ?? null, x, ty, token(FACTION_TOKENS[hero.faction]), color);
-    });
-    y += h + GAP;
+    let y = header;
+    for (const { tier, heroes } of input.rows) {
+      const h = rowHeight(heroes.length);
+      const x0 = PAD;
+      const rowWidth = WIDTH - 2 * PAD;
+
+      roundRect(ctx, x0, y, rowWidth, h, 14);
+      ctx.fillStyle = color.row;
+      ctx.fill();
+      ctx.strokeStyle = color.border;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.save();
+      roundRect(ctx, x0, y, LABEL, h, [14, 0, 0, 14]);
+      ctx.fillStyle = token(`--ac-tier-${tier.color}`);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = color.onTier;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const labelSize = tier.name.length <= 3 ? 44 : tier.name.length <= 8 ? 26 : 20;
+      ctx.font = `800 ${labelSize}px ${FONT}`;
+      wrapText(ctx, tier.name, x0 + LABEL / 2, y + h / 2, LABEL - 20, labelSize * 1.15, 3);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      heroes.forEach((hero, i) => {
+        const x = x0 + LABEL + GAP + (i % cols) * (TILE_W + GAP);
+        const ty = y + GAP + Math.floor(i / cols) * (TILE_H + GAP);
+        drawTile(ctx, hero, images.get(hero.id) ?? null, x, ty, token(FACTION_TOKENS[hero.faction]), color);
+      });
+      y += h + GAP;
+    }
+
+    ctx.fillStyle = color.muted;
+    ctx.font = `600 14px ${FONT}`;
+    ctx.fillText(input.credit, PAD, height - PAD + 12, WIDTH - 2 * PAD);
+
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG unavailable'))), 'image/png'),
+    );
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
-
-  ctx.fillStyle = color.muted;
-  ctx.font = `600 14px ${FONT}`;
-  ctx.fillText(input.credit, PAD, height - PAD + 12, WIDTH - 2 * PAD);
-
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG unavailable'))), 'image/png'));
 }
 
 function drawTile(
@@ -154,16 +167,38 @@ function drawTile(
   ctx.restore();
 }
 
-function loadArt(hero: Hero): Promise<HTMLImageElement | null> {
+function loadArt(hero: Hero, timeoutMs = ART_LOAD_TIMEOUT_MS): Promise<HTMLImageElement | null> {
   const sources = heroArtSources(hero);
   return new Promise((resolve) => {
+    let settled = false;
+    let activeImg: HTMLImageElement | null = null;
+    const finish = (result: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (activeImg) {
+        activeImg.onload = null;
+        activeImg.onerror = null;
+        activeImg = null;
+      }
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
     const tryAt = (i: number) => {
-      if (i >= sources.length) return resolve(null);
+      if (settled) return;
+      if (i >= sources.length) return finish(null);
       const img = new Image();
+      activeImg = img;
       img.crossOrigin = 'anonymous';
       img.decoding = 'async';
-      img.onload = () => (img.naturalWidth > 0 && img.naturalHeight > 0 ? resolve(img) : tryAt(i + 1));
-      img.onerror = () => tryAt(i + 1);
+      img.onload = () => {
+        if (settled) return;
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) finish(img);
+        else tryAt(i + 1);
+      };
+      img.onerror = () => {
+        if (!settled) tryAt(i + 1);
+      };
       img.src = sources[i];
     };
     tryAt(0);

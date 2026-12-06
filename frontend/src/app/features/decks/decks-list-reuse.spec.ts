@@ -36,6 +36,7 @@ describe('DecksListReuseStrategy', () => {
       providers: [
         { provide: RouteReuseStrategy, useClass: DecksListReuseStrategy },
         provideRouter([
+          { path: '', component: Other },
           { path: 'pages/decks', component: List },
           { path: 'pages/decks/:id', component: Deck },
           { path: 'pages/news', component: Other },
@@ -123,5 +124,19 @@ describe('DecksListReuseStrategy', () => {
     await router.navigateByUrl('/pages/decks?tab=community&faction=AX');
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.directive(List)).componentInstance).not.toBe(deepLinked);
+  });
+
+  it('discards the detached list when navigating to the home route with path === "" (NDK-004)', async () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await router.navigateByUrl('/pages/decks?tab=community');
+    fixture.detectChanges();
+    const first = fixture.debugElement.query(By.directive(List)).componentInstance as List;
+
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    await router.navigateByUrl('/pages/decks?tab=community');
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(List)).componentInstance).not.toBe(first);
   });
 });

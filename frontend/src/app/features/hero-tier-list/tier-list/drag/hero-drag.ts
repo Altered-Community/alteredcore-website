@@ -365,7 +365,9 @@ export class HeroDrag {
         return;
       }
       if (!back && target) {
-        this.store.apply((r) => moveRanking(r, s.heroId, target));
+        const heroMap = (this.store as { heroById?: () => ReadonlyMap<string, unknown> }).heroById?.();
+        const visibleIds = heroMap ? new Set(heroMap.keys()) : undefined;
+        this.store.apply((r) => moveRanking(r, s.heroId, target, visibleIds));
       }
       this.dragging.set(null);
       this.target.set(null);
@@ -514,9 +516,41 @@ function contains(r: DOMRect, x: number, y: number): boolean {
   return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
+/** Maps a visible DOM drop index (among resolved heroes excluding `heroId`) to the raw splice index in `heroes`. */
+function visibleToRawIndex(
+  heroes: readonly string[],
+  heroId: string,
+  visibleIndex: number,
+  visibleIds?: ReadonlySet<string>,
+): number {
+  const others = heroes.filter((id) => id !== heroId);
+  if (!visibleIds) return Math.max(0, Math.min(visibleIndex, others.length));
+  const target = Math.max(0, visibleIndex);
+  let seen = 0;
+  for (let i = 0; i < others.length; i++) {
+    if (!visibleIds.has(others[i])) continue;
+    if (seen === target) return i;
+    seen++;
+  }
+  return others.length;
+}
+
 /** The ranking with the hero at `target`; the same ranking (no history entry) when it is already there. */
-function moveRanking(r: Ranking, heroId: string, target: DropTarget): Ranking {
+export function moveRanking(
+  r: Ranking,
+  heroId: string,
+  target: DropTarget,
+  visibleIds?: ReadonlySet<string>,
+): Ranking {
   const tier = tierOf(r, heroId);
-  if (target.list === POOL_LIST ? !tier : tier?.id === target.list && tier.heroes.indexOf(heroId) === target.index) return r;
-  return moveHero(r, heroId, target.list === POOL_LIST ? null : target.list, target.index);
+  if (target.list === POOL_LIST) {
+    return !tier ? r : moveHero(r, heroId, null, target.index);
+  }
+  if (tier?.id === target.list) {
+    const visibleInTier = visibleIds ? tier.heroes.filter((id) => visibleIds.has(id)) : tier.heroes;
+    if (visibleInTier.indexOf(heroId) === target.index) return r;
+  }
+  const dest = r.tiers.find((t) => t.id === target.list);
+  const rawIndex = dest ? visibleToRawIndex(dest.heroes, heroId, target.index, visibleIds) : target.index;
+  return moveHero(r, heroId, target.list, rawIndex);
 }

@@ -8,8 +8,10 @@ import { AcIcon } from '../../../ui/icon';
 import {
   brandsForEvent,
   buildCalendarCells,
+  cachedDateTimeFormat,
   formatEventStartLocal,
   monthStart,
+  safeFormatDate,
   toIsoDate,
   type BgaEvent,
   type CalendarCell,
@@ -56,6 +58,8 @@ export class EventsPage implements OnInit {
   private fetchSeq = 0;
 
   protected readonly loading = signal(true);
+  protected readonly searching = signal(false);
+  protected readonly geoBusy = signal(false);
   protected readonly payload = signal<EventsStatePayload | null>(null);
   protected readonly activeTab = signal<EventsTab>('calendar');
   protected readonly calendarSource = signal<SourceFilter>('all');
@@ -76,20 +80,14 @@ export class EventsPage implements OnInit {
   protected readonly radiusOptions = [10, 25, 50, 100, 200, 500];
 
   protected readonly dateLocale = computed(() => {
-    const lang = (this.bootstrap.uiLang() || '').trim().toLowerCase();
+    const lang = (this.bootstrap.uiLang() || '').trim().toLowerCase().replace(/_/g, '-');
     return LOCALE_MAP[lang] ?? (lang || 'en-US');
   });
 
   protected readonly bgaExportedAtFormatted = computed(() => {
     const raw = this.payload()?.bgaExportedAt;
     if (!raw) return '';
-    const d = new Date(raw);
-    if (Number.isNaN(d.getTime())) return raw;
-    try {
-      return new Intl.DateTimeFormat(this.dateLocale(), { dateStyle: 'short', timeStyle: 'short' }).format(d);
-    } catch {
-      return raw;
-    }
+    return safeFormatDate(this.dateLocale(), { dateStyle: 'short', timeStyle: 'short' }, new Date(raw), raw);
   });
 
   protected readonly physicalCount = computed(() => this.payload()?.physical.length ?? 0);
@@ -105,10 +103,9 @@ export class EventsPage implements OnInit {
     return p.bga.filter((b) => (!fmt || b.format === fmt) && (!deck || b.deck_format === deck) && (!pace || b.game_pace === pace));
   });
 
-  protected readonly calendarMonthLabel = computed(() => {
-    const d = this.currentMonth();
-    return new Intl.DateTimeFormat(this.dateLocale(), { month: 'long', year: 'numeric' }).format(d);
-  });
+  protected readonly calendarMonthLabel = computed(() =>
+    safeFormatDate(this.dateLocale(), { month: 'long', year: 'numeric' }, this.currentMonth(), ''),
+  );
 
   protected readonly calendarCells = computed<CalendarCell[]>(() =>
     buildCalendarCells(this.payload(), this.currentMonth(), this.calendarSource(), toIsoDate(new Date()), this.dateLocale()),
@@ -131,13 +128,16 @@ export class EventsPage implements OnInit {
     if (!dk) return '';
     const [y, m, d] = dk.split('-').map(Number);
     if (!y || !m || !d) return dk;
-    return new Intl.DateTimeFormat(this.dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(
+    return safeFormatDate(
+      this.dateLocale(),
+      { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
       new Date(y, m - 1, d),
+      dk,
     );
   });
 
   protected readonly weekdayLabels = computed(() => {
-    const fmt = new Intl.DateTimeFormat(this.dateLocale(), { weekday: 'short', timeZone: 'UTC' });
+    const fmt = cachedDateTimeFormat(this.dateLocale(), { weekday: 'short', timeZone: 'UTC' });
     // 2024-01-01 is a Monday; iterate Mon..Sun in UTC.
     return Array.from({ length: 7 }, (_, i) => {
       const label = fmt.format(new Date(Date.UTC(2024, 0, 1 + i))).replace(/\.$/, '');
@@ -168,13 +168,18 @@ export class EventsPage implements OnInit {
     const [y, m, d] = cell.dateKey.split('-').map(Number);
     const dateLabel =
       y && m && d
-        ? new Intl.DateTimeFormat(this.dateLocale(), {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric',
-            timeZone: 'UTC',
-          }).format(new Date(Date.UTC(y, m - 1, d)))
+        ? safeFormatDate(
+            this.dateLocale(),
+            {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+              timeZone: 'UTC',
+            },
+            new Date(Date.UTC(y, m - 1, d)),
+            cell.dateKey,
+          )
         : cell.dateKey;
     const parts: string[] = [dateLabel];
     if (cell.physicalCount > 0) parts.push(`${cell.physicalCount} ${this.sourcePhysicalLabel}`);
@@ -221,8 +226,11 @@ export class EventsPage implements OnInit {
   }
 
   protected async searchPhysical(): Promise<void> {
-    await this.fetchState(true);
-    if (!this.destroyRef.destroyed) this.activeTab.set('physical');
+    const tabBefore = this.activeTab();
+    const applied = await this.fetchState(true);
+    if (applied && !this.destroyRef.destroyed && this.activeTab() === tabBefore) {
+      this.activeTab.set('physical');
+    }
   }
 
   protected async resetPhysical(): Promise<void> {
@@ -236,20 +244,26 @@ export class EventsPage implements OnInit {
   }
 
   protected geolocate(): void {
+    if (this.geoBusy() || this.destroyRef.destroyed) return;
     this.geoError.set('');
     if (!navigator.geolocation) {
       this.geoError.set($localize`:@@events.geoUnsupported:La géolocalisation n’est pas prise en charge par ce navigateur.`);
       return;
     }
+    this.geoBusy.set(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (this.destroyRef.destroyed) return;
-        this.coords.set({ lat: pos.coords.latitude, lon: pos.coords.longitude });
-        this.city.set(`${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)}`);
+        this.geoBusy.set(false);
+        const lat = Math.round(pos.coords.latitude * 1000) / 1000;
+        const lon = Math.round(pos.coords.longitude * 1000) / 1000;
+        this.coords.set({ lat, lon });
+        this.city.set(`${lat.toFixed(3)}, ${lon.toFixed(3)}`);
         void this.searchPhysical();
       },
       () => {
         if (this.destroyRef.destroyed) return;
+        this.geoBusy.set(false);
         this.geoError.set($localize`:@@events.geoError:Impossible de récupérer votre position.`);
       },
       { timeout: 8000 },
@@ -262,9 +276,11 @@ export class EventsPage implements OnInit {
     this.bgaPace.set('');
   }
 
-  private async fetchState(withFilters = false): Promise<void> {
+  private async fetchState(withFilters = false): Promise<boolean> {
     const seq = ++this.fetchSeq;
-    this.loading.set(true);
+    const isInitial = this.payload() === null;
+    if (isInitial) this.loading.set(true);
+    else this.searching.set(true);
     let params = new HttpParams();
     if (withFilters) {
       const c = this.city().trim();
@@ -281,10 +297,11 @@ export class EventsPage implements OnInit {
       const data = await firstValueFrom(
         this.http.get<EventsStatePayload>(this.bootstrap.siteUrl('/api/events/state'), { params }),
       );
-      if (this.destroyRef.destroyed || seq !== this.fetchSeq) return;
+      if (this.destroyRef.destroyed || seq !== this.fetchSeq) return false;
       this.payload.set(data);
+      return true;
     } catch {
-      if (this.destroyRef.destroyed || seq !== this.fetchSeq) return;
+      if (this.destroyRef.destroyed || seq !== this.fetchSeq) return false;
       this.payload.set({
         error: true,
         isSearch: withFilters,
@@ -298,9 +315,11 @@ export class EventsPage implements OnInit {
         frontierLogoUrl: '',
         eventBrands: [],
       });
+      return true;
     } finally {
       if (!this.destroyRef.destroyed && seq === this.fetchSeq) {
         this.loading.set(false);
+        this.searching.set(false);
       }
     }
   }

@@ -6,6 +6,9 @@ export function visibleRows(opts: { top: number; viewport: number; rowHeight: nu
   end: number;
 } {
   const { top, viewport, rowHeight, overscan, rowCount } = opts;
+  if (!Number.isFinite(rowHeight) || rowHeight <= 0 || rowCount <= 0) {
+    return { start: 0, end: 0 };
+  }
   const margin = viewport * overscan;
   const start = Math.min(rowCount, Math.max(0, Math.floor((-top - margin) / rowHeight)));
   const end = Math.min(rowCount, Math.max(start, Math.ceil((-top + viewport + margin) / rowHeight)));
@@ -53,7 +56,7 @@ export class AcVirtualGrid<T> {
   /** The last item is rendered: time for the tail. */
   readonly atEnd = computed(() => this.last() >= this.items().length);
   /** Whole pixels, so the rendered rows stay on the pixel grid; each rounding is under half a pixel, it does not add up. */
-  protected readonly padTop = computed(() => Math.round(this.rows().start * this.rowHeight()));
+  protected readonly padTop = computed(() => Math.round(Math.min(this.rows().start, this.rowCount()) * this.rowHeight()));
   protected readonly padBottom = computed(() =>
     this.rowHeight() ? Math.round(Math.max(0, this.rowCount() - Math.max(this.rows().start, this.rows().end)) * this.rowHeight()) : 0,
   );
@@ -69,6 +72,7 @@ export class AcVirtualGrid<T> {
     // New pages or a new query: recompute the rows once the list is rendered.
     effect(() => {
       this.items();
+      this.overscan();
       if (typeof requestAnimationFrame !== 'undefined') schedule();
     });
 
@@ -96,6 +100,7 @@ export class AcVirtualGrid<T> {
   /** Columns from the computed grid template, row height from the first cell (fractional, so padding does not drift). */
   private measure(): void {
     const el = this.host.nativeElement;
+    if (!el.isConnected || this.items().length === 0) return;
     const cell = el.firstElementChild;
     if (!cell) return;
     const height = cell.getBoundingClientRect().height;
@@ -107,11 +112,18 @@ export class AcVirtualGrid<T> {
 
   private update(done: () => void): void {
     done();
+    const el = this.host.nativeElement;
+    if (!el.isConnected) return;
+    if (this.items().length === 0) {
+      const cur = this.rows();
+      if (cur.start !== 0 || cur.end !== 0) this.rows.set({ start: 0, end: 0 });
+      return;
+    }
     if (!this.rowHeight()) this.measure();
     const rowHeight = this.rowHeight();
     if (!rowHeight) return;
     const next = visibleRows({
-      top: this.host.nativeElement.getBoundingClientRect().top,
+      top: el.getBoundingClientRect().top,
       viewport: innerHeight,
       rowHeight,
       overscan: this.overscan(),

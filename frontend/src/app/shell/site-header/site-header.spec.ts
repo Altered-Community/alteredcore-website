@@ -3,11 +3,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 import { initRuntimeBootstrap, resetRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { AcSiteHeader } from './site-header';
 
 describe('AcSiteHeader navigation links', () => {
   afterEach(() => {
+    document.body.style.overflow = '';
+    vi.restoreAllMocks();
     resetRuntimeConfigForTests();
     document.getElementById('ac-bootstrap')?.remove();
   });
@@ -175,5 +178,138 @@ describe('AcSiteHeader navigation links', () => {
     TestBed.flushEffects();
     const adminLink = el.querySelector<HTMLAnchorElement>('.az-account-menu a[href$="/admin/"]');
     expect(adminLink?.getAttribute('href')).toBe('/sub/admin/');
+    expect(el.querySelector('#ac-account-menu button.az-am-close[cdkFocusInitial]')).not.toBeNull();
+  });
+
+  it('closes the mobile menu and unlocks body scroll on resize to >= 768px and on outside click (NCS-001)', () => {
+    let isDesktop = false;
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: isDesktop,
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      })),
+    });
+    try {
+      const script = document.createElement('script');
+      script.id = 'ac-bootstrap';
+      script.type = 'application/json';
+      script.textContent = JSON.stringify({ baseUrl: '', nav: [] });
+      document.body.appendChild(script);
+      initRuntimeBootstrap(document);
+
+      TestBed.configureTestingModule({
+        imports: [AcSiteHeader],
+        providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+      });
+
+      const fixture = TestBed.createComponent(AcSiteHeader);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      document.body.appendChild(el);
+      try {
+        const burger = el.querySelector<HTMLButtonElement>('.az-burger')!;
+        burger.click();
+        fixture.detectChanges();
+        expect(el.querySelector('#ac-mobile-menu')).not.toBeNull();
+        expect(document.body.style.overflow).toBe('hidden');
+
+        // Transition viewport to >= 768px
+        isDesktop = true;
+        window.dispatchEvent(new Event('resize'));
+        fixture.detectChanges();
+        expect(el.querySelector('#ac-mobile-menu')).toBeNull();
+        expect(document.body.style.overflow).toBe('');
+
+        // Re-open on mobile and click outside
+        isDesktop = false;
+        burger.click();
+        fixture.detectChanges();
+        expect(el.querySelector('#ac-mobile-menu')).not.toBeNull();
+
+        const outside = document.createElement('div');
+        document.body.appendChild(outside);
+        try {
+          outside.click();
+          fixture.detectChanges();
+          expect(el.querySelector('#ac-mobile-menu')).toBeNull();
+          expect(document.body.style.overflow).toBe('');
+        } finally {
+          outside.remove();
+        }
+      } finally {
+        fixture.destroy();
+        el.remove();
+      }
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: origMatchMedia });
+    }
+  });
+
+  it('renders accessible cdkFocusInitial close buttons inside mobile and account dialogs and restores focus (NCS-002, NCS-009)', () => {
+    const script = document.createElement('script');
+    script.id = 'ac-bootstrap';
+    script.type = 'application/json';
+    script.textContent = JSON.stringify({
+      baseUrl: '',
+      nav: [],
+      user: { id: 1, username: 'alice', email: 'alice@example.test', sub: 's1', isAdmin: false },
+    });
+    document.body.appendChild(script);
+    initRuntimeBootstrap(document);
+
+    TestBed.configureTestingModule({
+      imports: [AcSiteHeader],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+    });
+
+    const fixture = TestBed.createComponent(AcSiteHeader);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    try {
+      const burger = el.querySelector<HTMLButtonElement>('.az-burger')!;
+      const burgerFocusSpy = vi.spyOn(burger, 'focus');
+      burger.click();
+      fixture.detectChanges();
+
+      const mmClose = el.querySelector<HTMLButtonElement>('#ac-mobile-menu button.az-mm-close[cdkFocusInitial]');
+      expect(mmClose).not.toBeNull();
+      expect(mmClose?.getAttribute('type')).toBe('button');
+      expect(mmClose?.getAttribute('aria-label')).toBeTruthy();
+      mmClose!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('#ac-mobile-menu')).toBeNull();
+      expect(burgerFocusSpy).toHaveBeenCalledTimes(1);
+
+      const accountBtn = el.querySelector<HTMLButtonElement>('.az-account-btn')!;
+      const accountFocusSpy = vi.spyOn(accountBtn, 'focus');
+      accountBtn.click();
+      fixture.detectChanges();
+
+      const amClose = el.querySelector<HTMLButtonElement>('#ac-account-menu button.az-am-close[cdkFocusInitial]');
+      const maskedEmail = el.querySelector<HTMLElement>('#ac-account-menu .ac-masked');
+      expect(amClose).not.toBeNull();
+      expect(amClose?.getAttribute('type')).toBe('button');
+      expect(amClose?.getAttribute('aria-label')).toBeTruthy();
+      expect(maskedEmail).not.toBeNull();
+      expect(document.activeElement).not.toBe(maskedEmail);
+
+      amClose!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('#ac-account-menu')).toBeNull();
+      expect(accountFocusSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      fixture.destroy();
+      el.remove();
+    }
   });
 });

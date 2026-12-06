@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import type { Hero } from './heroes';
-import { exportFileName, renderTierListPng } from './png-export';
+import { ART_LOAD_TIMEOUT_MS, MAX_CANVAS_AREA, exportFileName, renderTierListPng } from './png-export';
 
 const HERO: Hero = {
   id: 'AX-001',
@@ -151,5 +151,70 @@ describe('png-export', () => {
 
     mode = 'null-blob';
     await expect(renderTierListPng(input)).rejects.toThrow('PNG unavailable');
+  });
+
+  it('caps canvas area <= MAX_CANVAS_AREA on tall tier lists, releases canvas memory in finally, and times out stalled images (NPF-009)', async () => {
+    vi.useFakeTimers();
+    try {
+      class HangingImage {
+        crossOrigin = '';
+        decoding = '';
+        naturalWidth = 0;
+        naturalHeight = 0;
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        src = '';
+      }
+      window.Image = HangingImage as unknown as typeof window.Image;
+
+      const fakeCtx = createFakeContext();
+      let peakArea = 0;
+      const canvasStub = {
+        _w: 0,
+        _h: 0,
+        get width() {
+          return this._w;
+        },
+        set width(v: number) {
+          this._w = v;
+          peakArea = Math.max(peakArea, this._w * this._h);
+        },
+        get height() {
+          return this._h;
+        },
+        set height(v: number) {
+          this._h = v;
+          peakArea = Math.max(peakArea, this._w * this._h);
+        },
+        getContext: () => fakeCtx,
+        toBlob: (cb: BlobCallback) => cb(new Blob(['ok'], { type: 'image/png' })),
+      };
+      const origCreate = document.createElement.bind(document);
+      vi.spyOn(document, 'createElement').mockImplementation(((tag: string) =>
+        tag === 'canvas' ? (canvasStub as unknown as HTMLCanvasElement) : origCreate(tag)) as typeof document.createElement);
+
+      const rows = Array.from({ length: 16 }, (_, i) => ({
+        tier: { id: `t${i}`, name: `T${i}`, color: 'red' as const, heroes: i === 0 ? [HERO.id] : [] },
+        heroes: i === 0 ? [HERO] : [],
+      }));
+
+      const promise = renderTierListPng({
+        title: 'Tall board',
+        subtitle: '',
+        credit: '',
+        rows,
+        themeSource: document.documentElement,
+      });
+      await vi.advanceTimersByTimeAsync(ART_LOAD_TIMEOUT_MS + 100);
+      const blob = await promise;
+
+      expect(blob.size).toBeGreaterThan(0);
+      expect(peakArea).toBeGreaterThan(0);
+      expect(peakArea).toBeLessThanOrEqual(MAX_CANVAS_AREA);
+      expect(canvasStub.width).toBe(0);
+      expect(canvasStub.height).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

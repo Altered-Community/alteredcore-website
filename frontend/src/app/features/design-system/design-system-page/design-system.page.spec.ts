@@ -89,6 +89,9 @@ describe('DesignSystemPage', () => {
     const spinIcon = el.querySelector<HTMLElement>('.ds-icons-bar ac-icon.ac-icon--spin');
     expect(spinIcon).toBeTruthy();
     expect(spinIcon?.querySelector('svg.ac-icon.ac-icon--spin')).toBeTruthy();
+
+    const chipImgs = [...el.querySelectorAll<HTMLImageElement>('img.ac-chip__img')].map((img) => img.getAttribute('src'));
+    expect(chipImgs).toEqual(['assets/faction/64/AX.webp', 'assets/faction/64/BR.webp']);
     fixture.destroy();
   });
 });

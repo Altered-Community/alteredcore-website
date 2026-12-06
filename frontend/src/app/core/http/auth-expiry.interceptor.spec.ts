@@ -57,5 +57,10 @@ describe('authExpiryInterceptor', () => {
     );
     await p;
     expect(auth.isLoggedIn()).toBe(true);
+
+    const pBackslash = lastValueFrom(http.get('/\\evil.com/api'));
+    ctrl.expectOne('/\\evil.com/api').flush({}, { headers: new HttpHeaders({ 'X-Ac-Auth-State': 'unauthenticated' }) });
+    await pBackslash;
+    expect(auth.isLoggedIn()).toBe(true);
   });
 });

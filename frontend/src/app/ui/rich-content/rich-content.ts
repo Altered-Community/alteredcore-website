@@ -8,6 +8,8 @@ import { AcOverlayService } from '../overlay';
 import { parseCardEmbedDataset, resolveRichLinkRoute } from './rich-links';
 import { RichScriptRunner } from './rich-scripts';
 
+const UNSAFE_HREF_SCHEME = /^\s*(?:javascript|data|vbscript):/i;
+
 /**
  * Renders trusted server-rendered CMS / shortcode HTML, wiring `.altered-card-embed` lightboxes,
  * intercepting internal site links for SPA navigation, and optionally delegating embedded CMS
@@ -63,6 +65,7 @@ export class AcRichContent implements OnDestroy {
     });
     afterRenderEffect(() => {
       this.html();
+      this.trusted();
       this.bootstrap.flags();
       this.bootstrap.isAdmin();
       this.neutralizeBlockedAnchors();
@@ -105,6 +108,19 @@ export class AcRichContent implements OnDestroy {
     });
   }
 
+  private ensureBlankRel(anchor: HTMLAnchorElement): void {
+    if (anchor.target.toLowerCase() !== '_blank') return;
+    const tokens = new Set(
+      (anchor.getAttribute('rel') ?? '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((t) => t.toLowerCase()),
+    );
+    tokens.add('noopener');
+    tokens.add('noreferrer');
+    anchor.setAttribute('rel', Array.from(tokens).join(' '));
+  }
+
   private neutralizeBlockedAnchors(): void {
     const spans = Array.from(this.el.querySelectorAll<HTMLSpanElement>('span[data-ac-blocked-link]'));
     for (const span of spans) {
@@ -112,6 +128,7 @@ export class AcRichContent implements OnDestroy {
       if (!orig) continue;
       const href = orig.getAttribute('href') ?? '';
       if (this.features.isUrlVisible(href)) {
+        this.ensureBlankRel(orig);
         while (span.firstChild) orig.appendChild(span.firstChild);
         span.replaceWith(orig);
         this.blockedAnchors.delete(span);
@@ -126,6 +143,8 @@ export class AcRichContent implements OnDestroy {
         while (anchor.firstChild) span.appendChild(anchor.firstChild);
         this.blockedAnchors.set(span, anchor);
         anchor.replaceWith(span);
+      } else {
+        this.ensureBlankRel(anchor);
       }
     }
   }
@@ -158,12 +177,20 @@ export class AcRichContent implements OnDestroy {
 
     const anchor = target.closest<HTMLAnchorElement>('a[href]');
     if (!anchor || !this.el.contains(anchor)) return;
-    if (anchor.target === '_blank' || anchor.hasAttribute('download') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+    const href = anchor.getAttribute('href') ?? '';
+    if (UNSAFE_HREF_SCHEME.test(href) || !this.features.isUrlVisible(href)) {
+      event.preventDefault();
       return;
     }
-    const href = anchor.getAttribute('href') ?? '';
-    if (!this.features.isUrlVisible(href)) {
-      event.preventDefault();
+    this.ensureBlankRel(anchor);
+    if (
+      anchor.target.toLowerCase() === '_blank' ||
+      anchor.hasAttribute('download') ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
       return;
     }
     const spaPath = resolveRichLinkRoute(href, this.bootstrap.baseUrl(), this.bootstrap.codePageSlugs());

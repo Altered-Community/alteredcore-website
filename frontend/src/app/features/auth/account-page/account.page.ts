@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { extractApiError } from '../../../core/http/api-error';
 import { LocaleService } from '../../../core/i18n/locale.service';
 import { SiteApiService, type SiteAccountPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
@@ -13,10 +14,13 @@ import { openConfirm } from '../../shared/confirm/confirm.overlay';
 
 export type AccountNewsletterPayload = SiteAccountPayload['newsletter'] & {
   emailFull?: string;
+  pending?: boolean;
+  status?: string;
 };
 
 export interface AccountPayload extends Omit<SiteAccountPayload, 'newsletter'> {
   emailFull?: string;
+  canDelete?: boolean;
   newsletter: AccountNewsletterPayload;
 }
 
@@ -54,9 +58,25 @@ export class AccountPage implements OnInit {
   protected readonly notice = signal<{ tone: 'success' | 'danger'; text: string } | null>(null);
   protected readonly userEmail = computed(() => this.bootstrap.user()?.email ?? '');
   protected readonly profileFullEmail = computed(() => this.account()?.emailFull || this.userEmail());
-  protected readonly newsletterFullEmail = computed(
-    () => this.account()?.newsletter.emailFull || this.account()?.emailFull || this.userEmail(),
-  );
+  protected readonly newsletterFullEmail = computed(() => {
+    const a = this.account();
+    if (!a) return '';
+    if (a.newsletter.emailFull) return a.newsletter.emailFull;
+    if (a.newsletter.emailMasked && a.emailMasked && a.newsletter.emailMasked !== a.emailMasked) {
+      return '';
+    }
+    return a.emailFull || this.userEmail();
+  });
+  protected readonly newsletterPending = computed(() => {
+    const nl = this.account()?.newsletter;
+    return Boolean(nl && (nl.pending === true || nl.status === 'pending'));
+  });
+  protected readonly canDeleteAccount = computed(() => {
+    const a = this.account();
+    if (!a) return false;
+    if (a.canDelete === false) return false;
+    return a.accountType !== 'local_admin';
+  });
 
   ngOnInit(): void {
     if (this.route.queryParamMap) {
@@ -118,18 +138,34 @@ export class AccountPage implements OnInit {
     this.nlBusy.set(true);
     this.notice.set(null);
     try {
-      const res = await this.api.toggleNewsletterAccount(subscribe);
+      const res = (await this.api.toggleNewsletterAccount(subscribe)) as {
+        ok: boolean;
+        subscribed: boolean;
+        pending?: boolean;
+        status?: string;
+        error?: string;
+      };
+      if (this.destroyRef.destroyed) return;
       const cur = this.account();
       if (cur && res.ok) {
+        const isPending = res.status === 'pending' || res.pending === true;
+        const isSubscribed = !isPending && Boolean(res.subscribed);
         this.account.set({
           ...cur,
-          newsletter: { ...cur.newsletter, subscribed: res.subscribed },
+          newsletter: {
+            ...cur.newsletter,
+            subscribed: isSubscribed,
+            pending: isPending,
+            status: res.status ?? (isPending ? 'pending' : isSubscribed ? 'subscribed' : 'unsubscribed'),
+          },
         });
         this.notice.set({
           tone: 'success',
-          text: res.subscribed
-            ? $localize`:@@account.newsletter.subscribed:Vous êtes inscrit à la newsletter.`
-            : $localize`:@@account.newsletter.unsubscribed:Vous êtes désinscrit de la newsletter.`,
+          text: isPending
+            ? $localize`:@@account.newsletter.pending:Inscription en attente de confirmation. Vérifiez votre boîte mail.`
+            : isSubscribed
+              ? $localize`:@@account.newsletter.subscribed:Vous êtes inscrit à la newsletter.`
+              : $localize`:@@account.newsletter.unsubscribed:Vous êtes désinscrit de la newsletter.`,
         });
       } else if (!res.ok) {
         this.notice.set({
@@ -138,17 +174,18 @@ export class AccountPage implements OnInit {
         });
       }
     } catch {
+      if (this.destroyRef.destroyed) return;
       this.notice.set({
         tone: 'danger',
         text: $localize`:@@account.newsletter.error:Le service de newsletter n'a pas répondu. Réessayez plus tard.`,
       });
     } finally {
-      this.nlBusy.set(false);
+      if (!this.destroyRef.destroyed) this.nlBusy.set(false);
     }
   }
 
   protected async confirmDelete(): Promise<void> {
-    if (this.deleting() || this.confirmOpen) return;
+    if (!this.canDeleteAccount() || this.deleting() || this.confirmOpen) return;
     this.confirmOpen = true;
     const extraNote = this.account()?.hasKcSub
       ? ` ${$localize`:@@account.delete.kcNote:Votre compte Altered (altered.gg) ne sera pas affecté.`}`
@@ -171,14 +208,23 @@ export class AccountPage implements OnInit {
     this.deleting.set(true);
     try {
       const res = await this.auth.deleteAccount();
+      if (this.destroyRef.destroyed) return;
       if (res.ok) {
         void this.router.navigateByUrl('/');
       } else {
-        this.notice.set({ tone: 'danger', text: $localize`:@@common.error:Une erreur est survenue.` });
+        const errMsg = (res as { ok: boolean; error?: string }).error;
+        this.notice.set({
+          tone: 'danger',
+          text: errMsg || $localize`:@@common.error:Une erreur est survenue.`,
+        });
         this.deleting.set(false);
       }
-    } catch {
-      this.notice.set({ tone: 'danger', text: $localize`:@@common.error:Une erreur est survenue.` });
+    } catch (err: unknown) {
+      if (this.destroyRef.destroyed) return;
+      this.notice.set({
+        tone: 'danger',
+        text: extractApiError(err, $localize`:@@common.error:Une erreur est survenue.`),
+      });
       this.deleting.set(false);
     }
   }

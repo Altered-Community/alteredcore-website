@@ -14,7 +14,7 @@
     }
   </div>
   <div class="ac-overlay-footer">
-    <button acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@deck.share.cancel">Annuler</button>
+    <button acButton variant="secondary" class="secondary-action" [disabled]="busy()" (click)="ref.close()" i18n="@@deck.share.cancel">Annuler</button>
     <button acButton icon="eye" [disabled]="busy()" (click)="makePublic()">
       @if (busy()) {
         <ng-container i18n="@@deck.share.makingPublic">Publication…</ng-container>

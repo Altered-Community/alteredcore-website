@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import {
+  SiteBootstrapService,
   resetRuntimeConfigForTests,
   setRuntimeConfigForTests,
 } from '../../../core/bootstrap/site-bootstrap.service';
@@ -225,5 +226,74 @@ describe('AltArtsPage', () => {
       .querySelector<HTMLButtonElement>('button[aria-label="1ère carte"]')!;
     expect(rolledBackBtn.getAttribute('aria-pressed')).toBe('false');
     expect(el.querySelector('article [role="alert"]')?.textContent).toContain(`${ALT1} (1/0)`);
+  });
+
+  it('clears sticky error on load more, advances rawOffset past duplicates, preserves in-flight PUT across filter reload, and reacts to auth changes (NPF-012, NPF-013, NPF-014)', async () => {
+    const page1 = { ...mockSearchPayload(), hasMore: true };
+    const fixture = TestBed.createComponent(AltArtsPage);
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search').flush(page1);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    // First load-more fails -> sets error banner
+    el.querySelector<HTMLButtonElement>('.alt-arts-more button')!.click();
+    fixture.detectChanges();
+    http
+      .expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search' && r.params.get('skip') === '1')
+      .flush('fail', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.ac-notice--danger[role="alert"]')).not.toBeNull();
+
+    // Retry load-more returning duplicate family 1 + new family 2 -> clears error AND advances rawOffset to 3 (not 2!)
+    el.querySelector<HTMLButtonElement>('.alt-arts-more button')!.click();
+    fixture.detectChanges();
+    http
+      .expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search' && r.params.get('skip') === '1')
+      .flush({
+        families: [
+          page1.families[0],
+          { familyId: 2, faction: 'BR', rarity: 'C', cardType: 'SPELL', name: 'Flamme', reference: 'ALT_CORE_B_BR_01_C' },
+        ],
+        options: [
+          ...page1.options,
+          {
+            familyId: 2,
+            faction: 'BR',
+            rarity: 'C',
+            options: [{ reference: 'ALT_CORE_B_BR_01_C', ownedQuantity: null }],
+            slots: [{ slotIndex: 1, reference: 'ALT_CORE_B_BR_01_C', isExplicitChoice: false }],
+          },
+        ],
+        hasMore: true,
+      });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.ac-notice--danger[role="alert"]')).toBeNull();
+
+    // Next load-more uses skip=3 (1 + 2 raw rows, preventing duplicate-page loop)
+    el.querySelector<HTMLButtonElement>('.alt-arts-more button')!.click();
+    fixture.detectChanges();
+    http
+      .expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search' && r.params.get('skip') === '3')
+      .flush({ families: [], options: [], hasMore: true });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.alt-arts-more')).toBeNull();
+
+    // Reactive sign-out clears families; signing back in reloads automatically
+    const bootstrap = TestBed.inject(SiteBootstrapService);
+    bootstrap.setAuthState(null);
+    fixture.detectChanges();
+    expect(el.querySelectorAll('article').length).toBe(0);
+
+    bootstrap.setAuthState({ id: 2, username: 'bob', email: 'bob@example.com', sub: 'bob', isAdmin: false });
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search').flush(mockSearchPayload());
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('article').length).toBe(1);
   });
 });

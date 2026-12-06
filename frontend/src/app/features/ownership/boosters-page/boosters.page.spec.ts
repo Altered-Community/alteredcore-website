@@ -237,4 +237,29 @@ describe('BoostersPage', () => {
     expect(el.querySelector('app-ownership-subnav .ac-count')).toBeNull();
     expect(document.body.style.overflow).toBe('');
   });
+
+  it('does not issue an orphan GET /api/boosters when destroyed during a 409 POST /open (NPF-013)', async () => {
+    const fixture = TestBed.createComponent(BoostersPage);
+    fixture.detectChanges();
+    http.expectOne('/api/v1/services/ownership/api/boosters').flush([
+      { boosterTypeKey: 'core', name: 'Core', quantity: 1, imagePath: null },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('.boosters-item button[acbutton]')!.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('[role="dialog"] .boosters-stage__open')!.click();
+    fixture.detectChanges();
+
+    const openReq = http.expectOne(
+      (r) => r.url === '/api/v1/services/ownership/api/boosters/core/open' && r.method === 'POST',
+    );
+    fixture.destroy();
+    openReq.flush('conflict', { status: 409, statusText: 'Conflict' });
+    await Promise.resolve();
+    await Promise.resolve();
+    http.expectNone('/api/v1/services/ownership/api/boosters');
+  });
 });

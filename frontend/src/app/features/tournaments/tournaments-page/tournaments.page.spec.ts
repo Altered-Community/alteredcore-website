@@ -113,4 +113,35 @@ describe('TournamentsPage', () => {
     const items = Array.from(el.querySelectorAll('.ac-pagination li')).map((li) => li.textContent?.trim());
     expect(items).toEqual(['Précédent', '1', '…', '8', '9', '10', '11', '12', '…', '20', 'Suivant']);
   });
+
+  it('normalizes non-integer, negative, zero, and Infinity ?page= query params to page 1 (NCP-012)', () => {
+    for (const raw of ['1.5', 'Infinity', '0', '-4', 'abc', '2e2']) {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        imports: [TournamentsPage],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideRouter([]),
+          { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ page: raw })) } },
+          { provide: AuthService, useValue: { login: vi.fn() } },
+          { provide: SiteBootstrapService, useValue: { siteUrl: (p: string) => p } },
+          { provide: FeatureAccess, useValue: { isPageVisible: () => true, isUrlVisible: () => true } },
+        ],
+      });
+      httpMock = TestBed.inject(HttpTestingController);
+      const fixture = TestBed.createComponent(TournamentsPage);
+      fixture.detectChanges();
+      httpMock.expectOne('/api/tournaments/list?page=1').flush({
+        loggedIn: true,
+        modes: [],
+        tournaments: [],
+        totalCount: 0,
+        totalPages: 0,
+        page: 1,
+        error: null,
+      });
+      httpMock.verify();
+    }
+  });
 });

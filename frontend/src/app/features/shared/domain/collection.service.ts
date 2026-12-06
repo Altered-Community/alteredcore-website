@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
@@ -53,18 +53,18 @@ export function extractCollectionEntries(raw: unknown): RawCollectionEntry[] {
   return [];
 }
 
-/** Parses `qty ALT_REF` lines into a deduplicated reference -> quantity map (1..99, skipping FOILER). */
+/** Parses `qty ALT_REF` lines into a deduplicated reference -> quantity map (1..99, summing duplicates, skipping FOILER). */
 export function parseCollectionText(text: string): Map<string, number> {
   const map = new Map<string, number>();
   for (const rawLine of text.replace(/\r\n|\r/g, '\n').split('\n')) {
     const line = rawLine.trim();
     if (!line) continue;
-    const m = /^(\d+)\s+(ALT_[A-Z0-9_]+)$/i.exec(line);
+    const m = /^(\d+)\s+(ALT_[A-Z0-9_]{1,80})$/i.exec(line);
     if (!m) continue;
     const ref = m[2].toUpperCase();
     const qty = Number.parseInt(m[1], 10);
     if (qty > 0 && !isFoilerReference(ref)) {
-      map.set(ref, Math.min(COLLECTION_MAX, qty));
+      map.set(ref, Math.min(COLLECTION_MAX, (map.get(ref) ?? 0) + qty));
     }
   }
   return map;
@@ -76,23 +76,35 @@ function normalizedRarityCode(ref: string): string {
   return raw;
 }
 
-/** Computes summary counters and sorted plain-text representation from raw collection API entries. */
+/**
+ * Computes summary counters and sorted editable non-foil plain-text representation from raw collection API entries.
+ * Foil entries (`isFoil: true`) are preserved and summed into totals/rarity counters without being overwritten or
+ * duplicated into the non-foil text buffer.
+ */
 export function summarizeCollectionEntries(entries: readonly RawCollectionEntry[], enabled = true): CollectionSummary {
-  const collMap = new Map<string, number>();
+  const allMap = new Map<string, number>();
+  const nonFoilMap = new Map<string, number>();
   let updatedAt: string | null = null;
   for (const entry of entries) {
     const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
     const qty = Number(entry?.quantity ?? 0);
-    if (ref && qty > 0) collMap.set(ref, qty);
+    if (ref && Number.isFinite(qty) && qty > 0) {
+      allMap.set(ref, (allMap.get(ref) ?? 0) + qty);
+      if (!entry.isFoil) nonFoilMap.set(ref, (nonFoilMap.get(ref) ?? 0) + qty);
+    }
     const ua = entry?.updatedAt ?? entry?.createdAt ?? null;
     if (ua && (!updatedAt || ua > updatedAt)) updatedAt = String(ua);
   }
 
   const lines: string[] = [];
+  for (const [ref, qty] of nonFoilMap.entries()) {
+    lines.push(`${qty} ${ref}`);
+  }
+  lines.sort();
+
   let totalQty = 0;
   const byRarity = { C: 0, R: 0, E: 0, U: 0 };
-  for (const [ref, qty] of collMap.entries()) {
-    lines.push(`${qty} ${ref}`);
+  for (const [ref, qty] of allMap.entries()) {
     totalQty += qty;
     const r = normalizedRarityCode(ref);
     if (r === 'C') byRarity.C += qty;
@@ -100,11 +112,10 @@ export function summarizeCollectionEntries(entries: readonly RawCollectionEntry[
     else if (r === 'E') byRarity.E += qty;
     else if (r === 'U') byRarity.U += qty;
   }
-  lines.sort();
 
   return {
     enabled,
-    lineCount: collMap.size,
+    lineCount: allMap.size,
     totalQty,
     byRarity,
     updatedAt,
@@ -316,6 +327,8 @@ export class CollectionService {
   private readonly on = signal(false);
   /** Cards whose request runs. */
   private readonly inFlight = new Set<string>();
+  /** Active single-card write subscriptions, cancelled before bulk mutations. */
+  private readonly inFlightSubs = new Map<string, Subscription>();
   /** Last quantity asked per card while its request runs: sent once it ends. */
   private readonly queued = new Map<string, number>();
   private sessionGen = 0;
@@ -333,6 +346,8 @@ export class CollectionService {
   readonly enabled = computed(() => this.on() && this.configured());
   /** Monotonically incremented whenever a server write (POST/PATCH/DELETE) is confirmed. */
   readonly confirmedRevision = signal(0);
+  /** Monotonically incremented whenever a single-card `set()` write fails and rolls back. */
+  readonly lastError = signal(0);
 
   constructor() {
     effect((onCleanup) => {
@@ -343,6 +358,7 @@ export class CollectionService {
         this.on.set(false);
         this.quantities.set(new Map());
         this.entryIds.clear();
+        this.inFlightSubs.clear();
         this.inFlight.clear();
         this.queued.clear();
         if (!user || !base) return;
@@ -366,9 +382,10 @@ export class CollectionService {
   /** Shown at once; back to the site's quantity if the change fails. Changes made while one runs: the last one is sent next. */
   set(reference: string, quantity: number): void {
     const base = this.bootstrap.collectionApiUrl();
-    if (!this.enabled() || !base || this.bulkBusy) return;
+    if (!this.enabled() || !base || this.bulkBusy || !Number.isFinite(quantity)) return;
     const qty = Math.max(0, Math.min(COLLECTION_MAX, Math.round(quantity)));
     const before = this.quantity(reference);
+    if (!this.inFlight.has(reference) && qty === before) return;
     this.write(reference, qty);
     if (this.inFlight.has(reference)) this.queued.set(reference, qty);
     else this.send(base, reference, qty, before, this.sessionGen, this.bulkGen);
@@ -378,9 +395,15 @@ export class CollectionService {
     this.inFlight.add(reference);
     const entryId = this.entryIds.get(reference) ?? 0;
     const isCurrent = () => gen === this.sessionGen && opBulkGen === this.bulkGen;
+    let finished = false;
     const done = (saved: number, succeeded: boolean) => {
+      finished = true;
       if (!isCurrent()) return;
       this.inFlight.delete(reference);
+      this.inFlightSubs.delete(reference);
+      if (succeeded) {
+        this.confirmedRevision.update((n) => n + 1);
+      }
       const next = this.queued.get(reference);
       this.queued.delete(reference);
       if (next !== undefined && next !== saved) {
@@ -388,30 +411,34 @@ export class CollectionService {
         return;
       }
       this.write(reference, saved);
-      if (succeeded) {
-        this.confirmedRevision.update((n) => n + 1);
-      }
+    };
+    const onError = () => {
+      if (!isCurrent()) return;
+      this.lastError.update((n) => n + 1);
+      done(before, false);
     };
 
     if (entryId > 0 && qty === 0) {
-      this.http.delete<void>(`${base}/api/collection/${entryId}`).subscribe({
+      const sub = this.http.delete<void>(`${base}/api/collection/${entryId}`).subscribe({
         next: () => {
           if (!isCurrent()) return;
           this.entryIds.delete(reference);
           done(0, true);
         },
-        error: () => done(before, false),
+        error: onError,
       });
+      if (!finished) this.inFlightSubs.set(reference, sub);
       return;
     }
 
     if (entryId > 0) {
-      this.http
+      const sub = this.http
         .patch<RawCollectionEntry>(`${base}/api/collection/${entryId}`, { quantity: qty }, { headers: MERGE_PATCH_HEADERS })
         .subscribe({
           next: () => done(qty, true),
-          error: () => done(before, false),
+          error: onError,
         });
+      if (!finished) this.inFlightSubs.set(reference, sub);
       return;
     }
 
@@ -420,17 +447,18 @@ export class CollectionService {
       return;
     }
 
-    this.http
+    const sub = this.http
       .post<RawCollectionEntry>(`${base}/api/collection`, { cardReference: reference, quantity: qty, isFoil: false })
       .subscribe({
         next: (res) => {
           if (!isCurrent()) return;
           const newId = Number(res?.id ?? 0);
-          if (newId > 0) this.entryIds.set(reference, newId);
+          if (Number.isSafeInteger(newId) && newId > 0) this.entryIds.set(reference, newId);
           done(qty, true);
         },
-        error: () => done(before, false),
+        error: onError,
       });
+    if (!finished) this.inFlightSubs.set(reference, sub);
   }
 
   private write(reference: string, qty: number): void {
@@ -446,12 +474,15 @@ export class CollectionService {
     const qtyMap = new Map<string, number>();
     this.entryIds.clear();
     for (const entry of entries) {
+      if (entry?.isFoil) continue;
       const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
       const qty = Number(entry?.quantity ?? 0);
       const id = Number(entry?.id ?? 0);
-      if (ref && qty > 0) {
-        qtyMap.set(ref, qty);
-        if (id > 0) this.entryIds.set(ref, id);
+      if (ref && Number.isFinite(qty) && qty > 0) {
+        qtyMap.set(ref, (qtyMap.get(ref) ?? 0) + qty);
+        if (Number.isSafeInteger(id) && id > 0 && !this.entryIds.has(ref)) {
+          this.entryIds.set(ref, id);
+        }
       }
     }
     this.quantities.set(qtyMap);
@@ -469,7 +500,13 @@ export class CollectionService {
         return await op();
       } catch (err) {
         lastError = err;
-        if (err instanceof HttpErrorResponse && (err.status === 401 || err.status === 403 || err.status === 400)) {
+        if (
+          err instanceof HttpErrorResponse &&
+          err.status >= 400 &&
+          err.status < 500 &&
+          err.status !== 408 &&
+          err.status !== 429
+        ) {
           throw err;
         }
         if (attempt < maxAttempts - 1) {
@@ -486,6 +523,8 @@ export class CollectionService {
       if (gen !== this.sessionGen) throw new Error('Session changed');
       this.bulkBusy = true;
       this.bulkGen++;
+      for (const sub of this.inFlightSubs.values()) sub.unsubscribe();
+      this.inFlightSubs.clear();
       this.inFlight.clear();
       this.queued.clear();
       try {
@@ -535,7 +574,10 @@ export class CollectionService {
     }
   }
 
-  private replaceCollection(cards: readonly BulkCollectionCard[]): Promise<CollectionSummary & { ok: boolean }> {
+  private replaceCollection(
+    cards: readonly BulkCollectionCard[],
+    options: { preserveFoil?: boolean } = {},
+  ): Promise<CollectionSummary & { ok: boolean }> {
     return this.runBulkLocked(async (gen) => {
       if (!this.isCollectionConfigured()) throw new Error('Collection disabled');
       const base = this.bootstrap.collectionApiUrl();
@@ -544,9 +586,10 @@ export class CollectionService {
 
       const desired = new Map<string, BulkCollectionCard>();
       for (const card of cards) {
-        const ref = card.cardReference.trim();
+        const ref = card.cardReference.trim().toUpperCase();
+        if (!ref || !Number.isFinite(card.quantity)) continue;
         const qty = Math.min(COLLECTION_MAX, Math.round(card.quantity));
-        if (!ref || qty <= 0) continue;
+        if (qty <= 0) continue;
         const isFoil = Boolean(card.isFoil);
         const key = entryKey(ref, isFoil);
         const prev = desired.get(key);
@@ -560,12 +603,14 @@ export class CollectionService {
       const existingByKey = new Map<string, { id: number; quantity: number }>();
       const allExistingIds: number[] = [];
       for (const entry of existing) {
+        const isFoil = Boolean(entry?.isFoil);
+        if (options.preserveFoil && isFoil) continue;
         const id = Number(entry?.id ?? 0);
-        if (id > 0) allExistingIds.push(id);
-        const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
+        if (Number.isSafeInteger(id) && id > 0) allExistingIds.push(id);
+        const ref = typeof entry?.cardReference === 'string' ? entry.cardReference.trim().toUpperCase() : '';
         const qty = Number(entry?.quantity ?? 0);
-        if (!ref || id <= 0) continue;
-        const key = entryKey(ref, Boolean(entry.isFoil));
+        if (!ref || !Number.isSafeInteger(id) || id <= 0) continue;
+        const key = entryKey(ref, isFoil);
         if (!existingByKey.has(key)) {
           existingByKey.set(key, { id, quantity: qty });
         }
@@ -633,20 +678,21 @@ export class CollectionService {
   async getSummary(): Promise<CollectionSummary> {
     if (!this.isCollectionConfigured()) return emptyCollectionSummary(false);
     const gen = this.sessionGen;
+    const startBulkGen = this.bulkGen;
     const base = this.bootstrap.collectionApiUrl();
     const entries = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
-    if (gen === this.sessionGen) {
+    if (gen === this.sessionGen && startBulkGen === this.bulkGen && !this.bulkBusy && this.inFlight.size === 0) {
       this.syncEntries(entries);
       this.on.set(true);
     }
     return summarizeCollectionEntries(entries, true);
   }
 
-  /** Saves the edited physical collection text. */
+  /** Saves the edited physical collection text without modifying or deleting `isFoil: true` entries. */
   saveText(collection: string): Promise<CollectionSummary & { ok: boolean }> {
     const parsed = parseCollectionText(collection);
     const cards = [...parsed.entries()].map(([cardReference, quantity]) => ({ cardReference, quantity, isFoil: false }));
-    return this.replaceCollection(cards);
+    return this.replaceCollection(cards, { preserveFoil: true });
   }
 
   /** Clears the physical collection. */
@@ -676,10 +722,10 @@ export class CollectionService {
   importEntries(entries: readonly CollectionImportEntry[]): Promise<CollectionSummary & { ok: boolean }> {
     const cards = entries.map((e) => ({
       cardReference: e.cardReference,
-      quantity: Math.max(1, Math.min(COLLECTION_MAX, e.quantity)),
+      quantity: Number.isFinite(e.quantity) ? Math.max(1, Math.min(COLLECTION_MAX, Math.round(e.quantity))) : 0,
       isFoil: !!e.isFoil,
     }));
-    return this.replaceCollection(cards);
+    return this.replaceCollection(cards, { preserveFoil: !cards.some((c) => c.isFoil) });
   }
 
   /** Playset progress buckets (`GET /api/collection/playset` via collection service relay). */

@@ -166,6 +166,41 @@ function parseLiteralIsoDate(value: string | null | undefined): Date | null {
  *   `timeZone: 'UTC'` (preferring `literalDate` over `iso` so venue-midnight UTC offsets never
  *   shift the calendar day by one).
  */
+const DTF_CACHE = new Map<string, Intl.DateTimeFormat>();
+const DTF_CACHE_LIMIT = 64;
+
+/** Returns a cached `Intl.DateTimeFormat` instance, normalizing `_` locales and falling back to `en-US` on invalid tags. */
+export function cachedDateTimeFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const normalized = (locale || 'en-US').trim().replace(/_/g, '-') || 'en-US';
+  const key = `${normalized}|${JSON.stringify(options)}`;
+  const hit = DTF_CACHE.get(key);
+  if (hit) return hit;
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat(normalized, options);
+  } catch {
+    fmt = new Intl.DateTimeFormat('en-US', options);
+  }
+  if (DTF_CACHE.size >= DTF_CACHE_LIMIT) DTF_CACHE.clear();
+  DTF_CACHE.set(key, fmt);
+  return fmt;
+}
+
+/** Safely formats `date` using a cached `Intl.DateTimeFormat`, returning `fallback` on any formatting failure. */
+export function safeFormatDate(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+  date: Date,
+  fallback = '',
+): string {
+  if (Number.isNaN(date.getTime())) return fallback;
+  try {
+    return cachedDateTimeFormat(locale, options).format(date);
+  } catch {
+    return fallback;
+  }
+}
+
 export function formatEventStartLocal(
   iso: string | null | undefined,
   hasTime: boolean,
@@ -176,12 +211,12 @@ export function formatEventStartLocal(
   if (!hasTime) {
     const literal = parseLiteralIsoDate(literalDate) ?? parseLiteralIsoDate(iso);
     if (!literal) return fallback;
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(literal);
+    return safeFormatDate(locale, { dateStyle: 'long', timeZone: 'UTC' }, literal, fallback);
   }
   if (!iso) return fallback;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return fallback;
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' }).format(d);
+  return safeFormatDate(locale, { dateStyle: 'long', timeStyle: 'short' }, d, fallback);
 }
 
 /** Compact label for narrow mobile calendar cells (e.g. "Frontier #4" -> "#4", "Season 3" -> "S3"). */
@@ -416,10 +451,11 @@ export function buildCalendarCells(
   for (let d = 1; d <= daysInMonth; d++) {
     const dateKey = toIsoDate(new Date(year, month, d));
     const daySeasons = showFrontier ? seasonsForDate(dateKey, seasons) : [];
-    const primarySeason = daySeasons[0] ?? null;
-    const isRangeStart = daySeasons.some(
-      (s) => s.start_date === dateKey || (d === 1 && dateKey >= s.start_date && dateKey <= s.end_date),
-    );
+    const startingSeason =
+      daySeasons.find(
+        (s) => s.start_date === dateKey || (d === 1 && dateKey >= s.start_date && dateKey <= s.end_date),
+      ) ?? null;
+    const primarySeason = startingSeason ?? daySeasons[0] ?? null;
     const cellEvents = byDate.get(dateKey) ?? [];
     const cellBrands = dayMatchingBrands(cellEvents, dateKey, sourceFilter, brands, weekdayFills);
     let physical = 0;
@@ -428,7 +464,7 @@ export function buildCalendarCells(
       if (ev.source === 'physical') physical++;
       else bga++;
     }
-    const startLabel = primarySeason && isRangeStart ? primarySeason.name : null;
+    const startLabel = startingSeason ? startingSeason.name : null;
     cells.push({
       dateKey,
       dayNumber: d,

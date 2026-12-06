@@ -145,7 +145,7 @@ describe('FeedbackPage', () => {
     http.verify();
   });
 
-  it('transitions to rate-limited view when POST returns HTTP 429', async () => {
+  it('shows rate-limit warning, disables submit, and preserves user draft on HTTP 429 (NCP-005)', async () => {
     const { fixture, http } = await mountFeedback(
       { isRateLimited: false, waitSecondsLeft: 0, githubRepo: 'org/repo' },
       'Alice',
@@ -160,14 +160,66 @@ describe('FeedbackPage', () => {
     fixture.detectChanges();
 
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
-    http
-      .expectOne('/api/v1/site/feedback')
-      .flush({ ok: false, error: 'Too many requests', waitSecondsLeft: 180 }, { status: 429, statusText: 'Too Many Requests' });
+    const postReq = http.expectOne('/api/v1/site/feedback');
+    expect(postReq.request.body._hp).toBe('');
+    postReq.flush(
+      { ok: false, error: 'Too many requests', waitSecondsLeft: 180 },
+      { status: 429, statusText: 'Too Many Requests' },
+    );
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(el.querySelector('form')).toBeNull();
     expect(el.querySelector('.ac-notice--warning')?.textContent).toContain('3');
+    // User draft stays visible and copyable while submit button is disabled
+    expect(el.querySelector<HTMLInputElement>('#fb-title')?.value).toBe('Rate limited bug');
+    expect(el.querySelector<HTMLTextAreaElement>('#fb-desc')?.value).toBe(
+      'This description is comfortably longer than twenty characters.',
+    );
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    http.verify();
+  });
+
+  it('hides the form when initially rate-limited with no draft', async () => {
+    const { fixture, http } = await mountFeedback(
+      { isRateLimited: true, waitSecondsLeft: 120, githubRepo: 'org/repo' },
+      'Alice',
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('form')).toBeNull();
+    expect(el.querySelector('.ac-notice--warning')?.textContent).toContain('2');
+    http.verify();
+  });
+
+  it('renders dynamic services from GET status and sends _hp honeypot in POST body (NCP-004, NCP-005)', async () => {
+    const { fixture, http } = await mountFeedback(
+      {
+        isRateLimited: false,
+        waitSecondsLeft: 0,
+        githubRepo: 'org/repo',
+        services: ['general', 'deckbuilder', 'custom-svc'],
+      } as SiteFeedbackStatusPayload,
+      'Alice',
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    const values = Array.from(el.querySelectorAll<HTMLOptionElement>('#fb-service option')).map((o) => o.value);
+    expect(values).toEqual(['general', 'deckbuilder', 'custom-svc']);
+
+    const hpEl = el.querySelector<HTMLInputElement>('input[name="ac_hp_field"]')!;
+    hpEl.value = 'bot-trap';
+    hpEl.dispatchEvent(new Event('input'));
+    const titleEl = el.querySelector<HTMLInputElement>('#fb-title')!;
+    titleEl.value = 'Valid bug title';
+    titleEl.dispatchEvent(new Event('input'));
+    const descEl = el.querySelector<HTMLTextAreaElement>('#fb-desc')!;
+    descEl.value = 'This description is comfortably longer than twenty characters.';
+    descEl.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    const postReq = http.expectOne('/api/v1/site/feedback');
+    expect(postReq.request.body._hp).toBe('bot-trap');
+    postReq.flush({ ok: true, issueUrl: '', waitSecondsLeft: 0 });
+    await fixture.whenStable();
     http.verify();
   });
 });

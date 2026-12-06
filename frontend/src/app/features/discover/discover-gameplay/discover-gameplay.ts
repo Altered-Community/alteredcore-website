@@ -67,18 +67,24 @@ export class DiscoverGameplay implements AfterViewInit, OnDestroy {
     if (this.prefersReducedMotion()) {
       video.removeAttribute('autoplay');
       video.pause();
-      video.controls = false;
+      video.controls = true;
       return;
     }
 
-    this.cuesLive.set(true);
+    const win = this.doc.defaultView;
+    const IO =
+      win?.IntersectionObserver ?? (typeof IntersectionObserver === 'function' ? IntersectionObserver : undefined);
+
+    let inViewport = !IO;
+    let active = false;
+    let autoplayBlocked = false;
     let holding = false;
     const rate = 0.8;
     const holdStart = 1500;
     const holdEnd = 3000;
 
     const update = () => {
-      if (holding) return;
+      if (holding || !active) return;
       let cueIdx = -1;
       for (let j = 0; j < GAMEPLAY_VIDEO_CUES.length; j++) {
         if (video.currentTime >= GAMEPLAY_VIDEO_CUES[j]) cueIdx = j;
@@ -96,8 +102,16 @@ export class DiscoverGameplay implements AfterViewInit, OnDestroy {
       clearTimeout(this.videoTimer);
       this.videoTimer = setTimeout(() => {
         this.videoTimer = undefined;
-        if (!this.destroyRef.destroyed) fn();
+        if (!this.destroyRef.destroyed && active) fn();
       }, ms);
+    };
+
+    const pauseCycle = () => {
+      active = false;
+      holding = false;
+      clearTimeout(this.videoTimer);
+      this.videoTimer = undefined;
+      video.pause();
     };
 
     const restart = () => {
@@ -106,16 +120,42 @@ export class DiscoverGameplay implements AfterViewInit, OnDestroy {
       this.activePhase.set(null);
       this.activeCue.set(-1);
       scheduleVideo(() => {
+        if (!active || !inViewport || this.doc.hidden) return;
         holding = false;
         update();
         video.playbackRate = rate;
-        void video.play()?.catch?.(() => undefined);
+        const playResult = video.play?.();
+        if (playResult && typeof playResult.catch === 'function') {
+          void playResult.catch(() => {
+            if (this.destroyRef.destroyed) return;
+            autoplayBlocked = true;
+            pauseCycle();
+            this.cuesLive.set(false);
+            this.activePhase.set(null);
+            this.activeCue.set(-1);
+            video.controls = true;
+          });
+        }
       }, holdStart);
     };
 
+    const syncPlayback = () => {
+      const shouldRun = inViewport && !this.doc.hidden && !autoplayBlocked && !this.destroyRef.destroyed;
+      if (shouldRun && !active) {
+        active = true;
+        this.cuesLive.set(true);
+        restart();
+      } else if (!shouldRun && active) {
+        pauseCycle();
+      }
+    };
+
     const onEnded = () => {
+      if (!active || !inViewport || this.doc.hidden) return;
       scheduleVideo(restart, holdEnd);
     };
+
+    const onVisibility = () => syncPlayback();
 
     video.muted = true;
     video.playsInline = true;
@@ -123,11 +163,27 @@ export class DiscoverGameplay implements AfterViewInit, OnDestroy {
     video.playbackRate = rate;
     video.addEventListener('timeupdate', update);
     video.addEventListener('ended', onEnded);
+    this.doc.addEventListener('visibilitychange', onVisibility);
+
+    let observer: IntersectionObserver | null = null;
+    if (IO) {
+      observer = new IO((entries) => {
+        if (this.destroyRef.destroyed) return;
+        inViewport = entries.some((e) => e.isIntersecting);
+        syncPlayback();
+      });
+      observer.observe(video);
+    }
+
     this.videoCleanup = () => {
+      observer?.disconnect();
+      observer = null;
+      this.doc.removeEventListener('visibilitychange', onVisibility);
       video.removeEventListener('timeupdate', update);
       video.removeEventListener('ended', onEnded);
+      pauseCycle();
     };
     video.pause();
-    restart();
+    syncPlayback();
   }
 }

@@ -442,8 +442,14 @@
 .az-am-who {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: var(--ac-space-0-5);
   min-width: 0;
+}
+
+.az-am-close {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .az-am-name {
@@ -546,6 +552,22 @@
   @media (min-width: 768px) {
     display: none;
   }
+}
+
+.az-mm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  padding-bottom: var(--ac-space-2);
+  border-bottom: 1px solid var(--ac-color-divider);
+}
+
+.az-mm-heading {
+  font: var(--ac-font-overline);
+  letter-spacing: var(--ac-letter-spacing-overline);
+  text-transform: uppercase;
+  color: var(--ac-color-text-2);
 }
 
 .az-mm-nav {

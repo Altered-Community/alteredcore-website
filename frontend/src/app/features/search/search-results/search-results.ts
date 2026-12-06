@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, input, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { isAccountSource, type CardSource } from '../../shared/domain/card-filters';
 import { addBlockedReason } from '../../shared/domain/format-rules';
@@ -48,6 +48,8 @@ export class SearchResults {
   readonly columns = input<number | null>(null);
   /** Uniques are read, not only recognised: the grid keeps at most 7 columns. */
   readonly readable = input(false);
+  /** Emitted when the user resets filters from the empty state so hosts can cancel pending debounced edits. */
+  readonly resetFilters = output<void>();
   protected readonly accountTab = computed(() => isAccountSource(this.activeSource()));
   /** Keyed by loaded count so page loads replace initial skeletons instead of moving DOM nodes below new rows (CLS). */
   protected readonly skeletons = computed(() => {
@@ -83,6 +85,11 @@ export class SearchResults {
   protected maxOf(card: Card): number {
     if (this.browse()) return COLLECTION_MAX;
     return this.altArts ? this.altArts.maxFor(card, true) : this.deck.maxFor(card);
+  }
+
+  protected onReset(): void {
+    this.search.reset();
+    this.resetFilters.emit();
   }
 
   protected setQuantity(card: Card, quantity: number): void {

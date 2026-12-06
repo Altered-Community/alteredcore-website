@@ -147,4 +147,52 @@ describe('HiddenCreaturesOverlay', () => {
     await Promise.resolve();
     expect(document.querySelector('cotton-fall')).toBeNull();
   });
+
+  it('exposes role=button, tabindex=0, and activates capture on Enter and Space keys (NCP-009)', async () => {
+    const { fixture, http } = await mount(true);
+    const creature = document.querySelector('cotton-fall')!;
+    expect(creature.getAttribute('role')).toBe('button');
+    expect(creature.getAttribute('tabindex')).toBe('0');
+    expect(creature.getAttribute('aria-label')).toBe('Luciole');
+
+    const enterEv = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    creature.dispatchEvent(enterEv);
+    expect(enterEv.defaultPrevented).toBe(true);
+    http.expectOne('/api/hidden-creatures/find').flush({ error: 'retry' }, { status: 500, statusText: 'Err' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const spaceEv = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+    creature.dispatchEvent(spaceEv);
+    expect(spaceEv.defaultPrevented).toBe(true);
+    http.expectOne('/api/hidden-creatures/find').flush({ code: 'KEY-1', new: true, found: ['news'] });
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.ac-toast__message')?.textContent).toContain('KEY-1');
+  });
+
+  it('releases scroll-end spots immediately on short pages that do not scroll (NCP-009)', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'pages/news', component: DummyPage }]),
+      ],
+    });
+    const fixture = TestBed.createComponent(HiddenCreaturesOverlay);
+    const http = TestBed.inject(HttpTestingController);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/pages/news');
+    http.expectOne('/api/hidden-creatures/state?page=news').flush({
+      loggedIn: false,
+      totalSpots: 1,
+      found: [],
+      spots: [{ id: 'short', when: 'scroll-end', found: false, creature: { id: 'c', name: 'Puff', normalUrl: '', clickUrl: '' } }],
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(document.querySelector('cotton-fall')).not.toBeNull();
+    fixture.destroy();
+  });
 });

@@ -78,6 +78,7 @@ export interface SiteBootstrapPayload {
     loginUrl: string;
     logoutUrl: string;
     allowRegister: boolean;
+    keycloakOrigin?: string;
   };
   services: {
     cards: string;

@@ -13,7 +13,7 @@ describe('heroArtSources & heroPortraitUrl', () => {
   it('canonicalizes 7-segment serialized/promo/BISE/TOP/CB/OP Hero Portrait References', () => {
     expect(heroPortraitUrl('ALT_BISE_P_AX_01_C')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_CORE_B_AX_01_C_1.webp');
     expect(heroPortraitUrl('ALT_EOLETOP_A_OR_10_C')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_EOLE_B_OR_10_C_1.webp');
-    expect(heroPortraitUrl('ALT_DUSTERCB_P_AX_01_C_042')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_B_AX_01_C_1.webp');
+    expect(heroPortraitUrl('ALT_DUSTERCB_P_AX_01_C_042')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp');
     expect(heroPortraitUrl('ALT_DUSTEROP_P_AX_01_C')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_B_AX_01_C_1.webp');
   });
 

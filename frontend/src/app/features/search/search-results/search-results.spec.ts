@@ -19,6 +19,7 @@ describe('SearchResults digital ownership read-only badge', () => {
   const origResizeObserver = globalThis.ResizeObserver;
 
   beforeEach(() => {
+    TestBed.resetTestingModule();
     if (!globalThis.ResizeObserver) {
       globalThis.ResizeObserver = class {
         observe(): void {
@@ -35,6 +36,7 @@ describe('SearchResults digital ownership read-only badge', () => {
   });
 
   afterEach(() => {
+    TestBed.resetTestingModule();
     globalThis.ResizeObserver = origResizeObserver;
     resetRuntimeConfigForTests();
   });
@@ -231,7 +233,11 @@ describe('SearchResults digital ownership read-only badge', () => {
     expect(tail.length).toBe(3);
     for (const node of tail) {
       expect(initial.includes(node)).toBe(false);
+      // NCD-010: skeletons live outside role="list"
+      expect(node.closest('[role="list"]')).toBeNull();
     }
+    // NCD-010: aria-setsize reflects total known results, not only loaded slice
+    expect(el.querySelector('ac-card-tile')?.getAttribute('aria-setsize')).toBe('100');
 
     http.match(() => true).forEach((r) => {
       if (!r.cancelled) r.flush({ iter: { total: 100, page: 2 }, cards: [] });

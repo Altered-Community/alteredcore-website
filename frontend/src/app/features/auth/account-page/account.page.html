@@ -113,6 +113,8 @@
           <p class="ac-text-small ac-text-muted" i18n="@@account.newsletter.blocked">
             Cette adresse ne peut plus recevoir la newsletter. Contactez-nous s'il s'agit d'une erreur.
           </p>
+        } @else if (newsletterPending()) {
+          <p class="ac-text-small" i18n="@@account.newsletter.pending">Inscription en attente de confirmation. Vérifiez votre boîte mail.</p>
         } @else if (a.newsletter.subscribed) {
           <p class="ac-text-small">
             <span i18n="@@account.newsletter.onPrefix">Vous recevez la newsletter d'Altered Re:Union à l'adresse</span>
@@ -159,24 +161,26 @@
       </section>
     }
 
-    <section class="ac-card ac-stack">
-      <h2 class="ac-section-title" i18n="@@account.delete.title">Supprimer le compte</h2>
-      <p class="ac-text-small ac-text-muted" i18n="@@account.delete.confirm">Cela supprimera définitivement votre compte sur ce site. Cette action est irréversible.</p>
-      <div>
-        <button
-          type="button"
-          acButton
-          variant="danger"
-          size="sm"
-          icon="trash-2"
-          [disabled]="deleting()"
-          (click)="confirmDelete()"
-          i18n="@@account.delete.btn"
-        >
-          Supprimer mon compte
-        </button>
-      </div>
-    </section>
+    @if (canDeleteAccount()) {
+      <section class="ac-card ac-stack">
+        <h2 class="ac-section-title" i18n="@@account.delete.title">Supprimer le compte</h2>
+        <p class="ac-text-small ac-text-muted" i18n="@@account.delete.confirm">Cela supprimera définitivement votre compte sur ce site. Cette action est irréversible.</p>
+        <div>
+          <button
+            type="button"
+            acButton
+            variant="danger"
+            size="sm"
+            icon="trash-2"
+            [disabled]="deleting()"
+            (click)="confirmDelete()"
+            i18n="@@account.delete.btn"
+          >
+            Supprimer mon compte
+          </button>
+        </div>
+      </section>
+    }
   } @else {
     <div>
       <button type="button" acButton variant="secondary" size="sm" (click)="reload()" i18n="@@common.retry">Réessayer</button>

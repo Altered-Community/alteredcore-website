@@ -3,7 +3,7 @@ import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TierListStore } from '../../core/tier-list.store';
-import { HeroDrag, POOL_LIST } from './hero-drag';
+import { HeroDrag, POOL_LIST, moveRanking } from './hero-drag';
 
 function pointerEvent(
   type: string,
@@ -168,5 +168,29 @@ describe('HeroDrag', () => {
 
     expect(drag.dragging()).toEqual({ heroId: 'hero-1', from: POOL_LIST });
     expect(storeStub.dragEnded).not.toHaveBeenCalled();
+  });
+
+  it('maps visible DOM drop indices past ghost hero IDs in tier.heroes (NPF-010)', () => {
+    const ranking = {
+      version: 1 as const,
+      title: 'T',
+      tiers: [{ id: 's', name: 'S', color: 'red' as const, heroes: ['ghost1', 'ghost2', 'a', 'b'] }],
+    };
+    const visible = new Set(['a', 'b', 'c']);
+
+    // Drag 'a' after 'b' (visible index 1) -> must land after 'b', NOT between ghosts
+    const movedAfter = moveRanking(ranking, 'a', { list: 's', index: 1 }, visible);
+    expect(movedAfter.tiers[0].heroes).toEqual(['ghost1', 'ghost2', 'b', 'a']);
+
+    // Drag 'a' onto its own visible index 0 -> identity no-op (no spurious undo entry)
+    expect(moveRanking(ranking, 'a', { list: 's', index: 0 }, visible)).toBe(ranking);
+
+    // Drag 'b' before 'a' (visible index 0) -> lands right before 'a'
+    const movedBefore = moveRanking(ranking, 'b', { list: 's', index: 0 }, visible);
+    expect(movedBefore.tiers[0].heroes).toEqual(['ghost1', 'ghost2', 'b', 'a']);
+
+    // Drop 'c' from pool between 'a' and 'b' (visible index 1)
+    const inserted = moveRanking(ranking, 'c', { list: 's', index: 1 }, visible);
+    expect(inserted.tiers[0].heroes).toEqual(['ghost1', 'ghost2', 'a', 'c', 'b']);
   });
 });

@@ -101,6 +101,7 @@ describe('AuthService & authGuard', () => {
     expect(safeInternalReturnPath('/pages/cards?q=kelon#top')).toBe('/pages/cards?q=kelon#top');
     expect(safeInternalReturnPath('/sub/pages/decks?p=2', '/sub')).toBe('/pages/decks?p=2');
     expect(safeInternalReturnPath('/sub/pages/decks', '/sub/')).toBe('/pages/decks');
+    expect(safeInternalReturnPath('/sub/pages/decks', 'https://ac.test/sub/')).toBe('/pages/decks');
     expect(safeInternalReturnPath('/sub', '/sub')).toBe('/');
     expect(safeInternalReturnPath('/pages/decks', '/sub')).toBe('/pages/decks');
 
@@ -158,7 +159,13 @@ describe('AuthService & authGuard', () => {
       },
     };
     setRuntimeConfigForTests({
-      auth: { provider: 'keycloak', loginUrl: '/auth/keycloak-login', logoutUrl: '/auth/keycloak-logout', allowRegister: false },
+      auth: {
+        provider: 'keycloak',
+        loginUrl: '/auth/keycloak-login',
+        logoutUrl: '/auth/keycloak-logout',
+        allowRegister: false,
+        keycloakOrigin: 'https://kc.test',
+      },
       user: { id: 1, username: 'alice', email: 'a@example.test', sub: 's1', isAdmin: false },
     });
     TestBed.configureTestingModule({
@@ -207,6 +214,24 @@ describe('AuthService & authGuard', () => {
     await pending;
     httpMock.verify();
     expect(assigned).toEqual(['/sub/']);
+
+    // Protocol-relative //evil.com and arbitrary cross-origin URLs are rejected (NCS-004)
+    for (const badUrl of ['//evil.com', '/\\evil.com', 'https://evil.com/phish', 'http://kc.test/realms/a/protocol/openid-connect/logout']) {
+      assigned.length = 0;
+      const p = service.logout();
+      httpMock.expectOne('/sub/auth/keycloak-logout').flush({ ok: true, redirectUrl: badUrl });
+      await p;
+      expect(assigned).toEqual(['/sub/']);
+    }
+
+    // Legitimate HTTPS Keycloak OIDC end-session redirect works even when keycloakOrigin is absent
+    assigned.length = 0;
+    const oidcUrl = 'https://kc.test/realms/altered/protocol/openid-connect/logout?client_id=web';
+    const okLogout = service.logout();
+    httpMock.expectOne('/sub/auth/keycloak-logout').flush({ ok: true, redirectUrl: oidcUrl });
+    await okLogout;
+    httpMock.verify();
+    expect(assigned).toEqual([oidcUrl]);
 
     TestBed.resetTestingModule();
     let submitted: { method: string; action: string; csrf: string } | null = null;

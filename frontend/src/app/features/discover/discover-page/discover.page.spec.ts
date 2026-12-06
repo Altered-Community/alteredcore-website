@@ -439,4 +439,73 @@ describe('DiscoverPage native Angular rendering', () => {
       Element.prototype.scrollIntoView = origScrollIntoView;
     }
   });
+
+  it('pauses carousel and gameplay video while off-screen via IntersectionObserver, falls back when video.play() rejects, and uses <ac-icon> for intro glyph (NED-003, NED-004, CHK-011)', async () => {
+    vi.useFakeTimers();
+    window.Image = ImmediateImage as unknown as typeof window.Image;
+    const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new Error('NotAllowed'));
+
+    const observers: { cb: IntersectionObserverCallback; targets: Element[]; disconnect: ReturnType<typeof vi.fn> }[] = [];
+    const origIO = window.IntersectionObserver;
+    class FakeIO {
+      private readonly entry;
+      constructor(cb: IntersectionObserverCallback) {
+        this.entry = { cb, targets: [] as Element[], disconnect: vi.fn() };
+        observers.push(this.entry);
+      }
+      observe(target: Element) {
+        this.entry.targets.push(target);
+      }
+      unobserve() {
+        /* noop */
+      }
+      disconnect() {
+        this.entry.disconnect();
+      }
+      takeRecords() {
+        return [];
+      }
+    }
+    window.IntersectionObserver = FakeIO as unknown as typeof IntersectionObserver;
+
+    try {
+      const fixture = TestBed.createComponent(DiscoverPage);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      // CHK-011: raw <i> replaced with <ac-icon>
+      expect(el.querySelector('#world-tab-intro ac-icon')).not.toBeNull();
+      expect(el.querySelector('#world-tab-intro > i')).toBeNull();
+
+      const initialSrc = el.querySelector<HTMLImageElement>('.discover-set__img')?.getAttribute('src');
+      // Off-screen: neither carousel nor gameplay video starts
+      await vi.advanceTimersByTimeAsync(11000);
+      fixture.detectChanges();
+      expect(el.querySelector<HTMLImageElement>('.discover-set__img')?.getAttribute('src')).toBe(initialSrc);
+      expect(playSpy).not.toHaveBeenCalled();
+
+      // Enter viewport for all observed sections
+      for (const o of observers) {
+        o.cb(
+          o.targets.map((target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry),
+          {} as IntersectionObserver,
+        );
+      }
+      await vi.advanceTimersByTimeAsync(5400);
+      fixture.detectChanges();
+      expect(el.querySelector<HTMLImageElement>('.discover-set__img')?.getAttribute('src')).not.toBe(initialSrc);
+      expect(playSpy).toHaveBeenCalledTimes(1);
+      // Rejected play() disables cuesLive (all cues stay visible) and enables native controls
+      const video = el.querySelector<HTMLVideoElement>('video.discover-visual__video')!;
+      expect(video.controls).toBe(true);
+      expect(el.querySelector('.discover-visual__cues.is-live')).toBeNull();
+
+      fixture.destroy();
+      for (const o of observers) {
+        expect(o.disconnect).toHaveBeenCalled();
+      }
+    } finally {
+      window.IntersectionObserver = origIO;
+    }
+  });
 });

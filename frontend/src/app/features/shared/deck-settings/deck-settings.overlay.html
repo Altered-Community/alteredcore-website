@@ -2,6 +2,7 @@
   <ac-input
     label="Nom du deck" i18n-label="@@shared.deckSettings.name"
     [required]="true"
+    [maxlength]="maxNameLength"
     [invalid]="!name().trim()"
     enterkeyhint="done"
     [(value)]="name"

@@ -9,7 +9,11 @@ describe('runDeckImageAction', () => {
   it('returns unavailable (not copyFailed) when save or open throws a non-DeckImageUnavailable error (WND-051)', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({ ok: true, blob: () => Promise.resolve(new Blob(['x'], { type: 'image/jpeg' })) }),
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'image/jpeg' }),
+        blob: () => Promise.resolve(new Blob(['x'], { type: 'image/jpeg' })),
+      }),
     );
     vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
       throw new Error('boom');
@@ -48,6 +52,7 @@ describe('runDeckImageAction', () => {
     });
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
+      headers: new Headers({ 'content-type': 'image/jpeg' }),
       blob: () => Promise.resolve(new Blob(['img'], { type: 'image/jpeg' })),
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -75,5 +80,24 @@ describe('runDeckImageAction', () => {
     const msg = await runDeckImageAction('save', { url: '/api/cards/deck-image?id=42' }, 'Deck', async () => false);
     expect(msg).toContain('indisponible');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-image Content-Type and isolates opener even when prepare() is provided (NDK-001)', async () => {
+    const close = vi.fn();
+    const fakeTab = { opener: window as Window | null, location: { href: '' }, close };
+    vi.spyOn(window, 'open').mockReturnValue(fakeTab as unknown as Window);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'text/html' }),
+        blob: () => Promise.resolve(new Blob(['<script>'], { type: 'text/html' })),
+      }),
+    );
+    const msg = await runDeckImageAction('open', { url: '/api/cards/deck-image?id=1' }, 'Deck', async () => true);
+    expect(msg).toContain('indisponible');
+    expect(fakeTab.opener).toBeNull();
+    expect(fakeTab.location.href).toBe('');
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

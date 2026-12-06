@@ -5,6 +5,13 @@ import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
 import type { SiteUser } from '../bootstrap/site-bootstrap.models';
 import { extractApiError } from '../http/api-error';
+import {
+  extractBasePath,
+  hasControlOrBackslash,
+  hasEncodedControlOrBackslash,
+  isSafeRelativePath,
+  resolveSafeLogoutRedirect,
+} from '../http/safe-url';
 
 /**
  * Abstract session contract used by card/deck domain modules (defaults to guest in unit tests).
@@ -29,22 +36,13 @@ class GuestSession extends AuthSession {
  * Strips `baseUrl` when prefixed and rejects open-redirect vectors (protocol-relative `//`,
  * backslashes `\`, raw or percent-encoded ASCII control characters, or non-leading `/` paths).
  */
-function hasControlOrBackslash(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f || code === 0x5c) return true;
-  }
-  return false;
-}
-
 export function safeInternalReturnPath(raw: string | null | undefined, baseUrl = ''): string | null {
   if (!raw) return null;
-  if (hasControlOrBackslash(raw)) return null;
-  if (/%(?:[01][0-9a-f]|7f|5c)/i.test(raw)) return null;
+  if (hasControlOrBackslash(raw) || hasEncodedControlOrBackslash(raw)) return null;
   if (!raw.startsWith('/') || raw.startsWith('//')) return null;
 
   let path = raw;
-  const base = baseUrl.replace(/\/+$/, '');
+  const base = extractBasePath(baseUrl);
   if (base) {
     if (path === base) {
       path = '/';
@@ -55,14 +53,7 @@ export function safeInternalReturnPath(raw: string | null | undefined, baseUrl =
     }
   }
 
-  if (!path.startsWith('/') || path.startsWith('//') || hasControlOrBackslash(path)) return null;
-  try {
-    const parsed = new URL(path, 'https://ac.invalid');
-    if (parsed.origin !== 'https://ac.invalid') return null;
-  } catch {
-    return null;
-  }
-  return path;
+  return isSafeRelativePath(path) ? path : null;
 }
 
 export interface LocalLoginResult {
@@ -130,21 +121,11 @@ export class AuthService extends AuthSession {
   }
 
   private safeLogoutRedirect(raw: string | undefined, origin?: string): string {
-    const fallback = this.bootstrap.siteUrl('/');
-    const candidate = raw?.trim();
-    if (!candidate) return fallback;
-    if (candidate.startsWith('/') && !candidate.startsWith('//')) {
-      return safeInternalReturnPath(candidate) ?? fallback;
-    }
-    try {
-      const parsed = new URL(candidate, origin || 'https://ac.invalid');
-      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        return parsed.origin === 'https://ac.invalid' ? fallback : parsed.href;
-      }
-    } catch {
-      // Fall through to safe site root.
-    }
-    return fallback;
+    const auth = this.bootstrap.auth();
+    return resolveSafeLogoutRedirect(raw, this.bootstrap.siteUrl('/'), {
+      origin,
+      allowedOrigins: [auth.keycloakOrigin, auth.logoutUrl],
+    });
   }
 
   private submitLogoutForm(actionUrl: string): void {

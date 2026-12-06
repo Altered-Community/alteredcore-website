@@ -332,7 +332,7 @@
                   placeholder="Entrez une ville…"
                   i18n-placeholder="@@events.searchCityPlaceholder"
                 />
-                <button type="button" acIconButton="crosshair" variant="secondary" [ariaLabel]="geoAriaLabel" (click)="geolocate()"></button>
+                <button type="button" acIconButton="crosshair" variant="secondary" [ariaLabel]="geoAriaLabel" [disabled]="geoBusy() || searching()" (click)="geolocate()"></button>
               </div>
             </div>
 
@@ -362,8 +362,8 @@
             </div>
 
             <div class="events-form-btns">
-              <button acButton type="submit" i18n="@@events.searchBtn">Rechercher</button>
-              <button type="button" acIconButton="rotate-ccw" variant="secondary" [ariaLabel]="resetSearchLabel" (click)="resetPhysical()"></button>
+              <button acButton type="submit" [disabled]="searching()" i18n="@@events.searchBtn">Rechercher</button>
+              <button type="button" acIconButton="rotate-ccw" variant="secondary" [ariaLabel]="resetSearchLabel" [disabled]="searching()" (click)="resetPhysical()"></button>
             </div>
           </div>
           @if (geoError()) {
@@ -546,5 +546,5 @@
     }
   }
 
-  <p class="events-credit" i18n="@@events.credit">Plugin par <strong>Benhol</strong> et l’équipe <strong>Re:Union</strong></p>
+  <p class="events-credit" i18n="@@events.credit">Module par <strong>Benhol</strong> et l’équipe <strong>Re:Union</strong></p>
 </div>

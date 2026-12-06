@@ -48,7 +48,7 @@
 
       @if (safeYoutube(); as yt) {
         <div class="news-detail-video">
-          <iframe [src]="yt" [title]="a.title" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+          <iframe [src]="yt" [title]="a.title" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media" allowfullscreen></iframe>
         </div>
       } @else if (a.imageUrl) {
         <img [src]="a.imageUrl" [alt]="a.title" class="news-detail-image" loading="lazy" />

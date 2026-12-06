@@ -251,4 +251,26 @@ describe('DecksCatalogStore', () => {
     await settle();
     expect(store.filters().hero).toBe('Moyo');
   });
+
+  it('caps consecutive auto-chained community pages under multi-faction client filtering (NDK-006)', async () => {
+    auth.loggedIn.set(false);
+    store.tab.set('community');
+    store.patchFilters({ factions: ['AX', 'BR'] });
+    store.wantMore.set(true);
+    TestBed.tick();
+    http.expectOne((r) => r.url.endsWith('/api/decks/public/heroes')).flush([]);
+
+    // Initial page 1 + 5 auto-chained pages = 6 pages max while sentinel stays visible.
+    // Avoid `ApplicationRef.whenStable()` inside the loop because the effect immediately queues page+1 via HttpClient.
+    for (let page = 1; page <= 6; page++) {
+      const req = http.expectOne((r) => r.url.endsWith('/api/decks/public') && r.params.get('page') === String(page));
+      req.flush({ member: [], totalItems: 200, currentPage: page, lastPage: 20 });
+      await Promise.resolve();
+      TestBed.tick();
+      await Promise.resolve();
+      TestBed.tick();
+    }
+    await settle();
+    http.expectNone((r) => r.url.endsWith('/api/decks/public'));
+  });
 });
