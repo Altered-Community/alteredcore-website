@@ -237,4 +237,48 @@ describe('EffectEditorOverlay narrowing', () => {
     const { el } = setup(EMPTY, api, { query: { ...query, q: 'ALT_CORE_B_AX_04_U_1' }, index: 0, narrowAbilities });
     expect(listed(el)).toHaveLength(4);
   });
+
+  it('pre-narrows triggers on open in compact mode and lazily narrows other criteria when their step opens', () => {
+    const asked: { index: number; kind: AbilityKind; block: EffectFilterBlock }[] = [];
+    const narrowAbilities: Narrow = (_q, index, block, kind) => {
+      asked.push({ index, kind, block });
+      return of(new Set(kind === 'triggers' ? (block.effects.length ? [24] : [24, 17]) : [3, 5]));
+    };
+    const { ref, el, detect } = setup(EMPTY, api, { query, index: 0, narrowAbilities }, 390);
+    // Opening in compact mode narrows only 'triggers' immediately (1 request, not 0 and not 3).
+    expect(asked).toEqual([{ index: 0, kind: 'triggers', block: { triggers: [], conditions: [], effects: [] } }]);
+
+    let step: AcStepConfig<AbilityPickerData> | undefined;
+    ref.openStep = ((_c: unknown, config: AcStepConfig<AbilityPickerData>) => {
+      step = config;
+      return new AcOverlayRef(config.data);
+    }) as typeof ref.openStep;
+
+    const crits = el.querySelectorAll('.crit');
+    // Opening 'Alors' lazily narrows effects; picking an effect does not refire inactive criteria yet.
+    crits[2].querySelector<HTMLButtonElement>('.add')!.click();
+    detect();
+    expect(asked.at(-1)).toEqual({ index: 0, kind: 'effects', block: { triggers: [], conditions: [], effects: [] } });
+    expect(step?.data?.options().map((o) => o.text)).toEqual(['Piochez une carte.', 'Ravitaillez']);
+    const beforePick = asked.length;
+    step!.data!.picked.set([RAVITAILLEZ]);
+    detect();
+    expect(asked.length).toBe(beforePick);
+
+    // Opening 'Quand' afterward re-narrows triggers with the newly picked effect.
+    crits[0].querySelector<HTMLButtonElement>('.add')!.click();
+    detect();
+    expect(asked.at(-1)).toEqual({ index: 0, kind: 'triggers', block: { triggers: [], conditions: [], effects: [3] } });
+    expect(step?.data?.options().map((o) => o.text)).toEqual(['Joué de partout']);
+  });
+
+  it('pre-narrows triggers for slot 1 on open in compact mode', () => {
+    const asked: { index: number; kind: AbilityKind }[] = [];
+    const narrowAbilities: Narrow = (_q, index, _block, kind) => {
+      asked.push({ index, kind });
+      return of(new Set([24]));
+    };
+    setup(EMPTY, api, { query, index: 1, narrowAbilities }, 390);
+    expect(asked).toEqual([{ index: 1, kind: 'triggers' }]);
+  });
 });

@@ -92,10 +92,8 @@ export class EffectEditorOverlay {
     effects: signal(this.ref.data.effect.effects),
   };
 
-  /** Window: the criterion whose list is shown. */
+  /** Active criterion whose list is shown (desktop) or pre-narrowed on open / picked as a step (compact). */
   protected readonly active = signal<AbilityKind>('triggers');
-  /** Compact: the criterion step opened by the user (`null` until one is tapped). */
-  private readonly compactOpened = signal<AbilityKind | null>(null);
 
   protected readonly criteria: Criterion[] = KINDS.map((kind) => ({ kind, ...TEXTS[kind], options: this.options(kind), picked: this.picked[kind] }));
 
@@ -109,7 +107,7 @@ export class EffectEditorOverlay {
 
   /** Compact: the criterion's checkbox list as a step of the same sheet. */
   protected openPicker(c: Criterion): void {
-    this.compactOpened.set(c.kind);
+    this.active.set(c.kind);
     this.ref.openStep<AbilityPickerStep, void, AbilityPickerData>(AbilityPickerStep, {
       title: c.label,
       subtitle: c.sub,
@@ -147,8 +145,7 @@ export class EffectEditorOverlay {
     const exactRef = !!(query?.q?.trim() && /^ALT_[A-Z0-9_]+$/i.test(query.q.trim()));
     if (!query || exactRef) return signal(null);
     const trigger = computed(() => {
-      const visible = this.bp.compact() ? this.compactOpened() === kind : this.active() === kind;
-      if (!visible) return null;
+      if (this.active() !== kind) return null;
       return KINDS.filter((k) => k !== kind)
         .map((k) => this.picked[k]().flatMap(abilityRefIds).join(','))
         .join('|');
