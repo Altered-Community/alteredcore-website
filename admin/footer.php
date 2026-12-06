@@ -2,55 +2,64 @@
 $adminPageTitle = 'Footer';
 $adminSection   = 'footer';
 require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/includes/content-sanitize.php';
 
-$db     = getDB();
-$errors = [];
+$db        = getDB();
+$errors    = [];
+$canEdit   = adminCanEdit();
+$canCreate = adminCanCreate();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    $postAction = acScalarStr($_POST['action'] ?? '');
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
-    } elseif (($_POST['action'] ?? '') === 'save_tagline') {
-        saveSetting('footer_tagline_en', trim($_POST['tagline_en'] ?? ''));
-        saveSetting('footer_tagline_fr', trim($_POST['tagline_fr'] ?? ''));
+    } elseif ($postAction === 'save_tagline') {
+        if (!$canEdit) { flash('You do not have permission to edit the footer.', 'error'); redirect(BASE_URL . '/admin/footer'); }
+        saveSetting('footer_tagline_en', trim(acScalarStr($_POST['tagline_en'] ?? '')));
+        saveSetting('footer_tagline_fr', trim(acScalarStr($_POST['tagline_fr'] ?? '')));
         flash('Footer updated.');
         redirect(BASE_URL . '/admin/footer');
-    } elseif (($_POST['action'] ?? '') === 'save_legal') {
-        saveSetting('footer_rights_en',     trim($_POST['footer_rights_en']     ?? ''));
-        saveSetting('footer_rights_fr',     trim($_POST['footer_rights_fr']     ?? ''));
-        saveSetting('footer_fan_label_en',  trim($_POST['footer_fan_label_en']  ?? ''));
-        saveSetting('footer_fan_label_fr',  trim($_POST['footer_fan_label_fr']  ?? ''));
-        saveSetting('footer_unofficial_en', trim($_POST['footer_unofficial_en'] ?? ''));
-        saveSetting('footer_unofficial_fr', trim($_POST['footer_unofficial_fr'] ?? ''));
+    } elseif ($postAction === 'save_legal') {
+        if (!$canEdit) { flash('You do not have permission to edit the footer.', 'error'); redirect(BASE_URL . '/admin/footer'); }
+        saveSetting('footer_rights_en',     trim(acScalarStr($_POST['footer_rights_en']     ?? '')));
+        saveSetting('footer_rights_fr',     trim(acScalarStr($_POST['footer_rights_fr']     ?? '')));
+        saveSetting('footer_fan_label_en',  trim(acScalarStr($_POST['footer_fan_label_en']  ?? '')));
+        saveSetting('footer_fan_label_fr',  trim(acScalarStr($_POST['footer_fan_label_fr']  ?? '')));
+        saveSetting('footer_unofficial_en', trim(acScalarStr($_POST['footer_unofficial_en'] ?? '')));
+        saveSetting('footer_unofficial_fr', trim(acScalarStr($_POST['footer_unofficial_fr'] ?? '')));
         flash('Legal / bottom bar updated.');
         redirect(BASE_URL . '/admin/footer');
-    } elseif (($_POST['action'] ?? '') === 'save_col_titles') {
+    } elseif ($postAction === 'save_col_titles') {
+        if (!$canEdit) { flash('You do not have permission to edit the footer.', 'error'); redirect(BASE_URL . '/admin/footer'); }
         for ($__c = 1; $__c <= 4; $__c++) {
-            saveSetting('footer_col' . $__c . '_title_en', trim($_POST['col' . $__c . '_title_en'] ?? ''));
-            saveSetting('footer_col' . $__c . '_title_fr', trim($_POST['col' . $__c . '_title_fr'] ?? ''));
+            saveSetting('footer_col' . $__c . '_title_en', trim(acScalarStr($_POST['col' . $__c . '_title_en'] ?? '')));
+            saveSetting('footer_col' . $__c . '_title_fr', trim(acScalarStr($_POST['col' . $__c . '_title_fr'] ?? '')));
         }
         flash('Column titles updated.');
         redirect(BASE_URL . '/admin/footer');
-    } elseif (($_POST['action'] ?? '') === 'save_col_content') {
+    } elseif ($postAction === 'save_col_content') {
+        if (!$canEdit) { flash('You do not have permission to edit the footer.', 'error'); redirect(BASE_URL . '/admin/footer'); }
         for ($__c = 1; $__c <= 4; $__c++) {
-            saveSetting('footer_col' . $__c . '_content_en', $_POST['col' . $__c . '_content_en'] ?? '');
-            saveSetting('footer_col' . $__c . '_content_fr', $_POST['col' . $__c . '_content_fr'] ?? '');
+            saveSetting('footer_col' . $__c . '_content_en', sanitizeHtmlContent(acScalarStr($_POST['col' . $__c . '_content_en'] ?? '')));
+            saveSetting('footer_col' . $__c . '_content_fr', sanitizeHtmlContent(acScalarStr($_POST['col' . $__c . '_content_fr'] ?? '')));
         }
         flash('Column content updated.');
         redirect(BASE_URL . '/admin/footer');
-    } elseif (($_POST['action'] ?? '') === 'delete_link') {
+    } elseif ($postAction === 'delete_link') {
         if (!adminCanDelete()) {
             flash('You do not have permission to delete.', 'error');
             redirect(BASE_URL . '/admin/footer');
         }
-        $lid = (int)($_POST['link_id'] ?? 0);
+        $lid = is_scalar($_POST['link_id'] ?? null) ? (int)$_POST['link_id'] : 0;
         if ($lid) {
             $db->prepare(q("DELETE FROM {footer_links} WHERE id = :id"))->execute([':id' => $lid]);
         }
         flash('Link deleted.');
         redirect(BASE_URL . '/admin/footer');
-    } elseif (($_POST['action'] ?? '') === 'move_link_up' || ($_POST['action'] ?? '') === 'move_link_down') {
-        $lnkAction = $_POST['action'];
-        $lid       = (int)($_POST['link_id'] ?? 0);
+    } elseif ($postAction === 'move_link_up' || $postAction === 'move_link_down') {
+        if (!$canEdit) { flash('You do not have permission to reorder footer links.', 'error'); redirect(BASE_URL . '/admin/footer'); }
+        $lnkAction = $postAction;
+        $lid       = is_scalar($_POST['link_id'] ?? null) ? (int)$_POST['link_id'] : 0;
         if ($lid) {
             $colStmt = $db->prepare(q("SELECT column_num FROM {footer_links} WHERE id = :id"));
             $colStmt->execute([':id' => $lid]);
@@ -120,6 +129,12 @@ for ($__c = 1; $__c <= 4; $__c++) {
     <h1><i class="fa-solid fa-shoe-prints me-2"></i>Footer</h1>
 </div>
 
+<?php if ($errors): ?>
+    <div class="alert alert-danger">
+        <ul class="mb-0"><?php foreach ($errors as $e): ?><li><?= h($e) ?></li><?php endforeach; ?></ul>
+    </div>
+<?php endif; ?>
+
 <ul class="nav nav-tabs mb-0" id="footer-tabs" role="tablist">
     <li class="nav-item" role="presentation">
         <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#ftab-text" type="button" role="tab">Text</button>
@@ -153,11 +168,13 @@ for ($__c = 1; $__c <= 4; $__c++) {
                     <input type="text" name="tagline_fr" class="form-control" value="<?= h($taglineFr) ?>">
                 </div>
             </div>
+            <?php if ($canEdit): ?>
             <div class="mt-3">
                 <button type="submit" class="btn btn-primary-altered btn-sm">
                     <i class="fa-solid fa-floppy-disk me-1"></i> Save
                 </button>
             </div>
+            <?php endif; ?>
         </form>
     </div>
 
@@ -203,9 +220,11 @@ for ($__c = 1; $__c <= 4; $__c++) {
                     <input type="text" name="footer_unofficial_fr" class="form-control" value="<?= h($unofficialFr) ?>">
                 </div>
             </div>
+            <?php if ($canEdit): ?>
             <button type="submit" class="btn btn-primary-altered btn-sm">
                 <i class="fa-solid fa-floppy-disk me-1"></i> Save
             </button>
+            <?php endif; ?>
         </form>
     </div>
 
@@ -240,11 +259,13 @@ for ($__c = 1; $__c <= 4; $__c++) {
                 </div>
                 <?php endfor; ?>
             </div>
+            <?php if ($canEdit): ?>
             <div class="mt-3">
                 <button type="submit" class="btn btn-primary-altered btn-sm">
                     <i class="fa-solid fa-floppy-disk me-1"></i> Save
                 </button>
             </div>
+            <?php endif; ?>
         </form>
     </div>
 
@@ -275,11 +296,13 @@ for ($__c = 1; $__c <= 4; $__c++) {
                 </div>
             </div>
             <?php endfor; ?>
+            <?php if ($canEdit): ?>
             <div class="mt-3">
                 <button type="submit" class="btn btn-primary-altered btn-sm">
                     <i class="fa-solid fa-floppy-disk me-1"></i> Save
                 </button>
             </div>
+            <?php endif; ?>
         </form>
     </div>
 
@@ -295,10 +318,12 @@ for ($__c = 1; $__c <= 4; $__c++) {
                 <i class="fa-solid fa-link me-1 text-muted"></i>
                 <?= h($colLabel) ?>
             </h6>
+            <?php if ($canCreate): ?>
             <a href="<?= BASE_URL ?>/admin/footer-link-edit?col=<?= $colNum ?>"
                class="btn btn-primary-altered btn-sm">
                 <i class="fa-solid fa-plus me-1"></i> Add
             </a>
+            <?php endif; ?>
         </div>
 
         <?php if (empty($linksByCol[$colNum])): ?>
@@ -324,6 +349,7 @@ for ($__c = 1; $__c <= 4; $__c++) {
                         <td class="text-muted small"><?= h($link['url']) ?></td>
                         <td><?php if (!empty($link['icon'])): ?><?= ac_icon((string)($link['icon'])) ?><?php endif; ?></td>
                         <td class="text-end" style="white-space:nowrap">
+                            <?php if ($canEdit): ?>
                             <!-- Move up -->
                             <form method="post" class="d-inline">
                                 <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
@@ -347,6 +373,7 @@ for ($__c = 1; $__c <= 4; $__c++) {
                                class="btn btn-outline-primary btn-sm" title="Edit">
                                 <i class="fa-solid fa-pen"></i>
                             </a>
+                            <?php endif; ?>
                             <!-- Delete -->
                             <?php if (adminCanDelete()): ?>
                             <form method="post" class="d-inline" onsubmit="return confirm('Delete this link?')">

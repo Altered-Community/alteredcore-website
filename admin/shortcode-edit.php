@@ -4,17 +4,26 @@ $isNew          = !isset($_GET['tag']);
 $adminPageTitle = $isNew ? 'New shortcode' : 'Edit shortcode';
 require_once __DIR__ . '/includes/header.php';
 
+if ($isNew && !adminCanCreate()) {
+    flash('You do not have permission to create shortcodes.', 'error');
+    redirect(BASE_URL . '/admin/shortcodes');
+}
+if (!$isNew && !adminCanEdit()) {
+    flash('You do not have permission to edit shortcodes.', 'error');
+    redirect(BASE_URL . '/admin/shortcodes');
+}
+
 $scFile = dirname(__DIR__) . '/data/tinymce_shortcodes.json';
 $scDefs = [];
 if (file_exists($scFile)) {
-    $parsed = json_decode(file_get_contents($scFile), true);
-    $scDefs = $parsed['shortcodes'] ?? [];
+    $parsed = json_decode((string)file_get_contents($scFile), true);
+    $scDefs = is_array($parsed['shortcodes'] ?? null) ? $parsed['shortcodes'] : [];
 }
 
 // Find existing shortcode by tag
 $scIndex   = null;
 $sc        = null;
-$tagLookup = $_GET['tag'] ?? '';
+$tagLookup = is_string($_GET['tag'] ?? null) ? $_GET['tag'] : '';
 foreach ($scDefs as $i => $item) {
     if (($item['tag'] ?? '') === $tagLookup) {
         $scIndex = $i;
@@ -29,17 +38,21 @@ if (!$isNew && $sc === null) {
 
 // POST handler
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (($isNew && !adminCanCreate()) || (!$isNew && !adminCanEdit())) {
+        flash('You do not have permission to save shortcodes.', 'error');
+        redirect(BASE_URL . '/admin/shortcodes');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         flash('Invalid token.', 'error');
         redirect(BASE_URL . '/admin/shortcode-edit' . ($isNew ? '' : '?tag=' . urlencode($tagLookup)));
     }
 
-    $tag       = trim($_POST['tag']         ?? '');
-    $buttonId  = trim($_POST['button_id']   ?? '');
-    $label     = trim($_POST['label']       ?? '');
-    $desc      = trim($_POST['description'] ?? '');
-    $mceIcon   = trim($_POST['mce_icon']    ?? '');
-    $paramsRaw = trim($_POST['params']      ?? '[]');
+    $tag       = $isNew ? trim(acScalarStr($_POST['tag'] ?? '')) : $tagLookup;
+    $buttonId  = trim(acScalarStr($_POST['button_id'] ?? ''));
+    $label     = trim(acScalarStr($_POST['label'] ?? ''));
+    $desc      = trim(acScalarStr($_POST['description'] ?? ''));
+    $mceIcon   = trim(acScalarStr($_POST['mce_icon'] ?? ''));
+    $paramsRaw = trim(acScalarStr($_POST['params'] ?? '[]'));
 
     if (!preg_match('/^[a-z][a-z0-9_-]*$/', $tag)) {
         flash('Tag must start with a letter and contain only lowercase letters, digits, hyphens, underscores.', 'error');
@@ -54,8 +67,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $params = json_decode($paramsRaw, true);
-    if (!is_array($params)) {
-        flash('Params must be a valid JSON array.', 'error');
+    if (!is_array($params) || !array_is_list($params)) {
+        flash('Params must be a valid JSON array (list).', 'error');
         redirect(BASE_URL . '/admin/shortcode-edit' . ($isNew ? '' : '?tag=' . urlencode($tagLookup)));
     }
 
@@ -82,10 +95,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $scDefs[$scIndex] = $newSc;
     }
 
-    file_put_contents($scFile, json_encode(
+    $encoded = json_encode(
         ['shortcodes' => array_values($scDefs)],
         JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-    ));
+    );
+    if ($encoded === false || file_put_contents($scFile, $encoded, LOCK_EX) === false) {
+        flash('Could not save shortcode definitions — check server write permissions.', 'error');
+        redirect(BASE_URL . '/admin/shortcode-edit' . ($isNew ? '' : '?tag=' . urlencode($tagLookup)));
+    }
 
     flash($isNew ? 'Shortcode created.' : 'Shortcode updated.');
     redirect(BASE_URL . '/admin/shortcodes');

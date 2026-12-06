@@ -15,20 +15,27 @@
  * cannot be copied keeps its original src and is counted in $failed.
  */
 
-const IMPORT_IMAGES_MAX_REDIRECTS = 3;
+const IMPORT_IMAGES_MAX_REDIRECTS   = 3;
+const IMPORT_IMAGES_MAX_PER_REQUEST = 25;
 
 function importExternalImages(string $html, int &$failed): string
 {
     // One import per URL for the request: the EN and FR contents share images.
-    static $done = [];
+    static $done      = [];
+    static $attempted = 0;
 
-    return preg_replace_callback('/(<img\b[^>]*?(?<![-\w])src\s*=\s*)(["\'])(.*?)\2/is', function ($m) use (&$done, &$failed) {
+    return preg_replace_callback('/(<img\b[^>]*?(?<![-\w])src\s*=\s*)(["\'])(.*?)\2/is', function ($m) use (&$done, &$attempted, &$failed) {
         $src = html_entity_decode($m[3], ENT_QUOTES | ENT_HTML5, 'UTF-8');
         if (!importImageIsExternal($src)) {
             return $m[0];
         }
         if (!array_key_exists($src, $done)) {
-            $done[$src] = importImageSave($src);
+            if ($attempted >= IMPORT_IMAGES_MAX_PER_REQUEST) {
+                $done[$src] = null;
+            } else {
+                $attempted++;
+                $done[$src] = importImageSave($src);
+            }
         }
         if ($done[$src] === null) {
             $failed++;
@@ -65,7 +72,11 @@ function importImageSave(string $src): ?string
     }
     try {
         if (preg_match('#^data:image/[a-z0-9.+-]+;base64,(.*)$#is', $src, $m)) {
-            $data = base64_decode(preg_replace('/\s+/', '', $m[1]), true);
+            $b64 = preg_replace('/\s+/', '', $m[1]);
+            if ($b64 === null || strlen($b64) > (int)ceil($maxSize * 4 / 3) + 4) {
+                return null;
+            }
+            $data = base64_decode($b64, true);
             if ($data === false || strlen($data) > $maxSize || file_put_contents($tmp, $data) === false) {
                 return null;
             }
@@ -112,6 +123,9 @@ function importImageDownload(string $url, string $dest, int $maxSize): bool
             return false;
         }
         $port = (int)($parts['port'] ?? (strtolower($parts['scheme']) === 'https' ? 443 : 80));
+        if (!in_array($port, [80, 443], true)) {
+            return false;
+        }
         $ip   = importImagePublicIp($host);
         if ($ip === null) {
             return false;
@@ -123,7 +137,7 @@ function importImageDownload(string $url, string $dest, int $maxSize): bool
         }
         $size = 0;
         $ch   = curl_init($url);
-        curl_setopt_array($ch, [
+        $opts = [
             CURLOPT_RESOLVE        => [$host . ':' . $port . ':' . $ip],   // the checked IP, not a second lookup
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_CONNECTTIMEOUT => 5,
@@ -134,7 +148,15 @@ function importImageDownload(string $url, string $dest, int $maxSize): bool
                 $size += strlen($chunk);
                 return $size > $maxSize ? 0 : fwrite($fh, $chunk);   // 0 aborts the transfer
             },
-        ]);
+        ];
+        if (defined('CURLOPT_PROTOCOLS_STR')) {
+            $opts[CURLOPT_PROTOCOLS_STR]       = 'http,https';
+            $opts[CURLOPT_REDIR_PROTOCOLS_STR] = 'http,https';
+        } elseif (defined('CURLPROTO_HTTP') && defined('CURLPROTO_HTTPS')) {
+            $opts[CURLOPT_PROTOCOLS]       = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+            $opts[CURLOPT_REDIR_PROTOCOLS] = CURLPROTO_HTTP | CURLPROTO_HTTPS;
+        }
+        curl_setopt_array($ch, $opts);
         $ok       = curl_exec($ch);
         $code     = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $location = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
@@ -146,7 +168,8 @@ function importImageDownload(string $url, string $dest, int $maxSize): bool
             continue;
         }
         if (!$ok || $code !== 200) {
-            error_log("import-images: $url failed ($code)");
+            $safeUrl = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $url) ?? '';
+            error_log('import-images: ' . substr($safeUrl, 0, 512) . " failed ($code)");
             return false;
         }
         return true;
@@ -154,12 +177,44 @@ function importImageDownload(string $url, string $dest, int $maxSize): bool
     return false;
 }
 
-/** First IPv4 of $host if it is a public address, else null. */
+/** True when $ip is a globally routable public IP (rejects private, reserved, CGNAT 100.64.0.0/10, IPv4-mapped). */
+function importImageIsPublicIp(string $ip): bool
+{
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        return false;
+    }
+    $bin = @inet_pton($ip);
+    if ($bin === false) {
+        return false;
+    }
+    // Unwrap IPv4-mapped IPv6 (::ffff:a.b.c.d)
+    if (strlen($bin) === 16 && substr($bin, 0, 12) === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff") {
+        $v4 = @inet_ntop(substr($bin, 12, 4));
+        return is_string($v4) && importImageIsPublicIp($v4);
+    }
+    if (strlen($bin) === 4) {
+        $long = unpack('N', $bin)[1];
+        // Block CGNAT 100.64.0.0/10 (RFC 6598) and link-local 169.254.0.0/16 explicitly.
+        if (($long & 0xFFC00000) === 0x64400000 || ($long & 0xFFFF0000) === 0xA9FE0000) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** First IPv4 of $host if every resolved address is public, else null. */
 function importImagePublicIp(string $host): ?string
 {
+    $host = rtrim(trim($host, '[]'), '.');
+    if ($host === '') {
+        return null;
+    }
     $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (gethostbynamel($host) ?: []);
+    if ($ips === []) {
+        return null;
+    }
     foreach ($ips as $ip) {
-        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+        if (!importImageIsPublicIp($ip)) {
             return null;
         }
     }

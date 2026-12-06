@@ -1,7 +1,7 @@
 -- AlteredCore — Complete schema (all tables, fresh install)
 -- Target: MariaDB (not MySQL — some syntax such as ADD COLUMN IF NOT EXISTS is MariaDB-specific)
--- Run via `php sql/bootstrap.php` — it handles the prefix and baselines migrations.
--- Manual import (no prefix): mariadb -u root -p dbname < sql/schema.sql
+-- Run via `php sql/bootstrap.php` — it handles the prefix, seeds the initial admin, and baselines migrations.
+-- Manual import (no prefix): sed 's/{prefix}//g' sql/schema.sql | mariadb -u root -p dbname
 -- ============================================================
 -- TABLE PREFIX — must match DB_PREFIX in config.local.php.
 -- Leave empty for the default instance.
@@ -204,13 +204,15 @@ CREATE TABLE IF NOT EXISTS `{prefix}page_views` (
     `page`  VARCHAR(100) NOT NULL,
     `date`  DATE         NOT NULL,
     `views` INT UNSIGNED NOT NULL DEFAULT 1,
-    PRIMARY KEY (`page`, `date`)
+    PRIMARY KEY (`page`, `date`),
+    KEY `idx_page_views_date` (`date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `{prefix}visitor_log` (
     `visitor_id` VARCHAR(32) NOT NULL,
     `date`       DATE        NOT NULL,
-    PRIMARY KEY (`visitor_id`, `date`)
+    PRIMARY KEY (`visitor_id`, `date`),
+    KEY `idx_visitor_log_date` (`date`, `visitor_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ─── Community projects ───────────────────────────────────────────────────────
@@ -283,7 +285,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}announcements` (
 
 CREATE TABLE IF NOT EXISTS `{prefix}pages` (
     `id`         INT AUTO_INCREMENT PRIMARY KEY,
-    `slug`       VARCHAR(100) NOT NULL UNIQUE,
+    `slug`       VARCHAR(100) NOT NULL,
     `type`       ENUM('code','content') NOT NULL DEFAULT 'code',
     `title_en`   VARCHAR(255) NOT NULL DEFAULT '',
     `title_fr`   VARCHAR(255) NOT NULL DEFAULT '',
@@ -893,13 +895,13 @@ CREATE TABLE IF NOT EXISTS `{prefix}login_rate_limit` (
 
 -- --- Seed / demo data -------------------------------------------------------
 
-INSERT INTO `{prefix}footer_links` (`id`, `label_en`, `label_fr`, `url`, `icon`, `column_num`, `sort_order`, `created_at`) VALUES
+INSERT IGNORE INTO `{prefix}footer_links` (`id`, `label_en`, `label_fr`, `url`, `icon`, `column_num`, `sort_order`, `created_at`) VALUES
 (1, 'News', 'News', '/pages/news', 'fa-solid fa-newspaper', 2, 1, '2026-05-13 18:00:00'),
 (2, 'RSS', 'RSS', '/pages/rss', 'fa-solid fa-square-rss', 2, 4, '2026-05-13 18:02:21'),
 (3, 'Altered.gg', 'Altered.gg', 'https://www.altered.gg', 'fak fa-altered-swirl', 3, 5, '2026-05-13 18:03:52'),
 (4, 'Board Game Arena', 'Board Game Arena', 'https://boardgamearena.com/', 'fak fa-bga', 3, 6, '2026-05-13 18:04:11');
 
-INSERT INTO `{prefix}group_permissions` (`id`, `group_id`, `section`) VALUES
+INSERT IGNORE INTO `{prefix}group_permissions` (`id`, `group_id`, `section`) VALUES
 (1, 1, 'altered-json'),
 (2, 1, 'announcement'),
 (4, 1, 'banner'),
@@ -940,7 +942,7 @@ INSERT INTO `{prefix}group_permissions` (`id`, `group_id`, `section`) VALUES
 (42, 1, 'cardref-banlists'),
 (43, 1, 'cardref-rulings');
 
-INSERT INTO `{prefix}nav_items` (`id`, `parent_id`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `is_iframe`, `is_blank`, `is_fullwidth`, `hide_label`, `is_sidebar_toggle`, `is_separator`, `is_section_header`, `created_at`) VALUES
+INSERT IGNORE INTO `{prefix}nav_items` (`id`, `parent_id`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `is_iframe`, `is_blank`, `is_fullwidth`, `hide_label`, `is_sidebar_toggle`, `is_separator`, `is_section_header`, `created_at`) VALUES
 (1, NULL, 'Home', 'Accueil', '/pages/index', 'fa-solid fa-house', 10, 1, 0, 0, 0, 0, 0, 0, 0, '2026-05-13 14:21:02'),
 (2, NULL, 'News', 'News', '/pages/news', 'fa-solid fa-newspaper', 20, 1, 0, 0, 0, 0, 0, 0, 0, '2026-05-13 14:21:02'),
 (3, NULL, 'Cards', 'Cartes', '/pages/cards', 'fa-solid fa-layer-group', 30, 1, 0, 0, 0, 0, 0, 0, 0, '2026-05-13 14:21:02'),
@@ -959,32 +961,32 @@ INSERT INTO `{prefix}nav_items` (`parent_id`, `label_en`, `label_fr`, `url`, `ic
 SELECT NULL, 'Hero tier list', 'Tier list des héros', '/pages/hero-tier-list', 'list-ordered', 35, 1 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `{prefix}nav_items` x WHERE x.`url` = '/pages/hero-tier-list');
 
-INSERT INTO `{prefix}news` (`id`, `category_id`, `slug`, `title_en`, `title_fr`, `content_en`, `content_fr`, `excerpt_en`, `excerpt_fr`, `image`, `youtube_url`, `published_at`, `is_published`, `created_at`, `updated_at`) VALUES
+INSERT IGNORE INTO `{prefix}news` (`id`, `category_id`, `slug`, `title_en`, `title_fr`, `content_en`, `content_fr`, `excerpt_en`, `excerpt_fr`, `image`, `youtube_url`, `published_at`, `is_published`, `created_at`, `updated_at`) VALUES
 (1, 1, 'demo-news-article', 'Demo news article', 'Article de démo', '<p>This is a demo news article. Replace this content from the admin panel.</p>', '<p>Ceci est un article de démo. Remplacez ce contenu depuis le panneau d''administration.</p>', 'Demo news article excerpt.', 'Extrait de l''article de démo.', NULL, NULL, '2026-01-01 12:00:00', 1, '2026-01-01 12:00:00', '2026-01-01 12:00:00');
 
-INSERT INTO `{prefix}news_categories` (`id`, `name_en`, `name_fr`, `slug`, `is_hidden`, `sort_order`, `created_at`) VALUES
+INSERT IGNORE INTO `{prefix}news_categories` (`id`, `name_en`, `name_fr`, `slug`, `is_hidden`, `sort_order`, `created_at`) VALUES
 (1, 'News', 'News', 'news', 0, 0, '2026-05-13 19:27:09'),
 (2, 'Lore', 'Lore', 'lore', 0, 0, '2026-05-16 23:48:00');
 
-INSERT INTO `{prefix}sidebar_items` (`id`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `is_separator`, `is_section_header`, `is_blank`, `created_at`) VALUES
+INSERT IGNORE INTO `{prefix}sidebar_items` (`id`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `is_separator`, `is_section_header`, `is_blank`, `created_at`) VALUES
 (1, 'Start Here', 'Pour Commencer', '#', '', 1, 1, 0, 1, 0, '2026-05-13 18:06:01'),
-(2, 'What is Altered', 'Qu\'est-ce qu\'Altered ?', 'https://www.altered.gg/the-game/what-is-altered', 'fak fa-altered-swirl', 2, 1, 0, 0, 1, '2026-05-13 18:06:25'),
+(2, 'What is Altered', 'Qu''est-ce qu''Altered ?', 'https://www.altered.gg/the-game/what-is-altered', 'fak fa-altered-swirl', 2, 1, 0, 0, 1, '2026-05-13 18:06:25'),
 (3, 'How to Play', 'Comment jouer ?', 'https://www.altered.gg/the-game/how-to-play', 'fa-solid fa-graduation-cap', 3, 1, 0, 0, 1, '2026-05-13 18:06:46'),
 (4, 'Play Altered Online', 'Joue à Altered en ligne', 'https://boardgamearena.com/gamepanel?game=altered', 'fak fa-bga', 4, 1, 0, 0, 1, '2026-05-13 18:07:12');
 
 
-INSERT INTO `{prefix}user_groups` (`id`, `name`, `slug`, `color`, `icon`, `can_access_admin`, `can_delete`, `can_publish`, `can_create`, `can_edit`, `can_readonly_all`, `can_preview`, `created_at`) VALUES
+INSERT IGNORE INTO `{prefix}user_groups` (`id`, `name`, `slug`, `color`, `icon`, `can_access_admin`, `can_delete`, `can_publish`, `can_create`, `can_edit`, `can_readonly_all`, `can_preview`, `created_at`) VALUES
 (1, 'Admin', 'admin', '#f59e0b', 'fa-solid fa-crown', 1, 1, 1, 1, 1, 0, 1, '2026-05-13 14:21:02'),
 (2, 'Editors', 'editors', '#3b82f6', 'fa-solid fa-pen', 1, 1, 1, 1, 1, 0, 0, '2026-05-13 14:21:02'),
 (3, 'Users', 'users', '#6b7280', 'fa-solid fa-user', 0, 0, 0, 1, 1, 0, 0, '2026-05-13 14:21:02');
 
-INSERT INTO `{prefix}user_menu_items` (`id`, `type`, `system_key`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `created_at`) VALUES
+INSERT IGNORE INTO `{prefix}user_menu_items` (`id`, `type`, `system_key`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `created_at`) VALUES
 (1, 'system', 'email_display', NULL, NULL, NULL, NULL, 10, 1, '2026-05-13 14:21:02'),
 (2, 'system', 'account', 'My account', 'Mon compte', NULL, 'fa-solid fa-user', 20, 1, '2026-05-13 14:21:02'),
 (3, 'separator', NULL, NULL, NULL, NULL, NULL, 30, 1, '2026-05-13 14:21:02'),
 (4, 'system', 'logout', 'Sign out', 'Déconnexion', NULL, 'fa-solid fa-right-from-bracket', 40, 1, '2026-05-13 14:21:02');
 
-INSERT INTO `{prefix}users` (`id`, `kc_sub`, `email`, `username`, `is_admin`, `group_id`, `admin_username`, `admin_password_hash`, `local_password_hash`, `local_remember_token`, `local_remember_expiry`, `lang_pref`, `kc_refresh_token`, `kc_token_expiry`, `created_at`, `updated_at`) VALUES
-(1, NULL, NULL, NULL, 1, 1, 'admin', '$2y$10$KD56IU3XvzJ88l3FguOL7.3hkBZMzjIOnV7626JrepXTLGN7QYSfu', NULL, NULL, NULL, 'en', NULL, 0, NOW(), NOW());
+-- Initial local Super Admin is seeded by sql/bootstrap.php using AC_INIT_ADMIN_PASSWORD
+-- (or a random generated password logged once to STDERR) — never hardcode default credentials here (ADM-007).
 
 SET foreign_key_checks = 1;

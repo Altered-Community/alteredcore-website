@@ -5,7 +5,15 @@ require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/icon-field.php';
 
 $db  = getDB();
-$id  = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$id  = isset($_GET['id']) && is_scalar($_GET['id']) ? (int)$_GET['id'] : 0;
+if ($id === 0 && !adminCanCreate()) {
+    flash('You do not have permission to create user menu links.', 'error');
+    redirect(BASE_URL . '/admin/user-menu');
+}
+if ($id > 0 && !adminCanEdit()) {
+    flash('You do not have permission to edit user menu links.', 'error');
+    redirect(BASE_URL . '/admin/user-menu');
+}
 $row = ['id' => 0, 'label_en' => '', 'label_fr' => '', 'url' => '', 'icon' => '', 'sort_order' => 0];
 if (!$id) {
     $row['sort_order'] = (int)$db->query(q("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM {user_menu_items}"))->fetchColumn();
@@ -25,18 +33,25 @@ if ($id) {
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (($id === 0 && !adminCanCreate()) || ($id > 0 && !adminCanEdit())) {
+        flash('You do not have permission to save user menu links.', 'error');
+        redirect(BASE_URL . '/admin/user-menu');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
         $data = [
-            ':label_en'   => trim($_POST['label_en']   ?? ''),
-            ':label_fr'   => trim($_POST['label_fr']   ?? ''),
-            ':url'        => trim($_POST['url']        ?? ''),
-            ':icon'       => trim($_POST['icon']       ?? ''),
-            ':sort_order' => (int)($_POST['sort_order'] ?? 0),
+            ':label_en'   => trim(acScalarStr($_POST['label_en'] ?? '')),
+            ':label_fr'   => trim(acScalarStr($_POST['label_fr'] ?? '')),
+            ':url'        => trim(acScalarStr($_POST['url']      ?? '')),
+            ':icon'       => trim(acScalarStr($_POST['icon']     ?? '')),
+            ':sort_order' => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
         ];
 
         if ($data[':label_en'] === '') $errors[] = 'English label is required.';
+        if ($data[':url'] !== '' && !adminIsSafeUrl($data[':url'], true, true, false)) {
+            $errors[] = 'URL must be an http(s) URL, a safe relative path starting with "/", or "#".';
+        }
 
         if (empty($errors)) {
             if ($id) {

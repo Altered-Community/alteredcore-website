@@ -1,37 +1,65 @@
 <?php
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once __DIR__ . '/includes/security-helpers.php';
 
 header('Content-Type: application/json');
+header('X-Content-Type-Options: nosniff');
 
-if (!canViewAdminPanel()) {
+// Respect SA / authorized group preview mode (ADM-013).
+if (!canViewAdminPanelEffective()) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => 'Forbidden']);
     exit;
 }
-// Local admin has full access; Keycloak users need create or edit permission to manage media
-if (empty($_SESSION['admin_logged_in']) && !adminCanCreate() && !adminCanEdit()) {
+
+adminSetSection('media');
+if (!adminHasSection('media')) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => 'Forbidden']);
     exit;
 }
 
-$action = $_GET['action'] ?? $_POST['action'] ?? '';
-$folder = preg_replace('/[^a-z0-9_-]/', '', $_GET['folder'] ?? $_POST['folder'] ?? '');
+$rawAction = is_string($_GET['action'] ?? null)
+    ? $_GET['action']
+    : (is_string($_POST['action'] ?? null) ? $_POST['action'] : '');
+$action = trim($rawAction);
 
-// list all upload folders (no folder param needed)
+$rawFolder = is_string($_GET['folder'] ?? null)
+    ? $_GET['folder']
+    : (is_string($_POST['folder'] ?? null) ? $_POST['folder'] : '');
+$folder = '';
+if ($rawFolder !== '') {
+    $cleaned = preg_replace('/[^a-z0-9_-]/', '', $rawFolder);
+    if ($cleaned === null || $cleaned !== $rawFolder || strlen($cleaned) > 40) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Invalid folder name']);
+        exit;
+    }
+    $folder = $cleaned;
+}
+
+$csrfToken = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+
+// list all upload folders (read-only media viewers allowed)
 if ($action === 'list-folders') {
     $uploadsDir = dirname(__DIR__) . '/uploads/';
-    $folders = [];
-    if (is_dir($uploadsDir)) {
-        foreach (scandir($uploadsDir) as $item) {
-            if ($item[0] === '.') continue;
+    $folders    = [];
+    $entries    = is_dir($uploadsDir) ? scandir($uploadsDir) : false;
+    if (is_array($entries)) {
+        $exts = ADMIN_UPLOAD_IMAGE_EXTS;
+        foreach ($entries as $item) {
+            if ($item === '' || $item[0] === '.') continue;
             if (!is_dir($uploadsDir . $item)) continue;
-            if (!preg_match('/^[a-z0-9_-]+$/', $item)) continue;
-            $count = 0;
-            $exts  = ['jpg','jpeg','png','webp','gif','svg'];
-            foreach (scandir($uploadsDir . $item) as $f) {
-                if (in_array(strtolower(pathinfo($f, PATHINFO_EXTENSION)), $exts, true)) $count++;
+            if (!preg_match('/^[a-z0-9_-]{1,40}$/', $item)) continue;
+            $count    = 0;
+            $subFiles = scandir($uploadsDir . $item);
+            if (is_array($subFiles)) {
+                foreach ($subFiles as $f) {
+                    if ($f === '' || $f[0] === '.') continue;
+                    if (!is_file($uploadsDir . $item . '/' . $f)) continue;
+                    if (in_array(strtolower(pathinfo($f, PATHINFO_EXTENSION)), $exts, true)) $count++;
+                }
             }
             $folders[] = ['name' => $item, 'count' => $count];
         }
@@ -42,24 +70,58 @@ if ($action === 'list-folders') {
 
 // create new folder
 if ($action === 'create-folder') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
-        echo json_encode(['ok' => false, 'error' => 'Invalid token']); exit;
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['ok' => false, 'error' => 'Method not allowed']);
+        exit;
+    }
+    if (!adminCanCreate()) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Permission denied']);
+        exit;
+    }
+    if (!csrfValid($csrfToken)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Invalid CSRF token']);
+        exit;
     }
     if ($folder === '') {
-        echo json_encode(['ok' => false, 'error' => 'Invalid folder name']); exit;
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Invalid folder name']);
+        exit;
     }
-    $newDir = dirname(__DIR__) . '/uploads/' . $folder . '/';
+    $uploadsRoot = dirname(__DIR__) . '/uploads';
+    if (!is_dir($uploadsRoot)) {
+        @mkdir($uploadsRoot, 0755, true);
+    }
+    $realUploads = realpath($uploadsRoot);
+    if ($realUploads === false) {
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'Uploads directory unavailable']);
+        exit;
+    }
+    $newDir = $realUploads . DIRECTORY_SEPARATOR . $folder;
+    if (strpos($newDir, $realUploads . DIRECTORY_SEPARATOR) !== 0) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Invalid folder name']);
+        exit;
+    }
     if (is_dir($newDir)) {
-        echo json_encode(['ok' => false, 'error' => 'Folder already exists']); exit;
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Folder already exists']);
+        exit;
     }
     if (!mkdir($newDir, 0755, true)) {
-        echo json_encode(['ok' => false, 'error' => 'Could not create folder']); exit;
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'Could not create folder']);
+        exit;
     }
     echo json_encode(['ok' => true, 'folder' => $folder]);
     exit;
 }
 
 if ($folder === '') {
+    http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'Missing folder']);
     exit;
 }
@@ -67,14 +129,17 @@ if ($folder === '') {
 $folderDir = dirname(__DIR__) . '/uploads/' . $folder . '/';
 $folderUrl = BASE_URL . '/uploads/' . $folder . '/';
 
-// list images in folder
+// list images in folder (read-only media viewers allowed)
 if ($action === 'list') {
-    $images = [];
-    if (is_dir($folderDir)) {
-        $files = array_diff(scandir($folderDir), ['.', '..']);
+    $images  = [];
+    $entries = is_dir($folderDir) ? scandir($folderDir) : false;
+    if (is_array($entries)) {
+        $files = array_diff($entries, ['.', '..']);
         rsort($files);
-        $exts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'];
+        $exts = ADMIN_UPLOAD_IMAGE_EXTS;
         foreach ($files as $file) {
+            if ($file === '' || $file[0] === '.') continue;
+            if (!is_file($folderDir . $file)) continue;
             if (!in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), $exts, true)) continue;
             $images[] = [
                 'path' => 'uploads/' . $folder . '/' . $file,
@@ -88,26 +153,45 @@ if ($action === 'list') {
     exit;
 }
 
-// delete image
+// delete image (strictly forbids hidden dotfiles and disallowed extensions — ADM-004)
 if ($action === 'delete') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['ok' => false, 'error' => 'Method not allowed']);
+        exit;
+    }
     if (!adminCanDelete()) {
-        echo json_encode(['ok' => false, 'error' => 'Permission denied']); exit;
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Permission denied']);
+        exit;
     }
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
-        echo json_encode(['ok' => false, 'error' => 'Invalid token']); exit;
+    if (!csrfValid($csrfToken)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Invalid CSRF token']);
+        exit;
     }
-    $filename  = basename($_POST['file'] ?? '');
-    if ($filename === '') {
-        echo json_encode(['ok' => false, 'error' => 'Missing file']); exit;
+    $rawFile = is_string($_POST['file'] ?? null) ? $_POST['file'] : '';
+    if ($rawFile === '' || strpos($rawFile, '/') !== false || strpos($rawFile, '\\') !== false || strpos($rawFile, "\0") !== false) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Invalid file name']);
+        exit;
     }
-    $fullPath   = $folderDir . $filename;
-    $allowedBase = realpath(dirname(__DIR__) . '/uploads');
-    $realPath    = realpath($fullPath);
-    if (!$realPath || !$allowedBase || strpos($realPath, $allowedBase . DIRECTORY_SEPARATOR) !== 0) {
-        echo json_encode(['ok' => false, 'error' => 'Invalid path']); exit;
+    $filename = basename($rawFile);
+    if ($filename === '' || $filename[0] === '.' || $filename !== $rawFile) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Hidden or invalid files cannot be deleted']);
+        exit;
     }
-    if (!unlink($realPath)) {
-        echo json_encode(['ok' => false, 'error' => 'Could not delete file']); exit;
+    $relPath = 'uploads/' . $folder . '/' . $filename;
+    if (adminValidateUploadPath($relPath, [$folder], ADMIN_UPLOAD_SAFE_EXTS, true) === null) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Invalid path or file type']);
+        exit;
+    }
+    if (!adminSafeUnlinkUpload($relPath, [$folder], ADMIN_UPLOAD_SAFE_EXTS)) {
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'Could not delete file']);
+        exit;
     }
     echo json_encode(['ok' => true]);
     exit;
@@ -120,12 +204,25 @@ if ($action === 'upload') {
         echo json_encode(['ok' => false, 'error' => 'Method not allowed']);
         exit;
     }
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!adminCanCreate() && !adminCanEdit()) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'Permission denied']);
+        exit;
+    }
+    if (!csrfValid($csrfToken)) {
         http_response_code(403);
         echo json_encode(['ok' => false, 'error' => 'Invalid CSRF token']);
         exit;
     }
-    if (!isset($_FILES['file']) || $_FILES['file']['error'] === UPLOAD_ERR_NO_FILE) {
+    if (
+        !isset($_FILES['file']) ||
+        !is_array($_FILES['file']) ||
+        !is_string($_FILES['file']['name'] ?? null) ||
+        !is_string($_FILES['file']['tmp_name'] ?? null) ||
+        !is_int($_FILES['file']['error'] ?? null) ||
+        $_FILES['file']['error'] === UPLOAD_ERR_NO_FILE
+    ) {
+        http_response_code(400);
         echo json_encode(['ok' => false, 'error' => 'No file provided']);
         exit;
     }
@@ -135,16 +232,18 @@ if ($action === 'upload') {
 
     if ($isSvg) {
         if ($file['error'] !== UPLOAD_ERR_OK) {
+            http_response_code(400);
             echo json_encode(['ok' => false, 'error' => 'Upload error (code ' . (int)$file['error'] . ')']);
             exit;
         }
         $svgMax = defined('UPLOAD_MAX_SIZE_SVG') ? UPLOAD_MAX_SIZE_SVG : 2 * 1024 * 1024;
-        if ($file['size'] > $svgMax) {
+        if (($file['size'] ?? 0) > $svgMax) {
+            http_response_code(400);
             echo json_encode(['ok' => false, 'error' => 'SVG too large (max ' . round($svgMax / (1024 * 1024)) . ' MB)']);
             exit;
         }
         $svgContent = file_get_contents($file['tmp_name']);
-        if ($svgContent === false || !validateSvgUpload($svgContent)) {
+        if ($svgContent === false || strlen($svgContent) > $svgMax || !validateSvgUpload($svgContent)) {
             http_response_code(400);
             echo json_encode(['ok' => false, 'error' => 'SVG rejected: file contains unsafe content']);
             exit;
@@ -153,13 +252,25 @@ if ($action === 'upload') {
     } else {
         $errMsg = validateImageUpload($file);
         if ($errMsg) {
+            http_response_code(400);
             echo json_encode(['ok' => false, 'error' => $errMsg]);
             exit;
         }
         $ext = imageExtFromMime($file['tmp_name']);
     }
 
-    if (!is_dir($folderDir)) mkdir($folderDir, 0755, true);
+    if (!is_dir($folderDir)) {
+        if (!adminCanCreate()) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Permission denied to create folder']);
+            exit;
+        }
+        if (!mkdir($folderDir, 0755, true) && !is_dir($folderDir)) {
+            http_response_code(500);
+            echo json_encode(['ok' => false, 'error' => 'Could not create folder']);
+            exit;
+        }
+    }
     $basename = date('Ymd_His') . '_' . bin2hex(random_bytes(4));
 
     if (!$isSvg) {
@@ -167,6 +278,7 @@ if ($action === 'upload') {
         if ($filename === false) {
             $filename = $basename . '.' . $ext;
             if (!move_uploaded_file($file['tmp_name'], $folderDir . $filename)) {
+                http_response_code(500);
                 echo json_encode(['ok' => false, 'error' => 'Could not save file']);
                 exit;
             }
@@ -174,6 +286,7 @@ if ($action === 'upload') {
     } else {
         $filename = $basename . '.' . $ext;
         if (!move_uploaded_file($file['tmp_name'], $folderDir . $filename)) {
+            http_response_code(500);
             echo json_encode(['ok' => false, 'error' => 'Could not save file']);
             exit;
         }
@@ -189,4 +302,5 @@ if ($action === 'upload') {
     exit;
 }
 
+http_response_code(400);
 echo json_encode(['ok' => false, 'error' => 'Unknown action']);

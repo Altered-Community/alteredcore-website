@@ -3,16 +3,19 @@ $adminPageTitle = 'User Menu';
 $adminSection   = 'user-menu';
 require_once __DIR__ . '/includes/header.php';
 
-$db = getDB();
+$db        = getDB();
+$canCreate = adminCanCreate();
+$canEdit   = adminCanEdit();
+$canPub    = adminCanPublish();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         flash('Invalid token.', 'error');
         redirect(BASE_URL . '/admin/user-menu');
     }
 
-    $action = $_POST['action'] ?? '';
-    $mid    = (int)($_POST['item_id'] ?? 0);
+    $action = acScalarStr($_POST['action'] ?? '');
+    $mid    = is_scalar($_POST['item_id'] ?? null) ? (int)$_POST['item_id'] : 0;
 
     if ($action === 'delete' && $mid) {
         if (!adminCanDelete()) {
@@ -26,6 +29,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (($action === 'move_up' || $action === 'move_down') && $mid) {
+        if (!$canEdit) {
+            flash('You do not have permission to reorder items.', 'error');
+            redirect(BASE_URL . '/admin/user-menu');
+        }
         $items = $db->query(q("SELECT id, sort_order FROM {user_menu_items} ORDER BY sort_order, id"))->fetchAll();
         $ids   = array_column($items, 'id');
         $pos   = array_search($mid, $ids);
@@ -44,6 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'add_separator') {
+        if (!$canCreate) {
+            flash('You do not have permission to add items.', 'error');
+            redirect(BASE_URL . '/admin/user-menu');
+        }
         $max = (int)$db->query(q("SELECT MAX(sort_order) FROM {user_menu_items}"))->fetchColumn();
         $db->prepare(q("INSERT INTO {user_menu_items} (type, sort_order) VALUES ('separator', :s)"))->execute([':s' => $max + 10]);
         flash('Separator added.');
@@ -51,6 +62,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'toggle_visible' && $mid) {
+        if (!$canPub) {
+            flash('You do not have permission to change visibility.', 'error');
+            redirect(BASE_URL . '/admin/user-menu');
+        }
         $db->prepare(q("UPDATE {user_menu_items} SET is_visible = 1 - is_visible WHERE id = :id"))->execute([':id' => $mid]);
         redirect(BASE_URL . '/admin/user-menu');
     }
@@ -65,6 +80,7 @@ $total = count($items);
 
 <div class="admin-header-bar">
     <h1><i class="fa-solid fa-user-gear me-2"></i>User Menu</h1>
+    <?php if ($canCreate): ?>
     <div class="d-flex gap-2">
         <form method="post" class="d-inline">
             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
@@ -77,6 +93,7 @@ $total = count($items);
             <i class="fa-solid fa-plus me-1"></i> Add link
         </a>
     </div>
+    <?php endif; ?>
 </div>
 
 <p class="text-muted small mb-3">
@@ -125,6 +142,7 @@ $total = count($items);
                     <?php endif; ?>
                 </td>
                 <td class="text-end" style="white-space:nowrap">
+                    <?php if ($canPub): ?>
                     <!-- Toggle -->
                     <form method="post" class="d-inline">
                         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
@@ -135,6 +153,8 @@ $total = count($items);
                             <i class="fa-solid <?= $item['is_visible'] ? 'fa-eye' : 'fa-eye-slash' ?>"></i>
                         </button>
                     </form>
+                    <?php endif; ?>
+                    <?php if ($canEdit): ?>
                     <!-- Move up -->
                     <form method="post" class="d-inline">
                         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
@@ -161,6 +181,7 @@ $total = count($items);
                         </a>
                     <?php else: ?>
                         <span class="btn btn-outline-primary btn-sm invisible" aria-hidden="true"><i class="fa-solid fa-pen"></i></span>
+                    <?php endif; ?>
                     <?php endif; ?>
                     <!-- Delete — link + separator only, invisible placeholder for system -->
                     <?php if ($item['type'] !== 'system' && adminCanDelete()): ?>

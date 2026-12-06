@@ -6,7 +6,8 @@ header('Cache-Control: private, no-store');
 header('X-Content-Type-Options: nosniff');
 header('Content-Type: application/json; charset=UTF-8');
 
-if (!canViewAdminPanelEffective() || !adminCanEdit()) {
+adminSetSection('news');
+if (!canViewAdminPanelEffective() || !adminHasSection('news') || (!adminCanCreate() && !adminCanEdit())) {
     http_response_code(403);
     echo json_encode(['error' => 'Forbidden']);
     exit;
@@ -26,7 +27,7 @@ if (!csrfValid($csrfToken)) {
     exit;
 }
 
-if (!defined('TRANSLATE_URL') || !defined('TRANSLATE_API_KEY')) {
+if (!defined('TRANSLATE_URL') || !defined('TRANSLATE_API_KEY') || TRANSLATE_URL === '' || TRANSLATE_API_KEY === '') {
     http_response_code(503);
     echo json_encode(['error' => 'Translation service not configured']);
     exit;

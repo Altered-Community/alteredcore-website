@@ -82,15 +82,16 @@ if (isset($__tinymce_editor) || isset($__tinymce_footer)):
 <script src="<?= BASE_URL ?>/js/tinymce/tinymce.min.js"></script>
 <script>
 (function () {
-    var BASE      = '<?= BASE_URL ?>';
-    var pageLang  = '<?= h(getLang()) ?>';
-    var CSRF_TOKEN = <?= json_encode(csrfToken()) ?>;
-    var scDefs   = <?= json_encode($_scDefs, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var BASE       = <?= json_encode(BASE_URL, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) ?>;
+    var pageLang   = <?= json_encode(getLang(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var CSRF_TOKEN = <?= json_encode(csrfToken(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var scDefs     = <?= json_encode($_scDefs, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
     // Open the shortcode insertion dialog for a given definition
     function openShortcodeDialog(editor, sc) {
+        var params = Array.isArray(sc.params) ? sc.params : [];
         var initData = {};
-        sc.params.forEach(function (p) {
+        params.forEach(function (p) {
             initData[p.name] = p.default !== undefined ? p.default : (p.type === 'checkbox' ? false : '');
         });
         // Pre-fill text from selection for btn shortcode
@@ -106,7 +107,7 @@ if (isset($__tinymce_editor) || isset($__tinymce_footer)):
             title: sc.label,
             body: {
                 type: 'panel',
-                items: sc.params.map(function (p) {
+                items: params.map(function (p) {
                     var item = { type: p.type, name: p.name, label: p.label };
                     if (p.placeholder) item.placeholder = p.placeholder;
                     if (p.items)       item.items       = p.items;
@@ -120,18 +121,18 @@ if (isset($__tinymce_editor) || isset($__tinymce_footer)):
             initialData: initData,
             onSubmit: function (api) {
                 var d = api.getData();
-                for (var i = 0; i < sc.params.length; i++) {
-                    if (sc.params[i].required && !String(d[sc.params[i].name] || '').trim()) {
+                for (var i = 0; i < params.length; i++) {
+                    if (params[i].required && !String(d[params[i].name] || '').trim()) {
                         api.close(); return;
                     }
                 }
                 var attrs = [];
-                sc.params.forEach(function (p) {
+                params.forEach(function (p) {
                     var val = d[p.name];
                     if (p.type === 'checkbox') {
                         if (val) attrs.push(p.name + '="1"');
                     } else if (val !== undefined && String(val) !== '') {
-                        attrs.push(p.name + '="' + String(val).replace(/"/g, '&quot;') + '"');
+                        attrs.push(p.name + '="' + String(val).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') + '"');
                     }
                 });
                 editor.insertContent('[' + sc.tag + (attrs.length ? ' ' + attrs.join(' ') : '') + ']');
@@ -219,7 +220,7 @@ if (isset($__tinymce_editor) || isset($__tinymce_footer)):
         content_css: [
             'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
             <?php foreach (['fonts/fonts.css', 'tokens/tokens.css', 'css/base.css', 'icons/fa-shim.css', 'css/bridges/bootstrap.css'] as $_dsCss): ?>
-            <?= json_encode(dsUrl($_dsCss), JSON_UNESCAPED_SLASHES) ?>,
+            <?= json_encode(dsUrl($_dsCss), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES) ?>,
             <?php endforeach; ?>
         ],
         content_style: 'body { font-family: inherit; font-size: 15px; padding: 12px; }',

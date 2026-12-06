@@ -37,31 +37,59 @@ if ($id) {
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
-        // Image via picker (uploaded via AJAX to media-library.php)
+        // Image via picker (strictly validated inside uploads/news/, ADM-004)
         $oldImage = $news['image'] ?? null;
-        $pickedImage = trim($_POST['image_picker'] ?? '');
-        if ($pickedImage !== '' && !preg_match('#^uploads/[a-zA-Z0-9/_.-]+$#', $pickedImage)) {
-            $pickedImage = '';
+        $rawImage = trim(acScalarStr($_POST['image_picker'] ?? ''));
+        $newImage = null;
+        if ($rawImage !== '') {
+            $validated = adminValidateUploadPath($rawImage, ['news'], ADMIN_UPLOAD_IMAGE_EXTS, true);
+            if ($validated === null) {
+                $errors[] = 'Invalid image path.';
+            } else {
+                $newImage = $validated;
+            }
+        } elseif (!empty($oldImage) && !adminCanDelete()) {
+            $newImage = $oldImage;
         }
-        $newImage = $pickedImage !== '' ? $pickedImage : null;
+
+        $rawPubAt    = trim(acScalarStr($_POST['published_at'] ?? ''));
+        $publishedAt = date('Y-m-d H:i:s');
+        if ($rawPubAt !== '') {
+            $dt = null;
+            foreach (['Y-m-d\TH:i:s', 'Y-m-d\TH:i', 'Y-m-d H:i:s', 'Y-m-d H:i'] as $fmt) {
+                $candidate = DateTime::createFromFormat($fmt, $rawPubAt);
+                if ($candidate !== false) {
+                    $dt = $candidate;
+                    break;
+                }
+            }
+            if ($dt === null) {
+                $errors[] = 'Invalid publish date format.';
+            } else {
+                $publishedAt = $dt->format('Y-m-d H:i:s');
+            }
+        }
+
+        $rawCatId   = trim(acScalarStr($_POST['category_id'] ?? ''));
+        $youtubeUrl = trim(acScalarStr($_POST['youtube_url'] ?? '')) ?: null;
 
         $data = [
-            'category_id'  => !empty($_POST['category_id'])  ? (int)$_POST['category_id'] : null,
-            'title_en'     => trim($_POST['title_en']     ?? ''),
-            'title_fr'     => trim($_POST['title_fr']     ?? ''),
-            'content_en'   => sanitizeHtmlContent(trim($_POST['content_en'] ?? '')),
-            'content_fr'   => sanitizeHtmlContent(trim($_POST['content_fr'] ?? '')),
-            'excerpt_en'   => trim($_POST['excerpt_en']   ?? '') ?: null,
-            'excerpt_fr'   => trim($_POST['excerpt_fr']   ?? '') ?: null,
+            'category_id'  => $rawCatId !== '' ? (int)$rawCatId : null,
+            'title_en'     => trim(acScalarStr($_POST['title_en']   ?? '')),
+            'title_fr'     => trim(acScalarStr($_POST['title_fr']   ?? '')),
+            'content_en'   => sanitizeHtmlContent(trim(acScalarStr($_POST['content_en'] ?? ''))),
+            'content_fr'   => sanitizeHtmlContent(trim(acScalarStr($_POST['content_fr'] ?? ''))),
+            'excerpt_en'   => trim(acScalarStr($_POST['excerpt_en'] ?? '')) ?: null,
+            'excerpt_fr'   => trim(acScalarStr($_POST['excerpt_fr'] ?? '')) ?: null,
             'image'        => $newImage,
-            'youtube_url'  => trim($_POST['youtube_url'] ?? '') ?: null,
+            'youtube_url'  => $youtubeUrl,
             // Names, comma-separated (newsPeople() reads them back): stored cleaned up, one comma and space between.
-            'authors'      => implode(', ', newsPeople($_POST['authors'] ?? '')) ?: null,
-            'translators'  => implode(', ', newsPeople($_POST['translators'] ?? '')) ?: null,
-            'published_at' => !empty($_POST['published_at']) ? $_POST['published_at'] : date('Y-m-d H:i:s'),
+            'authors'      => implode(', ', newsPeople(acScalarStr($_POST['authors']     ?? ''))) ?: null,
+            'translators'  => implode(', ', newsPeople(acScalarStr($_POST['translators'] ?? ''))) ?: null,
+            'published_at' => $publishedAt,
             'is_published' => adminCanPublish() ? (isset($_POST['is_published']) ? 1 : 0) : 0,
         ];
 
@@ -69,6 +97,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($data['title_fr'] === '') $errors[] = 'French title is required.';
         if ($data['content_en'] === '') $errors[] = 'English content is required.';
         if ($data['content_fr'] === '') $errors[] = 'French content is required.';
+        if ($data['youtube_url'] !== null && !adminIsSafeHttpUrl($data['youtube_url'])) {
+            $errors[] = 'YouTube URL must be a valid http(s) URL.';
+        }
         if (mb_strlen((string)$data['authors']) > 500) $errors[] = 'Authors: 500 characters at most.';
         if (mb_strlen((string)$data['translators']) > 500) $errors[] = 'Translators: 500 characters at most.';
 
@@ -176,7 +207,7 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
                         </button>
                         <?php endif; ?>
                     </label>
-                    <textarea name="content_en" class="tinymce-editor" rows="12"><?= h($news['content_en']) ?></textarea>
+                    <textarea id="content_en" name="content_en" class="tinymce-editor" rows="12"><?= h($news['content_en']) ?></textarea>
                 </div>
             </div>
         </div>
@@ -202,7 +233,7 @@ $pubAt      = $news['published_at'] ? date('Y-m-d\TH:i', strtotime($news['publis
                         </button>
                         <?php endif; ?>
                     </label>
-                    <textarea name="content_fr" class="tinymce-editor" rows="12"><?= h($news['content_fr']) ?></textarea>
+                    <textarea id="content_fr" name="content_fr" class="tinymce-editor" rows="12"><?= h($news['content_fr']) ?></textarea>
                 </div>
             </div>
         </div>
@@ -344,12 +375,15 @@ if (newsForm) {
             formData.append('target', to);
 
             fetch('<?= BASE_URL ?>/admin/translate.php', { method: 'POST', body: formData })
-                .then(function (r) { return r.json(); })
-                .then(function (data) {
-                    if (data.error) {
-                        alert('Translation error: ' + data.error);
+                .then(function (r) {
+                    return r.json().then(function (data) { return { ok: r.ok, status: r.status, data: data }; });
+                })
+                .then(function (res) {
+                    if (!res.ok || !res.data || typeof res.data.translated !== 'string') {
+                        var msg = (res.data && res.data.error) ? res.data.error : ('HTTP ' + res.status);
+                        alert('Translation error: ' + msg);
                     } else {
-                        targetEditor.setContent(data.translated);
+                        targetEditor.setContent(res.data.translated);
                     }
                 })
                 .catch(function () {

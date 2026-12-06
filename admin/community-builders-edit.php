@@ -46,40 +46,60 @@ if ($id) {
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
-        // Card image via picker
-        $oldImage    = $entry['image'] ?? null;
-        $pickedImage = trim($_POST['image_picker'] ?? '');
-        if ($pickedImage !== '' && !preg_match('#^uploads/[a-zA-Z0-9/_.-]+$#', $pickedImage)) {
-            $pickedImage = '';
+        // Card image via picker (strictly validated inside uploads/community-builders/, ADM-004)
+        $oldImage = $entry['image'] ?? null;
+        $rawImage = trim(acScalarStr($_POST['image_picker'] ?? ''));
+        $newImage = null;
+        if ($rawImage !== '') {
+            $validated = adminValidateUploadPath($rawImage, ['community-builders'], ADMIN_UPLOAD_IMAGE_EXTS, true);
+            if ($validated === null) {
+                $errors[] = 'Invalid image path.';
+            } else {
+                $newImage = $validated;
+            }
+        } elseif (!empty($oldImage) && !adminCanDelete()) {
+            $newImage = $oldImage;
         }
-        $newImage = $pickedImage !== '' ? $pickedImage : null;
 
-        // Deckbuilder logo via picker
-        $oldLogo    = $entry['deckbuilder_logo'] ?? null;
-        $pickedLogo = trim($_POST['deckbuilder_logo_picker'] ?? '');
-        if ($pickedLogo !== '' && !preg_match('#^uploads/[a-zA-Z0-9/_.-]+$#', $pickedLogo)) {
-            $pickedLogo = '';
+        // Deckbuilder logo via picker (strictly validated inside uploads/community-builders/, ADM-004)
+        $oldLogo = $entry['deckbuilder_logo'] ?? null;
+        $rawLogo = trim(acScalarStr($_POST['deckbuilder_logo_picker'] ?? ''));
+        $newLogo = null;
+        if ($rawLogo !== '') {
+            $validatedLogo = adminValidateUploadPath($rawLogo, ['community-builders'], ADMIN_UPLOAD_IMAGE_EXTS, true);
+            if ($validatedLogo === null) {
+                $errors[] = 'Invalid deckbuilder logo path.';
+            } else {
+                $newLogo = $validatedLogo;
+            }
+        } elseif (!empty($oldLogo) && !adminCanDelete()) {
+            $newLogo = $oldLogo;
         }
-        $newLogo = $pickedLogo !== '' ? $pickedLogo : null;
 
         $data = [
-            'title'               => trim($_POST['title']   ?? ''),
-            'desc_en'             => trim($_POST['desc_en']  ?? '') ?: null,
-            'desc_fr'             => trim($_POST['desc_fr']  ?? '') ?: null,
-            'url'                 => trim($_POST['url']      ?? ''),
+            'title'               => trim(acScalarStr($_POST['title']   ?? '')),
+            'desc_en'             => trim(acScalarStr($_POST['desc_en'] ?? '')) ?: null,
+            'desc_fr'             => trim(acScalarStr($_POST['desc_fr'] ?? '')) ?: null,
+            'url'                 => trim(acScalarStr($_POST['url']     ?? '')),
             'image'               => $newImage,
-            'deckbuilder_url'     => trim($_POST['deckbuilder_url'] ?? '') ?: null,
+            'deckbuilder_url'     => trim(acScalarStr($_POST['deckbuilder_url'] ?? '')) ?: null,
             'deckbuilder_logo'    => $newLogo,
             'deckbuilder_enabled' => isset($_POST['deckbuilder_enabled']) ? 1 : 0,
             'is_visible'          => adminCanPublish() ? (isset($_POST['is_visible']) ? 1 : 0) : 0,
-            'sort_order'          => (int)($_POST['sort_order'] ?? 0),
+            'sort_order'          => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
         ];
 
         if ($data['title'] === '') $errors[] = 'Title is required.';
-        if ($data['url']   === '' || !filter_var($data['url'], FILTER_VALIDATE_URL)) $errors[] = 'A valid URL is required.';
+        if ($data['url']   === '' || !adminIsSafeHttpUrl($data['url'])) $errors[] = 'A valid http(s) URL is required.';
+        if ($data['deckbuilder_url'] !== null) {
+            $probeUrl = str_replace('{deck_id}', '00000000-0000-0000-0000-000000000000', $data['deckbuilder_url']);
+            if (!adminIsSafeHttpUrl($probeUrl)) {
+                $errors[] = 'Deck editor URL must be a valid http(s) URL.';
+            }
+        }
 
         if (empty($errors)) {
             if ($id) {

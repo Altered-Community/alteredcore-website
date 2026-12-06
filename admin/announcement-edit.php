@@ -59,34 +59,37 @@ if ($id) {
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
-        $color = $_POST['color'] ?? 'info';
+        $color = acScalarStr($_POST['color'] ?? 'info');
         if (!isset($bsColors[$color])) $color = 'info';
 
-        $icon = trim($_POST['icon'] ?? '');
+        $icon = trim(acScalarStr($_POST['icon'] ?? ''));
         if ($icon !== '' && !preg_match('#^[\w\s-]+$#', $icon)) $icon = 'info';
 
-        $linkUrl    = trim($_POST['link_url'] ?? '');
-        $linkTarget = ($_POST['link_target'] ?? '_self') === '_blank' ? '_blank' : '_self';
+        $linkUrl    = trim(acScalarStr($_POST['link_url'] ?? ''));
+        $linkTarget = acScalarStr($_POST['link_target'] ?? '_self') === '_blank' ? '_blank' : '_self';
 
         $data = [
-            'title_en'      => trim($_POST['title_en']      ?? ''),
-            'title_fr'      => trim($_POST['title_fr']      ?? ''),
-            'text_en'       => trim($_POST['text_en']       ?? ''),
-            'text_fr'       => trim($_POST['text_fr']       ?? ''),
+            'title_en'      => trim(acScalarStr($_POST['title_en']      ?? '')),
+            'title_fr'      => trim(acScalarStr($_POST['title_fr']      ?? '')),
+            'text_en'       => trim(acScalarStr($_POST['text_en']       ?? '')),
+            'text_fr'       => trim(acScalarStr($_POST['text_fr']       ?? '')),
             'color'         => $color,
             'icon'          => $icon,
-            'sort_order'    => (int)($_POST['sort_order']   ?? 0),
+            'sort_order'    => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
             'link_url'      => $linkUrl ?: null,
             'link_target'   => $linkTarget,
-            'link_label_en' => trim($_POST['link_label_en'] ?? '') ?: null,
-            'link_label_fr' => trim($_POST['link_label_fr'] ?? '') ?: null,
+            'link_label_en' => trim(acScalarStr($_POST['link_label_en'] ?? '')) ?: null,
+            'link_label_fr' => trim(acScalarStr($_POST['link_label_fr'] ?? '')) ?: null,
         ];
 
         if ($data['title_en'] === '' && $data['title_fr'] === '' && $data['text_en'] === '' && $data['text_fr'] === '') {
             $errors[] = 'At least one title or text field must be filled in.';
+        }
+        if ($linkUrl !== '' && !adminIsSafeUrl($linkUrl, true, true, false)) {
+            $errors[] = 'Link URL must be an http(s) URL or a safe relative path starting with "/".';
         }
 
         if (empty($errors)) {

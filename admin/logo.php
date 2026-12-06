@@ -5,9 +5,10 @@ require_once __DIR__ . '/includes/header.php';
 
 $errors   = [];
 $logoPath = getSetting('logo_path');
+$canEdit  = adminCanEdit();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
         if (!empty($_POST['delete_logo']) && $logoPath) {
@@ -15,18 +16,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('You do not have permission to delete.', 'error');
                 redirect(BASE_URL . '/admin/logo');
             }
-            $fp = dirname(__DIR__) . '/' . $logoPath;
-            if (file_exists($fp)) unlink($fp);
+            adminSafeUnlinkUpload((string)$logoPath, ['logo'], ADMIN_UPLOAD_IMAGE_EXTS);
             saveSetting('logo_path', null);
             flash('Logo deleted.');
             redirect(BASE_URL . '/admin/logo');
         }
 
-        $pickedLogo = trim($_POST['logo_picker'] ?? '');
-        if ($pickedLogo !== '' && !preg_match('#^uploads/[a-zA-Z0-9/_.-]+$#', $pickedLogo)) {
-            $pickedLogo = '';
+        if (!$canEdit) {
+            flash('You do not have permission to edit the logo.', 'error');
+            redirect(BASE_URL . '/admin/logo');
         }
-        if ($pickedLogo !== '') {
+
+        $rawLogo    = trim(acScalarStr($_POST['logo_picker'] ?? ''));
+        $pickedLogo = '';
+        if ($rawLogo !== '') {
+            $validated = adminValidateUploadPath($rawLogo, ['logo'], ADMIN_UPLOAD_IMAGE_EXTS, true);
+            if ($validated === null) {
+                $errors[] = 'Invalid logo image path.';
+            } else {
+                $pickedLogo = $validated;
+            }
+        }
+        if (empty($errors) && $pickedLogo !== '') {
             saveSetting('logo_path', $pickedLogo);
             flash('Logo updated.');
             redirect(BASE_URL . '/admin/logo');
@@ -99,9 +110,11 @@ $logoPath = getSetting('logo_path');
                 <div class="form-text">JPG, PNG, WebP, GIF or SVG — max 2 MB</div>
             </div>
         </div>
+        <?php if ($canEdit): ?>
         <button type="submit" class="btn btn-sm btn-primary-altered">
             <i class="fa-solid fa-floppy-disk me-1"></i> Save
         </button>
+        <?php endif; ?>
     </form>
 </div>
 

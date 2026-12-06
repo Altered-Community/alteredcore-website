@@ -2,10 +2,12 @@
 $adminPageTitle = 'New Page';
 $adminSection   = 'pages';
 require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/includes/content-sanitize.php';
 require_once dirname(__DIR__) . '/includes/core-pages.php';
 
-$db       = getDB();
-$id       = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$db            = getDB();
+$id            = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$canCodeEditor = adminCanUsePhpEditor();
 
 if ($id === 0 && !adminCanCreate()) {
     flash('You do not have permission to create content.', 'error');
@@ -19,9 +21,21 @@ if ($id > 0 && !adminCanEdit()) {
 $pagesDir = dirname(__DIR__) . '/pages/';
 $realDir  = realpath($pagesDir);
 
+$reqType = is_string($_GET['type'] ?? null) ? $_GET['type'] : '';
+if ($id === 0 && $reqType === 'code' && !$canCodeEditor) {
+    flash('Creating PHP code pages requires Super Admin access with ALLOW_ADMIN_PHP_EDITOR enabled.', 'error');
+    redirect(BASE_URL . '/admin/pages');
+}
+$defaultType = in_array($reqType, ['code', 'content'], true)
+    ? $reqType
+    : 'content';
+if ($defaultType === 'code' && !$canCodeEditor) {
+    $defaultType = 'content';
+}
+
 $page = [
     'id'         => 0,
-    'type'       => in_array($_GET['type'] ?? '', ['code', 'content']) ? $_GET['type'] : 'code',
+    'type'       => $defaultType,
     'slug'       => '',
     'title_en'   => '',
     'title_fr'   => '',
@@ -69,22 +83,37 @@ $origSlug         = $page['slug'];
 $__coreSpaSlugs   = spaCoreSpaSlugSet();
 $isEditingCoreSpa = $page['id'] > 0 && isset($__coreSpaSlugs[$origSlug]);
 
+if ($page['id'] > 0 && $origType === 'code' && !$isEditingCoreSpa && !$canCodeEditor) {
+    flash('Editing PHP code pages requires Super Admin access with ALLOW_ADMIN_PHP_EDITOR enabled.', 'error');
+    redirect(BASE_URL . '/admin/pages');
+}
+
 // save
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
+    if (($page['id'] === 0 && !adminCanCreate()) || ($page['id'] > 0 && !adminCanEdit())) {
+        $errors[] = 'You do not have permission to save this page.';
+    } elseif (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
         $rawType   = is_string($_POST['type'] ?? null) ? $_POST['type'] : '';
-        $type      = $isEditingCoreSpa ? $origType : (in_array($rawType, ['code', 'content'], true) ? $rawType : 'code');
+        $type      = $isEditingCoreSpa
+            ? $origType
+            : (in_array($rawType, ['code', 'content'], true) ? $rawType : 'content');
         $slug      = $isEditingCoreSpa ? $origSlug : strtolower(trim(acScalarStr($_POST['slug'] ?? '')));
         $titleEn   = trim(acScalarStr($_POST['title_en'] ?? ''));
         $titleFr   = trim(acScalarStr($_POST['title_fr'] ?? ''));
         $isVisible = adminCanPublish() ? (isset($_POST['is_visible']) ? 1 : 0) : 0;
         $rawSort   = $_POST['sort_order'] ?? 0;
-        $sortOrder = is_scalar($rawSort) ? (int)$rawSort : 0;
+        $sortOrder = max(-32768, min(32767, is_scalar($rawSort) ? (int)$rawSort : 0));
         $code      = acScalarStr($_POST['code'] ?? '');
         $contentEn = acScalarStr($_POST['content_en'] ?? '');
         $contentFr = acScalarStr($_POST['content_fr'] ?? '');
+
+        // Strictly restrict creating, editing, or converting PHP code pages (ADM-001).
+        if (!$isEditingCoreSpa && ($type === 'code' || $origType === 'code') && !$canCodeEditor) {
+            $errors[] = 'Creating, editing, or converting PHP code pages requires Super Admin access with ALLOW_ADMIN_PHP_EDITOR enabled.';
+            $type     = $origType === 'content' ? 'content' : 'content';
+        }
 
         $slugError = spaValidateCustomPageSlug($slug, (int)$page['id'], $origSlug);
         if ($slugError !== null) {
@@ -102,32 +131,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        // Pre-validate filesystem target BEFORE DB write and BEFORE writing PHP to disk.
+        $absTarget    = null;
+        $prevFileData = null;
+        $hadTarget    = false;
         if (!$errors && $type === 'code' && !$isEditingCoreSpa) {
-            // Security: derive file path from slug only, validate it stays within pages/
-            $absTarget = $realDir . DIRECTORY_SEPARATOR . $slug . '.php';
-            if (!$realDir || strpos($absTarget, $realDir . DIRECTORY_SEPARATOR) !== 0) {
-                $errors[] = 'Invalid slug — path traversal detected.';
-            } elseif (file_exists($absTarget) && !($page['id'] > 0 && $slug === $origSlug)) {
-                $errors[] = 'File pages/' . $slug . '.php already exists on disk. Choose a different slug.';
-            } elseif (file_put_contents($absTarget, $code) === false) {
-                $errors[] = 'Could not write to pages/' . $slug . '.php — check server write permissions.';
+            if (!$realDir || !is_dir($realDir)) {
+                $errors[] = 'Pages directory is unavailable.';
+            } else {
+                $absTarget = $realDir . DIRECTORY_SEPARATOR . $slug . '.php';
+                if (basename($absTarget) !== $slug . '.php' || strpos($absTarget, $realDir . DIRECTORY_SEPARATOR) !== 0) {
+                    $errors[] = 'Invalid slug — path traversal detected.';
+                } elseif (file_exists($absTarget) && !($page['id'] > 0 && $slug === $origSlug)) {
+                    $errors[] = 'File pages/' . $slug . '.php already exists on disk. Choose a different slug.';
+                } elseif (file_exists($absTarget) && !is_writable($absTarget)) {
+                    $errors[] = 'File pages/' . $slug . '.php is not writable.';
+                } elseif (!file_exists($absTarget) && !is_writable($realDir)) {
+                    $errors[] = 'Pages directory is not writable.';
+                }
             }
         }
 
         if (!$errors) {
-            $newFilePath = ($type === 'code' && !$isEditingCoreSpa) ? ('pages/' . $slug . '.php') : '';
+            // Sanitize rich HTML content before storing (ADM-006).
+            if ($type === 'content') {
+                $allowScript = ($slug === 'privacy') ? false : null;
+                $contentEn   = sanitizeHtmlContent($contentEn, $allowScript);
+                $contentFr   = sanitizeHtmlContent($contentFr, $allowScript);
+            }
 
-            if ($page['id']) {
-                $db->prepare(q(
-                    "UPDATE {pages} SET slug = :slug, type = :type, title_en = :ten, title_fr = :tfr,
-                     file_path = :fp, content_en = :cen, content_fr = :cfr,
-                     is_visible = :vis, sort_order = :so, updated_at = NOW()
-                     WHERE id = :id"
-                ))->execute([
-                    ':slug' => $slug, ':type' => $type, ':ten' => $titleEn, ':tfr' => $titleFr,
-                    ':fp'   => $newFilePath, ':cen' => $contentEn, ':cfr' => $contentFr,
-                    ':vis'  => $isVisible, ':so'  => $sortOrder, ':id'  => $page['id'],
-                ]);
+            $newFilePath = ($type === 'code' && !$isEditingCoreSpa) ? ('pages/' . $slug . '.php') : '';
+            $fileWritten = false;
+            $savedId     = (int)$page['id'];
+
+            try {
+                $db->beginTransaction();
+                if ($savedId > 0) {
+                    $db->prepare(q(
+                        "UPDATE {pages} SET slug = :slug, type = :type, title_en = :ten, title_fr = :tfr,
+                         file_path = :fp, content_en = :cen, content_fr = :cfr,
+                         is_visible = :vis, sort_order = :so, updated_at = NOW()
+                         WHERE id = :id"
+                    ))->execute([
+                        ':slug' => $slug, ':type' => $type, ':ten' => $titleEn, ':tfr' => $titleFr,
+                        ':fp'   => $newFilePath, ':cen' => $contentEn, ':cfr' => $contentFr,
+                        ':vis'  => $isVisible, ':so'  => $sortOrder, ':id'  => $savedId,
+                    ]);
+                } else {
+                    $db->prepare(q(
+                        "INSERT INTO {pages} (slug, type, title_en, title_fr, file_path, content_en, content_fr, is_visible, sort_order)
+                         VALUES (:slug, :type, :ten, :tfr, :fp, :cen, :cfr, :vis, :so)"
+                    ))->execute([
+                        ':slug' => $slug, ':type' => $type, ':ten' => $titleEn, ':tfr' => $titleFr,
+                        ':fp'   => $newFilePath, ':cen' => $contentEn, ':cfr' => $contentFr,
+                        ':vis'  => $isVisible, ':so'  => $sortOrder,
+                    ]);
+                    $savedId = (int)$db->lastInsertId();
+                }
+
+                // Write PHP file ONLY after DB validation and INSERT/UPDATE succeed.
+                if ($type === 'code' && !$isEditingCoreSpa && $absTarget !== null) {
+                    $hadTarget = is_file($absTarget);
+                    if ($hadTarget) {
+                        $prevFileData = file_get_contents($absTarget);
+                    }
+                    if (file_put_contents($absTarget, $code, LOCK_EX) === false) {
+                        throw new RuntimeException('Could not write to pages/' . $slug . '.php — check server write permissions.');
+                    }
+                    $fileWritten = true;
+                }
+
+                $db->commit();
+                $page['id'] = $savedId;
+
                 // Remove stale physical PHP file when a custom code page is converted to content or renamed.
                 if ($origType === 'code' && ($type === 'content' || $slug !== $origSlug) && !isset($__corePages[$origSlug]) && $realDir) {
                     $oldAbs = realpath($pagesDir . $origSlug . '.php');
@@ -135,19 +211,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         @unlink($oldAbs);
                     }
                 }
-            } else {
-                $db->prepare(q(
-                    "INSERT INTO {pages} (slug, type, title_en, title_fr, file_path, content_en, content_fr, is_visible, sort_order)
-                     VALUES (:slug, :type, :ten, :tfr, :fp, :cen, :cfr, :vis, :so)"
-                ))->execute([
-                    ':slug' => $slug, ':type' => $type, ':ten' => $titleEn, ':tfr' => $titleFr,
-                    ':fp'   => $newFilePath, ':cen' => $contentEn, ':cfr' => $contentFr,
-                    ':vis'  => $isVisible, ':so'  => $sortOrder,
-                ]);
-                $page['id'] = (int)$db->lastInsertId();
+
+                flash('Page saved.');
+                redirect(BASE_URL . '/admin/page-edit?id=' . $page['id']);
+            } catch (Throwable $e) {
+                if ($db->inTransaction()) {
+                    $db->rollBack();
+                }
+                if ($fileWritten && $absTarget !== null) {
+                    if ($hadTarget && is_string($prevFileData)) {
+                        @file_put_contents($absTarget, $prevFileData, LOCK_EX);
+                    } elseif (!$hadTarget) {
+                        @unlink($absTarget);
+                    }
+                }
+                $errors[] = $e instanceof RuntimeException
+                    ? $e->getMessage()
+                    : 'Could not save page — database error.';
             }
-            flash('Page saved.');
-            redirect(BASE_URL . '/admin/page-edit?id=' . $page['id']);
         }
 
         // Re-populate on error
@@ -282,7 +363,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <textarea name="content_fr" class="tinymce-editor"><?= h($page['content_fr'] ?? '') ?></textarea>
     </div>
 
-    <?php elseif (!$isEditingCoreSpa): ?>
+    <?php elseif (!$isEditingCoreSpa && $canCodeEditor): ?>
 
     <!-- Code editor -->
     <div class="card-altered p-0 mb-3" style="border-radius:var(--ac-radius-md);overflow:hidden">
@@ -310,7 +391,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <?php
 if ($type === 'content') {
     $__tinymce_editor = true;
-} elseif (!$isEditingCoreSpa) {
+} elseif (!$isEditingCoreSpa && $canCodeEditor) {
     $__codemirror_editor = true;
 }
 require_once __DIR__ . '/includes/footer.php';

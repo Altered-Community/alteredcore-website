@@ -4,6 +4,7 @@ ob_start();
 // Expects $adminPageTitle (string) and optionally $adminSection (string) to be set by the including page
 require_once dirname(__DIR__, 2) . '/config.php';
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
+require_once __DIR__ . '/security-helpers.php';
 requireAdmin();
 
 // SA group preview handler
@@ -11,7 +12,13 @@ if (canPreviewGroups() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST[
     if (csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $_saGid = is_scalar($_POST['_sa_preview_gid'] ?? null) ? (int)$_POST['_sa_preview_gid'] : 0;
         if ($_saGid > 0) {
-            $_SESSION['sa_preview_group_id'] = $_saGid;
+            $_saChk = getDB()->prepare(q("SELECT id FROM {user_groups} WHERE id = :gid"));
+            $_saChk->execute([':gid' => $_saGid]);
+            if ($_saChk->fetchColumn() !== false) {
+                $_SESSION['sa_preview_group_id'] = $_saGid;
+            } else {
+                unset($_SESSION['sa_preview_group_id']);
+            }
         } else {
             unset($_SESSION['sa_preview_group_id']);
         }
@@ -23,8 +30,11 @@ if (canPreviewGroups() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST[
     redirect($back);
 }
 
-// Section-level access check
-if (isset($adminSection) && !adminHasSection($adminSection)) {
+$_adminScript = (string)($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? 'index.php');
+$currentAdmin = basename($_adminScript, '.php');
+
+// Section-level access check (avoid redirect loop on dashboard index itself; index.php handles non-dashboard view)
+if (isset($adminSection) && !adminHasSection($adminSection) && !($adminSection === 'dashboard' && $currentAdmin === 'index')) {
     flash('Access denied — you do not have permission to access this section.', 'error');
     header('Location: ' . BASE_URL . '/admin/');
     exit;
@@ -34,8 +44,6 @@ if (isset($adminSection) && $adminSection !== '') {
 }
 
 $adminUser    = $_SESSION['admin_username'] ?? ($_SESSION['kc_username'] ?? 'Admin');
-$_adminScript = (string)($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? 'index.php');
-$currentAdmin = basename($_adminScript, '.php');
 $flash        = getFlash();
 $_saQs        = (string)($_SERVER['QUERY_STRING'] ?? '');
 $_saBack      = BASE_URL . '/admin/' . basename($_adminScript) . ($_saQs !== '' ? '?' . $_saQs : '');

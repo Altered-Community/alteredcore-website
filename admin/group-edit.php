@@ -5,6 +5,19 @@ $adminPageTitle = $isNew ? 'New group' : 'Edit group';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/icon-field.php';
 
+if ($isNew && !adminCanCreate()) {
+    flash('You do not have permission to create groups.', 'error');
+    redirect(BASE_URL . '/admin/groups');
+}
+if (!$isNew && !adminCanEdit()) {
+    flash('You do not have permission to edit groups.', 'error');
+    redirect(BASE_URL . '/admin/groups');
+}
+
+$isTrueSa    = adminIsTrueSuperAdmin();
+$callerGroup = $isTrueSa ? null : adminGetUserGroup();
+$callerSecs  = $isTrueSa ? [] : (array)($callerGroup['sections'] ?? []);
+
 $db       = getDB();
 $sections = adminSections();
 
@@ -26,7 +39,7 @@ foreach (featureAdminSections(false) as $_fs) {
 // Combined key list used for POST validation and section_hidden persistence
 $allSectionKeys = adminAllSectionKeys();
 
-$gid = $isNew ? 0 : (int)$_GET['id'];
+$gid = $isNew ? 0 : (is_scalar($_GET['id'] ?? null) ? (int)$_GET['id'] : 0);
 
 $visibleSections = $sections;
 
@@ -46,18 +59,32 @@ if (!$isNew) {
     $ps = $db->prepare(q("SELECT section FROM {group_permissions} WHERE group_id = :id"));
     $ps->execute([':id' => $gid]);
     $groupSections = $ps->fetchAll(PDO::FETCH_COLUMN);
+
+    if (!$isTrueSa) {
+        $existingErr = adminGroupExceedsCaller($group, $groupSections, $callerGroup);
+        if ($existingErr !== null) {
+            flash('You cannot edit a group with higher privileges than your own.', 'error');
+            redirect(BASE_URL . '/admin/groups');
+        }
+    }
 }
 
-// pOST handler
+$isOwnGroup = !$isNew && !$isTrueSa && $callerGroup !== null && (int)$callerGroup['id'] === $gid;
+
+// POST handler
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (($isNew && !adminCanCreate()) || (!$isNew && !adminCanEdit())) {
+        flash('You do not have permission to modify groups.', 'error');
+        redirect(BASE_URL . '/admin/groups');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         flash('Invalid token.', 'error');
         redirect(BASE_URL . '/admin/group-edit' . ($isNew ? '' : "?id={$gid}"));
     }
 
-    $name         = trim($_POST['name']  ?? '');
-    $color        = trim($_POST['color'] ?? '#6b7280');
-    $icon         = trim($_POST['icon']  ?? '');
+    $name           = trim(acScalarStr($_POST['name'] ?? ''));
+    $color          = trim(acScalarStr($_POST['color'] ?? '#6b7280'));
+    $icon           = trim(acScalarStr($_POST['icon'] ?? ''));
     $canAccessAdmin = !empty($_POST['can_access_admin']) ? 1 : 0;
     $canDelete      = !empty($_POST['can_delete'])       ? 1 : 0;
     $canPublish     = !empty($_POST['can_publish'])      ? 1 : 0;
@@ -65,62 +92,127 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $canEdit        = !empty($_POST['can_edit'])         ? 1 : 0;
     $canReadonlyAll = !empty($_POST['can_readonly_all']) ? 1 : 0;
     $canPreview     = !empty($_POST['can_preview'])      ? 1 : 0;
-    $postedPerms = array_intersect($allSectionKeys, (array)($_POST['sections'] ?? []));
-    $perms = $postedPerms;
+    $rawSections    = is_array($_POST['sections'] ?? null)
+        ? array_values(array_filter($_POST['sections'], 'is_string'))
+        : [];
+    $perms = array_values(array_unique(array_intersect($allSectionKeys, $rawSections)));
+
+    if (!$canAccessAdmin) {
+        $canDelete = $canPublish = $canCreate = $canEdit = $canReadonlyAll = $canPreview = 0;
+        $perms = [];
+    }
 
     if ($name === '') {
         flash('Name is required.', 'error');
         redirect(BASE_URL . '/admin/group-edit' . ($isNew ? '' : "?id={$gid}"));
     }
-
-    // Auto-generate slug from name
-    $slug = strtolower(preg_replace('/[^a-z0-9]+/i', '-', $name));
-    $slug = trim($slug, '-');
-
-    if ($isNew) {
-        $stmt = $db->prepare(q(
-            "INSERT INTO {user_groups} (name, slug, color, icon, can_access_admin, can_delete, can_publish, can_create, can_edit, can_readonly_all, can_preview) VALUES (:name, :slug, :color, :icon, :adm, :del, :pub, :cre, :edt, :roa, :prv)"
-        ));
-        $stmt->execute([':name' => $name, ':slug' => $slug, ':color' => $color, ':icon' => $icon, ':adm' => $canAccessAdmin, ':del' => $canDelete, ':pub' => $canPublish, ':cre' => $canCreate, ':edt' => $canEdit, ':roa' => $canReadonlyAll, ':prv' => $canPreview]);
-        $gid = (int)$db->lastInsertId();
-    } else {
-        // Check slug uniqueness (excluding self)
-        $ck = $db->prepare(q("SELECT id FROM {user_groups} WHERE slug = :slug AND id != :id"));
-        $ck->execute([':slug' => $slug, ':id' => $gid]);
-        if ($ck->fetchColumn()) {
-            $slug .= '-' . $gid;
-        }
-        $stmt = $db->prepare(q(
-            "UPDATE {user_groups} SET name=:name, slug=:slug, color=:color, icon=:icon, can_access_admin=:adm, can_delete=:del, can_publish=:pub, can_create=:cre, can_edit=:edt, can_readonly_all=:roa, can_preview=:prv WHERE id=:id"
-        ));
-        $stmt->execute([':name' => $name, ':slug' => $slug, ':color' => $color, ':icon' => $icon, ':adm' => $canAccessAdmin, ':del' => $canDelete, ':pub' => $canPublish, ':cre' => $canCreate, ':edt' => $canEdit, ':roa' => $canReadonlyAll, ':prv' => $canPreview, ':id' => $gid]);
+    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {
+        flash('Badge color must be a valid hex color (#rrggbb).', 'error');
+        redirect(BASE_URL . '/admin/group-edit' . ($isNew ? '' : "?id={$gid}"));
     }
 
-    // Rebuild permissions
-    $db->prepare(q("DELETE FROM {group_permissions} WHERE group_id = :id"))->execute([':id' => $gid]);
-    if (!empty($perms)) {
-        $ins = $db->prepare(q("INSERT INTO {group_permissions} (group_id, section) VALUES (:gid, :sec)"));
-        foreach ($perms as $sec) {
-            $ins->execute([':gid' => $gid, ':sec' => $sec]);
+    // Privilege-escalation hierarchy guard for non-Super-Admin callers (ADM-003).
+    if (!$isTrueSa) {
+        $targetCaps = [
+            'can_access_admin' => (bool)$canAccessAdmin,
+            'can_delete'       => (bool)$canDelete,
+            'can_publish'      => (bool)$canPublish,
+            'can_create'       => (bool)$canCreate,
+            'can_edit'         => (bool)$canEdit,
+            'can_readonly_all' => (bool)$canReadonlyAll,
+            'can_preview'      => (bool)$canPreview,
+        ];
+        $hierErr = adminGroupExceedsCaller($targetCaps, $perms, $callerGroup);
+        if ($hierErr !== null) {
+            flash($hierErr, 'error');
+            redirect(BASE_URL . '/admin/group-edit' . ($isNew ? '' : "?id={$gid}"));
         }
+        if ($isOwnGroup) {
+            $ownErr = adminGroupExceedsCaller($targetCaps, $perms, array_merge($group, ['sections' => $groupSections]));
+            if ($ownErr !== null) {
+                flash('You cannot escalate your own group permissions.', 'error');
+                redirect(BASE_URL . "/admin/group-edit?id={$gid}");
+            }
+        }
+    }
+
+    // Auto-generate non-empty unique slug from name
+    $slug = strtolower(preg_replace('/[^a-z0-9]+/i', '-', $name) ?? '');
+    $slug = trim($slug, '-');
+    if ($slug === '') {
+        $slug = 'group';
+    }
+
+    $db->beginTransaction();
+    try {
+        if ($isNew) {
+            $baseSlug = $slug;
+            $suffix   = 2;
+            $ck = $db->prepare(q("SELECT id FROM {user_groups} WHERE slug = :slug"));
+            while (true) {
+                $ck->execute([':slug' => $slug]);
+                if (!$ck->fetchColumn()) {
+                    break;
+                }
+                $slug = $baseSlug . '-' . $suffix++;
+            }
+            $stmt = $db->prepare(q(
+                "INSERT INTO {user_groups} (name, slug, color, icon, can_access_admin, can_delete, can_publish, can_create, can_edit, can_readonly_all, can_preview) VALUES (:name, :slug, :color, :icon, :adm, :del, :pub, :cre, :edt, :roa, :prv)"
+            ));
+            $stmt->execute([':name' => $name, ':slug' => $slug, ':color' => $color, ':icon' => $icon, ':adm' => $canAccessAdmin, ':del' => $canDelete, ':pub' => $canPublish, ':cre' => $canCreate, ':edt' => $canEdit, ':roa' => $canReadonlyAll, ':prv' => $canPreview]);
+            $gid = (int)$db->lastInsertId();
+        } else {
+            // Check slug uniqueness (excluding self)
+            $ck = $db->prepare(q("SELECT id FROM {user_groups} WHERE slug = :slug AND id != :id"));
+            $ck->execute([':slug' => $slug, ':id' => $gid]);
+            if ($ck->fetchColumn()) {
+                $slug .= '-' . $gid;
+            }
+            $stmt = $db->prepare(q(
+                "UPDATE {user_groups} SET name=:name, slug=:slug, color=:color, icon=:icon, can_access_admin=:adm, can_delete=:del, can_publish=:pub, can_create=:cre, can_edit=:edt, can_readonly_all=:roa, can_preview=:prv WHERE id=:id"
+            ));
+            $stmt->execute([':name' => $name, ':slug' => $slug, ':color' => $color, ':icon' => $icon, ':adm' => $canAccessAdmin, ':del' => $canDelete, ':pub' => $canPublish, ':cre' => $canCreate, ':edt' => $canEdit, ':roa' => $canReadonlyAll, ':prv' => $canPreview, ':id' => $gid]);
+        }
+
+        // Rebuild permissions
+        $db->prepare(q("DELETE FROM {group_permissions} WHERE group_id = :id"))->execute([':id' => $gid]);
+        if (!empty($perms)) {
+            $ins = $db->prepare(q("INSERT INTO {group_permissions} (group_id, section) VALUES (:gid, :sec)"));
+            foreach ($perms as $sec) {
+                $ins->execute([':gid' => $gid, ':sec' => $sec]);
+            }
+        }
+        $db->commit();
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        flash('Could not save group.', 'error');
+        redirect(BASE_URL . '/admin/group-edit' . ($isNew ? '' : "?id={$gid}"));
     }
 
     flash($isNew ? 'Group created.' : 'Group updated.');
     redirect(BASE_URL . '/admin/groups');
 }
 
-// form defaults
-$fName        = $group['name']         ?? '';
-$fColor       = $group['color']        ?? '#6b7280';
-$fIcon        = $group['icon']         ?? '';
+// form defaults (least privilege for new groups)
+$fName           = $group['name']         ?? '';
+$fColor          = $group['color']        ?? '#6b7280';
+$fIcon           = $group['icon']         ?? '';
 $fCanAccessAdmin = (bool)($group['can_access_admin'] ?? 0);
-$fCanDelete     = (bool)($group['can_delete']        ?? 1);
-$fCanPublish    = (bool)($group['can_publish']       ?? 0);
-$fCanCreate     = (bool)($group['can_create']        ?? 1);
-$fCanEdit         = (bool)($group['can_edit']          ?? 1);
-$fCanReadonlyAll  = (bool)($group['can_readonly_all']  ?? 0);
-$fCanPreview      = (bool)($group['can_preview']       ?? 0);
-$fSections    = $groupSections;
+$fCanDelete      = (bool)($group['can_delete']       ?? 0);
+$fCanPublish     = (bool)($group['can_publish']      ?? 0);
+$fCanCreate      = (bool)($group['can_create']       ?? 0);
+$fCanEdit        = (bool)($group['can_edit']         ?? 0);
+$fCanReadonlyAll = (bool)($group['can_readonly_all'] ?? 0);
+$fCanPreview     = (bool)($group['can_preview']      ?? 0);
+$fSections       = $groupSections;
+$canGrant = static function (string $cap) use ($isTrueSa, $callerGroup): bool {
+    return $isTrueSa || !empty($callerGroup[$cap]);
+};
+$canGrantSection = static function (string $sec) use ($isTrueSa, $callerSecs): bool {
+    return $isTrueSa || in_array($sec, $callerSecs, true);
+};
 ?>
 
 <div class="admin-header-bar">
@@ -176,7 +268,7 @@ $fSections    = $groupSections;
         <div id="canDeleteBlock" class="mb-1 ms-3" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
             <div class="form-check">
                 <input type="checkbox" name="can_delete" id="canDelete" class="form-check-input"
-                       value="1" <?= $fCanDelete ? 'checked' : '' ?>>
+                       value="1" <?= $fCanDelete ? 'checked' : '' ?> <?= $canGrant('can_delete') ? '' : 'disabled' ?>>
                 <label for="canDelete" class="form-check-label fw-semibold">
                     Can delete
                     <small class="text-muted fw-normal ms-1">— allow this group to delete records across all admin sections</small>
@@ -187,7 +279,7 @@ $fSections    = $groupSections;
         <div id="canPublishBlock" class="mb-1 ms-3" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
             <div class="form-check">
                 <input type="checkbox" name="can_publish" id="canPublish" class="form-check-input"
-                       value="1" <?= $fCanPublish ? 'checked' : '' ?>>
+                       value="1" <?= $fCanPublish ? 'checked' : '' ?> <?= $canGrant('can_publish') ? '' : 'disabled' ?>>
                 <label for="canPublish" class="form-check-label fw-semibold">
                     Can publish
                     <small class="text-muted fw-normal ms-1">— content created by this group is published immediately; without this, new news/projects/community builders/pages require approval</small>
@@ -198,7 +290,7 @@ $fSections    = $groupSections;
         <div id="canCreateBlock" class="mb-1 ms-3" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
             <div class="form-check">
                 <input type="checkbox" name="can_create" id="canCreate" class="form-check-input"
-                       value="1" <?= $fCanCreate ? 'checked' : '' ?>>
+                       value="1" <?= $fCanCreate ? 'checked' : '' ?> <?= $canGrant('can_create') ? '' : 'disabled' ?>>
                 <label for="canCreate" class="form-check-label fw-semibold">
                     Can create
                     <small class="text-muted fw-normal ms-1">— allow this group to add new content (news, projects, pages, etc.)</small>
@@ -209,7 +301,7 @@ $fSections    = $groupSections;
         <div id="canEditBlock" class="mb-1 ms-3" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
             <div class="form-check">
                 <input type="checkbox" name="can_edit" id="canEdit" class="form-check-input"
-                       value="1" <?= $fCanEdit ? 'checked' : '' ?>>
+                       value="1" <?= $fCanEdit ? 'checked' : '' ?> <?= $canGrant('can_edit') ? '' : 'disabled' ?>>
                 <label for="canEdit" class="form-check-label fw-semibold">
                     Can edit
                     <small class="text-muted fw-normal ms-1">— allow this group to modify existing content</small>
@@ -220,7 +312,7 @@ $fSections    = $groupSections;
         <div id="canReadonlyAllBlock" class="mb-1 ms-3" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
             <div class="form-check">
                 <input type="checkbox" name="can_readonly_all" id="canReadonlyAll" class="form-check-input"
-                       value="1" <?= $fCanReadonlyAll ? 'checked' : '' ?>>
+                       value="1" <?= $fCanReadonlyAll ? 'checked' : '' ?> <?= $canGrant('can_readonly_all') ? '' : 'disabled' ?>>
                 <label for="canReadonlyAll" class="form-check-label fw-semibold">
                     Can view all
                     <small class="text-muted fw-normal ms-1">— read-only access to all sections not explicitly granted</small>
@@ -231,7 +323,7 @@ $fSections    = $groupSections;
         <div id="canPreviewBlock" class="mb-3 ms-3" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
             <div class="form-check">
                 <input type="checkbox" name="can_preview" id="canPreview" class="form-check-input"
-                       value="1" <?= $fCanPreview ? 'checked' : '' ?>>
+                       value="1" <?= $fCanPreview ? 'checked' : '' ?> <?= $canGrant('can_preview') ? '' : 'disabled' ?>>
                 <label for="canPreview" class="form-check-label fw-semibold">
                     Can preview groups
                     <small class="text-muted fw-normal ms-1">— allows using the "View as" dropdown to preview the admin panel as another group</small>
@@ -239,14 +331,15 @@ $fSections    = $groupSections;
             </div>
         </div>
 
-        <div id="sectionsBlock" class="mb-4">
+        <div id="sectionsBlock" class="mb-4" <?= !$fCanAccessAdmin ? 'style="display:none"' : '' ?>>
             <label class="form-label fw-semibold">Admin sections</label>
             <div class="d-flex flex-column gap-1">
                 <?php foreach ($visibleSections as $key => $label): ?>
                 <div class="form-check mb-0">
                     <input type="checkbox" name="sections[]" id="sec_<?= h($key) ?>"
                            class="form-check-input" value="<?= h($key) ?>"
-                           <?= in_array($key, $fSections, true) ? 'checked' : '' ?>>
+                           <?= in_array($key, $fSections, true) ? 'checked' : '' ?>
+                           <?= $canGrantSection($key) ? '' : 'disabled' ?>>
                     <label for="sec_<?= h($key) ?>" class="form-check-label"><?= h($label) ?></label>
                 </div>
                 <?php endforeach; ?>
@@ -270,7 +363,8 @@ $fSections    = $groupSections;
                     <div class="form-check mb-0">
                         <input type="checkbox" name="sections[]" id="sec_<?= h($_fs['section']) ?>"
                                class="form-check-input" value="<?= h($_fs['section']) ?>"
-                               <?= in_array($_fs['section'], $fSections, true) ? 'checked' : '' ?>>
+                               <?= in_array($_fs['section'], $fSections, true) ? 'checked' : '' ?>
+                               <?= $canGrantSection((string)$_fs['section']) ? '' : 'disabled' ?>>
                         <label for="sec_<?= h($_fs['section']) ?>" class="form-check-label">
                             <?= h($_fs['label_en'] ?? $_fs['section']) ?>
                         </label>

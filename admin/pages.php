@@ -39,14 +39,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid(is_string($_POST['csrf_to
                 flash('You do not have permission to delete.', 'error');
                 redirect(BASE_URL . '/admin/pages');
             }
-            $row = $db->prepare(q("SELECT slug, file_path FROM {pages} WHERE id = :id"));
+            $row = $db->prepare(q("SELECT slug, type, file_path FROM {pages} WHERE id = :id"));
             $row->execute([':id' => $pid]);
             $pg = $row->fetch();
             if ($pg) {
-                $absPath = realpath($pagesDir . $pg['slug'] . '.php');
-                $realDir = realpath($pagesDir);
-                if ($absPath && $realDir && strpos($absPath, $realDir . DIRECTORY_SEPARATOR) === 0) {
-                    unlink($absPath);
+                if (isset($__corePages[$pg['slug']]) || isset(spaCoreSpaSlugSet()[$pg['slug']])) {
+                    flash('Core pages cannot be deleted.', 'error');
+                    redirect(BASE_URL . '/admin/pages');
+                }
+                if (($pg['type'] ?? 'code') === 'code' && !adminIsTrueSuperAdmin()) {
+                    flash('Only a Super Admin can delete PHP code pages.', 'error');
+                    redirect(BASE_URL . '/admin/pages');
+                }
+                if (($pg['type'] ?? 'code') === 'code') {
+                    $absPath = realpath($pagesDir . $pg['slug'] . '.php');
+                    $realDir = realpath($pagesDir);
+                    if ($absPath && $realDir && strpos($absPath, $realDir . DIRECTORY_SEPARATOR) === 0 && is_file($absPath)) {
+                        unlink($absPath);
+                    }
                 }
                 $db->prepare(q("DELETE FROM {pages} WHERE id = :id"))->execute([':id' => $pid]);
                 flash('Page deleted.');
@@ -122,9 +132,11 @@ if ($status === 'hidden') {
         <a href="<?= BASE_URL ?>/admin/page-edit?type=content" class="btn btn-sm btn-primary-altered">
             <i class="fa-solid fa-file-lines me-1"></i> New content page
         </a>
+        <?php if (adminCanUsePhpEditor()): ?>
         <a href="<?= BASE_URL ?>/admin/page-edit?type=code" class="btn btn-sm btn-outline-secondary">
             <i class="fa-solid fa-code me-1"></i> New code page
         </a>
+        <?php endif; ?>
     </div>
     <?php endif; ?>
 </div>
@@ -218,14 +230,14 @@ if ($status === 'hidden') {
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </a>
                         <?php endif; ?>
-                        <?php if (adminCanEdit()): ?>
+                        <?php if (adminCanEdit() && ($isContent || adminCanUsePhpEditor())): ?>
                         <a href="<?= BASE_URL ?>/admin/page-edit?id=<?= $row['id'] ?>"
                            class="btn btn-sm btn-outline-primary" title="Edit"
                            aria-label="Edit <?= h($row['slug']) ?>">
                             <i class="fa-solid fa-pen"></i>
                         </a>
                         <?php endif; ?>
-                        <?php if (adminCanDelete()): ?>
+                        <?php if (adminCanDelete() && ($isContent || adminIsTrueSuperAdmin())): ?>
                         <form method="post" class="d-inline">
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="id" value="<?= $row['id'] ?>">
@@ -407,11 +419,13 @@ $__noResults = ($search !== '' || $status !== '')
                             <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </a>
                         <?php endif; ?>
+                        <?php if ($isSpaCore || ($row['type'] ?? 'code') === 'content' || adminCanUsePhpEditor()): ?>
                         <a href="<?= BASE_URL ?>/admin/page-edit?id=<?= $row['id'] ?>"
                            class="btn btn-sm btn-outline-primary" title="Edit"
                            aria-label="Edit <?= h($row['slug']) ?>">
                             <i class="fa-solid fa-pen"></i>
                         </a>
+                        <?php endif; ?>
                     </td>
                 </tr>
                 <?php endforeach; ?>
