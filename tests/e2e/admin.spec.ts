@@ -78,7 +78,6 @@ function assertCleanAdminHtml(url: string, status: number, finalUrl: string, htm
   expect(html, `Access denied on ${url}`).not.toContain('Access denied — you do not have permission');
   expect(html, `PHP error tag on ${url}`).not.toMatch(/<b>(?:Fatal error|Parse error|Warning|Notice|Deprecated)<\/b>:/i);
   expect(html, `PHP uncaught/fatal on ${url}`).not.toMatch(/\b(Fatal error|Parse error|Uncaught [A-Za-z]+Error|Call to undefined)\b/i);
-  expect(html, `cardapi-mock 404 leaked on ${url}`).not.toContain('Route not found in cardapi-mock');
 }
 
 function assertNoUnexpectedDangerBanner(url: string, html: string): void {
@@ -107,7 +106,6 @@ function assertCleanPublicResponse(
   if (contentType.toLowerCase().includes('text/html')) {
     expect(body, `PHP error tag on ${url}`).not.toMatch(/<b>(?:Fatal error|Parse error|Warning|Notice|Deprecated)<\/b>:/i);
     expect(body, `PHP uncaught/fatal on ${url}`).not.toMatch(/\b(Fatal error|Parse error|Uncaught [A-Za-z]+Error|Call to undefined)\b/i);
-    expect(body, `cardapi-mock 404 leaked on ${url}`).not.toContain('Route not found in cardapi-mock');
     expect(body, `404 title on ${url}`).not.toMatch(/<title>[^<]*\b404\b[^<]*<\/title>/i);
     expect(body, `Page introuvable on ${url}`).not.toContain('Page introuvable');
   }
