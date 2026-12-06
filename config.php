@@ -38,6 +38,10 @@ define('SESSION_LIFETIME_DAYS', 30);   // Session lifetime in days (cookie + PHP
 define('SITE_DESCRIPTION_EN', 'Unofficial community website');
 define('SITE_DESCRIPTION_FR', 'Site communautaire non officiel');
 
+// ─── Security defaults ────────────────────────────────────────────────────────
+// Disable raw PHP code page editing in Admin > Pages by default (opt-in via config.local.php).
+if (!defined('ALLOW_ADMIN_PHP_EDITOR')) define('ALLOW_ADMIN_PHP_EDITOR', false);
+
 // ─── Uploads ─────────────────────────────────────────────────────────────────
 define('UPLOAD_MAX_SIZE',     5 * 1024 * 1024); // 5 MB — raster images
 define('UPLOAD_MAX_SIZE_SVG', 2 * 1024 * 1024); // 2 MB — SVG files

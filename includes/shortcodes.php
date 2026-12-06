@@ -14,6 +14,30 @@ function renderShortcodes(string $html, ?FeaturePolicy $policy = null): string {
     return $html;
 }
 
+/**
+ * Strict URI allowlist for `[btn url="..."]` shortcodes:
+ * `http://`, `https://`, single-slash relative `/` (excluding `//` and `/\`), `#`, or `mailto:`.
+ */
+function _sc_is_safe_url(string $url): bool {
+    $url = trim($url);
+    if ($url === '' || preg_match('/[\x00-\x1F\x7F]/', $url) === 1) {
+        return false;
+    }
+    if (preg_match('#^https?://#i', $url) === 1) {
+        return true;
+    }
+    if (str_starts_with($url, '/')) {
+        return !str_starts_with($url, '//') && !str_starts_with($url, '/\\');
+    }
+    if (str_starts_with($url, '#')) {
+        return true;
+    }
+    if (preg_match('/^mailto:[^\s]+$/i', $url) === 1) {
+        return true;
+    }
+    return false;
+}
+
 // [btn url="..." text="..." style="primary_sm" icon="fa-solid fa-eye" iconpos="after" newtab="1"]
 function _sc_render_btn(string $html, ?FeaturePolicy $policy = null): string {
     static $styleMap = [
@@ -26,8 +50,11 @@ function _sc_render_btn(string $html, ?FeaturePolicy $policy = null): string {
     ];
     return preg_replace_callback('/\[btn\s([^\]]+)\]/i', function ($m) use ($styleMap, $policy) {
         $attrs   = _sc_attrs($m[1]);
-        $url     = $attrs['url'] ?? '';
+        $url     = trim($attrs['url'] ?? '');
         if ($url === '') return $m[0];
+        if (!_sc_is_safe_url($url)) {
+            return '';
+        }
         if ($policy !== null && $policy->isUrlBlocked($url)) {
             return '';
         }

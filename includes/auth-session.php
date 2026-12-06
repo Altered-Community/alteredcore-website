@@ -198,7 +198,7 @@ final class AuthSessionManager
     {
         $session = &$this->session();
         foreach ([
-            'admin_logged_in', 'admin_logged_in_at', 'admin_username',
+            'admin_logged_in', 'admin_logged_in_at', 'admin_username', 'admin_pw_fp',
             'local_logged_in', 'local_logged_in_at', 'local_email', 'local_username',
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email', 'kc_username', 'kc_id_token',
             'kc_access_token', 'kc_access_token_exp', 'kc_is_admin', 'kc_return_url',
@@ -282,7 +282,8 @@ final class AuthSessionManager
         $logoutAt   = (int)$cookies['ac_global_logout'];
         $loggedInAt = (int)max(
             $session['kc_logged_in_at']    ?? 0,
-            $session['local_logged_in_at'] ?? 0
+            $session['local_logged_in_at'] ?? 0,
+            $session['admin_logged_in_at'] ?? 0
         );
         return $loggedInAt > $logoutAt;
     }
@@ -358,6 +359,7 @@ final class AuthSessionManager
                     ))->execute([':id' => $userId]);
                 }
             } catch (Throwable $e) {
+                error_log('[auth-session] dropRefreshToken failed: ' . $e->getMessage());
             }
             unset($this->userTokenRowCache[$userId]);
         }
@@ -380,7 +382,7 @@ final class AuthSessionManager
             $fields['scope'] = $scopes;
         }
 
-        $url = rtrim((string)$this->cfg('KC_URL', ''), '/') . '/realms/' . $this->cfg('KC_REALM', '') . '/protocol/openid-connect/token';
+        $url = rtrim((string)$this->cfg('KC_URL', ''), '/') . '/realms/' . rawurlencode((string)$this->cfg('KC_REALM', '')) . '/protocol/openid-connect/token';
         $res = ($this->httpPost)($url, $fields);
 
         if ($res['error'] !== '' || $res['body'] === null || $res['body'] === '' || $res['status'] === 0 || $res['status'] >= 500) {
@@ -411,7 +413,8 @@ final class AuthSessionManager
         int $userId,
         bool $withProfile,
         bool $trackTransient,
-        bool $includeScope
+        bool $includeScope,
+        ?string $expectedRtf = null
     ): array {
         $user = $this->loadUserTokenRow($userId, $withProfile);
         if ($user === null) {
@@ -423,6 +426,14 @@ final class AuthSessionManager
         if (!$user || empty($user['kc_refresh_token'])) {
             $this->clearKcSession();
             return ['ok' => false];
+        }
+        if ($expectedRtf !== null) {
+            $actualRtf = $this->rememberTokenFingerprint((string)$user['kc_refresh_token']);
+            if ($expectedRtf === '' || $actualRtf === '' || !hash_equals($actualRtf, $expectedRtf)) {
+                // Only clear the caller's stale/replayed cookie; never drop the user's active DB token.
+                $this->clearKcSession();
+                return ['ok' => false];
+            }
         }
 
         $rtExp = (int)($user['kc_token_expiry'] ?? 0);
@@ -477,17 +488,59 @@ final class AuthSessionManager
         if (!$refreshed['ok']) {
             return false;
         }
+        $cookies = &$this->cookies();
+        if (!empty($refreshed['tokens']['refresh_token']) && !empty($cookies['kc_remember'])) {
+            $this->setRememberCookie($userId);
+        }
         return $refreshed['tokens']['access_token'];
     }
 
     // ── Remember Cookie & Session Restoration ───────────────────────────────
 
-    public function setRememberCookie(int $userId): void
+    /**
+     * Keyed HMAC-SHA256 fingerprint of a persisted encrypted `kc_refresh_token` value.
+     * Because AES-256-GCM uses a fresh random 12-byte nonce on every `saveTokens()` write,
+     * logout + relogin always produces a distinct fingerprint and invalidates prior cookies.
+     */
+    public function rememberTokenFingerprint(string $storedRefreshToken): string
+    {
+        $keyMaterial = (string)$this->cfg('ENCRYPTION_KEY', '');
+        if ($storedRefreshToken === '' || $keyMaterial === '') {
+            return '';
+        }
+        $macKey = hash('sha256', 'kc-remember-fp:' . $keyMaterial, true);
+        return hash_hmac('sha256', $storedRefreshToken, $macKey);
+    }
+
+    public function setRememberCookie(int $userId, ?string $storedRefreshToken = null): void
     {
         $cookies        = &$this->cookies();
         $globalLogoutAt = is_scalar($cookies['ac_global_logout'] ?? null) ? (int)$cookies['ac_global_logout'] : 0;
-        $expires        = max($this->now(), $globalLogoutAt + 1) + self::REMEMBER_TTL_SECS;
-        $value          = $this->encrypt((string)json_encode(['uid' => $userId, 'exp' => $expires]));
+        $issuedAt       = max($this->now(), $globalLogoutAt + 1);
+        $expires        = $issuedAt + self::REMEMBER_TTL_SECS;
+
+        $storedRt = $storedRefreshToken;
+        if ($storedRt === null) {
+            $cached = $this->userTokenRowCache[$userId] ?? null;
+            if (is_array($cached) && is_string($cached['kc_refresh_token'] ?? null)) {
+                $storedRt = $cached['kc_refresh_token'];
+            } else {
+                $row = $this->loadUserTokenRow($userId, false);
+                $storedRt = is_array($row) && is_string($row['kc_refresh_token'] ?? null)
+                    ? $row['kc_refresh_token']
+                    : '';
+            }
+        }
+
+        $payload = ['uid' => $userId, 'exp' => $expires, 'iat' => $issuedAt];
+        if ($storedRt !== '') {
+            $fp = $this->rememberTokenFingerprint($storedRt);
+            if ($fp !== '') {
+                $payload['rtf'] = $fp;
+            }
+        }
+
+        $value = $this->encrypt((string)json_encode($payload));
         ($this->cookieWriter)('kc_remember', $value, [
             'expires'  => $expires,
             'path'     => $this->rememberCookiePath(),
@@ -517,7 +570,9 @@ final class AuthSessionManager
             return false;
         }
 
-        $tokenIat       = (int)$data['exp'] - self::REMEMBER_TTL_SECS;
+        $tokenIat       = isset($data['iat']) && is_numeric($data['iat'])
+            ? (int)$data['iat']
+            : ((int)$data['exp'] - self::REMEMBER_TTL_SECS);
         $globalLogoutAt = (int)($cookies['ac_global_logout'] ?? 0);
         if ($globalLogoutAt > 0 && $tokenIat <= $globalLogoutAt) {
             $this->clearKcSession();
@@ -529,8 +584,14 @@ final class AuthSessionManager
             return false;
         }
 
+        $expectedRtf = is_string($data['rtf'] ?? null) ? $data['rtf'] : '';
+        if ($expectedRtf === '') {
+            $this->clearKcSession();
+            return false;
+        }
+
         $userId    = (int)$data['uid'];
-        $refreshed = $this->refreshStoredToken($userId, true, false, false);
+        $refreshed = $this->refreshStoredToken($userId, true, false, false, $expectedRtf);
         if (!$refreshed['ok']) {
             return false;
         }
@@ -540,7 +601,7 @@ final class AuthSessionManager
         $storeUserData = (bool)$this->cfg('STORE_KC_USER_DATA', true);
         $userInfo      = null;
         if (!$storeUserData) {
-            $infoUrl = rtrim((string)$this->cfg('KC_URL', ''), '/') . '/realms/' . $this->cfg('KC_REALM', '') . '/protocol/openid-connect/userinfo';
+            $infoUrl = rtrim((string)$this->cfg('KC_URL', ''), '/') . '/realms/' . rawurlencode((string)$this->cfg('KC_REALM', '')) . '/protocol/openid-connect/userinfo';
             $infoRes = ($this->httpGetBearer)($infoUrl, (string)$tokens['access_token']);
             $userInfo = is_string($infoRes['body']) ? json_decode($infoRes['body'], true) : null;
             if (!is_array($userInfo) || empty($userInfo['sub'])) {
@@ -554,6 +615,7 @@ final class AuthSessionManager
         ($this->sessionRegenerator)();
 
         $session = &$this->session();
+        unset($session['csrf_token'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
         $session['kc_logged_in']    = true;
         $session['kc_logged_in_at'] = max($this->now(), $globalLogoutAt + 1);
         $session['user_id']         = $userId;
@@ -738,6 +800,7 @@ final class AuthSessionManager
         ($this->sessionRegenerator)();
 
         $session = &$this->session();
+        unset($session['csrf_token'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
         $session['local_logged_in']    = true;
         $session['local_logged_in_at'] = max($this->now(), $logoutAt + 1);
         $session['user_id']            = (int)$user['id'];
@@ -815,7 +878,7 @@ final class AuthSessionManager
      * Parse a persisted timestamp setting that may be stored either as a Unix
      * epoch integer string or a legacy `Y-m-d H:i:s` datetime string.
      */
-    private static function parseTimestampSetting(string $raw): int
+    public static function parseTimestampSetting(string $raw): int
     {
         $trimmed = trim($raw);
         if ($trimmed === '') {

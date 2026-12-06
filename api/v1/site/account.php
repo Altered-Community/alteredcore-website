@@ -31,7 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try {
                     $db->prepare(q("DELETE FROM {{$tbl}} WHERE user_id = :id"))->execute([':id' => $userId]);
                 } catch (\Throwable $e) {
-                    // Optional feature table may be absent in minimal/older schemas.
+                    if ($e instanceof \PDOException && (string)$e->getCode() === '42S02') {
+                        continue; // Optional feature table absent in minimal/older schemas.
+                    }
+                    error_log('[account-delete] cleanup failed on ' . $tbl . ' for user ' . $userId . ': ' . $e->getMessage());
+                    throw $e;
                 }
             }
             try {
@@ -43,22 +47,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        ->execute([':uid' => 'user:' . $userId]);
                 }
             } catch (\Throwable $e) {
-                // Optional table in minimal/older schemas.
+                if (!($e instanceof \PDOException && (string)$e->getCode() === '42S02')) {
+                    error_log('[account-delete] cleanup failed on feedback_rate_limit for user ' . $userId . ': ' . $e->getMessage());
+                    throw $e;
+                }
             }
             if ($inTx && method_exists($db, 'commit')) {
                 $db->commit();
             }
         } catch (\Throwable $e) {
+            error_log('[account-delete] transaction failed for user ' . $userId . ': ' . $e->getMessage());
             if ($inTx && method_exists($db, 'rollBack')) {
                 try {
                     $db->rollBack();
-                } catch (\Throwable $ignored) {
+                } catch (\Throwable $rollbackErr) {
+                    error_log('[account-delete] rollback failed for user ' . $userId . ': ' . $rollbackErr->getMessage());
                 }
             }
             apiReply(500, ['ok' => false, 'deleted' => false, 'error' => 'Account deletion failed.']);
         }
         clearAuthSession();
         if (session_status() === PHP_SESSION_ACTIVE) {
+            session_unset();
+            if (!headers_sent()) {
+                $cookieParams = session_get_cookie_params();
+                setcookie(session_name(), '', [
+                    'expires'  => time() - 3600,
+                    'path'     => $cookieParams['path'] ?? '/',
+                    'domain'   => $cookieParams['domain'] ?? '',
+                    'secure'   => (bool)($cookieParams['secure'] ?? false),
+                    'httponly' => (bool)($cookieParams['httponly'] ?? true),
+                    'samesite' => 'Lax',
+                ]);
+            }
             session_destroy();
         }
         apiReply(200, ['ok' => true, 'deleted' => true]);
@@ -92,13 +113,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'subscribed_at' => gmdate('Y-m-d'),
             ]));
             $ok = in_array($res, ['subscribed', 'already', 'pending'], true);
+            $isSubscribed = in_array($res, ['subscribed', 'already'], true);
+            $isPending = $res === 'pending';
             $httpStatus = $ok ? 200 : ($res === 'blocklisted' ? 403 : 502);
             $errMsg = $ok
                 ? null
                 : ($res === 'blocklisted' ? 'Newsletter address is blocklisted' : 'Newsletter service error');
             apiReply($httpStatus, [
                 'ok'         => $ok,
-                'subscribed' => $ok,
+                'subscribed' => $isSubscribed,
+                'pending'    => $isPending,
                 'status'     => $res,
                 'error'      => $errMsg,
             ]);
@@ -107,12 +131,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             apiReply($ok ? 200 : 502, [
                 'ok'         => $ok,
                 'subscribed' => !$ok,
+                'pending'    => false,
                 'error'      => $ok ? null : 'Newsletter service error',
             ]);
         }
     }
 
-    // Default: save preferences (lang_pref)
+    if ($action !== 'save_preferences') {
+        apiReply(400, ['ok' => false, 'error' => 'Unknown action.']);
+    }
+
+    // Save preferences (lang_pref)
     $rawPref = spaSiteStr($in['lang_pref'] ?? $in['langPref'] ?? null);
     $langPref = in_array($rawPref, ['en', 'fr', 'es', 'it', 'de'], true) ? $rawPref : null;
     if ($userId > 0) {
@@ -172,6 +201,7 @@ apiReply(200, [
         'unavailable' => $newsletterOn && $newsletterSub === null,
         'blocklisted' => $newsletterOn && is_array($newsletterSub) && ($newsletterSub['status'] ?? '') === 'blocklisted',
         'subscribed'  => $newsletterOn && is_array($newsletterSub) && !empty($newsletterSub['subscribed']),
+        'pending'     => $newsletterOn && is_array($newsletterSub) && !empty($newsletterSub['pending']),
         'emailMasked' => $accountEmail !== '' ? dsMaskEmail($accountEmail) : '',
         'emailFull'   => $accountEmail,
     ],

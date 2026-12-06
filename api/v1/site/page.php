@@ -62,9 +62,11 @@ try {
     $cp = null;
 }
 
-$canViewDraft = function_exists('canViewAdminPanelEffective')
-    ? canViewAdminPanelEffective()
-    : (canViewAdminPanel() && !saIsPreviewingGroup());
+$canViewDraft = function_exists('adminHasSection')
+    ? (canViewAdminPanelEffective() && adminHasSection('pages'))
+    : (function_exists('canViewAdminPanelEffective')
+        ? canViewAdminPanelEffective()
+        : (canViewAdminPanel() && !saIsPreviewingGroup()));
 if (!$cp || ((int)$cp['is_visible'] === 0 && !$canViewDraft)) {
     apiReply(404, ['error' => 'Page not found.']);
 }

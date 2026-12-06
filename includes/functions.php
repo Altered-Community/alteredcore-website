@@ -80,24 +80,28 @@ function trackPageView(?string $pageOverride = null): void {
     $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
     if (preg_match('/bot|crawl|spider|slurp|facebookexternalhit|Googlebot|bingbot/i', $ua)) return;
 
-    // Anonymous visitor ID via cookie (no personal data stored)
-    $cookieName = '_acv';
-    if (!empty($_COOKIE[$cookieName]) && is_string($_COOKIE[$cookieName])) {
-        $visitorId = (string)preg_replace('/[^a-f0-9]/', '', $_COOKIE[$cookieName]);
-        if (strlen($visitorId) !== 32) $visitorId = '';
-    } else {
-        $visitorId = '';
-    }
-    if ($visitorId === '') {
-        $visitorId = bin2hex(random_bytes(16));
-        $secure    = request_is_https();
-        setcookie($cookieName, $visitorId, [
-            'expires'  => time() + 365 * 86400,
-            'path'     => '/',
-            'secure'   => $secure,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+    // Anonymous visitor ID via cookie — only read/set after explicit cookie consent.
+    $hasConsent = ($_COOKIE['alteredcore_consent'] ?? '') === '1';
+    $visitorId  = '';
+    if ($hasConsent) {
+        $cookieName = '_acv';
+        if (!empty($_COOKIE[$cookieName]) && is_string($_COOKIE[$cookieName])) {
+            $visitorId = (string)preg_replace('/[^a-f0-9]/', '', $_COOKIE[$cookieName]);
+            if (strlen($visitorId) !== 32) $visitorId = '';
+        }
+        if ($visitorId === '') {
+            $visitorId = bin2hex(random_bytes(16));
+            if (!headers_sent()) {
+                $secure = request_is_https();
+                setcookie($cookieName, $visitorId, [
+                    'expires'  => time() + 365 * 86400,
+                    'path'     => '/',
+                    'secure'   => $secure,
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                ]);
+            }
+        }
     }
 
     if ($pageOverride !== null && $pageOverride !== '') {
@@ -112,9 +116,11 @@ function trackPageView(?string $pageOverride = null): void {
             "INSERT INTO {page_views} (page, date, views) VALUES (:p, CURDATE(), 1)
              ON DUPLICATE KEY UPDATE views = views + 1"
         ))->execute([':p' => $page]);
-        $db->prepare(q(
-            "INSERT IGNORE INTO {visitor_log} (visitor_id, date) VALUES (:v, CURDATE())"
-        ))->execute([':v' => $visitorId]);
+        if ($visitorId !== '') {
+            $db->prepare(q(
+                "INSERT IGNORE INTO {visitor_log} (visitor_id, date) VALUES (:v, CURDATE())"
+            ))->execute([':v' => $visitorId]);
+        }
     } catch (Exception $e) { /* tables may not exist yet */ }
 }
 
@@ -228,11 +234,179 @@ function imageConvertToWebp(string $tmpPath, string $destDir, string $basename, 
 }
 
 function validateSvgUpload(string $svg): bool {
-    if (stripos($svg, '<script') !== false) return false;
-    if (preg_match('/\bjavascript\s*:/i', $svg)) return false;
-    if (preg_match('/\bon\w+\s*=/i', $svg)) return false;
-    if (stripos($svg, '<foreignObject') !== false) return false;
-    if (stripos($svg, '<iframe') !== false) return false;
+    if ($svg === '' || strpos($svg, "\0") !== false) {
+        return false;
+    }
+    $maxBytes = defined('UPLOAD_MAX_SIZE_SVG') ? (int)UPLOAD_MAX_SIZE_SVG : 2 * 1024 * 1024;
+    if (strlen($svg) > max($maxBytes, 2 * 1024 * 1024)) {
+        return false;
+    }
+    // Strip UTF-8 BOM if present.
+    if (str_starts_with($svg, "\xEF\xBB\xBF")) {
+        $svg = substr($svg, 3);
+    }
+    // Reject DTD declarations, XML entity definitions, and xml-stylesheet/custom PIs before parsing.
+    if (preg_match('/<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b/i', $svg) === 1) {
+        return false;
+    }
+    if (!class_exists('DOMDocument')) {
+        return false;
+    }
+
+    $prevErrors = libxml_use_internal_errors(true);
+    libxml_clear_errors();
+    $doc = new DOMDocument('1.0', 'UTF-8');
+    $doc->resolveExternals = false;
+    $doc->substituteEntities = false;
+    $loaded = $doc->loadXML($svg, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    libxml_clear_errors();
+    libxml_use_internal_errors($prevErrors);
+
+    if (!$loaded || $doc->doctype !== null || !$doc->documentElement instanceof DOMElement) {
+        return false;
+    }
+
+    $allowedNamespaces = [
+        '',
+        'http://www.w3.org/2000/svg',
+        'http://www.w3.org/1999/xlink',
+        'http://www.w3.org/XML/1998/namespace',
+    ];
+    $allowedTags = [
+        'svg' => true, 'g' => true, 'defs' => true, 'symbol' => true,
+        'title' => true, 'desc' => true, 'switch' => true, 'view' => true,
+        'path' => true, 'circle' => true, 'ellipse' => true, 'rect' => true,
+        'line' => true, 'polyline' => true, 'polygon' => true,
+        'text' => true, 'tspan' => true, 'textpath' => true,
+        'lineargradient' => true, 'radialgradient' => true, 'stop' => true,
+        'pattern' => true, 'clippath' => true, 'mask' => true, 'marker' => true,
+        'use' => true, 'image' => true,
+        'filter' => true, 'fegaussianblur' => true, 'feoffset' => true,
+        'feblend' => true, 'fecolormatrix' => true, 'fecomponenttransfer' => true,
+        'fefuncr' => true, 'fefuncg' => true, 'fefuncb' => true, 'fefunca' => true,
+        'fecomposite' => true, 'feconvolvematrix' => true, 'fediffuselighting' => true,
+        'fedisplacementmap' => true, 'fedistantlight' => true, 'fedropshadow' => true,
+        'feflood' => true, 'femerge' => true, 'femergenode' => true,
+        'femorphology' => true, 'fepointlight' => true, 'fespecularlighting' => true,
+        'fespotlight' => true, 'fetile' => true, 'feturbulence' => true,
+    ];
+    $uriAttrs = [
+        'href' => true, 'src' => true, 'action' => true, 'formaction' => true,
+        'from' => true, 'to' => true, 'values' => true, 'by' => true,
+    ];
+    $cssCheckAttrs = [
+        'style' => true, 'fill' => true, 'stroke' => true, 'clip-path' => true,
+        'mask' => true, 'filter' => true, 'marker-start' => true,
+        'marker-mid' => true, 'marker-end' => true,
+    ];
+    $fragmentRe = '/^#[A-Za-z_][A-Za-z0-9_.:-]*$/';
+    $safeRasterDataUriRe = '/^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+\/=\r\n\t ]+$/i';
+
+    $root = $doc->documentElement;
+    if (strtolower((string)$root->localName) !== 'svg') {
+        return false;
+    }
+    $rootNs = (string)($root->namespaceURI ?? '');
+    if ($rootNs !== '' && $rootNs !== 'http://www.w3.org/2000/svg') {
+        return false;
+    }
+
+    $stack = [];
+    foreach ($doc->childNodes as $topChild) {
+        $stack[] = $topChild;
+    }
+
+    $isSafeCssValue = static function (string $val) use ($fragmentRe): bool {
+        // Reject CSS backslash escapes that could obfuscate url()/javascript:/expression().
+        if (strpos($val, '\\') !== false) {
+            return false;
+        }
+        $compact = (string)preg_replace('/[\x00-\x20]+/', '', strtolower($val));
+        if (preg_match('/(?:javascript:|vbscript:|data:|expression\(|@import|behavior:|-moz-binding)/i', $compact) === 1) {
+            return false;
+        }
+        if (preg_match_all('/url\s*\(([^)]*)\)/i', $val, $urlMatches)) {
+            foreach ($urlMatches[1] as $rawRef) {
+                $ref = trim($rawRef, " \t\r\n\"'");
+                if (preg_match($fragmentRe, $ref) !== 1) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+
+    while ($stack !== []) {
+        $node = array_pop($stack);
+        $type = $node->nodeType;
+        if ($type === XML_TEXT_NODE || $type === XML_CDATA_SECTION_NODE || $type === XML_COMMENT_NODE) {
+            continue;
+        }
+        if ($type !== XML_ELEMENT_NODE || !$node instanceof DOMElement) {
+            // Reject processing instructions (e.g. xml-stylesheet), entity refs, doctypes, notations.
+            return false;
+        }
+
+        $ns = (string)($node->namespaceURI ?? '');
+        if (!in_array($ns, $allowedNamespaces, true)) {
+            return false;
+        }
+        $tag = strtolower((string)$node->localName);
+        if (!isset($allowedTags[$tag])) {
+            return false;
+        }
+
+        if ($node->hasAttributes()) {
+            foreach ($node->attributes as $attr) {
+                if (!$attr instanceof DOMAttr) {
+                    return false;
+                }
+                $attrNs = (string)($attr->namespaceURI ?? '');
+                if (!in_array($attrNs, $allowedNamespaces, true)) {
+                    return false;
+                }
+                $attrName = strtolower((string)($attr->localName ?: $attr->name));
+                if (str_starts_with($attrName, 'on') || $attrName === 'srcdoc' || $attrName === 'formaction') {
+                    return false;
+                }
+                $attrVal = (string)$attr->value;
+                $trimmed = trim((string)preg_replace('/[\x00-\x1F\x7F]+/', '', $attrVal));
+                $compact = (string)preg_replace('/[\x00-\x20]+/', '', strtolower($trimmed));
+
+                if ($attrName === 'href' || $attrName === 'src') {
+                    if ($tag === 'image') {
+                        if ($trimmed === '' || preg_match($safeRasterDataUriRe, $trimmed) !== 1) {
+                            return false;
+                        }
+                    } else {
+                        // <use>, <linearGradient>, <radialGradient>, <pattern>, <textPath>: same-document #id only.
+                        if (preg_match($fragmentRe, $trimmed) !== 1) {
+                            return false;
+                        }
+                    }
+                    continue;
+                }
+
+                if (isset($uriAttrs[$attrName]) && preg_match('/^(?:javascript:|vbscript:|data:)/i', $compact) === 1) {
+                    return false;
+                }
+                if (isset($cssCheckAttrs[$attrName]) && !$isSafeCssValue($attrVal)) {
+                    return false;
+                }
+                if (preg_match('/(?:^|[\s:(,])(?:javascript|vbscript):/i', $compact) === 1) {
+                    return false;
+                }
+                if (str_contains($compact, 'data:') && !($tag === 'image' && preg_match($safeRasterDataUriRe, $trimmed) === 1)) {
+                    return false;
+                }
+            }
+        }
+
+        foreach ($node->childNodes as $child) {
+            $stack[] = $child;
+        }
+    }
+
     return true;
 }
 
@@ -534,12 +708,106 @@ function getProjectCategories(): array {
 }
 
 function h(string $str): string {
-    return htmlspecialchars($str, ENT_QUOTES, 'UTF-8', false);
+    return htmlspecialchars($str, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+}
+
+/**
+ * Validate a local super-admin (`$_SESSION['admin_logged_in']`) session against
+ * cross-installation `ac_global_logout`, `kc_force_logout_at`, and `{users}` DB state
+ * (row exists, `is_admin = 1`, `admin_password_hash` non-null, optional `admin_pw_fp`).
+ * Memoized per request; invalidated sessions are cleared immediately.
+ */
+function adminSessionIsValid(?callable $dbProvider = null, ?callable $settingReader = null, bool $resetCache = false): bool {
+    static $cache = [];
+    if ($resetCache) {
+        $cache = [];
+    }
+    if (session_status() === PHP_SESSION_NONE && !headers_sent() && empty($_SESSION)) {
+        session_start();
+    }
+    if (empty($_SESSION['admin_logged_in'])) {
+        return false;
+    }
+
+    $loggedInAt = (int)($_SESSION['admin_logged_in_at'] ?? $_SESSION['local_logged_in_at'] ?? 0);
+    if (!globalLogoutSessionIsValid()) {
+        clearAuthSession();
+        return false;
+    }
+    $globalLogoutAt = is_scalar($_COOKIE['ac_global_logout'] ?? null) ? (int)$_COOKIE['ac_global_logout'] : 0;
+    if ($globalLogoutAt > 0 && $loggedInAt <= $globalLogoutAt) {
+        clearAuthSession();
+        return false;
+    }
+
+    $hasDefaultDb = defined('DB_HOST') && (string)DB_HOST !== '' && function_exists('getDB');
+    if ($settingReader !== null) {
+        $rawForceAt = (string)$settingReader('kc_force_logout_at', '');
+    } elseif ($hasDefaultDb) {
+        $rawForceAt = getSetting('kc_force_logout_at', '');
+    } else {
+        $rawForceAt = '';
+    }
+    $forceAt = AuthSessionManager::parseTimestampSetting($rawForceAt);
+    if ($forceAt > 0 && $loggedInAt <= $forceAt) {
+        clearAuthSession();
+        return false;
+    }
+
+    // Preserve compatibility with DB-less unit tests mocking $_SESSION['admin_logged_in'].
+    if ($dbProvider === null && !$hasDefaultDb) {
+        return true;
+    }
+
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+    $adminUsername = is_string($_SESSION['admin_username'] ?? null) ? trim($_SESSION['admin_username']) : '';
+    $pwFp = is_string($_SESSION['admin_pw_fp'] ?? null) ? $_SESSION['admin_pw_fp'] : '';
+    if ($userId <= 0 && $adminUsername === '') {
+        clearAuthSession();
+        return false;
+    }
+
+    $cacheKey = $userId . '|' . $adminUsername . '|' . $loggedInAt . '|' . $pwFp;
+    if ($dbProvider === null && array_key_exists($cacheKey, $cache)) {
+        return $cache[$cacheKey];
+    }
+
+    try {
+        $db = $dbProvider !== null ? $dbProvider() : getDB();
+        if (!$db) {
+            return false;
+        }
+        if ($userId > 0) {
+            $stmt = $db->prepare(q("SELECT is_admin, admin_password_hash FROM {users} WHERE id = :id LIMIT 1"));
+            $stmt->execute([':id' => $userId]);
+        } else {
+            $stmt = $db->prepare(q("SELECT is_admin, admin_password_hash FROM {users} WHERE admin_username = :u LIMIT 1"));
+            $stmt->execute([':u' => $adminUsername]);
+        }
+        $row = $stmt->fetch();
+    } catch (Throwable $e) {
+        error_log('[admin-session] DB validation failed: ' . $e->getMessage());
+        return false;
+    }
+
+    $hash = is_array($row) && is_string($row['admin_password_hash'] ?? null) ? $row['admin_password_hash'] : '';
+    $valid = is_array($row)
+        && (int)($row['is_admin'] ?? 0) === 1
+        && $hash !== ''
+        && ($pwFp === '' || hash_equals(substr(hash('sha256', $hash), 0, 16), $pwFp));
+
+    if (!$valid) {
+        clearAuthSession();
+    }
+    if ($dbProvider === null) {
+        $cache[$cacheKey] = $valid;
+    }
+    return $valid;
 }
 
 function requireAdmin(): void {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return;
+    if (adminSessionIsValid()) return;
     if (kcCurrentUserId() > 0) {
         $g = adminGetRealUserGroup();
         if ($g && $g['can_access_admin']) return; // no group = no admin access
@@ -655,7 +923,7 @@ function adminGetRealUserGroup(): ?array {
 
 function canPreviewGroups(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return true;
+    if (adminSessionIsValid()) return true;
     $g = adminGetRealUserGroup();
     return $g !== null && !empty($g['can_preview']);
 }
@@ -691,7 +959,8 @@ function adminClampPreviewGroup(array $previewed, array $real): array {
 function adminGetUserGroup(): ?array {
     static $previewCache = [];
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (empty($_SESSION['admin_logged_in']) && !kcIsLoggedIn()) return null;
+    $isSuperAdmin = adminSessionIsValid();
+    if (!$isSuperAdmin && !kcIsLoggedIn()) return null;
     if (saIsPreviewingGroup()) {
         $gid = (int)$_SESSION['sa_preview_group_id'];
         if (!array_key_exists($gid, $previewCache)) {
@@ -715,7 +984,7 @@ function adminGetUserGroup(): ?array {
         if ($previewed === null) {
             return null;
         }
-        if (!empty($_SESSION['admin_logged_in'])) {
+        if ($isSuperAdmin) {
             return $previewed;
         }
         $real = adminGetRealUserGroup();
@@ -726,47 +995,47 @@ function adminGetUserGroup(): ?array {
 
 function adminCanDelete(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
-    if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
+    if ($sec === '' || !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_delete'] ?? false);
 }
 
 function adminCanPublish(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
-    if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
+    if ($sec === '' || !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_publish'] ?? false);
 }
 
 function adminCanCreate(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
-    if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
+    if ($sec === '' || !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_create'] ?? true);
 }
 
 function adminCanEdit(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
-    if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
+    if ($sec === '' || !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_edit'] ?? true);
 }
 
 function adminHasSection(string $section): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g) return false; // no group assigned = no admin access
     if (!$g['can_access_admin']) return false;
@@ -776,7 +1045,7 @@ function adminHasSection(string $section): bool {
 
 function canViewAdminPanel(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return true;
+    if (adminSessionIsValid()) return true;
     if (kcCurrentUserId() > 0) {
         $g = adminGetRealUserGroup();
         if ($g) return $g['can_access_admin'];
@@ -802,7 +1071,7 @@ function canViewAdminPanelEffective(): bool {
 function isAdminUser(): bool {
     static $cache = [];
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return true;
+    if (adminSessionIsValid()) return true;
     $userId = kcCurrentUserId();
     if ($userId > 0) {
         if (array_key_exists($userId, $cache)) return $cache[$userId];

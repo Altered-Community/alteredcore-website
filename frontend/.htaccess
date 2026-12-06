@@ -1,5 +1,5 @@
 # Block direct execution of PHP files and expose only compiled dist/browser/ assets and dist/app-manifest.json.
-<FilesMatch "\.php$">
+<FilesMatch "\.(?i)php$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -8,6 +8,18 @@
         Deny from all
     </IfModule>
 </FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header setifempty Referrer-Policy "strict-origin-when-cross-origin"
+    Header setifempty X-Frame-Options "SAMEORIGIN"
+    <FilesMatch "-[A-Za-z0-9_-]{8,}\.(?i)(js|mjs|css|woff2?|ttf|otf|png|jpe?g|webp|avif|svg|gif)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+    <Files "app-manifest.json">
+        Header set Cache-Control "no-cache, must-revalidate"
+    </Files>
+</IfModule>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On

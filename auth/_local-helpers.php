@@ -21,7 +21,7 @@ function localAuthJson(int $status, array $payload): void
     if ($status !== 200) {
         http_response_code($status);
     }
-    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '{}';
     exit;
 }
 

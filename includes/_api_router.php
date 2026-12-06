@@ -37,6 +37,16 @@ if (!empty($_apiEntry['no_store'])) {
     header('Cache-Control: private, no-store');
 }
 
+if (getSetting('maintenance_enabled') === '1') {
+    if (session_status() === PHP_SESSION_NONE) {
+        session_start();
+    }
+    if (!canViewAdminPanelEffective()) {
+        session_write_close();
+        apiReply(503, ['error' => 'Site is under maintenance'], ['Retry-After: 3600']);
+    }
+}
+
 $_denied = apiGuard($_apiEntry);
 if ($_denied !== null) {
     [$_status, $_error, $_headers] = $_denied;

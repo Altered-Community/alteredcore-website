@@ -317,7 +317,7 @@ assertSame('news-detail', spaExtractTrackedPageSlug('/pages/news-detail', ''), '
 assertSame('404', spaExtractTrackedPageSlug('/sub/unknown-url', '/sub'), 'tracked slug for non-/pages/* path is 404');
 
 assertSame(true, spaIsMaintenanceAuthBypassPath('/pages/login', ''), 'login bypasses maintenance 503');
-assertSame(true, spaIsMaintenanceAuthBypassPath('/sub/pages/register/', '/sub'), 'register with baseUrl and trailing slash bypasses maintenance 503');
+assertSame(false, spaIsMaintenanceAuthBypassPath('/sub/pages/register/', '/sub'), 'register does not bypass maintenance 503');
 assertSame(false, spaIsMaintenanceAuthBypassPath('/pages/maintenance', ''), 'maintenance page still receives 503 during maintenance');
 assertSame(false, spaIsMaintenanceAuthBypassPath('/pages/decks', ''), 'regular pages receive 503 during maintenance');
 assertSame(false, spaIsMaintenanceAuthBypassPath('/pages/login/extra', ''), 'subpath under login does not bypass maintenance 503');

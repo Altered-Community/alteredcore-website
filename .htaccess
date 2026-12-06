@@ -1,11 +1,19 @@
 AcceptPathInfo Off
+Options -Indexes
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header setifempty Referrer-Policy "strict-origin-when-cross-origin"
+    Header setifempty X-Frame-Options "SAMEORIGIN"
+    Header setifempty Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+</IfModule>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
     # Block direct external access to internal routers, auth helpers, runtime logs, and deploy metadata
     RewriteRule ^(?:logs|\.deploy-hashes)(?:/|$) - [F,L]
-    RewriteCond %{THE_REQUEST} \s/+[^\s?]*(?:includes/_api_router|api/v1/site/_router|api/v1/services/proxy|auth/_local-helpers)\.php(?:[\s?/]|$) [NC]
+    RewriteCond %{THE_REQUEST} \s/+[^\s?]*(?:includes/_api_router|api/v1/site/_router|api/v1/services/proxy|auth/_local-helpers)(?:\.php)?(?:[\s?/]|$) [NC]
     RewriteRule ^ - [F,L]
 
     # Raw PHP endpoints under /pages/ (must win even if stale files exist)
@@ -37,8 +45,8 @@ AcceptPathInfo Off
     # even if obsolete pre-SPA pages/*.php files remain on disk on long-lived servers.
     # Capture any subdirectory prefix from REQUEST_URI so BASE_URL is never dropped on 301 redirects.
     RewriteCond %{REQUEST_URI} ^(.*)/pages/[a-z0-9_-]+\.php$
-    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)\.php$ %1/pages/$1 [R=301,QSA,L]
-    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)(?:/.*)?$ spa-entry.php [QSA,L]
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|tr-card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)\.php$ %1/pages/$1 [R=301,QSA,L]
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|tr-card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)(?:/.*)?$ spa-entry.php [QSA,L]
 
     # Legacy /pages/{slug}.php links (when not an existing physical .php endpoint) -> extensionless SPA URL
     RewriteCond %{REQUEST_FILENAME} !-f

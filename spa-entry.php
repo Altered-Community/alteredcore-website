@@ -20,14 +20,12 @@ $siteName    = getSiteName();
 $isAdmin     = canViewAdminPanelEffective();
 $requestPath = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 
-// Maintenance mode check: 503 for non-admins except login/register so admins can sign in.
+// Maintenance mode check: 503 for non-admins except login so admins can sign in.
 $isMaintenance        = getSetting('maintenance_enabled') === '1';
 $maintenanceEnforced  = $isMaintenance && !$isAdmin && !spaIsMaintenanceAuthBypassPath($requestPath, BASE_URL);
 if ($maintenanceEnforced) {
     http_response_code(503);
     header('Retry-After: 3600');
-} else {
-    trackPageView(spaExtractTrackedPageSlug($requestPath, BASE_URL));
 }
 
 $policy    = FeaturePolicy::current($isAdmin);
@@ -45,6 +43,13 @@ $routeMeta = $maintenanceEnforced
         'robots'       => 'noindex, nofollow',
     ]
     : spaResolveRouteMeta($requestPath, $_GET, $spaHooks, $isAdmin);
+
+if (!$maintenanceEnforced) {
+    $trackedSlug = ($routeMeta['status'] ?? 200) === 404
+        ? '404'
+        : spaExtractTrackedPageSlug($requestPath, BASE_URL);
+    trackPageView($trackedSlug);
+}
 
 // Run hidden-page / disabled-feature 404 check BEFORE redirect hooks so hidden/disabled pages return 404 (not 302).
 // Also skip redirects completely when maintenance 503 is enforced.
@@ -161,7 +166,7 @@ $bootstrapJson = json_encode(
 
     <!-- Density and theme before first paint -->
     <script><?= dsDensityScript() ?></script>
-    <script>(function(){var p=new URLSearchParams(location.search),u=p.get('theme'),v=(u==='dark'||u==='light')?u:null,t=v||localStorage.getItem('acTheme');if(u!==null){if(v){try{localStorage.setItem('acTheme',v);}catch(e){}}p.delete('theme');var qs=p.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);}if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}());</script>
+    <script>(function(){var p=new URLSearchParams(location.search),u=p.get('theme'),v=(u==='dark'||u==='light')?u:null,s=null;try{s=localStorage.getItem('acTheme');}catch(e){}var t=v||s;if(u!==null){if(v){try{localStorage.setItem('acTheme',v);}catch(e){}}p.delete('theme');var qs=p.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);}if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}());</script>
 
     <?php if ($routeMeta['preloadImage'] !== ''): ?>
     <link rel="preload" as="image" fetchpriority="high" href="<?= h($routeMeta['preloadImage']) ?>">

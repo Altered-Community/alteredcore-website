@@ -18,6 +18,7 @@
 function listmonkEnabled(): bool
 {
     return defined('LISTMONK_URL') && LISTMONK_URL !== ''
+        && defined('LISTMONK_API_USER') && defined('LISTMONK_API_TOKEN')
         && defined('LISTMONK_LIST_EN') && defined('LISTMONK_LIST_FR');
 }
 
@@ -52,7 +53,8 @@ function listmonkRequest(string $method, string $path, ?array $payload = null)
     $res  = AcServiceClient::default()->send($req);
 
     if ($res->curlError !== '' || $res->status < 200 || $res->status >= 300) {
-        error_log("listmonk: $method $path failed ({$res->status}) " . ($res->curlError !== '' ? $res->curlError : substr((string)$res->body, 0, 300)));
+        $logPath = (string)strtok($path, '?');
+        error_log("listmonk: $method $logPath failed ({$res->status}) " . ($res->curlError !== '' ? $res->curlError : substr((string)$res->body, 0, 300)));
         return null;
     }
     return $res->json() ?? [];
@@ -65,8 +67,12 @@ function listmonkRequest(string $method, string $path, ?array $payload = null)
  */
 function listmonkFindSubscriber(string $email)
 {
-    // `query` is an SQL expression: quote the e-mail as an SQL string literal.
-    $literal = "'" . str_replace("'", "''", strtolower($email)) . "'";
+    $email = strtolower(trim($email));
+    if ($email === '' || strlen($email) > 254 || strpos($email, '\\') !== false || strpos($email, "\0") !== false || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        return [];
+    }
+    // `query` is an SQL expression: quote the validated e-mail as an SQL string literal.
+    $literal = "'" . str_replace("'", "''", $email) . "'";
     $res = listmonkRequest('GET', '/api/subscribers?per_page=1&query='
         . rawurlencode("subscribers.email = $literal"));
     if ($res === null) {
@@ -77,13 +83,24 @@ function listmonkFindSubscriber(string $email)
         return [];
     }
     $subscribed = false;
+    $pending    = false;
     foreach ($sub['lists'] ?? [] as $list) {
-        if (in_array((int)$list['id'], listmonkListIds(), true)
-            && ($list['subscription_status'] ?? '') !== 'unsubscribed') {
+        if (!in_array((int)$list['id'], listmonkListIds(), true)) {
+            continue;
+        }
+        $subStatus = (string)($list['subscription_status'] ?? '');
+        if ($subStatus === 'confirmed') {
             $subscribed = true;
+        } elseif ($subStatus === 'unconfirmed') {
+            $pending = true;
         }
     }
-    return ['id' => (int)$sub['id'], 'status' => $sub['status'], 'subscribed' => $subscribed];
+    return [
+        'id'         => (int)$sub['id'],
+        'status'     => $sub['status'],
+        'subscribed' => $subscribed,
+        'pending'    => $pending && !$subscribed,
+    ];
 }
 
 /**
@@ -186,9 +203,10 @@ function listmonkSaveNewsCampaign(int $newsId, string $lang, string $title, int 
     }
 
     $number = !empty($sentNews[$tag]) ? $sentNews[$tag] : count(array_diff_key($sentNews, [$tag => 0])) + 1;
+    $safeSubject = str_replace('{{', '{{ "{{" }}', $title);
     $payload = [
         'name'         => $title . ' – Newsletter #' . $number,
-        'subject'      => $title,
+        'subject'      => $safeSubject,
         'lists'        => [$listId],
         'type'         => 'regular',
         'content_type' => 'html',

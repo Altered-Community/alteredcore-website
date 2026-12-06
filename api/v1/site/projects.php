@@ -83,6 +83,7 @@ try {
         getProjectCategories()
     );
 } catch (Exception $e) {
+    error_log('[projects] failed to load project categories: ' . $e->getMessage());
 }
 
 $catSlug = trim(spaSiteStr($_GET['cat'] ?? ''));
@@ -104,8 +105,28 @@ try {
         $where .= ' AND p.category_id = :cat';
         $params[':cat'] = $activeCatId;
     }
+    $maskSubmittedBy = static function (string $value, string $source): string {
+        // User-submitted projects store private contact info in submitted_by; never publish it.
+        if ($source === 'user' || $value === '') {
+            return '';
+        }
+        // Suppress emails / @handles, legacy Discord tags (user#1234), URLs, explicit contact labels, and phone numbers.
+        if (strpos($value, '@') !== false
+            || preg_match('/#\d{4}\b/', $value) === 1
+            || preg_match('#(?:https?://|www\.|t\.me/|discord\.gg/)#i', $value) === 1
+            || preg_match('/\b(?:discord|telegram|whatsapp|e-?mail|mail|tel|phone|contact)\s*[:\-]/i', $value) === 1
+        ) {
+            return '';
+        }
+        $digitsOnly = (string)preg_replace('/\D+/', '', $value);
+        if (strlen($digitsOnly) >= 6) {
+            return '';
+        }
+        return $value;
+    };
+
     $stmt = $db->prepare(q(
-        "SELECT p.id, p.title, p.description, p.url, p.image, p.submitted_by,
+        "SELECT p.id, p.title, p.description, p.url, p.image, p.submitted_by, p.source,
                 c.{$colName} AS category_name, c.slug AS category_slug
          FROM {projects} p
          LEFT JOIN {project_categories} c ON c.id = p.category_id
@@ -116,19 +137,21 @@ try {
     foreach ($stmt->fetchAll() as $p) {
         $rawUrl = (string)($p['url'] ?? '');
         $rawSubmitted = trim((string)($p['submitted_by'] ?? ''));
+        $rawSource = strtolower(trim((string)($p['source'] ?? '')));
         $projects[] = [
             'id'           => (int)($p['id'] ?? 0),
             'title'        => (string)($p['title'] ?? ''),
             'description'  => (string)($p['description'] ?? ''),
             'url'          => $isHttpUrl($rawUrl) ? $rawUrl : '',
             'imageUrl'     => !empty($p['image']) ? assetUrl((string)$p['image']) : null,
-            // Never expose raw email addresses collected as private contact info.
-            'submittedBy'  => ($rawSubmitted !== '' && strpos($rawSubmitted, '@') !== false) ? '' : $rawSubmitted,
+            // Never expose private contact info collected via public project submissions.
+            'submittedBy'  => $maskSubmittedBy($rawSubmitted, $rawSource),
             'categoryName' => (string)($p['category_name'] ?? ''),
             'categorySlug' => (string)($p['category_slug'] ?? ''),
         ];
     }
 } catch (Exception $e) {
+    error_log('[projects] failed to load projects: ' . $e->getMessage());
 }
 
 apiReply(200, [

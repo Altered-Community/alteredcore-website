@@ -26,6 +26,11 @@ if (!defined('LOCAL_ALLOW_REGISTER') || !LOCAL_ALLOW_REGISTER) {
     localAuthFail($wantsJson, 403, 'Registration is currently disabled.', '/pages/register');
 }
 
+if (getSetting('maintenance_enabled') === '1' && !canViewAdminPanelEffective()) {
+    header('Retry-After: 3600');
+    localAuthFail($wantsJson, 503, 'Site is currently under maintenance.', '/pages/maintenance');
+}
+
 $json = apiJsonBody();
 $in = $json !== [] ? $json : $_POST;
 
@@ -33,6 +38,33 @@ $csrf = acScalarStr($in['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
 if (!csrfValid($csrf)) {
     localAuthFail($wantsJson, 403, 'Invalid form token.', '/pages/register');
 }
+
+// Rate limit registration attempts: session-scoped (5 / 5 min) + IP-scoped DB table (10 / 5 min).
+$now = time();
+$regWindow = 300;
+$regSessionMax = 5;
+$regIpMax = 10;
+$rawIpHash = localAuthClientIpHash();
+$regIpKey = $rawIpHash !== '' ? hash('sha256', 'register:' . $rawIpHash) : '';
+$recentReg = array_values(array_filter(
+    is_array($_SESSION['_ac_reg_attempts'] ?? null) ? $_SESSION['_ac_reg_attempts'] : [],
+    static fn($ts): bool => is_int($ts) && ($now - $ts) < $regWindow
+));
+$_SESSION['_ac_reg_attempts'] = $recentReg;
+if (count($recentReg) >= $regSessionMax) {
+    $retryAfter = max(1, $regWindow - ($now - $recentReg[0]));
+    header('Retry-After: ' . $retryAfter);
+    localAuthFail($wantsJson, 429, 'Too many registration attempts. Please try again shortly.', '/pages/register');
+}
+
+$db = getDB();
+$ipRetryAfter = localAuthIpThrottleCheck($db, $regIpKey, $now, $regWindow, $regIpMax);
+if ($ipRetryAfter > 0) {
+    header('Retry-After: ' . $ipRetryAfter);
+    localAuthFail($wantsJson, 429, 'Too many registration attempts. Please try again shortly.', '/pages/register');
+}
+$_SESSION['_ac_reg_attempts'][] = $now;
+localAuthIpThrottleRecord($db, $regIpKey, $now, $regWindow);
 
 $username = trim(acScalarStr($in['username'] ?? ''));
 $email    = trim(acScalarStr($in['email']    ?? ''));
@@ -52,25 +84,18 @@ if ($email !== '' && (strlen($email) > 254 || !filter_var($email, FILTER_VALIDAT
 }
 if (strlen($password) < 8) {
     $errors[] = 'Password must be at least 8 characters.';
-} elseif (strlen($password) > 256) {
-    $errors[] = 'Password must not exceed 256 characters.';
+} elseif (strlen($password) > 72) {
+    $errors[] = 'Password must not exceed 72 bytes.';
 }
 if ($password !== $confirm) {
     $errors[] = 'Passwords do not match.';
 }
 
 if (!$errors) {
-    $db   = getDB();
-    $stmt = $db->prepare(q("SELECT COUNT(*) FROM {users} WHERE username = :u"));
-    $stmt->execute([':u' => $username]);
+    $stmt = $db->prepare(q("SELECT COUNT(*) FROM {users} WHERE username = :u OR admin_username = :au OR email = :e"));
+    $stmt->execute([':u' => $username, ':au' => $username, ':e' => $email]);
     if ((int)$stmt->fetchColumn() > 0) {
-        $errors[] = 'This username is already taken.';
-    }
-
-    $stmt = $db->prepare(q("SELECT COUNT(*) FROM {users} WHERE email = :e"));
-    $stmt->execute([':e' => $email]);
-    if ((int)$stmt->fetchColumn() > 0) {
-        $errors[] = 'This email address is already registered.';
+        $errors[] = 'This username or email address is already registered.';
     }
 }
 

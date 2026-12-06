@@ -176,11 +176,49 @@ function newsletterContentStyles(): array
     ];
 }
 
+/** Escape literal `{{` so Listmonk's Go template engine never evaluates user text. */
+function newsletterEscapeGoTemplate(string $text): string
+{
+    return str_replace('{{', '{{ "{{" }}', $text);
+}
+
+/** HTML-escape and neutralize Go template delimiters (`h()` first so `{{ "{{" }}` keeps literal quotes). */
+function newsletterH(string $text): string
+{
+    return newsletterEscapeGoTemplate(h($text));
+}
+
+/** Allow only safe `http://`, `https://`, single-slash `/`, `#`, and optional `mailto:` URIs. */
+function newsletterIsSafeUrl(string $url, bool $allowMailto = true): bool
+{
+    $url = trim($url);
+    if ($url === '' || preg_match('/[\x00-\x1F\x7F]/', $url) === 1) {
+        return false;
+    }
+    if (preg_match('#^https?://#i', $url) === 1) {
+        return true;
+    }
+    if (str_starts_with($url, '/')) {
+        return !str_starts_with($url, '//') && !str_starts_with($url, '/\\');
+    }
+    if (str_starts_with($url, '#')) {
+        return true;
+    }
+    if ($allowMailto && preg_match('/^mailto:[^\s]+$/i', $url) === 1) {
+        return true;
+    }
+    return false;
+}
+
 function newsletterButton(string $url, string $label): string
 {
+    $abs = newsletterAbsUrl($url);
+    if (!newsletterIsSafeUrl($abs, true)) {
+        return '';
+    }
     return '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 16px 0;"><tr>'
          . '<td align="center" bgcolor="{c:primary}" style="background-color:{c:primary}; border:1px solid {c:primary}; border-radius:6px;">'
-         . '<a href="' . h(newsletterAbsUrl($url)) . '" style="display:inline-block; padding:10px 24px; font-size:14px; font-weight:700; color:{c:on-primary}; text-decoration:none;">'
+         . '<a href="' . h($abs) . '" style="display:inline-block; padding:10px 24px; font-size:14px; font-weight:700; color:{c:on-primary}; text-decoration:none;">'
          . h($label) . '</a></td></tr></table>';
 }
 
@@ -214,17 +252,22 @@ function newsletterEmailContent(string $html): string
     }
     $xp = new DOMXPath($doc);
 
-    foreach (iterator_to_array($xp->query('.//script|.//style|.//form|.//noscript|.//link|.//meta', $root)) as $n) {
+    foreach (iterator_to_array($xp->query('.//script|.//style|.//form|.//noscript|.//link|.//meta|.//svg|.//object|.//embed|.//base|.//applet|.//input|.//button|.//textarea|.//select', $root)) as $n) {
         $n->parentNode->removeChild($n);
     }
-    // Embeds: YouTube -> clickable thumbnail, anything else -> plain link.
+    // Embeds: YouTube -> clickable thumbnail, anything else -> plain link (safe http(s) only).
     foreach (iterator_to_array($xp->query('.//iframe', $root)) as $n) {
         $src  = $n->getAttribute('src');
+        $yt   = youtubeVideoId($src);
+        $href = $yt ? 'https://www.youtube.com/watch?v=' . $yt : newsletterAbsUrl($src);
+        if (!$yt && !newsletterIsSafeUrl($href, false)) {
+            $n->parentNode->removeChild($n);
+            continue;
+        }
         $repl = $doc->createElement('div');
         $repl->setAttribute('style', 'margin:0 0 14px 0;');
-        $yt   = youtubeVideoId($src);
         $a    = $doc->createElement('a');
-        $a->setAttribute('href', $yt ? 'https://www.youtube.com/watch?v=' . $yt : newsletterAbsUrl($src));
+        $a->setAttribute('href', $href);
         if ($yt) {
             $img = $doc->createElement('img');
             $img->setAttribute('src', 'https://img.youtube.com/vi/' . $yt . '/hqdefault.jpg');
@@ -245,11 +288,21 @@ function newsletterEmailContent(string $html): string
     }
 
     foreach (iterator_to_array($xp->query('.//a[@href]', $root)) as $n) {
-        $n->setAttribute('href', newsletterAbsUrl($n->getAttribute('href')));
+        $absHref = newsletterAbsUrl($n->getAttribute('href'));
+        if (newsletterIsSafeUrl($absHref, true)) {
+            $n->setAttribute('href', $absHref);
+        } else {
+            $n->removeAttribute('href');
+        }
         $n->removeAttribute('target');
     }
     foreach (iterator_to_array($xp->query('.//img', $root)) as $n) {
         $src = $n->getAttribute('src');
+        $absSrc = newsletterAbsUrl($src);
+        if (!newsletterIsSafeUrl($absSrc, false)) {
+            $n->parentNode->removeChild($n);
+            continue;
+        }
         // Outlook ignores max-width: give a width attribute no wider than the column
         // (read from the file for local uploads; left unset when unknown).
         $w   = (int)$n->getAttribute('width');
@@ -264,17 +317,53 @@ function newsletterEmailContent(string $html): string
         $n->removeAttribute('height');
         $n->removeAttribute('loading');
         $n->removeAttribute('srcset');
-        $n->setAttribute('src', newsletterAbsUrl($src));
+        $n->setAttribute('src', $absSrc);
+    }
+
+    // Strip all inline event handlers (on*), unsafe attributes, and dangerous CSS values/URIs.
+    foreach (iterator_to_array($xp->query('.//*', $root)) as $el) {
+        if (!$el instanceof DOMElement || !$el->hasAttributes()) {
+            continue;
+        }
+        $toRemove = [];
+        foreach ($el->attributes as $attr) {
+            $attrName = strtolower((string)$attr->nodeName);
+            $attrVal  = (string)$attr->nodeValue;
+            if (str_starts_with($attrName, 'on')
+                || in_array($attrName, ['srcdoc', 'formaction', 'xlink:href', 'dynsrc', 'lowsrc'], true)
+            ) {
+                $toRemove[] = $attr->nodeName;
+                continue;
+            }
+            if ($attrName === 'style') {
+                $compact = (string)preg_replace('/[\x00-\x20]+/', '', strtolower($attrVal));
+                if (strpos($attrVal, '\\') !== false
+                    || preg_match('/(?:javascript:|vbscript:|data:|expression\(|@import|behavior:|-moz-binding)/i', $compact) === 1
+                ) {
+                    $toRemove[] = $attr->nodeName;
+                }
+                continue;
+            }
+            if (in_array($attrName, ['href', 'src', 'poster', 'background', 'cite', 'action'], true)) {
+                if (!newsletterIsSafeUrl($attrVal, $attrName === 'href')) {
+                    $toRemove[] = $attr->nodeName;
+                }
+            }
+        }
+        foreach ($toRemove as $rmName) {
+            $el->removeAttribute($rmName);
+        }
     }
 
     // Buttons built above are layout tables (role="presentation"): left as they are.
     foreach (newsletterContentStyles() as $tag => $style) {
         foreach (iterator_to_array($xp->query('.//' . $tag . '[not(ancestor-or-self::table[@role="presentation"])]', $root)) as $n) {
+            $tagStyle = $style;
             if (($tag === 'ul' || $tag === 'ol') && $n->parentNode->nodeName === 'li') {
-                $style = 'margin:6px 0 0 0; padding-left:22px;';
+                $tagStyle = 'margin:6px 0 0 0; padding-left:22px;';
             }
             $own = trim($n->getAttribute('style'));
-            $n->setAttribute('style', $style . ($own !== '' ? ' ' . $own : ''));
+            $n->setAttribute('style', $tagStyle . ($own !== '' ? ' ' . $own : ''));
         }
     }
     foreach (iterator_to_array($xp->query('.//*[@class]', $root)) as $n) {
@@ -285,7 +374,7 @@ function newsletterEmailContent(string $html): string
     foreach ($root->childNodes as $child) {
         $out .= $doc->saveHTML($child);
     }
-    return str_replace('{{', '{{ "{{" }}', $out);
+    return newsletterEscapeGoTemplate($out);
 }
 
 function newsletterTexts(string $lang): array
@@ -364,14 +453,14 @@ function newsletterEmailHtml(array $news, string $lang, bool $preview = false): 
 <meta name="x-apple-disable-message-reformatting">
 <meta name="color-scheme" content="light">
 <meta name="supported-color-schemes" content="light">
-<title><?= h($title) ?></title>
+<title><?= newsletterH((string)$title) ?></title>
 <!--[if gte mso 9]>
 <xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml>
 <style>table, td { border-collapse: collapse; mso-table-lspace: 0pt; mso-table-rspace: 0pt; } body, table, td, p, a, span, h1, h2, h3, h4, li { font-family: 'Segoe UI', Arial, sans-serif !important; }</style>
 <![endif]-->
 <style>
   /* The site font, for the clients that load web fonts (Apple Mail, iOS); the others use the fallbacks of the stack. */
-  @font-face { font-family: 'Figtree'; font-style: normal; font-weight: 300 900; src: url('<?= h(newsletterAbsUrl('design-system/fonts/figtree/figtree-latin-wght-normal.woff2')) ?>') format('woff2'); }
+  @font-face { font-family: 'Figtree'; font-style: normal; font-weight: 300 900; src: url('<?= newsletterH(newsletterAbsUrl('design-system/fonts/figtree/figtree-latin-wght-normal.woff2')) ?>') format('woff2'); }
   html, body { margin: 0 !important; padding: 0 !important; width: 100% !important; }
   body { background-color: {c:bg}; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
   table { border-spacing: 0; }
@@ -392,7 +481,7 @@ function newsletterEmailHtml(array $news, string $lang, bool $preview = false): 
 <body style="margin:0; padding:0; background-color:{c:bg}; font-family:{c:font}; color:{c:text};">
 
 <?php if ($excerpt !== ''): ?>
-<div style="display:none; font-size:1px; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden; mso-hide:all; color:{c:bg};"><?= h($excerpt) ?><?= str_repeat('&nbsp;&#847;&zwnj;', 30) ?></div>
+<div style="display:none; font-size:1px; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden; mso-hide:all; color:{c:bg};"><?= newsletterH((string)$excerpt) ?><?= str_repeat('&nbsp;&#847;&zwnj;', 30) ?></div>
 <?php endif; ?>
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{c:bg}" style="background-color:{c:bg};">
@@ -412,17 +501,17 @@ function newsletterEmailHtml(array $news, string $lang, bool $preview = false): 
               <tr>
                 <?php if ($logo): ?>
                 <td width="36" valign="middle" style="padding-right:12px;">
-                  <a href="<?= h(newsletterSiteLink('', $lang)) ?>"><img src="<?= h(newsletterAbsUrl($logo)) ?>" width="36" height="36" alt="<?= h($siteName) ?>" style="display:block; width:36px; height:36px; border-radius:18px;"></a>
+                  <a href="<?= newsletterH(newsletterSiteLink('', $lang)) ?>"><img src="<?= newsletterH(newsletterAbsUrl($logo)) ?>" width="36" height="36" alt="<?= newsletterH((string)$siteName) ?>" style="display:block; width:36px; height:36px; border-radius:18px;"></a>
                 </td>
                 <?php endif; ?>
                 <td valign="middle">
-                  <a href="<?= h(newsletterSiteLink('', $lang)) ?>" style="font-size:17px; line-height:20px; font-weight:800; letter-spacing:-0.01em; color:{c:text}; text-decoration:none;"><?= h($siteName) ?></a>
+                  <a href="<?= newsletterH(newsletterSiteLink('', $lang)) ?>" style="font-size:17px; line-height:20px; font-weight:800; letter-spacing:-0.01em; color:{c:text}; text-decoration:none;"><?= newsletterH((string)$siteName) ?></a>
                   <?php if ($t['tagline'] !== ''): ?>
-                  <div class="hide-mobile" style="font-size:11px; line-height:14px; color:{c:muted};"><?= h($t['tagline']) ?></div>
+                  <div class="hide-mobile" style="font-size:11px; line-height:14px; color:{c:muted};"><?= newsletterH((string)$t['tagline']) ?></div>
                   <?php endif; ?>
                 </td>
                 <td valign="middle" align="right" style="font-size:11px; line-height:14px; color:{c:muted}; white-space:nowrap;">
-                  <a href="<?= h($url) ?>" style="color:{c:muted}; text-decoration:underline;"><?= $t['read_online'] ?></a>
+                  <a href="<?= newsletterH($url) ?>" style="color:{c:muted}; text-decoration:underline;"><?= newsletterH($t['read_online']) ?></a>
                 </td>
               </tr>
             </table>
@@ -433,10 +522,10 @@ function newsletterEmailHtml(array $news, string $lang, bool $preview = false): 
         <tr>
           <td class="pad" style="padding:28px 28px 8px 28px; font-size:15px; line-height:23px; color:{c:text};">
             <?php if ($image): ?>
-            <a href="<?= h($url) ?>" style="display:block; margin-bottom:20px;"><img src="<?= h($image) ?>" width="<?= NEWSLETTER_CONTENT_WIDTH ?>" alt="<?= h($title) ?>" style="display:block; width:100%; max-width:<?= NEWSLETTER_CONTENT_WIDTH ?>px; height:auto; border:0; border-radius:8px;"></a>
+            <a href="<?= newsletterH($url) ?>" style="display:block; margin-bottom:20px;"><img src="<?= newsletterH($image) ?>" width="<?= NEWSLETTER_CONTENT_WIDTH ?>" alt="<?= newsletterH((string)$title) ?>" style="display:block; width:100%; max-width:<?= NEWSLETTER_CONTENT_WIDTH ?>px; height:auto; border:0; border-radius:8px;"></a>
             <?php endif; ?>
             <h1 style="margin:0 0 18px 0; font-size:24px; line-height:30px; font-weight:800; letter-spacing:-0.01em; color:{c:text};">
-              <span style="display:inline-block; border-left:4px solid {c:primary}; padding-left:12px;"><?= h($title) ?></span>
+              <span style="display:inline-block; border-left:4px solid {c:primary}; padding-left:12px;"><?= newsletterH((string)$title) ?></span>
             </h1>
             <?= $content ?>
           </td>
@@ -452,7 +541,7 @@ function newsletterEmailHtml(array $news, string $lang, bool $preview = false): 
                   <span style="display:inline-block; border-left:4px solid {c:primary}; padding-left:10px; font-size:17px; line-height:20px; font-weight:800; color:{c:text};"><?= $t['latest'] ?></span>
                 </td>
                 <td align="right" valign="bottom" style="padding:22px 0 12px 0;">
-                  <a href="<?= h(newsletterSiteLink('pages/news', $lang)) ?>" style="font-size:12px; font-weight:700; color:{c:primary}; text-decoration:none;"><?= $t['view_all'] ?> &rarr;</a>
+                  <a href="<?= newsletterH(newsletterSiteLink('pages/news', $lang)) ?>" style="font-size:12px; font-weight:700; color:{c:primary}; text-decoration:none;"><?= newsletterH($t['view_all']) ?> &rarr;</a>
                 </td>
               </tr>
             </table>
@@ -466,22 +555,22 @@ function newsletterEmailHtml(array $news, string $lang, bool $preview = false): 
               <tr>
                 <?php if ($itemImg): ?>
                 <td class="thumb" width="120" valign="top" style="padding:10px 0 10px 10px;">
-                  <a href="<?= h($itemUrl) ?>" style="display:block;"><img src="<?= h($itemImg) ?>" width="120" height="68" alt="<?= h($itemTitle) ?>" style="display:block; width:120px; height:68px; object-fit:cover; border-radius:6px;"></a>
+                  <a href="<?= newsletterH($itemUrl) ?>" style="display:block;"><img src="<?= newsletterH($itemImg) ?>" width="120" height="68" alt="<?= newsletterH((string)$itemTitle) ?>" style="display:block; width:120px; height:68px; object-fit:cover; border-radius:6px;"></a>
                 </td>
                 <?php endif; ?>
                 <td valign="top" style="padding:10px 12px 10px 14px;">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                     <tr>
                       <?php if ($itemCat !== ''): ?>
-                      <td bgcolor="{c:primary}" style="background-color:{c:primary}; border-radius:4px; padding:2px 7px; font-size:10px; line-height:14px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; color:{c:on-primary}; white-space:nowrap;"><?= h($itemCat) ?></td>
+                      <td bgcolor="{c:primary}" style="background-color:{c:primary}; border-radius:4px; padding:2px 7px; font-size:10px; line-height:14px; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; color:{c:on-primary}; white-space:nowrap;"><?= newsletterH((string)$itemCat) ?></td>
                       <?php endif; ?>
-                      <td style="<?= $itemCat !== '' ? 'padding-left:8px; ' : '' ?>font-size:11px; line-height:14px; color:{c:muted}; white-space:nowrap;"><?= h(newsletterFormatDate($item['published_at'] ?? $item['created_at'], $lang)) ?></td>
+                      <td style="<?= $itemCat !== '' ? 'padding-left:8px; ' : '' ?>font-size:11px; line-height:14px; color:{c:muted}; white-space:nowrap;"><?= newsletterH(newsletterFormatDate($item['published_at'] ?? $item['created_at'], $lang)) ?></td>
                     </tr>
                   </table>
                   <p style="margin:6px 0 4px 0; font-size:14px; line-height:19px; font-weight:700; color:{c:text};">
-                    <a href="<?= h($itemUrl) ?>" style="color:{c:text}; text-decoration:none;"><?= h($itemTitle) ?></a>
+                    <a href="<?= newsletterH($itemUrl) ?>" style="color:{c:text}; text-decoration:none;"><?= newsletterH((string)$itemTitle) ?></a>
                   </p>
-                  <a href="<?= h($itemUrl) ?>" style="font-size:12px; font-weight:700; color:{c:primary}; text-decoration:none;"><?= $t['read_more'] ?> &rarr;</a>
+                  <a href="<?= newsletterH($itemUrl) ?>" style="font-size:12px; font-weight:700; color:{c:primary}; text-decoration:none;"><?= newsletterH($t['read_more']) ?> &rarr;</a>
                 </td>
               </tr>
             </table>
@@ -500,21 +589,21 @@ function newsletterEmailHtml(array $news, string $lang, bool $preview = false): 
                 <td align="center" style="padding-bottom:12px; font-size:13px; line-height:22px;">
                   <?php foreach ($links as $i => [$href, $label]): ?>
                   <?php if ($i > 0): ?><span style="color:{c:dot};">&nbsp;&middot;&nbsp;</span><?php endif; ?>
-                  <a href="<?= h($href) ?>" style="color:{c:text-2}; font-weight:700; text-decoration:none;"><?= h($label) ?></a>
+                  <a href="<?= newsletterH((string)$href) ?>" style="color:{c:text-2}; font-weight:700; text-decoration:none;"><?= newsletterH((string)$label) ?></a>
                   <?php endforeach; ?>
                 </td>
               </tr>
               <tr>
                 <td align="center" style="padding-bottom:10px;">
-                  <img src="<?= h(newsletterAbsUrl(NEWSLETTER_FAN_BADGE)) ?>" width="100" height="32" alt="Altered Fan Content" style="display:block; width:100px; height:32px;">
+                  <img src="<?= newsletterH(newsletterAbsUrl(NEWSLETTER_FAN_BADGE)) ?>" width="100" height="32" alt="Altered Fan Content" style="display:block; width:100px; height:32px;">
                 </td>
               </tr>
               <tr>
                 <td align="center" style="font-size:11px; line-height:17px; color:{c:muted};">
-                  <?= $t['disclaimer'] ?><br>
-                  &copy; <?= date('Y') ?> <?= h($siteName) ?>
-                  &nbsp;&middot;&nbsp; <a href="<?= h(newsletterSiteLink('pages/privacy', $lang)) ?>" style="color:{c:muted};"><?= $t['privacy'] ?></a>
-                  &nbsp;&middot;&nbsp; <a href="<?= $unsub ?>" style="color:{c:muted};"><?= $t['unsubscribe'] ?></a>
+                  <?= newsletterH($t['disclaimer']) ?><br>
+                  &copy; <?= date('Y') ?> <?= newsletterH((string)$siteName) ?>
+                  &nbsp;&middot;&nbsp; <a href="<?= newsletterH(newsletterSiteLink('pages/privacy', $lang)) ?>" style="color:{c:muted};"><?= newsletterH($t['privacy']) ?></a>
+                  &nbsp;&middot;&nbsp; <a href="<?= $unsub ?>" style="color:{c:muted};"><?= newsletterH($t['unsubscribe']) ?></a>
                 </td>
               </tr>
             </table>

@@ -314,7 +314,7 @@ function spaIsMaintenanceAuthBypassPath(string $requestPath, string $baseUrl = '
 {
     $rel = spaStripBaseUrl($requestPath, $baseUrl);
     $relTrimmed = '/' . ltrim(rtrim($rel, '/'), '/');
-    return in_array($relTrimmed, ['/pages/login', '/pages/register'], true);
+    return in_array($relTrimmed, ['/pages/login'], true);
 }
 
 /**

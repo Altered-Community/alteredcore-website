@@ -33,7 +33,26 @@ function getDB(): PDO {
             );
         } catch (PDOException $e) {
             error_log('AlteredCore DB connection failed: ' . $e->getMessage());
-            die('<div style="padding:2rem;font-family:sans-serif;color:#c00">Database connection error. Please try again later.</div>');
+            $accept      = (string)($_SERVER['HTTP_ACCEPT'] ?? '');
+            $contentType = (string)($_SERVER['CONTENT_TYPE'] ?? '');
+            $reqPath     = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?? '');
+            $wantsJson   = stripos($accept, 'application/json') !== false
+                || stripos($contentType, 'application/json') !== false
+                || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch'
+                || preg_match('#/(?:p?api|auth/local-[a-z]+)(?:/|$)#i', $reqPath) === 1;
+            if (!headers_sent()) {
+                http_response_code(503);
+                header('Retry-After: 60');
+                header('Cache-Control: private, no-store, max-age=0');
+                header('X-Content-Type-Options: nosniff');
+                header($wantsJson ? 'Content-Type: application/json; charset=UTF-8' : 'Content-Type: text/html; charset=UTF-8');
+            }
+            if ($wantsJson) {
+                echo '{"error":"Service temporarily unavailable"}';
+                exit;
+            }
+            echo '<div style="padding:2rem;font-family:sans-serif;color:#c00">Database connection error. Please try again later.</div>';
+            exit;
         }
     }
     return $pdo;

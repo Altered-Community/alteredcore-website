@@ -43,15 +43,17 @@ setcookie('ac_global_logout', (string)time(), [
 
 $idToken = $_SESSION['kc_id_token'] ?? '';
 $userId  = (int)($_SESSION['user_id'] ?? 0);
+$recoveredRtf = null;
 
 // If the PHP session was GC'd, recover userId from an authenticated v2 remember cookie
-// so the DB refresh token can still be nulled below.
+// so the DB refresh token can still be nulled below (only if its fingerprint still matches).
 if ($userId === 0 && !empty($_COOKIE['kc_remember']) && is_string($_COOKIE['kc_remember'])) {
     $decoded = kc_decrypt($_COOKIE['kc_remember'], false);
     if ($decoded) {
         $cookieData = json_decode($decoded, true);
-        if (!empty($cookieData['uid'])) {
+        if (!empty($cookieData['uid']) && is_string($cookieData['rtf'] ?? null) && $cookieData['rtf'] !== '') {
             $userId = (int)$cookieData['uid'];
+            $recoveredRtf = $cookieData['rtf'];
         }
     }
 }
@@ -87,13 +89,28 @@ foreach (array_unique(['/', $_rememberBasePath]) as $_p) {
 // Fresh PDO inside try/catch so a DB failure never aborts the logout flow above.
 if ($userId > 0) {
     try {
-        getDB()->prepare(q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0 WHERE id = :id"))
+        $db = getDB();
+        $allowDrop = true;
+        if ($recoveredRtf !== null) {
+            $rtStmt = $db->prepare(q("SELECT kc_refresh_token FROM {users} WHERE id = :id LIMIT 1"));
+            $rtStmt->execute([':id' => $userId]);
+            $storedRt = $rtStmt->fetchColumn();
+            $actualRtf = is_string($storedRt) && $storedRt !== ''
+                ? AuthSessionManager::default()->rememberTokenFingerprint($storedRt)
+                : '';
+            $allowDrop = $actualRtf !== '' && hash_equals($actualRtf, $recoveredRtf);
+        }
+        if ($allowDrop) {
+            $db->prepare(q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0 WHERE id = :id"))
                ->execute([':id' => $userId]);
-    } catch (Throwable $e) {}
+        }
+    } catch (Throwable $e) {
+        error_log('[keycloak-logout] failed to clear refresh token for user ' . $userId . ': ' . $e->getMessage());
+    }
 }
 
 $scheme     = $secure ? 'https' : 'http';
-$postLogout = $scheme . '://' . $_SERVER['HTTP_HOST'] . BASE_URL . '/';
+$postLogout = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . BASE_URL . '/';
 
 $params = http_build_query([
     'post_logout_redirect_uri' => $postLogout,
@@ -103,7 +120,10 @@ if ($idToken) {
     $params .= '&id_token_hint=' . urlencode($idToken);
 }
 
-$logoutUrl = KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/logout?' . $params;
+header('Cache-Control: private, no-store');
+header('Referrer-Policy: no-referrer');
+
+$logoutUrl = KC_URL . '/realms/' . rawurlencode((string)KC_REALM) . '/protocol/openid-connect/logout?' . $params;
 if ($wantsJson) {
     localAuthJson(200, ['ok' => true, 'redirectUrl' => $logoutUrl]);
 }

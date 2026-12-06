@@ -42,6 +42,11 @@ define('STORE_KC_USER_DATA', false);
 // ─── Local auth (used only when KC_URL is empty) ─────────────────────────────
 // Set to false to disable self-registration; admin can still create users manually.
 define('LOCAL_ALLOW_REGISTER', false);
+// Initial local Super Admin provisioning (used by CLI `sql/bootstrap.php` / Docker init):
+// Set the `AC_INIT_ADMIN_PASSWORD` environment variable before bootstrapping a fresh DB.
+// If unset, `sql/bootstrap.php` generates a random one-time password and prints it to STDERR.
+// Raw PHP code-page editor in Admin > Pages (default false in config.php; enable only when needed):
+// define('ALLOW_ADMIN_PHP_EDITOR', false);
 
 // ─── GitHub App ───────────────────────────────────────────────────────────────
 // GitHub App credentials for the community feedback form (/pages/feedback).
@@ -98,6 +103,10 @@ define('CDN_URL',           'https://cdn.alteredcore.org');
 define('OWNERSHIP_API_URL', 'https://ownership.altered.re');
 define('OWNERSHIP_WEB_URL', 'https://ownership.altered.re');
 define('COLLECTION_API_URL', 'https://collection.alteredcore.org');
+// Tournament Reports GameApi server-side base URL (features/tournaments).
+// Recommended to pin here rather than via the admin DB setting so bearer tokens and API keys
+// are only ever sent to the trusted upstream host. Leave empty to disable or configure in admin.
+// define('TOURNAMENTS_API_URL', 'https://gameapi.alteredcore.org');
 
 // ─── Translation service (optional) ───────────────────────────────────────────
 // Enables one-click translation buttons in the admin news/page editor.
@@ -123,8 +132,9 @@ define('BASE_URL', '');   // '' if the website is at the root; '/subdir' for sub
 // Scope kc_remember / local_remember cookies to BASE_URL instead of '/' when running
 // multiple installs on the same domain (opt-in; default false keeps legacy '/' cookies valid).
 // define('AUTH_COOKIE_SCOPE_BASE_PATH', true);
-// Site origin printed in the QR code of deck link previews (api/deck-image.php), e.g. 'https://altered.re'.
-// Optional: without it, the request's host is used (and the image cached per host).
+// Canonical site origin used for RSS feed links (`pages/rss.php`, avoiding `Vary: Host`) and
+// deck link preview QR codes (`features/cards/api/deck-image.php`), e.g. 'https://altered.re'.
+// Recommended in production; without it, a validated `HTTP_HOST` is used and `Vary: Host` is sent.
 // define('SITE_URL', 'https://altered.re');
 // Max on-disk cache TTL in seconds for public deck preview JPEGs before revalidating
 // against the Decks API (default 86400 = 24 hours; 0 disables disk caching).

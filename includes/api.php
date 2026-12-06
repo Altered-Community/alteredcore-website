@@ -110,19 +110,46 @@ function featureFindApi(string $domain, string $endpoint): ?array
     ];
 }
 
+const API_JSON_MAX_BODY = 1048576; // 1 MiB default cap on JSON request payloads
+
+/**
+ * Pure bounded JSON decoder: returns `false` when `$raw` exceeds `$maxBytes`,
+ * otherwise the decoded array (or `[]` when invalid/non-array).
+ *
+ * @return array<mixed>|false
+ */
+function apiDecodeJsonBody(string $raw, int $maxBytes = API_JSON_MAX_BODY)
+{
+    if ($maxBytes > 0 && strlen($raw) > $maxBytes) {
+        return false;
+    }
+    $data = json_decode($raw, true);
+    return is_array($data) ? $data : [];
+}
+
 /**
  * Decoded JSON body of the current API request ([] when absent or not JSON). Read once:
  * the router uses it for the CSRF check, endpoints call it instead of reading php://input.
+ * Replies with HTTP 413 if the request body exceeds `$maxBytes` (default 1 MiB).
  *
  * @return array<mixed>
  */
-function apiJsonBody(): array
+function apiJsonBody(int $maxBytes = API_JSON_MAX_BODY): array
 {
     static $body = null;
     if ($body === null) {
         $type = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ''));
-        $data = strpos($type, 'json') !== false ? json_decode((string)file_get_contents('php://input'), true) : null;
-        $body = is_array($data) ? $data : [];
+        if (strpos($type, 'json') !== false) {
+            $limit = max(1, $maxBytes);
+            $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
+            $decoded = apiDecodeJsonBody($raw !== false ? $raw : '', $limit);
+            if ($decoded === false) {
+                apiReply(413, ['error' => 'body_too_large']);
+            }
+            $body = $decoded;
+        } else {
+            $body = [];
+        }
     }
     return $body;
 }
@@ -222,7 +249,7 @@ function apiReply(int $status, array $body, array $headers = []): void
     }
     http_response_code($status);
     header('Content-Type: application/json; charset=UTF-8');
-    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) ?: '{}';
     exit;
 }
 

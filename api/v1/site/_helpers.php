@@ -58,6 +58,9 @@ function spaSerializeNewsItem(array $news): array
         ? youtubeEmbedUrl((string)$news['youtube_url'])
         : null;
 
+    $rawRssLink = $isRss ? trim((string)($news['rss_link'] ?? '')) : '';
+    $safeRssLink = ($isRss && preg_match('#^https?://#i', $rawRssLink) === 1) ? $rawRssLink : '#';
+
     return [
         'id'              => (int)($news['id'] ?? 0),
         'slug'            => (string)($news['slug'] ?? ''),
@@ -67,8 +70,8 @@ function spaSerializeNewsItem(array $news): array
         'dateIso'         => $date !== '' ? gmdate('c', strtotime($date) ?: time()) : '',
         'isPinned'        => !empty($news['is_pinned']),
         'isRss'           => $isRss,
-        'rssLink'         => $isRss ? (string)($news['rss_link'] ?? '#') : null,
-        'url'             => $isRss ? (string)($news['rss_link'] ?? '#') : newsUrl($news),
+        'rssLink'         => $isRss ? $safeRssLink : null,
+        'url'             => $isRss ? $safeRssLink : newsUrl($news),
         'imageUrl'        => $imgUrl,
         'youtubeEmbedUrl' => $youtubeUrl,
         'categoryId'      => !empty($news['category_id']) ? (int)$news['category_id'] : null,
@@ -100,7 +103,7 @@ function spaReplyAndRefreshRss(int $status, array $payload): never
         session_write_close();
     }
 
-    $body = (string)json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) ?: '{}';
 
     // Discard pending output buffers (e.g. jsonGzipHandler) so Content-Length matches the exact bytes sent.
     while (ob_get_level() > 0) {
@@ -128,13 +131,29 @@ function spaReplyAndRefreshRss(int $status, array $payload): never
         flush();
     }
 
-    foreach ($rssQueue as $feed) {
-        if (!empty($feed['id'])) {
-            try {
-                fetchRssFeed((int)$feed['id']);
-            } catch (\Throwable $e) {
-                error_log('[rss-refresh] feed ' . (int)$feed['id'] . ' failed: ' . $e->getMessage());
+    // Non-blocking queue lock prevents concurrent workers from piling up on stale RSS feeds.
+    $lockPrefix = defined('DB_PREFIX') ? (string)DB_PREFIX : '';
+    $lockPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'ac-rss-queue-' . md5($lockPrefix) . '.lock';
+    $lockFp = @fopen($lockPath, 'c');
+    if ($lockFp !== false && !@flock($lockFp, LOCK_EX | LOCK_NB)) {
+        @fclose($lockFp);
+        exit;
+    }
+
+    try {
+        foreach ($rssQueue as $feed) {
+            if (!empty($feed['id'])) {
+                try {
+                    fetchRssFeed((int)$feed['id']);
+                } catch (\Throwable $e) {
+                    error_log('[rss-refresh] feed ' . (int)$feed['id'] . ' failed: ' . $e->getMessage());
+                }
             }
+        }
+    } finally {
+        if ($lockFp !== false) {
+            @flock($lockFp, LOCK_UN);
+            @fclose($lockFp);
         }
     }
 

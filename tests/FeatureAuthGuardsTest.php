@@ -25,6 +25,12 @@ $expectedAuth = [
         'deck-image'        => ['auth' => null,   'methods' => ['GET', 'HEAD', 'POST']],
         'deck-oembed'       => ['auth' => null,   'methods' => ['GET', 'HEAD']],
         'frontier-format'   => ['auth' => null,   'methods' => ['GET', 'HEAD', 'OPTIONS']],
+        'playset'           => ['auth' => 'user', 'methods' => ['GET']],
+        'playset-cards'     => ['auth' => 'user', 'methods' => ['GET']],
+    ],
+    'ownership' => [
+        'boosters-list'     => ['auth' => 'user', 'methods' => ['GET']],
+        'boosters-open'     => ['auth' => 'user', 'methods' => ['POST']],
     ],
     'rebuilder' => [
         'community-builders' => ['auth' => null,   'methods' => ['GET']],
@@ -60,7 +66,9 @@ foreach ($expectedAuth as $domain => $endpoints) {
 }
 
 foreach ($routes as $domain => $endpoints) {
+    assertSame(true, isset($expectedAuth[$domain]), "{$domain}: domain is declared in FeatureAuthGuardsTest expectedAuth");
     foreach ($endpoints as $ep => $entry) {
+        assertSame(true, isset($expectedAuth[$domain][$ep]), "{$domain}/{$ep}: endpoint is declared in FeatureAuthGuardsTest expectedAuth");
         assertSame(true, is_array($entry['methods'] ?? null) && !empty($entry['methods']), "{$domain}/{$ep}: explicit non-empty methods");
         $file = $root . '/' . ($entry['file'] ?? '');
         assertSame(true, is_file($file), "{$domain}/{$ep}: target file exists ({$entry['file']})");

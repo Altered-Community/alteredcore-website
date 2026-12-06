@@ -50,6 +50,10 @@ if (!in_array($method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)) {
 }
 
 if (session_status() === PHP_SESSION_NONE) session_start();
+if (getSetting('maintenance_enabled') === '1' && !canViewAdminPanelEffective()) {
+    session_write_close();
+    apiReply(503, ['error' => 'Site is under maintenance'], ['Retry-After: 3600']);
+}
 if ($method !== 'GET' && !csrfValid($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null)) {
     session_write_close();
     apiReply(403, ['error' => 'csrf']);

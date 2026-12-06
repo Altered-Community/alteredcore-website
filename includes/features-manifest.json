@@ -15,6 +15,7 @@
         "card-search": { "gh_label": "card-search", "body_name": "Recherche de Cartes" }
       },
       "spa_hooks": "spa-hooks.php",
+      "slug_aliases": [["card", "tr-card"]],
       "pages": [
         { "slug": "cards", "title_en": "Cards", "title_fr": "Cartes" },
         { "slug": "card", "title_en": "Card", "title_fr": "Carte" },

@@ -74,16 +74,20 @@ $stmt->execute([':id' => $identifier]);
 $adminUser = $stmt->fetch();
 
 if ($adminUser && password_verify($password, $adminUser['admin_password_hash'])) {
-    if (password_needs_rehash($adminUser['admin_password_hash'], PASSWORD_BCRYPT)) {
+    $currentAdminHash = (string)$adminUser['admin_password_hash'];
+    if (password_needs_rehash($currentAdminHash, PASSWORD_BCRYPT)) {
+        $currentAdminHash = password_hash($password, PASSWORD_BCRYPT);
         $db->prepare(q("UPDATE {users} SET admin_password_hash = :h WHERE id = :id"))
-           ->execute([':h' => password_hash($password, PASSWORD_BCRYPT), ':id' => $adminUser['id']]);
+           ->execute([':h' => $currentAdminHash, ':id' => $adminUser['id']]);
     }
     $returnUrl = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
     unset($_SESSION['kc_return_url'], $_SESSION['_ac_login_fails']);
+    $globalLogoutAt = is_scalar($_COOKIE['ac_global_logout'] ?? null) ? (int)$_COOKIE['ac_global_logout'] : 0;
     localAuthEstablishSession((int)$adminUser['id'], $identifier, '', [
         'admin_logged_in'    => true,
-        'admin_logged_in_at' => time(),
+        'admin_logged_in_at' => max(time(), $globalLogoutAt + 1),
         'admin_username'     => $identifier,
+        'admin_pw_fp'        => substr(hash('sha256', $currentAdminHash), 0, 16),
     ]);
     localAuthRespondSuccess($wantsJson, (int)$adminUser['id'], $identifier, null, $returnUrl, canViewAdminPanel());
 }

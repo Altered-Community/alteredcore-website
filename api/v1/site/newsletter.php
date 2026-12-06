@@ -62,6 +62,10 @@ if (listmonkEnabled()) {
     $nlUser = kcIsLoggedIn() ? kcUser() : [];
     $isOwnAccount = $nlUser !== []
         && ($useAccount || strcasecmp($nlEmail, (string)($nlUser['email'] ?? '')) === 0);
+    // Mark cooldown BEFORE calling listmonkSubscribe(): listmonkRequest() releases the PHP
+    // session lock via session_write_close(), which would make post-call writes a silent no-op.
+    // This also enforces cooldown on `blocklisted` responses.
+    spaSiteMarkCooldown('newsletter');
     $nlResult = listmonkSubscribe(
         $nlEmail,
         ($isOwnAccount ? ($nlUser['username'] ?? '') : '') ?: (string)strstr($nlEmail, '@', true),
@@ -77,7 +81,6 @@ if (listmonkEnabled()) {
     );
     // In opt-in double opt-in mode, normalize unauthenticated replies to avoid email enumeration.
     if ($doubleOptIn && !$isOwnAccount && in_array($nlResult, ['pending', 'subscribed', 'already', 'blocklisted'], true)) {
-        spaSiteMarkCooldown('newsletter');
         apiReply(200, [
             'ok'      => true,
             'status'  => 'pending',
@@ -85,7 +88,6 @@ if (listmonkEnabled()) {
         ]);
     }
     if (isset($statusMessages[$nlResult])) {
-        spaSiteMarkCooldown('newsletter');
         apiReply(200, [
             'ok'      => true,
             'status'  => $nlResult,

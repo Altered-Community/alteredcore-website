@@ -142,6 +142,7 @@ apiReply(200, [
     'isRateLimited'   => $isRateLimited,
     'waitSecondsLeft' => $waitSecondsLeft,
     'githubRepo'      => defined('GITHUB_REPO') ? (string)GITHUB_REPO : '',
+    'services'        => array_keys($serviceMap),
 ]);
 
 /**
@@ -188,7 +189,7 @@ function spaFeedbackEscapeMarkdown(string $value): string
 
 function spaFeedbackGetGitHubToken(): ?string
 {
-    if (!defined('GITHUB_APP_ID') || !defined('GITHUB_APP_INSTALLATION_ID') || !defined('GITHUB_APP_PRIVATE_KEY') || GITHUB_APP_PRIVATE_KEY === '') {
+    if (!defined('GITHUB_APP_ID') || GITHUB_APP_ID === '' || !defined('GITHUB_APP_INSTALLATION_ID') || GITHUB_APP_INSTALLATION_ID === '' || !defined('GITHUB_APP_PRIVATE_KEY') || GITHUB_APP_PRIVATE_KEY === '') {
         return null;
     }
     $key = openssl_pkey_get_private(GITHUB_APP_PRIVATE_KEY);

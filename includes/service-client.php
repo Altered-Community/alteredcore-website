@@ -13,6 +13,8 @@
 
 final class AcHttpRequest
 {
+    public const DEFAULT_MAX_RESPONSE_BYTES = 16777216; // 16 MiB cap on upstream cURL responses
+
     public string $method;
     public string $url;
     /** @var array<int, string> */
@@ -26,6 +28,7 @@ final class AcHttpRequest
     public bool $retryOn401;
     public bool $releaseSessionLock;
     public bool $allowAnonymousFallback;
+    public int $maxResponseBytes;
 
     /**
      * @param array<int, string> $headers
@@ -42,7 +45,8 @@ final class AcHttpRequest
         ?string $bearerToken = null,
         bool $retryOn401 = true,
         bool $releaseSessionLock = true,
-        bool $allowAnonymousFallback = false
+        bool $allowAnonymousFallback = false,
+        int $maxResponseBytes = self::DEFAULT_MAX_RESPONSE_BYTES
     ) {
         $this->method                 = strtoupper($method);
         $this->url                    = $url;
@@ -56,6 +60,7 @@ final class AcHttpRequest
         $this->retryOn401             = $retryOn401;
         $this->releaseSessionLock     = $releaseSessionLock;
         $this->allowAnonymousFallback = $allowAnonymousFallback;
+        $this->maxResponseBytes       = max(0, $maxResponseBytes);
     }
 
     /**
@@ -78,7 +83,8 @@ final class AcHttpRequest
         $body = null;
         if ($data !== null) {
             $headers[] = 'Content-Type: ' . $contentType;
-            $body = is_string($data) ? $data : json_encode($data, JSON_UNESCAPED_UNICODE);
+            $encoded = is_string($data) ? $data : json_encode($data, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            $body = is_string($encoded) ? $encoded : 'null';
         }
         return new self($method, $url, $headers, $body, $timeout, 5, false, $userId, $bearerToken);
     }
@@ -338,10 +344,26 @@ final class AcServiceClient
         return is_array($decoded) ? $decoded : false;
     }
 
-    private static function buildHeaders(AcHttpRequest $req, ?string $token): array
+    /**
+     * Build outgoing HTTP header lines, rejecting any CR/LF/NUL control bytes
+     * to prevent HTTP header injection.
+     *
+     * @return array<int, string>
+     */
+    public static function buildHeaders(AcHttpRequest $req, ?string $token): array
     {
-        $headers = $req->headers;
+        $headers = [];
+        foreach ($req->headers as $h) {
+            $line = (string)$h;
+            if (preg_match('/[\r\n\0]/', $line) === 1) {
+                throw new InvalidArgumentException('HTTP header contains forbidden CR/LF/NUL byte');
+            }
+            $headers[] = $line;
+        }
         if ($token !== null && $token !== '') {
+            if (preg_match('/[\r\n\0]/', $token) === 1) {
+                throw new InvalidArgumentException('Bearer token contains forbidden CR/LF/NUL byte');
+            }
             $hasAuth = false;
             foreach ($headers as $h) {
                 if (stripos($h, 'Authorization:') === 0) {
@@ -368,7 +390,7 @@ final class AcServiceClient
         }
         $opts = [
             CURLOPT_CUSTOMREQUEST  => $req->method,
-            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_RETURNTRANSFER => $req->maxResponseBytes <= 0,
             CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_FOLLOWLOCATION => $req->followLocation,
             CURLOPT_ENCODING       => '',
@@ -389,8 +411,11 @@ final class AcServiceClient
         return $opts;
     }
 
-    private static function buildCurlResponse($ch, $out): AcHttpResponse
+    private static function buildCurlResponse($ch, $out, bool $overflowed = false): AcHttpResponse
     {
+        if ($overflowed) {
+            return new AcHttpResponse(0, null, '', 'response_too_large');
+        }
         $status      = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
         $err         = curl_error($ch);
@@ -404,13 +429,33 @@ final class AcServiceClient
 
     public static function curlTransport(AcHttpRequest $req, ?string $token): AcHttpResponse
     {
+        try {
+            $opts = self::buildCurlOptions($req, $token);
+        } catch (InvalidArgumentException $e) {
+            return new AcHttpResponse(0, null, '', 'invalid_header');
+        }
         $ch = curl_init($req->url);
         if ($ch === false) {
             return new AcHttpResponse(0, null, '', 'curl_init_failed');
         }
-        curl_setopt_array($ch, self::buildCurlOptions($req, $token));
-        $out = curl_exec($ch);
-        return self::buildCurlResponse($ch, $out);
+        $buffer = '';
+        $overflowed = false;
+        $maxBytes = $req->maxResponseBytes;
+        if ($maxBytes > 0) {
+            $opts[CURLOPT_WRITEFUNCTION] = static function ($handle, string $chunk) use (&$buffer, &$overflowed, $maxBytes): int {
+                $len = strlen($chunk);
+                if ((strlen($buffer) + $len) > $maxBytes) {
+                    $overflowed = true;
+                    return 0;
+                }
+                $buffer .= $chunk;
+                return $len;
+            };
+        }
+        curl_setopt_array($ch, $opts);
+        $exec = curl_exec($ch);
+        $out = $maxBytes > 0 ? ($exec === false ? false : $buffer) : $exec;
+        return self::buildCurlResponse($ch, $out, $overflowed);
     }
 
     /**
@@ -419,16 +464,40 @@ final class AcServiceClient
      */
     public static function curlMultiTransport(array $prepared): array
     {
-        $mh      = curl_multi_init();
-        $handles = [];
-        $results = [];
+        $mh         = curl_multi_init();
+        $handles    = [];
+        $buffers    = [];
+        $overflowed = [];
+        $capped     = [];
+        $results    = [];
         foreach ($prepared as $k => $entry) {
+            try {
+                $opts = self::buildCurlOptions($entry['req'], $entry['token']);
+            } catch (InvalidArgumentException $e) {
+                $results[$k] = new AcHttpResponse(0, null, '', 'invalid_header');
+                continue;
+            }
             $ch = curl_init($entry['req']->url);
             if ($ch === false) {
                 $results[$k] = new AcHttpResponse(0, null, '', 'curl_init_failed');
                 continue;
             }
-            curl_setopt_array($ch, self::buildCurlOptions($entry['req'], $entry['token']));
+            $maxBytes = $entry['req']->maxResponseBytes;
+            $overflowed[$k] = false;
+            $capped[$k] = $maxBytes > 0;
+            if ($maxBytes > 0) {
+                $buffers[$k] = '';
+                $opts[CURLOPT_WRITEFUNCTION] = static function ($handle, string $chunk) use (&$buffers, &$overflowed, $k, $maxBytes): int {
+                    $len = strlen($chunk);
+                    if ((strlen($buffers[$k]) + $len) > $maxBytes) {
+                        $overflowed[$k] = true;
+                        return 0;
+                    }
+                    $buffers[$k] .= $chunk;
+                    return $len;
+                };
+            }
+            curl_setopt_array($ch, $opts);
             curl_multi_add_handle($mh, $ch);
             $handles[$k] = $ch;
         }
@@ -444,11 +513,11 @@ final class AcServiceClient
         }
 
         foreach ($handles as $k => $ch) {
-            $out = curl_multi_getcontent($ch);
-            $results[$k] = self::buildCurlResponse($ch, $out);
+            $out = !empty($capped[$k]) ? ($buffers[$k] ?? '') : curl_multi_getcontent($ch);
+            $results[$k] = self::buildCurlResponse($ch, $out, !empty($overflowed[$k]));
             curl_multi_remove_handle($mh, $ch);
         }
-        unset($handles);
+        unset($handles, $buffers);
         curl_multi_close($mh);
         return $results;
     }
