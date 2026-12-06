@@ -292,8 +292,9 @@ CREATE TABLE IF NOT EXISTS `{prefix}pages` (
     `file_path`  VARCHAR(500) NOT NULL DEFAULT '',
     `content_en` MEDIUMTEXT   NULL,
     `content_fr` MEDIUMTEXT   NULL,
-    `is_visible` TINYINT(1)   NOT NULL DEFAULT 1,
-    `sort_order` SMALLINT     NOT NULL DEFAULT 0,
+    `is_visible`    TINYINT(1)   NOT NULL DEFAULT 1,
+    `allow_scripts` TINYINT(1)   NOT NULL DEFAULT 0,
+    `sort_order`    SMALLINT     NOT NULL DEFAULT 0,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY `uq_pages_slug` (`slug`)

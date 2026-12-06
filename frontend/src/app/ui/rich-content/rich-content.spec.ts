@@ -14,7 +14,7 @@ import { AcOverlayService } from '../overlay';
 import { RichCardLightboxOverlay } from './rich-card-lightbox';
 import { RICH_CARD_LOADER } from './rich-card-loader';
 import { AcRichContent } from './rich-content';
-import { needsBlockScope } from './rich-scripts';
+import { KNOWN_EXTERNAL_SCRIPT_SRI, needsBlockScope } from './rich-scripts';
 
 @Component({ selector: 'ac-dummy-card-page', template: '<p>card</p>' })
 class DummyCardPage {}
@@ -272,16 +272,24 @@ describe('AcRichContent', () => {
         '<script src="https://cdn.jsdelivr.net/npm/bad-md5@1/a.js" integrity="md5-1234567890abcdef"></script>' +
         '<script src="https://cdn.jsdelivr.net/npm/bad-short@1/a.js" integrity="sha384-valid"></script>' +
         `<script src="https://cdn.jsdelivr.net/npm/bad-mixed@1/a.js" integrity="${validSha256} none"></script>` +
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="none"></script>' +
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity=""></script>' +
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js?tampered=1"></script>' +
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>' +
         `<script src="https://cdn.jsdelivr.net/npm/with-sri@1/a.js" integrity="${validSha384}"></script>` +
         '<script src="/js/same-origin-widget.js"></script>',
     );
     fixture.detectChanges();
-    await vi.waitFor(() => expect(added.length).toBe(2));
+    await vi.waitFor(() => expect(added.length).toBe(3));
 
-    expect(added[0].src).toBe('https://cdn.jsdelivr.net/npm/with-sri@1/a.js');
-    expect(added[0].integrity).toBe(validSha384);
+    const chartUrl = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';
+    expect(added[0].src).toBe(chartUrl);
+    expect(added[0].integrity).toBe(KNOWN_EXTERNAL_SCRIPT_SRI.get(chartUrl));
     expect(added[0].crossOrigin).toBe('anonymous');
-    expect(added[1].src).toBe(new URL('/js/same-origin-widget.js', document.baseURI).href);
+    expect(added[1].src).toBe('https://cdn.jsdelivr.net/npm/with-sri@1/a.js');
+    expect(added[1].integrity).toBe(validSha384);
+    expect(added[1].crossOrigin).toBe('anonymous');
+    expect(added[2].src).toBe(new URL('/js/same-origin-widget.js', document.baseURI).href);
   });
 
   it('removes failed external scripts from document.head so subsequent visits retry cleanly (NUB-005)', async () => {

@@ -54,7 +54,7 @@ if ($slug === '' || !preg_match('/^[a-z0-9_-]+$/', $slug)) {
 
 try {
     $stmt = getDB()->prepare(q(
-        "SELECT title_en, title_fr, content_en, content_fr, is_visible FROM {pages} WHERE slug = :slug AND type = 'content' LIMIT 1"
+        "SELECT title_en, title_fr, content_en, content_fr, is_visible, allow_scripts FROM {pages} WHERE slug = :slug AND type = 'content' LIMIT 1"
     ));
     $stmt->execute([':slug' => $slug]);
     $cp = $stmt->fetch();
@@ -75,8 +75,9 @@ $title = ($cp['title_' . $uiLang] ?? '') ?: ($cp['title_en'] ?? '');
 $content = ($cp['content_' . $uiLang] ?? '') ?: ($cp['content_en'] ?? '');
 
 apiReply(200, [
-    'type'        => 'content',
-    'slug'        => $slug,
-    'title'       => (string)$title,
-    'contentHtml' => renderShortcodes((string)$content),
+    'type'         => 'content',
+    'slug'         => $slug,
+    'title'        => (string)$title,
+    'contentHtml'  => renderShortcodes((string)$content),
+    'allowScripts' => $slug !== 'privacy' && !empty($cp['allow_scripts']),
 ]);

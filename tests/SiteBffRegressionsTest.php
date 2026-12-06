@@ -297,6 +297,31 @@ PHP, $isAdmin ? 'true' : 'false', $isPreviewing ? 'true' : 'false');
 
 $pageAdmin = $runEndpoint($pageStub(true, false), 'api/v1/site/page.php');
 assertSame(200, $pageAdmin['reply']['status'] ?? null, 'page.php allows real admin to view is_visible=0 draft');
+assertSame(false, $pageAdmin['reply']['body']['allowScripts'] ?? null, 'page.php defaults allowScripts to false when column omitted/0');
+
+$pageScriptsStub = static fn(string $slug, int $allowScripts): string => sprintf(<<<'PHP'
+$_GET['slug'] = %s;
+function initLang(): void {}
+function getLang(): string { return 'en'; }
+function getUiLang(): string { return 'en'; }
+function getSetting(string $k): string { return '<p>Privacy</p>'; }
+function q(string $sql): string { return $sql; }
+function canViewAdminPanelEffective(): bool { return false; }
+class FakePageScriptStmt {
+    public function execute(array $p = []): bool { return true; }
+    public function fetch() {
+        return ['title_en' => 'Interactive', 'title_fr' => 'Interactif', 'content_en' => '<p>Chart</p>', 'content_fr' => '', 'is_visible' => 1, 'allow_scripts' => %d];
+    }
+}
+class FakePageScriptDb {
+    public function prepare(string $sql): FakePageScriptStmt { return new FakePageScriptStmt(); }
+}
+function getDB(): FakePageScriptDb { return new FakePageScriptDb(); }
+PHP, var_export($slug, true), $allowScripts);
+
+assertSame(true, $runEndpoint($pageScriptsStub('format-contest-2026-vote', 1), 'api/v1/site/page.php')['reply']['body']['allowScripts'] ?? null, 'page.php emits allowScripts=true when DB allow_scripts=1');
+assertSame(false, $runEndpoint($pageScriptsStub('faq', 0), 'api/v1/site/page.php')['reply']['body']['allowScripts'] ?? null, 'page.php emits allowScripts=false when DB allow_scripts=0');
+assertSame(null, $runEndpoint($pageScriptsStub('privacy', 1), 'api/v1/site/page.php')['reply']['body']['allowScripts'] ?? null, 'page.php never enables allowScripts on privacy page');
 
 $pagePreview = $runEndpoint($pageStub(true, true), 'api/v1/site/page.php');
 assertSame(404, $pagePreview['reply']['status'] ?? null, 'page.php hides is_visible=0 draft when saIsPreviewingGroup() is true');

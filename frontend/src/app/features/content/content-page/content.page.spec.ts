@@ -124,7 +124,7 @@ describe('ContentPage', () => {
     fixture.detectChanges();
 
     const comp = fixture.componentInstance as unknown as {
-      allowScripts: (p: SitePagePayload & { allowScripts?: boolean }) => boolean;
+      allowScripts: (p: SitePagePayload) => boolean;
     };
     expect(comp.allowScripts(payload)).toBe(false);
     expect(comp.allowScripts({ ...payload, allowScripts: true })).toBe(true);

@@ -42,8 +42,9 @@ $page = [
     'file_path'  => '',
     'content_en' => '',
     'content_fr' => '',
-    'is_visible' => 1,
-    'sort_order' => 0,
+    'is_visible'    => 1,
+    'allow_scripts' => 0,
+    'sort_order'    => 0,
 ];
 if (!$id) {
     $page['sort_order'] = (int)$db->query(q("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM {pages}"))->fetchColumn();
@@ -102,8 +103,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $slug      = $isEditingCoreSpa ? $origSlug : strtolower(trim(acScalarStr($_POST['slug'] ?? '')));
         $titleEn   = trim(acScalarStr($_POST['title_en'] ?? ''));
         $titleFr   = trim(acScalarStr($_POST['title_fr'] ?? ''));
-        $isVisible = adminCanPublish() ? (isset($_POST['is_visible']) ? 1 : 0) : 0;
-        $rawSort   = $_POST['sort_order'] ?? 0;
+        $isVisible    = adminCanPublish() ? (isset($_POST['is_visible']) ? 1 : 0) : 0;
+        $allowScripts = ($type === 'content' && $slug !== 'privacy' && $canCodeEditor && isset($_POST['allow_scripts'])) ? 1 : 0;
+        $rawSort      = $_POST['sort_order'] ?? 0;
         $sortOrder = max(-32768, min(32767, is_scalar($rawSort) ? (int)$rawSort : 0));
         $code      = acScalarStr($_POST['code'] ?? '');
         $contentEn = acScalarStr($_POST['content_en'] ?? '');
@@ -170,21 +172,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $db->prepare(q(
                         "UPDATE {pages} SET slug = :slug, type = :type, title_en = :ten, title_fr = :tfr,
                          file_path = :fp, content_en = :cen, content_fr = :cfr,
-                         is_visible = :vis, sort_order = :so, updated_at = NOW()
+                         is_visible = :vis, allow_scripts = :asc, sort_order = :so, updated_at = NOW()
                          WHERE id = :id"
                     ))->execute([
                         ':slug' => $slug, ':type' => $type, ':ten' => $titleEn, ':tfr' => $titleFr,
                         ':fp'   => $newFilePath, ':cen' => $contentEn, ':cfr' => $contentFr,
-                        ':vis'  => $isVisible, ':so'  => $sortOrder, ':id'  => $savedId,
+                        ':vis'  => $isVisible, ':asc' => $allowScripts, ':so' => $sortOrder, ':id' => $savedId,
                     ]);
                 } else {
                     $db->prepare(q(
-                        "INSERT INTO {pages} (slug, type, title_en, title_fr, file_path, content_en, content_fr, is_visible, sort_order)
-                         VALUES (:slug, :type, :ten, :tfr, :fp, :cen, :cfr, :vis, :so)"
+                        "INSERT INTO {pages} (slug, type, title_en, title_fr, file_path, content_en, content_fr, is_visible, allow_scripts, sort_order)
+                         VALUES (:slug, :type, :ten, :tfr, :fp, :cen, :cfr, :vis, :asc, :so)"
                     ))->execute([
                         ':slug' => $slug, ':type' => $type, ':ten' => $titleEn, ':tfr' => $titleFr,
                         ':fp'   => $newFilePath, ':cen' => $contentEn, ':cfr' => $contentFr,
-                        ':vis'  => $isVisible, ':so'  => $sortOrder,
+                        ':vis'  => $isVisible, ':asc' => $allowScripts, ':so' => $sortOrder,
                     ]);
                     $savedId = (int)$db->lastInsertId();
                 }
@@ -236,8 +238,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $page['type']       = $type;
         $page['title_en']   = $titleEn;
         $page['title_fr']   = $titleFr;
-        $page['is_visible'] = $isVisible;
-        $page['sort_order'] = $sortOrder;
+        $page['is_visible']    = $isVisible;
+        $page['allow_scripts'] = $canCodeEditor ? $allowScripts : (int)($page['allow_scripts'] ?? 0);
+        $page['sort_order']    = $sortOrder;
         $page['content_en'] = $contentEn;
         $page['content_fr'] = $contentFr;
         $fileContent        = $code;
@@ -344,9 +347,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php if ($type === 'content'): ?>
 
     <!-- Content editors (EN + FR) -->
-    <div class="mb-2 d-flex align-items-center gap-2">
-        <span class="fw-semibold" style="font-size:.9rem"><i class="fa-solid fa-globe me-1"></i>Content</span>
-        <span class="text-muted small">— both languages are optional, the English version is used as fallback</span>
+    <div class="mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="fw-semibold" style="font-size:.9rem"><i class="fa-solid fa-globe me-1"></i>Content</span>
+            <span class="text-muted small">— both languages are optional, the English version is used as fallback</span>
+        </div>
+        <?php if ($page['slug'] !== 'privacy'): ?>
+        <?php $hasAllowScripts = !empty($page['allow_scripts']); ?>
+        <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" name="allow_scripts" id="allowScripts"
+                   <?= $hasAllowScripts ? 'checked' : '' ?> <?= $canCodeEditor ? '' : 'disabled' ?>>
+            <label class="form-check-label small" for="allowScripts">Allow embedded scripts</label>
+            <?php if (!$canCodeEditor): ?>
+            <div class="form-text <?= $hasAllowScripts ? 'text-warning' : 'text-muted' ?>" style="font-size:.75rem">
+                <?php if ($id > 0 && $hasAllowScripts): ?>
+                <?= ac_icon('triangle-alert', 'me-1') ?>Currently enabled — saving without Super Admin + <code>ALLOW_ADMIN_PHP_EDITOR</code> disables scripts.
+                <?php else: ?>
+                Requires Super Admin + <code>ALLOW_ADMIN_PHP_EDITOR</code>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
     </div>
 
     <div class="card-altered p-3 mb-3">

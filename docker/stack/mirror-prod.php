@@ -646,6 +646,10 @@ if ($resolvedMode === 'api') {
             if (!is_array($pg) || ($pg['type'] ?? '') !== 'content') continue;
             $pages[$slug]['title_' . $l]   = trim((string)($pg['title'] ?? '')) ?: $slug;
             $pages[$slug]['content_' . $l] = (string)($pg['contentHtml'] ?? '');
+            if (array_key_exists('allowScripts', $pg)) {
+                $pages[$slug]['allow_scripts'] = !empty($pages[$slug]['allow_scripts'])
+                    || ($slug !== 'privacy' && !empty($pg['allowScripts']));
+            }
         }
     }
 } else {
@@ -958,13 +962,25 @@ if ($footerLinks) {
     }
 }
 
-$ins = $db->prepare(q("INSERT INTO {pages} (slug, type, title_en, title_fr, content_en, content_fr, is_visible)
-                       VALUES (:slug, 'content', :ten, :tfr, :cen, :cfr, 1)
+$ins = $db->prepare(q("INSERT INTO {pages} (slug, type, title_en, title_fr, content_en, content_fr, is_visible, allow_scripts)
+                       VALUES (:slug, 'content', :ten, :tfr, :cen, :cfr, 1, :allow_scripts)
                        ON DUPLICATE KEY UPDATE type = 'content', title_en = VALUES(title_en), title_fr = VALUES(title_fr),
-                                               content_en = VALUES(content_en), content_fr = VALUES(content_fr), is_visible = 1"));
+                                               content_en = VALUES(content_en), content_fr = VALUES(content_fr),
+                                               is_visible = 1, allow_scripts = VALUES(allow_scripts)"));
 foreach ($pages as $slug => $p) {
-    $ins->execute([':slug' => $slug, ':ten' => $p['title_en'] ?? $slug, ':tfr' => $p['title_fr'] ?? ($p['title_en'] ?? $slug),
-                   ':cen' => $p['content_en'] ?? '', ':cfr' => $p['content_fr'] ?? ($p['content_en'] ?? '')]);
+    $cen = $p['content_en'] ?? '';
+    $cfr = $p['content_fr'] ?? $cen;
+    $allowScripts = array_key_exists('allow_scripts', $p)
+        ? (!empty($p['allow_scripts']) ? 1 : 0)
+        : (($slug !== 'privacy' && preg_match('/<script(?:[\s>]|$)/i', $cen . $cfr) === 1) ? 1 : 0);
+    $ins->execute([
+        ':slug'          => $slug,
+        ':ten'           => $p['title_en'] ?? $slug,
+        ':tfr'           => $p['title_fr'] ?? ($p['title_en'] ?? $slug),
+        ':cen'           => $cen,
+        ':cfr'           => $cfr,
+        ':allow_scripts' => $allowScripts,
+    ]);
 }
 
 $db->exec('SET foreign_key_checks = 1');

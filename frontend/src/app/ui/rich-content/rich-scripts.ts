@@ -6,6 +6,22 @@ export const ALLOWED_EXTERNAL_SCRIPT_HOSTS: ReadonlySet<string> = new Set([
   'cdnjs.cloudflare.com',
 ]);
 
+/**
+ * Pinned SRI hashes for immutable third-party CDN libraries embedded without an `integrity`
+ * attribute in existing CMS pages. Applied only when the `<script>` omits `integrity` entirely;
+ * any explicit attribute is validated strictly as written.
+ */
+export const KNOWN_EXTERNAL_SCRIPT_SRI: ReadonlyMap<string, string> = new Map([
+  [
+    'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
+    'sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==',
+  ],
+  [
+    'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js',
+    'sha512-ZwR1/gSZM3ai6vCdI+LVF1zSq/5HznD3ZSTk7kajkaj4D292NLuduDCO1c/NT8Id+jE58KYLKT7hXnbtryGmMg==',
+  ],
+]);
+
 const EXTERNAL_SCRIPT_TIMEOUT_MS = 15_000;
 
 const REGEX_PREV_KEYWORDS = new Set([
@@ -480,24 +496,29 @@ export class RichScriptRunner {
   private parseExternalSrc(
     doc: Document,
     src: string,
-    integrity: string,
-  ): { href: string; thirdParty: boolean } | null {
+    rawIntegrity: string,
+    hasIntegrityAttr: boolean,
+  ): { href: string; thirdParty: boolean; integrity: string } | null {
     try {
       const parsed = new URL(src, doc.baseURI);
       const origin = doc.defaultView?.location?.origin ?? '';
       const hasOrigin = origin !== '' && origin !== 'null';
       if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && hasOrigin && parsed.origin === origin) {
-        return { href: parsed.href, thirdParty: false };
+        return { href: parsed.href, thirdParty: false, integrity: rawIntegrity };
       }
       if (
         parsed.protocol === 'https:' &&
         !parsed.port &&
         !parsed.username &&
         !parsed.password &&
-        ALLOWED_EXTERNAL_SCRIPT_HOSTS.has(parsed.hostname.toLowerCase()) &&
-        RichScriptRunner.VALID_SRI_ATTR.test(integrity)
+        ALLOWED_EXTERNAL_SCRIPT_HOSTS.has(parsed.hostname.toLowerCase())
       ) {
-        return { href: parsed.href, thirdParty: true };
+        const effectiveIntegrity = hasIntegrityAttr
+          ? rawIntegrity
+          : (KNOWN_EXTERNAL_SCRIPT_SRI.get(parsed.href) ?? '');
+        if (RichScriptRunner.VALID_SRI_ATTR.test(effectiveIntegrity)) {
+          return { href: parsed.href, thirdParty: true, integrity: effectiveIntegrity };
+        }
       }
       return null;
     } catch {
@@ -506,12 +527,13 @@ export class RichScriptRunner {
   }
 
   private loadExternalScript(doc: Document, host: HTMLElement, src: string, template: HTMLScriptElement): Promise<void> {
-    const integrity = (template.getAttribute('integrity') ?? '').trim();
-    const resolved = this.parseExternalSrc(doc, src, integrity);
+    const hasIntegrityAttr = template.hasAttribute('integrity');
+    const rawIntegrity = (template.getAttribute('integrity') ?? '').trim();
+    const resolved = this.parseExternalSrc(doc, src, rawIntegrity, hasIntegrityAttr);
     if (!resolved) {
       return Promise.resolve();
     }
-    const { href, thirdParty } = resolved;
+    const { href, thirdParty, integrity } = resolved;
     const existing = externalScriptLoads.get(href);
     if (existing) return existing;
 

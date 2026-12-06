@@ -38,7 +38,7 @@ export class ContentPage {
 
   protected allowScripts(page: SitePagePayload): boolean {
     if (page.type === 'privacy' || page.slug === 'privacy') return false;
-    return (page as SitePagePayload & { allowScripts?: boolean }).allowScripts === true;
+    return page.allowScripts === true;
   }
 
   protected retry(): void {

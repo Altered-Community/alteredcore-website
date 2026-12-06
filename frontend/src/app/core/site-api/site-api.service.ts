@@ -110,6 +110,7 @@ export interface SitePagePayload {
   navId?: number;
   title: string;
   contentHtml?: string;
+  allowScripts?: boolean;
   iframeUrl?: string;
   isFullwidth?: boolean;
 }
