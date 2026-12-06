@@ -335,12 +335,16 @@ function reDeleteUploadedLogoFile(?string $filename): void
  */
 function reStoreUploadedLogo(array $file, string $basename): array
 {
-    if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+    $uploadErr = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($uploadErr === UPLOAD_ERR_NO_FILE) {
         return ['ok' => false, 'error' => 'empty_file'];
     }
     $err = validateImageUpload($file);
     if ($err !== null) {
         return ['ok' => false, 'error' => 'invalid_image', 'message' => $err];
+    }
+    if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+        return ['ok' => false, 'error' => 'empty_file'];
     }
 
     $dir = reEventBrandUploadDir();
@@ -519,7 +523,8 @@ function reUpsertEventBrand(array $raw, ?array $file = null): array
         }
     }
 
-    $hasNewFile = is_array($file) && !empty($file['tmp_name']);
+    $hasNewFile = is_array($file)
+        && (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE || !empty($file['tmp_name']));
     if ($existing === null && !$hasNewFile) {
         return ['ok' => false, 'error' => 'empty_file'];
     }
@@ -602,7 +607,7 @@ function reDeleteEventBrand(string $id): array
 
 function reSaveFrontierLogo(?array $file): array
 {
-    if (!is_array($file) || empty($file['tmp_name'])) {
+    if (!is_array($file) || (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE && empty($file['tmp_name']))) {
         return ['ok' => false, 'error' => 'empty_file'];
     }
     $stored = reStoreUploadedLogo($file, 'frontier');
@@ -656,19 +661,54 @@ function reApiRequest(string $endpoint, array $params = [], bool $post = false, 
     return $res->status === 200 ? $res->json() : null;
 }
 
+const RE_NOMINATIM_USER_AGENT = 'AlteredCore/1.0 (+https://altered.re)';
+
 /**
- * Fetch upcoming tournaments from the API.
+ * Instance-scoped tag preventing temp-cache collisions across installs on the same host.
+ */
+function reTempScopeHash(): string
+{
+    $prefix = defined('DB_PREFIX') ? (string)DB_PREFIX : '';
+    return substr(hash('sha256', $prefix . '|' . __DIR__), 0, 12);
+}
+
+/**
+ * Return the temp-file path for caching ATT upcoming tournaments responses.
+ */
+function reUpcomingCachePath(): string
+{
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-upcoming-' . reTempScopeHash() . '.json';
+}
+
+/**
+ * Fetch upcoming tournaments from the API (with short flock-protected temp cache).
  *
  * @param int $limit Maximum number of tournaments to fetch
  * @param int $offset Offset for pagination
+ * @param int $cacheTtl Cache TTL in seconds (0 disables cache)
  * @return array|null The API response array, or null on error
  */
-function reGetUpcomingTournaments(int $limit = 50, int $offset = 0): ?array
+function reGetUpcomingTournaments(int $limit = 50, int $offset = 0, int $cacheTtl = 300): ?array
 {
-    return reApiRequest('tournaments/upcoming', [
+    $key = $limit . ':' . $offset;
+    $path = reUpcomingCachePath();
+    if ($cacheTtl > 0) {
+        $cached = reReadExpiringTempCache($path);
+        if (isset($cached[$key]['val']) && is_array($cached[$key]['val'])) {
+            return $cached[$key]['val'];
+        }
+    }
+    $result = reApiRequest('tournaments/upcoming', [
         'limit'  => $limit,
         'offset' => $offset,
     ]);
+    if ($result !== null && $cacheTtl > 0) {
+        reUpdateExpiringTempCache($path, static function (array $entries) use ($key, $result, $cacheTtl): array {
+            $entries[$key] = ['exp' => time() + $cacheTtl, 'val' => $result];
+            return $entries;
+        }, 20);
+    }
+    return $result;
 }
 
 /**
@@ -693,8 +733,14 @@ function reFormatDate(string $dateStr, string $lang = 'fr'): string
         $localeMap = ['fr' => 'fr_FR', 'de' => 'de_DE', 'es' => 'es_ES', 'it' => 'it_IT', 'en' => 'en_US'];
         $locale    = $localeMap[$lang] ?? 'en_US';
         $timeFmt   = $hasTime ? IntlDateFormatter::SHORT : IntlDateFormatter::NONE;
-        $formatter = new IntlDateFormatter($locale, IntlDateFormatter::LONG, $timeFmt);
-        return $formatter->format($date);
+        $formatter = new IntlDateFormatter(
+            $locale,
+            IntlDateFormatter::LONG,
+            $timeFmt,
+            $date->getTimezone()
+        );
+        $formatted = $formatter->format($date);
+        return is_string($formatted) ? $formatted : $dateStr;
     }
 
     $day   = (int) $date->format('j');
@@ -732,18 +778,32 @@ function reFormatDate(string $dateStr, string $lang = 'fr'): string
 }
 
 /**
- * Load the geocoded timezone cache from disk.
+ * Load the geocoded timezone cache from disk (memoized per request with mtime/size signature check).
  *
  * @return array<string, string> Map of location string → IANA timezone
  */
 function rePhysLoadTzCache(): array
 {
+    static $memoPath = null;
+    static $memoSig  = null;
+    static $memoData = [];
+
     $path = reGetPhysTzCachePath();
     if (!file_exists($path)) {
+        $memoPath = $path;
+        $memoSig  = null;
+        $memoData = [];
         return [];
     }
+    $sig = ((string)@filemtime($path)) . ':' . ((string)@filesize($path));
+    if ($memoPath === $path && $memoSig === $sig) {
+        return $memoData;
+    }
     $data = json_decode((string) file_get_contents($path), true);
-    return is_array($data) ? $data : [];
+    $memoPath = $path;
+    $memoSig  = $sig;
+    $memoData = is_array($data) ? $data : [];
+    return $memoData;
 }
 
 /**
@@ -768,15 +828,40 @@ function reWriteFileAtomic(string $path, string $contents): bool
 }
 
 /**
- * Persist the timezone cache to disk.
+ * Persist the timezone cache to disk under an exclusive flock() (bounded to $maxEntries).
  *
  * @param array<string, string> $cache
  */
-function rePhysSaveTzCache(array $cache): void
+function rePhysSaveTzCache(array $cache, int $maxEntries = 2000): void
 {
-    $json = json_encode($cache, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-    if ($json !== false) {
-        reWriteFileAtomic(reGetPhysTzCachePath(), $json);
+    $path = reGetPhysTzCachePath();
+    $dir  = dirname($path);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+        return;
+    }
+    $lock = @fopen($path . '.lock', 'c');
+    if ($lock !== false) {
+        flock($lock, LOCK_EX);
+    }
+    try {
+        if (is_file($path)) {
+            $disk = json_decode((string)@file_get_contents($path), true);
+            if (is_array($disk)) {
+                $cache = array_merge($disk, $cache);
+            }
+        }
+        if (count($cache) > $maxEntries) {
+            $cache = array_slice($cache, -$maxEntries, null, true);
+        }
+        $json = json_encode($cache, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        if ($json !== false) {
+            reWriteFileAtomic($path, $json);
+        }
+    } finally {
+        if ($lock !== false) {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
     }
 }
 
@@ -785,15 +870,32 @@ function rePhysSaveTzCache(array $cache): void
  */
 function rePhysTzNegativeCachePath(): string
 {
-    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-tz-fail.json';
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-tz-fail-' . reTempScopeHash() . '.json';
 }
 
 /**
- * Return the temp-file path for Nominatim city geocode caching.
+ * Return the temp-file path for positive Nominatim city geocode caching.
  */
 function reCityGeocodeCachePath(): string
 {
-    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-city-geo.json';
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-city-geo-' . reTempScopeHash() . '.json';
+}
+
+/**
+ * Return the temp-file path for negative Nominatim city geocode caching (separate from positive entries
+ * so 200 valid cached cities never evict short-TTL negative entries).
+ */
+function reCityGeocodeNegativeCachePath(): string
+{
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-city-geo-neg-' . reTempScopeHash() . '.json';
+}
+
+/**
+ * Return the temp-file path for cross-request Nominatim rate-limit tracking.
+ */
+function reNominatimQuotaPath(): string
+{
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-re-nominatim-rl-' . reTempScopeHash() . '.json';
 }
 
 /**
@@ -825,19 +927,72 @@ function reReadExpiringTempCache(string $path, ?int $now = null): array
 }
 
 /**
- * Write a bounded expiring JSON cache file atomically.
+ * Write a bounded expiring JSON cache file atomically under an exclusive flock().
  *
  * @param array<string, array<string, mixed>> $entries
  */
 function reWriteExpiringTempCache(string $path, array $entries, int $maxEntries = 200): void
 {
-    if (count($entries) > $maxEntries) {
-        uasort($entries, static fn(array $a, array $b): int => ((int)($b['exp'] ?? 0)) <=> ((int)($a['exp'] ?? 0)));
-        $entries = array_slice($entries, 0, $maxEntries, true);
+    $dir = dirname($path);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+        return;
     }
-    $json = json_encode($entries, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json !== false) {
-        reWriteFileAtomic($path, $json);
+    $lock = @fopen($path . '.lock', 'c');
+    if ($lock !== false) {
+        flock($lock, LOCK_EX);
+    }
+    try {
+        if (count($entries) > $maxEntries) {
+            // Reverse before stable uasort so newly inserted entries win ties when `exp` timestamps match.
+            $entries = array_reverse($entries, true);
+            uasort($entries, static fn(array $a, array $b): int => ((int)($b['exp'] ?? 0)) <=> ((int)($a['exp'] ?? 0)));
+            $entries = array_slice($entries, 0, $maxEntries, true);
+        }
+        $json = json_encode($entries, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($json !== false) {
+            reWriteFileAtomic($path, $json);
+        }
+    } finally {
+        if ($lock !== false) {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+}
+
+/**
+ * Perform a locked read-modify-write update on a bounded expiring JSON cache file.
+ *
+ * @param callable(array<string, array<string, mixed>>): array<string, array<string, mixed>> $mutator
+ */
+function reUpdateExpiringTempCache(string $path, callable $mutator, int $maxEntries = 200, ?int $now = null): void
+{
+    $dir = dirname($path);
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+        return;
+    }
+    $lock = @fopen($path . '.lock', 'c');
+    if ($lock !== false) {
+        flock($lock, LOCK_EX);
+    }
+    try {
+        $entries = reReadExpiringTempCache($path, $now);
+        $entries = $mutator($entries);
+        if (count($entries) > $maxEntries) {
+            // Reverse before stable uasort so newly inserted entries win ties when `exp` timestamps match.
+            $entries = array_reverse($entries, true);
+            uasort($entries, static fn(array $a, array $b): int => ((int)($b['exp'] ?? 0)) <=> ((int)($a['exp'] ?? 0)));
+            $entries = array_slice($entries, 0, $maxEntries, true);
+        }
+        $json = json_encode($entries, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($json !== false) {
+            reWriteFileAtomic($path, $json);
+        }
+    } finally {
+        if ($lock !== false) {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
     }
 }
 
@@ -859,6 +1014,98 @@ function reNominatimConsumeBudget(int $maxPerRequest = 5, bool $reset = false): 
 }
 
 /**
+ * Cross-request Nominatim rate-limit/quota (file-based atomic counter with flock):
+ * enforces a per-IP per-minute cap, a global per-minute cap, and optional 1 req/s global spacing
+ * per OpenStreetMap Nominatim Usage Policy.
+ */
+function reNominatimConsumeGlobalQuota(
+    ?string $ip = null,
+    int $maxPerIpPerMin = 10,
+    int $maxGlobalPerMin = 30,
+    int $minIntervalSec = 1,
+    bool $reset = false,
+    ?int $now = null,
+    ?string $path = null
+): bool {
+    $file = $path ?? reNominatimQuotaPath();
+    if ($reset) {
+        @unlink($file);
+        return true;
+    }
+    $dir = dirname($file);
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+        return true;
+    }
+    $now = $now ?? time();
+    $fp = @fopen($file, 'c+');
+    if ($fp === false) {
+        return true;
+    }
+    try {
+        if (!flock($fp, LOCK_EX)) {
+            return true;
+        }
+        $raw = stream_get_contents($fp);
+        $state = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        if (!is_array($state)) {
+            $state = ['last' => 0, 'global' => [], 'ips' => []];
+        }
+        $cutoff = $now - 60;
+        $last = is_int($state['last'] ?? null) ? $state['last'] : 0;
+        if ($minIntervalSec > 0 && $last > 0 && ($now - $last) < $minIntervalSec) {
+            return false;
+        }
+        $global = [];
+        foreach (is_array($state['global'] ?? null) ? $state['global'] : [] as $ts) {
+            if (is_int($ts) && $ts > $cutoff && $ts <= $now + 5) {
+                $global[] = $ts;
+            }
+        }
+        if ($maxGlobalPerMin > 0 && count($global) >= $maxGlobalPerMin) {
+            return false;
+        }
+        $ipRaw = $ip ?? (is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown');
+        $ipKey = substr(hash('sha256', trim($ipRaw) !== '' ? trim($ipRaw) : 'unknown'), 0, 16);
+        $ips = [];
+        foreach (is_array($state['ips'] ?? null) ? $state['ips'] : [] as $k => $list) {
+            if (!is_string($k) || !is_array($list)) {
+                continue;
+            }
+            $kept = [];
+            foreach ($list as $ts) {
+                if (is_int($ts) && $ts > $cutoff && $ts <= $now + 5) {
+                    $kept[] = $ts;
+                }
+            }
+            if ($kept !== []) {
+                $ips[$k] = $kept;
+            }
+        }
+        $ipHits = $ips[$ipKey] ?? [];
+        if ($maxPerIpPerMin > 0 && count($ipHits) >= $maxPerIpPerMin) {
+            return false;
+        }
+        $global[] = $now;
+        $ipHits[] = $now;
+        $ips[$ipKey] = $ipHits;
+        if (count($ips) > 256) {
+            $ips = array_slice($ips, -256, null, true);
+        }
+        $encoded = json_encode(['last' => $now, 'global' => $global, 'ips' => $ips]);
+        if ($encoded !== false) {
+            ftruncate($fp, 0);
+            rewind($fp);
+            fwrite($fp, $encoded);
+            fflush($fp);
+        }
+        return true;
+    } finally {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
+}
+
+/**
  * Geocode a full address string via Nominatim, returning lat, lon and ISO country code.
  *
  * @return array{lat: float, lon: float, country_code: string}|null
@@ -872,7 +1119,7 @@ function rePhysGeocodeAddress(string $address): ?array
         'addressdetails' => 1,
     ]);
 
-    $res  = acServiceRequest(new AcHttpRequest('GET', $url, ['Accept: application/json', 'User-Agent: ReunionEvents/1.0'], null, 10, 5));
+    $res  = acServiceRequest(new AcHttpRequest('GET', $url, ['Accept: application/json', 'User-Agent: ' . RE_NOMINATIM_USER_AGENT], null, 10, 5));
     $data = $res->status === 200 ? $res->json() : null;
     if (!is_array($data) || empty($data[0])) {
         return null;
@@ -911,8 +1158,16 @@ function rePhysTimezoneFromCoords(float $lat, float $lon, string $countryCode): 
     $bestDist = PHP_FLOAT_MAX;
     foreach ($identifiers as $id) {
         try {
-            $loc  = (new DateTimeZone($id))->getLocation();
-            $dist = ($lat - $loc['latitude']) ** 2 + ($lon - $loc['longitude']) ** 2;
+            $loc = (new DateTimeZone($id))->getLocation();
+            if (!is_array($loc)) {
+                continue;
+            }
+            $dLat = $lat - (float)$loc['latitude'];
+            $dLon = fmod(abs($lon - (float)$loc['longitude']), 360.0);
+            if ($dLon > 180.0) {
+                $dLon = 360.0 - $dLon;
+            }
+            $dist = $dLat ** 2 + ($dLon * cos(deg2rad($lat))) ** 2;
             if ($dist < $bestDist) {
                 $bestDist = $dist;
                 $best     = $id;
@@ -974,8 +1229,10 @@ function rePhysLocationTimezone(string $location): string
     }
     if (!$geo) {
         if ($attempted) {
-            $negCache[$location] = ['exp' => time() + 3600];
-            reWriteExpiringTempCache($negPath, $negCache);
+            reUpdateExpiringTempCache($negPath, static function (array $entries) use ($location): array {
+                $entries[$location] = ['exp' => time() + 3600];
+                return $entries;
+            });
         }
         return 'UTC';
     }
@@ -1184,45 +1441,84 @@ function reSearchTournaments(array $searchParams): array
  */
 function reGeocodeCity(string $city): ?array
 {
-    $key = strtolower(trim($city));
-    if ($key === '') {
+    $trimmed = trim($city);
+    $key = function_exists('mb_strtolower') ? mb_strtolower($trimmed, 'UTF-8') : strtolower($trimmed);
+    $len = function_exists('mb_strlen') ? mb_strlen($key, 'UTF-8') : strlen($key);
+    if ($len < 2 || preg_match('/\p{L}/u', $key) !== 1) {
         return null;
     }
 
-    $cachePath = reCityGeocodeCachePath();
-    $cache     = reReadExpiringTempCache($cachePath);
-    if (isset($cache[$key])) {
-        $val = $cache[$key]['val'] ?? null;
-        return is_array($val) ? $val : null;
+    $posPath = reCityGeocodeCachePath();
+    $posCache = reReadExpiringTempCache($posPath);
+    if (isset($posCache[$key]) && is_array($posCache[$key]['val'] ?? null)) {
+        return $posCache[$key]['val'];
     }
 
-    if (!reNominatimConsumeBudget()) {
+    $negPath = reCityGeocodeNegativeCachePath();
+    $negCache = reReadExpiringTempCache($negPath);
+    if (isset($negCache[$key])) {
+        return null;
+    }
+
+    if (!reNominatimConsumeBudget() || !reNominatimConsumeGlobalQuota()) {
         return null;
     }
 
     $url = 'https://nominatim.openstreetmap.org/search?' . http_build_query([
-        'q'      => $city,
+        'q'      => $trimmed,
         'format' => 'json',
         'limit'  => 1,
     ]);
 
-    $res  = acServiceRequest(new AcHttpRequest('GET', $url, ['Accept: application/json', 'User-Agent: ReunionEvents/1.0'], null, 10, 5));
+    $res  = acServiceRequest(new AcHttpRequest('GET', $url, ['Accept: application/json', 'User-Agent: ' . RE_NOMINATIM_USER_AGENT], null, 10, 5));
     $data = $res->status === 200 ? $res->json() : null;
     if (!is_array($data) || empty($data) || !is_array($data[0] ?? null)) {
-        $cache[$key] = ['exp' => time() + 600, 'val' => null];
-        reWriteExpiringTempCache($cachePath, $cache);
+        reUpdateExpiringTempCache($negPath, static function (array $entries) use ($key): array {
+            $entries[$key] = ['exp' => time() + 600, 'val' => null];
+            return $entries;
+        }, 200);
         return null;
     }
 
     $coords = [
         'lat'          => (float)($data[0]['lat'] ?? 0),
         'lon'          => (float)($data[0]['lon'] ?? 0),
-        'display_name' => (string)($data[0]['display_name'] ?? $city),
+        'display_name' => is_string($data[0]['display_name'] ?? null) ? $data[0]['display_name'] : $trimmed,
     ];
-    $cache[$key] = ['exp' => time() + 86400, 'val' => $coords];
-    reWriteExpiringTempCache($cachePath, $cache);
+    reUpdateExpiringTempCache($posPath, static function (array $entries) use ($key, $coords): array {
+        $entries[$key] = ['exp' => time() + 86400, 'val' => $coords];
+        return $entries;
+    }, 200);
 
     return $coords;
+}
+
+/**
+ * Safely coerce a scalar (string/int/float) JSON field to string; returns $default for arrays/objects/bools/null.
+ */
+function reScalarStr(mixed $value, string $default = ''): string
+{
+    if (is_string($value)) {
+        return $value;
+    }
+    if (is_int($value) || is_float($value)) {
+        return (string)$value;
+    }
+    return $default;
+}
+
+/**
+ * Safely coerce a scalar JSON field to ?string; returns null for non-scalars or null.
+ */
+function reNullableScalarStr(mixed $value): ?string
+{
+    if (is_string($value)) {
+        return $value;
+    }
+    if (is_int($value) || is_float($value)) {
+        return (string)$value;
+    }
+    return null;
 }
 
 /**
@@ -1241,11 +1537,20 @@ function reIsScrapedBgaRow(array $row): bool
  */
 function reIsScrapedBgaPayload(array $data): bool
 {
-    if (empty($data['tournaments'][0]) || !is_array($data['tournaments'][0])) {
+    $first = null;
+    if (!empty($data['tournaments'][0]) && is_array($data['tournaments'][0])) {
+        $first = $data['tournaments'][0];
+    } elseif (!empty($data['data']['list'][0]) && is_array($data['data']['list'][0])) {
+        $first = $data['data']['list'][0];
+    } elseif (!empty($data['list'][0]) && is_array($data['list'][0])) {
+        $first = $data['list'][0];
+    }
+
+    if ($first === null) {
         return !empty($data['scraped_at']);
     }
 
-    return reIsScrapedBgaRow($data['tournaments'][0]);
+    return reIsScrapedBgaRow($first) || !empty($data['scraped_at']);
 }
 
 /**
@@ -1255,7 +1560,17 @@ function reIsScrapedBgaPayload(array $data): bool
  */
 function reMapScrapedBgaStatus(string $label): array
 {
-    $lower = strtolower(trim($label));
+    $lower = function_exists('mb_strtolower') ? mb_strtolower(trim($label), 'UTF-8') : strtolower(trim($label));
+    if (
+        strpos($lower, 'finish') !== false
+        || strpos($lower, 'complet') !== false
+        || strpos($lower, 'ended') !== false
+        || strpos($lower, 'termin') !== false
+        || strpos($lower, 'cancel') !== false
+        || strpos($lower, 'annul') !== false
+    ) {
+        return ['status' => 'finished', 'status_label' => $label];
+    }
     if ($lower === 'full' || strpos($lower, 'registration') !== false || strpos($lower, 'inscription') !== false) {
         return ['status' => 'register', 'status_label' => $label];
     }
@@ -1309,47 +1624,47 @@ function reParseScrapedAllowUndo(mixed $value): ?bool
  */
 function reNormalizeScrapedBgaTournament(array $raw): array
 {
-    $id = (int)($raw['id'] ?? 0);
-    $startDatetime = $raw['start_datetime'] ?? null;
+    $id = isset($raw['id']) && is_numeric($raw['id']) ? (int)$raw['id'] : 0;
+    $startDatetime = reNullableScalarStr($raw['start_datetime'] ?? null);
     $startDate     = null;
-    if (is_string($startDatetime) && strlen($startDatetime) >= 10) {
+    if ($startDatetime !== null && strlen($startDatetime) >= 10) {
         $startDate = substr($startDatetime, 0, 10);
     }
 
-    $statusMap = reMapScrapedBgaStatus((string)($raw['status'] ?? 'future'));
-    $deckFormat = $raw['deck_format'] ?? null;
-    $deckDetail = $raw['deck_format_detail'] ?? null;
+    $statusMap   = reMapScrapedBgaStatus(reScalarStr($raw['status'] ?? null, 'future'));
+    $deckFormat  = reNullableScalarStr($raw['deck_format'] ?? null);
+    $deckDetail  = reNullableScalarStr($raw['deck_format_detail'] ?? null);
     $rulesFormat = $deckFormat;
-    if ($deckFormat && $deckDetail) {
+    if ($deckFormat !== null && $deckFormat !== '' && $deckDetail !== null && $deckDetail !== '') {
         $rulesFormat = $deckFormat . ' — ' . $deckDetail;
     }
 
     return [
         'id'                      => $id,
-        'name'                    => $raw['name'] ?? '',
-        'championship_name'       => $raw['series'] ?? '',
-        'game_name'               => $raw['game'] ?? 'Altered',
+        'name'                    => reScalarStr($raw['name'] ?? null, ''),
+        'championship_name'       => reScalarStr($raw['series'] ?? null, ''),
+        'game_name'               => reScalarStr($raw['game'] ?? null, 'Altered'),
         'status'                  => $statusMap['status'],
         'status_label'            => $statusMap['status_label'],
-        'format'                  => $raw['tournament_format'] ?? '',
-        'registered'              => isset($raw['players_registered']) ? (int)$raw['players_registered'] : null,
-        'max_players'             => isset($raw['players_max']) ? (int)$raw['players_max'] : null,
-        'players_min_required'    => isset($raw['players_min_required']) ? (int)$raw['players_min_required'] : null,
+        'format'                  => reScalarStr($raw['tournament_format'] ?? null, ''),
+        'registered'              => isset($raw['players_registered']) && is_numeric($raw['players_registered']) ? (int)$raw['players_registered'] : null,
+        'max_players'             => isset($raw['players_max']) && is_numeric($raw['players_max']) ? (int)$raw['players_max'] : null,
+        'players_min_required'    => isset($raw['players_min_required']) && is_numeric($raw['players_min_required']) ? (int)$raw['players_min_required'] : null,
         'start_date'              => $startDate,
         'end_date'                => null,
         'start_datetime'          => $startDatetime,
         'end_datetime'            => null,
-        'game_duration'           => $raw['game_duration'] ?? null,
-        'game_pace'               => $raw['game_pace'] ?? null,
+        'game_duration'           => reNullableScalarStr($raw['game_duration'] ?? null),
+        'game_pace'               => reNullableScalarStr($raw['game_pace'] ?? null),
         'deck_format'             => $deckFormat,
         'deck_format_description' => $deckDetail,
-        'game_mode'               => $raw['game_mode'] ?? null,
+        'game_mode'               => reNullableScalarStr($raw['game_mode'] ?? null),
         'rules_format'            => $rulesFormat,
         'allow_undo'              => reParseScrapedAllowUndo($raw['allow_undo'] ?? null),
-        'karma_required'          => $raw['karma_required'] ?? null,
-        'level_required'          => $raw['level_required'] ?? null,
-        'category'                => $raw['category'] ?? null,
-        'prestige'                => isset($raw['xp_reward']) ? (int)$raw['xp_reward'] : null,
+        'karma_required'          => reNullableScalarStr($raw['karma_required'] ?? null),
+        'level_required'          => reNullableScalarStr($raw['level_required'] ?? null),
+        'category'                => reNullableScalarStr($raw['category'] ?? null),
+        'prestige'                => isset($raw['xp_reward']) && is_numeric($raw['xp_reward']) ? (int)$raw['xp_reward'] : null,
         'date_source'             => $startDate ? 'scraped' : null,
         'detail_enriched'         => true,
         'detail_source'           => 'scraped_json',
@@ -1462,38 +1777,38 @@ function reNormalizeBgaTournament(array $raw): array
         return reNormalizeScrapedBgaTournament($raw);
     }
 
-    $id    = (int)($raw['id'] ?? 0);
+    $id    = isset($raw['id']) && is_numeric($raw['id']) ? (int)$raw['id'] : 0;
     $dates = reResolveBgaDates($raw);
 
     return [
         'id'                => $id,
-        'name'              => $raw['name'] ?? '',
-        'full_title'        => $raw['full_title'] ?? '',
-        'championship_name' => $raw['championship_name'] ?? ($raw['series'] ?? ''),
-        'game_name'         => $raw['game_name'] ?? '',
-        'status'            => $raw['status'] ?? '',
-        'status_label'      => $raw['status_details'] ?? $raw['status_label'] ?? ($raw['status'] ?? ''),
-        'format'            => $raw['type_formatted'] ?? $raw['format'] ?? ($raw['type'] ?? ''),
-        'registered'        => $raw['registered'] ?? null,
-        'max_players'       => $raw['max_players'] ?? null,
-        'players_per_match' => $raw['players_per_match'] ?? null,
-        'rounds'            => $raw['rounds'] ?? null,
-        'round_limit_days'  => $raw['round_limit_days'] ?? null,
-        'registration_opened_at' => $raw['registration_opened_at'] ?? null,
-        'start_date'        => $dates['start_date'],
-        'end_date'          => $dates['end_date'],
-        'start_datetime'    => $raw['start_datetime'] ?? null,
-        'end_datetime'      => $raw['end_datetime'] ?? null,
-        'game_duration'     => $raw['game_duration'] ?? null,
-        'deck_format'       => $raw['deck_format'] ?? null,
-        'deck_format_description' => $raw['deck_format_description'] ?? ($raw['deck_format_detail'] ?? null),
-        'game_mode'         => $raw['game_mode'] ?? null,
-        'game_pace'         => $raw['game_pace'] ?? null,
-        'rules_format'      => $raw['rules_format'] ?? null,
+        'name'              => reScalarStr($raw['name'] ?? null, ''),
+        'full_title'        => reScalarStr($raw['full_title'] ?? null, ''),
+        'championship_name' => reScalarStr($raw['championship_name'] ?? ($raw['series'] ?? null), ''),
+        'game_name'         => reScalarStr($raw['game_name'] ?? null, ''),
+        'status'            => reScalarStr($raw['status'] ?? null, ''),
+        'status_label'      => reScalarStr($raw['status_details'] ?? $raw['status_label'] ?? ($raw['status'] ?? null), ''),
+        'format'            => reScalarStr($raw['type_formatted'] ?? $raw['format'] ?? ($raw['type'] ?? null), ''),
+        'registered'        => isset($raw['registered']) && is_numeric($raw['registered']) ? (int)$raw['registered'] : null,
+        'max_players'       => isset($raw['max_players']) && is_numeric($raw['max_players']) ? (int)$raw['max_players'] : null,
+        'players_per_match' => isset($raw['players_per_match']) && is_numeric($raw['players_per_match']) ? (int)$raw['players_per_match'] : null,
+        'rounds'            => isset($raw['rounds']) && is_numeric($raw['rounds']) ? (int)$raw['rounds'] : null,
+        'round_limit_days'  => isset($raw['round_limit_days']) && is_numeric($raw['round_limit_days']) ? (int)$raw['round_limit_days'] : null,
+        'registration_opened_at' => reNullableScalarStr($raw['registration_opened_at'] ?? null),
+        'start_date'        => reNullableScalarStr($dates['start_date'] ?? null),
+        'end_date'          => reNullableScalarStr($dates['end_date'] ?? null),
+        'start_datetime'    => reNullableScalarStr($raw['start_datetime'] ?? null),
+        'end_datetime'      => reNullableScalarStr($raw['end_datetime'] ?? null),
+        'game_duration'     => reNullableScalarStr($raw['game_duration'] ?? null),
+        'deck_format'       => reNullableScalarStr($raw['deck_format'] ?? null),
+        'deck_format_description' => reNullableScalarStr($raw['deck_format_description'] ?? ($raw['deck_format_detail'] ?? null)),
+        'game_mode'         => reNullableScalarStr($raw['game_mode'] ?? null),
+        'game_pace'         => reNullableScalarStr($raw['game_pace'] ?? null),
+        'rules_format'      => reNullableScalarStr($raw['rules_format'] ?? null),
         'allow_undo'        => array_key_exists('allow_undo', $raw) ? reParseScrapedAllowUndo($raw['allow_undo']) : null,
-        'date_source'       => $dates['date_source'] ?? ($raw['date_source'] ?? null),
-        'prestige'          => $raw['prestige'] ?? null,
-        'progress'          => isset($raw['progress']) ? (float)$raw['progress'] : null,
+        'date_source'       => reNullableScalarStr($dates['date_source'] ?? ($raw['date_source'] ?? null)),
+        'prestige'          => isset($raw['prestige']) && is_numeric($raw['prestige']) ? (int)$raw['prestige'] : null,
+        'progress'          => isset($raw['progress']) && is_numeric($raw['progress']) ? (float)$raw['progress'] : null,
         'is_official'       => !empty($raw['is_official']),
         'detail_enriched'   => !empty($raw['detail_enriched']),
         'url'               => reSanitizeHttpUrl($raw['url'] ?? null, RE_BGA_TOURNAMENT_BASE_URL . $id),
@@ -1533,8 +1848,8 @@ function reParseBgaJsonPayload(array $data): array
 function reSortBgaTournaments(array $list): array
 {
     usort($list, function ($a, $b) {
-        $da = $a['start_date'] ?? ($a['start_datetime'] ?? '');
-        $db = $b['start_date'] ?? ($b['start_datetime'] ?? '');
+        $da = reScalarStr($a['start_date'] ?? ($a['start_datetime'] ?? null), '');
+        $db = reScalarStr($b['start_date'] ?? ($b['start_datetime'] ?? null), '');
         if ($da !== $db) {
             if ($da === '') {
                 return 1;
@@ -1544,7 +1859,7 @@ function reSortBgaTournaments(array $list): array
             }
             return strcmp($da, $db);
         }
-        return strcasecmp($a['name'] ?? '', $b['name'] ?? '');
+        return strcasecmp(reScalarStr($a['name'] ?? null, ''), reScalarStr($b['name'] ?? null, ''));
     });
 
     return $list;
@@ -1553,16 +1868,17 @@ function reSortBgaTournaments(array $list): array
 /**
  * Deck format label without trailing parenthetical detail.
  */
-function reBgaDeckFormatLabel(?string $deckFormat): string
+function reBgaDeckFormatLabel(mixed $deckFormat): string
 {
-    if ($deckFormat === null || $deckFormat === '') {
+    $str = reNullableScalarStr($deckFormat);
+    if ($str === null || $str === '') {
         return '';
     }
 
-    return trim(preg_replace('/\s*\([^)]*\)\s*$/u', '', trim($deckFormat)));
+    return trim((string)preg_replace('/\s*\([^)]*\)\s*$/u', '', trim($str)));
 }
 
-function reIsBgaFrontierFormat(?string $deckFormat): bool
+function reIsBgaFrontierFormat(mixed $deckFormat): bool
 {
     $label = strtolower(reBgaDeckFormatLabel($deckFormat));
     return $label !== '' && strpos($label, 'frontier') !== false;
@@ -1626,7 +1942,7 @@ function reCollectBgaAdminTournamentFormatOptions(): array
         if (!is_array($row)) {
             continue;
         }
-        $format = trim((string)($row['tournament_format'] ?? $row['format'] ?? $row['type_formatted'] ?? ''));
+        $format = trim(reScalarStr($row['tournament_format'] ?? $row['format'] ?? $row['type_formatted'] ?? null, ''));
         if ($format !== '') {
             $formats[$format] = true;
         }
@@ -1742,35 +2058,86 @@ function reSaveBgaTournamentsJsonFile(string $rawJson): array
         return ['ok' => false, 'error' => 'no_tournaments'];
     }
 
-    $dir = dirname(reGetBgaJsonPath());
-    if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
-        return ['ok' => false, 'error' => 'mkdir_failed'];
+    // Validate & normalize parsed tournaments BEFORE writing anything to disk.
+    $rawRows = array_values(array_filter($parsed['tournaments'], static fn($r): bool => is_array($r)));
+    if ($rawRows === []) {
+        return ['ok' => false, 'error' => 'no_tournaments'];
     }
 
-    // Keep manual scrape JSON as-is (feature normalizes on read).
     if ($parsed['scraped']) {
-        if (!isset($data['total']) && is_array($data['tournaments'])) {
-            $data['total'] = count($data['tournaments']);
+        $scalarFields = [
+            'name', 'series', 'game', 'status', 'tournament_format', 'start_datetime',
+            'game_duration', 'game_pace', 'deck_format', 'deck_format_detail',
+            'game_mode', 'karma_required', 'level_required', 'category', 'url', 'start_timezone',
+        ];
+        $sanitizedRows = [];
+        foreach ($rawRows as $row) {
+            foreach ($scalarFields as $field) {
+                if (array_key_exists($field, $row) && $row[$field] !== null && !is_scalar($row[$field])) {
+                    return ['ok' => false, 'error' => 'invalid_json'];
+                }
+            }
+            // Dry-run full normalization + label resolution before touching disk.
+            try {
+                $preview = reNormalizeScrapedBgaTournament($row);
+                reBgaDeckFormatLabel($preview['deck_format'] ?? null);
+            } catch (Throwable $e) {
+                return ['ok' => false, 'error' => 'invalid_json'];
+            }
+            $sanitizedRows[] = $row;
         }
+
+        // Canonicalize list / data.list payloads into top-level `tournaments` so downstream readers & count() never fail.
+        if (!isset($data['tournaments']) || !is_array($data['tournaments'])) {
+            $data['tournaments'] = $sanitizedRows;
+            unset($data['list']);
+            if (isset($data['data']) && is_array($data['data']) && array_key_exists('list', $data['data'])) {
+                unset($data['data']['list']);
+                if ($data['data'] === []) {
+                    unset($data['data']);
+                }
+            }
+        } else {
+            $data['tournaments'] = $sanitizedRows;
+        }
+        $data['total'] = count($sanitizedRows);
+
         $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($json === false || !reWriteFileAtomic(reGetBgaJsonPath(), $json)) {
+        if ($json === false) {
+            return ['ok' => false, 'error' => 'write_failed'];
+        }
+        $dir = dirname(reGetBgaJsonPath());
+        if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+            return ['ok' => false, 'error' => 'mkdir_failed'];
+        }
+        if (!reWriteFileAtomic(reGetBgaJsonPath(), $json)) {
             return ['ok' => false, 'error' => 'write_failed'];
         }
         reSaveSetting('bga_json_uploaded_at', gmdate('Y-m-d H:i:s'));
 
-        return ['ok' => true, 'count' => count($data['tournaments'])];
+        return ['ok' => true, 'count' => count($sanitizedRows)];
     }
 
     $normalized = [];
-    foreach ($parsed['tournaments'] as $row) {
-        if (!is_array($row) || empty($row['id'])) {
+    foreach ($rawRows as $row) {
+        if (empty($row['id']) || !is_scalar($row['id'])) {
             continue;
         }
-        $item = reNormalizeBgaTournament($row);
+        try {
+            $item = reNormalizeBgaTournament($row);
+            reBgaDeckFormatLabel($item['deck_format'] ?? null);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'error' => 'invalid_json'];
+        }
         if (!in_array($item['status'] ?? '', RE_BGA_ALLOWED_STATUSES, true)) {
             continue;
         }
         $normalized[] = $item;
+    }
+
+    $dir = dirname(reGetBgaJsonPath());
+    if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+        return ['ok' => false, 'error' => 'mkdir_failed'];
     }
 
     $out = [
@@ -1838,7 +2205,7 @@ function reSaveBgaScrapedData(array $data): array
     if (empty($data['scraped_at'])) {
         $data['scraped_at'] = gmdate('Y-m-d');
     }
-    if (empty($data['datetime_timezone'])) {
+    if (empty($data['datetime_timezone']) && empty($data['timezone'])) {
         $data['datetime_timezone'] = RE_BGA_DATETIME_SOURCE_TZ;
     }
     if (empty($data['game'])) {
@@ -1935,6 +2302,7 @@ function reBuildBgaScrapeRowFromInput(array $input): array
         'name'              => $name,
         'series'            => trim((string)($input['series'] ?? '')),
         'start_datetime'    => $startDatetime,
+        'start_timezone'    => RE_BGA_DATETIME_SOURCE_TZ,
         'tournament_format' => $tournamentFormat,
         'deck_format'       => $deckFormat,
         'game_mode'         => $gameMode,
@@ -2023,6 +2391,7 @@ function reSendBgaTournamentsJsonDownload(): void
     }
 
     header('Content-Type: application/json; charset=utf-8');
+    header('X-Content-Type-Options: nosniff');
     header('Content-Disposition: attachment; filename="bga-tournaments.json"');
     header('Content-Length: ' . strlen((string) $content));
     header('Cache-Control: no-store');

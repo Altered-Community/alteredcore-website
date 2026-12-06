@@ -43,6 +43,13 @@ assertSame(false, trValidateApiUrl('https://100.64.0.1', $publicResolver)['ok'],
 assertSame(false, trValidateApiUrl('https://[::1]', $publicResolver)['ok'], 'rejects IPv6 loopback');
 assertSame(false, trValidateApiUrl('https://[::ffff:127.0.0.1]', $publicResolver)['ok'], 'rejects IPv4-mapped loopback');
 assertSame(false, trValidateApiUrl('https://evil.example.com', $privateResolver)['ok'], 'rejects hostname resolving to metadata IP');
+assertSame(false, trValidateApiUrl('https://unresolved.example.com', static fn(string $h): array => [])['ok'], 'PFB-001: fails closed when DNS resolves to empty array');
+assertSame(false, trValidateApiUrl('https://localhost.', $publicResolver)['ok'], 'PFB-001: rejects FQDN trailing-dot localhost.');
+assertSame(false, trValidateApiUrl('https://svc.internal.', $publicResolver)['ok'], 'PFB-001: rejects FQDN trailing-dot .internal.');
+assertSame(false, trValidateApiUrl('https://host.local.', $publicResolver)['ok'], 'PFB-001: rejects FQDN trailing-dot .local.');
+$outIps = null;
+assertSame(true, trValidateApiUrl('https://gameapi.example.com', $publicResolver, $outIps)['ok'], 'PFB-001: populates resolvedIps on valid public URL');
+assertSame(['93.184.216.34'], $outIps, 'PFB-001: resolvedIps contains validated public IP');
 
 // ── WPF-023#2: trGetApiUrl trims trailing slash ──
 $GLOBALS['__tr_test_settings']['tr_api_url'] = 'https://gameapi.example.com///';
@@ -70,6 +77,7 @@ AcServiceClient::setDefault(new AcServiceClient(
     static fn(int $uid, bool $force): ?string => 'fake-kc-token'
 ));
 try {
+    trSetHostResolver($publicResolver);
     $badPlayers = trFetchLiveTournamentPlayers('..', 1);
     assertSame(false, $badPlayers['ok'], 'trFetchLiveTournamentPlayers rejects ..');
     assertSame(400, $badPlayers['status'], 'trFetchLiveTournamentPlayers returns 400 on ..');
@@ -80,6 +88,16 @@ try {
     assertSame(false, $badAdj['ok'], 'trSubmitAdjustment rejects .. player id');
     assertSame(0, $callCount, 'no HTTP call issued for traversal player id');
 
+    // PFB-001: runtime revalidation blocks DB URLs when DNS fails closed or resolves private.
+    trSetHostResolver(static fn(string $h): array => []);
+    $blockedGet = trGameApiGet('/api/tournaments', 1);
+    assertSame(false, $blockedGet['ok'], 'PFB-001: trGameApiGet fails closed when DNS returns empty');
+    assertSame(0, $callCount, 'PFB-001: zero HTTP calls made on unresolvable DB URL');
+    $blockedPost = trSubmitAdjustment('123', '456', 1, 0, 'fix');
+    assertSame(false, $blockedPost['ok'], 'PFB-001: trSubmitAdjustment fails closed when DNS returns empty');
+    assertSame(0, $callCount, 'PFB-001: zero HTTP calls made on adjustment with unresolvable DB URL');
+
+    trSetHostResolver($publicResolver);
     $errGet = trGameApiGet('/api/tournaments', 1);
     assertSame(false, $errGet['ok'], 'trGameApiGet returns ok=false on curlError');
     assertSame(false, $capturedReq->followLocation, 'trGameApiGet disables followLocation to prevent token exfil via redirect');
@@ -89,8 +107,13 @@ try {
     $errPost = trSubmitAdjustment('123', '456', 1, 0, 'fix');
     assertSame('GameApi is currently unreachable.', $errPost['error'], 'trSubmitAdjustment hides raw curlError');
 } finally {
+    trSetHostResolver(null);
     AcServiceClient::setDefault(null);
 }
+
+// PFB-001: admin/settings.php clears stored DB API key whenever tr_api_url changes without a new key.
+$trSettingsSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/settings.php');
+assertTrue(str_contains($trSettingsSrc, '$urlChanged') && str_contains($trSettingsSrc, "elseif (\$urlChanged)"), 'PFB-001: tournaments settings clears tr_api_key when tr_api_url changes');
 
 // ── WPF-019: trFormatApiDate avoids TypeError and 1970-01-01 ──
 assertSame('2026-06-08', trFormatApiDate('2026-06-08T19:00:00Z', 'Y-m-d'), 'valid ISO date formatted');

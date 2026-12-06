@@ -77,6 +77,67 @@ function hcSeen(string $spot): bool {
     return !empty($_SESSION['hc_seen'][$spot]);
 }
 
+/**
+ * Per-IP/user sliding-window file rate limiter (with flock) for POST /api/hidden-creatures/find.
+ */
+function hcFindRateLimitAllow(
+    string $subject,
+    int $limit = 60,
+    int $windowSeconds = 60,
+    ?string $dir = null,
+    ?int $now = null
+): bool {
+    if ($limit <= 0 || $windowSeconds <= 0) return false;
+    $prefix = defined('DB_PREFIX') ? (string)DB_PREFIX : '';
+    $scope  = substr(hash('sha256', $prefix . '|' . __DIR__), 0, 12);
+    $baseDir = $dir ?? (rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-hc-' . $scope);
+    if (!is_dir($baseDir) && !@mkdir($baseDir, 0700, true) && !is_dir($baseDir)) return true;
+    $now = $now ?? time();
+    $key = substr(hash('sha256', trim($subject) !== '' ? trim($subject) : 'unknown'), 0, 24);
+    $fp  = @fopen($baseDir . DIRECTORY_SEPARATOR . 'rl-' . $key . '.json', 'c+');
+    if ($fp === false) return true;
+    try {
+        if (!flock($fp, LOCK_EX)) return true;
+        $raw = stream_get_contents($fp);
+        $decoded = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        $cutoff = $now - $windowSeconds;
+        $stamps = [];
+        if (is_array($decoded)) {
+            foreach ($decoded as $ts) {
+                if (is_int($ts) && $ts > $cutoff && $ts <= $now + 5) {
+                    $stamps[] = $ts;
+                }
+            }
+        }
+        if (count($stamps) >= $limit) return false;
+        $stamps[] = $now;
+        ftruncate($fp, 0);
+        rewind($fp);
+        fwrite($fp, (string)json_encode($stamps));
+        fflush($fp);
+        return true;
+    } finally {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
+}
+
+/**
+ * Return true iff a spot is still reachable on at least one unblocked page under FeaturePolicy.
+ */
+function hcSpotIsAccessible(string $spotId): bool {
+    $spot = hcConfig()['spots'][$spotId] ?? null;
+    if (!is_array($spot)) return false;
+    if (!class_exists('FeaturePolicy')) return true;
+    $policy = FeaturePolicy::current();
+    foreach ($spot['pages'] ?? [] as $page) {
+        if ($page === '*' || !$policy->isPageBlocked((string)$page)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** spot => code, for the spots that have one. */
 function hcSpotCodes(): array {
     return array_filter(array_map(function (array $s): string { return $s['code']; }, hcConfig()['spots']), 'strlen');

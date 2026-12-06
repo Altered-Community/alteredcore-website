@@ -7,20 +7,28 @@ header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: private, no-store');
 require_once dirname(__DIR__) . '/inc/functions.php';
 
-$_hcSpot = apiJsonBody()['spot'] ?? '';
-if (!is_string($_hcSpot) || !in_array($_hcSpot, hcSpotIds(), true)) {
-    http_response_code(404);
-    echo json_encode(['error' => 'unknown_spot']);
+$_hcUserId  = kcCurrentUserId();
+$_hcSubject = $_hcUserId > 0
+    ? ('u:' . $_hcUserId)
+    : ('ip:' . (is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : 'unknown'));
+if (!hcFindRateLimitAllow($_hcSubject)) {
+    http_response_code(429);
+    header('Retry-After: 60');
+    echo json_encode(['error' => 'rate_limited']);
     return;
 }
-if (!hcSeen($_hcSpot)) {
+
+$_hcSpot = apiJsonBody()['spot'] ?? '';
+// Check hcSeen() before spot existence and return a uniform 409 so unknown vs unseen spot IDs cannot be enumerated.
+if (!is_string($_hcSpot) || $_hcSpot === '' || !hcSeen($_hcSpot)
+    || !in_array($_hcSpot, hcSpotIds(), true) || !hcSpotIsAccessible($_hcSpot)) {
     http_response_code(409);
     echo json_encode(['error' => 'not_seen']);
     return;
 }
 
+// Note: anonymous visitors receive `code` per hidden-creatures E2E contract (`features/hidden-creatures/e2e/hidden-creatures.spec.ts`).
 $_hcReply  = ['code' => (hcSpotCodes()[$_hcSpot] ?? '') ?: null];
-$_hcUserId = kcCurrentUserId();
 if ($_hcUserId > 0) {
     $_hcReply['new']   = hcRecordFind($_hcUserId, $_hcSpot);
     $_hcReply['found'] = array_keys(hcUserFinds($_hcUserId));

@@ -42,6 +42,9 @@ class BitstreamReader
      */
     public function readSync(int $length): int
     {
+        if ($length < 0 || $length > 56) {
+            throw new DecodingException("Invalid bit length requested ($length)");
+        }
         if ($this->available() < $length) {
             throw new DecodingException(
                 "Not enough bits available (requested=$length, available={$this->available()})"

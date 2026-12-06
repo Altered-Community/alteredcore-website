@@ -65,12 +65,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
  * date, source, and the texts of each locale that changed against $current ("" removes a locale).
  */
 function crRulingBody(array $post, array $current): array {
-    $family = trim((string) ($post['cardFamilyId'] ?? ''));
+    $family = is_scalar($post['cardFamilyId'] ?? null) ? trim((string) $post['cardFamilyId']) : '';
+    $rawScope = is_array($post['scope'] ?? null) ? array_filter($post['scope'], 'is_scalar') : [];
     $body = [
         'cardFamilyId' => $family === '' ? null : (ctype_digit($family) ? (int) $family : false),
-        'scope'        => array_values(array_filter(array_map('strval', is_array($post['scope'] ?? null) ? $post['scope'] : []), static fn($s) => $s !== '')),
-        'date'         => trim((string) ($post['date'] ?? '')),
-        'source'       => trim((string) ($post['source'] ?? '')),
+        'scope'        => array_values(array_filter(array_map('strval', $rawScope), static fn($s) => $s !== '')),
+        'date'         => is_string($post['date'] ?? null) ? trim($post['date']) : '',
+        'source'       => is_string($post['source'] ?? null) ? trim($post['source']) : '',
     ];
     foreach (CR_RULING_TEXTS as $field) {
         $texts = is_array($post[$field] ?? null) ? $post[$field] : [];
@@ -94,12 +95,12 @@ function crScopeLabel(array $choice, array $refs): string {
 }
 
 // ── Suggestions for the form's script (JSON): &suggest=families&q=<name>, &suggest=scope&family=<id> ───────────
-$suggest = (string) ($_GET['suggest'] ?? '');
+$suggest = is_string($_GET['suggest'] ?? null) ? $_GET['suggest'] : '';
 if (in_array($suggest, ['families', 'scope'], true) && crConfigured()) {
     $refs = crGet('/api/referentials')['data'] ?? [];
     $out = [];
     if ($suggest === 'families') {
-        $q = trim((string) ($_GET['q'] ?? ''));
+        $q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
         $r = $q === '' ? null : crGet('/api/families', ['q' => $q, 'pageSize' => 20]);
         foreach ($r['data']['items'] ?? [] as $f) {
             $out[] = ['id' => (int) $f['id'], 'name' => crLoc($f['name'] ?? null),
@@ -123,7 +124,7 @@ $refs = crGet('/api/referentials')['data'] ?? [];
 
 // ── Create / edit ─────────────────────────────────────────────────────────────────────────────────────────────
 if ($rulingId !== '' || $isNew) {
-    $ruling = ['cardFamilyId' => isset($_GET['family']) && ctype_digit((string) $_GET['family']) ? (int) $_GET['family'] : null,
+    $ruling = ['cardFamilyId' => isset($_GET['family']) && is_scalar($_GET['family']) && ctype_digit((string) $_GET['family']) ? (int) $_GET['family'] : null,
                'scope' => [], 'date' => date('Y-m-d'), 'source' => '', 'title' => [], 'question' => [], 'answer' => []];
     $choices = [];
     $history = null;
@@ -136,7 +137,7 @@ if ($rulingId !== '' || $isNew) {
         ]);
         if (!$res['ruling']['ok']) {
             echo crBreadcrumb([[crT('rulings_title'), crAdminUrl(CR_SECTION_RULINGS)], [$rulingId, null]]);
-            echo crNotice('danger', $res['ruling']['status'] === 404 ? crT('ruling_not_found') : (string) $res['ruling']['error'], null, 'circle-alert');
+            echo crNotice('danger', $res['ruling']['status'] === 404 ? crT('ruling_not_found', $rulingId) : (string) $res['ruling']['error'], null, 'circle-alert');
             crPageEnd();
             return;
         }

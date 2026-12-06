@@ -48,3 +48,37 @@ assertSame($v2, \TournamentReports\Deckfmt\RemoteTables::apply([2 => $v2], [2 =>
 DeckfmtConfig::useTables([2 => $withSet] + DeckfmtConfig::tables());
 assertSame('ZZTEST', DeckfmtConfig::for(2)->setById(22)['code'], 'a published set decodes once its table is in use');
 DeckfmtConfig::useTables(null);
+
+// PFB-010: tightened RemoteTables::isTable() validation & BitstreamReader bounds.
+foreach (DeckfmtConfig::tables() as $ver => $tbl) {
+    assertSame(true, \TournamentReports\Deckfmt\RemoteTables::isTable($tbl), "PFB-010: embedded v{$ver} table passes isTable()");
+}
+$badBits = $v2;
+$badBits['sets'][0]['numberInFactionBits'] = 0;
+assertSame(false, \TournamentReports\Deckfmt\RemoteTables::isTable($badBits), 'PFB-010: rejects numberInFactionBits=0');
+$badBits['sets'][0]['numberInFactionBits'] = 25;
+assertSame(false, \TournamentReports\Deckfmt\RemoteTables::isTable($badBits), 'PFB-010: rejects numberInFactionBits=25');
+$badCode = $v2;
+$badCode['sets'][0]['code'] = '../EVIL';
+assertSame(false, \TournamentReports\Deckfmt\RemoteTables::isTable($badCode), 'PFB-010: rejects unsafe set code');
+$badSetRow = $v2;
+$badSetRow['sets'][] = 'not-an-array';
+assertSame(false, \TournamentReports\Deckfmt\RemoteTables::isTable($badSetRow), 'PFB-010: rejects non-array set entry');
+$badProducts = $v2;
+$badProducts['products'] = 'not-an-array';
+assertSame(false, \TournamentReports\Deckfmt\RemoteTables::isTable($badProducts), 'PFB-010: rejects non-array products');
+
+$threwNeg = false;
+try {
+    (new \TournamentReports\Deckfmt\BitstreamReader("\x00\x00"))->readSync(-1);
+} catch (\TournamentReports\Deckfmt\DecodingException $e) {
+    $threwNeg = true;
+}
+assertSame(true, $threwNeg, 'PFB-010: BitstreamReader::readSync rejects negative bit length');
+$threwBig = false;
+try {
+    (new \TournamentReports\Deckfmt\BitstreamReader(str_repeat("\x00", 16)))->readSync(57);
+} catch (\TournamentReports\Deckfmt\DecodingException $e) {
+    $threwBig = true;
+}
+assertSame(true, $threwBig, 'PFB-010: BitstreamReader::readSync rejects bit length > 56');

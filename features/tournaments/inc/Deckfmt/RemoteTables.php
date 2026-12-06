@@ -42,9 +42,34 @@ final class RemoteTables
         }
         $cache = self::readCache();
         if ($cache === null || time() - $cache['fetchedAt'] >= self::REFRESH_SECONDS) {
-            // A failed refresh keeps the cached tables and waits REFRESH_SECONDS before the next try.
-            $cache = ['fetchedAt' => time(), 'tables' => self::refresh($url, $embedded, $cache['tables'] ?? [])];
-            self::writeCache($cache);
+            $lockPath = self::cachePath() . '.lock';
+            if (!is_dir(dirname($lockPath))) {
+                @mkdir(dirname($lockPath), 0775, true);
+            }
+            $lock = @fopen($lockPath, 'c');
+            if ($lock !== false && flock($lock, LOCK_EX | LOCK_NB)) {
+                try {
+                    // Re-read inside lock in case another worker just refreshed.
+                    $fresh = self::readCache();
+                    if ($fresh !== null && time() - $fresh['fetchedAt'] < self::REFRESH_SECONDS) {
+                        $cache = $fresh;
+                    } else {
+                        // A failed refresh keeps the cached tables and waits REFRESH_SECONDS before the next try.
+                        $cache = ['fetchedAt' => time(), 'tables' => self::refresh($url, $embedded, $fresh['tables'] ?? ($cache['tables'] ?? []))];
+                        self::writeCache($cache);
+                    }
+                } finally {
+                    flock($lock, LOCK_UN);
+                    fclose($lock);
+                }
+            } else {
+                if ($lock !== false) {
+                    fclose($lock);
+                }
+                if ($cache === null) {
+                    return $embedded;
+                }
+            }
         }
         return self::apply($embedded, $cache['tables']);
     }
@@ -71,11 +96,12 @@ final class RemoteTables
         return $tables;
     }
 
-    /** A Deckfmt table: version, revision and non-empty sets, factions and rarities. */
+    /** A Deckfmt table: version, revision and valid non-empty sets, factions and rarities. */
     public static function isTable(mixed $table): bool
     {
         if (!is_array($table) || !is_int($table['version'] ?? null) || $table['version'] < 1
-            || !is_int($table['revision'] ?? null) || !is_bool($table['instanceNumberAppliesToAllRarities'] ?? null)) {
+            || !is_int($table['revision'] ?? null) || $table['revision'] < 1
+            || !is_bool($table['instanceNumberAppliesToAllRarities'] ?? null)) {
             return false;
         }
         foreach (['sets', 'factions', 'rarities'] as $key) {
@@ -83,15 +109,23 @@ final class RemoteTables
                 return false;
             }
         }
+        if (array_key_exists('products', $table) && !is_array($table['products'])) {
+            return false;
+        }
         foreach ($table['sets'] as $set) {
-            if (!is_int($set['id'] ?? null) || !is_string($set['code'] ?? null)
-                || !is_int($set['numberInFactionBits'] ?? null) || !is_bool($set['legacyRarityBits'] ?? null)) {
+            if (!is_array($set)
+                || !is_int($set['id'] ?? null) || $set['id'] < 0
+                || !is_string($set['code'] ?? null) || preg_match('/^[A-Z0-9]{1,16}$/', $set['code']) !== 1
+                || !is_int($set['numberInFactionBits'] ?? null) || $set['numberInFactionBits'] < 1 || $set['numberInFactionBits'] > 24
+                || !is_bool($set['legacyRarityBits'] ?? null)) {
                 return false;
             }
         }
         foreach (['factions', 'rarities', 'products'] as $key) {
             foreach ($table[$key] ?? [] as $entry) {
-                if (!is_int($entry['id'] ?? null) || !is_string($entry['code'] ?? null)) {
+                if (!is_array($entry)
+                    || !is_int($entry['id'] ?? null) || $entry['id'] < 0
+                    || !is_string($entry['code'] ?? null) || preg_match('/^[A-Z0-9]{1,16}$/', $entry['code']) !== 1) {
                     return false;
                 }
             }
@@ -119,6 +153,9 @@ final class RemoteTables
         $base    = substr($manifestUrl, 0, $slash + 1);
         $current = self::apply($embedded, $cached);
         foreach ($manifest['versions'] as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
             $version  = $entry['version'] ?? null;
             $revision = $entry['revision'] ?? null;
             $path     = (string) ($entry['path'] ?? '');
@@ -191,8 +228,9 @@ final class RemoteTables
         if (!is_dir(dirname($path))) {
             @mkdir(dirname($path), 0775, true);
         }
+        $json = json_encode($cache, JSON_UNESCAPED_SLASHES);
         $tmp = $path . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($tmp, json_encode($cache, JSON_UNESCAPED_SLASHES)) === false || !@rename($tmp, $path)) {
+        if ($json === false || @file_put_contents($tmp, $json, LOCK_EX) === false || !@rename($tmp, $path)) {
             @unlink($tmp);
             error_log('[tournaments] Deckfmt tables cache not written to ' . $path);
         }

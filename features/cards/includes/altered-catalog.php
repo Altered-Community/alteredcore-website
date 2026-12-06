@@ -96,16 +96,41 @@ final class CardRef
     }
 
     /**
-     * Resolve hero portrait reference: serialized Collector Booster `DUSTERCB` hero prints
-     * share the portrait crop of the regular `DUSTER` alt-art hero print.
+     * Resolve canonical hero portrait reference (aligned with frontend `heroPortraitUrl()`):
+     * - Normalizes to uppercase and validates `ALT_` + >= 6 non-empty segments (returns '' when invalid).
+     * - Serialized Collector Booster `DUSTERCB` (> 6 segments) maps to the regular `DUSTER` alt-art (`_A_`) portrait.
+     * - All other refs slice to 6 segments, strip `(?:TOP|CB|OP)$` before `BISE -> CORE`, and map `A|P -> B`.
      */
     public static function heroPortraitRef(string $ref): string
     {
-        $p = explode('_', $ref);
-        if (($p[1] ?? '') === 'DUSTERCB' && count($p) > 6) {
-            return 'ALT_DUSTER_A_' . ($p[3] ?? '') . '_' . ($p[4] ?? '') . '_' . ($p[5] ?? '');
+        $trimmed = strtoupper(trim($ref));
+        if ($trimmed === '') {
+            return '';
         }
-        return $ref;
+        $raw = explode('_', $trimmed);
+        if (count($raw) < 6 || $raw[0] !== 'ALT') {
+            return '';
+        }
+        for ($i = 0; $i < 6; $i++) {
+            if ($raw[$i] === '') {
+                return '';
+            }
+        }
+        if (count($raw) > 6 && $raw[1] === 'DUSTERCB') {
+            return 'ALT_DUSTER_A_' . $raw[3] . '_' . $raw[4] . '_' . $raw[5];
+        }
+        $p = array_slice($raw, 0, 6);
+        $p[1] = (string)preg_replace('/(?:TOP|CB|OP)$/', '', $p[1]);
+        if ($p[1] === '') {
+            return '';
+        }
+        if ($p[1] === 'BISE') {
+            $p[1] = 'CORE';
+        }
+        if ($p[2] === 'A' || $p[2] === 'P') {
+            $p[2] = 'B';
+        }
+        return implode('_', $p);
     }
 }
 

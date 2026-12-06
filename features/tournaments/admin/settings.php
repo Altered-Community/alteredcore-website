@@ -18,23 +18,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($settingsUrl);
     }
 
+    $urlChanged = false;
+    $newUrl     = null;
     if (!$urlManaged) {
+        $previousUrl = trGetApiUrl();
         $rawUrl = is_string($_POST['api_url'] ?? null) ? $_POST['api_url'] : '';
         $check  = trValidateApiUrl($rawUrl);
         if (!$check['ok']) {
             flash((string)($check['error'] ?? 'Invalid GameApi URL.'), 'error');
             redirect($settingsUrl);
         }
-        trSaveApiUrl((string)$check['url']);
+        $newUrl     = (string)$check['url'];
+        $urlChanged = $newUrl !== $previousUrl;
     }
 
+    $clearKey = false;
+    $rawKey   = '';
     if (!$keyManaged) {
         $clearKey = !empty($_POST['clear_api_key']);
         $rawKey   = is_string($_POST['api_key'] ?? null) ? trim($_POST['api_key']) : '';
+        if ($rawKey !== '' && preg_match('/[\x00-\x1f\x7f]/', $rawKey) === 1) {
+            flash('Invalid API key: control characters are not allowed.', 'error');
+            redirect($settingsUrl);
+        }
+    }
+
+    if (!$urlManaged && $newUrl !== null) {
+        trSaveApiUrl($newUrl);
+    }
+
+    if (!$keyManaged) {
         if ($clearKey) {
             trSaveApiKey('');
         } elseif ($rawKey !== '') {
             trSaveApiKey($rawKey);
+        } elseif ($urlChanged) {
+            // Clear stored DB API key whenever tr_api_url changes unless a new key is explicitly supplied.
+            trSaveApiKey('');
         }
     }
 
@@ -75,7 +95,8 @@ $txtMap = [
     ],
 ];
 $txt = $txtMap[getUiLang()] ?? $txtMap['en'];
-$allManaged = $urlManaged && $keyManaged;
+$canEdit    = adminCanEdit();
+$allManaged = ($urlManaged && $keyManaged) || !$canEdit;
 ?>
 
 <div class="admin-header-bar">
@@ -91,7 +112,7 @@ $allManaged = $urlManaged && $keyManaged;
             <input type="url" name="api_url" class="form-control"
                    value="<?= h($currentUrl) ?>"
                    placeholder="<?= h($txt['api_ph']) ?>"
-                   <?= $urlManaged ? 'disabled' : '' ?>>
+                   <?= ($urlManaged || !$canEdit) ? 'disabled' : '' ?>>
             <div class="form-text"><?= h($urlManaged ? $txt['api_managed'] : $txt['api_help']) ?></div>
         </div>
 
@@ -100,11 +121,11 @@ $allManaged = $urlManaged && $keyManaged;
             <input type="password" name="api_key" class="form-control" autocomplete="new-password"
                    value=""
                    placeholder="<?= h($keyManaged ? $txt['key_managed'] : ($keyConfigured ? $txt['key_ph_set'] : $txt['key_ph'])) ?>"
-                   <?= $keyManaged ? 'disabled' : '' ?>>
+                   <?= ($keyManaged || !$canEdit) ? 'disabled' : '' ?>>
             <div class="form-text"><?= h($keyManaged ? $txt['key_managed'] : $txt['key_help']) ?></div>
             <?php if (!$keyManaged && $keyConfigured): ?>
             <div class="form-check mt-2">
-                <input class="form-check-input" type="checkbox" name="clear_api_key" value="1" id="tr-clear-api-key">
+                <input class="form-check-input" type="checkbox" name="clear_api_key" value="1" id="tr-clear-api-key"<?= !$canEdit ? ' disabled' : '' ?>>
                 <label class="form-check-label small" for="tr-clear-api-key"><?= h($txt['key_clear']) ?></label>
             </div>
             <?php endif; ?>

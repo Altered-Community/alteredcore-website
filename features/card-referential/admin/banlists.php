@@ -12,7 +12,7 @@ const CR_SECTION_BANLISTS = 'cardref-banlists';
 const CR_BAN_KINDS = ['Banned' => 'banned', 'Suspended' => 'suspended'];
 
 $canEdit = adminCanEdit();
-$listKey = (string) ($_GET['list'] ?? '');
+$listKey = is_string($_GET['list'] ?? null) ? $_GET['list'] : '';
 if ($listKey === 'shared') $listKey = 'group:constructed'; // links of the history before the groups
 $errors  = [];
 $posted  = []; // kind => the "add" field sent, shown again after an error
@@ -23,11 +23,15 @@ $lists    = $document['ok'] ? crBanlists(is_array($document['data']) ? $document
 $list     = crFindBanlist($lists, $listKey !== '' ? $listKey : (string) ($lists[0]['key'] ?? ''));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && ($_POST['action'] ?? '') === 'save_banlist') {
-    $kind   = (string) ($_POST['kind'] ?? '');
-    $add    = crParseBanEntries((string) ($_POST['add'] ?? ''));
-    $remove = array_values(array_filter(array_map('strval', (array) ($_POST['remove'] ?? []))));
-    $reason = trim((string) ($_POST['reason'] ?? ''));
-    $posted[$kind] = (string) ($_POST['add'] ?? '');
+    $kind   = is_string($_POST['kind'] ?? null) ? $_POST['kind'] : '';
+    $addRaw = is_string($_POST['add'] ?? null) ? $_POST['add'] : '';
+    $add    = crParseBanEntries($addRaw);
+    $rawRem = is_array($_POST['remove'] ?? null)
+        ? array_filter($_POST['remove'], 'is_scalar')
+        : (is_scalar($_POST['remove'] ?? null) ? [$_POST['remove']] : []);
+    $remove = array_values(array_filter(array_map('strval', $rawRem), 'strlen'));
+    $reason = is_string($_POST['reason'] ?? null) ? trim($_POST['reason']) : '';
+    $posted[$kind] = $addRaw;
     if (($e = crPostError()) !== null) {
         $errors[] = $e;
     } elseif ($list === null) {

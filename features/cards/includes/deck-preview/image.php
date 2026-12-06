@@ -29,6 +29,10 @@ const DECK_IMAGE_FADE    = 110;          // width of the hero illustration's fad
 const DECK_IMAGE_STACK   = 0.09;         // offset of a stacked copy / card width: its name band shows
 const DECK_IMAGE_UNIQUE  = 1.6;          // the Uniques' cards / the other cards' width, where it fits
 const DECK_IMAGE_VERSION = 13;           // bump to redraw every cached image after a layout change
+const DECK_IMAGE_GUEST_MAX_REFS    = 80;
+const DECK_IMAGE_GUEST_MAX_UNIQUES = 20;
+const DECK_IMAGE_GUEST_MAX_COPIES  = 300;
+const DECK_IMAGE_REF_MAX_LEN       = 80;
 
 /**
  * Labels of the image, in English for languages without a translation. Types and biomes are named as in
@@ -64,9 +68,16 @@ function deckImageIsUnique(string $ref): bool {
 
 /** CDN image of a card; a Unique takes its common version's (see the file's header). */
 function deckImageCardUrl(string $ref, string $lang): string {
+    $ref = trim($ref);
+    if (strlen($ref) > DECK_IMAGE_REF_MAX_LEN || preg_match('#^[A-Z0-9_]{1,80}$#i', $ref) !== 1) {
+        return '';
+    }
     $ref   = preg_replace('#_U_\d+$#', '_C', $ref);
     $parts = explode('_', $ref);
-    return rtrim(CDN_URL, '/') . '/cards/' . $lang . '/' . ($parts[1] ?? '') . '/' . $ref . '.webp';
+    if (empty($parts[1])) {
+        return '';
+    }
+    return rtrim(CDN_URL, '/') . '/cards/' . $lang . '/' . $parts[1] . '/' . $ref . '.webp';
 }
 
 /**
@@ -142,8 +153,10 @@ function deckImageStats(array $deck): array {
 function deckImageDownload(array $urls, int $timeout = 6): array {
     $reqs = [];
     foreach (array_unique($urls) as $url) {
-        $reqs[$url] = new AcHttpRequest('GET', $url, [], null, $timeout, 5, true);
+        if (!is_string($url) || $url === '') continue;
+        $reqs[$url] = new AcHttpRequest('GET', $url, [], null, $timeout, 5, false);
     }
+    if ($reqs === []) return [];
     $out = [];
     foreach (acServiceMulti($reqs) as $url => $res) {
         if ($res->status === 200 && is_string($res->body) && strpos($res->contentType, 'image/') === 0) {
@@ -171,6 +184,9 @@ function deckImageDecode(?string $bytes) {
 
 function deckImageColor($im, string $hex, int $alpha = 0): int {
     $hex = ltrim($hex, '#');
+    if (preg_match('/^[0-9a-f]{6}$/i', $hex) !== 1) {
+        $hex = '5b5566';
+    }
     return imagecolorallocatealpha($im, hexdec(substr($hex, 0, 2)), hexdec(substr($hex, 2, 2)), hexdec(substr($hex, 4, 2)), $alpha);
 }
 
@@ -349,11 +365,14 @@ function deckImageWrap(string $font, float $px, string $text, int $maxW, int $ma
 /** Rounded rectangle, in layout units. */
 function deckImageRoundedRect($im, float $x, float $y, float $w, float $h, float $r, int $color): void {
     [$x, $y, $w, $h, $r] = array_map('deckImageK', [$x, $y, $w, $h, $r]);
-    $r = min($r, intdiv($w, 2), intdiv($h, 2));
+    if ($w <= 0 || $h <= 0) return;
+    $r = max(0, min($r, intdiv($w, 2), intdiv($h, 2)));
     imagefilledrectangle($im, $x + $r, $y, $x + $w - $r - 1, $y + $h - 1, $color);
     imagefilledrectangle($im, $x, $y + $r, $x + $w - 1, $y + $h - $r - 1, $color);
-    foreach ([[$x + $r, $y + $r], [$x + $w - $r - 1, $y + $r], [$x + $r, $y + $h - $r - 1], [$x + $w - $r - 1, $y + $h - $r - 1]] as [$cx, $cy]) {
-        imagefilledellipse($im, $cx, $cy, $r * 2, $r * 2, $color);
+    if ($r > 0) {
+        foreach ([[$x + $r, $y + $r], [$x + $w - $r - 1, $y + $r], [$x + $r, $y + $h - $r - 1], [$x + $w - $r - 1, $y + $h - $r - 1]] as [$cx, $cy]) {
+            imagefilledellipse($im, $cx, $cy, $r * 2, $r * 2, $color);
+        }
     }
 }
 
@@ -363,23 +382,34 @@ function deckImageRoundedRect($im, float $x, float $y, float $w, float $h, float
  */
 function deckImageThumb($src, float $w, float $h, float $radius, array $region = [0, 0, 1, 1]) {
     [$w, $h, $radius] = array_map('deckImageK', [$w, $h, $radius]);
+    $w = max(1, $w);
+    $h = max(1, $h);
+    $radius = max(0, min($radius, intdiv($w, 2), intdiv($h, 2)));
     $thumb = imagecreatetruecolor($w, $h);
     imagealphablending($thumb, false);
     imagesavealpha($thumb, true);
-    $rx = (int)round(imagesx($src) * $region[0]);
-    $ry = (int)round(imagesy($src) * $region[1]);
-    $sw = (int)round(imagesx($src) * $region[2]);
-    $sh = (int)round(imagesy($src) * $region[3]);
+    $srcW = imagesx($src);
+    $srcH = imagesy($src);
+    if ($srcW <= 0 || $srcH <= 0) {
+        return deckImageRoundCorners($thumb, $radius);
+    }
+    $rx = max(0, min($srcW - 1, (int)round($srcW * $region[0])));
+    $ry = max(0, min($srcH - 1, (int)round($srcH * $region[1])));
+    $sw = max(1, min($srcW - $rx, (int)round($srcW * $region[2])));
+    $sh = max(1, min($srcH - $ry, (int)round($srcH * $region[3])));
     $scale = max($w / $sw, $h / $sh);
-    $cw  = (int)round($w / $scale);
-    $chh = (int)round($h / $scale);
-    imagecopyresampled($thumb, $src, 0, 0, $rx + intdiv($sw - $cw, 2), $ry, $w, $h, $cw, $chh);
+    $cw  = max(1, (int)round($w / $scale));
+    $chh = max(1, (int)round($h / $scale));
+    imagecopyresampled($thumb, $src, 0, 0, $rx + max(0, intdiv($sw - $cw, 2)), $ry, $w, $h, $cw, $chh);
     return deckImageRoundCorners($thumb, $radius);
 }
 
 /** Card shadow: a translucent black rounded rectangle (GD alpha: 0 opaque … 127 transparent). */
 function deckImageShadow(float $w, float $h, float $radius, int $alpha = 70) {
     [$w, $h, $radius] = array_map('deckImageK', [$w, $h, $radius]);
+    $w = max(1, $w);
+    $h = max(1, $h);
+    $radius = max(0, min($radius, intdiv($w, 2), intdiv($h, 2)));
     $shadow = imagecreatetruecolor($w, $h);
     imagealphablending($shadow, false);
     imagesavealpha($shadow, true);
@@ -415,22 +445,27 @@ function deckImageLayout(array $sections, int $maxCopies, int $areaW, int $areaH
     $gap = 10;
     $rowGap = 12;
     $sep = 36;
+    $maxCopies = max(1, $maxCopies);
+    $areaW = max(1, $areaW);
+    $areaH = max(1, $areaH);
     $best = null;
     for ($rows = 1; $rows <= 10; $rows++) {
         $cols  = array_map(function ($s) use ($rows) { return max(1, (int)ceil($s['count'] / $rows)); }, $sections);
-        $total = array_sum($cols);
+        $total = max(1, array_sum($cols));
         $byW   = ($areaW - $sep * (count($sections) - 1) - $gap * ($total - count($sections))) / $total;
         $byH   = (($areaH - ($rows - 1) * $rowGap) / $rows) / (DECK_IMAGE_RATIO + ($maxCopies - 1) * DECK_IMAGE_STACK);
-        $w     = (int)floor(min($byW, $byH));
+        $w     = max(1, (int)floor(min($byW, $byH)));
         // A section is at least as wide as its label.
-        do {
+        while (true) {
             $widths = [];
             foreach ($sections as $i => $s) $widths[] = max($cols[$i] * $w + ($cols[$i] - 1) * $gap, $s['minW']);
-            if (array_sum($widths) + $sep * (count($sections) - 1) <= $areaW) break;
-        } while (--$w > 20);
+            if ($w <= 20 || array_sum($widths) + $sep * (count($sections) - 1) <= $areaW) break;
+            $w--;
+        }
+        $w = max(1, $w);
         if ($best === null || $w > $best['w']) {
-            $h    = (int)round($w * DECK_IMAGE_RATIO);
-            $off  = (int)round($w * DECK_IMAGE_STACK);
+            $h    = max(1, (int)round($w * DECK_IMAGE_RATIO));
+            $off  = max(1, (int)round($w * DECK_IMAGE_STACK));
             $best = ['w' => $w, 'h' => $h, 'off' => $off, 'gap' => $gap, 'rowGap' => $rowGap, 'sep' => $sep, 'rows' => $rows,
                      'rowH' => $h + ($maxCopies - 1) * $off, 'cols' => $cols, 'widths' => $widths];
         }
@@ -475,16 +510,25 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     $heroRef = (string)($deck['stats']['hero']['reference'] ?? '');
     $refs    = array_values(array_unique(array_merge($heroRef !== '' ? [$heroRef] : [], ...array_map(function ($s) { return $s['refs']; }, $stacks ?: [['refs' => []]]))));
     $urls    = [];
-    foreach ($refs as $ref) $urls[$ref] = deckImageCardUrl($ref, $lang);
+    foreach ($refs as $ref) {
+        $cardUrl = deckImageCardUrl($ref, $lang);
+        if ($cardUrl !== '') $urls[$ref] = $cardUrl;
+    }
     // The hero's portrait crop, as on the deckbuilder's hero banner (assets/deckbuilder/hero.js).
-    $heroBanner = $heroRef !== '' ? rtrim(CDN_URL, '/') . '/cards/hero/' . cacHeroPortraitRef($heroRef) . '_1.webp' : '';
+    $heroPortrait = $heroRef !== '' ? cacHeroPortraitRef($heroRef) : '';
+    $heroBanner = ($heroPortrait !== '' && preg_match('#^[A-Z0-9_]{1,80}$#i', $heroPortrait) === 1)
+        ? rtrim(CDN_URL, '/') . '/cards/hero/' . $heroPortrait . '_1.webp'
+        : '';
     $got = deckImageDownload(array_values(array_filter(array_merge($urls, [$heroBanner]))));
     if ($lang !== 'en') {
-        $missing = array_values(array_filter($refs, function ($r) use ($urls, $got) { return !isset($got[$urls[$r]]); }));
-        foreach ($missing as $ref) $urls[$ref] = deckImageCardUrl($ref, 'en');
-        if ($missing) $got += deckImageDownload(array_map(function ($r) use ($urls) { return $urls[$r]; }, $missing));
+        $missing = array_values(array_filter($refs, function ($r) use ($urls, $got) { return isset($urls[$r]) && !isset($got[$urls[$r]]); }));
+        foreach ($missing as $ref) {
+            $enUrl = deckImageCardUrl($ref, 'en');
+            if ($enUrl !== '') $urls[$ref] = $enUrl;
+        }
+        if ($missing) $got += deckImageDownload(array_values(array_filter(array_map(function ($r) use ($urls) { return $urls[$r] ?? ''; }, $missing))));
     }
-    // Uniques: their own face, drawn from their data on their illustration.
+    // Uniques: their own face, drawn from their data on their illustration (fetch fallbacks only when primary fails).
     $uniqueRefs = array_values(array_filter($refs, 'deckImageIsUnique'));
     $uniqueLang = in_array($lang, ['en', 'fr'], true) ? $lang : 'en';
     $faces   = [];
@@ -492,8 +536,26 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     $arts    = [];
     if ($uniqueRefs && deckUniqueAvailable()) {
         $faces = deckUniqueFetch($uniqueRefs, $uniqueLang);
-        foreach ($faces as $ref => $card) $artUrls[$ref] = deckUniqueArtUrls($ref, deckUniqueFrame($card, $uniqueLang));
-        $arts = $artUrls ? deckImageDownload(array_merge(...array_values($artUrls))) : [];
+        $maxTier = 0;
+        foreach ($faces as $ref => $card) {
+            $list = deckUniqueArtUrls($ref, deckUniqueFrame($card, $uniqueLang));
+            $artUrls[$ref] = $list;
+            if (count($list) > $maxTier) $maxTier = count($list);
+        }
+        $pending = array_keys($artUrls);
+        for ($tier = 0; $tier < $maxTier && $pending !== []; $tier++) {
+            $batch = [];
+            foreach ($pending as $ref) {
+                if (isset($artUrls[$ref][$tier])) $batch[] = $artUrls[$ref][$tier];
+            }
+            if ($batch !== []) $arts += deckImageDownload($batch);
+            $nextPending = [];
+            foreach ($pending as $ref) {
+                $u = $artUrls[$ref][$tier] ?? null;
+                if ($u === null || !isset($arts[$u])) $nextPending[] = $ref;
+            }
+            $pending = $nextPending;
+        }
     }
     $complete = !deckUniqueAvailable() || count($faces) === count($uniqueRefs);
 
@@ -508,7 +570,7 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
             unset($art);
             return $face;
         }
-        $image = deckImageDecode($got[$urls[$ref]] ?? null);
+        $image = isset($urls[$ref]) ? deckImageDecode($got[$urls[$ref]] ?? null) : null;
         if (!$image) $complete = false;
         return $image;
     };
@@ -749,20 +811,21 @@ function deckImageCacheIsFresh(string $file, ?int $ttl = null, ?int $now = null)
     return ($now - $mtime) < $ttl;
 }
 
-/** Delete every cached JPEG for a deck/language/origin (e.g. after switching private or deletion). */
-function deckImagePurgeDeckCache(string $id, string $lang, string $siteUrl, ?string $dir = null): int {
+/** Delete every cached JPEG for a deck across all languages and origins (e.g. after switching private or deletion). */
+function deckImagePurgeDeckCache(string $id, string $lang = '', string $siteUrl = '', ?string $dir = null): int {
+    if (!deckPreviewValidId($id)) return 0;
     $cacheDir = $dir ?? (sys_get_temp_dir() . '/alteredcore-deck-image');
     if (!is_dir($cacheDir)) return 0;
     $deleted = 0;
-    foreach (glob($cacheDir . '/' . deckImageCachePrefix($id, $lang, $siteUrl) . '*.jpg') ?: [] as $old) {
+    foreach (glob($cacheDir . '/' . strtolower($id) . '-*.jpg') ?: [] as $old) {
         if (@unlink($old)) $deleted++;
     }
     return $deleted;
 }
 
 /**
- * Lightweight bounded sweep removing expired `*.jpg` cache files from `$dir`.
- * Capped by `$maxDelete` so opportunistic cleanup on a revalidation/render never stalls.
+ * Lightweight bounded sweep removing expired `*.jpg`, orphaned `*.tmp`, and stale `*.lock` / rate-limit
+ * files from `$dir`. Capped by `$maxDelete` so opportunistic cleanup on a revalidation/render never stalls.
  */
 function deckImagePurgeStaleFiles(?string $dir = null, ?int $ttl = null, ?int $now = null, int $maxDelete = 20): int {
     $cacheDir = $dir ?? (sys_get_temp_dir() . '/alteredcore-deck-image');
@@ -770,14 +833,69 @@ function deckImagePurgeStaleFiles(?string $dir = null, ?int $ttl = null, ?int $n
     if ($ttl <= 0 || $maxDelete <= 0 || !is_dir($cacheDir)) return 0;
     $now = $now ?? time();
     $deleted = 0;
-    foreach (glob($cacheDir . '/*.jpg') ?: [] as $path) {
-        if ($deleted >= $maxDelete) break;
-        $mtime = @filemtime($path);
-        if ($mtime !== false && ($now - $mtime) >= $ttl && @unlink($path)) {
-            $deleted++;
+    $patterns = [
+        '/*.jpg'         => $ttl,
+        '/*.tmp'         => min($ttl, 600),
+        '/*.lock'        => max($ttl, 3600),
+        '/rl-guest-*.json' => 3600,
+    ];
+    foreach ($patterns as $glob => $maxAge) {
+        foreach (glob($cacheDir . $glob) ?: [] as $path) {
+            if ($deleted >= $maxDelete) return $deleted;
+            $mtime = @filemtime($path);
+            if ($mtime !== false && ($now - $mtime) >= $maxAge && @unlink($path)) {
+                $deleted++;
+            }
         }
     }
     return $deleted;
+}
+
+/**
+ * Per-IP sliding-window file rate limiter (with flock) for guest POST /api/cards/deck-image.
+ * Fails open only if the temp directory is unwritable.
+ */
+function deckImageGuestRateLimitAllow(
+    string $ip,
+    int $limit = 15,
+    int $windowSeconds = 60,
+    ?string $dir = null,
+    ?int $now = null
+): bool {
+    if ($limit <= 0 || $windowSeconds <= 0) return false;
+    $cacheDir = deckImageCacheDir($dir);
+    if ($cacheDir === null) return true;
+    $now = $now ?? time();
+    $key = hash('sha256', trim($ip) !== '' ? trim($ip) : 'unknown');
+    $file = $cacheDir . '/rl-guest-' . substr($key, 0, 24) . '.json';
+    $fp = @fopen($file, 'c+');
+    if ($fp === false) return true;
+    try {
+        if (!flock($fp, LOCK_EX)) return true;
+        $raw = stream_get_contents($fp);
+        $decoded = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        $cutoff = $now - $windowSeconds;
+        $stamps = [];
+        if (is_array($decoded)) {
+            foreach ($decoded as $ts) {
+                if (is_int($ts) && $ts > $cutoff && $ts <= $now + 5) {
+                    $stamps[] = $ts;
+                }
+            }
+        }
+        if (count($stamps) >= $limit) {
+            return false;
+        }
+        $stamps[] = $now;
+        ftruncate($fp, 0);
+        rewind($fp);
+        fwrite($fp, (string)json_encode($stamps));
+        fflush($fp);
+        return true;
+    } finally {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
 }
 
 /** Cache file of a deck version's image for an origin; null without a writable cache directory. */
@@ -799,17 +917,30 @@ function deckImageGuestDeck($body, string $lang): ?array {
         if (is_array($v)) $v = $v[$lang] ?? $v['en'] ?? reset($v);
         return is_string($v) ? mb_substr(trim($v), 0, $max) : '';
     };
-    $validRef = function ($ref): bool { return is_string($ref) && (bool)preg_match('#^ALT_[A-Z0-9]+(_[A-Z0-9]+){3,5}$#', $ref); };
+    $validRef = function ($ref): bool {
+        return is_string($ref)
+            && strlen($ref) <= DECK_IMAGE_REF_MAX_LEN
+            && (bool)preg_match('#^ALT_[A-Z0-9]{1,20}(?:_[A-Z0-9]{1,20}){3,5}$#', $ref);
+    };
     $int      = function ($v): ?int { return is_int($v) || (is_string($v) && is_numeric($v)) ? (int)$v : null; };
 
     $cards = [];
     $copies = 0;
+    $distinctRefs = [];
+    $distinctUniques = [];
     foreach (is_array($body['cards'] ?? null) ? array_slice($body['cards'], 0, 120) : [] as $card) {
         if (!is_array($card) || !$validRef($card['cardReference'] ?? null)) continue;
+        $ref = $card['cardReference'];
         $qty = min(99, max(0, (int)($int($card['quantity'] ?? 0) ?? 0)));
         if ($qty === 0) continue;
+        $distinctRefs[$ref] = true;
+        if (count($distinctRefs) > DECK_IMAGE_GUEST_MAX_REFS) return null;
+        if (deckImageIsUnique($ref)) {
+            $distinctUniques[$ref] = true;
+            if (count($distinctUniques) > DECK_IMAGE_GUEST_MAX_UNIQUES) return null;
+        }
         $copies += $qty;
-        $line = ['cardReference' => $card['cardReference'], 'quantity' => $qty, 'name' => $text($card['name'] ?? '', 80)];
+        $line = ['cardReference' => $ref, 'quantity' => $qty, 'name' => $text($card['name'] ?? '', 80)];
         $type = $card['cardTypeReference'] ?? '';
         if (is_string($type) && preg_match('#^[A-Z_]{1,40}$#', $type)) $line['cardTypeReference'] = $type;
         foreach (['mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower'] as $key) {
@@ -820,7 +951,7 @@ function deckImageGuestDeck($body, string $lang): ?array {
     $hero = is_array($body['hero'] ?? null) && $validRef($body['hero']['reference'] ?? null)
         ? ['reference' => $body['hero']['reference'], 'name' => $text($body['hero']['name'] ?? '', 80)]
         : null;
-    if ($copies > 300 || (!$cards && $hero === null)) return null;
+    if ($copies > DECK_IMAGE_GUEST_MAX_COPIES || (!$cards && $hero === null)) return null;
     $format = $body['format'] ?? '';
     return [
         'name'   => $text($body['name'] ?? '', 120),
@@ -848,15 +979,18 @@ function deckImageFile(array $deck, string $lang, string $siteUrl = '', bool $ca
     $deckUrl = $siteUrl !== '' && deckPreviewValidId($id) ? $siteUrl . BASE_URL . '/pages/deck?' . http_build_query(['id' => $id]) : '';
     if ($file === null) return null;
     if (!$cache || deckImageCacheTtl() <= 0) {
-        $im  = deckImageRender($deck, $lang, $complete, $deckUrl);
         $tmp = $file . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        $ok  = imagejpeg($im, $tmp, 85);
-        unset($im);
-        if (!$ok) {
-            @unlink($tmp);
-            return null;
+        $keepTmp = false;
+        try {
+            $im  = deckImageRender($deck, $lang, $complete, $deckUrl);
+            $ok  = imagejpeg($im, $tmp, 85);
+            unset($im);
+            if (!$ok) return null;
+            $keepTmp = true;
+            return ['file' => $tmp, 'temporary' => true];
+        } finally {
+            if (!$keepTmp && is_file($tmp)) @unlink($tmp);
         }
-        return ['file' => $tmp, 'temporary' => true];
     }
     if (is_file($file)) {
         // Caller already validated that this public deck still exists at this version: refresh mtime if expired.
@@ -868,34 +1002,37 @@ function deckImageFile(array $deck, string $lang, string $siteUrl = '', bool $ca
     }
     $lock = fopen($file . '.lock', 'c');
     if ($lock) flock($lock, LOCK_EX);
+    $tmp = null;
+    $keepTmp = false;
     try {
         if (is_file($file)) {
             if (!deckImageCacheIsFresh($file)) @touch($file);
             return ['file' => $file, 'temporary' => false];
         }
         $im  = deckImageRender($deck, $lang, $complete, $deckUrl);
-        $tmp = $file . '.' . getmypid() . '.tmp';
+        $tmp = $file . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
         $ok  = imagejpeg($im, $tmp, 85);
         unset($im);
-        if (!$ok) {
-            @unlink($tmp);
-            return null;
+        if (!$ok) return null;
+        if (!$complete) {
+            $keepTmp = true;
+            return ['file' => $tmp, 'temporary' => true];
         }
-        if (!$complete) return ['file' => $tmp, 'temporary' => true];
-        if (!rename($tmp, $file)) {
-            @unlink($tmp);
-            return null;
-        }
+        if (!rename($tmp, $file)) return null;
+        $keepTmp = true;
         foreach (glob(dirname($file) . '/' . deckImageCachePrefix($id, $lang, $siteUrl) . '*.jpg') ?: [] as $old) {
             if ($old !== $file) @unlink($old);
         }
         deckImagePurgeStaleFiles(dirname($file));
         return ['file' => $file, 'temporary' => false];
     } finally {
+        if ($tmp !== null && !$keepTmp && is_file($tmp)) {
+            @unlink($tmp);
+        }
         if ($lock) {
+            // Keep the lock inode on disk to avoid the POSIX flock()+unlink() race; stale locks are reaped by deckImagePurgeStaleFiles().
             flock($lock, LOCK_UN);
             fclose($lock);
-            @unlink($file . '.lock');
         }
     }
 }

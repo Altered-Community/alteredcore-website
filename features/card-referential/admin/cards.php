@@ -11,14 +11,14 @@ const CR_SECTION_CARDS = 'cardref-cards';
 const CR_STATS = ['mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower', 'reserve', 'permanent'];
 
 $canEdit  = adminCanEdit();
-$familyId = isset($_GET['family']) ? (int) $_GET['family'] : 0;
-$printRef = trim((string) ($_GET['print'] ?? ''));
+$familyId = isset($_GET['family']) && is_scalar($_GET['family']) ? (int) $_GET['family'] : 0;
+$printRef = is_string($_GET['print'] ?? null) ? trim($_GET['print']) : '';
 
 // ── Writes (post / redirect / get) ────────────────────────────────────────────────────────────────────────────
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
-    $action = (string) ($_POST['action'] ?? '');
-    $reason = trim((string) ($_POST['reason'] ?? ''));
+    $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
+    $reason = is_string($_POST['reason'] ?? null) ? trim($_POST['reason']) : '';
     if (($e = crPostError()) !== null) {
         $errors[] = $e;
     } elseif ($action === 'family' && $familyId > 0) {
@@ -31,10 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
             if ($name = crLocaleChanges($family['name'] ?? [], (array) ($_POST['name'] ?? []))) $patch['name'] = $name;
             if ($flavor = crLocaleChanges($family['flavorText'] ?? [], (array) ($_POST['flavorText'] ?? []))) $patch['flavorText'] = $flavor;
             if (isset($_POST['subTypes'])) {
-                $subTypes = array_values(array_unique(array_filter(array_map('trim', (array) $_POST['subTypes']), 'strlen')));
+                $rawSubs  = is_array($_POST['subTypes'])
+                    ? array_filter($_POST['subTypes'], 'is_string')
+                    : (is_string($_POST['subTypes']) ? [$_POST['subTypes']] : []);
+                $subTypes = array_values(array_unique(array_filter(array_map('trim', $rawSubs), 'strlen')));
                 if ($subTypes !== array_values($family['subTypes'] ?? [])) $patch['subTypes'] = $subTypes;
             }
-            $type = trim((string) ($_POST['cardTypeReference'] ?? ''));
+            $type = is_string($_POST['cardTypeReference'] ?? null) ? trim($_POST['cardTypeReference']) : '';
             if ($type !== '' && $type !== ($family['cardTypeReference'] ?? '')) $patch['cardTypeReference'] = $type;
 
             if ($patch === []) {

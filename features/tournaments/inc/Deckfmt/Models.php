@@ -95,6 +95,9 @@ class EncodableCard
 
         $id .= '_' . $rarityCode;
         if ($rarityCode === 'U') {
+            if ($this->uniqueId === null) {
+                throw new DecodingException('Unique card is missing its instance number');
+            }
             $id .= '_' . $this->uniqueId;
         } elseif ($this->uniqueId === 0) {
             // 0 is never a genuine serial (DUSTERCB-style numbers start at

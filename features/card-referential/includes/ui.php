@@ -182,7 +182,8 @@ function crPageEnd(): void {
 
 /** Error of a POST before calling CardApi: bad CSRF token or a read-only admin. null when it may proceed. */
 function crPostError(): ?string {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) return crT('err_token');
+    $token = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+    if (!csrfValid($token)) return crT('err_token');
     if (!adminCanEdit()) return crT('err_readonly');
     return null;
 }
@@ -211,6 +212,8 @@ function crCardsDataRepoUrl(): string {
 
 /** A short integer from a form field: null when empty, false when invalid. */
 function crShortInput(mixed $raw): int|null|false {
+    if ($raw === null) return null;
+    if (!is_scalar($raw)) return false;
     $raw = trim((string) $raw);
     if ($raw === '') return null;
     if (!preg_match('/^-?\d{1,5}$/', $raw)) return false;
@@ -222,8 +225,8 @@ function crShortInput(mixed $raw): int|null|false {
 function crLocaleChanges(array $current, array $posted): array {
     $changes = [];
     foreach (CR_LOCALES as $locale) {
-        if (!array_key_exists($locale, $posted)) continue;
-        $new = str_replace("\r\n", "\n", trim((string) $posted[$locale]));
+        if (!array_key_exists($locale, $posted) || !is_string($posted[$locale])) continue;
+        $new = str_replace("\r\n", "\n", trim($posted[$locale]));
         if ($new !== (string) ($current[$locale] ?? '')) $changes[$locale] = $new;
     }
     return $changes;

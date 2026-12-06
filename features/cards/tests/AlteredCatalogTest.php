@@ -49,6 +49,39 @@ assertSame(
     CardRef::heroPortraitRef('ALT_CORE_B_AX_01_C'),
     'Standard hero ref stays unchanged'
 );
+assertSame(
+    'ALT_DUSTER_A_AX_01_C',
+    CardRef::heroPortraitRef('  alt_dustercb_p_ax_01_c_042  '),
+    'Lowercase/padded DUSTERCB 7-part hero normalizes to uppercase DUSTER _A_'
+);
+assertSame(
+    'ALT_CORE_B_AX_01_C',
+    CardRef::heroPortraitRef('ALT_BISE_P_AX_01_C'),
+    'BISE hero maps to CORE and P -> B'
+);
+assertSame(
+    'ALT_CORE_B_AX_01_C',
+    CardRef::heroPortraitRef('ALT_BISEOP_P_AX_01_C'),
+    'TOP/CB/OP suffix stripped BEFORE BISE -> CORE mapping'
+);
+assertSame(
+    'ALT_EOLE_B_OR_10_C',
+    CardRef::heroPortraitRef('ALT_EOLETOP_A_OR_10_C'),
+    'EOLETOP alt-art maps to EOLE _B_'
+);
+assertSame(
+    'ALT_EOLE_B_OR_10_C',
+    CardRef::heroPortraitRef('ALT_EOLECB_P_OR_10_C_001'),
+    'Non-DUSTERCB 7-part CB ref slices to 6 and strips CB'
+);
+assertSame(
+    'ALT_DUSTER_B_AX_01_C',
+    CardRef::heroPortraitRef('ALT_DUSTEROP_P_AX_01_C'),
+    'DUSTEROP promo maps to DUSTER _B_'
+);
+assertSame('', CardRef::heroPortraitRef('..'), 'Invalid traversal ref returns empty string');
+assertSame('', CardRef::heroPortraitRef('ALT_CORE_B'), 'Short ref (<6 parts) returns empty string');
+assertSame('', CardRef::heroPortraitRef('ALT__B_AX_01_C'), 'Empty segment ref returns empty string');
 
 // 4. alteredData & loadAlteredData
 $factions = alteredData('factions');

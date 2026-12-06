@@ -6,18 +6,24 @@
 // (already normalized card: factionCode, rarity.reference, set.reference). They enable
 // 100% SQL filtering by Set/Faction/Rarity without re-parsing the reference (out-of-faction cards are unreliable).
 //
-// All functions validate their inputs and never throw exceptions.
+// All functions validate their inputs; DB exceptions are logged and propagated so API callers can return HTTP 500
+// (except opportunistic cacFavBackfillMeta, which logs and stays best-effort).
 
-/** Validate a card reference (ALT_...). Returns the normalized uppercase string or ''. */
+const CAC_FAV_MAX_REF_LEN     = 100; // matches sql/schema.sql `card_ref VARCHAR(100)`
+const CAC_FAV_MAX_FACTION_LEN = 8;   // matches sql/schema.sql `faction VARCHAR(8)`
+const CAC_FAV_MAX_CODE_LEN    = 16;  // matches sql/schema.sql `rarity`/`card_set VARCHAR(16)`
+
+/** Validate a card reference (ALT_..., max 100 chars). Returns the normalized uppercase string or ''. */
 function cacFavNormalizeRef(string $ref): string {
     $ref = strtoupper(trim($ref));
-    return preg_match('/^ALT_[A-Z0-9_]+$/', $ref) ? $ref : '';
+    return strlen($ref) <= CAC_FAV_MAX_REF_LEN && preg_match('/^ALT_[A-Z0-9_]{1,96}$/', $ref) ? $ref : '';
 }
 
-/** Normalize a short code (faction / rarity / set): uppercase, [A-Z0-9_], max 16 chars. */
-function cacFavNormalizeCode(string $v): string {
+/** Normalize a short code (faction / rarity / set): uppercase, [A-Z0-9_], max $maxLen chars. */
+function cacFavNormalizeCode(string $v, int $maxLen = CAC_FAV_MAX_CODE_LEN): string {
     $v = strtoupper(trim($v));
-    if (!preg_match('/^[A-Z0-9_]{0,16}$/', $v)) return '';
+    $maxLen = max(1, $maxLen);
+    if (strlen($v) > $maxLen || !preg_match('/^[A-Z0-9_]{0,' . $maxLen . '}$/', $v)) return '';
     return $v;
 }
 
@@ -27,15 +33,20 @@ function cacFavNormalizeCode(string $v): string {
  */
 function _cacFavFilterSql(array $factions, array $rarities, array $sets, array &$params): string {
     $sql = '';
-    $add = function(string $col, array $vals) use (&$sql, &$params) {
-        $vals = array_values(array_filter(array_map('cacFavNormalizeCode', $vals), function($v) { return $v !== ''; }));
-        if (!$vals) return;
-        $sql .= ' AND ' . $col . ' IN (' . implode(',', array_fill(0, count($vals), '?')) . ')';
-        foreach ($vals as $v) $params[] = $v;
+    $add = function(string $col, array $vals, int $maxLen) use (&$sql, &$params) {
+        $norm = [];
+        foreach ($vals as $raw) {
+            if (!is_string($raw)) continue;
+            $code = cacFavNormalizeCode($raw, $maxLen);
+            if ($code !== '') $norm[] = $code;
+        }
+        if (!$norm) return;
+        $sql .= ' AND ' . $col . ' IN (' . implode(',', array_fill(0, count($norm), '?')) . ')';
+        foreach ($norm as $v) $params[] = $v;
     };
-    $add('faction',  $factions);
-    $add('rarity',   $rarities);
-    $add('card_set', $sets);
+    $add('faction',  $factions, CAC_FAV_MAX_FACTION_LEN);
+    $add('rarity',   $rarities, CAC_FAV_MAX_CODE_LEN);
+    $add('card_set', $sets,     CAC_FAV_MAX_CODE_LEN);
     return $sql;
 }
 
@@ -49,7 +60,8 @@ function cacFavCount(int $userId, array $factions = [], array $rarities = [], ar
         $stmt->execute($params);
         return (int)$stmt->fetchColumn();
     } catch (Throwable $e) {
-        return 0;
+        error_log('[cards/favorites] cacFavCount failed: ' . $e->getMessage());
+        throw $e;
     }
 }
 
@@ -84,7 +96,8 @@ function cacFavGetPageWithBackfill(int $userId, int $page, int $perPage, array $
         }
         return $rows;
     } catch (Throwable $e) {
-        return [];
+        error_log('[cards/favorites] cacFavGetPageWithBackfill failed: ' . $e->getMessage());
+        throw $e;
     }
 }
 
@@ -104,11 +117,12 @@ function cacFavIsFavorite(int $userId, string $ref): bool {
         $stmt->execute([$userId, $ref]);
         return $stmt->fetchColumn() !== false;
     } catch (Throwable $e) {
-        return false;
+        error_log('[cards/favorites] cacFavIsFavorite failed: ' . $e->getMessage());
+        throw $e;
     }
 }
 
-/** Add a favorite (idempotent) with its metadata. Returns true on success. */
+/** Add a favorite (idempotent) with its metadata. Returns true on success; throws on DB failure. */
 function cacFavAdd(int $userId, string $ref, string $faction = '', string $rarity = '', string $cardSet = ''): bool {
     $ref = cacFavNormalizeRef($ref);
     if ($userId <= 0 || $ref === '') return false;
@@ -121,18 +135,23 @@ function cacFavAdd(int $userId, string $ref, string $faction = '', string $rarit
                 rarity   = VALUES(rarity),
                 card_set = VALUES(card_set)"
         ));
-        return $stmt->execute([
+        $ok = $stmt->execute([
             $userId, $ref,
-            cacFavNormalizeCode($faction),
-            cacFavNormalizeCode($rarity),
-            cacFavNormalizeCode($cardSet),
+            cacFavNormalizeCode($faction, CAC_FAV_MAX_FACTION_LEN),
+            cacFavNormalizeCode($rarity, CAC_FAV_MAX_CODE_LEN),
+            cacFavNormalizeCode($cardSet, CAC_FAV_MAX_CODE_LEN),
         ]);
+        if (!$ok) {
+            throw new RuntimeException('Failed to persist favorite row');
+        }
+        return true;
     } catch (Throwable $e) {
-        return false;
+        error_log('[cards/favorites] cacFavAdd failed: ' . $e->getMessage());
+        throw $e;
     }
 }
 
-/** Remove a favorite. Returns true if a row was deleted. */
+/** Remove a favorite. Returns true if a row was deleted; throws on DB failure. */
 function cacFavRemove(int $userId, string $ref): bool {
     $ref = cacFavNormalizeRef($ref);
     if ($userId <= 0 || $ref === '') return false;
@@ -140,46 +159,57 @@ function cacFavRemove(int $userId, string $ref): bool {
         $stmt = getDB()->prepare(q(
             "DELETE FROM {plugin_cac_favorites} WHERE user_id = ? AND card_ref = ?"
         ));
-        $stmt->execute([$userId, $ref]);
+        $ok = $stmt->execute([$userId, $ref]);
+        if (!$ok) {
+            throw new RuntimeException('Failed to delete favorite row');
+        }
         return $stmt->rowCount() > 0;
     } catch (Throwable $e) {
-        return false;
+        error_log('[cards/favorites] cacFavRemove failed: ' . $e->getMessage());
+        throw $e;
     }
 }
 
 /**
- * Toggle a card's favorite state atomically (DELETE first; INSERT only when no row was deleted).
- * Returns the new state: true = now favorited, false = removed (or failed/invalid).
+ * Toggle a card's favorite state (DELETE first; INSERT only when no row was deleted).
+ * Returns true = now favorited, false = removed, null = invalid input or DB failure.
  */
-function cacFavToggle(int $userId, string $ref, string $faction = '', string $rarity = '', string $cardSet = ''): bool {
+function cacFavToggle(int $userId, string $ref, string $faction = '', string $rarity = '', string $cardSet = ''): ?bool {
     $ref = cacFavNormalizeRef($ref);
-    if ($userId <= 0 || $ref === '') return false;
-    if (cacFavRemove($userId, $ref)) {
-        return false;
+    if ($userId <= 0 || $ref === '') return null;
+    try {
+        if (cacFavRemove($userId, $ref)) {
+            return false;
+        }
+        return cacFavAdd($userId, $ref, $faction, $rarity, $cardSet) ? true : null;
+    } catch (Throwable $e) {
+        return null;
     }
-    return cacFavAdd($userId, $ref, $faction, $rarity, $cardSet);
 }
 
 /**
  * Backfill missing metadata on an existing favorite (created from card/deck views
- * without codes). Only updates rows where at least one field is empty. Never modifies created_at.
+ * without codes). Only fills columns that are currently empty; never overwrites populated
+ * columns with '' and never modifies created_at.
  */
 function cacFavBackfillMeta(int $userId, string $ref, string $faction, string $rarity, string $cardSet): void {
     $ref = cacFavNormalizeRef($ref);
     if ($userId <= 0 || $ref === '') return;
-    $faction = cacFavNormalizeCode($faction);
-    $rarity  = cacFavNormalizeCode($rarity);
-    $cardSet = cacFavNormalizeCode($cardSet);
+    $faction = cacFavNormalizeCode($faction, CAC_FAV_MAX_FACTION_LEN);
+    $rarity  = cacFavNormalizeCode($rarity, CAC_FAV_MAX_CODE_LEN);
+    $cardSet = cacFavNormalizeCode($cardSet, CAC_FAV_MAX_CODE_LEN);
     if ($faction === '' && $rarity === '' && $cardSet === '') return;
     try {
         $stmt = getDB()->prepare(q(
             "UPDATE {plugin_cac_favorites}
-                SET faction = ?, rarity = ?, card_set = ?
+                SET faction  = CASE WHEN faction  = '' AND ? <> '' THEN ? ELSE faction  END,
+                    rarity   = CASE WHEN rarity   = '' AND ? <> '' THEN ? ELSE rarity   END,
+                    card_set = CASE WHEN card_set = '' AND ? <> '' THEN ? ELSE card_set END
               WHERE user_id = ? AND card_ref = ?
                 AND (faction = '' OR rarity = '' OR card_set = '')"
         ));
-        $stmt->execute([$faction, $rarity, $cardSet, $userId, $ref]);
+        $stmt->execute([$faction, $faction, $rarity, $rarity, $cardSet, $cardSet, $userId, $ref]);
     } catch (Throwable $e) {
-        // best-effort, silent
+        error_log('[cards/favorites] cacFavBackfillMeta failed: ' . $e->getMessage());
     }
 }

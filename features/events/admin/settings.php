@@ -710,7 +710,7 @@ $canDelete = adminCanDelete();
                            class="btn btn-sm btn-outline-secondary">
                             <?= h($txt['frontier_btn_edit']) ?>
                         </a>
-                        <form method="post" class="d-inline" onsubmit="return confirm(<?= json_encode($txt['frontier_delete_confirm'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>);">
+                        <form method="post" class="d-inline" onsubmit="return confirm(<?= h(json_encode($txt['frontier_delete_confirm'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)) ?>);">
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="action" value="delete_frontier_season">
                             <input type="hidden" name="frontier_id" value="<?= h($season['id']) ?>">
@@ -820,7 +820,7 @@ $canDelete = adminCanDelete();
             </button>
         </form>
         <?php if ($frontierLogoCustom): ?>
-        <form method="post" onsubmit="return confirm(<?= json_encode($txt['logos_restore_confirm'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>);">
+        <form method="post" onsubmit="return confirm(<?= h(json_encode($txt['logos_restore_confirm'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)) ?>);">
             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
             <button type="submit" name="action" value="restore_frontier_logo" class="btn btn-sm btn-outline-danger"<?= !$canDelete ? ' disabled' : '' ?>>
                 <?= h($txt['logos_btn_restore']) ?>
@@ -883,7 +883,7 @@ $canDelete = adminCanDelete();
                            class="btn btn-sm btn-outline-secondary">
                             <?= h($txt['logos_btn_edit']) ?>
                         </a>
-                        <form method="post" class="d-inline" onsubmit="return confirm(<?= json_encode($txt['logos_delete_confirm'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>);">
+                        <form method="post" class="d-inline" onsubmit="return confirm(<?= h(json_encode($txt['logos_delete_confirm'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP)) ?>);">
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="action" value="delete_event_brand">
                             <input type="hidden" name="brand_id" value="<?= h($brand['id']) ?>">

@@ -58,8 +58,8 @@ return [
     ],
     'route_meta' => static function (string $slug, string $subPath, array $query, string $lang): ?array {
         $deckId = '';
-        if (in_array($slug, ['deck', 'deckbuilder'], true) && !empty($query['id'])) {
-            $deckId = (string)$query['id'];
+        if (in_array($slug, ['deck', 'deckbuilder'], true) && is_string($query['id'] ?? null) && $query['id'] !== '') {
+            $deckId = $query['id'];
         } elseif ($slug === 'decks' && $subPath !== '') {
             $firstSeg = explode('/', $subPath)[0];
             if ($firstSeg !== '' && $firstSeg !== 'new') {
@@ -67,8 +67,8 @@ return [
             }
         } elseif ($slug === 'rebuilder') {
             $sub = trim($subPath, '/');
-            if (($sub === '' || $sub === 'deck') && !empty($query['id'])) {
-                $deckId = (string)$query['id'];
+            if (($sub === '' || $sub === 'deck') && is_string($query['id'] ?? null) && $query['id'] !== '') {
+                $deckId = $query['id'];
             } elseif (preg_match('#^decks/([^/]+)(?:/.*)?$#', $sub, $dm) && $dm[1] !== 'new') {
                 $deckId = rawurldecode($dm[1]);
             }

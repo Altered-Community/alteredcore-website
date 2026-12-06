@@ -67,6 +67,9 @@ function deckPreviewFaction(array $deck): ?string {
 function deckPreviewColors(array $deck): array {
     $faction = deckPreviewFaction($deck);
     $accent  = $faction !== null ? (string)(loadAlteredData('factions')[$faction]['color'] ?? '#5b5566') : '#5b5566';
+    if (preg_match('/^#[0-9a-f]{6}$/i', $accent) !== 1) {
+        $accent = '#5b5566';
+    }
     $rgb     = array_map(function ($c) { return (int)round(hexdec($c) * 0.58); }, str_split(ltrim($accent, '#'), 2));
     return [$accent, vsprintf('#%02x%02x%02x', $rgb)];
 }

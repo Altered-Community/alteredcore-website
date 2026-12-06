@@ -12,13 +12,24 @@ if (dcvState() !== 'open') {
     return;
 }
 
-$_dcvBody   = apiJsonBody();
-$_dcvDeck   = $_dcvBody['deck'] ?? null;
-$_dcvTier   = $_dcvBody['tier'] ?? null;
 $_dcvUserId = kcCurrentUserId();
+$_dcvIp     = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '';
+if (!dcvVoteRateLimitAllow($_dcvUserId, $_dcvIp)) {
+    http_response_code(429);
+    header('Retry-After: 60');
+    echo json_encode(['error' => 'rate_limited']);
+    return;
+}
+
+$_dcvBody        = apiJsonBody();
+$_dcvDeck        = $_dcvBody['deck'] ?? null;
+$_dcvTier        = $_dcvBody['tier'] ?? null;
+$_dcvRawFrust    = $_dcvBody['frustrating'] ?? false;
+$_dcvFrustrating = is_bool($_dcvRawFrust) ? $_dcvRawFrust : null;
 
 if (!is_string($_dcvDeck) || $_dcvUserId <= 0 || ($_dcvTier !== null && !is_int($_dcvTier))
-    || !dcvSaveVote($_dcvUserId, $_dcvDeck, $_dcvTier, !empty($_dcvBody['frustrating']))) {
+    || $_dcvFrustrating === null
+    || !dcvSaveVote($_dcvUserId, $_dcvDeck, $_dcvTier, $_dcvFrustrating)) {
     http_response_code(400);
     echo json_encode(['error' => 'invalid']);
     return;

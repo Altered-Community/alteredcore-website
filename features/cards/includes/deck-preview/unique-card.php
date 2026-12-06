@@ -55,7 +55,7 @@ function deckUniqueLocalized($value, string $lang): string {
 
 function deckUniqueEcho(array $card, string $lang): string {
     $echo = $card['echoEffect'] ?? '';
-    $list = is_array($echo) && array_keys($echo) === range(0, count($echo) - 1) ? $echo : [$echo];
+    $list = is_array($echo) && array_is_list($echo) ? $echo : [$echo];
     return implode('  ', array_filter(array_map(function ($v) use ($lang) { return deckUniqueLocalized($v, $lang); }, $list), 'strlen'));
 }
 
@@ -252,18 +252,23 @@ function deckUniqueBiomeVariants(array $values): array {
 
 /** Pastes a PNG/WebP file resized to $w (height kept in ratio), centred on ($cx, $cy); white when $white. */
 function deckUniquePaste($im, string $file, float $cx, float $cy, float $w, ?float $maxH = null, bool $white = false): void {
-    if (!is_file($file)) return;
+    if ($w <= 0 || !is_file($file) || (int)@filesize($file) <= 0) return;
     $src = substr($file, -5) === '.webp' ? @imagecreatefromwebp($file) : @imagecreatefrompng($file);
     if (!$src) return;
-    $h = $w * imagesy($src) / imagesx($src);
-    if ($maxH !== null && $h > $maxH) { $w = $w * $maxH / $h; $h = $maxH; }
-    $dst = imagecreatetruecolor((int)round($w), (int)round($h));
+    $srcW = imagesx($src);
+    $srcH = imagesy($src);
+    if ($srcW <= 0 || $srcH <= 0) return;
+    $h = $w * $srcH / $srcW;
+    if ($maxH !== null && $maxH > 0 && $h > $maxH) { $w = $w * $maxH / $h; $h = $maxH; }
+    $dstW = max(1, (int)round($w));
+    $dstH = max(1, (int)round($h));
+    $dst = imagecreatetruecolor($dstW, $dstH);
     imagealphablending($dst, false);
     imagesavealpha($dst, true);
-    imagecopyresampled($dst, $src, 0, 0, 0, 0, imagesx($dst), imagesy($dst), imagesx($src), imagesy($src));
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $dstW, $dstH, $srcW, $srcH);
     if ($white) imagefilter($dst, IMG_FILTER_BRIGHTNESS, 255);
     imagealphablending($im, true);
-    imagecopy($im, $dst, (int)round($cx - $w / 2), (int)round($cy - $h / 2), 0, 0, imagesx($dst), imagesy($dst));
+    imagecopy($im, $dst, (int)round($cx - $dstW / 2), (int)round($cy - $dstH / 2), 0, 0, $dstW, $dstH);
 }
 
 /**
@@ -284,11 +289,13 @@ function deckUniqueRender(array $card, $art, string $lang) {
     $im = imagecreatetruecolor($W, $H);
     imagealphablending($im, true);
     imagefilledrectangle($im, 0, 0, $W - 1, $H - 1, imagecolorallocate($im, 20, 16, 25));
-    if ($art) {
-        $scale = max($W / imagesx($art), $H / imagesy($art));
-        $sw = (int)round($W / $scale);
-        $sh = (int)round($H / $scale);
-        imagecopyresampled($im, $art, 0, 0, intdiv(imagesx($art) - $sw, 2), intdiv(imagesy($art) - $sh, 2), $W, $H, $sw, $sh);
+    if ($art && imagesx($art) > 0 && imagesy($art) > 0) {
+        $artW = imagesx($art);
+        $artH = imagesy($art);
+        $scale = max($W / $artW, $H / $artH);
+        $sw = max(1, (int)round($W / $scale));
+        $sh = max(1, (int)round($H / $scale));
+        imagecopyresampled($im, $art, 0, 0, max(0, intdiv($artW - $sw, 2)), max(0, intdiv($artH - $sh, 2)), $W, $H, $sw, $sh);
     }
 
     $hasStats = isset($card['mainCost']);
@@ -355,9 +362,12 @@ function deckUniqueRender(array $card, $art, string $lang) {
     }
 
     // Set logo and footer « number ·  ✎ artist · Altered Fan Content ».
-    $set = explode('_', $ref)[1] ?? '';
+    $set = strtoupper(explode('_', $ref)[1] ?? '');
     $bravos = $faction === 'BR';
-    $logo = $assets . 'logos/' . (is_file($assets . 'logos/' . $set . '.png') ? $set : 'Altered-Swirl') . '.png';
+    $setLogo = preg_match('/^[A-Z0-9_-]{1,16}$/', $set) === 1 ? $assets . 'logos/' . $set . '.png' : '';
+    $logo = ($setLogo !== '' && is_file($setLogo) && (int)@filesize($setLogo) > 0)
+        ? $setLogo
+        : $assets . 'logos/Altered-Swirl.png';
     deckUniquePaste($im, $logo, $pct(7, $W), $pct($bravos ? 95.25 : 96, $H), $pct(6, $W), $pct(3.5, $H), true);
     $number = (string)($card['collectorNumberFormatedId'] ?? '');
     if ($number === '') {

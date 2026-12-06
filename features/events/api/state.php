@@ -11,7 +11,8 @@ if (!function_exists('reLoadBgaTournamentsJson')) {
 $lang        = getUiLang();
 $cityRaw     = is_string($_GET['city'] ?? null) ? trim($_GET['city']) : '';
 $city        = function_exists('mb_substr') ? mb_substr($cityRaw, 0, 120, 'UTF-8') : substr($cityRaw, 0, 120);
-$radius      = min(500, max(1, (int)($_GET['radius'] ?? 50)));
+$radiusRaw   = $_GET['radius'] ?? null;
+$radius      = min(500, max(1, is_numeric($radiusRaw) ? (int)$radiusRaw : 50));
 $dateFromRaw = is_string($_GET['dateFrom'] ?? null)
     ? trim($_GET['dateFrom'])
     : (is_string($_GET['date_from'] ?? null) ? trim($_GET['date_from']) : '');
@@ -105,7 +106,7 @@ $physical = array_values(array_map(static function (array $e) use ($lang): array
         'location'          => $location,
         'format'            => reFormatTournamentFormat((string)($e['format'] ?? ''), $lang),
         'players'           => $players,
-        'distance'          => !empty($e['distance']) ? round((float)$e['distance'], 1) : null,
+        'distance'          => isset($e['distance']) && is_numeric($e['distance']) ? round((float)$e['distance'], 1) : null,
         'description'       => (string)($e['description'] ?? ''),
         'url'               => RE_TOURNAMENT_BASE_URL . rawurlencode((string)($e['id'] ?? '')),
         'source'            => 'physical',

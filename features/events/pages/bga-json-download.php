@@ -8,6 +8,8 @@ require_once dirname(__DIR__, 3) . '/config.php';
 require_once dirname(__DIR__, 3) . '/includes/functions.php';
 require_once __DIR__ . '/../inc/functions.php';
 
+header('X-Content-Type-Options: nosniff');
+
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     http_response_code(405);
     header('Allow: POST');

@@ -299,10 +299,14 @@ function cacAccountFavoritesAdapter(array $get, int $userId, int $page, int $per
     $sets     = cacCollectionValues($get, 'set') ?: cacCollectionValues($get, 'cardSet');
     $hasFilter = !empty($factions) || !empty($rarities) || !empty($sets);
 
-    $total    = cacFavCount($userId, $factions, $rarities, $sets);
-    $lastPage = $total > 0 ? (int)ceil($total / $perPage) : 1;
-    $clamped  = min(max(1, $page), $lastPage);
-    $rows     = cacFavGetPageWithBackfill($userId, $clamped, $perPage, $factions, $rarities, $sets);
+    try {
+        $total    = cacFavCount($userId, $factions, $rarities, $sets);
+        $lastPage = $total > 0 ? (int)ceil($total / $perPage) : 1;
+        $clamped  = min(max(1, $page), $lastPage);
+        $rows     = cacFavGetPageWithBackfill($userId, $clamped, $perPage, $factions, $rarities, $sets);
+    } catch (Throwable $e) {
+        return ['status' => 500, 'error' => 'Database error'];
+    }
     $refs     = [];
     $needsBackfill = [];
     foreach ($rows as $row) {
@@ -324,13 +328,10 @@ function cacAccountFavoritesAdapter(array $get, int $userId, int $page, int $per
                 $card = $byRef[$ref];
                 $member[] = $card;
                 if (!$hasFilter && !empty($needsBackfill[$ref])) {
-                    cacFavBackfillMeta(
-                        $userId,
-                        $ref,
-                        $card['faction']['code']     ?? '',
-                        $card['rarity']['reference'] ?? '',
-                        $card['set']['reference']    ?? ''
-                    );
+                    $factionCode = is_array($card['faction'] ?? null) && is_string($card['faction']['code'] ?? null) ? $card['faction']['code'] : '';
+                    $rarityCode  = is_array($card['rarity'] ?? null) && is_string($card['rarity']['reference'] ?? null) ? $card['rarity']['reference'] : '';
+                    $setCode     = is_array($card['set'] ?? null) && is_string($card['set']['reference'] ?? null) ? $card['set']['reference'] : '';
+                    cacFavBackfillMeta($userId, $ref, $factionCode, $rarityCode, $setCode);
                 }
             } else {
                 $member[] = ['reference' => $ref];

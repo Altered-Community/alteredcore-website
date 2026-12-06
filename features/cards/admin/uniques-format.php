@@ -70,12 +70,12 @@ $cardApiDrives = defined('CARDAPI_URL') && (string) CARDAPI_URL !== '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($cardApiDrives) {
         $errors[] = $txt['cardapi_drives'];
-    } elseif (!csrfValid($_POST['csrf_token'] ?? '')) {
+    } elseif (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = $txt['err_token'];
     } elseif (!adminCanEdit()) {
         $errors[] = $txt['err_perm'];
     } else {
-        $value = trim($_POST['format_id'] ?? '');
+        $value = is_string($_POST['format_id'] ?? null) ? trim($_POST['format_id']) : '';
         if (!cacIsValidUniquesFormatId($value)) {
             $errors[] = $txt['err_invalid'];
         } else {

@@ -170,7 +170,84 @@ try {
     assertTrue(str_contains($diSrc, 'deckImageCacheIsFresh('), 'deck-image.php checks TTL freshness on cache hits');
     assertTrue(str_contains($diSrc, 'deckImagePurgeDeckCache('), 'deck-image.php purges cached JPEGs when deck turns private or 404s');
     assertTrue(str_contains($diSrc, 'deckImagePurgeStaleFiles('), 'deck-image.php runs opportunistic stale-file cleanup on revalidation');
+    assertTrue(str_contains($diSrc, "header('Vary: Host')"), 'PFA-002: deck-image.php emits Vary: Host when SITE_URL is unset');
+    assertTrue(str_contains($diSrc, 'deckImageGuestRateLimitAllow('), 'PFA-001: deck-image.php rate-limits guest POST requests');
+    assertTrue(str_contains($diSrc, 'register_shutdown_function('), 'PFA-008: deck-image.php registers shutdown cleanup for temp files');
+
+    // PFA-005: deckImagePurgeDeckCache clears ALL languages (fr, en, es) and origins for the target deck UUID
+    $fileAFr = deckImageCachePath($deckIdA, 'fr', 'aaaaaaaaaa', $siteOrigin, $tmpCacheDir);
+    $fileAEn = deckImageCachePath($deckIdA, 'en', 'aaaaaaaaaa', 'https://other.example.test', $tmpCacheDir);
+    file_put_contents($fileAFr, 'jpg-fr');
+    file_put_contents($fileAEn, 'jpg-en');
+    assertSame(2, deckImagePurgeDeckCache($deckIdA, 'en', $siteOrigin, $tmpCacheDir), 'PFA-005: purge removes fr + en + alternate origin');
+    assertSame(false, is_file($fileAFr), 'PFA-005: fr cache removed');
+    assertSame(false, is_file($fileAEn), 'PFA-005: other origin cache removed');
+    assertSame(true, is_file($fileB1), 'PFA-005: deck B cache untouched');
+    assertSame(0, deckImagePurgeDeckCache('*', 'en', $siteOrigin, $tmpCacheDir), 'PFA-005: wildcard deck id rejected');
+
+    // PFA-008: deckImagePurgeStaleFiles sweeps stale .tmp and .lock files
+    $staleTmp = $tmpCacheDir . '/orphan.tmp';
+    file_put_contents($staleTmp, 'tmp');
+    touch($staleTmp, $nowTs - 700);
+    $sweptTmp = deckImagePurgeStaleFiles($tmpCacheDir, 3600, $nowTs, 10);
+    assertTrue($sweptTmp >= 1 && !is_file($staleTmp), 'PFA-008: stale .tmp file reaped');
 } finally {
     foreach (glob($tmpCacheDir . '/*') ?: [] as $p) @unlink($p);
     @rmdir($tmpCacheDir);
 }
+
+// ── PFA-003: deckImageDownload disables followLocation & deckImageCardUrl rejects traversal ──
+$dlFollowFlags = [];
+AcServiceClient::setDefault(new AcServiceClient(
+    null,
+    null,
+    null,
+    static function (array $prepared) use (&$dlFollowFlags): array {
+        $out = [];
+        foreach ($prepared as $k => $entry) {
+            $dlFollowFlags[] = $entry['req']->followLocation;
+            $out[$k] = new AcHttpResponse(200, 'img', 'image/webp');
+        }
+        return $out;
+    }
+));
+try {
+    deckImageDownload(['https://cdn.example.test/cards/en/CORE/ALT_CORE_B_AX_01_C.webp']);
+    assertSame([false], $dlFollowFlags, 'PFA-003: deckImageDownload sets followLocation=false');
+} finally {
+    AcServiceClient::setDefault(null);
+}
+assertSame('', deckImageCardUrl('../../etc/passwd', 'en'), 'PFA-003: deckImageCardUrl rejects path traversal');
+assertSame('', deckImageCardUrl('ALT_CORE_B_AX_' . str_repeat('1', 80) . '_C', 'en'), 'PFA-003: deckImageCardUrl rejects >80 char ref');
+
+// ── PFA-009: deckImageLayout & GD helpers clamp positive dimensions ──
+$crowded = array_fill(0, 4, ['count' => 100, 'minW' => 120]);
+$layout = deckImageLayout($crowded, 10, 100, 80);
+assertTrue($layout['w'] >= 1 && $layout['h'] >= 1, 'PFA-009: deckImageLayout clamps w/h >= 1 even when overcrowded');
+if (function_exists('imagecreatetruecolor')) {
+    $tiny = imagecreatetruecolor(1, 1);
+    $thumb = deckImageThumb($tiny, 10, 10, 2, [0.05, 0.12, 0.9, 0.4]);
+    assertTrue(imagesx($thumb) >= 1 && imagesy($thumb) >= 1, 'PFA-009: deckImageThumb handles 1x1 source without DivisionByZeroError');
+    unset($tiny, $thumb);
+}
+
+// ── PFA-010: favorites normalization bounds & HTTP 500 error propagation ──
+require_once dirname(__DIR__) . '/includes/favorites.php';
+assertSame(100, strlen(cacFavNormalizeRef('ALT_' . str_repeat('A', 96))), 'PFA-010: 100-char ref accepted');
+assertSame('', cacFavNormalizeRef('ALT_' . str_repeat('A', 97)), 'PFA-010: 101-char ref rejected');
+assertSame('ABCDEFGH', cacFavNormalizeCode('abcdefgh', CAC_FAV_MAX_FACTION_LEN), 'PFA-010: 8-char faction accepted');
+assertSame('', cacFavNormalizeCode('ABCDEFGHI', CAC_FAV_MAX_FACTION_LEN), 'PFA-010: 9-char faction rejected (VARCHAR(8))');
+$favToggleSrc = (string)file_get_contents(dirname(__DIR__) . '/api/favorites-toggle.php');
+assertTrue(str_contains($favToggleSrc, 'apiReply(500,'), 'PFA-010: favorites-toggle.php returns HTTP 500 on DB failure');
+$favLibSrc = (string)file_get_contents(dirname(__DIR__) . '/includes/favorites.php');
+assertTrue(str_contains($favLibSrc, "CASE WHEN faction  = ''"), 'PFA-010: cacFavBackfillMeta preserves non-empty columns');
+
+// ── PFA-011: rebuilder/spa-hooks.php route_meta safely ignores array id ──
+assertSame(null, ($rebHooks['route_meta'])('deck', '', ['id' => ['bad']], 'en'), 'PFA-011: rebuilder route_meta ignores array id on /pages/deck');
+assertSame(null, ($rebHooks['route_meta'])('rebuilder', 'deck', ['id' => ['bad']], 'en'), 'PFA-011: rebuilder route_meta ignores array id on /pages/rebuilder/deck');
+
+// ── PFA-004: features/.htaccess blocks non-public subdirectories & extensions ──
+$featHt = (string)file_get_contents(dirname(__DIR__, 2) . '/.htaccess');
+assertTrue(str_contains($featHt, 'tests|e2e|data|includes|inc|admin'), 'PFA-004: features/.htaccess blocks non-public subdirectories');
+assertTrue(str_contains($featHt, 'md|sql|mjs'), 'PFA-004: features/.htaccess blocks .md/.sql/.mjs extensions');
+assertTrue(str_contains($featHt, 'THE_REQUEST') && str_contains($featHt, 'bga-json-download'), 'PFA-004: features/.htaccess blocks direct external bga-json-download.php');

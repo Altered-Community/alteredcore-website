@@ -22,13 +22,65 @@ function dcvWindow(): array {
     return [$parse($rows['opens_at'] ?? null), $parse($rows['closes_at'] ?? null)];
 }
 
-/** 'before' | 'open' | 'closed'. A missing bound does not limit that side. */
+/** 'before' | 'open' | 'closed'. Fails closed when both bounds are missing/invalid. */
 function dcvState(): string {
     [$opens, $closes] = dcvWindow();
+    if ($opens === null && $closes === null) return 'closed';
     $now = new DateTimeImmutable('now', new DateTimeZone(DCV_TZ));
     if ($opens && $now < $opens) return 'before';
     if ($closes && $now > $closes) return 'closed';
     return 'open';
+}
+
+/** Instance-scoped cache tag preventing cross-install collisions in sys_get_temp_dir(). */
+function dcvTempScopeHash(): string {
+    $prefix = defined('DB_PREFIX') ? (string)DB_PREFIX : '';
+    return substr(hash('sha256', $prefix . '|' . __DIR__), 0, 12);
+}
+
+/**
+ * Per-user/IP sliding-window file rate limiter (with flock) for POST /api/deck-vote/vote.
+ */
+function dcvVoteRateLimitAllow(
+    int $userId,
+    string $ip = '',
+    int $limit = 60,
+    int $windowSeconds = 60,
+    ?string $dir = null,
+    ?int $now = null
+): bool {
+    if ($limit <= 0 || $windowSeconds <= 0) return false;
+    $baseDir = $dir ?? (rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-dcv-' . dcvTempScopeHash());
+    if (!is_dir($baseDir) && !@mkdir($baseDir, 0700, true) && !is_dir($baseDir)) return true;
+    $now = $now ?? time();
+    $subject = $userId > 0 ? ('u:' . $userId) : ('ip:' . (trim($ip) !== '' ? trim($ip) : 'unknown'));
+    $file = $baseDir . DIRECTORY_SEPARATOR . 'rl-' . substr(hash('sha256', $subject), 0, 24) . '.json';
+    $fp = @fopen($file, 'c+');
+    if ($fp === false) return true;
+    try {
+        if (!flock($fp, LOCK_EX)) return true;
+        $raw = stream_get_contents($fp);
+        $decoded = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        $cutoff = $now - $windowSeconds;
+        $stamps = [];
+        if (is_array($decoded)) {
+            foreach ($decoded as $ts) {
+                if (is_int($ts) && $ts > $cutoff && $ts <= $now + 5) {
+                    $stamps[] = $ts;
+                }
+            }
+        }
+        if (count($stamps) >= $limit) return false;
+        $stamps[] = $now;
+        ftruncate($fp, 0);
+        rewind($fp);
+        fwrite($fp, (string)json_encode($stamps));
+        fflush($fp);
+        return true;
+    } finally {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
 }
 
 /** Decks in contest order (faction, then submission order). */
@@ -80,12 +132,61 @@ function dcvPlacedCount(int $userId): int {
 
 // ─── Decklists: read from the decks API, cached in the decks table ────────────────────────────────────────────────
 
-function dcvDecksApiUrl(): string {
-    $url = getSetting('dcv_decks_api_url', '');
-    if ($url === '' && defined('DECKS_API_URL') && DECKS_API_URL !== '') {
-        $url = DECKS_API_URL;
+/** Return true iff $url is a safe public https:// base URL (fail-closed on DNS / private IP / internal hosts). */
+function dcvIsValidPublicApiUrl(string $url, ?callable $resolveHost = null): bool {
+    $trimmed = rtrim(trim($url), '/');
+    if ($trimmed === '' || filter_var($trimmed, FILTER_VALIDATE_URL) === false) return false;
+    $parts = parse_url($trimmed);
+    if (!is_array($parts)) return false;
+    if (strtolower((string)($parts['scheme'] ?? '')) !== 'https') return false;
+    if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) return false;
+    $host = rtrim(strtolower(trim((string)($parts['host'] ?? ''), '[]')), '.');
+    if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost')
+        || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+        return false;
     }
-    return rtrim($url !== '' ? $url : 'https://decks.alteredcore.org', '/');
+    $isPublicIp = static function (string $ip): bool {
+        if (preg_match('/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i', $ip, $m) === 1) $ip = $m[1];
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) return false;
+        $bin = @inet_pton($ip);
+        if ($bin === false) return false;
+        if (strlen($bin) === 4 && ord($bin[0]) === 100 && ord($bin[1]) >= 64 && ord($bin[1]) <= 127) return false;
+        return true;
+    };
+    if (filter_var($host, FILTER_VALIDATE_IP) !== false) return $isPublicIp($host);
+    $ips = [];
+    if ($resolveHost !== null) {
+        $ips = (array)$resolveHost($host);
+    } else {
+        $v4 = @gethostbynamel($host);
+        if (is_array($v4)) $ips = $v4;
+        if (function_exists('dns_get_record')) {
+            $aaaa = @dns_get_record($host, DNS_AAAA);
+            if (is_array($aaaa)) {
+                foreach ($aaaa as $rec) {
+                    if (!empty($rec['ipv6']) && is_string($rec['ipv6'])) $ips[] = $rec['ipv6'];
+                }
+            }
+        }
+    }
+    $validCount = 0;
+    foreach ($ips as $ip) {
+        if (!is_string($ip) || $ip === '') continue;
+        if (!$isPublicIp($ip)) return false;
+        $validCount++;
+    }
+    return $validCount > 0;
+}
+
+function dcvDecksApiUrl(?callable $resolveHost = null): string {
+    if (defined('DECKS_API_URL') && trim((string)DECKS_API_URL) !== '') {
+        return rtrim(trim((string)DECKS_API_URL), '/');
+    }
+    $dbUrl = trim((string)getSetting('dcv_decks_api_url', ''));
+    if ($dbUrl !== '' && dcvIsValidPublicApiUrl($dbUrl, $resolveHost)) {
+        return rtrim($dbUrl, '/');
+    }
+    return 'https://decks.alteredcore.org';
 }
 
 /** C, R, U or E, read from the end of a card reference (ALT_CORE_B_AX_01_R2, …_U_1234). */
@@ -152,7 +253,7 @@ function dcvRefreshDecks(array $decks): int {
 
 /** Backoff marker written when an automatic decklist refresh cannot hydrate all missing decks. */
 function dcvRefreshBackoffPath(): string {
-    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-dcv-refresh.fail';
+    return rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'alteredcore-dcv-refresh-' . dcvTempScopeHash() . '.fail';
 }
 
 /** Decks whose decklist was never fetched (or cached before the current format), fetched now with failure backoff. */
@@ -167,11 +268,28 @@ function dcvFillMissingDecks(array $decks, int $backoffSeconds = 180): array {
     if ($mtime !== false && (time() - $mtime) < $backoffSeconds) {
         return $decks;
     }
-    $refreshed = dcvRefreshDecks($missing);
-    if ($refreshed < count($missing)) {
-        @file_put_contents($marker, (string)time(), LOCK_EX);
-    } elseif (is_file($marker)) {
-        @unlink($marker);
+    $lock = @fopen($marker . '.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+        if ($lock !== false) fclose($lock);
+        return $decks;
+    }
+    try {
+        $mtime = is_file($marker) ? @filemtime($marker) : false;
+        if ($mtime !== false && (time() - $mtime) < $backoffSeconds) {
+            return $decks;
+        }
+        $refreshed = dcvRefreshDecks($missing);
+        if ($refreshed < count($missing)) {
+            $tmp = $marker . '.' . bin2hex(random_bytes(4)) . '.tmp';
+            if (@file_put_contents($tmp, (string)time(), LOCK_EX) === false || !@rename($tmp, $marker)) {
+                @unlink($tmp);
+            }
+        } elseif (is_file($marker)) {
+            @unlink($marker);
+        }
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
     }
     if ($refreshed === 0) return $decks;
     return dcvDecks();

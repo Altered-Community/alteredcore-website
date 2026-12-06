@@ -230,3 +230,13 @@ try {
     AcServiceClient::setDefault(null);
     unset($_SESSION['kc_sub'], $_SESSION['kc_username']);
 }
+
+// PFA-011: non-string / nested array inputs do not trigger TypeError or 'Array' stringification.
+assertSame(false, crShortInput(['nested']), 'crShortInput rejects array without warning/TypeError');
+assertSame(null, crShortInput(null), 'crShortInput treats null as empty');
+assertSame([], crLocaleChanges(['en_US' => 'Old'], ['en_US' => ['nested']]), 'crLocaleChanges skips non-string locale input');
+
+// PFA-015: rulings.php passes $rulingId to crT('ruling_not_found', $rulingId).
+$rulingsSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/rulings.php');
+assertTrue(str_contains($rulingsSrc, "crT('ruling_not_found', \$rulingId)"), 'PFA-015: rulings.php passes $rulingId to ruling_not_found');
+assertTrue(!str_contains($rulingsSrc, "crT('ruling_not_found')"), 'PFA-015: no bare crT(ruling_not_found) without argument');
