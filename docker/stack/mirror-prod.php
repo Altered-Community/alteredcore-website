@@ -37,6 +37,12 @@ if (!in_array($mode, ['auto', 'api', 'ssr'], true)) {
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
 const MIRROR_VERSION = '2';
+const MIRROR_MAX_PLUGIN_QUEUE = 500;
+const MIRROR_ALLOWED_EXTENSIONS = [
+    'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'avif', 'ico',
+    'css', 'woff', 'woff2', 'ttf', 'otf', 'eot',
+    'mp4', 'webm', 'pdf', 'json',
+];
 
 $source = rtrim((isset($opts['source']) && is_string($opts['source']) ? $opts['source'] : '') ?: (getenv('AC_STACK_MIRROR_SOURCE') ?: 'https://altered.re'), '/');
 $force  = isset($opts['force']);
@@ -258,11 +264,115 @@ function extractContentPage(string $rawHtml): array {
     return ['title' => $title, 'html' => trim($html), 'pluginCss' => array_keys($pluginCss)];
 }
 
+/**
+ * Validates and normalizes a mirrored relative asset path under `$requiredPrefix`.
+ * Rejects `..`, backslashes, null/control bytes, dotfiles (e.g. `.htaccess`),
+ * and any extension outside MIRROR_ALLOWED_EXTENSIONS.
+ */
+function mirrorSafeRelativePath(string $raw, string $requiredPrefix): ?string {
+    if ($raw === '' || strpos($raw, "\0") !== false || strpos($raw, '\\') !== false || strpos($raw, '..') !== false) {
+        return null;
+    }
+    $rel = rawurldecode($raw);
+    $twice = rawurldecode($rel);
+    foreach ([$rel, $twice] as $candidate) {
+        if (
+            strpos($candidate, "\0") !== false
+            || strpos($candidate, '\\') !== false
+            || strpos($candidate, '..') !== false
+            || preg_match('/[\x00-\x1f\x7f]/', $candidate)
+        ) {
+            return null;
+        }
+    }
+    $rel = ltrim($rel, '/');
+    if (strpos($rel, $requiredPrefix) !== 0) {
+        return null;
+    }
+    $segments = explode('/', $rel);
+    foreach ($segments as $seg) {
+        if ($seg === '' || $seg === '.' || $seg === '..' || $seg[0] === '.') {
+            return null;
+        }
+    }
+    $ext = strtolower(pathinfo($segments[count($segments) - 1], PATHINFO_EXTENSION));
+    if ($ext === '' || !in_array($ext, MIRROR_ALLOWED_EXTENSIONS, true)) {
+        return null;
+    }
+    return $rel;
+}
+
+/**
+ * Resolves a validated relative destination strictly inside `$baseDir` (and `$root`) via `realpath()`.
+ * Rejects symlinks and optionally creates missing subdirectories safely one segment at a time.
+ */
+function mirrorResolveDest(string $root, string $baseDir, string $relUnderBase, bool $createDirs = false): ?string {
+    $rootReal = realpath($root);
+    if ($rootReal === false) {
+        return null;
+    }
+    if (!is_dir($baseDir)) {
+        if (!$createDirs || !mkdir($baseDir, 0775, true)) {
+            return null;
+        }
+    }
+    $baseReal = realpath($baseDir);
+    if (
+        $baseReal === false
+        || ($baseReal !== $rootReal && strpos($baseReal, $rootReal . DIRECTORY_SEPARATOR) !== 0)
+    ) {
+        return null;
+    }
+
+    $segments = explode('/', ltrim($relUnderBase, '/'));
+    $fileName = array_pop($segments);
+    if ($fileName === null || $fileName === '' || $fileName === '.' || $fileName === '..' || $fileName[0] === '.') {
+        return null;
+    }
+
+    $cursor = $baseReal;
+    foreach ($segments as $seg) {
+        if ($seg === '' || $seg === '.' || $seg === '..' || $seg[0] === '.') {
+            return null;
+        }
+        $next = $cursor . DIRECTORY_SEPARATOR . $seg;
+        if (is_link($next)) {
+            return null;
+        }
+        if (!is_dir($next)) {
+            if (!$createDirs) {
+                return null;
+            }
+            if (!mkdir($next, 0775)) {
+                return null;
+            }
+        }
+        $nextReal = realpath($next);
+        if (
+            $nextReal === false
+            || strpos($nextReal, $baseReal . DIRECTORY_SEPARATOR) !== 0
+            || strpos($nextReal, $rootReal . DIRECTORY_SEPARATOR) !== 0
+        ) {
+            return null;
+        }
+        $cursor = $nextReal;
+    }
+
+    $dest = $cursor . DIRECTORY_SEPARATOR . $fileName;
+    if (is_link($dest)) {
+        return null;
+    }
+    return $dest;
+}
+
 /** Upload path ("uploads/…") from a URL of the source site, or null. */
 function uploadPath(string $url): ?string {
     global $source;
     $url = preg_replace('#^' . preg_quote($source, '#') . '#', '', html_entity_decode($url));
-    return preg_match('#^/?(uploads/[^"\'\s)?]+)#', $url, $m) ? rawurldecode($m[1]) : null;
+    if (!preg_match('#^/?(uploads/[^"\'\s)?\#]+)#', $url, $m)) {
+        return null;
+    }
+    return mirrorSafeRelativePath($m[1], 'uploads/');
 }
 
 // ---- Collect -------------------------------------------------------------------------------
@@ -714,22 +824,33 @@ if ($resolvedMode === 'api') {
 // ---- Download plugin assets (/plugins/...) into uploads/_mirror/plugins/... (gitignored) ----
 
 $pagesBlob = json_encode($pages, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-if (preg_match_all('#(?:' . preg_quote($source, '#') . ')?/(plugins/[A-Za-z0-9_./%-]+\.(?:css|png|jpe?g|webp|gif|svg|avif|pdf|woff2?))#i', (string)$pagesBlob, $pm)) {
+if (preg_match_all('#(?:' . preg_quote($source, '#') . ')?/(plugins/[A-Za-z0-9_./%-]+\.(?:css|png|jpe?g|webp|gif|svg|avif|ico|pdf|woff2?|ttf|otf|eot|mp4|webm|json))#i', (string)$pagesBlob, $pm)) {
     foreach ($pm[1] as $rel) {
-        $pluginAssets[rawurldecode($rel)] = true;
+        $safeRel = mirrorSafeRelativePath($rel, 'plugins/');
+        if ($safeRel !== null) {
+            $pluginAssets[$safeRel] = true;
+        }
     }
 }
 
 $gotPlugins = 0;
 $seenPlugin = [];
-$pluginQueue = array_keys($pluginAssets);
-while ($pluginQueue) {
-    $rel = array_shift($pluginQueue);
-    $rel = ltrim(str_replace('\\', '/', $rel), '/');
-    if (isset($seenPlugin[$rel]) || strpos($rel, '..') !== false) continue;
+$pluginQueue = [];
+foreach (array_keys($pluginAssets) as $candidate) {
+    $safeRel = mirrorSafeRelativePath((string)$candidate, 'plugins/');
+    if ($safeRel === null || count($pluginQueue) >= MIRROR_MAX_PLUGIN_QUEUE) {
+        continue;
+    }
+    $pluginQueue[] = $safeRel;
+}
+$pluginBaseDir = $root . '/uploads/_mirror';
+while ($pluginQueue && count($seenPlugin) < MIRROR_MAX_PLUGIN_QUEUE) {
+    $rel = mirrorSafeRelativePath((string)array_shift($pluginQueue), 'plugins/');
+    if ($rel === null || isset($seenPlugin[$rel])) {
+        continue;
+    }
     $seenPlugin[$rel] = true;
 
-    $dest = $root . '/uploads/_mirror/' . $rel;
     $data = fetchPage($source . '/' . str_replace('%2F', '/', rawurlencode($rel)));
     if ($data === null) continue;
 
@@ -738,19 +859,33 @@ while ($pluginQueue) {
         if (preg_match_all('/url\((["\']?)([^)"\']+)\1\)/i', $data, $um)) {
             $dir = dirname($rel);
             foreach ($um[2] as $refUrl) {
+                if (count($seenPlugin) + count($pluginQueue) >= MIRROR_MAX_PLUGIN_QUEUE) {
+                    fwrite(STDERR, "[mirror] WARNING: plugin asset queue capped at " . MIRROR_MAX_PLUGIN_QUEUE . " entries\n");
+                    break;
+                }
                 $refUrl = trim(preg_replace('/[?#].*$/', '', $refUrl));
                 if ($refUrl === '' || preg_match('#^(?:data:|https?://)#i', $refUrl)) continue;
+                $candidate = null;
                 if ($refUrl[0] === '/' && strpos($refUrl, '/plugins/') === 0) {
-                    $pluginQueue[] = ltrim($refUrl, '/');
+                    $candidate = ltrim($refUrl, '/');
                 } elseif ($refUrl[0] !== '/') {
-                    $pluginQueue[] = $dir . '/' . $refUrl;
+                    $candidate = $dir . '/' . $refUrl;
+                }
+                if ($candidate === null) continue;
+                $safeCandidate = mirrorSafeRelativePath($candidate, 'plugins/');
+                if ($safeCandidate !== null && !isset($seenPlugin[$safeCandidate])) {
+                    $pluginQueue[] = $safeCandidate;
                 }
             }
         }
         $data = str_replace('/plugins/', '/uploads/_mirror/plugins/', $data);
     }
 
-    if (!is_dir(dirname($dest))) mkdir(dirname($dest), 0775, true);
+    $dest = mirrorResolveDest($root, $pluginBaseDir, $rel, true);
+    if ($dest === null) {
+        fwrite(STDERR, "[mirror] WARNING: skipped unsafe plugin destination: {$rel}\n");
+        continue;
+    }
     file_put_contents($dest, $data);
     $gotPlugins++;
 }
@@ -839,19 +974,29 @@ $db->commit();
 // ---- Images --------------------------------------------------------------------------------
 
 $blob = json_encode([$settings, $banner, $news, $pages, $sidebar, $footerLinks], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-preg_match_all('#(?:' . preg_quote($source, '#') . ')?/(uploads/[A-Za-z0-9_./%-]+\.(?:png|jpe?g|webp|gif|svg|avif|pdf))#i', (string)$blob, $m);
+preg_match_all('#(?:' . preg_quote($source, '#') . ')?/(uploads/[A-Za-z0-9_./%-]+\.(?:png|jpe?g|webp|gif|svg|avif|ico|pdf|mp4|webm|css|woff2?|ttf|otf|eot|json))#i', (string)$blob, $m);
 $files = array_unique(array_merge($m[1], array_filter(array_merge(array_values($settings), [$banner['bg_image'] ?? null], array_column($news, 'image')), function ($v) {
     return is_string($v) && strpos($v, 'uploads/') === 0;
 })));
 $got = 0;
-foreach ($files as $rel) {
-    $rel  = rawurldecode($rel);
+$uploadsDir = $root . '/uploads';
+foreach ($files as $rawRel) {
+    $rel = mirrorSafeRelativePath((string)$rawRel, 'uploads/');
+    if ($rel === null) {
+        fwrite(STDERR, "[mirror] WARNING: skipped unsafe upload path: {$rawRel}\n");
+        continue;
+    }
     if (strpos($rel, 'uploads/_mirror/') === 0) continue;
-    $dest = $root . '/' . $rel;
-    if (is_file($dest)) continue;
+    $relUnderUploads = substr($rel, strlen('uploads/'));
+    $existingDest = mirrorResolveDest($root, $uploadsDir, $relUnderUploads, false);
+    if ($existingDest !== null && is_file($existingDest)) continue;
     $data = fetchPage($source . '/' . str_replace('%2F', '/', rawurlencode($rel)));
     if ($data === null) continue;
-    if (!is_dir(dirname($dest))) mkdir(dirname($dest), 0775, true);
+    $dest = mirrorResolveDest($root, $uploadsDir, $relUnderUploads, true);
+    if ($dest === null) {
+        fwrite(STDERR, "[mirror] WARNING: skipped unsafe upload destination: {$rel}\n");
+        continue;
+    }
     file_put_contents($dest, $data);
     $got++;
 }

@@ -20,9 +20,9 @@ test.describe('Shell · Full-SPA pages', () => {
     expect(legacyPhp.status()).toBe(301);
     expect(new URL(legacyPhp.headers()['location']!, 'http://x').pathname).toBe('/pages/faq');
 
-    // Admin raw download endpoint handles unauthenticated requests cleanly (no undefined-function crash).
+    // Admin raw download endpoint rejects unauthenticated GET requests cleanly (405 Method Not Allowed, never 200 or 5xx).
     const bga = await request.get('/pages/re-bga-json-download', { maxRedirects: 0 });
-    expect(bga.status()).toBeLessThan(500);
+    expect([401, 403, 404, 405]).toContain(bga.status());
   });
 
   test('publishes #ac-bootstrap v2 at document level with design system tokens and no shadow DOM isolation', async ({ page }) => {

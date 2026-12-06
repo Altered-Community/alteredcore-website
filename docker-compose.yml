@@ -2,7 +2,10 @@ services:
   web:
     build: .
     ports:
-      - "${WEB_PORT:-8080}:80"
+      - "${BIND_ADDR:-127.0.0.1}:${WEB_PORT:-8080}:80"
+    environment:
+      # Local dev only: seeds initial `admin` account when no is_admin=1 row exists (ADM-007).
+      AC_INIT_ADMIN_PASSWORD: "${AC_INIT_ADMIN_PASSWORD:-admin}"
     volumes:
       - .:/var/www/html
     depends_on:
@@ -33,7 +36,7 @@ services:
   pma:
     image: phpmyadmin:latest
     ports:
-      - "${PMA_PORT:-8081}:80"
+      - "127.0.0.1:${PMA_PORT:-8081}:80"
     environment:
       PMA_HOST: db
       PMA_USER: alteredcore

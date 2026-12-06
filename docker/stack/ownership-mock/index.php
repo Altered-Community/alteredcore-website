@@ -15,8 +15,9 @@ header('Content-Type: application/json; charset=UTF-8');
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path   = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-$body   = json_decode(file_get_contents('php://input') ?: 'null', true);
-$user   = mockUser();
+$decoded = json_decode(file_get_contents('php://input') ?: 'null', true);
+$body    = is_array($decoded) ? $decoded : [];
+$user    = mockUser();
 
 // Collection lines by id (`PATCH` / `DELETE /api/collection/{id}`): the card browser's copies, kept per user in /tmp.
 if (preg_match('#^/api/collection/(\d+)$#', $path, $m) && in_array($method, ['PATCH', 'DELETE'], true)) {
@@ -24,10 +25,16 @@ if (preg_match('#^/api/collection/(\d+)$#', $path, $m) && in_array($method, ['PA
     $id = (int)$m[1];
     $at = array_search($id, array_column($lines, 'id'), true);
     if ($at === false) reply(['error' => 'Unknown collection line'], 404);
-    if ($method === 'DELETE' || (int)($body['quantity'] ?? 0) <= 0) array_splice($lines, $at, 1);
-    else $lines[$at]['quantity'] = (int)$body['quantity'];
+    if ($method === 'DELETE' || (int)($body['quantity'] ?? 0) <= 0) {
+        $deleted = $lines[$at];
+        $deleted['quantity'] = 0;
+        array_splice($lines, $at, 1);
+        saveState($user, ['collection' => $lines] + state($user));
+        reply($method === 'DELETE' ? null : $deleted, $method === 'DELETE' ? 204 : 200);
+    }
+    $lines[$at]['quantity'] = (int)$body['quantity'];
     saveState($user, ['collection' => $lines] + state($user));
-    reply($method === 'DELETE' ? null : $lines[$at], $method === 'DELETE' ? 204 : 200);
+    reply($lines[$at], 200);
 }
 
 switch ("$method $path") {

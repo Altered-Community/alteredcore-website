@@ -1,7 +1,7 @@
 name: Deploy
 
 # Déploie les fichiers suivis par git vers le serveur, puis joue les migrations DB.
-#  • Transfert : lftp (même logique liste blanche pour ftp, ftps ET sftp).
+#  • Transfert : lftp (même logique liste blanche pour ftps et sftp ; ftp en clair interdit).
 #  • Migrations : php sql/bootstrap.php exécuté en SSH (preprod et prod ont SSH).
 # Déclenché à chaque push (ou merge) sur preprod → environnement preprod
 #                                          sur main  → environnement prod
@@ -31,12 +31,12 @@ jobs:
           fi
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # ─── Front-end Angular 22 Full-SPA (frontend/) ─────────────────────────
       # Le bundle n'est pas versionné : on le construit ici, puis seul frontend/dist
       # (et frontend/.htaccess) est transféré sur le serveur.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22' # dernière 22.x (Angular 22 demande ≥ 22.22)
           cache: npm
@@ -45,7 +45,7 @@ jobs:
         working-directory: frontend
         run: npm ci && npm run build
 
-      # ─── Transfert (lftp : ftp / ftps / sftp) ───────────────────────────────
+      # ─── Transfert (lftp : ftps / sftp uniquement) ──────────────────────────
       # APPROCHE LISTE BLANCHE : on ne synchronise QUE les dossiers/fichiers
       # explicitement listés. Tout le reste du serveur (staticpages, files,
       # dossiers créés par les features, config.local.php…) n'est
@@ -58,33 +58,50 @@ jobs:
       #                   ajoutées uniquement côté serveur ne sont jamais touchées.
       #   • ROOT_FILES  : fichiers racine déployés explicitement.
       #   • features/ & frontend/ : chaque module en miroir (--delete) + son .htaccess.
-      # lftp parle ftp, ftps ET sftp → exactement la même logique pour preprod et prod.
+      # lftp parle ftps et sftp → exactement la même logique pour preprod et prod.
       - name: Deploy via lftp
         env:
-          PROTO: ${{ vars.DEPLOY_PROTOCOL || secrets.DEPLOY_PROTOCOL }} # ftp | ftps | sftp
+          PROTO: ${{ vars.DEPLOY_PROTOCOL || secrets.DEPLOY_PROTOCOL }} # ftps | sftp (ftp en clair interdit)
           REMOTE_HOST: ${{ vars.DEPLOY_HOST || secrets.DEPLOY_HOST }}
           REMOTE_USER: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER }}
           REMOTE_PASS: ${{ secrets.DEPLOY_PASSWORD }}
-          REMOTE_PORT: ${{ vars.DEPLOY_PORT || '' }} # vide → 22 (sftp) ou 21 (ftp/ftps)
+          REMOTE_PORT: ${{ vars.DEPLOY_PORT || '' }} # vide → 22 (sftp) ou 21 (ftps)
           REMOTE_PATH: ${{ vars.DEPLOY_SERVER_DIR || '.' }}
-          VERIFY_CERT: ${{ vars.DEPLOY_VERIFY_CERT || 'yes' }} # ftps : 'no' si certif auto-signé
-          SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS || '' }}
+          VERIFY_CERT: ${{ vars.DEPLOY_VERIFY_CERT || 'yes' }} # doit rester 'yes' (vérification TLS obligatoire)
+          SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS || secrets.DEPLOY_SSH_KNOWN_HOSTS || secrets.SSH_KNOWN_HOSTS || '' }}
           DEPLOY_PARALLEL: ${{ vars.DEPLOY_PARALLEL || '8' }} # transferts SFTP simultanés
         run: |
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
-          if [ -n "$SSH_KNOWN_HOSTS" ]; then
-            mkdir -p ~/.ssh && chmod 700 ~/.ssh
-            printf '%s\n' "$SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
-            chmod 600 ~/.ssh/known_hosts
+          if [ "$VERIFY_CERT" != "yes" ]; then
+            echo "::error::DEPLOY_VERIFY_CERT invalide: '$VERIFY_CERT' (seule la valeur 'yes' est autorisée — la vérification TLS ne peut pas être désactivée)."
+            exit 1
           fi
 
           PORT="$REMOTE_PORT"
           case "$PROTO" in
-            sftp)      PORT="${PORT:-22}" ;;
-            ftp|ftps)  PORT="${PORT:-21}" ;;
-            *) echo "DEPLOY_PROTOCOL invalide: '$PROTO' (attendu: ftp, ftps ou sftp)"; exit 1 ;;
+            sftp)
+              PORT="${PORT:-22}"
+              if [ -z "$SSH_KNOWN_HOSTS" ]; then
+                echo "::error::SSH_KNOWN_HOSTS (ou DEPLOY_SSH_KNOWN_HOSTS) est obligatoire en mode SFTP pour vérifier la clé d'hôte."
+                exit 1
+              fi
+              mkdir -p ~/.ssh && chmod 700 ~/.ssh
+              printf '%s\n' "$SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+              chmod 600 ~/.ssh/known_hosts
+              ;;
+            ftps)
+              PORT="${PORT:-21}"
+              ;;
+            ftp)
+              echo "::error::DEPLOY_PROTOCOL='ftp' (non chiffré) est interdit. Utilisez 'sftp' ou 'ftps'."
+              exit 1
+              ;;
+            *)
+              echo "::error::DEPLOY_PROTOCOL invalide: '$PROTO' (attendu: sftp ou ftps)"
+              exit 1
+              ;;
           esac
           RP="${REMOTE_PATH%/}"; [ -n "$RP" ] || RP="."
           PARALLEL="${DEPLOY_PARALLEL:-8}"
@@ -135,14 +152,15 @@ jobs:
             echo "set net:max-retries 3"
             case "$PROTO" in
               sftp)
-                if [ -n "$SSH_KNOWN_HOSTS" ]; then
-                  echo "set sftp:auto-confirm no"
-                else
-                  echo "set sftp:auto-confirm yes"
-                fi
+                echo "set sftp:auto-confirm no"
                 ;;
-              ftps) echo "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set ssl:verify-certificate $VERIFY_CERT" ;;
-              ftp)  echo "set ftp:ssl-allow no; set ftp:passive-mode true" ;;
+              ftps)
+                echo "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set ssl:verify-certificate yes"
+                ;;
+              *)
+                echo "Protocole non supporté: $PROTO" >&2
+                return 1
+                ;;
             esac
             echo "open $PROTO://$REMOTE_HOST:$PORT"
             echo "user \"$esc_user\" \"$esc_pass\""
@@ -233,13 +251,23 @@ jobs:
       #   DEPLOY_SSH_PORT   port SSH (défaut: 22)
       #   DEPLOY_SERVER_DIR chemin du site (où se trouve sql/ ; défaut: ~/)
       #   PHP_BIN           binaire PHP, ex: php8.2 (défaut: php)
+      - name: Verify SSH host fingerprint is configured
+        env:
+          SSH_HOST_FINGERPRINT: ${{ secrets.SSH_HOST_FINGERPRINT }}
+        run: |
+          if [ -z "$SSH_HOST_FINGERPRINT" ]; then
+            echo "::error::Le secret SSH_HOST_FINGERPRINT est obligatoire pour vérifier la clé d'hôte SSH avant d'envoyer DEPLOY_PASSWORD."
+            exit 1
+          fi
+
       - name: Bootstrap & migrate DB (SSH)
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: ${{ vars.DEPLOY_HOST || secrets.DEPLOY_HOST }}
           username: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER }}
           password: ${{ secrets.DEPLOY_PASSWORD }}
           port: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+          fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
           script_stop: true # échoue le job si une commande échoue
           script: |
             TARGET_DIR="${{ vars.DEPLOY_SERVER_DIR }}"
