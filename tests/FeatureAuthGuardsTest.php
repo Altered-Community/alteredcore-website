@@ -158,3 +158,5 @@ assertTrue(strpos($listmonkSrc, 'curl_init') === false && strpos($listmonkSrc, '
 $frontierSrc = (string)file_get_contents($root . '/includes/frontier.php');
 assertTrue(strpos($translateSrc, 'curl_init') === false && strpos($translateSrc, 'AcServiceClient') !== false, 'admin/translate.php uses AcServiceClient');
 assertTrue(strpos($frontierSrc, 'curl_init') === false && strpos($frontierSrc, 'AcServiceClient') !== false, 'includes/frontier.php uses AcServiceClient');
+$crClientSrc = (string)file_get_contents($root . '/features/card-referential/includes/client.php');
+assertTrue(strpos($crClientSrc, 'curl_init') === false && strpos($crClientSrc, 'AcServiceClient') !== false, 'features/card-referential/includes/client.php uses AcServiceClient (WPF-025)');

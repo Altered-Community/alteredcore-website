@@ -864,3 +864,186 @@ assertTrue(
 $localRegSrc = (string)file_get_contents($rootDir . '/auth/local-register.php');
 assertTrue(str_contains($localRegSrc, "KC_URL !== ''"), 'auth/local-register.php blocks local registration in Keycloak mode');
 assertTrue(str_contains($localRegSrc, 'lastInsertId()'), 'auth/local-register.php reads new user id via per-connection lastInsertId()');
+
+// ── 14. Wave 2 regressions (WPC-007, WPC-009, WPC-017, WPC-027, WPC-033, WPF-026) ──
+
+// 14a. WPC-007: IP-scoped login rate limiting helpers + graceful fallback on missing table
+require_once $rootDir . '/auth/_local-helpers.php';
+if (!function_exists('q')) {
+    function q(string $sql): string { return $sql; }
+}
+assertSame(hash('sha256', '203.0.113.10'), localAuthClientIpHash(' 203.0.113.10 '), 'localAuthClientIpHash hashes trimmed IPv4');
+assertSame('', localAuthClientIpHash('   '), 'localAuthClientIpHash returns empty string when blank');
+
+$rlNow = 1700001000;
+$rlDb = new class {
+    public ?array $row = null;
+    public array $recorded = [];
+    public function prepare(string $sql): object {
+        $self = $this;
+        $isSelect = str_starts_with(ltrim($sql), 'SELECT');
+        return new class($self, $isSelect) {
+            public function __construct(private object $self, private bool $isSelect) {}
+            public function execute(array $params = []): bool {
+                if (!$this->isSelect) {
+                    $this->self->recorded[] = $params;
+                }
+                return true;
+            }
+            public function fetch() {
+                return $this->self->row ?? false;
+            }
+        };
+    }
+};
+$rlHash = localAuthClientIpHash('203.0.113.10');
+assertSame(0, localAuthIpThrottleCheck($rlDb, $rlHash, $rlNow, 300, 20), 'IP throttle allows when no row exists');
+$rlDb->row = ['attempts' => 19, 'window_start' => $rlNow - 50];
+assertSame(0, localAuthIpThrottleCheck($rlDb, $rlHash, $rlNow, 300, 20), 'IP throttle allows below threshold');
+$rlDb->row = ['attempts' => 20, 'window_start' => $rlNow - 50];
+assertSame(250, localAuthIpThrottleCheck($rlDb, $rlHash, $rlNow, 300, 20), 'IP throttle returns Retry-After when threshold reached');
+$rlDb->row = ['attempts' => 25, 'window_start' => $rlNow - 301];
+assertSame(0, localAuthIpThrottleCheck($rlDb, $rlHash, $rlNow, 300, 20), 'IP throttle resets once window expires');
+localAuthIpThrottleRecord($rlDb, $rlHash, $rlNow, 300);
+assertSame(1, count($rlDb->recorded), 'IP throttle records failed attempt via prepared upsert');
+assertSame($rlHash, $rlDb->recorded[0][':ip'] ?? null, 'IP throttle binds hashed IP (no raw IP)');
+
+$brokenRlDb = new class {
+    public function prepare(string $sql): never {
+        throw new RuntimeException('Base table login_rate_limit not found');
+    }
+};
+assertSame(0, localAuthIpThrottleCheck($brokenRlDb, $rlHash, $rlNow, 300, 20), 'IP throttle check gracefully falls back to 0 when table missing');
+localAuthIpThrottleRecord($brokenRlDb, $rlHash, $rlNow, 300);
+assertTrue(true, 'IP throttle record gracefully no-ops when table missing');
+assertTrue(
+    str_contains($localLoginSrc, 'localAuthIpThrottleCheck(') && str_contains($localLoginSrc, 'localAuthIpThrottleRecord('),
+    'auth/local-login.php enforces IP-scoped rate limiting'
+);
+
+// 14b. WPC-009: opt-in LISTMONK_DOUBLE_OPT_IN constant (default false; true sends unconfirmed + prevents enumeration)
+$nlListmonkStub = static function (bool $doubleOptIn, array $findResults, bool $loggedInOwn = false): string {
+    return sprintf(<<<'PHP'
+define('SHOW_NEWSLETTER', true);
+define('LISTMONK_URL', 'https://listmonk.example.test');
+define('LISTMONK_API_USER', 'website');
+define('LISTMONK_API_TOKEN', 'secret');
+define('LISTMONK_LIST_EN', 1);
+define('LISTMONK_LIST_FR', 2);
+define('LISTMONK_DOUBLE_OPT_IN', %s);
+function initLang(): void {}
+function getUiLang(): string { return 'en'; }
+function kcIsLoggedIn(): bool { return %s; }
+function kcUser(): array { return %s; }
+function apiJsonBody(): array { return ['email' => 'alice@example.test']; }
+require_once %s . '/includes/service-client.php';
+$GLOBALS['__lmReqs'] = [];
+$__findResults = %s;
+AcServiceClient::setDefault(new AcServiceClient(
+    static function (AcHttpRequest $req, ?string $tok) use ($__findResults): AcHttpResponse {
+        $GLOBALS['__lmReqs'][] = ['method' => $req->method, 'url' => $req->url, 'body' => $req->body];
+        if ($req->method === 'GET') {
+            return new AcHttpResponse(200, json_encode(['data' => ['results' => $__findResults]]));
+        }
+        return new AcHttpResponse(200, json_encode(['data' => ['id' => 1]]));
+    },
+    static fn(int $u, bool $f): ?string => null,
+    static function (bool $r): void {}
+));
+register_shutdown_function(static function (): void {
+    fwrite(STDERR, 'LM=' . json_encode($GLOBALS['__lmReqs']) . "\n");
+});
+PHP,
+        $doubleOptIn ? 'true' : 'false',
+        $loggedInOwn ? 'true' : 'false',
+        var_export($loggedInOwn ? ['email' => 'alice@example.test', 'username' => 'alice', 'sub' => 'sub-1'] : [], true),
+        var_export(dirname(__DIR__), true),
+        var_export($findResults, true)
+    );
+};
+
+$nlSingle = $runEndpoint($nlListmonkStub(false, []), 'api/v1/site/newsletter.php');
+assertSame(200, $nlSingle['reply']['status'] ?? null, 'newsletter single opt-in returns 200');
+assertSame('subscribed', $nlSingle['reply']['body']['status'] ?? null, 'newsletter single opt-in returns subscribed');
+if (preg_match('/LM=(.+)/', $nlSingle['stderr'], $lm)) {
+    $reqs = json_decode($lm[1], true);
+    $postBody = json_decode((string)($reqs[1]['body'] ?? ''), true);
+    assertSame(true, $postBody['preconfirm_subscriptions'] ?? null, 'single opt-in sets preconfirm_subscriptions=true');
+} else {
+    assertTrue(false, 'captured Listmonk single opt-in request');
+}
+
+$nlDoubleNew = $runEndpoint($nlListmonkStub(true, []), 'api/v1/site/newsletter.php');
+assertSame(200, $nlDoubleNew['reply']['status'] ?? null, 'newsletter double opt-in new email returns 200');
+assertSame('pending', $nlDoubleNew['reply']['body']['status'] ?? null, 'newsletter double opt-in returns pending');
+if (preg_match('/LM=(.+)/', $nlDoubleNew['stderr'], $lm)) {
+    $reqs = json_decode($lm[1], true);
+    $postBody = json_decode((string)($reqs[1]['body'] ?? ''), true);
+    assertSame(false, $postBody['preconfirm_subscriptions'] ?? null, 'double opt-in sets preconfirm_subscriptions=false');
+} else {
+    assertTrue(false, 'captured Listmonk double opt-in request');
+}
+
+$nlDoubleAlready = $runEndpoint($nlListmonkStub(true, [['id' => 9, 'status' => 'enabled', 'lists' => [['id' => 1, 'subscription_status' => 'confirmed']]]]), 'api/v1/site/newsletter.php');
+assertSame(200, $nlDoubleAlready['reply']['status'] ?? null, 'newsletter double opt-in normalizes already-subscribed to 200');
+assertSame('pending', $nlDoubleAlready['reply']['body']['status'] ?? null, 'newsletter double opt-in hides already status from anonymous callers');
+assertSame($nlDoubleNew['reply']['body']['message'] ?? null, $nlDoubleAlready['reply']['body']['message'] ?? null, 'newsletter double opt-in emits uniform copy for new and existing emails');
+
+$nlDoubleBlock = $runEndpoint($nlListmonkStub(true, [['id' => 9, 'status' => 'blocklisted', 'lists' => []]]), 'api/v1/site/newsletter.php');
+assertSame(200, $nlDoubleBlock['reply']['status'] ?? null, 'newsletter double opt-in hides blocklisted status from anonymous callers');
+assertSame('pending', $nlDoubleBlock['reply']['body']['status'] ?? null, 'newsletter double opt-in returns uniform pending for blocklisted email');
+
+// 14c. WPC-017: docker/stack/mirror-prod.php --mode=auto|api|ssr validation
+$mirrorProc = proc_open(
+    [PHP_BINARY, $rootDir . '/docker/stack/mirror-prod.php', '--mode=bogus'],
+    [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+    $mPipes
+);
+fclose($mPipes[0]);
+stream_get_contents($mPipes[1]);
+$mErr = (string)stream_get_contents($mPipes[2]);
+fclose($mPipes[1]);
+fclose($mPipes[2]);
+$mExit = proc_close($mirrorProc);
+assertSame(2, $mExit, 'mirror-prod.php rejects invalid --mode with exit code 2 before DB access');
+assertTrue(str_contains($mErr, 'invalid --mode'), 'mirror-prod.php explains invalid --mode on stderr');
+$mirrorSrc = (string)file_get_contents($rootDir . '/docker/stack/mirror-prod.php');
+assertTrue(str_contains($mirrorSrc, '/api/v1/site/bootstrap') && str_contains($mirrorSrc, "['auto', 'api', 'ssr']"), 'mirror-prod.php supports auto|api|ssr modes with site JSON API');
+
+// 14d. WPC-027: plugins-ci.yml expands feature PR scoping while keeping job keys
+$ciSrc = (string)file_get_contents($rootDir . '/.github/workflows/plugins-ci.yml');
+assertTrue(str_contains($ciSrc, 'cards|rebuilder|ownership'), 'plugins-ci.yml triggers frontend/e2e for cards/rebuilder/ownership changes');
+assertTrue(str_contains($ciSrc, 'tests/e2e/admin.spec.ts'), 'plugins-ci.yml triggers tests/e2e/admin.spec.ts for feature admin & card-referential changes');
+
+// 14e. WPC-033: rss.php, offline.php, uploads/.htaccess, Dockerfile, and zero PHP 8.5 no-op close calls
+assertTrue(str_contains((string)file_get_contents($rootDir . '/pages/rss.php'), '/pages/rss?lang='), 'pages/rss.php atom:link points to /pages/rss');
+assertTrue(str_contains((string)file_get_contents($rootDir . '/offline.php'), 'JSON_HEX_TAG'), 'offline.php encodes inline JSON with JSON_HEX_TAG');
+assertTrue(str_contains((string)file_get_contents($rootDir . '/uploads/.htaccess'), 'mod_authz_core.c'), 'uploads/.htaccess guards Apache 2.4 Require all denied');
+assertTrue(str_contains((string)file_get_contents($rootDir . '/Dockerfile'), 'sql/migrate.php'), 'Dockerfile comment references sql/migrate.php');
+
+$deprecatedCalls = [];
+$phpIter = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
+    new RecursiveDirectoryIterator($rootDir, FilesystemIterator::SKIP_DOTS),
+    static fn(SplFileInfo $f): bool => !($f->isDir() && in_array($f->getFilename(), ['.git', 'node_modules', 'vendor', 'dist'], true))
+));
+foreach ($phpIter as $f) {
+    if (!$f->isFile() || $f->getExtension() !== 'php') continue;
+    $rel = str_replace('\\', '/', substr($f->getPathname(), strlen($rootDir) + 1));
+    if ($rel === 'tests/SiteBffRegressionsTest.php') continue;
+    $src = (string)file_get_contents($f->getPathname());
+    if (preg_match('/\b(curl_close|finfo_close|imagedestroy)\s*\(/', $src, $dm)) {
+        $deprecatedCalls[] = $rel . ':' . $dm[1];
+    }
+}
+assertSame([], $deprecatedCalls, 'zero PHP 8.5 deprecated curl_close/finfo_close/imagedestroy calls remain across repo PHP files');
+
+// 14f. WPF-026: 4 legacy admin pages wire visual disabled states to adminCanEdit()
+foreach ([
+    'features/tournaments/admin/ranking.php',
+    'features/deck-vote/admin/results.php',
+    'features/hidden-creatures/admin/hunt.php',
+    'features/events/admin/settings.php',
+] as $adminRel) {
+    $aSrc = (string)file_get_contents($rootDir . '/' . $adminRel);
+    assertTrue(str_contains($aSrc, '$canEdit') && str_contains($aSrc, 'disabled'), "{$adminRel} disables mutation controls when !adminCanEdit()");
+}

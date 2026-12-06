@@ -67,6 +67,19 @@ jobs:
                 if [ -d "$mod_root/e2e" ]; then
                   specs+=("$mod_root/e2e/")
                 fi
+                case "$mod_id" in
+                  cards|rebuilder|ownership)
+                    if [ -d "frontend/e2e" ]; then
+                      specs+=("frontend/e2e/")
+                    fi
+                    ;;
+                esac
+                if [[ "$mod_id" == "card-referential" || "$path" =~ ^features/[A-Za-z0-9_-]+/admin/ ]] && [ -f "tests/e2e/admin.spec.ts" ]; then
+                  specs+=("tests/e2e/admin.spec.ts")
+                fi
+                if [[ "$path" == "$mod_root/spa-hooks.php" ]] && [ -f "tests/e2e/shell.spec.ts" ]; then
+                  specs+=("tests/e2e/shell.spec.ts")
+                fi
               else
                 shared=true
               fi

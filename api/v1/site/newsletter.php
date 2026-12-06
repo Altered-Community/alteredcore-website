@@ -14,17 +14,22 @@ if (!(defined('SHOW_NEWSLETTER') && SHOW_NEWSLETTER)) {
     ]);
 }
 
+$doubleOptIn = listmonkDoubleOptIn();
 $statusMessages = [
     'subscribed' => $nlLang === 'fr' ? 'Inscription confirmée, merci !' : 'Subscription confirmed, thank you!',
+    'pending'    => $nlLang === 'fr'
+        ? 'Si cette adresse peut être inscrite, un e-mail de confirmation vient d\'être envoyé.'
+        : 'If this address can be subscribed, a confirmation email has been sent.',
     'already'    => $nlLang === 'fr' ? 'Cette adresse est déjà inscrite.' : 'This email is already subscribed.',
 ];
 
 $in = spaSiteReadInput();
 if (!empty($in['_hp'])) {
+    $hpStatus = $doubleOptIn ? 'pending' : 'subscribed';
     apiReply(200, [
         'ok'      => true,
-        'status'  => 'subscribed',
-        'message' => $statusMessages['subscribed'],
+        'status'  => $hpStatus,
+        'message' => $statusMessages[$hpStatus],
     ]);
 }
 $cooldown = spaSiteCooldownRemaining('newsletter', 15);
@@ -67,8 +72,18 @@ if (listmonkEnabled()) {
             'source'        => 'website_home',
             'keycloak_id'   => $isOwnAccount ? (string)($nlUser['sub'] ?? '') : '',
             'subscribed_at' => gmdate('Y-m-d'),
-        ])
+        ]),
+        $doubleOptIn
     );
+    // In opt-in double opt-in mode, normalize unauthenticated replies to avoid email enumeration.
+    if ($doubleOptIn && !$isOwnAccount && in_array($nlResult, ['pending', 'subscribed', 'already', 'blocklisted'], true)) {
+        spaSiteMarkCooldown('newsletter');
+        apiReply(200, [
+            'ok'      => true,
+            'status'  => 'pending',
+            'message' => $statusMessages['pending'],
+        ]);
+    }
     if (isset($statusMessages[$nlResult])) {
         spaSiteMarkCooldown('newsletter');
         apiReply(200, [

@@ -93,6 +93,7 @@ unset($decks);
 
 $inputDate = fn(?DateTimeImmutable $d): string => $d ? $d->format('Y-m-d\TH:i') : '';
 $pct       = fn(?float $v): string => $v === null ? '–' : number_format($v * 100, 1, '.', '') . ' %';
+$canEdit   = adminCanEdit();
 ?>
 <div class="admin-header-bar">
     <h1><?= ac_icon('vote', 'me-2') ?>Deck contest vote</h1>
@@ -106,18 +107,18 @@ $pct       = fn(?float $v): string => $v === null ? '–' : number_format($v * 1
             <input type="hidden" name="action" value="window">
             <div class="ac-field">
                 <label class="ac-field__label" for="dcv-opens">Opens (Paris time)</label>
-                <input class="ac-input" type="datetime-local" id="dcv-opens" name="opens_at" value="<?= h($inputDate($opens)) ?>">
+                <input class="ac-input" type="datetime-local" id="dcv-opens" name="opens_at" value="<?= h($inputDate($opens)) ?>"<?= !$canEdit ? ' disabled' : '' ?>>
             </div>
             <div class="ac-field">
                 <label class="ac-field__label" for="dcv-closes">Closes (Paris time)</label>
-                <input class="ac-input" type="datetime-local" id="dcv-closes" name="closes_at" value="<?= h($inputDate($closes)) ?>">
+                <input class="ac-input" type="datetime-local" id="dcv-closes" name="closes_at" value="<?= h($inputDate($closes)) ?>"<?= !$canEdit ? ' disabled' : '' ?>>
             </div>
-            <div><button type="submit" class="ac-button">Save</button></div>
+            <div><button type="submit" class="ac-button"<?= !$canEdit ? ' disabled' : '' ?>>Save</button></div>
         </form>
         <form method="post">
             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
             <input type="hidden" name="action" value="refresh">
-            <button type="submit" class="ac-button ac-button--secondary"><?= ac_icon('refresh-cw') ?> Refresh the decklists from the decks API</button>
+            <button type="submit" class="ac-button ac-button--secondary"<?= !$canEdit ? ' disabled' : '' ?>><?= ac_icon('refresh-cw') ?> Refresh the decklists from the decks API</button>
             <span class="ac-text-small ac-text-muted">Run it if a builder changed a deck after its first display.</span>
         </form>
     </div>
@@ -149,7 +150,7 @@ $pct       = fn(?float $v): string => $v === null ? '–' : number_format($v * 1
                                 <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                                 <input type="hidden" name="action" value="toggle">
                                 <input type="hidden" name="id" value="<?= h($d['id']) ?>">
-                                <button type="submit" class="ac-button ac-button--secondary ac-button--sm"><?= $d['active'] ? 'Remove' : 'Restore' ?></button>
+                                <button type="submit" class="ac-button ac-button--secondary ac-button--sm"<?= !$canEdit ? ' disabled' : '' ?>><?= $d['active'] ? 'Remove' : 'Restore' ?></button>
                             </form>
                         </td>
                     </tr>

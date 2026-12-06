@@ -53,7 +53,7 @@ assertSame(true, count($schemaStmts) >= 40, 'schema.sql splits into all statemen
 
 $migrationFiles = glob($root . '/sql/migration_*.sql') ?: [];
 sort($migrationFiles, SORT_STRING);
-assertSame(true, count($migrationFiles) >= 18, 'discovers all sql/migration_*.sql files (' . count($migrationFiles) . ')');
+assertSame(true, count($migrationFiles) >= 19, 'discovers all sql/migration_*.sql files (' . count($migrationFiles) . ')');
 
 $allStmts = $schemaStmts;
 $countsByFile = [];
@@ -72,6 +72,19 @@ assertSame(2, $countsByFile['migration_013_hero_tier_list_nav.sql'] ?? 0, 'migra
 assertSame(1, $countsByFile['migration_014_admin_feature_permissions.sql'] ?? 0, 'migration_014 splits into 1 statement');
 assertSame(3, $countsByFile['migration_015_features_admin.sql'] ?? 0, 'migration_015 splits into 3 statements');
 assertSame(5, $countsByFile['migration_018_users_local_remember_index.sql'] ?? 0, 'migration_018 splits into 5 idempotent PREPARE statements');
+assertSame(1, $countsByFile['migration_019_login_rate_limit.sql'] ?? 0, 'migration_019 splits into 1 CREATE TABLE statement');
+
+$unquotedPlugin = [];
+foreach ($schemaStmts as $stmt) {
+    if (preg_match('/(?<!`)\{prefix\}plugin_[a-z0-9_]+/', $stmt, $um)) {
+        $unquotedPlugin[] = $um[0];
+    }
+}
+assertSame([], $unquotedPlugin, 'schema.sql backtick-quotes every {prefix}plugin_* SQL identifier (WPC-028)');
+assertTrue(
+    str_contains((string)file_get_contents($root . '/sql/schema.sql'), 'CREATE TABLE IF NOT EXISTS `{prefix}login_rate_limit`'),
+    'schema.sql defines {prefix}login_rate_limit (WPC-007)'
+);
 
 $allowedStarts = ['CREATE', 'INSERT', 'UPDATE', 'DELETE', 'ALTER', 'DROP', 'SET', 'PREPARE', 'EXECUTE', 'DEALLOCATE'];
 $badStarts = [];

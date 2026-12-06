@@ -43,7 +43,7 @@ For a change to something that already exists (spacing, order of the buttons, a 
 action is shown), compare variants on the real screens rather than on artboards: they render with the
 real components, data and CSS.
 
-1. **Scenario.** A module in `tests/e2e/variants/` (example: `sheet-secondary-action.mjs`): the scenes
+1. **Scenario.** A module in `tests/e2e/variants/` (e.g. `tests/e2e/variants/<scenario>.mjs`): the scenes
    (URL + steps up to the state to show), the variants (CSS added to the page, `''` for the current
    state), the user and the viewports.
 2. **Boards.** With the stack up (`README.md` § Full stack):

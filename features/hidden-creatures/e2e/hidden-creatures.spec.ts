@@ -2,7 +2,7 @@
 // once its page was shown, the event and link triggers. Runs against the test spots of fixtures.php (the real ones live
 // in the admin), created by the stack when AC_STACK_SEED=1; skipped otherwise.
 import { createServerDeck } from '../../../frontend/e2e/rebuilder/decks';
-import { csrfOf, evidence, expect, login, setBeta, test, type Page } from '../../../tests/e2e/fixtures';
+import { csrfOf, evidence, expect, login, test, type Page } from '../../../tests/e2e/fixtures';
 
 /** Test spots (fixtures.php): their pages and triggers. */
 const LOAD_PAGE = '/pages/news?lang=fr'; // e2e-load, code E2E-CODE
@@ -136,7 +136,6 @@ test('a link spot: the creature is there when the visitor comes back from the si
 });
 
 test('a signed-in player finds the Test hand creature, then another: recorded on the account', async ({ page, compact }) => {
-  await setBeta(page, true);
   await login(page, 'alice', LOAD_PAGE);
   await skipWithoutFixtures(page);
   const id = await page.goto('/pages/decks?lang=fr').then(() => createServerDeck(page, `E2E creatures ${Date.now()}`));

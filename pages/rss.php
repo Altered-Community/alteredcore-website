@@ -34,7 +34,7 @@ $feedTitle = $siteName . ' – News';
 $feedDesc  = $lang === 'fr'
     ? 'Les dernières actualités de ' . $siteName
     : 'Latest news from ' . $siteName;
-$feedLink  = $siteUrl . '/api/rss?lang=' . $lang;
+$feedLink  = $siteUrl . '/pages/rss?lang=' . $lang;
 
 header('Content-Type: application/rss+xml; charset=UTF-8');
 header('Cache-Control: public, max-age=1800');
@@ -62,9 +62,9 @@ echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
     }
 
     $link    = $siteUrl . '/pages/news-detail?slug=' . rawurlencode((string) ($news['slug'] ?? ''));
-    $pubDate = !empty($news['published_at'])
-        ? date('r', strtotime($news['published_at']))
-        : date('r', strtotime($news['created_at']));
+    $pubRaw  = !empty($news['published_at']) ? (string)$news['published_at'] : (string)($news['created_at'] ?? '');
+    $pubTs   = $pubRaw !== '' ? strtotime($pubRaw) : false;
+    $pubDate = date('r', $pubTs !== false ? $pubTs : time());
 
     $imageUrl = !empty($news['image'])
         ? $siteUrl . '/' . ltrim($news['image'], '/')

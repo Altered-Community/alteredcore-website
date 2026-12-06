@@ -505,7 +505,7 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
             foreach ($artUrls[$ref] as $url) if (isset($arts[$url]) && ($art = deckImageDecode($arts[$url]))) break;
             if (!$art) $complete = false;
             $face = deckUniqueRender($faces[$ref], $art, $uniqueLang);
-            if ($art) imagedestroy($art);
+            unset($art);
             return $face;
         }
         $image = deckImageDecode($got[$urls[$ref]] ?? null);
@@ -536,7 +536,7 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
             $icon = is_file($iconFile) && function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($iconFile) : null;
             if ($icon) {
                 imagecopyresampled($im, $icon, deckImageK($bx), deckImageK($by), 0, 0, deckImageK(22), deckImageK(22), imagesx($icon), imagesy($icon));
-                imagedestroy($icon);
+                unset($icon);
             }
             deckImageText($im, $fBody, 14, $bx + 30, $by + 6, $white, $txt['biomes'][$biome]);
             $value = (string)$total;
@@ -589,8 +589,7 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
         $artW = (int)round(DECK_IMAGE_BANNER * 640 / 227);
         $art  = deckImageThumb($heroImg, $artW, DECK_IMAGE_BANNER, 0, $region);
         deckImageCopy($im, $art, 0, 0);
-        imagedestroy($art);
-        imagedestroy($heroImg);
+        unset($art, $heroImg);
         // The fade: a column of the faction's colour per pixel, from transparent to opaque.
         $fadeW = deckImageK(DECK_IMAGE_FADE);
         $fromX = deckImageK($artW - DECK_IMAGE_FADE);
@@ -687,7 +686,7 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
                     if (!isset($thumbs[$ref])) {
                         $source = $load($ref);
                         $thumbs[$ref] = $source ? deckImageThumb($source, $grid['w'], $grid['h'], $radius) : false;
-                        if ($source) imagedestroy($source);
+                        unset($source);
                     }
                     if ($thumbs[$ref]) {
                         deckImageCopy($im, $thumbs[$ref], $sx, $cy);
@@ -708,9 +707,9 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
             }
             $sx0 += $grid['widths'][$i] + $grid['sep'];
         }
-        imagedestroy($drop);
+        unset($drop);
     }
-    foreach (array_filter($thumbs) as $gd) imagedestroy($gd);
+    unset($thumbs);
     return $im;
 }
 
@@ -722,11 +721,70 @@ function deckImageSiteUrl(): string {
     return deckPreviewSiteUrl();
 }
 
-/** Cache file of a deck version's image for an origin; null without a writable cache directory. */
-function deckImageCachePath(string $id, string $lang, string $version, string $siteUrl): ?string {
-    $dir = sys_get_temp_dir() . '/alteredcore-deck-image';
+/** Directory holding cached public deck preview JPEGs; null when unavailable/unwritable. */
+function deckImageCacheDir(?string $overrideDir = null): ?string {
+    $dir = $overrideDir ?? (sys_get_temp_dir() . '/alteredcore-deck-image');
     if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) return null;
-    return $dir . '/' . deckImageCachePrefix($id, $lang, $siteUrl) . $version . '-' . DECK_IMAGE_VERSION . '.jpg';
+    return $dir;
+}
+
+/**
+ * Max on-disk cache TTL in seconds for public deck preview JPEGs before
+ * revalidating visibility/existence against the Decks API (default 24h; 0 disables cache reuse).
+ */
+function deckImageCacheTtl(): int {
+    if (defined('DECK_IMAGE_CACHE_TTL')) {
+        return max(0, (int)DECK_IMAGE_CACHE_TTL);
+    }
+    return 86400;
+}
+
+/** True when `$file` exists and is younger than `$ttl` seconds. */
+function deckImageCacheIsFresh(string $file, ?int $ttl = null, ?int $now = null): bool {
+    $ttl = $ttl ?? deckImageCacheTtl();
+    if ($ttl <= 0 || !is_file($file)) return false;
+    $mtime = @filemtime($file);
+    if ($mtime === false) return false;
+    $now = $now ?? time();
+    return ($now - $mtime) < $ttl;
+}
+
+/** Delete every cached JPEG for a deck/language/origin (e.g. after switching private or deletion). */
+function deckImagePurgeDeckCache(string $id, string $lang, string $siteUrl, ?string $dir = null): int {
+    $cacheDir = $dir ?? (sys_get_temp_dir() . '/alteredcore-deck-image');
+    if (!is_dir($cacheDir)) return 0;
+    $deleted = 0;
+    foreach (glob($cacheDir . '/' . deckImageCachePrefix($id, $lang, $siteUrl) . '*.jpg') ?: [] as $old) {
+        if (@unlink($old)) $deleted++;
+    }
+    return $deleted;
+}
+
+/**
+ * Lightweight bounded sweep removing expired `*.jpg` cache files from `$dir`.
+ * Capped by `$maxDelete` so opportunistic cleanup on a revalidation/render never stalls.
+ */
+function deckImagePurgeStaleFiles(?string $dir = null, ?int $ttl = null, ?int $now = null, int $maxDelete = 20): int {
+    $cacheDir = $dir ?? (sys_get_temp_dir() . '/alteredcore-deck-image');
+    $ttl = $ttl ?? deckImageCacheTtl();
+    if ($ttl <= 0 || $maxDelete <= 0 || !is_dir($cacheDir)) return 0;
+    $now = $now ?? time();
+    $deleted = 0;
+    foreach (glob($cacheDir . '/*.jpg') ?: [] as $path) {
+        if ($deleted >= $maxDelete) break;
+        $mtime = @filemtime($path);
+        if ($mtime !== false && ($now - $mtime) >= $ttl && @unlink($path)) {
+            $deleted++;
+        }
+    }
+    return $deleted;
+}
+
+/** Cache file of a deck version's image for an origin; null without a writable cache directory. */
+function deckImageCachePath(string $id, string $lang, string $version, string $siteUrl, ?string $dir = null): ?string {
+    $cacheDir = deckImageCacheDir($dir);
+    if ($cacheDir === null) return null;
+    return $cacheDir . '/' . deckImageCachePrefix($id, $lang, $siteUrl) . $version . '-' . DECK_IMAGE_VERSION . '.jpg';
 }
 
 /**
@@ -789,26 +847,36 @@ function deckImageFile(array $deck, string $lang, string $siteUrl = '', bool $ca
     // A guest deck (no id) has no page: no QR code.
     $deckUrl = $siteUrl !== '' && deckPreviewValidId($id) ? $siteUrl . BASE_URL . '/pages/deck?' . http_build_query(['id' => $id]) : '';
     if ($file === null) return null;
-    if (!$cache) {
+    if (!$cache || deckImageCacheTtl() <= 0) {
         $im  = deckImageRender($deck, $lang, $complete, $deckUrl);
         $tmp = $file . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
         $ok  = imagejpeg($im, $tmp, 85);
-        imagedestroy($im);
+        unset($im);
         if (!$ok) {
             @unlink($tmp);
             return null;
         }
         return ['file' => $tmp, 'temporary' => true];
     }
-    if (is_file($file)) return ['file' => $file, 'temporary' => false];
+    if (is_file($file)) {
+        // Caller already validated that this public deck still exists at this version: refresh mtime if expired.
+        if (!deckImageCacheIsFresh($file)) {
+            @touch($file);
+            deckImagePurgeStaleFiles(dirname($file));
+        }
+        return ['file' => $file, 'temporary' => false];
+    }
     $lock = fopen($file . '.lock', 'c');
     if ($lock) flock($lock, LOCK_EX);
     try {
-        if (is_file($file)) return ['file' => $file, 'temporary' => false];
+        if (is_file($file)) {
+            if (!deckImageCacheIsFresh($file)) @touch($file);
+            return ['file' => $file, 'temporary' => false];
+        }
         $im  = deckImageRender($deck, $lang, $complete, $deckUrl);
         $tmp = $file . '.' . getmypid() . '.tmp';
         $ok  = imagejpeg($im, $tmp, 85);
-        imagedestroy($im);
+        unset($im);
         if (!$ok) {
             @unlink($tmp);
             return null;
@@ -821,6 +889,7 @@ function deckImageFile(array $deck, string $lang, string $siteUrl = '', bool $ca
         foreach (glob(dirname($file) . '/' . deckImageCachePrefix($id, $lang, $siteUrl) . '*.jpg') ?: [] as $old) {
             if ($old !== $file) @unlink($old);
         }
+        deckImagePurgeStaleFiles(dirname($file));
         return ['file' => $file, 'temporary' => false];
     } finally {
         if ($lock) {

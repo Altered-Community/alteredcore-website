@@ -479,6 +479,8 @@ if ($editBrandId !== '') {
 }
 $frontierLogoUrl = reFrontierLogoUrl();
 $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
+$canEdit = adminCanEdit();
+$canDelete = adminCanDelete();
 ?>
 
 <div class="admin-header-bar">
@@ -493,6 +495,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
 
     <form method="post">
         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+        <fieldset<?= !$canEdit ? ' disabled' : '' ?> class="border-0 p-0 m-0">
 
         <div class="mb-3">
             <label class="form-label fw-semibold"><?= h($txt['label_api_key']) ?></label>
@@ -521,6 +524,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
                 <?= h($txt['btn_test']) ?>
             </button>
         </div>
+        </fieldset>
     </form>
 </div>
 
@@ -553,9 +557,9 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
                 <input type="file"
                        name="bga_json"
                        class="form-control form-control-sm"
-                       accept=".json,application/json">
+                       accept=".json,application/json"<?= !$canEdit ? ' disabled' : '' ?>>
             </div>
-            <button type="submit" name="action" value="upload_bga" class="ac-button ac-button--sm">
+            <button type="submit" name="action" value="upload_bga" class="ac-button ac-button--sm"<?= !$canEdit ? ' disabled' : '' ?>>
                 <?= ac_icon('upload', 'me-1') ?>
                 <?= h($txt['bga_btn_upload']) ?>
             </button>
@@ -580,6 +584,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
     <form method="post">
         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
         <input type="hidden" name="action" value="add_bga">
+        <fieldset<?= !$canEdit ? ' disabled' : '' ?> class="border-0 p-0 m-0">
 
         <div class="row g-3">
             <div class="col-md-4">
@@ -663,6 +668,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
                 </button>
             </div>
         </div>
+        </fieldset>
     </form>
 </div>
 
@@ -708,7 +714,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="action" value="delete_frontier_season">
                             <input type="hidden" name="frontier_id" value="<?= h($season['id']) ?>">
-                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <button type="submit" class="btn btn-sm btn-outline-danger"<?= !$canDelete ? ' disabled' : '' ?>>
                                 <?= h($txt['frontier_btn_delete']) ?>
                             </button>
                         </form>
@@ -733,6 +739,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
         <?php if ($editFrontier): ?>
         <input type="hidden" name="frontier_id" value="<?= h($editFrontier['id']) ?>">
         <?php endif; ?>
+        <fieldset<?= !$canEdit ? ' disabled' : '' ?> class="border-0 p-0 m-0">
 
         <div class="row g-3">
             <div class="col-md-6">
@@ -776,6 +783,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
                 <?php endif; ?>
             </div>
         </div>
+        </fieldset>
     </form>
 </div>
 
@@ -804,9 +812,9 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
         <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-end flex-grow-1">
             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
             <div class="flex-grow-1" style="min-width:200px">
-                <input type="file" name="frontier_logo" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" required>
+                <input type="file" name="frontier_logo" class="form-control form-control-sm" accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif" required<?= !$canEdit ? ' disabled' : '' ?>>
             </div>
-            <button type="submit" name="action" value="upload_frontier_logo" class="ac-button ac-button--sm">
+            <button type="submit" name="action" value="upload_frontier_logo" class="ac-button ac-button--sm"<?= !$canEdit ? ' disabled' : '' ?>>
                 <?= ac_icon('upload', 'me-1') ?>
                 <?= h($txt['logos_btn_upload']) ?>
             </button>
@@ -814,7 +822,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
         <?php if ($frontierLogoCustom): ?>
         <form method="post" onsubmit="return confirm(<?= json_encode($txt['logos_restore_confirm'], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>);">
             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
-            <button type="submit" name="action" value="restore_frontier_logo" class="btn btn-sm btn-outline-danger">
+            <button type="submit" name="action" value="restore_frontier_logo" class="btn btn-sm btn-outline-danger"<?= !$canDelete ? ' disabled' : '' ?>>
                 <?= h($txt['logos_btn_restore']) ?>
             </button>
         </form>
@@ -879,7 +887,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="action" value="delete_event_brand">
                             <input type="hidden" name="brand_id" value="<?= h($brand['id']) ?>">
-                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <button type="submit" class="btn btn-sm btn-outline-danger"<?= !$canDelete ? ' disabled' : '' ?>>
                                 <?= h($txt['logos_btn_delete']) ?>
                             </button>
                         </form>
@@ -902,6 +910,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
         <?php if ($editBrand): ?>
         <input type="hidden" name="brand_id" value="<?= h($editBrand['id']) ?>">
         <?php endif; ?>
+        <fieldset<?= !$canEdit ? ' disabled' : '' ?> class="border-0 p-0 m-0">
 
         <div class="row g-3">
             <div class="col-md-6">
@@ -957,6 +966,7 @@ $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
                 <?php endif; ?>
             </div>
         </div>
+        </fieldset>
     </form>
 </div>
 <script>

@@ -442,6 +442,9 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
 
     $services = [
         'cards'   => spaPublicServiceUrl('CARDS_API'),
+        // Intentionally falls back to the public read-only CardApi host when CARDAPI_URL /
+        // CARDAPI_PUBLIC_URL are left empty (e.g. preprod/local dev without a local CardApi);
+        // admin referential endpoints still require an explicit CARDAPI_URL + CARDAPI_ADMIN_KEY.
         'cardApi' => spaPublicServiceUrl('CARDAPI') ?: 'https://cardapi.altered.re',
         'cdn'     => spaPublicServiceUrl('CDN'),
         'uniques' => spaPublicServiceUrl('UNIQUES_API'),

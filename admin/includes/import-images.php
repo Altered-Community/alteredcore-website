@@ -76,7 +76,6 @@ function importImageSave(string $src): ?string
         $allowed = defined('UPLOAD_ALLOWED_MIME') ? UPLOAD_ALLOWED_MIME : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
         $finfo   = finfo_open(FILEINFO_MIME_TYPE);
         $mime    = finfo_file($finfo, $tmp);
-        finfo_close($finfo);
         if (!in_array($mime, $allowed, true) || !@getimagesize($tmp)) {
             return null;
         }
@@ -139,7 +138,7 @@ function importImageDownload(string $url, string $dest, int $maxSize): bool
         $ok       = curl_exec($ch);
         $code     = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $location = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
-        curl_close($ch);
+        unset($ch);
         fclose($fh);
 
         if ($ok && $code >= 300 && $code < 400 && $location !== '') {

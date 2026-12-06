@@ -223,15 +223,51 @@ final class AuthSessionManager
         $this->expireAuthCookie('local_remember');
     }
 
+    /**
+     * Cookie path for `kc_remember` and `local_remember`.
+     * Defaults to `'/'` for backward compatibility with active subdirectory cookies.
+     * Define `AUTH_COOKIE_SCOPE_BASE_PATH = true` to isolate remember cookies per
+     * `BASE_URL` installation path (matching the PHP session cookie `$__basePath`).
+     * `ac_global_logout` intentionally remains scoped to `'/'`.
+     */
+    public function rememberCookiePath(): string
+    {
+        if (!(bool)$this->cfg('AUTH_COOKIE_SCOPE_BASE_PATH', false)) {
+            return '/';
+        }
+        $base = trim((string)$this->cfg('BASE_URL', ''));
+        if ($base === '' || $base === '/') {
+            return '/';
+        }
+        return '/' . trim($base, '/') . '/';
+    }
+
+    /**
+     * All cookie paths to expire when clearing a remember cookie.
+     * When `AUTH_COOKIE_SCOPE_BASE_PATH` is enabled on a subdirectory install, clears
+     * both the scoped installation path and the legacy root `'/'` path.
+     *
+     * @return string[]
+     */
+    public function rememberCookieExpirePaths(): array
+    {
+        $scoped = $this->rememberCookiePath();
+        return $scoped === '/' ? ['/'] : [$scoped, '/'];
+    }
+
     private function expireAuthCookie(string $cookieName): void
     {
-        ($this->cookieWriter)($cookieName, '', [
-            'expires'  => $this->now() - 3600,
-            'path'     => '/',
-            'secure'   => ($this->isHttps)(),
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        $expires = $this->now() - 3600;
+        $secure  = ($this->isHttps)();
+        foreach ($this->rememberCookieExpirePaths() as $path) {
+            ($this->cookieWriter)($cookieName, '', [
+                'expires'  => $expires,
+                'path'     => $path,
+                'secure'   => $secure,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
         $cookies = &$this->cookies();
         unset($cookies[$cookieName]);
     }
@@ -454,7 +490,7 @@ final class AuthSessionManager
         $value          = $this->encrypt((string)json_encode(['uid' => $userId, 'exp' => $expires]));
         ($this->cookieWriter)('kc_remember', $value, [
             'expires'  => $expires,
-            'path'     => '/',
+            'path'     => $this->rememberCookiePath(),
             'secure'   => ($this->isHttps)(),
             'httponly' => true,
             'samesite' => 'Lax',
@@ -689,7 +725,7 @@ final class AuthSessionManager
             ))->execute([':tok' => hash('sha256', $newToken), ':exp' => $newExpiry, ':id' => (int)$user['id']]);
             ($this->cookieWriter)('local_remember', $newToken, [
                 'expires'  => $newExpiry,
-                'path'     => '/',
+                'path'     => $this->rememberCookiePath(),
                 'secure'   => ($this->isHttps)(),
                 'httponly' => true,
                 'samesite' => 'Lax',

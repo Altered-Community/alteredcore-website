@@ -264,8 +264,6 @@ function deckUniquePaste($im, string $file, float $cx, float $cy, float $w, ?flo
     if ($white) imagefilter($dst, IMG_FILTER_BRIGHTNESS, 255);
     imagealphablending($im, true);
     imagecopy($im, $dst, (int)round($cx - $w / 2), (int)round($cy - $h / 2), 0, 0, imagesx($dst), imagesy($dst));
-    imagedestroy($src);
-    imagedestroy($dst);
 }
 
 /**

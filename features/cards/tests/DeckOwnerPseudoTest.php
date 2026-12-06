@@ -4,11 +4,6 @@
 
 require_once __DIR__ . '/../includes/deck-preview/preview.php';
 
-assertSame('Polux', cacDeckOwnerPseudo(['owner' => ['pseudo' => ' Polux ']]), 'owner: pseudo trimmed');
-assertSame(null, cacDeckOwnerPseudo(['owner' => ['pseudo' => null]]), 'owner: null pseudo');
-assertSame(null, cacDeckOwnerPseudo(['owner' => ['pseudo' => '  ']]), 'owner: blank pseudo');
-assertSame(null, cacDeckOwnerPseudo(['user' => []]), 'owner: private context (no owner)');
-
 assertSame('Polux', deckPreviewAuthor(['owner' => ['pseudo' => 'Polux'], 'user' => []]), 'preview author: owner.pseudo (decks API sends user: [])');
 assertSame('Polux', deckPreviewAuthor(['owner' => ['pseudo' => 'Polux'], 'user' => ['username' => 'Other']]), 'preview author: owner.pseudo wins over user.username');
 assertSame('Legacy', deckPreviewAuthor(['user' => ['username' => 'Legacy']]), 'preview author: user.username of the older API');

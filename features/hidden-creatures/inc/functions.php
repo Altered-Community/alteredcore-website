@@ -170,8 +170,6 @@ function hcPrepareImage(string $path, string $creature, string $variant): string
     if (!is_dir($dir) && !@mkdir($dir, 0755, true)) return $path;
     $name = $creature . '-' . $variant . '-' . substr(md5($path . filemtime($source)), 0, 8) . '.webp';
     $ok = imagewebp($out, $dir . '/' . $name, 85);
-    imagedestroy($image);
-    imagedestroy($out);
     return $ok ? 'uploads/' . HC_IMAGE_FOLDER . '/' . $name : $path;
 }
 

@@ -125,3 +125,52 @@ assertSame('/pages/card?ref=ABC&card_lang=en', ($scanHooks['redirects'])('/pages
 
 $rebHooks = require dirname(__DIR__, 2) . '/rebuilder/spa-hooks.php';
 assertSame(null, ($rebHooks['redirects'])('/pages/rebuilder', ['id' => ['bad']]), 'rebuilder redirect ignores array id param');
+
+// ── WPF-018: deck preview JPEG bounded cache TTL, per-deck purge, and stale-file cleanup ──
+assertSame(86400, deckImageCacheTtl(), 'deckImageCacheTtl defaults to 86400s (24h)');
+$tmpCacheDir = sys_get_temp_dir() . '/ac-deck-img-ttl-' . bin2hex(random_bytes(4));
+mkdir($tmpCacheDir, 0775, true);
+try {
+    $siteOrigin = 'https://altered.example.test';
+    $deckIdA    = '01900000-0000-7000-8000-00000000000a';
+    $deckIdB    = '01900000-0000-7000-8000-00000000000b';
+    $fileA1     = deckImageCachePath($deckIdA, 'en', 'aaaaaaaaaa', $siteOrigin, $tmpCacheDir);
+    $fileA2     = deckImageCachePath($deckIdA, 'en', 'bbbbbbbbbb', $siteOrigin, $tmpCacheDir);
+    $fileB1     = deckImageCachePath($deckIdB, 'en', 'cccccccccc', $siteOrigin, $tmpCacheDir);
+    file_put_contents($fileA1, 'jpg-a1');
+    file_put_contents($fileA2, 'jpg-a2');
+    file_put_contents($fileB1, 'jpg-b1');
+
+    $nowTs = 1700010000;
+    touch($fileA1, $nowTs - 100);     // fresh under 3600s TTL
+    touch($fileA2, $nowTs - 3600);    // exact boundary -> expired
+    touch($fileB1, $nowTs - 90000);   // expired under both 3600s and 86400s TTL
+
+    assertSame(true, deckImageCacheIsFresh($fileA1, 3600, $nowTs), 'deckImageCacheIsFresh returns true for file younger than TTL');
+    assertSame(false, deckImageCacheIsFresh($fileA2, 3600, $nowTs), 'deckImageCacheIsFresh returns false at exact TTL boundary');
+    assertSame(false, deckImageCacheIsFresh($fileA1, 0, $nowTs), 'deckImageCacheIsFresh returns false when TTL is 0');
+    assertSame(false, deckImageCacheIsFresh($tmpCacheDir . '/missing.jpg', 3600, $nowTs), 'deckImageCacheIsFresh returns false for missing file');
+
+    // Bounded stale sweep removes at most $maxDelete expired files and never touches fresh ones
+    $swept1 = deckImagePurgeStaleFiles($tmpCacheDir, 3600, $nowTs, 1);
+    assertSame(1, $swept1, 'deckImagePurgeStaleFiles respects maxDelete=1 cap');
+    assertSame(true, is_file($fileA1), 'deckImagePurgeStaleFiles keeps fresh file');
+
+    // Re-create A2 so per-deck purge verifies all versions of deck A are removed while deck B remains
+    file_put_contents($fileA2, 'jpg-a2');
+    file_put_contents($fileB1, 'jpg-b1');
+    $purgedA = deckImagePurgeDeckCache($deckIdA, 'en', $siteOrigin, $tmpCacheDir);
+    assertSame(2, $purgedA, 'deckImagePurgeDeckCache removes all cached versions of target deck');
+    assertSame(false, is_file($fileA1), 'deck A v1 removed on purge');
+    assertSame(false, is_file($fileA2), 'deck A v2 removed on purge');
+    assertSame(true, is_file($fileB1), 'deck B cache untouched when purging deck A');
+
+    // Static contract check on deck-image.php revalidation + purge flow
+    $diSrc = (string)file_get_contents(dirname(__DIR__) . '/api/deck-image.php');
+    assertTrue(str_contains($diSrc, 'deckImageCacheIsFresh('), 'deck-image.php checks TTL freshness on cache hits');
+    assertTrue(str_contains($diSrc, 'deckImagePurgeDeckCache('), 'deck-image.php purges cached JPEGs when deck turns private or 404s');
+    assertTrue(str_contains($diSrc, 'deckImagePurgeStaleFiles('), 'deck-image.php runs opportunistic stale-file cleanup on revalidation');
+} finally {
+    foreach (glob($tmpCacheDir . '/*') ?: [] as $p) @unlink($p);
+    @rmdir($tmpCacheDir);
+}

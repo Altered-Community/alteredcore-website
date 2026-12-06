@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'keycloak_id'   => (string)($kcU['sub'] ?? ''),
                 'subscribed_at' => gmdate('Y-m-d'),
             ]));
-            $ok = in_array($res, ['subscribed', 'already'], true);
+            $ok = in_array($res, ['subscribed', 'already', 'pending'], true);
             $httpStatus = $ok ? 200 : ($res === 'blocklisted' ? 403 : 502);
             $errMsg = $ok
                 ? null

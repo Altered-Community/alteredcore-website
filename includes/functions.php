@@ -187,7 +187,6 @@ function validateImageUpload(array $file): ?string {
     $allowed = defined('UPLOAD_ALLOWED_MIME') ? UPLOAD_ALLOWED_MIME : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
     $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mime  = finfo_file($finfo, $file['tmp_name']);
-    finfo_close($finfo);
     if (!in_array($mime, $allowed, true)) {
         return 'Unsupported format (JPG, PNG, WebP, GIF).';
     }
@@ -198,7 +197,6 @@ function imageExtFromMime(string $tmpPath): string {
     static $map = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
     $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mime  = finfo_file($finfo, $tmpPath);
-    finfo_close($finfo);
     return $map[$mime] ?? 'jpg';
 }
 
@@ -206,7 +204,6 @@ function imageConvertToWebp(string $tmpPath, string $destDir, string $basename, 
     if (!function_exists('imagewebp')) return false;
     $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mime  = finfo_file($finfo, $tmpPath);
-    finfo_close($finfo);
     if ($mime === 'image/jpeg')     $im = imagecreatefromjpeg($tmpPath);
     elseif ($mime === 'image/png')  $im = imagecreatefrompng($tmpPath);
     elseif ($mime === 'image/webp') $im = imagecreatefromwebp($tmpPath);
@@ -223,12 +220,10 @@ function imageConvertToWebp(string $tmpPath, string $destDir, string $basename, 
         imagefilledrectangle($newIm, 0, 0, $maxWidth - 1, $newH - 1,
             imagecolorallocatealpha($newIm, 0, 0, 0, 127));
         imagecopyresampled($newIm, $im, 0, 0, 0, 0, $maxWidth, $newH, $w, $h);
-        imagedestroy($im);
         $im = $newIm;
     }
     $filename = $basename . '.webp';
     $ok = imagewebp($im, $destDir . $filename, 85);
-    imagedestroy($im);
     return $ok ? $filename : false;
 }
 

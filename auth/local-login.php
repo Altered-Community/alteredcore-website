@@ -26,10 +26,12 @@ if (!csrfValid($csrf)) {
     localAuthFail($wantsJson, 403, 'Invalid form token.', '/pages/login');
 }
 
-// Lightweight session-scoped brute-force throttle (10 failures per 5-minute window).
+// Lightweight brute-force throttle: session-scoped (10 / 5 min) + IP-scoped DB table (20 / 5 min).
 $now = time();
 $failWindow = 300;
 $failMax = 10;
+$ipFailMax = 20;
+$ipHash = localAuthClientIpHash();
 $recentFails = array_values(array_filter(
     is_array($_SESSION['_ac_login_fails'] ?? null) ? $_SESSION['_ac_login_fails'] : [],
     static fn($ts): bool => is_int($ts) && ($now - $ts) < $failWindow
@@ -48,12 +50,19 @@ $remember   = !empty($in['remember_me']);
 if ($identifier === '' || $password === '') {
     localAuthFail($wantsJson, 422, 'Please fill in all fields.', '/pages/login');
 }
-if (strlen($identifier) > 254 || strlen($password) > 256) {
-    $_SESSION['_ac_login_fails'][] = $now;
-    localAuthFail($wantsJson, 401, 'Incorrect credentials.', '/pages/login');
-}
 
 $db = getDB();
+$ipRetryAfter = localAuthIpThrottleCheck($db, $ipHash, $now, $failWindow, $ipFailMax);
+if ($ipRetryAfter > 0) {
+    header('Retry-After: ' . $ipRetryAfter);
+    localAuthFail($wantsJson, 429, 'Too many login attempts. Please try again shortly.', '/pages/login');
+}
+
+if (strlen($identifier) > 254 || strlen($password) > 256) {
+    $_SESSION['_ac_login_fails'][] = $now;
+    localAuthIpThrottleRecord($db, $ipHash, $now, $failWindow);
+    localAuthFail($wantsJson, 401, 'Incorrect credentials.', '/pages/login');
+}
 
 // Check super admin account first (admin_username + admin_password_hash)
 $stmt = $db->prepare(q(
@@ -82,6 +91,7 @@ if ($adminUser && password_verify($password, $adminUser['admin_password_hash']))
 // In Keycloak mode, only break-glass super-admin accounts (`admin_username`) may sign in here.
 if (defined('KC_URL') && KC_URL !== '') {
     $_SESSION['_ac_login_fails'][] = $now;
+    localAuthIpThrottleRecord($db, $ipHash, $now, $failWindow);
     localAuthFail($wantsJson, 401, 'Incorrect credentials.', '/pages/login');
 }
 
@@ -97,6 +107,7 @@ $user = $stmt->fetch();
 
 if (!$user || !password_verify($password, $user['local_password_hash'])) {
     $_SESSION['_ac_login_fails'][] = $now;
+    localAuthIpThrottleRecord($db, $ipHash, $now, $failWindow);
     localAuthFail($wantsJson, 401, 'Incorrect credentials.', '/pages/login');
 }
 
@@ -120,9 +131,12 @@ if ($remember) {
     $db->prepare(q("UPDATE {users} SET local_remember_token = :tok, local_remember_expiry = :exp WHERE id = :id"))
        ->execute([':tok' => hash('sha256', $token), ':exp' => $expiry, ':id' => $user['id']]);
     $secure = request_is_https();
+    $cookiePath = class_exists('AuthSessionManager')
+        ? AuthSessionManager::default()->rememberCookiePath()
+        : '/';
     setcookie('local_remember', $token, [
         'expires'  => $expiry,
-        'path'     => '/',
+        'path'     => $cookiePath,
         'secure'   => $secure,
         'httponly' => true,
         'samesite' => 'Lax',

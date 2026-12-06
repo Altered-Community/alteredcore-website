@@ -21,6 +21,16 @@ function listmonkEnabled(): bool
         && defined('LISTMONK_LIST_EN') && defined('LISTMONK_LIST_FR');
 }
 
+/**
+ * Opt-in double opt-in flag (`LISTMONK_DOUBLE_OPT_IN`, defaults to `false` so
+ * existing single opt-in confirmation copy and Listmonk single opt-in lists
+ * stay unchanged until operators flip it in `config.local.php`).
+ */
+function listmonkDoubleOptIn(): bool
+{
+    return defined('LISTMONK_DOUBLE_OPT_IN') && (bool)LISTMONK_DOUBLE_OPT_IN;
+}
+
 function listmonkListIds(): array
 {
     return [(int)LISTMONK_LIST_EN, (int)LISTMONK_LIST_FR];
@@ -77,13 +87,17 @@ function listmonkFindSubscriber(string $email)
 }
 
 /**
- * Subscribes $email to the list of $lang ('fr' -> FR, anything else -> EN),
- * confirmed straight away (single opt-in). Creates the subscriber if needed.
- * Returns 'subscribed', 'already' (already on one of the two lists),
- * 'blocklisted' or 'error'.
+ * Subscribes $email to the list of $lang ('fr' -> FR, anything else -> EN).
+ * Defaults to single opt-in (`preconfirm_subscriptions: true`) unless
+ * `LISTMONK_DOUBLE_OPT_IN` is enabled (or `$doubleOptIn` is explicitly `true`),
+ * in which case the subscriber is added as `unconfirmed` so Listmonk sends its
+ * confirmation email (requires double opt-in lists in Listmonk).
+ * Returns 'subscribed', 'pending' (double opt-in confirmation sent), 'already'
+ * (already on one of the two lists), 'blocklisted' or 'error'.
  */
-function listmonkSubscribe(string $email, string $name, string $lang, array $attribs): string
+function listmonkSubscribe(string $email, string $name, string $lang, array $attribs, ?bool $doubleOptIn = null): string
 {
+    $useDoubleOptIn = $doubleOptIn ?? listmonkDoubleOptIn();
     $listId = $lang === 'fr' ? (int)LISTMONK_LIST_FR : (int)LISTMONK_LIST_EN;
     $sub = listmonkFindSubscriber($email);
     if ($sub === null) {
@@ -102,17 +116,20 @@ function listmonkSubscribe(string $email, string $name, string $lang, array $att
             'status'                   => 'enabled',
             'lists'                    => [$listId],
             'attribs'                  => $attribs,
-            'preconfirm_subscriptions' => true,
+            'preconfirm_subscriptions' => !$useDoubleOptIn,
         ]) !== null;
     } else {
         $ok = listmonkRequest('PUT', '/api/subscribers/lists', [
             'ids'             => [$sub['id']],
             'action'          => 'add',
             'target_list_ids' => [$listId],
-            'status'          => 'confirmed',
+            'status'          => $useDoubleOptIn ? 'unconfirmed' : 'confirmed',
         ]) !== null;
     }
-    return $ok ? 'subscribed' : 'error';
+    if (!$ok) {
+        return 'error';
+    }
+    return $useDoubleOptIn ? 'pending' : 'subscribed';
 }
 
 /**

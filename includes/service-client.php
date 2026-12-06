@@ -410,9 +410,7 @@ final class AcServiceClient
         }
         curl_setopt_array($ch, self::buildCurlOptions($req, $token));
         $out = curl_exec($ch);
-        $res = self::buildCurlResponse($ch, $out);
-        curl_close($ch);
-        return $res;
+        return self::buildCurlResponse($ch, $out);
     }
 
     /**
@@ -449,8 +447,8 @@ final class AcServiceClient
             $out = curl_multi_getcontent($ch);
             $results[$k] = self::buildCurlResponse($ch, $out);
             curl_multi_remove_handle($mh, $ch);
-            curl_close($ch);
         }
+        unset($handles);
         curl_multi_close($mh);
         return $results;
     }

@@ -55,7 +55,8 @@ setcookie(session_name(), '', [
 session_destroy();
 
 // Expire the remember cookie in the browser (all possible paths)
-foreach (array_unique(['/', BASE_URL . '/']) as $_p) {
+$_rememberBasePath = (defined('BASE_URL') && BASE_URL !== '') ? '/' . trim(BASE_URL, '/') . '/' : '/';
+foreach (array_unique(['/', $_rememberBasePath]) as $_p) {
     setcookie('local_remember', '', [
         'expires'  => time() - 3600,
         'path'     => $_p,

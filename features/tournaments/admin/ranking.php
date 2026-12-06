@@ -102,6 +102,7 @@ if (!$live['ok']) {
 }
 $tournamentName = $live['tournament_name'] ?: $tournamentExtId;
 $standings = $live['standings'];
+$canEdit = adminCanEdit();
 ?>
 
 <div class="d-flex align-items-center mb-4">
@@ -134,7 +135,7 @@ $standings = $live['standings'];
                     <td class="text-center"><?= h($p['wins']) ?>-<?= h($p['losses']) ?></td>
                     <td class="text-center"><?= h($p['games_played']) ?></td>
                     <td class="text-end">
-                        <button type="button" class="btn btn-sm btn-outline-secondary tr-correct-toggle" data-pid="<?= h($p['id']) ?>">
+                        <button type="button" class="btn btn-sm btn-outline-secondary tr-correct-toggle" data-pid="<?= h($p['id']) ?>"<?= !$canEdit ? ' disabled' : '' ?>>
                             <?= ac_icon('pen') ?> <?= h($txt['correct']) ?>
                         </button>
                     </td>
@@ -152,21 +153,21 @@ $standings = $live['standings'];
                             <div class="col-md-2">
                                 <label class="form-label small fw-semibold"><?= h($txt['wins_adj_label']) ?></label>
                                 <input type="number" name="wins_adjustment" class="form-control form-control-sm"
-                                       value="<?= (int)$p['admin_wins_adjustment'] ?>">
+                                       value="<?= (int)$p['admin_wins_adjustment'] ?>"<?= !$canEdit ? ' disabled' : '' ?>>
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label small fw-semibold"><?= h($txt['losses_adj_label']) ?></label>
                                 <input type="number" name="losses_adjustment" class="form-control form-control-sm"
-                                       value="<?= (int)$p['admin_losses_adjustment'] ?>">
+                                       value="<?= (int)$p['admin_losses_adjustment'] ?>"<?= !$canEdit ? ' disabled' : '' ?>>
                             </div>
                             <div class="col-md-5">
                                 <label class="form-label small fw-semibold"><?= h($txt['note_label']) ?></label>
                                 <input type="text" name="adjustment_note" class="form-control form-control-sm"
                                        placeholder="<?= h($txt['note_ph']) ?>" required
-                                       value="<?= h($p['admin_adjustment_note'] ?? '') ?>">
+                                       value="<?= h($p['admin_adjustment_note'] ?? '') ?>"<?= !$canEdit ? ' disabled' : '' ?>>
                             </div>
                             <div class="col-md-3 d-flex gap-2">
-                                <button type="submit" name="save_adjustment" class="ac-button ac-button--sm">
+                                <button type="submit" name="save_adjustment" class="ac-button ac-button--sm"<?= !$canEdit ? ' disabled' : '' ?>>
                                     <?= h($txt['save']) ?>
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary tr-correct-cancel" data-pid="<?= h($p['id']) ?>">

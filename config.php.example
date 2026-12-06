@@ -32,3 +32,23 @@ define('SITE_DESCRIPTION_FR', 'Site communautaire non officiel');
 define('UPLOAD_MAX_SIZE',     5 * 1024 * 1024); // 5 MB — raster images
 define('UPLOAD_MAX_SIZE_SVG', 2 * 1024 * 1024); // 2 MB — SVG files
 define('UPLOAD_ALLOWED_MIME', ['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+
+// ─── Optional opt-in overrides (set in config.local.php) ─────────────────────
+// LISTMONK_DOUBLE_OPT_IN: set true to send unconfirmed subscriptions (requires
+//   Double opt-in lists in Listmonk) and normalize unauthenticated newsletter
+//   responses against email enumeration. Defaults to false (single opt-in).
+// if (!defined('LISTMONK_DOUBLE_OPT_IN')) define('LISTMONK_DOUBLE_OPT_IN', false);
+//
+// AUTH_COOKIE_SCOPE_BASE_PATH: set true to scope kc_remember / local_remember
+//   cookies to BASE_URL instead of '/' for multi-install same-domain isolation.
+//   Defaults to false to keep existing subdirectory cookies valid.
+// if (!defined('AUTH_COOKIE_SCOPE_BASE_PATH')) define('AUTH_COOKIE_SCOPE_BASE_PATH', false);
+//
+// DECK_IMAGE_CACHE_TTL: max on-disk TTL (seconds) for cached public deck OG images
+//   before revalidating with the Decks API (default 86400 = 24 hours).
+// if (!defined('DECK_IMAGE_CACHE_TTL')) define('DECK_IMAGE_CACHE_TTL', 86400);
+//
+// CARDAPI_URL / CARDAPI_PUBLIC_URL: when left empty (e.g. preprod/local without a
+//   local CardApi), admin referential pages report CardApi as unconfigured while
+//   the public SPA's `services.cardApi` falls back to `https://cardapi.altered.re`
+//   for read-only public card data (see includes/spa-shell.php).

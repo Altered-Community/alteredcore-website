@@ -39,20 +39,6 @@ function _cacFavFilterSql(array $factions, array $rarities, array $sets, array &
     return $sql;
 }
 
-/** Return all favorite card references for a user (newest first). */
-function cacFavGetRefs(int $userId): array {
-    if ($userId <= 0) return [];
-    try {
-        $stmt = getDB()->prepare(q(
-            "SELECT card_ref FROM {plugin_cac_favorites} WHERE user_id = ? ORDER BY created_at DESC, card_ref ASC"
-        ));
-        $stmt->execute([$userId]);
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
-    } catch (Throwable $e) {
-        return [];
-    }
-}
-
 /** Count a user's favorites (with optional faction/rarity/set filters). */
 function cacFavCount(int $userId, array $factions = [], array $rarities = [], array $sets = []): int {
     if ($userId <= 0) return 0;

@@ -129,22 +129,28 @@ $ruleLabels = [
     'link'       => 'After a click on a link (crosses the screen when the visitor is back)',
 ];
 
+$canEdit         = adminCanEdit();
+$canCreate       = adminCanCreate();
+$canDelete       = adminCanDelete();
+$canSaveCreature = $editCreature ? $canEdit : $canCreate;
+$canSaveSpot     = $editSpot ? $canEdit : $canCreate;
+
 /** An image field with the media library picker (admin/includes/image-picker.php). */
-$picker = function (string $name, string $label, string $value) use ($imageUrl): void {
+$picker = function (string $name, string $label, string $value, bool $disabled = false) use ($imageUrl, $canDelete): void {
     $id = 'hc_' . $name;
     ?>
     <div class="ac-field">
         <span class="ac-field__label"><?= h($label) ?></span>
         <div class="img-picker-widget" data-input="<?= $id ?>" data-preview="<?= $id ?>_preview"
              data-folder="<?= HC_IMAGE_FOLDER ?>" data-base-url="<?= h(BASE_URL) ?>" data-csrf="<?= h(csrfToken()) ?>"
-             data-original="<?= h($value) ?>" data-can-delete="<?= adminCanDelete() ? '1' : '0' ?>">
+             data-original="<?= h($value) ?>" data-can-delete="<?= $canDelete ? '1' : '0' ?>">
             <div id="<?= $id ?>_preview" class="hc-preview mb-2"<?= $value === '' ? ' style="display:none"' : '' ?>>
                 <img src="<?= h($imageUrl($value)) ?>" alt="">
                 <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm img-picker-clear"
-                        aria-label="Remove the image"><?= ac_icon('x') ?></button>
+                        aria-label="Remove the image"<?= $disabled ? ' disabled' : '' ?>><?= ac_icon('x') ?></button>
             </div>
             <input type="hidden" name="<?= h($name) ?>" id="<?= $id ?>" value="<?= h($value) ?>">
-            <button type="button" class="ac-button ac-button--secondary ac-button--sm img-picker-btn"><?= ac_icon('images') ?>Choose</button>
+            <button type="button" class="ac-button ac-button--secondary ac-button--sm img-picker-btn"<?= $disabled ? ' disabled' : '' ?>><?= ac_icon('images') ?>Choose</button>
         </div>
     </div>
     <?php
@@ -204,7 +210,7 @@ $picker = function (string $name, string $label, string $value) use ($imageUrl):
                     <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                     <input type="hidden" name="action" value="creature-delete">
                     <input type="hidden" name="id" value="<?= h($cid) ?>">
-                    <button type="submit" class="ac-button ac-button--danger ac-button--sm">Delete</button>
+                    <button type="submit" class="ac-button ac-button--danger ac-button--sm"<?= !$canDelete ? ' disabled' : '' ?>>Delete</button>
                 </form>
                 <?php endif; ?>
             </td>
@@ -220,6 +226,7 @@ $picker = function (string $name, string $label, string $value) use ($imageUrl):
     <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
     <input type="hidden" name="action" value="creature">
     <input type="hidden" name="is_new" value="<?= $editCreature ? '0' : '1' ?>">
+    <fieldset<?= !$canSaveCreature ? ' disabled' : '' ?> class="border-0 p-0 m-0">
     <div class="row g-3">
         <div class="col-md-4 ac-field">
             <label class="ac-field__label" for="hc_creature_id">Id</label>
@@ -235,15 +242,16 @@ $picker = function (string $name, string $label, string $value) use ($imageUrl):
             <label class="ac-field__label" for="hc_name_en">Name (EN)</label>
             <input class="ac-input" id="hc_name_en" name="name_en" maxlength="100" value="<?= h($editCreature['name_en'] ?? '') ?>">
         </div>
-        <div class="col-md-6"><?php $picker('image_normal', 'Image', $editCreature['normal'] ?? ''); ?></div>
-        <div class="col-md-6"><?php $picker('image_click', 'Image when clicked', $editCreature['click'] ?? ''); ?></div>
+        <div class="col-md-6"><?php $picker('image_normal', 'Image', $editCreature['normal'] ?? '', !$canSaveCreature); ?></div>
+        <div class="col-md-6"><?php $picker('image_click', 'Image when clicked', $editCreature['click'] ?? '', !$canSaveCreature); ?></div>
     </div>
     <p class="ac-field__hint mt-2">
         Square images with a transparent background. Saved as <?= HC_IMAGE_SIZE ?> px WebP copies in
         <code>uploads/<?= HC_IMAGE_FOLDER ?>/</code> when the server can.
     </p>
+    </fieldset>
     <div class="d-flex gap-2 mt-3">
-        <button type="submit" class="ac-button"><?= ac_icon('save') ?>Save the creature</button>
+        <button type="submit" class="ac-button"<?= !$canSaveCreature ? ' disabled' : '' ?>><?= ac_icon('save') ?>Save the creature</button>
         <?php if ($editCreature): ?><a class="ac-button ac-button--ghost" href="<?= h($_hcUrl) ?>">Cancel</a><?php endif; ?>
     </div>
 </form>
@@ -283,7 +291,7 @@ $picker = function (string $name, string $label, string $value) use ($imageUrl):
                     <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                     <input type="hidden" name="action" value="spot-delete">
                     <input type="hidden" name="id" value="<?= h($sid) ?>">
-                    <button type="submit" class="ac-button ac-button--danger ac-button--sm">Delete</button>
+                    <button type="submit" class="ac-button ac-button--danger ac-button--sm"<?= !$canDelete ? ' disabled' : '' ?>>Delete</button>
                 </form>
             </td>
         </tr>
@@ -299,6 +307,7 @@ $picker = function (string $name, string $label, string $value) use ($imageUrl):
     <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
     <input type="hidden" name="action" value="spot">
     <input type="hidden" name="is_new" value="<?= $editSpot ? '0' : '1' ?>">
+    <fieldset<?= !$canSaveSpot ? ' disabled' : '' ?> class="border-0 p-0 m-0">
     <div class="row g-3">
         <div class="col-md-4 ac-field">
             <label class="ac-field__label" for="hc_spot_id">Id</label>
@@ -344,8 +353,9 @@ $picker = function (string $name, string $label, string $value) use ($imageUrl):
             </p>
         </div>
     </div>
+    </fieldset>
     <div class="d-flex gap-2 mt-3">
-        <button type="submit" class="ac-button"><?= ac_icon('save') ?>Save the spot</button>
+        <button type="submit" class="ac-button"<?= !$canSaveSpot ? ' disabled' : '' ?>><?= ac_icon('save') ?>Save the spot</button>
         <?php if ($editSpot): ?><a class="ac-button ac-button--ghost" href="<?= h($_hcUrl) ?>">Cancel</a><?php endif; ?>
     </div>
 </form>

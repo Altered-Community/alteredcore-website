@@ -113,17 +113,6 @@ function cacNumericQueryParts(array $get, array $fieldMap, array &$localFilters 
 }
 
 /**
- * Returns only the per-field discrete value sets that upstream range filtering cannot express cleanly.
- *
- * @param array<string, string> $fieldMap
- * @return array<string, list<int>>
- */
-function cacNumericLocalFilters(array $get, array $fieldMap): array
-{
-    return cacPlanNumericFilter($get, $fieldMap)['localFilters'];
-}
-
-/**
  * Filters upstream result items in PHP against exact disjoint integer sets.
  *
  * @param array<int, mixed>        $items

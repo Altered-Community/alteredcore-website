@@ -79,7 +79,10 @@ define('DECKS_API_MAINTENANCE_KEY', '');
 // preprod (the pages then say CardApi is not configured); to develop, point to a local CardApi.
 //   CARDAPI_URL:        server-side base, e.g. https://cardapi.altered.re (or internal container alias in Docker).
 //   CARDAPI_PUBLIC_URL: optional browser-facing base emitted in `#ac-bootstrap` (`services.cardApi`) when
-//                       CARDAPI_URL is an internal container hostname (defaults to CARDAPI_URL, or https://cardapi.altered.re if empty).
+//                       CARDAPI_URL is an internal container hostname. When both CARDAPI_PUBLIC_URL and
+//                       CARDAPI_URL are empty, `includes/spa-shell.php` intentionally falls back to
+//                       `https://cardapi.altered.re` for read-only public card data (admin referential pages
+//                       still treat empty CARDAPI_URL as unconfigured).
 //   CARDAPI_ADMIN_KEY:  CardApi's ApiKeys:Admin (ADMIN_API_KEY of the cardapi-prod secrets). Never sent to browsers.
 //   CARDAPI_CARDSDATA_REPO_URL: optional, the CardsData repository the release links point to.
 define('CARDAPI_URL',       '');
@@ -117,9 +120,15 @@ define('ERROR_LOG_TARGET', 'php://stderr');
 
 // ─── Deployment ───────────────────────────────────────────────────────────────
 define('BASE_URL', '');   // '' if the website is at the root; '/subdir' for sub-directory installs
+// Scope kc_remember / local_remember cookies to BASE_URL instead of '/' when running
+// multiple installs on the same domain (opt-in; default false keeps legacy '/' cookies valid).
+// define('AUTH_COOKIE_SCOPE_BASE_PATH', true);
 // Site origin printed in the QR code of deck link previews (api/deck-image.php), e.g. 'https://altered.re'.
 // Optional: without it, the request's host is used (and the image cached per host).
 // define('SITE_URL', 'https://altered.re');
+// Max on-disk cache TTL in seconds for public deck preview JPEGs before revalidating
+// against the Decks API (default 86400 = 24 hours; 0 disables disk caching).
+// define('DECK_IMAGE_CACHE_TTL', 86400);
 define('SITE_NAME',             'AlteredCore'); // Fallback site name (overridden by site_name setting in admin)
 
 // Behind a TLS-terminating reverse proxy, PHP may see the request as plain HTTP,
@@ -150,3 +159,8 @@ define('LISTMONK_TEMPLATE_ID', 0);
 // Absolute site URL used for the links and images of the e-mails. Empty: the
 // URL the admin is browsed from (wrong when generating from a local install).
 define('NEWSLETTER_SITE_URL', '');       // e.g. 'https://altered.re'
+// Opt-in double opt-in mode for Listmonk subscriptions (default false = single opt-in
+// with `preconfirm_subscriptions: true`). Set to true only after configuring both
+// LISTMONK_LIST_EN and LISTMONK_LIST_FR as Double opt-in lists in Listmonk; when true,
+// unauthenticated /api/v1/site/newsletter replies are also normalized to prevent email enumeration.
+define('LISTMONK_DOUBLE_OPT_IN', false);

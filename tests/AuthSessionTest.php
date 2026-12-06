@@ -465,3 +465,54 @@ $mgrBad = testAuthManager(
 );
 assertSame(false, $mgrBad->restoreLocalSession(), 'restoreLocalSession rejects malformed local_remember cookie');
 assertSame(true, isset($badExpired['local_remember']) && $badExpired['local_remember'] < $now, 'restoreLocalSession expires malformed local_remember cookie');
+
+// 15. Opt-in AUTH_COOKIE_SCOPE_BASE_PATH remember cookie scoping (WPC-022)
+$sDefScope = [];
+$cDefScope = [];
+$defCookieOpts = [];
+$mgrDefScope = testAuthManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'BASE_URL' => '/preprod'],
+    [
+        'cookieWriter' => static function (string $n, string $v, array $o) use (&$defCookieOpts): void {
+            $defCookieOpts[] = [$n, $o['path'] ?? null, $v === '' ? 'expire' : 'set'];
+        },
+    ],
+    $sDefScope, $cDefScope, $now
+);
+assertSame('/', $mgrDefScope->rememberCookiePath(), 'rememberCookiePath defaults to / when AUTH_COOKIE_SCOPE_BASE_PATH is unset');
+assertSame(['/'], $mgrDefScope->rememberCookieExpirePaths(), 'rememberCookieExpirePaths defaults to [/]');
+$mgrDefScope->setRememberCookie(42);
+$mgrDefScope->clearKcSession();
+assertSame([['kc_remember', '/', 'set'], ['kc_remember', '/', 'expire']], $defCookieOpts, 'default mode writes and expires kc_remember at /');
+
+$sOptScope = [];
+$cOptScope = [];
+$optCookieOpts = [];
+$mgrOptScope = testAuthManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'BASE_URL' => '/preprod', 'AUTH_COOKIE_SCOPE_BASE_PATH' => true],
+    [
+        'cookieWriter' => static function (string $n, string $v, array $o) use (&$optCookieOpts): void {
+            $optCookieOpts[] = [$n, $o['path'] ?? null, $v === '' ? 'expire' : 'set'];
+        },
+    ],
+    $sOptScope, $cOptScope, $now
+);
+assertSame('/preprod/', $mgrOptScope->rememberCookiePath(), 'rememberCookiePath scopes to /preprod/ when AUTH_COOKIE_SCOPE_BASE_PATH=true');
+assertSame(['/preprod/', '/'], $mgrOptScope->rememberCookieExpirePaths(), 'rememberCookieExpirePaths clears both scoped and legacy root paths');
+$mgrOptScope->setRememberCookie(42);
+$mgrOptScope->clearKcSession();
+assertSame(
+    [['kc_remember', '/preprod/', 'set'], ['kc_remember', '/preprod/', 'expire'], ['kc_remember', '/', 'expire']],
+    $optCookieOpts,
+    'opt-in base-path scoping writes kc_remember at /preprod/ and expires both /preprod/ and legacy /'
+);
+
+$sRootScope = [];
+$cRootScope = [];
+$mgrRootScope = testAuthManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => '', 'BASE_URL' => '', 'AUTH_COOKIE_SCOPE_BASE_PATH' => true],
+    [],
+    $sRootScope, $cRootScope, $now
+);
+assertSame('/', $mgrRootScope->rememberCookiePath(), 'rememberCookiePath normalizes empty BASE_URL to /');
+assertSame(['/'], $mgrRootScope->rememberCookieExpirePaths(), 'rememberCookieExpirePaths deduplicates root path when BASE_URL is empty');

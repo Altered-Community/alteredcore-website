@@ -6,7 +6,8 @@
 //
 //   docker compose exec web php docker/stack/mirror-prod.php            # once (skipped if done)
 //   docker compose exec web php docker/stack/mirror-prod.php --force    # again, replacing the copy
-//   … --source=https://website-preprod.altered.re                        # another environment
+//   … --source=https://website-preprod.altered.re                       # another environment
+//   … --mode=auto|api|ssr                                               # default auto (tries /api/v1/site/* JSON first, falls back to SSR HTML DOM)
 //
 // Also run by docker/entrypoint.sh when AC_STACK_MIRROR=1.
 //
@@ -23,12 +24,21 @@ if (PHP_SAPI !== 'cli') {
     exit("CLI only.\n");
 }
 
+$opts   = getopt('', ['force', 'source::', 'mode::']);
+$modeRaw = isset($opts['mode']) && is_string($opts['mode'])
+    ? $opts['mode']
+    : (getenv('AC_STACK_MIRROR_MODE') ?: 'auto');
+$mode = strtolower(trim((string)$modeRaw));
+if (!in_array($mode, ['auto', 'api', 'ssr'], true)) {
+    fwrite(STDERR, "[mirror] invalid --mode='{$modeRaw}' (expected auto, api, or ssr)\n");
+    exit(2);
+}
+
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
 const MIRROR_VERSION = '2';
 
-$opts   = getopt('', ['force', 'source::']);
-$source = rtrim($opts['source'] ?? getenv('AC_STACK_MIRROR_SOURCE') ?: 'https://altered.re', '/');
+$source = rtrim((isset($opts['source']) && is_string($opts['source']) ? $opts['source'] : '') ?: (getenv('AC_STACK_MIRROR_SOURCE') ?: 'https://altered.re'), '/');
 $force  = isset($opts['force']);
 $root   = dirname(__DIR__, 2);
 
@@ -49,8 +59,18 @@ function fetchPage(string $url): ?string {
     ]);
     $body = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
     return $cache[$url] = ($code === 200 && is_string($body)) ? $body : null;
+}
+
+function fetchJson(string $path, string $lang): ?array {
+    global $source;
+    $url = $source . $path . (strpos($path, '?') === false ? '?' : '&') . 'lang=' . rawurlencode($lang);
+    $raw = fetchPage($url);
+    if ($raw === null || $raw === '') {
+        return null;
+    }
+    $decoded = json_decode($raw, true);
+    return is_array($decoded) ? $decoded : null;
 }
 
 function fetchRawHtml(string $path, string $lang): ?string {
@@ -247,173 +267,15 @@ function uploadPath(string $url): ?string {
 
 // ---- Collect -------------------------------------------------------------------------------
 
-$langs = ['en', 'fr'];
-$home  = [];
-foreach ($langs as $l) {
-    $home[$l] = page('/', $l);
-    if (!$home[$l]) { fwrite(STDERR, "[mirror] $source is unreachable\n"); exit(1); }
-}
-$settings = [];
-
-// Head: description, keywords, author, og image (colours and fonts are the design system's).
-foreach ($langs as $l) {
-    $d = one($home[$l], '//meta[@name="description"]');
-    if ($d) $settings['meta_description_' . $l] = $d->getAttribute('content');
-}
-foreach (['keywords' => 'meta_keywords', 'author' => 'meta_author', 'twitter:site' => 'twitter_handle'] as $meta => $key) {
-    $m = one($home['en'], '//meta[@name="' . $meta . '"]');
-    if ($m && $m->getAttribute('content') !== '') $settings[$key] = $m->getAttribute('content');
-}
-$og = one($home['en'], '//meta[@property="og:image"]');
-if ($og && ($p = uploadPath($og->getAttribute('content')))) $settings['og_image'] = $p;
-
-// Logo.
-$logo = one($home['en'], '//img[' . cls('navbar-logo-custom') . ']');
-if ($logo && ($p = uploadPath($logo->getAttribute('src')))) $settings['logo_path'] = $p;
-
-// Home banner.
-$banner = [];
-foreach ($langs as $l) {
-    $hero = one($home[$l], '//section[' . cls('hero') . ']');
-    if (!$hero) continue;
-    $banner['title_' . $l]     = text(one($home[$l], './/h1', $hero));
-    $banner['subtitle_' . $l]  = text(one($home[$l], './/p', $hero));
-    $btn = one($home[$l], './/a[' . cls('btn-hero') . ']', $hero);
-    $banner['btn_label_' . $l] = text($btn);
-    $banner['btn_url']         = $btn ? $btn->getAttribute('href') : '';
-    $banner['bg_image']        = preg_match('#url\(([^)]+)\)#', $hero->getAttribute('style'), $m) ? uploadPath($m[1]) : null;
-}
-
-// Home page text: the last section of <main> (pages/home.php), when it is not the news block.
-foreach ($langs as $l) {
-    $sections = array_values(array_filter(mainNodes($home[$l]), function ($n) {
-        return $n instanceof DOMElement && $n->tagName === 'section';
-    }));
-    $last = end($sections);
-    if ($last && !one($home[$l], './/*[' . cls('news-card') . ']', $last) && !one($home[$l], './/form', $last)) {
-        $settings['homepage_content_' . $l] = inner($last);
-    }
-}
-
-// Footer: column titles and contents, links.
+$langs       = ['en', 'fr'];
+$settings    = [];
+$banner      = [];
 $footerLinks = [];
-foreach ($langs as $l) {
-    $footer = one($home[$l], '//footer');
-    if (!$footer) continue;
-    $row = one($home[$l], './/div[' . cls('row') . ']', $footer);
-    $col = 0;
-    foreach ($row ? $row->childNodes : [] as $c) {
-        if (!$c instanceof DOMElement) continue;
-        $col++;
-        $title   = one($home[$l], './/div[' . cls('footer-col-title') . ']', $c);
-        $content = one($home[$l], './/div[' . cls('footer-col-content') . ']', $c);
-        $settings["footer_col{$col}_title_$l"]   = text($title);
-        $settings["footer_col{$col}_content_$l"] = inner($content);
-        foreach ($home[$l]->query('.//ul/li/a', $c) as $i => $a) {
-            $icon = one($home[$l], './/i', $a);
-            $footerLinks[$col . '.' . $i]['label_' . $l] = text($a);
-            $footerLinks[$col . '.' . $i] += [
-                'url' => $a->getAttribute('href'), 'column_num' => $col, 'sort_order' => $i + 1,
-                'icon' => $icon ? trim(str_replace('me-1', '', $icon->getAttribute('class'))) : null,
-            ];
-        }
-    }
-}
-
-// Side menu.
-$sidebar = [];
-foreach ($langs as $l) {
-    $i = 0;
-    foreach ($home[$l]->query('//aside[@id="site-sidebar"]//nav/*') as $n) {
-        $i++;
-        $item = &$sidebar[$i];
-        if (preg_match('/sidebar-section-title/', $n->getAttribute('class'))) {
-            $item['label_' . $l] = text($n);
-            $item += ['url' => '#', 'icon' => '', 'is_section_header' => 1, 'is_separator' => 0, 'is_blank' => 0];
-        } elseif (preg_match('/sidebar-sep|sidebar-divider/', $n->getAttribute('class')) || $n->tagName === 'hr') {
-            $item += ['label_' . $l => '', 'url' => '#', 'icon' => '', 'is_section_header' => 0, 'is_separator' => 1, 'is_blank' => 0];
-        } else {
-            $icon = one($home[$l], './/i', $n);
-            $item['label_' . $l] = text($n);
-            $item += [
-                'url' => $n->getAttribute('href'), 'icon' => $icon ? $icon->getAttribute('class') : '',
-                'is_section_header' => 0, 'is_separator' => 0, 'is_blank' => $n->getAttribute('target') === '_blank' ? 1 : 0,
-            ];
-        }
-        unset($item);
-    }
-}
-
-// News categories (the filter on /pages/news) and articles (every page of the list).
-$categories = [];
-$news       = [];
-foreach ($langs as $l) {
-    $list = page('/pages/news', $l);
-    foreach ($list ? $list->query('//div[' . cls('cat-filter') . ']/a[contains(@href, "cat=")]') : [] as $i => $a) {
-        if (!preg_match('/cat=(\d+)/', $a->getAttribute('href'), $m)) continue;
-        $categories[(int)$m[1]]['name_' . $l] = text($a);
-    }
-}
-foreach ($langs as $l) {
-    for ($p = 1; $p <= 50; $p++) {
-        $list = page('/pages/news?p=' . $p, $l);
-        $new  = 0;
-        foreach ($list ? $list->query('//div[' . cls('news-card-title') . ']/a') : [] as $a) {
-            $href = $a->getAttribute('href');
-            if (!preg_match('/news-detail\?slug=([^&]+)/', $href, $m) || isset($news[$m[1]]['excerpt_' . $l])) continue;
-            $card = $a->parentNode->parentNode;
-            $news[$m[1]]['excerpt_' . $l] = text(one($list, './/div[' . cls('news-card-excerpt') . ']', $card));
-            $new++;
-        }
-        if ($new === 0) break;
-    }
-}
-$dates = [];  // RSS: exact publication times
-$rss = fetchPage($source . '/pages/rss?lang=en');
-if ($rss && ($xml = @simplexml_load_string($rss))) {
-    foreach ($xml->channel->item ?? [] as $item) {
-        if (preg_match('/slug=([^&]+)/', (string)$item->link, $m)) $dates[$m[1]] = date('Y-m-d H:i:s', strtotime((string)$item->pubDate));
-    }
-}
-foreach (array_keys($news) as $slug) {
-    foreach ($langs as $l) {
-        $d = page('/pages/news-detail?slug=' . rawurlencode($slug), $l);
-        if (!$d) continue;
-        $news[$slug]['title_' . $l]   = text(one($d, '//h1[' . cls('news-detail-title') . ']'));
-        $news[$slug]['content_' . $l] = inner(one($d, '//div[' . cls('news-detail-content') . ']'));
-        if ($l === 'en') {
-            $cat = one($d, '//div[' . cls('news-detail-header') . ']//a[contains(@href, "cat=")]');
-            $img = one($d, '//img[' . cls('news-detail-image') . ']');
-            $yt  = one($d, '//article//iframe[contains(@src, "youtube")]');
-            $news[$slug]['category_id'] = ($cat && preg_match('/cat=(\d+)/', $cat->getAttribute('href'), $m)) ? (int)$m[1] : null;
-            $news[$slug]['image']       = $img ? uploadPath($img->getAttribute('src')) : null;
-            $news[$slug]['youtube_url'] = $yt ? $yt->getAttribute('src') : null;
-            $meta = text(one($d, '//span[' . cls('news-detail-meta') . ']'));
-            $news[$slug]['published_at'] = $dates[$slug]
-                ?? ((preg_match('/[A-Z][a-z]+ \d{1,2}, \d{4}/', $meta, $dm) && ($t = strtotime($dm[0]))) ? date('Y-m-d 12:00:00', $t) : date('Y-m-d H:i:s'));
-        }
-    }
-    if (($news[$slug]['category_id'] ?? null) && !isset($categories[$news[$slug]['category_id']])) {
-        $categories[$news[$slug]['category_id']] = ['name_en' => 'Category ' . $news[$slug]['category_id'], 'is_hidden' => 1];
-    }
-}
-
-// Privacy policy.
-foreach ($langs as $l) {
-    $rawPrivacy = fetchRawHtml('/pages/privacy', $l);
-    if (!$rawPrivacy) continue;
-    $pp = parseDom($rawPrivacy);
-    $c  = one($pp, '//main//div[' . cls('news-detail-content') . ']')
-       ?: one($pp, '//main//*[' . cls('ac-prose') . ']');
-    if ($c) {
-        $settings['privacy_content_' . $l] = inner($c);
-    } else {
-        $extracted = extractContentPage($rawPrivacy);
-        if ($extracted['html'] !== '') {
-            $settings['privacy_content_' . $l] = $extracted['html'];
-        }
-    }
-}
+$sidebar     = [];
+$categories  = [];
+$news        = [];
+$pages       = [];
+$pluginAssets = [];
 
 // Content pages: internal /pages/<slug> links that no core/feature SPA route provides.
 $codeSlugs = [
@@ -436,40 +298,415 @@ $collectSlug = function (string $href) use (&$slugs, $codeSlugs): void {
         $slugs[$m[1]] = true;
     }
 };
-
-foreach ($home['en']->query('//a[@href]') as $a) {
-    $collectSlug($a->getAttribute('href'));
-}
-foreach ($sidebar as $si) {
-    $collectSlug((string)($si['url'] ?? ''));
-}
-foreach ($news as $n) {
-    foreach ([$n['content_en'] ?? '', $n['content_fr'] ?? ''] as $html) {
-        if (preg_match_all('#href=["\']([^"\']*?/pages/[a-z0-9-]+)["\']#i', $html, $ms)) {
-            foreach ($ms[1] as $href) $collectSlug($href);
+$collectSlugsFromHtml = function (string $html) use ($collectSlug): void {
+    if ($html !== '' && preg_match_all('#href=["\']([^"\']*?/pages/[a-z0-9-]+)["\']#i', $html, $ms)) {
+        foreach ($ms[1] as $href) $collectSlug($href);
+    }
+};
+$collectExistingDbSlugs = function () use ($collectSlug): void {
+    try {
+        foreach (getDB()->query(q("SELECT slug FROM {pages} WHERE type = 'content'"))->fetchAll(PDO::FETCH_COLUMN) as $existingSlug) {
+            $collectSlug('/pages/' . (string)$existingSlug);
+        }
+    } catch (Throwable $e) {
+        // DB table may be empty on first run.
+    }
+};
+$collectRssDates = function () use ($source): array {
+    $dates = [];
+    $rss = fetchPage($source . '/pages/rss?lang=en');
+    if ($rss && ($xml = @simplexml_load_string($rss))) {
+        foreach ($xml->channel->item ?? [] as $item) {
+            $ts = strtotime((string)$item->pubDate);
+            if ($ts !== false && preg_match('/slug=([^&]+)/', (string)$item->link, $m)) {
+                $dates[rawurldecode($m[1])] = date('Y-m-d H:i:s', $ts);
+            }
         }
     }
-}
-// Keep already-known content pages in the local DB refreshed as well.
-try {
-    foreach (getDB()->query(q("SELECT slug FROM {pages} WHERE type = 'content'"))->fetchAll(PDO::FETCH_COLUMN) as $existingSlug) {
-        $collectSlug('/pages/' . (string)$existingSlug);
-    }
-} catch (Throwable $e) {
-    // DB table may be empty on first run.
-}
-
-$pages = [];
-$pluginAssets = [];
-foreach (array_keys($slugs) as $slug) {
+    return $dates;
+};
+$collectHeadMeta = function (array $homeDocs) use (&$settings, $langs): void {
     foreach ($langs as $l) {
-        $raw = fetchRawHtml('/pages/' . $slug, $l);
-        if ($raw === null) continue;
-        $extracted = extractContentPage($raw);
-        $pages[$slug]['title_' . $l]   = $extracted['title'] ?: $slug;
-        $pages[$slug]['content_' . $l] = $extracted['html'];
-        foreach ($extracted['pluginCss'] as $cssPath) {
-            $pluginAssets[ltrim($cssPath, '/')] = true;
+        if (empty($homeDocs[$l])) continue;
+        $d = one($homeDocs[$l], '//meta[@name="description"]');
+        if ($d) $settings['meta_description_' . $l] = $d->getAttribute('content');
+    }
+    if (!empty($homeDocs['en'])) {
+        foreach (['keywords' => 'meta_keywords', 'author' => 'meta_author', 'twitter:site' => 'twitter_handle'] as $meta => $key) {
+            $m = one($homeDocs['en'], '//meta[@name="' . $meta . '"]');
+            if ($m && $m->getAttribute('content') !== '') $settings[$key] = $m->getAttribute('content');
+        }
+        $og = one($homeDocs['en'], '//meta[@property="og:image"]');
+        if ($og && ($p = uploadPath($og->getAttribute('content')))) $settings['og_image'] = $p;
+    }
+};
+
+$bootProbe = ($mode === 'auto' || $mode === 'api') ? fetchJson('/api/v1/site/bootstrap', 'en') : null;
+$hasSiteApi = is_array($bootProbe)
+    && isset($bootProbe['version'])
+    && is_array($bootProbe['footer'] ?? null)
+    && is_array($bootProbe['sidebar'] ?? null);
+
+if ($mode === 'api' && !$hasSiteApi) {
+    fwrite(STDERR, "[mirror] $source did not return a valid /api/v1/site/bootstrap payload (--mode=api)\n");
+    exit(1);
+}
+$resolvedMode = $hasSiteApi ? 'api' : 'ssr';
+
+if ($resolvedMode === 'api') {
+    $boot = ['en' => $bootProbe, 'fr' => fetchJson('/api/v1/site/bootstrap', 'fr')];
+    if (!is_array($boot['fr'])) {
+        fwrite(STDERR, "[mirror] $source /api/v1/site/bootstrap?lang=fr is unreachable\n");
+        exit(1);
+    }
+
+    // SPA shell <head> still exposes localized SEO meta tags and og:image.
+    $homeDocs = [];
+    foreach ($langs as $l) {
+        $homeDocs[$l] = page('/', $l);
+    }
+    $collectHeadMeta($homeDocs);
+
+    // Logo.
+    if (!empty($boot['en']['logoPath']) && is_string($boot['en']['logoPath'])) {
+        $p = uploadPath($boot['en']['logoPath']);
+        if ($p !== null) $settings['logo_path'] = $p;
+    }
+
+    // Home banner and homepage text.
+    $homeJson = [];
+    foreach ($langs as $l) {
+        $hj = fetchJson('/api/v1/site/home', $l);
+        if (!is_array($hj)) continue;
+        $homeJson[$l] = $hj;
+        $b = is_array($hj['banner'] ?? null) ? $hj['banner'] : [];
+        if ($b !== []) {
+            $banner['title_' . $l]     = (string)($b['title'] ?? '');
+            $banner['subtitle_' . $l]  = (string)($b['subtitle'] ?? '');
+            $banner['btn_label_' . $l] = (string)($b['btnLabel'] ?? '');
+            if ($l === 'en' || !isset($banner['btn_url'])) {
+                $banner['btn_url']  = (string)($b['btnUrl'] ?? '');
+                $bgUrl              = is_string($b['bgImageUrl'] ?? null) ? $b['bgImageUrl'] : '';
+                $banner['bg_image'] = $bgUrl !== '' ? uploadPath($bgUrl) : null;
+            }
+        }
+        $contentHtml = trim((string)($hj['contentHtml'] ?? ''));
+        if ($contentHtml !== '') {
+            $settings['homepage_content_' . $l] = $contentHtml;
+        }
+    }
+
+    // Footer: column titles, contents, and links.
+    foreach ($langs as $l) {
+        $cols = $boot[$l]['footer']['columns'] ?? [];
+        if (!is_array($cols)) continue;
+        foreach (array_values($cols) as $idx => $c) {
+            if (!is_array($c)) continue;
+            $col = $idx + 1;
+            $settings["footer_col{$col}_title_$l"]   = (string)($c['title'] ?? '');
+            $settings["footer_col{$col}_content_$l"] = (string)($c['content'] ?? '');
+            $links = is_array($c['links'] ?? null) ? $c['links'] : [];
+            foreach (array_values($links) as $i => $lnk) {
+                if (!is_array($lnk)) continue;
+                $key = $col . '.' . $i;
+                $footerLinks[$key]['label_' . $l] = (string)($lnk['label'] ?? '');
+                $icon = trim((string)($lnk['icon'] ?? ''));
+                $footerLinks[$key] += [
+                    'url'        => (string)($lnk['url'] ?? ''),
+                    'column_num' => $col,
+                    'sort_order' => $i + 1,
+                    'icon'       => $icon !== '' ? $icon : null,
+                ];
+            }
+        }
+    }
+
+    // Side menu.
+    foreach ($langs as $l) {
+        $items = is_array($boot[$l]['sidebar'] ?? null) ? $boot[$l]['sidebar'] : [];
+        foreach (array_values($items) as $i => $si) {
+            if (!is_array($si)) continue;
+            $idx = $i + 1;
+            $item = &$sidebar[$idx];
+            $item['label_' . $l] = (string)($si['label'] ?? '');
+            $item += [
+                'url'               => (string)($si['url'] ?? '#'),
+                'icon'              => (string)($si['icon'] ?? ''),
+                'is_section_header' => !empty($si['isSectionHeader']) ? 1 : 0,
+                'is_separator'      => !empty($si['isSeparator']) ? 1 : 0,
+                'is_blank'          => !empty($si['isBlank']) ? 1 : 0,
+            ];
+            unset($item);
+        }
+    }
+
+    // News categories and articles.
+    foreach ($langs as $l) {
+        for ($p = 1; $p <= 50; $p++) {
+            $list = fetchJson('/api/v1/site/news?limit=48&page=' . $p, $l);
+            if (!is_array($list)) break;
+            if ($p === 1 && is_array($list['categories'] ?? null)) {
+                foreach ($list['categories'] as $sortIdx => $cat) {
+                    if (!is_array($cat) || empty($cat['id'])) continue;
+                    $cid = (int)$cat['id'];
+                    $categories[$cid]['name_' . $l] = (string)($cat['name'] ?? '');
+                    $categories[$cid] += ['sort_order' => $sortIdx + 1];
+                }
+            }
+            $items = is_array($list['items'] ?? null) ? $list['items'] : [];
+            $new = 0;
+            foreach ($items as $it) {
+                if (!is_array($it)) continue;
+                $slug = trim((string)($it['slug'] ?? ''));
+                if ($slug === '' || isset($news[$slug]['excerpt_' . $l])) continue;
+                $news[$slug]['excerpt_' . $l] = (string)($it['excerpt'] ?? '');
+                $new++;
+            }
+            $totalPages = (int)($list['totalPages'] ?? 1);
+            if ($new === 0 || $p >= $totalPages) break;
+        }
+    }
+    $dates = $collectRssDates();
+    foreach (array_keys($news) as $slug) {
+        foreach ($langs as $l) {
+            $d = fetchJson('/api/v1/site/news-detail?slug=' . rawurlencode($slug), $l);
+            if (!is_array($d)) continue;
+            $news[$slug]['title_' . $l]   = (string)($d['title'] ?? '');
+            $news[$slug]['content_' . $l] = (string)($d['contentHtml'] ?? '');
+            if (($news[$slug]['excerpt_' . $l] ?? '') === '' && isset($d['excerpt'])) {
+                $news[$slug]['excerpt_' . $l] = (string)$d['excerpt'];
+            }
+            if ($l === 'en') {
+                $cid = !empty($d['categoryId']) ? (int)$d['categoryId'] : null;
+                $img = is_string($d['imageUrl'] ?? null) ? $d['imageUrl'] : '';
+                $yt  = is_string($d['youtubeEmbedUrl'] ?? null) ? $d['youtubeEmbedUrl'] : '';
+                $iso = is_string($d['dateIso'] ?? null) ? $d['dateIso'] : '';
+                $isoTs = $iso !== '' ? strtotime($iso) : false;
+                $news[$slug]['category_id']  = $cid;
+                $news[$slug]['image']        = $img !== '' ? uploadPath($img) : null;
+                $news[$slug]['youtube_url']  = $yt !== '' ? $yt : null;
+                $news[$slug]['published_at'] = $dates[$slug]
+                    ?? ($isoTs !== false ? date('Y-m-d H:i:s', $isoTs) : date('Y-m-d H:i:s'));
+            }
+        }
+        if (($news[$slug]['category_id'] ?? null) && !isset($categories[$news[$slug]['category_id']])) {
+            $categories[$news[$slug]['category_id']] = ['name_en' => 'Category ' . $news[$slug]['category_id'], 'is_hidden' => 1];
+        }
+    }
+
+    // Privacy policy.
+    foreach ($langs as $l) {
+        $pp = fetchJson('/api/v1/site/page?slug=privacy', $l);
+        if (is_array($pp) && trim((string)($pp['contentHtml'] ?? '')) !== '') {
+            $settings['privacy_content_' . $l] = (string)$pp['contentHtml'];
+        }
+    }
+
+    // Discover content page slugs from nav, footer links, sidebar, homepage HTML, news HTML, and local DB.
+    $walkNav = function (array $items) use (&$walkNav, $collectSlug): void {
+        foreach ($items as $it) {
+            if (!is_array($it)) continue;
+            $collectSlug((string)($it['url'] ?? ''));
+            if (!empty($it['children']) && is_array($it['children'])) {
+                $walkNav($it['children']);
+            }
+        }
+    };
+    if (is_array($boot['en']['nav'] ?? null)) {
+        $walkNav($boot['en']['nav']);
+    }
+    foreach ($footerLinks as $fl) {
+        $collectSlug((string)($fl['url'] ?? ''));
+    }
+    foreach ($sidebar as $si) {
+        $collectSlug((string)($si['url'] ?? ''));
+    }
+    foreach ($langs as $l) {
+        $collectSlugsFromHtml((string)($homeJson[$l]['contentHtml'] ?? ''));
+    }
+    foreach ($news as $n) {
+        $collectSlugsFromHtml((string)($n['content_en'] ?? ''));
+        $collectSlugsFromHtml((string)($n['content_fr'] ?? ''));
+    }
+    $collectExistingDbSlugs();
+
+    foreach (array_keys($slugs) as $slug) {
+        foreach ($langs as $l) {
+            $pg = fetchJson('/api/v1/site/page?slug=' . rawurlencode($slug), $l);
+            if (!is_array($pg) || ($pg['type'] ?? '') !== 'content') continue;
+            $pages[$slug]['title_' . $l]   = trim((string)($pg['title'] ?? '')) ?: $slug;
+            $pages[$slug]['content_' . $l] = (string)($pg['contentHtml'] ?? '');
+        }
+    }
+} else {
+    $home = [];
+    foreach ($langs as $l) {
+        $home[$l] = page('/', $l);
+        if (!$home[$l]) { fwrite(STDERR, "[mirror] $source is unreachable\n"); exit(1); }
+    }
+
+    // Head: description, keywords, author, og image (colours and fonts are the design system's).
+    $collectHeadMeta($home);
+
+    // Logo.
+    $logo = one($home['en'], '//img[' . cls('navbar-logo-custom') . ']');
+    if ($logo && ($p = uploadPath($logo->getAttribute('src')))) $settings['logo_path'] = $p;
+
+    // Home banner.
+    foreach ($langs as $l) {
+        $hero = one($home[$l], '//section[' . cls('hero') . ']');
+        if (!$hero) continue;
+        $banner['title_' . $l]     = text(one($home[$l], './/h1', $hero));
+        $banner['subtitle_' . $l]  = text(one($home[$l], './/p', $hero));
+        $btn = one($home[$l], './/a[' . cls('btn-hero') . ']', $hero);
+        $banner['btn_label_' . $l] = text($btn);
+        $banner['btn_url']         = $btn ? $btn->getAttribute('href') : '';
+        $banner['bg_image']        = preg_match('#url\(([^)]+)\)#', $hero->getAttribute('style'), $m) ? uploadPath($m[1]) : null;
+    }
+
+    // Home page text: the last section of <main> (pages/home.php), when it is not the news block.
+    foreach ($langs as $l) {
+        $sections = array_values(array_filter(mainNodes($home[$l]), function ($n) {
+            return $n instanceof DOMElement && $n->tagName === 'section';
+        }));
+        $last = end($sections);
+        if ($last && !one($home[$l], './/*[' . cls('news-card') . ']', $last) && !one($home[$l], './/form', $last)) {
+            $settings['homepage_content_' . $l] = inner($last);
+        }
+    }
+
+    // Footer: column titles and contents, links.
+    foreach ($langs as $l) {
+        $footer = one($home[$l], '//footer');
+        if (!$footer) continue;
+        $row = one($home[$l], './/div[' . cls('row') . ']', $footer);
+        $col = 0;
+        foreach ($row ? $row->childNodes : [] as $c) {
+            if (!$c instanceof DOMElement) continue;
+            $col++;
+            $title   = one($home[$l], './/div[' . cls('footer-col-title') . ']', $c);
+            $content = one($home[$l], './/div[' . cls('footer-col-content') . ']', $c);
+            $settings["footer_col{$col}_title_$l"]   = text($title);
+            $settings["footer_col{$col}_content_$l"] = inner($content);
+            foreach ($home[$l]->query('.//ul/li/a', $c) as $i => $a) {
+                $icon = one($home[$l], './/i', $a);
+                $footerLinks[$col . '.' . $i]['label_' . $l] = text($a);
+                $footerLinks[$col . '.' . $i] += [
+                    'url' => $a->getAttribute('href'), 'column_num' => $col, 'sort_order' => $i + 1,
+                    'icon' => $icon ? trim(str_replace('me-1', '', $icon->getAttribute('class'))) : null,
+                ];
+            }
+        }
+    }
+
+    // Side menu.
+    foreach ($langs as $l) {
+        $i = 0;
+        foreach ($home[$l]->query('//aside[@id="site-sidebar"]//nav/*') as $n) {
+            $i++;
+            $item = &$sidebar[$i];
+            if (preg_match('/sidebar-section-title/', $n->getAttribute('class'))) {
+                $item['label_' . $l] = text($n);
+                $item += ['url' => '#', 'icon' => '', 'is_section_header' => 1, 'is_separator' => 0, 'is_blank' => 0];
+            } elseif (preg_match('/sidebar-sep|sidebar-divider/', $n->getAttribute('class')) || $n->tagName === 'hr') {
+                $item += ['label_' . $l => '', 'url' => '#', 'icon' => '', 'is_section_header' => 0, 'is_separator' => 1, 'is_blank' => 0];
+            } else {
+                $icon = one($home[$l], './/i', $n);
+                $item['label_' . $l] = text($n);
+                $item += [
+                    'url' => $n->getAttribute('href'), 'icon' => $icon ? $icon->getAttribute('class') : '',
+                    'is_section_header' => 0, 'is_separator' => 0, 'is_blank' => $n->getAttribute('target') === '_blank' ? 1 : 0,
+                ];
+            }
+            unset($item);
+        }
+    }
+
+    // News categories (the filter on /pages/news) and articles (every page of the list).
+    foreach ($langs as $l) {
+        $list = page('/pages/news', $l);
+        foreach ($list ? $list->query('//div[' . cls('cat-filter') . ']/a[contains(@href, "cat=")]') : [] as $i => $a) {
+            if (!preg_match('/cat=(\d+)/', $a->getAttribute('href'), $m)) continue;
+            $categories[(int)$m[1]]['name_' . $l] = text($a);
+        }
+    }
+    foreach ($langs as $l) {
+        for ($p = 1; $p <= 50; $p++) {
+            $list = page('/pages/news?p=' . $p, $l);
+            $new  = 0;
+            foreach ($list ? $list->query('//div[' . cls('news-card-title') . ']/a') : [] as $a) {
+                $href = $a->getAttribute('href');
+                if (!preg_match('/news-detail\?slug=([^&]+)/', $href, $m) || isset($news[$m[1]]['excerpt_' . $l])) continue;
+                $card = $a->parentNode->parentNode;
+                $news[$m[1]]['excerpt_' . $l] = text(one($list, './/div[' . cls('news-card-excerpt') . ']', $card));
+                $new++;
+            }
+            if ($new === 0) break;
+        }
+    }
+    $dates = $collectRssDates();
+    foreach (array_keys($news) as $slug) {
+        foreach ($langs as $l) {
+            $d = page('/pages/news-detail?slug=' . rawurlencode($slug), $l);
+            if (!$d) continue;
+            $news[$slug]['title_' . $l]   = text(one($d, '//h1[' . cls('news-detail-title') . ']'));
+            $news[$slug]['content_' . $l] = inner(one($d, '//div[' . cls('news-detail-content') . ']'));
+            if ($l === 'en') {
+                $cat = one($d, '//div[' . cls('news-detail-header') . ']//a[contains(@href, "cat=")]');
+                $img = one($d, '//img[' . cls('news-detail-image') . ']');
+                $yt  = one($d, '//article//iframe[contains(@src, "youtube")]');
+                $news[$slug]['category_id'] = ($cat && preg_match('/cat=(\d+)/', $cat->getAttribute('href'), $m)) ? (int)$m[1] : null;
+                $news[$slug]['image']       = $img ? uploadPath($img->getAttribute('src')) : null;
+                $news[$slug]['youtube_url'] = $yt ? $yt->getAttribute('src') : null;
+                $meta = text(one($d, '//span[' . cls('news-detail-meta') . ']'));
+                $news[$slug]['published_at'] = $dates[$slug]
+                    ?? ((preg_match('/[A-Z][a-z]+ \d{1,2}, \d{4}/', $meta, $dm) && ($t = strtotime($dm[0]))) ? date('Y-m-d 12:00:00', $t) : date('Y-m-d H:i:s'));
+            }
+        }
+        if (($news[$slug]['category_id'] ?? null) && !isset($categories[$news[$slug]['category_id']])) {
+            $categories[$news[$slug]['category_id']] = ['name_en' => 'Category ' . $news[$slug]['category_id'], 'is_hidden' => 1];
+        }
+    }
+
+    // Privacy policy.
+    foreach ($langs as $l) {
+        $rawPrivacy = fetchRawHtml('/pages/privacy', $l);
+        if (!$rawPrivacy) continue;
+        $pp = parseDom($rawPrivacy);
+        $c  = one($pp, '//main//div[' . cls('news-detail-content') . ']')
+           ?: one($pp, '//main//*[' . cls('ac-prose') . ']');
+        if ($c) {
+            $settings['privacy_content_' . $l] = inner($c);
+        } else {
+            $extracted = extractContentPage($rawPrivacy);
+            if ($extracted['html'] !== '') {
+                $settings['privacy_content_' . $l] = $extracted['html'];
+            }
+        }
+    }
+
+    foreach ($home['en']->query('//a[@href]') as $a) {
+        $collectSlug($a->getAttribute('href'));
+    }
+    foreach ($sidebar as $si) {
+        $collectSlug((string)($si['url'] ?? ''));
+    }
+    foreach ($news as $n) {
+        $collectSlugsFromHtml((string)($n['content_en'] ?? ''));
+        $collectSlugsFromHtml((string)($n['content_fr'] ?? ''));
+    }
+    $collectExistingDbSlugs();
+
+    foreach (array_keys($slugs) as $slug) {
+        foreach ($langs as $l) {
+            $raw = fetchRawHtml('/pages/' . $slug, $l);
+            if ($raw === null) continue;
+            $extracted = extractContentPage($raw);
+            $pages[$slug]['title_' . $l]   = $extracted['title'] ?: $slug;
+            $pages[$slug]['content_' . $l] = $extracted['html'];
+            foreach ($extracted['pluginCss'] as $cssPath) {
+                $pluginAssets[ltrim($cssPath, '/')] = true;
+            }
         }
     }
 }
@@ -619,5 +856,5 @@ foreach ($files as $rel) {
     $got++;
 }
 
-printf("[mirror] from %s: %d settings, banner, %d news in %d categories, %d content pages (%s), %d side menu items, %d footer links, %d images + %d plugin assets downloaded\n",
-    $source, count($settings), count($news), count($categories), count($pages), implode(', ', array_keys($pages)), count($sidebar), count($footerLinks), $got, $gotPlugins);
+printf("[mirror] mode=%s from %s: %d settings, banner, %d news in %d categories, %d content pages (%s), %d side menu items, %d footer links, %d images + %d plugin assets downloaded\n",
+    $resolvedMode, $source, count($settings), count($news), count($categories), count($pages), implode(', ', array_keys($pages)), count($sidebar), count($footerLinks), $got, $gotPlugins);

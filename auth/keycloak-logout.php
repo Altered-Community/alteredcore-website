@@ -69,14 +69,17 @@ setcookie(session_name(), '', [
 ]);
 session_destroy();
 
-// Clear the remember cookie
-setcookie('kc_remember', '', [
-    'expires'  => time() - 3600,
-    'path'     => '/',
-    'secure'   => $secure,
-    'httponly' => true,
-    'samesite' => 'Lax',
-]);
+// Clear the remember cookie (both root '/' and installation base path when on a subdirectory)
+$_rememberBasePath = (defined('BASE_URL') && BASE_URL !== '') ? '/' . trim(BASE_URL, '/') . '/' : '/';
+foreach (array_unique(['/', $_rememberBasePath]) as $_p) {
+    setcookie('kc_remember', '', [
+        'expires'  => time() - 3600,
+        'path'     => $_p,
+        'secure'   => $secure,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
 
 // Null the refresh token in DB so kc_restore_session() cannot silently re-login.
 // kcIsLoggedIn() checks this field on every request — nulling it invalidates all

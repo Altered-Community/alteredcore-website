@@ -4,6 +4,8 @@
 // Keycloak user id, stored with every change) and X-Actor (their pseudo, shown in the history).
 // CardApi runs in production only: without CARDAPI_URL the admin pages say so and do nothing.
 
+require_once dirname(__DIR__, 3) . '/includes/service-client.php';
+
 function crBaseUrl(): string {
     return defined('CARDAPI_URL') ? rtrim((string) CARDAPI_URL, '/') : '';
 }
@@ -53,50 +55,63 @@ function crUrl(string $path, array $query = []): string {
 }
 
 function crReadActorHeadersFromSession(): array {
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    $headers = crActorHeaders($_SESSION);
+    if (session_status() === PHP_SESSION_NONE && !headers_sent()) session_start();
+    $headers = crActorHeaders(is_array($_SESSION ?? null) ? $_SESSION : []);
     if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
         session_write_close();
     }
     return $headers;
 }
 
-function crCurlHandle(string $method, string $path, array $query = [], mixed $body = null, ?array $actorHeaders = null) {
+function crBuildHttpRequest(string $method, string $path, array $query = [], mixed $body = null, ?array $actorHeaders = null): AcHttpRequest {
     $headers = array_merge(
         ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
         $actorHeaders ?? crReadActorHeadersFromSession()
     );
-    $ch = curl_init();
-    $options = [
-        CURLOPT_URL            => crUrl($path, $query),
-        CURLOPT_CUSTOMREQUEST  => $method,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 3,
-        CURLOPT_TIMEOUT        => 20,
-    ];
+    $encodedBody = null;
     if ($body !== null) {
-        $headers[] = 'Content-Type: application/json';
-        $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $headers[]   = 'Content-Type: application/json';
+        $encodedBody = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!is_string($encodedBody)) {
+            $encodedBody = 'null';
+        }
     }
-    $options[CURLOPT_HTTPHEADER] = $headers;
-    curl_setopt_array($ch, $options);
-    return $ch;
+    // Session lock was already released by crReadActorHeadersFromSession().
+    return new AcHttpRequest(
+        method: $method,
+        url: crUrl($path, $query),
+        headers: $headers,
+        body: $encodedBody,
+        timeout: 20,
+        connectTimeout: 3,
+        followLocation: false,
+        userId: null,
+        bearerToken: null,
+        retryOn401: false,
+        releaseSessionLock: false
+    );
 }
 
 /** @return array{ok: bool, status: int, data: mixed, error: ?string} */
-function crResult($ch, $response): array {
-    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $data   = is_string($response) && $response !== '' ? json_decode($response, true) : null;
+function crFormatResponse(AcHttpResponse $res): array {
+    $status = $res->status;
+    $data   = is_string($res->body) && $res->body !== '' ? json_decode($res->body, true) : null;
     $ok     = $status >= 200 && $status < 300;
-    return ['ok' => $ok, 'status' => $status, 'data' => $data, 'error' => $ok ? null : crProblem($status, $data, curl_error($ch))];
+    return [
+        'ok'     => $ok,
+        'status' => $status,
+        'data'   => $data,
+        'error'  => $ok ? null : crProblem($status, $data, $res->curlError),
+    ];
 }
 
 /** @return array{ok: bool, status: int, data: mixed, error: ?string} */
 function crRequest(string $method, string $path, array $query = [], mixed $body = null): array {
-    if (!crConfigured()) return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'];
-    $ch = crCurlHandle($method, $path, $query, $body);
-    $result = crResult($ch, curl_exec($ch));
-    curl_close($ch);
+    if (!crConfigured()) {
+        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'];
+    }
+    $res    = AcServiceClient::default()->send(crBuildHttpRequest($method, $path, $query, $body));
+    $result = crFormatResponse($res);
     if (!$result['ok'] && $result['status'] !== 404) {
         error_log('[card-referential] ' . $method . ' ' . $path . ' failed: ' . $result['error']);
     }
@@ -108,30 +123,29 @@ function crGet(string $path, array $query = []): array {
 }
 
 /**
- * Several GETs in parallel. $requests: key => [path, query]. Returns key => result (same shape as crRequest).
+ * Several GETs in parallel via AcServiceClient::sendMulti().
+ * $requests: key => [path, query]. Returns key => result (same shape as crRequest).
  */
 function crGetMany(array $requests): array {
     if (!crConfigured()) {
-        return array_map(static fn() => ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'], $requests);
+        return array_map(
+            static fn() => ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'],
+            $requests
+        );
+    }
+    if ($requests === []) {
+        return [];
     }
     $actorHeaders = crReadActorHeadersFromSession();
-    $multi        = curl_multi_init();
-    $handles      = [];
+    $httpReqs     = [];
     foreach ($requests as $key => [$path, $query]) {
-        $handles[$key] = crCurlHandle('GET', $path, $query ?? [], null, $actorHeaders);
-        curl_multi_add_handle($multi, $handles[$key]);
+        $httpReqs[$key] = crBuildHttpRequest('GET', $path, $query ?? [], null, $actorHeaders);
     }
-    do {
-        $status = curl_multi_exec($multi, $running);
-        if ($running) curl_multi_select($multi, 1.0);
-    } while ($running && $status === CURLM_OK);
-
-    $results = [];
-    foreach ($handles as $key => $ch) {
-        $results[$key] = crResult($ch, curl_multi_getcontent($ch));
-        curl_multi_remove_handle($multi, $ch);
-        curl_close($ch);
+    $responses = AcServiceClient::default()->sendMulti($httpReqs, null);
+    $results   = [];
+    foreach ($httpReqs as $key => $_) {
+        $res = $responses[$key] ?? new AcHttpResponse(0, null, '', 'no response');
+        $results[$key] = crFormatResponse($res);
     }
-    curl_multi_close($multi);
     return $results;
 }

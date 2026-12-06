@@ -76,6 +76,10 @@ CREATE TABLE IF NOT EXISTS `{prefix}group_permissions` (
 
 
 
+-- NOTE (WPC-007): Before adding UNIQUE indexes on `email` or `username` in an existing
+-- production database, audit for legacy duplicate rows first (never alter unconditionally):
+--   SELECT LOWER(email), COUNT(*) FROM `{prefix}users` WHERE email IS NOT NULL AND email <> '' GROUP BY LOWER(email) HAVING COUNT(*) > 1;
+--   SELECT LOWER(username), COUNT(*) FROM `{prefix}users` WHERE username IS NOT NULL AND username <> '' GROUP BY LOWER(username) HAVING COUNT(*) > 1;
 CREATE TABLE IF NOT EXISTS `{prefix}users` (
     `id`                  INT AUTO_INCREMENT PRIMARY KEY,
     `kc_sub`              VARCHAR(36)  DEFAULT NULL UNIQUE COMMENT 'NULL for local admin accounts',
@@ -364,7 +368,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}rebuilder_deck_alt_arts` (
 
 -- Per-user favorite cards. faction/rarity/card_set are stored at favorite time
 -- (real codes from the normalized card) so filtering happens 100% in SQL.
-CREATE TABLE IF NOT EXISTS {prefix}plugin_cac_favorites (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_cac_favorites` (
     `user_id`    INT          NOT NULL,
     `card_ref`   VARCHAR(100) NOT NULL,
     `faction`    VARCHAR(8)   NOT NULL DEFAULT '',
@@ -377,7 +381,7 @@ CREATE TABLE IF NOT EXISTS {prefix}plugin_cac_favorites (
 
 -- ─── Deck contest vote (features/deck-vote) ───────────────────────────────────
 
-CREATE TABLE IF NOT EXISTS {prefix}plugin_dcv_decks (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_dcv_decks` (
     `id`          VARCHAR(64)  NOT NULL PRIMARY KEY,
     `faction`     VARCHAR(32)  NOT NULL,
     `hero`        VARCHAR(64)  NOT NULL,
@@ -397,7 +401,7 @@ CREATE TABLE IF NOT EXISTS {prefix}plugin_dcv_decks (
 -- One row per (voter, deck). tier 5..1 = S..D, NULL = not placed in the tier list. frustrating = flagged as
 -- frustrating to face (not to play). A deck neither placed nor flagged has no row. The primary key is what limits a
 -- person to one vote per deck.
-CREATE TABLE IF NOT EXISTS {prefix}plugin_dcv_votes (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_dcv_votes` (
     `user_id`     INT         NOT NULL,
     `deck_id`     VARCHAR(64) NOT NULL,
     `tier`        TINYINT     NULL,
@@ -407,18 +411,18 @@ CREATE TABLE IF NOT EXISTS {prefix}plugin_dcv_votes (
     KEY `deck_id` (`deck_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS {prefix}plugin_dcv_settings (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_dcv_settings` (
     `key`   VARCHAR(64) NOT NULL PRIMARY KEY,
     `value` VARCHAR(255) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-INSERT IGNORE INTO {prefix}plugin_dcv_settings (`key`, `value`) VALUES
+INSERT IGNORE INTO `{prefix}plugin_dcv_settings` (`key`, `value`) VALUES
     ('opens_at',      '2026-11-05 12:00:00'),
     ('closes_at',     '2026-11-09 23:59:59'),
     ('decks_api_url', 'https://decks.alteredcore.org');
 
 -- Submissions of the contest (Decklist submissions_v2.csv), hero spelling and archetype typos fixed.
-INSERT IGNORE INTO {prefix}plugin_dcv_decks (`id`, `faction`, `hero`, `author`, `difficulty`, `archetype`, `url`, `deck_uuid`, `explanation`, `position`) VALUES
+INSERT IGNORE INTO `{prefix}plugin_dcv_decks` (`id`, `faction`, `hero`, `author`, `difficulty`, `archetype`, `url`, `deck_uuid`, `explanation`, `position`) VALUES
 ('axiom-della-1', 'Axiom', 'Della', 'Luiginico', 'Complex', 'Aggro', 'https://altered.re/pages/deck?id=01a191a9-5930-7e22-9c16-54a3bfe550ea', '01a191a9-5930-7e22-9c16-54a3bfe550ea', 'Why the 3 uniques are generic: I was looking for uniques that both
 Exhaust cards in reserve, to allow an Axiom deck to have some sort of reactive/defensive cards and allow the Della player to feel like their Hero is doing something powerful, since you can ignore the downside if you want;
 Provide some extra benefit for having exhausted cards in play;
@@ -815,7 +819,7 @@ Swappable cards are legion: the weaker ones (stargazer, spycraft) and the good o
 
 -- ─── Hidden creatures (features/hidden-creatures) ──────────────────────────────
 
-CREATE TABLE IF NOT EXISTS {prefix}plugin_hc_creatures (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_hc_creatures` (
     `id`           VARCHAR(64)  NOT NULL PRIMARY KEY,
     `name_fr`      VARCHAR(100) NOT NULL DEFAULT '',
     `name_en`      VARCHAR(100) NOT NULL DEFAULT '',
@@ -824,7 +828,7 @@ CREATE TABLE IF NOT EXISTS {prefix}plugin_hc_creatures (
     `updated_at`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS {prefix}plugin_hc_spots (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_hc_spots` (
     `id`          VARCHAR(64)  NOT NULL PRIMARY KEY,
     `creature_id` VARCHAR(64)  NOT NULL,
     `pages`       VARCHAR(500) NOT NULL DEFAULT '' COMMENT 'page slugs separated by spaces, * for all',
@@ -834,7 +838,7 @@ CREATE TABLE IF NOT EXISTS {prefix}plugin_hc_spots (
     KEY `creature_id` (`creature_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS {prefix}plugin_hc_finds (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_hc_finds` (
     `user_id`  INT         NOT NULL,
     `spot`     VARCHAR(64) NOT NULL,
     `found_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -844,7 +848,7 @@ CREATE TABLE IF NOT EXISTS {prefix}plugin_hc_finds (
 
 -- ─── Réunion Events (features/events) ─────────────────────────────────────────
 
-CREATE TABLE IF NOT EXISTS {prefix}plugin_re_settings (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_re_settings` (
     `key`   VARCHAR(100) NOT NULL PRIMARY KEY,
     `value` TEXT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -858,15 +862,15 @@ CREATE TABLE IF NOT EXISTS {prefix}plugin_re_settings (
 -- anymore, so there is no {prefix}plugin_tr_tournaments table.
 
 -- Settings
-CREATE TABLE IF NOT EXISTS {prefix}plugin_tr_settings (
+CREATE TABLE IF NOT EXISTS `{prefix}plugin_tr_settings` (
     `key`   VARCHAR(100) NOT NULL PRIMARY KEY,
     `value` TEXT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- api_url: GameApi's base URL. api_key: GameApi's adjustment key (only used
 -- when correcting a result — reads use the logged-in admin's own session).
-INSERT IGNORE INTO {prefix}plugin_tr_settings (`key`, value) VALUES ('api_url', '');
-INSERT IGNORE INTO {prefix}plugin_tr_settings (`key`, value) VALUES ('api_key', '');
+INSERT IGNORE INTO `{prefix}plugin_tr_settings` (`key`, `value`) VALUES ('api_url', '');
+INSERT IGNORE INTO `{prefix}plugin_tr_settings` (`key`, `value`) VALUES ('api_key', '');
 
 -- ─── Feedback rate limiting ───────────────────────────────────────────────────
 
@@ -874,6 +878,16 @@ CREATE TABLE IF NOT EXISTS `{prefix}feedback_rate_limit` (
     `kc_sub`  VARCHAR(64)   NOT NULL COMMENT 'Keycloak subject (unique user ID)',
     `last_at` INT UNSIGNED  NOT NULL COMMENT 'Unix timestamp of last submission',
     PRIMARY KEY (`kc_sub`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ─── Local login IP rate limiting ─────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS `{prefix}login_rate_limit` (
+    `ip_hash`      CHAR(64)      NOT NULL COMMENT 'SHA-256 hex digest of client IP address',
+    `attempts`     INT UNSIGNED  NOT NULL DEFAULT 1 COMMENT 'Failed login attempts within current window',
+    `window_start` INT UNSIGNED  NOT NULL COMMENT 'Unix timestamp when current window started',
+    PRIMARY KEY (`ip_hash`),
+    KEY `idx_login_rl_window` (`window_start`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 

@@ -181,3 +181,52 @@ assertTrue(strpos($formatsSrc, 'crSessionSet(CR_FORMATS_OUTCOME,') !== false, 'f
 crSessionSet('cr_test_outcome', ['tone' => 'success', 'text' => 'ok']);
 assertSame(['tone' => 'success', 'text' => 'ok'], crSessionPull('cr_test_outcome'), 'crSessionPull returns stored value');
 assertSame(null, crSessionPull('cr_test_outcome'), 'crSessionPull clears stored value after read');
+
+// WPF-025: card-referential/includes/client.php delegates single and parallel calls to AcServiceClient.
+if (!defined('CARDAPI_URL')) define('CARDAPI_URL', 'https://cardapi.example.test/');
+if (!defined('CARDAPI_ADMIN_KEY')) define('CARDAPI_ADMIN_KEY', 'adm-secret');
+$_SESSION['kc_sub']      = 'sub-admin';
+$_SESSION['kc_username'] = 'Alice';
+$crSeen = [];
+$crFakeTransport = static function (AcHttpRequest $req, ?string $token) use (&$crSeen): AcHttpResponse {
+    $crSeen[] = ['method' => $req->method, 'url' => $req->url, 'headers' => $req->headers, 'body' => $req->body];
+    if (str_contains($req->url, '/fail')) {
+        return new AcHttpResponse(422, json_encode(['detail' => 'Bad payload']));
+    }
+    return new AcHttpResponse(200, json_encode(['ok' => true, 'url' => $req->url]));
+};
+AcServiceClient::setDefault(new AcServiceClient(
+    $crFakeTransport,
+    static fn(int $u, bool $f): ?string => null,
+    static function (bool $r): void {},
+    static function (array $prepared) use ($crFakeTransport): array {
+        $out = [];
+        foreach ($prepared as $k => $entry) {
+            $out[$k] = $crFakeTransport($entry['req'], $entry['token']);
+        }
+        return $out;
+    }
+));
+try {
+    $single = crRequest('POST', '/api/admin/rulings', ['locale' => 'en', 'empty' => ''], ['title' => 'Rule']);
+    assertSame(true, $single['ok'], 'crRequest returns ok=true on 200 via AcServiceClient');
+    assertSame(200, $single['status'], 'crRequest returns HTTP 200 status');
+    assertSame('https://cardapi.example.test/api/admin/rulings?locale=en', $crSeen[0]['url'] ?? null, 'crRequest trims base URL and filters empty query params');
+    assertTrue(in_array('X-Api-Key: adm-secret', $crSeen[0]['headers'] ?? [], true), 'crRequest attaches X-Api-Key header');
+    assertTrue(in_array('X-Actor-Id: sub-admin', $crSeen[0]['headers'] ?? [], true), 'crRequest attaches X-Actor-Id header');
+    assertTrue(in_array('X-Actor: Alice', $crSeen[0]['headers'] ?? [], true), 'crRequest attaches X-Actor header');
+    assertSame('{"title":"Rule"}', $crSeen[0]['body'] ?? null, 'crRequest JSON-encodes request body');
+
+    $many = crGetMany([
+        'a' => ['/api/admin/formats', ['page' => 1]],
+        'b' => ['/api/admin/fail', []],
+    ]);
+    assertSame(['a', 'b'], array_keys($many), 'crGetMany preserves associative result keys');
+    assertSame(true, $many['a']['ok'], 'crGetMany returns ok=true for 200 entry');
+    assertSame(false, $many['b']['ok'], 'crGetMany returns ok=false for 422 entry');
+    assertSame('Bad payload', $many['b']['error'], 'crGetMany extracts problem detail error');
+    assertSame([], crGetMany([]), 'crGetMany short-circuits empty batch');
+} finally {
+    AcServiceClient::setDefault(null);
+    unset($_SESSION['kc_sub'], $_SESSION['kc_username']);
+}
