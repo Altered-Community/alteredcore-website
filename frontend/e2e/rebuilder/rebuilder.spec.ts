@@ -1,4 +1,4 @@
-import { deflateRawSync } from 'node:zlib';
+import { crc32, deflateRawSync } from 'node:zlib';
 import type { Locator } from '@playwright/test';
 import { E2E_TEST_PASSWORD, evidence, expect, login, test, type Page } from '../../../tests/e2e/fixtures';
 import { emptyCache } from '../../../tests/e2e/loading';
@@ -797,15 +797,18 @@ function zipOf(entries: Record<string, string>): Buffer {
     const nameBuf = Buffer.from(name);
     const raw = Buffer.from(text);
     const data = deflateRawSync(raw);
+    const crc = crc32(raw) >>> 0;
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(raw.length, 22);
     local.writeUInt16LE(nameBuf.length, 26);
     const central = Buffer.alloc(46);
     central.writeUInt32LE(0x02014b50, 0);
     central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(crc, 16);
     central.writeUInt32LE(data.length, 20);
     central.writeUInt32LE(raw.length, 24);
     central.writeUInt16LE(nameBuf.length, 28);

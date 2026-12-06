@@ -51,6 +51,8 @@ export class SearchResults {
   /** Emitted when the user resets filters from the empty state so hosts can cancel pending debounced edits. */
   readonly resetFilters = output<void>();
   protected readonly accountTab = computed(() => isAccountSource(this.activeSource()));
+  /** Single-element key so Angular replaces the outer skeleton container instead of pushing it below newly loaded rows (CLS). */
+  protected readonly skeletonBatch = computed(() => [this.search.cards().length] as const);
   /** Keyed by loaded count so page loads replace initial skeletons instead of moving DOM nodes below new rows (CLS). */
   protected readonly skeletons = computed(() => {
     const listed = this.search.cards().length;

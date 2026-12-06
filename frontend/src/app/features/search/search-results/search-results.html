@@ -37,11 +37,13 @@
       }
     </ac-virtual-grid>
     @if (search.loading() && grid.atEnd()) {
-      <div class="grid" [class.grid--readable]="readable()" [class.grid--cols]="columns() !== null" [class.skeleton-tail]="search.cards().length > 0" aria-hidden="true">
-        @for (s of skeletons(); track s) {
-          <span acSkeleton="card"></span>
-        }
-      </div>
+      @for (batch of skeletonBatch(); track batch) {
+        <div class="grid" [class.grid--readable]="readable()" [class.grid--cols]="columns() !== null" [class.skeleton-tail]="batch > 0" aria-hidden="true">
+          @for (s of skeletons(); track s) {
+            <span acSkeleton="card"></span>
+          }
+        </div>
+      }
     }
   } @else {
     <div class="list" [attr.aria-busy]="search.loading()">
@@ -92,11 +94,13 @@
         }
       </ac-virtual-grid>
       @if (search.loading() && listGrid.atEnd()) {
-        <div class="list-grid" aria-hidden="true">
-          @for (s of skeletons(); track s) {
-            <span acSkeleton="control"></span>
-          }
-        </div>
+        @for (batch of skeletonBatch(); track batch) {
+          <div class="list-grid" aria-hidden="true">
+            @for (s of skeletons(); track s) {
+              <span acSkeleton="control"></span>
+            }
+          </div>
+        }
       }
     </div>
   }

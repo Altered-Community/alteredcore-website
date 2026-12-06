@@ -219,7 +219,9 @@ describe('SearchResults digital ownership read-only badge', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const initial = Array.from(el.querySelectorAll('span.ac-skeleton--card'));
+    const initialContainer = initial[0]?.parentElement;
     expect(initial.length).toBe(6);
+    expect(initialContainer).not.toBeNull();
 
     http.expectOne((r) => r.url.includes('/api/v2/search')).flush({
       iter: { total: 100, page: 1 },
@@ -231,6 +233,7 @@ describe('SearchResults digital ownership read-only badge', () => {
 
     const tail = Array.from(el.querySelectorAll('span.ac-skeleton--card'));
     expect(tail.length).toBe(3);
+    expect(tail[0]?.parentElement).not.toBe(initialContainer);
     for (const node of tail) {
       expect(initial.includes(node)).toBe(false);
       // NCD-010: skeletons live outside role="list"
