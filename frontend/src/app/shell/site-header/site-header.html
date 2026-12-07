@@ -280,7 +280,7 @@
         <span class="ac-avatar az-am-avatar is-user" aria-hidden="true">{{ userInitial() }}</span>
         <div class="az-am-who">
           <span class="az-am-name">{{ user()?.username }}</span>
-          @if (maskedUserEmail(); as masked) {
+          @if (showEmailInHead() && maskedUserEmail(); as masked) {
             <span class="az-am-sub ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ac-account-email-tip">
               {{ masked }}
               <span id="ac-account-email-tip" class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ user()?.email }}</span>
@@ -299,13 +299,30 @@
         ></button>
       </div>
       <div class="az-am-links">
-        @for (mi of userMenu(); track $index) {
-          @if (mi.type === 'system' && mi.systemKey === 'account') {
+        @for (mi of inlineUserMenu(); track $index) {
+          @if (mi.type === 'separator') {
+            <hr class="az-am-sep" />
+          } @else if (mi.type === 'system' && mi.systemKey === 'email_display') {
+            @if (maskedUserEmail(); as masked) {
+              <div class="az-am-email-row">
+                <ac-icon name="mail" [size]="18" />
+                <span class="az-am-sub ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ac-account-email-tip">
+                  {{ masked }}
+                  <span id="ac-account-email-tip" class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ user()?.email }}</span>
+                </span>
+              </div>
+            }
+          } @else if (mi.type === 'system' && mi.systemKey === 'account') {
             <a class="az-am-link" routerLink="/pages/account" (click)="closePanels()">
               <ac-icon name="circle-user" [size]="18" />
               <span>{{ mi.label || labels.myAccount }}</span>
               <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
             </a>
+          } @else if (mi.type === 'system' && mi.systemKey === 'logout') {
+            <button type="button" class="az-am-signout" (click)="signOut()">
+              <ac-icon name="log-out" [size]="18" />
+              <span>{{ mi.label || labels.signOut }}</span>
+            </button>
           } @else if (mi.type === 'link' && mi.label) {
             @if (routeOfUrl(mi.url); as route) {
               <a class="az-am-link" [routerLink]="route.path" [queryParams]="route.queryParams" [fragment]="route.fragment" (click)="closePanels()">
@@ -375,10 +392,10 @@
       <ac-segmented [ariaLabel]="labels.language" [fullWidth]="true" [options]="langOptions" [value]="langSelection()" (valueChange)="setLang($event)" />
     </div>
 
-    @if (isLoggedIn()) {
+    @if (isLoggedIn() && showLogoutAtBottom()) {
       <button type="button" class="az-am-signout" (click)="signOut()">
         <ac-icon name="log-out" [size]="18" />
-        <span i18n="@@shell.header.signOut">Déconnexion</span>
+        <span>{{ bottomLogoutLabel() || labels.signOut }}</span>
       </button>
     }
     </div>

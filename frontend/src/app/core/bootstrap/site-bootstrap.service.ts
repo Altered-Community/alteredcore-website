@@ -8,7 +8,7 @@ import {
   stripBaseUrlFromPath,
 } from '../features/feature-manifest';
 import { setSiteLocale } from '../i18n/locale.service';
-import type { SiteBootstrapPayload, SiteFooterColumn, SiteNavItem, SiteUser } from './site-bootstrap.models';
+import type { SiteBootstrapPayload, SiteFooterColumn, SiteNavItem, SiteUser, SiteUserMenuItem } from './site-bootstrap.models';
 
 export interface RuntimeConfigPatch extends Partial<Omit<SiteBootstrapPayload, 'auth' | 'services' | 'flags' | 'footer' | 'cookieConsent'>> {
   auth?: Partial<SiteBootstrapPayload['auth']>;
@@ -129,6 +129,19 @@ export function stripBaseUrl(url: string, baseUrl: string): string {
   return stripBaseUrlFromPath(url, baseUrl);
 }
 
+/** Drop leading, trailing, and consecutive separators from a user-menu item list. */
+export function pruneUserMenuSeparators(items: readonly SiteUserMenuItem[]): SiteUserMenuItem[] {
+  const out: SiteUserMenuItem[] = [];
+  for (const item of items) {
+    if (item.type === 'separator' && (out.length === 0 || out[out.length - 1].type === 'separator')) {
+      continue;
+    }
+    out.push(item);
+  }
+  while (out.length > 0 && out[out.length - 1].type === 'separator') out.pop();
+  return out;
+}
+
 /** Drop empty section headers and leading/trailing/consecutive separators after link filtering. */
 export function pruneOrphanStructuralItems<T extends { isSectionHeader?: boolean; isSeparator?: boolean }>(items: readonly T[]): T[] {
   const pass1: T[] = [];
@@ -214,7 +227,9 @@ export class SiteBootstrapService {
     ),
   );
   readonly userMenu = computed(() =>
-    this.state().userMenu.filter((item) => item.type !== 'link' || !this.isUrlHidden(item.url)),
+    pruneUserMenuSeparators(
+      this.state().userMenu.filter((item) => item.type !== 'link' || !this.isUrlHidden(item.url)),
+    ),
   );
   readonly footer = computed(() => ({
     ...this.state().footer,

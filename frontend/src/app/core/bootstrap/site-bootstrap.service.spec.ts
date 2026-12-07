@@ -227,7 +227,9 @@ describe('SiteBootstrapService', () => {
         { id: 4, label: 'FAQ', url: '/pages/faq', icon: '', isBlank: false, isSectionHeader: false, isSeparator: false },
       ],
       userMenu: [
+        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
         { type: 'system', systemKey: 'account', label: 'Mon compte', url: '#', icon: '' },
+        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
         { type: 'link', label: 'Tournois', url: '/pages/tournaments', icon: 'trophy' },
       ],
       footer: {

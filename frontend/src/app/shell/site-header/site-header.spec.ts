@@ -312,4 +312,70 @@ describe('AcSiteHeader navigation links', () => {
       el.remove();
     }
   });
+
+  it('respects admin userMenu order, separators, and visibility for email_display, account, custom links, and logout', () => {
+    const user = { id: 1, username: 'alice', email: 'alice@example.test', sub: 's1', isAdmin: false };
+
+    // 1. Default schema order keeps email in head, account in links (no stray separator), logout at bottom
+    const elDefault = mountNav([], {
+      user,
+      userMenu: [
+        { type: 'system', systemKey: 'email_display', label: '', url: '#', icon: '' },
+        { type: 'system', systemKey: 'account', label: 'Mon compte', url: '#', icon: '' },
+        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+        { type: 'system', systemKey: 'logout', label: 'Déconnexion', url: '#', icon: '' },
+      ],
+    });
+    elDefault.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
+    TestBed.flushEffects();
+    expect(elDefault.querySelector('.az-am-head .ac-masked')).not.toBeNull();
+    expect(elDefault.querySelectorAll('.az-am-links .az-am-sep').length).toBe(0);
+    expect(elDefault.querySelector('.az-am-links a[href="/pages/account"]')).not.toBeNull();
+    expect(elDefault.querySelector('.az-am-links .az-am-signout')).toBeNull();
+    expect(elDefault.querySelector('.az-am-scroll > button.az-am-signout')).not.toBeNull();
+
+    // 2. Reordered admin menu: logout -> sep -> account -> sep -> email_display -> trailing sep
+    TestBed.resetTestingModule();
+    resetRuntimeConfigForTests();
+    document.getElementById('ac-bootstrap')?.remove();
+
+    const elCustom = mountNav([], {
+      user,
+      userMenu: [
+        { type: 'system', systemKey: 'logout', label: 'Déconnexion', url: '#', icon: '' },
+        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+        { type: 'system', systemKey: 'account', label: 'Mon compte', url: '#', icon: '' },
+        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+        { type: 'system', systemKey: 'email_display', label: '', url: '#', icon: '' },
+        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+      ],
+    });
+    elCustom.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
+    TestBed.flushEffects();
+    expect(elCustom.querySelector('.az-am-head .ac-masked')).toBeNull();
+    expect(elCustom.querySelector('.az-am-scroll > button.az-am-signout')).toBeNull();
+    const children = Array.from(elCustom.querySelectorAll('.az-am-links > *')).map((node) => node.className);
+    expect(children).toEqual(['az-am-signout', 'az-am-sep', 'az-am-link', 'az-am-sep', 'az-am-email-row']);
+    expect(elCustom.querySelector('.az-am-email-row .ac-masked')?.textContent).toContain('a•••@example.test');
+
+    // 3. Hidden email_display and logout: neither renders anywhere, custom separator between links renders
+    TestBed.resetTestingModule();
+    resetRuntimeConfigForTests();
+    document.getElementById('ac-bootstrap')?.remove();
+
+    const elHidden = mountNav([], {
+      user,
+      userMenu: [
+        { type: 'system', systemKey: 'account', label: 'Mon compte', url: '#', icon: '' },
+        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+        { type: 'link', systemKey: null, label: 'Mes decks', url: '/pages/decks', icon: 'layers' },
+      ],
+    });
+    elHidden.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
+    TestBed.flushEffects();
+    expect(elHidden.querySelector('.ac-masked')).toBeNull();
+    expect(elHidden.querySelector('.az-am-signout')).toBeNull();
+    expect(elHidden.querySelectorAll('.az-am-links .az-am-sep').length).toBe(1);
+    expect(elHidden.querySelector('.az-am-links a[href="/pages/decks"]')?.textContent).toContain('Mes decks');
+  });
 });

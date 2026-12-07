@@ -518,6 +518,26 @@
   color: var(--ac-color-danger);
 }
 
+.az-am-sep {
+  margin: var(--ac-space-1) var(--ac-space-4);
+  border: 0;
+  border-top: 1px solid var(--ac-color-divider);
+}
+
+.az-am-email-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+  min-height: var(--ac-control-md);
+  padding: 0 var(--ac-space-4);
+  color: var(--ac-color-text-2);
+
+  > ac-icon:first-child {
+    color: var(--ac-color-text-muted);
+    flex-shrink: 0;
+  }
+}
+
 .az-am-section {
   display: flex;
   flex-direction: column;

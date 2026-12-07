@@ -6,8 +6,8 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/ro
 import { filter } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { BREAKPOINTS, minWidthQuery } from '../../core/breakpoints';
-import type { SiteNavItem } from '../../core/bootstrap/site-bootstrap.models';
-import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import type { SiteNavItem, SiteUserMenuItem } from '../../core/bootstrap/site-bootstrap.models';
+import { SiteBootstrapService, pruneUserMenuSeparators } from '../../core/bootstrap/site-bootstrap.service';
 import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { AcButton } from '../../ui/buttons/button/button';
@@ -97,6 +97,61 @@ export class AcSiteHeader {
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly isAdmin = this.auth.isAdmin;
   protected readonly userMenu = this.bootstrap.userMenu;
+  private readonly nonSepUserMenu = computed(() => this.userMenu().filter((m) => m.type !== 'separator'));
+
+  /**
+   * Show masked email in the account header by default (empty `userMenu` or `email_display` first).
+   * When hidden in `/admin/user-menu`, omit it; when reordered below other items, render it inline.
+   */
+  protected readonly showEmailInHead = computed(() => {
+    const items = this.nonSepUserMenu();
+    if (!items.length) return true;
+    return items.findIndex((m) => m.type === 'system' && m.systemKey === 'email_display') === 0;
+  });
+
+  /**
+   * Show sign-out in its fixed bottom slot by default (empty `userMenu` or `logout` last).
+   * When hidden in `/admin/user-menu`, omit it; when reordered above other items, render it inline.
+   */
+  protected readonly showLogoutAtBottom = computed(() => {
+    const items = this.nonSepUserMenu();
+    if (!items.length) return true;
+    const idx = items.findIndex((m) => m.type === 'system' && m.systemKey === 'logout');
+    return idx === items.length - 1;
+  });
+
+  protected readonly bottomLogoutLabel = computed(
+    () => this.nonSepUserMenu().find((m) => m.type === 'system' && m.systemKey === 'logout')?.label || '',
+  );
+
+  /** Items rendered inside `.az-am-links` in admin-configured order, with orphan separators pruned. */
+  protected readonly inlineUserMenu = computed<SiteUserMenuItem[]>(() => {
+    const emailInHead = this.showEmailInHead();
+    const logoutAtBottom = this.showLogoutAtBottom();
+    const hasEmail = Boolean(this.maskedUserEmail());
+    const kept: SiteUserMenuItem[] = [];
+    for (const mi of this.userMenu()) {
+      if (mi.type === 'separator') {
+        kept.push(mi);
+        continue;
+      }
+      if (mi.type === 'system') {
+        if (mi.systemKey === 'email_display') {
+          if (!emailInHead && hasEmail) kept.push(mi);
+        } else if (mi.systemKey === 'logout') {
+          if (!logoutAtBottom) kept.push(mi);
+        } else if (mi.systemKey === 'account') {
+          kept.push(mi);
+        }
+        continue;
+      }
+      if (mi.type === 'link' && mi.label) {
+        kept.push(mi);
+      }
+    }
+    return pruneUserMenuSeparators(kept);
+  });
+
   protected readonly navItems = this.bootstrap.nav;
   protected readonly mobileLinks = computed(() =>
     this.navItems().filter((n) => !n.isSidebarToggle && !n.children?.length),
@@ -135,6 +190,7 @@ export class AcSiteHeader {
     language: $localize`:@@shell.lang.label:Langue`,
     myAccount: $localize`:@@shell.header.myAccount:Mon compte`,
     admin: $localize`:@@shell.header.admin:Admin`,
+    signOut: $localize`:@@shell.header.signOut:Déconnexion`,
   };
 
   constructor() {

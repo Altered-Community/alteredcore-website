@@ -366,3 +366,31 @@ assertSame(
     $rebDisabled->sanitizeHtmlLinks($allowedAnchor),
     'sanitizeHtmlLinks preserves allowed href even when preceded by blocked data-href'
 );
+
+// 6. filterUserMenuItems() preserves separators between kept items and prunes leading/trailing/consecutive orphans
+$umWithSeps = $rebDisabled->filterUserMenuItems([
+    ['type' => 'separator'],
+    ['type' => 'system', 'system_key' => 'account', 'label' => 'My account', 'url' => null],
+    ['type' => 'separator'],
+    ['type' => 'separator'],
+    ['type' => 'link', 'label' => 'Decks', 'url' => '/pages/decks'],
+    ['type' => 'link', 'label' => 'News', 'url' => '/pages/news'],
+    ['type' => 'separator'],
+], 'spaResolveNavUrl');
+assertSame(
+    ['system', 'separator', 'link'],
+    array_column($umWithSeps, 'type'),
+    'filterUserMenuItems preserves interior separators while pruning leading, consecutive, and trailing separators'
+);
+assertSame('News', $umWithSeps[2]['label'] ?? '', 'filterUserMenuItems keeps allowed link after separator');
+
+$umOrphanTrailing = $rebDisabled->filterUserMenuItems([
+    ['type' => 'system', 'system_key' => 'account', 'label' => 'My account', 'url' => null],
+    ['type' => 'separator'],
+    ['type' => 'link', 'label' => 'Decks', 'url' => '/pages/decks'],
+], 'spaResolveNavUrl');
+assertSame(
+    ['system'],
+    array_column($umOrphanTrailing, 'type'),
+    'filterUserMenuItems prunes separator left trailing after blocked feature link is removed'
+);

@@ -803,7 +803,17 @@ final class FeaturePolicy
         $out = [];
         foreach ($items as $mi) {
             $type = (string)($mi['type'] ?? 'link');
-            if ($type !== 'system' && $type !== 'link') {
+            if ($type !== 'system' && $type !== 'link' && $type !== 'separator') {
+                continue;
+            }
+            if ($type === 'separator') {
+                $out[] = [
+                    'type'      => 'separator',
+                    'systemKey' => null,
+                    'label'     => '',
+                    'url'       => '#',
+                    'icon'      => '',
+                ];
                 continue;
             }
             $rawUrl      = (string)($mi['url'] ?? '');
@@ -819,7 +829,29 @@ final class FeaturePolicy
                 'icon'      => (string)($mi['icon'] ?? ''),
             ];
         }
-        return $out;
+        return self::pruneOrphanUserMenuSeparators($out);
+    }
+
+    /**
+     * Drop leading, trailing, and consecutive user-menu separators after blocked links are removed.
+     *
+     * @param array<int, array<string, mixed>> $items
+     * @return array<int, array<string, mixed>>
+     */
+    private static function pruneOrphanUserMenuSeparators(array $items): array
+    {
+        $clean = [];
+        foreach ($items as $item) {
+            $isSep = ($item['type'] ?? '') === 'separator';
+            if ($isSep && ($clean === [] || ($clean[count($clean) - 1]['type'] ?? '') === 'separator')) {
+                continue;
+            }
+            $clean[] = $item;
+        }
+        while ($clean !== [] && ($clean[count($clean) - 1]['type'] ?? '') === 'separator') {
+            array_pop($clean);
+        }
+        return $clean;
     }
 
     /**

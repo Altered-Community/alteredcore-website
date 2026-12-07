@@ -36,8 +36,8 @@ export interface SiteSidebarItem {
 }
 
 export interface SiteUserMenuItem {
-  type: 'system' | 'link';
-  systemKey?: string;
+  type: 'system' | 'link' | 'separator';
+  systemKey?: string | null;
   label: string;
   url: string;
   icon: string;
