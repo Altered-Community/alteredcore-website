@@ -105,7 +105,7 @@ $tabCount  = static fn(array $l) => '<span class="ac-tabs__count">' . (count($l[
     <?php endforeach; ?>
 </nav>
 <?php if (count($seasonsOf) > 1): ?>
-<nav class="ac-tabs" aria-label="<?= h(crT('banlist_seasons_nav', (string) $list['formatLabel'])) ?>">
+<nav class="ac-tabs ac-tabs--pill" aria-label="<?= h(crT('banlist_seasons_nav', (string) $list['formatLabel'])) ?>">
     <?php foreach ($seasonsOf as $l): ?>
     <a href="<?= h(crAdminUrl(CR_SECTION_BANLISTS, ['list' => $l['key']])) ?>"<?= $l['key'] === $list['key'] ? ' aria-current="page"' : '' ?>><?= h($l['season'] === null ? crT('banlist_format_own') : $l['label']) ?> <?= $tabCount($l) ?></a>
     <?php endforeach; ?>
