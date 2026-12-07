@@ -3,6 +3,7 @@ $adminPageTitle = 'Features';
 $adminSection   = 'features';
 require_once __DIR__ . '/includes/header.php';
 require_once dirname(__DIR__) . '/includes/spa-shell.php';
+require_once dirname(__DIR__) . '/includes/text-search.php';
 
 $uiLang    = getUiLang();
 $features  = featureDefinitions();
@@ -72,12 +73,11 @@ foreach ($features as $id => $def) {
         ? (string)($def['description_fr'] ?? $def['description_en'] ?? '')
         : (string)($def['description_en'] ?? $def['description_fr'] ?? '');
     if ($search !== '') {
-        $needle = strtolower($search);
-        $hay    = strtolower($id . ' ' . ($def['name'] ?? '') . ' ' . $desc);
+        $hay = $id . ' ' . ($def['name'] ?? '') . ' ' . $desc;
         foreach ($def['pages'] ?? [] as $pg) {
-            $hay .= ' ' . strtolower((string)($pg['slug'] ?? ''));
+            $hay .= ' ' . (string)($pg['slug'] ?? '');
         }
-        if (strpos($hay, $needle) === false) {
+        if (!acSearchMatches($hay, $search)) {
             continue;
         }
     }

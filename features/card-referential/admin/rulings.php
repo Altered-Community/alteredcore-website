@@ -5,6 +5,7 @@
 // uniques included); the texts are in the five card languages, English required.
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
+require_once dirname(__DIR__, 3) . '/includes/text-search.php';
 
 const CR_SECTION_RULINGS = 'cardref-rulings';
 const CR_RULING_TEXTS = ['title', 'question', 'answer'];
@@ -106,7 +107,8 @@ if (in_array($suggest, ['families', 'scope'], true) && crConfigured()) {
             $out[] = ['id' => (int) $f['id'], 'name' => crLoc($f['name'] ?? null),
                       'type' => crRefName($refs['cardTypes'] ?? [], $f['cardTypeReference'] ?? null)];
         }
-        usort($out, static fn($a, $b) => [stripos($a['name'], $q) !== 0, $a['name'], $a['id']] <=> [stripos($b['name'], $q) !== 0, $b['name'], $b['id']]);
+        $qNorm = acNormalizeSearchText($q);
+        usort($out, static fn($a, $b) => [!str_starts_with(acNormalizeSearchText($a['name']), $qNorm), $a['name'], $a['id']] <=> [!str_starts_with(acNormalizeSearchText($b['name']), $qNorm), $b['name'], $b['id']]);
     } else {
         $r = crGet('/api/admin/rulings/scope-choices', ['familyId' => (int) ($_GET['family'] ?? 0)]);
         foreach ($r['data'] ?? [] as $c) {

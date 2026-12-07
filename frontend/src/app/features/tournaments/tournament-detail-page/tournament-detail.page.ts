@@ -9,6 +9,7 @@ import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.ser
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { extractApiError } from '../../../core/http/api-error';
 import { cardLocale } from '../../../core/i18n/locale.service';
+import { matchesSearch } from '../../../core/text-search';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
@@ -152,11 +153,11 @@ export class TournamentDetailPage {
   protected readonly filteredPlayers = computed(() => {
     const f = this.factionFilter();
     const h = this.heroFilter();
-    const q = this.searchPlayer().trim().toLowerCase();
+    const q = this.searchPlayer().trim();
     return (this.detail()?.players ?? [])
       .filter((p) => !f || p.faction === f)
       .filter((p) => !h || (p.hero ?? '').trim() === h)
-      .filter((p) => !q || p.name.toLowerCase().includes(q));
+      .filter((p) => !q || matchesSearch(p.name, q));
   });
 
   protected readonly activePlayer = computed(() => {

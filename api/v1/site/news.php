@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/_helpers.php';
+require_once dirname(__DIR__, 3) . '/includes/text-search.php';
 initLang();
 
 $rawCat = $_GET['cat'] ?? '';
@@ -21,12 +22,12 @@ $categories = array_map(
 
 if ($search !== '') {
     $all = getNewsList(500, $catId, 0);
-    $needle = mb_strtolower($search);
     $filtered = array_values(array_filter(
         $all,
-        static fn(array $n): bool => mb_stripos((string)($n['title'] ?? ''), $needle) !== false
-            || mb_stripos((string)($n['excerpt'] ?? ''), $needle) !== false
-            || mb_stripos((string)($n['category_name'] ?? ''), $needle) !== false
+        static fn(array $n): bool => acSearchMatches(
+            (string)($n['title'] ?? '') . ' ' . (string)($n['excerpt'] ?? '') . ' ' . (string)($n['category_name'] ?? ''),
+            $search
+        )
     ));
     $total = count($filtered);
     $offset = ($page - 1) * $perPage;

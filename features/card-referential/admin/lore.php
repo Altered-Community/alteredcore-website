@@ -3,6 +3,7 @@
 // create (&new=1, &family=<id> to link it; the family is searched by name, the override picked among its cards), edit and delete (&id=<uuid>), with the story's change history.
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
+require_once dirname(__DIR__, 3) . '/includes/text-search.php';
 
 const CR_SECTION_LORE = 'cardref-lore';
 const CR_LORE_TEXTS = ['cardReference', 'date', 'narrator', 'author','flavorTextEn', 'flavorTextFr', 'inspirationEn', 'inspirationFr', 'storyEn', 'storyFr'];
@@ -77,7 +78,8 @@ if (in_array($suggest, ['families', 'cards'], true) && crConfigured()) {
                       'type' => crRefName($refs['cardTypes'] ?? [], $f['cardTypeReference'] ?? null)];
         }
         // The names that start with what was typed first, then by name.
-        usort($out, static fn($a, $b) => [stripos($a['name'], $q) !== 0, $a['name'], $a['id']] <=> [stripos($b['name'], $q) !== 0, $b['name'], $b['id']]);
+        $qNorm = acNormalizeSearchText($q);
+        usort($out, static fn($a, $b) => [!str_starts_with(acNormalizeSearchText($a['name']), $qNorm), $a['name'], $a['id']] <=> [!str_starts_with(acNormalizeSearchText($b['name']), $qNorm), $b['name'], $b['id']]);
     } else {
         $r = crGet('/api/families/' . (int) ($_GET['family'] ?? 0));
         $out = crLoreCards($r['data']['prints'] ?? [], $refs['sets'] ?? []);

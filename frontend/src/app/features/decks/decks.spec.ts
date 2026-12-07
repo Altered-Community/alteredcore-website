@@ -53,6 +53,15 @@ describe('filterDecks (Mes decks)', () => {
     expect(filterDecks(decks, { ...EMPTY_DECK_FILTERS, sort: 'likes' }).map((d) => d.id)).toEqual(['a', 'b', 'c']);
   });
 
+  it('matches text case-insensitively and accent-insensitively', () => {
+    const accented = [
+      item({ id: 'kelon', name: 'Élémentaire de Kélon', hero: { reference: 'ALT_CORE_B_AX_01_C', name: 'Sigismar & Wingspan', faction: 'AX' } }),
+      item({ id: 'coeur', name: 'Cœur de la Forêt' }),
+    ];
+    expect(filterDecks(accented, { ...EMPTY_DECK_FILTERS, q: 'elementaire kelon' }).map((d) => d.id)).toEqual(['kelon']);
+    expect(filterDecks(accented, { ...EMPTY_DECK_FILTERS, q: 'COEUR FORET' }).map((d) => d.id)).toEqual(['coeur']);
+  });
+
   it('sorts « Récemment créé » by creation date, not by last update', () => {
     const created = [
       item({ id: 'old', createdAt: '2025-01-01', updatedAt: '2026-06-01' }),

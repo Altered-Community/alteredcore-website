@@ -1,5 +1,6 @@
 import { type DeckListItem } from '../shared/domain/deck-view';
 import { uiLocale } from '../../core/i18n/locale.service';
+import { matchesSearch } from '../../core/text-search';
 import type { AcOption } from '../../ui/fields';
 import { FACTIONS } from '../../ui/metier';
 
@@ -42,10 +43,10 @@ export const EMPTY_DECK_FILTERS: DeckFilters = {
 
 /** The decks that match the filters, in the order of `items` (`f.sort` is not used). */
 export function matchDecks(items: DeckListItem[], f: DeckFilters): DeckListItem[] {
-  const q = f.q.trim().toLowerCase();
+  const q = f.q.trim();
   return items.filter(
     (d) =>
-      (!q || d.name.toLowerCase().includes(q) || (d.hero?.name ?? '').toLowerCase().includes(q)) &&
+      (!q || matchesSearch(`${d.name} ${d.hero?.name ?? ''}`, q)) &&
       (!f.format || d.format === f.format) &&
       (!f.hero || d.hero?.name === f.hero) &&
       (f.visibility === 'all' || (f.visibility === 'public') === d.isPublic) &&

@@ -3,6 +3,7 @@ $adminPageTitle = 'Pages';
 $adminSection   = 'pages';
 require_once __DIR__ . '/includes/header.php';
 require_once dirname(__DIR__) . '/includes/core-pages.php';
+require_once dirname(__DIR__) . '/includes/text-search.php';
 
 $db       = getDB();
 $pagesDir = dirname(__DIR__) . '/pages/';
@@ -106,11 +107,11 @@ $__featurePages         = FeaturePolicy::current()->allPages();
 $__coreSpaSlugs         = spaCoreSpaSlugSet();
 // Apply search filter
 if ($search !== '') {
-    $__sq = strtolower($search);
-    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($__sq) {
-        return strpos(strtolower($fp['slug']),     $__sq) !== false
-            || strpos(strtolower($fp['title_en']), $__sq) !== false
-            || strpos(strtolower($fp['title_fr']), $__sq) !== false;
+    $__featurePages = array_values(array_filter($__featurePages, function ($fp) use ($search) {
+        return acSearchMatches(
+            (string)($fp['slug'] ?? '') . ' ' . (string)($fp['title_en'] ?? '') . ' ' . (string)($fp['title_fr'] ?? ''),
+            $search
+        );
     }));
 }
 // Apply status filter

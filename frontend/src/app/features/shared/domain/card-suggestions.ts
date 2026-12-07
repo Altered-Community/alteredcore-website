@@ -1,4 +1,5 @@
 import { ALL_CARDS_SETS } from './card-filters';
+import { normalizeSearch } from '../../../core/text-search';
 import { cardImageUrl, isUniqueReference, uniqueArtSources } from './card-art';
 import { guessCanonical, printKey, printParts } from './deck-prints';
 import type { Card, Locale } from './models';
@@ -61,7 +62,7 @@ export function toSuggestions(cards: readonly Card[], query: string, locale: Loc
     const keptBooster = kept ? guessCanonical(kept.reference.toUpperCase()) !== null : false;
     if (!kept || (booster && !keptBooster) || (booster === keptBooster && setAge(ref) > setAge(kept.reference))) byCard.set(key, card);
   }
-  const q = query.trim().toLowerCase();
+  const q = normalizeSearch(query.trim());
   const out = [...byCard.values()].map((card): CardSuggestion => {
     const reference = canonicalOf(card.reference);
     const p = printParts(reference);
@@ -73,7 +74,7 @@ export function toSuggestions(cards: readonly Card[], query: string, locale: Loc
       image: isUniqueReference(reference) ? uniqueArtSources(reference)[0] : cardImageUrl(reference, locale),
     };
   });
-  const starts = (s: CardSuggestion) => (q && s.name.toLowerCase().startsWith(q) ? 0 : 1);
+  const starts = (s: CardSuggestion) => (q && normalizeSearch(s.name).startsWith(q) ? 0 : 1);
   return out
     .sort(
       (a, b) =>

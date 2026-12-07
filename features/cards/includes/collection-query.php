@@ -48,10 +48,13 @@ function cacParseBoolFilter(array $get, string $key): ?bool
 }
 
 /**
- * Single-pass collection query planner returning the upstream query string plus any multi-value
- * local filters (`cardType`, `subTypes`, disjoint numeric lists, `costRelation`, `isErrated`) enforced in PHP.
+ * Single-pass collection query planner returning the upstream query string plus any local filters
+ * (`cardType`, `subTypes`, `name`, disjoint numeric lists, `costRelation`, `isErrated`) enforced in PHP.
  *
- * @return array{query: string, localTypes: ?list<string>, localSubTypes: ?list<string>, localNumeric: array<string, list<int>>, localCostRelation: ?string, localErrated: ?bool}
+ * `name` is kept local because upstream `collection-api` runs SQL `LIKE` on PostgreSQL (case- and
+ * accent-sensitive on unpatched deployments), whereas the proxy matches case- and accent-insensitively.
+ *
+ * @return array{query: string, localTypes: ?list<string>, localSubTypes: ?list<string>, localName: ?string, localNumeric: array<string, list<int>>, localCostRelation: ?string, localErrated: ?bool}
  */
 function cacPlanCollectionQuery(array $get): array
 {
@@ -60,8 +63,12 @@ function cacPlanCollectionQuery(array $get): array
     if (count($types) === 1) $arrays[] = 'cardType';
     $subTypes = cacCollectionValues($get, 'subTypes');
     // No isBanned/isSuspended: banned/suspended status is per format group, so format-agnostic search ignores it.
-    $scalar = ['isFoil', 'cardReference', 'name', 'locale'];
+    $scalar = ['isFoil', 'cardReference', 'locale'];
     if (count($subTypes) === 1) $scalar[] = 'subTypes';
+
+    $rawName = $get['name'] ?? null;
+    if (is_array($rawName)) $rawName = $rawName[0] ?? null;
+    $localName = (is_string($rawName) && trim($rawName) !== '') ? trim($rawName) : null;
 
     $parts = [];
     foreach ($arrays as $k) {
@@ -79,6 +86,7 @@ function cacPlanCollectionQuery(array $get): array
         'query'             => implode('&', $parts),
         'localTypes'        => count($types) > 1 ? $types : null,
         'localSubTypes'     => count($subTypes) > 1 ? $subTypes : null,
+        'localName'         => $localName,
         'localNumeric'      => $numPlan['localFilters'],
         'localCostRelation' => cacParseCostRelation($get),
         'localErrated'      => cacParseBoolFilter($get, 'isErrated'),

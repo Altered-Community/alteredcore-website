@@ -138,3 +138,50 @@ $clampedColl = cacRunAccountSearch(
 );
 assertSame(200, count($clampedColl['member']), 'collection clamps itemsPerPage to at most 200');
 assertSame(2, $clampedColl['lastPage'], '205 items with clamped perPage=200 yields 2 pages');
+
+// 6. Case- and accent-insensitive local `name` filtering on both collection and ownership tabs.
+$seenNameCollPath = '';
+$nameCollRes = cacRunAccountSearch(
+    'collection',
+    ['name' => 'mar'],
+    42,
+    static function (string $base, string $path, int $uid) use (&$seenNameCollPath): array {
+        $seenNameCollPath = $base . $path;
+        return [200, json_encode([
+            ['cardReference' => 'ALT_ALIZE_B_BR_39_C', 'name' => 'Amarok'],
+            ['cardReference' => 'ALT_CORE_B_LY_04_C',  'name' => 'Martengale'],
+            ['cardReference' => 'ALT_CORE_B_AX_04_C',  'name' => 'Élémentaire de Kélon'],
+        ])];
+    }
+);
+assertTrue(strpos($seenNameCollPath, 'name=') === false, 'collection holds name locally instead of forwarding case-sensitive SQL LIKE');
+assertSame(2, $nameCollRes['totalItems'], 'collection matches both Amarok and Martengale for lowercase "mar"');
+
+$accentCollRes = cacRunAccountSearch(
+    'collection',
+    ['name' => 'elementaire kelon'],
+    42,
+    static fn(): array => [200, json_encode([
+        ['cardReference' => 'ALT_CORE_B_AX_04_C', 'name' => 'Élémentaire de Kélon'],
+        ['cardReference' => 'ALT_CORE_B_LY_04_C', 'name' => 'Martengale'],
+    ])]
+);
+assertSame(1, $accentCollRes['totalItems'], 'collection matches accented "Élémentaire de Kélon" for "elementaire kelon"');
+assertSame('ALT_CORE_B_AX_04_C', $accentCollRes['member'][0]['reference'], 'accent-insensitive collection match returns expected card');
+
+$seenNameOwnPath = '';
+$accentOwnRes = cacRunAccountSearch(
+    'ownership',
+    ['name' => 'energeticienne', 'locale' => 'fr'],
+    42,
+    static function (string $base, string $path, int $uid) use (&$seenNameOwnPath): array {
+        $seenNameOwnPath = $base . $path;
+        return [200, json_encode([
+            ['reference' => 'ALT_ALIZE_B_AX_35_C', 'name' => "Vaike, l’Énergéticienne"],
+            ['reference' => 'ALT_CORE_B_LY_04_C',  'name' => 'Martengale'],
+        ])];
+    }
+);
+assertTrue(strpos($seenNameOwnPath, 'name=') === false, 'ownership holds name locally for accent-insensitive matching');
+assertSame(1, $accentOwnRes['totalItems'], 'ownership matches accented "Vaike, l’Énergéticienne" for "energeticienne"');
+assertSame('ALT_ALIZE_B_AX_35_C', $accentOwnRes['member'][0]['reference'], 'accent-insensitive ownership match returns expected card');

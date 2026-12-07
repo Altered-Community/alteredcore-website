@@ -1,10 +1,8 @@
-const COMBINING_MARKS = /[\u0300-\u036f]/g;
+import { normalizeSearch } from '../../core/text-search';
+
 const SINGLE_COMBINING_MARK = /^[\u0300-\u036f]$/;
 
-/** Text compared by the list searches: lower case, accents removed (« épuisé » finds « Épuisé »). */
-export function normalizeSearch(s: string): string {
-  return s.normalize('NFD').replace(COMBINING_MARKS, '').toLowerCase();
-}
+export { normalizeSearch };
 
 /** Splits `label` around the first accent/case-insensitive match for `query`, mapping normalized offsets back to original UTF-16 indices. */
 export function highlightMatch(label: string, query: string): { before: string; match: string; after: string } {
@@ -16,7 +14,7 @@ export function highlightMatch(label: string, query: string): { before: string; 
   let pos = 0;
   for (const ch of label) {
     const nextPos = pos + ch.length;
-    const piece = ch.normalize('NFD').replace(COMBINING_MARKS, '').toLowerCase();
+    const piece = normalizeSearch(ch);
     for (let rem = piece.length; rem > 0; rem--) {
       startMap.push(pos);
       endMap.push(nextPos);

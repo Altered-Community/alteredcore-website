@@ -4,6 +4,7 @@
 // filter planning, local multi-value filtering, pagination, and normalized item envelopes.
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/collection-query.php';
+require_once dirname(__DIR__, 3) . '/includes/text-search.php';
 
 /**
  * Authenticates an account-tab search (`collection` | `ownership` | `favorites`).
@@ -191,6 +192,35 @@ function cacFilterItemsByErrated(array $items, ?bool $isErrated): array
     }));
 }
 
+/**
+ * Filter items locally by name or card reference using case- and accent-insensitive term matching.
+ * Supports plain string names as well as localized `{fr, en, ...}` name maps.
+ */
+function cacFilterItemsByName(array $items, ?string $name): array
+{
+    if ($name === null || trim($name) === '') return $items;
+
+    return array_values(array_filter($items, static function ($it) use ($name): bool {
+        if (!is_array($it)) return false;
+        $haystacks = [];
+        $rawName = $it['name'] ?? null;
+        if (is_string($rawName) && $rawName !== '') {
+            $haystacks[] = $rawName;
+        } elseif (is_array($rawName)) {
+            foreach ($rawName as $locVal) {
+                if (is_string($locVal) && $locVal !== '') {
+                    $haystacks[] = $locVal;
+                }
+            }
+        }
+        $ref = (string)($it['reference'] ?? ($it['cardReference'] ?? ''));
+        if ($ref !== '') {
+            $haystacks[] = $ref;
+        }
+        return $haystacks !== [] && acSearchMatches(implode(' ', $haystacks), $name);
+    }));
+}
+
 function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $perPage, callable $request): array
 {
     if (!defined('COLLECTION_API_URL') || COLLECTION_API_URL === '') {
@@ -220,6 +250,7 @@ function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $pe
     $items = cacFilterItemsByNumeric($items, $plan['localNumeric']);
     $items = cacFilterItemsByCostRelation($items, $plan['localCostRelation']);
     $items = cacFilterItemsByErrated($items, $plan['localErrated']);
+    $items = cacFilterItemsByName($items, $plan['localName']);
 
     return cacPaginateAccountItems($items, $page, $perPage);
 }
@@ -261,9 +292,10 @@ function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $per
     $numPlan = cacPlanNumericFilter($get, $numericMap);
     array_push($parts, ...$numPlan['queryParts']);
 
-    if (isset($get['name']) && is_string($get['name']) && $get['name'] !== '') {
-        $parts[] = 'name=' . rawurlencode($get['name']);
-    }
+    // Filter `name` locally (case- and accent-insensitive) rather than relying on upstream OrdinalIgnoreCase.
+    $rawName = $get['name'] ?? null;
+    if (is_array($rawName)) $rawName = $rawName[0] ?? null;
+    $localName = (is_string($rawName) && trim($rawName) !== '') ? trim($rawName) : null;
 
     $base = rtrim(OWNERSHIP_API_URL, '/');
     $path = '/api/collection' . ($parts ? '?' . implode('&', $parts) : '');
@@ -284,6 +316,7 @@ function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $per
     $items = cacFilterItemsByNumeric($items, $numPlan['localFilters']);
     $items = cacFilterItemsByCostRelation($items, cacParseCostRelation($get));
     $items = cacFilterItemsByErrated($items, cacParseBoolFilter($get, 'isErrated'));
+    $items = cacFilterItemsByName($items, $localName);
 
     return cacPaginateAccountItems($items, $page, $perPage);
 }
