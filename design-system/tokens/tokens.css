@@ -305,6 +305,31 @@
   --ac-tier-grey: #c4cad6;
   --ac-tier-on: #14171f;
   /* rebuilder */
+  /* rich-content: legacy dark-palette CMS dashboards adapted to the site theme */
+  --ac-cms-bg1: var(--ac-color-bg-app);
+  --ac-cms-bg2: var(--ac-color-surface);
+  --ac-cms-bg3: var(--ac-color-bg-subtle);
+  --ac-cms-border: var(--ac-color-border);
+  --ac-cms-divider: var(--ac-color-divider);
+  --ac-cms-text: var(--ac-color-text);
+  --ac-cms-sub: var(--ac-color-text-muted);
+  --ac-cms-gold: var(--ac-cards-unique);
+  --ac-cms-gold-text: var(--ac-cards-unique);
+  --ac-cms-silver: #52657a;
+  --ac-cms-teal-text: #0f766e;
+  --ac-cms-blue-text: var(--ac-color-primary);
+  --ac-cms-tabbar-bg: color-mix(in srgb, var(--ac-color-surface) 94%, transparent);
+  --ac-cms-hover: var(--ac-color-bg-subtle);
+  --ac-cms-active: var(--ac-color-primary-tint);
+  --ac-cms-btn-bg: var(--ac-color-bg-subtle);
+  --ac-cms-shadow: var(--ac-shadow-card);
+  --ac-cms-on-gold: var(--ac-color-on-primary);
+  --ac-cms-fc-axiom: #b45d0b;
+  --ac-cms-fc-bravos: #c0302a;
+  --ac-cms-fc-lyra: #a63d73;
+  --ac-cms-fc-muna: #2f7a4a;
+  --ac-cms-fc-ordis: #1d63cc;
+  --ac-cms-fc-yzmir: #6344a6;
 
   /* ---------- Z-index ---------- */
   --ac-z-sticky: 100;
@@ -431,6 +456,23 @@
   --ac-tier-grey: #a9b0bd;
   --ac-tier-on: #14171f;
   /* rebuilder */
+  /* rich-content: legacy dark-palette CMS dashboards */
+  --ac-cms-bg1: #0d1b2a;
+  --ac-cms-gold-text: #e3c468;
+  --ac-cms-silver: #a8b8c8;
+  --ac-cms-teal-text: #2dd4bf;
+  --ac-cms-blue-text: #5b9aef;
+  --ac-cms-tabbar-bg: color-mix(in srgb, var(--ac-color-bg-app) 94%, transparent);
+  --ac-cms-hover: rgba(255, 255, 255, 0.06);
+  --ac-cms-active: rgba(255, 255, 255, 0.1);
+  --ac-cms-btn-bg: rgba(255, 255, 255, 0.1);
+  --ac-cms-on-gold: #0d1b2a;
+  --ac-cms-fc-axiom: #f0a24b;
+  --ac-cms-fc-bravos: #ee7d7d;
+  --ac-cms-fc-lyra: #d892b6;
+  --ac-cms-fc-muna: #82bf67;
+  --ac-cms-fc-ordis: #6ba3ff;
+  --ac-cms-fc-yzmir: #a890e8;
 
   --ac-shadow-e1: 0 1px 2px rgba(0, 0, 0, 0.5);
   --ac-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.35);

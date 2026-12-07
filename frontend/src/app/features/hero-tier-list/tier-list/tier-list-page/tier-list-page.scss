@@ -1,3 +1,8 @@
+:host {
+  display: block;
+  min-height: calc(100dvh - var(--ac-page-top));
+}
+
 /* Tile width per size (the height follows the 3:4 art), one step smaller on phones. Layout values. */
 .page {
   --ac-hero-tile-width: 96px;

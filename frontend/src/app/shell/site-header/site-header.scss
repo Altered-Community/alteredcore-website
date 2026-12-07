@@ -1,6 +1,12 @@
-.az-site-header {
+:host {
+  display: block;
   position: sticky;
   top: 0;
+  z-index: var(--ac-z-header);
+}
+
+.az-site-header {
+  position: relative;
   z-index: var(--ac-z-header);
   background: var(--ac-header-bg);
   border-bottom: 1px solid var(--ac-header-border);

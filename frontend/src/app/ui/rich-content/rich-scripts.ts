@@ -1,3 +1,5 @@
+import { RichChartThemeAdapter } from './rich-theme';
+
 const externalScriptLoads = new Map<string, Promise<void>>();
 
 /** Explicit allowlist of third-party CDN hosts allowed for `<script src="https://...">` (must also carry SRI `integrity`). */
@@ -334,9 +336,11 @@ export class RichScriptRunner {
   private runToken = 0;
   private injectedScripts: HTMLScriptElement[] = [];
   private listenerCleanups: (() => void)[] = [];
+  private readonly chartTheme = new RichChartThemeAdapter();
 
   cleanup(): void {
     this.runToken++;
+    this.chartTheme.cleanup();
     for (const unsub of this.listenerCleanups) {
       try {
         unsub();
@@ -357,6 +361,7 @@ export class RichScriptRunner {
     const inertScripts = Array.from(host.querySelectorAll<HTMLScriptElement>('script'));
     if (!inertScripts.length) return;
 
+    this.chartTheme.activate(host, doc);
     const pendingReady: PendingReadyCallback[] = [];
 
     for (const oldScript of inertScripts) {
@@ -375,6 +380,7 @@ export class RichScriptRunner {
       if (src) {
         await this.loadExternalScript(doc, host, src, oldScript);
         if (token !== this.runToken) return;
+        this.chartTheme.attachChartPlugin();
         oldScript.remove();
         continue;
       }
@@ -409,6 +415,9 @@ export class RichScriptRunner {
           console.error(`CMS page ${entry.eventType} handler failed`, err);
         }
       });
+    }
+    if (token === this.runToken) {
+      this.chartTheme.refreshHostCharts();
     }
   }
 

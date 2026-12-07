@@ -685,3 +685,58 @@ ac-input .ac-field__required,
 ac-textarea .ac-field__required {
   color: var(--ac-field-required-color, var(--ac-color-required));
 }
+
+/* Keep the site footer below the first viewport while a route renders loading skeletons so arriving content never causes footer CLS. */
+ac-site-shell .site-wrapper:has(.ac-skeleton) {
+  min-height: 100dvh;
+}
+
+/* Visual polish for legacy dark-palette CMS dashboards adapted by AcRichContent (tokens live in design-system/tokens/tokens.css). */
+ac-rich-content.ac-cms-themed {
+  color: var(--ac-cms-text);
+
+  [class$='-tabbar'] {
+    top: var(--topbar-h, var(--ac-header-height, 60px));
+    border: 1px solid var(--ac-cms-border);
+    border-radius: var(--ac-radius-card);
+    box-shadow: var(--ac-shadow-e1);
+  }
+
+  :is([class$='-stat'], [class$='-kpi'], [class$='-chart-wrap'], [class$='-card'], [class$='-pie-card'], [class$='-section']) {
+    box-shadow: var(--ac-cms-shadow);
+    color: var(--ac-cms-text);
+  }
+
+  [class$='-section-title'] {
+    color: var(--ac-cms-text);
+
+    .hl {
+      color: var(--ac-cms-gold);
+    }
+  }
+
+  [class$='-tab'][data-faction='axiom'] { color: var(--ac-cms-fc-axiom); }
+  [class$='-tab'][data-faction='bravos'] { color: var(--ac-cms-fc-bravos); }
+  [class$='-tab'][data-faction='lyra'] { color: var(--ac-cms-fc-lyra); }
+  [class$='-tab'][data-faction='muna'] { color: var(--ac-cms-fc-muna); }
+  [class$='-tab'][data-faction='ordis'] { color: var(--ac-cms-fc-ordis); }
+  [class$='-tab'][data-faction='yzmir'] { color: var(--ac-cms-fc-yzmir); }
+
+  [class$='-tab'][data-faction='axiom'].active { border-bottom-color: var(--ac-cms-fc-axiom); }
+  [class$='-tab'][data-faction='bravos'].active { border-bottom-color: var(--ac-cms-fc-bravos); }
+  [class$='-tab'][data-faction='lyra'].active { border-bottom-color: var(--ac-cms-fc-lyra); }
+  [class$='-tab'][data-faction='muna'].active { border-bottom-color: var(--ac-cms-fc-muna); }
+  [class$='-tab'][data-faction='ordis'].active { border-bottom-color: var(--ac-cms-fc-ordis); }
+  [class$='-tab'][data-faction='yzmir'].active { border-bottom-color: var(--ac-cms-fc-yzmir); }
+
+  #sdc-faction-axiom .sdc-faction-title { color: var(--ac-cms-fc-axiom); }
+  #sdc-faction-bravos .sdc-faction-title { color: var(--ac-cms-fc-bravos); }
+  #sdc-faction-lyra .sdc-faction-title { color: var(--ac-cms-fc-lyra); }
+  #sdc-faction-muna .sdc-faction-title { color: var(--ac-cms-fc-muna); }
+  #sdc-faction-ordis .sdc-faction-title { color: var(--ac-cms-fc-ordis); }
+  #sdc-faction-yzmir .sdc-faction-title { color: var(--ac-cms-fc-yzmir); }
+
+  :is(.sdc-faction-group, .sdc-faction-section, .sdc-hero-section, .fc-format-group, .fc-format-section) {
+    scroll-margin-top: calc(var(--ac-header-height, 60px) + 72px);
+  }
+}

@@ -7,6 +7,7 @@ import { FeatureAccess } from '../../core/features/feature-access.service';
 import { AcOverlayService } from '../overlay';
 import { parseCardEmbedDataset, resolveRichLinkRoute } from './rich-links';
 import { RichScriptRunner } from './rich-scripts';
+import { StickyTabbarScrollGuard, adaptLegacyDarkCmsHtml } from './rich-theme';
 
 const UNSAFE_HREF_SCHEME = /^\s*(?:javascript|data|vbscript):/i;
 
@@ -21,6 +22,7 @@ const UNSAFE_HREF_SCHEME = /^\s*(?:javascript|data|vbscript):/i;
     '(click)': 'onClick($event)',
     '(keydown)': 'onKeydown($event)',
     '[class.ac-prose]': 'prose()',
+    '[class.ac-cms-themed]': 'adapted().adapted',
     '[innerHTML]': 'rendered()',
   },
   templateUrl: './rich-content.html',
@@ -35,7 +37,13 @@ export class AcRichContent implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly scripts = new RichScriptRunner();
+  private readonly tabbarScrollGuard = new StickyTabbarScrollGuard();
   private readonly blockedAnchors = new WeakMap<HTMLSpanElement, HTMLAnchorElement>();
+  private readonly onCaptureClickBound = (event: MouseEvent) => {
+    if (this.trusted() && this.executeScripts()) {
+      this.tabbarScrollGuard.handleCaptureClick(event, this.el, this.doc);
+    }
+  };
   private destroyed = false;
 
   readonly html = input('');
@@ -43,16 +51,23 @@ export class AcRichContent implements OnDestroy {
   readonly prose = input(false);
   readonly executeScripts = input(false);
 
-  protected readonly rendered = computed<SafeHtml>(() => {
+  protected readonly adapted = computed(() => {
     const raw = this.html();
-    if (!raw) return '';
+    if (!raw || !this.trusted()) return { html: raw, adapted: false };
+    return adaptLegacyDarkCmsHtml(raw);
+  });
+
+  protected readonly rendered = computed<SafeHtml>(() => {
+    const { html } = this.adapted();
+    if (!html) return '';
     if (this.trusted()) {
-      return this.sanitizer.bypassSecurityTrustHtml(raw);
+      return this.sanitizer.bypassSecurityTrustHtml(html);
     }
-    return raw;
+    return html;
   });
 
   constructor() {
+    this.el.addEventListener('click', this.onCaptureClickBound, true);
     afterRenderEffect(() => {
       const raw = this.html();
       const run = this.trusted() && this.executeScripts() && !!raw;
@@ -151,6 +166,8 @@ export class AcRichContent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.el.removeEventListener('click', this.onCaptureClickBound, true);
+    this.tabbarScrollGuard.cleanup();
     this.scripts.cleanup();
   }
 
