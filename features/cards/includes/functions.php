@@ -193,8 +193,8 @@ function cacUniquesApiBatch(array $refs): array {
 /**
  * Fetch several cards by reference in ONE public call (no auth).
  * Uses UNIQUES_API_URL (POST /api/v2/search, hydrating both Uniques and non-Uniques) first,
- * falling back to legacy POST CARDS_API_URL/api/cards/batch for any missing refs or when
- * UNIQUES_API_URL is unset/unreachable.
+ * falling back to POST (CARDAPI_URL or CARDS_API_URL)/api/cards/batch for any missing refs
+ * or when UNIQUES_API_URL is unset/unreachable.
  *
  * @param string[] $refs    Card references
  * @param string   $locale  'en'|'fr'
@@ -206,21 +206,27 @@ function cacCardsApiBatch(array $refs, string $locale = 'en'): array {
     $found = cacUniquesApiBatch($refs);
     $seen  = [];
     foreach ($found as $card) {
-        if (!empty($card['reference'])) $seen[$card['reference']] = true;
+        if (!empty($card['reference'])) $seen[strtoupper((string)$card['reference'])] = true;
     }
-    $missing = array_values(array_filter($refs, function ($r) use ($seen) { return !isset($seen[$r]); }));
+    $missing = array_values(array_filter($refs, function ($r) use ($seen) { return !isset($seen[strtoupper($r)]); }));
     if (empty($missing)) return $found;
 
-    if (!defined('CARDS_API_URL') || CARDS_API_URL === '') return $found;
+    $base = (defined('CARDAPI_URL') && CARDAPI_URL !== '')
+        ? rtrim((string)CARDAPI_URL, '/')
+        : ((defined('CARDS_API_URL') && CARDS_API_URL !== '') ? rtrim((string)CARDS_API_URL, '/') : '');
+    if ($base === '') return $found;
 
-    $url = rtrim(CARDS_API_URL, '/') . '/api/cards/batch?locale=' . rawurlencode($locale);
-    $res = acServiceRequest(AcHttpRequest::json('POST', $url, ['references' => $missing]));
-    if (!$res->isOk()) return $found;
-    $decoded = $res->json();
-    if (!is_array($decoded)) return $found;
-    // The batch endpoint returns a flat array; tolerate an enveloped {member:[...]} too.
-    $legacy = (isset($decoded['member']) && is_array($decoded['member'])) ? $decoded['member'] : $decoded;
-    return array_merge($found, $legacy);
+    $url = $base . '/api/cards/batch?locale=' . rawurlencode($locale);
+    foreach (array_chunk($missing, 200) as $chunk) {
+        $res = acServiceRequest(AcHttpRequest::json('POST', $url, ['references' => $chunk]));
+        if (!$res->isOk()) break;
+        $decoded = $res->json();
+        if (!is_array($decoded)) break;
+        // The batch endpoint returns a flat array; tolerate an enveloped {member:[...]} too.
+        $batch = (isset($decoded['member']) && is_array($decoded['member'])) ? $decoded['member'] : $decoded;
+        $found = array_merge($found, $batch);
+    }
+    return $found;
 }
 
 /**

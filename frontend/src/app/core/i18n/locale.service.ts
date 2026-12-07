@@ -42,12 +42,21 @@ export function setSiteLocale(locale: SiteLang): void {
   currentSite = locale;
 }
 
+function persistOfflineUiLang(locale: UiLang): void {
+  try {
+    globalThis.localStorage?.setItem('acUiLang', locale);
+  } catch {
+    // Storage unavailable (SSR, private mode, or tests).
+  }
+}
+
 /**
  * Loads English UI translations before Angular bootstraps so module-level `$localize` constants
  * evaluate in the active language.
  */
 export async function setUiLocale(locale: UiLang): Promise<void> {
   currentUi = locale;
+  persistOfflineUiLang(locale);
   if (locale === 'en') {
     const { translations } = await import('../../../locale/messages.en.json');
     loadTranslations(translations);
@@ -131,6 +140,7 @@ export class LocaleService {
 
   private commitLocaleAndReload(lang: SiteLang): void {
     setSiteLocale(lang);
+    persistOfflineUiLang(lang === 'fr' ? 'fr' : 'en');
     if (this.doc.documentElement) {
       this.doc.documentElement.lang = lang;
     }

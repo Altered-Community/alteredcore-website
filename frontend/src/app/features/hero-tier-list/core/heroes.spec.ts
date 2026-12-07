@@ -1,4 +1,5 @@
-import { compareHeroes, heroArtSources, toHero, type Hero } from './heroes';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { compareHeroes, fetchHeroes, heroArtSources, toHero, type Hero } from './heroes';
 
 describe('toHero', () => {
   it('takes the first standard print of the base game, Kickstarter left out', () => {
@@ -44,5 +45,26 @@ describe('heroes', () => {
     expect(heroArtSources({ reference: 'ALT_CORE_B_AX_01_C', set: 'CORE' })[0]).toBe(
       'https://cdn.alteredcore.org/illustrations/CORE/ALT_CORE_B_AX_01_C_FRAMELESS_T1.webp',
     );
+  });
+});
+
+describe('fetchHeroes', () => {
+  afterEach(() => resetRuntimeConfigForTests());
+
+  it('calls services.cardApi (or falls back to services.cards when unset)', async () => {
+    const heroRow = {
+      slug: 'AX-001-C',
+      name: { en: 'Sierra & Oddball', fr: 'Sierra & Oddball' },
+      faction: { code: 'AX' },
+      cards: [{ reference: 'ALT_CORE_B_AX_01_C', variation: 'standard' }],
+    };
+    setRuntimeConfigForTests({ services: { cardApi: 'https://cardapi.test/', cards: 'https://legacy.test/' } });
+    const urls: string[] = [];
+    const list = await fetchHeroes('fr', async (input) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify({ member: [heroRow] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
+    expect(urls).toEqual(['https://cardapi.test/api/card_groups?cardType=HERO&itemsPerPage=100']);
+    expect(list.map((h) => h.id)).toEqual(['AX-001-C']);
   });
 });

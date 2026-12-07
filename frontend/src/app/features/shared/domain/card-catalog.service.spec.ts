@@ -524,4 +524,37 @@ describe('CardCatalogService', () => {
       resetRuntimeConfigForTests();
     }
   });
+
+  it('routes batch and heroes fallback directly to services.cardApi when configured', () => {
+    setRuntimeConfigForTests({
+      services: { uniques: '', cardApi: 'https://cardapi.test', cards: 'https://legacy.test' },
+    });
+    try {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+      const svc = TestBed.inject(CardCatalogService);
+      const ctrl = TestBed.inject(HttpTestingController);
+
+      let batchCards: Card[] = [];
+      svc.batch(['ALT_CORE_B_AX_04_C'], 'fr').subscribe((c) => (batchCards = c));
+      ctrl
+        .expectOne((r) => r.method === 'POST' && r.url === 'https://cardapi.test/api/cards/batch')
+        .flush([{ reference: 'ALT_CORE_B_AX_04_C', name: 'Kelon' }]);
+      expect(batchCards.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_C']);
+
+      let heroList: { slug: string }[] = [];
+      svc.heroes().subscribe((h) => (heroList = h));
+      ctrl
+        .expectOne((r) => r.method === 'GET' && r.url === 'https://cardapi.test/api/card_groups')
+        .flush({
+          member: [
+            { slug: 'AX-001-C', name: { fr: 'Sierra' }, faction: { code: 'AX' }, cards: [{ reference: 'ALT_CORE_B_AX_01_C', variation: 'standard' }] },
+          ],
+        });
+      expect(heroList.map((h) => h.slug)).toEqual(['AX-001-C']);
+      ctrl.verify();
+    } finally {
+      resetRuntimeConfigForTests();
+    }
+  });
 });

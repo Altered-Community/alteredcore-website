@@ -17,6 +17,9 @@ if ($res->status === 401) {
     }
     apiReply(401, ['error' => 'Unauthorized']);
 }
+if ($res->status === 204) {
+    apiReply(200, []);
+}
 if (!$res->isOk() || !is_array($data = $res->json())) {
     apiReply(502, ['error' => 'Ownership API error']);
 }

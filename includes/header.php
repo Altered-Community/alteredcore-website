@@ -46,6 +46,7 @@ if ($hasPathInfo || acEvaluateCodePageAccess($currentPage, $__corePages, $isEffe
     <title>404 — <?= h($siteName) ?></title>
     <meta name="robots" content="noindex, nofollow">
     <script><?= dsDensityScript() ?></script>
+    <script>(function(){try{var t=localStorage.getItem('acTheme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}}());</script>
     <?php foreach (dsDocumentStylesheets() as $_dsRel): ?>
     <link rel="stylesheet" href="<?= h(dsUrl($_dsRel)) ?>">
     <?php endforeach; ?>
@@ -84,6 +85,7 @@ $theme = in_array($_COOKIE['ac_theme'] ?? '', ['light', 'dark'], true) ? $_COOKI
     <meta property="og:image" content="<?= h($ogImage) ?>">
     <?php endif; ?>
     <script><?= dsDensityScript() ?></script>
+    <script>(function(){try{var t=localStorage.getItem('acTheme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}}());</script>
     <?php foreach (dsDocumentStylesheets() as $_dsRel): ?>
     <link rel="stylesheet" href="<?= h(dsUrl($_dsRel)) ?>">
     <?php endforeach; ?>

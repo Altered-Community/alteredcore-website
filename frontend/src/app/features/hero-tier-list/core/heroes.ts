@@ -46,7 +46,7 @@ export interface Hero {
   set: string;
 }
 
-/** A card group of `GET /api/card_groups?cardType=HERO` (cards API), only the fields read here. */
+/** A card group of `GET /api/card_groups?cardType=HERO` (CardApi), only the fields read here. */
 export interface RawHeroGroup {
   slug?: string;
   name?: Partial<Record<string, string>> | string;
@@ -98,7 +98,8 @@ export function heroArtSources(hero: Pick<Hero, 'reference' | 'set'>): string[] 
 }
 
 export async function fetchHeroes(locale: Locale, fetchFn: typeof fetch = fetch): Promise<Hero[]> {
-  const base = runtimeConfig().services.cards.replace(/\/$/, '');
+  const { cardApi, cards } = runtimeConfig().services;
+  const base = (cardApi || cards).replace(/\/+$/, '');
   const res = await fetchFn(`${base}/api/card_groups?cardType=HERO&itemsPerPage=100`, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`cards API: HTTP ${res.status}`);
   const body = (await res.json()) as RawHeroGroup[] | { member?: RawHeroGroup[] };

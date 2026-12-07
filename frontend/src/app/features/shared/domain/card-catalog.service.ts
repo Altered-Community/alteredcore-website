@@ -336,15 +336,15 @@ export class CardCatalogService {
     );
   }
 
-  /** All heroes (36 groups), cached for the session (primary `/api/v2/search?cardType[]=HERO`, legacy fallback). */
+  /** All heroes (36 groups), cached for the session (primary `/api/v2/search?cardType[]=HERO`, CardApi fallback). */
   heroes(): Observable<HeroGroup[]> {
-    const legacy$ = this.http
-      .get<{ member: RawCardGroup[] }>(`${this.legacyBaseUrl}/api/card_groups`, {
+    const cardApi$ = this.http
+      .get<{ member: RawCardGroup[] }>(`${this.cardApiBaseUrl}/api/card_groups`, {
         params: { cardType: 'HERO', itemsPerPage: 100 },
       })
       .pipe(map((body) => (body.member ?? []).map(toHeroGroup).filter((h): h is HeroGroup => !!h)));
 
-    const source$ = this.baseUrl ? this.heroesFromV2().pipe(catchError(() => legacy$)) : legacy$;
+    const source$ = this.baseUrl ? this.heroesFromV2().pipe(catchError(() => cardApi$)) : cardApi$;
     this.heroes$ ??= source$.pipe(
       catchError((err: unknown) => {
         this.heroes$ = undefined;
@@ -600,7 +600,7 @@ export class CardCatalogService {
     for (let i = 0; i < refs.length; i += BATCH_CHUNK_SIZE) chunks.push(refs.slice(i, i + BATCH_CHUNK_SIZE));
     const fetchChunk = (chunk: string[]) =>
       this.http
-        .post<Card[] | { member: Card[] }>(`${this.legacyBaseUrl}/api/cards/batch`, { references: chunk }, {
+        .post<Card[] | { member: Card[] }>(`${this.cardApiBaseUrl}/api/cards/batch`, { references: chunk }, {
           params: { locale },
         })
         .pipe(map((body) => (Array.isArray(body) ? body : body.member ?? [])));

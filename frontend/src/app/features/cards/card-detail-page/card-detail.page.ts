@@ -274,7 +274,7 @@ export class CardDetailPage {
     });
 
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const r = (params.get('ref') ?? '').trim().toUpperCase();
+      const r = (params.get('ref') ?? params.get('id') ?? '').trim().toUpperCase();
       const langParam = (params.get('card_lang') ?? '').trim();
       const tId = (params.get('tournament') ?? '').trim();
       this.tournamentId.set(tId);

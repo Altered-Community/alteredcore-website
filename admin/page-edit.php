@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$errors) {
             // Sanitize rich HTML content before storing (ADM-006).
             if ($type === 'content') {
-                $allowScript = ($slug === 'privacy') ? false : null;
+                $allowScript = ($slug !== 'privacy' && $allowScripts === 1);
                 $contentEn   = sanitizeHtmlContent($contentEn, $allowScript);
                 $contentFr   = sanitizeHtmlContent($contentFr, $allowScript);
             }

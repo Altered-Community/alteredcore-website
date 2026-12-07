@@ -803,4 +803,46 @@ describe('CardDetailPage', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(pageTitleStub.set).not.toHaveBeenCalled();
   });
+
+  it('accepts legacy ?id= query param fallback when ?ref= is absent', async () => {
+    const sampleCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { en: 'Kelon Elemental' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const byReference = vi.fn().mockReturnValue(of(sampleCard));
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ id: 'alt_core_b_ax_04_c', card_lang: 'en' }));
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: { isLoggedIn: signal(false), login: vi.fn() } },
+        { provide: DecksApiService, useValue: { listAllMine: () => of([]), addCardToDeck: () => of(undefined), formats: () => of([]) } },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference,
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(byReference).toHaveBeenCalledWith('ALT_CORE_B_AX_04_C', 'en');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Kelon Elemental');
+  });
 });

@@ -323,6 +323,34 @@ assertSame(true, $runEndpoint($pageScriptsStub('format-contest-2026-vote', 1), '
 assertSame(false, $runEndpoint($pageScriptsStub('faq', 0), 'api/v1/site/page.php')['reply']['body']['allowScripts'] ?? null, 'page.php emits allowScripts=false when DB allow_scripts=0');
 assertSame(null, $runEndpoint($pageScriptsStub('privacy', 1), 'api/v1/site/page.php')['reply']['body']['allowScripts'] ?? null, 'page.php never enables allowScripts on privacy page');
 
+$pageEditSrc = (string)file_get_contents($rootDir . '/admin/page-edit.php');
+assertTrue(str_contains($pageEditSrc, "\$allowScript = (\$slug !== 'privacy' && \$allowScripts === 1);"), 'admin/page-edit.php strips scripts when allow_scripts toggle is unchecked');
+
+foreach (['includes/header.php', 'includes/functions.php'] as $themeFile) {
+    $themeSrc = (string)file_get_contents($rootDir . '/' . $themeFile);
+    assertTrue(str_contains($themeSrc, "localStorage.getItem('acTheme')"), "{$themeFile} syncs dark/light theme from localStorage acTheme");
+}
+
+$boosters204Stub = <<<'PHP'
+define('KC_URL', 'https://kc.example.test');
+define('BASE_URL', '');
+function kcCurrentUserId(): int { return 7; }
+function apiServiceUrl(string $s): string { return 'https://ownership.example.test'; }
+class AcHttpRequest {
+    public static function json(string $m, string $u, $b, ?int $uid = null): self { return new self(); }
+}
+class FakeResp204 {
+    public int $status = 204;
+    public bool $authExpired = false;
+    public function isOk(): bool { return true; }
+    public function json() { return null; }
+}
+function acServiceRequest($req): FakeResp204 { return new FakeResp204(); }
+PHP;
+$boosters204 = $runEndpoint($boosters204Stub, 'features/ownership/api/boosters-list.php');
+assertSame(200, $boosters204['reply']['status'] ?? null, 'boosters-list.php returns 200 on upstream 204 No Content');
+assertSame([], $boosters204['reply']['body'] ?? null, 'boosters-list.php returns empty array on upstream 204 No Content');
+
 $pagePreview = $runEndpoint($pageStub(true, true), 'api/v1/site/page.php');
 assertSame(404, $pagePreview['reply']['status'] ?? null, 'page.php hides is_visible=0 draft when saIsPreviewingGroup() is true');
 

@@ -165,6 +165,7 @@ function checkMaintenance(): void {
     <title><?= h($title) ?> — <?= h($siteName) ?></title>
     <meta name="robots" content="noindex, nofollow">
     <script><?= dsDensityScript() ?></script>
+    <script>(function(){try{var t=localStorage.getItem('acTheme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}}());</script>
     <?php foreach (dsDocumentStylesheets() as $_dsRel): ?>
     <link rel="stylesheet" href="<?= h(dsUrl($_dsRel)) ?>">
     <?php endforeach; ?>

@@ -2,12 +2,14 @@ import { DOCUMENT } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { clearTranslations } from '@angular/localize';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
-import { LocaleService, SITE_LANG_OPTIONS, cardLocale, setSiteLocale, siteLocale } from './locale.service';
+import { LocaleService, SITE_LANG_OPTIONS, cardLocale, setSiteLocale, setUiLocale, siteLocale } from './locale.service';
 
 describe('LocaleService & cardLocale', () => {
   afterEach(() => {
     setSiteLocale('fr');
+    try { localStorage.removeItem('acUiLang'); } catch { /* ignore */ }
     resetRuntimeConfigForTests();
   });
 
@@ -47,7 +49,20 @@ describe('LocaleService & cardLocale', () => {
     expect(reloaded).toBe(true);
     expect(siteLocale()).toBe('es');
     expect(fakeDoc.documentElement.lang).toBe('es');
+    expect(localStorage.getItem('acUiLang')).toBe('en');
     http.verify();
+  });
+
+  it('setUiLocale persists acUiLang in localStorage for offline.php', async () => {
+    try {
+      await setUiLocale('fr');
+      expect(localStorage.getItem('acUiLang')).toBe('fr');
+      await setUiLocale('en');
+      expect(localStorage.getItem('acUiLang')).toBe('en');
+    } finally {
+      clearTranslations();
+      await setUiLocale('fr');
+    }
   });
 
   it('switchLanguage strips ?lang= from URL before reloading so initLang does not revert it', async () => {
