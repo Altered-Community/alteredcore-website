@@ -2,13 +2,35 @@ import { expect, test } from '../../../tests/e2e/fixtures';
 import { MOCK_CARDS, setupCardsMocks } from './mocks';
 
 test.describe('Card detail (/pages/card) · unified cards & uniques', () => {
-  test('renders non-Unique detail with stats, legality verdicts, and Prints/Deck tabs vs Unique detail with decorative card, links, and Copy Image', { tag: '@mobile' }, async ({ page }) => {
+  test('renders non-Unique detail with stats, legality verdicts, and Prints/Deck tabs vs Unique detail with decorative card, links, and Copy Image', { tag: '@mobile' }, async ({ page, compact }) => {
     await setupCardsMocks(page);
 
     // Non-Unique Common Character
     await page.goto(`/pages/card?ref=${MOCK_CARDS.commonChar.reference}&card_lang=fr`);
     await expect(page.getByRole('heading', { level: 1, name: 'Élémentaire de Kélon' })).toBeVisible();
     await expect(page.locator('.card-detail-media ac-card-art')).toBeVisible();
+
+    // Language switcher (5 locales) stays inside the media column and never overlaps the right detail panel.
+    const langs = page.locator('.card-detail-langs');
+    await expect(langs.locator('button')).toHaveCount(5);
+    const langsBox = await langs.boundingBox();
+    const mediaBox = await page.locator('.card-detail-media').boundingBox();
+    const mainBox = await page.locator('.card-detail-main').boundingBox();
+    const lastLangBox = await langs.locator('button').last().boundingBox();
+    expect(langsBox).not.toBeNull();
+    expect(mediaBox).not.toBeNull();
+    expect(mainBox).not.toBeNull();
+    expect(lastLangBox).not.toBeNull();
+    expect(langsBox!.x + langsBox!.width).toBeLessThanOrEqual(mediaBox!.x + mediaBox!.width + 1);
+    expect(lastLangBox!.x + lastLangBox!.width).toBeLessThanOrEqual(langsBox!.x + langsBox!.width + 1);
+    if (!compact) {
+      expect(langsBox!.x + langsBox!.width).toBeLessThanOrEqual(mainBox!.x);
+      expect(lastLangBox!.x + lastLangBox!.width).toBeLessThanOrEqual(mainBox!.x);
+    } else {
+      const vw = page.viewportSize()?.width ?? 390;
+      expect(langsBox!.x).toBeGreaterThanOrEqual(0);
+      expect(langsBox!.x + langsBox!.width).toBeLessThanOrEqual(vw);
+    }
     await expect(page.locator('.card-stats-row [title="Main"]')).toContainText('2');
     await expect(page.locator('.card-stats-row [title="Réserve"]')).toContainText('2');
     await expect(page.locator('.card-info-dl')).toContainText('Autorisée en');
