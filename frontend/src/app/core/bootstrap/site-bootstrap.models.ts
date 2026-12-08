@@ -41,6 +41,7 @@ export interface SiteUserMenuItem {
   label: string;
   url: string;
   icon: string;
+  adminOnly?: boolean;
 }
 
 export interface SiteFooterLink {

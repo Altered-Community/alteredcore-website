@@ -813,7 +813,13 @@ final class FeaturePolicy
                     'label'     => '',
                     'url'       => '#',
                     'icon'      => '',
+                    'adminOnly' => false,
                 ];
+                continue;
+            }
+            $systemKey = isset($mi['system_key']) && $mi['system_key'] !== '' ? (string)$mi['system_key'] : null;
+            $adminOnly = !empty($mi['admin_only']) || ($type === 'system' && $systemKey === 'admin');
+            if ($adminOnly && !$this->isAdmin) {
                 continue;
             }
             $rawUrl      = (string)($mi['url'] ?? '');
@@ -823,10 +829,11 @@ final class FeaturePolicy
             }
             $out[] = [
                 'type'      => $type,
-                'systemKey' => $mi['system_key'] ?? null,
+                'systemKey' => $systemKey,
                 'label'     => (string)($mi['label'] ?? ''),
                 'url'       => $resolvedUrl,
                 'icon'      => (string)($mi['icon'] ?? ''),
+                'adminOnly' => $adminOnly,
             ];
         }
         return self::pruneOrphanUserMenuSeparators($out);

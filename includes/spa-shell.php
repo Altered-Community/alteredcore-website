@@ -415,6 +415,134 @@ function spaValidateCustomPageSlug(string $slug, int $existingPageId = 0, string
 }
 
 /**
+ * Canonical fallback user-menu items used when `{user_menu_items}` cannot be queried.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function acDefaultUserMenuItems(string $lang = 'en'): array
+{
+    $isFr = ($lang === 'fr');
+    return [
+        ['type' => 'system',    'system_key' => 'email_display', 'label' => '',                                  'url' => null, 'icon' => null,          'is_visible' => 1, 'admin_only' => 0],
+        ['type' => 'system',    'system_key' => 'account',       'label' => $isFr ? 'Mon compte' : 'My account', 'url' => null, 'icon' => 'circle-user', 'is_visible' => 1, 'admin_only' => 0],
+        ['type' => 'system',    'system_key' => 'admin',         'label' => 'Admin',                             'url' => null, 'icon' => 'gauge',       'is_visible' => 1, 'admin_only' => 1],
+        ['type' => 'separator', 'system_key' => null,            'label' => '',                                  'url' => null, 'icon' => null,          'is_visible' => 1, 'admin_only' => 0],
+        ['type' => 'system',    'system_key' => 'theme',         'label' => $isFr ? 'Thème' : 'Theme',           'url' => null, 'icon' => 'contrast',    'is_visible' => 1, 'admin_only' => 0],
+        ['type' => 'system',    'system_key' => 'language',      'label' => $isFr ? 'Langue' : 'Language',       'url' => null, 'icon' => 'globe',       'is_visible' => 1, 'admin_only' => 0],
+        ['type' => 'separator', 'system_key' => null,            'label' => '',                                  'url' => null, 'icon' => null,          'is_visible' => 1, 'admin_only' => 0],
+        ['type' => 'system',    'system_key' => 'logout',        'label' => $isFr ? 'Déconnexion' : 'Sign out',  'url' => null, 'icon' => 'log-out',     'is_visible' => 1, 'admin_only' => 0],
+    ];
+}
+
+/**
+ * Normalize raw `{user_menu_items}` rows (including hidden rows for upgrade detection):
+ * - Synthesizes `admin`, `theme`, `language` when completely absent from a pre-migration DB
+ *   (rows present with `is_visible = 0` stay hidden as configured).
+ * - Resolves `label_{$lang}` with fallback to `label_en`.
+ * - Returns only rows where `is_visible` is truthy.
+ *
+ * @param array<int, array<string, mixed>> $allRows
+ * @return array<int, array<string, mixed>>
+ */
+function acFinalizeUserMenuRows(array $allRows, string $lang = 'en'): array
+{
+    if ($allRows === []) {
+        return [];
+    }
+    $isFr = ($lang === 'fr');
+    $existingKeys = [];
+    foreach ($allRows as $r) {
+        if (($r['type'] ?? '') === 'system' && !empty($r['system_key'])) {
+            $existingKeys[(string)$r['system_key']] = true;
+        }
+    }
+
+    $rows = array_values($allRows);
+
+    if (!isset($existingKeys['admin'])) {
+        $adminRow = [
+            'type'       => 'system',
+            'system_key' => 'admin',
+            'label'      => 'Admin',
+            'url'        => null,
+            'icon'       => 'gauge',
+            'is_visible' => 1,
+            'admin_only' => 1,
+        ];
+        $insertAt = null;
+        foreach ($rows as $idx => $r) {
+            if (($r['type'] ?? '') === 'system' && ($r['system_key'] ?? '') === 'account') {
+                $insertAt = $idx + 1;
+                break;
+            }
+        }
+        if ($insertAt === null) {
+            foreach ($rows as $idx => $r) {
+                if (($r['type'] ?? '') === 'system' && ($r['system_key'] ?? '') === 'email_display') {
+                    $insertAt = $idx + 1;
+                    break;
+                }
+            }
+        }
+        array_splice($rows, $insertAt ?? 0, 0, [$adminRow]);
+    }
+
+    $needTheme = !isset($existingKeys['theme']);
+    $needLang  = !isset($existingKeys['language']);
+    if ($needTheme || $needLang) {
+        $logoutIdx = null;
+        foreach ($rows as $idx => $r) {
+            if (($r['type'] ?? '') === 'system' && ($r['system_key'] ?? '') === 'logout') {
+                $logoutIdx = $idx;
+                break;
+            }
+        }
+        $insertAt  = $logoutIdx ?? count($rows);
+        $toInsert  = [];
+        $hasBefore = $insertAt > 0;
+        $prevIsSep = $hasBefore && (($rows[$insertAt - 1]['type'] ?? '') === 'separator');
+        if ($hasBefore && !$prevIsSep) {
+            $toInsert[] = ['type' => 'separator', 'system_key' => null, 'label' => '', 'url' => null, 'icon' => null, 'is_visible' => 1, 'admin_only' => 0];
+        }
+        if ($needTheme) {
+            $toInsert[] = ['type' => 'system', 'system_key' => 'theme', 'label' => $isFr ? 'Thème' : 'Theme', 'url' => null, 'icon' => 'contrast', 'is_visible' => 1, 'admin_only' => 0];
+        }
+        if ($needLang) {
+            $toInsert[] = ['type' => 'system', 'system_key' => 'language', 'label' => $isFr ? 'Langue' : 'Language', 'url' => null, 'icon' => 'globe', 'is_visible' => 1, 'admin_only' => 0];
+        }
+        if ($logoutIdx !== null) {
+            $toInsert[] = ['type' => 'separator', 'system_key' => null, 'label' => '', 'url' => null, 'icon' => null, 'is_visible' => 1, 'admin_only' => 0];
+        }
+        array_splice($rows, $insertAt, 0, $toInsert);
+    }
+
+    $visible = [];
+    foreach ($rows as $r) {
+        if (array_key_exists('is_visible', $r) && !(int)$r['is_visible']) {
+            continue;
+        }
+        $label = trim((string)($r['label'] ?? ''));
+        if ($label === '') {
+            $langLabel = trim((string)($r['label_' . $lang] ?? ''));
+            $enLabel   = trim((string)($r['label_en'] ?? ''));
+            $label     = $langLabel !== '' ? $langLabel : $enLabel;
+        }
+        $sysKey    = isset($r['system_key']) && $r['system_key'] !== '' ? (string)$r['system_key'] : null;
+        $adminOnly = (!empty($r['admin_only']) || (($r['type'] ?? '') === 'system' && $sysKey === 'admin')) ? 1 : 0;
+        $visible[] = [
+            'id'         => isset($r['id']) ? (int)$r['id'] : 0,
+            'type'       => (string)($r['type'] ?? 'link'),
+            'system_key' => $sysKey,
+            'label'      => $label,
+            'url'        => $r['url'] ?? null,
+            'icon'       => $r['icon'] ?? null,
+            'admin_only' => $adminOnly,
+        ];
+    }
+    return $visible;
+}
+
+/**
  * Full initial state payload embedded as `#ac-bootstrap` and returned by `GET /api/v1/site/bootstrap`.
  *
  * @return array<string, mixed>

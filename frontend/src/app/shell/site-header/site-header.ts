@@ -21,6 +21,17 @@ interface NavColumn {
   items: SiteNavItem[];
 }
 
+const DEFAULT_USER_MENU: readonly SiteUserMenuItem[] = [
+  { type: 'system', systemKey: 'email_display', label: '', url: '#', icon: '' },
+  { type: 'system', systemKey: 'account', label: '', url: '#', icon: 'circle-user' },
+  { type: 'system', systemKey: 'admin', label: '', url: '#', icon: 'gauge', adminOnly: true },
+  { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+  { type: 'system', systemKey: 'theme', label: '', url: '#', icon: 'contrast' },
+  { type: 'system', systemKey: 'language', label: '', url: '#', icon: 'globe' },
+  { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+  { type: 'system', systemKey: 'logout', label: '', url: '#', icon: 'log-out' },
+];
+
 export function maskEmail(email: string): string {
   const at = email.lastIndexOf('@');
   if (at <= 0 || at === email.length - 1) return '•••';
@@ -97,55 +108,58 @@ export class AcSiteHeader {
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly isAdmin = this.auth.isAdmin;
   protected readonly userMenu = this.bootstrap.userMenu;
-  private readonly nonSepUserMenu = computed(() => this.userMenu().filter((m) => m.type !== 'separator'));
+  private readonly effectiveUserMenu = computed<readonly SiteUserMenuItem[]>(() => {
+    const configured = this.userMenu();
+    return configured.length > 0 ? configured : DEFAULT_USER_MENU;
+  });
 
   /**
-   * Show masked email in the account header by default (empty `userMenu` or `email_display` first).
+   * Show masked email in the account header when `email_display` is the first non-separator item.
    * When hidden in `/admin/user-menu`, omit it; when reordered below other items, render it inline.
    */
   protected readonly showEmailInHead = computed(() => {
-    const items = this.nonSepUserMenu();
-    if (!items.length) return true;
-    return items.findIndex((m) => m.type === 'system' && m.systemKey === 'email_display') === 0;
+    if (!this.isLoggedIn()) return false;
+    const firstNonSep = this.effectiveUserMenu().find((m) => m.type !== 'separator');
+    return firstNonSep?.type === 'system' && firstNonSep.systemKey === 'email_display';
   });
 
-  /**
-   * Show sign-out in its fixed bottom slot by default (empty `userMenu` or `logout` last).
-   * When hidden in `/admin/user-menu`, omit it; when reordered above other items, render it inline.
-   */
-  protected readonly showLogoutAtBottom = computed(() => {
-    const items = this.nonSepUserMenu();
-    if (!items.length) return true;
-    const idx = items.findIndex((m) => m.type === 'system' && m.systemKey === 'logout');
-    return idx === items.length - 1;
-  });
-
-  protected readonly bottomLogoutLabel = computed(
-    () => this.nonSepUserMenu().find((m) => m.type === 'system' && m.systemKey === 'logout')?.label || '',
-  );
-
-  /** Items rendered inside `.az-am-links` in admin-configured order, with orphan separators pruned. */
-  protected readonly inlineUserMenu = computed<SiteUserMenuItem[]>(() => {
+  /** Visible items rendered inside `.az-am-links` in exact admin-configured order, with orphan separators pruned. */
+  protected readonly renderedUserMenu = computed<SiteUserMenuItem[]>(() => {
+    const loggedIn = this.isLoggedIn();
+    const admin = this.isAdmin();
     const emailInHead = this.showEmailInHead();
-    const logoutAtBottom = this.showLogoutAtBottom();
     const hasEmail = Boolean(this.maskedUserEmail());
     const kept: SiteUserMenuItem[] = [];
-    for (const mi of this.userMenu()) {
+    for (const mi of this.effectiveUserMenu()) {
       if (mi.type === 'separator') {
         kept.push(mi);
         continue;
       }
+      if (mi.adminOnly && !admin) {
+        continue;
+      }
       if (mi.type === 'system') {
-        if (mi.systemKey === 'email_display') {
-          if (!emailInHead && hasEmail) kept.push(mi);
-        } else if (mi.systemKey === 'logout') {
-          if (!logoutAtBottom) kept.push(mi);
-        } else if (mi.systemKey === 'account') {
-          kept.push(mi);
+        switch (mi.systemKey) {
+          case 'email_display':
+            if (loggedIn && !emailInHead && hasEmail) kept.push(mi);
+            break;
+          case 'account':
+          case 'logout':
+            if (loggedIn) kept.push(mi);
+            break;
+          case 'admin':
+            if (admin) kept.push(mi);
+            break;
+          case 'theme':
+          case 'language':
+            kept.push(mi);
+            break;
+          default:
+            break;
         }
         continue;
       }
-      if (mi.type === 'link' && mi.label) {
+      if (mi.type === 'link' && mi.label && (loggedIn || (mi.adminOnly && admin))) {
         kept.push(mi);
       }
     }

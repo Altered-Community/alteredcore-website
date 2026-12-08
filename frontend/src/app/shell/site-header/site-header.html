@@ -298,8 +298,29 @@
           (click)="closeAccountMenu()"
         ></button>
       </div>
+    } @else {
+      <div class="az-am-head az-am-head-guest">
+        <div class="az-am-guest">
+          <span class="ac-avatar az-am-avatar" aria-hidden="true"><ac-icon name="user" [size]="20" /></span>
+          <span class="az-am-sub" i18n="@@shell.header.notSignedIn">Vous n’êtes pas connecté</span>
+          <button
+            type="button"
+            class="az-am-close"
+            acIconButton="x"
+            variant="ghost"
+            size="sm"
+            cdkFocusInitial
+            [ariaLabel]="labels.closeMenu"
+            (click)="closeAccountMenu()"
+          ></button>
+        </div>
+        <button type="button" acButton [fullWidth]="true" icon="log-in" (click)="signIn()" i18n="@@shell.header.signIn">Connexion</button>
+      </div>
+    }
+
+    @if (renderedUserMenu().length) {
       <div class="az-am-links">
-        @for (mi of inlineUserMenu(); track $index) {
+        @for (mi of renderedUserMenu(); track $index) {
           @if (mi.type === 'separator') {
             <hr class="az-am-sep" />
           } @else if (mi.type === 'system' && mi.systemKey === 'email_display') {
@@ -318,6 +339,22 @@
               <span>{{ mi.label || labels.myAccount }}</span>
               <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
             </a>
+          } @else if (mi.type === 'system' && mi.systemKey === 'admin') {
+            <a class="az-am-link" [href]="adminUrl()" target="_blank" rel="noopener noreferrer" (click)="closePanels()">
+              <ac-icon name="gauge" [size]="18" />
+              <span>{{ mi.label || labels.admin }}</span>
+              <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
+            </a>
+          } @else if (mi.type === 'system' && mi.systemKey === 'theme') {
+            <div class="az-am-section">
+              <span class="az-am-label">{{ mi.label || labels.theme }}</span>
+              <ac-segmented [ariaLabel]="mi.label || labels.theme" [fullWidth]="true" [options]="themeOptions" [value]="isDark() ? 'dark' : 'light'" (valueChange)="setTheme($event)" />
+            </div>
+          } @else if (mi.type === 'system' && mi.systemKey === 'language') {
+            <div class="az-am-section">
+              <span class="az-am-label">{{ mi.label || labels.language }}</span>
+              <ac-segmented [ariaLabel]="mi.label || labels.language" [fullWidth]="true" [options]="langOptions" [value]="langSelection()" (valueChange)="setLang($event)" />
+            </div>
           } @else if (mi.type === 'system' && mi.systemKey === 'logout') {
             <button type="button" class="az-am-signout" (click)="signOut()">
               <ac-icon name="log-out" [size]="18" />
@@ -345,58 +382,7 @@
             }
           }
         }
-        @if (isAdmin()) {
-          <a class="az-am-link" [href]="adminUrl()" target="_blank" rel="noopener noreferrer" (click)="closePanels()">
-            <ac-icon name="gauge" [size]="18" />
-            <span>{{ labels.admin }}</span>
-            <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
-          </a>
-        }
       </div>
-    } @else {
-      <div class="az-am-head az-am-head-guest">
-        <div class="az-am-guest">
-          <span class="ac-avatar az-am-avatar" aria-hidden="true"><ac-icon name="user" [size]="20" /></span>
-          <span class="az-am-sub" i18n="@@shell.header.notSignedIn">Vous n’êtes pas connecté</span>
-          <button
-            type="button"
-            class="az-am-close"
-            acIconButton="x"
-            variant="ghost"
-            size="sm"
-            cdkFocusInitial
-            [ariaLabel]="labels.closeMenu"
-            (click)="closeAccountMenu()"
-          ></button>
-        </div>
-        <button type="button" acButton [fullWidth]="true" icon="log-in" (click)="signIn()" i18n="@@shell.header.signIn">Connexion</button>
-      </div>
-      @if (isAdmin()) {
-        <div class="az-am-links">
-          <a class="az-am-link" [href]="adminUrl()" target="_blank" rel="noopener noreferrer" (click)="closePanels()">
-            <ac-icon name="gauge" [size]="18" />
-            <span>{{ labels.admin }}</span>
-            <ac-icon name="chevron-right" class="az-am-chevron" [size]="14" />
-          </a>
-        </div>
-      }
-    }
-
-    <div class="az-am-section">
-      <span class="az-am-label">{{ labels.theme }}</span>
-      <ac-segmented [ariaLabel]="labels.theme" [fullWidth]="true" [options]="themeOptions" [value]="isDark() ? 'dark' : 'light'" (valueChange)="setTheme($event)" />
-    </div>
-
-    <div class="az-am-section">
-      <span class="az-am-label">{{ labels.language }}</span>
-      <ac-segmented [ariaLabel]="labels.language" [fullWidth]="true" [options]="langOptions" [value]="langSelection()" (valueChange)="setLang($event)" />
-    </div>
-
-    @if (isLoggedIn() && showLogoutAtBottom()) {
-      <button type="button" class="az-am-signout" (click)="signOut()">
-        <ac-icon name="log-out" [size]="18" />
-        <span>{{ bottomLogoutLabel() || labels.signOut }}</span>
-      </button>
     }
     </div>
   </div>

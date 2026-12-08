@@ -394,3 +394,62 @@ assertSame(
     array_column($umOrphanTrailing, 'type'),
     'filterUserMenuItems prunes separator left trailing after blocked feature link is removed'
 );
+
+// 7. filterUserMenuItems() hides `admin` system item & `admin_only` links from non-admins and collapses separators
+$umAdminInput = [
+    ['type' => 'system', 'system_key' => 'account', 'label' => 'My account', 'url' => null],
+    ['type' => 'separator'],
+    ['type' => 'system', 'system_key' => 'admin', 'label' => 'Admin', 'url' => null, 'admin_only' => 1],
+    ['type' => 'link', 'label' => 'Staff Tool', 'url' => '/pages/news', 'admin_only' => 1],
+    ['type' => 'separator'],
+    ['type' => 'system', 'system_key' => 'theme', 'label' => 'Theme', 'url' => null],
+    ['type' => 'system', 'system_key' => 'language', 'label' => 'Language', 'url' => null],
+    ['type' => 'separator'],
+    ['type' => 'system', 'system_key' => 'logout', 'label' => 'Sign out', 'url' => null],
+];
+$umForGuest = FeaturePolicy::fromSnapshot([], [], false, '')->filterUserMenuItems($umAdminInput, 'spaResolveNavUrl');
+assertSame(
+    ['account', null, 'theme', 'language', null, 'logout'],
+    array_column($umForGuest, 'systemKey'),
+    'filterUserMenuItems strips admin system item and admin_only links for non-admins and collapses consecutive separators'
+);
+
+$umForAdmin = FeaturePolicy::fromSnapshot([], [], true, '')->filterUserMenuItems($umAdminInput, 'spaResolveNavUrl');
+assertSame(
+    ['system', 'separator', 'system', 'link', 'separator', 'system', 'system', 'separator', 'system'],
+    array_column($umForAdmin, 'type'),
+    'filterUserMenuItems keeps admin system item, admin_only links, and surrounding separators for admins'
+);
+assertSame(true, $umForAdmin[2]['adminOnly'] ?? false, 'admin system item carries adminOnly=true');
+assertSame(true, $umForAdmin[3]['adminOnly'] ?? false, 'admin_only link carries adminOnly=true');
+
+// 8. acFinalizeUserMenuRows() synthesizes missing admin/theme/language on pre-migration DBs, respects hidden rows, and falls back label_fr -> label_en
+$legacyRows = [
+    ['id' => 1, 'type' => 'system',    'system_key' => 'email_display', 'label_en' => null,         'label_fr' => null,         'is_visible' => 1],
+    ['id' => 2, 'type' => 'system',    'system_key' => 'account',       'label_en' => 'My account', 'label_fr' => 'Mon compte', 'is_visible' => 1],
+    ['id' => 3, 'type' => 'link',      'system_key' => null,            'label_en' => 'Docs',       'label_fr' => '',           'url' => '/pages/docs', 'is_visible' => 1],
+    ['id' => 4, 'type' => 'separator', 'system_key' => null,            'label_en' => null,         'label_fr' => null,         'is_visible' => 1],
+    ['id' => 5, 'type' => 'system',    'system_key' => 'logout',        'label_en' => 'Sign out',   'label_fr' => 'Déconnexion', 'is_visible' => 1],
+];
+$finalizedLegacy = acFinalizeUserMenuRows($legacyRows, 'fr');
+assertSame(
+    ['email_display', 'account', 'admin', null, null, 'theme', 'language', null, 'logout'],
+    array_column($finalizedLegacy, 'system_key'),
+    'acFinalizeUserMenuRows synthesizes admin, theme, language and trailing separator for pre-migration DBs'
+);
+assertSame('Docs', $finalizedLegacy[3]['label'] ?? '', 'acFinalizeUserMenuRows falls back blank label_fr to label_en');
+
+$migratedHidden = [
+    ['id' => 1, 'type' => 'system', 'system_key' => 'email_display', 'is_visible' => 1],
+    ['id' => 2, 'type' => 'system', 'system_key' => 'account',       'is_visible' => 1, 'label_en' => 'My account'],
+    ['id' => 3, 'type' => 'system', 'system_key' => 'admin',         'is_visible' => 0, 'label_en' => 'Admin'],
+    ['id' => 4, 'type' => 'system', 'system_key' => 'theme',         'is_visible' => 0, 'label_en' => 'Theme'],
+    ['id' => 5, 'type' => 'system', 'system_key' => 'language',      'is_visible' => 1, 'label_en' => 'Language'],
+    ['id' => 6, 'type' => 'system', 'system_key' => 'logout',        'is_visible' => 1, 'label_en' => 'Sign out'],
+];
+$finalizedHidden = acFinalizeUserMenuRows($migratedHidden, 'en');
+assertSame(
+    ['email_display', 'account', 'language', 'logout'],
+    array_column($finalizedHidden, 'system_key'),
+    'acFinalizeUserMenuRows does not re-synthesize explicitly hidden admin/theme rows'
+);

@@ -419,6 +419,10 @@
   gap: var(--ac-space-3);
   padding: var(--ac-space-4);
   border-bottom: 1px solid var(--ac-color-divider);
+
+  &:last-child {
+    border-bottom: 0;
+  }
 }
 
 .az-am-head-guest {
@@ -473,11 +477,6 @@
   display: flex;
   flex-direction: column;
   padding: var(--ac-space-1-5) 0;
-  border-bottom: 1px solid var(--ac-color-divider);
-
-  &:empty {
-    display: none;
-  }
 }
 
 .az-am-link,
@@ -519,9 +518,13 @@
 }
 
 .az-am-sep {
-  margin: var(--ac-space-1) var(--ac-space-4);
+  align-self: stretch;
+  flex-shrink: 0;
+  height: 0;
+  margin: var(--ac-space-1-5) 0;
   border: 0;
   border-top: 1px solid var(--ac-color-divider);
+  opacity: 1;
 }
 
 .az-am-email-row {
@@ -542,16 +545,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-2);
-  padding: var(--ac-space-3) var(--ac-space-4) 0;
+  padding: var(--ac-space-2-5) var(--ac-space-4);
+}
 
-  &:last-child,
-  &:has(+ .az-am-signout) {
-    padding-bottom: var(--ac-space-4);
-  }
-
-  &:has(+ .az-am-signout) {
-    border-bottom: 1px solid var(--ac-color-divider);
-  }
+.az-am-section + .az-am-section {
+  padding-top: var(--ac-space-1-5);
 }
 
 .az-am-label {

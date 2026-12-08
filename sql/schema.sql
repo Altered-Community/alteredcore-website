@@ -194,6 +194,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}user_menu_items` (
     `icon`       VARCHAR(100) DEFAULT NULL,
     `sort_order` SMALLINT NOT NULL DEFAULT 0,
     `is_visible` TINYINT(1) NOT NULL DEFAULT 1,
+    `admin_only` TINYINT(1) NOT NULL DEFAULT 0,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -981,11 +982,15 @@ INSERT IGNORE INTO `{prefix}user_groups` (`id`, `name`, `slug`, `color`, `icon`,
 (2, 'Editors', 'editors', '#3b82f6', 'fa-solid fa-pen', 1, 1, 1, 1, 1, 0, 0, '2026-05-13 14:21:02'),
 (3, 'Users', 'users', '#6b7280', 'fa-solid fa-user', 0, 0, 0, 1, 1, 0, 0, '2026-05-13 14:21:02');
 
-INSERT IGNORE INTO `{prefix}user_menu_items` (`id`, `type`, `system_key`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `created_at`) VALUES
-(1, 'system', 'email_display', NULL, NULL, NULL, NULL, 10, 1, '2026-05-13 14:21:02'),
-(2, 'system', 'account', 'My account', 'Mon compte', NULL, 'fa-solid fa-user', 20, 1, '2026-05-13 14:21:02'),
-(3, 'separator', NULL, NULL, NULL, NULL, NULL, 30, 1, '2026-05-13 14:21:02'),
-(4, 'system', 'logout', 'Sign out', 'Déconnexion', NULL, 'fa-solid fa-right-from-bracket', 40, 1, '2026-05-13 14:21:02');
+INSERT IGNORE INTO `{prefix}user_menu_items` (`id`, `type`, `system_key`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`, `admin_only`, `created_at`) VALUES
+(1, 'system', 'email_display', NULL, NULL, NULL, NULL, 10, 1, 0, '2026-05-13 14:21:02'),
+(2, 'system', 'account', 'My account', 'Mon compte', NULL, 'circle-user', 20, 1, 0, '2026-05-13 14:21:02'),
+(3, 'system', 'admin', 'Admin', 'Admin', NULL, 'gauge', 30, 1, 1, '2026-05-13 14:21:02'),
+(4, 'separator', NULL, NULL, NULL, NULL, NULL, 40, 1, 0, '2026-05-13 14:21:02'),
+(5, 'system', 'theme', 'Theme', 'Thème', NULL, 'contrast', 50, 1, 0, '2026-05-13 14:21:02'),
+(6, 'system', 'language', 'Language', 'Langue', NULL, 'globe', 60, 1, 0, '2026-05-13 14:21:02'),
+(7, 'separator', NULL, NULL, NULL, NULL, NULL, 70, 1, 0, '2026-05-13 14:21:02'),
+(8, 'system', 'logout', 'Sign out', 'Déconnexion', NULL, 'log-out', 80, 1, 0, '2026-05-13 14:21:02');
 
 -- Initial local Super Admin is seeded by sql/bootstrap.php using AC_INIT_ADMIN_PASSWORD
 -- (or a random generated password logged once to STDERR) — never hardcode default credentials here (ADM-007).

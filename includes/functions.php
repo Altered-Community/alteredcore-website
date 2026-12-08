@@ -1369,29 +1369,39 @@ function getSidebarItems(): array {
     }
 }
 
-function getUserMenuItems(): array {
-    $lang = getUiLang();
-    try {
-        $rows = getDB()->query(q(
-            "SELECT id, type, system_key, label_{$lang} AS label, url, icon
-             FROM {user_menu_items} WHERE is_visible = 1 ORDER BY sort_order, id"
-        ))->fetchAll();
-    } catch (Exception $e) {
-        // Fallback if is_visible column missing on live DB
+function acUserMenuHasAdminOnlyColumn(PDO $db): bool {
+    static $cache = [];
+    $key = spl_object_id($db);
+    if (!array_key_exists($key, $cache)) {
         try {
-            $rows = getDB()->query(q(
-                "SELECT id, type, system_key, label_{$lang} AS label, url, icon
-                 FROM {user_menu_items} ORDER BY sort_order, id"
-            ))->fetchAll();
-        } catch (Exception $e2) {
-            return [
-                ['type' => 'system',    'system_key' => 'email_display', 'label' => null, 'url' => null, 'icon' => null],
-                ['type' => 'separator', 'system_key' => null,            'label' => null, 'url' => null, 'icon' => null],
-                ['type' => 'system',    'system_key' => 'logout',        'label' => null, 'url' => null, 'icon' => 'fa-solid fa-right-from-bracket'],
-            ];
+            $stmt = $db->query(q("SHOW COLUMNS FROM {user_menu_items} LIKE 'admin_only'"));
+            $cache[$key] = $stmt !== false && $stmt->fetch() !== false;
+        } catch (Exception $e) {
+            $cache[$key] = false;
         }
     }
-    return $rows;
+    return $cache[$key];
+}
+
+function getUserMenuItems(): array {
+    $lang = getUiLang();
+    $queries = [
+        "SELECT id, type, system_key, COALESCE(NULLIF(label_{$lang}, ''), label_en, '') AS label, url, icon, is_visible, admin_only
+         FROM {user_menu_items} ORDER BY sort_order, id",
+        "SELECT id, type, system_key, COALESCE(NULLIF(label_{$lang}, ''), label_en, '') AS label, url, icon, is_visible, 0 AS admin_only
+         FROM {user_menu_items} ORDER BY sort_order, id",
+        "SELECT id, type, system_key, COALESCE(NULLIF(label_{$lang}, ''), label_en, '') AS label, url, icon, 1 AS is_visible, 0 AS admin_only
+         FROM {user_menu_items} ORDER BY sort_order, id",
+    ];
+    foreach ($queries as $sql) {
+        try {
+            $rows = getDB()->query(q($sql))->fetchAll();
+            return acFinalizeUserMenuRows($rows, $lang);
+        } catch (Exception $e) {
+            // Try older schema fallback
+        }
+    }
+    return acDefaultUserMenuItems($lang);
 }
 require_once __DIR__ . '/func.keycloak.php';
 require_once __DIR__ . '/features.php';

@@ -313,28 +313,65 @@ describe('AcSiteHeader navigation links', () => {
     }
   });
 
-  it('respects admin userMenu order, separators, and visibility for email_display, account, custom links, and logout', () => {
+  it('respects admin userMenu order, separators, admin_only visibility, and system items (theme, language, admin, logout)', () => {
     const user = { id: 1, username: 'alice', email: 'alice@example.test', sub: 's1', isAdmin: false };
+    const adminUser = { id: 2, username: 'boss', email: 'boss@example.test', sub: 's2', isAdmin: true };
 
-    // 1. Default schema order keeps email in head, account in links (no stray separator), logout at bottom
-    const elDefault = mountNav([], {
-      user,
-      userMenu: [
-        { type: 'system', systemKey: 'email_display', label: '', url: '#', icon: '' },
-        { type: 'system', systemKey: 'account', label: 'Mon compte', url: '#', icon: '' },
-        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
-        { type: 'system', systemKey: 'logout', label: 'Déconnexion', url: '#', icon: '' },
-      ],
-    });
-    elDefault.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
+    // 1. Default schema order for a non-admin: email in head, admin omitted, separators preserved around theme/language and before logout
+    const fullSchemaMenu = [
+      { type: 'system', systemKey: 'email_display', label: '', url: '#', icon: '' },
+      { type: 'system', systemKey: 'account', label: 'Mon compte', url: '#', icon: 'circle-user' },
+      { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+      { type: 'system', systemKey: 'admin', label: 'Admin', url: '#', icon: 'gauge', adminOnly: true },
+      { type: 'link', systemKey: null, label: 'Moderation', url: '/pages/news', icon: 'shield', adminOnly: true },
+      { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+      { type: 'system', systemKey: 'theme', label: 'Thème', url: '#', icon: 'contrast' },
+      { type: 'system', systemKey: 'language', label: 'Langue', url: '#', icon: 'globe' },
+      { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+      { type: 'system', systemKey: 'logout', label: 'Déconnexion', url: '#', icon: 'log-out' },
+    ];
+
+    const elRegular = mountNav([], { user, userMenu: fullSchemaMenu });
+    elRegular.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
     TestBed.flushEffects();
-    expect(elDefault.querySelector('.az-am-head .ac-masked')).not.toBeNull();
-    expect(elDefault.querySelectorAll('.az-am-links .az-am-sep').length).toBe(0);
-    expect(elDefault.querySelector('.az-am-links a[href="/pages/account"]')).not.toBeNull();
-    expect(elDefault.querySelector('.az-am-links .az-am-signout')).toBeNull();
-    expect(elDefault.querySelector('.az-am-scroll > button.az-am-signout')).not.toBeNull();
+    expect(elRegular.querySelector('.az-am-head .ac-masked')).not.toBeNull();
+    expect(elRegular.querySelector('.az-am-links a[href$="/admin/"]')).toBeNull();
+    expect(elRegular.querySelector('.az-am-links a[href="/pages/news"]')).toBeNull();
+    // Consecutive separators around omitted admin block collapse into a single separator
+    const regularClasses = Array.from(elRegular.querySelectorAll('.az-am-links > *')).map((node) => node.className);
+    expect(regularClasses).toEqual([
+      'az-am-link',
+      'az-am-sep',
+      'az-am-section',
+      'az-am-section',
+      'az-am-sep',
+      'az-am-signout',
+    ]);
 
-    // 2. Reordered admin menu: logout -> sep -> account -> sep -> email_display -> trailing sep
+    // 2. Same menu for an admin: separator before admin, admin + adminOnly link, separator before theme/language, separator before logout
+    TestBed.resetTestingModule();
+    resetRuntimeConfigForTests();
+    document.getElementById('ac-bootstrap')?.remove();
+
+    const elAdmin = mountNav([], { user: adminUser, userMenu: fullSchemaMenu });
+    elAdmin.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
+    TestBed.flushEffects();
+    expect(elAdmin.querySelector('.az-am-links a[href$="/admin/"]')).not.toBeNull();
+    expect(elAdmin.querySelector('.az-am-links a[href="/pages/news"]')?.textContent).toContain('Moderation');
+    const adminClasses = Array.from(elAdmin.querySelectorAll('.az-am-links > *')).map((node) => node.className);
+    expect(adminClasses).toEqual([
+      'az-am-link',
+      'az-am-sep',
+      'az-am-link',
+      'az-am-link',
+      'az-am-sep',
+      'az-am-section',
+      'az-am-section',
+      'az-am-sep',
+      'az-am-signout',
+    ]);
+
+    // 3. Reordered admin menu: logout -> sep -> theme -> sep -> account -> sep -> email_display (no language, no admin)
     TestBed.resetTestingModule();
     resetRuntimeConfigForTests();
     document.getElementById('ac-bootstrap')?.remove();
@@ -343,6 +380,8 @@ describe('AcSiteHeader navigation links', () => {
       user,
       userMenu: [
         { type: 'system', systemKey: 'logout', label: 'Déconnexion', url: '#', icon: '' },
+        { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
+        { type: 'system', systemKey: 'theme', label: 'Thème', url: '#', icon: '' },
         { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
         { type: 'system', systemKey: 'account', label: 'Mon compte', url: '#', icon: '' },
         { type: 'separator', systemKey: null, label: '', url: '#', icon: '' },
@@ -353,12 +392,20 @@ describe('AcSiteHeader navigation links', () => {
     elCustom.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
     TestBed.flushEffects();
     expect(elCustom.querySelector('.az-am-head .ac-masked')).toBeNull();
-    expect(elCustom.querySelector('.az-am-scroll > button.az-am-signout')).toBeNull();
+    expect(elCustom.querySelectorAll('.az-am-section').length).toBe(1);
     const children = Array.from(elCustom.querySelectorAll('.az-am-links > *')).map((node) => node.className);
-    expect(children).toEqual(['az-am-signout', 'az-am-sep', 'az-am-link', 'az-am-sep', 'az-am-email-row']);
+    expect(children).toEqual([
+      'az-am-signout',
+      'az-am-sep',
+      'az-am-section',
+      'az-am-sep',
+      'az-am-link',
+      'az-am-sep',
+      'az-am-email-row',
+    ]);
     expect(elCustom.querySelector('.az-am-email-row .ac-masked')?.textContent).toContain('a•••@example.test');
 
-    // 3. Hidden email_display and logout: neither renders anywhere, custom separator between links renders
+    // 4. Hidden email_display, theme, language, and logout: none render, separator between account and link stays
     TestBed.resetTestingModule();
     resetRuntimeConfigForTests();
     document.getElementById('ac-bootstrap')?.remove();
@@ -375,7 +422,19 @@ describe('AcSiteHeader navigation links', () => {
     TestBed.flushEffects();
     expect(elHidden.querySelector('.ac-masked')).toBeNull();
     expect(elHidden.querySelector('.az-am-signout')).toBeNull();
+    expect(elHidden.querySelectorAll('.az-am-section').length).toBe(0);
     expect(elHidden.querySelectorAll('.az-am-links .az-am-sep').length).toBe(1);
     expect(elHidden.querySelector('.az-am-links a[href="/pages/decks"]')?.textContent).toContain('Mes decks');
+
+    // 5. Guest sees only theme and language (or hidden when omitted) with no orphan separators
+    TestBed.resetTestingModule();
+    resetRuntimeConfigForTests();
+    document.getElementById('ac-bootstrap')?.remove();
+
+    const elGuest = mountNav([], { user: null, userMenu: fullSchemaMenu });
+    elGuest.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
+    TestBed.flushEffects();
+    const guestClasses = Array.from(elGuest.querySelectorAll('.az-am-links > *')).map((node) => node.className);
+    expect(guestClasses).toEqual(['az-am-section', 'az-am-section']);
   });
 });
