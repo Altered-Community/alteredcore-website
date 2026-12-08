@@ -8,8 +8,8 @@ import { buildUnifiedSearchParams } from './card-catalog.service';
  * the unified search's filters (including effects, support, Frontier, rarities). The account tabs (the site's
  * endpoints) have no such count: `null`, the full list.
  */
-export function subtypeFacetParams(source: CardSource, filters: SearchFilters, faction: string | null): HttpParams | null {
+export function subtypeFacetParams(source: CardSource, filters: SearchFilters, faction: string | null, browse = faction === null): HttpParams | null {
   if (source !== 'all') return null;
   const withoutSubtypes = { ...filters, subtypes: [] };
-  return buildUnifiedSearchParams(toSearchParams(withoutSubtypes, faction, 1, 1));
+  return buildUnifiedSearchParams(toSearchParams(withoutSubtypes, faction, 1, 1, browse));
 }

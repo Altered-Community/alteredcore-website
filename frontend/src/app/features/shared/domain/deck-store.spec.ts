@@ -1046,4 +1046,16 @@ describe('DeckStore (signed in, deck prints)', () => {
     store.updateSettings({ hero: store.hero()!, name: 'Kojo', description: 'Updated', format: 'standard', isPublic: false });
     expect(store.dirty()).toBe(false);
   });
+
+  it('rejects adding non-deckable HERO, TOKEN, and FOILER cards in setQuantity()', async () => {
+    const { store, http } = setup();
+    await open(store, http, ['source']);
+    const beforeCount = store.lines().length;
+    store.setQuantity({ reference: 'ALT_CORE_B_AX_01_C', name: 'Sierra', cardType: { reference: 'HERO' } }, 1);
+    store.setQuantity({ reference: 'ALT_CORE_B_LY_31_C', name: 'Token', cardType: { reference: 'TOKEN' } }, 2);
+    store.setQuantity({ reference: 'ALT_CORE_B_FOILER_01_C', name: 'Foiler' }, 1);
+    expect(store.lines().length).toBe(beforeCount);
+    expect(store.dirty()).toBe(false);
+    http.match(() => true);
+  });
 });

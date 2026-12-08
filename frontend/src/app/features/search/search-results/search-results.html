@@ -10,7 +10,7 @@
       <strong i18n="@@search.source.favorites">Favoris</strong>
       <p i18n="@@search.results.favoritesLogin">Connectez-vous pour retrouver vos cartes favorites.</p>
     }
-    <a acButton variant="secondary" routerLink="/pages/login" i18n="@@search.results.signIn">Se connecter</a>
+    <button type="button" acButton variant="secondary" (click)="auth.login()" i18n="@@search.results.signIn">Se connecter</button>
   </div>
 } @else {
   @if (layout() === 'grid') {
@@ -58,6 +58,8 @@
             <ac-deck-row
               class="list-row__main"
               appearance="panel"
+              [detailed]="true"
+              [zoomable]="true"
               [plain]="browse() && !collecting() && !ownedBrowse()"
               [readonly]="ownedBrowse()"
               [card]="c"
@@ -65,6 +67,7 @@
               [max]="maxOf(c)"
               [blockedReason]="blockedReason(c)"
               (quantityChange)="setQuantity(c, $event)"
+              (zoom)="zoom(c)"
             />
             <span class="list-row__actions">
               @if (favorites.enabled()) {

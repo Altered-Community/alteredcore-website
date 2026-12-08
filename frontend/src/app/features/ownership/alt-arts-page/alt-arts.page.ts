@@ -13,7 +13,7 @@ import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { canRank } from '../../shared/domain/alt-art-defaults';
 import { cardImageUrl } from '../../shared/domain/card-art';
-import { RARITY_OPTIONS, TYPE_OPTIONS, UNIQUE_RARITY } from '../../shared/domain/card-filters';
+import { RARITY_OPTIONS, TYPE_OPTIONS, cardTypeCodes, rarityLabel, typeOptionsFor } from '../../shared/domain/card-filters';
 import {
   OwnershipApiService,
   familyKey,
@@ -32,26 +32,6 @@ const CARD_TYPE_LABELS: Readonly<Record<string, string>> = {
   TOKEN_LANDMARK_PERMANENT: $localize`:@@altArts.typeTokenLandmark:Jeton Repère`,
   TOKEN_MANA: $localize`:@@deck.play.mana:Mana`,
 };
-
-const RARITY_LABELS: Readonly<Record<string, string>> = {
-  ...Object.fromEntries(RARITY_OPTIONS.flatMap((r) => [[r.short, r.label], [r.value, r.label]])),
-  [UNIQUE_RARITY.short]: UNIQUE_RARITY.label,
-  [UNIQUE_RARITY.value]: UNIQUE_RARITY.label,
-};
-
-function expandCardTypes(selected: readonly string[]): string[] {
-  const out: string[] = [];
-  for (const value of selected) {
-    if (value === 'LANDMARK_PERMANENT') {
-      out.push('LANDMARK_PERMANENT', 'PERMANENT');
-    } else {
-      const opt = TYPE_OPTIONS.find((t) => t.value === value);
-      if (opt) out.push(...opt.codes);
-      else out.push(value);
-    }
-  }
-  return [...new Set(out)];
-}
 
 @Component({
   selector: 'app-alt-arts-page',
@@ -81,7 +61,7 @@ export class AltArtsPage {
   protected readonly gemSrc = gemSrc;
 
   protected readonly factions = FACTIONS;
-  protected readonly typeOptions = TYPE_OPTIONS;
+  protected readonly typeOptions = typeOptionsFor(true);
   protected readonly rarityOptions = RARITY_OPTIONS;
   protected readonly costValues = COST_VALUES;
 
@@ -214,7 +194,7 @@ export class AltArtsPage {
           hideNonChoices: this.hideNonChoices(),
           skip,
           factions: this.selectedFactions(),
-          cardTypes: expandCardTypes(this.selectedTypes()),
+          cardTypes: cardTypeCodes(this.selectedTypes(), { includeLegacyPermanent: true }),
           rarities: this.selectedRarities(),
           cost: this.selectedCost(),
         }),
@@ -285,7 +265,7 @@ export class AltArtsPage {
   protected familyMeta(f: AltArtFamily): string {
     const typeText = f.cardType ? (CARD_TYPE_LABELS[f.cardType] ?? f.cardType) : '';
     const factionText = f.faction ? (factionName(f.faction) || f.faction) : '';
-    const rarityText = f.rarity ? (RARITY_LABELS[f.rarity] ?? f.rarity) : '';
+    const rarityText = f.rarity ? rarityLabel(f.rarity) : '';
     return [typeText, factionText, rarityText].filter(Boolean).join(' · ');
   }
 

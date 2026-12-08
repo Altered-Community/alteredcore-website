@@ -3,7 +3,7 @@ import { TOKEN_CARD_TYPES, type CardOrder, type CardSearchParams, type DeckForma
 import type { EffectSlot } from './card-catalog.service';
 import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
 import { assetUrl } from '../../../core/asset-url';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { siteLocale } from '../../../core/i18n/locale.service';
 import { parseCostExpression, parseNumericFilter } from './numeric-filter';
 import type { OwnedSource } from './owned-cards.service';
 import { PROMO_SETS, SUBTYPES, VARIATIONS, termLabel } from './card-vocabulary';
@@ -99,8 +99,19 @@ export const ALL_CARDS_SETS = ['FUGUE', 'EOLE', 'DUSTER', 'CYCLONE', 'BISE', 'AL
  * Offered but left out by default: the set not on BGA yet (FUGUE), and the Kickstarter edition (COREKS) except on
  * account tabs.
  */
-function setsOffByDefault(source: CardSource): string[] {
+export function setsOffByDefault(source: CardSource = 'all'): readonly string[] {
   return isAccountSource(source) ? ['FUGUE'] : ['FUGUE', 'COREKS'];
+}
+
+/** Main sets active by default for `source` (newest first, excluding unreleased sets and — on `'all'` — `COREKS`). */
+export function defaultSetsFor(source: CardSource = 'all'): SetInfo[] {
+  const excluded = setsOffByDefault(source);
+  return CARD_SETS.filter((s) => ALL_CARDS_SETS.includes(s.reference) && !excluded.includes(s.reference));
+}
+
+/** Localized display name of a main set reference, falling back to `code`. */
+export function setName(code: string): string {
+  return CARD_SETS.find((s) => s.reference === code)?.name ?? code;
 }
 
 export const RARITY_OPTIONS = [
@@ -109,6 +120,9 @@ export const RARITY_OPTIONS = [
   { value: 'EXALTED', short: 'E', label: $localize`:@@search.filters.rarity.exalted:Exaltée`, icon: assetUrl('assets/icons/rarete-exaltee.png') },
 ] as const;
 
+/** Non-unique rarity codes (`['COMMON', 'RARE', 'EXALTED']`), shared by unified search defaults and Playset. */
+export const NON_UNIQUE_RARITIES: readonly string[] = RARITY_OPTIONS.map((r) => r.value);
+
 /** « Toutes les cartes » and the account tabs (Favoris, Collection physique, Propriété numérique) also list the Uniques. */
 export const UNIQUE_RARITY = { value: 'UNIQUE', short: 'U', label: $localize`:@@search.filters.rarity.unique:Unique`, icon: assetUrl('assets/icons/rarete-unique.png') };
 
@@ -116,6 +130,13 @@ const RARITY_OPTIONS_WITH_UNIQUE = [...RARITY_OPTIONS, UNIQUE_RARITY];
 
 export function rarityOptionsFor(): readonly { value: string; short: string; label: string; icon: string }[] {
   return RARITY_OPTIONS_WITH_UNIQUE;
+}
+
+/** Localized label of a rarity code or short code (`COMMON`/`C`, `RARE`/`R`/`R1`/`R2`/`F`, `EXALTED`/`E`, `UNIQUE`/`U`). */
+export function rarityLabel(code: string): string {
+  const upper = code.toUpperCase();
+  const normalized = upper === 'R1' || upper === 'R2' || upper === 'F' ? 'RARE' : upper;
+  return RARITY_OPTIONS_WITH_UNIQUE.find((r) => r.value === normalized || r.short === normalized)?.label ?? code;
 }
 
 /**
@@ -155,9 +176,20 @@ export function typeOptionsFor(browse: boolean): readonly TypeOption[] {
   return browse ? TYPE_OPTIONS : TYPE_OPTIONS.filter((t) => !t.browseOnly);
 }
 
-/** `cardType[]` codes of the chosen types (an unknown value passes as it is). */
-export function cardTypeCodes(types: readonly string[]): string[] {
-  return [...new Set(types.flatMap((t) => TYPE_OPTIONS.find((o) => o.value === t)?.codes ?? [t]))];
+/**
+ * `cardType[]` codes of the chosen types (an unknown value passes as it is).
+ * When `includeLegacyPermanent` is true (ownership alt-arts API), `LANDMARK_PERMANENT` also includes legacy `PERMANENT`.
+ */
+export function cardTypeCodes(types: readonly string[], options?: { includeLegacyPermanent?: boolean }): string[] {
+  const includeLegacyPermanent = options?.includeLegacyPermanent === true;
+  return [
+    ...new Set(
+      types.flatMap((t) => {
+        const codes = TYPE_OPTIONS.find((o) => o.value === t)?.codes ?? [t];
+        return includeLegacyPermanent && t === 'LANDMARK_PERMANENT' ? [...codes, 'PERMANENT'] : codes;
+      }),
+    ),
+  ];
 }
 
 /** The type option of a `cardType` code (`TOKEN_MANA` -> `TOKEN`, the site's `PERMANENT` -> Landmark), for site links. */
@@ -207,16 +239,17 @@ export function sourceOfDefaultFilters(base: SearchFilters): CardSource | undefi
   return DEFAULT_FILTER_SOURCE.get(base);
 }
 
-export function defaultFilters(source: CardSource, format: DeckFormat | null = null): SearchFilters {
+export function defaultFilters(source: CardSource, format: DeckFormat | null = null, browse = false): SearchFilters {
   const filters: SearchFilters = {
     q: '',
     text: '',
     mainCost: '',
     recallCost: '',
-    sets: source === 'favorites' ? [] : ALL_CARDS_SETS.filter((s) => !setsOffByDefault(source).includes(s)),
+    sets: source === 'favorites' ? [] : defaultSetsFor(source).map((s) => s.reference),
     // « Toutes les cartes » starts with C · R · E active (U is unchecked by default); account tabs start with all 4.
-    rarities: (source === 'all' ? RARITY_OPTIONS : RARITY_OPTIONS_WITH_UNIQUE).map((r) => r.value),
-    types: typeOptionsFor(false).map((t) => t.value),
+    rarities: source === 'all' ? [...NON_UNIQUE_RARITIES] : RARITY_OPTIONS_WITH_UNIQUE.map((r) => r.value),
+    // Card browser defaults to all types (incl. Heroes & Tokens); editor defaults to deckable types.
+    types: browse ? [] : typeOptionsFor(false).map((t) => t.value),
     factions: [],
     environment: defaultEnvironment(source, format),
     effects: [],
@@ -344,11 +377,13 @@ export function toSearchParams(
   faction: string | null,
   page: number,
   itemsPerPage: number,
+  browse = true,
 ): CardSearchParams {
+  const effectiveTypes = !browse && !filters.types.length ? typeOptionsFor(false).map((t) => t.value) : filters.types;
   return {
     page,
     itemsPerPage,
-    locale: cardLocale(),
+    locale: siteLocale(),
     q: filters.q.trim() || undefined,
     effectText: filters.text.trim() || undefined,
     // The editor searches the hero's faction, or the ones chosen in « Changer de faction ».
@@ -356,7 +391,7 @@ export function toSearchParams(
     sets: filterSetsWithPromos(filters),
     // Empty rarity selection means all rarities (C · R · E · U), matching sets/types and Classic search.
     rarities: filters.rarities,
-    types: cardTypeCodes(filters.types),
+    types: cardTypeCodes(effectiveTypes),
     variations: variationCodes(filters),
     mainCosts: parseNumericFilter(filters.mainCost),
     recallCosts: parseNumericFilter(filters.recallCost),
@@ -394,7 +429,13 @@ export function filterChips(filters: SearchFilters, source: CardSource): FilterC
   if (filters.factions.length) {
     chips.push({
       id: 'factions',
-      label: filters.factions.length === 1 ? FACTION_OPTIONS.find((f) => f.code === filters.factions[0])?.name ?? $localize`:@@search.filters.chip.oneFaction:1 faction` : $localize`:@@search.filters.chip.factions:${filters.factions.length}:count: factions`,
+      label:
+        filters.factions.length === 1
+          ? FACTION_OPTIONS.find((f) => f.code === filters.factions[0])?.name ??
+            (filters.factions[0] === 'NE'
+              ? termLabel({ code: 'NE', fr: 'Neutre', en: 'Neutral' })
+              : $localize`:@@search.filters.chip.oneFaction:1 faction`)
+          : $localize`:@@search.filters.chip.factions:${filters.factions.length}:count: factions`,
     });
   }
   if (filters.sets.length) chips.push({ id: 'sets', label: filters.sets.length === 1 ? $localize`:@@search.filters.chip.oneSet:1 extension` : $localize`:@@search.filters.chip.sets:${filters.sets.length}:count: extensions` });
@@ -408,7 +449,7 @@ export function filterChips(filters: SearchFilters, source: CardSource): FilterC
   if (filters.mainCost.trim()) chips.push({ id: 'mainCost', label: $localize`:@@search.filters.chip.mainCost:Coût main : ${filters.mainCost.trim()}:cost:` });
   if (filters.recallCost.trim()) chips.push({ id: 'recallCost', label: $localize`:@@search.filters.chip.recallCost:Réserve : ${filters.recallCost.trim()}:cost:` });
   if (!isAccountSource(source) && filters.noEffect) chips.push({ id: 'noEffect', label: $localize`:@@search.filters.chip.noEffect:Sans effet` });
-  if (filters.isErrated) chips.push({ id: 'isErrated', label: $localize`:@@cardDetail.errated:Erratum` });
+  if (!isAccountSource(source) && filters.isErrated) chips.push({ id: 'isErrated', label: $localize`:@@cardDetail.errated:Erratum` });
   if (filters.costRelation) chips.push({ id: 'costRelation', label: COST_RELATION_LABELS[filters.costRelation] });
   if (supportsZeroPower(source) && filters.zeroPower) chips.push({ id: 'zeroPower', label: ZERO_POWER_LABEL });
   const power = (id: 'forestPower' | 'mountainPower' | 'oceanPower', label: string) => {

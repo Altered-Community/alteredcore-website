@@ -35,6 +35,12 @@
 <ng-container *ngTemplateOutlet="setTiles" />
 <ac-filter-section title="Rareté" i18n-title="@@search.filters.rarity" [headless]="true">
   <ac-icon-toggle-group ariaLabel="Rareté" i18n-ariaLabel="@@search.filters.rarity" [options]="rarities()" [values]="value().rarities" (valuesChange)="setRarities($event)" />
+  @if (uniqueFormatWarning(); as warning) {
+    <p class="format-warning" role="status">
+      <ac-icon name="alert-triangle" [size]="14" />
+      <span>{{ warning }}</span>
+    </p>
+  }
 </ac-filter-section>
 
 @if (legalFilter() && format()) {
@@ -82,9 +88,9 @@
       <ac-filter-section title="Effet de réserve" i18n-title="@@search.effect.supportTitle" [headless]="true">
         <div class="effects">
           @if (hasSupport()) {
-            <ac-effect-summary [effect]="value().support" [title]="supportTitle" [duplicable]="false" (edit)="editEffect.emit('support')" (remove)="set({ support: emptySupport() })" />
+            <ac-effect-summary [effect]="value().support" [title]="supportTitle" [duplicable]="false" (edit)="openSupportEditor()" (remove)="set({ support: emptySupport() })" />
           } @else {
-            <button acButton variant="add" icon="plus" [fullWidth]="true" (click)="editEffect.emit('support')" i18n="@@search.filters.addSupport">Ajouter un effet de réserve</button>
+            <button acButton variant="add" icon="plus" [fullWidth]="true" (click)="openSupportEditor()" i18n="@@search.filters.addSupport">Ajouter un effet de réserve</button>
           }
         </div>
       </ac-filter-section>
@@ -177,8 +183,16 @@
           @if (zeroPower()) {
             <ac-chip shape="square" [label]="zeroPowerLabel" [selected]="value().zeroPower" (selectedChange)="set({ zeroPower: $event })" />
           }
-          <ac-chip shape="square" label="Sans effet" i18n-label="@@search.filters.chip.noEffect" [selected]="value().noEffect" (selectedChange)="set({ noEffect: $event })" />
+          <ac-chip shape="square" label="Sans effet" i18n-label="@@search.filters.chip.noEffect" [selected]="value().noEffect" (selectedChange)="toggleNoEffect($event)" />
         </div>
+      }
+      @if (!limited()) {
+        <ac-select
+          ariaLabel="Gestion des coûts" i18n-ariaLabel="@@search.filters.costRelation.any"
+          [options]="costRelations"
+          [value]="value().costRelation"
+          (valueChange)="setCostRelation($event)"
+        />
       }
       @if (!limited() && supportsCostAndEffect()) {
         <div class="adv-field">

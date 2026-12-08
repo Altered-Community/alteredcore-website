@@ -13,17 +13,17 @@ if (!function_exists('request_scheme')) {
     function request_scheme(): string { return 'https'; }
 }
 
-// ── WPF-011: costRelation & isErrated local filtering in collection and ownership adapters ──
+// ── WPF-011 & Decision 3A: costRelation local filtering; isErrated ignored on account tabs (upstream DTOs omit it) ──
 $sampleCards = json_encode([
-    ['cardReference' => 'EQ_ERR',   'mainCost' => 3, 'recallCost' => 3, 'isErrated' => true],
-    ['cardReference' => 'MAIN_HI',  'mainCost' => 5, 'recallCost' => 2, 'isErrated' => false],
-    ['cardReference' => 'REC_HI',   'mainCost' => 1, 'recallCost' => 4, 'isErrated' => true],
+    ['cardReference' => 'EQ_CARD',  'mainCost' => 3, 'recallCost' => 3],
+    ['cardReference' => 'MAIN_HI',  'mainCost' => 5, 'recallCost' => 2],
+    ['cardReference' => 'REC_HI',   'mainCost' => 1, 'recallCost' => 4],
     ['cardReference' => 'NO_REC',   'mainCost' => 2],
 ]);
 
 foreach (['collection', 'ownership'] as $src) {
     $eq = cacRunAccountSearch($src, ['costRelation' => 'equal'], 1, static fn() => [200, $sampleCards]);
-    assertSame(['EQ_ERR'], array_column($eq['member'], 'reference'), "{$src}: costRelation=equal");
+    assertSame(['EQ_CARD'], array_column($eq['member'], 'reference'), "{$src}: costRelation=equal");
 
     $mgt = cacRunAccountSearch($src, ['costRelation' => 'mainHigher'], 1, static fn() => [200, $sampleCards]);
     assertSame(['MAIN_HI'], array_column($mgt['member'], 'reference'), "{$src}: costRelation=mainHigher");
@@ -31,11 +31,13 @@ foreach (['collection', 'ownership'] as $src) {
     $rgt = cacRunAccountSearch($src, ['costRelation' => 'recall_gt'], 1, static fn() => [200, $sampleCards]);
     assertSame(['REC_HI'], array_column($rgt['member'], 'reference'), "{$src}: costRelation=recall_gt alias");
 
-    $err = cacRunAccountSearch($src, ['isErrated' => 'true'], 1, static fn() => [200, $sampleCards]);
-    assertSame(['EQ_ERR', 'REC_HI'], array_column($err['member'], 'reference'), "{$src}: isErrated=true");
+    // Decision 3A: upstream CollectionCardView & AlteredOwnership DTOs do not expose isErrated;
+    // passing isErrated=true must not silently wipe all items to 0.
+    $errIgnored = cacRunAccountSearch($src, ['isErrated' => 'true'], 1, static fn() => [200, $sampleCards]);
+    assertSame(4, $errIgnored['totalItems'], "{$src}: isErrated=true is ignored instead of dropping all cards");
 
     $both = cacRunAccountSearch($src, ['costRelation' => 'recallHigher', 'isErrated' => 'true'], 1, static fn() => [200, $sampleCards]);
-    assertSame(['REC_HI'], array_column($both['member'], 'reference'), "{$src}: costRelation + isErrated combined");
+    assertSame(['REC_HI'], array_column($both['member'], 'reference'), "{$src}: costRelation still applies when isErrated is ignored");
 }
 
 // ── WPF-023#3: numeric range bounds reject non-numeric values ──
@@ -82,9 +84,38 @@ try {
     $broken = cacUniquesApiBatch($refs450);
     assertSame(['ALT_CORE_B_AX_1_C'], array_column($broken, 'reference'), 'cacUniquesApiBatch keeps chunk 1 on chunk 2 timeout');
     assertSame(2, $chunkIdx, 'cacUniquesApiBatch stops issuing further chunks after unreachable timeout');
+
+    // V-L1: cacUniquesApiBatch deduplicates case-insensitively and cacCardsApiBatch CardApi fallback preserves chunk 3 on chunk 2 HTTP 500.
+    if (!defined('CARDAPI_URL')) define('CARDAPI_URL', 'http://cardapi.test');
+    $fallbackChunk = 0;
+    $uniquesCalls  = 0;
+    AcServiceClient::setDefault(new AcServiceClient(
+        static function (AcHttpRequest $req) use (&$fallbackChunk, &$uniquesCalls): AcHttpResponse {
+            if (str_contains($req->url, '/api/v2/search')) {
+                $uniquesCalls++;
+                return new AcHttpResponse(200, json_encode(['cards' => []]), '');
+            }
+            $fallbackChunk++;
+            if ($fallbackChunk === 1) {
+                return new AcHttpResponse(200, json_encode([['reference' => 'ALT_CORE_B_AX_1_C']]), '');
+            }
+            if ($fallbackChunk === 2) {
+                return new AcHttpResponse(500, 'err', '');
+            }
+            return new AcHttpResponse(200, json_encode([['reference' => 'ALT_CORE_B_AX_401_C']]), '');
+        }
+    ));
+    $refsWithDupes = array_merge(['alt_core_b_ax_1_c', ' ALT_CORE_B_AX_1_C '], $refs450);
+    $fallbackRes   = cacCardsApiBatch($refsWithDupes);
+    assertSame(3, $uniquesCalls, 'cacUniquesApiBatch dedupes case-insensitively to 3 chunks (450 unique refs)');
+    assertSame(['ALT_CORE_B_AX_1_C', 'ALT_CORE_B_AX_401_C'], array_column($fallbackRes, 'reference'), 'cacCardsApiBatch fallback preserves chunk 1 and chunk 3 when chunk 2 returns 500');
 } finally {
     AcServiceClient::setDefault(null);
 }
+
+// V-M19: dead search_settings.json is excluded from admin altered-json.php editor
+$alteredJsonAdmin = (string)file_get_contents(dirname(__DIR__) . '/admin/altered-json.php');
+assertTrue(str_contains($alteredJsonAdmin, "'search_settings.json'"), 'altered-json.php excludes dead search_settings.json');
 
 // ── WPF-009: deckPreviewSiteUrl validates HTTP_HOST when SITE_URL is unset ──
 if (!defined('SITE_URL') || SITE_URL === '') {

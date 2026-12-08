@@ -1,5 +1,7 @@
 import { Service } from '@angular/core';
+import { runtimeConfig } from '../../core/bootstrap/site-bootstrap.service';
 import {
+  ORDER_OPTIONS,
   defaultEnvironment,
   defaultFilters,
   emptySupport,
@@ -7,6 +9,7 @@ import {
   type AbilityRef,
   type AltArtsMode,
   type CardSource,
+  type CostRelation,
   type EffectBlock,
   type SearchFilters,
 } from '../shared/domain/card-filters';
@@ -22,6 +25,8 @@ const KEY_PREFIX = 'rebuilder.search.';
 const VALID_SOURCES: ReadonlySet<string> = new Set<CardSource>(['all', 'collection', 'owned', 'favorites']);
 const VALID_ALT_ARTS: ReadonlySet<string> = new Set<AltArtsMode>(['off', 'with', 'only']);
 const VALID_ENVIRONMENTS: ReadonlySet<string> = new Set(['all', 'frontier']);
+const VALID_COST_RELATIONS: ReadonlySet<string> = new Set<CostRelation>(['', 'eq', 'main_gt', 'recall_gt']);
+const VALID_ORDERS: ReadonlySet<string> = new Set<string>(ORDER_OPTIONS.map((o) => o.value));
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -38,9 +43,20 @@ function stringArray(raw: unknown, fallback: string[]): string[] {
 
 function abilityArray(raw: unknown): AbilityRef[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(
-    (v): v is AbilityRef => isPlainRecord(v) && typeof v['id'] === 'number' && Number.isFinite(v['id']) && typeof v['text'] === 'string',
-  );
+  const out: AbilityRef[] = [];
+  for (const v of raw) {
+    if (!isPlainRecord(v) || typeof v['id'] !== 'number' || !Number.isFinite(v['id']) || typeof v['text'] !== 'string') continue;
+    const item: AbilityRef = { id: v['id'], text: v['text'] };
+    if (Array.isArray(v['extraIds'])) {
+      const cleanExtra = v['extraIds'].filter((x): x is number => typeof x === 'number' && Number.isInteger(x));
+      if (cleanExtra.length) item.extraIds = cleanExtra;
+    }
+    if (typeof v['glyph'] === 'string' && v['glyph']) item.glyph = v['glyph'];
+    if (typeof v['spellOnly'] === 'boolean') item.spellOnly = v['spellOnly'];
+    if (v['typeRank'] === 0 || v['typeRank'] === 1 || v['typeRank'] === 2) item.typeRank = v['typeRank'];
+    out.push(item);
+  }
+  return out;
 }
 
 function sanitizeEffectBlock(raw: unknown, fallbackId: () => string): EffectBlock | null {
@@ -67,6 +83,13 @@ function mergeFilters(raw: unknown, source: CardSource, format: DeckFormat | nul
     typeof raw['environment'] === 'string' && VALID_ENVIRONMENTS.has(raw['environment'])
       ? (raw['environment'] as SearchFilters['environment'])
       : base.environment;
+  const costRelation =
+    typeof raw['costRelation'] === 'string' && VALID_COST_RELATIONS.has(raw['costRelation'])
+      ? (raw['costRelation'] as CostRelation)
+      : base.costRelation;
+  const rawOrder = typeof raw['order'] === 'string' && VALID_ORDERS.has(raw['order']) ? (raw['order'] as CardOrder) : base.order;
+  const supportsUnified = !!runtimeConfig().services?.uniques;
+  const order: CardOrder = source === 'all' && supportsUnified && rawOrder === 'random' ? 'setDate-desc' : rawOrder;
   return {
     ...base,
     q: str('q', base.q),
@@ -88,9 +111,10 @@ function mergeFilters(raw: unknown, source: CardSource, format: DeckFormat | nul
     zeroPower: bool('zeroPower', base.zeroPower),
     noEffect: bool('noEffect', base.noEffect),
     isErrated: bool('isErrated', base.isErrated),
+    costRelation,
     altArts,
     environment,
-    order: typeof raw['order'] === 'string' && raw['order'] ? (raw['order'] as CardOrder) : base.order,
+    order,
     effects,
     support,
   };

@@ -1,6 +1,6 @@
 import { cardImageSources, isUniqueReference, setImageUrl, uniqueArtSources, uniqueCardId } from './card-art';
 import { CARD_SETS } from './card-filters';
-import { cardToLine, deckStats, decklistText, groupByCost, groupLines, heroOf, lastModified, lineToCard, mergeUniqueFace, toDeckListItem, tournamentRecordOf, uniqueNeedsPrintedEffect } from './deck-view';
+import { cardToLine, deckStats, decklistText, groupByCost, groupIdOfType, groupLines, heroOf, lastModified, lineToCard, mergeUniqueFace, toDeckListItem, tournamentRecordOf, uniqueNeedsPrintedEffect } from './deck-view';
 import type { Card, Deck, HydratedLine } from './models';
 import { localizedText } from './models';
 
@@ -58,13 +58,15 @@ describe('line ⇄ card mappers', () => {
 });
 
 describe('groupLines / groupByCost', () => {
-  it('groups characters before spells, sorted by cost then name', () => {
+  it('groups characters before spells, sorted by cost then name, and keeps TOKEN out of characters', () => {
     const groups = groupLines(rows);
     expect(groups.map((g) => [g.label, g.count, g.distinct])).toEqual([
       ['Personnages', 3, 2],
       ['Sorts', 4, 2],
     ]);
     expect(groups[0].lines.map((l) => l.card.name)).toEqual(['Apprenti', 'Baba Yaga']);
+    expect(groupIdOfType('CHARACTER')).toBe('characters');
+    expect(groupIdOfType('TOKEN')).toBe('other');
   });
 
   it('buckets 7+ costs together and sorts lines inside each bucket', () => {

@@ -206,9 +206,9 @@ export function groupIdOf(card: Card): DeckGroupId {
   return groupIdOfType(typeOf(card));
 }
 
-/** Group of a card type (`typeOf`): characters and tokens, spells, permanents, other. */
+/** Group of a card type (`typeOf`): characters, spells, permanents, other. */
 export function groupIdOfType(t: string): DeckGroupId {
-  if (t === 'CHARACTER' || t === 'TOKEN') return 'characters';
+  if (t === 'CHARACTER') return 'characters';
   if (t === 'SPELL') return 'spells';
   if (t.includes('PERMANENT')) return 'permanents';
   return 'other';

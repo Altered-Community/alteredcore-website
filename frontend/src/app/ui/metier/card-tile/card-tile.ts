@@ -1,13 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { _getFocusedElementPierceShadowDom } from '@angular/cdk/platform';
-import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, output } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, viewChild } from '@angular/core';
 import { isUniqueReference } from '../card-art-urls';
 import { localizedText, type Card } from '../card-models';
 import { AcCardAdd, AcStepper } from '../../buttons';
 import { AcBadge } from '../../chips';
 import { AcIcon } from '../../icon';
 import { AcCardArt } from '../card-art/card-art';
-import { AcUniqueCard } from '../unique-card/unique-card';
+import { AcUniqueCard, uniqueAccessibleSummary } from '../unique-card/unique-card';
+import { nextId } from '../../fields/value-accessor';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 
 /** Search / preview / consultation tile — ac-card-tile (DS-Metier). */
@@ -67,7 +68,15 @@ export class AcCardTile {
       ? $localize`:@@ui.cardTile.quantityOne:${n}:count: exemplaire`
       : $localize`:@@ui.cardTile.quantity:${n}:count: exemplaires`;
   });
+  private readonly uniqueCard = viewChild(AcUniqueCard);
   protected readonly unique = computed(() => isUniqueReference(this.card().reference));
+  protected readonly summaryId = nextId('ac-tile-desc');
+  protected readonly uniqueSummary = computed(() => (this.unique() && this.zoomable() ? uniqueAccessibleSummary(this.card()) : ''));
+
+  /** Captures the rendered Unique card face as a PNG blob (returns null for non-uniques or render failure). */
+  captureUniqueBlob(): Promise<Blob | null> {
+    return this.uniqueCard()?.captureBlob() ?? Promise.resolve(null);
+  }
 
   /**
    * « + » becomes a stepper at 1 copy, and back at 0: the focused button is replaced, so the focus

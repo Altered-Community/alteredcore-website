@@ -124,6 +124,29 @@ describe('AltArtsPage', () => {
     req = http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search');
     expect(req.request.params.has('mainCost')).toBe(false);
     req.flush(mockSearchPayload());
+
+    // Shared cardType expansion: LANDMARK_PERMANENT includes legacy PERMANENT, TOKEN expands all token subtypes
+    chip('type', 'CHARACTER').click();
+    fixture.detectChanges();
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search').flush(mockSearchPayload());
+
+    chip('type', 'LANDMARK_PERMANENT').click();
+    fixture.detectChanges();
+    req = http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search');
+    expect(req.request.params.getAll('type[]')).toEqual(['LANDMARK_PERMANENT', 'PERMANENT']);
+    req.flush(mockSearchPayload());
+
+    chip('type', 'TOKEN').click();
+    fixture.detectChanges();
+    req = http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search');
+    expect(req.request.params.getAll('type[]')).toEqual([
+      'LANDMARK_PERMANENT',
+      'PERMANENT',
+      'TOKEN',
+      'TOKEN_LANDMARK_PERMANENT',
+      'TOKEN_MANA',
+    ]);
+    req.flush(mockSearchPayload());
   });
 
   it('serializes rapid PUTs per family and rolls back to server-confirmed savedRefs on 409 conflict', async () => {

@@ -15,6 +15,7 @@
 }
 /* The card gives way to the controls and the link, which always show whole (phone browsers' bars eat the height). */
 .controls,
+.copy-image,
 .detail {
   flex-shrink: 0;
 }
@@ -32,10 +33,12 @@
   --side: var(--arrow);
   padding-inline: 0;
   .controls,
+  .copy-image,
   .detail {
     margin-inline: var(--side);
   }
   /* The link's full width (100 %) plus these margins would overflow the window, which clips it: stretched instead. */
+  .copy-image,
   .detail {
     width: auto;
   }

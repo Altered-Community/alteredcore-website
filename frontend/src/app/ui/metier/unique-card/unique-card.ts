@@ -1,6 +1,6 @@
-import { Component, ElementRef, computed, effect, inject, input, linkedSignal, type OnDestroy } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, linkedSignal, type OnDestroy } from '@angular/core';
 import { factionOfReference, setOfReference, uniqueArtSources } from '../card-art-urls';
-import { PEN_GLYPH, cardEffects, printedLength } from '../card-text';
+import { PEN_GLYPH, cardEffects, echoText, printedLength, richText } from '../card-text';
 import { FACTION_OPTIONS, localizedText, type Card } from '../card-models';
 import { EFFECT_Y, biomeVariants, collectorNumber, cqw, effectFontPx, qrModules, supportFontPx, typeLine, uniqueFrame } from './unique-layout';
 import { AcCardArt } from '../card-art/card-art';
@@ -16,9 +16,28 @@ const BIOMES = [
   { key: 'mountain', file: 'MOUNTAIN', label: $localize`:@@ui.terrain.mountain:Montagne`, row: 'm' },
   { key: 'ocean', file: 'OCEAN', label: $localize`:@@ui.terrain.ocean:Océan`, row: 'o' },
 ] as const;
-/** Pointer resting on a card this long before its image is drawn. */
-const SNAPSHOT_DWELL_MS = 150;
 const BADGE_FILE = { zero: 'ZERO', small: 'SMALL', normal: 'MID', best: 'BIG' } as const;
+
+/** Plain screen-reader summary of a Unique's stats and abilities (used via `aria-describedby` outside zoom buttons). */
+export function uniqueAccessibleSummary(card: Card): string {
+  const parts: string[] = [];
+  if (card.mainCost != null) {
+    parts.push($localize`:@@ui.uniqueCard.mainCost:Coût de main ${card.mainCost}:cost:`);
+  }
+  if (card.recallCost != null) {
+    parts.push($localize`:@@ui.uniqueCard.reserveCost:Coût de réserve ${card.recallCost}:cost:`);
+  }
+  if (card.mainCost != null || card.forestPower != null || card.mountainPower != null || card.oceanPower != null) {
+    const p = card.displayPowers;
+    const vals = [card.forestPower ?? p?.forest, card.mountainPower ?? p?.mountain, card.oceanPower ?? p?.ocean].map((v) => Number(v ?? 0));
+    parts.push(BIOMES.map((b, i) => `${b.label} ${vals[i]}`).join(', '));
+  }
+  const main = richText(localizedText(card.mainEffect, cardLocale())).plain;
+  if (main) parts.push(main);
+  const echo = richText(echoText(card.echoEffect)).plain;
+  if (echo) parts.push(echo);
+  return parts.join(' · ');
+}
 
 /**
  * A unique card drawn from its own data, laid out like the Altered site (Altered-Card-Renderer) with
@@ -30,21 +49,26 @@ const BADGE_FILE = { zero: 'ZERO', small: 'SMALL', normal: 'MID', best: 'BIG' } 
   imports: [AcCardArt],
   host: {
     '[class.bravos]': "faction() === 'BR'",
+    '[attr.aria-hidden]': "decorative() ? 'true' : null",
     '[style.--main-fs]': 'mainSize()',
     '[style.--support-fs]': 'supportSize()',
     '[style.--effect-y]': 'effectY()',
-    '(pointerenter)': 'prepareSnapshot($event)',
-    '(pointerleave)': 'cancelSnapshot()',
-    '(pointerdown)': 'prepareSnapshot($event)',
+    '(pointerenter)': 'prepareSnapshot()',
+    '(pointerdown)': 'prepareSnapshot()',
+    '(contextmenu)': 'prepareSnapshot()',
+    '(focusin)': 'prepareSnapshot()',
   },
   templateUrl: './unique-card.html',
   styleUrl: './unique-card.scss',
 })
 export class AcUniqueCard implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly snapshots = inject(AcUniqueSnapshot);
   readonly card = input.required<Card>();
   readonly eager = input(false);
+  /** True when nested inside an interactive `<button>` so inner roles (`list`/`listitem`/`img`) stay hidden from a11y trees. */
+  readonly decorative = input(false);
 
   protected readonly pen = PEN_GLYPH;
   protected readonly frame = computed(() => uniqueFrame(this.card()));
@@ -124,7 +148,8 @@ export class AcUniqueCard implements OnDestroy {
   );
   protected readonly snapshot = linkedSignal<string, string | null>({ source: this.snapshotKey, computation: () => null });
   private acquiredKey: string | null = null;
-  private timer?: ReturnType<typeof setTimeout>;
+  private drawingKey: string | null = null;
+  private observer?: IntersectionObserver;
   private destroyed = false;
 
   constructor() {
@@ -137,49 +162,98 @@ export class AcUniqueCard implements OnDestroy {
         }
       });
     });
+
+    afterNextRender(
+      () => {
+        const node = this.host.nativeElement;
+        if (typeof IntersectionObserver !== 'undefined') {
+          this.observer = new IntersectionObserver(
+            (entries) => {
+              if (!entries.some((e) => e.isIntersecting)) return;
+              this.snapshots.preload?.();
+              if (this.eager()) this.prepareSnapshot();
+              this.observer?.disconnect();
+              this.observer = undefined;
+            },
+            { rootMargin: '120px' },
+          );
+          this.observer.observe(node);
+        }
+        const art = node.querySelector<HTMLImageElement>('ac-card-art img');
+        if (art && this.eager()) {
+          const onLoad = () => {
+            if (!this.destroyed && this.eager()) this.prepareSnapshot();
+          };
+          art.addEventListener('load', onLoad, { once: true });
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
-  protected prepareSnapshot(event: PointerEvent): void {
-    if (this.snapshot() || this.timer) return;
-    // A mouse crossing the grid does not draw every card it passes over; a touch may be a long press, draw at once.
-    this.timer = setTimeout(() => void this.drawSnapshot(), event.pointerType === 'mouse' ? SNAPSHOT_DWELL_MS : 0);
+  protected prepareSnapshot(): void {
+    const key = this.snapshotKey();
+    if (this.snapshot() || this.drawingKey === key) return;
+    this.snapshots.preload?.();
+    void this.drawSnapshot();
   }
 
-  protected cancelSnapshot(): void {
-    clearTimeout(this.timer);
-    this.timer = undefined;
+  /** Renders the full card face to a PNG Blob (for explicit "Copy image" buttons). */
+  async captureBlob(): Promise<Blob | null> {
+    if (this.destroyed) return null;
+    const node = this.host.nativeElement;
+    if (!node.isConnected) return null;
+    const art = node.querySelector<HTMLImageElement>('ac-card-art img');
+    if (art && !art.complete) {
+      await new Promise<void>((resolve) => {
+        const done = () => resolve();
+        art.addEventListener('load', done, { once: true });
+        art.addEventListener('error', done, { once: true });
+      });
+    }
+    if (this.destroyed || !node.isConnected) return null;
+    if (document.fonts?.ready) await document.fonts.ready;
+    if (this.destroyed || !node.isConnected) return null;
+    const key = this.snapshotKey();
+    return this.snapshots.snapshotBlob(key, node);
   }
 
   private async drawSnapshot(): Promise<void> {
-    this.timer = undefined;
     if (this.destroyed) return;
     const key = this.snapshotKey();
+    if (this.drawingKey === key) return;
     const node = this.host.nativeElement;
     if (!node.isConnected) return;
     const art = node.querySelector<HTMLImageElement>('ac-card-art img');
     // The illustration must be there, or the image would be a frame on grey.
     if (!art?.complete || !art.naturalWidth) return;
-    if (document.fonts?.ready) await document.fonts.ready;
-    if (this.destroyed || !node.isConnected || key !== this.snapshotKey()) return;
-    this.snapshots.acquire(key);
-    let kept = false;
+    this.drawingKey = key;
     try {
-      const url = await this.snapshots.snapshot(key, node);
-      if (!this.destroyed && node.isConnected && url && key === this.snapshotKey()) {
-        const prev = this.acquiredKey;
-        this.acquiredKey = key;
-        kept = true;
-        if (prev) this.snapshots.release(prev);
-        this.snapshot.set(url);
+      if (document.fonts?.ready) await document.fonts.ready;
+      if (this.destroyed || !node.isConnected || key !== this.snapshotKey()) return;
+      this.snapshots.acquire(key);
+      let kept = false;
+      try {
+        const url = await this.snapshots.snapshot(key, node);
+        if (!this.destroyed && node.isConnected && url && key === this.snapshotKey()) {
+          const prev = this.acquiredKey;
+          this.acquiredKey = key;
+          kept = true;
+          if (prev) this.snapshots.release(prev);
+          this.snapshot.set(url);
+        }
+      } finally {
+        if (!kept) this.snapshots.release(key);
       }
     } finally {
-      if (!kept) this.snapshots.release(key);
+      if (this.drawingKey === key) this.drawingKey = null;
     }
   }
 
   ngOnDestroy(): void {
     this.destroyed = true;
-    this.cancelSnapshot();
+    this.observer?.disconnect();
+    this.observer = undefined;
     if (this.acquiredKey) {
       const key = this.acquiredKey;
       this.acquiredKey = null;

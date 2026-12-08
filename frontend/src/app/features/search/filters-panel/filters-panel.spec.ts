@@ -117,7 +117,7 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     unified.done();
   });
 
-  it('toggles Errated status chip and omits Cost Relation select on unified search', () => {
+  it('toggles Errated status chip and selects Cost Relation on unified search', () => {
     const { fixture, el, done } = setup(defaultFilters('all'), true, 'all');
 
     const statusBtns = () =>
@@ -128,19 +128,66 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.value().isErrated).toBe(true);
 
-    expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
+    const costRelTrigger = el.querySelector<HTMLButtonElement>('ac-select button[aria-label^="Gestion des coûts"]');
+    expect(costRelTrigger).not.toBeNull();
+    costRelTrigger!.click();
+    fixture.detectChanges();
+    const options = [...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="option"]')];
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['Gestion des coûts', 'Main = Réserve', 'Main > Réserve', 'Réserve > Main']);
+    options[2].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().costRelation).toBe('main_gt');
 
     done();
   });
 
-  it('hides Status and Cost Relation on owned/collection/favorites tabs', () => {
-    for (const src of ['owned', 'collection', 'favorites'] as const) {
+  it('hides Status on account tabs, keeps Cost Relation on owned/collection, and hides both on favorites (Decision 3A)', () => {
+    for (const src of ['owned', 'collection'] as const) {
       TestBed.resetTestingModule();
       const { el, done } = setup(defaultFilters(src), true, src);
       expect(el.querySelector('[aria-label="Statut"]')).toBeNull();
-      expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
+      expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).not.toBeNull();
       done();
     }
+    TestBed.resetTestingModule();
+    const { el, done } = setup(defaultFilters('favorites'), true, 'favorites');
+    expect(el.querySelector('[aria-label="Statut"]')).toBeNull();
+    expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
+    done();
+  });
+
+  it('shows non-blocking format warning when UNIQUE is active in a No-Unique deck format (V-M7)', () => {
+    const { fixture, el, done } = setup({ ...defaultFilters('all', 'nuc', false), rarities: ['COMMON', 'UNIQUE'] }, false, 'all');
+    fixture.componentRef.setInput('format', 'nuc');
+    fixture.detectChanges();
+    const warn = el.querySelector('.format-warning');
+    expect(warn).not.toBeNull();
+    expect(warn!.textContent).toContain('Cartes uniques interdites');
+    done();
+  });
+
+  it('makes noEffect mutually exclusive with active effects and support (V-M9)', () => {
+    const initial: SearchFilters = {
+      ...defaultFilters('all'),
+      effects: [{ id: 'e1', triggers: [], conditions: [], effects: [{ id: 90, text: 'Piochez' }] }],
+      support: { id: 'support', triggers: [], conditions: [], effects: [{ id: 41, text: 'Ravitaillez' }] },
+    };
+    const { fixture, el, done } = setup(initial, true, 'all');
+    const noEffectBtn = [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Recherche avancée"] button')].find(
+      (b) => b.textContent?.trim() === 'Sans effet',
+    )!;
+    noEffectBtn.click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().noEffect).toBe(true);
+    expect(fixture.componentInstance.value().effects).toEqual([]);
+    expect(fixture.componentInstance.value().support.effects).toEqual([]);
+
+    // Adding an effect clears noEffect automatically.
+    fixture.componentInstance.addEffect();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.value().noEffect).toBe(false);
+    expect(fixture.componentInstance.value().effects).toHaveLength(1);
+    done();
   });
 
   it('prunes orphaned promoSets when unchecking parent sets or clicking Aucune (WND-044)', () => {

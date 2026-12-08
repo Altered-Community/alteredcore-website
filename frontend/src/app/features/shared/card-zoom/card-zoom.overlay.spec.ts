@@ -21,6 +21,13 @@ const SAMPLE_CARD: Card = {
   cardType: { reference: 'CHARACTER' },
 };
 
+const SAMPLE_CARD_B: Card = {
+  reference: 'ALT_CORE_B_AX_02_C',
+  name: { fr: 'Automate Deux', en: 'Automaton Two' },
+  faction: { code: 'AX', name: 'Axiom' },
+  cardType: { reference: 'CHARACTER' },
+};
+
 const SAMPLE_UNIQUE: Card = {
   reference: 'ALT_CORE_B_AX_10_U_42',
   name: { fr: 'Automate Unique', en: 'Unique Automaton' },
@@ -254,27 +261,27 @@ describe('CardZoomOverlay', () => {
 
   it('does not clear card B altArtSaving lock when card A in-flight save settles after navigation', async () => {
     const choiceB: AltArtChoice = {
-      family: { familyId: 8, faction: 'AX', rarity: 'U' },
+      family: { familyId: 8, faction: 'AX', rarity: 'C' },
       options: {
         options: [
-          { reference: SAMPLE_UNIQUE.reference, ownedQuantity: null },
-          { reference: 'ALT_COREKS_B_AX_10_U_42', ownedQuantity: 2 },
+          { reference: SAMPLE_CARD_B.reference, ownedQuantity: null },
+          { reference: 'ALT_COREKS_B_AX_02_C', ownedQuantity: 2 },
         ],
         slots: [
-          { slotIndex: 1, reference: SAMPLE_UNIQUE.reference, isExplicitChoice: false },
-          { slotIndex: 2, reference: SAMPLE_UNIQUE.reference, isExplicitChoice: false },
+          { slotIndex: 1, reference: SAMPLE_CARD_B.reference, isExplicitChoice: false },
+          { slotIndex: 2, reference: SAMPLE_CARD_B.reference, isExplicitChoice: false },
         ],
       },
     };
     const saveA = new Subject<void>();
     const saveB = new Subject<void>();
     const altArtChoices = vi.fn((refs: string[]) =>
-      of(refs[0] === SAMPLE_CARD.reference ? { [SAMPLE_CARD.reference]: MULTI_CHOICE } : { [SAMPLE_UNIQUE.reference]: choiceB }),
+      of(refs[0] === SAMPLE_CARD.reference ? { [SAMPLE_CARD.reference]: MULTI_CHOICE } : { [SAMPLE_CARD_B.reference]: choiceB }),
     );
     const setAltArtPreference = vi.fn().mockReturnValueOnce(saveA).mockReturnValueOnce(saveB).mockReturnValue(of(undefined));
 
     const { fixture } = setup({
-      data: { card: SAMPLE_CARD, siblings: { cards: [SAMPLE_CARD, SAMPLE_UNIQUE] } },
+      data: { card: SAMPLE_CARD, siblings: { cards: [SAMPLE_CARD, SAMPLE_CARD_B] } },
       loggedIn: true,
       ownershipActive: true,
       altArtChoices,
@@ -455,5 +462,20 @@ describe('CardZoomOverlay', () => {
       'ALT_COREKS_B_AX_01_C',
       'ALT_CORE_B_AX_01_C',
     ]);
+  });
+
+  it('skips ownershipApi.altArtChoices for Unique cards and renders an explicit Copy image button (V-L7, V-M19)', () => {
+    const { fixture, altArtChoices } = setup({
+      data: { card: SAMPLE_UNIQUE },
+      loggedIn: true,
+      ownershipActive: true,
+    });
+    expect(altArtChoices).not.toHaveBeenCalled();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('button.copy-image')).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    const common = setup({ data: { card: SAMPLE_CARD }, loggedIn: false });
+    expect((common.fixture.nativeElement as HTMLElement).querySelector('button.copy-image')).toBeNull();
   });
 });

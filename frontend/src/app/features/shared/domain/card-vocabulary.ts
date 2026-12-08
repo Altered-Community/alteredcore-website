@@ -2,7 +2,15 @@
 // hand, as `formats.ts`): keywords, subtypes (`subTypes[]`), variations (`variation[]`) and the
 // promo editions (`set.reference[]`, sets of `subtype: sub` with their `parent`).
 import { uiLocale } from '../../../core/i18n/locale.service';
-import { KEYWORD_CODES } from './keyword-codes';
+import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
+import { KEYWORD_CODES, type KeywordCodeLabels } from './keyword-codes';
+
+const KEYWORD_LOCALES = new Set<string>(['en', 'fr', 'de', 'es', 'it']);
+
+function normalizeKeywordLocale(locale: string): keyof KeywordCodeLabels {
+  const short = locale.trim().slice(0, 2).toLowerCase();
+  return (KEYWORD_LOCALES.has(short) ? short : 'en') as SiteLang;
+}
 
 export interface Term {
   code: string;
@@ -58,21 +66,36 @@ const BY_API_CODE = new Map(KEYWORDS.map((k) => [k.en.replace(/\d+\/\d+\/\d+/g, 
  * l'Élévation). A code CardsData does not have yet falls back to its base keyword (`BOOSTED_TKN_X` → Boosté), a
  * trailing number kept (`TOUGH_7` → Coriace 7).
  */
-export function keywordLabel(code: string, locale: 'fr' | 'en'): string | null {
+export function keywordLabel(code: string, locale: string): string | null {
+  const loc = normalizeKeywordLocale(locale);
   const known = Object.hasOwn(KEYWORD_CODES, code) ? KEYWORD_CODES[code] : undefined;
-  if (known) return known[locale];
+  if (known) return known[loc] || known.en;
   const m = /^(.+?)_(\d+)$/.exec(code);
   const parts = (m ? m[1] : code).split('_');
   for (let i = parts.length; i > 0; i--) {
-    const k = BY_API_CODE.get(parts.slice(0, i).join('_'));
-    if (k) return m ? `${k[locale]} ${m[2]}` : k[locale];
+    const prefix = parts.slice(0, i).join('_');
+    const prefixEntry = Object.hasOwn(KEYWORD_CODES, prefix) ? KEYWORD_CODES[prefix] : undefined;
+    if (prefixEntry) {
+      const label = prefixEntry[loc] || prefixEntry.en;
+      return m ? `${label} ${m[2]}` : label;
+    }
+    const numberedEntry = Object.hasOwn(KEYWORD_CODES, `${prefix}_1`) ? KEYWORD_CODES[`${prefix}_1`] : undefined;
+    if (numberedEntry) {
+      const base = (numberedEntry[loc] || numberedEntry.en).replace(/[\s\u00a0]+1$/, '');
+      return m ? `${base} ${m[2]}` : base;
+    }
+    const k = BY_API_CODE.get(prefix);
+    if (k) {
+      const fallback = loc === 'fr' ? k.fr : k.en;
+      return m ? `${fallback} ${m[2]}` : fallback;
+    }
   }
   return null;
 }
 
-/** A text of the Uniques search API with its `[CODE]` keywords printed in `locale` (French, English otherwise). */
+/** A text of the Uniques search API with its `[CODE]` keywords printed in `locale` (en/fr/de/es/it, fallback en). */
 export function printKeywordCodes(text: string, locale: string): string {
-  const loc = locale === 'fr' ? 'fr' : 'en';
+  const loc = normalizeKeywordLocale(locale);
   return text.replace(/\[([A-Z][A-Z0-9_]*)\]/g, (all: string, code: string) => {
     const label = keywordLabel(code, loc);
     return label ? `[${label}]` : all;

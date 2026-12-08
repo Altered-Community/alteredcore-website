@@ -295,6 +295,42 @@ describe('CardSearchStore (infinite scroll)', () => {
     expect(store.autoLoadPaused()).toBe(false);
     expect(store.cards().map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_01_C', 'ALT_CORE_B_AX_99_C']);
   });
+
+  it('enforces deckable cardType[] after clearAll() in editor mode (browse=false) and allows all types in browse mode (browse=true)', async () => {
+    store.configure('all', 'AX', 'standard', undefined, false);
+    await answer(pending()[0], 1, 1);
+
+    store.clearAll();
+    const editorReq = pending().at(-1)!;
+    expect(editorReq.request.params.getAll('cardType[]')).toEqual([
+      'CHARACTER',
+      'SPELL',
+      'LANDMARK_PERMANENT',
+      'EXPEDITION_PERMANENT',
+    ]);
+    await answer(editorReq, 1, 1);
+
+    store.configure('all', null, null, undefined, true);
+    const browseReq = pending().at(-1)!;
+    expect(browseReq.request.params.getAll('cardType[]')).toBeNull();
+    await answer(browseReq, 1, 1);
+  });
+
+  it('persists configuredKey, resultsLayout, and savedScrollY across view switches and clears savedScrollY on restart', async () => {
+    store.configure('all', 'AX', 'standard', undefined, false);
+    await answer(pending()[0], 1, 1);
+
+    store.setConfiguredKey('deck-42');
+    store.setResultsLayout('list');
+    store.saveScrollY(480.6);
+    expect(store.configuredKey()).toBe('deck-42');
+    expect(store.resultsLayout()).toBe('list');
+    expect(store.savedScrollY()).toBe(481);
+
+    store.patch({ q: 'sierra' });
+    expect(store.savedScrollY()).toBeNull();
+    await answer(pending().at(-1)!, 1, 1);
+  });
 });
 
 describe('CardSearchStore (account sign-out reset, WND-043)', () => {

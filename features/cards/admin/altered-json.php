@@ -1,7 +1,7 @@
 <?php
-// Admin editor for the cards data JSON files (altered.json, search_settings.json).
+// Admin editor for the active cards data JSON files (altered.json, keyword_codes.json).
 $dataDir  = dirname(__DIR__) . '/data/';
-$excluded = [];
+$excluded = ['search_settings.json'];
 
 $availableFiles = [];
 foreach (glob($dataDir . '*.json') ?: [] as $path) {

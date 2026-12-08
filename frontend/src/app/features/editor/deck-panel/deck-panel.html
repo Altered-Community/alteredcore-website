@@ -13,6 +13,7 @@
       @for (l of g.lines; track l.card.reference) {
         <ac-deck-row
           appearance="panel"
+          [zoomable]="true"
           [card]="l.card"
           [quantity]="l.quantity"
           [max]="altArts?.maxFor(l.card, false) ?? deck.maxFor(l.card)"
@@ -20,6 +21,7 @@
           [warning]="altArts?.warnings()?.get(l.card.reference) ?? null"
           [readonly]="readonly() || !deck.steppersShown()"
           (quantityChange)="setQuantity(l.card, $event)"
+          (zoom)="zoom(l.card)"
         />
       }
     </div>

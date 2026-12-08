@@ -66,7 +66,7 @@ describe('Collection and digital ownership query', () => {
     }
   });
 
-  it('forwards isErrated and costRelation on collection and owned queries', () => {
+  it('forwards costRelation and omits unsupported isErrated on collection and owned queries (Decision 3A)', () => {
     for (const source of ['collection', 'owned'] as const) {
       const p = ownedParams(
         source,
@@ -76,10 +76,21 @@ describe('Collection and digital ownership query', () => {
         36,
       );
       expect(p.has('isBanned')).toBe(false);
-      expect(p.get('isErrated')).toBe('true');
+      expect(p.has('isErrated')).toBe(false);
       expect(p.has('isSuspended')).toBe(false);
       expect(p.get('costRelation')).toBe('mainHigher');
     }
+  });
+
+  it('forces deckable cardType[] in editor mode (browse=false) even when filters.types is empty', () => {
+    const empty = { ...defaultFilters('owned', null, false), types: [] };
+    expect(ownedParams('owned', empty, ['AX'], 1, 36, null, false).getAll('cardType[]')).toEqual([
+      'CHARACTER',
+      'SPELL',
+      'LANDMARK_PERMANENT',
+      'EXPEDITION_PERMANENT',
+    ]);
+    expect(ownedParams('owned', empty, ['AX'], 1, 36, null, true).getAll('cardType[]')).toBeNull();
   });
   it('sends contiguous ranges, disjoint lists, recall costs and powers to both collection and ownership proxies', () => {
     for (const source of ['collection', 'owned'] as const) {
@@ -193,10 +204,31 @@ describe('OwnedCardsService', () => {
     }
   });
 
-  it('asks the cards API nothing without a Unique', async () => {
-    const page = await search('collection', [common]);
-    expect(page.member.length).toBe(1);
-    expect(page.member[0].rarity).toEqual({ reference: 'COMMON' });
+  it('asks the cards API nothing without a Unique and normalizes real string cardType/set DTO fields', async () => {
+    const collItem = {
+      cardReference: 'ALT_CORE_B_AX_08_C',
+      quantity: 3,
+      rarity: 'COMMON',
+      faction: 'AX',
+      cardType: 'CHARACTER',
+      cardSet: 'CORE',
+    };
+    const ownItem = {
+      reference: 'ALT_ALIZE_B_LY_12_R1',
+      quantity: 2,
+      rarity: 'RARE',
+      faction: 'LY',
+      cardType: 'SPELL',
+      set: 'ALIZE',
+    };
+    const collPage = await search('collection', [collItem]);
+    expect(collPage.member[0].rarity).toEqual({ reference: 'COMMON' });
+    expect(collPage.member[0].cardType).toEqual({ reference: 'CHARACTER' });
+    expect(collPage.member[0].set).toEqual({ reference: 'CORE' });
+
+    const ownPage = await search('owned', [ownItem]);
+    expect(ownPage.member[0].cardType).toEqual({ reference: 'SPELL' });
+    expect(ownPage.member[0].set).toEqual({ reference: 'ALIZE' });
   });
 
   it('maps mountain/ocean independently when forest is undefined and normalizes string rarity', async () => {

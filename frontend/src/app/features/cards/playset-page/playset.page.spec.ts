@@ -9,7 +9,7 @@ import {
   setRuntimeConfigForTests,
 } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardBackUrl, cardImageUrl } from '../../shared/domain/card-art';
-import { CARD_SETS } from '../../shared/domain/card-filters';
+import { CARD_SETS, NON_UNIQUE_RARITIES, defaultSetsFor } from '../../shared/domain/card-filters';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { PlaysetPage } from './playset.page';
 
@@ -56,6 +56,7 @@ describe('PlaysetPage', () => {
     // 2. Playset summary (10 cards in AX CORE all at 2 copies -> 67%!)
     //    and 10 cards in BR ALIZE (5 at 3+, 5 at 0 -> 50%)
     const summaryReq = http.expectOne((r) => r.url === '/api/v1/services/collection/api/collection/playset');
+    expect(summaryReq.request.params.getAll('rarity[]')).toEqual([...NON_UNIQUE_RARITIES]);
     summaryReq.flush({
       byFactionAndSet: [
         { faction: 'AX', cardSet: 'CORE', quantities: { '0': 0, '1': 0, '2': 10, '3+': 0 } },
@@ -193,6 +194,12 @@ describe('PlaysetPage', () => {
   it('sends multi-select cardSet[], faction[], rarity[], and combined copies[] (0 + 1-2) filters to getPlaysetCards()', async () => {
     const fixture = await mountWithInitialData();
     const el = fixture.nativeElement as HTMLElement;
+
+    // Shared default set chips match defaultSetsFor('all') (excluding COREKS and FUGUE)
+    const setChipCodes = Array.from(el.querySelectorAll<HTMLButtonElement>('.playset-filter-sets button[data-set]')).map(
+      (b) => b.getAttribute('data-set'),
+    );
+    expect(setChipCodes).toEqual(defaultSetsFor('all').map((s) => s.reference));
 
     const clickChip = (selector: string) => {
       const btn = el.querySelector<HTMLButtonElement>(selector);

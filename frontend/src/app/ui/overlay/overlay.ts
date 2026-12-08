@@ -153,8 +153,8 @@ export class AcOverlayService {
       )
       .subscribe((e) => {
         if (!this.stack.length) return;
-        const path = (url: string) => toRouteUrl(url).split(/[?#]/)[0];
-        if (path(e.url) !== path(this.router.url)) {
+        const routeUrl = (url: string) => toRouteUrl(url).split('#')[0];
+        if (routeUrl(e.url) !== routeUrl(this.router.url)) {
           this.closeAll({ yieldHistory: e.navigationTrigger !== 'popstate' });
         }
       });

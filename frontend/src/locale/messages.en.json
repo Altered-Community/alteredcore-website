@@ -35,7 +35,7 @@
     "search.filters.chip.oneEffect": "1 effect",
     "search.filters.chip.effects": "{$count} effects",
     "rules.icon.playedFromReserve": "Played from Reserve",
-    "rules.icon.playedFromAnywhere": "Played from anywhere",
+    "rules.icon.playedFromAnywhere": "When I enter play",
     "rules.icon.playedFromHand": "Played from Hand",
     "rules.icon.exhaustMe": "Exhaust me",
     "rules.icon.discardMeFromReserve": "Discard me from Reserve",
@@ -516,6 +516,7 @@
     "core.check.exaltedQuantity": "Exalted cards",
     "core.check.frontierUniques": "Uniques from the Frontier list",
     "core.rules.noUniques": "Unique cards are not allowed in {$format}",
+    "core.rules.nonDeckable": "Card not playable in a deck",
     "core.deckStore.copyName": "{$name} (Copy)",
     "core.deckStore.notFound": "Deck not found.",
     "core.deckStore.network": "Connection error.",
@@ -1380,6 +1381,7 @@
     "tournaments.filterPlayers": "Players",
     "tournaments.empty": "No tournaments available.",
     "tournaments.untitled": "Tournament #{$id}",
+    "search.filters.costRelation.any": "Cost management",
     "search.filters.costRelation.eq": "Hand = Reserve",
     "search.filters.costRelation.mainGt": "Hand > Reserve",
     "search.filters.costRelation.recallGt": "Reserve > Hand",
@@ -1495,6 +1497,12 @@
     "editor.leave.confirm": "Leave",
     "editor.tokenArts.loadError": "Could not load token illustrations.",
     "editor.tokenArts.availableZero": "0 illustrations available",
-    "editor.tokenArts.availableOne": "1 illustration available"
+    "editor.tokenArts.availableOne": "1 illustration available",
+    "ui.deckRow.oofShort": "OOF",
+    "cardZoom.copyImage": "Copy image",
+    "cardZoom.imageCopied": "Image copied!",
+    "cardZoom.imageCopyError": "Could not copy image",
+    "cardDetail.viewBaseCard": "View base card",
+    "cardDetail.searchOtherUniques": "Other Uniques of"
   }
 }

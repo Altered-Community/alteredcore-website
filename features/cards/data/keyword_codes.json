@@ -212,9 +212,9 @@
   "ECHO": {
     "en": "Echo 1/1/1",
     "fr": "Echo 1/1/1",
-    "de": "ECHO",
-    "es": "ECHO",
-    "it": "ECHO"
+    "de": "Echo 1/1/1",
+    "es": "Echo 1/1/1",
+    "it": "Echo 1/1/1"
   },
   "ETERNAL": {
     "en": "Eternal",
@@ -295,7 +295,7 @@
   },
   "GIGANTIC_CHA_P": {
     "en": "Gigantic",
-    "fr": "Gigantic",
+    "fr": "Gigantesques",
     "de": "Gigantisch",
     "es": "Gigante",
     "it": "Colossale"
@@ -492,30 +492,30 @@
   "SHIFT": {
     "en": "Shift 1/1/1",
     "fr": "Shift 1/1/1",
-    "de": "SHIFT",
-    "es": "SHIFT",
-    "it": "SHIFT"
+    "de": "Shift 1/1/1",
+    "es": "Shift 1/1/1",
+    "it": "Shift 1/1/1"
   },
   "SIGNATURE_TOKEN": {
     "en": "Signature token",
-    "fr": "Signature token",
-    "de": "SIGNATURE_TOKEN",
-    "es": "SIGNATURE_TOKEN",
-    "it": "SIGNATURE_TOKEN"
+    "fr": "jeton Signature",
+    "de": "Signature token",
+    "es": "Signature token",
+    "it": "Signature token"
   },
   "TEMPLE": {
     "en": "Temple",
     "fr": "Temple",
-    "de": "TEMPLE",
-    "es": "TEMPLE",
-    "it": "TEMPLE"
+    "de": "Temple",
+    "es": "Temple",
+    "it": "Temple"
   },
   "TOOT": {
     "en": "Toot 1/1/1",
     "fr": "Toot 1/1/1",
-    "de": "TOOT",
-    "es": "TOOT",
-    "it": "TOOT"
+    "de": "Toot 1/1/1",
+    "es": "Toot 1/1/1",
+    "it": "Toot 1/1/1"
   },
   "TOUGH_1": {
     "en": "Tough 1",

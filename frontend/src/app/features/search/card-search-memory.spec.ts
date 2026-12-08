@@ -67,4 +67,39 @@ describe('CardSearchMemory', () => {
     expect(restored!.effects).toEqual([]);
     expect(restored!.support.triggers).toEqual([]);
   });
+
+  it('persists costRelation, normalizes random order on unified search, and sanitizes ability extraIds', () => {
+    const memory = TestBed.inject(CardSearchMemory);
+    const withCostRel = { ...defaultFilters('all', 'standard'), costRelation: 'main_gt' as const };
+    memory.save('d-cr', 'all', withCostRel, 'standard');
+    expect(memory.filters('d-cr', 'all', 'standard')?.costRelation).toBe('main_gt');
+
+    sessionStorage.setItem(
+      'rebuilder.search.d-san',
+      JSON.stringify({
+        source: 'all',
+        tabs: {
+          all: {
+            format: 'standard',
+            filters: {
+              costRelation: 'bogus',
+              order: 'random',
+              effects: [
+                {
+                  id: 'fx-1',
+                  triggers: [{ id: 10, text: 'T', extraIds: [11, 'bad', 12.5, 13] }],
+                  conditions: [],
+                  effects: [],
+                },
+              ],
+            },
+          },
+        },
+      }),
+    );
+    const restored = memory.filters('d-san', 'all', 'standard')!;
+    expect(restored.costRelation).toBe('');
+    expect(restored.order).toBe('setDate-desc');
+    expect(restored.effects[0].triggers[0].extraIds).toEqual([11, 13]);
+  });
 });

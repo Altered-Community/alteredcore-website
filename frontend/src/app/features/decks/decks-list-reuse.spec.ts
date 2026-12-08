@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, RouterOutlet, provideRouter, RouteReuseStrategy } from '@angular/router';
-import { DecksListReuseStrategy, isDecksListUrl } from './decks-list-reuse';
+import { DecksListReuseStrategy, isCardsListUrl, isDecksListUrl } from './decks-list-reuse';
 
 @Component({ selector: 'ac-test-reuse-host', imports: [RouterOutlet], template: '<router-outlet />' })
 class Host {}
@@ -15,16 +15,27 @@ class List {
 @Component({ selector: 'ac-test-reuse-deck', template: 'deck' })
 class Deck {}
 
+@Component({ selector: 'ac-test-reuse-cards', template: 'cards' })
+class Cards {
+  marker = '';
+}
+
+@Component({ selector: 'ac-test-reuse-card-detail', template: 'card-detail' })
+class CardDetail {}
+
 @Component({ selector: 'ac-test-reuse-other', template: 'other' })
 class Other {}
 
-describe('isDecksListUrl', () => {
+describe('isDecksListUrl / isCardsListUrl', () => {
   it('matches only the list', () => {
     expect(isDecksListUrl('/pages/decks')).toBe(true);
     expect(isDecksListUrl('/pages/decks?tab=community')).toBe(true);
     expect(isDecksListUrl('/pages/decks/new')).toBe(false);
     expect(isDecksListUrl('/pages/decks/abc')).toBe(false);
     expect(isDecksListUrl('/pages/decks/abc/edit')).toBe(false);
+    expect(isCardsListUrl('/pages/cards')).toBe(true);
+    expect(isCardsListUrl('/pages/cards?faction[]=AX')).toBe(true);
+    expect(isCardsListUrl('/pages/card?ref=ALT_1')).toBe(false);
   });
 });
 
@@ -39,6 +50,8 @@ describe('DecksListReuseStrategy', () => {
           { path: '', component: Other },
           { path: 'pages/decks', component: List },
           { path: 'pages/decks/:id', component: Deck },
+          { path: 'pages/cards', component: Cards },
+          { path: 'pages/card', component: CardDetail },
           { path: 'pages/news', component: Other },
         ]),
       ],
@@ -138,5 +151,41 @@ describe('DecksListReuseStrategy', () => {
     await router.navigateByUrl('/pages/decks?tab=community');
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.directive(List)).componentInstance).not.toBe(first);
+  });
+
+  it('reattaches /pages/cards on Back from /pages/card with matching params and discards on new query or leaving cards (FV-3)', async () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await router.navigateByUrl('/pages/cards?faction[]=AX&rarity[]=UNIQUE');
+    fixture.detectChanges();
+    const first = fixture.debugElement.query(By.directive(Cards)).componentInstance as Cards;
+    first.marker = 'kept-cards';
+
+    // Opening card detail detaches /pages/cards without discarding it.
+    await router.navigateByUrl('/pages/card?ref=ALT_CORE_B_AX_04_U_1');
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(Cards))).toBeNull();
+
+    // Returning with identical query params (Back) reattaches the exact instance.
+    await router.navigateByUrl('/pages/cards?faction[]=AX&rarity[]=UNIQUE');
+    fixture.detectChanges();
+    const back = fixture.debugElement.query(By.directive(Cards)).componentInstance as Cards;
+    expect(back).toBe(first);
+    expect(back.marker).toBe('kept-cards');
+
+    // Navigating from card detail to a different search (e.g. Unique CTA or bare /pages/cards) discards cached instance.
+    await router.navigateByUrl('/pages/card?ref=ALT_CORE_B_AX_04_U_1');
+    fixture.detectChanges();
+    await router.navigateByUrl('/pages/cards?q=Kelon&rarity[]=UNIQUE');
+    fixture.detectChanges();
+    const fresh = fixture.debugElement.query(By.directive(Cards)).componentInstance as Cards;
+    expect(fresh).not.toBe(first);
+
+    // Leaving to /pages/news discards detached /pages/cards.
+    await router.navigateByUrl('/pages/news');
+    fixture.detectChanges();
+    await router.navigateByUrl('/pages/cards?q=Kelon&rarity[]=UNIQUE');
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(Cards)).componentInstance).not.toBe(fresh);
   });
 });

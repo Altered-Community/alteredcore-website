@@ -247,4 +247,80 @@ describe('SearchResults digital ownership read-only badge', () => {
     });
     fixture.destroy();
   });
+
+  it('caps physical collection stepper at 1 for Uniques, shows detailed Unique list rows, and calls auth.login() on guest account tab (FV-2, V-M18, V-M19)', async () => {
+    const login = vi.fn();
+    setRuntimeConfigForTests({
+      services: {
+        cards: 'https://cards.alteredcore.org',
+        cdn: 'https://cdn.alteredcore.org',
+        uniques: 'https://search.altered.re',
+        collection: '/api/v1/services/collection',
+      },
+      flags: { collectionMode: true },
+    });
+    const loggedIn = signal(true);
+    TestBed.configureTestingModule({
+      imports: [SearchResults],
+      providers: [
+        CardSearchStore,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AuthSession, useValue: { isLoggedIn: loggedIn.asReadonly(), username: signal('alice').asReadonly(), login } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const store = TestBed.inject(CardSearchStore);
+    const fixture = TestBed.createComponent(SearchResults);
+    fixture.componentRef.setInput('browse', true);
+    fixture.componentRef.setInput('source', 'all');
+    fixture.componentRef.setInput('layout', 'list');
+    fixture.detectChanges();
+    flushFormats(http);
+    http.match((r) => r.url.endsWith('/api/collection')).forEach((r) => r.flush([]));
+
+    store.configure('all', null);
+    TestBed.tick();
+    http.expectOne((r) => r.url.includes('/api/v2/search')).flush({
+      iter: { total: 1, page: 1 },
+      cards: [
+        {
+          reference: 'ALT_CORE_B_AX_04_U_42',
+          name: { fr_FR: 'Élémentaire de Kélon' },
+          faction: { code: 'AX', name: 'Axiom' },
+          rarity: { reference: 'UNIQUE' },
+          mainCost: 2,
+          recallCost: 3,
+          forestPower: 2,
+          mountainPower: 1,
+          oceanPower: 0,
+          mainEffect: { fr_FR: '{J} Piochez une carte.' },
+        },
+      ],
+    });
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('ac-deck-row .powers')).not.toBeNull();
+    expect(el.querySelector('ac-deck-row .costs')).not.toBeNull();
+    expect(el.querySelector('ac-deck-row .effect-preview')?.textContent).toContain('Piochez');
+    const rowCmp = fixture.debugElement.query((d) => d.name === 'ac-deck-row')?.componentInstance as { max: () => number };
+    expect(rowCmp.max()).toBe(1);
+
+    // Signed out on account tab calls auth.login() button instead of raw routerLink="/pages/login"
+    loggedIn.set(false);
+    fixture.componentRef.setInput('source', 'favorites');
+    fixture.detectChanges();
+    const loginBtn = el.querySelector<HTMLButtonElement>('.state button');
+    expect(loginBtn).not.toBeNull();
+    loginBtn!.click();
+    expect(login).toHaveBeenCalledTimes(1);
+
+    http.match(() => true).forEach((r) => {
+      if (!r.cancelled) r.flush({});
+    });
+    fixture.destroy();
+  });
 });

@@ -146,4 +146,44 @@ describe('AcCardTile with a unique', () => {
     expect(zoomBtn).not.toBeNull();
     expect(zoomBtn!.querySelector('ul, li, div, p, button')).toBeNull();
   });
+
+  it('sets aria-hidden on decorative AcUniqueCard and warms snapshot immediately on contextmenu/focusin/pointerenter (V-M19)', async () => {
+    const preloads: number[] = [];
+    const acquired: string[] = [];
+    const stub = {
+      preload: () => preloads.push(1),
+      acquire: (key: string) => acquired.push(key),
+      release: () => undefined,
+      snapshot: async (key: string) => `blob:${key.slice(0, 8)}`,
+      snapshotBlob: async () => new Blob(['png'], { type: 'image/png' }),
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: AcUniqueSnapshot, useValue: stub }] });
+    const fixture = TestBed.createComponent(AcUniqueCard);
+    fixture.componentRef.setInput('card', unique);
+    fixture.componentRef.setInput('decorative', true);
+    document.body.appendChild(fixture.nativeElement as HTMLElement);
+    try {
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.getAttribute('aria-hidden')).toBe('true');
+
+      const img = host.querySelector<HTMLImageElement>('ac-card-art img')!;
+      Object.defineProperty(img, 'complete', { value: true, configurable: true });
+      Object.defineProperty(img, 'naturalWidth', { value: 100, configurable: true });
+
+      // Concurrent immediate events must warm once without a 150ms stall or double-acquire.
+      host.dispatchEvent(new Event('pointerenter'));
+      host.dispatchEvent(new Event('contextmenu'));
+      host.dispatchEvent(new Event('focusin'));
+      await new Promise((r) => setTimeout(r, 15));
+      fixture.detectChanges();
+      expect(preloads.length).toBeGreaterThanOrEqual(1);
+      expect(acquired.length).toBe(1);
+
+      const blob = await fixture.componentInstance.captureBlob();
+      expect(blob).toBeInstanceOf(Blob);
+    } finally {
+      (fixture.nativeElement as HTMLElement).remove();
+    }
+  });
 });

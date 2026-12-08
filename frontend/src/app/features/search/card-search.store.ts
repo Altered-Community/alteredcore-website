@@ -32,6 +32,8 @@ interface SearchQuery {
   faction: string | null;
   /** The deck's format in the editor (Favoris: « légales »), `null` on the card browser. */
   format: DeckFormat | null;
+  /** True on card browsers (`/pages/cards`, `/pages/ownership-collection`); false in Re:Builder editor (deckable types only). */
+  browse: boolean;
   /** The formats' rules are loaded (decks API): « légales » filters with them from then on. */
   rulesLoaded: boolean;
   filters: SearchFilters;
@@ -98,6 +100,7 @@ export class CardSearchStore {
   readonly source = signal<CardSource>('all');
   readonly faction = signal<string | null>(null);
   readonly format = signal<DeckFormat | null>(null);
+  readonly browse = signal(false);
   readonly filters = signal<SearchFilters>(defaultFilters('all'));
   private readonly run = signal(0);
   /**
@@ -105,6 +108,12 @@ export class CardSearchStore {
    * faction and its format, known once the deck is open). Meanwhile the search reads as loading.
    */
   readonly configured = signal(false);
+  /** Last `memoryKey` configured on this store (persists across `CardSearch` unmount/remount in Re:Builder). */
+  readonly configuredKey = signal<string | null>(null);
+  /** Grid/list layout preference persisted across Re:Builder view switches. */
+  readonly resultsLayout = signal<'grid' | 'list'>('grid');
+  /** Saved vertical scroll position before leaving the search view; cleared when a new search runs. */
+  readonly savedScrollY = signal<number | null>(null);
   private readonly wantMore = signal(false);
 
   private readonly query = computed<SearchQuery>(() => {
@@ -115,6 +124,7 @@ export class CardSearchStore {
       source,
       faction: this.faction(),
       format,
+      browse: this.browse(),
       rulesLoaded: legalFormat(source, filters, format) !== null && this.formats.loaded(),
       filters,
       run: this.run(),
@@ -214,18 +224,33 @@ export class CardSearchStore {
   }
 
   /** `initial`: the filters to start from (the card browser's URL) in place of the tab's defaults. */
-  configure(source: CardSource, faction: string | null, format: DeckFormat | null = null, initial?: SearchFilters): void {
+  configure(source: CardSource, faction: string | null, format: DeckFormat | null = null, initial?: SearchFilters, browse?: boolean): void {
     const changedSource = source !== this.source();
     const changedFormat = format !== this.format();
+    const nextBrowse = browse ?? this.browse();
+    const changedBrowse = nextBrowse !== this.browse();
     this.source.set(source);
     this.faction.set(faction);
     this.format.set(format);
+    this.browse.set(nextBrowse);
     if (initial) this.filters.set(initial);
-    else if (changedSource) this.filters.set(defaultFilters(source, format));
+    else if (changedSource || changedBrowse) this.filters.set(defaultFilters(source, format, nextBrowse));
     // The deck's format changed on the unified search tab: Frontier on or off, other filters kept.
     else if (changedFormat && source === 'all') this.filters.update((f) => ({ ...f, environment: defaultEnvironment(source, format) }));
     this.configured.set(true);
     this.restart();
+  }
+
+  setConfiguredKey(key: string | null): void {
+    this.configuredKey.set(key);
+  }
+
+  setResultsLayout(layout: 'grid' | 'list'): void {
+    this.resultsLayout.set(layout);
+  }
+
+  saveScrollY(y: number | null): void {
+    this.savedScrollY.set(y !== null && Number.isFinite(y) && y >= 0 ? Math.round(y) : null);
   }
 
   apply(filters: SearchFilters): void {
@@ -243,7 +268,7 @@ export class CardSearchStore {
 
   clearAll(): void {
     const empty = {
-      ...defaultFilters(this.source(), this.format()),
+      ...defaultFilters(this.source(), this.format(), this.browse()),
       sets: [],
       rarities: [],
       types: [],
@@ -255,7 +280,7 @@ export class CardSearchStore {
   }
 
   reset(): void {
-    this.apply(defaultFilters(this.source(), this.format()));
+    this.apply(defaultFilters(this.source(), this.format(), this.browse()));
   }
 
   /** Sentinel visibility from the view. */
@@ -278,6 +303,7 @@ export class CardSearchStore {
 
   /** Drops loaded pages and fetches the first page again. */
   restart(): void {
+    this.savedScrollY.set(null);
     this.run.update((n) => n + 1);
   }
 
@@ -290,7 +316,7 @@ export class CardSearchStore {
       const format = legalFormat(query.source, query.filters, query.format);
       // The format's rules from the decks API (none until loaded: nothing is left out then).
       const rules = format ? this.formats.rulesFor(format) : null;
-      return this.owned.search(query.source, query.filters, factions, page, size, rules).pipe(
+      return this.owned.search(query.source, query.filters, factions, page, size, rules, query.browse).pipe(
         map((res): ResultPage => {
           const member = rules ? res.member.filter((c) => allowedInFormat(c, rules)) : res.member;
           return {
@@ -302,7 +328,7 @@ export class CardSearchStore {
         }),
       );
     }
-    const params = toSearchParams(query.filters, query.faction, page, size);
+    const params = toSearchParams(query.filters, query.faction, page, size, query.browse);
     return this.catalog.search(params).pipe(
       map((res): ResultPage => ({
         member: res.member,

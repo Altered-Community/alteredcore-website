@@ -1,5 +1,5 @@
 import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -15,6 +15,7 @@ import {
   isUniqueReference,
   rarityOfReference,
   setOfReference,
+  uniqueCardId,
 } from '../../shared/domain/card-art';
 import {
   CardCatalogService,
@@ -22,7 +23,7 @@ import {
   type CardGroupPrint,
   type CardGroupRuling,
 } from '../../shared/domain/card-catalog.service';
-import { CARD_SETS, rarityOptionsFor } from '../../shared/domain/card-filters';
+import { CARD_SETS, rarityOptionsFor, typeOptionOf } from '../../shared/domain/card-filters';
 import { effectLines } from '../../shared/domain/card-text';
 import { PROMO_SETS, VARIATIONS, termLabel } from '../../shared/domain/card-vocabulary';
 import { CollectionService } from '../../shared/domain/collection.service';
@@ -49,6 +50,8 @@ import { AcToast } from '../../../ui/containers';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardArt, AcUniqueCard, FACTIONS, factionColor } from '../../../ui/metier';
+import { rarityOf } from '../../../ui/metier/card-models';
+import { copyPngBlobToClipboard } from '../../../ui/metier/unique-card/unique-snapshot';
 import { AcTabs, type AcTab } from '../../../ui/nav';
 
 @Component({
@@ -108,9 +111,15 @@ export class CardDetailPage {
   protected readonly deckAddedIds = signal<ReadonlySet<string>>(new Set());
   protected readonly deckError = signal<string | null>(null);
 
+  private readonly uniqueCardView = viewChild(AcUniqueCard);
+  protected readonly copyImageBusy = signal(false);
   protected readonly factions = FACTIONS;
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly isUnique = computed(() => this.isUniqueRef(this.ref()));
+  protected readonly baseCardRef = computed(() => {
+    const id = uniqueCardId(this.ref());
+    return id ? `${id}_C` : null;
+  });
   protected readonly availableLangs = computed(() => (this.isUnique() ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es']));
   protected readonly biomeIcons = {
     forest: biomeIconSrc('F'),
@@ -125,7 +134,7 @@ export class CardDetailPage {
 
   protected readonly cardFormats = computed(() => {
     const c = this.card();
-    if (!c) return { legal: [], illegal: [] };
+    if (!c || (!this.isDeckable(c) && !this.isHero(c))) return { legal: [], illegal: [] };
     const legal: { value: string; label: string; badgeTone: 'blue' | 'violet' | 'neutral' }[] = [];
     const illegal: { value: string; label: string }[] = [];
     for (const fmt of visibleFormats()) {
@@ -555,8 +564,51 @@ export class CardDetailPage {
     return !NON_DECKABLE_TYPES.has(c.cardType?.reference?.toUpperCase() ?? '');
   }
 
-  protected heroLandmarkLimit(): number {
-    return THREE_LANDMARK_HERO_RE.test(this.ref()) ? 3 : 2;
+  /** FUGUE Signature Tokens carry a positive Reserve cost (`MAIN_COST = null, RECALL_COST = 1|2`). */
+  protected hasTokenRecallCost(c: Card): boolean {
+    return (
+      c.cardType?.reference?.toUpperCase() === 'TOKEN'
+      && typeof c.recallCost === 'number'
+      && Number.isFinite(c.recallCost)
+      && c.recallCost > 0
+    );
+  }
+
+  /** Only non-Exalted Characters have Unique variants in Altered. */
+  protected canSearchUniques(c: Card): boolean {
+    const type = c.cardType?.reference?.toUpperCase() ?? '';
+    return type === 'CHARACTER' && rarityOf(c) !== 'EXALTED';
+  }
+
+  /** Whether a card type code maps to a valid `/pages/cards` filter option (e.g. excludes `FOILER`). */
+  protected isSearchableType(typeRef: string): boolean {
+    return typeOptionOf(typeRef) !== undefined;
+  }
+
+  protected heroReserveLimit(c: Card): number {
+    return typeof c.reserve === 'number' && Number.isFinite(c.reserve) && c.reserve > 0 ? c.reserve : 2;
+  }
+
+  protected heroLandmarkLimit(c?: Card): number {
+    if (typeof c?.permanent === 'number' && Number.isFinite(c.permanent) && c.permanent > 0) return c.permanent;
+    const ref = c?.reference || this.ref();
+    return THREE_LANDMARK_HERO_RE.test(ref) ? 3 : 2;
+  }
+
+  protected async copyUniqueImage(): Promise<void> {
+    if (!this.isUnique() || this.showArt() || this.copyImageBusy()) return;
+    this.copyImageBusy.set(true);
+    try {
+      const blob = await this.uniqueCardView()?.captureBlob();
+      const ok = blob ? await copyPngBlobToClipboard(blob) : false;
+      this.showToast(
+        ok
+          ? $localize`:@@cardZoom.imageCopied:Image copiée !`
+          : $localize`:@@cardZoom.imageCopyError:Impossible de copier l’image`,
+      );
+    } finally {
+      this.copyImageBusy.set(false);
+    }
   }
 
   protected locField(val: Localized | string | undefined): string {

@@ -21,7 +21,11 @@ describe('format rules (GET /api/formats)', () => {
     expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_04_C' }, rules({}, { maxCopiesPerRarity: 1 }))).toBe(1);
     expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_04_U_3' }, rules())).toBe(1);
     expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_04_U_3' }, rules({}, { unique: 0 }))).toBe(0);
-    expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_01_C', cardType: { reference: 'HERO' } }, rules())).toBe(1);
+    expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_01_C', cardType: { reference: 'HERO' } }, rules())).toBe(0);
+    expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_31_C', cardType: { reference: 'TOKEN' } }, rules())).toBe(0);
+    expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_31_C', cardType: { reference: 'TOKEN_MANA' } }, rules())).toBe(0);
+    expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_31_C', cardType: { reference: 'TOKEN_LANDMARK_PERMANENT' } }, rules())).toBe(0);
+    expect(maxCopiesFor({ reference: 'ALT_CORE_B_FOILER_01_C' }, rules())).toBe(0);
     expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_04_C' }, null)).toBe(99);
   });
 
@@ -45,8 +49,11 @@ describe('format rules (GET /api/formats)', () => {
     expect(allowedInFormat({ reference: 'ALT_FUGUE_B_AX_04_C' }, null)).toBe(true);
   });
 
-  it('says why a Unique cannot be added where the format has none', () => {
+  it('says why a Unique or non-deckable card cannot be added', () => {
     expect(addBlockedReason({ reference: 'ALT_CORE_B_AX_04_U_3' }, rules({}, { unique: 0 }), 'NUC')).toBe('Cartes uniques interdites en NUC');
+    expect(addBlockedReason({ reference: 'ALT_CORE_B_AX_01_C', cardType: { reference: 'HERO' } }, rules(), 'Standard')).toBe('Carte non jouable dans un deck');
+    expect(addBlockedReason({ reference: 'ALT_CORE_B_AX_31_C', cardType: { reference: 'TOKEN' } }, rules(), 'Standard')).toBe('Carte non jouable dans un deck');
+    expect(addBlockedReason({ reference: 'ALT_CORE_B_FOILER_01_C' }, rules(), 'Standard')).toBe('Carte non jouable dans un deck');
     expect(addBlockedReason({ reference: 'ALT_CORE_B_AX_04_C' }, rules(), 'NUC')).toBeNull();
   });
 

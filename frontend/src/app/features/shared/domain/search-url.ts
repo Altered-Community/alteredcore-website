@@ -26,13 +26,14 @@ const LEGACY_TABS: Record<string, CardSource> = { unique: 'all', collection: 'co
 
 const SOURCES: readonly CardSource[] = ['all', 'favorites', 'collection', 'owned'];
 
-const ALLOWED_FACTIONS = new Set<string>(FACTION_OPTIONS.map((f) => f.code));
+const ALLOWED_FACTIONS = new Set<string>([...FACTION_OPTIONS.map((f) => f.code), 'NE']);
 const ALLOWED_SETS = new Set<string>(ALL_CARDS_SETS);
 const ALLOWED_SUBTYPES = new Set<string>(SUBTYPES.map((s) => s.code));
 const ALLOWED_PROMO_SETS = new Set<string>(PROMO_SETS.map((p) => p.code));
 const RARITY_ALIASES: Record<string, string> = {
   C: 'COMMON',
   COMMON: 'COMMON',
+  F: 'RARE',
   R: 'RARE',
   R1: 'RARE',
   R2: 'RARE',
@@ -199,6 +200,8 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   if (legacyUnique) {
     if (!has('rarity[]')) f.rarities = ['UNIQUE'];
     if (!has('set[]') && !f.sets.includes('COREKS')) f.sets = [...f.sets, 'COREKS'];
+  } else if (!has('set[]') && f.rarities.includes('UNIQUE') && f.sets.includes('CORE') && !f.sets.includes('COREKS')) {
+    f.sets = [...f.sets, 'COREKS'];
   }
   for (const [field, key] of Object.entries(TEXTS) as [keyof typeof TEXTS, string][]) {
     const value = get(key);
@@ -214,7 +217,9 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   else f.altArts = legacyPrints(getAll('variation[]'), get('promo')) ?? f.altArts;
   const env = get('env') ?? get('format');
   if (env === 'all') f.environment = 'all';
-  else if (env === 'frontier' || (env && env === runtimeConfig().uniquesFrontierFormat)) f.environment = 'frontier';
+  else if (env && (/^frontier(?:_[a-z0-9._-]+)?$/i.test(env) || env === runtimeConfig().uniquesFrontierFormat)) {
+    f.environment = 'frontier';
+  }
   const sort = get('sort');
   if (sort && ORDER_OPTIONS.some((o) => o.value === sort)) f.order = sort as CardOrder;
   return f;

@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DeckStore } from '../../shared/domain/deck-store';
 import type { Card } from '../../shared/domain/models';
 import { formatInfo } from '../../shared/domain/formats';
+import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { AcCollapsible, AcSkeleton } from '../../../ui/containers';
 import { AcDeckRow, AcDeckSection, AcDeckStats, AcDeckSummary } from '../../../ui/metier';
 import { AcOverlayService } from '../../../ui/overlay';
@@ -49,6 +50,22 @@ export class DeckListView {
   protected setQuantity(card: Card, quantity: number): void {
     if (this.readonly() || this.locked()) return;
     this.deck.setQuantity(card, quantity);
+  }
+
+  protected zoom(card: Card): void {
+    const editable = !this.readonly() && !this.locked() && this.deck.editable();
+    const controls = (c: Card) => ({
+      quantity: editable
+        ? {
+            value: this.deck.quantities().get(c.reference) ?? 0,
+            max: this.altArts?.maxFor(c, false) ?? this.deck.maxFor(c),
+            change: (n: number) => this.deck.setQuantity(c, n),
+          }
+        : undefined,
+      illustrations: editable ? (this.altArts?.pickerFor(c) ?? undefined) : undefined,
+    });
+    const cards = this.deck.groups().flatMap((g) => g.lines.map((l) => l.card));
+    openCardZoom(this.overlay, { card, ...controls(card), siblings: { cards, controls } });
   }
 
   protected applyDefaults(): void {

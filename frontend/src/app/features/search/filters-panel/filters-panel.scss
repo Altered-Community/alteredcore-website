@@ -118,6 +118,18 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--ac-space-2);
 }
+.format-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+  margin: var(--ac-space-2) 0 0;
+  padding: var(--ac-space-1-5) var(--ac-space-2);
+  border-radius: var(--ac-radius-control);
+  background: var(--ac-color-warning-soft);
+  color: var(--ac-color-warning);
+  font-size: var(--ac-font-size-small);
+  font-weight: 600;
+}
 :host(.sheet) .three {
   gap: var(--ac-space-2-5);
 }

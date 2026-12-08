@@ -6,7 +6,7 @@ describe('effectLines', () => {
       '{J} Vous pouvez mettre une carte de votre main en Réserve. Si vous le faites\u00a0: [Sabotez].  {R} [] Coût de Base {3} ou moins.',
     );
     expect(lines).toHaveLength(2);
-    expect(lines[0][0]).toEqual({ kind: 'icon', glyph: '\ue026', scale: 0.8, title: 'Joué de partout' });
+    expect(lines[0][0]).toEqual({ kind: 'icon', glyph: '\ue026', scale: 0.8, title: 'Quand j’entre en jeu' });
     expect(lines[0][1]).toEqual({ kind: 'text', text: ' Vous pouvez mettre une carte de votre main en Réserve. Si vous le faites\u00a0: ' });
     expect(lines[0][2]).toEqual({ kind: 'text', text: 'Sabotez', bold: true });
     expect(lines[0][3]).toEqual({ kind: 'text', text: '.' });

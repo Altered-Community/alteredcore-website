@@ -1,6 +1,7 @@
+import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
 import type { NumericFilterInput } from './numeric-filter';
 import type {
-  Card,
+  Card as BaseCard,
   CardRarity,
   CardSet,
   CardType,
@@ -16,7 +17,6 @@ import type {
 
 export { localizedText, rarityFromReference } from '../../../ui/metier/card-models';
 export type {
-  Card,
   CardRarity,
   CardSet,
   CardType,
@@ -29,6 +29,13 @@ export type {
   Localized,
   RarityRef,
 };
+
+export interface Card extends BaseCard {
+  /** Hero Reserve zone slot capacity (usually 2; emitted by unified search & CardApi). */
+  reserve?: number | null;
+  /** Hero Landmark zone slot capacity (2 or 3 for 3-landmark heroes; emitted by unified search & CardApi). */
+  permanent?: number | null;
+}
 
 export interface HeroGroup {
   slug: string;
@@ -106,7 +113,7 @@ export interface CardSearchParams {
   effects?: EffectFilterBlock[];
   /** Support / echo ability (`support[t|c|o]`). */
   support?: EffectFilterBlock;
-  locale?: Locale;
+  locale?: SiteLang;
 }
 
 export interface DeckCardLine {
@@ -241,7 +248,7 @@ export const NON_DECKABLE_TYPES: ReadonlySet<string> = new Set([
   'FOILER',
 ]);
 
-export const THREE_LANDMARK_HERO_RE = /_OR_85_C(_\d+)?$/;
+export const THREE_LANDMARK_HERO_RE = /_(?:OR_85|BR_105|AX_130)_C(?:_\d+)?$/i;
 
 export function isFoilerReference(ref: string): boolean {
   return ref.toUpperCase().includes('FOILER');

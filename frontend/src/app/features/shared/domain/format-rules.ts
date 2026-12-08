@@ -4,7 +4,7 @@ import { setOfReference } from './card-art';
 export type { RarityLimit };
 import { familyOf, printParts } from './deck-prints';
 import { rarityOf } from './deck-rules';
-import type { Card } from './models';
+import { NON_DECKABLE_TYPES, isFoilerReference, type Card } from './models';
 
 /**
  * A format's rules as the decks API describes them (`GET /api/formats`). The decks API validates every saved deck and is
@@ -69,12 +69,19 @@ export function uniquesForbidden(rules: FormatRules | null | undefined): boolean
   );
 }
 
+/** True when `card` is a Hero, Token, Mana, or Foiler that cannot be added to a deck's main card list. */
+export function isNonDeckableCard(card: Pick<Card, 'reference' | 'cardType'>): boolean {
+  const t = (card.cardType?.reference || '').toUpperCase();
+  return NON_DECKABLE_TYPES.has(t) || isFoilerReference(card.reference ?? '');
+}
+
 /**
- * Copies of one card (family + rarity) the editor lets the player have, the other cards of its family aside: 0 for a
- * Unique where the format has none, 1 for a Unique, else the family and rarity caps. No rules (not loaded): no cap.
+ * Copies of one card (family + rarity) the editor lets the player have, the other cards of its family aside: 0 for
+ * non-deckables (Hero, Token, Mana, Foiler) or a Unique where the format has none, 1 for a Unique, else the family
+ * and rarity caps. No rules (not loaded): no cap for deckable cards.
  */
 export function maxCopiesFor(card: Card, rules: FormatRules | null | undefined): number {
-  if ((card.cardType?.reference || '').toUpperCase() === 'HERO') return 1;
+  if (isNonDeckableCard(card)) return 0;
   if (!rules) return NO_COPY_LIMIT;
   const perName = rules.limits.maxCopiesPerName;
   if (rarityOf(card) === 'UNIQUE') {
@@ -171,8 +178,9 @@ export function allowedInFormat(card: Card, rules: FormatRules | null | undefine
   return !(!rules.allowSuspended && listed(rules.suspendedCards, card.reference));
 }
 
-/** Why a card cannot be added at all in this format (a Unique where the format has none), else `null`. */
+/** Why a card cannot be added at all in this format (non-deckable card, or a Unique where the format has none), else `null`. */
 export function addBlockedReason(card: Card, rules: FormatRules | null | undefined, formatLabel: string): string | null {
+  if (isNonDeckableCard(card)) return $localize`:@@core.rules.nonDeckable:Carte non jouable dans un deck`;
   if (maxCopiesFor(card, rules) > 0) return null;
   return $localize`:@@core.rules.noUniques:Cartes uniques interdites en ${formatLabel}:format:`;
 }

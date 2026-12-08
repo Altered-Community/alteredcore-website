@@ -44,18 +44,27 @@ export function parseNumericFilter(expr: string): ParsedNumericFilter {
 
   for (const raw of normalized.split(/[,;\s]+/).filter(Boolean)) {
     let m: RegExpExecArray | null;
-    if ((m = /^(\d{1,2})$/.exec(raw))) {
+    if ((m = /^(\d+)$/.exec(raw))) {
       const n = Number(m[1]);
+      if (!Number.isSafeInteger(n)) return INVALID_FILTER;
       if (n <= MAX_STAT_VALUE) values.add(n);
-    } else if ((m = /^(\d{1,2})-(\d{1,2})$/.exec(raw))) {
-      const [a, b] = [Number(m[1]), Number(m[2])].sort((x, y) => x - y);
+    } else if ((m = /^(\d+)-(\d+)$/.exec(raw))) {
+      const a0 = Number(m[1]);
+      const b0 = Number(m[2]);
+      if (!Number.isSafeInteger(a0) || !Number.isSafeInteger(b0)) return INVALID_FILTER;
+      const [a, b] = [a0, b0].sort((x, y) => x - y);
       span(a, b);
-    } else if ((m = /^(\d{1,2})\+$/.exec(raw))) {
-      span(Number(m[1]), MAX_STAT_VALUE);
-    } else if ((m = /^(\d{1,2})-$/.exec(raw))) {
-      span(0, Number(m[1]));
-    } else if ((m = /^(<=|>=|<|>)(\d{1,2})$/.exec(raw))) {
+    } else if ((m = /^(\d+)\+$/.exec(raw))) {
+      const n = Number(m[1]);
+      if (!Number.isSafeInteger(n)) return INVALID_FILTER;
+      span(n, MAX_STAT_VALUE);
+    } else if ((m = /^(\d+)-$/.exec(raw))) {
+      const n = Number(m[1]);
+      if (!Number.isSafeInteger(n)) return INVALID_FILTER;
+      span(0, n);
+    } else if ((m = /^(<=|>=|<|>)(\d+)$/.exec(raw))) {
       const n = Number(m[2]);
+      if (!Number.isSafeInteger(n)) return INVALID_FILTER;
       if (m[1] === '<') span(0, n - 1);
       else if (m[1] === '<=') span(0, n);
       else if (m[1] === '>') span(n + 1, MAX_STAT_VALUE);
@@ -84,10 +93,12 @@ export function parseCostExpression(expr: string): number[] | null {
 export function encodeUnifiedStat(hp: HttpParams, param: string, input: NumericFilterInput | undefined): HttpParams {
   if (!input) return hp;
   if (Array.isArray(input)) {
-    for (const v of input) {
-      hp = v > MAX_STAT_VALUE ? hp.append(`${param}[gt]`, String(MAX_STAT_VALUE)) : hp.append(`${param}[]`, String(v));
+    const valid = input.filter((v) => v >= 0 && v <= MAX_STAT_VALUE);
+    if (valid.length) {
+      for (const v of valid) hp = hp.append(`${param}[]`, String(v));
+      return hp;
     }
-    return hp;
+    return input.some((v) => v > MAX_STAT_VALUE) ? hp.append(`${param}[gt]`, String(MAX_STAT_VALUE)) : hp;
   }
   const parsed = input as ParsedNumericFilter;
   if (parsed.kind === 'impossible') return hp.append(`${param}[gt]`, String(MAX_STAT_VALUE));

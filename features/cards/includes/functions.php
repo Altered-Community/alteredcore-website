@@ -158,8 +158,25 @@ function collApiRequestRaw(string $apiUrl, string $method, string $path, int $us
  *
  * @param string[] $refs
  */
+function cacDedupeRefs(array $refs): array {
+    $seen = [];
+    $out  = [];
+    foreach ($refs as $r) {
+        if (!is_string($r)) continue;
+        $trimmed = trim($r);
+        if ($trimmed === '') continue;
+        $key = strtoupper($trimmed);
+        if (isset($seen[$key])) continue;
+        $seen[$key] = true;
+        $out[] = $key;
+    }
+    return $out;
+}
+
 function cacUniquesApiBatch(array $refs): array {
     if (!defined('UNIQUES_API_URL') || UNIQUES_API_URL === '') return [];
+    $refs = cacDedupeRefs($refs);
+    if (empty($refs)) return [];
     $url = rtrim(UNIQUES_API_URL, '/') . '/api/v2/search';
     $out = [];
     foreach (array_chunk($refs, 200) as $chunk) {
@@ -200,7 +217,7 @@ function cacUniquesApiBatch(array $refs): array {
  * @param string   $locale  'en'|'fr'
  */
 function cacCardsApiBatch(array $refs, string $locale = 'en'): array {
-    $refs = array_values(array_unique(array_filter($refs, function($r) { return is_string($r) && $r !== ''; })));
+    $refs = cacDedupeRefs($refs);
     if (empty($refs)) return [];
 
     $found = cacUniquesApiBatch($refs);
@@ -208,7 +225,7 @@ function cacCardsApiBatch(array $refs, string $locale = 'en'): array {
     foreach ($found as $card) {
         if (!empty($card['reference'])) $seen[strtoupper((string)$card['reference'])] = true;
     }
-    $missing = array_values(array_filter($refs, function ($r) use ($seen) { return !isset($seen[strtoupper($r)]); }));
+    $missing = array_values(array_filter($refs, function ($r) use ($seen) { return !isset($seen[$r]); }));
     if (empty($missing)) return $found;
 
     $base = (defined('CARDAPI_URL') && CARDAPI_URL !== '')
@@ -219,9 +236,12 @@ function cacCardsApiBatch(array $refs, string $locale = 'en'): array {
     $url = $base . '/api/cards/batch?locale=' . rawurlencode($locale);
     foreach (array_chunk($missing, 200) as $chunk) {
         $res = acServiceRequest(AcHttpRequest::json('POST', $url, ['references' => $chunk]));
-        if (!$res->isOk()) break;
+        if (!$res->isOk()) {
+            if ($res->isUnreachable()) break;
+            continue;
+        }
         $decoded = $res->json();
-        if (!is_array($decoded)) break;
+        if (!is_array($decoded)) continue;
         // The batch endpoint returns a flat array; tolerate an enveloped {member:[...]} too.
         $batch = (isset($decoded['member']) && is_array($decoded['member'])) ? $decoded['member'] : $decoded;
         $found = array_merge($found, $batch);

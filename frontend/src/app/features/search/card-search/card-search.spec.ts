@@ -316,4 +316,104 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
     }
     cleanup();
   });
+
+  it('guards active-tab re-click, keeps 7-column readable cap on account tabs, and scrolls to top on desktop filter changes (V-M9, V-M18)', async () => {
+    const { fixture, router, http, cleanup } = await setup({ loggedIn: true, browse: true, url: '/?faction[]=AX' });
+    const store = TestBed.inject(CardSearchStore);
+    const navSpy = vi.spyOn(router, 'navigate');
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    Object.defineProperty(window, 'scrollY', { value: 600, configurable: true });
+
+    const comp = fixture.componentInstance as unknown as {
+      setSource: (id: string) => void;
+      setOrder: (order: string) => void;
+      readable: () => boolean;
+    };
+
+    // Re-clicking active tab ('all') must be a no-op (no navigation, no filter wipe).
+    comp.setSource('all');
+    expect(navSpy).not.toHaveBeenCalled();
+    expect(store.filters().factions).toEqual(['AX']);
+
+    // Desktop sort/filter change scrolls back to top.
+    comp.setOrder('name-asc');
+    expect(scrollSpy).toHaveBeenCalled();
+
+    // Switching to an account tab pushes history (replaceUrl: false) and activates 7-column readable cap (since account defaults include UNIQUE).
+    comp.setSource('favorites');
+    expect(navSpy).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { source: 'favorites' }, replaceUrl: false }),
+    );
+    store.configure('favorites', null);
+    fixture.detectChanges();
+    expect(comp.readable()).toBe(true);
+
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    http.match(() => true).forEach((r) => {
+      if (!r.cancelled) r.flush({ member: [], totalItems: 0, lastPage: 1 });
+    });
+    cleanup();
+  });
+
+  it('preserves loaded pages, list layout, and scrollY across Re:Builder CardSearch unmount/remount on same deck (FV-3)', async () => {
+    sessionStorage.clear();
+    const { fixture, http } = await setup({ loggedIn: true, browse: false });
+    const store = TestBed.inject(CardSearchStore);
+
+    fixture.componentRef.setInput('memoryKey', 'deck-preserve');
+    fixture.detectChanges();
+    const p1 = http.match((r) => r.url.includes('/api/v2/search'));
+    expect(p1.length).toBeGreaterThanOrEqual(1);
+    p1.at(-1)!.flush({
+      iter: { total: 72, page: 1 },
+      cards: Array.from({ length: 36 }, (_, i) => ({ reference: `ALT_CORE_B_AX_${String(i + 1).padStart(2, '0')}_C` })),
+    });
+    await new Promise((r) => setTimeout(r));
+    TestBed.tick();
+
+    // Load page 2, switch to list layout, and scroll down before leaving Recherche view.
+    store.loadMore();
+    TestBed.tick();
+    const p2 = http.match((r) => r.url.includes('/api/v2/search') && r.params.get('page') === '2');
+    expect(p2).toHaveLength(1);
+    p2[0].flush({
+      iter: { total: 72, page: 2 },
+      cards: Array.from({ length: 36 }, (_, i) => ({ reference: `ALT_CORE_B_AX_${String(i + 37).padStart(2, '0')}_C` })),
+    });
+    await new Promise((r) => setTimeout(r));
+    TestBed.tick();
+    expect(store.cards()).toHaveLength(72);
+
+    store.setResultsLayout('list');
+    Object.defineProperty(window, 'scrollY', { value: 420, configurable: true });
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    // Unmount CardSearch (simulating switching from Recherche -> Aperçu while EditorPage keeps CardSearchStore alive).
+    fixture.destroy();
+    expect(store.savedScrollY()).toBe(420);
+
+    // Remount CardSearch on returning to Recherche for the same deck.
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    const remount = TestBed.createComponent(CardSearch);
+    remount.componentRef.setInput('browse', false);
+    remount.componentRef.setInput('faction', 'AX');
+    remount.componentRef.setInput('format', 'frontier');
+    remount.componentRef.setInput('memoryKey', 'deck-preserve');
+    remount.detectChanges();
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r));
+
+    // Must NOT refetch page 1, must keep all 72 loaded cards, keep 'list' layout, and restore scrollY.
+    expect(http.match((r) => r.url.includes('/api/v2/search'))).toHaveLength(0);
+    expect(store.cards()).toHaveLength(72);
+    expect(store.resultsLayout()).toBe('list');
+    expect(scrollSpy).toHaveBeenCalledWith({ top: 420, behavior: 'instant' });
+
+    remount.destroy();
+    http.match(() => true).forEach((r) => {
+      if (!r.cancelled) r.flush({ iter: { total: 0 }, cards: [], artists: [] });
+    });
+    sessionStorage.clear();
+  });
 });

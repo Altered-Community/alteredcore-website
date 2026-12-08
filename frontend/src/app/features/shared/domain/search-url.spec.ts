@@ -68,16 +68,33 @@ describe('card browser URL', () => {
     expect(f.sets).toContain('COREKS');
   });
 
-  it('accepts custom Frontier season format ids from ?format= URLs', () => {
+  it('accepts custom and historical Frontier season format ids from ?format= URLs', () => {
     const map = convertToParamMap({ format: 'frontier' });
     expect(filtersFromParams(defaultFilters('all'), (k) => map.getAll(k), (k) => map.get(k)).environment).toBe('frontier');
-    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s04' });
+    setRuntimeConfigForTests({ uniquesFrontierFormat: 'frontier_s05' });
     try {
-      const seasonMap = convertToParamMap({ format: 'frontier_s04' });
-      expect(filtersFromParams(defaultFilters('all'), (k) => seasonMap.getAll(k), (k) => seasonMap.get(k)).environment).toBe('frontier');
+      const currentMap = convertToParamMap({ format: 'frontier_s05' });
+      expect(filtersFromParams(defaultFilters('all'), (k) => currentMap.getAll(k), (k) => currentMap.get(k)).environment).toBe('frontier');
+      const pastMap = convertToParamMap({ format: 'frontier_s04' });
+      expect(filtersFromParams(defaultFilters('all'), (k) => pastMap.getAll(k), (k) => pastMap.get(k)).environment).toBe('frontier');
     } finally {
       resetRuntimeConfigForTests();
     }
+  });
+
+  it('auto-includes COREKS when ?rarity[]=UNIQUE is present without set[], and accepts F rarity & NE faction aliases', () => {
+    const uniqueUrl = convertToParamMap({ 'rarity[]': ['UNIQUE'] });
+    const parsedUnique = filtersFromParams(defaultFilters('all', null, true), (k) => uniqueUrl.getAll(k), (k) => uniqueUrl.get(k));
+    expect(parsedUnique.rarities).toEqual(['UNIQUE']);
+    expect(parsedUnique.sets).toContain('COREKS');
+
+    const explicitSets = convertToParamMap({ 'rarity[]': ['UNIQUE'], 'set[]': ['EOLE'] });
+    expect(filtersFromParams(defaultFilters('all', null, true), (k) => explicitSets.getAll(k), (k) => explicitSets.get(k)).sets).toEqual(['EOLE']);
+
+    const aliases = convertToParamMap({ 'rarity[]': ['F'], 'faction[]': ['NE'] });
+    const parsedAliases = filtersFromParams(defaultFilters('all', null, true), (k) => aliases.getAll(k), (k) => aliases.get(k));
+    expect(parsedAliases.rarities).toEqual(['RARE']);
+    expect(parsedAliases.factions).toEqual(['NE']);
   });
 
   it('prefers ?source= and falls back to « Toutes les cartes »', () => {

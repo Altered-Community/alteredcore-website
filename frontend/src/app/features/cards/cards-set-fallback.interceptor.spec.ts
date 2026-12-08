@@ -51,4 +51,14 @@ describe('cardsSetFallbackInterceptor', () => {
     controller.expectOne('/api/decks').flush(other);
     expect(otherResult).toBe(other);
   });
+
+  it('normalizes scalar string set (e.g. ownership-search DTO) to { reference } without spreading characters', () => {
+    let result: { member: { set?: Record<string, unknown> }[] } | undefined;
+    http.get<{ member: { set?: Record<string, unknown> }[] }>('/api/cards/ownership-search').subscribe((r) => (result = r));
+    controller.expectOne('/api/cards/ownership-search').flush({
+      member: [{ reference: 'ALT_CORE_B_AX_01_C', set: 'CORE' }],
+    });
+    expect(result?.member[0].set).toEqual({ reference: 'CORE' });
+    expect(Object.keys(result?.member[0].set ?? {})).toEqual(['reference']);
+  });
 });

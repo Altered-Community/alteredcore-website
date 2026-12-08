@@ -4,6 +4,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, concat, distinctUntilChanged, filter, of, switchMap } from 'rxjs';
 import { SUPPORT_TITLE, abilityRefIds, type AbilityRef, type EffectBlock } from '../../shared/domain/card-filters';
 import { CardCatalogService, type AbilityKind, type EffectSlot } from '../../shared/domain/card-catalog.service';
+import { looksLikeReference } from '../../shared/domain/card-suggestions';
 import type { CardSearchParams, EffectFilterBlock } from '../../shared/domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { AcCheckList, AcOrValues } from '../../../ui/fields';
@@ -142,7 +143,7 @@ export class EffectEditorOverlay {
    */
   private narrowing(kind: AbilityKind): Signal<Set<number> | null> {
     const { query, index } = this.ref.data;
-    const exactRef = !!(query?.q?.trim() && /^ALT_[A-Z0-9_]+$/i.test(query.q.trim()));
+    const exactRef = !!(query?.q?.trim() && looksLikeReference(query.q.trim()));
     if (!query || exactRef) return signal(null);
     const trigger = computed(() => {
       if (this.active() !== kind) return null;
@@ -155,11 +156,23 @@ export class EffectEditorOverlay {
       conditions: values.conditions.flatMap(abilityRefIds),
       effects: values.effects.flatMap(abilityRefIds),
     });
+    let failed = false;
     return toSignal(
       toObservable(trigger).pipe(
         filter((key): key is string => key !== null),
-        distinctUntilChanged(),
-        switchMap(() => concat(of(null), this.catalog.narrowAbilities(query, index, ids(this.values()), kind).pipe(catchError(() => of(null))))),
+        distinctUntilChanged((a, b) => !failed && a === b),
+        switchMap(() => {
+          failed = false;
+          return concat(
+            of(null),
+            this.catalog.narrowAbilities(query, index, ids(this.values()), kind).pipe(
+              catchError(() => {
+                failed = true;
+                return of(null);
+              }),
+            ),
+          );
+        }),
       ),
       { initialValue: null },
     );

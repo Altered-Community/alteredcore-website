@@ -79,6 +79,26 @@
       }
     </div>
   }
+  @if (isUnique()) {
+    <button
+      type="button"
+      acButton
+      class="copy-image"
+      variant="secondary"
+      [icon]="copyImageBusy() ? 'loader-circle' : copyImageStatus() === 'copied' ? 'check' : 'image'"
+      [fullWidth]="true"
+      [disabled]="copyImageBusy()"
+      (click)="copyUniqueImage()"
+    >
+      @if (copyImageStatus() === 'copied') {
+        <ng-container i18n="@@cardZoom.imageCopied">Image copiée !</ng-container>
+      } @else if (copyImageStatus() === 'error') {
+        <ng-container i18n="@@cardZoom.imageCopyError">Impossible de copier l’image</ng-container>
+      } @else {
+        <ng-container i18n="@@cardZoom.copyImage">Copier l’image</ng-container>
+      }
+    </button>
+  }
   @if (cardDetailAvailable()) {
     <a acButton class="detail" icon="info" [fullWidth]="true" routerLink="/pages/card" [queryParams]="detailQuery()" [replaceUrl]="true" i18n="@@cardZoom.detail">Accéder au détail</a>
   }

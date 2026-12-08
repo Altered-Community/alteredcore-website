@@ -224,4 +224,24 @@ describe('AcOverlayRef close guard', () => {
     expect(upperClosed).toHaveBeenCalledWith(undefined);
     expect(document.querySelectorAll('[role="dialog"]').length).toBe(0);
   });
+
+  it('closes open overlays on same-path query-param navigation (/pages/card?ref=A -> ?ref=B) but keeps open on fragment change (V-L7)', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'pages/card', component: DummyCardPage }])],
+    });
+    const overlay = TestBed.inject(AcOverlayService);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/pages/card?ref=ALT_1');
+
+    vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    overlay.open(TestContent, { title: 'Card overlay' });
+    TestBed.tick();
+    expect(overlay.openCount).toBe(1);
+
+    await router.navigateByUrl('/pages/card?ref=ALT_1#rules');
+    expect(overlay.openCount).toBe(1);
+
+    await router.navigateByUrl('/pages/card?ref=ALT_2');
+    expect(overlay.openCount).toBe(0);
+  });
 });

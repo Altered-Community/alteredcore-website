@@ -41,12 +41,25 @@
           >
             @if (isUnique() && !showArt()) {
               @if (uniqueRenderCard(); as uc) {
-                <ac-unique-card [card]="uc" [eager]="true" />
+                <ac-unique-card [card]="uc" [eager]="true" [decorative]="true" />
               }
             } @else {
               <ac-card-art [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" />
             }
           </button>
+
+          @if (isUnique() && !showArt()) {
+            <button
+              type="button"
+              acButton
+              variant="secondary"
+              size="sm"
+              [icon]="copyImageBusy() ? 'loader-circle' : 'image'"
+              [disabled]="copyImageBusy()"
+              (click)="copyUniqueImage()"
+              i18n="@@cardZoom.copyImage"
+            >Copier l’image</button>
+          }
 
           <div class="ac-segmented card-detail-langs" role="group" i18n-aria-label="@@cardDetail.langLabel" aria-label="Langue de la carte">
             @for (l of availableLangs(); track l) {
@@ -83,7 +96,7 @@
                   <ac-stepper
                     [value]="coll.quantity(c.reference)"
                     [min]="0"
-                    [max]="99"
+                    [max]="isUnique() ? 1 : 99"
                     [itemName]="cardName()"
                     (valueChange)="onCollQty($event)"
                   />
@@ -119,9 +132,13 @@
               </a>
             }
             @if (c.cardType?.reference; as tRef) {
-              <a routerLink="/pages/cards" [queryParams]="{ 'type[]': tRef }" class="ac-badge">
-                {{ locField(c.cardType?.name) || tRef }}
-              </a>
+              @if (isSearchableType(tRef)) {
+                <a routerLink="/pages/cards" [queryParams]="{ 'type[]': tRef }" class="ac-badge">
+                  {{ locField(c.cardType?.name) || tRef }}
+                </a>
+              } @else {
+                <span class="ac-badge">{{ locField(c.cardType?.name) || tRef }}</span>
+              }
             }
             @for (st of c.cardSubTypes ?? []; track st.reference ?? $index) {
               @if (st.reference; as stRef) {
@@ -163,7 +180,7 @@
             @case ('prints') {
               <section class="ac-card ac-stack">
                 <h2 class="ac-section-title" i18n="@@cardDetail.printsTitle">Éditions &amp; Variantes</h2>
-                @if (isDeckable(c)) {
+                @if (canSearchUniques(c)) {
                   <div class="ac-row">
                     <a
                       routerLink="/pages/cards"
@@ -346,9 +363,9 @@
               <section class="ac-card ac-stack">
                 <div class="card-stats-row">
                   @if (isHero(c)) {
-                    <span class="ac-badge"><ac-icon name="layers" [size]="14" /> <span i18n="@@cardDetail.reserveSize">Réserve</span> 2</span>
-                    <span class="ac-badge"><ac-icon name="castle" [size]="14" /> <span i18n="@@cardDetail.landmarkSize">Repères</span> {{ heroLandmarkLimit() }}</span>
-                  } @else {
+                    <span class="ac-badge"><ac-icon name="layers" [size]="14" /> <span i18n="@@cardDetail.reserveSize">Réserve</span> {{ heroReserveLimit(c) }}</span>
+                    <span class="ac-badge"><ac-icon name="castle" [size]="14" /> <span i18n="@@cardDetail.landmarkSize">Repères</span> {{ heroLandmarkLimit(c) }}</span>
+                  } @else if (isDeckable(c)) {
                     @if (c.mainCost !== null && c.mainCost !== undefined) {
                       <span class="ac-badge" [attr.title]="mainCostLabel" [attr.aria-label]="mainCostLabel + ' ' + c.mainCost">
                         <ac-icon name="fak fa-altered-h" [size]="14" />
@@ -361,6 +378,11 @@
                         <span>{{ c.recallCost }}</span>
                       </span>
                     }
+                  } @else if (hasTokenRecallCost(c)) {
+                    <span class="ac-badge" [attr.title]="recallCostLabel" [attr.aria-label]="recallCostLabel + ' ' + c.recallCost">
+                      <ac-icon name="fak fa-altered-r" [size]="14" />
+                      <span>{{ c.recallCost }}</span>
+                    </span>
                   }
                   @let fPow = biomeStat(c, 'forest');
                   @if (fPow !== null) {
@@ -385,7 +407,7 @@
                             <span class="alteredicons card-glyph" role="img" [attr.aria-label]="part.title" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
                           }
                           @case ('number') {
-                            <span class="card-cost-digit">{{ part.glyph }}</span>
+                            <span class="card-cost-digit" role="img" [attr.aria-label]="part.text">{{ part.glyph }}</span>
                           }
                           @default {
                             <span
@@ -461,6 +483,33 @@
                     </dd>
                   }
                 </dl>
+                @if (isUnique()) {
+                  <div class="ac-row card-unique-links">
+                    @if (baseCardRef(); as baseRef) {
+                      <a
+                        routerLink="/pages/card"
+                        [queryParams]="{ ref: baseRef, card_lang: cardLang() }"
+                        acButton
+                        variant="secondary"
+                        size="sm"
+                        icon="layers"
+                        i18n="@@cardDetail.viewBaseCard"
+                      >
+                        Voir la carte de base
+                      </a>
+                    }
+                    <a
+                      routerLink="/pages/cards"
+                      [queryParams]="{ q: cardName(), 'rarity[]': 'UNIQUE' }"
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      icon="sparkles"
+                    >
+                      <span i18n="@@cardDetail.searchOtherUniques">Autres Uniques de</span> {{ cardName() }}
+                    </a>
+                  </div>
+                }
                 @if (bgaNotLegal()) {
                   <div class="ac-notice">
                     <ac-icon name="info" [size]="16" />

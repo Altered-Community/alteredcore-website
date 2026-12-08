@@ -323,7 +323,11 @@ export class CollectionService {
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly features = inject(FeatureAccess);
   private readonly quantities = signal<ReadonlyMap<string, number>>(new Map());
+  private readonly foilQuantities = signal<ReadonlyMap<string, number>>(new Map());
   private readonly entryIds = new Map<string, number>();
+  private readonly foilEntryIds = new Map<string, number>();
+  /** Authoritative server foil counts (not optimistically mutated before `send()` reads them). */
+  private readonly serverFoilQty = new Map<string, number>();
   private readonly on = signal(false);
   /** Cards whose request runs. */
   private readonly inFlight = new Set<string>();
@@ -357,7 +361,10 @@ export class CollectionService {
       untracked(() => {
         this.on.set(false);
         this.quantities.set(new Map());
+        this.foilQuantities.set(new Map());
         this.entryIds.clear();
+        this.foilEntryIds.clear();
+        this.serverFoilQty.clear();
         this.inFlightSubs.clear();
         this.inFlight.clear();
         this.queued.clear();
@@ -376,27 +383,36 @@ export class CollectionService {
   }
 
   quantity(reference: string): number {
-    return this.quantities().get(reference) ?? 0;
+    const total = (this.quantities().get(reference) ?? 0) + (this.foilQuantities().get(reference) ?? 0);
+    return Math.min(COLLECTION_MAX, total);
+  }
+
+  /** Foil copies owned for `reference` (surfaced separately from non-foil stepper edits). */
+  foilQuantity(reference: string): number {
+    return this.foilQuantities().get(reference) ?? 0;
   }
 
   /** Shown at once; back to the site's quantity if the change fails. Changes made while one runs: the last one is sent next. */
   set(reference: string, quantity: number): void {
     const base = this.bootstrap.collectionApiUrl();
     if (!this.enabled() || !base || this.bulkBusy || !Number.isFinite(quantity)) return;
-    const qty = Math.max(0, Math.min(COLLECTION_MAX, Math.round(quantity)));
-    const before = this.quantity(reference);
-    if (!this.inFlight.has(reference) && qty === before) return;
-    this.write(reference, qty);
-    if (this.inFlight.has(reference)) this.queued.set(reference, qty);
-    else this.send(base, reference, qty, before, this.sessionGen, this.bulkGen);
+    const desiredTotal = Math.max(0, Math.min(COLLECTION_MAX, Math.round(quantity)));
+    const beforeTotal = this.quantity(reference);
+    if (!this.inFlight.has(reference) && desiredTotal === beforeTotal) return;
+    this.writeTotal(reference, desiredTotal);
+    if (this.inFlight.has(reference)) this.queued.set(reference, desiredTotal);
+    else this.send(base, reference, desiredTotal, beforeTotal, this.sessionGen, this.bulkGen);
   }
 
-  private send(base: string, reference: string, qty: number, before: number, gen: number, opBulkGen: number): void {
+  private send(base: string, reference: string, desiredTotal: number, beforeTotal: number, gen: number, opBulkGen: number): void {
     this.inFlight.add(reference);
-    const entryId = this.entryIds.get(reference) ?? 0;
+    const nonFoilId = this.entryIds.get(reference) ?? 0;
+    const foilId = this.foilEntryIds.get(reference) ?? 0;
+    const foilQty = this.serverFoilQty.get(reference) ?? 0;
+    const targetNonFoil = Math.max(0, desiredTotal - foilQty);
     const isCurrent = () => gen === this.sessionGen && opBulkGen === this.bulkGen;
     let finished = false;
-    const done = (saved: number, succeeded: boolean) => {
+    const done = (savedTotal: number, succeeded: boolean) => {
       finished = true;
       if (!isCurrent()) return;
       this.inFlight.delete(reference);
@@ -406,24 +422,55 @@ export class CollectionService {
       }
       const next = this.queued.get(reference);
       this.queued.delete(reference);
-      if (next !== undefined && next !== saved) {
-        this.send(base, reference, next, saved, gen, opBulkGen);
+      if (next !== undefined && next !== savedTotal) {
+        this.send(base, reference, next, savedTotal, gen, opBulkGen);
         return;
       }
-      this.write(reference, saved);
+      this.writeTotal(reference, savedTotal);
     };
     const onError = () => {
       if (!isCurrent()) return;
       this.lastError.update((n) => n + 1);
-      done(before, false);
+      done(beforeTotal, false);
     };
 
-    if (entryId > 0 && qty === 0) {
-      const sub = this.http.delete<void>(`${base}/api/collection/${entryId}`).subscribe({
+    // Foil-only card lowered below its foil count: update/delete the foil entry directly.
+    if (nonFoilId === 0 && foilId > 0 && desiredTotal < foilQty) {
+      if (desiredTotal === 0) {
+        const sub = this.http.delete<void>(`${base}/api/collection/${foilId}`).subscribe({
+          next: () => {
+            if (!isCurrent()) return;
+            this.foilEntryIds.delete(reference);
+            this.serverFoilQty.delete(reference);
+            this.writeFoil(reference, 0);
+            done(0, true);
+          },
+          error: onError,
+        });
+        if (!finished) this.inFlightSubs.set(reference, sub);
+        return;
+      }
+      const sub = this.http
+        .patch<RawCollectionEntry>(`${base}/api/collection/${foilId}`, { quantity: desiredTotal }, { headers: MERGE_PATCH_HEADERS })
+        .subscribe({
+          next: () => {
+            if (!isCurrent()) return;
+            this.serverFoilQty.set(reference, desiredTotal);
+            this.writeFoil(reference, desiredTotal);
+            done(desiredTotal, true);
+          },
+          error: onError,
+        });
+      if (!finished) this.inFlightSubs.set(reference, sub);
+      return;
+    }
+
+    if (nonFoilId > 0 && targetNonFoil === 0) {
+      const sub = this.http.delete<void>(`${base}/api/collection/${nonFoilId}`).subscribe({
         next: () => {
           if (!isCurrent()) return;
           this.entryIds.delete(reference);
-          done(0, true);
+          done(foilQty, true);
         },
         error: onError,
       });
@@ -431,30 +478,30 @@ export class CollectionService {
       return;
     }
 
-    if (entryId > 0) {
+    if (nonFoilId > 0) {
       const sub = this.http
-        .patch<RawCollectionEntry>(`${base}/api/collection/${entryId}`, { quantity: qty }, { headers: MERGE_PATCH_HEADERS })
+        .patch<RawCollectionEntry>(`${base}/api/collection/${nonFoilId}`, { quantity: targetNonFoil }, { headers: MERGE_PATCH_HEADERS })
         .subscribe({
-          next: () => done(qty, true),
+          next: () => done(Math.min(COLLECTION_MAX, targetNonFoil + foilQty), true),
           error: onError,
         });
       if (!finished) this.inFlightSubs.set(reference, sub);
       return;
     }
 
-    if (qty === 0) {
-      done(0, false);
+    if (targetNonFoil === 0) {
+      done(foilQty, false);
       return;
     }
 
     const sub = this.http
-      .post<RawCollectionEntry>(`${base}/api/collection`, { cardReference: reference, quantity: qty, isFoil: false })
+      .post<RawCollectionEntry>(`${base}/api/collection`, { cardReference: reference, quantity: targetNonFoil, isFoil: false })
       .subscribe({
         next: (res) => {
           if (!isCurrent()) return;
           const newId = Number(res?.id ?? 0);
           if (Number.isSafeInteger(newId) && newId > 0) this.entryIds.set(reference, newId);
-          done(qty, true);
+          done(Math.min(COLLECTION_MAX, targetNonFoil + foilQty), true);
         },
         error: onError,
       });
@@ -470,15 +517,45 @@ export class CollectionService {
     });
   }
 
+  private writeFoil(reference: string, qty: number): void {
+    this.foilQuantities.update((map) => {
+      const next = new Map(map);
+      if (qty > 0) next.set(reference, qty);
+      else next.delete(reference);
+      return next;
+    });
+  }
+
+  private writeTotal(reference: string, total: number): void {
+    const foil = this.serverFoilQty.get(reference) ?? 0;
+    if (total >= foil) {
+      this.writeFoil(reference, foil);
+      this.write(reference, total - foil);
+    } else {
+      this.write(reference, 0);
+      this.writeFoil(reference, total);
+    }
+  }
+
   private syncEntries(entries: readonly RawCollectionEntry[]): void {
     const qtyMap = new Map<string, number>();
+    const foilMap = new Map<string, number>();
     this.entryIds.clear();
+    this.foilEntryIds.clear();
+    this.serverFoilQty.clear();
     for (const entry of entries) {
-      if (entry?.isFoil) continue;
       const ref = typeof entry?.cardReference === 'string' ? entry.cardReference : '';
       const qty = Number(entry?.quantity ?? 0);
       const id = Number(entry?.id ?? 0);
-      if (ref && Number.isFinite(qty) && qty > 0) {
+      if (!ref || !Number.isFinite(qty) || qty <= 0) continue;
+      if (entry?.isFoil) {
+        const nextFoil = (foilMap.get(ref) ?? 0) + qty;
+        foilMap.set(ref, nextFoil);
+        this.serverFoilQty.set(ref, nextFoil);
+        if (Number.isSafeInteger(id) && id > 0 && !this.foilEntryIds.has(ref)) {
+          this.foilEntryIds.set(ref, id);
+        }
+      } else {
         qtyMap.set(ref, (qtyMap.get(ref) ?? 0) + qty);
         if (Number.isSafeInteger(id) && id > 0 && !this.entryIds.has(ref)) {
           this.entryIds.set(ref, id);
@@ -486,6 +563,7 @@ export class CollectionService {
       }
     }
     this.quantities.set(qtyMap);
+    this.foilQuantities.set(foilMap);
   }
 
   private isCollectionConfigured(): boolean {

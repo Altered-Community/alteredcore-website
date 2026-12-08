@@ -24,8 +24,12 @@ describe('keyword codes of the Uniques search API', () => {
     expect(keywordLabel('SOMETHING_NEW', 'fr')).toBeNull();
   });
 
-  it('replaces the codes of a text, leaves the rest', () => {
+  it('replaces the codes of a text in all 5 card locales (en/fr/de/es/it) and leaves unknown codes intact', () => {
     expect(printKeywordCodes('[] Je suis [GIGANTIC]. Si j’étais [FLEETING] — [UNKNOWN]', 'fr')).toBe('[] Je suis [Gigantesque]. Si j’étais [Fugace] — [UNKNOWN]');
-    expect(printKeywordCodes('I am [GIGANTIC].', 'de')).toBe('I am [Gigantic].');
+    expect(printKeywordCodes('Ich bin [GIGANTIC] und [FLEETING].', 'de')).toBe('Ich bin [Gigantisch] und [Vergänglich].');
+    expect(printKeywordCodes('Soy [GIGANTIC] y [FLEETING].', 'es')).toBe('Soy [Gigante] y [Fugacidad].');
+    expect(printKeywordCodes('Sono [GIGANTIC] e [FLEETING].', 'it')).toBe('Sono [Colossale] e [Fugace].');
+    expect(keywordLabel('GIGANTIC_CHA_P', 'fr')).toBe('Gigantesques');
+    expect(keywordLabel('TOUGH_7', 'de')).toBe('Robust 7');
   });
 });

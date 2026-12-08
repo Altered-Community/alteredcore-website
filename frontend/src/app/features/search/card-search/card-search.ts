@@ -147,12 +147,14 @@ export class CardSearch {
   readonly hideTabs = input<boolean>(false);
   /** The remembered tab has been put back in the URL (once per deck `memoryKey`). */
   private restoredSource = false;
+  /** Remembered source currently being restored via async router navigation (prevents intermediate `'all'` configure). */
+  private pendingRestoredSource: CardSource | null = null;
   /** Last `memoryKey` seen while checking source restoration. */
   private lastMemoryKey: string | null = null;
-  /** `memoryKey` whose filters are currently loaded in `CardSearchStore` (prevents cross-deck overwrites). */
-  private configuredKey: string | null = null;
   /** Last serialized URL written by this component's own browse URL sync effect. */
   private lastWrittenUrl: string | null = null;
+  /** Whether the next browse URL sync replaces the current history entry (true for initial normalization, false for user filter changes). */
+  private replaceNextBrowseUrl = true;
   /** Last observed query-param signature in browse mode (detects Back/Forward changes with same `source`). */
   private lastQueryKey: string | null = null;
   private abilitiesPrefetched = false;
@@ -202,7 +204,7 @@ export class CardSearch {
     showList: $localize`:@@search.card.showList:Afficher en liste`,
     showGrid: $localize`:@@search.card.showGrid:Afficher en grille`,
   };
-  protected readonly resultsLayout = signal<'grid' | 'list'>('grid');
+  protected readonly resultsLayout = this.search.resultsLayout;
   protected readonly condensed = signal(false);
 
   /** Grid size (from 768 px): the columns chosen with the slider, remembered in this browser; null until the user moves it. */
@@ -211,9 +213,9 @@ export class CardSearch {
   private readonly gridWidth = signal(0);
   private readonly gridGap = signal(8);
   protected readonly minColumns = MIN_COLUMNS;
-  /** Uniques are read: the grid keeps at most 7 columns. */
+  /** Uniques are read: the grid keeps at most 7 columns on every tab that includes Uniques. */
   protected readonly readable = computed(
-    () => this.search.source() === 'all' && (!this.search.filters().rarities.length || this.search.filters().rarities.includes('UNIQUE')),
+    () => !this.search.filters().rarities.length || this.search.filters().rarities.includes('UNIQUE'),
   );
   /** The most columns the width allows (cards stay at least `MIN_CARD_WIDTH` wide). */
   protected readonly maxColumns = computed(() => {
@@ -281,6 +283,11 @@ export class CardSearch {
       if (key !== this.lastMemoryKey) {
         this.lastMemoryKey = key;
         this.restoredSource = false;
+        this.pendingRestoredSource = null;
+      }
+      if (this.pendingRestoredSource) {
+        if (source !== this.pendingRestoredSource) return;
+        this.pendingRestoredSource = null;
       }
       // Back on the search with no tab in the URL (« Recherche » after « Aperçu »…): the deck's last tab.
       if (key && !this.restoredSource && !this.lockedSource()) {
@@ -292,20 +299,21 @@ export class CardSearch {
           !this.route.snapshot.queryParamMap.has('source') &&
           untracked(() => this.displayedSources().some((t) => t.id === remembered && !t.disabled))
         ) {
-          this.setSource(remembered);
+          this.pendingRestoredSource = remembered;
+          this.setSource(remembered, true);
           return;
         }
       }
       if (!ready) return;
       untracked(() => {
-        const keyChanged = key !== this.configuredKey;
+        const keyChanged = key !== this.search.configuredKey();
         let externalUrlChange = false;
         if (browse && qKey !== this.lastQueryKey) {
           this.lastQueryKey = qKey;
           if (this.lastWrittenUrl !== null && this.router.url === this.lastWrittenUrl) {
             this.lastWrittenUrl = null;
           } else if (this.search.configured()) {
-            const incoming = this.urlFilters(source, format);
+            const incoming = this.urlFilters(source, format, browse);
             externalUrlChange = effectiveFiltersKey(incoming) !== effectiveFiltersKey(this.search.filters());
           }
         }
@@ -318,16 +326,18 @@ export class CardSearch {
           source !== this.search.source() ||
           faction !== this.search.faction() ||
           format !== this.search.format() ||
+          browse !== this.search.browse() ||
           needsInitialLoad
         ) {
           this.clearApplyTimer();
           const initial = browse
-            ? this.urlFilters(source, format)
+            ? this.urlFilters(source, format, browse)
             : key
-              ? (this.memory.filters(key, source, format) ?? (keyChanged ? defaultFilters(source, format) : undefined))
+              ? (this.memory.filters(key, source, format) ?? (keyChanged ? defaultFilters(source, format, browse) : undefined))
               : undefined;
-          this.configuredKey = key;
-          this.search.configure(source, faction, format, initial);
+          this.search.setConfiguredKey(key);
+          this.replaceNextBrowseUrl = true;
+          this.search.configure(source, faction, format, initial, browse);
           this.draft.set(this.search.filters());
         }
       });
@@ -343,23 +353,25 @@ export class CardSearch {
       const key = this.memoryKey();
       const source = this.search.source();
       const filters = this.search.filters();
-      if (!key || !this.search.configured() || key !== this.configuredKey) return;
+      if (!key || !this.search.configured() || key !== this.search.configuredKey()) return;
       untracked(() => this.memory.save(key, source, filters, this.search.format()));
     });
 
-    // Card browser: the filters applied go in the URL (reload, shared link), in place of the current entry.
+    // Card browser: the filters applied go in the URL (reload, shared link); user changes push history for Back/Forward.
     effect(() => {
       const filters = this.search.filters();
       const source = this.search.source();
       if (!this.browse() || !this.search.configured()) return;
       untracked(() => {
-        const params = filtersToParams(filters, defaultFilters(source, this.search.format()), source);
+        const replaceUrl = this.replaceNextBrowseUrl;
+        this.replaceNextBrowseUrl = true;
+        const params = filtersToParams(filters, defaultFilters(source, this.search.format(), true), source);
         if (this.lockedSource()) delete params['source'];
         const next = this.router.createUrlTree([], { relativeTo: this.route, queryParams: params, queryParamsHandling: 'merge' });
         const serialized = this.router.serializeUrl(next);
         if (serialized === this.router.url) return;
         this.lastWrittenUrl = serialized;
-        void this.router.navigateByUrl(next, { replaceUrl: true });
+        void this.router.navigateByUrl(next, { replaceUrl });
       });
     });
 
@@ -428,9 +440,25 @@ export class CardSearch {
         }, { injector: this.injector });
       }
     });
+    // Editor: restore scroll position when returning to a preserved search view after Aperçu/Deck/Main.
+    afterNextRender(
+      () => {
+        if (this.browse() || !this.search.configured()) return;
+        const saved = this.search.savedScrollY();
+        if (saved !== null && saved > 0 && typeof window !== 'undefined') {
+          window.scrollTo({ top: saved, behavior: 'instant' });
+          this.search.saveScrollY(null);
+        }
+      },
+      { injector: this.injector },
+    );
+
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
     this.destroyRef.onDestroy(() => {
+      if (!this.browse() && this.search.configured() && typeof window !== 'undefined') {
+        this.search.saveScrollY(window.scrollY);
+      }
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
       cancelAnimationFrame(measuring);
@@ -456,18 +484,20 @@ export class CardSearch {
     else this.prefetchTimer = setTimeout(run, 300);
   }
 
-  /** Another tab starts from its own default filters (editor: the ones last used there), the URL keeps the tab alone. Disabled/absent tabs are ignored. */
-  protected setSource(id: string): void {
+  /** Another tab starts from its own default filters (editor: the ones last used there), the URL keeps the tab alone. Disabled/absent/active tabs are ignored. */
+  protected setSource(id: string, replaceUrl = false): void {
     if (this.lockedSource()) return;
+    if (id === this.source()) return;
     if (!this.displayedSources().some((t) => t.id === id && !t.disabled)) return;
     this.clearApplyTimer();
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { source: id === 'all' ? null : id }, replaceUrl: true });
+    if (!replaceUrl) this.scrollToResultsTop();
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { source: id === 'all' ? null : id }, replaceUrl });
   }
 
   /** The card browser's URL filters over the tab's defaults. */
-  private urlFilters(source: CardSource, format: DeckFormat | null): SearchFilters {
+  private urlFilters(source: CardSource, format: DeckFormat | null, browse = this.browse()): SearchFilters {
     const q = this.route.snapshot.queryParamMap;
-    const parsed = filtersFromParams(defaultFilters(source, format), (k) => q.getAll(k), (k) => q.get(k));
+    const parsed = filtersFromParams(defaultFilters(source, format, browse), (k) => q.getAll(k), (k) => q.get(k));
     if (source === 'all' && this.catalog.supportsUnified && parsed.order === 'random') {
       return { ...parsed, order: 'setDate-desc' };
     }
@@ -498,49 +528,64 @@ export class CardSearch {
         this.applyTimer = undefined;
         const cur = this.draft();
         if (hasInvalidNumericFilters(cur, this.search.source())) return;
+        this.replaceNextBrowseUrl = false;
         this.search.apply(cur);
+        this.scrollToResultsTop();
       }, 350);
       return;
     }
     if (effectiveFiltersKey(next) === effectiveFiltersKey(this.search.filters())) return;
+    this.replaceNextBrowseUrl = false;
     this.search.apply(next);
+    this.scrollToResultsTop();
   }
 
   protected applyNow(): void {
     this.clearApplyTimer();
     const next = this.draft();
     if (hasInvalidNumericFilters(next, this.search.source())) return;
+    this.replaceNextBrowseUrl = false;
     this.search.apply(next);
-    window.scrollTo({ top: 0 });
+    this.scrollToResultsTop();
   }
 
   protected resetFilters(): void {
     this.clearApplyTimer();
+    this.replaceNextBrowseUrl = false;
     this.search.reset();
     this.draft.set(this.search.filters());
+    this.scrollToResultsTop();
   }
 
   protected onResultsReset(): void {
     this.clearApplyTimer();
+    this.replaceNextBrowseUrl = false;
     this.draft.set(this.search.filters());
+    this.scrollToResultsTop();
   }
 
   protected removeChip(id: string): void {
     this.clearApplyTimer();
+    this.replaceNextBrowseUrl = false;
     this.search.apply(removeFilterChip(this.draftBaseForAction(), id));
     this.draft.set(this.search.filters());
+    this.scrollToResultsTop();
   }
 
   protected clearAll(): void {
     this.clearApplyTimer();
+    this.replaceNextBrowseUrl = false;
     this.search.clearAll();
     this.draft.set(this.search.filters());
+    this.scrollToResultsTop();
   }
 
   protected setOrder(order: string): void {
     this.clearApplyTimer();
+    this.replaceNextBrowseUrl = false;
     this.search.apply({ ...this.draftBaseForAction(), order: order as CardOrder });
     this.draft.set(this.search.filters());
+    this.scrollToResultsTop();
   }
 
   protected setQuery(q: string): void {
@@ -551,7 +596,9 @@ export class CardSearch {
       this.applyTimer = undefined;
       const cur = this.draft();
       if (hasInvalidNumericFilters(cur, this.search.source())) return;
+      this.replaceNextBrowseUrl = false;
       this.search.apply(cur);
+      this.scrollToResultsTop();
     }, 350);
   }
 
@@ -589,16 +636,17 @@ export class CardSearch {
           }
           return;
         }
+        this.replaceNextBrowseUrl = false;
         this.search.apply(f);
         this.draft.set(f);
-        window.scrollTo({ top: 0 });
+        this.scrollToResultsTop();
       });
   }
 
   protected editEffect(index: EffectSlot): void {
     const effect = effectAt(this.draft(), index);
     if (!effect) return;
-    openEffectEditor(this.overlay, { effect, index, query: toSearchParams(this.draft(), this.search.faction(), 1, 1) })
+    openEffectEditor(this.overlay, { effect, index, query: toSearchParams(this.draft(), this.search.faction(), 1, 1, this.browse()) })
       .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((next) => {
         const updated = withEditedEffect(this.draft(), index, next);
@@ -612,5 +660,16 @@ export class CardSearch {
 
   protected scrollTop(): void {
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /** Scrolls back to the top of the search results when scrolled deep down after a filter/sort/tab change. */
+  private scrollToResultsTop(): void {
+    if (typeof window === 'undefined' || window.scrollY <= 0) return;
+    const rectTop = this.el.getBoundingClientRect().top;
+    if (rectTop < 0) {
+      window.scrollTo({ top: Math.max(0, Math.round(rectTop + window.scrollY)), behavior: 'instant' });
+    } else if (rectTop === 0) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
   }
 }

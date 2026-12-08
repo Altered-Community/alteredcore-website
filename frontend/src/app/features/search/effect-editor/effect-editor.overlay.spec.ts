@@ -98,7 +98,7 @@ describe('EffectEditorOverlay window', () => {
     expect(glyphs).toEqual({
       'Joué depuis la Main': '',
       'Joué depuis la Réserve': '',
-      'Joué de partout': '',
+      'Quand j’entre en jeu': '',
       'Au Crépuscule': null,
     });
     select(el, 'Alors', detect);
@@ -189,7 +189,7 @@ describe('EffectEditorOverlay narrowing', () => {
       return of(new Set(allowed[kind]));
     };
     const { el, detect } = setup({ ...EMPTY, effects: [RAVITAILLEZ] }, api, { query, index: 1, narrowAbilities });
-    expect(listed(el)).toEqual(['Au Crépuscule', 'Joué de partout']);
+    expect(listed(el)).toEqual(['Au Crépuscule', 'Quand j’entre en jeu']);
     select(el, 'Si', detect);
     expect(listed(el)).toEqual(['Si vous contrôlez un jeton']);
     // A picked value stays on its card even when the API no longer offers it.
@@ -212,7 +212,7 @@ describe('EffectEditorOverlay narrowing', () => {
     expect(asked.map(([kind]) => kind)).toEqual(['triggers']);
     const before = listed(el);
     asked.length = 0;
-    check(el, 'Joué de partout', detect);
+    check(el, 'Quand j’entre en jeu', detect);
     check(el, 'Joué depuis la Main', detect);
     expect(listed(el)).toEqual(before);
     // Inactive tabs are not requested while checking triggers.
@@ -269,7 +269,7 @@ describe('EffectEditorOverlay narrowing', () => {
     crits[0].querySelector<HTMLButtonElement>('.add')!.click();
     detect();
     expect(asked.at(-1)).toEqual({ index: 0, kind: 'triggers', block: { triggers: [], conditions: [], effects: [3] } });
-    expect(step?.data?.options().map((o) => o.text)).toEqual(['Joué de partout']);
+    expect(step?.data?.options().map((o) => o.text)).toEqual(['Quand j’entre en jeu']);
   });
 
   it('pre-narrows triggers for slot 1 on open in compact mode', () => {
@@ -280,5 +280,25 @@ describe('EffectEditorOverlay narrowing', () => {
     };
     setup(EMPTY, api, { query, index: 1, narrowAbilities }, 390);
     expect(asked).toEqual([{ index: 1, kind: 'triggers' }]);
+  });
+
+  it('still narrows for partial ALT_ prefixes and retries after a transient narrowing error', () => {
+    let attempts = 0;
+    const narrowAbilities: Narrow = (_q, _i, _block, kind) => {
+      if (kind === 'triggers') {
+        attempts++;
+        return attempts === 1 ? throwError(() => new Error('transient')) : of(new Set([17]));
+      }
+      return of(new Set([188]));
+    };
+    const { el, detect } = setup(EMPTY, api, { query: { ...query, q: 'ALT_CORE' }, index: 0, narrowAbilities });
+    // Partial prefix ALT_CORE is not an exact reference -> narrowing runs and handles transient error.
+    expect(attempts).toBe(1);
+    expect(listed(el)).toHaveLength(4);
+    // Switching away and back retries the failed narrowing call.
+    select(el, 'Si', detect);
+    select(el, 'Quand', detect);
+    expect(attempts).toBe(2);
+    expect(listed(el)).toEqual(['Au Crépuscule']);
   });
 });

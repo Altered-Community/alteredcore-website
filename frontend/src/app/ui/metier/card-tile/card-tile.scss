@@ -48,7 +48,8 @@ button.visual:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--ac-space-1-5);
+  /* Keep adjacent --ac-hit-min ::after hit targets (.favorite vs <ac-card-add> / stepper) strictly non-overlapping. */
+  gap: max(var(--ac-space-1-5), calc(var(--ac-hit-min) - var(--ac-tile-col-w)));
   /* The gaps leave the card's zoom underneath clickable. */
   pointer-events: none;
 }

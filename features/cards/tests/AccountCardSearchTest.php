@@ -5,33 +5,40 @@ require_once __DIR__ . '/../includes/account-card-search.php';
 if (!defined('COLLECTION_API_URL')) define('COLLECTION_API_URL', 'http://coll.test');
 if (!defined('OWNERSHIP_API_URL'))  define('OWNERSHIP_API_URL', 'http://own.test');
 
-// 1. Single-pass collection planner keeps single subTypes upstream and moves multi-subTypes locally.
+// 1. Single-pass collection planner keeps single subTypes/variation upstream and moves multi-value filters locally.
 $singlePlan = cacPlanCollectionQuery([
-    'cardType' => ['CHARACTER'],
-    'subTypes' => ['ELEMENTAL'],
-    'mainCost' => ['1', '3'],
+    'cardType'  => ['CHARACTER'],
+    'variation' => ['standard'],
+    'subTypes'  => ['ELEMENTAL'],
+    'mainCost'  => ['1', '3'],
 ]);
 assertTrue(strpos($singlePlan['query'], 'cardType[]=CHARACTER') !== false, 'single cardType forwarded upstream');
+assertTrue(strpos($singlePlan['query'], 'variation=standard') !== false, 'single variation forwarded as scalar upstream');
 assertTrue(strpos($singlePlan['query'], 'subTypes=ELEMENTAL') !== false, 'single subTypes forwarded upstream');
 assertSame(null, $singlePlan['localTypes'], 'single cardType needs no local filter');
+assertSame(null, $singlePlan['localVariations'], 'single variation needs no local filter');
 assertSame(null, $singlePlan['localSubTypes'], 'single subTypes needs no local filter');
 assertSame(['mainCost' => [1, 3]], $singlePlan['localNumeric'], 'disjoint mainCost tracked locally');
 
 $multiPlan = cacPlanCollectionQuery([
-    'cardType' => ['CHARACTER', 'SPELL'],
-    'subTypes' => ['ELEMENTAL', 'ROBOT'],
+    'cardType'  => ['CHARACTER', 'SPELL'],
+    'variation' => ['alt-art', 'promo'],
+    'subTypes'  => ['ELEMENTAL', 'ROBOT'],
 ]);
 assertTrue(strpos($multiPlan['query'], 'cardType') === false, 'multiple cardTypes held locally');
+assertTrue(strpos($multiPlan['query'], 'variation') === false, 'multiple variations held locally');
 assertTrue(strpos($multiPlan['query'], 'subTypes') === false, 'multiple subTypes held locally');
 assertSame(['CHARACTER', 'SPELL'], $multiPlan['localTypes'], 'multiple cardTypes returned in plan');
+assertSame(['alt-art', 'promo'], $multiPlan['localVariations'], 'multiple variations returned in plan');
 assertSame(['ELEMENTAL', 'ROBOT'], $multiPlan['localSubTypes'], 'multiple subTypes returned in plan');
 
-// 2. cacRunAccountSearch('collection') filters locally by types, subtypes, disjoint numeric, normalizes & paginates.
+// 2. cacRunAccountSearch('collection') filters real CollectionCardView string `subTypes`, null/empty `subTypes`, types, variations, disjoint numeric & paginates.
 $seenCollPath = '';
 $collRes = cacRunAccountSearch(
     'collection',
     [
         'cardType'     => ['CHARACTER', 'SPELL'],
+        'variation'    => ['standard', 'promo'],
         'subTypes'     => ['ELEMENTAL', 'ROBOT'],
         'mainCost'     => ['1', '3'],
         'itemsPerPage' => 1,
@@ -41,18 +48,30 @@ $collRes = cacRunAccountSearch(
     static function (string $base, string $path, int $uid) use (&$seenCollPath): array {
         $seenCollPath = $base . $path;
         return [200, json_encode([
-            ['cardReference' => 'ALT_1', 'cardType' => 'CHARACTER', 'mainCost' => 1, 'cardSubTypes' => [['reference' => 'ELEMENTAL']]],
-            ['cardReference' => 'ALT_2', 'cardType' => 'CHARACTER', 'mainCost' => 2, 'cardSubTypes' => [['reference' => 'ELEMENTAL']]], // dropped by disjoint mainCost
-            ['cardReference' => 'ALT_3', 'cardType' => 'PERMANENT', 'mainCost' => 3, 'cardSubTypes' => [['reference' => 'ROBOT']]],     // dropped by cardType
-            ['cardReference' => 'ALT_4', 'cardType' => 'SPELL',     'mainCost' => 3, 'cardSubTypes' => [['reference' => 'MAGE']]],      // dropped by subTypes
-            ['cardReference' => 'ALT_5', 'cardType' => 'SPELL',     'mainCost' => 3, 'cardSubTypes' => [['reference' => 'ROBOT']]],
+            ['cardReference' => 'ALT_1', 'cardType' => 'CHARACTER', 'variation' => 'standard', 'mainCost' => 1, 'subTypes' => 'ELEMENTAL,SPIRIT'],
+            ['cardReference' => 'ALT_2', 'cardType' => 'CHARACTER', 'variation' => 'standard', 'mainCost' => 2, 'subTypes' => 'ELEMENTAL'],     // dropped by disjoint mainCost
+            ['cardReference' => 'ALT_3', 'cardType' => 'PERMANENT', 'variation' => 'standard', 'mainCost' => 3, 'subTypes' => 'ROBOT'],         // dropped by cardType
+            ['cardReference' => 'ALT_4', 'cardType' => 'SPELL',     'variation' => 'standard', 'mainCost' => 3, 'subTypes' => 'MAGE'],          // dropped by subTypes
+            ['cardReference' => 'ALT_5', 'cardType' => 'SPELL',     'variation' => 'promo',    'mainCost' => 3, 'subTypes' => 'SOLDIER,ROBOT'],
+            ['cardReference' => 'ALT_6', 'cardType' => 'SPELL',     'variation' => 'standard', 'mainCost' => 3, 'subTypes' => null],            // dropped: explicit null subTypes
+            ['cardReference' => 'ALT_7', 'cardType' => 'SPELL',     'variation' => 'standard', 'mainCost' => 3, 'subTypes' => ''],              // dropped: empty string subTypes
+            ['cardReference' => 'ALT_8', 'cardType' => 'SPELL',     'variation' => 'alt-art',  'mainCost' => 3, 'subTypes' => 'ROBOT'],         // dropped by localVariations
         ])];
     }
 );
-assertSame(2, $collRes['totalItems'], 'collection local filters keep exactly 2 matching items');
+assertSame(2, $collRes['totalItems'], 'collection local filters keep exactly 2 matching items (real CollectionCardView string subTypes)');
 assertSame(2, $collRes['lastPage'], 'pagination computes 2 pages for perPage=1');
 assertSame('ALT_5', $collRes['member'][0]['reference'], 'page 2 returns second item with normalized reference');
 assertSame('ALT_5', $collRes['member'][0]['cardReference'], 'normalized item preserves cardReference');
+
+// Array `cardSubTypes` shape remains supported, and items omitting both keys are preserved.
+$subTypeCompat = cacFilterItemsBySubTypes([
+    ['cardReference' => 'ARR_HIT',  'cardSubTypes' => [['reference' => 'ELEMENTAL']]],
+    ['cardReference' => 'ARR_MISS', 'cardSubTypes' => [['reference' => 'MAGE']]],
+    ['cardReference' => 'STR_NULL', 'subTypes'     => null],
+    ['cardReference' => 'OMITTED'],
+], ['ELEMENTAL']);
+assertSame(['ARR_HIT', 'OMITTED'], array_column($subTypeCompat, 'cardReference'), 'cacFilterItemsBySubTypes supports array cardSubTypes, rejects null subTypes, and keeps omitted-field items');
 
 // 3. cacRunAccountSearch('ownership') maps power fields, handles 401 and 502 cleanly.
 $seenOwnPath = '';

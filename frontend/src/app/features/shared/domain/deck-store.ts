@@ -11,7 +11,7 @@ import { UNKNOWN_LEGALITY, legalityFromApi, type DeckLegality } from './deck-leg
 import { DeckPrintModel, heroLine, heroPins, plainHero } from './deck-print-model';
 import { deckWriteCards, familyOf, printKey } from './deck-prints';
 import { typeOf } from './deck-rules';
-import { maxCopiesFor } from './format-rules';
+import { isNonDeckableCard, maxCopiesFor } from './format-rules';
 import { FormatsService } from './formats.service';
 import { authorOf, cardToLine, deckStats, groupLines, heroOf, isHeroLine, lineToCard, mergeUniqueFace, uniqueNeedsPrintedEffect } from './deck-view';
 import { DecksApiService } from './decks-api.service';
@@ -339,6 +339,7 @@ export class DeckStore {
 
   setQuantity(card: Card, quantity: number): void {
     if (!this.editable()) return;
+    if (quantity > 0 && isNonDeckableCard(card)) return;
     const qty = Math.max(0, Math.min(this.maxFor(card), Math.round(quantity)));
     const before = this.quantityOf(card.reference);
     if (qty === before) return;
@@ -383,6 +384,7 @@ export class DeckStore {
    */
   setFamilyQuantity(card: Card, choice: AltArtChoice, members: ReadonlySet<string>, quantity: number): void {
     if (!this.editable()) return;
+    if (quantity > 0 && isNonDeckableCard(card)) return;
     const target = Math.max(0, Math.min(this.familyCap(card), Math.round(quantity)));
     const result = this.printModel.setFamilyQuantity(card, this.lines(), choice, members, target);
     if (!result) return;

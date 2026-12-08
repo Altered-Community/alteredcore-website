@@ -1,13 +1,14 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, throwError, toArray } from 'rxjs';
+import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeReference, toSuggestions } from './card-suggestions';
 import { ICONS, richText } from './card-text';
 import { printKeywordCodes } from './card-vocabulary';
 import { uniqueNeedsPrintedEffect } from './deck-view';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, siteLocale } from '../../../core/i18n/locale.service';
 import type {
   Card,
   CardCollection,
@@ -20,7 +21,7 @@ import type {
   Localized,
 } from './models';
 import { localizedText, rarityFromReference } from './models';
-import { setOfReference } from './card-art';
+import { factionOfReference, isOutOfFactionReference, setOfReference } from './card-art';
 import { encodeLegacyStat, encodeUnifiedStat } from './numeric-filter';
 
 export type { HeroGroup } from './models';
@@ -91,11 +92,14 @@ interface CardV2 {
   faction?: { code: string; name: string };
   mainEffect?: Localized;
   echoEffect?: Localized;
+  collectorNumber?: string;
   product?: string;
   isSerialized?: boolean;
   isBanned?: boolean;
   isErrated?: boolean;
   isSuspended?: boolean;
+  permanent?: number | null;
+  reserve?: number | null;
   legalFormats?: string[];
 }
 
@@ -628,7 +632,13 @@ function matchesExactRefConstraints(card: Card, params: CardSearchParams): boole
 
 // ── Unified query builders ───────────────────────────────────────────────────
 
-const V2_LOCALE: Record<Locale, string> = { en: 'en_US', fr: 'fr_FR' };
+const V2_LOCALE: Record<SiteLang, string> = {
+  en: 'en_US',
+  fr: 'fr_FR',
+  de: 'de_DE',
+  es: 'es_ES',
+  it: 'it_IT',
+};
 
 const SORT_PARAM: Record<Exclude<CardOrder, 'random' | 'name-asc' | 'name-desc'>, string> = {
   'setDate-desc': 'setDate:desc',
@@ -649,10 +659,11 @@ const SORT_PARAM: Record<Exclude<CardOrder, 'random' | 'name-asc' | 'name-desc'>
   'oceanPower-desc': 'oceanPower:desc',
 };
 
-function sortParam(order: CardOrder | undefined, locale: Locale = cardLocale()): string | null {
+function sortParam(order: CardOrder | undefined, locale: SiteLang = siteLocale()): string | null {
   if (!order || order === 'random') return null;
-  if (order === 'name-asc') return `name:${V2_LOCALE[locale]}:asc`;
-  if (order === 'name-desc') return `name:${V2_LOCALE[locale]}:desc`;
+  const v2 = V2_LOCALE[locale] ?? 'en_US';
+  if (order === 'name-asc') return `name:${v2}:asc`;
+  if (order === 'name-desc') return `name:${v2}:desc`;
   return SORT_PARAM[order];
 }
 
@@ -703,7 +714,7 @@ export function buildUnifiedSearchParams(params: CardSearchParams): HttpParams {
   let hp = new HttpParams()
     .set('page', String(params.page ?? 1))
     .set('limit', String(params.itemsPerPage ?? 36));
-  const sort = sortParam(params.order, params.locale ?? cardLocale());
+  const sort = sortParam(params.order, params.locale ?? siteLocale());
   if (sort) hp = hp.set('sort', sort);
   hp = appendUnifiedCriteria(hp, params);
   const effects = (params.effects ?? []).filter(hasCriteria);
@@ -730,7 +741,16 @@ export function buildEffectsFilteredParams(
     return hp.set('editing', `${EDITING_PART[kind]}:support`);
   }
   const others = allEffects.filter((e, i) => i !== slot && hasCriteria(e));
-  hp = appendEffects(hp, [...others, block], [...effectMatchCounts(others), 1]);
+  // Co-constraints currently fixed on the edited block (excluding the criterion being narrowed).
+  const fixedBlock: EffectFilterBlock = {
+    triggers: kind === 'triggers' ? [] : block.triggers,
+    conditions: kind === 'conditions' ? [] : block.conditions,
+    effects: kind === 'effects' ? [] : block.effects,
+  };
+  const othersCounts = hasCriteria(fixedBlock)
+    ? effectMatchCounts([...others, fixedBlock]).slice(0, others.length)
+    : effectMatchCounts(others);
+  hp = appendEffects(hp, [...others, block], [...othersCounts, 1]);
   hp = appendSupport(hp, params.support);
   return hp.set('editing', `${EDITING_PART[kind]}:${others.length}`);
 }
@@ -990,11 +1010,19 @@ function groupHeroesFromV2(cards: readonly CardV2[]): HeroGroup[] {
   return groups;
 }
 
+function isOutOfFactionV2(c: CardV2): boolean {
+  if (isOutOfFactionReference(c.reference)) return true;
+  const factionCode = c.faction?.code?.trim().toUpperCase();
+  const refFaction = factionOfReference(c.reference.trim().toUpperCase()).toUpperCase();
+  return !!(factionCode && refFaction && factionCode !== refFaction);
+}
+
 /** CardV2 → the app's Card (preserves rich non-unique metadata; defaults missing fields to Character/Unique). */
 export function toCard(c: CardV2): Card {
   const cardType = c.cardType?.reference
     ? { reference: c.cardType.reference, name: fromV2Locales(c.cardType.name) }
     : CHARACTER;
+  const transfuge = isOutOfFactionV2(c);
   return {
     reference: c.reference,
     name: fromV2Locales(c.name),
@@ -1009,6 +1037,10 @@ export function toCard(c: CardV2): Card {
     oceanPower: c.oceanPower,
     mainEffect: fromV2Text(c.mainEffect) ?? null,
     echoEffect: fromV2Text(c.echoEffect) ?? null,
+    ...(c.collectorNumber ? { collectorNumberFormatedId: c.collectorNumber } : {}),
+    ...(transfuge ? { transfuge: true } : {}),
+    ...(c.reserve !== undefined ? { reserve: c.reserve } : {}),
+    ...(c.permanent !== undefined ? { permanent: c.permanent } : {}),
     artists: c.artist ? [{ name: c.artist }] : [],
     set: c.set ? { reference: c.set.reference, name: c.set.name, code: c.set.code } : undefined,
     isBanned: c.isBanned,
@@ -1051,8 +1083,9 @@ export function toAbilityRefs(
   const seen = new Map<string, AbilityRef>();
   const out: AbilityRef[] = [];
   let empty: AbilityRef | undefined;
+  const loc = siteLocale();
   for (const row of rows) {
-    const raw = localizedText(row.text, cardLocale()).trim();
+    const raw = localizedText(row.text, loc).trim();
     if (raw === '[]') {
       if (emptyLabel) {
         if (!empty) empty = { id: row.alteredId, text: emptyLabel };
@@ -1064,7 +1097,7 @@ export function toAbilityRefs(
     }
     const rank = effectTypeRank(row);
     const code = /^\{([A-Z])\}[\s\u00a0]*:?$/.exec(raw)?.[1];
-    if (code && (PLAY_TRIGGERS.includes(code) || code === 'T' || code === 'D')) {
+    if (code && (PLAY_TRIGGERS.includes(code) || code === 'T' || code === 'D' || code === 'I')) {
       const icon = ICONS[code];
       const existingIcon = seen.get(icon.title);
       if (!existingIcon) {
@@ -1105,7 +1138,7 @@ export function toAbilityRefs(
     seen.set(text, ref);
     out.push(ref);
   }
-  out.sort((a, b) => (a.typeRank ?? (a.spellOnly ? 1 : 0)) - (b.typeRank ?? (b.spellOnly ? 1 : 0)) || a.text.localeCompare(b.text, cardLocale()));
+  out.sort((a, b) => (a.typeRank ?? (a.spellOnly ? 1 : 0)) - (b.typeRank ?? (b.spellOnly ? 1 : 0)) || a.text.localeCompare(b.text, loc));
   return empty ? [empty, ...out] : out;
 }
 

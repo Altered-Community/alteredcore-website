@@ -148,11 +148,29 @@ function cacFilterItemsBySubTypes(array $items, ?array $wantedSubTypes): array
 
     return array_values(array_filter($items, static function ($it) use ($wanted): bool {
         if (!is_array($it)) return false;
-        $raw = $it['cardSubTypes'] ?? ($it['subTypes'] ?? null);
-        if (!is_array($raw)) return true; // Upstream item omits subtypes: don't silently hide everything.
+        $hasCardSubTypes = array_key_exists('cardSubTypes', $it);
+        $hasSubTypes     = array_key_exists('subTypes', $it);
+        if (!$hasCardSubTypes && !$hasSubTypes) {
+            return true; // Upstream item genuinely omits subtype fields: don't silently hide everything.
+        }
+        $raw = $hasCardSubTypes ? $it['cardSubTypes'] : $it['subTypes'];
+        if ($raw === null || $raw === '') return false;
+
+        if (is_string($raw)) {
+            foreach (explode(',', $raw) as $part) {
+                $code = strtoupper(trim($part));
+                if ($code !== '' && in_array($code, $wanted, true)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!is_array($raw)) return false;
+
         foreach ($raw as $st) {
             $code = is_array($st) ? (string)($st['reference'] ?? '') : (string)$st;
-            if ($code !== '' && in_array(strtoupper($code), $wanted, true)) {
+            $code = strtoupper(trim($code));
+            if ($code !== '' && in_array($code, $wanted, true)) {
                 return true;
             }
         }
@@ -178,17 +196,6 @@ function cacFilterItemsByCostRelation(array $items, ?string $costRelation): arra
             'recallHigher' => $r > $m,
             default        => true,
         };
-    }));
-}
-
-/** Filter items locally by `isErrated` flag (upstream account APIs may not support filtering it directly). */
-function cacFilterItemsByErrated(array $items, ?bool $isErrated): array
-{
-    if ($isErrated === null) return $items;
-
-    return array_values(array_filter($items, static function ($it) use ($isErrated): bool {
-        if (!is_array($it)) return false;
-        return (bool)($it['isErrated'] ?? false) === $isErrated;
     }));
 }
 
@@ -246,10 +253,13 @@ function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $pe
         $types = $plan['localTypes'];
         $items = array_values(array_filter($items, static fn($it) => in_array($it['cardType'] ?? '', $types, true)));
     }
+    if (!empty($plan['localVariations'])) {
+        $vars = array_map('strtolower', $plan['localVariations']);
+        $items = array_values(array_filter($items, static fn($it) => in_array(strtolower((string)($it['variation'] ?? '')), $vars, true)));
+    }
     $items = cacFilterItemsBySubTypes($items, $plan['localSubTypes']);
     $items = cacFilterItemsByNumeric($items, $plan['localNumeric']);
     $items = cacFilterItemsByCostRelation($items, $plan['localCostRelation']);
-    $items = cacFilterItemsByErrated($items, $plan['localErrated']);
     $items = cacFilterItemsByName($items, $plan['localName']);
 
     return cacPaginateAccountItems($items, $page, $perPage);
@@ -315,7 +325,6 @@ function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $per
     }
     $items = cacFilterItemsByNumeric($items, $numPlan['localFilters']);
     $items = cacFilterItemsByCostRelation($items, cacParseCostRelation($get));
-    $items = cacFilterItemsByErrated($items, cacParseBoolFilter($get, 'isErrated'));
     $items = cacFilterItemsByName($items, $localName);
 
     return cacPaginateAccountItems($items, $page, $perPage);
@@ -354,11 +363,12 @@ function cacAccountFavoritesAdapter(array $get, int $userId, int $page, int $per
         $cards = cacCardsApiBatch($refs, $locale);
         $byRef = [];
         foreach ($cards as $card) {
-            if (!empty($card['reference'])) $byRef[$card['reference']] = $card;
+            if (!empty($card['reference'])) $byRef[strtoupper((string)$card['reference'])] = $card;
         }
         foreach ($refs as $ref) {
-            if (isset($byRef[$ref])) {
-                $card = $byRef[$ref];
+            $refKey = strtoupper($ref);
+            if (isset($byRef[$refKey])) {
+                $card = $byRef[$refKey];
                 $member[] = $card;
                 if (!$hasFilter && !empty($needsBackfill[$ref])) {
                     $factionCode = is_array($card['faction'] ?? null) && is_string($card['faction']['code'] ?? null) ? $card['faction']['code'] : '';

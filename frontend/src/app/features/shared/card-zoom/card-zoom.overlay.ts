@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -13,6 +13,7 @@ import { OwnershipApiService, familyKey, type AltArtChoice } from '../domain/own
 import { ALT_ART_PICKER_OPENER, type AltArtPickerData } from '../domain/alt-art-picker.token';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
 import { AcCardTile } from '../../../ui/metier';
+import { copyPngBlobToClipboard } from '../../../ui/metier/unique-card/unique-snapshot';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 
 export interface CardZoomData {
@@ -95,6 +96,10 @@ export class CardZoomOverlay {
   protected readonly quantity = linkedSignal(() => this.data().quantity?.value ?? 0);
   private readonly currentCardRef = computed(() => this.data().card.reference);
   private readonly hasEditorBrush = computed(() => !!this.data().illustrations);
+  private readonly cardTile = viewChild(AcCardTile);
+  protected readonly copyImageBusy = signal(false);
+  protected readonly copyImageStatus = signal<'idle' | 'copied' | 'error'>('idle');
+  private copyStatusTimer?: ReturnType<typeof setTimeout>;
   protected readonly name = computed(() => localizedText(this.data().card.name, cardLocale()) || this.data().card.reference);
   protected readonly isUnique = computed(() => isUniqueReference(this.data().card.reference));
   protected readonly tilt = signal<TiltState>(REST_TILT);
@@ -183,6 +188,7 @@ export class CardZoomOverlay {
       }
       pendingTilt = null;
       this.altArtGeneration++;
+      clearTimeout(this.copyStatusTimer);
     });
 
     // Keep accessible dialog title synchronized across sibling navigation.
@@ -206,9 +212,10 @@ export class CardZoomOverlay {
         this.altArtError.set(null);
         pendingTilt = null;
         this.tilt.set(REST_TILT);
+        this.copyImageStatus.set('idle');
       });
 
-      if (hasEditorBrush || !loggedIn || !ownActive || !api?.baseUrl || !cardRef) return;
+      if (hasEditorBrush || !loggedIn || !ownActive || !api?.baseUrl || !cardRef || isUniqueReference(cardRef)) return;
 
       const gen = this.altArtGeneration;
       const sub = api.altArtChoices([cardRef]).subscribe({
@@ -336,6 +343,21 @@ export class CardZoomOverlay {
     if (!change) return;
     this.ref.close();
     change();
+  }
+
+  /** Renders the Unique face to a PNG and copies it to the clipboard. */
+  protected async copyUniqueImage(): Promise<void> {
+    if (!this.isUnique() || this.copyImageBusy()) return;
+    this.copyImageBusy.set(true);
+    clearTimeout(this.copyStatusTimer);
+    try {
+      const blob = await this.cardTile()?.captureUniqueBlob();
+      const ok = blob ? await copyPngBlobToClipboard(blob) : false;
+      this.copyImageStatus.set(ok ? 'copied' : 'error');
+      this.copyStatusTimer = setTimeout(() => this.copyImageStatus.set('idle'), 3000);
+    } finally {
+      this.copyImageBusy.set(false);
+    }
   }
 }
 

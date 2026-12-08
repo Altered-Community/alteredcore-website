@@ -1715,7 +1715,7 @@ test.describe('ReBuilder in the shell · loading', () => {
 });
 
 test.describe('ReBuilder in the shell · card browser filters', () => {
-  test('heroes and tokens with mana, no cost management, filters kept in the URL through a reload', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
+  test('heroes and tokens with mana, cost relation selector visible, filters kept in the URL through a reload', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
     const search = (check: (q: URLSearchParams) => boolean) =>
       page.waitForRequest((r) => new URL(r.url()).pathname === '/api/v2/search' && check(new URL(r.url()).searchParams));
     await page.goto('/pages/cards?lang=fr');
@@ -1728,7 +1728,7 @@ test.describe('ReBuilder in the shell · card browser filters', () => {
     if (compact) await page.getByRole('button', { name: /^Filtres/ }).first().click();
     const filters = compact ? page.getByRole('dialog', { name: 'Filtres' }) : page.getByRole('complementary', { name: 'Filtres' });
     if (compact) await filters.getByRole('button', { name: 'Recherche avancée' }).click();
-    await expect(filters.getByRole('combobox', { name: 'Gestion des coûts' })).toHaveCount(0);
+    await expect(filters.getByRole('combobox', { name: 'Gestion des coûts' })).toBeVisible();
     await expect(filters.getByText('#Bureaucrate#')).toHaveCount(0);
     const types = filters.getByRole('group', { name: 'Type de carte' });
     await expect(types.getByRole('button', { name: 'Mana', exact: true })).toHaveCount(0);
@@ -1774,12 +1774,20 @@ test.describe('ReBuilder in the shell · card browser collection', () => {
     expect((await saved).ok()).toBe(true);
     const stepper = tile.getByRole('group', { name: /dans la collection physique$/ });
     await expect(stepper).toContainText('1');
-    // Phones: the stepper on the card's right edge, under the star, not over the text at the bottom.
+    // Phones: the stepper on the card's right edge, under the star, not over the text at the bottom, and 44 px hit targets never collide (FV-5).
     if (compact) {
       const card = await tile.boundingBox();
       const box = await stepper.boundingBox();
       expect(box!.x + box!.width).toBeGreaterThan(card!.x + card!.width * 0.75);
       expect(box!.y + box!.height).toBeLessThan(card!.y + card!.height * 0.75);
+      const star = tile.locator('button.favorite');
+      if (await star.isVisible()) {
+        const starBox = await star.boundingBox();
+        const incBox = await stepper.locator('button.inc').boundingBox();
+        const starCenterY = starBox!.y + starBox!.height / 2;
+        const incCenterY = incBox!.y + incBox!.height / 2;
+        expect(incCenterY - starCenterY).toBeGreaterThanOrEqual(44);
+      }
     }
     await evidence(page, testInfo, '43-card-browser-collection');
 

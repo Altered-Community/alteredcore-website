@@ -10,7 +10,9 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { initRuntimeBootstrap, resetRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { defaultFilters } from '../../shared/domain/card-filters';
+import { CollectionService } from '../../shared/domain/collection.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
+import { FavoritesService } from '../../shared/domain/favorites.service';
 import type { FormatRules } from '../../shared/domain/format-rules';
 import { FormatsService } from '../../shared/domain/formats.service';
 import type { Card, Deck } from '../../shared/domain/models';
@@ -844,5 +846,320 @@ describe('CardDetailPage', () => {
 
     expect(byReference).toHaveBeenCalledWith('ALT_CORE_B_AX_04_C', 'en');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Kelon Elemental');
+  });
+
+  it('uses Hero permanent/reserve limits with BR_105/AX_130 fallback, hides 0/0 costs & format verdicts on non-deckables, and disables FOILER type link (V-H7, V-M19)', async () => {
+    const heroGretel: Card & { permanent?: number; reserve?: number } = {
+      reference: 'ALT_EOLE_B_BR_105_C',
+      name: { fr: 'Gretel & Rust' },
+      faction: { code: 'BR', name: 'Bravos' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'HERO', name: { fr: 'Héros' } },
+      set: { reference: 'EOLE', name: 'Les Racines de la Corruption' },
+    };
+    const tokenMana: Card = {
+      reference: 'ALT_CORE_B_NE_01_C',
+      name: { fr: 'Orbe de Mana' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'TOKEN_MANA', name: { fr: 'Mana' } },
+      mainCost: 0,
+      recallCost: 0,
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const foiler: Card = {
+      reference: 'ALT_CORE_B_AX_FOILER_C',
+      name: { fr: 'Foiler' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'FOILER', name: { fr: 'Foiler' } },
+      mainCost: 0,
+      recallCost: 0,
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const byRefMap: Record<string, Card> = {
+      [heroGretel.reference]: heroGretel,
+      [tokenMana.reference]: tokenMana,
+      [foiler.reference]: foiler,
+    };
+    const standardRules: FormatRules = {
+      code: 'standard',
+      label: 'Standard',
+      minCards: 39,
+      maxCards: 59,
+      allowBanned: false,
+      allowSuspended: false,
+      limits: { unique: 3, rare: 15, exalted: 3, maxCopiesPerName: 3, maxCopiesPerRarity: null },
+      sets: { allowed: ['CORE', 'EOLE'], forbidden: [] },
+      bannedCards: [],
+      suspendedCards: [],
+    };
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ ref: heroGretel.reference, card_lang: 'fr' }));
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: { isLoggedIn: signal(false), login: vi.fn() } },
+        { provide: DecksApiService, useValue: { listAllMine: () => of([]), addCardToDeck: () => of(undefined) } },
+        { provide: FormatsService, useValue: { rulesFor: (code: string) => (code === 'standard' ? standardRules : null) } },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: (r: string) => of(byRefMap[r]),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.card-stats-row')?.textContent).toContain('Repères 3');
+    expect(el.textContent).toContain('Autorisée en');
+
+    // Switch to TOKEN_MANA: no 0/0 cost badges, no format legality verdicts
+    queryParams$.next(convertToParamMap({ ref: tokenMana.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.querySelector('.card-stats-row [title="Main"]')).toBeNull();
+    expect(el.querySelector('.card-stats-row [title="Réserve"]')).toBeNull();
+    expect(el.textContent).not.toContain('Autorisée en');
+
+    // Switch to FOILER: type badge is rendered as non-link <span> (no broken type[]=FOILER URL)
+    queryParams$.next(convertToParamMap({ ref: foiler.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.querySelector('a[href*="FOILER"]')).toBeNull();
+    expect(el.querySelector('.card-detail-badges')?.textContent).toContain('Foiler');
+  });
+
+  it('shows positive Reserve cost on FUGUE Signature Tokens while hiding Hand cost, 0/0 vanilla Token costs, and format verdicts', async () => {
+    const signatureToken: Card = {
+      reference: 'ALT_FUGUE_B_AX_148_C',
+      name: { fr: 'Jeton Signature Axiom' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'TOKEN', name: { fr: 'Jeton' } },
+      mainCost: null,
+      recallCost: 2,
+      forestPower: 2,
+      mountainPower: 2,
+      oceanPower: 2,
+      set: { reference: 'FUGUE', name: 'Fugue' },
+    };
+    const vanillaTokenNull: Card = {
+      reference: 'ALT_CORE_B_OR_31_C',
+      name: { fr: 'Recrue Ordis' },
+      faction: { code: 'OR', name: 'Ordis' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'TOKEN', name: { fr: 'Jeton' } },
+      mainCost: null,
+      recallCost: null,
+      forestPower: 1,
+      mountainPower: 1,
+      oceanPower: 1,
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const vanillaTokenZero: Card = {
+      reference: 'ALT_CORE_B_AX_31_C',
+      name: { fr: 'Scarabée' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'TOKEN', name: { fr: 'Jeton' } },
+      mainCost: 0,
+      recallCost: 0,
+      forestPower: 2,
+      mountainPower: 2,
+      oceanPower: 2,
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const landmarkToken: Card = {
+      reference: 'ALT_EOLE_B_LY_99_C',
+      name: { fr: 'Jeton Repère' },
+      faction: { code: 'LY', name: 'Lyra' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'TOKEN_LANDMARK_PERMANENT', name: { fr: 'Jeton Repère' } },
+      mainCost: null,
+      recallCost: 2,
+      set: { reference: 'EOLE', name: 'Les Racines de la Corruption' },
+    };
+    const byRefMap: Record<string, Card> = {
+      [signatureToken.reference]: signatureToken,
+      [vanillaTokenNull.reference]: vanillaTokenNull,
+      [vanillaTokenZero.reference]: vanillaTokenZero,
+      [landmarkToken.reference]: landmarkToken,
+    };
+    const standardRules: FormatRules = {
+      code: 'standard',
+      label: 'Standard',
+      minCards: 39,
+      maxCards: 59,
+      allowBanned: false,
+      allowSuspended: false,
+      limits: { unique: 3, rare: 15, exalted: 3, maxCopiesPerName: 3, maxCopiesPerRarity: null },
+      sets: { allowed: ['CORE', 'FUGUE', 'EOLE'], forbidden: [] },
+      bannedCards: [],
+      suspendedCards: [],
+    };
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ ref: signatureToken.reference, card_lang: 'fr' }));
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: { isLoggedIn: signal(false), login: vi.fn() } },
+        { provide: DecksApiService, useValue: { listAllMine: () => of([]), addCardToDeck: () => of(undefined) } },
+        { provide: FormatsService, useValue: { rulesFor: (code: string) => (code === 'standard' ? standardRules : null) } },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: (r: string) => of(byRefMap[r]),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    // FUGUE Signature Token: Reserve cost badge shown, Hand cost hidden, format verdicts hidden
+    expect(el.querySelector('.card-stats-row [title="Main"]')).toBeNull();
+    const reserveBadge = el.querySelector('.card-stats-row [title="Réserve"]');
+    expect(reserveBadge).not.toBeNull();
+    expect(reserveBadge?.getAttribute('aria-label')).toBe('Réserve 2');
+    expect(reserveBadge?.textContent?.trim()).toBe('2');
+    expect(el.textContent).not.toContain('Autorisée en');
+
+    // Vanilla Token with null recallCost: neither Hand nor Reserve cost badge shown
+    queryParams$.next(convertToParamMap({ ref: vanillaTokenNull.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.querySelector('.card-stats-row [title="Main"]')).toBeNull();
+    expect(el.querySelector('.card-stats-row [title="Réserve"]')).toBeNull();
+
+    // Vanilla Token with legacy 0/0 costs: neither Hand nor Reserve cost badge shown
+    queryParams$.next(convertToParamMap({ ref: vanillaTokenZero.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.querySelector('.card-stats-row [title="Main"]')).toBeNull();
+    expect(el.querySelector('.card-stats-row [title="Réserve"]')).toBeNull();
+
+    // TOKEN_LANDMARK_PERMANENT: Reserve cost badge stays hidden
+    queryParams$.next(convertToParamMap({ ref: landmarkToken.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.querySelector('.card-stats-row [title="Main"]')).toBeNull();
+    expect(el.querySelector('.card-stats-row [title="Réserve"]')).toBeNull();
+  });
+
+  it('hides Unique search CTA on Spells/Exalted, caps Unique physical collection stepper at 1, marks Unique art decorative, adds aria-label to cost digits, and shows Unique links (V-H8, V-M18, V-M19, V-L7)', async () => {
+    const spellCard: Card = {
+      reference: 'ALT_CORE_B_AX_20_C',
+      name: { fr: 'Boule de feu' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'SPELL', name: { fr: 'Sort' } },
+      mainEffect: { fr: 'Coût {2} : Piochez.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const exaltedChar: Card = {
+      reference: 'ALT_DUSTER_B_LY_98_E',
+      name: { fr: 'Exalté' },
+      faction: { code: 'LY', name: 'Lyra' },
+      rarity: { reference: 'EXALTED' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      set: { reference: 'DUSTER', name: 'Les Graines de l’Unité' },
+    };
+    const uniqueCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_U_42',
+      name: { fr: 'Élémentaire de Kélon' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'UNIQUE' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const byRefMap: Record<string, Card> = {
+      [spellCard.reference]: spellCard,
+      [exaltedChar.reference]: exaltedChar,
+      [uniqueCard.reference]: uniqueCard,
+    };
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ ref: spellCard.reference, card_lang: 'fr' }));
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: AuthService, useValue: { isLoggedIn: signal(true), login: vi.fn() } },
+        { provide: CollectionService, useValue: { enabled: signal(true), quantity: () => 0, set: vi.fn(), lastError: signal(0) } },
+        { provide: FavoritesService, useValue: { enabled: signal(false), has: () => false, toggle: vi.fn(), lastError: signal(0) } },
+        { provide: DecksApiService, useValue: { listAllMine: () => of([]), addCardToDeck: () => of(undefined), formats: () => of([]) } },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: (r: string) => of(byRefMap[r]),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    // Circled cost digit carries role="img" and aria-label="2"
+    const digit = el.querySelector('.card-cost-digit');
+    expect(digit?.getAttribute('role')).toBe('img');
+    expect(digit?.getAttribute('aria-label')).toBe('2');
+
+    // Spell hides Unique CTA in Prints tab
+    (fixture.componentInstance as unknown as { activeTab: { set: (v: string) => void } }).activeTab.set('prints');
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Chercher des variantes Uniques');
+
+    // Exalted Character hides Unique CTA in Prints tab
+    queryParams$.next(convertToParamMap({ ref: exaltedChar.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Chercher des variantes Uniques');
+
+    // Unique card: decorative art inside button, Copy image button, stepper max=1, and base/sibling links
+    queryParams$.next(convertToParamMap({ ref: uniqueCard.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.querySelector('button.card-detail-art-btn ac-unique-card')?.getAttribute('aria-hidden')).toBe('true');
+    expect(el.textContent).toContain('Copier l’image');
+    expect(el.querySelector('a[href*="ALT_CORE_B_AX_04_C"]')).not.toBeNull();
+    expect(el.querySelector('.card-unique-links a[href*="UNIQUE"]')).not.toBeNull();
+    const stepperCmp = fixture.debugElement.query((d) => d.name === 'ac-stepper')?.componentInstance as { max: () => number };
+    expect(stepperCmp.max()).toBe(1);
   });
 });

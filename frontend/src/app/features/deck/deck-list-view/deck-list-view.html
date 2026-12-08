@@ -52,6 +52,7 @@
   <ac-deck-section appearance="flat" [title]="g.label" [count]="g.count">
     @for (l of g.lines; track l.card.reference) {
       <ac-deck-row
+        [zoomable]="true"
         [card]="l.card"
         [quantity]="l.quantity"
         [max]="altArts?.maxFor(l.card, false) ?? deck.maxFor(l.card)"
@@ -59,6 +60,7 @@
         [warning]="altArts?.warnings()?.get(l.card.reference) ?? null"
         [readonly]="readonly() || locked() || !deck.steppersShown()"
         (quantityChange)="setQuantity(l.card, $event)"
+        (zoom)="zoom(l.card)"
       />
     }
   </ac-deck-section>

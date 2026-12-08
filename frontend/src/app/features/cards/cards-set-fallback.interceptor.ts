@@ -5,18 +5,19 @@ import { setOfReference } from '../shared/domain/card-art';
 interface CardLike {
   reference?: string;
   cardReference?: string;
-  set?: { reference?: string } | null;
+  set?: { reference?: string } | string | null;
 }
 
 function withFilledSet(item: unknown): { value: unknown; changed: boolean } {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return { value: item, changed: false };
   const card = item as CardLike;
   const ref = typeof card.reference === 'string' ? card.reference : typeof card.cardReference === 'string' ? card.cardReference : null;
-  if ((!card.set || !card.set.reference) && ref) {
-    const setRef = setOfReference(ref);
+  const existingSet = card.set && typeof card.set === 'object' ? card.set : null;
+  if (!existingSet?.reference && ref) {
+    const setRef = (typeof card.set === 'string' && card.set.trim()) || setOfReference(ref);
     if (setRef) {
       return {
-        value: { ...card, set: { ...(card.set ?? {}), reference: setRef } },
+        value: { ...card, set: { ...(existingSet ?? {}), reference: setRef } },
         changed: true,
       };
     }

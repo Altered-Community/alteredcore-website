@@ -11,7 +11,7 @@ import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
 import { FACTIONS, factionName } from '../../../ui/metier';
 import { cardBackUrl, cardImageUrl, factionOfReference, isOutOfFactionReference, rarityOfReference, setOfReference } from '../../shared/domain/card-art';
-import { CARD_SETS, RARITY_OPTIONS } from '../../shared/domain/card-filters';
+import { CARD_SETS, NON_UNIQUE_RARITIES, RARITY_OPTIONS, defaultSetsFor, setName } from '../../shared/domain/card-filters';
 import {
   CollectionService,
   type PlaysetCard,
@@ -19,7 +19,7 @@ import {
   type PlaysetCardsSummary,
   type PlaysetSummaryBucket,
 } from '../../shared/domain/collection.service';
-import { rarityFromReference } from '../../shared/domain/models';
+import { localizedText, rarityFromReference } from '../../shared/domain/models';
 
 export type PlaysetCopiesBucket = '0' | '1-2' | '3' | '4plus';
 
@@ -99,8 +99,6 @@ interface HeatmapModel {
   grand: PlaysetStats;
 }
 
-const PLAYSET_EXCLUDED_SETS = new Set(['COREKS', 'FUGUE']);
-const ALL_DASHBOARD_RARITIES = ['COMMON', 'RARE', 'EXALTED'] as const;
 const CANONICAL_BOOSTER_RE = /^ALT_([^_]+)_B_(.+)$/;
 const FOLDED_PRODUCTS = ['B', 'A', 'P'] as const;
 
@@ -142,7 +140,7 @@ export class PlaysetPage {
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly collectionEnabled = computed(() => this.bootstrap.flags().collectionMode);
 
-  protected readonly playsetSets = CARD_SETS.filter((s) => !PLAYSET_EXCLUDED_SETS.has(s.reference)).map((s) => ({
+  protected readonly playsetSets = defaultSetsFor('all').map((s) => ({
     ...s,
     icon: setIconClass(s.reference),
   }));
@@ -156,7 +154,7 @@ export class PlaysetPage {
   ];
 
   // Dashboard rarity scope (multi-select, defaults to C + R + E)
-  protected readonly dashboardRarities = signal<string[]>([...ALL_DASHBOARD_RARITIES]);
+  protected readonly dashboardRarities = signal<string[]>([...NON_UNIQUE_RARITIES]);
 
   // Exploration multi-select filters (empty array = all / unfiltered)
   protected readonly selectedSets = signal<string[]>([]);
@@ -531,12 +529,7 @@ export class PlaysetPage {
   }
 
   protected cardName(c: PlaysetCard): string {
-    if (typeof c.name === 'string') return c.name;
-    if (c.name && typeof c.name === 'object') {
-      const loc = cardLocale();
-      return c.name[loc] ?? c.name['en'] ?? Object.values(c.name).find(Boolean) ?? c.reference;
-    }
-    return c.reference;
+    return localizedText(c.name, cardLocale()) || c.reference;
   }
 
   protected cardSetLabel(c: PlaysetCard): string {
@@ -544,7 +537,7 @@ export class PlaysetPage {
       typeof c.cardSet === 'string'
         ? c.cardSet
         : c.cardSet?.reference || setOfReference(c.reference);
-    return CARD_SETS.find((s) => s.reference === code)?.name ?? code;
+    return setName(code);
   }
 
   protected activeCardRef(c: PlaysetCard): string {

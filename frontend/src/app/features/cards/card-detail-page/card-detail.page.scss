@@ -93,14 +93,14 @@
 }
 
 .card-glyph {
-  font-family: 'Altered Icons', sans-serif;
+  font-family: var(--ac-card-icons);
   display: inline-block;
   line-height: 1;
   vertical-align: -0.08em;
 }
 
 .card-cost-digit {
-  font-family: 'Altered Circled', sans-serif;
+  font-family: var(--ac-card-circled);
   line-height: 1;
 }
 
@@ -121,6 +121,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ac-space-1-5);
+}
+
+.card-unique-links {
+  flex-wrap: wrap;
+  gap: var(--ac-space-2);
 }
 
 .card-detail-formats {

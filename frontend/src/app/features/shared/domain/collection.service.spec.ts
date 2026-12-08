@@ -355,11 +355,14 @@ describe('CollectionService relay operations', () => {
     const res = await saveP;
     expect(res.totalQty).toBe(4);
     expect(res.text).toBe('3 ALT_CORE_B_AX_01_C');
-    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(3);
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(4);
+    expect(service.foilQuantity('ALT_CORE_B_AX_01_C')).toBe(1);
 
-    // Subsequent unit set() targets non-foil id 11, never foil id 99.
-    service.set('ALT_CORE_B_AX_01_C', 4);
-    http.expectOne('/api/v1/services/collection/api/collection/11').flush({ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 4 });
+    // Subsequent unit set() targets non-foil id 11 (5 total - 1 foil = 4 non-foil), never foil id 99.
+    service.set('ALT_CORE_B_AX_01_C', 5);
+    const unitPatch = http.expectOne('/api/v1/services/collection/api/collection/11');
+    expect(unitPatch.request.body).toEqual({ quantity: 4 });
+    unitPatch.flush({ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 4 });
   });
 
   it('does not retry non-transient HTTP 404/409/422 errors during replaceCollection (NSC-004)', async () => {
@@ -448,5 +451,41 @@ describe('CollectionService session isolation', () => {
     // Queued PATCH for alice must NOT fire for bob, and bob's state stays empty.
     http.expectNone('/api/v1/services/collection/api/collection/11');
     expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(0);
+  });
+
+  it('aggregates foil quantities into quantity(), preserves foil entries on non-foil edits, and deletes foil-only entries when lowered to 0', () => {
+    TestBed.flushEffects();
+    http.expectOne('/api/v1/services/collection/api/collection').flush([
+      { id: 99, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1, isFoil: true },
+      { id: 10, cardReference: 'ALT_CORE_B_AX_02_C', quantity: 2, isFoil: false },
+      { id: 12, cardReference: 'ALT_CORE_B_AX_02_C', quantity: 1, isFoil: true },
+    ]);
+
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(1);
+    expect(service.foilQuantity('ALT_CORE_B_AX_01_C')).toBe(1);
+    expect(service.quantity('ALT_CORE_B_AX_02_C')).toBe(3);
+
+    // Incrementing foil-only card from 1 -> 2 creates 1 non-foil entry while keeping foil intact.
+    service.set('ALT_CORE_B_AX_01_C', 2);
+    const postReq = http.expectOne('/api/v1/services/collection/api/collection');
+    expect(postReq.request.method).toBe('POST');
+    expect(postReq.request.body).toEqual({ cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1, isFoil: false });
+    postReq.flush({ id: 101, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1, isFoil: false });
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(2);
+
+    // Decrementing back to 1 deletes the non-foil entry and retains the foil entry.
+    service.set('ALT_CORE_B_AX_01_C', 1);
+    const delNonFoil = http.expectOne('/api/v1/services/collection/api/collection/101');
+    expect(delNonFoil.request.method).toBe('DELETE');
+    delNonFoil.flush(null);
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(1);
+
+    // Decrementing foil-only card to 0 deletes the foil entry directly.
+    service.set('ALT_CORE_B_AX_01_C', 0);
+    const delFoil = http.expectOne('/api/v1/services/collection/api/collection/99');
+    expect(delFoil.request.method).toBe('DELETE');
+    delFoil.flush(null);
+    expect(service.quantity('ALT_CORE_B_AX_01_C')).toBe(0);
+    expect(service.foilQuantity('ALT_CORE_B_AX_01_C')).toBe(0);
   });
 });

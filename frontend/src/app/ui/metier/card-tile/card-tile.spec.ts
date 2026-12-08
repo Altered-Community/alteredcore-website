@@ -30,4 +30,35 @@ describe('AcCardTile', () => {
     expect(el.querySelector('.qty')).toBeNull();
     expect(el.getAttribute('aria-label')).toBe('Le Kraken');
   });
+
+  it('marks nested Unique card decorative inside zoom button and exposes accessible summary via aria-describedby (V-M19)', () => {
+    const uniqueCard = {
+      reference: 'ALT_CORE_B_AX_04_U_42',
+      name: { fr: 'Élémentaire de Kélon' },
+      faction: { code: 'AX' },
+      mainCost: 2,
+      recallCost: 3,
+      forestPower: 1,
+      mountainPower: 2,
+      oceanPower: 0,
+      mainEffect: { fr: '{J} Piochez une carte.' },
+    } as unknown as Card;
+    const fixture = TestBed.createComponent(AcCardTile);
+    fixture.componentRef.setInput('card', uniqueCard);
+    fixture.componentRef.setInput('zoomable', true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const zoomBtn = el.querySelector<HTMLButtonElement>('button.visual.zoom')!;
+    const uniqueEl = zoomBtn.querySelector('ac-unique-card')!;
+    expect(uniqueEl.getAttribute('aria-hidden')).toBe('true');
+
+    const descId = zoomBtn.getAttribute('aria-describedby');
+    expect(descId).toBeTruthy();
+    const summary = el.querySelector(`#${descId}`);
+    expect(summary).not.toBeNull();
+    expect(summary!.closest('button')).toBeNull();
+    expect(summary!.textContent).toContain('Forêt 1');
+    expect(summary!.textContent).toContain('Piochez une carte.');
+  });
 });

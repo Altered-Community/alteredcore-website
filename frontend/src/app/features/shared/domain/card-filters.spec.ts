@@ -6,18 +6,22 @@ import {
   typeOptionOf,
   typeOptionsFor,
   ALL_CARDS_SETS,
+  NON_UNIQUE_RARITIES,
   ORDER_OPTIONS,
   activeFilterCount,
   defaultEnvironment,
   defaultFilters,
+  defaultSetsFor,
   effectAt,
   emptySupport,
   filterChips,
   hasInvalidNumericFilters,
   newEffectBlock,
   parseCostExpression,
+  rarityLabel,
   rarityOptionsFor,
   removeChip,
+  setName,
   setsFor,
   toSearchParams,
   withEditedEffect,
@@ -386,5 +390,54 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
     expect(chipIds).toEqual(expect.arrayContaining(['isErrated', 'costRelation']));
     expect(removeChip(f, 'isErrated').isErrated).toBe(false);
     expect(removeChip(f, 'costRelation').costRelation).toBe('');
+
+    // Decision 3A: isErrated chip is hidden on account tabs while costRelation remains active on collection/owned.
+    expect(filterChips(f, 'collection').map((c) => c.id)).not.toContain('isErrated');
+    expect(filterChips(f, 'owned').map((c) => c.id)).not.toContain('isErrated');
+    expect(filterChips(f, 'collection').map((c) => c.id)).toContain('costRelation');
+    expect(filterChips(f, 'owned').map((c) => c.id)).toContain('costRelation');
+    expect(filterChips(f, 'favorites').map((c) => c.id)).not.toContain('costRelation');
+  });
+
+  it('defaults browse mode types to [] (incl. Heroes & Tokens) while editor mode forces deckable types even when cleared', () => {
+    expect(defaultFilters('all', null, true).types).toEqual([]);
+    expect(defaultFilters('owned', null, true).types).toEqual([]);
+    expect(defaultFilters('all', null, false).types).toEqual(['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
+
+    const empty = { ...defaultFilters('all', null, false), types: [] };
+    expect(toSearchParams(empty, 'AX', 1, 36, false).types).toEqual(['CHARACTER', 'SPELL', 'LANDMARK_PERMANENT', 'EXPEDITION_PERMANENT']);
+    expect(toSearchParams(empty, null, 1, 36, true).types).toEqual([]);
+
+    // Neutral faction chip label fallback.
+    expect(filterChips({ ...defaultFilters('all', null, true), factions: ['NE'] }, 'all').find((c) => c.id === 'factions')?.label).toBe('Neutre');
+  });
+
+  it('exports shared set, rarity, and legacy-permanent cardType helpers for secondary catalog pages (V-L3)', () => {
+    expect(NON_UNIQUE_RARITIES).toEqual(['COMMON', 'RARE', 'EXALTED']);
+    expect(defaultSetsFor('all').map((s) => s.reference)).toEqual(['EOLE', 'DUSTER', 'CYCLONE', 'BISE', 'ALIZE', 'CORE']);
+    expect(defaultSetsFor('collection').map((s) => s.reference)).toContain('COREKS');
+    expect(defaultSetsFor('collection').map((s) => s.reference)).not.toContain('FUGUE');
+    expect(setName('CORE')).toBe('Au-delà des portes');
+    expect(setName('UNKNOWN_SET')).toBe('UNKNOWN_SET');
+
+    expect(cardTypeCodes(['LANDMARK_PERMANENT'])).toEqual(['LANDMARK_PERMANENT']);
+    expect(cardTypeCodes(['LANDMARK_PERMANENT'], { includeLegacyPermanent: true })).toEqual(['LANDMARK_PERMANENT', 'PERMANENT']);
+    expect(cardTypeCodes(['LANDMARK_PERMANENT', 'TOKEN'], { includeLegacyPermanent: true })).toEqual([
+      'LANDMARK_PERMANENT',
+      'PERMANENT',
+      'TOKEN',
+      'TOKEN_LANDMARK_PERMANENT',
+      'TOKEN_MANA',
+    ]);
+
+    expect(rarityLabel('C')).toBe('Commune');
+    expect(rarityLabel('COMMON')).toBe('Commune');
+    expect(rarityLabel('R')).toBe('Rare');
+    expect(rarityLabel('R2')).toBe('Rare');
+    expect(rarityLabel('F')).toBe('Rare');
+    expect(rarityLabel('E')).toBe('Exaltée');
+    expect(rarityLabel('U')).toBe('Unique');
+    expect(rarityLabel('UNIQUE')).toBe('Unique');
+    expect(rarityLabel('CUSTOM')).toBe('CUSTOM');
   });
 });

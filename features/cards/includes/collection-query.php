@@ -31,39 +31,25 @@ function cacParseCostRelation(array $get): ?string
 }
 
 /**
- * Normalize an optional boolean query parameter (`true`/`1` or `false`/`0`).
- */
-function cacParseBoolFilter(array $get, string $key): ?bool
-{
-    if (!array_key_exists($key, $get)) return null;
-    $raw = $get[$key];
-    if (is_array($raw)) $raw = $raw[0] ?? null;
-    if (is_bool($raw)) return $raw;
-    if (!is_scalar($raw)) return null;
-    return match (strtolower(trim((string)$raw))) {
-        'true', '1'  => true,
-        'false', '0' => false,
-        default      => null,
-    };
-}
-
-/**
  * Single-pass collection query planner returning the upstream query string plus any local filters
- * (`cardType`, `subTypes`, `name`, disjoint numeric lists, `costRelation`, `isErrated`) enforced in PHP.
+ * (`cardType`, `variation`, `subTypes`, `name`, disjoint numeric lists, `costRelation`) enforced in PHP.
  *
  * `name` is kept local because upstream `collection-api` runs SQL `LIKE` on PostgreSQL (case- and
  * accent-sensitive on unpatched deployments), whereas the proxy matches case- and accent-insensitively.
+ * `isErrated` is ignored because upstream `CollectionCardView` does not expose it.
  *
- * @return array{query: string, localTypes: ?list<string>, localSubTypes: ?list<string>, localName: ?string, localNumeric: array<string, list<int>>, localCostRelation: ?string, localErrated: ?bool}
+ * @return array{query: string, localTypes: ?list<string>, localVariations: ?list<string>, localSubTypes: ?list<string>, localName: ?string, localNumeric: array<string, list<int>>, localCostRelation: ?string}
  */
 function cacPlanCollectionQuery(array $get): array
 {
-    $arrays = ['faction', 'rarity', 'variation', 'cardSet'];
+    $arrays = ['faction', 'rarity', 'cardSet'];
     $types = cacCollectionValues($get, 'cardType');
     if (count($types) === 1) $arrays[] = 'cardType';
+    $variations = cacCollectionValues($get, 'variation');
     $subTypes = cacCollectionValues($get, 'subTypes');
-    // No isBanned/isSuspended: banned/suspended status is per format group, so format-agnostic search ignores it.
+    // No isBanned/isSuspended/isErrated: banned/suspended are per-format, and CollectionCardView lacks isErrated.
     $scalar = ['isFoil', 'cardReference', 'locale'];
+    if (count($variations) === 1) $scalar[] = 'variation';
     if (count($subTypes) === 1) $scalar[] = 'subTypes';
 
     $rawName = $get['name'] ?? null;
@@ -85,11 +71,11 @@ function cacPlanCollectionQuery(array $get): array
     return [
         'query'             => implode('&', $parts),
         'localTypes'        => count($types) > 1 ? $types : null,
+        'localVariations'   => count($variations) > 1 ? $variations : null,
         'localSubTypes'     => count($subTypes) > 1 ? $subTypes : null,
         'localName'         => $localName,
         'localNumeric'      => $numPlan['localFilters'],
         'localCostRelation' => cacParseCostRelation($get),
-        'localErrated'      => cacParseBoolFilter($get, 'isErrated'),
     ];
 }
 

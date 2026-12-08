@@ -557,4 +557,96 @@ describe('CardCatalogService', () => {
       resetRuntimeConfigForTests();
     }
   });
+
+  it('maps collectorNumber, reserve, permanent, and OOF transfuge on CardV2 -> Card', () => {
+    let cards: Card[] = [];
+    catalog.search({ q: 'sierra' }).subscribe((r) => (cards = r.member));
+    http.expectOne((r) => r.url.endsWith('/api/v2/search')).flush({
+      iter: { total: 2, page: 1 },
+      cards: [
+        {
+          reference: 'ALT_CORE_B_OR_85_C',
+          name: { en_US: 'Waru' },
+          faction: { code: 'OR', name: 'Ordis' },
+          cardType: { reference: 'HERO' },
+          rarity: { reference: 'COMMON' },
+          collectorNumber: 'BTG-085-H',
+          reserve: 2,
+          permanent: 3,
+        },
+        {
+          reference: 'ALT_EOLE_B_AX_107_U_297',
+          name: { en_US: 'Kelon' },
+          faction: { code: 'OR', name: 'Ordis' },
+          cardType: { reference: 'CHARACTER' },
+          rarity: { reference: 'UNIQUE' },
+          collectorNumber: 'ROC-107-U-297',
+        },
+      ],
+    });
+    expect(cards[0]).toMatchObject({ collectorNumberFormatedId: 'BTG-085-H', reserve: 2, permanent: 3 });
+    expect(cards[0].transfuge).toBeUndefined();
+    expect(cards[1]).toMatchObject({ collectorNumberFormatedId: 'ROC-107-U-297', transfuge: true });
+  });
+
+  it('computes matchCount for duplicated/overlapping effect blocks during narrowing and includes {I} support triggers', async () => {
+    const { buildEffectsFilteredParams, toAbilityRefs } = await import('./card-catalog.service');
+    const hp = buildEffectsFilteredParams(
+      {
+        effects: [
+          { triggers: [], conditions: [], effects: [90] },
+          { triggers: [], conditions: [], effects: [90] },
+        ],
+      },
+      1,
+      { triggers: [], conditions: [], effects: [90] },
+      'triggers',
+    );
+    expect(hp.get('effect[0][matchCount]')).toBe('2');
+    expect(hp.get('editing')).toBe('trigger:1');
+
+    // Empty new slot does not bump sibling matchCount.
+    const hpEmpty = buildEffectsFilteredParams(
+      {
+        effects: [
+          { triggers: [], conditions: [], effects: [90] },
+          { triggers: [], conditions: [], effects: [] },
+        ],
+      },
+      1,
+      { triggers: [], conditions: [], effects: [] },
+      'triggers',
+    );
+    expect(hpEmpty.has('effect[0][matchCount]')).toBe(false);
+
+    // Rules 5.0 {I} support trigger icon is surfaced with its glyph and title.
+    const supportTriggers = toAbilityRefs([{ alteredId: 999, text: { fr: '{I}' } }]);
+    expect(supportTriggers).toHaveLength(1);
+    expect(supportTriggers[0]).toMatchObject({ id: 999, glyph: '\ue02f', text: 'Capacité de soutien' });
+  });
+
+  it('supports all 5 locales in V2 name sorting and keyword code expansion', async () => {
+    const { setSiteLocale } = await import('../../../core/i18n/locale.service');
+    try {
+      setSiteLocale('de');
+      const hp = buildUnifiedSearchParams({ order: 'name-asc' });
+      expect(hp.get('sort')).toBe('name:de_DE:asc');
+
+      let found: Card[] = [];
+      catalog.search({ q: 'test', locale: 'de' }).subscribe((r) => (found = r.member));
+      http.expectOne((r) => r.url.endsWith('/api/v2/search')).flush({
+        iter: { total: 1, page: 1 },
+        cards: [
+          {
+            reference: 'ALT_CORE_B_AX_04_U_1',
+            name: { de_DE: 'Kelon' },
+            mainEffect: { de_DE: 'Erhalte [FLEETING].', es_ES: 'Gana [FLEETING].' },
+          },
+        ],
+      });
+      expect(found[0].mainEffect).toEqual({ de: 'Erhalte [Vergänglich].', es: 'Gana [Fugacidad].' });
+    } finally {
+      setSiteLocale('fr');
+    }
+  });
 });

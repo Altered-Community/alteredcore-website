@@ -35,6 +35,7 @@ function dataUrl(blob: Blob): Promise<string> {
 export class AcUniqueSnapshot {
   private readonly doc = inject(DOCUMENT);
   private fontCss?: Promise<string>;
+  private preloaded = false;
   private readonly cache = new Map<string, Promise<string | null>>();
   private readonly refCounts = new Map<string, number>();
   /** Evicted entries still displayed by mounted tiles; revoked once their refCount drops to 0. */
@@ -80,6 +81,26 @@ export class AcUniqueSnapshot {
     });
     this.evict();
     return pending;
+  }
+
+  /** Eagerly loads `html-to-image` and embedded card fonts in the background so right-click / copy is instant. */
+  preload(): void {
+    if (this.preloaded || typeof window === 'undefined' || typeof fetch !== 'function') return;
+    this.preloaded = true;
+    void import('html-to-image').catch(() => undefined);
+    void this.fonts().catch(() => undefined);
+  }
+
+  /** Returns the PNG `Blob` for a unique card node, reusing the cached snapshot when available. */
+  async snapshotBlob(key: string, node: HTMLElement): Promise<Blob | null> {
+    const url = await this.snapshot(key, node);
+    if (!url) return null;
+    try {
+      const res = await fetch(url);
+      return res.ok ? await res.blob() : null;
+    } catch {
+      return null;
+    }
   }
 
   private evict(): void {
@@ -154,5 +175,18 @@ export class AcUniqueSnapshot {
         throw e;
       });
     return this.fontCss;
+  }
+}
+
+/** Copies a PNG blob to the system clipboard; returns `false` when ClipboardItem is unavailable or rejected. */
+export async function copyPngBlobToClipboard(blob: Blob): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+    return false;
+  }
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+    return true;
+  } catch {
+    return false;
   }
 }

@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, input, output, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { isAccountSource, type CardSource } from '../../shared/domain/card-filters';
+import { isUniqueReference } from '../../shared/domain/card-art';
 import { addBlockedReason } from '../../shared/domain/format-rules';
 import { formatInfo } from '../../shared/domain/formats';
 import { DeckStore } from '../../shared/domain/deck-store';
@@ -21,7 +21,7 @@ import { EditorAltArts } from '../../editor/editor-alt-arts';
 @Component({
   selector: 'app-search-results',
   host: { '[style.--app-card-cols]': 'columns()' },
-  imports: [AcCardTile, AcDeckRow, AcInfiniteSentinel, AcButton, AcIconButton, RouterLink, AcVirtualGrid, AcSkeleton],
+  imports: [AcCardTile, AcDeckRow, AcInfiniteSentinel, AcButton, AcIconButton, AcVirtualGrid, AcSkeleton],
   templateUrl: './search-results.html',
   styleUrl: './search-results.scss',
 })
@@ -85,7 +85,7 @@ export class SearchResults {
   }
 
   protected maxOf(card: Card): number {
-    if (this.browse()) return COLLECTION_MAX;
+    if (this.browse()) return isUniqueReference(card.reference) ? 1 : COLLECTION_MAX;
     return this.altArts ? this.altArts.maxFor(card, true) : this.deck.maxFor(card);
   }
 

@@ -41,13 +41,16 @@ export class FiltersSheetOverlay {
   constructor() {
     this.ref.title.set(FILTERS_TITLE);
     this.ref.subtitle.set(SOURCE_LABEL[this.ref.data.source]);
-    this.ref.headerAction.set({ label: $localize`:@@search.card.reset:Réinitialiser`, run: () => this.draft.set(defaultFilters(this.ref.data.source, this.ref.data.format)) });
+    this.ref.headerAction.set({
+      label: $localize`:@@search.card.reset:Réinitialiser`,
+      run: () => this.draft.set(defaultFilters(this.ref.data.source, this.ref.data.format, !!this.ref.data.factionFilter)),
+    });
   }
 
   editEffect(index: EffectSlot): void {
     const effect = effectAt(this.draft(), index);
     if (!effect) return;
-    openEffectEditorStep(this.ref, { effect, index, query: toSearchParams(this.draft(), this.ref.data.faction, 1, 1) })
+    openEffectEditorStep(this.ref, { effect, index, query: toSearchParams(this.draft(), this.ref.data.faction, 1, 1, !!this.ref.data.factionFilter) })
       .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((next) => this.draft.set(withEditedEffect(this.draft(), index, next)));
   }
