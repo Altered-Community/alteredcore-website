@@ -3,6 +3,7 @@
 require_once __DIR__ . '/functions.php';
 initLang();
 checkMaintenance();
+kcSilentSsoRedirect();
 trackPageView();
 $lang        = getLang();
 $currentPage = basename($_SERVER['PHP_SELF'], '.php');
