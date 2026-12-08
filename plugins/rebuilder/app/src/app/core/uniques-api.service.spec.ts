@@ -335,6 +335,16 @@ describe('unified /api/v2/search', () => {
 
   afterEach(() => http.verify());
 
+  it('sends a collector number typed in the search box as collectorNumber[], not name', () => {
+    const unified = buildUnifiedSearchParams({ q: ' roc-ax-106-u-5 ' });
+    expect(unified.getAll('collectorNumber[]')).toEqual(['ROC-AX-106-U-5']);
+    expect(unified.has('name')).toBe(false);
+    const uniques = buildUniquesParams({ ...QUERY, name: 'ROC-106-U-5' }, null, 36);
+    expect(uniques.getAll('collectorNumber[]')).toEqual(['ROC-106-U-5']);
+    expect(uniques.has('name')).toBe(false);
+    expect(buildUniquesParams({ ...QUERY, name: 'Sierra & Oddball' }, null, 36).get('name')).toBe('Sierra & Oddball');
+  });
+
   it('builds /api/v2/search params with localized name sort, variations excluding kickstarter, and >15 stats', () => {
     const hp = buildUnifiedSearchParams({
       page: 2,

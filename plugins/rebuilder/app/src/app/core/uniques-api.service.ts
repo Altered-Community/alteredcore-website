@@ -3,7 +3,7 @@ import { Service, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, shareReplay, switchMap, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import type { AbilityRef } from './card-filters';
-import { type CardSuggestion, looksLikeReference, toSuggestions } from './card-suggestions';
+import { type CardSuggestion, looksLikeCollectorNumber, looksLikeReference, toSuggestions } from './card-suggestions';
 import { ICONS, richText } from './card-text';
 import { contentLocale } from './locale';
 import type { Card, CardCollection, CardOrder, CardSearchParams, HeroGroup, Locale, Localized } from './models';
@@ -432,8 +432,7 @@ export function buildUnifiedSearchParams(params: CardSearchParams): HttpParams {
     .set('limit', String(params.itemsPerPage ?? 36));
   const sort = sortParam(params.order, params.locale ?? contentLocale());
   if (sort) hp = hp.set('sort', sort);
-  const name = params.q?.trim();
-  if (name) hp = hp.set('name', name);
+  hp = appendNameOrCollectorNumber(hp, params.q);
   // Effect text of the non-Unique prints: the API leaves the Uniques out of the results with it.
   const effectText = params.effectText?.trim();
   if (effectText) hp = hp.set('effectText', effectText);
@@ -501,10 +500,16 @@ function appendStatValues(hp: HttpParams, param: string, values: number[] | unde
   return hp;
 }
 
+/** The search box: a collector number (`ROC-AX-106-U-5`) as `collectorNumber[]`, anything else as `name`. */
+function appendNameOrCollectorNumber(hp: HttpParams, q: string | undefined): HttpParams {
+  const text = q?.trim();
+  if (!text) return hp;
+  return looksLikeCollectorNumber(text) ? hp.append('collectorNumber[]', text.toUpperCase()) : hp.set('name', text);
+}
+
 /** Name, factions, sets, subtypes, costs, cost relation, no-effect and format. */
 function appendCriteria(hp: HttpParams, query: UniquesQuery): HttpParams {
-  const name = query.name?.trim();
-  if (name) hp = hp.set('name', name);
+  hp = appendNameOrCollectorNumber(hp, query.name);
   for (const f of query.factions) hp = hp.append('faction[]', f);
   for (const s of query.sets) hp = hp.append('set[]', s);
   for (const st of query.subtypes ?? []) hp = hp.append('subTypes[]', st);

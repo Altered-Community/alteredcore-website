@@ -28,6 +28,17 @@ export function looksLikeReference(q: string): boolean {
 }
 
 /**
+ * A collector number, as printed on the card with the faction (`ROC-AX-106-U-5`, `BTG-AX-011-C`) or without it
+ * (`ROC-106-U-5`), or a family prefix (`ROC-AX-106`), any case. The `name` filter doesn't match those: they go to
+ * `collectorNumber[]`.
+ */
+const COLLECTOR_NUMBER = /^[A-Z]{3,6}(?:-[A-Z]{2})?-\d{1,4}(?:-[A-Z]{1,2}\d?(?:-\d+)?)?(?:-[A-Z]{2})?$/i;
+
+export function looksLikeCollectorNumber(q: string): boolean {
+  return COLLECTOR_NUMBER.test(q.trim());
+}
+
+/**
  * The canonical reference of a print: `guessCanonical`, or for an alt art / promo of a set the booster print of the same
  * set (`ALT_CORE_A_AX_04_R1` → `ALT_CORE_B_AX_04_R1`, `COREKS` → `CORE`).
  */

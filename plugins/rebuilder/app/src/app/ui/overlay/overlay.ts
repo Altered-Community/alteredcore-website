@@ -1,10 +1,11 @@
 import { Dialog, DIALOG_DATA } from '@angular/cdk/dialog';
-import { Overlay } from '@angular/cdk/overlay';
+import { Overlay, OverlayContainer } from '@angular/cdk/overlay';
 import { Service, InjectionToken, Injector, inject, signal, type Type } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
 import { Subject, filter, type Observable } from 'rxjs';
 import { AcBreakpointService } from '../layout.services';
 import { AcOverlayContainer } from './overlay-container/overlay-container';
+import { KeyboardInsetTracker } from './keyboard-inset';
 
 export interface AcOverlayConfig<D = unknown> {
   title: string;
@@ -117,7 +118,10 @@ export class AcOverlayService {
   private readonly dialog = inject(Dialog);
   private readonly overlay = inject(Overlay);
   private readonly breakpoints = inject(AcBreakpointService);
+  private readonly overlayContainer = inject(OverlayContainer);
   private readonly stack: AcOverlayRef[] = [];
+  /** Keeps the sheets and full-screen pages above the on-screen keyboard while an overlay is open. */
+  private readonly keyboard = new KeyboardInsetTracker(() => this.overlayContainer.getContainerElement());
   /** Resolves a programmatic close once the history entry pushed on open has been popped. */
   private pendingBack: (() => void) | null = null;
   /**
@@ -199,11 +203,12 @@ export class AcOverlayService {
           ? `min(${config.width ?? 520}px, calc(100vw - 32px))`
           : '100vw',
       maxWidth: '100vw',
+      // --ac-visible-height: what the on-screen keyboard leaves (KeyboardInsetTracker).
       height:
         mode === 'fullscreen'
-          ? '100dvh'
+          ? 'var(--ac-visible-height, 100dvh)'
           : mode === 'sheet' && config.sheetHeight === 'full'
-            ? 'calc(100dvh - 48px)'
+            ? 'calc(var(--ac-visible-height, 100dvh) - 48px)'
             : undefined,
       positionStrategy: position,
       panelClass: ['ac-overlay-pane', `ac-overlay-pane--${mode}`, ...(fill ? ['ac-overlay-pane--fill'] : []), ...(bare ? ['ac-overlay-pane--bare'] : [])],
@@ -267,6 +272,7 @@ export class AcOverlayService {
   /** Each open window and step gets a history entry, so the back button (Android / browser) closes the top one first. */
   private register(ref: AcOverlayRef): void {
     this.stack.push(ref);
+    this.keyboard.start();
     if (typeof history !== 'undefined') {
       history.pushState({ ...(history.state ?? {}), acOverlay: this.stack.length }, '');
     }
@@ -280,6 +286,7 @@ export class AcOverlayService {
       return;
     }
     const removed = this.stack.splice(i);
+    if (!this.stack.length) this.keyboard.end();
     removed.slice(1).forEach((r) => r.notifyClosed(undefined));
     const ownsEntry = typeof history !== 'undefined' && history.state?.acOverlay === i + removed.length;
     if (ownsEntry && this.yieldHistory) {

@@ -900,6 +900,15 @@ function CardSearch(cfg) {
         return expanded;
     }
 
+    // Collector number typed in the search box, uppercased, or null: as printed on the card, with
+    // the faction (ROC-AX-106-U-5, BTG-AX-011-C), or without it (ROC-106-U-5); a family prefix
+    // (ROC-AX-106) works too. uniques-search-api only: the name filter doesn't match it.
+    var COLLECTOR_NUMBER_RE = /^[A-Z]{3,6}(-[A-Z]{2})?-\d{1,4}(-[A-Z]{1,2}\d?(-\d+)?)?(-[A-Z]{2})?$/i;
+    function collectorNumberQuery() {
+        if (!UNIQUES_API_BASE || !filters.q || !COLLECTOR_NUMBER_RE.test(filters.q)) return null;
+        return filters.q.toUpperCase();
+    }
+
     // build direct API URL
     function buildApiUrl(page) {
         // Reference lookup: bypass all filters and collection scope
@@ -910,6 +919,12 @@ function CardSearch(cfg) {
             }
             return API_BASE + '/api/cards?reference=' + encodeURIComponent(filters.q.toUpperCase())
                 + '&page=' + page + '&itemsPerPage=' + PER_PAGE;
+        }
+        // Collector number lookup: same bypass as the reference above
+        var collectorNumber = collectorNumberQuery();
+        if (collectorNumber) {
+            return UNIQUES_API_BASE + '/api/v2/search?collectorNumber[]=' + encodeURIComponent(collectorNumber)
+                + '&page=' + page + '&limit=' + PER_PAGE;
         }
 
         if (_scopeFavoris && cfg.favApiUrl) return buildFavApiUrl(page);
@@ -1132,7 +1147,14 @@ function CardSearch(cfg) {
         var uPrimary = filters.sort === 'default' ? DEFAULT_SORT_1 : filters.sort;
         var uSort = UNIQUES_SORT_MAP[uPrimary];
         if (uSort) parts.push('sort=' + encodeURIComponent(uSort));
-        parts = parts.concat(_uniquesFilterParts());
+        // Collector number lookup bypasses every other filter, like the reference lookup in
+        // searchUnique(); kept here so a family prefix (ROC-AX-106) still pages by cursor.
+        var collectorNumber = collectorNumberQuery();
+        if (collectorNumber) {
+            parts.push('collectorNumber[]=' + encodeURIComponent(collectorNumber));
+        } else {
+            parts = parts.concat(_uniquesFilterParts());
+        }
         return UNIQUES_API_BASE + '/api/v2/cards?' + parts.join('&');
     }
 
@@ -1151,11 +1173,12 @@ function CardSearch(cfg) {
     // returns how many matching cards each subtype keeps. It ignores subTypes[] itself
     // (its values are OR'd), so picking one subtype keeps the others on offer.
     // null when the active tab/scope doesn't go through uniques-search-api (old Cards
-    // API, collection/favorites proxies, exact reference lookup): every subtype is
+    // API, collection/favorites proxies, exact reference or collector number lookup): every subtype is
     // offered then.
     function buildFacetsUrl() {
         if (!UNIQUES_API_BASE) return null;
         if (filters.q && /^ALT_[A-Z0-9_]+$/i.test(filters.q)) return null;
+        if (collectorNumberQuery()) return null;
         if (_tab === 'unique') {
             return UNIQUES_API_BASE + '/api/v2/search/facets?'
                 + ['kind=unique'].concat(_uniquesFilterParts()).join('&');
