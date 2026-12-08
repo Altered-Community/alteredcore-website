@@ -592,6 +592,10 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
   max-height: min(90dvh, 900px);
 }
 
+.ac-overlay-pane--dialog.ac-overlay-pane--bare {
+  max-height: min(calc(100dvh - 2 * var(--ac-space-4)), 920px);
+}
+
 .ac-overlay-pane--dialog.ac-overlay-pane--fill {
   max-height: none;
 }

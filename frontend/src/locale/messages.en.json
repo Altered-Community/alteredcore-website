@@ -1469,6 +1469,8 @@
     "cardZoom.altArts.ownedMany": "{$n} owned",
     "cardZoom.altArts.keysGroup": "Copies for {$label}",
     "cardZoom.altArts.slot": "Copy {$n}",
+    "cardZoom.altArts.previous": "Previous illustrations",
+    "cardZoom.altArts.next": "Next illustrations",
     "auth.error.httpUnavailable": "Network service unavailable.",
     "auth.error.loginFailed": "Login failed.",
     "auth.error.registerFailed": "Registration failed.",

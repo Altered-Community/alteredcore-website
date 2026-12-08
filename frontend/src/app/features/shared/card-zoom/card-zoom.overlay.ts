@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -12,6 +12,7 @@ import { localizedText, type DeckHero } from '../domain/models';
 import { OwnershipApiService, familyKey, type AltArtChoice } from '../domain/ownership-api.service';
 import { ALT_ART_PICKER_OPENER, type AltArtPickerData } from '../domain/alt-art-picker.token';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
+import { AcIcon } from '../../../ui/icon';
 import { AcCardTile } from '../../../ui/metier';
 import { copyPngBlobToClipboard } from '../../../ui/metier/unique-card/unique-snapshot';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
@@ -62,7 +63,7 @@ const REST_TILT: TiltState = {
 /** A card shown large, with a link to its sheet on the site (the site's card lightbox); in the editor, its copies. */
 @Component({
   selector: 'app-card-zoom',
-  imports: [RouterLink, AcCardTile, AcStepper, AcButton, AcIconButton],
+  imports: [RouterLink, AcCardTile, AcStepper, AcButton, AcIconButton, AcIcon],
   host: { class: 'ac-overlay-content', '(document:keydown)': 'onKey($event)' },
   templateUrl: './card-zoom.overlay.html',
   styleUrl: './card-zoom.overlay.scss',
@@ -97,6 +98,9 @@ export class CardZoomOverlay {
   private readonly currentCardRef = computed(() => this.data().card.reference);
   private readonly hasEditorBrush = computed(() => !!this.data().illustrations);
   private readonly cardTile = viewChild(AcCardTile);
+  private readonly altArtsList = viewChild<ElementRef<HTMLUListElement>>('altArtsList');
+  protected readonly altArtsScroll = signal({ overflow: false, left: false, right: false });
+  private lastAltArtCardRef = '';
   protected readonly copyImageBusy = signal(false);
   protected readonly copyImageStatus = signal<'idle' | 'copied' | 'error'>('idle');
   private copyStatusTimer?: ReturnType<typeof setTimeout>;
@@ -142,6 +146,8 @@ export class CardZoomOverlay {
   protected readonly labels = {
     previous: $localize`:@@cardZoom.previous:Carte précédente`,
     next: $localize`:@@cardZoom.next:Carte suivante`,
+    altArtsPrev: $localize`:@@cardZoom.altArts.previous:Illustrations précédentes`,
+    altArtsNext: $localize`:@@cardZoom.altArts.next:Illustrations suivantes`,
   };
   /** The site's card sheet (`/pages/card`, feature cards). */
   protected readonly detailQuery = computed(() => ({
@@ -231,6 +237,29 @@ export class CardZoomOverlay {
       });
       onCleanup(() => sub.unsubscribe());
     });
+
+    // Track horizontal overflow of the alt-art strip so fade masks and scroll buttons show only when needed.
+    effect((onCleanup) => {
+      const el = this.altArtsList()?.nativeElement;
+      const cardRef = this.currentCardRef();
+      const count = this.altArtItems().length;
+      if (!el || count === 0) {
+        this.altArtsScroll.set({ overflow: false, left: false, right: false });
+        return;
+      }
+      if (cardRef !== this.lastAltArtCardRef) {
+        this.lastAltArtCardRef = cardRef;
+        el.scrollLeft = 0;
+      }
+      this.syncAltArtsScroll();
+      const frameId = win ? win.requestAnimationFrame(() => this.syncAltArtsScroll()) : null;
+      const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.syncAltArtsScroll()) : null;
+      ro?.observe(el);
+      onCleanup(() => {
+        if (frameId !== null) win?.cancelAnimationFrame(frameId);
+        ro?.disconnect();
+      });
+    });
   }
 
   protected onStagePointerMove(event: PointerEvent): void {
@@ -252,6 +281,42 @@ export class CardZoomOverlay {
 
   protected onStagePointerLeave(): void {
     this.tilt.set(REST_TILT);
+  }
+
+  protected syncAltArtsScroll(): void {
+    const el = this.altArtsList()?.nativeElement;
+    if (!el) {
+      this.altArtsScroll.set({ overflow: false, left: false, right: false });
+      return;
+    }
+    const max = el.scrollWidth - el.clientWidth;
+    const next = {
+      overflow: max > 1,
+      left: el.scrollLeft > 1,
+      right: max > 1 && el.scrollLeft < max - 1,
+    };
+    const prev = this.altArtsScroll();
+    if (prev.overflow !== next.overflow || prev.left !== next.left || prev.right !== next.right) {
+      this.altArtsScroll.set(next);
+    }
+  }
+
+  protected scrollAltArts(dir: 1 | -1): void {
+    const el = this.altArtsList()?.nativeElement;
+    if (!el) return;
+    const step = Math.max(168, Math.round(el.clientWidth * 0.7));
+    el.scrollBy({ left: dir * step, behavior: this.prefersReducedMotion() ? 'auto' : 'smooth' });
+  }
+
+  protected onAltArtsWheel(event: WheelEvent): void {
+    const el = this.altArtsList()?.nativeElement;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    const max = el.scrollWidth - el.clientWidth;
+    if ((event.deltaY < 0 && el.scrollLeft <= 0) || (event.deltaY > 0 && el.scrollLeft >= max - 1)) return;
+    event.preventDefault();
+    el.scrollLeft += event.deltaY;
+    this.syncAltArtsScroll();
   }
 
   protected chooseDefaultAltArt(reference: string, rank: number): void {

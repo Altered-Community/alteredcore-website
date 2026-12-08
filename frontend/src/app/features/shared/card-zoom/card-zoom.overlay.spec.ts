@@ -478,4 +478,79 @@ describe('CardZoomOverlay', () => {
     const common = setup({ data: { card: SAMPLE_CARD }, loggedIn: false });
     expect((common.fixture.nativeElement as HTMLElement).querySelector('button.copy-image')).toBeNull();
   });
+
+  it('shows alt-art scroll controls and edge fades only on horizontal overflow, converts vertical wheel, and preserves scroll on selection', async () => {
+    const altArtChoices = vi.fn(() => of({ [SAMPLE_CARD.reference]: MULTI_CHOICE }));
+    const setAltArtPreference = vi.fn(() => of(undefined));
+    const { fixture } = setup({
+      data: { card: SAMPLE_CARD },
+      loggedIn: true,
+      ownershipActive: true,
+      altArtChoices,
+      setAltArtPreference,
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const list = el.querySelector('.alt-arts__list') as HTMLUListElement;
+    expect(list).not.toBeNull();
+    // Default jsdom dimensions (0/0) -> no overflow controls or fades.
+    expect(el.querySelector('.alt-arts__nav')).toBeNull();
+    expect(list.classList.contains('alt-arts__list--fade-left')).toBe(false);
+    expect(list.classList.contains('alt-arts__list--fade-right')).toBe(false);
+
+    // Simulate horizontal overflow (clientWidth 300, scrollWidth 480).
+    let scrollLeft = 0;
+    Object.defineProperty(list, 'clientWidth', { configurable: true, get: () => 300 });
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, get: () => 480 });
+    Object.defineProperty(list, 'scrollLeft', {
+      configurable: true,
+      get: () => scrollLeft,
+      set: (v: number) => {
+        scrollLeft = Math.max(0, Math.min(180, v));
+      },
+    });
+    const scrollBySpy = vi.fn(({ left }: ScrollToOptions) => {
+      scrollLeft = Math.max(0, Math.min(180, scrollLeft + (left ?? 0)));
+    });
+    list.scrollBy = scrollBySpy as unknown as typeof list.scrollBy;
+
+    list.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+
+    const navBtns = Array.from(el.querySelectorAll('.alt-arts__nav-btn')) as HTMLButtonElement[];
+    expect(navBtns).toHaveLength(2);
+    expect(navBtns[0].disabled).toBe(true);
+    expect(navBtns[1].disabled).toBe(false);
+    expect(list.classList.contains('alt-arts__list--fade-left')).toBe(false);
+    expect(list.classList.contains('alt-arts__list--fade-right')).toBe(true);
+
+    // Vertical wheel translates to horizontal scroll.
+    const wheel = new WheelEvent('wheel', { deltaY: 60, cancelable: true });
+    list.dispatchEvent(wheel);
+    fixture.detectChanges();
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(scrollLeft).toBe(60);
+    expect(navBtns[0].disabled).toBe(false);
+    expect(navBtns[1].disabled).toBe(false);
+    expect(list.classList.contains('alt-arts__list--fade-left')).toBe(true);
+    expect(list.classList.contains('alt-arts__list--fade-right')).toBe(true);
+
+    // Selecting an illustration key preserves the current horizontal scroll offset.
+    const secondKeys = Array.from(el.querySelectorAll('.alt-arts__item')[1].querySelectorAll('.ac-key')) as HTMLButtonElement[];
+    secondKeys[0].click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(scrollLeft).toBe(60);
+
+    // Clicking next button calls scrollBy and updates boundaries at the far right.
+    navBtns[1].click();
+    list.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(scrollBySpy).toHaveBeenCalledTimes(1);
+    expect(scrollLeft).toBe(180);
+    expect(navBtns[1].disabled).toBe(true);
+    expect(list.classList.contains('alt-arts__list--fade-right')).toBe(false);
+  });
 });

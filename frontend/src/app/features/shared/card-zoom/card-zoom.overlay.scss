@@ -1,14 +1,19 @@
 /* The arrows stand beside the card (the window is widened for them, see openCardZoom); the card, the controls and the link keep their width. */
 .ac-overlay-body {
   --arrow: calc(var(--ac-control-md) + var(--ac-space-2));
-  --tilt-pad-y: var(--ac-space-8);
+  --tilt-pad-y: var(--ac-space-4);
   --tilt-pad-x: var(--ac-space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--ac-space-3);
+  gap: var(--ac-space-2);
   /* Clearance so 3D tilt perspective overshoot isn't clipped by overflow-y: auto. */
   padding: var(--tilt-pad-y) var(--tilt-pad-x) 0;
+  overflow-x: hidden;
+  scrollbar-width: none;
   container-type: inline-size;
+}
+.ac-overlay-body::-webkit-scrollbar {
+  display: none;
 }
 .ac-overlay-body:has(> .viewer:last-child) {
   padding-bottom: var(--tilt-pad-y);
@@ -26,8 +31,8 @@
   align-items: stretch;
   gap: var(--ac-space-2);
   flex: 0 1 calc((100cqw - 2 * var(--side, 0px)) * 7 / 5);
-  /* Never smaller than 40 % of the screen: below that, the window scrolls. */
-  min-height: min(40dvh, (100cqw - 2 * var(--side, 0px)) * 7 / 5);
+  /* Never smaller than 30 % of the screen: below that, the window scrolls. */
+  min-height: min(30dvh, (100cqw - 2 * var(--side, 0px)) * 7 / 5);
 }
 .navigable {
   --side: var(--arrow);
@@ -43,6 +48,16 @@
     width: auto;
   }
 }
+@media (max-width: 767.98px) {
+  /* On compact screens the dialog isn't widened for arrows: keep controls and detail full width. */
+  .navigable {
+    .controls,
+    .copy-image,
+    .detail {
+      margin-inline: 0;
+    }
+  }
+}
 .arrow {
   position: relative;
   z-index: 1;
@@ -52,8 +67,8 @@
 .controls {
   display: flex;
   flex-direction: column;
-  gap: var(--ac-space-3);
-  padding: var(--ac-space-3) var(--ac-space-4);
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-2-5) var(--ac-space-3);
   border-radius: var(--ac-radius-dialog);
   background: var(--ac-color-surface);
 }
@@ -135,7 +150,14 @@
   font-weight: 700;
 }
 .alt-arts {
+  gap: var(--ac-space-1-5);
+}
+.alt-arts__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--ac-space-2);
+  min-height: 24px;
 }
 .alt-arts__title {
   margin: 0;
@@ -143,20 +165,100 @@
   font-weight: 700;
   color: var(--ac-color-text-muted);
 }
+.alt-arts__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  flex-shrink: 0;
+}
+.alt-arts__nav-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--ac-color-border-control);
+  border-radius: var(--ac-radius-pill);
+  background: var(--ac-color-surface);
+  color: var(--ac-color-text-2);
+  cursor: pointer;
+  transition:
+    background var(--ac-duration-fast),
+    border-color var(--ac-duration-fast),
+    color var(--ac-duration-fast),
+    opacity var(--ac-duration-fast);
+}
+.alt-arts__nav-btn::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+@media (hover: hover) {
+  .alt-arts__nav-btn:not(:disabled):hover {
+    background: var(--ac-color-bg-subtle);
+    border-color: var(--ac-color-primary);
+    color: var(--ac-color-primary);
+  }
+}
+.alt-arts__nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.alt-arts__nav-btn:focus-visible {
+  outline: 2px solid var(--ac-color-focus);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .alt-arts__nav {
+    display: none;
+  }
+}
 .alt-arts__list {
   display: flex;
-  gap: var(--ac-space-2);
+  gap: var(--ac-space-1-5);
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--ac-space-4);
+  scrollbar-width: none;
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 3px 2px 2px;
+}
+.alt-arts__list::-webkit-scrollbar {
+  display: none;
+}
+.alt-arts__list--fade-left {
+  mask-image: linear-gradient(to right, transparent, var(--ac-color-text) 20px, var(--ac-color-text));
+}
+.alt-arts__list--fade-right {
+  mask-image: linear-gradient(to left, transparent, var(--ac-color-text) 20px, var(--ac-color-text));
+}
+.alt-arts__list--fade-left.alt-arts__list--fade-right {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--ac-color-text) 20px,
+    var(--ac-color-text) calc(100% - 20px),
+    transparent
+  );
 }
 .alt-arts__item {
-  flex: 0 0 92px;
+  flex: 0 0 78px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--ac-space-1);
+  scroll-snap-align: start;
+}
+.alt-arts__item:first-child {
+  margin-left: auto;
+}
+.alt-arts__item:last-child {
+  margin-right: auto;
 }
 .alt-arts__item--unowned .alt-arts__thumb {
   opacity: 0.45;
@@ -164,10 +266,16 @@
 }
 .alt-arts__keys {
   width: 100%;
+  gap: var(--ac-space-1);
 }
 .alt-arts__keys .ac-key {
-  min-height: var(--ac-hit-min);
-  flex: 1 1 0;
+  --ac-key-height: var(--ac-hit-min);
+  --ac-key-edge: 3px;
+  padding: 0;
+  border-radius: var(--ac-radius-md);
+  font-size: var(--ac-font-size-small);
+  font-weight: 800;
+  line-height: 1;
 }
 .alt-arts__thumb {
   display: block;
@@ -181,6 +289,10 @@
   font: var(--ac-font-micro);
   color: var(--ac-color-text-muted);
   text-align: center;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .alt-arts__error {
   margin: 0;

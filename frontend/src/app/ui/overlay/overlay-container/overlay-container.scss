@@ -18,6 +18,9 @@
   box-shadow: none;
   overflow: visible;
 }
+:host(.ac-overlay--dialog.ac-overlay--bare) {
+  max-height: min(calc(100dvh - 2 * var(--ac-space-4)), 920px);
+}
 /* Title kept for screen readers and step focus. */
 :host(.ac-overlay--bare) .head {
   position: absolute;

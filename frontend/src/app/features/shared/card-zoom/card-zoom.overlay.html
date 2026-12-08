@@ -30,11 +30,47 @@
   </div>
   @if (altArtItems().length) {
     <section class="controls alt-arts" aria-labelledby="card-zoom-alt-arts-title">
-      <h3 id="card-zoom-alt-arts-title" class="alt-arts__title" i18n="@@cardZoom.altArts.title">Illustrations par défaut</h3>
-      <ul class="alt-arts__list">
+      <div class="alt-arts__head">
+        <h3 id="card-zoom-alt-arts-title" class="alt-arts__title" i18n="@@cardZoom.altArts.title">Illustrations par défaut</h3>
+        @if (altArtsScroll().overflow) {
+          <div class="alt-arts__nav">
+            <button
+              type="button"
+              class="alt-arts__nav-btn"
+              [attr.aria-label]="labels.altArtsPrev"
+              [disabled]="!altArtsScroll().left"
+              (click)="scrollAltArts(-1)"
+            >
+              <ac-icon name="chevron-left" [size]="16" />
+            </button>
+            <button
+              type="button"
+              class="alt-arts__nav-btn"
+              [attr.aria-label]="labels.altArtsNext"
+              [disabled]="!altArtsScroll().right"
+              (click)="scrollAltArts(1)"
+            >
+              <ac-icon name="chevron-right" [size]="16" />
+            </button>
+          </div>
+        }
+      </div>
+      <ul
+        #altArtsList
+        class="alt-arts__list"
+        [class.alt-arts__list--fade-left]="altArtsScroll().left"
+        [class.alt-arts__list--fade-right]="altArtsScroll().right"
+        (scroll)="syncAltArtsScroll()"
+        (wheel)="onAltArtsWheel($event)"
+      >
         @for (item of altArtItems(); track item.reference) {
           <li class="alt-arts__item" [class.alt-arts__item--unowned]="item.unowned">
-            <div class="ac-keys alt-arts__keys" role="group" [attr.aria-label]="item.keysLabel">
+            <div
+              class="ac-keys alt-arts__keys"
+              role="group"
+              [attr.aria-label]="item.keysLabel"
+              [style.--ac-keys-count]="item.keys.length"
+            >
               @for (k of item.keys; track k.rank) {
                 <button
                   type="button"
