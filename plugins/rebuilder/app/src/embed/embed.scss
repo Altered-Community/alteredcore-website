@@ -73,6 +73,20 @@
   align-self: flex-end;
 }
 
+/*
+ * On-screen keyboard (KeyboardInsetTracker, ui/overlay/keyboard-inset.ts): the browser draws it over the page and
+ * `100dvh` doesn't shrink, so the sheet or the full-screen page rises above it, at the height it leaves.
+ */
+.cdk-global-overlay-wrapper:has(> .ac-overlay-pane--sheet, > .ac-overlay-pane--fullscreen) {
+  box-sizing: border-box;
+  padding-bottom: var(--ac-keyboard-inset, 0px);
+}
+
+/* Its top: the visible area may start below the top of the page (iOS scrolls it to the focused field). */
+.cdk-overlay-container[data-ac-keyboard] .cdk-overlay-pane.ac-overlay-pane--fullscreen {
+  align-self: flex-end;
+}
+
 /* AcOverlayService panes (CDK dialog container wraps ac-overlay-container). */
 .ac-overlay-pane .cdk-dialog-container {
   display: flex;
@@ -91,7 +105,7 @@
 }
 
 .ac-overlay-pane--sheet {
-  max-height: calc(100dvh - 48px);
+  max-height: calc(var(--ac-visible-height, 100dvh) - 48px);
 }
 
 .ac-overlay-pane ac-overlay-container {

@@ -6,6 +6,7 @@
 // whose GET /api/collection uses bracketed array params (?faction[]=…) and returns
 // camelCase items (reference/quantity/name).
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once dirname(__DIR__) . '/includes/owned-uniques.php';
 
 header('Content-Type: application/json');
 
@@ -95,6 +96,17 @@ if (is_array($data)) {
     }
 }
 $items = cacFilterItemsByNumeric($items, $localNumeric);
+
+// The owned Uniques: the ownership API leaves them out as soon as it filters (see includes/owned-uniques.php).
+if (cacOwnershipFiltered($_GET) && cacOwnedUniquesWanted($_GET)) {
+    [$allCode, $allRaw] = collApiRequestRaw($base, 'GET', '/api/collection?locale=' . rawurlencode($loc), $userId);
+    $all = ($allCode > 0 && $allCode < 400 && $allRaw) ? json_decode($allRaw, true) : null;
+    if (is_array($all)) {
+        $owned = cacOwnedUniqueCandidates($all, array_column($items, 'cardReference'), cacOwnedValues($_GET, 'cardSet'));
+        $uniques = cacFetchOwnedUniques($owned, $_GET, $loc);
+        if ($uniques) array_push($items, ...$uniques);
+    }
+}
 
 $total    = count($items);
 $perPage  = max(1, (int)($_GET['itemsPerPage'] ?? 30));
