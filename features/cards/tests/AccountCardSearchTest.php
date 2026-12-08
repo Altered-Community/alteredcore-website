@@ -204,3 +204,48 @@ $accentOwnRes = cacRunAccountSearch(
 assertTrue(strpos($seenNameOwnPath, 'name=') === false, 'ownership holds name locally for accent-insensitive matching');
 assertSame(1, $accentOwnRes['totalItems'], 'ownership matches accented "Vaike, l’Énergéticienne" for "energeticienne"');
 assertSame('ALT_ALIZE_B_AX_35_C', $accentOwnRes['member'][0]['reference'], 'accent-insensitive ownership match returns expected card');
+
+// 7. Filtered ownership queries merge owned Uniques via uniques-search-api and apply local costRelation/name filters.
+$ownPaths = [];
+$fetchedOwnedRefs = [];
+$ownWithUniques = cacRunAccountSearch(
+    'ownership',
+    [
+        'locale'    => 'fr',
+        'faction'   => ['OR'],
+        'variation' => ['standard'],
+        'cardSet'   => ['EOLE'],
+        'name'      => 'ancetre',
+    ],
+    42,
+    static function (string $base, string $path, int $uid) use (&$ownPaths): array {
+        $ownPaths[] = $path;
+        if ($path === '/api/collection?locale=fr') {
+            return [200, json_encode([
+                ['reference' => 'ALT_EOLE_B_OR_01_C', 'name' => 'Ordis Standard', 'quantity' => 2],
+                ['reference' => 'ALT_EOLE_B_AX_107_U_297', 'isUnique' => true, 'quantity' => 1],
+                ['reference' => 'ALT_CORE_B_BR_10_U_5', 'isUnique' => true, 'quantity' => 1],
+            ])];
+        }
+        return [200, json_encode([
+            ['reference' => 'ALT_EOLE_B_OR_01_C', 'name' => 'Ordis Standard', 'quantity' => 2],
+        ])];
+    },
+    static function (array $owned, array $get, string $loc) use (&$fetchedOwnedRefs): array {
+        $fetchedOwnedRefs = $owned;
+        return [
+            cacUniqueAsOwnershipItem([
+                'reference' => 'ALT_EOLE_B_AX_107_U_297',
+                'name' => ['fr_FR' => 'Grand Ancêtre'],
+                'set' => ['reference' => 'EOLE'],
+                'faction' => ['code' => 'OR'],
+                'mainCost' => 3,
+                'recallCost' => 2,
+            ], 1, $loc),
+        ];
+    }
+);
+assertSame(2, count($ownPaths), 'filtered ownership fetches both filtered list and unfiltered collection for owned Uniques');
+assertSame(['ALT_EOLE_B_AX_107_U_297' => 1], $fetchedOwnedRefs, 'only EOLE owned Uniques not already listed are queried');
+assertSame(1, $ownWithUniques['totalItems'], 'merged owned Unique passes accent-insensitive local name filter');
+assertSame('ALT_EOLE_B_AX_107_U_297', $ownWithUniques['member'][0]['cardReference'], 'merged owned Unique returned with normalized reference');

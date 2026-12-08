@@ -274,5 +274,5 @@ dialog footer follow `--ac-control-*`).
 
 - **Angular SPA (`frontend/src/app/ui/`)**:
   - `<ac-toast actionLabel="Annuler" (action)="undo()">Deck supprimé.</ac-toast>` (`frontend/src/app/ui/containers/toast/`): the host is the `ac-toast`; screens with a mobile bottom bar set `--ac-toast-offset` to `var(--ac-bottom-nav-height)`.
-  - Dialogs and sheets use `AcOverlayService` (`frontend/src/app/ui/overlay/`, `<ac-overlay-container>`), which renders centered dialogs on wide screens and bottom sheets under 768 px with the same tokens.
+  - Dialogs and sheets use `AcOverlayService` (`frontend/src/app/ui/overlay/`, `<ac-overlay-container>`), which renders centered dialogs on wide screens and bottom sheets under 768 px with the same tokens. While an overlay is open, `KeyboardInsetTracker` (`ui/overlay/keyboard-inset.ts`) reads `window.visualViewport` and sets `--ac-keyboard-inset`, `--ac-visible-height`, and `data-ac-keyboard` on the overlay container so sheets and full-screen panes stay above the on-screen keyboard.
   - Notices, spinners, skeletons, progress bars and tables use the `ac-*` classes directly in templates.

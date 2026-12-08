@@ -6,15 +6,28 @@ require_once dirname(__DIR__) . '/includes/func.keycloak.php';
 require_once dirname(__DIR__) . '/includes/service-client.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
+// Silent sign-in (auth/keycloak-login?silent=1, prompt=none): on any failure, back to the page as a guest,
+// never an error page.
+$silent = !empty($_SESSION['kc_silent']);
+unset($_SESSION['kc_silent']);
+$backAsGuest = static function (): never {
+    $url = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
+    unset($_SESSION['kc_return_url'], $_SESSION['kc_state']);
+    header('Location: ' . $url);
+    exit;
+};
+
 if (!defined('KC_URL') || KC_URL === '') {
+    if ($silent) $backAsGuest();
     header('Location: ' . BASE_URL . '/pages/login');
     exit;
 }
 
-$kcCallbackFail = static function (string $code, string $logMessage = ''): never {
+$kcCallbackFail = static function (string $code, string $logMessage = '') use ($silent, $backAsGuest): never {
     if ($logMessage !== '') {
         error_log('[keycloak-callback] ' . $logMessage);
     }
+    if ($silent) $backAsGuest();
     header('Location: ' . BASE_URL . '/pages/login?kc_error=' . rawurlencode(kcNormalizeCallbackError($code)));
     exit;
 };
@@ -28,13 +41,14 @@ if (!is_string($rawState) || $rawState === '' || !is_string($expectedState) || $
 }
 unset($_SESSION['kc_state']);
 
-// Error returned by KC — redirect with a strict allowlisted error code (never reflect raw description text)
+// Error returned by KC (login_required, interaction_required… in silent mode) — strict allowlisted code otherwise
 if (!empty($_GET['error'])) {
     $kcCallbackFail(is_string($_GET['error']) ? $_GET['error'] : 'auth_failed');
 }
 
 $code = is_string($_GET['code'] ?? null) ? $_GET['code'] : '';
 if ($code === '') {
+    if ($silent) $backAsGuest();
     header('Location: ' . BASE_URL . '/pages/login');
     exit;
 }

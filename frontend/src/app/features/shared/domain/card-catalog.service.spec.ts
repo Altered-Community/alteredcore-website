@@ -649,4 +649,39 @@ describe('CardCatalogService', () => {
       setSiteLocale('fr');
     }
   });
+
+  it('sends collector numbers as collectorNumber[] in buildUnifiedSearchParams and suggestCards, and fetches frontierSeasons()', () => {
+    const hp = buildUnifiedSearchParams({ q: ' roc-ax-106-u-5 ' });
+    expect(hp.getAll('collectorNumber[]')).toEqual(['ROC-AX-106-U-5']);
+    expect(hp.has('q')).toBe(false);
+
+    const familyPrefix = buildUnifiedSearchParams({ q: 'btg-011' });
+    expect(familyPrefix.getAll('collectorNumber[]')).toEqual(['BTG-011']);
+    expect(familyPrefix.has('q')).toBe(false);
+
+    const normalName = buildUnifiedSearchParams({ q: 'Sierra & Oddball' });
+    expect(normalName.get('q')).toBe('Sierra & Oddball');
+    expect(normalName.has('collectorNumber[]')).toBe(false);
+
+    let suggested: unknown[] = [];
+    catalog.suggestCards('roc-ax-106-c', 'fr').subscribe((s) => (suggested = s));
+    const sugReq = http.expectOne((r) => r.url === `${catalog.baseUrl}/api/v2/search`);
+    expect(sugReq.request.params.getAll('collectorNumber[]')).toEqual(['ROC-AX-106-C']);
+    sugReq.flush({ cards: [{ reference: 'ALT_EOLE_B_AX_106_C', name: { fr_FR: 'Carte Test' }, faction: { code: 'AX', name: 'Axiom' } }] });
+    expect(suggested).toHaveLength(1);
+
+    let seasons: unknown;
+    catalog.frontierSeasons('ALT_CORE_B_AX_04_U_1').subscribe((s) => (seasons = s));
+    http
+      .expectOne(`${catalog.cardApiBaseUrl}/api/formats/frontier/seasons/unique/ALT_CORE_B_AX_04_U_1`)
+      .flush({ seasons: [{ code: 'S04', label: 'F01 · S04', current: true }] });
+    expect(seasons).toEqual([{ code: 'S04', label: 'F01 · S04', current: true }]);
+
+    let failedSeasons: unknown = 'unset';
+    catalog.frontierSeasons('ALT_CORE_B_AX_04_U_2').subscribe((s) => (failedSeasons = s));
+    http
+      .expectOne(`${catalog.cardApiBaseUrl}/api/formats/frontier/seasons/unique/ALT_CORE_B_AX_04_U_2`)
+      .flush('down', { status: 503, statusText: 'Service Unavailable' });
+    expect(failedSeasons).toBeNull();
+  });
 });

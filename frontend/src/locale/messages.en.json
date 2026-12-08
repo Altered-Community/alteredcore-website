@@ -1503,6 +1503,9 @@
     "cardZoom.imageCopied": "Image copied!",
     "cardZoom.imageCopyError": "Could not copy image",
     "cardDetail.viewBaseCard": "View base card",
-    "cardDetail.searchOtherUniques": "Other Uniques of"
+    "cardDetail.searchOtherUniques": "Other Uniques of",
+    "cardDetail.frontierSeasons": "Frontier seasons",
+    "cardDetail.frontierCurrent": "current",
+    "cardDetail.frontierNone": "None"
   }
 }

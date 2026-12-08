@@ -7,6 +7,7 @@ require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/core-pages.php';
 initLang();
 checkMaintenance();
+kcSilentSsoRedirect();
 
 $currentPage      = basename((string)($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? 'index'), '.php');
 $hasPathInfo      = isset($_SERVER['PATH_INFO']) && $_SERVER['PATH_INFO'] !== '';

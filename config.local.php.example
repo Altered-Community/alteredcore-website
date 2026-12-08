@@ -18,6 +18,10 @@ define('KC_REALM',         '');               // Realm name
 define('KC_CLIENT_ID',     '');               // Client ID configured in Keycloak
 define('KC_CLIENT_SECRET', '');               // Client secret (Credentials tab in Keycloak)
 define('KC_SCOPES',        '');
+// Silent sign-in: a visitor who is not signed in here but still is on Keycloak (session of this
+// site expired, signed in on another Altered site) is signed in on arrival, through a redirect
+// to Keycloak with prompt=none and back. At most once per this many seconds per browser; 0 turns it off.
+define('KC_SILENT_SSO_TTL', 3600);
 
 // ─── KC token encryption ──────────────────────────────────────────────────────
 // AES-256-GCM key used to encrypt Keycloak refresh tokens in the DB and kc_remember cookies.

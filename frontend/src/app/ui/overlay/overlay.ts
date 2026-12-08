@@ -1,5 +1,5 @@
 import { Dialog } from '@angular/cdk/dialog';
-import { Overlay } from '@angular/cdk/overlay';
+import { Overlay, OverlayContainer } from '@angular/cdk/overlay';
 import { DestroyRef, InjectionToken, Injector, Service, inject, signal, type Type } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
@@ -8,6 +8,7 @@ import { toRouteUrl } from '../../core/router/site-url.serializer';
 import { nextId } from '../fields/value-accessor';
 import { AcBreakpointService } from '../layout.services';
 import { AcOverlayContainer } from './overlay-container/overlay-container';
+import { KeyboardInsetTracker } from './keyboard-inset';
 
 export type AcOverlayMode = 'dialog' | 'sheet' | 'fullscreen';
 
@@ -133,7 +134,10 @@ export class AcOverlayService {
   private readonly breakpoints = inject(AcBreakpointService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly overlayContainer = inject(OverlayContainer);
   private readonly stack: AcOverlayRef[] = [];
+  /** Keeps the sheets and full-screen pages above the on-screen keyboard while an overlay is open. */
+  private readonly keyboard = new KeyboardInsetTracker(() => this.overlayContainer.getContainerElement());
   /** Resolves a programmatic close once the history entry pushed on open has been popped. */
   private pendingBack: (() => void) | null = null;
   private pendingBackTimer: ReturnType<typeof setTimeout> | null = null;
@@ -178,6 +182,7 @@ export class AcOverlayService {
         window.removeEventListener('popstate', onPopState);
         this.clearPendingBackTimer();
         this.pendingBack = null;
+        this.keyboard.end();
       });
     }
   }
@@ -233,11 +238,12 @@ export class AcOverlayService {
           ? `min(${config.width ?? 520}px, calc(100vw - 32px))`
           : '100vw',
       maxWidth: '100vw',
+      // --ac-visible-height: what the on-screen keyboard leaves (KeyboardInsetTracker).
       height:
         mode === 'fullscreen'
-          ? '100dvh'
+          ? 'var(--ac-visible-height, 100dvh)'
           : mode === 'sheet' && config.sheetHeight === 'full'
-            ? 'calc(100dvh - 48px)'
+            ? 'calc(var(--ac-visible-height, 100dvh) - 48px)'
             : undefined,
       positionStrategy: position,
       panelClass: ['ac-overlay-pane', `ac-overlay-pane--${mode}`, ...(fill ? ['ac-overlay-pane--fill'] : []), ...(bare ? ['ac-overlay-pane--bare'] : [])],
@@ -302,6 +308,7 @@ export class AcOverlayService {
   /** Each open window and step gets a history entry, so the back button (Android / browser) closes the top one first. */
   private register(ref: AcOverlayRef): void {
     this.stack.push(ref);
+    this.keyboard.start();
     if (typeof history !== 'undefined') {
       history.pushState({ ...(history.state ?? {}), acOverlay: this.stack.length }, '');
     }
@@ -361,6 +368,7 @@ export class AcOverlayService {
       return;
     }
     const removed = this.stack.splice(i);
+    if (!this.stack.length) this.keyboard.end();
     for (let j = removed.length - 1; j >= 1; j--) {
       const r = removed[j];
       if (!r.isStep) {
@@ -394,6 +402,7 @@ export class AcOverlayService {
       [...this.stack].filter((r) => !r.isStep).reverse().forEach((r) => r.close());
     } finally {
       this.batchClosing = null;
+      if (!this.stack.length) this.keyboard.end();
     }
     const flush = () => {
       for (const fn of batch.pendingNotifies) fn();

@@ -1159,6 +1159,39 @@ function kcUser(): array {
     return AuthSessionManager::default()->currentUser();
 }
 
+/**
+ * Silent sign-in on arrival (Keycloak mode): when the visitor is not signed in here, send the page
+ * through Keycloak with prompt=none (auth/keycloak-login?silent=1). A Keycloak session still open
+ * signs them in and comes back to the page; otherwise Keycloak answers login_required at once and the
+ * callback comes back to the page as a guest. Called by includes/header.php before any output.
+ *
+ * Only for a browser's top-level page load (Sec-Fetch-Dest: document; no bot, iframe, prefetch, fetch or form
+ * post), only when the browser already sent the session cookie (cookies work: the state check of the
+ * callback needs them), and at most once per KC_SILENT_SSO_TTL seconds (cookie ac_sso_checked).
+ */
+function kcSilentSsoRedirect(): void {
+    if (!defined('KC_URL') || KC_URL === '') return;
+    $ttl = defined('KC_SILENT_SSO_TTL') ? (int)KC_SILENT_SSO_TTL : 3600;
+    if ($ttl <= 0 || headers_sent()) return;
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') return;
+    if (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') !== 'document' || ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') !== 'navigate') return;
+    if (!empty($_SERVER['HTTP_SEC_PURPOSE']) || !empty($_SERVER['HTTP_PURPOSE'])) return; // prefetch / prerender
+    if (!empty($_COOKIE['ac_sso_checked']) || empty($_COOKIE[session_name()])) return;
+    if (kcIsLoggedIn()) return;
+
+    setcookie('ac_sso_checked', '1', [
+        'expires'  => time() + $ttl,
+        'path'     => '/',
+        'secure'   => request_is_https(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    $return = (string)($_SERVER['REQUEST_URI'] ?? (BASE_URL . '/'));
+    header('Location: ' . BASE_URL . '/auth/keycloak-login?silent=1&return=' . rawurlencode($return), true, 302);
+    header('Cache-Control: no-store');
+    exit;
+}
+
 function loginRequired(): void {
     if (!kcIsLoggedIn()) {
         redirect(BASE_URL . '/pages/login');

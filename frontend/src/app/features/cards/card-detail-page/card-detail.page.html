@@ -482,6 +482,19 @@
                       }
                     </dd>
                   }
+                  @if (isUnique() && frontierSeasons() !== null) {
+                    @let fSeasons = frontierSeasons()!;
+                    <dt i18n="@@cardDetail.frontierSeasons">Saisons Frontier</dt>
+                    <dd class="card-detail-formats">
+                      @for (s of fSeasons; track s.code ?? s.label ?? $index) {
+                        <span class="ac-badge ac-badge--violet">
+                          {{ s.label || s.code }}@if (s.current) { · <span i18n="@@cardDetail.frontierCurrent">en cours</span> }
+                        </span>
+                      } @empty {
+                        <span class="card-detail-format-illegal" i18n="@@cardDetail.frontierNone">Aucune</span>
+                      }
+                    </dd>
+                  }
                 </dl>
                 @if (isUnique()) {
                   <div class="ac-row card-unique-links">

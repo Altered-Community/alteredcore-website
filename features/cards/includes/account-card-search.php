@@ -4,6 +4,7 @@
 // filter planning, local multi-value filtering, pagination, and normalized item envelopes.
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/collection-query.php';
+require_once __DIR__ . '/owned-uniques.php';
 require_once dirname(__DIR__, 3) . '/includes/text-search.php';
 
 /**
@@ -93,7 +94,7 @@ function cacHandleAccountSearch(string $source): void
  *
  * @return array{status?: int, error?: string, member?: array<int, mixed>, totalItems?: int, lastPage?: int}
  */
-function cacRunAccountSearch(string $source, array $get, int $userId, ?callable $httpAdapter = null): array
+function cacRunAccountSearch(string $source, array $get, int $userId, ?callable $httpAdapter = null, ?callable $uniquesFetcher = null): array
 {
     $perPage = min(200, max(1, (int)($get['itemsPerPage'] ?? 30)));
     $page    = max(1, (int)($get['page'] ?? 1));
@@ -109,7 +110,7 @@ function cacRunAccountSearch(string $source, array $get, int $userId, ?callable 
         return cacAccountCollectionAdapter($get, $userId, $page, $perPage, $request);
     }
     if ($source === 'ownership') {
-        return cacAccountOwnershipAdapter($get, $userId, $page, $perPage, $request);
+        return cacAccountOwnershipAdapter($get, $userId, $page, $perPage, $request, $uniquesFetcher);
     }
 
     return ['status' => 400, 'error' => 'Unknown account search source'];
@@ -265,7 +266,7 @@ function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $pe
     return cacPaginateAccountItems($items, $page, $perPage);
 }
 
-function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $perPage, callable $request): array
+function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $perPage, callable $request, ?callable $uniquesFetcher = null): array
 {
     if (!defined('OWNERSHIP_API_URL') || OWNERSHIP_API_URL === '') {
         return ['status' => 503, 'error' => 'Ownership API not configured'];
@@ -324,6 +325,29 @@ function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $per
         if (is_array($it)) $items[] = cacNormalizeAccountItem($it);
     }
     $items = cacFilterItemsByNumeric($items, $numPlan['localFilters']);
+
+    // The owned Uniques: AlteredOwnership leaves them out as soon as upstream filters are sent (see includes/owned-uniques.php).
+    $upstreamFiltered = count($parts) > 1;
+    $hasUniquesApi = $uniquesFetcher !== null || (defined('UNIQUES_API_URL') && UNIQUES_API_URL !== '');
+    if ($hasUniquesApi && $upstreamFiltered && cacOwnedUniquesWanted($get)) {
+        [$allCode, $allRaw] = $request($base, '/api/collection?locale=' . rawurlencode($loc), $userId);
+        $all = ($allCode > 0 && $allCode < 400 && $allRaw !== null && $allRaw !== '') ? json_decode($allRaw, true) : null;
+        if (is_array($all)) {
+            $sets = array_values(array_unique(array_merge(cacOwnedValues($get, 'cardSet'), cacOwnedValues($get, 'set'))));
+            $owned = cacOwnedUniqueCandidates($all, array_column($items, 'cardReference'), $sets);
+            if ($owned) {
+                $uniques = $uniquesFetcher !== null
+                    ? $uniquesFetcher($owned, $get, $loc)
+                    : cacFetchOwnedUniques($owned, $get, $loc);
+                if (is_array($uniques) && $uniques) {
+                    foreach ($uniques as $u) {
+                        if (is_array($u)) $items[] = cacNormalizeAccountItem($u);
+                    }
+                }
+            }
+        }
+    }
+
     $items = cacFilterItemsByCostRelation($items, cacParseCostRelation($get));
     $items = cacFilterItemsByName($items, $localName);
 

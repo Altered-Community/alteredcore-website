@@ -36,12 +36,12 @@
 :host(.ac-overlay--sheet) {
   border-radius: var(--ac-radius-sheet) var(--ac-radius-sheet) 0 0;
   box-shadow: var(--ac-shadow-sheet);
-  max-height: calc(100dvh - 48px - env(safe-area-inset-top));
+  max-height: calc(var(--ac-visible-height, 100dvh) - 48px - env(safe-area-inset-top));
   padding-bottom: env(safe-area-inset-bottom);
 }
 :host(.ac-overlay--fullscreen) {
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--ac-visible-height, 100dvh);
+  max-height: var(--ac-visible-height, 100dvh);
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
 }

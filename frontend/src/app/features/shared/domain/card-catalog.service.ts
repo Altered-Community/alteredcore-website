@@ -4,7 +4,7 @@ import { Observable, catchError, forkJoin, from, map, mergeMap, of, shareReplay,
 import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { AbilityRef } from './card-filters';
-import { type CardSuggestion, looksLikeReference, toSuggestions } from './card-suggestions';
+import { type CardSuggestion, looksLikeCollectorNumber, looksLikeReference, toSuggestions } from './card-suggestions';
 import { ICONS, richText } from './card-text';
 import { printKeywordCodes } from './card-vocabulary';
 import { uniqueNeedsPrintedEffect } from './deck-view';
@@ -167,6 +167,12 @@ export interface CardGroupDetails {
   rulings: CardGroupRuling[];
   lore: CardGroupLore[];
   prints: CardGroupPrint[];
+}
+
+export interface FrontierSeason {
+  code?: string;
+  label?: string;
+  current?: boolean;
 }
 
 interface RawLoreElement {
@@ -417,6 +423,22 @@ export class CardCatalogService {
     );
   }
 
+  /**
+   * Frontier seasons whose pool held this Unique (`GET /api/formats/frontier/seasons/unique/{ref}`),
+   * oldest first, or `null` when CardApi is unconfigured/unreachable.
+   */
+  frontierSeasons(reference: string): Observable<FrontierSeason[] | null> {
+    if (!this.cardApiBaseUrl || !reference) return of(null);
+    return this.http
+      .get<{ seasons?: FrontierSeason[] }>(
+        `${this.cardApiBaseUrl}/api/formats/frontier/seasons/unique/${encodeURIComponent(reference)}`,
+      )
+      .pipe(
+        map((res) => (Array.isArray(res?.seasons) ? res.seasons : null)),
+        catchError(() => of(null)),
+      );
+  }
+
   /** Cards per subtype for a search query (`GET /api/v2/search/facets`), LRU cached. */
   subtypeFacets(params: HttpParams): Observable<Record<string, number> | null> {
     if (!this.baseUrl) return of(null);
@@ -502,15 +524,29 @@ export class CardCatalogService {
             .set('limit', '80'),
         })
         .pipe(map((res) => toSuggestions((res.cards ?? []).map(toCard), q, locale, limit)));
-    if (!looksLikeReference(q)) return byName();
-    return this.http
-      .get<SearchResponse>(url, { params: new HttpParams().append('ref[]', q.toUpperCase()).set('limit', '1') })
-      .pipe(
-        switchMap((res) => {
-          const cards = (res.cards ?? []).map(toCard);
-          return cards.length ? of(toSuggestions(cards, '', locale, limit)) : byName();
-        }),
-      );
+    if (looksLikeReference(q)) {
+      return this.http
+        .get<SearchResponse>(url, { params: new HttpParams().append('ref[]', q.toUpperCase()).set('limit', '1') })
+        .pipe(
+          switchMap((res) => {
+            const cards = (res.cards ?? []).map(toCard);
+            return cards.length ? of(toSuggestions(cards, '', locale, limit)) : byName();
+          }),
+        );
+    }
+    if (looksLikeCollectorNumber(q)) {
+      return this.http
+        .get<SearchResponse>(url, {
+          params: new HttpParams().append('collectorNumber[]', q.toUpperCase()).set('limit', '80'),
+        })
+        .pipe(
+          switchMap((res) => {
+            const cards = (res.cards ?? []).map(toCard);
+            return cards.length ? of(toSuggestions(cards, '', locale, limit)) : byName();
+          }),
+        );
+    }
+    return byName();
   }
 
   /** Suggestion of one canonical reference (card filter read from URL), or `null`. */
@@ -685,7 +721,9 @@ function normalizeCostRelationParam(value: CardSearchParams['costRelation']): st
 
 function appendUnifiedCriteria(hp: HttpParams, params: CardSearchParams): HttpParams {
   const q = params.q?.trim();
-  if (q) hp = hp.set('q', q);
+  if (q) {
+    hp = looksLikeCollectorNumber(q) ? hp.append('collectorNumber[]', q.toUpperCase()) : hp.set('q', q);
+  }
   const effectText = params.effectText?.trim();
   if (effectText) hp = hp.set('effectText', effectText);
   for (const f of params.factions ?? []) hp = hp.append('faction[]', f);

@@ -22,6 +22,7 @@ import {
   type CardGroupLore,
   type CardGroupPrint,
   type CardGroupRuling,
+  type FrontierSeason,
 } from '../../shared/domain/card-catalog.service';
 import { CARD_SETS, rarityOptionsFor, typeOptionOf } from '../../shared/domain/card-filters';
 import { effectLines } from '../../shared/domain/card-text';
@@ -99,6 +100,7 @@ export class CardDetailPage {
   protected readonly rulings = signal<CardGroupRuling[]>([]);
   protected readonly lore = signal<CardGroupLore[]>([]);
   protected readonly prints = signal<CardGroupPrint[]>([]);
+  protected readonly frontierSeasons = signal<FrontierSeason[] | null>(null);
 
   protected readonly myDecks = signal<Deck[]>([]);
   protected readonly decksLoaded = signal(false);
@@ -298,6 +300,7 @@ export class CardDetailPage {
         this.rulings.set([]);
         this.lore.set([]);
         this.prints.set([]);
+        this.frontierSeasons.set(null);
         this.deckAddedIds.set(new Set());
         this.deckError.set(null);
         this.deckFilter.set('');
@@ -421,12 +424,17 @@ export class CardDetailPage {
       !this.isUnique() && name
         ? firstValueFrom(this.catalog.siblingPrints(name, factionCode, lang)).catch(() => [] as CardGroupPrint[])
         : Promise.resolve([] as CardGroupPrint[]);
+    const frontierSeasonsP =
+      this.isUnique() && typeof this.catalog.frontierSeasons === 'function'
+        ? firstValueFrom(this.catalog.frontierSeasons(reference)).catch(() => null)
+        : Promise.resolve(null);
 
-    const [details, siblings] = await Promise.all([detailsP, siblingsP]);
+    const [details, siblings, fSeasons] = await Promise.all([detailsP, siblingsP, frontierSeasonsP]);
     if (token !== this.loadToken) return;
     this.rulings.set(Array.isArray(details.rulings) ? details.rulings : []);
     this.lore.set(Array.isArray(details.lore) ? details.lore : []);
     this.prints.set(siblings.length ? siblings : Array.isArray(details.prints) ? details.prints : []);
+    this.frontierSeasons.set(fSeasons);
   }
 
   protected async loadMyDecks(): Promise<void> {

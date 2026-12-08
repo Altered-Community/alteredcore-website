@@ -1162,4 +1162,79 @@ describe('CardDetailPage', () => {
     const stepperCmp = fixture.debugElement.query((d) => d.name === 'ac-stepper')?.componentInstance as { max: () => number };
     expect(stepperCmp.max()).toBe(1);
   });
+
+  it('displays Frontier seasons for a Unique card (badges with current flag, empty state, and hidden on null)', async () => {
+    const uniqueA: Card = {
+      reference: 'ALT_CORE_B_AX_04_U_10',
+      name: { fr: 'Unique A' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'UNIQUE' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const uniqueB: Card = { ...uniqueA, reference: 'ALT_CORE_B_AX_04_U_11', name: { fr: 'Unique B' } };
+    const uniqueC: Card = { ...uniqueA, reference: 'ALT_CORE_B_AX_04_U_12', name: { fr: 'Unique C' } };
+    const byRef: Record<string, Card> = {
+      [uniqueA.reference]: uniqueA,
+      [uniqueB.reference]: uniqueB,
+      [uniqueC.reference]: uniqueC,
+    };
+    const seasonsByRef: Record<string, { code?: string; label?: string; current?: boolean }[] | null> = {
+      [uniqueA.reference]: [
+        { code: 'S03', label: 'F01 · S03', current: false },
+        { code: 'S04', label: 'F01 · S04', current: true },
+      ],
+      [uniqueB.reference]: [],
+      [uniqueC.reference]: null,
+    };
+    const queryParams$ = new BehaviorSubject(convertToParamMap({ ref: uniqueA.reference, card_lang: 'fr' }));
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: (r: string) => of(byRef[r]),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+            frontierSeasons: (r: string) => of(seasonsByRef[r] ?? null),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Saisons Frontier');
+    const violetBadges = Array.from(el.querySelectorAll('.card-info-dl .ac-badge--violet')).map((b) =>
+      (b.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    );
+    expect(violetBadges).toEqual(['F01 · S03', 'F01 · S04 · en cours']);
+
+    // Empty seasons -> "Aucune"
+    queryParams$.next(convertToParamMap({ ref: uniqueB.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Saisons Frontier');
+    expect(el.textContent).toContain('Aucune');
+
+    // Unavailable CardApi (null) -> row hidden
+    queryParams$.next(convertToParamMap({ ref: uniqueC.reference, card_lang: 'fr' }));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Saisons Frontier');
+  });
 });
