@@ -54,6 +54,9 @@ $txt = [
         'lbl_echo'     => 'Echo effect',
         'lbl_formats'  => 'Legal in',
         'lbl_formats_illegal' => 'Not legal in',
+        'lbl_frontier_seasons' => 'Frontier seasons',
+        'frontier_none'        => 'None',
+        'frontier_current'     => 'current',
         'bga_not_legal'=> 'This set is not yet available on Board Game Arena and cannot be used in BGA games.',
         'errated'      => 'Errata',
         'no_rulings'   => 'Nothing to say about this card for now...',
@@ -104,6 +107,9 @@ $txt = [
         'lbl_echo'     => 'Effet de réserve',
         'lbl_formats'  => 'Autorisée en',
         'lbl_formats_illegal' => 'Non autorisée en',
+        'lbl_frontier_seasons' => 'Saisons Frontier',
+        'frontier_none'        => 'Aucune',
+        'frontier_current'     => 'en cours',
         'bga_not_legal'=> 'Ce set n\'est pas encore disponible sur Board Game Arena et n\'est donc pas légal en partie BGA.',
         'errated'      => 'Erratum',
         'no_rulings'   => 'Rien à dire sur cette carte pour le moment...',
@@ -344,6 +350,9 @@ var AlteredCard = {
         'lbl_echo'     => $txt['lbl_echo'],
         'lbl_formats'  => $txt['lbl_formats'],
         'lbl_formats_illegal' => $txt['lbl_formats_illegal'],
+        'lbl_frontier_seasons' => $txt['lbl_frontier_seasons'],
+        'frontier_none'        => $txt['frontier_none'],
+        'frontier_current'     => $txt['frontier_current'],
         'bga_not_legal'=> $txt['bga_not_legal'],
         'lbl_rulings'  => $txt['lbl_rulings'],
         'lbl_altered_cards' => $txt['lbl_altered_cards'],
@@ -578,6 +587,30 @@ var AlteredCard = {
             + '<span class="card-stat-label">' + escHtml(txt.lbl_formats_illegal) + '</span>'
             + '<span id="card-formats-illegal-val" class="card-stat-val d-flex flex-wrap align-items-center" style="column-gap:.5rem;row-gap:.4rem"></span></div>');
         illegalFmts.forEach(appendIllegalFormatChip);
+
+        // Frontier seasons whose pool held this unique (CardApi, oldest first), e.g. "F01 · S04 en cours".
+        // The row stays hidden until CardApi answers; nothing is shown when it can't be reached.
+        if (isUnique) {
+            infoEl.insertAdjacentHTML('beforeend',
+                '<div class="card-stat-row" id="card-frontier-seasons-row" style="display:none">'
+                + '<span class="card-stat-label">' + escHtml(txt.lbl_frontier_seasons) + '</span>'
+                + '<span id="card-frontier-seasons-val" class="card-stat-val d-flex flex-wrap align-items-center" style="column-gap:.5rem;row-gap:.4rem"></span></div>');
+            fetch(API + '/api/formats/frontier/seasons/unique/' + encodeURIComponent(ref), { headers: { 'Accept': 'application/json' } })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                    var row = document.getElementById('card-frontier-seasons-row');
+                    var val = document.getElementById('card-frontier-seasons-val');
+                    if (!data || !Array.isArray(data.seasons) || !row || !val) return;
+                    val.innerHTML = data.seasons.length
+                        ? data.seasons.map(function (s) {
+                            return '<span class="ac-badge ac-badge--violet">' + escHtml(s.label || s.code || '')
+                                + (s.current ? ' · ' + escHtml(txt.frontier_current) : '') + '</span>';
+                        }).join('')
+                        : '<span class="card-format-illegal">' + escHtml(txt.frontier_none) + '</span>';
+                    row.style.display = '';
+                })
+                .catch(function () { /* CardApi down: no row */ });
+        }
 
         // BGA legality — distinct mention, not mixed into the formats list.
         if (setData.bgalegal === false) {

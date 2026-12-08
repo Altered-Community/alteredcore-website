@@ -51,12 +51,19 @@ if (!function_exists('acNavActive')) {
             $__guestBtnHtml  = ac_icon('user')
                              . '<span class="az-account-label" aria-hidden="true">' . h($_hTxt['account_btn']) . '</span>'
                              . ac_icon('chevron-down', 'az-account-caret');
+            // « Connexion »: straight to the Keycloak sign-in (back to this page afterwards) rather than through
+            // /pages/login, the sign in / create an account choice; /pages/login stays the local-auth form.
+            $__kcAuth        = defined('KC_URL') && KC_URL !== '';
+            $__signInUrl     = $__kcAuth
+                             ? BASE_URL . '/auth/keycloak-login?return=' . rawurlencode($_SERVER['REQUEST_URI'] ?? BASE_URL . '/')
+                             : BASE_URL . '/pages/login';
             $__guestMenuHtml = '<div class="az-am-head az-am-head-guest">'
                              . '<div class="az-am-guest">'
                              . '<span class="ac-avatar az-am-avatar" aria-hidden="true">' . ac_icon('user') . '</span>'
                              . '<span class="az-am-sub">' . h($_hTxt['not_signed_in']) . '</span>'
                              . '</div>'
-                             . '<a class="ac-button ac-button--full az-am-signin" href="' . BASE_URL . '/pages/login">'
+                             . '<a class="ac-button ac-button--full az-am-signin" href="' . h($__signInUrl) . '"'
+                             . ($__kcAuth ? ' data-az-signin-return' : '') . '>'
                              . ac_icon('log-in') . ' ' . h($_hTxt['sign_in']) . '</a>'
                              . '</div>';
             ?>
@@ -411,6 +418,14 @@ foreach ($__navItems as $__ni) {
             acc.style.setProperty('--az-am-caret', Math.round(w - r.left - r.width / 2 - right - 6) + 'px');
             syncTheme();
         }
+    });
+    // « Connexion »: come back to the page as it is now (SPA plugins change the URL without reloading the page)
+    if (acc) acc.addEventListener('click', function (e) {
+        var a = e.target.closest('[data-az-signin-return]');
+        if (!a) return;
+        var u = new URL(a.href, location.href);
+        u.searchParams.set('return', location.pathname + location.search + location.hash);
+        a.href = u.toString();
     });
     // A click anywhere else (backdrop on mobile, header and page on desktop) closes it
     if (accPanel) document.addEventListener('click', function (e) {

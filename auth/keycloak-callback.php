@@ -5,20 +5,34 @@ require_once dirname(__DIR__) . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/func.keycloak.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
+// Silent sign-in (auth/keycloak-login?silent=1, prompt=none): on any failure, back to the page as a guest,
+// never an error page.
+$silent = !empty($_SESSION['kc_silent']);
+unset($_SESSION['kc_silent']);
+$backAsGuest = function () {
+    $url = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
+    unset($_SESSION['kc_return_url'], $_SESSION['kc_state']);
+    header('Location: ' . $url);
+    exit;
+};
+
 // Validate anti-CSRF state
 if (empty($_GET['state']) || !isset($_SESSION['kc_state']) || $_GET['state'] !== $_SESSION['kc_state']) {
+    if ($silent) $backAsGuest();
     die('Invalid state parameter.');
 }
 unset($_SESSION['kc_state']);
 
-// Error returned by KC
+// Error returned by KC (login_required, interaction_required… in silent mode)
 if (!empty($_GET['error'])) {
+    if ($silent) $backAsGuest();
     header('Location: ' . BASE_URL . '/pages/login?kc_error=' . urlencode($_GET['error_description'] ?? $_GET['error']));
     exit;
 }
 
 $code = $_GET['code'] ?? '';
 if (!$code) {
+    if ($silent) $backAsGuest();
     header('Location: ' . BASE_URL . '/pages/login');
     exit;
 }
