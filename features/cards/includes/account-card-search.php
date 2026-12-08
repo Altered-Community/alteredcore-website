@@ -225,6 +225,25 @@ function cacFilterItemsByName(array $items, ?string $name): array
         if ($ref !== '') {
             $haystacks[] = $ref;
         }
+        $cn = $it['collectorNumber'] ?? ($it['collectorNumberFormatedId'] ?? null);
+        if (is_string($cn) && $cn !== '') {
+            $haystacks[] = $cn;
+            // Also index the printed `<SET>-<FACTION>-<REST>` form (e.g. `BTG-AX-004-U-1` for `BTG-004-U-1`).
+            if (preg_match('/^([A-Z]{3,6})-(\d.*)$/i', $cn, $m)) {
+                $factions = [];
+                $refParts = explode('_', $ref);
+                if (count($refParts) >= 4 && preg_match('/^[A-Z]{2}$/i', $refParts[3])) {
+                    $factions[] = strtoupper($refParts[3]);
+                }
+                $itemFaction = is_array($it['faction'] ?? null) ? ($it['faction']['code'] ?? '') : ($it['faction'] ?? '');
+                if (is_string($itemFaction) && preg_match('/^[A-Z]{2}$/i', $itemFaction)) {
+                    $factions[] = strtoupper($itemFaction);
+                }
+                foreach (array_unique($factions) as $fac) {
+                    $haystacks[] = strtoupper($m[1]) . '-' . $fac . '-' . $m[2];
+                }
+            }
+        }
         return $haystacks !== [] && acSearchMatches(implode(' ', $haystacks), $name);
     }));
 }

@@ -7,6 +7,7 @@ import { siteLocale } from '../../../core/i18n/locale.service';
 import { parseCostExpression, parseNumericFilter } from './numeric-filter';
 import type { OwnedSource } from './owned-cards.service';
 import { PROMO_SETS, SUBTYPES, VARIATIONS, termLabel } from './card-vocabulary';
+import { formatInfo } from './formats';
 
 export { FACTION_OPTIONS, type AbilityRef, type EffectBlock, type SetInfo };
 export { parseCostExpression, parseNumericFilter, type ParsedNumericFilter } from './numeric-filter';
@@ -420,9 +421,9 @@ export interface FilterChip {
  * Filters the Favoris tab applies: the site's `favorites-search` filters its table by faction, rarity and set only.
  * The others are disabled there and give no chip.
  */
-export const FAVORITES_FILTERS: ReadonlySet<string> = new Set(['factions', 'otherFactions', 'sets', 'rarities']);
+export const FAVORITES_FILTERS: ReadonlySet<string> = new Set(['factions', 'otherFactions', 'sets', 'rarities', 'legalOnly']);
 
-export function filterChips(filters: SearchFilters, source: CardSource): FilterChip[] {
+export function filterChips(filters: SearchFilters, source: CardSource, format: DeckFormat | null = null): FilterChip[] {
   const chips: FilterChip[] = [];
   if (filters.q.trim()) chips.push({ id: 'q', label: $localize`:@@search.filters.chip.query:« ${filters.q.trim()}:query: »` });
   if (supportsTextSearch(source) && filters.text.trim()) chips.push({ id: 'text', label: $localize`:@@search.filters.chip.text:Texte : « ${filters.text.trim()}:text: »` });
@@ -475,6 +476,12 @@ export function filterChips(filters: SearchFilters, source: CardSource): FilterC
       label: filters.altArts === 'only' ? $localize`:@@search.filters.chip.altArtsOnly:Alt arts uniquement` : $localize`:@@search.filters.chip.altArts:Alt arts`,
     });
   }
+  if (isAccountSource(source) && format && filters.legalOnly) {
+    chips.push({
+      id: 'legalOnly',
+      label: $localize`:@@search.filters.legalOnly:Légales en ${formatInfo(format).label}:format:`,
+    });
+  }
   if (source === 'all') {
     if (filters.environment === 'frontier') chips.push({ id: 'environment', label: 'Frontier' });
     const n = filters.effects.filter(hasEffectCriteria).length;
@@ -504,6 +511,8 @@ export function removeChip(filters: SearchFilters, id: string): SearchFilters {
       return { ...filters, recallCost: '' };
     case 'environment':
       return { ...filters, environment: 'all' };
+    case 'legalOnly':
+      return { ...filters, legalOnly: false };
     case 'effects':
       return { ...filters, effects: [] };
     case 'support':
@@ -534,8 +543,8 @@ export function removeChip(filters: SearchFilters, id: string): SearchFilters {
 }
 
 /** Filters that differ from an empty search, shown as the count badge on the filters button. */
-export function activeFilterCount(filters: SearchFilters, source: CardSource): number {
-  return filterChips(filters, source).length;
+export function activeFilterCount(filters: SearchFilters, source: CardSource, format: DeckFormat | null = null): number {
+  return filterChips(filters, source, format).length;
 }
 
 export function newEffectId(): string {

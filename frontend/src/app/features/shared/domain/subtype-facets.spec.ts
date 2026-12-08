@@ -23,4 +23,9 @@ describe('subtype facets query', () => {
     expect(subtypeFacetParams('owned', defaultFilters('owned'), null)).toBeNull();
     expect(subtypeFacetParams('favorites', defaultFilters('favorites'), null)).toBeNull();
   });
+
+  it('has no count for direct card reference or collector-number lookups', () => {
+    expect(subtypeFacetParams('all', { ...defaultFilters('all'), q: 'ALT_CORE_B_AX_07_U_1' }, null)).toBeNull();
+    expect(subtypeFacetParams('all', { ...defaultFilters('all'), q: 'BTG-AX-004-U-1' }, null)).toBeNull();
+  });
 });

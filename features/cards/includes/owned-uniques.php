@@ -13,6 +13,18 @@ function cacIsUniqueReference(string $reference): bool
     return count($parts) === 6 && ctype_digit($parts[5]);
 }
 
+/** A card reference or `ALT_…` reference prefix (matched against `$refs`, never sent as `name=`). */
+function cacLooksLikeCardReference(string $q): bool
+{
+    return preg_match('/^ALT_[A-Z0-9_]+$/i', trim($q)) === 1;
+}
+
+/** A printed collector number (with or without faction, e.g. `ROC-AX-106-U-5`, `BTG-004-U-1`). */
+function cacLooksLikeCollectorNumber(string $q): bool
+{
+    return preg_match('/^[A-Z]{3,6}(?:-[A-Z]{2})?-\d{1,4}(?:-[A-Z]{1,2}\d?(?:-\d+)?)?(?:-[A-Z]{2})?$/i', trim($q)) === 1;
+}
+
 /** @return string[] the non-empty values of a list filter of the proxy's query (`key[]=…` or `key=…`). */
 function cacOwnedValues(array $get, string $key): array
 {
@@ -85,7 +97,18 @@ function cacOwnedUniquesBody(array $refs, array $get, int $limit, ?int $cursor, 
     $fields = ['mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower'];
     array_push($parts, ...cacNumericQueryParts($get, array_combine($fields, $fields), $localNumeric));
     $name = $get['name'] ?? null;
-    if (is_string($name) && trim($name) !== '') $parts[] = 'name=' . rawurlencode(trim($name));
+    if (is_string($name)) {
+        $trimmedName = trim($name);
+        if ($trimmedName !== '') {
+            if (cacLooksLikeCardReference($trimmedName)) {
+                // Matched by ref[] narrowing / local reference filter; `/api/v2/cards` `name=` ignores references.
+            } elseif (cacLooksLikeCollectorNumber($trimmedName)) {
+                $parts[] = 'collectorNumber[]=' . rawurlencode(strtoupper($trimmedName));
+            } else {
+                $parts[] = 'name=' . rawurlencode($trimmedName);
+            }
+        }
+    }
     return implode('&', $parts);
 }
 
@@ -106,6 +129,7 @@ function cacUniqueAsOwnershipItem(array $card, int $quantity, string $locale): a
         'quantity'      => $quantity,
         'isUnique'      => true,
         'name'          => $localized($card['name'] ?? null),
+        'collectorNumber' => is_string($card['collectorNumber'] ?? null) ? $card['collectorNumber'] : null,
         'imagePath'     => null,
         'set'           => $card['set']['reference'] ?? (explode('_', $ref)[1] ?? null),
         'faction'       => $card['faction']['code'] ?? null,
@@ -136,6 +160,11 @@ function cacFetchOwnedUniques(array $owned, array $get, string $locale): ?array
     if (!defined('UNIQUES_API_URL') || UNIQUES_API_URL === '') return null;
     $url = rtrim(UNIQUES_API_URL, '/') . '/api/v2/cards';
     $refs = array_keys($owned);
+    $rawName = is_string($get['name'] ?? null) ? trim($get['name']) : '';
+    if ($rawName !== '' && cacLooksLikeCardReference($rawName)) {
+        $refs = array_values(array_filter($refs, static fn(string $r): bool => stripos($r, $rawName) !== false));
+        if (!$refs) return [];
+    }
     $items = [];
     $cursor = null;
     for ($guard = 0; $guard < 100; $guard++) {
@@ -153,7 +182,7 @@ function cacFetchOwnedUniques(array $owned, array $get, string $locale): ?array
         $raw  = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_errno($ch);
-        curl_close($ch);
+        unset($ch);
         $res = (!$err && $code > 0 && $code < 400 && is_string($raw)) ? json_decode($raw, true) : null;
         if (!is_array($res)) return null;
         $cards = cacFilterItemsByNumeric(array_values(array_filter($res['cards'] ?? [], 'is_array')), $localNumeric);

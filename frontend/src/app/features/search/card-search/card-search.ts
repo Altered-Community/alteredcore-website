@@ -240,7 +240,7 @@ export class CardSearch {
   protected readonly draft = signal<SearchFilters>(this.search.filters());
   private applyTimer?: ReturnType<typeof setTimeout>;
 
-  protected readonly activeCount = computed(() => activeFilterCount(this.search.filters(), this.search.source()));
+  protected readonly activeCount = computed(() => activeFilterCount(this.search.filters(), this.search.source(), this.search.format()));
   protected readonly filtersLabel = computed(() => $localize`:@@search.card.filtersActive:Filtres, ${this.activeCount()}:count: actifs`);
   /** Wide screens: the filters panel can be hidden (a tab on the page edge brings it back), remembered in this browser. */
   protected readonly filtersOpen = storedFlag('rebuilder.search.filtersOpen', true);

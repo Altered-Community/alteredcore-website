@@ -214,6 +214,23 @@ describe('CardSearchStore (infinite scroll)', () => {
     await answer(req, 1, 1);
   });
 
+  it('exposes a removable legalOnly chip on account tabs in format-scoped decks and clears it in clearAll()', () => {
+    store.configure('owned', 'MU', 'frontier');
+    expect(store.filters().legalOnly).toBe(true);
+    expect(store.chips().find((c) => c.id === 'legalOnly')?.label).toContain('Frontier');
+
+    store.removeChip('legalOnly');
+    expect(store.filters().legalOnly).toBe(false);
+    expect(store.chips().some((c) => c.id === 'legalOnly')).toBe(false);
+
+    store.reset();
+    expect(store.filters().legalOnly).toBe(true);
+
+    store.clearAll();
+    expect(store.filters().legalOnly).toBe(false);
+    expect(store.chips().some((c) => c.id === 'legalOnly')).toBe(false);
+  });
+
   it('stops paginating when a response returns an empty member list even if total implies more pages (NCD-001)', async () => {
     store.configure('all', null);
     store.setWantMore(true);

@@ -650,14 +650,37 @@ describe('CardCatalogService', () => {
     }
   });
 
-  it('sends collector numbers as collectorNumber[] in buildUnifiedSearchParams and suggestCards, and fetches frontierSeasons()', () => {
-    const hp = buildUnifiedSearchParams({ q: ' roc-ax-106-u-5 ' });
+  it('sends collector numbers as collectorNumber[] bypassing default rarity/set/variation/effect filters, and fetches frontierSeasons()', () => {
+    const hp = buildUnifiedSearchParams({
+      q: ' roc-ax-106-u-5 ',
+      rarities: ['COMMON', 'RARE', 'EXALTED'],
+      sets: ['CORE', 'EOLE'],
+      variations: ['standard'],
+      subtypes: ['ENGINEER'],
+      mainCosts: { kind: 'values', values: [2] },
+      effects: [fx([22], [], [90])],
+      support: fx([], [], [41]),
+      factions: ['AX'],
+      types: ['CHARACTER'],
+      format: 'frontier',
+    });
     expect(hp.getAll('collectorNumber[]')).toEqual(['ROC-AX-106-U-5']);
     expect(hp.has('q')).toBe(false);
+    expect(hp.has('rarity[]')).toBe(false);
+    expect(hp.has('set[]')).toBe(false);
+    expect(hp.has('variation[]')).toBe(false);
+    expect(hp.has('subTypes[]')).toBe(false);
+    expect(hp.has('mainCost[]')).toBe(false);
+    expect(hp.has('effect[0][t]')).toBe(false);
+    expect(hp.has('support[o]')).toBe(false);
+    expect(hp.getAll('faction[]')).toEqual(['AX']);
+    expect(hp.getAll('cardType[]')).toEqual(['CHARACTER']);
+    expect(hp.get('format')).toBe('frontier');
 
-    const familyPrefix = buildUnifiedSearchParams({ q: 'btg-011' });
+    const familyPrefix = buildUnifiedSearchParams({ q: 'btg-011', rarities: ['COMMON', 'RARE', 'EXALTED'] });
     expect(familyPrefix.getAll('collectorNumber[]')).toEqual(['BTG-011']);
     expect(familyPrefix.has('q')).toBe(false);
+    expect(familyPrefix.has('rarity[]')).toBe(false);
 
     const normalName = buildUnifiedSearchParams({ q: 'Sierra & Oddball' });
     expect(normalName.get('q')).toBe('Sierra & Oddball');

@@ -249,3 +249,20 @@ assertSame(2, count($ownPaths), 'filtered ownership fetches both filtered list a
 assertSame(['ALT_EOLE_B_AX_107_U_297' => 1], $fetchedOwnedRefs, 'only EOLE owned Uniques not already listed are queried');
 assertSame(1, $ownWithUniques['totalItems'], 'merged owned Unique passes accent-insensitive local name filter');
 assertSame('ALT_EOLE_B_AX_107_U_297', $ownWithUniques['member'][0]['cardReference'], 'merged owned Unique returned with normalized reference');
+
+// 8. Local filter matches printed collector numbers (with or without faction, including out-of-faction Uniques).
+$cnMatched = cacFilterItemsByName([
+    [
+        'reference' => 'ALT_EOLE_B_AX_107_U_297',
+        'name' => 'Grand Ancêtre',
+        'faction' => 'OR',
+        'collectorNumber' => 'ROC-107-U-297',
+    ],
+    [
+        'reference' => 'ALT_CORE_B_LY_04_C',
+        'name' => 'Martengale',
+        'faction' => 'LY',
+        'collectorNumber' => 'BTG-004-C',
+    ],
+], 'ROC-AX-107-U-297');
+assertSame(['ALT_EOLE_B_AX_107_U_297'], array_column($cnMatched, 'reference'), 'local filter matches printed faction collector number on out-of-faction Unique');

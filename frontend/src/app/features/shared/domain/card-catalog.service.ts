@@ -721,9 +721,16 @@ function normalizeCostRelationParam(value: CardSearchParams['costRelation']): st
 
 function appendUnifiedCriteria(hp: HttpParams, params: CardSearchParams): HttpParams {
   const q = params.q?.trim();
-  if (q) {
-    hp = looksLikeCollectorNumber(q) ? hp.append('collectorNumber[]', q.toUpperCase()) : hp.set('q', q);
+  if (q && looksLikeCollectorNumber(q)) {
+    // Collector number lookup bypasses rarity/set/variation/stat defaults (mirroring exact ALT_
+    // reference lookups and classic card-search.js), while preserving faction, cardType, and format.
+    hp = hp.append('collectorNumber[]', q.toUpperCase());
+    for (const f of params.factions ?? []) hp = hp.append('faction[]', f);
+    for (const t of params.types ?? []) hp = hp.append('cardType[]', t);
+    if (params.format) hp = hp.set('format', params.format);
+    return hp;
   }
+  if (q) hp = hp.set('q', q);
   const effectText = params.effectText?.trim();
   if (effectText) hp = hp.set('effectText', effectText);
   for (const f of params.factions ?? []) hp = hp.append('faction[]', f);
@@ -755,6 +762,8 @@ export function buildUnifiedSearchParams(params: CardSearchParams): HttpParams {
   const sort = sortParam(params.order, params.locale ?? siteLocale());
   if (sort) hp = hp.set('sort', sort);
   hp = appendUnifiedCriteria(hp, params);
+  const q = params.q?.trim();
+  if (q && looksLikeCollectorNumber(q)) return hp;
   const effects = (params.effects ?? []).filter(hasCriteria);
   return appendSupport(appendEffects(hp, effects, effectMatchCounts(effects)), params.support);
 }

@@ -440,4 +440,19 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
     expect(rarityLabel('UNIQUE')).toBe('Unique');
     expect(rarityLabel('CUSTOM')).toBe('CUSTOM');
   });
+
+  it('shows a removable legalOnly chip on account tabs when a deck format is active', () => {
+    for (const source of ['owned', 'collection', 'favorites'] as const) {
+      const f = defaultFilters(source, 'frontier', false);
+      const chips = filterChips(f, source, 'frontier');
+      expect(chips.find((c) => c.id === 'legalOnly')?.label).toBe('Légales en Frontier');
+      expect(activeFilterCount(f, source, 'frontier')).toBe(chips.length);
+      expect(removeChip(f, 'legalOnly').legalOnly).toBe(false);
+      expect(filterChips(removeChip(f, 'legalOnly'), source, 'frontier').some((c) => c.id === 'legalOnly')).toBe(false);
+      // Browse mode (format=null): no legalOnly chip.
+      expect(filterChips(f, source, null).some((c) => c.id === 'legalOnly')).toBe(false);
+    }
+    // Unified tab uses environment='frontier', not legalOnly.
+    expect(filterChips(defaultFilters('all', 'frontier', false), 'all', 'frontier').some((c) => c.id === 'legalOnly')).toBe(false);
+  });
 });

@@ -198,7 +198,7 @@ export class CardSearchStore {
   readonly hasMore = computed(() => this.state().next !== null);
   /** True when auto-loading paused after `MAX_EMPTY_AUTO_PAGES` consecutive empty (e.g. client-filtered) pages. */
   readonly autoLoadPaused = computed(() => this.state().next !== null && this.state().emptyPages >= MAX_EMPTY_AUTO_PAGES);
-  readonly chips = computed(() => filterChips(this.filters(), this.source()));
+  readonly chips = computed(() => filterChips(this.filters(), this.source(), this.format()));
   /** Timings of the last pages, for diagnostics / perf numbers. */
   readonly timings = computed(() => this.state().timings);
 
@@ -273,6 +273,7 @@ export class CardSearchStore {
       rarities: [],
       types: [],
       environment: 'all' as const,
+      legalOnly: false,
       q: '',
       order: this.filters().order,
     };
