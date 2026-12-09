@@ -60,7 +60,7 @@
           [attr.aria-activedescendant]="activeId()"
           [attr.aria-label]="searchPlaceholder()"
           [placeholder]="searchPlaceholder()"
-          [value]="query()"
+          [acTextValue]="query()"
           (input)="setQuery(search.value)"
           (keydown)="onSearchKey($event)"
         />

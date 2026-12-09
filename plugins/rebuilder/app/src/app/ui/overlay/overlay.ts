@@ -1,5 +1,6 @@
 import { Dialog, DIALOG_DATA } from '@angular/cdk/dialog';
 import { Overlay, OverlayContainer } from '@angular/cdk/overlay';
+import { _getFocusedElementPierceShadowDom } from '@angular/cdk/platform';
 import { Service, InjectionToken, Injector, inject, signal, type Type } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
 import { Subject, filter, type Observable } from 'rxjs';
@@ -147,6 +148,11 @@ export class AcOverlayService {
         }
         const top = this.stack[this.stack.length - 1];
         if (!top || history.state?.acOverlay === this.stack.length) return;
+        // Back with the touch keyboard up: it closes the keyboard, the window stays.
+        if (this.closeKeyboard()) {
+          history.pushState({ ...(history.state ?? {}), acOverlay: this.stack.length }, '');
+          return;
+        }
         // Kept open by its guard: put back the history entry the Back button popped.
         if (!top.dismiss()) history.pushState({ ...(history.state ?? {}), acOverlay: this.stack.length }, '');
       });
@@ -225,7 +231,8 @@ export class AcOverlayService {
     });
     ref.dialogRef = dialogRef;
     ref.stepOpener = (c, cfg) => this.openStep(ref as AcOverlayRef, c, cfg, () => dialogRef.componentInstance);
-    dialogRef.backdropClick.subscribe(() => ref.dismiss());
+    // A tap outside with the touch keyboard up closes the keyboard only (the user leaves the field, not the window).
+    dialogRef.backdropClick.subscribe(() => this.closeKeyboard() || ref.dismiss());
     dialogRef.keydownEvents.subscribe((e) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       e.preventDefault();
@@ -311,6 +318,16 @@ export class AcOverlayService {
     } else {
       notify();
     }
+  }
+
+  /** The touch keyboard is up for a text field of an overlay: blurs it (the keyboard goes down) and returns true. */
+  private closeKeyboard(): boolean {
+    if (!this.keyboard.visible) return false;
+    const el = _getFocusedElementPierceShadowDom();
+    if (!(el instanceof HTMLElement) || !el.matches('input:not([type=checkbox]):not([type=radio]), textarea, [contenteditable]')) return false;
+    if (!this.overlayContainer.getContainerElement().contains(el)) return false;
+    el.blur();
+    return true;
   }
 
   closeAll(): void {

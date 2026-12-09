@@ -4,6 +4,7 @@ import { Component, ElementRef, Injector, computed, effect, inject, input, model
 import { AcIcon } from '../../icon';
 import { normalizeSearch } from '../option-list';
 import { nextId } from '../value-accessor';
+import { AcTextValue } from '../text-value';
 
 /** A suggestion of `ac-autocomplete`. */
 export interface AcSuggestion {
@@ -33,7 +34,7 @@ const POSITIONS: ConnectedPosition[] = [
 @Component({
   selector: 'ac-autocomplete',
   host: { class: 'ac-field' },
-  imports: [AcIcon, CdkOverlayOrigin, CdkConnectedOverlay],
+  imports: [AcIcon, CdkOverlayOrigin, CdkConnectedOverlay, AcTextValue],
   templateUrl: './autocomplete.html',
   styleUrl: './autocomplete.scss',
 })
@@ -104,6 +105,8 @@ export class AcAutocomplete {
   }
 
   protected onKey(e: KeyboardEvent): void {
+    // Keys of a word the touch keyboard composes (Enter that ends it): not for the list.
+    if (e.isComposing) return;
     const n = this.options().length;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (!this.open() && !this.selected()) this.dismissed.set(false);

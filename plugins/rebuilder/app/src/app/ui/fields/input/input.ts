@@ -2,11 +2,12 @@ import { Component, ElementRef, forwardRef, input, model, output, viewChild } fr
 import { NG_VALUE_ACCESSOR } from '@angular/forms';
 import { AcIcon, type AcIconName } from '../../icon';
 import { nextId, ValueAccessor } from '../value-accessor';
+import { AcTextValue } from '../text-value';
 
 /** Text field with optional label and leading icon: `ac-field` / `ac-input` (design-system/css/components/field.css). */
 @Component({
   selector: 'ac-input',
-  imports: [AcIcon],
+  imports: [AcIcon, AcTextValue],
   host: { class: 'ac-field' },
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => AcInput), multi: true }],
   templateUrl: './input.html',

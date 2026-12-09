@@ -1,9 +1,11 @@
 import { Component, forwardRef, input, model } from '@angular/core';
 import { NG_VALUE_ACCESSOR } from '@angular/forms';
 import { nextId, ValueAccessor } from '../value-accessor';
+import { AcTextValue } from '../text-value';
 
 /** Multi-line text field with a label, same look as `ac-input`: `ac-field` / `ac-textarea` (design-system/css/components/field.css). */
 @Component({
+  imports: [AcTextValue],
   selector: 'ac-textarea',
   host: { class: 'ac-field' },
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => AcTextarea), multi: true }],

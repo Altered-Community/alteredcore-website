@@ -21,7 +21,7 @@
     [attr.title]="!label() && (leadImage() || leadGlyph()) ? ariaLabel() : null"
     [attr.aria-invalid]="invalid() || null"
     [placeholder]="placeholder()"
-    [value]="value()"
+    [acTextValue]="value()"
     [readOnly]="readonly()"
     autocomplete="off"
     (input)="emit(field.value)"
