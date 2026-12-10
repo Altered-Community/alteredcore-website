@@ -93,12 +93,12 @@ export function maxCopiesFor(card: Card, rules: FormatRules | null | undefined):
 
 function boosterReference(fullUpperRef: string): string | null {
   const p = fullUpperRef.split('_');
-  if (p.length < 6 || p[0] !== 'ALT' || !/^\d+$/.test(p[4])) return null;
+  if (p.length < 6 || (p[0] !== 'ALT' && p[0] !== 'FAN') || !/^\d+$/.test(p[4])) return null;
   p[2] = 'B';
   return p.join('_');
 }
 
-/** A ban-list entry (`ALT_…` reference, canonical booster reference, family `BR_06`, family + rarity `OR_27_R1`) covers this print. */
+/** A ban-list entry (`ALT_…`/`FAN_…` reference, canonical booster reference, family `BR_06`, family + rarity `OR_27_R1`) covers this print. */
 export function listed(entries: readonly string[] | null | undefined, reference: string): boolean {
   if (!entries?.length) return false;
   const full = reference.trim().toUpperCase();
@@ -109,7 +109,7 @@ export function listed(entries: readonly string[] | null | undefined, reference:
   return entries.some((raw) => {
     if (typeof raw !== 'string') return false;
     const e = raw.trim().toUpperCase();
-    if (e.startsWith('ALT_')) {
+    if (e.startsWith('ALT_') || e.startsWith('FAN_')) {
       return e === full || (booster !== null && e === booster);
     }
     if (!family) return false;
@@ -138,7 +138,7 @@ export function cardFormatVerdict(
   if (!rules) return null;
   const full = (card.reference ?? '').trim().toUpperCase();
   const p = full.split('_');
-  if (p.length < 6 || p[0] !== 'ALT' || !/^\d+$/.test(p[4])) return null;
+  if (p.length < 6 || (p[0] !== 'ALT' && p[0] !== 'FAN') || !/^\d+$/.test(p[4])) return null;
   const set = p[1];
   const isUnique = (p[5]?.[0] ?? '') === 'U' || card.rarity?.reference?.toUpperCase() === 'UNIQUE';
 

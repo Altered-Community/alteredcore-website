@@ -212,7 +212,7 @@ export const FACTION_OPTIONS = [
   { code: 'YZ', name: 'Yzmir' },
 ] as const;
 
-/** Parts of a card reference `ALT_{SET}_{PRODUCT}_{FACTION}_{NUM}_{RARITY}[_{SERIAL}]`. */
+/** Parts of a card reference `{ALT|FAN}_{SET}_{PRODUCT}_{FACTION}_{NUM}_{RARITY}[_{SERIAL}]`. */
 export interface PrintParts {
   set: string;
   product: string;
@@ -225,7 +225,7 @@ export interface PrintParts {
   serial: string | null;
 }
 
-const REFERENCE = /^ALT_([A-Z0-9]+)_([A-Z]+)_([A-Z]{2})_(\d+)_([A-Z]\d*)(?:_(\d+))?$/;
+const REFERENCE = /^(?:ALT|FAN)_([A-Z0-9]+)_([A-Z]+)_([A-Z]{2})_(\d+)_([A-Z]\d*)(?:_(\d+))?$/;
 
 export function printParts(reference: string): PrintParts | null {
   const m = REFERENCE.exec(reference);

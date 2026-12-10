@@ -866,7 +866,7 @@ export function buildLegacyCardsSearchParams(params: CardSearchParams): HttpPara
 
   const q = params.q?.trim();
   if (q) {
-    hp = /^ALT_[A-Z0-9_]+$/i.test(q) ? hp.set('reference', q.toUpperCase()) : hp.set('name', q);
+    hp = /^(?:ALT|FAN)_[A-Z0-9_]+$/i.test(q) ? hp.set('reference', q.toUpperCase()) : hp.set('name', q);
   }
 
   const factions = params.factions ?? [];

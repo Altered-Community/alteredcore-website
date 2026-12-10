@@ -25,8 +25,8 @@ const MAX_IMPORT_ROWS = 500;
 /** Maximum unknown references rendered verbatim in the error banner. */
 const MAX_UNKNOWN_DISPLAY = 10;
 
-const DECKLIST_LEADING_QTY = /^(\d{1,3})(?:\s*[x×]\s*|\s+)(ALT_[A-Z0-9_]{1,80})$/i;
-const DECKLIST_TRAILING_QTY = /^(ALT_[A-Z0-9_]{1,80})(?:\s*[x×]\s*|\s+)(\d{1,3})$/i;
+const DECKLIST_LEADING_QTY = /^(\d{1,3})(?:\s*[x×]\s*|\s+)((?:ALT|FAN)_[A-Z0-9_]{1,80})$/i;
+const DECKLIST_TRAILING_QTY = /^((?:ALT|FAN)_[A-Z0-9_]{1,80})(?:\s*[x×]\s*|\s+)(\d{1,3})$/i;
 
 /** Parses decklist text and also collects unrecognized non-comment lines so typos are never silently dropped. */
 export function parseDecklistDetailed(text: string): {

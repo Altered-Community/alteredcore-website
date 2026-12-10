@@ -7,6 +7,7 @@ describe('looksLikeReference', () => {
   it('tells a full card reference from a name', () => {
     expect(looksLikeReference('ALT_CORE_B_AX_04_R1')).toBe(true);
     expect(looksLikeReference(' alt_bise_b_ly_49_u_123 ')).toBe(true);
+    expect(looksLikeReference('FAN_RUA1_A_LY_102_C')).toBe(true);
     expect(looksLikeReference('ALT_CORE')).toBe(false);
     expect(looksLikeReference('kelon')).toBe(false);
   });

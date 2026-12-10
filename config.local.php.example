@@ -107,10 +107,11 @@ define('CDN_URL',           'https://cdn.alteredcore.org');
 define('OWNERSHIP_API_URL', 'https://ownership.altered.re');
 define('OWNERSHIP_WEB_URL', 'https://ownership.altered.re');
 define('COLLECTION_API_URL', 'https://collection.alteredcore.org');
-// Tournament Reports GameApi server-side base URL (features/tournaments).
+// Tournament Reports GameApi server-side base URL & adjustment key (features/tournaments).
 // Recommended to pin here rather than via the admin DB setting so bearer tokens and API keys
 // are only ever sent to the trusted upstream host. Leave empty to disable or configure in admin.
 // define('TOURNAMENTS_API_URL', 'https://gameapi.alteredcore.org');
+// define('TOURNAMENTS_API_KEY', '');
 
 // ─── Translation service (optional) ───────────────────────────────────────────
 // Enables one-click translation buttons in the admin news/page editor.

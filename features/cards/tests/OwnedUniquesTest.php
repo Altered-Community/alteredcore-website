@@ -37,10 +37,10 @@ assertSame(
     'one set: from the reference'
 );
 
-// Body of POST /api/v2/cards: refs and the filters the catalog can't apply; disjoint lists stay local.
+// Body of POST /api/v2/search: refs and the filters the catalog can't apply; disjoint lists stay local.
 $local = [];
 assertSame(
-    'limit=200&ref[]=ALT_CORE_B_BR_10_U_5&faction[]=OR&subTypes[]=ANIMAL&mainCost[gte]=1&mainCost[lte]=3&forestPower[gte]=1&forestPower[lte]=4&name=Sierra%20%26%20Oddball',
+    'kind=unique&limit=200&ref[]=ALT_CORE_B_BR_10_U_5&faction[]=OR&subTypes[]=ANIMAL&mainCost[gte]=1&mainCost[lte]=3&forestPower[gte]=1&forestPower[lte]=4&name=Sierra%20%26%20Oddball',
     cacOwnedUniquesBody(['ALT_CORE_B_BR_10_U_5'], [
         'faction' => ['OR'], 'subTypes' => ['ANIMAL'], 'cardSet' => ['CORE'], 'variation' => ['standard'],
         'mainCost' => ['gte' => '1', 'lte' => '3'], 'forestPower' => ['1', '4'], 'name' => ' Sierra & Oddball ',
@@ -48,14 +48,19 @@ assertSame(
     'refs, faction, sub-types, costs and name'
 );
 assertSame(['forestPower' => [1, 4]], $local, 'disjoint power list filtered locally');
-assertSame('limit=200&cursor=200&ref[]=A', cacOwnedUniquesBody(['A'], [], 200, 200), 'next page');
+assertSame('kind=unique&limit=200&cursor=200&ref[]=A', cacOwnedUniquesBody(['A'], [], 200, 200), 'next page');
 assertSame(
-    'limit=200&ref[]=ALT_CORE_B_AX_12_U_5614',
+    'kind=unique&limit=200&ref[]=ALT_CORE_B_AX_12_U_5614',
     cacOwnedUniquesBody(['ALT_CORE_B_AX_12_U_5614'], ['name' => 'ALT_CORE_B_AX_12_U_5614'], 200, null),
     'reference search is not forwarded as name='
 );
 assertSame(
-    'limit=200&ref[]=ALT_CORE_B_AX_07_U_1&collectorNumber[]=BTG-AX-004-U-1',
+    'kind=unique&limit=200&ref[]=FAN_RUA1_B_LY_12_U_1',
+    cacOwnedUniquesBody(['FAN_RUA1_B_LY_12_U_1'], ['name' => 'FAN_RUA1_B_LY_12_U_1'], 200, null),
+    'FAN_ reference search is not forwarded as name='
+);
+assertSame(
+    'kind=unique&limit=200&ref[]=ALT_CORE_B_AX_07_U_1&collectorNumber[]=BTG-AX-004-U-1',
     cacOwnedUniquesBody(['ALT_CORE_B_AX_07_U_1'], ['name' => ' btg-ax-004-u-1 '], 200, null),
     'collector number search is forwarded as collectorNumber[]'
 );

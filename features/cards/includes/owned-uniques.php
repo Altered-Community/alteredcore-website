@@ -2,7 +2,7 @@
 // The Uniques of the ownership-search proxy. The AlteredOwnership service filters through its card catalog, which
 // almost never holds a Unique: with any filter (faction, set, variation, name…) its GET /api/collection leaves the
 // owned Uniques out. The proxy takes them from the unfiltered collection and asks the uniques search API
-// (POST /api/v2/cards, `ref[]` and the same filters) which of them match.
+// (POST /api/v2/search, `ref[]` and the same filters) which of them match.
 require_once __DIR__ . '/numeric-filter.php';
 
 /** A Unique's reference: `ALT_<SET>_<CAT>_<FACTION>_<NUM>_U_<id>`, or the legacy `ALT_<SET>_<CAT>_<FACTION>_<NUM>_<id>`. */
@@ -13,10 +13,10 @@ function cacIsUniqueReference(string $reference): bool
     return count($parts) === 6 && ctype_digit($parts[5]);
 }
 
-/** A card reference or `ALT_…` reference prefix (matched against `$refs`, never sent as `name=`). */
+/** A card reference or `ALT_…` / `FAN_…` reference prefix (matched against `$refs`, never sent as `name=`). */
 function cacLooksLikeCardReference(string $q): bool
 {
-    return preg_match('/^ALT_[A-Z0-9_]+$/i', trim($q)) === 1;
+    return preg_match('/^(?:ALT|FAN)_[A-Z0-9_]+$/i', trim($q)) === 1;
 }
 
 /** A printed collector number (with or without faction, e.g. `ROC-AX-106-U-5`, `BTG-004-U-1`). */
@@ -80,7 +80,7 @@ function cacOwnedUniqueCandidates(array $collection, array $listed, array $sets)
 }
 
 /**
- * Form body of POST /api/v2/cards (uniques search API) for `$refs` with the proxy's filters the catalog can't apply
+ * Form body of POST /api/v2/search (uniques search API) for `$refs` with the proxy's filters the catalog can't apply
  * to them: faction (the Unique's own: `ALT_EOLE_B_AX_107_U_297` is an Ordis Unique), sub-types, costs and powers,
  * name. `$localNumeric`: the disjoint numeric lists, sent as their [min..max] and filtered by
  * cacFilterItemsByNumeric() on the API's cards.
@@ -89,7 +89,7 @@ function cacOwnedUniqueCandidates(array $collection, array $listed, array $sets)
  */
 function cacOwnedUniquesBody(array $refs, array $get, int $limit, ?int $cursor, array &$localNumeric = []): string
 {
-    $parts = ['limit=' . $limit];
+    $parts = ['kind=unique', 'limit=' . $limit];
     if ($cursor !== null) $parts[] = 'cursor=' . $cursor;
     foreach ($refs as $r) $parts[] = 'ref[]=' . rawurlencode($r);
     foreach (cacOwnedValues($get, 'faction') as $f) $parts[] = 'faction[]=' . rawurlencode($f);
@@ -101,7 +101,7 @@ function cacOwnedUniquesBody(array $refs, array $get, int $limit, ?int $cursor, 
         $trimmedName = trim($name);
         if ($trimmedName !== '') {
             if (cacLooksLikeCardReference($trimmedName)) {
-                // Matched by ref[] narrowing / local reference filter; `/api/v2/cards` `name=` ignores references.
+                // Matched by ref[] narrowing / local reference filter; `/api/v2/search` `name=` ignores references.
             } elseif (cacLooksLikeCollectorNumber($trimmedName)) {
                 $parts[] = 'collectorNumber[]=' . rawurlencode(strtoupper($trimmedName));
             } else {
@@ -148,7 +148,7 @@ function cacUniqueAsOwnershipItem(array $card, int $quantity, string $locale): a
 }
 
 /**
- * The owned Uniques (`ref => quantity`) matching the proxy's query, as ownership items: one POST /api/v2/cards per
+ * The owned Uniques (`ref => quantity`) matching the proxy's query, as ownership items: one POST /api/v2/search per
  * 200 matches. `null` when the uniques search API is off or fails (the proxy then answers without them).
  *
  * @param array<string, int> $owned
@@ -158,7 +158,7 @@ function cacFetchOwnedUniques(array $owned, array $get, string $locale): ?array
 {
     if (!$owned) return [];
     if (!defined('UNIQUES_API_URL') || UNIQUES_API_URL === '') return null;
-    $url = rtrim(UNIQUES_API_URL, '/') . '/api/v2/cards';
+    $url = rtrim(UNIQUES_API_URL, '/') . '/api/v2/search';
     $refs = array_keys($owned);
     $rawName = is_string($get['name'] ?? null) ? trim($get['name']) : '';
     if ($rawName !== '' && cacLooksLikeCardReference($rawName)) {

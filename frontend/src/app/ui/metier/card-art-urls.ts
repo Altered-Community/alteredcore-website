@@ -28,7 +28,7 @@ export function isOutOfFactionReference(ref: string): boolean {
   return rarityOfReference(ref).toUpperCase() === 'R2';
 }
 
-const UNIQUE_REF = /^(ALT_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$/;
+const UNIQUE_REF = /^((?:ALT|FAN)_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$/;
 
 export function isUniqueReference(ref: string): boolean {
   return UNIQUE_REF.test(ref);
@@ -108,7 +108,7 @@ export function heroPortraitUrl(heroRef: string): string {
   const trimmed = heroRef.trim().toUpperCase();
   if (!trimmed || trimmed === '.' || trimmed === '..') return '';
   const raw = trimmed.split('_');
-  if (raw.length < 6 || raw[0] !== 'ALT' || raw.slice(0, 6).some((part) => !part)) return '';
+  if (raw.length < 6 || (raw[0] !== 'ALT' && raw[0] !== 'FAN') || raw.slice(0, 6).some((part) => !part)) return '';
   if (raw.length > 6 && raw[1] === 'DUSTERCB') {
     const seg = safeSegment(`ALT_DUSTER_A_${raw[3]}_${raw[4]}_${raw[5]}`);
     return seg ? `${cdnBase()}/cards/hero/${seg}_1.webp` : '';

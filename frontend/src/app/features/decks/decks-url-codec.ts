@@ -70,7 +70,7 @@ export function decodeDecksUrl(query: ParamMap, tab: Tab): { filters: DeckFilter
       sort: sortFromParam(query.get('sort')) ?? 'updated',
       legalOnly: query.get('legal') !== 'all',
       tournament: tab === 'community' && query.get('tournament') === '1',
-      card: tab === 'community' && /^ALT_/i.test(query.get('card') ?? '') ? (query.get('card') ?? '').toUpperCase() : '',
+      card: tab === 'community' && /^(?:ALT|FAN)_/i.test(query.get('card') ?? '') ? (query.get('card') ?? '').toUpperCase() : '',
     },
   };
 }

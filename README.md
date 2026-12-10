@@ -94,6 +94,7 @@ See `config.local.php.example` for full comments on each constant.
 |---|---|---|
 | `SITE_URL` | unset | Recommended in production (e.g. `https://altered.re`). Canonical origin for RSS links (`pages/rss.php`) and deck preview QR codes (`features/cards/api/deck-image.php`); prevents `Host`-derived URLs and `Vary: Host` cache variance. |
 | `TOURNAMENTS_API_URL` | unset | Pins the Tournament Reports GameApi server-side base URL (`features/tournaments`) in `config.local.php` rather than the admin DB setting so bearer tokens and API keys are only ever sent to the trusted upstream host. |
+| `TOURNAMENTS_API_KEY` | unset | Optional server-side GameApi adjustment key (`features/tournaments`), overriding the admin DB setting (hidden in Admin > Tournament Settings when pinned in `config.local.php`). |
 | `ALLOW_ADMIN_PHP_EDITOR` | `false` | Opt-in constant in `config.local.php`. Gates the raw PHP `type='code'` page editor (`Admin > Pages`) and keeping `<script>` tags in CMS HTML sanitization (`admin/includes/content-sanitize.php`) to true Super Admins (not previewing a group). |
 | `[executeScripts]` (`type='content'` pages) | `false` | Disabled by default (`{pages}.allow_scripts = 0`, always `false` on `privacy`); executes scripts only when a Super Admin with `ALLOW_ADMIN_PHP_EDITOR` opts the page in and `/api/v1/site/page` returns `allowScripts: true` (migration `021` preserves existing script-bearing pages on upgrade). |
 

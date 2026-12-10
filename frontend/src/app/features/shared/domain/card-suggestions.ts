@@ -21,8 +21,8 @@ export interface CardSuggestion {
   image: string;
 }
 
-/** A full card reference (`ALT_CORE_B_AX_04_R1`, `ALT_BISE_B_LY_49_U_123`), any case. */
-const REFERENCE = /^ALT_[A-Z0-9]+_[A-Z]+_[A-Z]{2}_\d+_[A-Z]\d*(?:_\d+)?$/i;
+/** A full card reference (`ALT_CORE_B_AX_04_R1`, `ALT_BISE_B_LY_49_U_123`, `FAN_RUA1_A_LY_102_C`), any case. */
+const REFERENCE = /^(?:ALT|FAN)_[A-Z0-9]+_[A-Z]+_[A-Z]{2}_\d+_[A-Z]\d*(?:_\d+)?$/i;
 
 export function looksLikeReference(q: string): boolean {
   return REFERENCE.test(q.trim());

@@ -1,4 +1,4 @@
-import { heroPortraitUrl } from './card-art-urls';
+import { heroPortraitUrl, isUniqueReference, uniqueCardId } from './card-art-urls';
 
 describe('heroPortraitUrl (NUM-002)', () => {
   it('uppercases input, strips TOP/CB/OP before mapping BISE to CORE, and maps A/P to B', () => {
@@ -25,5 +25,11 @@ describe('heroPortraitUrl (NUM-002)', () => {
     expect(heroPortraitUrl('BAD_CORE_B_AX_01_C')).toBe('');
     expect(heroPortraitUrl('ALT_CORE_B_AX_01')).toBe('');
     expect(heroPortraitUrl('ALT_____')).toBe('');
+  });
+
+  it('accepts FAN_ fan-content references in heroPortraitUrl, isUniqueReference, and uniqueCardId', () => {
+    expect(heroPortraitUrl('FAN_RUA1_A_LY_102_C')).toBe('https://cdn.alteredcore.org/cards/hero/FAN_RUA1_B_LY_102_C_1.webp');
+    expect(isUniqueReference('FAN_RUA1_B_LY_102_U_7')).toBe(true);
+    expect(uniqueCardId('FAN_RUA1_B_LY_102_U_7')).toBe('FAN_RUA1_B_LY_102');
   });
 });

@@ -920,7 +920,7 @@ function deckImageGuestDeck($body, string $lang): ?array {
     $validRef = function ($ref): bool {
         return is_string($ref)
             && strlen($ref) <= DECK_IMAGE_REF_MAX_LEN
-            && (bool)preg_match('#^ALT_[A-Z0-9]{1,20}(?:_[A-Z0-9]{1,20}){3,5}$#', $ref);
+            && (bool)preg_match('#^(?:ALT|FAN)_[A-Z0-9]{1,20}(?:_[A-Z0-9]{1,20}){3,5}$#', $ref);
     };
     $int      = function ($v): ?int { return is_int($v) || (is_string($v) && is_numeric($v)) ? (int)$v : null; };
 

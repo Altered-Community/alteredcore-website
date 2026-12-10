@@ -32,6 +32,11 @@ assertSame('U', $unique->rarityGem, 'Unique rarityGem is U');
 assertSame(null, CardRef::parse('NOT_A_CARD'), 'Invalid ref returns null');
 assertSame(null, CardRef::parse('ALT_CORE_B_AX_XX_C'), 'Non-numeric number returns null');
 
+$fan = CardRef::parse('FAN_RUA1_A_LY_102_C');
+assertSame(true, $fan !== null, 'CardRef::parse accepts FAN_ fan-content prefix');
+assertSame(['RUA1', 'A', 'LY', '102', 'C', 'LY_102'], [$fan->set, $fan->product, $fan->faction, $fan->number, $fan->rarity, $fan->family], 'FAN_ CardRef fields parsed');
+assertSame('FAN_RUA1_B_LY_102_C', CardRef::heroPortraitRef('FAN_RUA1_A_LY_102_C'), 'CardRef::heroPortraitRef normalizes FAN_ prefix');
+
 // 2. CardRef::rarityGem
 assertSame('R', CardRef::rarityGem('ALT_CORE_B_AX_01_R2'), 'rarityGem extracts R from R2');
 assertSame('U', CardRef::rarityGem('ALT_CORE_B_AX_01_U_99'), 'rarityGem extracts U from serialized unique');

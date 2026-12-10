@@ -56,7 +56,7 @@ final class CardRef
     {
         $trimmed = trim($ref);
         $p = explode('_', strtoupper($trimmed));
-        if (count($p) < 6 || $p[0] !== 'ALT' || !ctype_digit($p[4])) {
+        if (count($p) < 6 || ($p[0] !== 'ALT' && $p[0] !== 'FAN') || !ctype_digit($p[4])) {
             return null;
         }
         $rarity     = $p[5];
@@ -108,7 +108,7 @@ final class CardRef
             return '';
         }
         $raw = explode('_', $trimmed);
-        if (count($raw) < 6 || $raw[0] !== 'ALT') {
+        if (count($raw) < 6 || ($raw[0] !== 'ALT' && $raw[0] !== 'FAN')) {
             return '';
         }
         for ($i = 0; $i < 6; $i++) {

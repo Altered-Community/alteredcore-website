@@ -13,10 +13,10 @@ const CAC_FAV_MAX_REF_LEN     = 100; // matches sql/schema.sql `card_ref VARCHAR
 const CAC_FAV_MAX_FACTION_LEN = 8;   // matches sql/schema.sql `faction VARCHAR(8)`
 const CAC_FAV_MAX_CODE_LEN    = 16;  // matches sql/schema.sql `rarity`/`card_set VARCHAR(16)`
 
-/** Validate a card reference (ALT_..., max 100 chars). Returns the normalized uppercase string or ''. */
+/** Validate a card reference (ALT_... or FAN_..., max 100 chars). Returns the normalized uppercase string or ''. */
 function cacFavNormalizeRef(string $ref): string {
     $ref = strtoupper(trim($ref));
-    return strlen($ref) <= CAC_FAV_MAX_REF_LEN && preg_match('/^ALT_[A-Z0-9_]{1,96}$/', $ref) ? $ref : '';
+    return strlen($ref) <= CAC_FAV_MAX_REF_LEN && preg_match('/^(?:ALT|FAN)_[A-Z0-9_]{1,96}$/', $ref) ? $ref : '';
 }
 
 /** Normalize a short code (faction / rarity / set): uppercase, [A-Z0-9_], max $maxLen chars. */

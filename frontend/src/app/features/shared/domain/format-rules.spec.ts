@@ -116,5 +116,15 @@ describe('format rules (GET /api/formats)', () => {
     expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_04_C' }, sealed)).toBeNull();
     expect(cardFormatVerdict({ reference: 'not-a-ref' }, standard)).toBeNull();
     expect(cardFormatVerdict({ reference: 'ALT_CORE_B_AX_04_C' }, null)).toBeNull();
+
+    const fanRules = rules({
+      code: 'standard',
+      sets: { allowed: ['CORE', 'RUA1'], forbidden: ['FUGUE'] },
+      bannedCards: ['FAN_RUA1_B_LY_102_C'],
+      suspendedCards: ['LY_103'],
+    });
+    expect(cardFormatVerdict({ reference: 'FAN_RUA1_A_LY_102_C' }, fanRules)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'FAN_RUA1_A_LY_103_R1' }, fanRules)).toBe(false);
+    expect(cardFormatVerdict({ reference: 'FAN_RUA1_A_LY_104_C' }, fanRules)).toBe(true);
   });
 });
