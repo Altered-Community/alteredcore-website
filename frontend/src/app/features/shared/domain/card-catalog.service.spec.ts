@@ -51,10 +51,11 @@ describe('buildUnifiedSearchParams & effectMatchCounts', () => {
     expect(hp.get('support[o]')).toBe('41');
   });
 
-  it('omits random sort and computes nested matchCounts capped at 3', () => {
+  it('omits random sort and computes nested matchCounts capped at 4', () => {
     expect(buildUnifiedSearchParams({ order: 'random' }).has('sort')).toBe(false);
     expect(effectMatchCounts([fx([24], [], [90]), fx([], [], [90])])).toEqual([1, 2]);
-    expect(effectMatchCounts([fx([], [], [90]), fx([], [], [90]), fx([], [], [90]), fx([], [], [90])])).toEqual([3, 3, 3, 3]);
+    expect(effectMatchCounts([fx([], [], [90]), fx([], [], [90]), fx([], [], [90]), fx([], [], [90])])).toEqual([4, 4, 4, 4]);
+    expect(effectMatchCounts([fx([], [], [90]), fx([], [], [90]), fx([], [], [90]), fx([], [], [90]), fx([], [], [90])])).toEqual([4, 4, 4, 4, 4]);
   });
 
   it('builds /api/v2/effects/filtered params cleanly for both main and support slots', () => {

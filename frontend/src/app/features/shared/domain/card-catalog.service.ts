@@ -825,7 +825,7 @@ function appendEffects(hp: HttpParams, effects: EffectFilterBlock[], counts: num
   return hp;
 }
 
-const MAX_MATCH_COUNT = 3;
+const MAX_MATCH_COUNT = 4;
 
 function covers(a: EffectFilterBlock, b: EffectFilterBlock): boolean {
   const part = (x: number[], y: number[]) => !x.length || (y.length > 0 && y.every((id) => x.includes(id)));
