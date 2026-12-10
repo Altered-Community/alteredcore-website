@@ -55,7 +55,7 @@
       <form class="ac-stack" (submit)="submitLocal($event)" novalidate>
         <div class="ac-field">
           <label class="ac-field__label" for="login-id" i18n="@@login.identifier">Nom d'utilisateur ou e-mail</label>
-          <input id="login-id" class="ac-input" autocomplete="username" [value]="identifier()" (input)="onIdentifier($event)" required />
+          <input id="login-id" class="ac-input" autocomplete="username" [acTextValue]="identifier()" (input)="onIdentifier($event)" required />
         </div>
 
         <div class="ac-field">
@@ -65,7 +65,7 @@
             type="password"
             class="ac-input"
             autocomplete="current-password"
-            [value]="password()"
+            [acTextValue]="password()"
             (input)="onPassword($event)"
             required
           />

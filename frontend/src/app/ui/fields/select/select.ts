@@ -6,6 +6,7 @@ import { NG_VALUE_ACCESSOR } from '@angular/forms';
 import { AcIcon } from '../../icon';
 import { nextId, ValueAccessor } from '../value-accessor';
 import { highlightMatch, normalizeSearch } from '../option-list';
+import { AcTextValue } from '../text-value';
 
 export interface AcOption<T = string> {
   value: T;
@@ -45,7 +46,7 @@ const SEARCH_FROM = 8;
 @Component({
   selector: 'ac-select',
   host: { class: 'ac-field' },
-  imports: [AcIcon, CdkOverlayOrigin, CdkConnectedOverlay, NgTemplateOutlet],
+  imports: [AcIcon, CdkOverlayOrigin, CdkConnectedOverlay, NgTemplateOutlet, AcTextValue],
   providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => AcSelect), multi: true }],
   templateUrl: './select.html',
   styleUrl: './select.scss',
@@ -231,6 +232,8 @@ export class AcSelect extends ValueAccessor<string> {
 
   /** In the search field. Returns nothing: Angular cancels the key when a template handler returns false. */
   protected onSearchKey(e: KeyboardEvent): void {
+    // Keys of a word the touch keyboard composes (Enter that ends it): not for the list.
+    if (e.isComposing) return;
     this.handleOpenKey(e);
   }
 

@@ -11,7 +11,7 @@
           name="q"
           type="search"
           class="ac-input ac-input--subtle"
-          [value]="searchQuery()"
+          [acTextValue]="searchQuery()"
           (input)="onSearchInput($event)"
           [attr.aria-label]="searchPlaceholder"
           [placeholder]="searchPlaceholder"

@@ -3,6 +3,7 @@ import { AcIcon } from '../../icon';
 import { AcRichLabel } from '../rich-label/rich-label';
 import type { ComboOption } from '../combobox/combobox';
 import { groupStarts, normalizeSearch } from '../option-list';
+import { AcTextValue } from '../text-value';
 
 /**
  * Multi-select list that stays on screen: a search field over one checkbox per option, in the order of
@@ -12,7 +13,7 @@ import { groupStarts, normalizeSearch } from '../option-list';
  */
 @Component({
   selector: 'ac-check-list',
-  imports: [AcIcon, AcRichLabel],
+  imports: [AcIcon, AcRichLabel, AcTextValue],
   templateUrl: './check-list.html',
   styleUrl: './check-list.scss',
 })
@@ -44,7 +45,8 @@ export class AcCheckList {
   }
 
   protected onSearchKey(e: KeyboardEvent): void {
-    if (e.key !== 'Enter') return;
+    // Enter that ends a word the touch keyboard composes: not a pick.
+    if (e.key !== 'Enter' || e.isComposing) return;
     e.preventDefault();
     const first = this.filtered().find((o) => !this.checked().has(o.id));
     if (!this.query() || !first) return;

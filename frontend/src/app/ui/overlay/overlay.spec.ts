@@ -8,6 +8,9 @@ import { AcOverlayRef, AcOverlayService } from './overlay';
 @Component({ selector: 'ac-test-content', template: '<p>content</p>' })
 class TestContent {}
 
+@Component({ selector: 'ac-test-input-content', template: '<input class="ov-input" type="text" />' })
+class TestInputContent {}
+
 @Component({
   selector: 'ac-test-link-content',
   imports: [RouterLink],
@@ -243,5 +246,56 @@ describe('AcOverlayRef close guard', () => {
 
     await router.navigateByUrl('/pages/card?ref=ALT_2');
     expect(overlay.openCount).toBe(0);
+  });
+
+  it('blurs a focused text field instead of closing on backdrop tap or Back while the touch keyboard is visible', () => {
+    const vv = new EventTarget() as EventTarget & { height: number; offsetTop: number; scale: number };
+    Object.assign(vv, { height: 500, offsetTop: 0, scale: 1 });
+    const prevVv = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(800);
+
+    try {
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      const overlay = TestBed.inject(AcOverlayService);
+      vi.spyOn(history, 'go').mockImplementation(() => undefined);
+
+      const ref = overlay.open(TestInputContent, { title: 'Input test' });
+      TestBed.tick();
+
+      const input = document.querySelector<HTMLInputElement>('input.ov-input')!;
+      expect(input).toBeTruthy();
+
+      // Backdrop tap while keyboard is visible blurs the field and keeps the overlay open.
+      input.focus();
+      expect(document.activeElement).toBe(input);
+      const backdrop = document.querySelector<HTMLElement>('.ac-overlay-backdrop')!;
+      backdrop.click();
+      TestBed.tick();
+      expect(document.activeElement).not.toBe(input);
+      expect(overlay.openCount).toBe(1);
+
+      // Popstate (Android Back) while keyboard is visible also blurs only and re-pushes history state.
+      input.focus();
+      expect(document.activeElement).toBe(input);
+      const pushSpy = vi.spyOn(history, 'pushState');
+      history.replaceState({}, '');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      TestBed.tick();
+      expect(document.activeElement).not.toBe(input);
+      expect(overlay.openCount).toBe(1);
+      expect(pushSpy).toHaveBeenCalledWith(expect.objectContaining({ acOverlay: 1 }), '');
+
+      // Once the keyboard is no longer visible, backdrop tap dismisses the overlay.
+      vv.height = 800;
+      vv.dispatchEvent(new Event('resize'));
+      backdrop.click();
+      TestBed.tick();
+      expect(overlay.openCount).toBe(0);
+      ref.close();
+    } finally {
+      if (prevVv) Object.defineProperty(window, 'visualViewport', prevVv);
+      else delete (window as { visualViewport?: unknown }).visualViewport;
+    }
   });
 });

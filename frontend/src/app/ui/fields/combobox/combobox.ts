@@ -7,6 +7,7 @@ import { Component, ElementRef, booleanAttribute, Injector, afterNextRender, com
 import { AcIcon } from '../../icon';
 import { groupStarts, normalizeSearch } from '../option-list';
 import { nextId } from '../value-accessor';
+import { AcTextValue } from '../text-value';
 
 export interface ComboOption {
   id: number;
@@ -40,7 +41,7 @@ const POSITIONS: ConnectedPosition[] = [
  */
 @Component({
   selector: 'ac-combobox',
-  imports: [AcIcon, NgTemplateOutlet, CdkOverlayOrigin, CdkConnectedOverlay, CdkListbox, CdkOption],
+  imports: [AcIcon, NgTemplateOutlet, CdkOverlayOrigin, CdkConnectedOverlay, CdkListbox, CdkOption, AcTextValue],
   templateUrl: './combobox.html',
   styleUrl: './combobox.scss',
 })
@@ -147,6 +148,8 @@ export class AcCombobox {
 
   /** In the search field: arrows go to the list, Enter picks (checks, with `keepOpen`) the first match. */
   protected onSearchKey(e: KeyboardEvent): void {
+    // Keys of a word the touch keyboard composes (Enter that ends it): not for the list.
+    if (e.isComposing) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       this.focusList();

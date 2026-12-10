@@ -14,7 +14,7 @@
   [attr.aria-invalid]="invalid() || null"
   [attr.aria-describedby]="describedBy() || null"
   [placeholder]="placeholder()"
-  [value]="value()"
+  [acTextValue]="value()"
   (input)="emit(field.value)"
   (blur)="onTouched()"
 ></textarea>

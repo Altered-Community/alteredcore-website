@@ -6,7 +6,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
-import { AcCheckbox } from '../../../ui/fields';
+import { AcCheckbox, AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { FACTIONS, factionName } from '../../../ui/metier/factions';
 import { AcOverlayService } from '../../../ui/overlay';
@@ -35,7 +35,7 @@ const CARD_TYPE_LABELS: Readonly<Record<string, string>> = {
 
 @Component({
   selector: 'app-alt-arts-page',
-  imports: [AcButton, AcCheckbox, AcIcon, OwnershipSubnav],
+  imports: [AcButton, AcCheckbox, AcIcon, AcTextValue, OwnershipSubnav],
   templateUrl: './alt-arts.page.html',
   styleUrl: './alt-arts.page.scss',
 })

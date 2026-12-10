@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { FACTIONS, FACTION_NAMES, FACTION_TOKENS, HERO_SET_NAMES, type Faction } from '../../core/heroes';
 import { TierListStore } from '../../core/tier-list.store';
-import { AcSelect, type AcOption } from '../../../../ui/fields';
+import { AcSelect, AcTextValue, type AcOption } from '../../../../ui/fields';
 import { AcIcon } from '../../../../ui/icon';
 import { matchesSearch } from '../../../../core/text-search';
 import { dragItems } from '../drag/drag-items';
@@ -14,7 +14,7 @@ import { HeroTile } from '../hero-tile/hero-tile';
  */
 @Component({
   selector: 'ac-hero-pool',
-  imports: [HeroTile, AcIcon, AcSelect],
+  imports: [HeroTile, AcIcon, AcSelect, AcTextValue],
   host: {
     '[class.is-over]': 'isOver()',
   },

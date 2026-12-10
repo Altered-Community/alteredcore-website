@@ -8,7 +8,7 @@
     autocomplete="off"
     [attr.aria-label]="searchPlaceholder()"
     [placeholder]="searchPlaceholder()"
-    [value]="query()"
+    [acTextValue]="query()"
     (input)="query.set(search.value)"
     (keydown)="onSearchKey($event)"
   />

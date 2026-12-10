@@ -10,7 +10,7 @@
     <input
       class="ac-input"
       type="search"
-      [value]="query()"
+      [acTextValue]="query()"
       (input)="query.set(search.value)"
       #search
       i18n-placeholder="@@pool.search"

@@ -3,12 +3,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SiteApiService, type SiteNewsListPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { NewsCardComponent } from '../news-card/news-card';
 
 @Component({
   selector: 'app-news-list-page',
-  imports: [AcButton, AcIcon, NewsCardComponent],
+  imports: [AcButton, AcIcon, AcTextValue, NewsCardComponent],
   templateUrl: './news-list.page.html',
   styleUrl: './news-list.page.scss',
 })

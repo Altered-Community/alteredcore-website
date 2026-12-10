@@ -49,6 +49,7 @@ import { matchesSearch } from '../../../core/text-search';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcToast } from '../../../ui/containers';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardArt, AcUniqueCard, FACTIONS, factionColor } from '../../../ui/metier';
 import { rarityOf } from '../../../ui/metier/card-models';
@@ -69,6 +70,7 @@ import { AcTabs, type AcTab } from '../../../ui/nav';
     AcUniqueCard,
     AcStepper,
     AcTabs,
+    AcTextValue,
   ],
   templateUrl: './card-detail.page.html',
   styleUrl: './card-detail.page.scss',

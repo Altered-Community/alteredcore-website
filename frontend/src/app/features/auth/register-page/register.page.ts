@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService, safeInternalReturnPath } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 
 const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,50}$/;
@@ -14,7 +15,7 @@ const UTF8_ENCODER = new TextEncoder();
 
 @Component({
   selector: 'app-register-page',
-  imports: [RouterLink, AcButton, AcIcon],
+  imports: [RouterLink, AcButton, AcIcon, AcTextValue],
   templateUrl: './register.page.html',
   styleUrl: './register.page.scss',
 })

@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/rout
 import { AuthService, safeInternalReturnPath } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
-import { AcCheckbox } from '../../../ui/fields';
+import { AcCheckbox, AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 
 /** Maps an allowlisted OAuth2/OIDC error code to a safe localized message (never echoes arbitrary URL text). */
@@ -37,7 +37,7 @@ export function mapKeycloakError(raw: string): string {
 
 @Component({
   selector: 'app-login-page',
-  imports: [RouterLink, AcButton, AcCheckbox, AcIcon],
+  imports: [RouterLink, AcButton, AcCheckbox, AcIcon, AcTextValue],
   templateUrl: './login.page.html',
   styleUrl: './login.page.scss',
 })

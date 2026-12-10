@@ -13,7 +13,7 @@ import type { DeckCardLine, DeckFormat, DeckHero } from '../../shared/domain/mod
 import { MAX_DECK_NAME_LENGTH, localizedText } from '../../shared/domain/models';
 import { AcButton } from '../../../ui/buttons';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { AcInput, AcSegmented, AcSelect } from '../../../ui/fields';
+import { AcInput, AcSegmented, AcSelect, AcTextValue } from '../../../ui/fields';
 import { EquinoxImport } from '../equinox/equinox-import';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
@@ -68,7 +68,7 @@ export interface ImportResult {
 /** Import window: a decklist into an account deck (a guest deck when signed out), or the altered.gg export (Equinox ZIP) into the account. */
 @Component({
   selector: 'app-import-deck',
-  imports: [AcButton, AcInput, AcSegmented, AcSelect, EquinoxImport],
+  imports: [AcButton, AcInput, AcSegmented, AcSelect, AcTextValue, EquinoxImport],
   host: { class: 'ac-overlay-content' },
   templateUrl: './import-deck.overlay.html',
   styleUrl: './import-deck.overlay.scss',

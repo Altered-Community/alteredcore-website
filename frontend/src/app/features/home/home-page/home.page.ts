@@ -5,6 +5,7 @@ import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService, type SiteHomePayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcRichContent } from '../../../ui/rich-content/rich-content';
 import { resolveSiteRouteTarget, type SiteRouteTarget } from '../../../shell/site-route';
@@ -14,7 +15,7 @@ export type AnnouncementTone = 'info' | 'success' | 'warning' | 'danger' | 'neut
 
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink, AcButton, AcIcon, AcRichContent, NewsCardComponent],
+  imports: [RouterLink, AcButton, AcIcon, AcRichContent, AcTextValue, NewsCardComponent],
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',
 })

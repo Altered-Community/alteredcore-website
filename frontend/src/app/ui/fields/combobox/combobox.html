@@ -60,7 +60,7 @@
         [attr.aria-label]="searchPlaceholder()"
         [attr.aria-controls]="listId"
         [placeholder]="searchPlaceholder()"
-        [value]="query()"
+        [acTextValue]="query()"
         (input)="setQuery(search.value)"
         (keydown)="onSearchKey($event)"
       />

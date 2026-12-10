@@ -142,7 +142,7 @@
           minlength="5"
           maxlength="100"
           [placeholder]="titlePlaceholder"
-          [value]="title()"
+          [acTextValue]="title()"
           (input)="onTextInput(title, $event)"
           required
         />
@@ -159,7 +159,7 @@
           minlength="20"
           maxlength="5000"
           [placeholder]="descPlaceholder"
-          [value]="description()"
+          [acTextValue]="description()"
           (input)="onTextInput(description, $event)"
           required
         ></textarea>
@@ -172,7 +172,7 @@
           class="ac-input"
           maxlength="500"
           [placeholder]="linkPlaceholder"
-          [value]="link()"
+          [acTextValue]="link()"
           (input)="onTextInput(link, $event)"
         />
       </div>

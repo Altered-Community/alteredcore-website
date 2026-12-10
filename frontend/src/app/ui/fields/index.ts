@@ -12,5 +12,6 @@ export * from './switch/switch';
 export * from './types';
 export * from './value-accessor';
 export * from './textarea/textarea';
+export * from './text-value';
 export * from './rich-label/rich-label';
 export * from './autocomplete/autocomplete';

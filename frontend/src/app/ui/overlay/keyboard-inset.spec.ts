@@ -26,12 +26,15 @@ describe('KeyboardInsetTracker', () => {
     vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(800);
     const tracker = new KeyboardInsetTracker(() => el);
 
+    expect(tracker.visible).toBe(false);
     tracker.start();
+    expect(tracker.visible).toBe(true);
     expect(el.style.getPropertyValue('--ac-keyboard-inset')).toBe('300px');
     expect(el.style.getPropertyValue('--ac-visible-height')).toBe('500px');
     expect(el.hasAttribute('data-ac-keyboard')).toBe(true);
 
     tracker.end();
+    expect(tracker.visible).toBe(false);
     expect(el.style.getPropertyValue('--ac-keyboard-inset')).toBe('');
     expect(el.hasAttribute('data-ac-keyboard')).toBe(false);
     if (before) Object.defineProperty(window, 'visualViewport', before);

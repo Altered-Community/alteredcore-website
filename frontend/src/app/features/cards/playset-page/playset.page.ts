@@ -8,6 +8,7 @@ import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { FACTIONS, factionName } from '../../../ui/metier';
 import { cardBackUrl, cardImageUrl, factionOfReference, isOutOfFactionReference, rarityOfReference, setOfReference } from '../../shared/domain/card-art';
@@ -126,7 +127,7 @@ function copiesBucketOf(qty: number): PlaysetCopiesBucket {
 
 @Component({
   selector: 'app-playset-page',
-  imports: [DecimalPipe, RouterLink, AcButton, AcFeatureLink, AcIcon, AcStepper],
+  imports: [DecimalPipe, RouterLink, AcButton, AcFeatureLink, AcIcon, AcStepper, AcTextValue],
   templateUrl: './playset.page.html',
   styleUrl: './playset.page.scss',
 })

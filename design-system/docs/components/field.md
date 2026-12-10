@@ -227,6 +227,7 @@ zoom); use a [segmented control](segmented.md) for a few named choices. It alway
   `<ac-radio-card>` (`name`, `title`, `description`, `tag: { label, tone }`, `checked`,
   `layout: 'row' | 'stacked' | 'compact'`, `choose` output) and `<ac-file-input>` (`label`,
   `accept`, `disabled`, two-way `file`) render the classes above.
+  Use `[acTextValue]` (`ui/fields/text-value.ts`) instead of `[value]` on any `<input>` / `<textarea>` where the user types (`<ac-input>`, `<ac-textarea>`, search fields of `<ac-check-list>`, `<ac-combobox>`, `<ac-select>`, `<ac-autocomplete>`, and raw SPA text inputs): it only writes to the DOM when the value differs and never while a touch/IME keyboard is composing a word (accents, suggestions), and list key handlers ignore keys with `isComposing`.
 
 ```html
 <ac-input label="Nom du deck" [(value)]="name" [required]="true" />

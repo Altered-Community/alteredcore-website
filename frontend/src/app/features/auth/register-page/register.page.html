@@ -28,7 +28,7 @@
             maxlength="50"
             pattern="[a-zA-Z0-9_.-]{3,50}"
             autocomplete="username"
-            [value]="username()"
+            [acTextValue]="username()"
             (input)="update(username, $event)"
             required
           />
@@ -43,7 +43,7 @@
             class="ac-input"
             maxlength="254"
             autocomplete="email"
-            [value]="email()"
+            [acTextValue]="email()"
             (input)="update(email, $event)"
             required
           />
@@ -57,7 +57,7 @@
             class="ac-input"
             minlength="8"
             autocomplete="new-password"
-            [value]="password()"
+            [acTextValue]="password()"
             (input)="update(password, $event)"
             required
           />
@@ -71,7 +71,7 @@
             class="ac-input"
             minlength="8"
             autocomplete="new-password"
-            [value]="passwordConfirm()"
+            [acTextValue]="passwordConfirm()"
             (input)="update(passwordConfirm, $event)"
             required
           />

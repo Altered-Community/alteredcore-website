@@ -13,6 +13,7 @@ import { matchesSearch } from '../../../core/text-search';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardArt } from '../../../ui/metier/card-art/card-art';
 import { factionName } from '../../../ui/metier/factions';
@@ -80,7 +81,7 @@ const HERO_TOP_COUNT = 6;
 
 @Component({
   selector: 'app-tournament-detail-page',
-  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardArt, AcUniqueCard],
+  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardArt, AcUniqueCard, AcTextValue],
   templateUrl: './tournament-detail.page.html',
   styleUrl: './tournament-detail.page.scss',
 })

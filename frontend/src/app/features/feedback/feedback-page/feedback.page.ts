@@ -5,6 +5,7 @@ import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.ser
 import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService, type SiteFeedbackStatusPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 
 type FeedbackType = 'bug' | 'feature' | 'question';
@@ -33,7 +34,7 @@ function serviceLabel(key: string): string {
 
 @Component({
   selector: 'app-feedback-page',
-  imports: [NgTemplateOutlet, AcButton, AcIcon],
+  imports: [NgTemplateOutlet, AcButton, AcIcon, AcTextValue],
   templateUrl: './feedback.page.html',
   styleUrl: './feedback.page.scss',
 })

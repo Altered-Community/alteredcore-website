@@ -8,6 +8,7 @@ import { CollectionService, type CollectionSummary } from '../../shared/domain/c
 import { storedFlag } from '../../../core/stored-flag';
 import { readZipText } from '../../../core/zip';
 import { AcButton } from '../../../ui/buttons';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openConfirm } from '../../shared/confirm/confirm.overlay';
@@ -18,7 +19,7 @@ const MAX_ZIP_BYTES = 50 * 1024 * 1024;
 
 @Component({
   selector: 'app-collection-page',
-  imports: [RouterLink, AcButton, AcIcon],
+  imports: [RouterLink, AcButton, AcIcon, AcTextValue],
   templateUrl: './collection.page.html',
   styleUrl: './collection.page.scss',
   host: {

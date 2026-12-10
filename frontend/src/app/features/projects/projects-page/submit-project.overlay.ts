@@ -2,12 +2,13 @@ import { Component, inject, signal } from '@angular/core';
 import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayRef } from '../../../ui/overlay';
 
 @Component({
   selector: 'app-submit-project-overlay',
-  imports: [AcButton, AcIcon],
+  imports: [AcButton, AcIcon, AcTextValue],
   host: { class: 'ac-overlay-content' },
   templateUrl: './submit-project.overlay.html',
   styleUrl: './submit-project.overlay.scss',
