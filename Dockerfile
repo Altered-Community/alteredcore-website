@@ -17,12 +17,12 @@ RUN apt-get update && apt-get install -y \
         mbstring \
         opcache \
         zip \
-    && a2enmod rewrite \
+    && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 
-# Entrypoint applies pending DB migrations (bin/migrate.php) then runs Apache.
+# Entrypoint applies pending DB migrations (sql/migrate.php) then runs Apache.
 # Lives outside /var/www/html so the dev/compose source bind-mount doesn't shadow it.
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
