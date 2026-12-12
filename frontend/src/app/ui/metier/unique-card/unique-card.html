@@ -1,0 +1,39 @@
+<ac-card-art [reference]="card().reference" [sources]="sources()" [eager]="eager()" [neutral]="true" />
+@if (hasStats()) {
+  @for (b of biomes(); track b.key) {
+    <img class="badge" [class]="b.row" [src]="b.badge" alt="" />
+  }
+}
+<img class="frame" [src]="frameSrc()" alt="" />
+<img class="set" [src]="setLogo()" alt="" />
+
+<span class="name">{{ name() }}</span>
+<span class="type">{{ type() }}</span>
+@if (hasStats()) {
+  <span class="cost main" [attr.aria-label]="mainCostLabel()">{{ card().mainCost }}</span>
+  <span class="cost recall" [attr.aria-label]="reserveCostLabel()">{{ card().recallCost }}</span>
+  <span class="powers" role="list" aria-label="Puissances" i18n-aria-label="@@ui.uniqueCard.powers">
+    @for (b of biomes(); track b.key) {
+      <span role="listitem" [class]="b.row" [attr.aria-label]="b.label + ' ' + b.value">{{ b.value }}</span>
+    }
+  </span>
+}
+
+@if (effects().main.length) {
+  <span class="text main-text" [class.narrow]="narrow()">@if (narrow()) {<span class="gap-top"></span><span class="gap"></span>}@for (line of effects().main; track $index) {<span class="line">@for (part of line; track $index) {@if (part.kind === 'icon') {<span class="glyph" role="img" [style.font-size.em]="safeScale(part.scale)" [attr.aria-label]="part.title" [attr.title]="part.title">{{ part.glyph }}</span>} @else if (part.kind === 'number') {<span class="num" role="img" [attr.aria-label]="part.text">{{ part.glyph }}</span>} @else {<span [class.b]="part.bold" [class.i]="part.italic" [class.u]="part.underline" [class.gold]="part.gold">{{ part.text }}</span>}}</span>}</span>
+}
+@if (showSupport()) {
+  <span class="text support">@for (line of effects().echo; track $index) {<span class="line">@for (part of line; track $index) {@if (part.kind === 'icon') {<span class="glyph" role="img" [style.font-size.em]="safeScale(part.scale)" [attr.aria-label]="part.title" [attr.title]="part.title">{{ part.glyph }}</span>} @else if (part.kind === 'number') {<span class="num" role="img" [attr.aria-label]="part.text">{{ part.glyph }}</span>} @else {<span [class.b]="part.bold" [class.i]="part.italic" [class.u]="part.underline" [class.gold]="part.gold">{{ part.text }}</span>}}</span>}</span>
+}
+
+<svg class="qr" [attr.viewBox]="'0 0 ' + qr().size + ' ' + qr().size" shape-rendering="crispEdges" aria-hidden="true">
+  <rect class="qr-light" [attr.width]="qr().size" [attr.height]="qr().size" />
+  <path class="qr-dark" [attr.d]="qr().path" />
+</svg>
+<span class="qr-logo" aria-hidden="true"><img [src]="swirlSrc" alt="" /></span>
+
+<span class="foot">{{ foot().before }}@if (foot().artist) {<span class="glyph" aria-hidden="true">{{ pen }}</span>{{ foot().artist }}}{{ foot().after }}</span>
+@if (snapshot(); as s) {
+  <!-- Transparent copy of the face above it: what the browser's image menu copies or saves. -->
+  <img class="snapshot" [src]="s" alt="" draggable="false" />
+}

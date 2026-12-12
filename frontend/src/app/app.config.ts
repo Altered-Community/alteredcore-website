@@ -1,0 +1,44 @@
+import { APP_BASE_HREF } from '@angular/common';
+import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
+import { ApplicationConfig, Injector, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { TitleStrategy, UrlSerializer, provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import { defer, from, switchMap } from 'rxjs';
+import { appRoutes } from './app.routes';
+import { AuthService, AuthSession } from './core/auth/auth.service';
+import { SiteBootstrapService } from './core/bootstrap/site-bootstrap.service';
+import { DeckCreateFailurePrompt } from './features/shared/domain/deck-create-failure';
+import { RICH_CARD_LOADER } from './ui/rich-content/rich-card-loader';
+import { authExpiryInterceptor } from './core/http/auth-expiry.interceptor';
+import { prefetchInterceptor } from './core/http/prefetch.interceptor';
+import { siteCsrfInterceptor } from './core/http/site-csrf.interceptor';
+import { AcTitleStrategy } from './core/router/ac-title.strategy';
+import { SiteUrlSerializer } from './core/router/site-url.serializer';
+import { OverlayDeckCreateFailurePrompt } from './features/shared/create-deck-failed/create-deck-failed.overlay';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideRouter(appRoutes, withComponentInputBinding(), withInMemoryScrolling({ anchorScrolling: 'enabled' })),
+    { provide: APP_BASE_HREF, useFactory: () => inject(SiteBootstrapService).baseUrl() || '/' },
+    { provide: UrlSerializer, useValue: new SiteUrlSerializer() },
+    { provide: TitleStrategy, useClass: AcTitleStrategy },
+    { provide: AuthSession, useExisting: AuthService },
+    { provide: DeckCreateFailurePrompt, useClass: OverlayDeckCreateFailurePrompt },
+    {
+      provide: RICH_CARD_LOADER,
+      useFactory: () => {
+        const injector = inject(Injector);
+        return (reference: string, lang: string) =>
+          defer(() =>
+            from(import('./features/shared/domain/card-catalog.service')).pipe(
+              switchMap((m) => injector.get(m.CardCatalogService).byReference(reference, lang)),
+            ),
+          );
+      },
+    },
+    provideHttpClient(
+      withFetch(),
+      withInterceptors([siteCsrfInterceptor, authExpiryInterceptor, prefetchInterceptor]),
+    ),
+  ],
+};

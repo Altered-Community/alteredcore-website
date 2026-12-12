@@ -1,0 +1,106 @@
+<a [routerLink]="link()" [attr.aria-label]="ariaLabel()">
+  <span class="visual">
+    @if (deck().hero; as h) {
+      <ac-card-art [reference]="h.reference" [faction]="h.faction" placeholder="Visuel du héros" i18n-placeholder="@@ui.heroTile.placeholder" position="center 22%" />
+    } @else {
+      <span class="ph ac-hatch"></span>
+    }
+    @if (layout() === 'grid') {
+      @if (!illegal()) {
+        <span class="badges">
+          <ng-container *ngTemplateOutlet="gridBadges" />
+        </span>
+      }
+      @if (variant() === 'mine') {
+        <span class="vis" [title]="deck().isPublic ? publicLabel : privateLabel"><ac-icon [name]="deck().isPublic ? 'eye' : 'lock'" [size]="14" /></span>
+      }
+    }
+  </span>
+  <span class="body">
+    <span class="name-row">
+      <span class="name">{{ deck().name }}</span>
+      @if (layout() === 'row' && variant() === 'mine') {
+        <span class="vis-inline" [title]="deck().isPublic ? publicLabel : privateLabel"><ac-icon [name]="deck().isPublic ? 'eye' : 'lock'" [size]="14" /></span>
+      }
+    </span>
+    <span class="hero">
+      @if (factionLogo(); as src) {
+        <img class="faction" [src]="src" [alt]="factionLabel()" [title]="factionLabel()" width="18" height="18" />
+      }
+      <span class="hero-name">{{ deck().hero?.name || noHero }}</span>
+    </span>
+    @if (layout() === 'row') {
+      <span class="badges-inline">
+        <ac-badge [tone]="deck().formatTone">{{ deck().formatLabel }}</ac-badge>
+        @if (deck().legal) {
+          <ng-container *ngTemplateOutlet="legalBadge" />
+        }
+        @if (showDraft()) {
+          <ac-badge tone="neutral" i18n="@@ui.deckCard.draft">Archivé</ac-badge>
+        }
+        @if (deck().winner) {
+          <ac-badge tone="orange" icon="trophy" i18n="@@ui.deckCard.winner">Gagnant</ac-badge>
+        }
+      </span>
+    }
+    @if (variant() !== 'community') {
+      <span class="foot">
+        <span class="total" i18n="@@ui.deckCard.total">{deck().total, plural, =1 {1 carte} other {{{ deck().total }} cartes}}</span>
+        <ac-rarity-summary [counts]="deck().rarity" [gap]="layout() === 'row' ? 14 : 10" />
+      </span>
+    } @else {
+      @if (deck().author; as author) {
+        <span class="author"><ac-icon name="user" [size]="14" />{{ author }}</span>
+      }
+      @if (record(); as r) {
+        <span class="record" [title]="r.title">
+          <ac-icon name="trophy" [size]="14" />
+          <span class="score">{{ r.score }}</span>
+          @if (r.rate) {
+            <span class="rate">{{ r.rate }}</span>
+          }
+        </span>
+      }
+      @if (updatedLabel(); as updated) {
+        <span class="updated"><time [attr.datetime]="deck().updatedAt" i18n="@@ui.deckCard.updated">Modifié {{ updated }}</time></span>
+      }
+    }
+  </span>
+</a>
+@if (variant() === 'community') {
+  <button acLikeButton class="like" [count]="deck().likes" [liked]="deck().liked" [ariaLabel]="likeLabel()" (click)="likeToggle.emit()"></button>
+}
+
+<ng-template #gridBadges>
+  <ac-badge [tone]="deck().formatTone">{{ deck().formatLabel }}</ac-badge>
+  @if (deck().legal) {
+    <ng-container *ngTemplateOutlet="legalBadge" />
+  }
+  @if (showDraft()) {
+    <ac-badge tone="neutral" i18n="@@ui.deckCard.draft">Archivé</ac-badge>
+  }
+  @if (deck().winner) {
+    <ac-badge tone="orange" icon="trophy" i18n="@@ui.deckCard.winner">Gagnant</ac-badge>
+  }
+</ng-template>
+<ng-template #legalBadge>
+  <ac-badge tone="green" icon="check" [iconOnly]="true" role="img" [attr.aria-label]="legalLabel" [attr.title]="legalLabel" />
+</ng-template>
+<ng-template #illegalBadge>
+  <ac-badge tone="red" icon="x" [iconOnly]="true" [attr.title]="illegalText" />
+</ng-template>
+<!-- « Non légal » opens the rules window: a button, so it sits outside the link, over the same spot. -->
+@if (illegal()) {
+  @if (layout() === 'grid') {
+    <span class="badges badges--over">
+      <ng-container *ngTemplateOutlet="gridBadges" />
+      <button type="button" class="illegal" aria-haspopup="dialog" [attr.aria-label]="illegalLabel()" (click)="legalityClick.emit()">
+        <ng-container *ngTemplateOutlet="illegalBadge" />
+      </button>
+    </span>
+  } @else {
+    <button type="button" class="illegal illegal--row" [class.illegal--top]="variant() === 'community'" aria-haspopup="dialog" [attr.aria-label]="illegalLabel()" (click)="legalityClick.emit()">
+      <ng-container *ngTemplateOutlet="illegalBadge" />
+    </button>
+  }
+}
