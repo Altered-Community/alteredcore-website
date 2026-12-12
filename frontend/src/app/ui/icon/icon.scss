@@ -1,0 +1,21 @@
+:host {
+  display: contents;
+}
+
+svg.ac-icon[fill='none'] {
+  fill: var(--ac-icon-fill, none);
+}
+
+:is(.ac-icon, i):not(.ac-icon--spin) {
+  animation: var(--ac-icon-animation, none);
+}
+
+:host(.ac-icon--spin) :is(.ac-icon, i) {
+  animation: ac-icon-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host(.ac-icon--spin) :is(.ac-icon, i) {
+    animation-duration: 3s;
+  }
+}
