@@ -1,0 +1,23 @@
+.own-hub-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ac-space-4);
+}
+
+.own-hub-intro {
+  margin: 0;
+}
+
+.own-hub-grid {
+  --ac-grid-min: 220px;
+}
+
+.own-hub-tile {
+  display: grid;
+  gap: var(--ac-space-2);
+  align-content: start;
+}
+
+.own-hub-icon {
+  color: var(--ac-color-primary);
+}

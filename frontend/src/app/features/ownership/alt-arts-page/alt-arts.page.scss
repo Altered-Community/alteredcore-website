@@ -1,0 +1,158 @@
+.alt-arts-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ac-space-4);
+}
+
+.alt-arts-intro {
+  margin: 0;
+}
+
+.alt-arts-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.alt-arts-search {
+  flex: 1 1 220px;
+  max-width: 300px;
+}
+
+.alt-arts-filter-label {
+  font: var(--ac-font-caption);
+  color: var(--ac-color-text-muted);
+  min-width: 84px;
+}
+
+.alt-arts-skeleton {
+  aspect-ratio: 3 / 2;
+  height: auto;
+}
+
+.alt-arts-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ac-space-4);
+}
+
+.alt-arts-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-4);
+  flex: 1 1 320px;
+}
+
+.alt-arts-opt {
+  display: grid;
+  gap: var(--ac-space-1-5);
+  width: 168px;
+  justify-items: center;
+}
+
+.alt-arts-keys {
+  justify-self: stretch;
+  width: 100%;
+
+  .ac-key {
+    min-height: var(--ac-hit-min);
+  }
+}
+
+.alt-arts-thumb-btn {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: var(--ac-radius-md);
+  cursor: zoom-in;
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-color-focus);
+    outline-offset: 2px;
+  }
+}
+
+.alt-arts-thumb {
+  display: block;
+  width: 100%;
+  border-radius: var(--ac-radius-md);
+  aspect-ratio: 63 / 88;
+  object-fit: cover;
+  transition: transform var(--ac-duration-fast);
+}
+
+@media (hover: hover) {
+  .alt-arts-thumb-btn:hover .alt-arts-thumb {
+    transform: translateY(calc(-1 * var(--ac-space-1)));
+  }
+}
+
+.alt-arts-opt--unowned .alt-arts-thumb {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+
+.alt-arts-summary {
+  display: grid;
+  gap: var(--ac-space-2);
+  width: 240px;
+  flex-shrink: 0;
+}
+
+.own-aa-fan {
+  --card: 96px;
+  --step: 58px;
+  position: relative;
+  height: calc(var(--card) * 7 / 5 + var(--ac-space-5));
+  margin-left: var(--ac-space-2);
+}
+
+.own-aa-fan--single {
+  --card: 132px;
+}
+
+.own-aa-fan__card {
+  position: absolute;
+  top: var(--ac-space-2);
+  left: calc(var(--i, 0) * var(--step));
+  width: var(--card);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ac-radius-sm);
+  background: none;
+  cursor: zoom-in;
+  transform: rotate(calc((var(--i, 0) - (var(--n, 1) - 1) / 2) * 6deg));
+  transform-origin: 50% 120%;
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 5 / 7;
+    object-fit: cover;
+    border-radius: inherit;
+    box-shadow: var(--ac-shadow-card);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ac-color-focus);
+    outline-offset: 2px;
+    z-index: 1;
+  }
+}
+
+.alt-arts-more {
+  display: flex;
+  justify-content: center;
+}
+
+@media (max-width: 767.98px) {
+  .alt-arts-opt {
+    width: calc((100% - var(--ac-space-4)) / 2);
+    min-width: 148px;
+  }
+}
