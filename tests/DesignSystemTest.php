@@ -92,11 +92,13 @@ $cssFiles = array_merge(
     glob($ds . '/css/components/*.css') ?: [],
     glob($ds . '/css/bridges/*.css') ?: []
 );
-$pluginStyles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/plugins', FilesystemIterator::SKIP_DOTS));
-foreach ($pluginStyles as $file) {
-    $path = str_replace('\\', '/', $file->getPathname());
-    if (preg_match('#/(node_modules|dist|\.angular)/#', $path)) continue;
-    if (preg_match('/\.(css|scss)$/', $path)) $cssFiles[] = $path;
+if (is_dir($root . '/plugins')) {
+    $pluginStyles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/plugins', FilesystemIterator::SKIP_DOTS));
+    foreach ($pluginStyles as $file) {
+        $path = str_replace('\\', '/', $file->getPathname());
+        if (preg_match('#/(node_modules|dist|\.angular)/#', $path)) continue;
+        if (preg_match('/\.(css|scss)$/', $path)) $cssFiles[] = $path;
+    }
 }
 $found = [];
 foreach ($cssFiles as $f) {

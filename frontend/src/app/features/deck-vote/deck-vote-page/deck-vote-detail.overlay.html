@@ -1,0 +1,64 @@
+<div class="ac-overlay-body ac-stack">
+  <div class="vote-modal-meta">
+    <span>{{ data.deck.author }}</span>
+    <span class="ac-badge">{{ difficultyText }}</span>
+    @for (a of data.deck.archetypes; track a) {
+      <span class="ac-badge ac-badge--blue">{{ archetypeText(a) }}</span>
+    }
+    @if (showDeckLink()) {
+      <a class="ac-button ac-button--sm ac-button--secondary" [href]="data.deck.url" target="_blank" rel="noopener noreferrer">
+        <ac-icon name="external-link" />
+        <span i18n="@@vote.openDeck">Ouvrir le deck</span>
+      </a>
+    }
+    @if (canVote()) {
+      <button
+        type="button"
+        acButton
+        size="sm"
+        [variant]="data.isFrustrating() ? 'primary' : 'secondary'"
+        [attr.aria-pressed]="data.isFrustrating()"
+        [disabled]="isSaving()"
+        i18n-title="@@vote.toggleFrustratingHint"
+        title="Signaler ce deck comme frustrant à affronter"
+        (click)="toggleFrustrating()"
+        i18n="@@vote.toggleFrustrating"
+      >Frustrant</button>
+    }
+  </div>
+
+  @if (data.deck.explanation) {
+    <p class="vote-explanation">{{ data.deck.explanation }}</p>
+  }
+
+  @for (grp of cardGroups; track grp.type) {
+    <h3 class="vote-group-title">{{ grp.label }} ({{ grp.count }})</h3>
+    <div class="vote-cards-grid">
+      @for (c of grp.cards; track c.ref) {
+        <figure class="vote-card-fig">
+          <button
+            type="button"
+            class="vote-card-btn"
+            [attr.aria-label]="zoomLabel(c.name || c.ref)"
+            (click)="openZoom(c)"
+          >
+            @if (isUnique(c.ref)) {
+              <ac-unique-card [card]="resolveCard(c)" />
+            } @else {
+              <ac-card-art [reference]="c.ref" [neutral]="true" />
+            }
+          </button>
+          @if (c.qty > 1) {
+            <figcaption class="vote-card-qty">×{{ c.qty }}</figcaption>
+          }
+        </figure>
+      }
+    </div>
+  } @empty {
+    <p class="vote-empty-hint" i18n="@@vote.noCards">Decklist indisponible.</p>
+  }
+</div>
+
+<div class="ac-overlay-footer">
+  <button type="button" acButton variant="secondary" (click)="close()" i18n="@@vote.closeDialog">Fermer</button>
+</div>
