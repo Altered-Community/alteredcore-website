@@ -2,7 +2,31 @@
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/db.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
-if (session_status() === PHP_SESSION_NONE) session_start();
+require_once __DIR__ . '/_local-helpers.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$wantsJson = localAuthWantsJson();
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    header('Allow: POST');
+    if ($wantsJson) {
+        localAuthJson(405, ['ok' => false, 'error' => 'Method not allowed.']);
+    }
+    http_response_code(405);
+    exit;
+}
+
+$json = apiJsonBody();
+$csrf = acScalarStr(
+    ($json['csrf_token'] ?? null)
+    ?? $_POST['csrf_token']
+    ?? $_SERVER['HTTP_X_CSRF_TOKEN']
+    ?? ''
+);
+if (!csrfValid($csrf)) {
+    localAuthFail($wantsJson, 403, 'Invalid form token.', '/');
+}
 
 $secure = request_is_https();
 
@@ -31,7 +55,8 @@ setcookie(session_name(), '', [
 session_destroy();
 
 // Expire the remember cookie in the browser (all possible paths)
-foreach (['/', BASE_URL . '/'] as $_p) {
+$_rememberBasePath = (defined('BASE_URL') && BASE_URL !== '') ? '/' . trim(BASE_URL, '/') . '/' : '/';
+foreach (array_unique(['/', $_rememberBasePath]) as $_p) {
     setcookie('local_remember', '', [
         'expires'  => time() - 3600,
         'path'     => $_p,
@@ -42,13 +67,16 @@ foreach (['/', BASE_URL . '/'] as $_p) {
 }
 
 // Null the remember token in DB for this user so localRestoreSession() cannot re-login.
-// Also null it for ALL users sharing the same browser session (belt-and-suspenders):
-// the cookie value is unknown post-destroy, so we target the known userId only.
 if ($userId > 0) {
     try {
         getDB()->prepare(q("UPDATE {users} SET local_remember_token = NULL, local_remember_expiry = NULL WHERE id = :id"))
                ->execute([':id' => $userId]);
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) {
+    }
+}
+
+if ($wantsJson) {
+    localAuthJson(200, ['ok' => true]);
 }
 
 header('Location: ' . BASE_URL . '/');

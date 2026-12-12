@@ -3,34 +3,106 @@ $adminPageTitle = 'Users';
 $adminSection   = 'users';
 require_once __DIR__ . '/includes/header.php';
 
-$db = getDB();
+$db          = getDB();
+$isTrueSa    = adminIsTrueSuperAdmin();
+$callerGroup = $isTrueSa ? null : adminGetUserGroup();
+$selfAdminId = (int)($_SESSION['admin_id'] ?? 0);
+$selfKcId    = kcCurrentUserId();
+$isSelfUser  = static function (int $candidateId) use ($selfAdminId, $selfKcId): bool {
+    return $candidateId > 0 && ($candidateId === $selfAdminId || $candidateId === $selfKcId);
+};
 
 // actions POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         flash('Invalid token.', 'error');
         redirect(BASE_URL . '/admin/users');
     }
 
-    $action = $_POST['action'] ?? '';
-    $uid    = (int)($_POST['user_id'] ?? 0);
+    $action = acScalarStr($_POST['action'] ?? '');
+    $uid    = is_scalar($_POST['user_id'] ?? null) ? (int)$_POST['user_id'] : 0;
 
     if ($action === 'delete' && $uid) {
         if (!adminCanDelete()) {
             flash('You do not have permission to delete.', 'error');
             redirect(BASE_URL . '/admin/users');
         }
-        if ($uid === (int)($_SESSION['admin_id'] ?? 0)) {
+        if ($isSelfUser($uid)) {
             flash('You cannot delete your own account.', 'error');
         } else {
-            $db->prepare(q("DELETE FROM {users} WHERE id = :id"))->execute([':id' => $uid]);
-            flash('User deleted.');
+            $tStmt = $db->prepare(q("SELECT id, is_admin, group_id FROM {users} WHERE id = :id"));
+            $tStmt->execute([':id' => $uid]);
+            $targetUser = $tStmt->fetch();
+            if (!$targetUser) {
+                flash('User not found.', 'error');
+            } elseif (!empty($targetUser['is_admin']) && !$isTrueSa) {
+                flash('Only a Super Admin can delete an admin account.', 'error');
+            } else {
+                $blocked = false;
+                if (!$isTrueSa && $targetUser['group_id'] !== null) {
+                    $tg = adminFetchGroupWithSections($db, (int)$targetUser['group_id']);
+                    if ($tg !== null && adminGroupExceedsCaller($tg, $tg['sections'], $callerGroup) !== null) {
+                        flash('You cannot delete a user with higher privileges than your own.', 'error');
+                        $blocked = true;
+                    }
+                }
+                if (!$blocked) {
+                    $db->prepare(q("DELETE FROM {users} WHERE id = :id"))->execute([':id' => $uid]);
+                    flash('User deleted.');
+                }
+            }
         }
-        redirect(BASE_URL . '/admin/users' . ($_SERVER['QUERY_STRING'] ? '?' . $_SERVER['QUERY_STRING'] : ''));
+        $qs = array_filter([
+            'q'     => is_string($_GET['q'] ?? null) ? $_GET['q'] : '',
+            'group' => is_string($_GET['group'] ?? null) ? $_GET['group'] : '',
+            'page'  => is_scalar($_GET['page'] ?? null) && (int)$_GET['page'] > 1 ? (int)$_GET['page'] : '',
+        ], static fn($v) => $v !== '');
+        redirect(BASE_URL . '/admin/users' . ($qs ? '?' . http_build_query($qs) : ''));
     }
 
     if ($action === 'set_group' && $uid) {
-        $newGroup = ($_POST['group_id'] ?? '') !== '' ? (int)$_POST['group_id'] : null;
+        if (!adminCanEdit()) {
+            flash('You do not have permission to edit users.', 'error');
+            redirect(BASE_URL . '/admin/users');
+        }
+        $tStmt = $db->prepare(q("SELECT id, is_admin, group_id FROM {users} WHERE id = :id"));
+        $tStmt->execute([':id' => $uid]);
+        $targetUser = $tStmt->fetch();
+        if (!$targetUser) {
+            flash('User not found.', 'error');
+            redirect(BASE_URL . '/admin/users');
+        }
+        if (!empty($targetUser['is_admin']) && !$isTrueSa) {
+            flash('Only a Super Admin can modify an admin account.', 'error');
+            redirect(BASE_URL . '/admin/users');
+        }
+        if ($isSelfUser($uid) && !$isTrueSa) {
+            flash('You cannot change your own group.', 'error');
+            redirect(BASE_URL . '/admin/users');
+        }
+        $rawGid   = trim(acScalarStr($_POST['group_id'] ?? ''));
+        $newGroup = $rawGid !== '' ? (int)$rawGid : null;
+        if ($newGroup !== null) {
+            $newGrpFull = adminFetchGroupWithSections($db, $newGroup);
+            if ($newGrpFull === null) {
+                flash('Selected group does not exist.', 'error');
+                redirect(BASE_URL . '/admin/users');
+            }
+            if (!$isTrueSa) {
+                $hierErr = adminGroupExceedsCaller($newGrpFull, $newGrpFull['sections'], $callerGroup);
+                if ($hierErr !== null) {
+                    flash($hierErr, 'error');
+                    redirect(BASE_URL . '/admin/users');
+                }
+            }
+        }
+        if (!$isTrueSa && $targetUser['group_id'] !== null) {
+            $curGrpFull = adminFetchGroupWithSections($db, (int)$targetUser['group_id']);
+            if ($curGrpFull !== null && adminGroupExceedsCaller($curGrpFull, $curGrpFull['sections'], $callerGroup) !== null) {
+                flash('You cannot modify the group of a higher-privileged user.', 'error');
+                redirect(BASE_URL . '/admin/users');
+            }
+        }
         $stmt = $db->prepare(q("UPDATE {users} SET group_id = :gid WHERE id = :id"));
         $stmt->execute([':gid' => $newGroup, ':id' => $uid]);
         flash('Group updated.');
@@ -38,9 +110,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'force_logout_all') {
-        // Invalidate all KC sessions: clear refresh tokens + set force_logout timestamp
-        $db->exec(q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0"));
-        saveSetting('kc_force_logout_at', date('Y-m-d H:i:s'));
+        if (!$isTrueSa) {
+            flash('Only a Super Admin can force logout all users.', 'error');
+            redirect(BASE_URL . '/admin/users');
+        }
+        // Invalidate all KC & local remember tokens + set force_logout timestamp
+        $db->exec(q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0, local_remember_token = NULL, local_remember_expiry = NULL"));
+        saveSetting('kc_force_logout_at', (string)time());
         flash('All user sessions have been invalidated.');
         redirect(BASE_URL . '/admin/users');
     }
@@ -48,9 +124,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // search & pagination
 $perPage     = 25;
-$page        = max(1, (int)($_GET['page'] ?? 1));
-$search      = trim($_GET['q'] ?? '');
-$filterGroup = $_GET['group'] ?? '';
+$page        = max(1, is_scalar($_GET['page'] ?? null) ? (int)$_GET['page'] : 1);
+$search      = trim(acScalarStr($_GET['q'] ?? ''));
+$filterGroup = acScalarStr($_GET['group'] ?? '');
 
 $where  = [];
 $params = [];
@@ -81,7 +157,7 @@ $page   = min($page, $pages);
 $offset = ($page - 1) * $perPage;
 
 $stmt = $db->prepare(q(
-    "SELECT u.id, u.kc_sub, u.email, u.username, u.admin_username, u.lang_pref, u.created_at,
+    "SELECT u.id, u.kc_sub, u.email, u.username, u.is_admin, u.admin_username, u.lang_pref, u.created_at,
             g.id AS group_id, g.name AS group_name, g.color AS group_color
      FROM {users} u
      LEFT JOIN {user_groups} g ON g.id = u.group_id
@@ -95,15 +171,33 @@ $stmt->bindValue(':offset', $offset,  PDO::PARAM_INT);
 $stmt->execute();
 $users = $stmt->fetchAll();
 
-// Load groups for inline assignment dropdown (table may not exist if migration not run)
+// Load groups for filter dropdown and inline assignment dropdown
 try {
     $allGroups = $db->query(q("SELECT id, name, color FROM {user_groups} ORDER BY name ASC"))->fetchAll();
 } catch (\PDOException $e) {
     $allGroups = [];
 }
+$assignableGroups = $allGroups;
+$blockedGroupIds  = [];
+if (!$isTrueSa) {
+    $assignableGroups = [];
+    foreach ($allGroups as $_grp) {
+        $_full = adminFetchGroupWithSections($db, (int)$_grp['id']);
+        if ($_full !== null && adminGroupExceedsCaller($_full, $_full['sections'], $callerGroup) === null) {
+            $assignableGroups[] = $_grp;
+        } else {
+            $blockedGroupIds[(int)$_grp['id']] = true;
+        }
+    }
+}
+$canEditUsers   = adminCanEdit();
+$canDeleteUsers = adminCanDelete();
 
 function usersPageUrl(int $p): string {
-    $q = array_filter(['q' => $_GET['q'] ?? '', 'group' => $_GET['group'] ?? '']);
+    $q = array_filter([
+        'q'     => is_string($_GET['q'] ?? null) ? $_GET['q'] : '',
+        'group' => is_string($_GET['group'] ?? null) ? $_GET['group'] : '',
+    ]);
     $q['page'] = $p;
     return '?' . http_build_query($q);
 }
@@ -111,20 +205,23 @@ function usersPageUrl(int $p): string {
 
 <div class="admin-header-bar">
     <h1><i class="fa-solid fa-users me-2"></i>Users <span class="badge bg-secondary ms-1" style="font-size:.75rem"><?= $total ?></span></h1>
+    <?php if ($isTrueSa): ?>
     <div class="d-flex gap-2">
         <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#forceLogoutModal">
             <i class="fa-solid fa-power-off me-1"></i> Force logout all
         </button>
     </div>
+    <?php endif; ?>
 </div>
 
+<?php if ($isTrueSa): ?>
 <!-- Force logout confirmation modal -->
 <div class="modal fade" id="forceLogoutModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border:none;border-radius:1rem;overflow:hidden">
             <div class="modal-header" style="border-bottom:1px solid var(--ac-color-border)">
                 <h5 class="modal-title"><i class="fa-solid fa-power-off text-danger me-2"></i>Force logout — all users</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" style="background:var(--ac-color-surface)">
                 <p>This will <strong>immediately invalidate all active user sessions</strong> and clear stored refresh tokens.</p>
@@ -143,6 +240,7 @@ function usersPageUrl(int $p): string {
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- Search bar -->
 <form method="get" class="d-flex gap-2 mb-3 flex-wrap">
@@ -184,7 +282,13 @@ function usersPageUrl(int $p): string {
         </thead>
         <tbody>
             <?php foreach ($users as $u):
-                $isSelf = ((int)$u['id'] === (int)($_SESSION['admin_id'] ?? 0));
+                $rowId           = (int)$u['id'];
+                $isSelf          = $isSelfUser($rowId);
+                $rowIsAdmin      = !empty($u['is_admin']);
+                $rowHighGroup    = !$isTrueSa && $u['group_id'] !== null && isset($blockedGroupIds[(int)$u['group_id']]);
+                $canEditRow      = $canEditUsers && ($isTrueSa || !$rowIsAdmin);
+                $canSetRowGroup  = $canEditRow && ($isTrueSa || (!$isSelf && !$rowHighGroup));
+                $canDeleteRow    = $canDeleteUsers && !$isSelf && ($isTrueSa || (!$rowIsAdmin && !$rowHighGroup));
             ?>
             <tr>
                 <td class="fw-semibold">
@@ -205,20 +309,21 @@ function usersPageUrl(int $p): string {
                     <?php else: ?>
                         <span class="text-muted small">—</span>
                     <?php endif; ?>
+                    <?php if ($canSetRowGroup): ?>
                     <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-muted" style="font-size:.7rem"
                             title="Change group"
-                            onclick="toggleGroupForm(this, <?= $u['id'] ?>, <?= $u['group_id'] ?? 'null' ?>)">
+                            onclick="toggleGroupForm(this, <?= $rowId ?>, <?= $u['group_id'] !== null ? (int)$u['group_id'] : 'null' ?>)">
                         <i class="fa-solid fa-pen"></i>
                     </button>
-                    <div id="gf-<?= $u['id'] ?>" class="mt-1" style="display:none">
+                    <div id="gf-<?= $rowId ?>" class="mt-1" style="display:none">
                         <form method="post" class="d-flex gap-1 align-items-center">
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="action" value="set_group">
-                            <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
+                            <input type="hidden" name="user_id" value="<?= $rowId ?>">
                             <select name="group_id" class="form-select form-select-sm" style="max-width:130px">
                                 <option value="">— none —</option>
-                                <?php foreach ($allGroups as $grp): ?>
-                                <option value="<?= $grp['id'] ?>"
+                                <?php foreach ($assignableGroups as $grp): ?>
+                                <option value="<?= (int)$grp['id'] ?>"
                                     <?= (int)$u['group_id'] === (int)$grp['id'] ? 'selected' : '' ?>>
                                     <?= h($grp['name']) ?>
                                 </option>
@@ -227,29 +332,30 @@ function usersPageUrl(int $p): string {
                             <button type="submit" class="btn btn-sm btn-primary-altered">OK</button>
                         </form>
                     </div>
+                    <?php endif; ?>
                 </td>
                 <td class="small text-muted"><?= $u['kc_sub'] ? '<i class="fa-solid fa-check text-success"></i>' : '—' ?></td>
                 <td class="small text-muted"><?= $u['lang_pref'] ? h(strtoupper($u['lang_pref'])) : 'auto' ?></td>
                 <td class="small text-muted"><?= $u['created_at'] ? h(date('d/m/Y', strtotime($u['created_at']))) : '—' ?></td>
                 <td class="text-end">
-                    <a href="<?= BASE_URL ?>/admin/user-edit?id=<?= $u['id'] ?>"
+                    <?php if ($canEditRow): ?>
+                    <a href="<?= BASE_URL ?>/admin/user-edit?id=<?= $rowId ?>"
                        class="btn btn-outline-primary btn-sm me-1" title="Edit">
                         <i class="fa-solid fa-pen"></i>
                     </a>
-                    <?php if (!$isSelf): ?>
-                    <?php if (adminCanDelete()): ?>
+                    <?php endif; ?>
+                    <?php if ($isSelf): ?>
+                    <span class="text-muted small">(you)</span>
+                    <?php elseif ($canDeleteRow): ?>
                     <form method="post" class="d-inline"
                           onsubmit="return confirm('Delete this user?')">
                         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                         <input type="hidden" name="action" value="delete">
-                        <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
-                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <input type="hidden" name="user_id" value="<?= $rowId ?>">
+                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete" aria-label="Delete user">
                             <i class="fa-solid fa-trash"></i>
                         </button>
                     </form>
-                    <?php endif; ?>
-                    <?php else: ?>
-                    <span class="text-muted small">(you)</span>
                     <?php endif; ?>
                 </td>
             </tr>

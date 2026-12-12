@@ -1,0 +1,13 @@
+@if (visible()) {
+  <div class="cookie-backdrop" role="dialog" aria-modal="true" aria-labelledby="ac-cookie-title">
+    <div class="cookie-card" cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+      <div class="cookie-emoji" aria-hidden="true">🍪</div>
+      <h2 id="ac-cookie-title" class="ac-text-title" i18n="@@shell.cookie.title">Cookies</h2>
+      <p class="ac-text-muted cookie-msg">{{ consent().message }}</p>
+      <div class="cookie-actions">
+        <button type="button" acButton [fullWidth]="true" (click)="accept()" i18n="@@shell.cookie.accept">Accepter</button>
+        <a routerLink="/pages/privacy" class="ac-text-small cookie-privacy" i18n="@@shell.footer.privacy">Politique de confidentialité</a>
+      </div>
+    </div>
+  </div>
+}

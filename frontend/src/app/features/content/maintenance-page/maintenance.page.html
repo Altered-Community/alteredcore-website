@@ -1,0 +1,20 @@
+<div class="ac-page maintenance-page">
+  <div class="ac-card maintenance-box">
+    <img [src]="iconUrl()" alt="" class="maintenance-icon" loading="lazy" />
+    @if (customTitle(); as title) {
+      <h1 class="ac-text-title">{{ title }}</h1>
+    } @else {
+      <h1 class="ac-text-title" i18n="@@maintenance.title">Maintenance en cours</h1>
+    }
+    @if (customText(); as text) {
+      <p class="ac-text-muted maintenance-text">{{ text }}</p>
+    } @else {
+      <p class="ac-text-muted maintenance-text" i18n="@@maintenance.text">
+        Le site est momentanément indisponible pour maintenance. Merci de réessayer dans quelques instants.
+      </p>
+    }
+    @if (siteName()) {
+      <span class="ac-text-caption">{{ siteName() }}</span>
+    }
+  </div>
+</div>

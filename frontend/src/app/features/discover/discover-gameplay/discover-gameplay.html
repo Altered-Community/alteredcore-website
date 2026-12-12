@@ -1,0 +1,68 @@
+<p class="discover-lead">{{ t('gameplay.lead') }}</p>
+
+<div class="discover-diff">
+  @for (i of diffItems; track i) {
+    <div class="discover-diff__item">
+      <h3 class="discover-diff__title">{{ t('gameplay.diff.' + i + '.title') }}</h3>
+      <p class="discover-diff__body">{{ t('gameplay.diff.' + i + '.body') }}</p>
+    </div>
+  }
+</div>
+
+<div class="discover-demo">
+  <ol class="discover-day" [attr.aria-label]="t('gameplay.day.label')">
+    @for (p of gameplayPhases; track p.key) {
+      <li
+        class="discover-day__item"
+        [attr.data-phase]="p.key"
+        [attr.aria-current]="activePhase() === p.key ? 'step' : null"
+      >
+        <img
+          class="discover-day__icon"
+          [src]="phaseIconSrc(p.key)"
+          alt=""
+          width="40"
+          height="40"
+          loading="lazy"
+        />
+        <span class="discover-day__name">{{ t('gameplay.day.' + p.key + '.name') }}</span>
+        <span class="discover-day__text">{{ t('gameplay.day.' + p.key + '.text') }}</span>
+        @for (c of p.cues; track c) {
+          <span class="discover-day__cue" [attr.data-cue]="c" [attr.data-active]="activeCue() === c - 1 ? '' : null" aria-hidden="true">
+            {{ t('gameplay.cue.' + c) }}
+          </span>
+        }
+      </li>
+    }
+  </ol>
+
+  <figure class="discover-visual">
+    <div class="discover-visual__stage">
+      <video
+        #gameplayVideo
+        class="discover-visual__video"
+        [src]="rulesVideoSrc()"
+        [poster]="rulesPosterSrc()"
+        muted
+        playsinline
+        preload="metadata"
+        disablepictureinpicture
+        [attr.aria-label]="t('gameplay.visual.alt')"
+      ></video>
+      <ol class="discover-visual__cues" [class.is-live]="cuesLive()" [attr.aria-label]="t('gameplay.cue.label')">
+        @for (i of cueNumbers; track i) {
+          <li class="discover-visual__cue" [attr.data-active]="activeCue() === i - 1 ? '' : null">
+            {{ t('gameplay.cue.' + i) }}
+          </li>
+        }
+      </ol>
+    </div>
+    <figcaption class="discover-visual__caption">{{ t('gameplay.visual.caption') }}</figcaption>
+  </figure>
+</div>
+
+<p class="discover-more">
+  <a class="discover-more__link" routerLink="/pages/rules">
+    {{ t('gameplay.rules.link') }} <ac-icon name="arrow-right" [size]="14" />
+  </a>
+</p>

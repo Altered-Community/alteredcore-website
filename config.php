@@ -30,15 +30,17 @@ define('DEFAULT_LANG',          'en'); // Default language when nothing else is 
 define('NEWS_PER_PAGE',         9);    // News articles per page on the news list
 define('NEWS_PER_ROW',          3);    // News cards per row on the homepage (1–4)
 define('CARDS_API_MAX_PER_PAGE',    100); // Max items per API call (used for "fetch all" loops)
-define('CARDS_DISPLAY_PER_PAGE',     36); // Cards shown per page in search results
 define('HOME_NEWS_COUNT',       3);    // News items displayed on the homepage (no pagination)
 define('SESSION_LIFETIME_DAYS', 30);   // Session lifetime in days (cookie + PHP gc)
-define('MOBILE_HEADER_MODE',    1);    // 0 = burger menu · 1 = compact icon bar (no title, no burger)
 
 // ─── SEO / Open Graph defaults ────────────────────────────────────────────────
 // Can be overridden via site_settings in the admin panel.
 define('SITE_DESCRIPTION_EN', 'Unofficial community website');
 define('SITE_DESCRIPTION_FR', 'Site communautaire non officiel');
+
+// ─── Security defaults ────────────────────────────────────────────────────────
+// Disable raw PHP code page editing in Admin > Pages by default (opt-in via config.local.php).
+if (!defined('ALLOW_ADMIN_PHP_EDITOR')) define('ALLOW_ADMIN_PHP_EDITOR', false);
 
 // ─── Uploads ─────────────────────────────────────────────────────────────────
 define('UPLOAD_MAX_SIZE',     5 * 1024 * 1024); // 5 MB — raster images

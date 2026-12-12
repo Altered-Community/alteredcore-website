@@ -1,0 +1,32 @@
+@if (vm(); as v) {
+  @if (v.kind === 'glyph') {
+    <i [class]="v.classes" aria-hidden="true" [style.font-size.px]="safeSize()"></i>
+  } @else if (v.kind === 'inline') {
+    <svg
+      class="ac-icon"
+      [class.ac-icon--spin]="v.spin"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      [attr.fill]="v.brand ? 'currentColor' : 'none'"
+      [attr.stroke]="v.brand ? 'none' : 'currentColor'"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      [style.--ac-icon-size]="sizePx()"
+      [style.--ac-icon-stroke]="strokePx()"
+      [innerHTML]="v.markup"
+    ></svg>
+  } @else {
+    <svg
+      class="ac-icon"
+      [class.ac-icon--spin]="v.spin"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+      [style.--ac-icon-size]="sizePx()"
+      [style.--ac-icon-stroke]="strokePx()"
+    >
+      <use [attr.href]="v.href" />
+    </svg>
+  }
+}

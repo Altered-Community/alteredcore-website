@@ -1,0 +1,542 @@
+<div class="ac-page card-detail-page">
+  @if (tournamentId() && features.isPageVisible('tournament')) {
+    <div>
+      <a routerLink="/pages/tournament" [queryParams]="{ id: tournamentId() }" acButton variant="ghost" size="sm" icon="arrow-left" i18n="@@cardDetail.backTournament">
+        Retour au tournoi
+      </a>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="card-detail-grid">
+      <span class="ac-skeleton ac-skeleton--card card-detail-skel-img" aria-hidden="true"></span>
+      <div class="ac-card ac-stack">
+        <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+        <span class="ac-skeleton ac-skeleton--panel card-detail-skel-body" aria-hidden="true"></span>
+      </div>
+    </div>
+  } @else if (loadError() && !card()) {
+    <div class="ac-empty" role="alert">
+      <ac-icon name="circle-alert" [size]="28" />
+      <p class="ac-empty__title" i18n="@@common.error">Une erreur est survenue.</p>
+      <button type="button" acButton variant="secondary" size="sm" (click)="retryLoad()" i18n="@@common.retry">Réessayer</button>
+    </div>
+  } @else if (notFound() || !card()) {
+    <div class="ac-empty">
+      <ac-icon name="circle-alert" [size]="28" />
+      <p class="ac-empty__title" i18n="@@cardDetail.notFound">Carte introuvable.</p>
+      <a routerLink="/pages/cards" acButton size="sm" icon="search" i18n="@@cardDetail.browseCards">Voir les cartes</a>
+    </div>
+  } @else {
+    @if (card(); as c) {
+      <div class="card-detail-grid">
+        <div class="card-detail-media">
+          <button
+            type="button"
+            class="card-detail-art-btn"
+            (click)="toggleArt()"
+            [attr.title]="toggleArtLabel"
+            [attr.aria-label]="toggleArtLabel"
+            [attr.aria-pressed]="showArt()"
+          >
+            @if (isUnique() && !showArt()) {
+              @if (uniqueRenderCard(); as uc) {
+                <ac-unique-card [card]="uc" [eager]="true" [decorative]="true" />
+              }
+            } @else {
+              <ac-card-art [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" />
+            }
+          </button>
+
+          @if (isUnique() && !showArt()) {
+            <button
+              type="button"
+              acButton
+              variant="secondary"
+              size="sm"
+              [icon]="copyImageBusy() ? 'loader-circle' : 'image'"
+              [disabled]="copyImageBusy()"
+              (click)="copyUniqueImage()"
+              i18n="@@cardZoom.copyImage"
+            >Copier l’image</button>
+          }
+
+          <div class="ac-segmented card-detail-langs" role="group" i18n-aria-label="@@cardDetail.langLabel" aria-label="Langue de la carte">
+            @for (l of availableLangs(); track l) {
+              <button type="button" [attr.aria-pressed]="cardLang() === l" (click)="switchCardLang(l)">
+                <img [src]="flagSrc(l)" class="card-lang-flag" width="16" height="12" alt="" aria-hidden="true" />
+                <span>{{ l | uppercase }}</span>
+              </button>
+            }
+          </div>
+
+          @if (isLoggedIn()) {
+            <div class="card-detail-account-actions">
+              @if (fav.enabled()) {
+                <button
+                  type="button"
+                  acButton
+                  variant="secondary"
+                  size="sm"
+                  icon="heart"
+                  [class.is-fav]="fav.has(c.reference)"
+                  [attr.aria-pressed]="fav.has(c.reference)"
+                  (click)="toggleFav()"
+                >
+                  @if (fav.has(c.reference)) {
+                    <span i18n="@@cardDetail.favorited">Dans vos favoris</span>
+                  } @else {
+                    <span i18n="@@cardDetail.addFav">Ajouter aux favoris</span>
+                  }
+                </button>
+              }
+              @if (coll.enabled()) {
+                <div class="card-detail-coll-row">
+                  <span class="ac-text-small ac-text-muted" i18n="@@cardDetail.collQty">Collection :</span>
+                  <ac-stepper
+                    [value]="coll.quantity(c.reference)"
+                    [min]="0"
+                    [max]="isUnique() ? 1 : 99"
+                    [itemName]="cardName()"
+                    (valueChange)="onCollQty($event)"
+                  />
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="card-detail-main">
+          <h1 class="ac-page-header__title">{{ cardName() }}</h1>
+
+          <div class="card-detail-badges">
+            @if (c.faction?.code; as fCode) {
+              <a
+                routerLink="/pages/cards"
+                [queryParams]="{ 'faction[]': fCode }"
+                class="ac-badge card-detail-faction-badge"
+                [style.background]="factionBg(fCode)"
+              >
+                @if (factionIconUrl(fCode); as fUrl) {
+                  <img [src]="fUrl" alt="" class="card-detail-badge-img card-detail-badge-img--invert" />
+                }
+                <span>{{ c.faction?.name || fCode }}</span>
+              </a>
+            }
+            @if (c.rarity?.reference; as rRef) {
+              <a routerLink="/pages/cards" [queryParams]="{ 'rarity[]': rarityQueryValue(rRef) }" class="ac-badge">
+                @if (rarityGemUrl(rRef); as gUrl) {
+                  <img [src]="gUrl" alt="" class="card-detail-badge-img" />
+                }
+                <span>{{ rarityLabel(rRef) }}</span>
+              </a>
+            }
+            @if (c.cardType?.reference; as tRef) {
+              @if (isSearchableType(tRef)) {
+                <a routerLink="/pages/cards" [queryParams]="{ 'type[]': tRef }" class="ac-badge">
+                  {{ locField(c.cardType?.name) || tRef }}
+                </a>
+              } @else {
+                <span class="ac-badge">{{ locField(c.cardType?.name) || tRef }}</span>
+              }
+            }
+            @for (st of c.cardSubTypes ?? []; track st.reference ?? $index) {
+              @if (st.reference; as stRef) {
+                <a routerLink="/pages/cards" [queryParams]="{ 'subtype[]': stRef }" class="ac-badge">{{ locField(st.name) || stRef }}</a>
+              }
+            }
+          </div>
+
+          @if (c.isErrated) {
+            <div class="card-detail-badges">
+              <span class="ac-badge ac-badge--blue" i18n="@@cardDetail.errated">Erratum</span>
+            </div>
+          }
+
+          <ac-tabs [tabs]="tabs()" [(active)]="activeTab" appearance="underline" />
+
+          @switch (activeTab()) {
+            @case ('rules') {
+              <section class="ac-card ac-stack">
+                <h2 class="ac-section-title" i18n="@@cardDetail.rulingsTitle">Règlement &amp; Clarifications</h2>
+                @for (rule of rulings(); track rule.id ?? $index) {
+                  <div class="ac-stack ac-stack--sm card-rule-item">
+                    @if (locField(rule.question); as q) {
+                      <p class="ac-text-strong card-rule-text">{{ q }}</p>
+                    }
+                    @if (locField(rule.answer); as ans) {
+                      <p class="ac-text-small card-rule-text">{{ ans }}</p>
+                    }
+                    @if (rulingDate(rule); as rDate) {
+                      <time class="ac-text-caption ac-text-muted card-rule-date">{{ rDate }}</time>
+                    }
+                  </div>
+                } @empty {
+                  <p class="ac-text-muted" i18n="@@cardDetail.noRulings">Rien à dire sur cette carte pour le moment…</p>
+                }
+              </section>
+            }
+
+            @case ('prints') {
+              <section class="ac-card ac-stack">
+                <h2 class="ac-section-title" i18n="@@cardDetail.printsTitle">Éditions &amp; Variantes</h2>
+                @if (canSearchUniques(c)) {
+                  <div class="ac-row">
+                    <a
+                      routerLink="/pages/cards"
+                      [queryParams]="{ q: cardName(), 'rarity[]': 'UNIQUE' }"
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      icon="sparkles"
+                    >
+                      <span i18n="@@cardDetail.searchUniques">Chercher des variantes Uniques de</span> {{ cardName() }}
+                    </a>
+                  </div>
+                }
+                <div class="card-prints-grid">
+                  @for (pr of prints(); track pr.reference) {
+                    <a
+                      routerLink="/pages/card"
+                      [queryParams]="{ ref: pr.reference, card_lang: cardLang() }"
+                      class="ac-card ac-card--interactive ac-card--sm card-print-tile"
+                      [class.card-print-tile--current]="pr.reference === c.reference"
+                      [attr.aria-current]="pr.reference === c.reference ? 'page' : null"
+                    >
+                      <span class="card-print-art"><ac-card-art [reference]="pr.reference" [faction]="c.faction?.code" [sources]="printSources(pr.reference)" /></span>
+                      <span class="card-print-meta">
+                        <span class="ac-text-caption card-print-set">{{ printSetLabel(pr) }}</span>
+                        <span class="card-print-rarity">
+                          @if (rarityGemUrl(printRarityRef(pr)); as gUrl) {
+                            <img [src]="gUrl" alt="" class="card-detail-badge-img" />
+                          }
+                          <span class="ac-text-caption ac-text-muted">{{ printRarityLabel(pr) }}</span>
+                        </span>
+                        @if (printVariationLabel(pr); as vLabel) {
+                          <span class="ac-tag">{{ vLabel }}</span>
+                        }
+                      </span>
+                    </a>
+                  }
+                </div>
+              </section>
+            }
+
+            @case ('lore') {
+              <section class="ac-card ac-stack">
+                <h2 class="ac-section-title" i18n="@@cardDetail.loreTitle">Lore</h2>
+                @for (entry of lore(); track entry.id ?? $index) {
+                  <article class="ac-stack ac-stack--sm card-lore-entry">
+                    @if (entry.flavorText) {
+                      <blockquote class="card-lore-flavor">{{ entry.flavorText }}</blockquote>
+                    }
+                    @for (para of loreStoryParagraphs(entry); track $index) {
+                      <p class="ac-prose card-lore-story">{{ para }}</p>
+                    }
+                    @if (loreAttribution(entry); as attr) {
+                      <footer class="ac-text-caption ac-text-muted card-lore-attribution">— {{ attr }}</footer>
+                    }
+                    @if (!entry.flavorText && !entry.story) {
+                      @if (locField(entry.title); as t) {
+                        <h3 class="ac-text-strong">{{ t }}</h3>
+                      }
+                      @if (locField(entry.body); as b) {
+                        <p class="ac-prose">{{ b }}</p>
+                      }
+                    }
+                  </article>
+                } @empty {
+                  <p class="ac-text-muted" i18n="@@cardDetail.noLore">Aucun récit disponible pour cette carte.</p>
+                }
+              </section>
+            }
+
+            @case ('deck') {
+              @if (isDeckable(c)) {
+              <section class="ac-card ac-stack">
+                @if (!isLoggedIn()) {
+                  <p class="ac-text-muted" i18n="@@cardDetail.deckSignIn">Connectez-vous pour ajouter cette carte à vos decks.</p>
+                  <div>
+                    <button type="button" (click)="auth.login()" acButton size="sm" icon="log-in" i18n="@@login.submit">Se connecter</button>
+                  </div>
+                } @else {
+                  <div class="card-deck-controls">
+                    <div class="ac-input-icon card-deck-search">
+                      <ac-icon name="search" />
+                      <input
+                        type="search"
+                        class="ac-input"
+                        [attr.aria-label]="deckSearchPh"
+                        [placeholder]="deckSearchPh"
+                        [acTextValue]="deckFilter()"
+                        (input)="onDeckSearch($event)"
+                      />
+                    </div>
+                    <div class="card-deck-factions" role="group" i18n-aria-label="@@search.filters.faction" aria-label="Faction">
+                      @for (f of factions; track f.code) {
+                        <button
+                          type="button"
+                          class="ac-chip ac-chip--icon"
+                          [attr.data-faction]="f.code"
+                          [attr.aria-pressed]="deckFaction() === f.code"
+                          [attr.aria-label]="f.name"
+                          [attr.title]="f.name"
+                          (click)="selectDeckFaction(f.code)"
+                        >
+                          <img class="ac-chip__img" [src]="f.icon" alt="" />
+                        </button>
+                      }
+                    </div>
+                  </div>
+
+                  @if (deckError(); as err) {
+                    <div class="ac-notice ac-notice--danger" role="alert">
+                      <ac-icon name="circle-alert" />
+                      <span>{{ err }}</span>
+                    </div>
+                  }
+
+                  @if (decksError()) {
+                    <div class="ac-notice ac-notice--danger ac-row ac-row--between" role="alert">
+                      <span class="ac-row">
+                        <ac-icon name="circle-alert" />
+                        <span i18n="@@common.error">Une erreur est survenue.</span>
+                      </span>
+                      <button type="button" acButton variant="secondary" size="sm" (click)="loadMyDecks()" i18n="@@common.retry">Réessayer</button>
+                    </div>
+                  } @else if (decksLoading()) {
+                    <span class="ac-skeleton ac-skeleton--panel" aria-hidden="true"></span>
+                  } @else if (!filteredDecks().length) {
+                    <p class="ac-text-muted" i18n="@@cardDetail.noMatchingDecks">Aucun deck compatible trouvé.</p>
+                  } @else {
+                    <ul class="ac-list card-deck-list">
+                      @for (d of filteredDecks(); track d.id) {
+                        @let dfCode = deckFactionCode(d);
+                        @let dFmt = deckFormat(d);
+                        @let dCount = deckCardCount(d);
+                        <li class="card-deck-item">
+                          <div class="card-deck-info">
+                            @if (factionIconUrl(dfCode); as fUrl) {
+                              <img [src]="fUrl" [alt]="dfCode" class="card-deck-faction-img" />
+                            }
+                            <div class="card-deck-body">
+                              <ac-feature-link [path]="'/pages/decks/' + d.id" linkClass="ac-text-strong card-deck-name">{{ d.name }}</ac-feature-link>
+                              <div class="card-deck-meta ac-text-caption ac-text-muted">
+                                @if (deckHeroName(d); as hero) {
+                                  <span>{{ hero }}</span>
+                                }
+                                @if (dCount !== null) {
+                                  <span>{{ dCount }} <span i18n="@@cardDetail.deckCards">cartes</span></span>
+                                }
+                                <span
+                                  class="ac-badge"
+                                  [class.ac-badge--blue]="dFmt.badgeTone === 'blue'"
+                                  [class.ac-badge--violet]="dFmt.badgeTone === 'violet'"
+                                >{{ dFmt.label }}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            acButton
+                            variant="add"
+                            size="sm"
+                            [disabled]="deckBusyForCurrent() || isDeckAdded(d.id)"
+                            (click)="addToDeck(d.id)"
+                          >
+                            @if (isDeckAdded(d.id)) {
+                              <span i18n="@@cardDetail.added">Ajouté !</span>
+                            } @else {
+                              <span i18n="@@cardDetail.addToDeck">Ajouter au deck</span>
+                            }
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  }
+                }
+              </section>
+              }
+            }
+
+            @default {
+              <section class="ac-card ac-stack">
+                <div class="card-stats-row">
+                  @if (isHero(c)) {
+                    <span class="ac-badge"><ac-icon name="layers" [size]="14" /> <span i18n="@@cardDetail.reserveSize">Réserve</span> {{ heroReserveLimit(c) }}</span>
+                    <span class="ac-badge"><ac-icon name="castle" [size]="14" /> <span i18n="@@cardDetail.landmarkSize">Repères</span> {{ heroLandmarkLimit(c) }}</span>
+                  } @else if (isDeckable(c)) {
+                    @if (c.mainCost !== null && c.mainCost !== undefined) {
+                      <span class="ac-badge" [attr.title]="mainCostLabel" [attr.aria-label]="mainCostLabel + ' ' + c.mainCost">
+                        <ac-icon name="fak fa-altered-h" [size]="14" />
+                        <span>{{ c.mainCost }}</span>
+                      </span>
+                    }
+                    @if (c.recallCost !== null && c.recallCost !== undefined) {
+                      <span class="ac-badge" [attr.title]="recallCostLabel" [attr.aria-label]="recallCostLabel + ' ' + c.recallCost">
+                        <ac-icon name="fak fa-altered-r" [size]="14" />
+                        <span>{{ c.recallCost }}</span>
+                      </span>
+                    }
+                  } @else if (hasTokenRecallCost(c)) {
+                    <span class="ac-badge" [attr.title]="recallCostLabel" [attr.aria-label]="recallCostLabel + ' ' + c.recallCost">
+                      <ac-icon name="fak fa-altered-r" [size]="14" />
+                      <span>{{ c.recallCost }}</span>
+                    </span>
+                  }
+                  @let fPow = biomeStat(c, 'forest');
+                  @if (fPow !== null) {
+                    <span class="ac-badge"><img [src]="biomeIcons.forest" i18n-alt="@@ui.terrain.forest" alt="Forêt" class="card-detail-badge-img" /> {{ fPow }}</span>
+                  }
+                  @let mPow = biomeStat(c, 'mountain');
+                  @if (mPow !== null) {
+                    <span class="ac-badge"><img [src]="biomeIcons.mountain" i18n-alt="@@ui.terrain.mountain" alt="Montagne" class="card-detail-badge-img" /> {{ mPow }}</span>
+                  }
+                  @let oPow = biomeStat(c, 'ocean');
+                  @if (oPow !== null) {
+                    <span class="ac-badge"><img [src]="biomeIcons.ocean" i18n-alt="@@ui.terrain.ocean" alt="Océan" class="card-detail-badge-img" /> {{ oPow }}</span>
+                  }
+                </div>
+
+                <ng-template #effectBlock let-lines>
+                  @for (line of lines; track $index) {
+                    <p class="card-effect-line">
+                      @for (part of line; track $index) {
+                        @switch (part.kind) {
+                          @case ('icon') {
+                            <span class="alteredicons card-glyph" role="img" [attr.aria-label]="part.title" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
+                          }
+                          @case ('number') {
+                            <span class="card-cost-digit" role="img" [attr.aria-label]="part.text">{{ part.glyph }}</span>
+                          }
+                          @default {
+                            <span
+                              [class.ac-text-strong]="part.bold"
+                              [class.card-effect-italic]="part.italic"
+                              [class.card-effect-underline]="part.underline"
+                              [class.card-effect-gold]="part.gold"
+                            >{{ part.text }}</span>
+                          }
+                        }
+                      }
+                    </p>
+                  }
+                </ng-template>
+
+                @if (mainEffectLines().length) {
+                  <div class="ac-stack ac-stack--sm">
+                    <div class="ac-text-overline" i18n="@@cardDetail.mainEffect">Effet principal</div>
+                    <ng-container *ngTemplateOutlet="effectBlock; context: { $implicit: mainEffectLines() }" />
+                  </div>
+                }
+
+                @if (echoEffectLines().length) {
+                  <div class="ac-stack ac-stack--sm">
+                    <div class="ac-text-overline" i18n="@@cardDetail.echoEffect">Effet de réserve</div>
+                    <ng-container *ngTemplateOutlet="effectBlock; context: { $implicit: echoEffectLines() }" />
+                  </div>
+                }
+
+                <hr class="ac-divider" />
+
+                <dl class="card-info-dl">
+                  @if (setLabel(c); as sLabel) {
+                    <dt i18n="@@cardDetail.set">Set</dt>
+                    <dd>
+                      <span class="card-detail-set-val">
+                        @if (setIcon(c); as sIcon) {
+                          <ac-icon [name]="sIcon" [size]="16" />
+                        }
+                        <span>{{ sLabel }}</span>
+                      </span>
+                    </dd>
+                  }
+                  <dt i18n="@@cardDetail.reference">Référence</dt>
+                  <dd>
+                    <code>{{ c.reference }}</code>
+                    @if (c.collectorNumberFormatedId) {
+                      <span class="ac-text-caption ac-text-muted"> · {{ c.collectorNumberFormatedId }}</span>
+                    }
+                  </dd>
+                  @if (artistNames(c); as artists) {
+                    <dt i18n="@@cardDetail.artist">Illustration</dt>
+                    <dd>{{ artists }}</dd>
+                  }
+                  @let fmts = cardFormats();
+                  @if (fmts.legal.length) {
+                    <dt i18n="@@cardDetail.legalIn">Autorisée en</dt>
+                    <dd class="card-detail-formats">
+                      @for (fmt of fmts.legal; track fmt.value) {
+                        <span class="card-detail-format-item">
+                          <span class="card-detail-format-dot" [class]="'card-detail-format-dot card-detail-format-dot--' + fmt.badgeTone"></span>
+                          <span>{{ fmt.label }}</span>
+                        </span>
+                      }
+                    </dd>
+                  }
+                  @if (fmts.illegal.length) {
+                    <dt i18n="@@cardDetail.illegalIn">Non autorisée en</dt>
+                    <dd class="card-detail-formats">
+                      @for (fmt of fmts.illegal; track fmt.value) {
+                        <span class="card-detail-format-illegal">{{ fmt.label }}</span>
+                      }
+                    </dd>
+                  }
+                  @if (isUnique() && frontierSeasons() !== null) {
+                    @let fSeasons = frontierSeasons()!;
+                    <dt i18n="@@cardDetail.frontierSeasons">Saisons Frontier</dt>
+                    <dd class="card-detail-formats">
+                      @for (s of fSeasons; track s.code ?? s.label ?? $index) {
+                        <span class="ac-badge ac-badge--violet">
+                          {{ s.label || s.code }}@if (s.current) { · <span i18n="@@cardDetail.frontierCurrent">en cours</span> }
+                        </span>
+                      } @empty {
+                        <span class="card-detail-format-illegal" i18n="@@cardDetail.frontierNone">Aucune</span>
+                      }
+                    </dd>
+                  }
+                </dl>
+                @if (isUnique()) {
+                  <div class="ac-row card-unique-links">
+                    @if (baseCardRef(); as baseRef) {
+                      <a
+                        routerLink="/pages/card"
+                        [queryParams]="{ ref: baseRef, card_lang: cardLang() }"
+                        acButton
+                        variant="secondary"
+                        size="sm"
+                        icon="layers"
+                        i18n="@@cardDetail.viewBaseCard"
+                      >
+                        Voir la carte de base
+                      </a>
+                    }
+                    <a
+                      routerLink="/pages/cards"
+                      [queryParams]="{ q: cardName(), 'rarity[]': 'UNIQUE' }"
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      icon="sparkles"
+                    >
+                      <span i18n="@@cardDetail.searchOtherUniques">Autres Uniques de</span> {{ cardName() }}
+                    </a>
+                  </div>
+                }
+                @if (bgaNotLegal()) {
+                  <div class="ac-notice">
+                    <ac-icon name="info" [size]="16" />
+                    <span i18n="@@cardDetail.bgaNotLegal">Cette extension n'est pas encore disponible sur Board Game Arena et ne peut pas être utilisée dans les parties BGA.</span>
+                  </div>
+                }
+              </section>
+            }
+          }
+        </div>
+      </div>
+    }
+  }
+  @if (toast(); as t) {
+    <ac-toast>{{ t }}</ac-toast>
+  }
+</div>

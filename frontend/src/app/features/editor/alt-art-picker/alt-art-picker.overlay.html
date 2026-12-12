@@ -1,0 +1,72 @@
+<div class="ac-overlay-body">
+  <div class="scope">
+    <ac-segmented [ariaLabel]="scopeLabel" [options]="scopes" [value]="scope()" (valueChange)="setScope($event)" />
+    <p class="defaults-note">
+      @if (scope() === 'deck') {
+        <ng-container i18n="@@editor.altArtPicker.noteDeck">Ce choix ne vaut que pour ce deck : vos arts par défaut ne changent pas.</ng-container>
+      } @else {
+        <ng-container i18n="@@editor.altArtPicker.noteGlobal">Ce choix change vos arts par défaut : tous vos decks qui n’ont pas leur propre illustration pour cette carte la suivent.</ng-container>
+      }
+    </p>
+  </div>
+  <div class="stage">
+    <section class="pool" aria-labelledby="alt-art-picker-hint">
+      <h3 class="step">
+        <span class="step-num" aria-hidden="true">1</span>
+        <span id="alt-art-picker-hint" i18n="@@editor.altArtPicker.hint">Choisissez l’illustration de chaque carte</span>
+      </h3>
+      <p class="keys-hint" i18n="@@editor.altArtPicker.keysHint">Cliquez sur une case au-dessus d’une illustration pour la lui attribuer.</p>
+      <ul class="prints" aria-label="Illustrations disponibles" i18n-aria-label="@@editor.altArtPicker.available">
+        @for (a of arts(); track a.reference) {
+          <li class="print" [class.unowned]="a.unowned">
+            <div class="ac-keys keys" role="group" [attr.aria-label]="a.keysLabel">
+              @for (k of a.keys; track k.rank) {
+                <button
+                  type="button"
+                  class="ac-key"
+                  [attr.aria-pressed]="k.pressed"
+                  [attr.aria-label]="k.label"
+                  [disabled]="k.disabled || saving()"
+                  (click)="choose(a.reference, k.rank)"
+                >
+                  <span class="ac-key__num">{{ k.num }}<sup>{{ k.suffix }}</sup></span>
+                  <span class="ac-key__word">{{ cardWord }}</span>
+                </button>
+              }
+            </div>
+            <img class="art" [src]="a.src" alt="" />
+            <span class="print-label">{{ a.label }}</span>
+            <span class="print-note">{{ a.note }}</span>
+          </li>
+        }
+      </ul>
+      @if (error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+    </section>
+    <aside class="deck" aria-labelledby="alt-art-picker-deck">
+      <h3 class="step">
+        <span class="step-num" aria-hidden="true">2</span>
+        <span id="alt-art-picker-deck" i18n="@@editor.altArtPicker.deckTitle">Ce que le deck utilise</span>
+      </h3>
+      <div class="result">
+        @if (preview().length) {
+          <div class="fan" aria-hidden="true" [style.--n]="preview().length">
+            @for (src of preview(); track $index) {
+              <img [src]="src" alt="" [style.--i]="$index" />
+            }
+          </div>
+        }
+        <p class="summary">{{ summary() }}</p>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="ac-overlay-footer">
+  @if (altArtsPageAvailable()) {
+    <a class="settings" routerLink="/pages/alt-arts" [replaceUrl]="true" i18n="@@editor.altArtPicker.settings">Modifier mes arts par défaut</a>
+  }
+  <button acButton variant="secondary" class="secondary-action" icon="wand-sparkles" [disabled]="followsDefaults() || saving()" (click)="resetToDefaults()" i18n="@@editor.altArtPicker.useDefaults">Utiliser mes arts par défaut</button>
+  <button acButton (click)="ref.close()" i18n="@@editor.altArtPicker.close">Fermer</button>
+</div>
+

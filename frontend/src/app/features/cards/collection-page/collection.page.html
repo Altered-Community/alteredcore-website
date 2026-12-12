@@ -1,0 +1,162 @@
+<div class="ac-page collection-page">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title" i18n="@@collection.title">Ma Collection Physique</h1>
+    </div>
+    <div class="ac-page-header__actions">
+      @if (features.isPageVisible('cards')) {
+        <a routerLink="/pages/cards" acButton variant="secondary" size="sm" icon="arrow-left" i18n="@@collection.backCards">Cartes</a>
+      }
+      @if (features.isPageVisible('playset')) {
+        <a routerLink="/pages/playset" acButton variant="secondary" size="sm" icon="grid-3x3" i18n="@@collection.playsetLink">Playset</a>
+      }
+    </div>
+  </header>
+
+  @if (notice(); as n) {
+    <div
+      class="ac-notice ac-row ac-row--between"
+      [class.ac-notice--success]="n.tone === 'success'"
+      [class.ac-notice--danger]="n.tone === 'danger'"
+      [attr.role]="n.tone === 'danger' ? 'alert' : 'status'"
+    >
+      <span class="ac-row">
+        <ac-icon [name]="n.tone === 'success' ? 'circle-check' : 'circle-alert'" />
+        <span>{{ n.text }}</span>
+      </span>
+      @if (loadError()) {
+        <button type="button" acButton variant="secondary" size="sm" (click)="load()" i18n="@@common.retry">Réessayer</button>
+      }
+    </div>
+  }
+
+  <div class="ac-notice ac-notice--success" role="note">
+    <ac-icon name="info" />
+    <span i18n="@@collection.physicalDisclaimer">
+      Cette collection sert uniquement à suivre votre collection physique de cartes. Elle ne représente en aucun cas une propriété numérique.
+    </span>
+  </div>
+
+  @if (loading()) {
+    <div class="ac-card ac-stack">
+      <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel coll-skeleton" aria-hidden="true"></span>
+    </div>
+  } @else if (summary(); as s) {
+    @if (!s.enabled) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" />
+        <span i18n="@@collection.unavailable">La fonctionnalité de collection physique n'est pas activée sur ce site.</span>
+      </div>
+    } @else {
+      <section class="ac-card ac-stack">
+        <h2 class="ac-section-title coll-head">
+          <ac-icon name="file-archive" [size]="18" />
+          <span i18n="@@collection.importTitle">Importer depuis Altered.gg</span>
+        </h2>
+        <p class="ac-text-small ac-text-muted" i18n="@@collection.importIntro">Pour importer votre collection depuis Altered.gg, exportez vos données personnelles depuis <a href="https://altered.gg/manage-account/personal-data" target="_blank" rel="noopener noreferrer">altered.gg/manage-account/personal-data</a>, puis importez le fichier ZIP téléchargé ici.</p>
+
+        <div class="ac-row">
+          <label class="ac-file-input__control coll-zip-picker">
+            <ac-icon name="upload" [size]="16" />
+            <span class="ac-file-input__name" [class.ac-file-input__name--empty]="!zipFile()">
+              @if (zipFile(); as f) {
+                {{ f.name }}
+              } @else {
+                <span i18n="@@collection.chooseZip">Choisir un fichier .zip…</span>
+              }
+            </span>
+            <input type="file" accept=".zip,application/zip" [disabled]="anyBusy()" (change)="onZipPicked($event)" />
+          </label>
+          <button
+            type="button"
+            acButton
+            size="sm"
+            icon="file-input"
+            [disabled]="!zipFile() || anyBusy()"
+            (click)="importZip()"
+            i18n="@@collection.importBtn"
+          >Importer</button>
+        </div>
+
+        @if (zipStatus(); as st) {
+          <div
+            class="ac-notice"
+            [class.ac-notice--success]="st.tone === 'success'"
+            [class.ac-notice--danger]="st.tone === 'danger'"
+            [attr.role]="st.tone === 'danger' ? 'alert' : 'status'"
+          >
+            <ac-icon [name]="st.tone === 'success' ? 'circle-check' : st.tone === 'danger' ? 'circle-alert' : 'loader-circle'" />
+            <span>{{ st.text }}</span>
+          </div>
+        }
+      </section>
+
+      @if (!disclaimerAccepted()) {
+        <section class="ac-card ac-stack">
+          <div class="ac-notice ac-notice--warning" role="note">
+            <ac-icon name="info" />
+            <span i18n="@@collection.disclaimer">
+              Cette collection ne sert pas à prouver la possession de cartes. Elle est uniquement utilisée pour filtrer le moteur de recherche sur vos cartes.
+            </span>
+          </div>
+          <div>
+            <button type="button" acButton variant="secondary" size="sm" icon="check" (click)="acceptDisclaimer()" i18n="@@collection.acceptDisclaimer">
+              Je comprends
+            </button>
+          </div>
+        </section>
+      } @else {
+        <section class="ac-card ac-stack">
+          <p id="coll-textarea-intro" class="ac-text-small ac-text-muted" i18n="@@collection.intro">
+            Collez ou saisissez votre collection ci-dessous. Une carte par ligne : quantité suivie de la référence.
+          </p>
+          <p class="ac-text-caption ac-text-muted"><code>3 ALT_CORE_B_AX_01_C</code></p>
+
+          <form class="ac-stack" (submit)="save($event)">
+            <textarea
+              class="ac-textarea coll-textarea"
+              rows="12"
+              aria-labelledby="coll-textarea-intro"
+              [disabled]="anyBusy()"
+              [placeholder]="textareaPh"
+              [acTextValue]="text()"
+              (input)="onTextInput($event)"
+            ></textarea>
+
+            <div class="ac-row ac-row--between coll-actions">
+              <div class="ac-row">
+                <button type="submit" acButton size="sm" icon="save" [disabled]="anyBusy()" i18n="@@collection.saveBtn">
+                  Enregistrer la collection
+                </button>
+                @if (s.lineCount > 0) {
+                  <button type="button" acButton variant="danger" size="sm" icon="trash-2" [disabled]="anyBusy()" (click)="clear()" i18n="@@collection.clearBtn">Vider la collection</button>
+                  @if (features.isPageVisible('cards')) {
+                    <a
+                      routerLink="/pages/cards"
+                      [queryParams]="{ source: 'collection' }"
+                      acButton
+                      variant="secondary"
+                      size="sm"
+                      icon="search"
+                      i18n="@@collection.browseColl"
+                    >
+                      Parcourir ma collection
+                    </a>
+                  }
+                }
+              </div>
+
+              @if (s.lineCount > 0) {
+                <div class="ac-text-caption ac-text-muted coll-stats">
+                  <div>{{ s.lineCount }} <span i18n="@@collection.refs">référence(s)</span> · {{ s.totalQty }} <span i18n="@@collection.cardsCount">carte(s)</span></div>
+                  <div>C {{ s.byRarity.C }} · R {{ s.byRarity.R }} · E {{ s.byRarity.E }} · U {{ s.byRarity.U }}</div>
+                </div>
+              }
+            </div>
+          </form>
+        </section>
+      }
+    }
+  }
+</div>

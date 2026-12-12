@@ -1,0 +1,222 @@
+/*
+ * Shared layout & typography mixins for Discover section components.
+ * Values come exclusively from design-system custom properties.
+ */
+
+@mixin list-reset {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@mixin surface-card {
+  background: var(--ac-color-bg-app);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-lg);
+}
+
+@mixin display-font {
+  font: var(--ac-font-display);
+  letter-spacing: var(--ac-letter-spacing-display);
+}
+
+@mixin body-copy {
+  font: var(--ac-font-body);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ac-color-text-2);
+}
+
+@mixin muted-small {
+  font: var(--ac-font-small);
+  color: var(--ac-color-text-muted);
+}
+
+@mixin step-badge {
+  display: grid;
+  place-items: center;
+  width: var(--ac-space-6);
+  height: var(--ac-space-6);
+  border-radius: var(--ac-radius-pill);
+  font: var(--ac-font-caption);
+}
+
+@mixin inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-link);
+  text-decoration: none;
+}
+
+@mixin lead {
+  .discover-lead {
+    font: var(--ac-font-prose);
+    margin: 0 0 var(--ac-space-6);
+  }
+}
+
+@mixin section-panel {
+  .discover-section {
+    background: var(--ac-color-surface);
+    border: 1px solid var(--ac-color-border);
+    border-radius: var(--ac-radius-card);
+    padding: var(--ac-space-8);
+  }
+
+  .discover-section__title {
+    font: var(--ac-font-title);
+    letter-spacing: var(--ac-letter-spacing-display);
+    color: inherit;
+    margin: 0 0 var(--ac-space-4);
+
+    span {
+      display: inline-block;
+      padding-bottom: var(--ac-space-1);
+      border-bottom: 3px solid var(--ac-color-primary);
+    }
+  }
+
+  .discover-section__main {
+    min-width: 0;
+  }
+}
+
+@mixin section-aside {
+  .discover-aside {
+    margin: 0 0 var(--ac-space-5);
+    display: flex;
+    flex-flow: column;
+
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: var(--ac-radius-md);
+    }
+
+    figcaption {
+      margin-top: var(--ac-space-2);
+      text-align: center;
+      font: var(--ac-font-caption);
+      color: var(--ac-color-primary);
+    }
+  }
+}
+
+@mixin section-aside-md {
+  .discover-section--aside {
+    display: grid;
+    grid-template-columns: 17.5rem 1fr;
+    gap: var(--ac-space-8);
+  }
+
+  .discover-aside {
+    margin: 0;
+    min-height: 0;
+
+    img {
+      flex: 1;
+      min-height: 0;
+      height: 0;
+      object-fit: cover;
+    }
+  }
+}
+
+@mixin chips-and-panel($scope) {
+  .discover-chips {
+    display: grid;
+    gap: var(--ac-space-2);
+    margin-bottom: var(--ac-space-4);
+  }
+
+  .discover-chip {
+    display: flex;
+    flex-flow: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ac-space-1);
+    padding: var(--ac-space-2) var(--ac-space-1);
+    min-height: var(--ac-control-lg);
+    color: var(--ac-color-text);
+    background: var(--ac-color-bg-app);
+    border: 1px solid var(--ac-color-border-control);
+    border-radius: var(--ac-radius-lg);
+    font: var(--ac-font-body-strong);
+    cursor: pointer;
+
+    &[aria-selected='true'] {
+      background: color-mix(in srgb, var(--discover-faction) 14%, var(--ac-color-surface));
+      border: 2px solid var(--discover-faction);
+    }
+  }
+
+  .discover-faction {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ac-space-5) var(--ac-space-8);
+    padding: var(--ac-space-8);
+    background: color-mix(in srgb, var(--discover-faction) 6%, var(--ac-color-surface));
+    border: 1px solid color-mix(in srgb, var(--discover-faction) 35%, var(--ac-color-border));
+    border-top: 4px solid var(--discover-faction);
+    border-radius: var(--ac-radius-lg);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .discover-faction__text {
+    flex: 1 1 20rem;
+    min-width: 0;
+
+    > .discover-faction__label:first-child {
+      margin-top: 0;
+    }
+  }
+
+  .discover-faction__name {
+    @include display-font;
+    color: var(--discover-faction);
+    margin: 0;
+
+    + .discover-faction__label {
+      margin-top: var(--ac-space-4);
+    }
+  }
+
+  .discover-faction__label {
+    display: flex;
+    align-items: center;
+    gap: var(--ac-space-3);
+    margin: var(--ac-space-6) 0 var(--ac-space-2);
+    font: var(--ac-font-overline);
+    font-weight: 800;
+    letter-spacing: var(--ac-letter-spacing-overline);
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--discover-faction) 60%, var(--ac-color-text-muted));
+
+    &::after {
+      content: '';
+      flex: 1;
+      height: 2px;
+      border-radius: var(--ac-radius-pill);
+      background: color-mix(in srgb, var(--discover-faction) 30%, transparent);
+    }
+  }
+
+  .discover-faction__copy {
+    font: var(--ac-font-prose);
+    line-height: 1.7;
+    color: var(--ac-color-text);
+    margin: 0;
+  }
+
+  #{$scope} ::ng-deep .discover-faction__link {
+    @include inline-link;
+    margin-top: var(--ac-space-6);
+    color: var(--discover-faction);
+  }
+}

@@ -1,0 +1,199 @@
+<div class="ac-page">
+  <header class="ac-page-header">
+    <h1 class="ac-page-header__title" i18n="@@vote.title">Vote des decks</h1>
+  </header>
+
+  <ng-template #deckTile let-deck>
+    <div
+      class="vote-tile"
+      [attr.data-faction]="deck.faction | lowercase"
+      [class.is-frustrating]="isFrustrating(deck.id)"
+      [attr.draggable]="canVote()"
+      (dragstart)="onDragStart(deck.id, $event)"
+      (dragend)="onDragEnd()"
+    >
+      <button
+        type="button"
+        class="vote-tile-main"
+        [attr.aria-label]="deckTileLabel(deck)"
+        [title]="deckTileLabel(deck)"
+        [attr.aria-pressed]="canVote() ? selectedDeckId() === deck.id : null"
+        (click)="onTileClick(deck)"
+      >
+        @if (deck.heroRef) {
+          <img [src]="heroImgUrl(deck.heroRef)" [alt]="deck.hero" loading="lazy" />
+        } @else {
+          <span class="vote-tile-noimg">{{ deck.hero }}</span>
+        }
+        <span class="vote-tile-badges" aria-hidden="true">{{ badges(deck) }}@if (isFrustrating(deck.id)) { <ac-icon name="triangle-alert" [size]="11" />}</span>
+        <span class="vote-tile-author">{{ deck.author }}</span>
+      </button>
+      <button
+        type="button"
+        acIconButton="info"
+        size="sm"
+        variant="ghost"
+        class="vote-tile-info"
+        [ariaLabel]="deckInfoAriaLabel(deck)"
+        (click)="openDetail(deck)"
+      ></button>
+    </div>
+  </ng-template>
+
+  @if (loading()) {
+    <div class="ac-card vote-loading">
+      <div class="ac-spinner" role="status"></div>
+      <span i18n="@@vote.loading">Chargement du vote…</span>
+    </div>
+  } @else if (loadError()) {
+    <div class="ac-notice ac-notice--danger vote-notice" role="alert">
+      <ac-icon name="circle-alert" />
+      <span i18n="@@common.error">Une erreur est survenue.</span>
+      <button type="button" acButton variant="secondary" size="sm" (click)="load()" i18n="@@common.retry">Réessayer</button>
+    </div>
+  } @else if (payload(); as data) {
+    @if (data.state === 'before') {
+      <div class="ac-notice ac-notice--warning vote-notice" role="status">
+        <ac-icon name="clock" />
+        <span>{{ opensAtMessage() }}</span>
+      </div>
+    } @else if (data.state === 'closed') {
+      <div class="ac-notice vote-notice" role="status">
+        <ac-icon name="lock" />
+        <span i18n="@@vote.closed">Le vote est terminé. Consultation uniquement.</span>
+      </div>
+    } @else if (!auth.isLoggedIn() || data.loggedIn === false) {
+      <div class="ac-notice vote-notice" role="status">
+        <ac-icon name="user" />
+        <span i18n="@@vote.loginToVote">Connectez-vous pour enregistrer votre classement.</span>
+        <button type="button" acButton size="sm" (click)="auth.login()" i18n="@@vote.loginBtn">Se connecter</button>
+      </div>
+    }
+
+    @if (data.decks.length === 0) {
+      <div class="ac-card ac-empty">
+        <ac-icon name="vote" />
+        <p i18n="@@vote.emptyDecks">Aucun deck à voter pour l’instant.</p>
+      </div>
+    } @else {
+      <section class="ac-card vote-rules">
+        <h2 class="ac-section-title vote-rules-title">
+          <ac-icon name="info" [size]="18" />
+          <span i18n="@@vote.rulesTitle">Comment noter</span>
+        </h2>
+        <ul class="vote-rules-list">
+          <li i18n="@@vote.rule1">Mets en haut du classement les decks qui te font le plus envie à la fois de jouer et d’affronter. On veut des decks pas frustrants à affronter et les plus forts possible, pour que les joueurs puissent venir à une soirée Altered sans perdre toutes leurs parties.</li>
+          <li i18n="@@vote.rule2">Les 6 decks doivent être équilibrés entre eux, donc on s’alignera sur le moins fort : un deck très puissant sera revu à la baisse. Ne pénalise pas un héros parce qu’il te semble faible (Gretel, Moyo…) : s’il n’est pas choisi cette fois, il pourra l’être au prochain concours.</li>
+          <li i18n="@@vote.rule3">Glisse un deck dans une tier, ou touche un deck puis une tier. Ne place que les decks que tu veux : tu peux t’arrêter quand tu veux, les decks restés dans la réserve ne sont simplement pas notés. Ton vote est enregistré à chaque déplacement et tu peux le modifier jusqu’à la fermeture.</li>
+        </ul>
+        <p class="vote-legend ac-text-small ac-text-muted">
+          <strong i18n="@@vote.legend">Difficulté et type de deck</strong>
+          @for (diff of legendDifficulties; track diff) {
+            <span>{{ data.emoji[diff] ?? '' }} {{ difficultyText(diff) }}</span>
+          }
+          @for (arch of legendArchetypes; track arch) {
+            <span>{{ data.emoji[arch] ?? '' }} {{ archetypeText(arch) }}</span>
+          }
+        </p>
+      </section>
+
+      <div class="vote-toolbar">
+        <span class="ac-badge ac-badge--blue">{{ placedCount() }} / {{ data.decks.length }}</span>
+        <span class="vote-status" [class.vote-status--err]="statusError()" role="status" aria-live="polite">{{ statusMessage() }}</span>
+      </div>
+
+      <div class="vote-board">
+        @for (tier of data.tiers; track tier.points) {
+          <section class="vote-tier" [attr.data-tier]="tier.letter">
+            <button type="button" class="vote-tier-label" [disabled]="!canVote()" (click)="onZoneClick(tier.points)">
+              <span class="vote-tier-letter">{{ tier.letter }}</span>
+              @if (tier.label) {
+                <span class="vote-tier-desc">{{ tier.label }}</span>
+              }
+            </button>
+            <div
+              class="vote-drop"
+              [class.is-over]="dragOverZone() === 't-' + tier.points"
+              (dragover)="onDragOver('t-' + tier.points, $event)"
+              (dragleave)="onDragLeave('t-' + tier.points, $event)"
+              (drop)="onDrop(tier.points, $event)"
+            >
+              @for (deck of decksInTier(tier.points); track deck.id) {
+                <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck }" />
+              } @empty {
+                @if (!selectedDeckId() && canVote()) {
+                  <span class="vote-drop-hint" i18n="@@vote.dropHere">Déposer ici</span>
+                }
+              }
+              @if (selectedDeckId() && canVote()) {
+                <button
+                  type="button"
+                  acButton
+                  variant="ghost"
+                  size="sm"
+                  class="vote-place-btn"
+                  (click)="onZoneClick(tier.points)"
+                  i18n="@@vote.dropHere"
+                >Déposer ici</button>
+              }
+            </div>
+          </section>
+        }
+      </div>
+
+      <section class="ac-card vote-pool">
+        <div class="vote-pool-header">
+          <h2 class="ac-section-title" i18n="@@vote.poolTitle">Decks à classer</h2>
+          <div class="vote-factions" role="group" aria-label="Filtrer par faction" i18n-aria-label="@@vote.filterByFaction">
+            <button
+              type="button"
+              class="ac-chip"
+              [attr.aria-pressed]="factionFilter() === ''"
+              (click)="factionFilter.set('')"
+              i18n="@@vote.filterAllFactions"
+            >
+              Toutes
+            </button>
+            @for (f of factions(); track f) {
+              <button
+                type="button"
+                class="ac-chip"
+                [attr.aria-pressed]="factionFilter() === f"
+                (click)="factionFilter.set(f)"
+              >
+                {{ f }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div
+          class="vote-drop"
+          [class.is-over]="dragOverZone() === 'pool'"
+          (dragover)="onDragOver('pool', $event)"
+          (dragleave)="onDragLeave('pool', $event)"
+          (drop)="onDrop(null, $event)"
+        >
+          @for (deck of poolDecks(); track deck.id) {
+            <ng-container *ngTemplateOutlet="deckTile; context: { $implicit: deck }" />
+          } @empty {
+            @if (!selectedDeckId()) {
+              <span class="vote-drop-hint" i18n="@@vote.poolEmpty">Tous les decks de ce filtre sont classés.</span>
+            }
+          }
+          @if (selectedDeckId() && canVote()) {
+            <button
+              type="button"
+              acButton
+              variant="ghost"
+              size="sm"
+              class="vote-place-btn"
+              (click)="onZoneClick(null)"
+              i18n="@@vote.dropHere"
+            >Déposer ici</button>
+          }
+        </div>
+      </section>
+    }
+  }
+</div>

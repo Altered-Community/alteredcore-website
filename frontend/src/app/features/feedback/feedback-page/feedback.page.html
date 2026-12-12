@@ -1,0 +1,185 @@
+<div class="ac-page feedback-page">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title" i18n="@@feedback.title">Feedback &amp; Signalement de bugs</h1>
+      <p class="ac-page-header__subtitle" i18n="@@feedback.desc">
+        Signalez un bug, proposez une fonctionnalité ou posez une question sur nos services.
+      </p>
+    </div>
+  </header>
+
+  @if (browseIssuesUrl(); as url) {
+    <div class="ac-notice" role="status">
+      <ac-icon name="info" />
+      <div class="feedback-check-row">
+        <div>
+          <p class="ac-notice__title" i18n="@@feedback.checkTitle">Avant de soumettre</p>
+          <p i18n="@@feedback.checkMsg">
+            Votre demande a peut-être déjà été signalée ou proposée. Parcourez les issues existantes avant d'ouvrir un doublon.
+          </p>
+        </div>
+        <div class="feedback-check-actions">
+          <a [href]="url" target="_blank" rel="noopener noreferrer" acButton variant="secondary" size="sm" icon="external-link" i18n="@@feedback.checkBtn">
+            Voir les issues existantes
+          </a>
+          @if (myIssuesUrl(); as myUrl) {
+            <a [href]="myUrl" target="_blank" rel="noopener noreferrer" acButton variant="secondary" size="sm" icon="external-link" i18n="@@feedback.myIssuesBtn">
+              Mes issues
+            </a>
+          }
+        </div>
+      </div>
+    </div>
+  }
+
+  <ng-template #rateLimitNotice>
+    <div class="ac-notice ac-notice--warning" role="status">
+      <ac-icon name="clock" />
+      <div>
+        <p class="ac-notice__title" i18n="@@feedback.rateTitle">Merci de patienter avant de soumettre à nouveau</p>
+        <p>
+          <span i18n="@@feedback.ratePrefix">Vous avez récemment soumis une demande. Merci d'attendre encore environ</span>
+          <strong>{{ waitMinutes() }}</strong>
+          <span i18n="@@feedback.rateSuffix">minute(s).</span>
+        </p>
+      </div>
+    </div>
+  </ng-template>
+
+  @if (loading()) {
+    <div class="ac-card ac-stack">
+      <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+      <span class="ac-skeleton ac-skeleton--panel feedback-skeleton" aria-hidden="true"></span>
+    </div>
+  } @else if (issueUrl() !== null) {
+    <div class="ac-card ac-stack feedback-success">
+      <div class="ac-notice ac-notice--success" role="status">
+        <ac-icon name="circle-check" />
+        <div>
+          <p class="ac-notice__title" i18n="@@feedback.okTitle">Demande envoyée !</p>
+          <p i18n="@@feedback.okMsg">Merci pour votre retour. Votre demande a été enregistrée et sera examinée par l'équipe.</p>
+        </div>
+      </div>
+      @if (issueUrl() || !status()?.isRateLimited) {
+        <div class="ac-row">
+          @if (issueUrl()) {
+            <a [href]="issueUrl()" target="_blank" rel="noopener noreferrer" acButton size="sm" icon="external-link" i18n="@@feedback.okLink">
+              Voir votre soumission sur GitHub
+            </a>
+          }
+          @if (!status()?.isRateLimited) {
+            <button type="button" acButton variant="secondary" size="sm" (click)="resetForm()" i18n="@@feedback.newBtn">
+              Soumettre une nouvelle demande
+            </button>
+          }
+        </div>
+      }
+    </div>
+  } @else if (status()?.isRateLimited && !hasDraft()) {
+    <ng-container *ngTemplateOutlet="rateLimitNotice" />
+  } @else {
+    @if (status()?.isRateLimited) {
+      <ng-container *ngTemplateOutlet="rateLimitNotice" />
+    }
+    <div class="ac-notice ac-notice--neutral" role="note">
+      <ac-icon name="triangle-alert" />
+      <span i18n="@@feedback.publicWarn">
+        Ne saisissez pas d'informations personnelles (email, nom d'utilisateur, mot de passe…) — les soumissions sont publiquement visibles sur GitHub.
+      </span>
+    </div>
+
+    @if (error(); as err) {
+      <div class="ac-notice ac-notice--danger ac-row ac-row--between" role="alert">
+        <span class="ac-row">
+          <ac-icon name="circle-alert" />
+          <span>{{ err }}</span>
+        </span>
+        @if (loadFailed()) {
+          <button type="button" acButton variant="secondary" size="sm" (click)="loadStatus()" i18n="@@common.retry">Réessayer</button>
+        }
+      </div>
+    }
+
+    <form class="ac-card ac-stack" (submit)="submit($event)" novalidate>
+      <div class="feedback-hp" aria-hidden="true">
+        <input
+          type="text"
+          name="ac_hp_field"
+          tabindex="-1"
+          autocomplete="new-password"
+          [value]="honeypot()"
+          (input)="onTextInput(honeypot, $event)"
+        />
+      </div>
+
+      <div class="feedback-grid">
+        <div class="ac-field">
+          <label class="ac-field__label" for="fb-type" i18n="@@feedback.type">Type de demande</label>
+          <select id="fb-type" class="ac-select" [value]="type()" (change)="onSelectType($event)">
+            <option value="bug" i18n="@@feedback.type.bug">Signalement de bug</option>
+            <option value="feature" i18n="@@feedback.type.feature">Proposition de fonctionnalité</option>
+            <option value="question" i18n="@@feedback.type.question">Question</option>
+          </select>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="fb-service" i18n="@@feedback.service">Service</label>
+          <select id="fb-service" class="ac-select" [value]="service()" (change)="onSelectService($event)">
+            @for (opt of serviceOptions(); track opt.value) {
+              <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="fb-title">
+          <span i18n="@@feedback.formTitle">Titre</span> <span class="ac-field__required">*</span>
+        </label>
+        <input
+          id="fb-title"
+          class="ac-input"
+          minlength="5"
+          maxlength="100"
+          [placeholder]="titlePlaceholder"
+          [acTextValue]="title()"
+          (input)="onTextInput(title, $event)"
+          required
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="fb-desc">
+          <span i18n="@@feedback.formDesc">Description</span> <span class="ac-field__required">*</span>
+        </label>
+        <textarea
+          id="fb-desc"
+          class="ac-textarea"
+          rows="5"
+          minlength="20"
+          maxlength="5000"
+          [placeholder]="descPlaceholder"
+          [acTextValue]="description()"
+          (input)="onTextInput(description, $event)"
+          required
+        ></textarea>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="fb-link" i18n="@@feedback.link">Lien associé</label>
+        <input
+          id="fb-link"
+          class="ac-input"
+          maxlength="500"
+          [placeholder]="linkPlaceholder"
+          [acTextValue]="link()"
+          (input)="onTextInput(link, $event)"
+        />
+      </div>
+
+      <div>
+        <button type="submit" acButton icon="send" [disabled]="busy() || !!status()?.isRateLimited" i18n="@@feedback.submit">Envoyer</button>
+      </div>
+    </form>
+  }
+</div>

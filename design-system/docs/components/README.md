@@ -34,19 +34,17 @@ Tokens (colours, type scale, spacing, radii, shadows, density, layout, z-index):
 - **Themes**: every colour is a token with a light and a dark value, so the markup is the same in
   both themes.
 - **Examples** are PHP (`h()` escapes, `t()` translates, `ac_icon()` draws an icon). The same
-  markup works in a SPA plugin's shadow root, where the shell injects the component CSS.
+  markup and `ac-*` classes apply directly in the unified Angular SPA (`frontend/`), since `spa-entry.php` loads the component CSS at document level.
 
 ## Frameworks
 
-- **PHP pages and plugins**: write the classes directly, icons with `ac_icon()`.
-- **Site scripts** building HTML: the same classes, icons with `acIcon(name)`.
-- **Angular** (Re:Builder, `plugins/rebuilder/app/src/app/ui/`): components set the `ac-*`
+- **Angular SPA (`frontend/`, `frontend/src/app/ui/`)**: shared UI primitives set the `ac-*`
   classes (`<button acButton>`, `<ac-segmented>`, `<ac-icon>`…). Each page lists the matching
   component.
-  Some Re:Builder components have no design-system class, on purpose: they belong to its app shell
-  or its card search, and nothing else needs them: `ac-combobox` (PHP pages have the
-  [listbox](listbox.md)), `ac-back-button`, `ac-filter-bar`, `ac-icon-toggle-group`,
-  `ac-stepper` (copy counter on card tiles), and the game components in `ui/metier/`. They are
-  built from tokens; one that another screen needs moves here first.
-- **React** (or another framework): write a thin component that renders the documented markup;
-  icons with `lucide-react` and `className="ac-icon"`. Each page has a sketch.
+  Some `frontend/src/app/ui/` components have no design-system class, on purpose: they belong to
+  tool shells or card search (`ac-combobox` — PHP pages have the [listbox](listbox.md) —,
+  `ac-back-button`, `ac-filter-bar`, `ac-icon-toggle-group`, `ac-stepper` on card tiles, and the
+  game components in `ui/metier/`). They are built from `--ac-*` tokens; one that server-rendered
+  pages also need moves here first.
+- **PHP pages (`/admin/*` and legacy code pages)**: write the `ac-*` classes directly, icons with `ac_icon()`.
+- **Site scripts** building HTML: the same classes, icons with `acIcon(name)`.

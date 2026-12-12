@@ -111,14 +111,14 @@ action stays visible, the close button is not its only replacement.
 Confirm with this dialog, never with the browser's `confirm()` / `alert()` / `prompt()`: they
 ignore the theme, the fonts and the bottom sheet.
 
-### In an Angular plugin
+### In the Angular SPA (`frontend/`)
 
-Re:Builder does not render `ac-dialog` itself: its windows go through `AcOverlayService`
-(`plugins/rebuilder/app/src/app/ui/overlay/`, CDK Dialog in the shadow root), which gives the same
+`frontend/` opens modal windows through `AcOverlayService`
+(`frontend/src/app/ui/overlay/`, Angular CDK Dialog at document level), which gives the same
 centered window, bottom sheet under 768 px, Escape, backdrop and browser Back. Content puts its
 actions in `ac-overlay-footer`, primary last, the secondary one with the `secondary-action` class
 (stacked under the primary one in compact). For a yes / no question, use `openConfirm()`
-(`features/shared/confirm/`):
+(`frontend/src/app/features/shared/confirm/`):
 
 ```ts
 openConfirm(this.overlay, {
@@ -170,9 +170,6 @@ for screen readers; the shapes themselves are `aria-hidden`.
 | `ac-skeleton--circle` | An avatar or an icon button (`--ac-control-md` square, round). |
 | `ac-skeleton--card` | A card illustration (5 : 7, 12 px radius). |
 | `ac-skeleton--panel` | A card or panel (14 px radius); the layout sets its height. |
-
-SPA pages: the plugin's manifest `placeholder` renders a skeleton of the page from the server,
-shown until the plugin draws its first screen (see `plugins/README.html`).
 
 ## Blocking loader — `ac-loader`
 
@@ -275,26 +272,7 @@ dialog footer follow `--ac-control-*`).
 
 ## Frameworks
 
-- **Angular**: `<ac-toast actionLabel="Annuler" (action)="undo()">Deck supprimé.</ac-toast>`
-  (`plugins/rebuilder/app/src/app/ui/containers/toast/`): the host is the `ac-toast`; Re:Builder
-  sets `--ac-toast-offset` to its bottom navigation on phones.
-- **Angular**: Re:Builder opens dialogs and sheets with its overlay service
-  (`plugins/rebuilder/app/src/app/ui/overlay/`, `<ac-overlay-container>`, `AcOverlayService`), which draws the
-  panel (dialog on wide screens, bottom sheet on compact ones) with the same tokens. Notices, spinners and tables are written with the classes.
-- **React**:
-
-```tsx
-export function Notice({ tone, title, icon: Icon = Info, children }: NoticeProps) {
-  return (
-    <div className={cx('ac-notice', tone && `ac-notice--${tone}`)} role="status">
-      <Icon className="ac-icon" aria-hidden="true" />
-      <div>
-        {title && <p className="ac-notice__title">{title}</p>}
-        {children}
-      </div>
-    </div>
-  );
-}
-```
-
-For dialogs, render a native `<dialog className="ac-dialog">` and call `showModal()` in an effect.
+- **Angular SPA (`frontend/src/app/ui/`)**:
+  - `<ac-toast actionLabel="Annuler" (action)="undo()">Deck supprimé.</ac-toast>` (`frontend/src/app/ui/containers/toast/`): the host is the `ac-toast`; screens with a mobile bottom bar set `--ac-toast-offset` to `var(--ac-bottom-nav-height)`.
+  - Dialogs and sheets use `AcOverlayService` (`frontend/src/app/ui/overlay/`, `<ac-overlay-container>`), which renders centered dialogs on wide screens and bottom sheets under 768 px with the same tokens. While an overlay is open, `KeyboardInsetTracker` (`ui/overlay/keyboard-inset.ts`) reads `window.visualViewport` and sets `--ac-keyboard-inset`, `--ac-visible-height`, and `data-ac-keyboard` on the overlay container so sheets and full-screen panes stay above the on-screen keyboard. When the touch keyboard is open on a text field inside an overlay, tapping the backdrop or pressing Back blurs the field to dismiss the keyboard only, keeping the overlay open.
+  - Notices, spinners, skeletons, progress bars and tables use the `ac-*` classes directly in templates.

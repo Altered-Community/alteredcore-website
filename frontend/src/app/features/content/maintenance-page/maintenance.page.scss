@@ -1,0 +1,25 @@
+.maintenance-page {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--ac-space-10);
+}
+
+.maintenance-box {
+  max-width: 480px;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: var(--ac-space-3);
+  padding: var(--ac-space-8);
+}
+
+.maintenance-icon {
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+}
+
+.maintenance-text {
+  white-space: pre-line;
+  margin: 0;
+}

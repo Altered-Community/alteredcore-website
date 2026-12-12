@@ -19,13 +19,15 @@
  *                                       default 5000). Returns { hide }.
  *
  * Icons come from design-system/icons/sprite.svg (Lucide + brands, same names as ac_icon()).
- * PHP pages call ac_icon() instead: inline SVG, no request. SPA plugins use their framework's
+ * PHP pages call ac_icon() instead: inline SVG, no request. SPA apps use their framework's
  * icon component.
  */
 (function () {
     'use strict';
     var script = document.currentScript;
-    var sprite = script ? new URL('../icons/sprite.svg', script.src).pathname : '/design-system/icons/sprite.svg';
+    var sprite = script
+        ? new URL('../icons/sprite.svg', script.src).pathname + (new URL(script.src).search || '')
+        : '/design-system/icons/sprite.svg';
 
     function escapeAttr(s) {
         return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -34,7 +36,7 @@
     window.acIcon = function (name, extraClass, label) {
         var cls = 'ac-icon' + (extraClass ? ' ' + extraClass : '');
         var a11y = label ? ' role="img" aria-label="' + escapeAttr(label) + '"' : ' aria-hidden="true" focusable="false"';
-        return '<svg class="' + escapeAttr(cls) + '"' + a11y + '><use href="' + sprite + '#' + escapeAttr(name) + '"></use></svg>';
+        return '<svg class="' + escapeAttr(cls) + '" stroke-width="2"' + a11y + '><use href="' + escapeAttr(sprite) + '#' + escapeAttr(name) + '"></use></svg>';
     };
 
     var root = document.documentElement;
@@ -86,6 +88,26 @@
         var file = input.files && input.files[0];
         name.textContent = file ? file.name : name.getAttribute('data-placeholder');
         name.classList.toggle('ac-file-input__name--empty', !file);
+    });
+
+    // ---- Tooltip dismissal on Escape (WCAG 1.4.13 Dismissible) ----
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var baseSel = '.ac-tooltip-host:hover, .ac-tooltip-host:focus-visible';
+        var hosts;
+        try { hosts = document.querySelectorAll(baseSel + ', .ac-tooltip-host:has(:focus-visible)'); }
+        catch (err) { hosts = document.querySelectorAll(baseSel); }
+        hosts.forEach(function (host) {
+            if (host.hasAttribute('data-tooltip-dismissed')) return;
+            host.setAttribute('data-tooltip-dismissed', '');
+            var clear = function () {
+                host.removeAttribute('data-tooltip-dismissed');
+                host.removeEventListener('pointerleave', clear);
+                host.removeEventListener('focusout', clear);
+            };
+            host.addEventListener('pointerleave', clear);
+            host.addEventListener('focusout', clear);
+        });
     });
 
     // ---- Toast (docs/components/feedback.md) ----
@@ -154,7 +176,7 @@
         return fr ? 'Aucune option' : 'No options';
     }
     function fold(s) {
-        return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+        return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     }
     function escapeHtml(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -164,25 +186,52 @@
         if (i < 0) return escapeHtml(label);
         return escapeHtml(label.slice(0, i)) + '<mark>' + escapeHtml(label.slice(i, i + q.length)) + '</mark>' + escapeHtml(label.slice(i + q.length));
     }
-    /** Dot colour of an <option> or <optgroup>: data-color (any CSS colour) or data-faction. */
+    var HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+    var VAR_COLOR_RE = /^var\(--ac-[a-z0-9-]+\)$/i;
+    var RGB_COLOR_RE = /^rgba?\(\s*(?:\d{1,3}%?(?:\s*,\s*|\s+)){2}\d{1,3}%?(?:\s*(?:,|\/)\s*(?:0|1|0?\.\d+|\d{1,3}%))?\s*\)$/i;
+    var HSL_COLOR_RE = /^hsla?\(\s*\d{1,3}(?:deg|rad|grad|turn)?(?:\s*,\s*|\s+)\d{1,3}%(?:\s*,\s*|\s+)\d{1,3}%(?:\s*(?:,|\/)\s*(?:0|1|0?\.\d+|\d{1,3}%))?\s*\)$/i;
+    var NAMED_COLOR_RE = /^[a-z]{3,20}$/i;
+    var FACTION_TOKEN_RE = /^[a-z0-9-]+$/i;
+
+    /** Allowlist CSS colours safe to embed inside a custom property declaration (no ;, {}, url()). */
+    function safeCssColor(raw) {
+        if (typeof raw !== 'string') return '';
+        var v = raw.trim();
+        if (!v) return '';
+        if (HEX_COLOR_RE.test(v) || VAR_COLOR_RE.test(v) || RGB_COLOR_RE.test(v) || HSL_COLOR_RE.test(v)) return v;
+        if (NAMED_COLOR_RE.test(v)) {
+            if (typeof CSS === 'undefined' || typeof CSS.supports !== 'function' || CSS.supports('color', v)) return v;
+        }
+        return '';
+    }
+    /** Dot colour of an <option> or <optgroup>: data-color (validated CSS colour) or data-faction. */
     function dotColor(el) {
         if (!el || !el.dataset) return '';
-        if (el.dataset.color) return el.dataset.color;
-        if (el.dataset.faction) return 'var(--ac-faction-' + el.dataset.faction.toLowerCase() + ')';
+        if (el.dataset.color) return safeCssColor(el.dataset.color);
+        if (el.dataset.faction) {
+            var faction = el.dataset.faction.trim();
+            if (FACTION_TOKEN_RE.test(faction)) return 'var(--ac-faction-' + faction.toLowerCase() + ')';
+        }
         return '';
     }
     function dotHtml(color) {
-        return color ? '<span class="ac-listbox__dot" style="--ac-listbox-dot: ' + escapeAttr(color) + '" aria-hidden="true"></span>' : '';
+        var safe = safeCssColor(color);
+        return safe ? '<span class="ac-listbox__dot" style="--ac-listbox-dot: ' + escapeAttr(safe) + '" aria-hidden="true"></span>' : '';
     }
 
     function enhanceSelect(select) {
-        if (select.acListbox || select.multiple || select.size > 1 || select.closest('[data-ac-native]')) return;
+        if (!select || !select.parentNode || select.acListbox || select.multiple || select.size > 1 || select.closest('[data-ac-native]')) return;
         var id = 'ac-lb' + (++listboxUid);
+        var hadTabIndex = select.hasAttribute('tabindex');
+        var origTabIndex = select.getAttribute('tabindex');
+        var hadAriaHidden = select.hasAttribute('aria-hidden');
+        var origAriaHidden = select.getAttribute('aria-hidden');
+        var movedTabs = select.hasAttribute('data-tabs') ? select.getAttribute('data-tabs') : null;
         var wrap = document.createElement('div');
         wrap.className = 'ac-listbox' + (/\b(form-select-sm|ac-select--sm)\b/.test(select.className) ? ' ac-listbox--sm' : '');
         if (select.getAttribute('style')) wrap.setAttribute('style', select.getAttribute('style'));
-        if (select.hasAttribute('data-tabs')) {
-            wrap.setAttribute('data-tabs', select.getAttribute('data-tabs'));
+        if (movedTabs !== null) {
+            wrap.setAttribute('data-tabs', movedTabs);
             select.removeAttribute('data-tabs');
         }
         select.parentNode.insertBefore(wrap, select);
@@ -363,6 +412,7 @@
 
         /** Under the trigger, or above it when there is more room there; kept inside the viewport. */
         function place() {
+            if (!wrap.isConnected) { close(false); return; }
             var r = trigger.getBoundingClientRect();
             var vw = document.documentElement.clientWidth, vh = window.innerHeight, gap = 6, edge = 8;
             panel.style.minWidth = Math.round(r.width) + 'px';
@@ -380,8 +430,13 @@
             }
         }
 
+        function onDocPointerDown(e) {
+            if (!wrap.isConnected) { destroy(); return; }
+            if (state.open && !wrap.contains(e.target)) close(false);
+        }
+
         function open() {
-            if (state.open || select.disabled) return;
+            if (destroyed || state.open || select.disabled) return;
             if (!panel) buildPanel();
             state.open = true;
             state.query = '';
@@ -395,16 +450,24 @@
             // The search field is not focused: no touch keyboard until the user taps it or types.
             window.addEventListener('scroll', place, true);
             window.addEventListener('resize', place);
+            document.addEventListener('pointerdown', onDocPointerDown, true);
         }
         function close(refocus) {
             if (!state.open) return;
             state.open = false;
-            if (hasPopover) panel.hidePopover(); else panel.hidden = true;
+            if (panel) {
+                if (hasPopover) {
+                    try { if (panel.matches(':popover-open')) panel.hidePopover(); } catch (err) { /* detached */ }
+                } else {
+                    panel.hidden = true;
+                }
+            }
             trigger.setAttribute('aria-expanded', 'false');
             trigger.removeAttribute('aria-activedescendant');
             window.removeEventListener('scroll', place, true);
             window.removeEventListener('resize', place);
-            if (refocus) trigger.focus();
+            document.removeEventListener('pointerdown', onDocPointerDown, true);
+            if (refocus && trigger.isConnected) trigger.focus();
         }
         function pick(i) {
             if (!enabled(i)) return;
@@ -467,14 +530,16 @@
         wrap.addEventListener('focusout', function (e) {
             if (state.open && !wrap.contains(e.relatedTarget)) close(false);
         });
-        document.addEventListener('pointerdown', function (e) {
-            if (state.open && !wrap.contains(e.target)) close(false);
-        }, true);
 
         // The <select> is the source of truth: follow what other scripts do to it.
-        select.addEventListener('focus', function () { trigger.focus(); });
+        var destroyed = false;
+        var form = select.form;
+        function onSelectFocus() { trigger.focus(); }
+        function onSelectInvalid() { state.invalid = true; trigger.setAttribute('aria-invalid', 'true'); }
+        function onFormReset() { setTimeout(function () { if (!destroyed) refresh(); }); }
+        select.addEventListener('focus', onSelectFocus);
         select.addEventListener('change', refresh);
-        select.addEventListener('invalid', function () { state.invalid = true; trigger.setAttribute('aria-invalid', 'true'); });
+        select.addEventListener('invalid', onSelectInvalid);
         ['value', 'selectedIndex'].forEach(function (prop) {
             var d = prop === 'value' ? nativeValue : nativeIndex;
             Object.defineProperty(select, prop, {
@@ -483,13 +548,38 @@
                 set: function (v) { d.set.call(this, v); refresh(); }
             });
         });
-        new MutationObserver(refresh).observe(select, {
+        var selectObserver = new MutationObserver(refresh);
+        selectObserver.observe(select, {
             childList: true, subtree: true, characterData: true,
             attributes: true, attributeFilter: ['disabled', 'selected', 'label', 'hidden', 'aria-invalid', 'data-color', 'data-faction']
         });
-        if (select.form) select.form.addEventListener('reset', function () { setTimeout(refresh); });
+        if (form) form.addEventListener('reset', onFormReset);
 
-        select.acListbox = { refresh: refresh, open: open, close: close, trigger: trigger };
+        function destroy() {
+            if (destroyed) return;
+            destroyed = true;
+            close(false);
+            selectObserver.disconnect();
+            select.removeEventListener('focus', onSelectFocus);
+            select.removeEventListener('change', refresh);
+            select.removeEventListener('invalid', onSelectInvalid);
+            if (form) form.removeEventListener('reset', onFormReset);
+            delete select.value;
+            delete select.selectedIndex;
+            delete select.acListbox;
+            select.classList.remove('ac-listbox__native');
+            if (hadTabIndex) select.setAttribute('tabindex', origTabIndex);
+            else select.removeAttribute('tabindex');
+            if (hadAriaHidden) select.setAttribute('aria-hidden', origAriaHidden);
+            else select.removeAttribute('aria-hidden');
+            if (movedTabs !== null) select.setAttribute('data-tabs', movedTabs);
+            if (wrap.parentNode) {
+                if (select.parentNode === wrap) wrap.parentNode.insertBefore(select, wrap);
+                wrap.parentNode.removeChild(wrap);
+            }
+        }
+
+        select.acListbox = { refresh: refresh, open: open, close: close, destroy: destroy, trigger: trigger };
         refresh();
     }
 
@@ -497,12 +587,25 @@
         if (scope.matches && scope.matches(LISTBOX_SELECTOR)) enhanceSelect(scope);
         if (scope.querySelectorAll) Array.prototype.forEach.call(scope.querySelectorAll(LISTBOX_SELECTOR), enhanceSelect);
     }
+    function cleanupSelects(scope) {
+        if (scope.matches && scope.matches('select') && scope.acListbox && !scope.isConnected) {
+            scope.acListbox.destroy();
+        }
+        if (scope.querySelectorAll) {
+            Array.prototype.forEach.call(scope.querySelectorAll('select'), function (s) {
+                if (s.acListbox && !s.isConnected) s.acListbox.destroy();
+            });
+        }
+    }
     /** acListbox(select | container): done for the page on load and for nodes added later. */
     window.acListbox = enhanceSelects;
 
     function watchSelects() {
         enhanceSelects(document);
         new MutationObserver(function (records) {
+            records.forEach(function (r) {
+                Array.prototype.forEach.call(r.removedNodes, function (n) { if (n.nodeType === 1) cleanupSelects(n); });
+            });
             records.forEach(function (r) {
                 Array.prototype.forEach.call(r.addedNodes, function (n) { if (n.nodeType === 1) enhanceSelects(n); });
             });

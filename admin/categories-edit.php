@@ -4,7 +4,15 @@ $adminSection   = 'categories';
 require_once __DIR__ . '/includes/header.php';
 
 $db  = getDB();
-$id  = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$id  = isset($_GET['id']) && is_scalar($_GET['id']) ? (int)$_GET['id'] : 0;
+if ($id === 0 && !adminCanCreate()) {
+    flash('You do not have permission to create categories.', 'error');
+    redirect(BASE_URL . '/admin/categories');
+}
+if ($id > 0 && !adminCanEdit()) {
+    flash('You do not have permission to edit categories.', 'error');
+    redirect(BASE_URL . '/admin/categories');
+}
 $cat = ['id'=>0,'name_en'=>'','name_fr'=>'','slug'=>'','is_hidden'=>0];
 
 if ($id) {
@@ -28,12 +36,16 @@ function makeSlug(string $str): string {
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (($id === 0 && !adminCanCreate()) || ($id > 0 && !adminCanEdit())) {
+        flash('You do not have permission to save categories.', 'error');
+        redirect(BASE_URL . '/admin/categories');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
-        $nameEn   = trim($_POST['name_en'] ?? '');
-        $nameFr   = trim($_POST['name_fr'] ?? '');
-        $slug     = trim($_POST['slug']    ?? '');
+        $nameEn   = trim(acScalarStr($_POST['name_en'] ?? ''));
+        $nameFr   = trim(acScalarStr($_POST['name_fr'] ?? ''));
+        $slug     = trim(acScalarStr($_POST['slug']    ?? ''));
         $isHidden = isset($_POST['is_hidden']) ? 1 : 0;
 
         if ($nameEn === '') $errors[] = 'English name is required.';

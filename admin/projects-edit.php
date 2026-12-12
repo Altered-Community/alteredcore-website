@@ -48,33 +48,42 @@ if ($id) {
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
-        // Image via picker
+        // Image via picker (strictly validated inside uploads/projects/, ADM-004)
         $oldImage = $project['image'] ?? null;
-        $pickedImage = trim($_POST['image_picker'] ?? '');
-        if ($pickedImage !== '' && !preg_match('#^uploads/[a-zA-Z0-9/_.-]+$#', $pickedImage)) {
-            $pickedImage = '';
+        $rawImage = trim(acScalarStr($_POST['image_picker'] ?? ''));
+        $newImage = null;
+        if ($rawImage !== '') {
+            $validated = adminValidateUploadPath($rawImage, ['projects'], ADMIN_UPLOAD_IMAGE_EXTS, true);
+            if ($validated === null) {
+                $errors[] = 'Invalid image path.';
+            } else {
+                $newImage = $validated;
+            }
+        } elseif (!empty($oldImage) && !adminCanDelete()) {
+            $newImage = $oldImage;
         }
-        $newImage = $pickedImage !== '' ? $pickedImage : null;
 
-        $catId = isset($_POST['category_id']) && $_POST['category_id'] !== '' ? (int)$_POST['category_id'] : null;
+        $rawCatId  = trim(acScalarStr($_POST['category_id'] ?? ''));
+        $catId     = $rawCatId !== '' ? (int)$rawCatId : null;
+        $rawSource = acScalarStr($_POST['source'] ?? '');
         $data = [
             'category_id'  => $catId,
-            'title'        => trim($_POST['title']        ?? ''),
-            'description'  => trim($_POST['description']  ?? '') ?: null,
-            'url'          => trim($_POST['url']           ?? ''),
+            'title'        => trim(acScalarStr($_POST['title']        ?? '')),
+            'description'  => trim(acScalarStr($_POST['description']  ?? '')) ?: null,
+            'url'          => trim(acScalarStr($_POST['url']          ?? '')),
             'image'        => $newImage,
-            'submitted_by' => trim($_POST['submitted_by'] ?? '') ?: null,
-            'source'       => in_array($_POST['source'] ?? '', ['admin','user']) ? $_POST['source'] : 'admin',
+            'submitted_by' => trim(acScalarStr($_POST['submitted_by'] ?? '')) ?: null,
+            'source'       => in_array($rawSource, ['admin', 'user'], true) ? $rawSource : 'admin',
             'is_approved'  => adminCanPublish() ? (isset($_POST['is_approved']) ? 1 : 0) : 0,
-            'is_visible'   => isset($_POST['is_visible'])  ? 1 : 0,
-            'sort_order'   => (int)($_POST['sort_order']  ?? 0),
+            'is_visible'   => isset($_POST['is_visible']) ? 1 : 0,
+            'sort_order'   => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
         ];
 
         if ($data['title'] === '') $errors[] = 'Title is required.';
-        if ($data['url']   === '' || !filter_var($data['url'], FILTER_VALIDATE_URL)) $errors[] = 'A valid URL is required.';
+        if ($data['url']   === '' || !adminIsSafeHttpUrl($data['url'])) $errors[] = 'A valid http(s) URL is required.';
 
         if (empty($errors)) {
             if ($id) {

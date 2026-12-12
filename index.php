@@ -1,1 +1,1 @@
-<?php require __DIR__ . '/pages/index.php';
+<?php require __DIR__ . '/spa-entry.php';

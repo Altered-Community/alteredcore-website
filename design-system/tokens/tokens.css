@@ -2,11 +2,10 @@
  * AlteredCore design system — tokens.
  *
  * The only file that holds raw values (colours, sizes, radii, shadows, fonts). Everything else —
- * css/components, the site's CSS, PHP plugins, SPA plugins — reads these variables.
+ * css/components, the site's CSS, feature modules, SPA bundles — reads these variables.
  *
- * Loaded by the shell in <head> (includes/header.php). Custom properties inherit through the
- * Shadow DOM, so SPA plugins mounted in a shadow root get the same values without importing
- * anything.
+ * Loaded by the document shell (`spa-entry.php`, `includes/header.php`) so the Angular SPA and legacy
+ * admin/code pages read the same CSS custom properties.
  *
  * Modes, both set on <html> by the shell:
  *   data-theme="dark"      dark palette (light when absent)
@@ -54,7 +53,7 @@
   --ac-color-link-hover: var(--ac-color-primary-strong);
   --ac-color-focus: var(--ac-color-primary);
 
-  /* ---------- Colours · site header (themes/azure) ----------
+  /* ---------- Colours · site header ----------
    * The brand blue bar with white text, a deeper blue in the dark theme. */
   --ac-header-bg: #1a6fd9;              /* production header blue */
   --ac-header-border: var(--ac-color-primary-strong);
@@ -76,15 +75,18 @@
   --ac-header-control-border: transparent;
   --ac-header-control-caret: var(--ac-color-primary-strong);
 
-  /* ---------- Colours · site footer (themes/azure) ---------- */
+  /* ---------- Colours · site footer ---------- */
   --ac-footer-bg: #ebf4ff;              /* a shade darker than the page */
   --ac-footer-border: #d6e8f8;
+  --ac-footer-logo-filter: none;
 
   /* ---------- Colours · semantic ---------- */
   --ac-color-success: #166534;
   --ac-color-success-soft: #e3f4e8;
+  --ac-color-on-success: #ffffff;
   --ac-color-danger: #9f2b1f;
   --ac-color-danger-soft: #fdecea;
+  --ac-color-on-danger: #ffffff;
   --ac-color-required: #b42318;        /* asterisk, danger button */
   --ac-color-accent: #5b2ea6;          /* Frontier / BGA badges */
   --ac-color-accent-soft: #efe7fb;
@@ -122,11 +124,11 @@
 
   /* ---------- Shell: home hero banner (text sits on the gradient or on the admin's banner image) ---------- */
   --ac-color-hero-from: #1050aa;
-  --ac-color-hero-to: #1976d2;
+  --ac-color-hero-to: #176cc4;
   --ac-color-on-hero: #ffffff;
-  --ac-color-on-hero-muted: rgba(255, 255, 255, 0.84);
-  --ac-color-hero-button: #2577e6;                 /* hero call to action: a brighter blue than the gradient */
-  --ac-color-hero-button-hover: #1a6ad6;
+  --ac-color-on-hero-muted: rgba(255, 255, 255, 0.92);
+  --ac-color-hero-button: #1d6dd8;                 /* hero call to action: a brighter blue than the gradient */
+  --ac-color-hero-button-hover: #165dc0;
   --ac-color-hero-button-border: #72b4f6;
   --ac-color-on-hero-button: #ffffff;
   /* image placeholder (news card without a picture) */
@@ -139,6 +141,9 @@
   --ac-color-scrim: rgba(12, 16, 24, 0.45);
   /* chevron of .ac-select, muted text colour */
   --ac-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233f5f94' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  /* Bootstrap bridge icons (.btn-close, .accordion-button::after) and unchecked switch knob */
+  --ac-icon-invert-filter: none;
+  --ac-switch-knob-svg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23ffffff'/%3e%3c/svg%3e");
   --ac-color-overlay-control: #14171f;             /* dark counter on a card */
   --ac-color-overlay-chip: rgba(10, 12, 18, 0.72); /* cost chips on artwork */
   --ac-color-overlay-label: rgba(10, 12, 18, 0.55);
@@ -225,7 +230,7 @@
   --ac-page-padding: 24px;         /* horizontal page gutter */
 
   /* ---------- Layout ---------- */
-  --ac-header-height: 0px;         /* sticky site header, measured by js/altered-core-host.js */
+  --ac-header-height: 0px;         /* sticky site header, measured at runtime by SiteHeader */
   --ac-page-max-width: 1200px;     /* content column of regular pages */
   --ac-page-max-width-wide: 1600px;
   --ac-site-max-width: 2400px;     /* header, footer and tool pages: the screen width up to this */
@@ -236,12 +241,12 @@
   --ac-drawer-width: 320px;
   --ac-page-top: var(--ac-header-height);   /* top of the page content, under the site header */
   --ac-sticky-top: var(--ac-header-height); /* top edge of sticky panels */
-  --ac-scroll-top-offset: 0px;     /* sticky bar a plugin draws under the site header (Re:Builder app bar) */
+  --ac-scroll-top-offset: 0px;     /* sticky bar an SPA draws under the site header (Re:Builder app bar) */
 
-  /* ---------- Plugin-specific values (game data, artwork overlays…) ----------
-   * Only for values no semantic token covers. Name them --ac-<plugin>-<role> and give a dark
+  /* ---------- Feature-specific values (game data, artwork overlays…) ----------
+   * Only for values no semantic token covers. Name them --ac-<feature>-<role> and give a dark
    * value below when the value depends on the theme. */
-  /* core-altered-cards */
+  /* features/cards */
   --ac-cards-hero-text: var(--ac-color-on-strong);   /* deck title and meta over the hero art */
   --ac-cards-unique: #8f6310;               /* Unique accent (gem icon, nudge banner) on a surface */
   --ac-cards-favorite: #f5c518;             /* favourite star, drawn on a dark chip over artwork */
@@ -250,10 +255,10 @@
   --ac-cards-type-character: #2f7d57;       /* starting-hand composition donut */
   --ac-cards-type-spell: #c9a84c;
   --ac-cards-type-other: #5b7aa8;
-  --ac-cards-status-complete: #3aa856;      /* playset: 3/3 (fills with white text) */
-  --ac-cards-status-extra: #1e7a3a;         /* playset: 4+ */
-  --ac-cards-status-progress: #d18a22;      /* playset: 1–2 */
-  --ac-cards-status-missing: #d64545;       /* playset: 0 */
+  --ac-cards-status-complete: #26823e;      /* playset: 3/3 (fills with white text) */
+  --ac-cards-status-extra: #166534;         /* playset: 4+ */
+  --ac-cards-status-progress: #9c630b;      /* playset: 1–2 */
+  --ac-cards-status-missing: #cc3636;       /* playset: 0 */
   --ac-cards-heatmap-0: #f1f2f4;            /* playset heatmap stops, blended in JS */
   --ac-cards-heatmap-50: #e2ba8d;
   --ac-cards-heatmap-100: #87c998;
@@ -261,12 +266,9 @@
   --ac-cards-heatmap-line: rgba(255, 255, 255, 0.55);
   --ac-cards-partial: #71570a;              /* "partially available on BGA" pill */
   --ac-cards-partial-soft: #fdf1bd;
-  /* other PHP plugins */
+  /* features/card-scan, ownership, tournaments, events */
   /* card-scan: reticle drawn on the live camera feed (same in both themes) */
   --ac-card-scan-reticle: rgba(255, 255, 255, 0.85);
-  --ac-card-scan-dim: rgba(0, 0, 0, 0.28);          /* dims the feed around the reticle */
-  --ac-card-scan-accept: #46d17a;                   /* reticle flash on an accepted QR code */
-  --ac-card-scan-accept-glow: rgba(70, 209, 122, 0.6);
   /* ownership: holo shine / glare on revealed Unique cards (artwork effect, same in both themes) */
   --ac-ownership-holo-gold: #f4ba34;
   --ac-ownership-holo-violet: #9f53c6;
@@ -275,24 +277,24 @@
   --ac-ownership-glare-light: rgba(255, 255, 255, 0.8);
   --ac-ownership-glare-mid: rgba(255, 255, 255, 0.4);
   --ac-ownership-glare-shade: rgba(0, 0, 0, 0.3);
-  /* tournament-reports: game-mode dots (Standard uses --ac-color-primary) */
-  --ac-tournament-reports-mode-frontier: #2ec4b6;
-  --ac-tournament-reports-mode-no-unique: #5b8cef;
-  --ac-tournament-reports-mode-singleton: #9b6edb;
-  --ac-tournament-reports-mode-sandbox: #e0cda9;
-  --ac-tournament-reports-mode-sealed: #e8a33d;
-  --ac-tournament-reports-mode-demo: #8a8f98;
-  /* tournament-reports: tint of a standings row painted with hero art */
-  --ac-tournament-reports-row-hover: rgba(0, 0, 0, 0.12);
-  --ac-tournament-reports-row-active: rgba(0, 0, 0, 0.22);
-  /* reunion-events: event source colours (white text), Frontier default, series logo plate */
-  --ac-reunion-events-physical: #8a6a1a;
-  --ac-reunion-events-physical-border: #6e5414;
-  --ac-reunion-events-online: #2563eb;
-  --ac-reunion-events-online-border: #1d4ed8;
-  --ac-reunion-events-frontier: #2f6fed;            /* season without a colour (RE_FRONTIER_DEFAULT_COLOR) */
-  --ac-reunion-events-logo-plate: rgba(6, 9, 16, 0.92); /* series logos are drawn for a dark plate */
-  --ac-reunion-events-branded: #1e3a5f;             /* left border of a branded series card */
+  /* tournaments: game-mode dots (Standard uses --ac-color-primary) */
+  --ac-tournaments-mode-frontier: #2ec4b6;
+  --ac-tournaments-mode-no-unique: #5b8cef;
+  --ac-tournaments-mode-singleton: #9b6edb;
+  --ac-tournaments-mode-sandbox: #e0cda9;
+  --ac-tournaments-mode-sealed: #e8a33d;
+  --ac-tournaments-mode-demo: #8a8f98;
+  /* tournaments: tint of a standings row painted with hero art */
+  --ac-tournaments-row-hover: rgba(0, 0, 0, 0.12);
+  --ac-tournaments-row-active: rgba(0, 0, 0, 0.22);
+  /* events: event source colours (white text), Frontier default, series logo plate */
+  --ac-events-physical: #8a6a1a;
+  --ac-events-physical-border: #6e5414;
+  --ac-events-online: #2563eb;
+  --ac-events-online-border: #1d4ed8;
+  --ac-events-frontier: #2f6fed;            /* season without a colour (RE_FRONTIER_DEFAULT_COLOR) */
+  --ac-events-logo-plate: rgba(6, 9, 16, 0.92); /* series logos are drawn for a dark plate */
+  --ac-events-branded: #1e3a5f;             /* left border of a branded series card */
   /* hero-tier-list: tier label colours (the classic tier list palette) and their text */
   --ac-tier-red: #ff7f7f;
   --ac-tier-orange: #ffbf7f;
@@ -303,6 +305,31 @@
   --ac-tier-grey: #c4cad6;
   --ac-tier-on: #14171f;
   /* rebuilder */
+  /* rich-content: legacy dark-palette CMS dashboards adapted to the site theme */
+  --ac-cms-bg1: var(--ac-color-bg-app);
+  --ac-cms-bg2: var(--ac-color-surface);
+  --ac-cms-bg3: var(--ac-color-bg-subtle);
+  --ac-cms-border: var(--ac-color-border);
+  --ac-cms-divider: var(--ac-color-divider);
+  --ac-cms-text: var(--ac-color-text);
+  --ac-cms-sub: var(--ac-color-text-muted);
+  --ac-cms-gold: var(--ac-cards-unique);
+  --ac-cms-gold-text: var(--ac-cards-unique);
+  --ac-cms-silver: #52657a;
+  --ac-cms-teal-text: #0f766e;
+  --ac-cms-blue-text: var(--ac-color-primary);
+  --ac-cms-tabbar-bg: color-mix(in srgb, var(--ac-color-surface) 94%, transparent);
+  --ac-cms-hover: var(--ac-color-bg-subtle);
+  --ac-cms-active: var(--ac-color-primary-tint);
+  --ac-cms-btn-bg: var(--ac-color-bg-subtle);
+  --ac-cms-shadow: var(--ac-shadow-card);
+  --ac-cms-on-gold: var(--ac-color-on-primary);
+  --ac-cms-fc-axiom: #b45d0b;
+  --ac-cms-fc-bravos: #c0302a;
+  --ac-cms-fc-lyra: #a63d73;
+  --ac-cms-fc-muna: #2f7a4a;
+  --ac-cms-fc-ordis: #1d63cc;
+  --ac-cms-fc-yzmir: #6344a6;
 
   /* ---------- Z-index ---------- */
   --ac-z-sticky: 100;
@@ -346,7 +373,7 @@
   --ac-color-on-inverse: #111f36;
   --ac-color-on-strong: #ffffff;
 
-  --ac-color-primary: #4c9bf5;
+  --ac-color-primary: #5ea7f8;
   --ac-color-primary-strong: #7bbbff;
   --ac-color-primary-border: #2f5a9a;
   --ac-color-primary-soft: #1d3a66;
@@ -377,23 +404,27 @@
 
   --ac-footer-bg: #0c172a;              /* darker than the page */
   --ac-footer-border: #1d2f4c;
+  --ac-footer-logo-filter: brightness(0) invert(0.92);
 
   --ac-color-success: #6cc990;
   --ac-color-success-soft: #15301f;
+  --ac-color-on-success: #0c1a32;
   --ac-color-danger: #f08a7e;
   --ac-color-danger-soft: #3a1b18;
-  --ac-color-required: #f27a6c;
+  --ac-color-on-danger: #0c1a32;
+  --ac-color-required: #f48376;
   --ac-color-accent: #b793f0;
   --ac-color-accent-soft: #2a1f40;
   --ac-color-warning: #e7a95c;
   --ac-color-warning-soft: #36260f;
-  --ac-color-like: #f27a6c;
+  --ac-color-like: #f48376;
 
   --ac-color-chart-main: #4c9bf5;
   --ac-color-chart-reserve: #a07ddb;
 
   --ac-color-scrim: rgba(0, 0, 0, 0.6);
   --ac-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3b8da' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ac-icon-invert-filter: invert(1) grayscale(100%) brightness(200%);
 
   --ac-color-hero-from: #173e86;
   --ac-color-hero-to: #2256ae;
@@ -403,8 +434,8 @@
   --ac-color-placeholder-from: #243a5e;
   --ac-color-placeholder-to: #4a7fc4;
 
-  /* Plugin-specific dark values (see the light block) */
-  /* core-altered-cards */
+  /* Feature-specific dark values (see the light block) */
+  /* features/cards */
   --ac-cards-unique: #e0b23c;
   --ac-cards-heatmap-0: #2a303c;
   --ac-cards-heatmap-50: #7b5932;
@@ -413,8 +444,8 @@
   --ac-cards-heatmap-line: rgba(255, 255, 255, 0.12);
   --ac-cards-partial: #e6cf6a;
   --ac-cards-partial-soft: #332d10;
-  /* other PHP plugins */
-  --ac-reunion-events-branded: #5b86bd;
+  /* features/events */
+  --ac-events-branded: #5b86bd;
   /* hero-tier-list: a little darker on the dark page, same dark text */
   --ac-tier-red: #e66b6b;
   --ac-tier-orange: #e6a35e;
@@ -425,6 +456,23 @@
   --ac-tier-grey: #a9b0bd;
   --ac-tier-on: #14171f;
   /* rebuilder */
+  /* rich-content: legacy dark-palette CMS dashboards */
+  --ac-cms-bg1: #0d1b2a;
+  --ac-cms-gold-text: #e3c468;
+  --ac-cms-silver: #a8b8c8;
+  --ac-cms-teal-text: #2dd4bf;
+  --ac-cms-blue-text: #5b9aef;
+  --ac-cms-tabbar-bg: color-mix(in srgb, var(--ac-color-bg-app) 94%, transparent);
+  --ac-cms-hover: rgba(255, 255, 255, 0.06);
+  --ac-cms-active: rgba(255, 255, 255, 0.1);
+  --ac-cms-btn-bg: rgba(255, 255, 255, 0.1);
+  --ac-cms-on-gold: #0d1b2a;
+  --ac-cms-fc-axiom: #f0a24b;
+  --ac-cms-fc-bravos: #ee7d7d;
+  --ac-cms-fc-lyra: #d892b6;
+  --ac-cms-fc-muna: #82bf67;
+  --ac-cms-fc-ordis: #6ba3ff;
+  --ac-cms-fc-yzmir: #a890e8;
 
   --ac-shadow-e1: 0 1px 2px rgba(0, 0, 0, 0.5);
   --ac-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.35);

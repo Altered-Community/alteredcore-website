@@ -22,7 +22,7 @@ if (!$news) {
 
 // POST = confirmed delete
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '')) {
-    if (!adminCanDelete()) {
+    if (!adminHasSection($adminSection) || !adminCanDelete()) {
         flash('You do not have permission to delete.', 'error');
         redirect(BASE_URL . '/admin/news');
     }

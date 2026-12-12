@@ -1,0 +1,62 @@
+.account-page {
+  display: grid;
+  gap: var(--ac-space-5);
+  max-width: 680px;
+}
+
+.account-skeleton {
+  height: 180px;
+}
+
+.account-profile-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-3);
+}
+
+.account-profile-icon {
+  color: var(--ac-color-primary);
+  display: flex;
+}
+
+.account-dl {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) 1fr;
+  gap: var(--ac-space-2) var(--ac-space-4);
+  margin: 0;
+  font: var(--ac-font-small);
+
+  dt {
+    color: var(--ac-color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.account-dl__val {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}
+
+.account-kc-sub code {
+  word-break: break-all;
+}
+
+.account-kc-actions {
+  display: grid;
+  gap: var(--ac-space-1-5);
+  justify-items: start;
+}
+
+.account-pref-form .ac-select {
+  max-width: 240px;
+}
+
+.account-nl-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}

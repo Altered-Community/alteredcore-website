@@ -1,0 +1,135 @@
+@if (accountTab() && !auth.isLoggedIn()) {
+  <div class="state">
+    @if (activeSource() === 'collection') {
+      <strong i18n="@@search.source.collection">Collection physique</strong>
+      <p i18n="@@search.results.collectionLogin">Connectez-vous pour retrouver les cartes de votre collection physique.</p>
+    } @else if (activeSource() === 'owned') {
+      <strong i18n="@@search.source.owned">Propriété numérique</strong>
+      <p i18n="@@search.results.ownedLogin">Connectez-vous pour retrouver les cartes de votre collection numérique.</p>
+    } @else {
+      <strong i18n="@@search.source.favorites">Favoris</strong>
+      <p i18n="@@search.results.favoritesLogin">Connectez-vous pour retrouver vos cartes favorites.</p>
+    }
+    <button type="button" acButton variant="secondary" (click)="auth.login()" i18n="@@search.results.signIn">Se connecter</button>
+  </div>
+} @else {
+  @if (layout() === 'grid') {
+    <ac-virtual-grid #grid class="grid" [class.grid--readable]="readable()" [class.grid--cols]="columns() !== null" role="list" aria-label="Cartes" i18n-aria-label="@@search.results.cards" [attr.aria-busy]="search.loading()" [items]="search.cards()">
+      @for (c of grid.slice(); track c.reference) {
+        <ac-card-tile
+          role="listitem"
+          [attr.aria-posinset]="grid.first() + $index + 1"
+          [attr.aria-setsize]="search.total() ?? -1"
+          [card]="c"
+          [eager]="grid.first() + $index < 6"
+          [plain]="browse() && !collecting() && !ownedBrowse()"
+          [readonly]="ownedBrowse()"
+          [target]="browse() ? 'collection' : 'deck'"
+          [quantity]="quantityOf(c)"
+          [max]="maxOf(c)"
+          [blockedReason]="blockedReason(c)"
+          [zoomable]="true"
+          (quantityChange)="setQuantity(c, $event)"
+          (zoom)="zoom(c)"
+          [favorite]="favorites.enabled() ? favorites.has(c.reference) : null"
+          (favoriteToggle)="favorites.toggle(c)"
+        />
+      }
+    </ac-virtual-grid>
+    @if (search.loading() && grid.atEnd()) {
+      @for (batch of skeletonBatch(); track batch) {
+        <div class="grid" [class.grid--readable]="readable()" [class.grid--cols]="columns() !== null" [class.skeleton-tail]="batch > 0" aria-hidden="true">
+          @for (s of skeletons(); track s) {
+            <span acSkeleton="card"></span>
+          }
+        </div>
+      }
+    }
+  } @else {
+    <div class="list" [attr.aria-busy]="search.loading()">
+      <ac-virtual-grid #listGrid class="list-grid" role="list" aria-label="Cartes" i18n-aria-label="@@search.results.cards" [items]="search.cards()">
+        @for (c of listGrid.slice(); track c.reference) {
+          <div
+            class="list-row"
+            role="listitem"
+            [attr.aria-posinset]="listGrid.first() + $index + 1"
+            [attr.aria-setsize]="search.total() ?? -1"
+          >
+            <ac-deck-row
+              class="list-row__main"
+              appearance="panel"
+              [detailed]="true"
+              [zoomable]="true"
+              [plain]="browse() && !collecting() && !ownedBrowse()"
+              [readonly]="ownedBrowse()"
+              [card]="c"
+              [quantity]="quantityOf(c)"
+              [max]="maxOf(c)"
+              [blockedReason]="blockedReason(c)"
+              (quantityChange)="setQuantity(c, $event)"
+              (zoom)="zoom(c)"
+            />
+            <span class="list-row__actions">
+              @if (favorites.enabled()) {
+                <button
+                  type="button"
+                  acIconButton="star"
+                  variant="ghost"
+                  size="sm"
+                  [class.is-fav]="favorites.has(c.reference)"
+                  [attr.aria-pressed]="favorites.has(c.reference)"
+                  [ariaLabel]="favoriteLabel(c)"
+                  [iconSize]="16"
+                  (click)="favorites.toggle(c)"
+                ></button>
+              }
+              <button
+                type="button"
+                acIconButton="zoom-in"
+                variant="ghost"
+                size="sm"
+                [ariaLabel]="zoomLabel(c)"
+                [iconSize]="16"
+                (click)="zoom(c)"
+              ></button>
+            </span>
+          </div>
+        }
+      </ac-virtual-grid>
+      @if (search.loading() && listGrid.atEnd()) {
+        @for (batch of skeletonBatch(); track batch) {
+          <div class="list-grid" aria-hidden="true">
+            @for (s of skeletons(); track s) {
+              <span acSkeleton="control"></span>
+            }
+          </div>
+        }
+      }
+    </div>
+  }
+
+  @if (search.loading() && search.slow()) {
+    <p class="slow" role="status">
+      <ng-container i18n="@@search.results.slow">Recherche en cours…</ng-container>
+    </p>
+  }
+  @if (search.error(); as e) {
+    <div class="state" role="alert">
+      <p>{{ e }}</p>
+      <button type="button" acButton variant="secondary" (click)="search.retry()" i18n="@@search.results.retry">Réessayer</button>
+    </div>
+  } @else if (!search.loading() && (search.total() === 0 || (!search.hasMore() && search.cards().length === 0))) {
+    <div class="state">
+      <strong i18n="@@search.results.emptyTitle">Aucune carte</strong>
+      <p i18n="@@search.results.empty">Aucune carte ne correspond à ces filtres.</p>
+      <button type="button" acButton variant="secondary" (click)="onReset()" i18n="@@search.results.resetFilters">Réinitialiser les filtres</button>
+    </div>
+  } @else if (!search.loading() && search.hasMore() && (search.autoLoadPaused() || search.cards().length === 0)) {
+    <div class="state">
+      <button type="button" acButton variant="secondary" (click)="search.loadMore()" i18n="@@altArts.loadMore">Charger plus</button>
+    </div>
+  } @else if (!search.hasMore() && search.cards().length) {
+    <p class="end" i18n="@@search.results.end">{search.cards().length, plural, =1 {1 carte affichée · fin des résultats} other {{{ search.cards().length }} cartes affichées · fin des résultats}}</p>
+  }
+  <div class="sentinel" acInfiniteSentinel [lookahead]="3" (visible)="search.setWantMore($event)"></div>
+}

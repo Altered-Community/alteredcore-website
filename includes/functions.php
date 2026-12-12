@@ -2,6 +2,8 @@
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/url.php';
 require_once __DIR__ . '/news-people.php';
+require_once __DIR__ . '/service-client.php';
+require_once __DIR__ . '/auth-session.php';
 
 /**
  * True when the *original* request is HTTPS, honouring a TLS-terminating reverse
@@ -67,65 +69,117 @@ if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
         'lifetime' => $__lifetime,
         'path'     => $__basePath,
-        'secure'   => !empty($_SERVER['HTTPS']),
+        'secure'   => request_is_https(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
 }
 
-function trackPageView(): void {
+function trackPageView(?string $pageOverride = null): void {
     if (strpos($_SERVER['PHP_SELF'] ?? '', '/admin/') !== false) return;
     $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
     if (preg_match('/bot|crawl|spider|slurp|facebookexternalhit|Googlebot|bingbot/i', $ua)) return;
 
-    // Anonymous visitor ID via cookie (no personal data stored)
-    $cookieName = '_acv';
-    if (!empty($_COOKIE[$cookieName])) {
-        $visitorId = preg_replace('/[^a-f0-9]/', '', $_COOKIE[$cookieName]);
-        if (strlen($visitorId) !== 32) $visitorId = '';
-    } else {
-        $visitorId = '';
-    }
-    if ($visitorId === '') {
-        $visitorId = bin2hex(random_bytes(16));
-        $secure    = !empty($_SERVER['HTTPS']);
-        setcookie($cookieName, $visitorId, [
-            'expires'  => time() + 365 * 86400,
-            'path'     => '/',
-            'secure'   => $secure,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+    // Anonymous visitor ID via cookie — only read/set after explicit cookie consent.
+    $hasConsent = ($_COOKIE['alteredcore_consent'] ?? '') === '1';
+    $visitorId  = '';
+    if ($hasConsent) {
+        $cookieName = '_acv';
+        if (!empty($_COOKIE[$cookieName]) && is_string($_COOKIE[$cookieName])) {
+            $visitorId = (string)preg_replace('/[^a-f0-9]/', '', $_COOKIE[$cookieName]);
+            if (strlen($visitorId) !== 32) $visitorId = '';
+        }
+        if ($visitorId === '') {
+            $visitorId = bin2hex(random_bytes(16));
+            if (!headers_sent()) {
+                $secure = request_is_https();
+                setcookie($cookieName, $visitorId, [
+                    'expires'  => time() + 365 * 86400,
+                    'path'     => '/',
+                    'secure'   => $secure,
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                ]);
+            }
+        }
     }
 
-    $page = basename($_SERVER['PHP_SELF'] ?? 'index', '.php') ?: 'index';
+    if ($pageOverride !== null && $pageOverride !== '') {
+        $page = substr((string)preg_replace('/[^a-z0-9_-]/i', '', $pageOverride), 0, 100);
+    } else {
+        $page = basename($_SERVER['PHP_SELF'] ?? 'index', '.php');
+    }
+    if ($page === '') $page = 'index';
     try {
         $db = getDB();
         $db->prepare(q(
             "INSERT INTO {page_views} (page, date, views) VALUES (:p, CURDATE(), 1)
              ON DUPLICATE KEY UPDATE views = views + 1"
         ))->execute([':p' => $page]);
-        $db->prepare(q(
-            "INSERT IGNORE INTO {visitor_log} (visitor_id, date) VALUES (:v, CURDATE())"
-        ))->execute([':v' => $visitorId]);
+        if ($visitorId !== '') {
+            $db->prepare(q(
+                "INSERT IGNORE INTO {visitor_log} (visitor_id, date) VALUES (:v, CURDATE())"
+            ))->execute([':v' => $visitorId]);
+        }
     } catch (Exception $e) { /* tables may not exist yet */ }
 }
 
-function checkMaintenance(): void {
-    if (getSetting('maintenance_enabled') !== '1') return;
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return;
-    $lang  = getUiLang();
+/**
+ * Localized maintenance title and message from site_settings with EN/FR defaults.
+ *
+ * @return array{title: string, text: string}
+ */
+function maintenanceContent(?string $uiLang = null): array {
+    $lang  = $uiLang ?? getUiLang();
     $title = getSetting('maintenance_title_' . $lang)
           ?: ($lang === 'fr' ? 'Maintenance en cours' : 'Under Maintenance');
     $text  = getSetting('maintenance_text_' . $lang)
           ?: ($lang === 'fr'
               ? 'Le site est temporairement indisponible. Merci de revenir bientôt.'
               : 'The site is temporarily unavailable. Please come back soon.');
+    return ['title' => $title, 'text' => $text];
+}
+
+/**
+ * Enforce maintenance mode on standalone server-rendered PHP pages (503 + Retry-After).
+ * Visitors with effective admin panel access bypass maintenance.
+ */
+function checkMaintenance(): void {
+    if (getSetting('maintenance_enabled') !== '1') return;
+    if (canViewAdminPanelEffective()) return;
+    $lang     = getUiLang();
+    $content  = maintenanceContent($lang);
+    $title    = $content['title'];
+    $text     = $content['text'];
+    $siteName = getSiteName();
+    $theme    = in_array($_COOKIE['ac_theme'] ?? '', ['light', 'dark'], true) ? $_COOKIE['ac_theme'] : 'light';
     http_response_code(503);
     header('Retry-After: 3600');
-    $siteName = getSiteName();
-    require dirname(__FILE__) . '/../pages/maintenance.php';
+    header('Cache-Control: private, no-store, max-age=0');
+    ?>
+<!DOCTYPE html>
+<html lang="<?= h($lang) ?>" data-theme="<?= h($theme) ?>">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= h($title) ?> — <?= h($siteName) ?></title>
+    <meta name="robots" content="noindex, nofollow">
+    <script><?= dsDensityScript() ?></script>
+    <script>(function(){try{var t=localStorage.getItem('acTheme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}}());</script>
+    <?php foreach (dsDocumentStylesheets() as $_dsRel): ?>
+    <link rel="stylesheet" href="<?= h(dsUrl($_dsRel)) ?>">
+    <?php endforeach; ?>
+</head>
+<body>
+    <main class="ac-page" style="padding-block: var(--ac-space-8); text-align: center;">
+        <img src="<?= h(BASE_URL . '/assets/img/sadrobot.webp') ?>" alt="" style="max-width: 140px; margin: 0 auto var(--ac-space-4); display: block;" loading="lazy">
+        <h1><?= h($title) ?></h1>
+        <p style="color: var(--ac-color-text-muted); max-width: 36rem; margin: var(--ac-space-3) auto;"><?= nl2br(h($text)) ?></p>
+        <p style="color: var(--ac-color-text-muted); font-size: var(--ac-font-size-small);"><?= h($siteName) ?></p>
+    </main>
+</body>
+</html>
+    <?php
     exit;
 }
 
@@ -140,7 +194,6 @@ function validateImageUpload(array $file): ?string {
     $allowed = defined('UPLOAD_ALLOWED_MIME') ? UPLOAD_ALLOWED_MIME : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
     $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mime  = finfo_file($finfo, $file['tmp_name']);
-    finfo_close($finfo);
     if (!in_array($mime, $allowed, true)) {
         return 'Unsupported format (JPG, PNG, WebP, GIF).';
     }
@@ -151,7 +204,6 @@ function imageExtFromMime(string $tmpPath): string {
     static $map = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
     $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mime  = finfo_file($finfo, $tmpPath);
-    finfo_close($finfo);
     return $map[$mime] ?? 'jpg';
 }
 
@@ -159,7 +211,6 @@ function imageConvertToWebp(string $tmpPath, string $destDir, string $basename, 
     if (!function_exists('imagewebp')) return false;
     $finfo = finfo_open(FILEINFO_MIME_TYPE);
     $mime  = finfo_file($finfo, $tmpPath);
-    finfo_close($finfo);
     if ($mime === 'image/jpeg')     $im = imagecreatefromjpeg($tmpPath);
     elseif ($mime === 'image/png')  $im = imagecreatefrompng($tmpPath);
     elseif ($mime === 'image/webp') $im = imagecreatefromwebp($tmpPath);
@@ -176,21 +227,187 @@ function imageConvertToWebp(string $tmpPath, string $destDir, string $basename, 
         imagefilledrectangle($newIm, 0, 0, $maxWidth - 1, $newH - 1,
             imagecolorallocatealpha($newIm, 0, 0, 0, 127));
         imagecopyresampled($newIm, $im, 0, 0, 0, 0, $maxWidth, $newH, $w, $h);
-        imagedestroy($im);
         $im = $newIm;
     }
     $filename = $basename . '.webp';
     $ok = imagewebp($im, $destDir . $filename, 85);
-    imagedestroy($im);
     return $ok ? $filename : false;
 }
 
 function validateSvgUpload(string $svg): bool {
-    if (stripos($svg, '<script') !== false) return false;
-    if (preg_match('/\bjavascript\s*:/i', $svg)) return false;
-    if (preg_match('/\bon\w+\s*=/i', $svg)) return false;
-    if (stripos($svg, '<foreignObject') !== false) return false;
-    if (stripos($svg, '<iframe') !== false) return false;
+    if ($svg === '' || strpos($svg, "\0") !== false) {
+        return false;
+    }
+    $maxBytes = defined('UPLOAD_MAX_SIZE_SVG') ? (int)UPLOAD_MAX_SIZE_SVG : 2 * 1024 * 1024;
+    if (strlen($svg) > max($maxBytes, 2 * 1024 * 1024)) {
+        return false;
+    }
+    // Strip UTF-8 BOM if present.
+    if (str_starts_with($svg, "\xEF\xBB\xBF")) {
+        $svg = substr($svg, 3);
+    }
+    // Reject DTD declarations, XML entity definitions, and xml-stylesheet/custom PIs before parsing.
+    if (preg_match('/<!\s*(?:DOCTYPE|ENTITY|ELEMENT|ATTLIST|NOTATION)\b/i', $svg) === 1) {
+        return false;
+    }
+    if (!class_exists('DOMDocument')) {
+        return false;
+    }
+
+    $prevErrors = libxml_use_internal_errors(true);
+    libxml_clear_errors();
+    $doc = new DOMDocument('1.0', 'UTF-8');
+    $doc->resolveExternals = false;
+    $doc->substituteEntities = false;
+    $loaded = $doc->loadXML($svg, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    libxml_clear_errors();
+    libxml_use_internal_errors($prevErrors);
+
+    if (!$loaded || $doc->doctype !== null || !$doc->documentElement instanceof DOMElement) {
+        return false;
+    }
+
+    $allowedNamespaces = [
+        '',
+        'http://www.w3.org/2000/svg',
+        'http://www.w3.org/1999/xlink',
+        'http://www.w3.org/XML/1998/namespace',
+    ];
+    $allowedTags = [
+        'svg' => true, 'g' => true, 'defs' => true, 'symbol' => true,
+        'title' => true, 'desc' => true, 'switch' => true, 'view' => true,
+        'path' => true, 'circle' => true, 'ellipse' => true, 'rect' => true,
+        'line' => true, 'polyline' => true, 'polygon' => true,
+        'text' => true, 'tspan' => true, 'textpath' => true,
+        'lineargradient' => true, 'radialgradient' => true, 'stop' => true,
+        'pattern' => true, 'clippath' => true, 'mask' => true, 'marker' => true,
+        'use' => true, 'image' => true,
+        'filter' => true, 'fegaussianblur' => true, 'feoffset' => true,
+        'feblend' => true, 'fecolormatrix' => true, 'fecomponenttransfer' => true,
+        'fefuncr' => true, 'fefuncg' => true, 'fefuncb' => true, 'fefunca' => true,
+        'fecomposite' => true, 'feconvolvematrix' => true, 'fediffuselighting' => true,
+        'fedisplacementmap' => true, 'fedistantlight' => true, 'fedropshadow' => true,
+        'feflood' => true, 'femerge' => true, 'femergenode' => true,
+        'femorphology' => true, 'fepointlight' => true, 'fespecularlighting' => true,
+        'fespotlight' => true, 'fetile' => true, 'feturbulence' => true,
+    ];
+    $uriAttrs = [
+        'href' => true, 'src' => true, 'action' => true, 'formaction' => true,
+        'from' => true, 'to' => true, 'values' => true, 'by' => true,
+    ];
+    $cssCheckAttrs = [
+        'style' => true, 'fill' => true, 'stroke' => true, 'clip-path' => true,
+        'mask' => true, 'filter' => true, 'marker-start' => true,
+        'marker-mid' => true, 'marker-end' => true,
+    ];
+    $fragmentRe = '/^#[A-Za-z_][A-Za-z0-9_.:-]*$/';
+    $safeRasterDataUriRe = '/^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+\/=\r\n\t ]+$/i';
+
+    $root = $doc->documentElement;
+    if (strtolower((string)$root->localName) !== 'svg') {
+        return false;
+    }
+    $rootNs = (string)($root->namespaceURI ?? '');
+    if ($rootNs !== '' && $rootNs !== 'http://www.w3.org/2000/svg') {
+        return false;
+    }
+
+    $stack = [];
+    foreach ($doc->childNodes as $topChild) {
+        $stack[] = $topChild;
+    }
+
+    $isSafeCssValue = static function (string $val) use ($fragmentRe): bool {
+        // Reject CSS backslash escapes that could obfuscate url()/javascript:/expression().
+        if (strpos($val, '\\') !== false) {
+            return false;
+        }
+        $compact = (string)preg_replace('/[\x00-\x20]+/', '', strtolower($val));
+        if (preg_match('/(?:javascript:|vbscript:|data:|expression\(|@import|behavior:|-moz-binding)/i', $compact) === 1) {
+            return false;
+        }
+        if (preg_match_all('/url\s*\(([^)]*)\)/i', $val, $urlMatches)) {
+            foreach ($urlMatches[1] as $rawRef) {
+                $ref = trim($rawRef, " \t\r\n\"'");
+                if (preg_match($fragmentRe, $ref) !== 1) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+
+    while ($stack !== []) {
+        $node = array_pop($stack);
+        $type = $node->nodeType;
+        if ($type === XML_TEXT_NODE || $type === XML_CDATA_SECTION_NODE || $type === XML_COMMENT_NODE) {
+            continue;
+        }
+        if ($type !== XML_ELEMENT_NODE || !$node instanceof DOMElement) {
+            // Reject processing instructions (e.g. xml-stylesheet), entity refs, doctypes, notations.
+            return false;
+        }
+
+        $ns = (string)($node->namespaceURI ?? '');
+        if (!in_array($ns, $allowedNamespaces, true)) {
+            return false;
+        }
+        $tag = strtolower((string)$node->localName);
+        if (!isset($allowedTags[$tag])) {
+            return false;
+        }
+
+        if ($node->hasAttributes()) {
+            foreach ($node->attributes as $attr) {
+                if (!$attr instanceof DOMAttr) {
+                    return false;
+                }
+                $attrNs = (string)($attr->namespaceURI ?? '');
+                if (!in_array($attrNs, $allowedNamespaces, true)) {
+                    return false;
+                }
+                $attrName = strtolower((string)($attr->localName ?: $attr->name));
+                if (str_starts_with($attrName, 'on') || $attrName === 'srcdoc' || $attrName === 'formaction') {
+                    return false;
+                }
+                $attrVal = (string)$attr->value;
+                $trimmed = trim((string)preg_replace('/[\x00-\x1F\x7F]+/', '', $attrVal));
+                $compact = (string)preg_replace('/[\x00-\x20]+/', '', strtolower($trimmed));
+
+                if ($attrName === 'href' || $attrName === 'src') {
+                    if ($tag === 'image') {
+                        if ($trimmed === '' || preg_match($safeRasterDataUriRe, $trimmed) !== 1) {
+                            return false;
+                        }
+                    } else {
+                        // <use>, <linearGradient>, <radialGradient>, <pattern>, <textPath>: same-document #id only.
+                        if (preg_match($fragmentRe, $trimmed) !== 1) {
+                            return false;
+                        }
+                    }
+                    continue;
+                }
+
+                if (isset($uriAttrs[$attrName]) && preg_match('/^(?:javascript:|vbscript:|data:)/i', $compact) === 1) {
+                    return false;
+                }
+                if (isset($cssCheckAttrs[$attrName]) && !$isSafeCssValue($attrVal)) {
+                    return false;
+                }
+                if (preg_match('/(?:^|[\s:(,])(?:javascript|vbscript):/i', $compact) === 1) {
+                    return false;
+                }
+                if (str_contains($compact, 'data:') && !($tag === 'image' && preg_match($safeRasterDataUriRe, $trimmed) === 1)) {
+                    return false;
+                }
+            }
+        }
+
+        foreach ($node->childNodes as $child) {
+            $stack[] = $child;
+        }
+    }
+
     return true;
 }
 
@@ -199,18 +416,12 @@ function initLang(): void {
 
     // Validate the session first so stale session IDs neither read nor write DB preferences,
     // while a valid kc_remember/local_remember cookie restores $_SESSION['user_id'] in time.
-    $userId     = 0;
-    $isLoggedIn = kcIsLoggedIn() && ($userId = (int)($_SESSION['user_id'] ?? 0)) > 0;
+    $userId     = kcCurrentUserId();
+    $isLoggedIn = $userId > 0;
 
-    // Explicit lang change via ?lang=
+    // Explicit lang change via ?lang= (session-only on GET; DB persistence uses CSRF-protected POST /api/v1/site/lang or /account)
     if (isset($_GET['lang']) && in_array($_GET['lang'], ['en', 'fr', 'es', 'it', 'de'], true)) {
         $_SESSION['lang'] = $_GET['lang'];
-        if ($isLoggedIn) {
-            try {
-                getDB()->prepare(q("UPDATE {users} SET lang_pref = :l WHERE id = :id"))
-                       ->execute([':l' => $_SESSION['lang'], ':id' => $userId]);
-            } catch (Exception $e) { /* ignore — DB may not be ready */ }
-        }
         return;
     }
 
@@ -253,55 +464,6 @@ function t(string $key): string {
     return $key;
 }
 
-function getLangUrl(string $targetLang): string {
-    $params = $_GET;
-    $params['lang'] = $targetLang;
-    return '?' . http_build_query($params);
-}
-
-/**
- * Page slug a menu URL points at, compared with the current page for highlighting:
- * `/pages/{slug}/…` gives `{slug}` (deep links of SPA pages), otherwise the file name.
- */
-function navUrlPage(string $url): string {
-    $path = (string)(parse_url($url, PHP_URL_PATH) ?: '');
-    if (preg_match('#/pages/([a-z0-9_-]+)/#', $path . '/', $m)) return $m[1];
-    return basename($path, '.php');
-}
-
-/**
- * Whether a menu URL is the current page. `/pages/{slug}/{sub}` entries (client routes of an
- * SPA page) are compared on the request path: among those of the current page, only the one
- * with the longest matching prefix is current (…/decks/new rather than …/decks). The SPA can
- * change it afterwards with AlteredCore.setActiveNav().
- */
-function navUrlIsCurrent(string $url, string $currentPage): bool {
-    $page = navUrlPage($url);
-    if ($page === '') $page = 'index';
-    if ($page !== $currentPage) return false;
-    $path = rtrim((string)(parse_url($url, PHP_URL_PATH) ?: ''), '/');
-    if (!preg_match('#^/pages/[a-z0-9_-]+/.+#', $path)) return true;
-    return $path === navSpaCurrentUrl($currentPage);
-}
-
-/** Longest `/pages/{slug}/…` menu path that prefixes the request path (see navUrlIsCurrent). */
-function navSpaCurrentUrl(string $currentPage): ?string {
-    static $cache = [];
-    if (array_key_exists($currentPage, $cache)) return $cache[$currentPage];
-    $request = (string)(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '');
-    if (BASE_URL !== '' && strpos($request, BASE_URL) === 0) $request = substr($request, strlen(BASE_URL));
-    $best = null;
-    $items = $GLOBALS['__navItems'] ?? [];
-    foreach ($items as $item) $items = array_merge($items, $item['children'] ?? []);
-    foreach ($items as $item) {
-        $path = rtrim((string)(parse_url((string)($item['url'] ?? ''), PHP_URL_PATH) ?: ''), '/');
-        if (!preg_match('#^/pages/' . preg_quote($currentPage, '#') . '/.+#', $path)) continue;
-        if ($request !== $path && strpos($request, $path . '/') !== 0) continue;
-        if ($best === null || strlen($path) > strlen($best)) $best = $path;
-    }
-    return $cache[$currentPage] = $best;
-}
-
 function resolveUrlLang(string $url): string {
     $lang     = getLang();
     $fullMap  = ['en' => 'en-us', 'fr' => 'fr-fr', 'es' => 'es-es', 'it' => 'it-it', 'de' => 'de-de'];
@@ -317,7 +479,10 @@ function resolveUrlLang(string $url): string {
 function formatDate(string $date, ?string $lang = null): string {
     $own   = $lang !== null;
     $lang  = $lang ?? getLang();
-    $ts    = strtotime($date);
+    $ts    = $date !== '' ? strtotime($date) : false;
+    if ($ts === false) {
+        return '';
+    }
     if ($lang === 'fr') {
         $months = ['janvier','février','mars','avril','mai','juin',
                    'juillet','août','septembre','octobre','novembre','décembre'];
@@ -507,7 +672,7 @@ function slugify(string $text): string {
 
 function newsUrl(array $news): string {
     if (!empty($news['slug'])) {
-        return BASE_URL . '/pages/news-detail?slug=' . $news['slug'];
+        return BASE_URL . '/pages/news-detail?slug=' . rawurlencode((string)$news['slug']);
     }
     return BASE_URL . '/pages/news-detail?id=' . (int)$news['id'];
 }
@@ -544,14 +709,108 @@ function getProjectCategories(): array {
 }
 
 function h(string $str): string {
-    return htmlspecialchars($str, ENT_QUOTES, 'UTF-8', false);
+    return htmlspecialchars($str, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', false);
+}
+
+/**
+ * Validate a local super-admin (`$_SESSION['admin_logged_in']`) session against
+ * cross-installation `ac_global_logout`, `kc_force_logout_at`, and `{users}` DB state
+ * (row exists, `is_admin = 1`, `admin_password_hash` non-null, optional `admin_pw_fp`).
+ * Memoized per request; invalidated sessions are cleared immediately.
+ */
+function adminSessionIsValid(?callable $dbProvider = null, ?callable $settingReader = null, bool $resetCache = false): bool {
+    static $cache = [];
+    if ($resetCache) {
+        $cache = [];
+    }
+    if (session_status() === PHP_SESSION_NONE && !headers_sent() && empty($_SESSION)) {
+        session_start();
+    }
+    if (empty($_SESSION['admin_logged_in'])) {
+        return false;
+    }
+
+    $loggedInAt = (int)($_SESSION['admin_logged_in_at'] ?? $_SESSION['local_logged_in_at'] ?? 0);
+    if (!globalLogoutSessionIsValid()) {
+        clearAuthSession();
+        return false;
+    }
+    $globalLogoutAt = is_scalar($_COOKIE['ac_global_logout'] ?? null) ? (int)$_COOKIE['ac_global_logout'] : 0;
+    if ($globalLogoutAt > 0 && $loggedInAt <= $globalLogoutAt) {
+        clearAuthSession();
+        return false;
+    }
+
+    $hasDefaultDb = defined('DB_HOST') && (string)DB_HOST !== '' && function_exists('getDB');
+    if ($settingReader !== null) {
+        $rawForceAt = (string)$settingReader('kc_force_logout_at', '');
+    } elseif ($hasDefaultDb) {
+        $rawForceAt = getSetting('kc_force_logout_at', '');
+    } else {
+        $rawForceAt = '';
+    }
+    $forceAt = AuthSessionManager::parseTimestampSetting($rawForceAt);
+    if ($forceAt > 0 && $loggedInAt <= $forceAt) {
+        clearAuthSession();
+        return false;
+    }
+
+    // Preserve compatibility with DB-less unit tests mocking $_SESSION['admin_logged_in'].
+    if ($dbProvider === null && !$hasDefaultDb) {
+        return true;
+    }
+
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+    $adminUsername = is_string($_SESSION['admin_username'] ?? null) ? trim($_SESSION['admin_username']) : '';
+    $pwFp = is_string($_SESSION['admin_pw_fp'] ?? null) ? $_SESSION['admin_pw_fp'] : '';
+    if ($userId <= 0 && $adminUsername === '') {
+        clearAuthSession();
+        return false;
+    }
+
+    $cacheKey = $userId . '|' . $adminUsername . '|' . $loggedInAt . '|' . $pwFp;
+    if ($dbProvider === null && array_key_exists($cacheKey, $cache)) {
+        return $cache[$cacheKey];
+    }
+
+    try {
+        $db = $dbProvider !== null ? $dbProvider() : getDB();
+        if (!$db) {
+            return false;
+        }
+        if ($userId > 0) {
+            $stmt = $db->prepare(q("SELECT is_admin, admin_password_hash FROM {users} WHERE id = :id LIMIT 1"));
+            $stmt->execute([':id' => $userId]);
+        } else {
+            $stmt = $db->prepare(q("SELECT is_admin, admin_password_hash FROM {users} WHERE admin_username = :u LIMIT 1"));
+            $stmt->execute([':u' => $adminUsername]);
+        }
+        $row = $stmt->fetch();
+    } catch (Throwable $e) {
+        error_log('[admin-session] DB validation failed: ' . $e->getMessage());
+        return false;
+    }
+
+    $hash = is_array($row) && is_string($row['admin_password_hash'] ?? null) ? $row['admin_password_hash'] : '';
+    $valid = is_array($row)
+        && (int)($row['is_admin'] ?? 0) === 1
+        && $hash !== ''
+        && ($pwFp === '' || hash_equals(substr(hash('sha256', $hash), 0, 16), $pwFp));
+
+    if (!$valid) {
+        clearAuthSession();
+    }
+    if ($dbProvider === null) {
+        $cache[$cacheKey] = $valid;
+    }
+    return $valid;
 }
 
 function requireAdmin(): void {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return;
-    if (kcIsLoggedIn() && !empty($_SESSION['user_id'])) {
-        $g = adminGetUserGroup();
+    if (adminSessionIsValid()) return;
+    if (kcCurrentUserId() > 0) {
+        $g = adminGetRealUserGroup();
         if ($g && $g['can_access_admin']) return; // no group = no admin access
     }
     header('Location: ' . BASE_URL . '/admin/login');
@@ -598,68 +857,52 @@ function adminSections(): array {
         'homepage'     => 'Homepage',
         'pages'        => 'Pages',
         'media'        => 'Media Library',
-        'plugins'      => 'Plugins',
+        'features'     => 'Features',
     ];
 }
 
+function adminAllSectionKeys(): array {
+    return array_values(array_unique(array_merge(
+        array_keys(adminSections()),
+        array_column(featureAdminSections(), 'section')
+    )));
+}
+
+function _adminSectionState(?string $set = null): string {
+    static $s = '';
+    if ($set !== null) {
+        $s = $set;
+    }
+    return $s;
+}
+
 function adminSetSection(string $section): void {
-    static $s = null;
-    $s = $section;
+    _adminSectionState($section);
 }
 
 function adminCurrentSection(): string {
-    static $s = null;
-    return $s ?? '';
+    return _adminSectionState();
 }
 
-function canPreviewGroups(): bool {
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return true;
-    $g = adminGetUserGroup();
-    return $g !== null && !empty($g['can_preview']);
+function adminNormalizeGroupRow(array $row): array {
+    $row['sections']         = $row['sections'] ? explode(',', $row['sections']) : [];
+    $row['can_access_admin'] = (bool)$row['can_access_admin'];
+    $row['can_delete']       = (bool)$row['can_delete'];
+    $row['can_publish']      = (bool)($row['can_publish']      ?? false);
+    $row['can_create']       = (bool)($row['can_create']       ?? true);
+    $row['can_edit']         = (bool)($row['can_edit']         ?? true);
+    $row['can_readonly_all'] = (bool)($row['can_readonly_all'] ?? false);
+    $row['can_preview']      = (bool)($row['can_preview']      ?? false);
+    return $row;
 }
 
-function saIsPreviewingGroup(): bool {
+function adminGetRealUserGroup(): ?array {
+    static $cache = [];
     if (session_status() === PHP_SESSION_NONE) session_start();
-    return canPreviewGroups() && !empty($_SESSION['sa_preview_group_id']);
-}
-
-function adminGetUserGroup(): ?array {
-    static $result = null, $loaded = false;
-    if ($loaded) return $result;
-    $loaded = true;
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    if (empty($_SESSION['admin_logged_in']) && !kcIsLoggedIn()) return null;
-    if (saIsPreviewingGroup()) {
-        $gid = (int)$_SESSION['sa_preview_group_id'];
-        try {
-            $stmt = getDB()->prepare(q(
-                "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview,
-                        GROUP_CONCAT(p.section SEPARATOR ',') AS sections
-                 FROM {user_groups} g
-                 LEFT JOIN {group_permissions} p ON p.group_id = g.id
-                 WHERE g.id = :gid
-                 GROUP BY g.id"
-            ));
-            $stmt->execute([':gid' => $gid]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($row) {
-                $row['sections']         = $row['sections'] ? explode(',', $row['sections']) : [];
-                $row['can_access_admin'] = (bool)$row['can_access_admin'];
-                $row['can_delete']       = (bool)$row['can_delete'];
-                $row['can_publish']      = (bool)($row['can_publish']     ?? false);
-                $row['can_create']       = (bool)($row['can_create']      ?? true);
-                $row['can_edit']         = (bool)($row['can_edit']        ?? true);
-                $row['can_readonly_all'] = (bool)($row['can_readonly_all'] ?? false);
-                $row['can_preview']      = (bool)($row['can_preview']     ?? false);
-                $result = $row;
-                return $result;
-            }
-        } catch (Exception $e) {}
-        return null;
-    }
-    $userId = (int)($_SESSION['user_id'] ?? 0);
+    if (!kcIsLoggedIn()) return null;
+    $userId = kcCurrentUserId();
     if (!$userId) return null;
+    if (array_key_exists($userId, $cache)) return $cache[$userId];
     try {
         $stmt = getDB()->prepare(q(
             "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview,
@@ -672,65 +915,128 @@ function adminGetUserGroup(): ?array {
         ));
         $stmt->execute([':uid' => $userId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) return null;
-        $row['sections']         = $row['sections'] ? explode(',', $row['sections']) : [];
-        $row['can_access_admin'] = (bool)$row['can_access_admin'];
-        $row['can_delete']       = (bool)$row['can_delete'];
-        $row['can_publish']      = (bool)($row['can_publish']      ?? false);
-        $row['can_create']       = (bool)($row['can_create']       ?? true);
-        $row['can_edit']         = (bool)($row['can_edit']         ?? true);
-        $row['can_readonly_all'] = (bool)($row['can_readonly_all'] ?? false);
-        $row['can_preview']      = (bool)($row['can_preview']      ?? false);
-        $result = $row;
-        return $result;
+        $cache[$userId] = $row ? adminNormalizeGroupRow($row) : null;
+        return $cache[$userId];
     } catch (Exception $e) {
         return null;
     }
 }
 
+function canPreviewGroups(): bool {
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    if (adminSessionIsValid()) return true;
+    $g = adminGetRealUserGroup();
+    return $g !== null && !empty($g['can_preview']);
+}
+
+function saIsPreviewingGroup(): bool {
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    return canPreviewGroups() && !empty($_SESSION['sa_preview_group_id']);
+}
+
+/**
+ * Intersect a previewed group with the caller's real group so a non-super-admin
+ * with `can_preview` can never escalate permissions or sections via preview.
+ */
+function adminClampPreviewGroup(array $previewed, array $real): array {
+    foreach ([
+        'can_access_admin',
+        'can_delete',
+        'can_publish',
+        'can_create',
+        'can_edit',
+        'can_readonly_all',
+        'can_preview',
+    ] as $cap) {
+        $previewed[$cap] = !empty($previewed[$cap]) && !empty($real[$cap]);
+    }
+    $previewed['sections'] = array_values(array_intersect(
+        (array)($previewed['sections'] ?? []),
+        (array)($real['sections'] ?? [])
+    ));
+    return $previewed;
+}
+
+function adminGetUserGroup(): ?array {
+    static $previewCache = [];
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    $isSuperAdmin = adminSessionIsValid();
+    if (!$isSuperAdmin && !kcIsLoggedIn()) return null;
+    if (saIsPreviewingGroup()) {
+        $gid = (int)$_SESSION['sa_preview_group_id'];
+        if (!array_key_exists($gid, $previewCache)) {
+            try {
+                $stmt = getDB()->prepare(q(
+                    "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview,
+                            GROUP_CONCAT(p.section SEPARATOR ',') AS sections
+                     FROM {user_groups} g
+                     LEFT JOIN {group_permissions} p ON p.group_id = g.id
+                     WHERE g.id = :gid
+                     GROUP BY g.id"
+                ));
+                $stmt->execute([':gid' => $gid]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                $previewCache[$gid] = $row ? adminNormalizeGroupRow($row) : null;
+            } catch (Exception $e) {
+                return null;
+            }
+        }
+        $previewed = $previewCache[$gid];
+        if ($previewed === null) {
+            return null;
+        }
+        if ($isSuperAdmin) {
+            return $previewed;
+        }
+        $real = adminGetRealUserGroup();
+        return $real ? adminClampPreviewGroup($previewed, $real) : null;
+    }
+    return adminGetRealUserGroup();
+}
+
 function adminCanDelete(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
-    if (!$g) return false;
+    if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
-    if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
+    if ($sec === '' || !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_delete'] ?? false);
 }
 
 function adminCanPublish(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
-    if (!$g) return false;
+    if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
-    if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
+    if ($sec === '' || !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_publish'] ?? false);
 }
 
 function adminCanCreate(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
-    if (!$g) return false;
+    if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
-    if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
+    if ($sec === '' || !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_create'] ?? true);
 }
 
 function adminCanEdit(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
-    if (!$g) return false;
+    if (!$g || empty($g['can_access_admin'])) return false;
     $sec = adminCurrentSection();
-    if ($g['can_readonly_all'] && $sec !== '' && !in_array($sec, $g['sections'], true)) return false;
+    if ($sec === '' || !in_array($sec, $g['sections'], true)) return false;
     return (bool)($g['can_edit'] ?? true);
 }
 
 function adminHasSection(string $section): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) return true;
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) return true;
     $g = adminGetUserGroup();
     if (!$g) return false; // no group assigned = no admin access
     if (!$g['can_access_admin']) return false;
@@ -740,29 +1046,54 @@ function adminHasSection(string $section): bool {
 
 function canViewAdminPanel(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return true;
-    if (kcIsLoggedIn() && !empty($_SESSION['user_id'])) {
-        $g = adminGetUserGroup();
+    if (adminSessionIsValid()) return true;
+    if (kcCurrentUserId() > 0) {
+        $g = adminGetRealUserGroup();
         if ($g) return $g['can_access_admin'];
         return false; // no group assigned = no admin access
     }
     return false;
 }
 
-function isAdminUser(): bool {
+/**
+ * Effective admin panel access for public-site visibility and maintenance bypasses.
+ * Respects SA / authorized group "View as..." preview: returns false when previewing
+ * a group without `can_access_admin`.
+ */
+function canViewAdminPanelEffective(): bool {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in'])) return true;
-    if (kcIsLoggedIn() && !empty($_SESSION['user_id'])) {
-        if (isset($_SESSION['kc_is_admin'])) return (bool)$_SESSION['kc_is_admin'];
+    if (saIsPreviewingGroup()) {
+        $g = adminGetUserGroup();
+        return $g !== null && !empty($g['can_access_admin']);
+    }
+    return canViewAdminPanel();
+}
+
+function isAdminUser(): bool {
+    static $cache = [];
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    if (adminSessionIsValid()) return true;
+    $userId = kcCurrentUserId();
+    if ($userId > 0) {
+        if (array_key_exists($userId, $cache)) return $cache[$userId];
         try {
             $stmt = getDB()->prepare(q("SELECT is_admin FROM {users} WHERE id = :id"));
-            $stmt->execute([':id' => (int)$_SESSION['user_id']]);
+            $stmt->execute([':id' => $userId]);
             $val = (bool)$stmt->fetchColumn();
-            $_SESSION['kc_is_admin'] = $val;
+            $cache[$userId] = $val;
             return $val;
         } catch (Exception $e) {}
     }
     return false;
+}
+
+/**
+ * Safely extract a scalar string value from untrusted request data (returns $default for arrays/objects/null).
+ *
+ * @param mixed $value
+ */
+function acScalarStr($value, string $default = ''): string {
+    return is_string($value) ? $value : (is_int($value) || is_float($value) ? (string)$value : $default);
 }
 
 function redirect(string $url): void {
@@ -799,44 +1130,10 @@ function csrfValid(?string $token): bool {
     return !empty($_SESSION['csrf_token']) && !empty($token) && hash_equals($_SESSION['csrf_token'], $token);
 }
 
-// session helpers
-
-function kcClearSession(): void {
-    foreach (['kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email',
-              'kc_username', 'kc_id_token', 'kc_access_token',
-              'kc_access_token_exp', 'kc_is_admin', 'user_id'] as $key) {
-        unset($_SESSION[$key]);
-    }
-    if (!headers_sent()) {
-        $secure = request_is_https();
-        setcookie('kc_remember', '', [
-            'expires' => time() - 3600, 'path' => '/',
-            'secure' => $secure, 'httponly' => true, 'samesite' => 'Lax',
-        ]);
-    }
-    unset($_COOKIE['kc_remember']);
-}
+// session helpers (thin procedural facades over AuthSessionManager)
 
 function clearAuthSession(): void {
-    foreach ([
-        'admin_logged_in', 'admin_logged_in_at', 'admin_username',
-        'local_logged_in', 'local_logged_in_at', 'local_email', 'local_username',
-        'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email', 'kc_username', 'kc_id_token',
-        'kc_is_admin', 'user_id',
-    ] as $key) {
-        unset($_SESSION[$key]);
-    }
-}
-
-function localClearSession(): void {
-    foreach (['local_logged_in', 'local_logged_in_at', 'local_email', 'local_username', 'user_id'] as $key) {
-        unset($_SESSION[$key]);
-    }
-    $secure = request_is_https();
-    setcookie('local_remember', '', [
-        'expires' => time() - 3600, 'path' => '/',
-        'secure' => $secure, 'httponly' => true, 'samesite' => 'Lax',
-    ]);
+    AuthSessionManager::default()->clearAuthSession();
 }
 
 // cross-installation logout
@@ -844,103 +1141,22 @@ function localClearSession(): void {
 // it. Its value is the Unix timestamp of the last logout. Any session whose
 // logged_in_at predates that timestamp is immediately invalidated.
 
-
 function globalLogoutSessionIsValid(): bool {
-    if (empty($_COOKIE['ac_global_logout'])) return true;
-    $logoutAt   = (int)$_COOKIE['ac_global_logout'];
-    $loggedInAt = (int)max(
-        $_SESSION['kc_logged_in_at']    ?? 0,
-        $_SESSION['local_logged_in_at'] ?? 0
-    );
-    return $loggedInAt > $logoutAt;
+    return AuthSessionManager::default()->globalLogoutSessionIsValid();
 }
 
 // keycloak authentication
 
 function kcIsLoggedIn(): bool {
-    static $verifiedUserId = null;
+    return AuthSessionManager::default()->isLoggedIn();
+}
 
-    if (!defined('KC_URL') || KC_URL === '') {
-        return localIsLoggedIn();
-    }
-
-    if (session_status() === PHP_SESSION_NONE) session_start();
-
-    if (empty($_SESSION['kc_logged_in'])) {
-        $verifiedUserId = null;
-        static $restoreAttempted = false;
-        if (!$restoreAttempted && !empty($_COOKIE['kc_remember'])) {
-            $restoreAttempted = true;
-            require_once __DIR__ . '/func.keycloak.php';
-            return kc_restore_session();
-        }
-        return false;
-    }
-
-    $userId = (int)($_SESSION['user_id'] ?? 0);
-    if ($userId <= 0) {
-        $verifiedUserId = null;
-        kcClearSession();
-        return false;
-    }
-
-    // Memoize DB/Keycloak verification within a single PHP request; re-checks if session cleared or user changed.
-    if ($verifiedUserId === $userId && globalLogoutSessionIsValid()) {
-        return true;
-    }
-
-    // Verify the refresh token is still in DB (nulled on logout) and not expired.
-    try {
-        $stmt = getDB()->prepare(q("SELECT kc_refresh_token, kc_token_expiry FROM {users} WHERE id = :id LIMIT 1"));
-        $stmt->execute([':id' => $userId]);
-        $row = $stmt->fetch();
-        if ($row === false || empty($row['kc_refresh_token'])) {
-            kcClearSession();
-            return false;
-        }
-        $rtExp = (int)($row['kc_token_expiry'] ?? 0);
-        if ($rtExp > 0 && $rtExp <= time()) {
-            require_once __DIR__ . '/func.keycloak.php';
-            kc_drop_refresh_token($userId);
-            return false;
-        }
-    } catch (Throwable $e) {
-        return false;
-    }
-
-    // Admin-triggered force-logout
-    $forceAt = getSetting('kc_force_logout_at');
-    if ($forceAt !== '' && (int)($_SESSION['kc_logged_in_at'] ?? 0) <= strtotime($forceAt)) {
-        kcClearSession();
-        return false;
-    }
-
-    if (!globalLogoutSessionIsValid()) {
-        kcClearSession();
-        return false;
-    }
-
-    // Ensure a valid access token is present or refreshable with Keycloak; otherwise
-    // the PHP session outlives Keycloak and the header displays a signed-in user
-    // whose API calls (decks, collection, ownership) fail.
-    require_once __DIR__ . '/func.keycloak.php';
-    if (!kc_get_access_token($userId)) {
-        return false;
-    }
-
-    $verifiedUserId = $userId;
-    return true;
+function kcCurrentUserId(): int {
+    return AuthSessionManager::default()->currentUserId();
 }
 
 function kcUser(): array {
-    if (!defined('KC_URL') || KC_URL === '') {
-        return localGetUser();
-    }
-    return [
-        'sub'      => $_SESSION['kc_sub']      ?? '',
-        'email'    => $_SESSION['kc_email']    ?? '',
-        'username' => $_SESSION['kc_username'] ?? '',
-    ];
+    return AuthSessionManager::default()->currentUser();
 }
 
 /**
@@ -985,72 +1201,7 @@ function loginRequired(): void {
 // local authentication
 
 function localRestoreSession(): bool {
-    $token = $_COOKIE['local_remember'] ?? '';
-    if (!$token || strlen($token) !== 64) return false;
-
-    try {
-        $stmt = getDB()->prepare(q(
-            "SELECT id, email, username, local_remember_expiry
-             FROM {users}
-             WHERE local_remember_token = :tok AND local_remember_expiry > :now
-             LIMIT 1"
-        ));
-        $stmt->execute([':tok' => $token, ':now' => time()]);
-        $user = $stmt->fetch();
-    } catch (Throwable $e) { return false; }
-
-    if (!$user) return false;
-
-    // Reject tokens issued before the last global logout
-    $logoutAt = (int)($_COOKIE['ac_global_logout'] ?? 0);
-    if ($logoutAt > 0) {
-        $tokenIat = (int)$user['local_remember_expiry'] - SESSION_LIFETIME_DAYS * 86400;
-        if ($tokenIat <= $logoutAt) return false;
-    }
-
-    session_regenerate_id(true);
-
-    $_SESSION['local_logged_in']    = true;
-    $_SESSION['local_logged_in_at'] = time();
-    $_SESSION['user_id']            = (int)$user['id'];
-    $_SESSION['local_email']        = $user['email']    ?? '';
-    $_SESSION['local_username']     = $user['username'] ?? '';
-
-    return true;
-}
-
-function localIsLoggedIn(): bool {
-    if (session_status() === PHP_SESSION_NONE) session_start();
-
-    if (empty($_SESSION['local_logged_in'])) {
-        static $restoreAttempted = false;
-        if (!$restoreAttempted && !empty($_COOKIE['local_remember'])) {
-            $restoreAttempted = true;
-            return localRestoreSession();
-        }
-        return false;
-    }
-
-    $forceAt = getSetting('kc_force_logout_at');
-    if ($forceAt !== '' && (int)($_SESSION['local_logged_in_at'] ?? 0) <= strtotime($forceAt)) {
-        localClearSession();
-        return false;
-    }
-
-    if (!globalLogoutSessionIsValid()) {
-        localClearSession();
-        return false;
-    }
-
-    return true;
-}
-
-function localGetUser(): array {
-    return [
-        'sub'      => '',
-        'email'    => $_SESSION['local_email']    ?? '',
-        'username' => $_SESSION['local_username'] ?? '',
-    ];
+    return AuthSessionManager::default()->restoreLocalSession();
 }
 
 function assetUrl(string $path): string {
@@ -1059,76 +1210,13 @@ function assetUrl(string $path): string {
     return BASE_URL . '/' . ltrim($path, '/');
 }
 
-// theme helpers
-// The site has a single theme folder (themes/azure: header, menu, footer templates); its look
-// comes from the design system (design-system/), with light and dark modes only.
-const SITE_THEME_FALLBACK = 'azure';
-
-function getActiveTheme(): string {
-    return SITE_THEME_FALLBACK;
-}
-
-function themeFile(string $file): string {
-    $root   = dirname(__DIR__) . '/themes/';
-    $active = getActiveTheme();
-    $path   = $root . $active . '/' . $file;
-    if (file_exists($path)) return $path;
-    $fallback = $root . SITE_THEME_FALLBACK . '/' . $file;
-    if (file_exists($fallback)) return $fallback;
-    return $path;
-}
-
-function themeUrl(string $file): string {
-    $active = getActiveTheme();
-    $root   = dirname(__DIR__) . '/themes/';
-    if (file_exists($root . $active . '/' . $file)) {
-        return BASE_URL . '/themes/' . $active . '/' . $file;
-    }
-    if (file_exists($root . SITE_THEME_FALLBACK . '/' . $file)) {
-        return BASE_URL . '/themes/' . SITE_THEME_FALLBACK . '/' . $file;
-    }
-    return BASE_URL . '/themes/' . $active . '/' . $file;
-}
-
-function getThemeConfig(string $slug): array {
-    $file = dirname(__DIR__) . '/themes/' . $slug . '/config.json';
-    if (!file_exists($file)) return [];
-    $raw  = file_get_contents($file);
-    if ($raw === false) return [];
-    $data = json_decode($raw, true);
-    return is_array($data) ? $data : [];
-}
-
-function getAvailableThemes(): array {
-    $pattern = dirname(__DIR__) . '/themes/*/config.json';
-    $files   = glob($pattern) ?: [];
-    $active  = getActiveTheme();
-    $themes  = [];
-    foreach ($files as $file) {
-        $slug   = basename(dirname($file));
-        $config = getThemeConfig($slug);
-        if (empty($config)) continue;
-        $themes[] = [
-            'slug'        => $slug,
-            'name'        => $config['name']        ?? $slug,
-            'description' => $config['description'] ?? '',
-            'version'     => $config['version']     ?? '',
-            'author'      => $config['author']      ?? '',
-            'preview'     => $config['preview']     ?? '',
-            'is_active'   => $slug === $active,
-        ];
-    }
-    // Default always first, then alphabetically by slug
-    usort($themes, function ($a, $b) {
-        if ($a['slug'] === 'default') return -1;
-        if ($b['slug'] === 'default') return 1;
-        return strcmp($a['slug'], $b['slug']);
-    });
-    return $themes;
+function &_siteSettingsCache(): ?array {
+    static $cache = null;
+    return $cache;
 }
 
 function getSetting(string $key, string $default = ''): string {
-    static $cache = null;
+    $cache =& _siteSettingsCache();
     if ($cache === null) {
         try {
             $rows  = getDB()->query(q("SELECT `key`, `value` FROM {site_settings}"))->fetchAll();
@@ -1145,6 +1233,10 @@ function saveSetting(string $key, ?string $value): void {
         "INSERT INTO {site_settings} (`key`, `value`) VALUES (:k, :v)
          ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)"
     ))->execute([':k' => $key, ':v' => $value]);
+    $cache =& _siteSettingsCache();
+    if (is_array($cache)) {
+        $cache[$key] = (string)$value;
+    }
 }
 
 function getFooterLinks(): array {
@@ -1155,7 +1247,7 @@ function getFooterLinks(): array {
         ))->fetchAll();
         foreach ($rows as &$row) {
             $row['url'] = resolveUrlLang($row['url']);
-            if ($row['url'] !== '' && strpos($row['url'], '//') === false) {
+            if ($row['url'] !== '' && !preg_match('#^https?://#i', $row['url'])) {
                 $row['url'] = BASE_URL . '/' . ltrim($row['url'], '/');
             }
         }
@@ -1205,29 +1297,25 @@ function getBanner(): array {
     $_heroCta      = $lang === 'fr' ? 'Découvrir Altered'                                         : 'Discover Altered';
     if (!$row) {
         return [
-            'title'           => $_heroTitle,
-            'subtitle'        => $_heroSubtitle,
-            'btn_label'       => $_heroCta,
-            'btn_url'         => BASE_URL . '/pages/discover',
-            'bg_image'        => null,
-            'overlay_color'   => '#000000',
-            'overlay_opacity' => 0,
-            'raw'             => [],
+            'title'     => $_heroTitle,
+            'subtitle'  => $_heroSubtitle,
+            'btn_label' => $_heroCta,
+            'btn_url'   => BASE_URL . '/pages/discover',
+            'bg_image'  => null,
+            'raw'       => [],
         ];
     }
     return [
-        'title'           => $row['title_'     . $lang] ?: $_heroTitle,
-        'subtitle'        => $row['subtitle_'  . $lang] ?: $_heroSubtitle,
-        'btn_label'       => $row['btn_label_' . $lang] ?: $_heroCta,
-        'btn_url'         => $row['btn_url']
-                              ? (strpos($row['btn_url'], '//') !== false
-                                    ? resolveUrlLang($row['btn_url'])
-                                    : BASE_URL . '/' . ltrim(resolveUrlLang($row['btn_url']), '/'))
-                              : BASE_URL . '/pages/discover',
-        'bg_image'        => $row['bg_image'],
-        'overlay_color'   => $row['overlay_color']   ?? '#000000',
-        'overlay_opacity' => (int)($row['overlay_opacity'] ?? 0),
-        'raw'             => $row,
+        'title'     => $row['title_'     . $lang] ?: $_heroTitle,
+        'subtitle'  => $row['subtitle_'  . $lang] ?: $_heroSubtitle,
+        'btn_label' => $row['btn_label_' . $lang] ?: $_heroCta,
+        'btn_url'   => $row['btn_url']
+                          ? (preg_match('#^https?://#i', $row['btn_url'])
+                                ? resolveUrlLang($row['btn_url'])
+                                : BASE_URL . '/' . ltrim(resolveUrlLang($row['btn_url']), '/'))
+                          : BASE_URL . '/pages/discover',
+        'bg_image'  => $row['bg_image'],
+        'raw'       => $row,
     ];
 }
 
@@ -1269,14 +1357,6 @@ function getNavItems(): array {
     return $parents;
 }
 
-function getAllNavItems(): array {
-    try {
-        return getDB()->query(q("SELECT * FROM {nav_items} ORDER BY sort_order, id"))->fetchAll();
-    } catch (Exception $e) {
-        return [];
-    }
-}
-
 function getSidebarItems(): array {
     $lang = getUiLang();
     try {
@@ -1289,32 +1369,43 @@ function getSidebarItems(): array {
     }
 }
 
-function getUserMenuItems(): array {
-    $lang = getUiLang();
-    try {
-        $rows = getDB()->query(q(
-            "SELECT id, type, system_key, label_{$lang} AS label, url, icon
-             FROM {user_menu_items} WHERE is_visible = 1 ORDER BY sort_order, id"
-        ))->fetchAll();
-    } catch (Exception $e) {
-        // Fallback if is_visible column missing on live DB
+function acUserMenuHasAdminOnlyColumn(PDO $db): bool {
+    static $cache = [];
+    $key = spl_object_id($db);
+    if (!array_key_exists($key, $cache)) {
         try {
-            $rows = getDB()->query(q(
-                "SELECT id, type, system_key, label_{$lang} AS label, url, icon
-                 FROM {user_menu_items} ORDER BY sort_order, id"
-            ))->fetchAll();
-        } catch (Exception $e2) {
-            return [
-                ['type' => 'system',    'system_key' => 'email_display', 'label' => null, 'url' => null, 'icon' => null],
-                ['type' => 'separator', 'system_key' => null,            'label' => null, 'url' => null, 'icon' => null],
-                ['type' => 'system',    'system_key' => 'logout',        'label' => null, 'url' => null, 'icon' => 'fa-solid fa-right-from-bracket'],
-            ];
+            $stmt = $db->query(q("SHOW COLUMNS FROM {user_menu_items} LIKE 'admin_only'"));
+            $cache[$key] = $stmt !== false && $stmt->fetch() !== false;
+        } catch (Exception $e) {
+            $cache[$key] = false;
         }
     }
-    return $rows;
+    return $cache[$key];
+}
+
+function getUserMenuItems(): array {
+    $lang = getUiLang();
+    $queries = [
+        "SELECT id, type, system_key, COALESCE(NULLIF(label_{$lang}, ''), label_en, '') AS label, url, icon, is_visible, admin_only
+         FROM {user_menu_items} ORDER BY sort_order, id",
+        "SELECT id, type, system_key, COALESCE(NULLIF(label_{$lang}, ''), label_en, '') AS label, url, icon, is_visible, 0 AS admin_only
+         FROM {user_menu_items} ORDER BY sort_order, id",
+        "SELECT id, type, system_key, COALESCE(NULLIF(label_{$lang}, ''), label_en, '') AS label, url, icon, 1 AS is_visible, 0 AS admin_only
+         FROM {user_menu_items} ORDER BY sort_order, id",
+    ];
+    foreach ($queries as $sql) {
+        try {
+            $rows = getDB()->query(q($sql))->fetchAll();
+            return acFinalizeUserMenuRows($rows, $lang);
+        } catch (Exception $e) {
+            // Try older schema fallback
+        }
+    }
+    return acDefaultUserMenuItems($lang);
 }
 require_once __DIR__ . '/func.keycloak.php';
-require_once __DIR__ . '/plugins.php';
+require_once __DIR__ . '/features.php';
 require_once __DIR__ . '/frontier.php';
-require_once __DIR__ . '/spa.php';
+require_once __DIR__ . '/api.php';
+require_once __DIR__ . '/spa-shell.php';
 require_once __DIR__ . '/../design-system/php/ui.php';

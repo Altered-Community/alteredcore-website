@@ -1,0 +1,43 @@
+@if (label()) {
+  <label [for]="id" class="ac-field__label">{{ label() }}@if (required()) {<span class="ac-field__required" aria-hidden="true"> *</span>}</label>
+}
+<div class="wrap" [class.ac-input-icon]="!!icon() || !!leadImage() || !!leadGlyph()">
+  @if (icon(); as i) {
+    <ac-icon [name]="i" [size]="18" />
+  } @else if (leadImage(); as src) {
+    <span class="ac-input-icon__lead"><img [src]="src" alt="" width="20" height="20" /></span>
+  } @else if (leadGlyph(); as g) {
+    <span class="ac-input-icon__lead glyph" aria-hidden="true">{{ g }}</span>
+  }
+  <input
+    #field
+    class="ac-input"
+    [class.ac-input--subtle]="appearance() === 'subtle'"
+    [class.has-clear]="showClear()"
+    [id]="id"
+    [type]="type()"
+    [disabled]="isDisabled()"
+    [required]="required()"
+    [attr.inputmode]="inputmode()"
+    [attr.enterkeyhint]="enterkeyhint()"
+    [attr.aria-label]="label() ? null : ariaLabel() || placeholder()"
+    [attr.title]="!label() && (leadImage() || leadGlyph()) ? ariaLabel() : null"
+    [attr.aria-required]="required() || null"
+    [attr.aria-invalid]="invalid() || null"
+    [attr.aria-describedby]="describedBy() || null"
+    [placeholder]="placeholder()"
+    [acTextValue]="value()"
+    [readOnly]="readonly()"
+    [attr.autocomplete]="autocomplete()"
+    [attr.maxlength]="maxlength()"
+    (input)="emit(field.value)"
+    (keydown.enter)="enter.emit(field.value)"
+    (blur)="onTouched()"
+    (focus)="readonly() && field.select()"
+  />
+  @if (showClear()) {
+    <button type="button" class="clear" aria-label="Effacer" i18n-aria-label="@@ui.input.clear" (click)="emit(''); field.focus()">
+      <ac-icon name="x" [size]="16" />
+    </button>
+  }
+</div>

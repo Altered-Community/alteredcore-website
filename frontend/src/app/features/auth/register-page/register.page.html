@@ -1,0 +1,90 @@
+<div class="ac-page register-page">
+  <div class="ac-card ac-stack ac-stack--lg register-card">
+    <div class="register-head">
+      <h1 class="ac-text-title" i18n="@@register.title">Créer un compte</h1>
+      <p class="ac-text-muted" i18n="@@register.subtitle">Rejoignez la communauté.</p>
+    </div>
+
+    @if (!allowRegister) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" />
+        <span i18n="@@register.disabled">Les inscriptions sont désactivées. Contactez l'administrateur.</span>
+      </div>
+    } @else {
+      @if (error(); as err) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <span>{{ err }}</span>
+        </div>
+      }
+
+      <form class="ac-stack" (submit)="submit($event)" novalidate>
+        <div class="ac-field">
+          <label class="ac-field__label" for="reg-username" i18n="@@register.username">Pseudo</label>
+          <input
+            id="reg-username"
+            class="ac-input"
+            minlength="3"
+            maxlength="50"
+            pattern="[a-zA-Z0-9_.-]{3,50}"
+            autocomplete="username"
+            [acTextValue]="username()"
+            (input)="update(username, $event)"
+            required
+          />
+          <p class="ac-field__hint" i18n="@@register.usernameHint">3 à 50 caractères (lettres, chiffres, _, . ou -).</p>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="reg-email" i18n="@@register.email">Adresse e-mail</label>
+          <input
+            id="reg-email"
+            type="email"
+            class="ac-input"
+            maxlength="254"
+            autocomplete="email"
+            [acTextValue]="email()"
+            (input)="update(email, $event)"
+            required
+          />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="reg-pw" i18n="@@register.password">Mot de passe</label>
+          <input
+            id="reg-pw"
+            type="password"
+            class="ac-input"
+            minlength="8"
+            autocomplete="new-password"
+            [acTextValue]="password()"
+            (input)="update(password, $event)"
+            required
+          />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="reg-pw2" i18n="@@register.confirm">Confirmer le mot de passe</label>
+          <input
+            id="reg-pw2"
+            type="password"
+            class="ac-input"
+            minlength="8"
+            autocomplete="new-password"
+            [acTextValue]="passwordConfirm()"
+            (input)="update(passwordConfirm, $event)"
+            required
+          />
+        </div>
+
+        <button type="submit" acButton [fullWidth]="true" icon="user" [disabled]="busy()" i18n="@@register.submit">
+          Créer mon compte
+        </button>
+      </form>
+
+      <p class="register-foot ac-text-small">
+        <a routerLink="/pages/login" [queryParams]="loginQueryParams()" i18n="@@register.loginLink">Déjà inscrit ? Connectez-vous.</a>
+      </p>
+    }
+  </div>
+</div>

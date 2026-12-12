@@ -1,0 +1,14 @@
+<span class="label" aria-hidden="true">{{ label() }}</span>
+<div class="bars" aria-hidden="true">
+  @for (b of buckets(); track b.cost) {
+    <div class="col" [title]="b.title">
+      <span class="n" [class.zero]="b.count === 0">{{ b.count }}</span>
+      <span class="bar" [style.height.px]="b.height"></span>
+    </div>
+  }
+</div>
+<div class="axis" aria-hidden="true">
+  @for (a of axis(); track a) {
+    <span>{{ a }}</span>
+  }
+</div>

@@ -1,0 +1,21 @@
+.register-page {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--ac-space-8);
+}
+
+.register-card {
+  width: 100%;
+  max-width: 480px;
+}
+
+.register-head {
+  text-align: center;
+  display: grid;
+  gap: var(--ac-space-1);
+}
+
+.register-foot {
+  text-align: center;
+  margin: 0;
+}

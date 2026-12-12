@@ -1,0 +1,9 @@
+/* Drawn by .ac-segmented (design-system/css/components/segmented.css). Long labels ellipsize once a segment shrinks. */
+button {
+  min-width: var(--ac-segmented-button-min-width, 0);
+  overflow: var(--ac-segmented-button-overflow, hidden);
+}
+span {
+  overflow: var(--ac-segmented-label-overflow, hidden);
+  text-overflow: var(--ac-segmented-label-ellipsis, ellipsis);
+}

@@ -1,0 +1,20 @@
+@if (label()) {
+  <label [for]="id" class="ac-field__label">{{ label() }}@if (required()) {<span class="ac-field__required" aria-hidden="true"> *</span>}</label>
+}
+<textarea
+  #field
+  class="ac-textarea"
+  [id]="id"
+  [rows]="rows()"
+  [disabled]="isDisabled()"
+  [required]="required()"
+  [attr.maxlength]="maxlength()"
+  [attr.aria-label]="label() ? null : ariaLabel() || placeholder()"
+  [attr.aria-required]="required() || null"
+  [attr.aria-invalid]="invalid() || null"
+  [attr.aria-describedby]="describedBy() || null"
+  [placeholder]="placeholder()"
+  [acTextValue]="value()"
+  (input)="emit(field.value)"
+  (blur)="onTouched()"
+></textarea>

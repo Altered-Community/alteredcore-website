@@ -12,7 +12,6 @@ function seedHttp(string $method, string $url, array $headers, ?string $body = n
     if ($body !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
     $res = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
     return [$code, is_string($res) ? $res : ''];
 }
 

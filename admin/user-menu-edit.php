@@ -4,18 +4,27 @@ $adminSection   = 'user-menu';
 require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/icon-field.php';
 
-$db  = getDB();
-$id  = isset($_GET['id']) ? (int)$_GET['id'] : 0;
-$row = ['id' => 0, 'label_en' => '', 'label_fr' => '', 'url' => '', 'icon' => '', 'sort_order' => 0];
+$db              = getDB();
+$hasAdminOnlyCol = acUserMenuHasAdminOnlyColumn($db);
+$id              = isset($_GET['id']) && is_scalar($_GET['id']) ? (int)$_GET['id'] : 0;
+if ($id === 0 && !adminCanCreate()) {
+    flash('You do not have permission to create user menu links.', 'error');
+    redirect(BASE_URL . '/admin/user-menu');
+}
+if ($id > 0 && !adminCanEdit()) {
+    flash('You do not have permission to edit user menu links.', 'error');
+    redirect(BASE_URL . '/admin/user-menu');
+}
+$row = ['id' => 0, 'label_en' => '', 'label_fr' => '', 'url' => '', 'icon' => '', 'sort_order' => 0, 'admin_only' => 0];
 if (!$id) {
-    $row['sort_order'] = (int)$db->query(q("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM {user_menu_items}"))->fetchColumn();
+    $row['sort_order'] = (int)$db->query(q("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM {user_menu_items}"))->fetchColumn();
 }
 if ($id) {
     $stmt = $db->prepare(q("SELECT * FROM {user_menu_items} WHERE id = :id AND type = 'link'"));
     $stmt->execute([':id' => $id]);
     $found = $stmt->fetch();
     if ($found) {
-        $row = $found;
+        $row = array_merge($row, $found);
     } else {
         flash('Item not found.', 'error');
         redirect(BASE_URL . '/admin/user-menu');
@@ -25,31 +34,46 @@ if ($id) {
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (($id === 0 && !adminCanCreate()) || ($id > 0 && !adminCanEdit())) {
+        flash('You do not have permission to save user menu links.', 'error');
+        redirect(BASE_URL . '/admin/user-menu');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
+        $adminOnly = !empty($_POST['admin_only']) ? 1 : 0;
         $data = [
-            ':label_en'   => trim($_POST['label_en']   ?? ''),
-            ':label_fr'   => trim($_POST['label_fr']   ?? ''),
-            ':url'        => trim($_POST['url']        ?? ''),
-            ':icon'       => trim($_POST['icon']       ?? ''),
-            ':sort_order' => (int)($_POST['sort_order'] ?? 0),
+            ':label_en'   => trim(acScalarStr($_POST['label_en'] ?? '')),
+            ':label_fr'   => trim(acScalarStr($_POST['label_fr'] ?? '')),
+            ':url'        => trim(acScalarStr($_POST['url']      ?? '')),
+            ':icon'       => trim(acScalarStr($_POST['icon']     ?? '')),
+            ':sort_order' => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
         ];
 
         if ($data[':label_en'] === '') $errors[] = 'English label is required.';
+        if ($data[':url'] !== '' && !adminIsSafeUrl($data[':url'], true, true, false)) {
+            $errors[] = 'URL must be an http(s) URL, a safe relative path starting with "/", or "#".';
+        }
 
         if (empty($errors)) {
+            if ($hasAdminOnlyCol) {
+                $data[':admin_only'] = $adminOnly;
+            }
             if ($id) {
                 $data[':id'] = $id;
-                $db->prepare(q(
-                    "UPDATE {user_menu_items} SET label_en=:label_en, label_fr=:label_fr,
-                     url=:url, icon=:icon, sort_order=:sort_order WHERE id=:id"
-                ))->execute($data);
+                $sql = $hasAdminOnlyCol
+                    ? "UPDATE {user_menu_items} SET label_en=:label_en, label_fr=:label_fr,
+                       url=:url, icon=:icon, sort_order=:sort_order, admin_only=:admin_only WHERE id=:id"
+                    : "UPDATE {user_menu_items} SET label_en=:label_en, label_fr=:label_fr,
+                       url=:url, icon=:icon, sort_order=:sort_order WHERE id=:id";
+                $db->prepare(q($sql))->execute($data);
             } else {
-                $db->prepare(q(
-                    "INSERT INTO {user_menu_items} (type, label_en, label_fr, url, icon, sort_order)
-                     VALUES ('link', :label_en, :label_fr, :url, :icon, :sort_order)"
-                ))->execute($data);
+                $sql = $hasAdminOnlyCol
+                    ? "INSERT INTO {user_menu_items} (type, label_en, label_fr, url, icon, sort_order, admin_only)
+                       VALUES ('link', :label_en, :label_fr, :url, :icon, :sort_order, :admin_only)"
+                    : "INSERT INTO {user_menu_items} (type, label_en, label_fr, url, icon, sort_order)
+                       VALUES ('link', :label_en, :label_fr, :url, :icon, :sort_order)";
+                $db->prepare(q($sql))->execute($data);
             }
             flash($id ? 'Link updated.' : 'Link added.');
             redirect(BASE_URL . '/admin/user-menu');
@@ -61,6 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'url'        => $data[':url'],
             'icon'       => $data[':icon'],
             'sort_order' => $data[':sort_order'],
+            'admin_only' => $adminOnly,
         ]);
     }
 }
@@ -93,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="col-md-8">
                 <label class="form-label">URL</label>
                 <input type="text" name="url" class="form-control"
-                       placeholder="/pages/account.php or https://..."
+                       placeholder="/pages/account or https://..."
                        value="<?= h($row['url']) ?>">
             </div>
             <div class="col-md-4">
@@ -103,6 +128,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="col-12">
                 <?php adminIconField((string)$row['icon'], ['fallback' => 'link', 'placeholder' => 'link']); ?>
             </div>
+            <?php if ($hasAdminOnlyCol): ?>
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="admin_only" name="admin_only" value="1"
+                           <?= !empty($row['admin_only']) ? 'checked' : '' ?>>
+                    <label class="form-check-label" for="admin_only">Admin only</label>
+                    <div class="form-text">Only displayed to users who can access the admin panel.</div>
+                </div>
+            </div>
+            <?php endif; ?>
         </div>
         <div class="d-flex gap-2">
             <button type="submit" class="btn btn-sm btn-primary-altered">

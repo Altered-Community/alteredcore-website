@@ -1,0 +1,760 @@
+@use '@angular/cdk/overlay-prebuilt.css';
+
+.cdk-overlay-container {
+  z-index: var(--ac-z-overlay);
+}
+
+/* Document reboot & scrollbar styling for the unified Angular 22 Full-SPA (replaces Bootstrap reboot). */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  overflow-x: clip;
+}
+
+body {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  background: var(--ac-color-bg-app);
+  color: var(--ac-color-text);
+  font: var(--ac-font-body);
+  font-weight: 400;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+
+:where(button, [role='button']) {
+  cursor: pointer;
+}
+
+:where(button:disabled) {
+  cursor: default;
+}
+
+:where(h1, h2, h3, h4, h5, h6, p, figure, blockquote) {
+  margin-top: 0;
+}
+
+:where(a) {
+  text-decoration: none;
+}
+
+/* Keep inline editorial/CMS links distinguishable without relying on colour alone (WCAG 1.4.1). */
+:where(.ac-prose, .news-detail-content, ac-rich-content) :where(a:not(.ac-button, .ac-chip, .ac-badge, .ac-menu__item, .ac-list__item, .btn, [class*='btn-'], .card, .altered-card-embed)) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: from-font;
+}
+
+button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+img {
+  max-width: 100%;
+}
+
+button.badge-category {
+  border: 0;
+  cursor: pointer;
+}
+
+ac-icon > :is(.fak, .fa-kit) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 1em;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Alert blocks in admin-authored TinyMCE rich content */
+.alert {
+  --ac-alert-bg: var(--ac-color-info-soft);
+  --ac-alert-color: var(--ac-color-info);
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ac-radius-lg);
+  background: var(--ac-alert-bg);
+  color: var(--ac-alert-color);
+  font: var(--ac-font-body);
+  font-weight: 500;
+
+  a {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+  }
+}
+
+.alert-primary,
+.alert-info {
+  --ac-alert-bg: var(--ac-color-info-soft);
+  --ac-alert-color: var(--ac-color-info);
+}
+
+.alert-success {
+  --ac-alert-bg: var(--ac-color-success-soft);
+  --ac-alert-color: var(--ac-color-success);
+}
+
+.alert-warning {
+  --ac-alert-bg: var(--ac-color-warning-soft);
+  --ac-alert-color: var(--ac-color-warning);
+}
+
+.alert-danger {
+  --ac-alert-bg: var(--ac-color-danger-soft);
+  --ac-alert-color: var(--ac-color-danger);
+}
+
+.alert-secondary,
+.alert-light,
+.alert-dark {
+  --ac-alert-bg: var(--ac-color-track);
+  --ac-alert-color: var(--ac-color-text-2);
+}
+
+/* Compatibility styles for CMS pages, TinyMCE HTML, and [btn] / [section-title] shortcodes */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-1-5);
+  min-height: var(--ac-control-md);
+  padding: 0 var(--ac-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--ac-radius-control);
+  background: transparent;
+  color: var(--ac-color-text);
+  font: var(--ac-font-body-strong);
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--ac-duration-fast), border-color var(--ac-duration-fast), color var(--ac-duration-fast);
+}
+
+.btn-sm {
+  min-height: var(--ac-control-sm);
+  padding: 0 var(--ac-space-3);
+  border-radius: var(--ac-radius-md);
+  font: var(--ac-font-small);
+  font-weight: 700;
+}
+
+.btn-lg {
+  min-height: var(--ac-control-lg);
+  padding: 0 var(--ac-space-5);
+}
+
+.btn-primary,
+.btn-primary-altered {
+  background: var(--ac-color-primary);
+  border-color: var(--ac-color-primary);
+  color: var(--ac-color-on-primary);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ac-color-primary-strong);
+      border-color: var(--ac-color-primary-strong);
+      color: var(--ac-color-on-primary);
+    }
+  }
+}
+
+.btn-secondary,
+.btn-light,
+.btn-outline-secondary,
+.btn-outline-dark {
+  background: var(--ac-color-surface);
+  border-color: var(--ac-color-border-control);
+  color: var(--ac-color-text);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ac-color-bg-subtle);
+      color: var(--ac-color-text);
+    }
+  }
+}
+
+.btn-outline-primary {
+  background: var(--ac-color-surface);
+  border-color: var(--ac-color-primary-border);
+  color: var(--ac-color-primary);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ac-color-primary-soft);
+      border-color: var(--ac-color-primary);
+      color: var(--ac-color-primary-strong);
+    }
+  }
+}
+
+.btn-danger,
+.btn-outline-danger {
+  background: var(--ac-color-surface);
+  border-color: var(--ac-color-border-control);
+  color: var(--ac-color-required);
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--ac-color-danger-soft);
+      border-color: var(--ac-color-required);
+      color: var(--ac-color-required);
+    }
+  }
+}
+
+.btn-link {
+  color: var(--ac-color-link);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--ac-color-surface);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-card);
+  color: var(--ac-color-text);
+}
+
+.card-header {
+  padding: var(--ac-space-3) var(--ac-space-4);
+  background: var(--ac-color-bg-subtle);
+  border-bottom: 1px solid var(--ac-color-divider);
+  border-radius: calc(var(--ac-radius-card) - 1px) calc(var(--ac-radius-card) - 1px) 0 0;
+  font-weight: 700;
+}
+
+.card-body {
+  flex: 1 1 auto;
+  padding: var(--ac-space-4);
+}
+
+.card-footer {
+  padding: var(--ac-space-3) var(--ac-space-4);
+  background: var(--ac-color-bg-subtle);
+  border-top: 1px solid var(--ac-color-divider);
+  border-radius: 0 0 calc(var(--ac-radius-card) - 1px) calc(var(--ac-radius-card) - 1px);
+}
+
+.card-title {
+  margin-bottom: var(--ac-space-2);
+  font: var(--ac-font-heading);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: var(--ac-space-4);
+  color: var(--ac-color-text);
+
+  :is(th, td) {
+    padding: var(--ac-space-2) var(--ac-space-3);
+    border-bottom: 1px solid var(--ac-color-divider);
+    text-align: left;
+  }
+
+  > thead th {
+    color: var(--ac-color-text-muted);
+    font: var(--ac-font-overline);
+    text-transform: uppercase;
+    letter-spacing: var(--ac-letter-spacing-overline);
+  }
+}
+
+.table-sm :is(th, td) {
+  padding: var(--ac-space-1-5) var(--ac-space-2);
+}
+
+.table-dark {
+  color: inherit;
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  padding: var(--ac-space-1) var(--ac-space-2);
+  border-radius: var(--ac-radius-pill);
+  font: var(--ac-font-caption);
+  line-height: 1;
+}
+
+.container,
+.container-fluid {
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--ac-page-padding);
+}
+
+.container {
+  max-width: var(--ac-site-max-width);
+}
+
+/* Lightweight Bootstrap-compatible 12-column grid & utility classes for admin-authored CMS HTML.
+   Uses Bootstrap's negative-margin + column-padding gutter model (not flex column-gap) so CMS/plugin
+   stylesheets that override column percentages summing to 100% (e.g. 22.5% + 77.5% on Quick Rules)
+   stay side-by-side instead of wrapping onto a second line. */
+.row {
+  --ac-gutter-x: var(--ac-space-6);
+  --ac-gutter-y: 0px;
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline: calc(-0.5 * var(--ac-gutter-x));
+  row-gap: var(--ac-gutter-y);
+}
+
+.row > * {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 100%;
+  padding-inline: calc(0.5 * var(--ac-gutter-x));
+  min-width: 0;
+}
+
+.row.g-0 { --ac-gutter-x: 0px; --ac-gutter-y: 0px; }
+.row.g-1 { --ac-gutter-x: var(--ac-space-1); --ac-gutter-y: var(--ac-space-1); }
+.row.g-2 { --ac-gutter-x: var(--ac-space-2); --ac-gutter-y: var(--ac-space-2); }
+.row.g-3 { --ac-gutter-x: var(--ac-space-4); --ac-gutter-y: var(--ac-space-4); }
+.row.g-4 { --ac-gutter-x: var(--ac-space-6); --ac-gutter-y: var(--ac-space-6); }
+.row.gx-0 { --ac-gutter-x: 0px; }
+.row.gx-2 { --ac-gutter-x: var(--ac-space-2); }
+.row.gx-3 { --ac-gutter-x: var(--ac-space-4); }
+.row.gx-4 { --ac-gutter-x: var(--ac-space-6); }
+.row.gy-2 { --ac-gutter-y: var(--ac-space-2); }
+.row.gy-3 { --ac-gutter-y: var(--ac-space-4); }
+.row.gy-4 { --ac-gutter-y: var(--ac-space-6); }
+
+.row > .col { flex: 1 0 0%; width: auto; }
+.row > .col-auto { flex: 0 0 auto; width: auto; }
+
+$grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+
+@mixin col-base-rules {
+  @each $n in $grid-cols {
+    .col-#{$n} {
+      flex: 0 0 auto;
+      width: calc(#{$n} * 100% / 12);
+    }
+  }
+}
+
+@mixin col-rules($prefix) {
+  .row > .col-#{$prefix} {
+    flex: 1 0 0%;
+    width: auto;
+  }
+  .row > .col-#{$prefix}-auto {
+    flex: 0 0 auto;
+    width: auto;
+  }
+  @each $n in $grid-cols {
+    .col-#{$prefix}-#{$n} {
+      flex: 0 0 auto;
+      width: calc(#{$n} * 100% / 12);
+    }
+  }
+}
+
+@include col-base-rules;
+@media (min-width: 768px) { @include col-rules(sm); }
+@media (min-width: 768px) { @include col-rules(md); }
+@media (min-width: 1200px) { @include col-rules(lg); }
+@media (min-width: 1200px) { @include col-rules(xl); }
+
+.d-none { display: none; }
+.d-flex { display: flex; }
+.d-block { display: block; }
+.d-inline { display: inline; }
+.d-inline-block { display: inline-block; }
+.d-inline-flex { display: inline-flex; }
+
+@media (min-width: 768px) {
+  .d-md-none { display: none; }
+  .d-md-block { display: block; }
+  .d-md-flex { display: flex; }
+  .d-md-inline-flex { display: inline-flex; }
+}
+
+@media (min-width: 1200px) {
+  .d-lg-none { display: none; }
+  .d-lg-block { display: block; }
+  .d-lg-flex { display: flex; }
+  .d-lg-inline-flex { display: inline-flex; }
+}
+
+.flex-column { flex-direction: column; }
+.flex-wrap { flex-wrap: wrap; }
+.flex-shrink-0 { flex-shrink: 0; }
+.align-items-center { align-items: center; }
+.align-items-start { align-items: flex-start; }
+.align-items-end { align-items: flex-end; }
+.align-items-baseline { align-items: baseline; }
+.justify-content-between { justify-content: space-between; }
+.justify-content-center { justify-content: center; }
+/* Bootstrap 5 spacing scale: 1=4px, 2=8px, 3=16px, 4=24px, 5=48px (matches .row.g-* and admin preview). */
+.gap-1 { gap: var(--ac-space-1); }
+.gap-2 { gap: var(--ac-space-2); }
+.gap-3 { gap: var(--ac-space-4); }
+.gap-4 { gap: var(--ac-space-6); }
+
+.m-0 { margin: 0; }
+.mx-auto { margin-inline: auto; }
+.my-2 { margin-block: var(--ac-space-2); }
+.my-3 { margin-block: var(--ac-space-4); }
+.my-4 { margin-block: var(--ac-space-6); }
+.mt-1 { margin-top: var(--ac-space-1); }
+.mt-2 { margin-top: var(--ac-space-2); }
+.mt-3 { margin-top: var(--ac-space-4); }
+.mt-4 { margin-top: var(--ac-space-6); }
+.mt-5 { margin-top: var(--ac-space-12); }
+.mb-0 { margin-bottom: 0; }
+.mb-1 { margin-bottom: var(--ac-space-1); }
+.mb-2 { margin-bottom: var(--ac-space-2); }
+.mb-3 { margin-bottom: var(--ac-space-4); }
+.mb-4 { margin-bottom: var(--ac-space-6); }
+.mb-5 { margin-bottom: var(--ac-space-12); }
+.ms-1 { margin-left: var(--ac-space-1); }
+.ms-2 { margin-left: var(--ac-space-2); }
+.me-1 { margin-right: var(--ac-space-1); }
+.me-2 { margin-right: var(--ac-space-2); }
+.p-0 { padding: 0; }
+.p-2 { padding: var(--ac-space-2); }
+.p-3 { padding: var(--ac-space-4); }
+.p-4 { padding: var(--ac-space-6); }
+.p-5 { padding: var(--ac-space-12); }
+.pt-3 { padding-top: var(--ac-space-4); }
+.py-2 { padding-block: var(--ac-space-2); }
+.py-3 { padding-block: var(--ac-space-4); }
+.py-4 { padding-block: var(--ac-space-6); }
+.py-5 { padding-block: var(--ac-space-12); }
+.px-0 { padding-inline: 0; }
+.px-2 { padding-inline: var(--ac-space-2); }
+.px-3 { padding-inline: var(--ac-space-4); }
+.px-4 { padding-inline: var(--ac-space-6); }
+
+@media (min-width: 768px) {
+  .p-md-4 { padding: var(--ac-space-6); }
+  .p-md-5 { padding: var(--ac-space-12); }
+}
+
+.w-100 { width: 100%; }
+.h-100 { height: 100%; }
+.h-auto { height: auto; }
+.float-right { float: right; }
+.list-unstyled { list-style: none; padding-left: 0; }
+.img-fluid { max-width: 100%; height: auto; }
+.rounded { border-radius: var(--ac-radius-control); }
+.rounded-circle { border-radius: 50%; }
+.rounded-pill { border-radius: var(--ac-radius-pill); }
+.fw-bold { font-weight: 700; }
+.fs-5 { font-size: var(--ac-font-size-title-sm); }
+.small { font-size: var(--ac-font-size-small); }
+.lead { font-size: var(--ac-font-size-title); font-weight: 300; line-height: 1.5; }
+.h1 { font: var(--ac-font-display); letter-spacing: var(--ac-letter-spacing-display); }
+.h2 { font: var(--ac-font-title); letter-spacing: var(--ac-letter-spacing-display); }
+.h3 { font-size: var(--ac-font-size-title-sm); font-weight: 800; line-height: 1.25; }
+.h4 { font: var(--ac-font-heading); }
+.h5 { font-size: var(--ac-font-size-prose); font-weight: 700; line-height: 1.3; }
+.h6 { font-size: var(--ac-font-size-body-strong); font-weight: 700; line-height: 1.35; }
+.text-uppercase { text-transform: uppercase; }
+.text-lowercase { text-transform: lowercase; }
+.text-capitalize { text-transform: capitalize; }
+.text-center { text-align: center; }
+.text-muted, .text-secondary { color: var(--ac-color-text-muted); }
+.text-primary { color: var(--ac-color-primary); }
+.text-success { color: var(--ac-color-success); }
+.text-danger { color: var(--ac-color-required); }
+.text-warning { color: var(--ac-color-warning); }
+
+:where(hr) {
+  margin: var(--ac-space-4) 0;
+  border: 0;
+  border-top: 1px solid var(--ac-color-divider);
+  opacity: 1;
+}
+
+:where(ac-rich-content h1) {
+  font: var(--ac-font-display);
+  letter-spacing: var(--ac-letter-spacing-display);
+}
+
+:where(ac-rich-content h2) {
+  font: var(--ac-font-title);
+  letter-spacing: var(--ac-letter-spacing-display);
+}
+
+:where(ac-rich-content h3) {
+  font-size: var(--ac-font-size-title-sm);
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+:where(ac-rich-content h4) {
+  font: var(--ac-font-heading);
+}
+
+/* Custom-themed CMS sections (e.g. dark dashboard wrappers like .sdu-wrap) inherit their container text color. */
+:where(ac-rich-content:not(.ac-prose) * :is(h1, h2, h3, h4, h5, h6)) {
+  color: inherit;
+}
+
+:where(ac-rich-content > :is(h1, h2, h3, h4, h5, h6), ac-rich-content.ac-prose :is(h1, h2, h3, h4, h5, h6)) {
+  color: var(--ac-color-text);
+}
+
+:where(*) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ac-color-scrollbar) transparent;
+}
+
+@supports not (scrollbar-color: auto) {
+  :where(::-webkit-scrollbar) {
+    width: 8px;
+    height: 8px;
+  }
+  :where(::-webkit-scrollbar-track) {
+    background: transparent;
+  }
+  :where(::-webkit-scrollbar-thumb) {
+    border: 2px solid transparent;
+    border-radius: var(--ac-radius-sm);
+    background: var(--ac-color-scrollbar) padding-box;
+  }
+  @media (hover: hover) {
+    :where(::-webkit-scrollbar-thumb:hover) {
+      background-color: var(--ac-color-scrollbar-hover);
+    }
+  }
+}
+
+/* Placeholder hatching for card / hero / extension visuals while art loads. */
+.ac-hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ac-color-on-strong) 8%, transparent) 0 2px,
+    transparent 2px 11px
+  );
+}
+
+/* CDK overlay: scrim + panel classes used by AcOverlayService. */
+.ac-overlay-backdrop {
+  background: var(--ac-color-scrim);
+}
+
+.cdk-overlay-pane.ac-overlay-pane--sheet {
+  align-self: flex-end;
+}
+
+/*
+ * On-screen keyboard (KeyboardInsetTracker, ui/overlay/keyboard-inset.ts): the browser draws it over the page and
+ * `100dvh` doesn't shrink, so the sheet or the full-screen page rises above it, at the height it leaves.
+ */
+.cdk-global-overlay-wrapper:has(> .ac-overlay-pane--sheet, > .ac-overlay-pane--fullscreen) {
+  box-sizing: border-box;
+  padding-bottom: var(--ac-keyboard-inset, 0px);
+}
+
+/* Its top: the visible area may start below the top of the page (iOS scrolls it to the focused field). */
+.cdk-overlay-container[data-ac-keyboard] .cdk-overlay-pane.ac-overlay-pane--fullscreen {
+  align-self: flex-end;
+}
+
+.ac-overlay-pane .cdk-dialog-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: inherit;
+  outline: none;
+}
+
+.ac-overlay-pane--dialog {
+  max-height: min(90dvh, 900px);
+}
+
+.ac-overlay-pane--dialog.ac-overlay-pane--bare {
+  max-height: min(calc(100dvh - 2 * var(--ac-space-4)), 920px);
+}
+
+.ac-overlay-pane--dialog.ac-overlay-pane--fill {
+  max-height: none;
+}
+
+.ac-overlay-pane--sheet {
+  max-height: calc(var(--ac-visible-height, 100dvh) - 48px);
+}
+
+.ac-overlay-pane ac-overlay-container {
+  flex: 1 1 auto;
+}
+
+/* Overlay content components: host + scrolling body + footer, identical in window and sheet. */
+.ac-overlay-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.ac-overlay-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--ac-space-4) var(--ac-space-5);
+}
+
+.ac-overlay-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3) var(--ac-space-5);
+  border-top: 1px solid var(--ac-color-border);
+}
+
+.ac-overlay-footer .note {
+  font-size: var(--ac-font-size-small);
+  color: var(--ac-color-text-muted);
+  margin-right: auto;
+}
+
+.ac-overlay--sheet .ac-overlay-footer,
+.ac-overlay--fullscreen .ac-overlay-footer {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--ac-space-3) var(--ac-space-4) var(--ac-space-5);
+}
+
+.ac-overlay--sheet .ac-overlay-footer .note,
+.ac-overlay--fullscreen .ac-overlay-footer .note {
+  margin: 0;
+  text-align: center;
+}
+
+.ac-overlay--sheet .ac-overlay-footer .secondary-action,
+.ac-overlay--fullscreen .ac-overlay-footer .secondary-action {
+  order: 1;
+  height: var(--ac-control-lg);
+}
+
+/* Legacy CMS shortcode card embed styling */
+.altered-card-embed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  cursor: pointer;
+}
+
+/* Global hooks replacing host-scoped deep-piercing combinators (WNC-101). */
+ac-rich-content img {
+  max-width: 100%;
+  height: auto;
+  filter: var(--ac-rich-img-filter, none);
+}
+
+ac-app-bar .actions > .ac-skeleton--circle {
+  --ac-skeleton-width: 36px;
+  margin: 0 var(--ac-space-1);
+}
+
+.ac-input-icon > ac-icon > .ac-icon {
+  position: absolute;
+  left: var(--ac-space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ac-color-text-muted);
+  pointer-events: none;
+}
+
+.ac-input-icon .clear .ac-icon {
+  position: static;
+  transform: none;
+}
+
+ac-input .ac-field__label,
+ac-textarea .ac-field__label {
+  font-size: var(--ac-field-label-size, var(--ac-font-size-small));
+  font-weight: var(--ac-field-label-weight, 700);
+}
+
+ac-input .ac-field__required,
+ac-textarea .ac-field__required {
+  color: var(--ac-field-required-color, var(--ac-color-required));
+}
+
+/* Keep the site footer below the first viewport while a route renders loading skeletons so arriving content never causes footer CLS. */
+ac-site-shell .site-wrapper:has(.ac-skeleton) {
+  min-height: 100dvh;
+}
+
+/* Visual polish for legacy dark-palette CMS dashboards adapted by AcRichContent (tokens live in design-system/tokens/tokens.css). */
+ac-rich-content.ac-cms-themed {
+  color: var(--ac-cms-text);
+
+  [class$='-tabbar'] {
+    top: var(--topbar-h, var(--ac-header-height, 60px));
+    border: 1px solid var(--ac-cms-border);
+    border-radius: var(--ac-radius-card);
+    box-shadow: var(--ac-shadow-e1);
+  }
+
+  :is([class$='-stat'], [class$='-kpi'], [class$='-chart-wrap'], [class$='-card'], [class$='-pie-card'], [class$='-section']) {
+    box-shadow: var(--ac-cms-shadow);
+    color: var(--ac-cms-text);
+  }
+
+  [class$='-section-title'] {
+    color: var(--ac-cms-text);
+
+    .hl {
+      color: var(--ac-cms-gold);
+    }
+  }
+
+  [class$='-tab'][data-faction='axiom'] { color: var(--ac-cms-fc-axiom); }
+  [class$='-tab'][data-faction='bravos'] { color: var(--ac-cms-fc-bravos); }
+  [class$='-tab'][data-faction='lyra'] { color: var(--ac-cms-fc-lyra); }
+  [class$='-tab'][data-faction='muna'] { color: var(--ac-cms-fc-muna); }
+  [class$='-tab'][data-faction='ordis'] { color: var(--ac-cms-fc-ordis); }
+  [class$='-tab'][data-faction='yzmir'] { color: var(--ac-cms-fc-yzmir); }
+
+  [class$='-tab'][data-faction='axiom'].active { border-bottom-color: var(--ac-cms-fc-axiom); }
+  [class$='-tab'][data-faction='bravos'].active { border-bottom-color: var(--ac-cms-fc-bravos); }
+  [class$='-tab'][data-faction='lyra'].active { border-bottom-color: var(--ac-cms-fc-lyra); }
+  [class$='-tab'][data-faction='muna'].active { border-bottom-color: var(--ac-cms-fc-muna); }
+  [class$='-tab'][data-faction='ordis'].active { border-bottom-color: var(--ac-cms-fc-ordis); }
+  [class$='-tab'][data-faction='yzmir'].active { border-bottom-color: var(--ac-cms-fc-yzmir); }
+
+  #sdc-faction-axiom .sdc-faction-title { color: var(--ac-cms-fc-axiom); }
+  #sdc-faction-bravos .sdc-faction-title { color: var(--ac-cms-fc-bravos); }
+  #sdc-faction-lyra .sdc-faction-title { color: var(--ac-cms-fc-lyra); }
+  #sdc-faction-muna .sdc-faction-title { color: var(--ac-cms-fc-muna); }
+  #sdc-faction-ordis .sdc-faction-title { color: var(--ac-cms-fc-ordis); }
+  #sdc-faction-yzmir .sdc-faction-title { color: var(--ac-cms-fc-yzmir); }
+
+  :is(.sdc-faction-group, .sdc-faction-section, .sdc-hero-section, .fc-format-group, .fc-format-section) {
+    scroll-margin-top: calc(var(--ac-header-height, 60px) + 72px);
+  }
+}

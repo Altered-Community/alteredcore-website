@@ -1,0 +1,30 @@
+/*
+ * Field and label: .ac-field / .ac-input / .ac-input-icon (field.css + styles.scss);
+ * list: .ac-listbox__panel--suggestions (listbox.css).
+ */
+.wrap {
+  position: relative;
+}
+.ac-input.has-clear {
+  padding-right: var(--ac-hit-min);
+  text-overflow: ellipsis;
+}
+.clear {
+  position: absolute;
+  right: var(--ac-space-1);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--ac-hit-min);
+  height: var(--ac-hit-min);
+  border: none;
+  background: none;
+  color: var(--ac-color-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+/* In the CDK overlay pane, as wide as the field (280 px at least: listbox.css). */
+.ac-listbox__panel {
+  width: 100%;
+}

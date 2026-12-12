@@ -46,40 +46,60 @@ if ($id) {
 
 $errors = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
-        // Card image via picker
-        $oldImage    = $entry['image'] ?? null;
-        $pickedImage = trim($_POST['image_picker'] ?? '');
-        if ($pickedImage !== '' && !preg_match('#^uploads/[a-zA-Z0-9/_.-]+$#', $pickedImage)) {
-            $pickedImage = '';
+        // Card image via picker (strictly validated inside uploads/community-builders/, ADM-004)
+        $oldImage = $entry['image'] ?? null;
+        $rawImage = trim(acScalarStr($_POST['image_picker'] ?? ''));
+        $newImage = null;
+        if ($rawImage !== '') {
+            $validated = adminValidateUploadPath($rawImage, ['community-builders'], ADMIN_UPLOAD_IMAGE_EXTS, true);
+            if ($validated === null) {
+                $errors[] = 'Invalid image path.';
+            } else {
+                $newImage = $validated;
+            }
+        } elseif (!empty($oldImage) && !adminCanDelete()) {
+            $newImage = $oldImage;
         }
-        $newImage = $pickedImage !== '' ? $pickedImage : null;
 
-        // Deckbuilder logo via picker
-        $oldLogo    = $entry['deckbuilder_logo'] ?? null;
-        $pickedLogo = trim($_POST['deckbuilder_logo_picker'] ?? '');
-        if ($pickedLogo !== '' && !preg_match('#^uploads/[a-zA-Z0-9/_.-]+$#', $pickedLogo)) {
-            $pickedLogo = '';
+        // Deckbuilder logo via picker (strictly validated inside uploads/community-builders/, ADM-004)
+        $oldLogo = $entry['deckbuilder_logo'] ?? null;
+        $rawLogo = trim(acScalarStr($_POST['deckbuilder_logo_picker'] ?? ''));
+        $newLogo = null;
+        if ($rawLogo !== '') {
+            $validatedLogo = adminValidateUploadPath($rawLogo, ['community-builders'], ADMIN_UPLOAD_IMAGE_EXTS, true);
+            if ($validatedLogo === null) {
+                $errors[] = 'Invalid deckbuilder logo path.';
+            } else {
+                $newLogo = $validatedLogo;
+            }
+        } elseif (!empty($oldLogo) && !adminCanDelete()) {
+            $newLogo = $oldLogo;
         }
-        $newLogo = $pickedLogo !== '' ? $pickedLogo : null;
 
         $data = [
-            'title'               => trim($_POST['title']   ?? ''),
-            'desc_en'             => trim($_POST['desc_en']  ?? '') ?: null,
-            'desc_fr'             => trim($_POST['desc_fr']  ?? '') ?: null,
-            'url'                 => trim($_POST['url']      ?? ''),
+            'title'               => trim(acScalarStr($_POST['title']   ?? '')),
+            'desc_en'             => trim(acScalarStr($_POST['desc_en'] ?? '')) ?: null,
+            'desc_fr'             => trim(acScalarStr($_POST['desc_fr'] ?? '')) ?: null,
+            'url'                 => trim(acScalarStr($_POST['url']     ?? '')),
             'image'               => $newImage,
-            'deckbuilder_url'     => trim($_POST['deckbuilder_url'] ?? '') ?: null,
+            'deckbuilder_url'     => trim(acScalarStr($_POST['deckbuilder_url'] ?? '')) ?: null,
             'deckbuilder_logo'    => $newLogo,
             'deckbuilder_enabled' => isset($_POST['deckbuilder_enabled']) ? 1 : 0,
             'is_visible'          => adminCanPublish() ? (isset($_POST['is_visible']) ? 1 : 0) : 0,
-            'sort_order'          => (int)($_POST['sort_order'] ?? 0),
+            'sort_order'          => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
         ];
 
         if ($data['title'] === '') $errors[] = 'Title is required.';
-        if ($data['url']   === '' || !filter_var($data['url'], FILTER_VALIDATE_URL)) $errors[] = 'A valid URL is required.';
+        if ($data['url']   === '' || !adminIsSafeHttpUrl($data['url'])) $errors[] = 'A valid http(s) URL is required.';
+        if ($data['deckbuilder_url'] !== null) {
+            $probeUrl = str_replace('{deck_id}', '00000000-0000-0000-0000-000000000000', $data['deckbuilder_url']);
+            if (!adminIsSafeHttpUrl($probeUrl)) {
+                $errors[] = 'Deck editor URL must be a valid http(s) URL.';
+            }
+        }
 
         if (empty($errors)) {
             if ($id) {
@@ -118,6 +138,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <h1><i class="fa-solid fa-pen me-2"></i><?= $id ? 'Edit entry' : 'Add entry' ?></h1>
     <a href="<?= BASE_URL ?>/admin/community-builders" class="btn btn-outline-secondary btn-sm">← Back</a>
 </div>
+
+<?php if (!FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')): ?>
+<div class="alert alert-warning d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
+    <span><?= ac_icon('triangle-alert', 'me-2') ?>Feature <strong>Re:Builder</strong> is currently inactive — its public pages, API endpoints, and overlays are disabled.</span>
+    <?php if (adminHasSection('features')): ?>
+    <a href="<?= h(BASE_URL . '/admin/features') ?>" class="btn btn-sm btn-outline-secondary flex-shrink-0">Manage features</a>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
 
 <?php if ($errors): ?>
     <div class="alert alert-danger">
@@ -159,12 +188,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h6 class="fw-bold mb-3">Description</h6>
         <div class="row g-3">
             <div class="col-md-6">
-                <label class="form-label"><i class="fi fi-gb me-1"></i> English</label>
+                <label class="form-label"><span class="ac-badge ac-badge--blue me-1">EN</span> English</label>
                 <textarea name="desc_en" class="form-control" rows="3"
                           maxlength="500"><?= h($entry['desc_en'] ?? '') ?></textarea>
             </div>
             <div class="col-md-6">
-                <label class="form-label"><i class="fi fi-fr me-1"></i> Français</label>
+                <label class="form-label"><span class="ac-badge ac-badge--blue me-1">FR</span> Français</label>
                 <textarea name="desc_fr" class="form-control" rows="3"
                           maxlength="500"><?= h($entry['desc_fr'] ?? '') ?></textarea>
             </div>

@@ -1,0 +1,32 @@
+/*
+ * Field, label and input are drawn by .ac-field / .ac-input / .ac-input-icon
+ * (design-system/css/components/field.css + styles.scss). Here: clear button spacing and glyph lead.
+ */
+.wrap {
+  position: relative;
+}
+.ac-input.has-clear {
+  padding-right: var(--ac-hit-min);
+  text-overflow: ellipsis;
+}
+/* An `alteredicons` symbol in the icon's place (the picture variant is drawn by the design system). */
+.glyph {
+  font-family: var(--ac-card-icons);
+  font-size: var(--ac-font-size-heading);
+  line-height: 1;
+}
+.clear {
+  position: absolute;
+  right: var(--ac-space-1);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--ac-hit-min);
+  height: var(--ac-hit-min);
+  border: none;
+  background: none;
+  color: var(--ac-color-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}

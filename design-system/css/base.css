@@ -1,20 +1,19 @@
 /*
- * AlteredCore design system — base rules: document defaults and the SPA plugin root.
- * Loaded by the shell in <head> and injected into every SPA plugin's shadow root
- * (js/altered-core-host.js), so .ac-plugin-root gets the same defaults as the page.
+ * AlteredCore design system — base rules: document defaults and the SPA root.
+ * Loaded by the document shell (`spa-entry.php`, `includes/header.php`) so the Angular SPA and legacy
+ * admin/code pages share the same document defaults.
  */
 
 /* What the browser scrolls to the top (keyboard focus, scrollIntoView, #anchors, find in page) stops under the
-   sticky site header and a plugin's sticky bar instead of behind them (WCAG 2.4.11 Focus Not Obscured). */
+   sticky site header and an SPA sticky bar instead of behind them (WCAG 2.4.11 Focus Not Obscured). */
 html {
   scroll-padding-top: calc(var(--ac-page-top) + var(--ac-scroll-top-offset));
 }
 
-/* .ac-spa-placeholder: the server's skeleton of an SPA page (includes/spa.php), shown through a slot of the plugin's
-   shadow root while the plugin loads. A plugin stylesheet that resets its host (`:host { all: initial }`) cuts what the
-   skeleton inherits from the page: without its own font and colour it turns serif once that stylesheet loads. */
+/* .ac-spa-placeholder: first-paint skeleton before the Angular SPA finishes hydrating. Setting its font and
+   background explicitly avoids any flash of unstyled defaults while stylesheets finish parsing. */
 body,
-.ac-plugin-root,
+.ac-spa-root,
 .ac-spa-placeholder {
   background: var(--ac-color-bg-app);
   color: var(--ac-color-text);
@@ -26,35 +25,35 @@ body,
 
 /* The page fills the window under the site header, and so does its skeleton: the site footer is never on the first
    screen while the page loads, where the page's content would push it down (a layout shift). */
-.ac-plugin-root,
+.ac-spa-root,
 .ac-spa-placeholder {
   display: block;
   min-height: calc(100dvh - var(--ac-page-top));
 }
 
-.ac-plugin-root *,
-.ac-plugin-root *::before,
-.ac-plugin-root *::after {
+.ac-spa-root *,
+.ac-spa-root *::before,
+.ac-spa-root *::after {
   box-sizing: border-box;
 }
 
-.ac-plugin-root :where(button, input, select, textarea) {
+.ac-spa-root :where(button, input, select, textarea) {
   font: inherit;
   color: inherit;
 }
 
 /* :where() keeps these defaults at the lowest specificity: any class (.ac-button…) wins. */
-:where(body, .ac-plugin-root) :where(h1, h2, h3, h4, h5, h6) {
+:where(body, .ac-spa-root) :where(h1, h2, h3, h4, h5, h6) {
   color: var(--ac-color-text);
   margin-top: 0;
 }
 
-:where(body, .ac-plugin-root) :where(a) {
+:where(body, .ac-spa-root) :where(a) {
   color: var(--ac-color-link);
 }
 
 @media (hover: hover) {
-  :where(body, .ac-plugin-root) :where(a:hover) {
+  :where(body, .ac-spa-root) :where(a:hover) {
     color: var(--ac-color-link-hover);
   }
 }

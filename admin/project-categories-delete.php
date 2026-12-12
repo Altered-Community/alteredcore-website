@@ -2,8 +2,8 @@
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
 requireAdmin();
-$adminSection = 'projects';
-adminSetSection('projects');
+$adminSection = 'project-categories';
+adminSetSection('project-categories');
 
 $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 if (!$id) {
@@ -21,7 +21,7 @@ if (!$cat) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '')) {
-    if (!adminCanDelete()) {
+    if (!adminHasSection($adminSection) || !adminCanDelete()) {
         flash('You do not have permission to delete.', 'error');
         redirect(BASE_URL . '/admin/project-categories');
     }

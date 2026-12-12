@@ -53,7 +53,8 @@
 .ac-listbox--sm .ac-listbox__trigger { height: var(--ac-control-sm); }
 .ac-listbox__trigger:focus-visible,
 .ac-listbox__trigger[aria-expanded='true'] {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--ac-color-primary);
   box-shadow: 0 0 0 1px var(--ac-color-primary);
 }
@@ -150,6 +151,8 @@
 }
 .ac-listbox__search input::placeholder { color: var(--ac-color-text-muted); }
 .ac-listbox__search input:focus {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   border-color: var(--ac-color-primary);
   background: var(--ac-color-surface);
 }

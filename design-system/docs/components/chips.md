@@ -88,9 +88,9 @@ Number bubble, 20 px tall, at least 20 px wide, 11 px extra-bold.
 | Class | Colours |
 |---|---|
 | (default) | inverse / on-inverse (dark bubble in light theme, light in dark) |
-| `ac-count--success` | success / on-strong |
+| `ac-count--success` | success / on-success |
 | `ac-count--soft` | track / text-2 |
-| `ac-count--danger` | danger / on-strong |
+| `ac-count--danger` | danger / on-danger |
 
 ```php
 <a class="ac-menu__item" href="…"><?= ac_icon('bell') ?> <?= h(t('nav.notifications')) ?>
@@ -126,7 +126,7 @@ counts and avatars have fixed sizes: they are labels, not targets.
 
 ## Frameworks
 
-- **Angular** (`plugins/rebuilder/app/src/app/ui/chips/`, `nav/avatar/`):
+- **Angular SPA** (`frontend/src/app/ui/chips/`, `frontend/src/app/ui/nav/avatar/`):
 
 ```html
 <ac-chip label="Axiom" [dot]="'var(--ac-faction-axiom)'" [(selected)]="axiom" />
@@ -141,19 +141,3 @@ counts and avatars have fixed sizes: they are labels, not targets.
 `selected`, `remove` output. `ac-badge`: `tone` (`blue` | `green` | `violet` | `red` | `orange` |
 `neutral`), `icon`, `size` (24 | 28). `ac-tag`: `tone`. `ac-count`: `value`, `tone` (`dark` |
 `success` | `soft` | `danger`). `ac-avatar`: `name`, `size` (28 | 32).
-
-- **React**:
-
-```tsx
-export function Chip({ selected, onToggle, dot, children }: ChipProps) {
-  return (
-    <button type="button" className="ac-chip" aria-pressed={selected} onClick={onToggle}>
-      {dot && <span className="ac-chip__dot" style={{ '--ac-chip-dot': dot } as CSSProperties} />}
-      {children}
-    </button>
-  );
-}
-
-export const Badge = ({ tone, children }: { tone?: 'blue' | 'green' | 'violet' | 'orange' | 'red'; children: ReactNode }) =>
-  <span className={cx('ac-badge', tone && `ac-badge--${tone}`)}>{children}</span>;
-```

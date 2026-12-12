@@ -44,8 +44,8 @@ already, `tabindex="0"` so that the keyboard and a tap on a touch screen can sho
 
 | Class | Effect |
 |---|---|
-| `ac-tooltip-host` | `position: relative`; shows its `ac-tooltip` on hover (devices that can hover) and on focus (`:focus`, `:focus-within`). |
-| `ac-tooltip` | Inverse bubble, small text on one line, centred above the host, with an arrow. Hidden otherwise. |
+| `ac-tooltip-host` | `position: relative`; shows its `ac-tooltip` on hover (devices that can hover) and on keyboard focus (`:focus-visible`, `:has(:focus-visible)`), dismissible with `Escape`. |
+| `ac-tooltip` | Inverse bubble, small text wrapped at `min(320px, 100vw - 32px)`, hoverable, centred above the host, with an arrow. Hidden otherwise. |
 | `ac-tooltip--start` | Aligned on the host's start edge instead of centred (a host near the edge of a narrow box). |
 | `ac-tooltip--below` | Under the host (a host at the top of a box that clips or scrolls, like a menu). |
 | `ac-masked` | Dashed underline and a help cursor: says that there is more to see. Used with `ac-tooltip-host`. |
@@ -60,5 +60,5 @@ already, `tabindex="0"` so that the keyboard and a tap on a touch screen can sho
 
 ## Frameworks
 
-- **Angular / React**: render the same markup; give each bubble a unique id for
+- **Angular SPA (`frontend/`)**: render the same markup (`ac-tooltip-host`, `ac-tooltip`, `ac-masked`); give each bubble a unique id for
   `aria-describedby`.

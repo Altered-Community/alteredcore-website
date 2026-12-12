@@ -1,0 +1,57 @@
+<footer class="az-footer site-footer">
+  <div class="site-footer-inner">
+    <div class="footer-grid">
+      @for (col of columns(); track col.index) {
+        <div class="footer-col" [class.footer-col--mobile]="col.index === 4">
+          @if (col.title) {
+            <h2 class="footer-col-title">{{ col.title }}</h2>
+          }
+          @if (col.content && col.index !== 4) {
+            <ac-rich-content class="footer-col-content" [html]="col.content" [trusted]="true" />
+          }
+          @if (col.links.length) {
+            <ul class="footer-links">
+              @for (link of col.links; track link.id) {
+                <li>
+                  @if (link.route; as route) {
+                    <a [routerLink]="route.path" [queryParams]="route.queryParams" [fragment]="route.fragment">
+                      @if (link.icon) {
+                        <ac-icon [name]="link.icon" [size]="15" />
+                      }
+                      <span>{{ link.label }}</span>
+                    </a>
+                  } @else {
+                    <a [href]="link.url" [attr.target]="link.external ? '_blank' : null" [attr.rel]="link.external ? 'noopener noreferrer' : null">
+                      @if (link.icon) {
+                        <ac-icon [name]="link.icon" [size]="15" />
+                      }
+                      <span>{{ link.label }}</span>
+                    </a>
+                  }
+                </li>
+              }
+            </ul>
+          }
+          @if (col.content && col.index === 4) {
+            <ac-rich-content class="footer-col-content" [html]="col.content" [trusted]="true" />
+          }
+        </div>
+      }
+    </div>
+
+    <div class="footer-mobile-controls">
+      <button type="button" [acIconButton]="isDark() ? 'sun' : 'moon'" [ariaLabel]="themeLabel()" (click)="toggleTheme()"></button>
+      <ac-segmented [ariaLabel]="langLabel" [options]="langOptions" [value]="langSelection()" (valueChange)="setLang($event)" />
+    </div>
+
+    <div class="footer-bottom">
+      <span>
+        &copy; {{ year }} {{ siteName() }}@if (footer().rights; as rights) { — {{ rights }}}
+        &nbsp;·&nbsp;
+        <a href="https://github.com/Altered-Community/alteredcore-website" target="_blank" rel="noopener noreferrer" i18n="@@shell.footer.madeBy">Site créé par PolluxTroy</a>
+        &nbsp;·&nbsp;
+        <a routerLink="/pages/privacy" i18n="@@shell.footer.privacy">Politique de confidentialité</a>
+      </span>
+    </div>
+  </div>
+</footer>

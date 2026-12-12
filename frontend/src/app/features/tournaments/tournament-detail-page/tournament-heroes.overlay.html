@@ -1,0 +1,17 @@
+<div class="tr-heroes-modal">
+  <div class="tr-donut" [style.background]="donutBg">
+    <div class="tr-donut-hole"></div>
+  </div>
+  <ul class="tr-chart-legend tr-chart-legend--cols2">
+    @for (seg of data.segments; track seg.key) {
+      <li>
+        <span class="tr-chart-swatch" [style.background]="seg.color"></span>
+        @if (seg.icon) {
+          <img class="tr-chart-icon" [src]="seg.icon" alt="" />
+        }
+        <span class="tr-chart-label">{{ seg.label }}</span>
+        <span class="tr-chart-count">{{ seg.count }} ({{ seg.pct }}%)</span>
+      </li>
+    }
+  </ul>
+</div>

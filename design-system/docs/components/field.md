@@ -3,7 +3,7 @@
 `css/components/field.css`.
 
 Text inputs, text areas, selects, checkboxes, radios and switches, with their label, hint and
-error message. Use them in every form of a new page or plugin.
+error message. Use them in every form of a new page or feature.
 
 Do not use a select for 2 to 5 options that the user switches between often: a [segmented
 control](segmented.md) shows them all. Do not use a switch inside a form that is saved with a
@@ -221,32 +221,16 @@ zoom); use a [segmented control](segmented.md) for a few named choices. It alway
 
 ## Frameworks
 
-- **Angular**: `<ac-input>` (inputs `label`, `ariaLabel`, `placeholder`, `type`, `icon`,
+- **Angular SPA (`frontend/src/app/ui/fields/`)**: `<ac-input>` (inputs `label`, `ariaLabel`, `placeholder`, `type`, `icon`,
   `required`, `invalid`, `clearable`, `appearance: 'default' | 'subtle'`, two-way `value`) and
-  `<ac-select>` (`options`, `label`, `ariaLabel`, `inlineLabel`, two-way `value`), in
-  `plugins/rebuilder/app/src/app/ui/fields/`. Both work with forms through a value accessor.
+  `<ac-select>` (`options`, `label`, `ariaLabel`, `inlineLabel`, two-way `value`). Both work with forms through a value accessor.
   `<ac-radio-card>` (`name`, `title`, `description`, `tag: { label, tone }`, `checked`,
   `layout: 'row' | 'stacked' | 'compact'`, `choose` output) and `<ac-file-input>` (`label`,
   `accept`, `disabled`, two-way `file`) render the classes above.
+  Use `[acTextValue]` (`ui/fields/text-value.ts`) instead of `[value]` on any `<input>` / `<textarea>` where the user types (`<ac-input>`, `<ac-textarea>`, search fields of `<ac-check-list>`, `<ac-combobox>`, `<ac-select>`, `<ac-autocomplete>`, and raw SPA text inputs): it only writes to the DOM when the value differs and never while a touch/IME keyboard is composing a word (accents, suggestions), and list key handlers ignore keys with `isComposing`.
 
 ```html
 <ac-input label="Nom du deck" [(value)]="name" [required]="true" />
 <ac-input icon="search" appearance="subtle" ariaLabel="Rechercher" [(value)]="query" [clearable]="true" />
 <ac-select label="Tri" [options]="sortOptions" [(value)]="sort" />
-```
-
-- **React**:
-
-```tsx
-export function TextField({ id, label, hint, error, ...rest }: TextFieldProps) {
-  const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
-  return (
-    <div className="ac-field">
-      <label className="ac-field__label" htmlFor={id}>{label}</label>
-      <input className="ac-input" id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...rest} />
-      {error ? <p className="ac-field__error" id={`${id}-error`}>{error}</p>
-             : hint && <p className="ac-field__hint" id={`${id}-hint`}>{hint}</p>}
-    </div>
-  );
-}
 ```
