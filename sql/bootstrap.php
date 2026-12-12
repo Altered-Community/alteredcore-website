@@ -163,15 +163,4 @@ $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($sqlDir . '/migrate.php
      . ($baseline ? ' --baseline' : '');
 boot_log('running migrations: ' . ($baseline ? 'baseline' : 'apply pending'));
 passthru($cmd, $rc);
-if ($rc !== 0) {
-    exit($rc);
-}
-
-// ── 6. Plugin migrations (transitional in PR 1 while plugins/ still exists) ──
-if (is_file($sqlDir . '/migrate_plugins.php')) {
-    $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($sqlDir . '/migrate_plugins.php')
-         . ($baseline ? ' --baseline' : '');
-    boot_log('running plugin migrations: ' . ($baseline ? 'baseline' : 'apply pending'));
-    passthru($cmd, $rc);
-}
 exit($rc);

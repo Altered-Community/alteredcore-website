@@ -876,17 +876,6 @@ CREATE TABLE IF NOT EXISTS `{prefix}plugin_tr_settings` (
 INSERT IGNORE INTO `{prefix}plugin_tr_settings` (`key`, `value`) VALUES ('api_url', '');
 INSERT IGNORE INTO `{prefix}plugin_tr_settings` (`key`, `value`) VALUES ('api_key', '');
 
--- ─── Plugins (transitional until PR 2 removes plugins/) ───────────────────────
-
-CREATE TABLE IF NOT EXISTS `{prefix}plugins` (
-    `id`               VARCHAR(100) NOT NULL PRIMARY KEY,
-    `is_active`        TINYINT(1)   NOT NULL DEFAULT 0,
-    `version`          VARCHAR(20)  DEFAULT NULL,
-    `sql_installed_at` DATETIME     DEFAULT NULL,
-    `installed_at`     DATETIME     DEFAULT CURRENT_TIMESTAMP,
-    `activated_at`     DATETIME     DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 -- ─── Feedback rate limiting ───────────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS `{prefix}feedback_rate_limit` (
