@@ -85,7 +85,7 @@ jobs:
                 if [[ "$mod_id" == "card-referential" || "$path" =~ ^features/[A-Za-z0-9_-]+/admin/ ]] && [ -f "tests/e2e/admin.spec.ts" ]; then
                   specs+=("tests/e2e/admin.spec.ts")
                 fi
-                if [[ "$path" == "$mod_root/spa-hooks.php" ]] && [ -d "frontend/e2e" ] && [ -f "tests/e2e/shell.spec.ts" ]; then
+                if [[ "$path" == "$mod_root/spa-hooks.php" ]] && [ -f "tests/e2e/shell.spec.ts" ]; then
                   specs+=("tests/e2e/shell.spec.ts")
                 fi
               else
@@ -99,9 +99,7 @@ jobs:
             if [ -f "frontend/package.json" ]; then
               frontends=("site")
             fi
-            if [ -d "frontend/e2e" ]; then
-              e2e=true
-            fi
+            e2e=true
             e2e_specs=""
           else
             if [ "${#changed_frontends[@]}" -gt 0 ]; then
