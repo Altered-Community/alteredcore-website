@@ -1,0 +1,784 @@
+<div class="ac-page ac-page--wide" id="design-system">
+  <header class="ac-page-header">
+    <div>
+      <p class="ac-text-overline">AlteredCore</p>
+      <h1 class="ac-page-header__title">Design system</h1>
+      <p class="ac-page-header__subtitle">
+        Tokens and <code>ac-*</code> components — source: <code>design-system/</code>. Switch the theme and density to check both.
+      </p>
+    </div>
+    <div class="ac-page-header__actions ds-toolbar">
+      <button type="button" class="ac-button ac-button--secondary ac-button--sm" data-theme-toggle (click)="toggleTheme()">
+        <ac-icon [name]="isDark() ? 'sun' : 'moon'" />
+        <span>{{ isDark() ? 'Light theme' : 'Dark theme' }}</span>
+      </button>
+      <div class="ac-segmented" id="ds-density" role="group" aria-label="Density">
+        <button type="button" data-density="pointer" [attr.aria-pressed]="currentDensity() === 'pointer'" (click)="setDensity('pointer')">Pointer</button>
+        <button type="button" data-density="touch" [attr.aria-pressed]="currentDensity() === 'touch'" (click)="setDensity('touch')">Touch</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="ds-section" aria-labelledby="ds-colours">
+    <h2 class="ac-section-title" id="ds-colours">Colours</h2>
+    @for (cg of colourGroups; track cg.group) {
+      <p class="ds-label">{{ cg.group }}</p>
+      <div class="ds-swatches">
+        @for (n of cg.names; track n) {
+          <div class="ds-swatch">
+            <div class="ds-swatch__chip" [style.background]="'var(--ac-color-' + n + ')'"></div>
+            <div class="ds-swatch__name">--ac-color-{{ n }}</div>
+          </div>
+        }
+      </div>
+    }
+    <p class="ds-label">Factions</p>
+    <div class="ds-swatches">
+      @for (f of factions; track f) {
+        <div class="ds-swatch">
+          <div class="ds-swatch__chip" [style.background]="'var(--ac-faction-' + f + ')'"></div>
+          <div class="ds-swatch__name">--ac-faction-{{ f }}</div>
+        </div>
+      }
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-type">
+    <h2 class="ac-section-title" id="ds-type">Typography — Figtree</h2>
+    <div class="ac-card">
+      <div class="ds-type-row"><code>--ac-font-family</code><span>Figtree, then the system UI font</span></div>
+      @for (f of fonts; track f.token) {
+        <div class="ds-type-row">
+          <code>--ac-font-{{ f.token }}</code>
+          <span [style.font]="'var(--ac-font-' + f.token + ')'">{{ f.sample }}</span>
+        </div>
+      }
+    </div>
+    <p class="ds-label">Sizes alone</p>
+    <div class="ac-card">
+      @for (fs of fontSizes; track fs) {
+        <div class="ds-type-row">
+          <code>--ac-font-size-{{ fs }}</code>
+          <span [style.font-size]="'var(--ac-font-size-' + fs + ')'">Aa — {{ fs }}</span>
+        </div>
+      }
+    </div>
+    <p class="ds-label">Text classes</p>
+    <div class="ac-card">
+      @for (tc of textClasses; track tc.cls) {
+        <div class="ds-type-row">
+          <code>.{{ tc.cls }}</code>
+          <span [class]="tc.cls">{{ tc.sample }}</span>
+        </div>
+      }
+      <div class="ds-type-row">
+        <code>.ac-prose</code>
+        <div class="ac-prose">
+          <p>
+            Prose for news and rules: <a href="#design-system">links</a>, <strong>bold</strong>, lists and headings get comfortable spacing for
+            long reading.
+          </p>
+        </div>
+      </div>
+      <div class="ds-type-row">
+        <code>.ac-sr-only</code>
+        <span>Hidden visually, read by screen readers: <span class="ac-sr-only">this text</span>(nothing shows here).</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-shape">
+    <h2 class="ac-section-title" id="ds-shape">Spacing, radii, elevation</h2>
+    <div class="ac-grid ds-shape-grid">
+      <div class="ac-card">
+        <p class="ds-label">Spacing</p>
+        <div class="ac-stack ac-stack--sm">
+          @for (sp of spaces; track sp) {
+            <div class="ac-row">
+              <code class="ds-space-code">--ac-space-{{ sp }}</code>
+              <div class="ds-box" [style.width]="'var(--ac-space-' + sp + ')'"></div>
+            </div>
+          }
+        </div>
+      </div>
+      <div class="ac-card">
+        <p class="ds-label">Radii</p>
+        <div class="ds-demo">
+          @for (r of radii; track r) {
+            <div class="ac-stack ac-stack--sm">
+              <div class="ds-radius" [style.border-radius]="'var(--ac-radius-' + r + ')'"></div>
+              <code>{{ r }}</code>
+            </div>
+          }
+        </div>
+      </div>
+      <div class="ac-card ds-elev-card">
+        <p class="ds-label">Elevation</p>
+        <div class="ds-demo">
+          @for (sh of shadows; track sh) {
+            <div class="ds-shadow" [style.box-shadow]="'var(--ac-shadow-' + sh + ')'">{{ sh }}</div>
+          }
+          <div class="ds-shadow ds-shadow--image"><span class="ds-shadow-text">on-image (text)</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-layout">
+    <h2 class="ac-section-title" id="ds-layout">Layout</h2>
+    <div class="ac-card ac-stack ac-stack--lg">
+      <p class="ac-text-muted">
+        This page is an <code>ac-page ac-page--wide</code> column; <code>ac-page--full</code> removes the max width.
+      </p>
+      <div class="ac-row ac-row--between">
+        <span class="ds-layout-box">ac-row--between: label</span>
+        <span class="ac-row"><span class="ds-layout-box">actions</span><span class="ds-layout-box">on the right</span></span>
+      </div>
+      <hr class="ac-divider" />
+      <div class="ac-row ac-row--lg">
+        <span class="ds-layout-box">ac-row--lg</span><span class="ds-layout-box">16 px gap</span><span class="ds-layout-box">wraps</span>
+      </div>
+      <div class="ac-stack ac-stack--lg ds-stack-start">
+        <span class="ds-layout-box">ac-stack--lg</span><span class="ds-layout-box">24 px gap</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-buttons">
+    <h2 class="ac-section-title" id="ds-buttons">Buttons</h2>
+    <div class="ac-card ds-sheet">
+      <div class="ds-demo">
+        <button type="button" class="ac-button"><ac-icon name="plus" /> Primary</button>
+        <button type="button" class="ac-button ac-button--secondary"><ac-icon name="copy" /> Secondary</button>
+        <button type="button" class="ac-button ac-button--ghost">Ghost</button>
+        <button type="button" class="ac-button ac-button--add"><ac-icon name="plus" /> Add</button>
+        <button type="button" class="ac-button ac-button--danger"><ac-icon name="trash-2" /> Danger</button>
+        <button type="button" class="ac-button" disabled>Disabled</button>
+        <a class="ac-button ac-button--secondary ds-discord-btn" href="#design-system"><ac-icon name="brand-discord" /> Discord</a>
+      </div>
+      <div class="ds-demo">
+        <button type="button" class="ac-button ac-button--sm">Small</button>
+        <button type="button" class="ac-button">Medium</button>
+        <button type="button" class="ac-button ac-button--lg">Large</button>
+      </div>
+      <button type="button" class="ac-button ac-button--secondary ac-button--full">Full width</button>
+      <div class="ds-demo">
+        <button type="button" class="ac-icon-button" aria-label="Settings"><ac-icon name="settings" /></button>
+        <button type="button" class="ac-icon-button ac-icon-button--ghost" aria-label="More"><ac-icon name="ellipsis" /></button>
+        <button type="button" class="ac-icon-button ac-icon-button--primary" aria-label="Add"><ac-icon name="plus" /></button>
+        <button type="button" class="ac-icon-button ac-icon-button--sm" aria-label="Close"><ac-icon name="x" /></button>
+        <button type="button" class="ac-icon-button ac-icon-button--lg" aria-label="Share"><ac-icon name="share-2" /></button>
+        <button type="button" class="ac-icon-button" aria-label="Filters">
+          <ac-icon name="sliders-horizontal" /><span class="ac-icon-button__dot"></span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-fields">
+    <h2 class="ac-section-title" id="ds-fields">Fields</h2>
+    <div class="ac-card">
+      <div class="ac-grid ds-fields-grid">
+        <div class="ac-field">
+          <label class="ac-field__label" for="ds-name">Deck name <span class="ac-field__required">*</span></label>
+          <input class="ac-input" id="ds-name" placeholder="My Axiom deck" />
+          <p class="ac-field__hint">40 characters at most.</p>
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="ds-search">Search</label>
+          <div class="ac-input-icon"><ac-icon name="search" /><input class="ac-input" id="ds-search" type="search" placeholder="Card name, effect…" /></div>
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="ds-subtle">Toolbar search (subtle)</label>
+          <div class="ac-input-icon">
+            <ac-icon name="search" /><input class="ac-input ac-input--subtle" id="ds-subtle" type="search" placeholder="Search" />
+          </div>
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="ds-forest">Leading picture</label>
+          <div class="ac-input-icon">
+            <span class="ac-input-icon__lead"><img [src]="biomeForestUrl" alt="" /></span>
+            <input class="ac-input" id="ds-forest" title="Forest" placeholder="3, 1-3, <4" />
+          </div>
+        </div>
+        <ac-select id="ds-format" label="Format" [options]="formatOptions" [(value)]="selectedFormat" />
+        <ac-select id="ds-hero" label="Hero (listbox: search, groups, dots)" [options]="heroOptions" [(value)]="selectedHero" />
+        <div class="ac-field">
+          <label class="ac-field__label" for="ds-suggest">Card (suggestions as you type)</label>
+          <div class="ac-input-icon">
+            <ac-icon name="search" />
+            <input
+              class="ac-input"
+              id="ds-suggest"
+              value="kelon"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="true"
+              aria-controls="ds-suggest-list"
+              aria-activedescendant="ds-suggest-o0"
+            />
+          </div>
+          <div class="ac-listbox__panel ac-listbox__panel--suggestions">
+            <div class="ac-listbox__list" id="ds-suggest-list" role="listbox" aria-label="Card">
+              <div class="ac-listbox__option is-active" role="option" id="ds-suggest-o0" aria-selected="false">
+                <img class="ac-listbox__thumb" [src]="sampleCommonThumbUrl()" alt="" />
+                <span class="ac-listbox__label"><mark>Kelon</mark> Elemental</span>
+                <span class="ac-listbox__meta">Common</span>
+              </div>
+              <div class="ac-listbox__option" role="option" id="ds-suggest-o1" aria-selected="false">
+                <img class="ac-listbox__thumb" [src]="sampleRareThumbUrl()" alt="" />
+                <span class="ac-listbox__label"><mark>Kelon</mark> Elemental</span>
+                <span class="ac-listbox__meta">Rare</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="ds-bad">Cost</label>
+          <input class="ac-input" id="ds-bad" value="3-" aria-invalid="true" aria-describedby="ds-bad-err" />
+          <p class="ac-field__error" id="ds-bad-err">Use a number or a range: 3, 1-3, 4+.</p>
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="ds-faction">Faction</label>
+          <input class="ac-input" id="ds-faction" value="Axiom" readonly aria-describedby="ds-faction-hint" />
+          <p class="ac-field__hint" id="ds-faction-hint">From the hero: change it on the hero.</p>
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="ds-notes">Notes</label>
+          <textarea class="ac-textarea" id="ds-notes" placeholder="Mulligan, key cards…"></textarea>
+        </div>
+        <div class="ac-file-input">
+          <label class="ac-field__label" for="ds-file">Collection export (.zip)</label>
+          <span class="ac-file-input__control">
+            <ac-icon name="upload" [size]="18" />
+            <span class="ac-file-input__name" [class.ac-file-input__name--empty]="!selectedFileName()">{{ selectedFileName() ?? 'Choose a file…' }}</span>
+            <input type="file" id="ds-file" accept=".zip,application/zip" (change)="onFileChange($event)" />
+          </span>
+        </div>
+        <div class="ac-stack ac-stack--sm">
+          <label class="ac-check"><input type="checkbox" checked /> Show unique cards</label>
+          <label class="ac-check"><input type="radio" name="ds-r" checked /> Hand</label>
+          <label class="ac-check"><input type="radio" name="ds-r" /> Reserve</label>
+          <label class="ac-switch"><input type="checkbox" role="switch" checked /> Public deck</label>
+          <label class="ac-stack ac-stack--sm">
+            Card size
+            <input type="range" class="ac-slider ds-slider-demo" min="1" max="2" step="0.1" value="1.5" aria-label="Card size" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-radio-cards">
+    <h2 class="ac-section-title" id="ds-radio-cards">Radio cards</h2>
+    <div class="ac-card ds-sheet">
+      @for (lay of radioLayouts; track lay.name) {
+        <p class="ds-label">{{ lay.name }}</p>
+        <div class="ac-grid ds-radio-grid" role="radiogroup" [attr.aria-label]="'Format (' + lay.name + ')'">
+          @for (f of radioFormats; track f.name) {
+            <label [class]="'ac-radio-card ' + lay.mod">
+              <input type="radio" [name]="'ds-format-' + lay.name" [checked]="$first" />
+              <span class="ac-radio-card__body">
+                <span class="ac-radio-card__head">
+                  <span class="ac-radio-card__title">{{ f.name }}</span>
+                  @if (lay.mod === '') {
+                    <span [class]="'ac-tag ac-tag--' + f.tone">{{ f.tag }}</span>
+                  }
+                </span>
+                <span class="ac-radio-card__desc" [attr.title]="lay.mod === 'ac-radio-card--compact' ? f.desc : null">{{ f.desc }}</span>
+                @if (lay.mod === 'ac-radio-card--stacked') {
+                  <span [class]="'ac-tag ac-tag--' + f.tone">{{ f.tag }}</span>
+                }
+              </span>
+              @if (lay.mod === 'ac-radio-card--compact') {
+                <span [class]="'ac-tag ac-tag--' + f.tone">{{ f.tag }}</span>
+              }
+            </label>
+          }
+        </div>
+      }
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-choice">
+    <h2 class="ac-section-title" id="ds-choice">Segmented control, chips, badges</h2>
+    <div class="ac-card ds-sheet">
+      <div class="ds-demo">
+        <div class="ac-segmented" role="group" aria-label="View">
+          <button type="button" aria-pressed="true"><ac-icon name="layout-grid" /> Grid</button>
+          <button type="button" aria-pressed="false"><ac-icon name="list" /> List</button>
+        </div>
+        <div class="ac-segmented" role="group" aria-label="Visibility">
+          <button type="button" aria-pressed="false">Private</button>
+          <button type="button" aria-pressed="true">Public</button>
+        </div>
+        <div class="ac-segmented" role="group" aria-label="Sort">
+          <button type="button" class="ac-segmented__icon-only" aria-pressed="true" aria-label="By type"><ac-icon name="layers" /></button>
+          <button type="button" class="ac-segmented__icon-only" aria-pressed="false" aria-label="By cost"><ac-icon name="chart-bar" /></button>
+        </div>
+        <div class="ac-segmented ac-segmented--lg" role="group" aria-label="Zone (large)">
+          <button type="button" aria-pressed="true">Hand</button>
+          <button type="button" aria-pressed="false">Reserve</button>
+        </div>
+      </div>
+      <div class="ac-segmented ac-segmented--full" role="group" aria-label="Format (full width)">
+        <button type="button" aria-pressed="true">Standard</button>
+        <button type="button" aria-pressed="false">Frontier</button>
+        <button type="button" aria-pressed="false">Singleton</button>
+      </div>
+      <div class="ds-demo">
+        @for (f of factions; track f) {
+          <button type="button" class="ac-chip" [attr.aria-pressed]="$first" [style.--ac-chip-dot]="'var(--ac-faction-' + f + ')'">
+            <span class="ac-chip__dot"></span>{{ f }}
+          </button>
+        }
+        <button type="button" class="ac-chip" aria-pressed="true"><img class="ac-chip__img" [src]="factionAxUrl" alt="" width="18" height="18" />Axiom</button>
+        <button type="button" class="ac-chip ac-chip--icon" aria-pressed="false" aria-label="Bravos" title="Bravos">
+          <img class="ac-chip__img" [src]="factionBrUrl" alt="" width="18" height="18" />
+        </button>
+        <button type="button" class="ac-chip ac-chip--square" aria-pressed="true">1–3</button>
+        <button type="button" class="ac-chip">Rare <span class="ac-chip__remove"><ac-icon name="x" [size]="14" /></span></button>
+      </div>
+      <div class="ds-demo">
+        <span class="ac-badge ac-badge--blue">Standard</span>
+        <span class="ac-badge ac-badge--violet">Frontier</span>
+        <span class="ac-badge ac-badge--green"><ac-icon name="globe" [size]="14" /> Public</span>
+        <span class="ac-badge ac-badge--orange">Draft</span>
+        <span class="ac-badge ac-badge--red">Invalid</span>
+        <span class="ac-badge ac-badge--green ac-badge--icon" role="img" aria-label="Legal" title="Legal"><ac-icon name="check" [size]="14" /></span>
+        <span class="ac-badge ac-badge--red ac-badge--icon" role="img" aria-label="Not legal" title="Not legal"><ac-icon name="x" [size]="14" /></span>
+        <span class="ac-badge">Neutral</span>
+        <span class="ac-badge ac-badge--lg ac-badge--blue">Large</span>
+        <span class="ac-badge ac-badge--dense">Dense</span>
+        <span class="ac-tag ac-tag--green">NEW</span>
+        <span class="ac-tag ac-tag--violet">UNIQUE</span>
+        <span class="ac-tag ac-tag--red">BANNED</span>
+        <span class="ac-tag ac-tag--orange">PROMO</span>
+        <span class="ac-tag">RARE</span>
+        <span class="ac-count">3</span>
+        <span class="ac-count ac-count--success">40</span>
+        <span class="ac-count ac-count--soft">12</span>
+        <span class="ac-count ac-count--danger">2</span>
+        <span class="ac-avatar">Y</span>
+        <span class="ac-avatar ac-avatar--lg">KH</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-keys">
+    <h2 class="ac-section-title" id="ds-keys">Keys</h2>
+    <div class="ac-card ds-sheet">
+      <div class="ds-demo">
+        <div class="ac-keys ds-keys-w200" role="group" aria-label="Cards of illustration 1">
+          <button type="button" class="ac-key" aria-pressed="true" aria-label="1st card">
+            <span class="ac-key__num">1<sup>st</sup></span><span class="ac-key__word">card</span>
+          </button>
+          <button type="button" class="ac-key" aria-pressed="false" aria-label="2nd card">
+            <span class="ac-key__num">2<sup>nd</sup></span><span class="ac-key__word">card</span>
+          </button>
+          <button type="button" class="ac-key" aria-pressed="false" aria-label="3rd card" disabled>
+            <span class="ac-key__num">3<sup>rd</sup></span><span class="ac-key__word">card</span>
+          </button>
+        </div>
+        <div class="ac-keys ds-keys-w140" role="group" aria-label="Cards of illustration 2 (small)">
+          <button type="button" class="ac-key ac-key--sm" aria-pressed="false" aria-label="1st card">
+            <span class="ac-key__num">1<sup>st</sup></span><span class="ac-key__word">card</span>
+          </button>
+          <button type="button" class="ac-key ac-key--sm" aria-pressed="true" aria-label="2nd card">
+            <span class="ac-key__num">2<sup>nd</sup></span><span class="ac-key__word">card</span>
+          </button>
+          <button type="button" class="ac-key ac-key--sm" aria-pressed="true" aria-label="3rd card">
+            <span class="ac-key__num">3<sup>rd</sup></span><span class="ac-key__word">card</span>
+          </button>
+        </div>
+        <div class="ac-keys ds-keys-token" role="group" aria-label="Token illustration">
+          <button type="button" class="ac-key ac-key--sm" aria-pressed="true"><span class="ac-key__label">Chosen</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-cards">
+    <h2 class="ac-section-title" id="ds-cards">Cards, lists, empty state</h2>
+    <div class="ac-grid">
+      <a class="ac-card ac-card--interactive ac-card--flush" href="#design-system">
+        <div class="ac-card__media ds-card-media-grad"></div>
+        <div class="ac-card__body">
+          <p class="ac-card__title">Sierra &amp; Oddball</p>
+          <p class="ac-card__meta">Axiom · 40 cards · updated 2 days ago</p>
+          <div class="ac-card__footer"><span class="ac-badge ac-badge--blue">Standard</span><span class="ac-badge ac-badge--green">Public</span></div>
+        </div>
+      </a>
+      <div class="ac-card ac-card--flush">
+        <ul class="ac-list">
+          <li><ac-icon name="user" /> Account</li>
+          <li><ac-icon name="layers" /> My decks <span class="ac-count ac-count--soft ds-push-end">12</span></li>
+          <li><ac-icon name="heart" /> Favourites</li>
+        </ul>
+      </div>
+      <div class="ac-card ac-card--flush">
+        <nav class="ac-list" aria-label="Account">
+          <a class="ac-list__item" href="#design-system"><ac-icon name="user" /> Profile</a>
+          <a class="ac-list__item" href="#design-system" aria-current="page"><ac-icon name="settings" /> Settings</a>
+        </nav>
+      </div>
+      <div class="ac-card ac-card--raised">
+        <p class="ac-card__title">Raised card</p>
+        <p class="ac-card__meta">No border, card shadow: floats over the page.</p>
+      </div>
+      <div class="ac-card ac-card--sm">
+        <p class="ac-card__title">Small card</p>
+        <p class="ac-card__meta">12 px padding at every width.</p>
+      </div>
+      <div class="ac-card">
+        <div class="ac-empty">
+          <ac-icon name="layers" />
+          <p class="ac-empty__title">No deck yet</p>
+          <p>Create your first deck from the card list.</p>
+          <button type="button" class="ac-button ac-button--sm"><ac-icon name="plus" /> New deck</button>
+        </div>
+      </div>
+    </div>
+    <div class="ac-grid ds-col-grid">
+      <div class="ac-collapsible">
+        <button
+          type="button"
+          class="ac-collapsible__head"
+          [attr.aria-expanded]="colOpen1()"
+          aria-controls="ds-col-1"
+          (click)="colOpen1.set(!colOpen1())"
+        >
+          <span class="ac-collapsible__chevron"><ac-icon name="chevron-down" [size]="16" /></span>
+          <span class="ac-collapsible__title">Stats</span>
+        </button>
+        <div class="ac-collapsible__body" id="ds-col-1" [hidden]="!colOpen1()"><p>Open collapsible: click the header to fold it.</p></div>
+      </div>
+      <div class="ac-card ac-card--flush">
+        <div class="ac-collapsible ac-collapsible--bare">
+          <button
+            type="button"
+            class="ac-collapsible__head"
+            [attr.aria-expanded]="colOpen2()"
+            aria-controls="ds-col-2"
+            (click)="colOpen2.set(!colOpen2())"
+          >
+            <span class="ac-collapsible__chevron"><ac-icon name="chevron-down" [size]="16" /></span>
+            <span class="ac-collapsible__title">Details (bare, closed)</span>
+          </button>
+          <div class="ac-collapsible__body" id="ds-col-2" [hidden]="!colOpen2()"><p>Inside a panel that already has a border.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-drawer">
+    <h2 class="ac-section-title" id="ds-drawer">Drawer handle and tab</h2>
+    <div class="ac-card ds-sheet">
+      <div class="ds-drawer-row">
+        @if (drawerStartOpen()) {
+          <div id="ds-drawer-live" class="ac-card ds-drawer-box">
+            <p>Filters</p>
+            <button
+              type="button"
+              class="ac-drawer-handle ac-drawer-handle--end"
+              aria-expanded="true"
+              aria-controls="ds-drawer-live"
+              aria-label="Hide the filters"
+              (click)="drawerStartOpen.set(false)"
+            >
+              <ac-icon name="chevron-left" [size]="16" />
+            </button>
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="ac-drawer-tab ac-drawer-tab--start"
+            aria-expanded="false"
+            [attr.aria-controls]="drawerStartOpen() ? 'ds-drawer-live' : null"
+            aria-label="Show the filters, 3 active"
+            (click)="drawerStartOpen.set(true)"
+          >
+            <ac-icon name="chevron-right" [size]="16" />
+            <span class="ac-drawer-tab__label">Filters</span>
+            <span class="ac-count">3</span>
+          </button>
+        }
+        <p class="ds-drawer-mid">Results</p>
+        @if (!drawerEndOpen()) {
+          <button
+            type="button"
+            class="ac-drawer-tab ac-drawer-tab--end"
+            aria-expanded="false"
+            [attr.aria-controls]="drawerEndOpen() ? 'ds-drawer-live-end' : null"
+            aria-label="Show the deck, 39 cards"
+            (click)="drawerEndOpen.set(true)"
+          >
+            <ac-icon name="chevron-left" [size]="16" />
+            <span class="ac-drawer-tab__label">Deck · 39 cards</span>
+            <ac-icon name="circle-check" [size]="16" />
+          </button>
+        } @else {
+          <div id="ds-drawer-live-end" class="ac-card ds-drawer-box">
+            <p>Deck</p>
+            <button
+              type="button"
+              class="ac-drawer-handle ac-drawer-handle--start"
+              aria-expanded="true"
+              aria-controls="ds-drawer-live-end"
+              aria-label="Hide the deck"
+              (click)="drawerEndOpen.set(false)"
+            >
+              <ac-icon name="chevron-right" [size]="16" />
+            </button>
+          </div>
+        }
+      </div>
+      <p class="ds-note">
+        Transition classes toggled around <code>&#64;starting-style</code> / close:
+        <code>.ac-drawer-enter--start</code>, <code>.ac-drawer-enter--end</code>, <code>.ac-drawer-leave--start</code>,
+        <code>.ac-drawer-leave--end</code>.
+      </p>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-nav">
+    <h2 class="ac-section-title" id="ds-nav">Navigation</h2>
+    <div class="ac-card ds-sheet">
+      <nav class="ac-breadcrumb" aria-label="Breadcrumb">
+        <a href="#design-system">Decks</a> <ac-icon name="chevron-right" [size]="14" /> <span aria-current="page">Sierra &amp; Oddball</span>
+      </nav>
+      <div class="ac-tabs ac-tabs--underline" role="tablist">
+        <button type="button" role="tab" aria-selected="true">
+          My decks <span class="ac-tabs__count">· <span class="ac-tabs__count-value">12</span></span>
+        </button>
+        <button type="button" role="tab" aria-selected="false">Community</button>
+        <button type="button" role="tab" aria-selected="false">Favourites</button>
+        <button type="button" role="tab" aria-selected="false" disabled>Archived</button>
+      </div>
+      <div class="ac-tabs ac-tabs--underline ac-tabs--fill" role="tablist">
+        <button type="button" role="tab" aria-selected="true">Cards</button>
+        <button type="button" role="tab" aria-selected="false">Decklist</button>
+        <button type="button" role="tab" aria-selected="false">Stats</button>
+        <button type="button" role="tab" aria-selected="false">More <ac-icon name="chevron-down" [size]="16" /></button>
+      </div>
+      <div class="ac-tabs ac-tabs--pill" role="tablist">
+        <button type="button" role="tab" aria-selected="true">All</button>
+        <button type="button" role="tab" aria-selected="false">Public</button>
+        <button type="button" role="tab" aria-selected="false">Private</button>
+      </div>
+      <div class="ds-demo ds-align-start">
+        <ul class="ac-menu" role="menu">
+          <li class="ac-menu__label" role="none">Deck</li>
+          <li role="none">
+            <a class="ac-menu__item" role="menuitem" href="#design-system"><ac-icon name="pencil" /> Edit</a>
+          </li>
+          <li role="none">
+            <button type="button" class="ac-menu__item is-active" role="menuitem"><ac-icon name="copy" /> Duplicate</button>
+          </li>
+          <li role="none">
+            <button type="button" class="ac-menu__item" role="menuitem" disabled><ac-icon name="lock" /> Archive</button>
+          </li>
+          <li role="none"><hr class="ac-menu__divider" /></li>
+          <li role="none">
+            <button type="button" class="ac-menu__item ac-menu__item--danger" role="menuitem"><ac-icon name="trash-2" /> Delete</button>
+          </li>
+        </ul>
+        <nav aria-label="Pagination">
+          <ul class="ac-pagination">
+            <li>
+              <button type="button" aria-label="Previous"><ac-icon name="chevron-left" /></button>
+            </li>
+            <li><a href="#design-system">1</a></li>
+            <li><span aria-current="page">2</span></li>
+            <li><button type="button">3</button></li>
+            <li>
+              <a href="#design-system" aria-label="Next"><ac-icon name="chevron-right" /></a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+      <div class="ds-demo ds-align-start">
+        <nav class="ac-toc" aria-label="Contents">
+          <p class="ac-toc__title">Contents</p>
+          <ol class="ac-toc__list">
+            <li><a href="#design-system" aria-current="true">Setup</a></li>
+            <li>
+              <a href="#design-system">A day</a>
+              <ul class="ac-toc__sub">
+                <li><a href="#design-system">Morning</a></li>
+                <li><a href="#design-system">Noon</a></li>
+              </ul>
+            </li>
+            <li><a href="#design-system">Keywords</a></li>
+          </ol>
+        </nav>
+        <nav class="ac-toc ac-toc--numbered ac-toc--sticky" aria-label="Contents, numbered">
+          <p class="ac-toc__title">Numbered</p>
+          <ol class="ac-toc__list">
+            <li><a href="#design-system" aria-current="true">Setup</a></li>
+            <li><a href="#design-system">A day</a></li>
+            <li><a href="#design-system">Keywords</a></li>
+          </ol>
+        </nav>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-feedback">
+    <h2 class="ac-section-title" id="ds-feedback">Feedback</h2>
+    <div class="ac-stack">
+      <div class="ac-notice" role="status">
+        <ac-icon name="info" />
+        <div>
+          <p class="ac-notice__title">Unified SPA</p>
+          <p>Decks are saved to your account.</p>
+        </div>
+      </div>
+      <div class="ac-row ac-row--lg">
+        <div class="ac-toast ds-toast-preview" role="status">
+          <span class="ac-toast__message"><ac-icon name="circle-check" [size]="16" /> Deck deleted.</span>
+          <button type="button" class="ac-toast__action" (click)="showToast()">Undo</button>
+        </div>
+        @if (toastVisible()) {
+          <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="hideToast()">Restored (dismiss)</button>
+        }
+      </div>
+      <div class="ac-notice ac-notice--neutral" role="status">
+        <ac-icon name="info" />
+        <div>Neutral note, without a tone.</div>
+      </div>
+      <div class="ac-notice ac-notice--success" role="status">
+        <ac-icon name="circle-check" />
+        <div>Deck saved.</div>
+      </div>
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" />
+        <div>This deck has 38 cards: a deck needs at least 40.</div>
+      </div>
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div>The deck could not be saved. Try again.</div>
+      </div>
+      <div class="ac-grid ds-feedback-grid">
+        <div class="ac-dialog ds-dialog-preview" role="dialog" aria-labelledby="ds-dlg-title">
+          <div class="ac-dialog__header">
+            <h3 class="ac-dialog__title" id="ds-dlg-title">Delete this deck?</h3>
+            <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" aria-label="Close"><ac-icon name="x" /></button>
+          </div>
+          <div class="ac-dialog__body">“Sierra &amp; Oddball” will be deleted for good.</div>
+          <div class="ac-dialog__footer">
+            <button type="button" class="ac-button ac-button--secondary">Cancel</button>
+            <button type="button" class="ac-button ac-button--danger"><ac-icon name="trash-2" /> Delete</button>
+          </div>
+        </div>
+        <div class="ac-card ac-stack">
+          <div class="ac-row"><span class="ac-spinner" aria-hidden="true"></span> Loading…</div>
+          <div class="ac-progress" role="progressbar" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100" aria-label="Deck progress: 60%">
+            <div class="ac-progress__bar ds-w60"></div>
+          </div>
+          <div class="ac-progress ac-progress--success" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" aria-label="Rares: 15 of 15">
+            <div class="ac-progress__bar ds-w100"></div>
+          </div>
+          <div class="ac-progress ac-progress--danger" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100" aria-label="Uniques: 4 of 3">
+            <div class="ac-progress__bar ds-w100"></div>
+          </div>
+        </div>
+        <div class="ac-card ac-stack" aria-busy="true">
+          <span class="ac-sr-only" role="status">Loading…</span>
+          <div class="ac-row">
+            <span class="ac-skeleton ac-skeleton--circle" aria-hidden="true"></span>
+            <span class="ac-skeleton ac-skeleton--title ds-sk-half" aria-hidden="true"></span>
+          </div>
+          <span class="ac-skeleton ac-skeleton--text" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--text ds-sk-70" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--control" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--control-sm ds-sk-120" aria-hidden="true"></span>
+          <div class="ac-row">
+            <span class="ac-skeleton ac-skeleton--badge ds-sk-56" aria-hidden="true"></span>
+            <span class="ac-skeleton ac-skeleton--badge ds-sk-56" aria-hidden="true"></span>
+          </div>
+          <div class="ac-row">
+            <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
+            <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
+            <span class="ac-skeleton ac-skeleton--card" aria-hidden="true"></span>
+          </div>
+          <span class="ac-skeleton ac-skeleton--panel ds-sk-panel" aria-hidden="true"></span>
+        </div>
+        <div class="ds-loader-preview">
+          <div class="ac-scrim ac-loader" role="status" aria-live="polite">
+            <div class="ac-loader__panel">
+              <div class="ac-loader__row"><span class="ac-spinner" aria-hidden="true"></span><span class="ac-loader__label">Importing the collection…</span></div>
+              <div class="ac-progress"><div class="ac-progress__bar ds-w40"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ac-table-wrap">
+        <table class="ac-table">
+          <thead>
+            <tr>
+              <th>Card</th>
+              <th>Faction</th>
+              <th class="ac-table__num">Cost</th>
+              <th class="ac-table__num">Qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Sierra</td>
+              <td>Axiom</td>
+              <td class="ac-table__num">3</td>
+              <td class="ac-table__num">1</td>
+            </tr>
+            <tr>
+              <td>Oddball</td>
+              <td>Axiom</td>
+              <td class="ac-table__num">2</td>
+              <td class="ac-table__num">3</td>
+            </tr>
+            <tr>
+              <td>Mechanical Menagerie</td>
+              <td>Axiom</td>
+              <td class="ac-table__num">4</td>
+              <td class="ac-table__num">2</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-tooltip">
+    <h2 class="ac-section-title" id="ds-tooltip">Tooltip, masked value</h2>
+    <div class="ac-stack">
+      <p>
+        Signed in as <span class="ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ds-tip-email">cam***&#64;example.com<span class="ac-tooltip" role="tooltip" id="ds-tip-email">camille.durand&#64;example.com</span></span>
+      </p>
+      <div class="ac-row ac-row--lg">
+        <span class="ac-tooltip-host" tabindex="0" aria-describedby="ds-tip-start">
+          Start-aligned <ac-icon name="info" [size]="16" />
+          <span class="ac-tooltip ac-tooltip--start" role="tooltip" id="ds-tip-start">Aligned on the start edge</span>
+        </span>
+        <span class="ac-tooltip-host" tabindex="0" aria-describedby="ds-tip-below">
+          Below <ac-icon name="info" [size]="16" />
+          <span class="ac-tooltip ac-tooltip--below" role="tooltip" id="ds-tip-below">Under its host</span>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-section" aria-labelledby="ds-icons">
+    <h2 class="ac-section-title" id="ds-icons">Icons — Lucide</h2>
+    <div class="ac-card ds-demo ds-icons-bar">
+      @for (s of iconSizes; track s.cls) {
+        <span class="ac-row"><ac-icon name="star" [size]="s.size" /><code>{{ s.cls }}</code></span>
+      }
+      <span class="ac-row"><ac-icon name="loader-circle" class="ac-icon--spin" [spin]="true" /><code>ac-icon--spin</code></span>
+    </div>
+    <div class="ds-icons">
+      @for (ic of icons; track ic) {
+        <div><ac-icon [name]="ic" [size]="22" />{{ ic }}</div>
+      }
+    </div>
+  </section>
+</div>
