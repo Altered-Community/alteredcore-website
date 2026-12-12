@@ -57,6 +57,19 @@ describe('AcUniqueCard', () => {
     expect(el.querySelector('.set')?.getAttribute('src')).toContain('FUGUE.svg');
   });
 
+  it('promotes short 4-line uniques to tall frames (T2/T4) and scales main font down', () => {
+    const fourLines =
+      "Si j'ai au moins 1 boost : Je suis [Éternel].  À la tombée de la Nuit — Je perds 1 boost.  {J} Je gagne 1 boost.  {R} [Ravitaillez].";
+    const elNoEcho = render({ ...unique, mainEffect: { fr: fourLines }, echoEffect: [] });
+    expect(elNoEcho.querySelector('.frame')?.getAttribute('src')).toContain('AX_T4.webp');
+    expect(elNoEcho.querySelectorAll('.main-text .line').length).toBe(4);
+    expect(elNoEcho.style.getPropertyValue('--main-fs')).toBe('3.76cqw'); // 28px on 744px
+
+    const elEcho = render({ ...unique, mainEffect: { fr: fourLines }, echoEffect: [{ fr: '{D} : [Ravitaillez].' }] });
+    expect(elEcho.querySelector('.frame')?.getAttribute('src')).toContain('AX_T2.webp');
+    expect(elEcho.style.getPropertyValue('--effect-y')).toBe('58%');
+  });
+
   it('keeps the illustration alone when a deck line has no stats', () => {
     const el = render({ reference: 'ALT_CORE_B_OR_17_U_4785', name: 'Jeanne d’Arc' });
     expect(el.querySelector('.cost')).toBeNull();

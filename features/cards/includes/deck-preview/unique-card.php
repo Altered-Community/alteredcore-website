@@ -59,10 +59,16 @@ function deckUniqueEcho(array $card, string $lang): string {
     return implode('  ', array_filter(array_map(function ($v) use ($lang) { return deckUniqueLocalized($v, $lang); }, $list), 'strlen'));
 }
 
-/** T1/T2 carry a support box, T2/T4 leave room for 200+ characters of main text. */
+/** Number of main ability lines from which tall frames (T2/T4) are always used (parity with unique-layout.ts). */
+const DECK_UNIQUE_LONG_LINES = 4;
+/** Equivalent character budget added per main ability line beyond 3 when picking the main font size. */
+const DECK_UNIQUE_EXTRA_LINE_CHARS = 65;
+
+/** T1/T2 carry a support box, T2/T4 leave room for 200+ characters or 4+ lines of main text. */
 function deckUniqueFrame(array $card, string $lang): string {
-    $raw  = preg_replace('# {2,}#', ' ', str_replace('[]', '', preg_replace('#\{[A-Za-z0-9]\}#', 'X', deckUniqueLocalized($card['mainEffect'] ?? '', $lang))));
-    $long = mb_strlen(trim($raw)) >= 200;
+    $main = deckUniqueLocalized($card['mainEffect'] ?? '', $lang);
+    $raw  = preg_replace('#\r?\n| {2,}#', ' ', str_replace('[]', '', preg_replace('#\{[A-Za-z0-9]\}#', 'X', $main)));
+    $long = mb_strlen(trim((string)$raw)) >= 200 || count(deckUniqueLines($main)) >= DECK_UNIQUE_LONG_LINES;
     if (deckUniqueEcho($card, $lang) !== '') return $long ? 'T2' : 'T1';
     return $long ? 'T4' : 'T3';
 }
@@ -79,13 +85,14 @@ function deckUniqueArtUrls(string $ref, string $frame): array {
 
 /**
  * Card text markup, as Re:Builder reads it (core/card-text.ts): `{J}` icons, `{2}` circled digits, `[keyword]`
- * bold, `[[link]]` bold underlined, `#text#` gold, `(reminder)` italic, `[]` a space, a double space between two
- * abilities. Returns lines of parts: ['text', string, style] | ['icon', glyph, scale] | ['number', glyph].
+ * bold, `[[link]]` bold underlined, `#text#` gold, `(reminder)` italic, `[]` a space, a double space or newline
+ * between two abilities. Returns lines of parts: ['text', string, style] | ['icon', glyph, scale] | ['number', glyph].
  */
 function deckUniqueLines(string $text): array {
     if (trim($text) === '') return [];
     $lines = [];
-    foreach (explode('  ', str_replace('—', '-', $text)) as $raw) {
+    $chunks = preg_split('#\r?\n| {2}#', str_replace('—', '-', $text));
+    foreach ($chunks !== false ? $chunks : [] as $raw) {
         $parts = [];
         $italic = false;
         $push = function (string $t, array $style = []) use (&$parts, &$italic) {
@@ -136,6 +143,12 @@ function deckUniqueLength(array $lines): int {
 function deckUniqueStep(int $length, int $base, array $steps): int {
     foreach ($steps as [$from, $px]) if ($length >= $from) $base = $px;
     return $base;
+}
+
+/** Main text size (px on the 744 px card), matching unique-layout.ts effectFontPx(). */
+function deckUniqueMainFontPx(array $lines): int {
+    $effective = deckUniqueLength($lines) + max(0, count($lines) - 3) * DECK_UNIQUE_EXTRA_LINE_CHARS;
+    return deckUniqueStep($effective, 31, [[180, 28], [250, 25], [330, 22], [420, 19], [520, 17], [640, 15]]);
 }
 
 /** Advance width of $text in px (spaces included). */
@@ -332,7 +345,7 @@ function deckUniqueRender(array $card, $art, string $lang) {
     $main = deckUniqueLines(deckUniqueLocalized($card['mainEffect'] ?? '', $lang));
     $echo = deckUniqueLines(deckUniqueEcho($card, $lang));
     $narrow = $frame === 'T3' || $frame === 'T4';
-    $mainPx = deckUniqueStep(deckUniqueLength($main), 31, [[180, 28], [250, 25], [330, 22], [420, 19]]);
+    $mainPx = deckUniqueMainFontPx($main);
     deckUniqueDrawText($im, $main, $pct(8, $W), $pct(DECK_UNIQUE_EFFECT_Y[$frame], $H), $pct(85, $W), $mainPx, $narrow ? 2 : null, $pct(85, $W) - $pct(21, $W));
     if (!$narrow && $echo) {
         $echoPx = deckUniqueStep(deckUniqueLength($echo), 25, [[120, 22], [180, 19], [250, 16]]);

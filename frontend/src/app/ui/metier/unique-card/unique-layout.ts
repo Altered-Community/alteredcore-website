@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { localizedText, type Card } from '../card-models';
-import { echoText } from '../card-text';
+import { echoText, effectLines } from '../card-text';
 
 /**
  * Layout of a unique character card, from the Altered-Card-Renderer configuration
@@ -16,18 +16,25 @@ export const CARD_WIDTH = 744;
 /** First-line centre of the main text for each frame (`framedata.json`, `char_u_N.effects.y`). */
 export const EFFECT_Y: Record<UniqueFrame, number> = { T1: 65.5, T2: 58, T3: 73, T4: 65 };
 
+/** Number of main ability lines from which tall frames (T2/T4) are always used. */
+export const MAIN_LONG_LINE_THRESHOLD = 4;
+
+/** Equivalent character budget added per main ability line beyond 3 when picking the main font size. */
+export const EXTRA_MAIN_LINE_CHARS = 65;
+
 /** Raw text length as the renderer counts it: an icon is one character, `[]` nothing. */
 export function rawEffectLength(text: string): number {
   return text
     .replace(/\{[A-Za-z0-9]\}/g, 'X')
     .replace(/\[\]/g, '')
-    .replace(/ {2,}/g, ' ')
+    .replace(/\r?\n| {2,}/g, ' ')
     .trim().length;
 }
 
-/** T1/T2 carry a support ability box, T2/T4 leave room for 200+ characters of main text. */
+/** T1/T2 carry a support ability box, T2/T4 leave room for 200+ characters or 4+ lines of main text. */
 export function uniqueFrame(card: Card): UniqueFrame {
-  const long = rawEffectLength(localizedText(card.mainEffect, cardLocale())) >= 200;
+  const main = localizedText(card.mainEffect, cardLocale());
+  const long = rawEffectLength(main) >= 200 || effectLines(main).length >= MAIN_LONG_LINE_THRESHOLD;
   const support = !!echoText(card.echoEffect);
   if (support) return long ? 'T2' : 'T1';
   return long ? 'T4' : 'T3';
@@ -47,9 +54,14 @@ export function biomeVariants(values: number[]): BiomeVariant[] {
   });
 }
 
-/** Main text size (px on the card) by printed length (`elements.json`, `effects.fontSizeByLength`). */
-export function effectFontPx(length: number): number {
-  return stepSize(length, 31, [[180, 28], [250, 25], [330, 22], [420, 19]]);
+/**
+ * Main text size (px on the card) by printed length (`elements.json`, `effects.fontSizeByLength`).
+ * Cards with 4+ main ability lines add `EXTRA_MAIN_LINE_CHARS` per extra line so forced line breaks
+ * stay clear of the support box (T2) and footer (T4); extreme lengths step down to 17 / 15 px.
+ */
+export function effectFontPx(length: number, lineCount = 1): number {
+  const effective = length + Math.max(0, lineCount - 3) * EXTRA_MAIN_LINE_CHARS;
+  return stepSize(effective, 31, [[180, 28], [250, 25], [330, 22], [420, 19], [520, 17], [640, 15]]);
 }
 
 /** Support text size (px on the card), `discardEffects.fontSizeByLength`. */

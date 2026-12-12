@@ -104,7 +104,10 @@ export class AcUniqueCard implements OnDestroy {
   /** T3 / T4 have no support box: their text runs beside the QR code after two lines. */
   protected readonly narrow = computed(() => this.frame() === 'T3' || this.frame() === 'T4');
   protected readonly showSupport = computed(() => !this.narrow() && this.effects().echo.length > 0);
-  protected readonly mainSize = computed(() => `${cqw(effectFontPx(printedLength(this.effects().main)))}cqw`);
+  protected readonly mainSize = computed(() => {
+    const main = this.effects().main;
+    return `${cqw(effectFontPx(printedLength(main), main.length))}cqw`;
+  });
   protected readonly supportSize = computed(() => `${cqw(supportFontPx(printedLength(this.effects().echo)))}cqw`);
   protected readonly effectY = computed(() => `${EFFECT_Y[this.frame()]}%`);
   protected safeScale(scale: number): number {
