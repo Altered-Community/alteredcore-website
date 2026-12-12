@@ -10,18 +10,42 @@ if (!$row) {
     $row = $db->query(q("SELECT * FROM {banner} WHERE id = 1"))->fetch();
 }
 
-$errors = [];
+$errors  = [];
+$canEdit = adminCanEdit();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!$canEdit) {
+        flash('You do not have permission to edit the banner.', 'error');
+        redirect(BASE_URL . '/admin/banner');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
-        $oldBgImage = $row['bg_image'];
-        $pickedBg   = trim($_POST['bg_image_picker'] ?? '');
-        if ($pickedBg !== '' && !preg_match('#^uploads/[a-zA-Z0-9/_.-]+$#', $pickedBg)) {
-            $pickedBg = '';
+        $oldBgImage = $row['bg_image'] ?? null;
+        $rawBg      = trim(acScalarStr($_POST['bg_image_picker'] ?? ''));
+        $bgImage    = null;
+        if ($rawBg !== '') {
+            $validated = adminValidateUploadPath($rawBg, ['banner'], ADMIN_UPLOAD_IMAGE_EXTS, true);
+            if ($validated === null) {
+                $errors[] = 'Invalid background image path.';
+            } else {
+                $bgImage = $validated;
+            }
+        } elseif (!empty($oldBgImage) && !adminCanDelete()) {
+            $bgImage = $oldBgImage;
         }
-        $bgImage = $pickedBg !== '' ? $pickedBg : null;
+
+        $titleEn    = trim(acScalarStr($_POST['title_en']     ?? ''));
+        $titleFr    = trim(acScalarStr($_POST['title_fr']     ?? ''));
+        $subtitleEn = trim(acScalarStr($_POST['subtitle_en']  ?? ''));
+        $subtitleFr = trim(acScalarStr($_POST['subtitle_fr']  ?? ''));
+        $btnLabelEn = trim(acScalarStr($_POST['btn_label_en'] ?? ''));
+        $btnLabelFr = trim(acScalarStr($_POST['btn_label_fr'] ?? ''));
+        $btnUrl     = trim(acScalarStr($_POST['btn_url']      ?? ''));
+
+        if ($btnUrl !== '' && !adminIsSafeUrl($btnUrl, true, true, false)) {
+            $errors[] = 'Button URL must be an http(s) URL or a safe relative path starting with "/".';
+        }
 
         if (empty($errors)) {
             $db->prepare(q(
@@ -36,13 +60,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     bg_image        = :bg_image
                  WHERE id = 1"
             ))->execute([
-                ':title_en'        => trim($_POST['title_en']     ?? ''),
-                ':title_fr'        => trim($_POST['title_fr']     ?? ''),
-                ':subtitle_en'     => trim($_POST['subtitle_en']  ?? ''),
-                ':subtitle_fr'     => trim($_POST['subtitle_fr']  ?? ''),
-                ':btn_label_en'    => trim($_POST['btn_label_en'] ?? ''),
-                ':btn_label_fr'    => trim($_POST['btn_label_fr'] ?? ''),
-                ':btn_url'         => trim($_POST['btn_url']      ?? ''),
+                ':title_en'        => $titleEn,
+                ':title_fr'        => $titleFr,
+                ':subtitle_en'     => $subtitleEn,
+                ':subtitle_fr'     => $subtitleFr,
+                ':btn_label_en'    => $btnLabelEn,
+                ':btn_label_fr'    => $btnLabelFr,
+                ':btn_url'         => $btnUrl,
                 ':bg_image'        => $bgImage,
             ]);
             flash('Banner updated.');
@@ -50,13 +74,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $row = array_merge($row, [
-            'title_en'        => trim($_POST['title_en']     ?? ''),
-            'title_fr'        => trim($_POST['title_fr']     ?? ''),
-            'subtitle_en'     => trim($_POST['subtitle_en']  ?? ''),
-            'subtitle_fr'     => trim($_POST['subtitle_fr']  ?? ''),
-            'btn_label_en'    => trim($_POST['btn_label_en'] ?? ''),
-            'btn_label_fr'    => trim($_POST['btn_label_fr'] ?? ''),
-            'btn_url'         => trim($_POST['btn_url']      ?? ''),
+            'title_en'        => $titleEn,
+            'title_fr'        => $titleFr,
+            'subtitle_en'     => $subtitleEn,
+            'subtitle_fr'     => $subtitleFr,
+            'btn_label_en'    => $btnLabelEn,
+            'btn_label_fr'    => $btnLabelFr,
+            'btn_url'         => $btnUrl,
             'bg_image'        => $bgImage,
         ]);
     }
@@ -132,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="col-md-6">
                         <label class="form-label">Button URL</label>
                         <input type="text" name="btn_url" class="form-control"
-                               placeholder="/pages/news.php"
+                               placeholder="/pages/news"
                                value="<?= h($row['btn_url']) ?>">
                         <div class="form-text">Relative or absolute URL.</div>
                     </div>
@@ -169,11 +193,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     </div>
 
+    <?php if ($canEdit): ?>
     <div class="mt-4">
         <button type="submit" class="btn btn-sm btn-primary-altered px-4">
             <i class="fa-solid fa-floppy-disk me-1"></i> Save
         </button>
     </div>
+    <?php endif; ?>
 </form>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

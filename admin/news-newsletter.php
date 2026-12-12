@@ -22,7 +22,7 @@ $langs   = ['fr' => (int)(defined('LISTMONK_LIST_FR') ? LISTMONK_LIST_FR : 0),
             'en' => (int)(defined('LISTMONK_LIST_EN') ? LISTMONK_LIST_EN : 0)];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         flash('Invalid form token. Please try again.', 'error');
     } elseif (!$canSave) {
         flash('Listmonk is not configured, or you lack the publish permission.', 'error');
@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $done = [];
         $errs = [];
         foreach ((array)($_POST['langs'] ?? []) as $lang) {
-            if (!isset($langs[$lang])) continue;
+            if (!is_string($lang) || !isset($langs[$lang]) || $langs[$lang] <= 0) continue;
             $title = ($news['title_' . $lang] ?? '') ?: $news['title_en'];
             $res   = listmonkSaveNewsCampaign($id, $lang, $title, $langs[$lang], newsletterEmailHtml($news, $lang));
             if (isset($res['error'])) {
@@ -103,7 +103,7 @@ $previews = ['fr' => newsletterEmailHtml($news, 'fr', true), 'en' => newsletterE
         <?php endforeach; ?>
     </div>
     <?php foreach ($previews as $lang => $html): ?>
-    <iframe class="nl-preview" data-lang="<?= $lang ?>" title="Preview <?= strtoupper($lang) ?>"
+    <iframe class="nl-preview" sandbox="" data-lang="<?= $lang ?>" title="Preview <?= strtoupper($lang) ?>"
             srcdoc="<?= htmlspecialchars($html, ENT_QUOTES, 'UTF-8') ?>"
             style="width:100%; height:80vh; border:1px solid var(--ac-color-border); border-radius:var(--ac-radius-md);"<?= $lang !== 'fr' ? ' hidden' : '' ?>></iframe>
     <?php endforeach; ?>
