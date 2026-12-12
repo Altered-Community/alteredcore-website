@@ -61,9 +61,9 @@ An inline `style` of the `<select>` (a `max-width`) moves to the wrapper. CSS th
 Scripts that build a select in a container that is not in the page yet can call
 `acListbox(container)` once it is inserted; the page observer does it otherwise.
 
-## Angular: `<ac-select>`
+## Angular SPA: `<ac-select>`
 
-`plugins/rebuilder/app/src/app/ui/fields/select/`. Same markup and CSS, panel in the CDK overlay.
+`frontend/src/app/ui/fields/select/`. Same markup and CSS, panel in the CDK overlay.
 
 ```html
 <ac-select ariaLabel="Héros" [options]="heroes()" [value]="filters().hero" (valueChange)="patch({ hero: $event })" />
@@ -150,8 +150,8 @@ filter of the community decks). Same panel and options, with `ac-listbox__panel-
 
 Focus stays in the text field: <kbd>↓</kbd> <kbd>↑</kbd> move the active option
 (`aria-activedescendant`), <kbd>Enter</kbd> picks it (the first one when none is active),
-<kbd>Esc</kbd> closes the panel. Angular: `<ac-autocomplete>`
-(`plugins/rebuilder/app/src/app/ui/fields/autocomplete/`).
+<kbd>Esc</kbd> closes the panel. Angular SPA: `<ac-autocomplete>`
+(`frontend/src/app/ui/fields/autocomplete/`).
 
 ## Keyboard
 
@@ -164,7 +164,7 @@ Focus stays in the text field: <kbd>↓</kbd> <kbd>↑</kbd> move the active opt
 | <kbd>Tab</kbd> | | Closes and moves on |
 
 Opening the list does not focus the search field, so touch keyboards stay closed until the user
-taps it; a letter typed on the trigger moves into it (as in the Re:Builder `combobox`).
+taps it; a letter typed on the trigger moves into it (as in `ac-combobox` in `frontend/src/app/ui/`).
 
 ## Accessibility
 

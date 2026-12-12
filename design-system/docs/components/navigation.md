@@ -40,7 +40,7 @@ In-page tabs (ARIA tab pattern):
 | `ac-tabs__count` | Muted number after the label (tabular figures). |
 | `ac-tabs__count-value` | The number in `ac-tabs__count`, at least three digits wide: a count that loads (« … ») or changes does not move the next tabs. |
 
-Active tab: `aria-selected="true"` (tab pattern), `aria-current` (links), or `.is-active`.
+Active tab: `aria-selected="true"` (tab pattern), `aria-current` (links), or `.is-active`. Disabled tab (`<button disabled>`): 45% opacity, `not-allowed` cursor, skipped by keyboard navigation.
 
 ## Breadcrumb — `ac-breadcrumb`
 
@@ -56,7 +56,7 @@ Wrapping row of links, 13 px muted; the current page in the text colour.
 
 ## Pagination — `ac-pagination`
 
-Centred list; items are `<a>` (other pages) or `<span>` (current page, ellipsis), each
+Centred list; items are `<a>` or `<button>` (other pages) or `<span>` (current page, ellipsis), each
 `--ac-control-sm` square at least. The current page is inverse and bold.
 
 ```php
@@ -75,7 +75,7 @@ Centred list; items are `<a>` (other pages) or `<span>` (current page, ellipsis)
 </nav>
 ```
 
-Links get the track background on hover (devices that can hover).
+Links and buttons get the track background on hover (devices that can hover).
 
 ## Menu — `ac-menu`
 
@@ -94,7 +94,7 @@ opening are up to the page (a `<details>`, a popover, a script); the class only 
 
 | Class | Effect |
 |---|---|
-| `ac-menu__item` | Row `--ac-control-md` tall, 18 px muted icon, 8 px radius. Hover and focus: subtle background. Works on `<a>` and `<button>`. |
+| `ac-menu__item` | Row `--ac-control-md` tall, 18 px muted icon, 8 px radius. Hover and focus: subtle background. Works on `<a>` and `<button>`; disabled `<button>` items dim to 0.45 opacity with `cursor: not-allowed` and no hover fill. |
 | `aria-current` / `.is-active` on an item | Primary-soft background, primary-strong text and icon. |
 | `ac-menu__item--danger` | Text and icon in `--ac-color-required`. |
 | `ac-menu__label` | Overline heading of a group. |
@@ -157,7 +157,7 @@ panel around it).
 
 ## Frameworks
 
-- **Angular** (`plugins/rebuilder/app/src/app/ui/nav/`):
+- **Angular SPA (`frontend/src/app/ui/nav/`)**:
 
 ```html
 <ac-tabs ariaLabel="Sections" [tabs]="[{ id: 'cards', label: 'Cartes', count: 40 }, { id: 'stats', label: 'Stats' }]" [(active)]="tab" appearance="underline" />
@@ -165,22 +165,5 @@ panel around it).
 ```
 
 `ac-tabs`: `tabs` (`{ id, label, count? }[]`, `count: null` while it loads), two-way `active`, `appearance` (`underline` |
-`pill`), `ariaLabel`. Menus are built with the overlay service (`ui/overlay/`) and the
+`pill`), `ariaLabel`. Menus are built with the overlay service (`frontend/src/app/ui/overlay/`) and the
 `ac-menu` classes.
-
-- **React**:
-
-```tsx
-export function Tabs({ label, tabs, active, onChange, pill }: TabsProps) {
-  return (
-    <div className={cx('ac-tabs', pill ? 'ac-tabs--pill' : 'ac-tabs--underline')} role="tablist" aria-label={label}>
-      {tabs.map(t => (
-        <button key={t.id} type="button" role="tab" aria-selected={t.id === active}
-                tabIndex={t.id === active ? 0 : -1} onClick={() => onChange(t.id)}>
-          {t.label}{t.count != null && <span className="ac-tabs__count">{t.count}</span>}
-        </button>
-      ))}
-    </div>
-  );
-}
-```
