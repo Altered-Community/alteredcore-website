@@ -5,23 +5,32 @@ require_once __DIR__ . '/includes/header.php';
 
 $db = getDB();
 
-// ─── Toggle pin ───────────────────────────────────────────────────────────────
-if (isset($_GET['toggle_pin']) && adminCanEdit()) {
-    $pinId = (int)($_GET['toggle_pin'] ?? 0);
-    if ($pinId > 0) {
-        $db->prepare(q("UPDATE {news} SET is_pinned = 1 - is_pinned WHERE id = :id"))
-           ->execute([':id' => $pinId]);
+// ─── Toggle pin (POST + CSRF + RBAC, ADM-012) ────────────────────────────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && acScalarStr($_POST['action'] ?? '') === 'toggle_pin') {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
+        flash('Invalid form token.', 'error');
+    } elseif (!adminCanEdit()) {
+        flash('You do not have permission to edit news.', 'error');
+    } else {
+        $pinId = is_scalar($_POST['id'] ?? null) ? (int)$_POST['id'] : 0;
+        if ($pinId > 0) {
+            $db->prepare(q("UPDATE {news} SET is_pinned = 1 - is_pinned WHERE id = :id"))
+               ->execute([':id' => $pinId]);
+        }
     }
-    $qs = array_filter(['q' => $_GET['q'] ?? '', 'date' => $_GET['date'] ?? '', 'page' => $_GET['page'] ?? '']);
-    header('Location: ' . BASE_URL . '/admin/news' . ($qs ? '?' . http_build_query($qs) : ''));
-    exit;
+    $qs = array_filter([
+        'q'    => is_string($_POST['q'] ?? null) ? $_POST['q'] : '',
+        'date' => is_string($_POST['date'] ?? null) ? $_POST['date'] : '',
+        'page' => is_scalar($_POST['page'] ?? null) && (int)$_POST['page'] > 1 ? (int)$_POST['page'] : '',
+    ], static fn($v) => $v !== '');
+    redirect(BASE_URL . '/admin/news' . ($qs ? '?' . http_build_query($qs) : ''));
 }
 
 // search & pagination
 $perPage = 20;
-$page    = max(1, (int)($_GET['page'] ?? 1));
-$search  = trim($_GET['q']    ?? '');
-$dateQ   = trim($_GET['date'] ?? '');
+$page    = max(1, is_scalar($_GET['page'] ?? null) ? (int)$_GET['page'] : 1);
+$search  = trim(acScalarStr($_GET['q']    ?? ''));
+$dateQ   = trim(acScalarStr($_GET['date'] ?? ''));
 
 $where  = [];
 $params = [];
@@ -39,7 +48,6 @@ if ($dateQ !== '') {
 
 $whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
-$total = (int)$db->prepare(q("SELECT COUNT(*) FROM {news} n $whereSql"))->execute($params) ? 0 : 0;
 $countStmt = $db->prepare(q("SELECT COUNT(*) FROM {news} n $whereSql"));
 $countStmt->execute($params);
 $total  = (int)$countStmt->fetchColumn();
@@ -64,7 +72,10 @@ $rows = $stmt->fetchAll();
 
 // Build pagination URL helper
 function newsPageUrl(int $p): string {
-    $q = array_filter(['q' => $_GET['q'] ?? '', 'date' => $_GET['date'] ?? '']);
+    $q = array_filter([
+        'q'    => is_string($_GET['q'] ?? null) ? $_GET['q'] : '',
+        'date' => is_string($_GET['date'] ?? null) ? $_GET['date'] : '',
+    ]);
     $q['page'] = $p;
     return '?' . http_build_query($q);
 }
@@ -142,12 +153,21 @@ function newsPageUrl(int $p): string {
                             <?= ac_icon('mail') ?>
                         </a>
                         <?php if (adminCanEdit()): ?>
-                        <a href="?toggle_pin=<?= $row['id'] ?>&<?= http_build_query(array_filter(['q'=>$search,'date'=>$dateQ,'page'=>$page>1?$page:''])) ?>"
-                           class="btn btn-sm <?= $row['is_pinned'] ? 'btn-warning' : 'btn-outline-secondary' ?> me-1"
-                           title="<?= $row['is_pinned'] ? 'Unpin' : 'Pin' ?>">
-                            <i class="fa-solid fa-thumbtack"></i>
-                        </a>
-                        <a href="<?= BASE_URL ?>/admin/news-edit?id=<?= $row['id'] ?>"
+                        <form method="post" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                            <input type="hidden" name="action" value="toggle_pin">
+                            <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                            <?php if ($search !== ''): ?><input type="hidden" name="q" value="<?= h($search) ?>"><?php endif; ?>
+                            <?php if ($dateQ !== ''): ?><input type="hidden" name="date" value="<?= h($dateQ) ?>"><?php endif; ?>
+                            <?php if ($page > 1): ?><input type="hidden" name="page" value="<?= $page ?>"><?php endif; ?>
+                            <button type="submit"
+                                    class="btn btn-sm <?= $row['is_pinned'] ? 'btn-warning' : 'btn-outline-secondary' ?> me-1"
+                                    title="<?= $row['is_pinned'] ? 'Unpin' : 'Pin' ?>"
+                                    aria-label="<?= $row['is_pinned'] ? 'Unpin' : 'Pin' ?>">
+                                <i class="fa-solid fa-thumbtack"></i>
+                            </button>
+                        </form>
+                        <a href="<?= BASE_URL ?>/admin/news-edit?id=<?= (int)$row['id'] ?>"
                            class="btn btn-sm btn-outline-primary me-1" title="Edit">
                             <i class="fa-solid fa-pen"></i>
                         </a>

@@ -5,7 +5,15 @@ require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/icon-field.php';
 
 $db  = getDB();
-$id  = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$id  = isset($_GET['id']) && is_scalar($_GET['id']) ? (int)$_GET['id'] : 0;
+if ($id === 0 && !adminCanCreate()) {
+    flash('You do not have permission to create sidebar items.', 'error');
+    redirect(BASE_URL . '/admin/sidebar');
+}
+if ($id > 0 && !adminCanEdit()) {
+    flash('You do not have permission to edit sidebar items.', 'error');
+    redirect(BASE_URL . '/admin/sidebar');
+}
 $row = ['id' => 0, 'label_en' => '', 'label_fr' => '', 'url' => '#',
         'icon' => '', 'sort_order' => 0, 'is_visible' => 1,
         'is_separator' => 0, 'is_section_header' => 0, 'is_blank' => 0];
@@ -25,9 +33,14 @@ if ($id) {
 }
 
 $errors = [];
+$canPub = adminCanPublish();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (($id === 0 && !adminCanCreate()) || ($id > 0 && !adminCanEdit())) {
+        flash('You do not have permission to save sidebar items.', 'error');
+        redirect(BASE_URL . '/admin/sidebar');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
         $isSep = isset($_POST['is_separator'])      ? 1 : 0;
@@ -35,19 +48,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($isSep) $isHdr = 0; // mutually exclusive — separator wins if both somehow sent
 
         $data = [
-            ':label_en'         => trim($_POST['label_en']   ?? ''),
-            ':label_fr'         => trim($_POST['label_fr']   ?? ''),
-            ':url'              => trim($_POST['url']        ?? '#'),
-            ':icon'             => trim($_POST['icon']       ?? ''),
-            ':sort_order'       => (int)($_POST['sort_order'] ?? 0),
-            ':is_visible'       => isset($_POST['is_visible'])  ? 1 : 0,
-            ':is_separator'     => $isSep,
-            ':is_section_header'=> $isHdr,
-            ':is_blank'         => isset($_POST['is_blank'])    ? 1 : 0,
+            ':label_en'          => trim(acScalarStr($_POST['label_en'] ?? '')),
+            ':label_fr'          => trim(acScalarStr($_POST['label_fr'] ?? '')),
+            ':url'               => ($isSep || $isHdr) ? '#' : trim(acScalarStr($_POST['url'] ?? '#')),
+            ':icon'              => trim(acScalarStr($_POST['icon'] ?? '')),
+            ':sort_order'        => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
+            ':is_visible'        => $canPub ? (isset($_POST['is_visible']) ? 1 : 0) : 0,
+            ':is_separator'      => $isSep,
+            ':is_section_header' => $isHdr,
+            ':is_blank'          => isset($_POST['is_blank']) ? 1 : 0,
         ];
 
         if (!$isSep && $data[':label_en'] === '') $errors[] = 'English label is required.';
         if (!$isSep && $data[':label_fr'] === '') $errors[] = 'French label is required.';
+        if (!$isSep && !$isHdr && $data[':url'] !== '' && !adminIsSafeUrl($data[':url'], true, true, false)) {
+            $errors[] = 'URL must be an http(s) URL, a safe relative path starting with "/", or "#".';
+        }
 
         if (empty($errors)) {
             if ($id) {
@@ -166,8 +182,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="col-12">
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" name="is_visible" id="is_visible"
-                           value="1" <?= $row['is_visible'] ? 'checked' : '' ?>>
+                           value="1" <?= ($canPub && $row['is_visible']) ? 'checked' : '' ?> <?= $canPub ? '' : 'disabled' ?>>
                     <label class="form-check-label" for="is_visible">Visible</label>
+                    <?php if (!$canPub): ?>
+                    <div class="form-text text-warning">Requires <em>Can publish</em></div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

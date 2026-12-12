@@ -1,72 +1,110 @@
 <?php
 $adminPageTitle = 'Dashboard';
+$adminSection   = 'dashboard';
 require_once __DIR__ . '/includes/header.php';
+
+$canViewDashboard = adminHasSection('dashboard');
 
 $db = getDB();
 
-// News
-$totalNews = (int)$db->query(q("SELECT COUNT(*) FROM {news}"))->fetchColumn();
-$pubNews   = (int)$db->query(q("SELECT COUNT(*) FROM {news} WHERE is_published=1"))->fetchColumn();
-$cats      = (int)$db->query(q("SELECT COUNT(*) FROM {news_categories}"))->fetchColumn();
+// News & Users & Visit stats — only queried/shown for admins with 'dashboard' section (ADM-027)
+$totalNews   = 0; $pubNews    = 0; $cats       = 0;
+$totalUsers  = 0; $kcUsers    = 0; $adminUsers = 0;
+$viewsToday  = 0; $views7d    = 0; $views30d   = 0;
+$uniqueToday = 0; $unique7d   = 0; $unique30d  = 0;
+$topPages    = [];
+$chartRows   = [];
 
-// Users
-$totalUsers = (int)$db->query(q("SELECT COUNT(*) FROM {users}"))->fetchColumn();
-$kcUsers    = (int)$db->query(q("SELECT COUNT(*) FROM {users} WHERE kc_sub IS NOT NULL"))->fetchColumn();
-$adminUsers = (int)$db->query(q("SELECT COUNT(*) FROM {users} WHERE is_admin=1"))->fetchColumn();
+if ($canViewDashboard) {
+    $totalNews  = (int)$db->query(q("SELECT COUNT(*) FROM {news}"))->fetchColumn();
+    $pubNews    = (int)$db->query(q("SELECT COUNT(*) FROM {news} WHERE is_published=1"))->fetchColumn();
+    $cats       = (int)$db->query(q("SELECT COUNT(*) FROM {news_categories}"))->fetchColumn();
 
-// Visit stats
-$viewsToday   = 0; $views7d   = 0; $views30d   = 0;
-$uniqueToday  = 0; $unique7d  = 0; $unique30d  = 0;
-$topPages     = [];
-$chartRows    = [];
-try {
-    $viewsToday  = (int)$db->query(q("SELECT COALESCE(SUM(views),0) FROM {page_views} WHERE date = CURDATE()"))->fetchColumn();
-    $views7d     = (int)$db->query(q("SELECT COALESCE(SUM(views),0) FROM {page_views} WHERE date >= CURDATE() - INTERVAL 6 DAY"))->fetchColumn();
-    $views30d    = (int)$db->query(q("SELECT COALESCE(SUM(views),0) FROM {page_views} WHERE date >= CURDATE() - INTERVAL 29 DAY"))->fetchColumn();
-    $uniqueToday = (int)$db->query(q("SELECT COUNT(*) FROM {visitor_log} WHERE date = CURDATE()"))->fetchColumn();
-    $unique7d    = (int)$db->query(q("SELECT COUNT(DISTINCT visitor_id) FROM {visitor_log} WHERE date >= CURDATE() - INTERVAL 6 DAY"))->fetchColumn();
-    $unique30d   = (int)$db->query(q("SELECT COUNT(DISTINCT visitor_id) FROM {visitor_log} WHERE date >= CURDATE() - INTERVAL 29 DAY"))->fetchColumn();
-    $topPages    = $db->query(q(
-        "SELECT page, SUM(views) AS total
-         FROM {page_views} WHERE date >= CURDATE() - INTERVAL 29 DAY
-         GROUP BY page ORDER BY total DESC LIMIT 8"
-    ))->fetchAll();
-    $chartRows   = $db->query(q(
-        "SELECT p.date,
-                COALESCE(SUM(p.views), 0)          AS views,
-                COALESCE(COUNT(DISTINCT v.visitor_id), 0) AS uniques
-         FROM {page_views} p
-         LEFT JOIN {visitor_log} v ON v.date = p.date
-         WHERE p.date >= CURDATE() - INTERVAL 29 DAY
-         GROUP BY p.date ORDER BY p.date ASC"
-    ))->fetchAll();
-} catch (Exception $e) { /* tables may not exist yet */ }
+    $totalUsers = (int)$db->query(q("SELECT COUNT(*) FROM {users}"))->fetchColumn();
+    $kcUsers    = (int)$db->query(q("SELECT COUNT(*) FROM {users} WHERE kc_sub IS NOT NULL"))->fetchColumn();
+    $adminUsers = (int)$db->query(q("SELECT COUNT(*) FROM {users} WHERE is_admin=1"))->fetchColumn();
 
-// Pending review — only for users with publish permission
-$pending = ['news' => [], 'projects' => [], 'builders' => []];
-if (adminCanPublish()) try {
-    if (adminHasSection('news')) {
-        $pending['news'] = $db->query(q(
-            "SELECT n.id, COALESCE(n.title_en, n.title_fr, '(no title)') AS title,
-                    c.name_en AS category, n.created_at
-             FROM {news} n LEFT JOIN {news_categories} c ON c.id = n.category_id
-             WHERE n.is_published = 0 ORDER BY n.created_at DESC LIMIT 10"
+    try {
+        $viewsToday  = (int)$db->query(q("SELECT COALESCE(SUM(views),0) FROM {page_views} WHERE date = CURDATE()"))->fetchColumn();
+        $views7d     = (int)$db->query(q("SELECT COALESCE(SUM(views),0) FROM {page_views} WHERE date >= CURDATE() - INTERVAL 6 DAY"))->fetchColumn();
+        $views30d    = (int)$db->query(q("SELECT COALESCE(SUM(views),0) FROM {page_views} WHERE date >= CURDATE() - INTERVAL 29 DAY"))->fetchColumn();
+        $uniqueToday = (int)$db->query(q("SELECT COUNT(*) FROM {visitor_log} WHERE date = CURDATE()"))->fetchColumn();
+        $unique7d    = (int)$db->query(q("SELECT COUNT(DISTINCT visitor_id) FROM {visitor_log} WHERE date >= CURDATE() - INTERVAL 6 DAY"))->fetchColumn();
+        $unique30d   = (int)$db->query(q("SELECT COUNT(DISTINCT visitor_id) FROM {visitor_log} WHERE date >= CURDATE() - INTERVAL 29 DAY"))->fetchColumn();
+        $topPages    = $db->query(q(
+            "SELECT page, SUM(views) AS total
+             FROM {page_views} WHERE date >= CURDATE() - INTERVAL 29 DAY
+             GROUP BY page ORDER BY total DESC LIMIT 8"
         ))->fetchAll();
+        // Pre-aggregated subqueries avoid the P x N cartesian product between page_views and visitor_log (ADM-018).
+        $chartRows   = $db->query(q(
+            "SELECT d.date,
+                    COALESCE(p.views, 0)   AS views,
+                    COALESCE(v.uniques, 0) AS uniques
+             FROM (
+                 SELECT date FROM {page_views}  WHERE date >= CURDATE() - INTERVAL 29 DAY
+                 UNION
+                 SELECT date FROM {visitor_log} WHERE date >= CURDATE() - INTERVAL 29 DAY
+             ) d
+             LEFT JOIN (
+                 SELECT date, SUM(views) AS views
+                 FROM {page_views}
+                 WHERE date >= CURDATE() - INTERVAL 29 DAY
+                 GROUP BY date
+             ) p ON p.date = d.date
+             LEFT JOIN (
+                 SELECT date, COUNT(DISTINCT visitor_id) AS uniques
+                 FROM {visitor_log}
+                 WHERE date >= CURDATE() - INTERVAL 29 DAY
+                 GROUP BY date
+             ) v ON v.date = d.date
+             ORDER BY d.date ASC"
+        ))->fetchAll();
+    } catch (Exception $e) { /* tables may not exist yet */ }
+}
+
+// Pending review — check publish permission explicitly per section (ADM-027)
+$pending = ['news' => [], 'projects' => [], 'builders' => []];
+$canPubNews     = false;
+$canPubProjects = false;
+$canPubBuilders = false;
+try {
+    if (adminHasSection('news')) {
+        adminSetSection('news');
+        if (adminCanPublish()) {
+            $canPubNews = true;
+            $pending['news'] = $db->query(q(
+                "SELECT n.id, COALESCE(n.title_en, n.title_fr, '(no title)') AS title,
+                        c.name_en AS category, n.created_at
+                 FROM {news} n LEFT JOIN {news_categories} c ON c.id = n.category_id
+                 WHERE n.is_published = 0 ORDER BY n.created_at DESC LIMIT 10"
+            ))->fetchAll();
+        }
     }
     if (adminHasSection('projects')) {
-        $pending['projects'] = $db->query(q(
-            "SELECT p.id, p.title, pc.name_en AS category, p.submitted_by, p.created_at
-             FROM {projects} p LEFT JOIN {project_categories} pc ON pc.id = p.category_id
-             WHERE p.is_approved = 0 ORDER BY p.created_at DESC LIMIT 10"
-        ))->fetchAll();
+        adminSetSection('projects');
+        if (adminCanPublish()) {
+            $canPubProjects = true;
+            $pending['projects'] = $db->query(q(
+                "SELECT p.id, p.title, pc.name_en AS category, p.submitted_by, p.created_at
+                 FROM {projects} p LEFT JOIN {project_categories} pc ON pc.id = p.category_id
+                 WHERE p.is_approved = 0 ORDER BY p.created_at DESC LIMIT 10"
+            ))->fetchAll();
+        }
     }
-    if (adminHasSection('community-builders')) {
-        $pending['builders'] = $db->query(q(
-            "SELECT id, title, created_at FROM {community_builders}
-             WHERE is_visible = 0 ORDER BY created_at DESC LIMIT 10"
-        ))->fetchAll();
+    if (adminHasSection('community-builders') && FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')) {
+        adminSetSection('community-builders');
+        if (adminCanPublish()) {
+            $canPubBuilders = true;
+            $pending['builders'] = $db->query(q(
+                "SELECT id, title, created_at FROM {community_builders}
+                 WHERE is_visible = 0 ORDER BY created_at DESC LIMIT 10"
+            ))->fetchAll();
+        }
     }
-} catch (Exception $e) { /* tables may not exist yet */ }
+} catch (Exception $e) { /* tables may not exist yet */ } finally {
+    adminSetSection('dashboard');
+}
 $hasPending = !empty($pending['news']) || !empty($pending['projects']) || !empty($pending['builders']);
 
 // Build chart arrays (fill missing days with 0)
@@ -89,6 +127,7 @@ for ($i = 29; $i >= 0; $i--) {
     <h1><i class="fa-solid fa-gauge me-2"></i>Dashboard</h1>
 </div>
 
+<?php if ($canViewDashboard): ?>
 <!-- News & Users -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-3">
@@ -119,6 +158,11 @@ for ($i = 29; $i >= 0; $i--) {
         </div>
     </div>
 </div>
+<?php elseif (!$hasPending): ?>
+<div class="card-altered p-4 mb-4">
+    <p class="mb-0 text-muted">Welcome to the administration panel. Use the sidebar to open a section you have access to.</p>
+</div>
+<?php endif; ?>
 
 <?php if ($hasPending): ?>
 <!-- Pending review -->
@@ -136,7 +180,7 @@ for ($i = 29; $i >= 0; $i--) {
             <div class="d-flex align-items-center justify-content-between gap-2" style="font-size:.875rem;border-bottom:1px solid var(--ac-color-divider);padding-bottom:.4rem">
                 <span class="text-truncate" style="max-width:60%"><?= h($row['title']) ?></span>
                 <span class="text-muted" style="font-size:.78rem;white-space:nowrap"><?= h($row['category'] ?? '—') ?> · <?= date('d/m/Y', strtotime($row['created_at'])) ?></span>
-                <?php if (adminCanPublish()): ?>
+                <?php if ($canPubNews): ?>
                 <a href="<?= BASE_URL ?>/admin/news-edit?id=<?= (int)$row['id'] ?>" class="btn btn-xs btn-outline-primary" style="font-size:.75rem;padding:2px 8px;white-space:nowrap">Review</a>
                 <?php endif; ?>
             </div>
@@ -155,7 +199,7 @@ for ($i = 29; $i >= 0; $i--) {
             <div class="d-flex align-items-center justify-content-between gap-2" style="font-size:.875rem;border-bottom:1px solid var(--ac-color-divider);padding-bottom:.4rem">
                 <span class="text-truncate" style="max-width:55%"><?= h($row['title']) ?></span>
                 <span class="text-muted" style="font-size:.78rem;white-space:nowrap"><?= $row['submitted_by'] ? h($row['submitted_by']) . ' · ' : '' ?><?= date('d/m/Y', strtotime($row['created_at'])) ?></span>
-                <?php if (adminCanPublish()): ?>
+                <?php if ($canPubProjects): ?>
                 <a href="<?= BASE_URL ?>/admin/projects-edit?id=<?= (int)$row['id'] ?>" class="btn btn-xs btn-outline-primary" style="font-size:.75rem;padding:2px 8px;white-space:nowrap">Review</a>
                 <?php endif; ?>
             </div>
@@ -174,7 +218,7 @@ for ($i = 29; $i >= 0; $i--) {
             <div class="d-flex align-items-center justify-content-between gap-2" style="font-size:.875rem;border-bottom:1px solid var(--ac-color-divider);padding-bottom:.4rem">
                 <span class="text-truncate" style="max-width:65%"><?= h($row['title']) ?></span>
                 <span class="text-muted" style="font-size:.78rem;white-space:nowrap"><?= date('d/m/Y', strtotime($row['created_at'])) ?></span>
-                <?php if (adminCanPublish()): ?>
+                <?php if ($canPubBuilders): ?>
                 <a href="<?= BASE_URL ?>/admin/community-builders-edit?id=<?= (int)$row['id'] ?>" class="btn btn-xs btn-outline-primary" style="font-size:.75rem;padding:2px 8px;white-space:nowrap">Review</a>
                 <?php endif; ?>
             </div>
@@ -185,6 +229,7 @@ for ($i = 29; $i >= 0; $i--) {
 </div>
 <?php endif; ?>
 
+<?php if ($canViewDashboard): ?>
 <!-- Visits -->
 <h6 class="fw-bold mb-3" style="color:var(--ac-color-text-2)">
     <i class="fa-solid fa-chart-line me-1"></i> Visits
@@ -275,11 +320,11 @@ function __acAlpha(hex, a) {
 new Chart(document.getElementById('visitsChart'), {
     type: 'bar',
     data: {
-        labels: <?= json_encode($chartLabels) ?>,
+        labels: <?= json_encode($chartLabels, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
         datasets: [
             {
                 label: 'Views',
-                data: <?= json_encode($chartViews) ?>,
+                data: <?= json_encode($chartViews, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
                 backgroundColor: __acAlpha(__acMain, .5),
                 borderColor: __acMain,
                 borderWidth: 1,
@@ -287,7 +332,7 @@ new Chart(document.getElementById('visitsChart'), {
             },
             {
                 label: 'Visitors',
-                data: <?= json_encode($chartUniques) ?>,
+                data: <?= json_encode($chartUniques, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
                 backgroundColor: __acAlpha(__acMuted, .35),
                 borderColor: __acAlpha(__acMuted, .8),
                 borderWidth: 1,
@@ -306,5 +351,6 @@ new Chart(document.getElementById('visitsChart'), {
     }
 });
 </script>
+<?php endif; ?>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>
