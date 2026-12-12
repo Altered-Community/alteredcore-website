@@ -35,13 +35,6 @@ function dsDocumentStylesheets(): array {
 }
 
 /**
- * Transitional in PR 1 while includes/spa.php still calls dsShadowStylesheets() (removed in PR 2).
- */
-function dsShadowStylesheets(): array {
-    return array_merge(['css/base.css'], dsComponentFiles());
-}
-
-/**
  * Value of a colour token in tokens.css, for the places CSS cannot reach (theme-color meta, web app
  * manifest): 'light' reads `:root`, 'dark' reads `:root[data-theme='dark']` (then `:root`). A `var()`
  * value is resolved. null if missing.
