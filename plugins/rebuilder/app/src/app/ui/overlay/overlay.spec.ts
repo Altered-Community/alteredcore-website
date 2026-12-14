@@ -1,3 +1,4 @@
+import { Dialog } from '@angular/cdk/dialog';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -32,5 +33,17 @@ describe('AcOverlayRef close guard', () => {
     ref.closeGuard.set(() => false);
     ref.close();
     expect(closed()).toBe(true);
+  });
+});
+
+describe('AcOverlayService history entry', () => {
+  it('is pushed before the dialog locks the page scroll, so that closing finds the scroll back', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const push = vi.spyOn(history, 'pushState');
+    const open = vi.spyOn(TestBed.inject(Dialog), 'open');
+    TestBed.inject(AcOverlayService).open(TestContent, { title: 'Test' });
+    expect(push).toHaveBeenCalledOnce();
+    expect(push.mock.invocationCallOrder[0]).toBeLessThan(open.mock.invocationCallOrder[0]);
+    vi.restoreAllMocks();
   });
 });

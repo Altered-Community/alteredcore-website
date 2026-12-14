@@ -202,6 +202,9 @@ export class AcOverlayService {
           ? this.overlay.position().global().bottom('0').centerHorizontally()
           : this.overlay.position().global().top('0').left('0');
 
+    // Before the dialog: opening it fixes <html> (scroll lock), the page's scroll is then 0. The browser saves the scroll of
+    // the entry being left on pushState and puts it back when the window closes: it has to be the page's real one.
+    this.register(ref as AcOverlayRef);
     const dialogRef = this.dialog.open(AcOverlayContainer, {
       injector,
       width:
@@ -238,7 +241,6 @@ export class AcOverlayService {
       e.preventDefault();
       ref.views().at(-1)!.ref.dismiss();
     });
-    this.register(ref as AcOverlayRef);
 
     dialogRef.closed.subscribe((result) => {
       this.release(ref as AcOverlayRef, () => ref.notifyClosed(result as R | undefined));
