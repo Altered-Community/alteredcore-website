@@ -37,6 +37,8 @@ export interface UniquesQuery {
   noEffect?: boolean;
   /** At least one power at 0 (Forêt, Montagne or Océan). */
   hasZeroPower?: boolean;
+  /** Cards whose faction is not the one in their reference: `true` only them, `false` without them. */
+  outOfFaction?: boolean;
   mainCosts: number[];
   recallCosts: number[];
   forestPowers?: number[];
@@ -436,6 +438,7 @@ export function buildUnifiedSearchParams(params: CardSearchParams): HttpParams {
   // Effect text of the non-Unique prints: the API leaves the Uniques out of the results with it.
   const effectText = params.effectText?.trim();
   if (effectText) hp = hp.set('effectText', effectText);
+  if (params.outOfFaction !== undefined) hp = hp.set('outOfFaction', params.outOfFaction);
   for (const f of params.factions ?? []) hp = hp.append('faction[]', f);
   for (const t of params.types ?? []) hp = hp.append('cardType[]', t);
   for (const r of params.rarities ?? []) hp = hp.append('rarity[]', r);
@@ -516,6 +519,7 @@ function appendCriteria(hp: HttpParams, query: UniquesQuery): HttpParams {
   if (query.costRelation) hp = hp.set('costRelation', query.costRelation);
   if (query.noEffect) hp = hp.set('hasNoEffect', 'true');
   if (query.hasZeroPower) hp = hp.set('hasZeroPower', 'true');
+  if (query.outOfFaction !== undefined) hp = hp.set('outOfFaction', query.outOfFaction);
   hp = appendStatValues(hp, 'mainCost', query.mainCosts);
   hp = appendStatValues(hp, 'recallCost', query.recallCosts);
   hp = appendStatValues(hp, 'forestPower', query.forestPowers);

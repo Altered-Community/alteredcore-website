@@ -815,6 +815,47 @@ test.describe('ReBuilder in the shell · card browser', () => {
     await expect(page.locator('ac-card-tile').first()).toBeVisible();
     await evidence(page, testInfo, '41-card-browser-results');
   });
+
+  test('lists only the out-of-faction cards, or every card but them', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
+    await page.goto('/pages/cards?lang=fr&q=kelon');
+    const tiles = page.locator('ac-card-tile');
+    const r2 = page.locator('ac-card-tile img[src*="_R2"]');
+    await expect(tiles.first()).toBeVisible();
+    await expect(r2.first()).toBeVisible();
+    const pick = async (name: 'Oui' | 'Non') => {
+      if (compact) await page.getByRole('button', { name: /^Filtres/ }).first().click();
+      const filters = compact ? page.getByRole('dialog', { name: 'Filtres' }) : page.getByRole('complementary', { name: 'Filtres' });
+      const group = filters.getByRole('group', { name: 'Out of faction' });
+      await group.getByRole('button', { name, exact: true }).click();
+      await group.scrollIntoViewIfNeeded();
+      await evidence(page, testInfo, `42-out-of-faction-${name.toLowerCase()}-filters`);
+      if (compact) await filters.getByRole('button', { name: 'Rechercher' }).click();
+    };
+
+    await pick('Oui');
+    await expect(page).toHaveURL(/outOfFaction=yes/);
+    await expect(page.locator('ac-card-tile img:not([src*="_R2"])[src*="/cards/"]')).toHaveCount(0);
+    await expect(r2.first()).toBeVisible();
+    await evidence(page, testInfo, '43-out-of-faction-yes');
+
+    await pick('Non');
+    await expect(page).toHaveURL(/outOfFaction=no/);
+    await expect(r2).toHaveCount(0);
+    await expect(tiles.first()).toBeVisible();
+    await expect(page.getByText('Sans out of faction').first()).toBeVisible();
+    await evidence(page, testInfo, '44-out-of-faction-no');
+  });
+
+  test('lists the Uniques of another faction than their reference', { tag: '@mobile' }, async ({ page }, testInfo) => {
+    const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v2/cards' && new URL(r.url()).searchParams.get('outOfFaction') === 'true');
+    await page.goto('/pages/cards?lang=fr&source=uniques&outOfFaction=yes');
+    const { cards } = (await (await answer).json()) as { cards: { reference: string; faction: { code: string } }[] };
+    expect(cards.length).toBeGreaterThan(0);
+    expect(cards.filter((c) => c.reference.split('_')[3] === c.faction.code)).toEqual([]);
+    await expect(page.locator('ac-card-tile').first()).toBeVisible();
+    await expect(page.getByText('Out of faction').first()).toBeVisible();
+    await evidence(page, testInfo, '45-out-of-faction-uniques');
+  });
 });
 
 test.describe('ReBuilder in the shell · Starter Deck Contest', () => {

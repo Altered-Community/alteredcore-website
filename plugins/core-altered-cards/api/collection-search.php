@@ -4,6 +4,7 @@
 // handles server-side pagination, and returns a cards-API-compatible envelope.
 require_once dirname(__DIR__) . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/collection-query.php';
+require_once dirname(__DIR__) . '/includes/out-of-faction.php';
 
 header('Content-Type: application/json');
 
@@ -40,6 +41,7 @@ if ($types !== null) {
     $items = array_values(array_filter($items, fn($it) => is_array($it) && in_array($it['cardType'] ?? '', $types, true)));
 }
 $items = cacFilterItemsByNumeric($items, cacCollectionLocalNumeric($_GET));
+$items = cacFilterItemsByOutOfFaction($items, cacOutOfFactionFilter($_GET));
 $total    = count($items);
 $perPage  = max(1, (int)($_GET['itemsPerPage'] ?? 30));
 $page     = max(1, (int)($_GET['page']         ?? 1));

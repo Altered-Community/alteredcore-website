@@ -63,6 +63,11 @@ export interface SearchFilters {
    */
   altArts: AltArtsMode;
   promoSets: string[];
+  /**
+   * Out-of-faction cards, whose faction is not the one in their reference: the `R2` rares (`ALT_CORE_B_AX_04_R2`) and the
+   * Uniques of another faction (`ALT_EOLE_B_AX_106_U_1086` is Lyra). Every card, only them (`yes`), or without them (`no`).
+   */
+  outOfFaction: OutOfFactionMode;
   /** Account tabs in the editor: only the cards the deck's format allows (`allowedInFormat`). */
   legalOnly: boolean;
   /** Editor: « Changer de faction », searched instead of the hero's faction. */
@@ -70,6 +75,7 @@ export interface SearchFilters {
 }
 
 export type AltArtsMode = 'off' | 'with' | 'only';
+export type OutOfFactionMode = 'all' | 'yes' | 'no';
 
 export interface SetInfo {
   reference: string;
@@ -228,6 +234,7 @@ export function defaultFilters(source: CardSource, format: DeckFormat | null = n
     artists: [],
     altArts: 'off',
     promoSets: [],
+    outOfFaction: 'all',
     otherFactions: [],
     legalOnly: true,
   };
@@ -333,6 +340,7 @@ export function toUniquesQuery(filters: SearchFilters, faction: string | null): 
     subtypes: filters.subtypes,
     noEffect: filters.noEffect || undefined,
     hasZeroPower: filters.zeroPower || undefined,
+    outOfFaction: outOfFactionParam(filters),
     mainCosts: uniquesStatValues(filters.mainCost),
     recallCosts: uniquesStatValues(filters.recallCost),
     forestPowers: uniquesStatValues(filters.forestPower),
@@ -388,6 +396,17 @@ export function supportsZeroPower(source: CardSource): boolean {
   return source === 'all' || source === 'uniques';
 }
 
+/** « Out of faction »: every tab but Favoris (`FAVORITES_FILTERS`). */
+export function supportsOutOfFaction(source: CardSource): boolean {
+  return source !== 'favorites';
+}
+
+/** The filter as a request parameter: `undefined`, every card. */
+export function outOfFactionParam(filters: SearchFilters): boolean | undefined {
+  if (filters.outOfFaction === 'yes') return true;
+  return filters.outOfFaction === 'no' ? false : undefined;
+}
+
 export const ZERO_POWER_LABEL = $localize`:@@search.filters.zeroPower:Au moins un 0`;
 
 /** Artists: the unified search only, « Toutes les cartes ». */
@@ -430,6 +449,7 @@ export function toSearchParams(
     hasNoEffect: filters.noEffect || undefined,
     hasZeroPower: filters.zeroPower || undefined,
     artists: filters.artists,
+    outOfFaction: outOfFactionParam(filters),
   };
 }
 
@@ -490,6 +510,12 @@ export function filterChips(filters: SearchFilters, source: CardSource): FilterC
       label: filters.altArts === 'only' ? $localize`:@@search.filters.chip.altArtsOnly:Alt arts uniquement` : $localize`:@@search.filters.chip.altArts:Alt arts`,
     });
   }
+  if (supportsOutOfFaction(source) && outOfFactionParam(filters) !== undefined) {
+    chips.push({
+      id: 'outOfFaction',
+      label: filters.outOfFaction === 'yes' ? $localize`:@@search.filters.outOfFaction:Out of faction` : $localize`:@@search.filters.chip.outOfFactionNo:Sans out of faction`,
+    });
+  }
   if (source === 'uniques') {
     chips.push({ id: 'environment', label: filters.environment === 'frontier' ? 'Frontier' : $localize`:@@search.filters.chip.allUniques:Toutes` });
     const n = filters.effects.filter(hasEffectCriteria).length;
@@ -537,6 +563,8 @@ export function removeChip(filters: SearchFilters, id: string): SearchFilters {
       return { ...filters, artists: [] };
     case 'altArts':
       return { ...filters, altArts: 'off', promoSets: [] };
+    case 'outOfFaction':
+      return { ...filters, outOfFaction: 'all' };
     case 'otherFactions':
       return { ...filters, otherFactions: [] };
     default:
