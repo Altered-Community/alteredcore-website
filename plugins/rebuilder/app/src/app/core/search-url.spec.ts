@@ -32,6 +32,7 @@ describe('card browser URL', () => {
       artists: ['Zero Wen'],
       altArts: 'only' as const,
       promoSets: ['EOLECB'],
+      outOfFaction: 'no' as const,
       order: 'name-asc' as const,
     };
     const params = filtersToParams(f, base);

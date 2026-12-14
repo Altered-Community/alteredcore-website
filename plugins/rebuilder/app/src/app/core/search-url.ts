@@ -44,7 +44,7 @@ const TEXTS = {
 } as const satisfies Partial<Record<keyof SearchFilters, string>>;
 
 /** Every key the browser writes, set to `null` when not written so that `navigate` takes them off the URL. */
-export const SEARCH_URL_KEYS: readonly string[] = [...Object.values(LISTS), ...Object.values(TEXTS), 'hasNoEffect', 'hasZeroPower', 'prints', 'env', 'sort'];
+export const SEARCH_URL_KEYS: readonly string[] = [...Object.values(LISTS), ...Object.values(TEXTS), 'hasNoEffect', 'hasZeroPower', 'prints', 'outOfFaction', 'env', 'sort'];
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((v) => b.includes(v));
@@ -64,6 +64,7 @@ export function filtersToParams(filters: SearchFilters, base: SearchFilters): Pa
   if (filters.noEffect) params['hasNoEffect'] = 'true';
   if (filters.zeroPower) params['hasZeroPower'] = 'true';
   if (filters.altArts !== 'off') params['prints'] = filters.altArts;
+  if (filters.outOfFaction === 'yes' || filters.outOfFaction === 'no') params['outOfFaction'] = filters.outOfFaction;
   if (filters.environment !== base.environment) params['env'] = filters.environment;
   if (filters.order !== base.order) params['sort'] = filters.order;
   return params;
@@ -88,6 +89,8 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   const prints = get('prints');
   if (prints === 'with' || prints === 'only') f.altArts = prints;
   else f.altArts = legacyPrints(getAll('variation[]'), get('promo')) ?? f.altArts;
+  const outOfFaction = get('outOfFaction');
+  if (outOfFaction === 'yes' || outOfFaction === 'no') f.outOfFaction = outOfFaction;
   const env = get('env');
   if (env === 'all' || env === 'frontier') f.environment = env;
   const sort = get('sort');

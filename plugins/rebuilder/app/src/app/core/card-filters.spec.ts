@@ -342,6 +342,19 @@ describe('search feedback (types, promo editions, zero power, artists)', () => {
     expect(toSearchParams({ ...f, altArts: 'off' }, null, 1, 36).sets).toEqual(['DUSTER']);
   });
 
+  it('filters the out-of-faction cards: every card by default, only them, or without them, Uniques included', () => {
+    const f = defaultFilters('all');
+    const sent = (outOfFaction: 'all' | 'yes' | 'no') => buildUnifiedSearchParams(toSearchParams({ ...f, outOfFaction }, null, 1, 36)).get('outOfFaction');
+    const uniques = (outOfFaction: 'all' | 'yes' | 'no') => buildUniquesParams(toUniquesQuery({ ...defaultFilters('uniques'), outOfFaction }, 'LY'), null, 36).get('outOfFaction');
+    expect(f.outOfFaction).toBe('all');
+    expect([sent('all'), sent('yes'), sent('no')]).toEqual([null, 'true', 'false']);
+    expect([uniques('all'), uniques('yes'), uniques('no')]).toEqual([null, 'true', 'false']);
+    expect(filterChips({ ...f, outOfFaction: 'no' }, 'all').find((c) => c.id === 'outOfFaction')?.label).toBe('Sans out of faction');
+    expect(removeChip({ ...f, outOfFaction: 'no' }, 'outOfFaction').outOfFaction).toBe('all');
+    expect(filterChips({ ...f, outOfFaction: 'yes' }, 'uniques').map((c) => c.id)).toContain('outOfFaction');
+    expect(filterChips({ ...f, outOfFaction: 'yes' }, 'favorites').map((c) => c.id)).not.toContain('outOfFaction');
+  });
+
   it('sends hasZeroPower and artist[] on « Toutes les cartes » with their chips', () => {
     const f = { ...defaultFilters('all'), zeroPower: true, artists: ['Zero Wen', 'HuoMiao Studio'] };
     const p = toSearchParams(f, null, 1, 36);

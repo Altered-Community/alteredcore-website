@@ -131,6 +131,8 @@ export interface CardSearchParams {
   hasZeroPower?: boolean;
   /** Artists, exact names (unified search `artist[]`). */
   artists?: string[];
+  /** Cards whose faction is not the one in their reference: `true` only them, `false` without them (unified search; the cards API has no such filter). */
+  outOfFaction?: boolean;
   /** Words of the card's text (unified search `effectText`; the cards API has no such filter). */
   effectText?: string;
   locale?: Locale;

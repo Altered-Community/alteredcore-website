@@ -98,6 +98,15 @@ describe('Collection and digital ownership query', () => {
     expect(collAlt.getAll('cardSet[]')).not.toContain('WCF25');
   });
 
+  it('sends outOfFaction to the collection and ownership proxies, not to the favorites', () => {
+    const p = (source: (typeof ACCOUNT_TABS)[number], outOfFaction: 'all' | 'yes' | 'no') =>
+      ownedParams(source, { ...defaultFilters(source), outOfFaction }, ['AX'], 1, 36).get('outOfFaction');
+    for (const source of ['collection', 'owned'] as const) {
+      expect([p(source, 'all'), p(source, 'yes'), p(source, 'no')]).toEqual([null, 'true', 'false']);
+    }
+    expect(p('favorites', 'yes')).toBeNull();
+  });
+
   it('sends [gt]=15 instead of dropping valid out-of-range numeric filters', () => {
     const p = ownedParams(
       'owned',

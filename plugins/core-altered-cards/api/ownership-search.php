@@ -7,6 +7,7 @@
 // camelCase items (reference/quantity/name).
 require_once dirname(__DIR__) . '/includes/functions.php';
 require_once dirname(__DIR__) . '/includes/owned-uniques.php';
+require_once dirname(__DIR__) . '/includes/out-of-faction.php';
 
 header('Content-Type: application/json');
 
@@ -107,6 +108,8 @@ if (cacOwnershipFiltered($_GET) && cacOwnedUniquesWanted($_GET)) {
         if ($uniques) array_push($items, ...$uniques);
     }
 }
+
+$items = cacFilterItemsByOutOfFaction($items, cacOutOfFactionFilter($_GET));
 
 $total    = count($items);
 $perPage  = max(1, (int)($_GET['itemsPerPage'] ?? 30));

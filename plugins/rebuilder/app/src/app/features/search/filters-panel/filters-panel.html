@@ -73,6 +73,7 @@
   </div>
   <ng-container *ngTemplateOutlet="factionRow" />
   <ng-container *ngTemplateOutlet="setTiles" />
+  <ng-container *ngTemplateOutlet="outOfFactionField" />
   <ng-container *ngTemplateOutlet="powers" />
 } @else {
   <ng-container *ngTemplateOutlet="factionRow" />
@@ -101,6 +102,7 @@
     @if (supportsAltArts()) {
       <ng-container *ngTemplateOutlet="prints" />
     }
+    <ng-container *ngTemplateOutlet="outOfFactionField" />
     <ng-container *ngTemplateOutlet="powers" />
   }
 }
@@ -129,6 +131,20 @@
       <ac-combobox keepOpen [options]="promoOptions()" [values]="pickedPromos()" (valuesChange)="setPromos($event)" placeholder="Toutes les éditions" i18n-placeholder="@@search.filters.promoAll" />
     </div>
   }
+</ng-template>
+
+<!-- Cards whose faction is not the one in their reference: only them, every card, or without them. -->
+<ng-template #outOfFactionField>
+  <div class="adv-field">
+    <span class="adv-label" aria-hidden="true" i18n="@@search.filters.outOfFaction">Out of faction</span>
+    <ac-segmented
+      ariaLabel="Out of faction" i18n-ariaLabel="@@search.filters.outOfFaction"
+      [fullWidth]="true"
+      [options]="outOfFactionModes"
+      [value]="value().outOfFaction"
+      (valueChange)="set({ outOfFaction: $event ?? 'all' })"
+    />
+  </div>
 </ng-template>
 
 <!-- Main and reserve costs: the hand and reserve symbols in the fields. -->
