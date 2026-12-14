@@ -18,6 +18,12 @@ describe('subtype facets query', () => {
     expect(hp.has('subTypes[]')).toBe(false);
   });
 
+  it('counts with « Out of faction » on both tabs', () => {
+    for (const source of ['all', 'uniques'] as const) {
+      expect(subtypeFacetParams(source, { ...defaultFilters(source), outOfFaction: 'no' }, null)?.get('outOfFaction')).toBe('false');
+    }
+  });
+
   it('has no count for the account tabs (the site’s endpoints)', () => {
     expect(subtypeFacetParams('collection', defaultFilters('collection'), null)).toBeNull();
     expect(subtypeFacetParams('owned', defaultFilters('owned'), null)).toBeNull();

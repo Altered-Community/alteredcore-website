@@ -34,6 +34,12 @@ export function keyboardInset(a: VisibleArea): KeyboardInset | null {
  */
 export class KeyboardInsetTracker {
   private stop: (() => void) | null = null;
+  private shown = false;
+
+  /** The touch keyboard is up (while tracking). */
+  get visible(): boolean {
+    return this.shown;
+  }
 
   constructor(private readonly target: () => HTMLElement | null) {}
 
@@ -46,6 +52,7 @@ export class KeyboardInsetTracker {
       const el = this.target();
       if (!el) return;
       const k = keyboardInset({ layoutHeight: window.innerHeight, height: vv.height, offsetTop: vv.offsetTop, scale: vv.scale });
+      this.shown = !!k;
       if (k) set(el, k);
       else clear(el);
     };
@@ -67,6 +74,7 @@ export class KeyboardInsetTracker {
   end(): void {
     this.stop?.();
     this.stop = null;
+    this.shown = false;
   }
 }
 

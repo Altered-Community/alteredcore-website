@@ -4,7 +4,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { uiLocale } from '../../../core/i18n';
 import { subtypeFacetParams } from '../../../core/subtype-facets';
-import { SUPPORT_TITLE, ZERO_POWER_LABEL, emptySupport, hasEffectCriteria, isAccountSource, rarityOptionsFor, newEffectBlock, newEffectId, parseCostExpression, setsFor, supportsArtists, supportsTextSearch, supportsZeroPower, typeOptionsFor, type AltArtsMode, type CardSource, type EffectBlock, type SearchFilters } from '../../../core/card-filters';
+import { SUPPORT_TITLE, ZERO_POWER_LABEL, emptySupport, hasEffectCriteria, isAccountSource, rarityOptionsFor, newEffectBlock, newEffectId, parseCostExpression, setsFor, supportsArtists, supportsTextSearch, supportsZeroPower, typeOptionsFor, type AltArtsMode, type CardSource, type EffectBlock, type OutOfFactionMode, type SearchFilters } from '../../../core/card-filters';
 import { UniquesApiService } from '../../../core/uniques-api.service';
 import { PROMO_SETS, SUBTYPES, termLabel } from '../../../core/card-vocabulary';
 import { formatInfo } from '../../../core/formats';
@@ -80,6 +80,11 @@ export class FiltersPanel {
     { value: 'off', label: $localize`:@@search.filters.prints.standard:Standard` },
     { value: 'with', label: $localize`:@@search.filters.prints.with:Toutes` },
     { value: 'only', label: $localize`:@@search.filters.prints.only:Alt arts` },
+  ];
+  protected readonly outOfFactionModes: { value: OutOfFactionMode; label: string }[] = [
+    { value: 'yes', label: $localize`:@@search.filters.outOfFaction.yes:Oui` },
+    { value: 'all', label: $localize`:@@search.filters.outOfFaction.all:Toutes` },
+    { value: 'no', label: $localize`:@@search.filters.outOfFaction.no:Non` },
   ];
   protected readonly allSets = computed(() => this.sets().map((s) => s.reference));
   protected readonly advancedOpen = signal(false);

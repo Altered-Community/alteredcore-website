@@ -89,3 +89,11 @@ les envoie dès maintenant :
 - Kuraokami (`ALT_ALIZE_P_OR_48_*`) et Sofia (`ALT_BISE_P_BR_64_*`) n’existent qu’en produit `P` mais sont les cartes de
   base : l’API les compte en variation `standard` (liste `index-core/data/variation_overrides.json`), plus en alt art.
 
+
+## Cartes out of faction (2026-12-14)
+
+Ajouté à `uniques-search-api` ; le front l'envoie dès maintenant sur « Toutes les cartes » et « Uniques » :
+`outOfFaction=true|false` garde ou retire les cartes dont la faction n'est pas celle de leur référence, les rares `R2`
+(`ALT_CORE_B_AX_04_R2`) et les Uniques transfuges (`ALT_EOLE_B_AX_106_U_1086` est Lyra). Une API plus ancienne ignore le
+paramètre : le filtre « Out of faction » ne filtre rien avant son déploiement. Les onglets Collection et Propriété
+numérique filtrent dans leurs relais PHP (`core-altered-cards/includes/out-of-faction.php`), sans l'API.

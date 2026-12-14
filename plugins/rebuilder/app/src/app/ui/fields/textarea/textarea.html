@@ -10,7 +10,7 @@
   [attr.aria-label]="label() ? null : ariaLabel() || placeholder()"
   [attr.aria-invalid]="invalid() || null"
   [placeholder]="placeholder()"
-  [value]="value()"
+  [acTextValue]="value()"
   (input)="emit(field.value)"
   (blur)="onTouched()"
 ></textarea>

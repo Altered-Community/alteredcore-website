@@ -22,7 +22,7 @@
     [attr.aria-controls]="open() ? listId : null"
     [attr.aria-activedescendant]="activeId()"
     [placeholder]="placeholder()"
-    [value]="text()"
+    [acTextValue]="text()"
     (input)="onInput(field.value)"
     (keydown)="onKey($event)"
     (focus)="onFocus()"
