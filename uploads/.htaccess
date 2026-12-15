@@ -1,5 +1,18 @@
 Options -Indexes
-<FilesMatch "\.(php\d*|phtml|phar|pl|py|cgi|sh)$">
-    Order Allow,Deny
-    Deny from all
+<FilesMatch "\.(?i)(php\d*|phtml|phar|pl|py|cgi|sh|shtml|inc)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Allow,Deny
+        Deny from all
+    </IfModule>
 </FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    <FilesMatch "\.(?i)svgz?$">
+        Header always set Content-Security-Policy "default-src 'none'; sandbox"
+        Header always set Content-Disposition "attachment"
+    </FilesMatch>
+</IfModule>

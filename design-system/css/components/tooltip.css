@@ -23,11 +23,23 @@
   box-shadow: var(--ac-shadow-e2);
   font: var(--ac-font-small);
   font-weight: 400;
-  white-space: nowrap;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 2 * var(--ac-space-4)));
+  white-space: normal;
+  overflow-wrap: anywhere;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--ac-duration-fast), visibility var(--ac-duration-fast);
+}
+
+/* Invisible hover bridge covering the gap between host and bubble (WCAG 1.4.13 Hoverable). */
+.ac-tooltip::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  height: var(--ac-space-2);
 }
 
 /* Arrow pointing at the host. */
@@ -55,6 +67,10 @@
   top: calc(100% + var(--ac-space-2));
   bottom: auto;
 }
+.ac-tooltip--below::before {
+  top: auto;
+  bottom: 100%;
+}
 .ac-tooltip--below::after {
   top: auto;
   bottom: 100%;
@@ -62,16 +78,19 @@
   border-bottom-color: var(--ac-color-inverse);
 }
 
-.ac-tooltip-host:focus .ac-tooltip,
-.ac-tooltip-host:focus-within .ac-tooltip {
+/* Show on explicit keyboard focus (:focus-visible), not programmatic :focus (avoids auto-revealing
+   masked e-mails on dialog focus capture; WCAG 1.4.13 Hoverable & Dismissible). */
+.ac-tooltip-host:not([data-tooltip-dismissed]):is(:focus-visible, :has(:focus-visible)) .ac-tooltip {
   opacity: 1;
   visibility: visible;
+  pointer-events: auto;
 }
 
 @media (hover: hover) {
-  .ac-tooltip-host:hover .ac-tooltip {
+  .ac-tooltip-host:not([data-tooltip-dismissed]):hover .ac-tooltip {
     opacity: 1;
     visibility: visible;
+    pointer-events: auto;
   }
 }
 

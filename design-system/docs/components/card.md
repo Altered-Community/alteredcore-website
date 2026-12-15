@@ -135,25 +135,8 @@ Cards and empty states do not change with the density. List rows follow `--ac-co
 
 ## Frameworks
 
-- **Angular**: `<ac-card [padding]="'sm'">` (`padding`: `md` | `sm` | `none`) in
-  `plugins/rebuilder/app/src/app/ui/containers/card-surface/`.
-  `<ac-collapsible title="Stats" [(open)]="statsOpen" [bare]="true">` in `containers/collapsible/`
+- **Angular SPA (`frontend/src/app/ui/`)**: `<ac-card [padding]="'sm'">` (`padding`: `md` | `sm` | `none`) in
+  `frontend/src/app/ui/containers/card-surface/`.
+  `<ac-collapsible title="Stats" [(open)]="statsOpen" [bare]="true">` in `frontend/src/app/ui/containers/collapsible/`
   (the host is the `ac-collapsible`; the body is rendered only when open). Lists and empty states
-  are written with the classes.
-- **React**:
-
-```tsx
-export function Card({ as: Tag = 'div', flush, interactive, raised, className, ...rest }: CardProps) {
-  return <Tag className={cx('ac-card', flush && 'ac-card--flush', interactive && 'ac-card--interactive', raised && 'ac-card--raised', className)} {...rest} />;
-}
-
-export function EmptyState({ icon: Icon, title, children }: EmptyStateProps) {
-  return (
-    <div className="ac-empty">
-      {Icon && <Icon className="ac-icon" aria-hidden="true" />}
-      <p className="ac-empty__title">{title}</p>
-      {children}
-    </div>
-  );
-}
-```
+  are written directly with the `ac-*` classes.

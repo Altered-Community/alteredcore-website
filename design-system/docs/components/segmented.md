@@ -81,27 +81,10 @@ The `--lg` variant uses `--ac-control-md` in both densities (40 / 44 px).
 
 ## Frameworks
 
-- **Angular**: `<ac-segmented>` (`plugins/rebuilder/app/src/app/ui/fields/segmented/`), inputs
+- **Angular SPA (`frontend/src/app/ui/fields/segmented/`)**: `<ac-segmented>`, inputs
   `options` (`{ value, label?, icon?, ariaLabel? }[]`), `ariaLabel`, `fullWidth`, `size`
   (`md` | `lg`), two-way `value`. Options with an icon and no label render icon-only.
 
 ```html
 <ac-segmented ariaLabel="Affichage" [options]="views" [(value)]="view" />
-```
-
-- **React**:
-
-```tsx
-export function Segmented<T extends string>({ label, options, value, onChange, full }: SegmentedProps<T>) {
-  return (
-    <div className={cx('ac-segmented', full && 'ac-segmented--full')} role="group" aria-label={label}>
-      {options.map(o => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
-          {o.icon && <o.icon className="ac-icon" aria-hidden="true" />}
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 ```

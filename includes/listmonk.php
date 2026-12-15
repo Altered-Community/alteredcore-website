@@ -18,7 +18,18 @@
 function listmonkEnabled(): bool
 {
     return defined('LISTMONK_URL') && LISTMONK_URL !== ''
+        && defined('LISTMONK_API_USER') && defined('LISTMONK_API_TOKEN')
         && defined('LISTMONK_LIST_EN') && defined('LISTMONK_LIST_FR');
+}
+
+/**
+ * Opt-in double opt-in flag (`LISTMONK_DOUBLE_OPT_IN`, defaults to `false` so
+ * existing single opt-in confirmation copy and Listmonk single opt-in lists
+ * stay unchanged until operators flip it in `config.local.php`).
+ */
+function listmonkDoubleOptIn(): bool
+{
+    return defined('LISTMONK_DOUBLE_OPT_IN') && (bool)LISTMONK_DOUBLE_OPT_IN;
 }
 
 function listmonkListIds(): array
@@ -29,29 +40,24 @@ function listmonkListIds(): array
 /** @return array|null decoded JSON body, null on any error */
 function listmonkRequest(string $method, string $path, ?array $payload = null)
 {
-    $ch = curl_init(rtrim(LISTMONK_URL, '/') . $path);
-    $opts = [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CUSTOMREQUEST  => $method,
-        CURLOPT_USERPWD        => LISTMONK_API_USER . ':' . LISTMONK_API_TOKEN,
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-        CURLOPT_CONNECTTIMEOUT => 3,
-        CURLOPT_TIMEOUT        => 5,
-    ];
-    if ($payload !== null) {
-        $opts[CURLOPT_POSTFIELDS] = json_encode($payload);
-    }
-    curl_setopt_array($ch, $opts);
-    $response = curl_exec($ch);
-    $code     = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $err      = curl_error($ch);
-    curl_close($ch);
+    require_once __DIR__ . '/service-client.php';
 
-    if ($err || $code < 200 || $code >= 300) {
-        error_log("listmonk: $method $path failed ($code) " . ($err ?: substr((string)$response, 0, 300)));
+    $url     = rtrim(LISTMONK_URL, '/') . $path;
+    $headers = [
+        'Accept: application/json',
+        'Content-Type: application/json',
+        'Authorization: Basic ' . base64_encode(LISTMONK_API_USER . ':' . LISTMONK_API_TOKEN),
+    ];
+    $body = $payload !== null ? json_encode($payload) : null;
+    $req  = new AcHttpRequest($method, $url, $headers, $body, 5, 3, false, null, null, false, true);
+    $res  = AcServiceClient::default()->send($req);
+
+    if ($res->curlError !== '' || $res->status < 200 || $res->status >= 300) {
+        $logPath = (string)strtok($path, '?');
+        error_log("listmonk: $method $logPath failed ({$res->status}) " . ($res->curlError !== '' ? $res->curlError : substr((string)$res->body, 0, 300)));
         return null;
     }
-    return json_decode((string)$response, true) ?: [];
+    return $res->json() ?? [];
 }
 
 /**
@@ -61,8 +67,12 @@ function listmonkRequest(string $method, string $path, ?array $payload = null)
  */
 function listmonkFindSubscriber(string $email)
 {
-    // `query` is an SQL expression: quote the e-mail as an SQL string literal.
-    $literal = "'" . str_replace("'", "''", strtolower($email)) . "'";
+    $email = strtolower(trim($email));
+    if ($email === '' || strlen($email) > 254 || strpos($email, '\\') !== false || strpos($email, "\0") !== false || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        return [];
+    }
+    // `query` is an SQL expression: quote the validated e-mail as an SQL string literal.
+    $literal = "'" . str_replace("'", "''", $email) . "'";
     $res = listmonkRequest('GET', '/api/subscribers?per_page=1&query='
         . rawurlencode("subscribers.email = $literal"));
     if ($res === null) {
@@ -73,23 +83,38 @@ function listmonkFindSubscriber(string $email)
         return [];
     }
     $subscribed = false;
+    $pending    = false;
     foreach ($sub['lists'] ?? [] as $list) {
-        if (in_array((int)$list['id'], listmonkListIds(), true)
-            && ($list['subscription_status'] ?? '') !== 'unsubscribed') {
+        if (!in_array((int)$list['id'], listmonkListIds(), true)) {
+            continue;
+        }
+        $subStatus = (string)($list['subscription_status'] ?? '');
+        if ($subStatus === 'confirmed') {
             $subscribed = true;
+        } elseif ($subStatus === 'unconfirmed') {
+            $pending = true;
         }
     }
-    return ['id' => (int)$sub['id'], 'status' => $sub['status'], 'subscribed' => $subscribed];
+    return [
+        'id'         => (int)$sub['id'],
+        'status'     => $sub['status'],
+        'subscribed' => $subscribed,
+        'pending'    => $pending && !$subscribed,
+    ];
 }
 
 /**
- * Subscribes $email to the list of $lang ('fr' -> FR, anything else -> EN),
- * confirmed straight away (single opt-in). Creates the subscriber if needed.
- * Returns 'subscribed', 'already' (already on one of the two lists),
- * 'blocklisted' or 'error'.
+ * Subscribes $email to the list of $lang ('fr' -> FR, anything else -> EN).
+ * Defaults to single opt-in (`preconfirm_subscriptions: true`) unless
+ * `LISTMONK_DOUBLE_OPT_IN` is enabled (or `$doubleOptIn` is explicitly `true`),
+ * in which case the subscriber is added as `unconfirmed` so Listmonk sends its
+ * confirmation email (requires double opt-in lists in Listmonk).
+ * Returns 'subscribed', 'pending' (double opt-in confirmation sent), 'already'
+ * (already on one of the two lists), 'blocklisted' or 'error'.
  */
-function listmonkSubscribe(string $email, string $name, string $lang, array $attribs): string
+function listmonkSubscribe(string $email, string $name, string $lang, array $attribs, ?bool $doubleOptIn = null): string
 {
+    $useDoubleOptIn = $doubleOptIn ?? listmonkDoubleOptIn();
     $listId = $lang === 'fr' ? (int)LISTMONK_LIST_FR : (int)LISTMONK_LIST_EN;
     $sub = listmonkFindSubscriber($email);
     if ($sub === null) {
@@ -108,17 +133,20 @@ function listmonkSubscribe(string $email, string $name, string $lang, array $att
             'status'                   => 'enabled',
             'lists'                    => [$listId],
             'attribs'                  => $attribs,
-            'preconfirm_subscriptions' => true,
+            'preconfirm_subscriptions' => !$useDoubleOptIn,
         ]) !== null;
     } else {
         $ok = listmonkRequest('PUT', '/api/subscribers/lists', [
             'ids'             => [$sub['id']],
             'action'          => 'add',
             'target_list_ids' => [$listId],
-            'status'          => 'confirmed',
+            'status'          => $useDoubleOptIn ? 'unconfirmed' : 'confirmed',
         ]) !== null;
     }
-    return $ok ? 'subscribed' : 'error';
+    if (!$ok) {
+        return 'error';
+    }
+    return $useDoubleOptIn ? 'pending' : 'subscribed';
 }
 
 /**
@@ -175,9 +203,10 @@ function listmonkSaveNewsCampaign(int $newsId, string $lang, string $title, int 
     }
 
     $number = !empty($sentNews[$tag]) ? $sentNews[$tag] : count(array_diff_key($sentNews, [$tag => 0])) + 1;
+    $safeSubject = str_replace('{{', '{{ "{{" }}', $title);
     $payload = [
         'name'         => $title . ' – Newsletter #' . $number,
-        'subject'      => $title,
+        'subject'      => $safeSubject,
         'lists'        => [$listId],
         'type'         => 'regular',
         'content_type' => 'html',
