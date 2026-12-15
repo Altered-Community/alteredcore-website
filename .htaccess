@@ -1,32 +1,81 @@
+AcceptPathInfo Off
+Options -Indexes
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header setifempty Referrer-Policy "strict-origin-when-cross-origin"
+    Header setifempty X-Frame-Options "SAMEORIGIN"
+    Header setifempty Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+</IfModule>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Skip real files and real directories
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
+    # Block direct external access to internal routers, auth helpers, runtime logs, and deploy metadata
+    RewriteRule ^(?:logs|\.deploy-hashes)(?:/|$) - [F,L]
+    RewriteCond %{THE_REQUEST} \s/+[^\s?]*(?:includes/_api_router|api/v1/site/_router|api/v1/services/proxy|auth/_local-helpers)(?:\.php)?(?:[\s?/]|$) [NC]
+    RewriteRule ^ - [F,L]
 
-    # Route all /pages/{slug} through the central router (core + plugin pages)
-    RewriteRule ^pages/([a-z0-9_-]+)/?$ pages/_router.php [QSA,L]
+    # Raw PHP endpoints under /pages/ (must win even if stale files exist)
+    RewriteRule ^pages/rss/?$ pages/rss.php [QSA,L]
+    RewriteRule ^pages/re-bga-json-download/?$ features/events/pages/bga-json-download.php [QSA,L]
 
-    # Deep links inside SPA plugin pages: /pages/{slug}/{rest…}. The router serves
-    # them only for pages declared "type": "spa" (client-side routing) and 404s the rest.
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^pages/([a-z0-9_-]+)/(.+)$ pages/_router.php [QSA,L]
+    # Legacy tournament-reports card route -> unified card detail route (preserves ?ref=&card_lang=)
+    RewriteCond %{REQUEST_URI} ^(.*)/pages/tr-card(?:\.php)?/?$
+    RewriteRule ^pages/tr-card(?:\.php)?/?$ %1/pages/card [R=301,QSA,L]
 
-    # Authenticated service relay for front-end plugins: /api/v1/services/{service}/{path}
+    # Public SPA Site BFF API (/api/v1/site/{endpoint}) — route also exported via env var so QSA cannot override it
+    RewriteRule ^api/v1/site/([a-z0-9_-]+)/?$ api/v1/site/_router.php?_endpoint=$1 [QSA,L,E=AC_SITE_ENDPOINT:$1]
+
+    # Authenticated service relay for SPA front-ends: /api/v1/services/{service}/{path}
     # No QSA: the relay forwards the client's query string as is, from REQUEST_URI.
     RewriteRule ^api/v1/services/([a-z0-9-]+)/(.*)$ api/v1/services/proxy.php?_service=$1&_path=$2 [B,L]
 
-    # Plugin API endpoints: /papi/{plugin-id}/{endpoint}
+    # Legacy /papi/ plugin API alias: preserve shared links while routing any domain/endpoint
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^papi/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_plugin_router.php?_plugin=$1&_endpoint=$2 [QSA,L]
+    RewriteRule ^papi/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L,E=AC_API_DOMAIN:$1,E=AC_API_ENDPOINT:$2]
 
-    # All other extensionless URLs get .php appended directly
+    # Feature API endpoints: /api/{domain}/{endpoint}
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^api/([a-z0-9_-]+)/([a-z0-9_-]+)/?$ includes/_api_router.php?_domain=$1&_endpoint=$2 [QSA,L,E=AC_API_DOMAIN:$1,E=AC_API_ENDPOINT:$2]
+
+    # Core SPA slugs: always redirect legacy .php links to extensionless URLs and serve via spa-entry.php,
+    # even if obsolete pre-SPA pages/*.php files remain on disk on long-lived servers.
+    # Capture any subdirectory prefix from REQUEST_URI so BASE_URL is never dropped on 301 redirects.
+    RewriteCond %{REQUEST_URI} ^(.*)/pages/[a-z0-9_-]+\.php$
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|tr-card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)\.php$ %1/pages/$1 [R=301,QSA,L]
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|tr-card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)(?:/.*)?$ spa-entry.php [QSA,L]
+
+    # Legacy /pages/{slug}.php links (when not an existing physical .php endpoint) -> extensionless SPA URL
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_URI} ^(.*)/pages/[a-z0-9_-]+\.php$
+    RewriteRule ^pages/([a-z0-9_-]+)\.php$ %1/pages/$1 [R=301,QSA,L]
+
+    # Admin-created code pages backed by a physical pages/{slug}.php file (root and subdirectory installs)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^pages/([a-z0-9_-]+)$ pages/$1.php [QSA,L]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} ^(.+)/$
+    RewriteCond %1.php -f
+    RewriteRule ^pages/([a-z0-9_-]+)/$ pages/$1.php [QSA,L]
+
+    # Route all public /pages/{slug} and deep links through the unified Angular 22 SPA shell
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^pages/([a-z0-9_-]+)/?$ spa-entry.php [QSA,L]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^pages/([a-z0-9_-]+)/(.+)$ spa-entry.php [QSA,L]
+
+    # All other extensionless URLs get .php appended directly (e.g. /auth/*, /admin/*)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^([^.]+?)/?$ $1.php [L]
 </IfModule>
-
-# ErrorDocument 404 /pages/404.php
