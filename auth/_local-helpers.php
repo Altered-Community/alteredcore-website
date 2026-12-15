@@ -3,22 +3,6 @@
  * Shared JSON/HTML response and session helpers for `auth/local-{login,register,logout}.php`.
  */
 
-require_once dirname(__DIR__) . '/includes/api.php';
-
-// Transitional fallbacks in PR 1 before PR 2 adds these helpers to includes/functions.php.
-if (!function_exists('acScalarStr')) {
-    function acScalarStr($value, string $default = ''): string
-    {
-        return is_string($value) ? $value : (is_int($value) || is_float($value) ? (string)$value : $default);
-    }
-}
-if (!function_exists('canViewAdminPanelEffective')) {
-    function canViewAdminPanelEffective(): bool
-    {
-        return function_exists('canViewAdminPanel') && canViewAdminPanel();
-    }
-}
-
 function localAuthWantsJson(): bool
 {
     return stripos((string)($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false
