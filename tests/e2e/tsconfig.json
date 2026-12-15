@@ -3,10 +3,14 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@playwright/test": ["./node_modules/@playwright/test"]
+    },
     "strict": true,
     "noEmit": true,
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["*.ts", "../../plugins/*/e2e/**/*.ts"]
+  "include": ["*.ts", "../../features/*/e2e/**/*.ts", "../../frontend/e2e/**/*.ts"]
 }

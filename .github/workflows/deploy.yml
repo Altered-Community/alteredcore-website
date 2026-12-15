@@ -1,7 +1,7 @@
 name: Deploy
 
 # Déploie les fichiers suivis par git vers le serveur, puis joue les migrations DB.
-#  • Transfert : lftp (même logique liste blanche pour ftp, ftps ET sftp).
+#  • Transfert : lftp (même logique liste blanche pour ftps et sftp ; ftp en clair interdit).
 #  • Migrations : php sql/bootstrap.php exécuté en SSH (preprod et prod ont SSH).
 # Déclenché à chaque push (ou merge) sur preprod → environnement preprod
 #                                          sur main  → environnement prod
@@ -12,7 +12,10 @@ on:
 
 concurrency:
   group: deploy-${{ github.ref }}
-  cancel-in-progress: true # un nouveau push annule un déploiement en cours
+  cancel-in-progress: false # never abort an active lftp --delete or DB migration
+
+permissions:
+  contents: read
 
 jobs:
   deploy:
@@ -28,33 +31,24 @@ jobs:
           fi
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      # ─── Plugins front (manifest v2, "build" dans plugin.json) ────────────────
-      # Les bundles ne sont pas versionnés : on les construit ici, puis on retire le
-      # dossier source (workdir, node_modules compris) pour n'envoyer que la sortie.
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          coverage: none
-      - uses: actions/setup-node@v4
+      # ─── Front-end Angular 22 Full-SPA (frontend/) ─────────────────────────
+      # Le bundle n'est pas versionné : on le construit ici, puis seul frontend/dist
+      # (et frontend/.htaccess) est transféré sur le serveur.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22' # dernière 22.x (Angular 22 demande ≥ 22.22)
-      - name: Build front-end plugins
-        run: |
-          set -euo pipefail
-          php bin/plugins.php plan > /tmp/plan.json
-          for id in $(jq -r '.[] | select(.build != null) | .id' /tmp/plan.json); do
-            workdir="$(jq -r --arg id "$id" '.[] | select(.id == $id) | .build.workdir' /tmp/plan.json)"
-            php bin/plugins.php run install "$id"
-            php bin/plugins.php run build "$id"
-            rm -rf "plugins/$id/$workdir"
-          done
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build unified Angular SPA
+        working-directory: frontend
+        run: npm ci && npm run build
 
-      # ─── Transfert (lftp : ftp / ftps / sftp) ───────────────────────────────
+      # ─── Transfert (lftp : ftps / sftp uniquement) ──────────────────────────
       # APPROCHE LISTE BLANCHE : on ne synchronise QUE les dossiers/fichiers
       # explicitement listés. Tout le reste du serveur (staticpages, files,
-      # dossiers créés par les plugins, plugins externes, config.local.php…) n'est
+      # dossiers créés par les features, config.local.php…) n'est
       # jamais référencé → jamais touché ni supprimé.
       #   • MIRROR_DIRS : dossiers 100 % gérés par git → miroir avec --delete
       #                   (les fichiers retirés de git sont nettoyés côté serveur).
@@ -63,28 +57,51 @@ jobs:
       #                   qui existent aussi dans git sont écrasés, les pages
       #                   ajoutées uniquement côté serveur ne sont jamais touchées.
       #   • ROOT_FILES  : fichiers racine déployés explicitement.
-      #   • plugins/    : chaque plugin SUIVI par git en miroir (--delete) + les
-      #                   fichiers de niveau racine ; plugins externes non touchés.
-      # lftp parle ftp, ftps ET sftp → exactement la même logique pour preprod et prod.
+      #   • features/ & frontend/ : chaque module en miroir (--delete) + son .htaccess.
+      # lftp parle ftps et sftp → exactement la même logique pour preprod et prod.
       - name: Deploy via lftp
         env:
-          PROTO: ${{ vars.DEPLOY_PROTOCOL || secrets.DEPLOY_PROTOCOL }} # ftp | ftps | sftp
+          PROTO: ${{ vars.DEPLOY_PROTOCOL || secrets.DEPLOY_PROTOCOL }} # ftps | sftp (ftp en clair interdit)
           REMOTE_HOST: ${{ vars.DEPLOY_HOST || secrets.DEPLOY_HOST }}
           REMOTE_USER: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER }}
           REMOTE_PASS: ${{ secrets.DEPLOY_PASSWORD }}
-          REMOTE_PORT: ${{ vars.DEPLOY_PORT || '' }} # vide → 22 (sftp) ou 21 (ftp/ftps)
+          REMOTE_PORT: ${{ vars.DEPLOY_PORT || '' }} # vide → 22 (sftp) ou 21 (ftps)
           REMOTE_PATH: ${{ vars.DEPLOY_SERVER_DIR || '.' }}
-          VERIFY_CERT: ${{ vars.DEPLOY_VERIFY_CERT || 'yes' }} # ftps : 'no' si certif auto-signé
+          VERIFY_CERT: ${{ vars.DEPLOY_VERIFY_CERT || 'yes' }} # doit rester 'yes' (vérification TLS obligatoire)
+          SSH_KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS || secrets.DEPLOY_SSH_KNOWN_HOSTS || secrets.SSH_KNOWN_HOSTS || '' }}
           DEPLOY_PARALLEL: ${{ vars.DEPLOY_PARALLEL || '8' }} # transferts SFTP simultanés
         run: |
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y -qq lftp
 
+          if [ "$VERIFY_CERT" != "yes" ]; then
+            echo "::error::DEPLOY_VERIFY_CERT invalide: '$VERIFY_CERT' (seule la valeur 'yes' est autorisée — la vérification TLS ne peut pas être désactivée)."
+            exit 1
+          fi
+
           PORT="$REMOTE_PORT"
           case "$PROTO" in
-            sftp)      PORT="${PORT:-22}" ;;
-            ftp|ftps)  PORT="${PORT:-21}" ;;
-            *) echo "DEPLOY_PROTOCOL invalide: '$PROTO' (attendu: ftp, ftps ou sftp)"; exit 1 ;;
+            sftp)
+              PORT="${PORT:-22}"
+              if [ -z "$SSH_KNOWN_HOSTS" ]; then
+                echo "::error::SSH_KNOWN_HOSTS (ou DEPLOY_SSH_KNOWN_HOSTS) est obligatoire en mode SFTP pour vérifier la clé d'hôte."
+                exit 1
+              fi
+              mkdir -p ~/.ssh && chmod 700 ~/.ssh
+              printf '%s\n' "$SSH_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+              chmod 600 ~/.ssh/known_hosts
+              ;;
+            ftps)
+              PORT="${PORT:-21}"
+              ;;
+            ftp)
+              echo "::error::DEPLOY_PROTOCOL='ftp' (non chiffré) est interdit. Utilisez 'sftp' ou 'ftps'."
+              exit 1
+              ;;
+            *)
+              echo "::error::DEPLOY_PROTOCOL invalide: '$PROTO' (attendu: sftp ou ftps)"
+              exit 1
+              ;;
           esac
           RP="${REMOTE_PATH%/}"; [ -n "$RP" ] || RP="."
           PARALLEL="${DEPLOY_PARALLEL:-8}"
@@ -92,13 +109,20 @@ jobs:
           echo "lftp → protocol=$PROTO port=$PORT path=$RP parallel=$PARALLEL"
 
           # ── Liste blanche ────────────────────────────────────────────────────
-          MIRROR_DIRS=(admin assets auth css design-system includes js sql themes)
+          MIRROR_DIRS=(admin assets auth css design-system includes js sql)
           # api/ : push (pas de --delete), le serveur y a des fichiers hors dépôt
           # (index.php, nav.php, footer.php) qu'un miroir supprimerait.
           PUSH_DIRS=(pages api)
-          ROOT_FILES=(index.php .htaccess config.php config.php.example config.local.php.example sw.php offline.php)
-          PLUGIN_TOP_FILES=(plugins/.htaccess plugins/plugin.schema.json plugins/README.html)
+          ROOT_FILES=(index.php spa-entry.php .htaccess config.php config.php.example config.local.php.example sw.php offline.php)
+          FEATURE_TOP_FILES=(features/.htaccess)
+          FRONTEND_TOP_FILES=(frontend/.htaccess)
           cp data/tinymce_shortcodes.json data/tinymce_shortcodes.json.dist
+          FEATURE_DATA_DIST=()
+          for jf in features/cards/data/*.json features/events/data/*.json; do
+            [ -f "$jf" ] || continue
+            cp "$jf" "$jf.dist"
+            FEATURE_DATA_DIST+=("$jf.dist")
+          done
 
           # Unités hash-gatées "nom|chemin_local|chemin_distant|mode" : on compare un
           # hash du CONTENU du dossier à celui stocké côté serveur
@@ -109,19 +133,37 @@ jobs:
           UNITS=()
           for d in "${MIRROR_DIRS[@]}"; do UNITS+=("$d|$d|$RP/$d|mirror"); done
           for d in "${PUSH_DIRS[@]}"; do UNITS+=("$d|$d|$RP/$d|push"); done
-          for d in plugins/*/; do n="$(basename "$d")"; UNITS+=("plugin_$n|${d%/}|$RP/plugins/$n|mirror"); done
+          for d in features/*/; do n="$(basename "$d")"; UNITS+=("feature_$n|${d%/}|$RP/features/$n|mirror"); done
+          UNITS+=("frontend_dist|frontend/dist|$RP/frontend/dist|mirror")
+
+          lftp_escape() {
+            local s="$1"
+            s="${s//\\/\\\\}"
+            s="${s//\"/\\\"}"
+            printf '%s' "$s"
+          }
 
           # Préambule de connexion (identifiants par stdin, jamais loggés).
           conn() {
+            local esc_user esc_pass
+            esc_user="$(lftp_escape "$REMOTE_USER")"
+            esc_pass="$(lftp_escape "$REMOTE_PASS")"
             echo "set net:timeout 20"
             echo "set net:max-retries 3"
             case "$PROTO" in
-              sftp) echo "set sftp:auto-confirm yes" ;;
-              ftps) echo "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set ssl:verify-certificate $VERIFY_CERT" ;;
-              ftp)  echo "set ftp:ssl-allow no; set ftp:passive-mode true" ;;
+              sftp)
+                echo "set sftp:auto-confirm no"
+                ;;
+              ftps)
+                echo "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ftp:passive-mode true; set ssl:verify-certificate yes"
+                ;;
+              *)
+                echo "Protocole non supporté: $PROTO" >&2
+                return 1
+                ;;
             esac
             echo "open $PROTO://$REMOTE_HOST:$PORT"
-            echo "user \"$REMOTE_USER\" \"$REMOTE_PASS\""
+            echo "user \"$esc_user\" \"$esc_pass\""
           }
 
           # 1) Hash local de chaque unité (contenu + chemins triés → couvre ajout/suppr/renommage).
@@ -152,13 +194,17 @@ jobs:
               echo "[skip] $lpath (inchangé)"
             else
               DELETE_FLAG=""; [ "$mode" = "mirror" ] && DELETE_FLAG="--delete"
+              EXCLUDE_FLAGS=""
+              if [[ "$name" == feature_* ]]; then
+                EXCLUDE_FLAGS="--exclude '^data/.*\.(json|tmp)$'"
+              fi
               echo "[sync] $lpath (mode=$mode)"
-              MIRROR_LINES+=("mirror -R $DELETE_FLAG --parallel=$PARALLEL -- ./$lpath/ $rpath/")
+              MIRROR_LINES+=("mirror -R $DELETE_FLAG $EXCLUDE_FLAGS --parallel=$PARALLEL -- ./$lpath/ $rpath/")
               CHANGED+=("$name")
             fi
           done
 
-          # 4) Miroir des unités modifiées + uploads (sans --delete) + fichiers racine/plugins.
+          # 4) Miroir des unités modifiées + uploads (sans --delete) + fichiers racine/modules.
           {
             conn
             echo "set cmd:fail-exit yes"
@@ -170,8 +216,15 @@ jobs:
             echo "mput -O $RP ${ROOT_FILES[*]}"
             echo "mkdir -p $RP/data || echo exists"
             echo "mput -O $RP/data data/tinymce_shortcodes.json.dist"
-            echo "mkdir -p $RP/plugins || echo exists"
-            echo "mput -O $RP/plugins ${PLUGIN_TOP_FILES[*]}"
+            for df in "${FEATURE_DATA_DIST[@]}"; do
+              dsub="$(dirname "$df")"
+              echo "mkdir -p $RP/$dsub || echo exists"
+              echo "mput -O $RP/$dsub $df"
+            done
+            echo "mkdir -p $RP/features || echo exists"
+            echo "mput -O $RP/features ${FEATURE_TOP_FILES[*]}"
+            echo "mkdir -p $RP/frontend || echo exists"
+            echo "mput -O $RP/frontend ${FRONTEND_TOP_FILES[*]}"
             echo "bye"
           } | lftp
 
@@ -198,14 +251,48 @@ jobs:
       #   DEPLOY_SSH_PORT   port SSH (défaut: 22)
       #   DEPLOY_SERVER_DIR chemin du site (où se trouve sql/ ; défaut: ~/)
       #   PHP_BIN           binaire PHP, ex: php8.2 (défaut: php)
+      - name: Verify SSH host fingerprint is configured
+        env:
+          SSH_HOST_FINGERPRINT: ${{ secrets.SSH_HOST_FINGERPRINT }}
+        run: |
+          if [ -z "$SSH_HOST_FINGERPRINT" ]; then
+            echo "::error::Le secret SSH_HOST_FINGERPRINT est obligatoire pour vérifier la clé d'hôte SSH avant d'envoyer DEPLOY_PASSWORD."
+            exit 1
+          fi
+
       - name: Bootstrap & migrate DB (SSH)
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: ${{ vars.DEPLOY_HOST || secrets.DEPLOY_HOST }}
           username: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER }}
           password: ${{ secrets.DEPLOY_PASSWORD }}
           port: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+          fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
           script_stop: true # échoue le job si une commande échoue
           script: |
-            cd "${{ vars.DEPLOY_SERVER_DIR || '~/' }}"
+            TARGET_DIR="${{ vars.DEPLOY_SERVER_DIR }}"
+            cd "${TARGET_DIR:-$HOME}"
+            # Migre une fois les fichiers JSON édités en admin depuis l'ancien dossier plugins/ avant bootstrap.php (ne jamais écraser)
+            mkdir -p features/cards/data features/events/data
+            for f in plugins/core-altered-cards/data/*.json; do
+              [ -f "$f" ] && cp -n "$f" features/cards/data/ || true
+            done
+            for f in plugins/reunion-events/data/*.json; do
+              [ -f "$f" ] && cp -n "$f" features/events/data/ || true
+            done
+            # Supprime les anciens plugins intégrés et pages PHP cœur remplacés par features/ et la Full-SPA
+            # (préserve pages/rss.php, pages/template_code.php, les code pages, plugins/.htaccess et d'éventuels plugins externes comme plugins/rules)
+            rm -f pages/index.php pages/home.php pages/news.php pages/news-detail.php pages/login.php \
+                  pages/register.php pages/account.php pages/projects.php pages/discover.php \
+                  pages/feedback.php pages/privacy.php pages/iframe.php pages/design-system.php \
+                  pages/maintenance.php pages/404.php pages/_router.php pages/template.php \
+                  api/v1/site/discover.php plugins/plugin.schema.json bin/plugins.php \
+                  .deploy-hashes/data_discover .deploy-hashes/feature_equinox-import .deploy-hashes/themes \
+                  .deploy-hashes/plugin_*
+            rm -rf data/discover features/equinox-import themes pages/_discover \
+                   plugins/core-altered-cards plugins/card-referential plugins/card-scan \
+                   plugins/deck-contest-vote plugins/equinox-deck-import plugins/hello-world \
+                   plugins/hero-tier-list plugins/hidden-creatures plugins/ownership \
+                   plugins/rebuilder plugins/reunion-events plugins/tournament-reports \
+                   frontend/rebuilder frontend/hero-tier-list
             ${{ vars.PHP_BIN || 'php' }} sql/bootstrap.php

@@ -4,7 +4,7 @@
 // (tests/e2e/loading.ts: CLS, empty frame, unstyled frame, skeleton font, forbidden texts).
 //
 //   node tests/e2e/loading-timeline.ts <screen | /path> [options]
-//     <screen>          a Re:Builder screen (plugins/rebuilder/e2e/screens.ts): decks, deck, search, apercu, mon-deck,
+//     <screen>          a Re:Builder screen (frontend/e2e/rebuilder/screens.ts): decks, deck, search, apercu, mon-deck,
 //                       main, new; the screens of a deck use a new deck of the account
 //     --base <url>      site to load (default E2E_BASE_URL or http://localhost:8080)
 //     --compare <url>   a second site (another checkout's stack: before / after), drawn as a second row
@@ -21,9 +21,10 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
+import { E2E_TEST_PASSWORD } from './credentials.mjs';
 import { VIEWPORTS, emptyCache, loadingReport, throttle, watchLoading, type LoadingReport, type Profile } from './loading.ts';
-import { createServerDeck } from '../../plugins/rebuilder/e2e/decks.ts';
-import { FORBIDDEN_TEXTS, SCREENS } from '../../plugins/rebuilder/e2e/screens.ts';
+import { createServerDeck } from '../../frontend/e2e/rebuilder/decks.ts';
+import { FORBIDDEN_TEXTS, SCREENS } from '../../frontend/e2e/rebuilder/screens.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -48,28 +49,27 @@ const profile = option('profile', 'phone') as Profile;
 const user = option('user', 'alice')!;
 const out = resolve(option('out', 'test-results/loading')!);
 const name = `${screen?.key ?? 'page'}-${size}-${firstVisit ? 'first' : 'second'}-visit`;
-const PASSWORD = 'TestPassword1234'; // docker/stack/players-realm.json
 
 interface Frame { ms: number; png: Buffer }
 interface Run { base: string; url: string; frames: Frame[]; report: LoadingReport }
 
 async function capture(browser: Browser, base: string): Promise<Run> {
   const context = await browser.newContext({ ...VIEWPORTS[size], deviceScaleFactor: Math.min(VIEWPORTS[size].deviceScaleFactor ?? 1, 2), serviceWorkers: 'block' });
-  await context.addCookies([{ name: 'alteredcore_consent', value: '1', url: base }, { name: 'ac_beta', value: '1', url: base }]);
+  await context.addCookies([{ name: 'alteredcore_consent', value: '1', url: base }]);
   const page = await context.newPage();
   if (user !== 'none') {
     await page.goto(`${base}/auth/keycloak-login?return=${encodeURIComponent('/pages/decks')}`);
     await page.locator('#username').fill(user);
-    await page.locator('#password').fill(PASSWORD);
-    await page.locator('#kc-login').click();
+    await page.locator('#password').fill(E2E_TEST_PASSWORD);
+    await page.locator('#kc-login, form button[type="submit"]').first().click();
     await page.waitForURL((u) => u.pathname.startsWith('/pages/decks'));
-    await page.locator('[data-ac-plugin]').waitFor();
+    await page.locator('ac-root').waitFor();
   }
   const id = screen?.deck ? await createServerDeck(page, `E2E timeline ${Date.now()}`) : '';
   const path = screen ? screen.path(id) : target;
   const url = new URL(path, base).href;
   const settle = async () => {
-    await page.locator('.ac-spa-placeholder').waitFor({ state: 'detached', timeout: 30_000 }).catch(() => undefined);
+    await page.waitForFunction(() => !document.querySelector('.ac-skeleton'), undefined, { timeout: 30_000 }).catch(() => undefined);
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
     await page.waitForTimeout(1000);
   };
@@ -145,6 +145,8 @@ async function compose(browser: Browser, runs: Run[], file: string): Promise<voi
       for (const f of r.frames) writeFileSync(join(dir, `${f.ms}.png`), Buffer.from(f.src.split(',')[1], 'base64'));
     });
   }
+  const escapeHtml = (value: string): string =>
+    value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const frameWidth = wide ? 360 : 195;
   await page.setContent(`<!doctype html><style>
       body { margin: 0; background: #fff; font: 600 15px system-ui, sans-serif; color: #0c1a32; }
@@ -156,7 +158,7 @@ async function compose(browser: Browser, runs: Run[], file: string): Promise<voi
       img { width: 100%; display: block; border: 3px solid transparent; box-sizing: border-box; }
       .empty img { border-color: #d00000; }
       .empty figcaption, .shift { color: #b00020; }
-    </style><main>${rows.map((r, i) => `<section><h2>${r.label} · CLS ${runs[i].report.cls}${runs[i].report.issues.length ? ` · ${runs[i].report.issues.map((x) => x.kind).join(', ')}` : ''}</h2><div class="row">${r.frames
+    </style><main>${rows.map((r, i) => `<section><h2>${escapeHtml(r.label)} · CLS ${runs[i].report.cls}${runs[i].report.issues.length ? ` · ${escapeHtml(runs[i].report.issues.map((x) => x.kind).join(', '))}` : ''}</h2><div class="row">${r.frames
       .map((f) => `<figure class="${f.empty ? 'empty' : ''}"><figcaption>${f.ms} ms${f.empty ? ' · vide' : ''}${f.shift ? ` <span class="shift">· décalage ${f.shift}</span>` : ''}</figcaption><img src="${f.src}"></figure>`)
       .join('')}</div></section>`).join('')}</main>`);
   await page.locator('main').screenshot({ path: file });
@@ -164,9 +166,9 @@ async function compose(browser: Browser, runs: Run[], file: string): Promise<voi
 
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
-const runs: (Run & { label?: string })[] = [];
+const runs: Run[] = [];
 for (const base of bases) runs.push(await capture(browser, base));
-await compose(browser, runs.map((r) => ({ ...r, label: '' })), join(out, `${name}.png`));
+await compose(browser, runs, join(out, `${name}.png`));
 writeFileSync(join(out, `${name}.json`), JSON.stringify(runs.map(({ base, url, report }) => ({ base, url, report })), null, 2));
 await browser.close();
 for (const r of runs) {
