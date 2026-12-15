@@ -5,7 +5,15 @@ require_once __DIR__ . '/includes/header.php';
 require_once __DIR__ . '/includes/icon-field.php';
 
 $db  = getDB();
-$id  = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$id  = isset($_GET['id']) && is_scalar($_GET['id']) ? (int)$_GET['id'] : 0;
+if ($id === 0 && !adminCanCreate()) {
+    flash('You do not have permission to create navigation items.', 'error');
+    redirect(BASE_URL . '/admin/nav');
+}
+if ($id > 0 && !adminCanEdit()) {
+    flash('You do not have permission to edit navigation items.', 'error');
+    redirect(BASE_URL . '/admin/nav');
+}
 $row = ['id' => 0, 'parent_id' => null, 'label_en' => '', 'label_fr' => '', 'description_en' => '', 'description_fr' => '', 'url' => '#',
         'icon' => 'link', 'sort_order' => 0, 'is_visible' => 1, 'is_iframe' => 0, 'is_blank' => 0,
         'is_fullwidth' => 0, 'hide_label' => 0, 'is_separator' => 0, 'is_section_header' => 0];
@@ -26,40 +34,62 @@ if ($id) {
 }
 
 $errors = [];
+$canPub = adminCanPublish();
+$topLevelIds = array_map('intval', array_column($topLevelItems, 'id'));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (($id === 0 && !adminCanCreate()) || ($id > 0 && !adminCanEdit())) {
+        flash('You do not have permission to save navigation items.', 'error');
+        redirect(BASE_URL . '/admin/nav');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
-        $itemType = $_POST['item_type'] ?? 'link';
-        $isSep    = $itemType === 'separator'     ? 1 : 0;
+        $itemType = acScalarStr($_POST['item_type'] ?? 'link');
+        $isSep    = $itemType === 'separator'      ? 1 : 0;
         $isHdr    = $itemType === 'section_header' ? 1 : 0;
+        $rawDescEn = trim(acScalarStr($_POST['description_en'] ?? ''));
+        $rawDescFr = trim(acScalarStr($_POST['description_fr'] ?? ''));
+        $descEn    = $isSep || $isHdr ? '' : (function_exists('mb_substr') ? mb_substr($rawDescEn, 0, 160) : substr($rawDescEn, 0, 160));
+        $descFr    = $isSep || $isHdr ? '' : (function_exists('mb_substr') ? mb_substr($rawDescFr, 0, 160) : substr($rawDescFr, 0, 160));
 
         $data = [
-            ':label_en'          => trim($_POST['label_en']   ?? ''),
-            ':label_fr'          => trim($_POST['label_fr']   ?? ''),
-            ':description_en'    => $isSep || $isHdr ? '' : mb_substr(trim($_POST['description_en'] ?? ''), 0, 160),
-            ':description_fr'    => $isSep || $isHdr ? '' : mb_substr(trim($_POST['description_fr'] ?? ''), 0, 160),
-            ':url'               => $isSep ? '#' : trim($_POST['url'] ?? ''),
-            ':icon'              => trim($_POST['icon']       ?? 'link'),
-            ':sort_order'        => (int)($_POST['sort_order'] ?? 0),
-            ':is_visible'        => isset($_POST['is_visible'])   ? 1 : 0,
-            ':is_iframe'         => $isSep || $isHdr ? 0 : (isset($_POST['is_iframe'])   ? 1 : 0),
-            ':is_blank'          => $isSep || $isHdr ? 0 : (isset($_POST['is_blank'])    ? 1 : 0),
-            ':is_fullwidth'      => $isSep || $isHdr ? 0 : (isset($_POST['is_fullwidth'])? 1 : 0),
-            ':hide_label'        => $isSep           ? 0 : (isset($_POST['hide_label'])  ? 1 : 0),
+            ':label_en'          => trim(acScalarStr($_POST['label_en'] ?? '')),
+            ':label_fr'          => trim(acScalarStr($_POST['label_fr'] ?? '')),
+            ':description_en'    => $descEn,
+            ':description_fr'    => $descFr,
+            ':url'               => ($isSep || $isHdr) ? '#' : trim(acScalarStr($_POST['url'] ?? '')),
+            ':icon'              => trim(acScalarStr($_POST['icon'] ?? 'link')),
+            ':sort_order'        => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
+            ':is_visible'        => $canPub ? (isset($_POST['is_visible']) ? 1 : 0) : 0,
+            ':is_iframe'         => $isSep || $isHdr ? 0 : (isset($_POST['is_iframe'])    ? 1 : 0),
+            ':is_blank'          => $isSep || $isHdr ? 0 : (isset($_POST['is_blank'])     ? 1 : 0),
+            ':is_fullwidth'      => $isSep || $isHdr ? 0 : (isset($_POST['is_fullwidth']) ? 1 : 0),
+            ':hide_label'        => $isSep           ? 0 : (isset($_POST['hide_label'])   ? 1 : 0),
             ':is_separator'      => $isSep,
             ':is_section_header' => $isHdr,
         ];
 
-        $parentId = !empty($_POST['parent_id']) ? (int)$_POST['parent_id'] : null;
-        if ($parentId === $id) $parentId = null;
+        $rawParent = trim(acScalarStr($_POST['parent_id'] ?? ''));
+        $parentId  = $rawParent !== '' ? (int)$rawParent : null;
+        if ($parentId === $id || ($parentId !== null && !in_array($parentId, $topLevelIds, true))) {
+            $parentId = null;
+        }
         $data[':parent_id'] = $parentId;
 
         if (!empty($row['is_sidebar_toggle'])) $data[':url'] = '#';
 
         if (!$isSep && $data[':label_en'] === '') $errors[] = 'English label is required.';
         if (!$isSep && $data[':label_fr'] === '') $errors[] = 'French label is required.';
+        if (!$isSep && !$isHdr && empty($row['is_sidebar_toggle']) && $data[':url'] !== '') {
+            if ($data[':is_iframe']) {
+                if (!adminIsSafeHttpUrl($data[':url'])) {
+                    $errors[] = 'Iframe URL must be a valid http(s) URL.';
+                }
+            } elseif (!adminIsSafeUrl($data[':url'], true, true, false)) {
+                $errors[] = 'URL must be an http(s) URL, a safe relative path starting with "/", or "#".';
+            }
+        }
 
         if (empty($errors)) {
             if ($id) {
@@ -143,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <select name="parent_id" class="form-select" style="max-width:320px">
                     <option value="">— None (top-level) —</option>
                     <?php foreach ($topLevelItems as $tl):
-                        if ($tl['id'] === $id) continue; ?>
+                        if ((int)$tl['id'] === $id) continue; ?>
                         <option value="<?= $tl['id'] ?>" <?= (int)($row['parent_id'] ?? 0) === (int)$tl['id'] ? 'selected' : '' ?>>
                             <?= h($tl['label_en']) ?>
                         </option>
@@ -174,7 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div id="row-url" class="col-md-8">
                 <label class="form-label">URL</label>
                 <input type="text" name="url" class="form-control"
-                       placeholder="/pages/cards.php or https://... (use # for dropdown parent)"
+                       placeholder="/pages/cards or https://... (use # for dropdown parent)"
                        value="<?= h($row['url']) ?>"
                        <?= !empty($row['is_sidebar_toggle']) ? 'disabled title="The sidebar toggle button always uses #"' : '' ?>>
                 <?php if (!empty($row['is_sidebar_toggle'])): ?>
@@ -191,8 +221,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="col-12">
                 <div class="form-check mb-2">
                     <input class="form-check-input" type="checkbox" name="is_visible" id="is_visible"
-                           value="1" <?= $row['is_visible'] ? 'checked' : '' ?>>
+                           value="1" <?= ($canPub && $row['is_visible']) ? 'checked' : '' ?> <?= $canPub ? '' : 'disabled' ?>>
                     <label class="form-check-label" for="is_visible">Visible in menu</label>
+                    <?php if (!$canPub): ?>
+                    <div class="form-text text-warning">Requires <em>Can publish</em></div>
+                    <?php endif; ?>
                 </div>
             </div>
             <div id="row-options" class="col-12">

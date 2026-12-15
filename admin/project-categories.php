@@ -1,15 +1,25 @@
 <?php
 $adminPageTitle = 'Project Categories';
-$adminSection   = 'projects';
+$adminSection   = 'project-categories';
 require_once __DIR__ . '/includes/header.php';
 
-$db = getDB();
+$db        = getDB();
+$canCreate = adminCanCreate();
+$canEdit   = adminCanEdit();
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '')) {
-    $action = $_POST['action'] ?? '';
-    $cid    = (int)($_POST['cat_id'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
+        flash('Invalid form token.', 'error');
+        redirect(BASE_URL . '/admin/project-categories');
+    }
+    $action = acScalarStr($_POST['action'] ?? '');
+    $cid    = is_scalar($_POST['cat_id'] ?? null) ? (int)$_POST['cat_id'] : 0;
 
     if (($action === 'move_up' || $action === 'move_down') && $cid) {
+        if (!$canEdit) {
+            flash('You do not have permission to reorder project categories.', 'error');
+            redirect(BASE_URL . '/admin/project-categories');
+        }
         $cats = $db->query(q("SELECT id, sort_order FROM {project_categories} ORDER BY sort_order, name_en"))->fetchAll();
         $ids  = array_column($cats, 'id');
         $pos  = array_search($cid, $ids);
@@ -41,9 +51,11 @@ $total = count($rows);
 
 <div class="admin-header-bar">
     <h1><i class="fa-solid fa-tags me-2"></i>Project Categories</h1>
+    <?php if ($canCreate): ?>
     <a href="<?= BASE_URL ?>/admin/project-categories-edit" class="btn btn-sm btn-primary-altered">
         <i class="fa-solid fa-plus me-1"></i> Add category
     </a>
+    <?php endif; ?>
 </div>
 
 <div class="card-altered">
@@ -76,6 +88,7 @@ $total = count($rows);
                     <td><code style="font-size:.82rem"><?= h($row['slug']) ?></code></td>
                     <td><?= (int)$row['project_count'] ?></td>
                     <td class="text-end" style="white-space:nowrap">
+                        <?php if ($canEdit): ?>
                         <form method="post" class="d-inline">
                             <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="action" value="move_up">
@@ -96,6 +109,7 @@ $total = count($rows);
                            class="btn btn-sm btn-outline-primary" title="Edit">
                             <i class="fa-solid fa-pen"></i>
                         </a>
+                        <?php endif; ?>
                         <?php if (adminCanDelete()): ?>
                         <a href="<?= BASE_URL ?>/admin/project-categories-delete?id=<?= $row['id'] ?>"
                            class="btn btn-sm btn-outline-danger" title="Delete"

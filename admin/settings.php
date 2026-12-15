@@ -3,31 +3,41 @@ $adminPageTitle = 'Settings';
 $adminSection   = 'settings';
 require_once __DIR__ . '/includes/header.php';
 
-$errors = [];
+$errors  = [];
+$canEdit = adminCanEdit();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!$canEdit) {
+        flash('You do not have permission to edit settings.', 'error');
+        redirect(BASE_URL . '/admin/settings');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
-        $siteName = trim($_POST['site_name'] ?? '');
-        saveSetting('site_name', $siteName !== '' ? $siteName : null);
+        $siteName   = trim(acScalarStr($_POST['site_name']           ?? ''));
+        $cookieEn   = trim(acScalarStr($_POST['cookie_consent_en']   ?? ''));
+        $cookieFr   = trim(acScalarStr($_POST['cookie_consent_fr']   ?? ''));
+        $metaDescEn = trim(acScalarStr($_POST['meta_description_en'] ?? ''));
+        $metaDescFr = trim(acScalarStr($_POST['meta_description_fr'] ?? ''));
+        $ogImage    = trim(acScalarStr($_POST['og_image']            ?? ''));
+        $twHandle   = trim(acScalarStr($_POST['twitter_handle']      ?? ''));
 
-        $cookieEn = trim($_POST['cookie_consent_en'] ?? '');
-        $cookieFr = trim($_POST['cookie_consent_fr'] ?? '');
-        saveSetting('cookie_consent_en', $cookieEn !== '' ? $cookieEn : null);
-        saveSetting('cookie_consent_fr', $cookieFr !== '' ? $cookieFr : null);
+        if ($ogImage !== '' && (strpos($ogImage, '..') !== false || preg_match('/[\x00-\x1F\x7F\\\\]/', $ogImage) || (strpos($ogImage, ':') !== false && !adminIsSafeHttpUrl($ogImage)))) {
+            $errors[] = 'Default OG image must be a relative asset path or a valid http(s) URL.';
+        }
 
-        $metaDescEn  = trim($_POST['meta_description_en'] ?? '');
-        $metaDescFr  = trim($_POST['meta_description_fr'] ?? '');
-        $ogImage     = trim($_POST['og_image']            ?? '');
-        $twHandle    = trim($_POST['twitter_handle']      ?? '');
-        saveSetting('meta_description_en', $metaDescEn !== '' ? $metaDescEn : null);
-        saveSetting('meta_description_fr', $metaDescFr !== '' ? $metaDescFr : null);
-        saveSetting('og_image',            $ogImage    !== '' ? $ogImage    : null);
-        saveSetting('twitter_handle',      $twHandle   !== '' ? $twHandle   : null);
+        if (empty($errors)) {
+            saveSetting('site_name',           $siteName   !== '' ? $siteName   : null);
+            saveSetting('cookie_consent_en',   $cookieEn   !== '' ? $cookieEn   : null);
+            saveSetting('cookie_consent_fr',   $cookieFr   !== '' ? $cookieFr   : null);
+            saveSetting('meta_description_en', $metaDescEn !== '' ? $metaDescEn : null);
+            saveSetting('meta_description_fr', $metaDescFr !== '' ? $metaDescFr : null);
+            saveSetting('og_image',            $ogImage    !== '' ? $ogImage    : null);
+            saveSetting('twitter_handle',      $twHandle   !== '' ? $twHandle   : null);
 
-        flash('Settings saved.');
-        redirect(BASE_URL . '/admin/settings');
+            flash('Settings saved.');
+            redirect(BASE_URL . '/admin/settings');
+        }
     }
 }
 
@@ -137,9 +147,11 @@ $twHandle    = getSetting('twitter_handle');
 
     </div>
 
+    <?php if ($canEdit): ?>
     <button type="submit" class="btn btn-sm btn-primary-altered">
         <i class="fa-solid fa-floppy-disk me-1"></i> Save settings
     </button>
+    <?php endif; ?>
 </form>
 
 <script>

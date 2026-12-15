@@ -2,15 +2,23 @@
 $adminPageTitle = 'Privacy Policy';
 $adminSection   = 'privacy';
 require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/includes/content-sanitize.php';
 
-$errors = [];
+$errors  = [];
+$canEdit = adminCanEdit();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!$canEdit) {
+        flash('You do not have permission to edit the privacy policy.', 'error');
+        redirect(BASE_URL . '/admin/privacy');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
-        saveSetting('privacy_content_en', trim($_POST['content_en'] ?? ''));
-        saveSetting('privacy_content_fr', trim($_POST['content_fr'] ?? ''));
+        $safeEn = sanitizeHtmlContent(trim(acScalarStr($_POST['content_en'] ?? '')), false);
+        $safeFr = sanitizeHtmlContent(trim(acScalarStr($_POST['content_fr'] ?? '')), false);
+        saveSetting('privacy_content_en', $safeEn);
+        saveSetting('privacy_content_fr', $safeFr);
         flash('Privacy policy saved.');
         redirect(BASE_URL . '/admin/privacy');
     }
@@ -51,11 +59,13 @@ $contentFr = getSetting('privacy_content_fr');
         </div>
     </div>
 
+    <?php if ($canEdit): ?>
     <div class="mt-4">
         <button type="submit" class="btn btn-sm btn-primary-altered px-4">
             <i class="fa-solid fa-floppy-disk me-1"></i> Save
         </button>
     </div>
+    <?php endif; ?>
 </form>
 
 <?php $__tinymce_editor = true; require_once __DIR__ . '/includes/footer.php'; ?>

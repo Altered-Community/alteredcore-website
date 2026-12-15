@@ -3,18 +3,23 @@ $adminPageTitle = 'Maintenance';
 $adminSection   = 'maintenance';
 require_once __DIR__ . '/includes/header.php';
 
-$errors = [];
+$errors  = [];
+$canEdit = adminCanEdit();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!$canEdit) {
+        flash('You do not have permission to edit maintenance settings.', 'error');
+        redirect(BASE_URL . '/admin/maintenance');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
         $enabled = isset($_POST['maintenance_enabled']) ? '1' : '0';
-        saveSetting('maintenance_enabled',   $enabled);
-        saveSetting('maintenance_title_en',  trim($_POST['maintenance_title_en']  ?? '') ?: null);
-        saveSetting('maintenance_title_fr',  trim($_POST['maintenance_title_fr']  ?? '') ?: null);
-        saveSetting('maintenance_text_en',   trim($_POST['maintenance_text_en']   ?? '') ?: null);
-        saveSetting('maintenance_text_fr',   trim($_POST['maintenance_text_fr']   ?? '') ?: null);
+        saveSetting('maintenance_enabled',  $enabled);
+        saveSetting('maintenance_title_en', trim(acScalarStr($_POST['maintenance_title_en'] ?? '')) ?: null);
+        saveSetting('maintenance_title_fr', trim(acScalarStr($_POST['maintenance_title_fr'] ?? '')) ?: null);
+        saveSetting('maintenance_text_en',  trim(acScalarStr($_POST['maintenance_text_en']  ?? '')) ?: null);
+        saveSetting('maintenance_text_fr',  trim(acScalarStr($_POST['maintenance_text_fr']  ?? '')) ?: null);
         flash('Maintenance settings saved.');
         redirect(BASE_URL . '/admin/maintenance');
     }
@@ -90,9 +95,11 @@ $textFr     = getSetting('maintenance_text_fr');
         </div>
     </div>
 
+    <?php if ($canEdit): ?>
     <button type="submit" class="btn btn-sm btn-primary-altered">
         <i class="fa-solid fa-floppy-disk me-1"></i> Save
     </button>
+    <?php endif; ?>
 </form>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

@@ -70,6 +70,7 @@ assertSame(true, ($countsByFile['migration_011_feature_tables.sql'] ?? 0) >= 10,
 assertSame(3, $countsByFile['migration_012_consolidate_feature_settings.sql'] ?? 0, 'migration_012 splits into 3 statements');
 assertSame(2, $countsByFile['migration_013_hero_tier_list_nav.sql'] ?? 0, 'migration_013 splits into 2 statements');
 assertSame(1, $countsByFile['migration_014_admin_feature_permissions.sql'] ?? 0, 'migration_014 splits into 1 statement');
+assertSame(3, $countsByFile['migration_015_features_admin.sql'] ?? 0, 'migration_015 splits into 3 statements');
 assertSame(5, $countsByFile['migration_018_users_local_remember_index.sql'] ?? 0, 'migration_018 splits into 5 idempotent PREPARE statements');
 assertSame(1, $countsByFile['migration_019_login_rate_limit.sql'] ?? 0, 'migration_019 splits into 1 CREATE TABLE statement');
 
