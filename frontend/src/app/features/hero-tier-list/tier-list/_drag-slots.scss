@@ -1,0 +1,32 @@
+.slot {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ac-radius-md);
+  background: none;
+  cursor: var(--ac-hero-drag-cursor, grab);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+
+  &[aria-pressed='true'] {
+    outline: 3px solid var(--ac-color-primary);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    &:hover ac-hero-tile {
+      box-shadow: var(--ac-shadow-e2);
+    }
+  }
+}
+
+.drop-slot {
+  width: var(--ac-hero-tile-width, 96px);
+  aspect-ratio: 3 / 4;
+  border: 2px dashed var(--ac-color-primary);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-primary-soft);
+}

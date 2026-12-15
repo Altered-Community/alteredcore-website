@@ -36,13 +36,98 @@ export const featureVisibleGuard = featureRouteGuard();
 
 const editor = () => import('./features/editor/editor-page/editor.page').then((m) => m.EditorPage);
 const deck = () => import('./features/deck/deck-page/deck.page').then((m) => m.DeckPage);
+const content = () => import('./features/content/content-page/content.page').then((m) => m.ContentPage);
 
-// Site & community feature routes are wired in PR 6.
 export const appRoutes: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    title: '',
+    loadComponent: () => import('./features/home/home-page/home.page').then((m) => m.HomePage),
+  },
+  {
+    path: 'index.php',
+    redirectTo: '',
+    pathMatch: 'full',
+  },
+  {
+    path: 'pages/home',
+    redirectTo: '',
+    pathMatch: 'full',
+  },
+  {
+    path: 'pages/index',
+    redirectTo: '',
+    pathMatch: 'full',
+  },
+  {
+    path: 'pages/news',
+    title: $localize`:@@title.news:Actualités`,
+    loadComponent: () => import('./features/news/news-list-page/news-list.page').then((m) => m.NewsListPage),
+  },
+  {
+    path: 'pages/news-detail',
+    title: $localize`:@@title.newsDetail:Article`,
+    loadComponent: () => import('./features/news/news-detail-page/news-detail.page').then((m) => m.NewsDetailPage),
+  },
+  {
+    path: 'pages/projects',
+    title: $localize`:@@title.projects:Projets communautaires`,
+    loadComponent: () => import('./features/projects/projects-page/projects.page').then((m) => m.ProjectsPage),
+  },
+  {
+    path: 'pages/discover',
+    title: $localize`:@@title.discover:Découvrir Altered`,
+    loadComponent: () => import('./features/discover/discover-page/discover.page').then((m) => m.DiscoverPage),
+  },
+  {
+    path: 'pages/login',
+    title: $localize`:@@title.login:Connexion`,
+    loadComponent: () => import('./features/auth/login-page/login.page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'pages/register',
+    title: $localize`:@@title.register:Créer un compte`,
+    loadComponent: () => import('./features/auth/register-page/register.page').then((m) => m.RegisterPage),
+  },
+  {
+    path: 'pages/account',
+    title: $localize`:@@title.account:Mon compte`,
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/auth/account-page/account.page').then((m) => m.AccountPage),
+  },
+  {
+    path: 'pages/feedback',
+    title: $localize`:@@title.feedback:Feedback`,
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/feedback/feedback-page/feedback.page').then((m) => m.FeedbackPage),
+  },
+  {
+    path: 'pages/privacy',
+    title: $localize`:@@title.privacy:Politique de confidentialité`,
+    loadComponent: content,
+    data: { slug: 'privacy' },
+  },
+  {
+    path: 'pages/iframe',
+    title: '',
+    loadComponent: () => import('./features/content/iframe-page/iframe.page').then((m) => m.IframePage),
+  },
+  {
+    path: 'pages/design-system',
+    title: $localize`:@@title.designSystem:Design system`,
+    data: { robots: 'noindex, nofollow' },
+    loadComponent: () => import('./features/design-system/design-system-page/design-system.page').then((m) => m.DesignSystemPage),
+  },
   {
     path: 'pages/maintenance',
     title: $localize`:@@title.maintenance:Maintenance`,
     loadComponent: () => import('./features/content/maintenance-page/maintenance.page').then((m) => m.MaintenancePage),
+  },
+  {
+    path: 'pages/404',
+    title: $localize`:@@title.notFound:Page introuvable`,
+    loadComponent: () => import('./features/content/not-found-page/not-found.page').then((m) => m.NotFoundPage),
   },
 
   ...featureRouteGroup('rebuilder', [
@@ -130,6 +215,14 @@ export const appRoutes: Routes = [
     },
   ]),
 
+  ...featureRouteGroup('hero-tier-list', [
+    {
+      path: 'pages/hero-tier-list',
+      title: $localize`:@@page.title:Tier list des héros`,
+      loadComponent: () => import('./features/hero-tier-list/tier-list/tier-list-page/tier-list-page').then((m) => m.TierListPage),
+    },
+  ]),
+
   ...featureRouteGroup('ownership', [
     {
       path: 'pages/ownership',
@@ -164,6 +257,28 @@ export const appRoutes: Routes = [
     { path: 'pages/ownership-alt-arts', redirectTo: '/pages/alt-arts', pathMatch: 'full' },
   ]),
 
+  ...featureRouteGroup('events', [
+    {
+      path: 'pages/events',
+      title: $localize`:@@title.events:Événements`,
+      loadComponent: () => import('./features/events/events-page/events.page').then((m) => m.EventsPage),
+    },
+  ]),
+
+  ...featureRouteGroup('tournaments', [
+    {
+      path: 'pages/tournaments',
+      title: $localize`:@@title.tournaments:Rapports de tournois`,
+      loadComponent: () => import('./features/tournaments/tournaments-page/tournaments.page').then((m) => m.TournamentsPage),
+    },
+    {
+      path: 'pages/tournament',
+      title: $localize`:@@title.tournamentDetail:Tournoi`,
+      loadComponent: () =>
+        import('./features/tournaments/tournament-detail-page/tournament-detail.page').then((m) => m.TournamentDetailPage),
+    },
+  ]),
+
   ...featureRouteGroup('equinox-import', [
     {
       path: 'pages/equinox-import',
@@ -174,6 +289,15 @@ export const appRoutes: Routes = [
     { path: 'pages/equinox-deck-import', redirectTo: '/pages/equinox-import', pathMatch: 'full' },
   ]),
 
+  ...featureRouteGroup('deck-vote', [
+    {
+      path: 'pages/vote',
+      title: $localize`:@@title.deckVote:Vote des decks`,
+      loadComponent: () => import('./features/deck-vote/deck-vote-page/deck-vote.page').then((m) => m.DeckVotePage),
+    },
+    { path: 'pages/deck-vote', redirectTo: '/pages/vote', pathMatch: 'full' },
+  ]),
+
   ...featureRouteGroup('card-scan', [
     {
       path: 'pages/qrscan',
@@ -181,4 +305,16 @@ export const appRoutes: Routes = [
       loadComponent: () => import('./features/card-scan/qrscan-page/qrscan.page').then((m) => m.QrscanPage),
     },
   ]),
+
+  {
+    path: 'pages/:slug',
+    title: '',
+    canMatch: [featureVisibleGuard],
+    loadComponent: content,
+  },
+  {
+    path: '**',
+    title: $localize`:@@title.notFound:Page introuvable`,
+    loadComponent: () => import('./features/content/not-found-page/not-found.page').then((m) => m.NotFoundPage),
+  },
 ];
