@@ -140,11 +140,15 @@ export const CARD_RENDERER_STYLES = `
 
 .ac-card-art-stage {
   position: absolute;
-  inset: 1.4%;
-  border-radius: 3.4% / 2.45%;
+  inset: 0;
   overflow: hidden;
   z-index: 1;
   background: #1c1917;
+}
+
+.ac-card-face.is-black-bleed .ac-card-art-stage {
+  inset: 1.4%;
+  border-radius: 3.4% / 2.45%;
 }
 
 .ac-card-art-pan {
