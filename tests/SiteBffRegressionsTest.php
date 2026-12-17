@@ -1090,11 +1090,10 @@ foreach ($phpIter as $f) {
 }
 assertSame([], $deprecatedCalls, 'zero PHP 8.5 deprecated curl_close/finfo_close/imagedestroy calls remain across repo PHP files');
 
-// 14f. WPF-026: 4 legacy admin pages wire visual disabled states to adminCanEdit()
+// 14f. WPF-026: 3 legacy admin pages wire visual disabled states to adminCanEdit()
 foreach ([
     'features/tournaments/admin/ranking.php',
     'features/deck-vote/admin/results.php',
-    'features/hidden-creatures/admin/hunt.php',
     'features/events/admin/settings.php',
 ] as $adminRel) {
     $aSrc = (string)file_get_contents($rootDir . '/' . $adminRel);

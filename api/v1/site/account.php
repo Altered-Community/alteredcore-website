@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 apiReply(403, ['ok' => false, 'deleted' => false, 'error' => 'Admin-only accounts cannot be self-deleted.']);
             }
-            foreach (['plugin_cac_favorites', 'plugin_dcv_votes', 'plugin_hc_finds', 'rebuilder_deck_alt_arts'] as $tbl) {
+            foreach (['plugin_cac_favorites', 'plugin_dcv_votes', 'rebuilder_deck_alt_arts'] as $tbl) {
                 try {
                     $db->prepare(q("DELETE FROM {{$tbl}} WHERE user_id = :id"))->execute([':id' => $userId]);
                 } catch (\Throwable $e) {

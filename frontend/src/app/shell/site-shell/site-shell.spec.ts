@@ -47,7 +47,6 @@ describe('AcSiteShell maintenance mode', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('app-maintenance-page')).not.toBeNull();
     expect(el.querySelector('app-card-scan-fab')).toBeNull();
-    expect(el.querySelector('app-hidden-creatures-overlay')).toBeNull();
   });
 
   it('allows /pages/login even during maintenance so admins can authenticate', async () => {
@@ -64,11 +63,10 @@ describe('AcSiteShell maintenance mode', () => {
     expect(el.querySelector('.dummy-route')).not.toBeNull();
   });
 
-  it('omits card-scan FAB and hidden-creatures overlay when those features are deactivated', async () => {
-    const fixture = await mountAt('/', false, true, ['card-scan', 'hidden-creatures']);
+  it('omits card-scan FAB when that feature is deactivated', async () => {
+    const fixture = await mountAt('/', false, true, ['card-scan']);
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('app-card-scan-fab')).toBeNull();
-    expect(el.querySelector('app-hidden-creatures-overlay')).toBeNull();
   });
 
   it('bypasses MaintenancePage when flags.isAdmin is true even with user null (Super Admin)', async () => {
