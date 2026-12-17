@@ -143,62 +143,53 @@
     </div>
 
     <div class="cr-forge-layout">
-      <div class="ac-stack">
+      <div class="cr-levels-stack">
         @if (!canEdit()) {
           <div class="ac-notice ac-notice--neutral">
             <ac-icon name="lock" />
             <div><p i18n="@@common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
           </div>
-        } @else {
-          <div class="ac-card cr-save-bar ac-row ac-row--between">
-            <input
-              class="ac-input cr-reason-inline"
-              maxlength="500"
-              [value]="saveReason()"
-              (input)="saveReason.set($any($event.target).value)"
-              i18n-placeholder="@@common.reasonPlaceholder"
-              placeholder="Motif (facultatif)"
-            />
-            <button type="button" class="ac-button" [disabled]="saving()" (click)="saveAll()">
-              <ac-icon [name]="saving() ? 'loader-circle' : 'save'" [spin]="saving()" />
-              <ng-container i18n="@@forge.save">Enregistrer</ng-container>
-            </button>
-          </div>
         }
 
         <!-- Level 3: Art / Print -->
         @if (activePrint(); as pr) {
-          <section class="ac-card ac-stack">
-            <div>
-              <span class="ac-text-overline" i18n="@@forge.level3Eyebrow">Niveau 3 · Illustration et édition</span>
-              <h3 class="ac-section-title mb-0"><code>{{ pr.reference }}</code></h3>
-            </div>
-            <details class="cr-impact-bar">
-              <summary class="cr-impact-summary">
-                <ac-icon name="layers" [size]="14" />
-                <span i18n="@@forge.impactCount">{{ level3ImpactedPrints().length }} carte(s) concernée(s)</span>
-                <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
-              </summary>
-              <div class="cr-impact-list ac-row ac-row--wrap">
-                @for (ip of level3ImpactedPrints(); track ip.reference) {
-                  <a
-                    class="cr-impact-link"
-                    [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
-                    [href]="adminPrintUrl(ip)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    i18n-title="@@forge.openAdminCard"
-                    title="Ouvrir la carte dans l’admin (nouvel onglet)"
-                  >
-                    <span>{{ printShortLabel(ip) }}</span>
-                    @if (ip.reprintOf === pr.reference) {
-                      <span class="ac-tag" i18n="@@forge.reprintTag">Reprint</span>
-                    }
-                    <ac-icon name="arrow-up-right-from-square" [size]="12" />
-                  </a>
-                }
+          <section class="ac-card cr-level cr-level--3">
+            <header class="cr-level__header">
+              <div class="cr-level__title-group">
+                <span class="cr-level__badge">
+                  <ac-icon name="image" [size]="13" />
+                  <span i18n="@@forge.level3Eyebrow">Niveau 3 · Illustration et édition</span>
+                </span>
+                <h3 class="ac-section-title mb-0"><code>{{ pr.reference }}</code></h3>
               </div>
-            </details>
+            </header>
+            <div class="cr-level__body ac-stack">
+              <details class="cr-impact-bar">
+                <summary class="cr-impact-summary">
+                  <ac-icon name="image" [size]="14" />
+                  <span i18n="@@forge.impactCount">{{ level3ImpactedPrints().length }} carte(s) concernée(s)</span>
+                  <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
+                </summary>
+                <div class="cr-impact-list ac-row ac-row--wrap">
+                  @for (ip of level3ImpactedPrints(); track ip.reference) {
+                    <a
+                      class="cr-impact-link"
+                      [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
+                      [href]="adminPrintUrl(ip)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      i18n-title="@@forge.openAdminCard"
+                      title="Ouvrir la carte dans l’admin (nouvel onglet)"
+                    >
+                      <span>{{ printShortLabel(ip) }}</span>
+                      @if (ip.reprintOf === pr.reference) {
+                        <span class="ac-tag" i18n="@@forge.reprintTag">Reprint</span>
+                      }
+                      <ac-icon name="arrow-up-right-from-square" [size]="12" />
+                    </a>
+                  }
+                </div>
+              </details>
 
             <div class="ac-grid cr-grid-2">
               <div class="ac-field">
@@ -288,37 +279,60 @@
                 </div>
               </div>
             }
+            </div>
+            @if (canEdit()) {
+              <footer class="cr-level__footer ac-row ac-row--between">
+                <input
+                  class="ac-input cr-reason-inline"
+                  maxlength="500"
+                  [value]="l3Reason()"
+                  (input)="l3Reason.set($any($event.target).value)"
+                  i18n-placeholder="@@common.reasonPlaceholder"
+                  placeholder="Motif (facultatif)"
+                />
+                <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel3()">
+                  <ac-icon [name]="savingLevel() === 3 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 3" />
+                  <ng-container i18n="@@forge.save">Enregistrer</ng-container>
+                </button>
+              </footer>
+            }
           </section>
 
           <!-- Level 2: Gameplay Variant -->
-          <section class="ac-card ac-stack">
-            <div>
-              <span class="ac-text-overline" i18n="@@forge.level2Eyebrow">Niveau 2 · Variante de jeu</span>
-              <h3 class="ac-section-title mb-0">{{ pr.factionReference }} · {{ activeRaritySegment() }}</h3>
-            </div>
-            <details class="cr-impact-bar">
-              <summary class="cr-impact-summary">
-                <ac-icon name="layers" [size]="14" />
-                <span i18n="@@forge.impactCount">{{ level2ImpactedPrints().length }} carte(s) concernée(s)</span>
-                <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
-              </summary>
-              <div class="cr-impact-list ac-row ac-row--wrap">
-                @for (ip of level2ImpactedPrints(); track ip.reference) {
-                  <a
-                    class="cr-impact-link"
-                    [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
-                    [href]="adminPrintUrl(ip)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    i18n-title="@@forge.openAdminCard"
-                    title="Ouvrir la carte dans l’admin (nouvel onglet)"
-                  >
-                    <span>{{ printShortLabel(ip) }}</span>
-                    <ac-icon name="arrow-up-right-from-square" [size]="12" />
-                  </a>
-                }
+          <section class="ac-card cr-level cr-level--2">
+            <header class="cr-level__header">
+              <div class="cr-level__title-group">
+                <span class="cr-level__badge">
+                  <ac-icon name="sparkles" [size]="13" />
+                  <span i18n="@@forge.level2Eyebrow">Niveau 2 · Variante de jeu</span>
+                </span>
+                <h3 class="ac-section-title mb-0">{{ pr.factionReference }} · {{ activeRaritySegment() }}</h3>
               </div>
-            </details>
+            </header>
+            <div class="cr-level__body ac-stack">
+              <details class="cr-impact-bar">
+                <summary class="cr-impact-summary">
+                  <ac-icon name="sparkles" [size]="14" />
+                  <span i18n="@@forge.impactCount">{{ level2ImpactedPrints().length }} carte(s) concernée(s)</span>
+                  <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
+                </summary>
+                <div class="cr-impact-list ac-row ac-row--wrap">
+                  @for (ip of level2ImpactedPrints(); track ip.reference) {
+                    <a
+                      class="cr-impact-link"
+                      [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
+                      [href]="adminPrintUrl(ip)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      i18n-title="@@forge.openAdminCard"
+                      title="Ouvrir la carte dans l’admin (nouvel onglet)"
+                    >
+                      <span>{{ printShortLabel(ip) }}</span>
+                      <ac-icon name="arrow-up-right-from-square" [size]="12" />
+                    </a>
+                  }
+                </div>
+              </details>
 
             <div class="ac-grid cr-grid-stats">
               <div class="ac-field">
@@ -447,14 +461,34 @@
                 </div>
               </div>
             }
+            </div>
+            @if (canEdit()) {
+              <footer class="cr-level__footer ac-row ac-row--between">
+                <input
+                  class="ac-input cr-reason-inline"
+                  maxlength="500"
+                  [value]="l2Reason()"
+                  (input)="l2Reason.set($any($event.target).value)"
+                  i18n-placeholder="@@common.reasonPlaceholder"
+                  placeholder="Motif (facultatif)"
+                />
+                <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel2()">
+                  <ac-icon [name]="savingLevel() === 2 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 2" />
+                  <ng-container i18n="@@forge.save">Enregistrer</ng-container>
+                </button>
+              </footer>
+            }
           </section>
         }
 
         <!-- Level 1: Family -->
-        <section class="ac-card ac-stack">
-          <div class="ac-row ac-row--between">
-            <div>
-              <span class="ac-text-overline" i18n="@@forge.level1Eyebrow">Niveau 1 · Famille</span>
+        <section class="ac-card cr-level cr-level--1">
+          <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
+            <div class="cr-level__title-group">
+              <span class="cr-level__badge">
+                <ac-icon name="layers" [size]="13" />
+                <span i18n="@@forge.level1Eyebrow">Niveau 1 · Famille</span>
+              </span>
               <h3 class="ac-section-title mb-0" i18n="@@forge.level1Title">Noms, textes d’ambiance et type</h3>
             </div>
             <div class="ac-tabs ac-tabs--pill" role="tablist">
@@ -464,30 +498,31 @@
                 </button>
               }
             </div>
-          </div>
-          <details class="cr-impact-bar">
-            <summary class="cr-impact-summary">
-              <ac-icon name="layers" [size]="14" />
-              <span i18n="@@forge.impactCount">{{ level1ImpactedPrints().length }} carte(s) concernée(s)</span>
-              <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
-            </summary>
-            <div class="cr-impact-list ac-row ac-row--wrap">
-              @for (ip of level1ImpactedPrints(); track ip.reference) {
-                <a
-                  class="cr-impact-link"
-                  [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
-                  [href]="adminPrintUrl(ip)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  i18n-title="@@forge.openAdminCard"
-                  title="Ouvrir la carte dans l’admin (nouvel onglet)"
-                >
-                  <span>{{ printShortLabel(ip) }}</span>
-                  <ac-icon name="arrow-up-right-from-square" [size]="12" />
-                </a>
-              }
-            </div>
-          </details>
+          </header>
+          <div class="cr-level__body ac-stack">
+            <details class="cr-impact-bar">
+              <summary class="cr-impact-summary">
+                <ac-icon name="layers" [size]="14" />
+                <span i18n="@@forge.impactCount">{{ level1ImpactedPrints().length }} carte(s) concernée(s)</span>
+                <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
+              </summary>
+              <div class="cr-impact-list ac-row ac-row--wrap">
+                @for (ip of level1ImpactedPrints(); track ip.reference) {
+                  <a
+                    class="cr-impact-link"
+                    [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
+                    [href]="adminPrintUrl(ip)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    i18n-title="@@forge.openAdminCard"
+                    title="Ouvrir la carte dans l’admin (nouvel onglet)"
+                  >
+                    <span>{{ printShortLabel(ip) }}</span>
+                    <ac-icon name="arrow-up-right-from-square" [size]="12" />
+                  </a>
+                }
+              </div>
+            </details>
 
           @let loc = l1Locale();
           <div class="ac-grid cr-grid-2">
@@ -526,6 +561,23 @@
               }
             </div>
           </div>
+          </div>
+          @if (canEdit()) {
+            <footer class="cr-level__footer ac-row ac-row--between">
+              <input
+                class="ac-input cr-reason-inline"
+                maxlength="500"
+                [value]="l1Reason()"
+                (input)="l1Reason.set($any($event.target).value)"
+                i18n-placeholder="@@common.reasonPlaceholder"
+                placeholder="Motif (facultatif)"
+              />
+              <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel1()">
+                <ac-icon [name]="savingLevel() === 1 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 1" />
+                <ng-container i18n="@@forge.save">Enregistrer</ng-container>
+              </button>
+            </footer>
+          }
         </section>
       </div>
 

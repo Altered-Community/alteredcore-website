@@ -99,9 +99,11 @@ export class CardForge {
   protected readonly l3SelectedFile = signal<File | null>(null);
   protected readonly l3PreviewArtUrl = signal<string | null>(null);
 
-  // Unified save state
-  protected readonly saveReason = signal('');
-  protected readonly saving = signal(false);
+  // Per-level save state
+  protected readonly l1Reason = signal('');
+  protected readonly l2Reason = signal('');
+  protected readonly l3Reason = signal('');
+  protected readonly savingLevel = signal<1 | 2 | 3 | null>(null);
 
   // Quick Variant / Alt-Art creation drawers
   protected readonly showR2Picker = signal(false);
@@ -363,16 +365,14 @@ export class CardForge {
     this.l3ArtConfig.set({ ...DEFAULT_ART_CONFIG });
   }
 
-  protected async saveAll(): Promise<void> {
+  protected async saveLevel1(): Promise<void> {
     const fam = this.family();
-    if (!fam || this.saving() || !this.canEdit()) return;
+    if (!fam || this.savingLevel() !== null || !this.canEdit()) return;
+    if (!(this.l1Names()['en_US'] ?? '').trim()) {
+      this.toast.show($localize`:@@create.errEnName:Le nom anglais (en_US) est obligatoire.`, 'danger');
+      return;
+    }
 
-    const pr = this.activePrint();
-    const detail = this.cardDetail();
-    const seg = this.activeRaritySegment();
-    const reason = this.saveReason().trim() || null;
-
-    // 1. Check Level 1 (Family) changes
     const namePatch: Record<string, string> = {};
     const flavorPatch: Record<string, string> = {};
     for (const loc of CARD_LOCALES) {
@@ -389,12 +389,44 @@ export class CardForge {
       this.l1Type() !== fam.cardTypeReference ||
       prevSubs !== nextSubs;
 
-    if (l1Dirty && !(this.l1Names()['en_US'] ?? '').trim()) {
-      this.toast.show($localize`:@@create.errEnName:Le nom anglais (en_US) est obligatoire.`, 'danger');
+    if (!l1Dirty) {
+      this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
       return;
     }
 
-    // 2. Check Level 2 (Gameplay Variant) changes
+    const reason = this.l1Reason().trim() || null;
+    this.savingLevel.set(1);
+    try {
+      await this.api.patchFamily(fam.id, {
+        ...(Object.keys(namePatch).length ? { name: namePatch } : {}),
+        ...(Object.keys(flavorPatch).length ? { flavorText: flavorPatch } : {}),
+        cardTypeReference: this.l1Type(),
+        subTypes: this.l1SubTypes(),
+        reason,
+      });
+
+      const pr = this.activePrint();
+      if (pr) {
+        await this.renderAndUploadActivePrint(pr, null, this.l3ReprintOf().trim(), reason);
+      }
+
+      this.l1Reason.set('');
+      this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
+      await this.reloadCurrent();
+      this.staleChanged.emit();
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.savingLevel.set(null);
+    }
+  }
+
+  protected async saveLevel2(): Promise<void> {
+    const fam = this.family();
+    const pr = this.activePrint();
+    const seg = this.activeRaritySegment();
+    if (!fam || !pr || !seg || this.savingLevel() !== null || !this.canEdit()) return;
+
     const lines: EffectLineInput[] = [];
     for (const l of this.l2Lines()) {
       if (!l.trigger && !l.condition && !l.output) continue;
@@ -420,48 +452,60 @@ export class CardForge {
       reserve: this.isHero() ? this.parseNum(this.l2Reserve()) : null,
       permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
     };
-    const l2Dirty = !!pr && !!seg && (this.isLevel2Dirty(pr, detail, nextStats, lines) || alsoApplyTo.length > 0);
 
-    // 3. Check Level 3 (Art / Print) changes
-    const reprint = this.l3ReprintOf().trim();
-    const nextArtistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
-    const nextCollector = this.l3CollectorNum().trim();
-    const l3MetaDirty =
-      !!pr &&
-      (nextArtistId !== (pr.artistId ?? null) ||
-        nextCollector !== (pr.collectorNumberFormatted ?? '') ||
-        reprint !== (pr.reprintOf ?? '') ||
-        this.l3Ownerless() !== !!pr.isOwnerless);
-    const file = this.l3SelectedFile();
-    const l3ArtDirty = !!pr && (!!file || reprint !== (pr.reprintOf ?? '') || this.artConfigDirty(pr));
-
-    if (!l1Dirty && !l2Dirty && !l3MetaDirty && !l3ArtDirty) {
+    const l2Dirty = this.isLevel2Dirty(pr, this.cardDetail(), nextStats, lines) || alsoApplyTo.length > 0;
+    if (!l2Dirty) {
       this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
       return;
     }
 
-    this.saving.set(true);
+    const reason = this.l2Reason().trim() || null;
+    this.savingLevel.set(2);
     try {
-      if (l1Dirty) {
-        await this.api.patchFamily(fam.id, {
-          ...(Object.keys(namePatch).length ? { name: namePatch } : {}),
-          ...(Object.keys(flavorPatch).length ? { flavorText: flavorPatch } : {}),
-          cardTypeReference: this.l1Type(),
-          subTypes: this.l1SubTypes(),
-          reason,
-        });
-      }
+      await this.api.updateVariant(fam.id, seg, {
+        stats: nextStats,
+        lines,
+        ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
+        reason,
+      });
 
-      if (l2Dirty && seg) {
-        await this.api.updateVariant(fam.id, seg, {
-          stats: nextStats,
-          lines,
-          ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
-          reason,
-        });
-      }
+      await this.renderAndUploadActivePrint(pr, null, this.l3ReprintOf().trim(), reason);
 
-      if (pr && l3MetaDirty) {
+      this.l2Reason.set('');
+      this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
+      await this.reloadCurrent();
+      this.staleChanged.emit();
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.savingLevel.set(null);
+    }
+  }
+
+  protected async saveLevel3(): Promise<void> {
+    const pr = this.activePrint();
+    if (!pr || this.savingLevel() !== null || !this.canEdit()) return;
+
+    const reprint = this.l3ReprintOf().trim();
+    const nextArtistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
+    const nextCollector = this.l3CollectorNum().trim();
+    const l3MetaDirty =
+      nextArtistId !== (pr.artistId ?? null) ||
+      nextCollector !== (pr.collectorNumberFormatted ?? '') ||
+      reprint !== (pr.reprintOf ?? '') ||
+      this.l3Ownerless() !== !!pr.isOwnerless;
+    const file = this.l3SelectedFile();
+    const l3ArtDirty = !!file || reprint !== (pr.reprintOf ?? '') || this.artConfigDirty(pr);
+
+    if (!l3MetaDirty && !l3ArtDirty) {
+      this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
+      return;
+    }
+
+    const reason = this.l3Reason().trim() || null;
+    this.savingLevel.set(3);
+    try {
+      if (l3MetaDirty) {
         await this.api.patchPrint(pr.reference, {
           artistId: nextArtistId,
           collectorNumberFormatted: nextCollector,
@@ -473,41 +517,44 @@ export class CardForge {
         });
       }
 
-      const shouldRender =
-        !!pr &&
-        this.renderer.hasUniversalRenderer() &&
-        (l3ArtDirty || l3MetaDirty || l1Dirty || l2Dirty);
-      if (pr && shouldRender) {
-        let artSource: Blob | null = file;
-        if (!artSource) {
-          const artRes = await fetch(this.api.sourceArtProxyUrl(reprint || pr.reference), {
-            credentials: 'same-origin',
-          });
-          if (artRes.ok) {
-            artSource = await artRes.blob();
-          }
-        }
-        if (artSource) {
-          const bundle = await this.renderer.exportAllLocales(this.previewInput(), artSource);
-          const fd = this.renderer.buildUploadFormData(bundle, {
-            artConfig: this.l3ArtConfig(),
-            sourceFile: file,
-            reason,
-          });
-          await this.api.uploadPrintImages(pr.reference, fd);
-        }
-      }
+      await this.renderAndUploadActivePrint(pr, file, reprint, reason);
 
       this.l3SelectedFile.set(null);
-      this.saveReason.set('');
+      this.l3Reason.set('');
       this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
       await this.reloadCurrent();
       this.staleChanged.emit();
     } catch (err) {
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
     } finally {
-      this.saving.set(false);
+      this.savingLevel.set(null);
     }
+  }
+
+  private async renderAndUploadActivePrint(
+    pr: CardPrint,
+    file: File | null,
+    reprint: string,
+    reason: string | null,
+  ): Promise<void> {
+    if (!this.renderer.hasUniversalRenderer()) return;
+    let artSource: Blob | null = file;
+    if (!artSource) {
+      const artRes = await fetch(this.api.sourceArtProxyUrl(reprint || pr.reference), {
+        credentials: 'same-origin',
+      });
+      if (artRes.ok) {
+        artSource = await artRes.blob();
+      }
+    }
+    if (!artSource) return;
+    const bundle = await this.renderer.exportAllLocales(this.previewInput(), artSource);
+    const fd = this.renderer.buildUploadFormData(bundle, {
+      artConfig: this.l3ArtConfig(),
+      sourceFile: file,
+      reason,
+    });
+    await this.api.uploadPrintImages(pr.reference, fd);
   }
 
   private isLevel2Dirty(
