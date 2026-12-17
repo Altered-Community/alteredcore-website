@@ -144,6 +144,21 @@
             <ac-icon name="lock" />
             <div><p i18n="@@common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
           </div>
+        } @else {
+          <div class="ac-card cr-save-bar ac-row ac-row--between">
+            <input
+              class="ac-input cr-reason-inline"
+              maxlength="500"
+              [value]="saveReason()"
+              (input)="saveReason.set($any($event.target).value)"
+              i18n-placeholder="@@common.reasonPlaceholder"
+              placeholder="Motif (facultatif)"
+            />
+            <button type="button" class="ac-button" [disabled]="saving()" (click)="saveAll()">
+              <ac-icon [name]="saving() ? 'loader-circle' : 'save'" [spin]="saving()" />
+              <ng-container i18n="@@forge.save">Enregistrer</ng-container>
+            </button>
+          </div>
         }
 
         <!-- Level 3: Art / Print -->
@@ -239,33 +254,6 @@
                       <ng-container i18n="@@forge.resetCrop">Réinitialiser</ng-container>
                     </button>
                   </div>
-                </div>
-              </div>
-            }
-
-            <div class="ac-field">
-              <label class="ac-field__label" for="cr-l3-reason" i18n="@@common.reason">Motif</label>
-              <input id="cr-l3-reason" class="ac-input" maxlength="500" [disabled]="!canEdit()" [value]="l3Reason()" (input)="l3Reason.set($any($event.target).value)" />
-            </div>
-
-            @if (canEdit()) {
-              <div class="ac-row ac-row--between">
-                <span class="ac-text-small ac-text-muted" i18n="@@forge.renderHint">
-                  L’enregistrement génère les 5 langues (SD WebP + HD JPG + asset).
-                </span>
-                <div class="ac-row">
-                  <button type="button" class="ac-button ac-button--secondary" [disabled]="savingL3()" (click)="saveLevel3(false)">
-                    <ac-icon [name]="savingL3() ? 'loader-circle' : 'save'" [spin]="savingL3()" />
-                    <ng-container i18n="@@forge.saveDraft">Enregistrer en brouillon</ng-container>
-                  </button>
-                  @if (canPublish()) {
-                    <button type="button" class="ac-button" [disabled]="savingL3()" (click)="saveLevel3(true)">
-                      <ac-icon [name]="savingL3() ? 'loader-circle' : 'globe'" [spin]="savingL3()" />
-                      <ng-container i18n="@@forge.savePublish">Enregistrer et publier</ng-container>
-                    </button>
-                  } @else {
-                    <span class="ac-badge" i18n="@@forge.publishLocked">Publication réservée aux éditeurs autorisés</span>
-                  }
                 </div>
               </div>
             }
@@ -404,16 +392,6 @@
                 </div>
               </div>
             }
-
-            <div class="ac-row ac-row--between">
-              <input class="ac-input cr-reason-inline" [disabled]="!canEdit()" [value]="l2Reason()" (input)="l2Reason.set($any($event.target).value)" i18n-placeholder="@@common.reasonPlaceholder" placeholder="Motif (facultatif)" />
-              @if (canEdit()) {
-                <button type="button" class="ac-button ac-button--secondary" [disabled]="savingL2()" (click)="saveLevel2()">
-                  <ac-icon [name]="savingL2() ? 'loader-circle' : 'save'" [spin]="savingL2()" />
-                  <ng-container i18n="@@forge.saveLevel2">Enregistrer la variante</ng-container>
-                </button>
-              }
-            </div>
           </section>
         }
 
@@ -469,16 +447,6 @@
                 </button>
               }
             </div>
-          </div>
-
-          <div class="ac-row ac-row--between">
-            <input class="ac-input cr-reason-inline" [disabled]="!canEdit()" [value]="l1Reason()" (input)="l1Reason.set($any($event.target).value)" i18n-placeholder="@@common.reasonPlaceholder" placeholder="Motif (facultatif)" />
-            @if (canEdit()) {
-              <button type="button" class="ac-button ac-button--secondary" [disabled]="savingL1()" (click)="saveLevel1()">
-                <ac-icon [name]="savingL1() ? 'loader-circle' : 'save'" [spin]="savingL1()" />
-                <ng-container i18n="@@forge.saveLevel1">Enregistrer la famille</ng-container>
-              </button>
-            }
           </div>
         </section>
       </div>

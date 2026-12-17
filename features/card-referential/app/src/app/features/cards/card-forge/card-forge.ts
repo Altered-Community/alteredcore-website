@@ -75,8 +75,6 @@ export class CardForge {
   protected readonly l1Flavors = signal<Record<string, string>>({});
   protected readonly l1Type = signal('CHARACTER');
   protected readonly l1SubTypes = signal<string[]>([]);
-  protected readonly l1Reason = signal('');
-  protected readonly savingL1 = signal(false);
 
   // Level 2 (Gameplay Variant) form state
   protected readonly l2MainCost = signal('');
@@ -88,8 +86,6 @@ export class CardForge {
   protected readonly l2Permanent = signal('');
   protected readonly l2Lines = signal<EditableEffectLine[]>([]);
   protected readonly l2SiblingChecked = signal<Record<string, boolean>>({});
-  protected readonly l2Reason = signal('');
-  protected readonly savingL2 = signal(false);
   private nextLineUid = 1;
 
   // Level 3 (Art / Print) form state
@@ -100,8 +96,10 @@ export class CardForge {
   protected readonly l3ArtConfig = signal<ArtConfig>({ ...DEFAULT_ART_CONFIG });
   protected readonly l3SelectedFile = signal<File | null>(null);
   protected readonly l3PreviewArtUrl = signal<string | null>(null);
-  protected readonly l3Reason = signal('');
-  protected readonly savingL3 = signal(false);
+
+  // Unified save state
+  protected readonly saveReason = signal('');
+  protected readonly saving = signal(false);
 
   // Quick Variant / Alt-Art creation drawers
   protected readonly showR2Picker = signal(false);
@@ -116,7 +114,6 @@ export class CardForge {
   private loadSeq = 0;
 
   protected readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
-  protected readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
 
   protected readonly activePrint = computed<CardPrint | null>(() => {
     const ref = this.activePrintRef();
@@ -333,46 +330,38 @@ export class CardForge {
     this.l3ArtConfig.set({ ...DEFAULT_ART_CONFIG });
   }
 
-  protected async saveLevel1(): Promise<void> {
+  protected async saveAll(): Promise<void> {
     const fam = this.family();
-    if (!fam || this.savingL1() || !this.canEdit()) return;
-    if (!(this.l1Names()['en_US'] ?? '').trim()) {
+    if (!fam || this.saving() || !this.canEdit()) return;
+
+    const pr = this.activePrint();
+    const detail = this.cardDetail();
+    const seg = this.activeRaritySegment();
+    const reason = this.saveReason().trim() || null;
+
+    // 1. Check Level 1 (Family) changes
+    const namePatch: Record<string, string> = {};
+    const flavorPatch: Record<string, string> = {};
+    for (const loc of CARD_LOCALES) {
+      const n = (this.l1Names()[loc] ?? '').trim();
+      if (n !== (fam.name?.[loc] ?? '')) namePatch[loc] = n;
+      const f = (this.l1Flavors()[loc] ?? '').trim();
+      if (f !== (fam.flavorText?.[loc] ?? '')) flavorPatch[loc] = f;
+    }
+    const prevSubs = [...(fam.subTypes ?? [])].sort().join('|');
+    const nextSubs = [...this.l1SubTypes()].sort().join('|');
+    const l1Dirty =
+      Object.keys(namePatch).length > 0 ||
+      Object.keys(flavorPatch).length > 0 ||
+      this.l1Type() !== fam.cardTypeReference ||
+      prevSubs !== nextSubs;
+
+    if (l1Dirty && !(this.l1Names()['en_US'] ?? '').trim()) {
       this.toast.show($localize`:@@create.errEnName:Le nom anglais (en_US) est obligatoire.`, 'danger');
       return;
     }
-    this.savingL1.set(true);
-    try {
-      const namePatch: Record<string, string> = {};
-      const flavorPatch: Record<string, string> = {};
-      for (const loc of CARD_LOCALES) {
-        const n = (this.l1Names()[loc] ?? '').trim();
-        if (n !== (fam.name?.[loc] ?? '')) namePatch[loc] = n;
-        const f = (this.l1Flavors()[loc] ?? '').trim();
-        if (f !== (fam.flavorText?.[loc] ?? '')) flavorPatch[loc] = f;
-      }
-      await this.api.patchFamily(fam.id, {
-        ...(Object.keys(namePatch).length ? { name: namePatch } : {}),
-        ...(Object.keys(flavorPatch).length ? { flavorText: flavorPatch } : {}),
-        cardTypeReference: this.l1Type(),
-        subTypes: this.l1SubTypes(),
-        reason: this.l1Reason().trim() || null,
-      });
-      this.toast.show($localize`:@@forge.l1Saved:Famille enregistrée (les visuels existants ont été marqués à régénérer).`);
-      await this.reloadCurrent();
-      this.staleChanged.emit();
-    } catch (err) {
-      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
-    } finally {
-      this.savingL1.set(false);
-    }
-  }
 
-  protected async saveLevel2(): Promise<void> {
-    const fam = this.family();
-    const pr = this.activePrint();
-    const seg = this.activeRaritySegment();
-    if (!fam || !pr || !seg || this.savingL2() || !this.canEdit()) return;
-
+    // 2. Check Level 2 (Gameplay Variant) changes
     const lines: EffectLineInput[] = [];
     for (const l of this.l2Lines()) {
       if (!l.trigger && !l.condition && !l.output) continue;
@@ -382,7 +371,6 @@ export class CardForge {
         effectId: l.output?.id ?? null,
       });
     }
-
     const alsoApplyTo: string[] = [];
     const checked = this.l2SiblingChecked();
     for (const g of this.siblingVariantGroups()) {
@@ -390,63 +378,78 @@ export class CardForge {
         for (const sp of g.prints) alsoApplyTo.push(sp.reference);
       }
     }
+    const nextStats = {
+      mainCost: this.parseNum(this.l2MainCost()),
+      recallCost: this.parseNum(this.l2RecallCost()),
+      forestPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Forest()),
+      mountainPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Mountain()),
+      oceanPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Ocean()),
+      reserve: this.isHero() ? this.parseNum(this.l2Reserve()) : null,
+      permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
+    };
+    const l2Dirty = !!pr && !!seg && (this.isLevel2Dirty(pr, detail, nextStats, lines) || alsoApplyTo.length > 0);
 
-    this.savingL2.set(true);
-    try {
-      const res = await this.api.updateVariant(fam.id, seg, {
-        stats: {
-          mainCost: this.parseNum(this.l2MainCost()),
-          recallCost: this.parseNum(this.l2RecallCost()),
-          forestPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Forest()),
-          mountainPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Mountain()),
-          oceanPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Ocean()),
-          reserve: this.isHero() ? this.parseNum(this.l2Reserve()) : null,
-          permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
-        },
-        lines,
-        ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
-        reason: this.l2Reason().trim() || null,
-      });
-      this.toast.show(
-        $localize`:@@forge.l2Saved:Variante enregistrée (${res.updated.length}:count: carte(s) mise(s) à jour).`,
-      );
-      await this.reloadCurrent();
-      this.staleChanged.emit();
-    } catch (err) {
-      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
-    } finally {
-      this.savingL2.set(false);
-    }
-  }
+    // 3. Check Level 3 (Art / Print) changes
+    const reprint = this.l3ReprintOf().trim();
+    const nextArtistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
+    const nextCollector = this.l3CollectorNum().trim();
+    const l3MetaDirty =
+      !!pr &&
+      (nextArtistId !== (pr.artistId ?? null) ||
+        nextCollector !== (pr.collectorNumberFormatted ?? '') ||
+        reprint !== (pr.reprintOf ?? '') ||
+        this.l3Ownerless() !== !!pr.isOwnerless);
+    const file = this.l3SelectedFile();
+    const l3ArtDirty = !!pr && (!!file || reprint !== (pr.reprintOf ?? '') || this.artConfigDirty(pr));
 
-  protected async saveLevel3(publish: boolean): Promise<void> {
-    const pr = this.activePrint();
-    if (!pr || this.savingL3() || !this.canEdit()) return;
-    if (publish && !this.canPublish()) {
-      this.toast.show($localize`:@@forge.noPublishPerm:Permission de publication requise.`, 'danger');
+    if (!l1Dirty && !l2Dirty && !l3MetaDirty && !l3ArtDirty) {
+      this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
       return;
     }
 
-    this.savingL3.set(true);
+    this.saving.set(true);
     try {
-      const reprint = this.l3ReprintOf().trim();
-      await this.api.patchPrint(pr.reference, {
-        artistId: this.l3ArtistId() ? Number(this.l3ArtistId()) : null,
-        collectorNumberFormatted: this.l3CollectorNum().trim(),
-        reprintOf: reprint,
-        flags: {
-          isOwnerless: this.l3Ownerless(),
-          isPublic: false,
-        },
-        reason: this.l3Reason().trim() || null,
-      });
+      if (l1Dirty) {
+        await this.api.patchFamily(fam.id, {
+          ...(Object.keys(namePatch).length ? { name: namePatch } : {}),
+          ...(Object.keys(flavorPatch).length ? { flavorText: flavorPatch } : {}),
+          cardTypeReference: this.l1Type(),
+          subTypes: this.l1SubTypes(),
+          reason,
+        });
+      }
 
-      const file = this.l3SelectedFile();
-      const shouldRender = !!file || !!reprint || !pr.hasCommunityImages || this.artConfigDirty(pr);
-      if (shouldRender && this.renderer.hasUniversalRenderer()) {
+      if (l2Dirty && seg) {
+        await this.api.updateVariant(fam.id, seg, {
+          stats: nextStats,
+          lines,
+          ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
+          reason,
+        });
+      }
+
+      if (pr && l3MetaDirty) {
+        await this.api.patchPrint(pr.reference, {
+          artistId: nextArtistId,
+          collectorNumberFormatted: nextCollector,
+          reprintOf: reprint,
+          flags: {
+            isOwnerless: this.l3Ownerless(),
+          },
+          reason,
+        });
+      }
+
+      const shouldRender =
+        !!pr &&
+        this.renderer.hasUniversalRenderer() &&
+        (l3ArtDirty || l3MetaDirty || l1Dirty || l2Dirty);
+      if (pr && shouldRender) {
         let artSource: Blob | null = file;
         if (!artSource) {
-          const artRes = await fetch(this.api.sourceArtProxyUrl(pr.reference), { credentials: 'same-origin' });
+          const artRes = await fetch(this.api.sourceArtProxyUrl(reprint || pr.reference), {
+            credentials: 'same-origin',
+          });
           if (artRes.ok) {
             artSource = await artRes.blob();
           }
@@ -456,33 +459,61 @@ export class CardForge {
           const fd = this.renderer.buildUploadFormData(bundle, {
             artConfig: this.l3ArtConfig(),
             sourceFile: file,
-            isPublic: publish,
-            reason: this.l3Reason().trim() || null,
+            reason,
           });
           await this.api.uploadPrintImages(pr.reference, fd);
         }
       }
 
-      if (publish) {
-        await this.api.patchPrint(pr.reference, {
-          flags: { isPublic: true },
-          reason: this.l3Reason().trim() || null,
-        });
-      }
-
       this.l3SelectedFile.set(null);
-      this.toast.show(
-        publish
-          ? $localize`:@@forge.l3Published:Carte rendue et publiée (${pr.reference}:ref:).`
-          : $localize`:@@forge.l3Draft:Brouillon enregistré (${pr.reference}:ref:).`,
-      );
+      this.saveReason.set('');
+      this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
       await this.reloadCurrent();
       this.staleChanged.emit();
     } catch (err) {
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
     } finally {
-      this.savingL3.set(false);
+      this.saving.set(false);
     }
+  }
+
+  private isLevel2Dirty(
+    pr: CardPrint,
+    detail: CardDetailResponse | null,
+    nextStats: {
+      mainCost: number | null;
+      recallCost: number | null;
+      forestPower: number | null;
+      mountainPower: number | null;
+      oceanPower: number | null;
+      reserve: number | null;
+      permanent: number | null;
+    },
+    nextLines: EffectLineInput[],
+  ): boolean {
+    if (
+      nextStats.mainCost !== (pr.mainCost ?? null) ||
+      nextStats.recallCost !== (pr.recallCost ?? null) ||
+      nextStats.forestPower !== (pr.forestPower ?? null) ||
+      nextStats.mountainPower !== (pr.mountainPower ?? null) ||
+      nextStats.oceanPower !== (pr.oceanPower ?? null) ||
+      nextStats.reserve !== (pr.reserve ?? null) ||
+      nextStats.permanent !== (pr.permanent ?? null)
+    ) {
+      return true;
+    }
+    const prevLines = (detail?.effects ?? []).map((e) => ({
+      triggerId: e.trigger?.id ?? null,
+      conditionId: e.condition?.id ?? null,
+      effectId: e.output?.id ?? null,
+    }));
+    if (prevLines.length !== nextLines.length) return true;
+    return prevLines.some(
+      (p, i) =>
+        p.triggerId !== nextLines[i].triggerId ||
+        p.conditionId !== nextLines[i].conditionId ||
+        p.effectId !== nextLines[i].effectId,
+    );
   }
 
   protected async quickAddVariant(raritySegment: 'R1' | 'R2' | 'E', faction?: string): Promise<void> {

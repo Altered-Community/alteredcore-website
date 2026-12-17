@@ -45,9 +45,16 @@
   background: var(--ac-color-bg-subtle);
 }
 
+.cr-save-bar {
+  position: sticky;
+  top: var(--ac-space-2);
+  z-index: 5;
+  padding: var(--ac-space-3) var(--ac-space-4);
+}
+
 .cr-reason-inline {
   flex: 1 1 200px;
-  max-width: 36ch;
+  max-width: 42ch;
   min-width: 0;
 }
 
