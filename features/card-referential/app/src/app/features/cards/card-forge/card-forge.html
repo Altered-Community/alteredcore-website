@@ -164,10 +164,53 @@
         <!-- Level 3: Art / Print -->
         @if (activePrint(); as pr) {
           <section class="ac-card ac-stack">
-            <div>
-              <span class="ac-text-overline" i18n="@@forge.level3Eyebrow">Niveau 3 · Illustration et édition</span>
-              <h3 class="ac-section-title mb-0"><code>{{ pr.reference }}</code></h3>
+            <div class="ac-row ac-row--between">
+              <div>
+                <span class="ac-text-overline" i18n="@@forge.level3Eyebrow">Niveau 3 · Illustration et édition</span>
+                <h3 class="ac-section-title mb-0"><code>{{ pr.reference }}</code></h3>
+              </div>
+              <button
+                type="button"
+                class="ac-chip cr-impact-toggle"
+                [attr.aria-expanded]="impactOpen()[3]"
+                (click)="toggleImpact(3)"
+              >
+                <ac-icon name="layers" [size]="13" />
+                <span i18n="@@forge.impactCount">{{ level3ImpactedPrints().length }} carte(s) concernée(s)</span>
+                <ac-icon [name]="impactOpen()[3] ? 'chevron-up' : 'chevron-down'" [size]="13" />
+              </button>
             </div>
+            @if (impactOpen()[3]) {
+              <div class="cr-impact-drawer ac-row ac-row--wrap">
+                @for (ip of level3ImpactedPrints(); track ip.reference) {
+                  <span class="cr-impact-item">
+                    <button
+                      type="button"
+                      class="ac-chip"
+                      [attr.aria-pressed]="activePrint()?.reference === ip.reference"
+                      (click)="selectPrint(ip.reference)"
+                    >
+                      <span>{{ printShortLabel(ip) }}</span>
+                      @if (ip.reprintOf === pr.reference) {
+                        <span class="ac-tag" i18n="@@forge.reprintTag">Reprint</span>
+                      }
+                    </button>
+                    <a
+                      class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
+                      [href]="publicCardUrl(ip.reference)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      i18n-title="@@forge.openCardPage"
+                      title="Ouvrir la fiche carte"
+                      i18n-aria-label="@@forge.openCardPage"
+                      aria-label="Ouvrir la fiche carte"
+                    >
+                      <ac-icon name="arrow-up-right-from-square" [size]="13" />
+                    </a>
+                  </span>
+                }
+              </div>
+            }
 
             <div class="ac-grid cr-grid-2">
               <div class="ac-field">
@@ -264,12 +307,47 @@
             <div class="ac-row ac-row--between">
               <div>
                 <span class="ac-text-overline" i18n="@@forge.level2Eyebrow">Niveau 2 · Variante de jeu</span>
-                <h3 class="ac-section-title mb-0">
-                  {{ pr.factionReference }} · {{ activeRaritySegment() }}
-                  <span class="ac-text-small ac-text-muted">({{ activeVariantGroup()?.prints?.length ?? 1 }} carte(s))</span>
-                </h3>
+                <h3 class="ac-section-title mb-0">{{ pr.factionReference }} · {{ activeRaritySegment() }}</h3>
               </div>
+              <button
+                type="button"
+                class="ac-chip cr-impact-toggle"
+                [attr.aria-expanded]="impactOpen()[2]"
+                (click)="toggleImpact(2)"
+              >
+                <ac-icon name="layers" [size]="13" />
+                <span i18n="@@forge.impactCount">{{ level2ImpactedPrints().length }} carte(s) concernée(s)</span>
+                <ac-icon [name]="impactOpen()[2] ? 'chevron-up' : 'chevron-down'" [size]="13" />
+              </button>
             </div>
+            @if (impactOpen()[2]) {
+              <div class="cr-impact-drawer ac-row ac-row--wrap">
+                @for (ip of level2ImpactedPrints(); track ip.reference) {
+                  <span class="cr-impact-item">
+                    <button
+                      type="button"
+                      class="ac-chip"
+                      [attr.aria-pressed]="activePrint()?.reference === ip.reference"
+                      (click)="selectPrint(ip.reference)"
+                    >
+                      <span>{{ printShortLabel(ip) }}</span>
+                    </button>
+                    <a
+                      class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
+                      [href]="publicCardUrl(ip.reference)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      i18n-title="@@forge.openCardPage"
+                      title="Ouvrir la fiche carte"
+                      i18n-aria-label="@@forge.openCardPage"
+                      aria-label="Ouvrir la fiche carte"
+                    >
+                      <ac-icon name="arrow-up-right-from-square" [size]="13" />
+                    </a>
+                  </span>
+                }
+              </div>
+            }
 
             <div class="ac-grid cr-grid-stats">
               <div class="ac-field">
@@ -402,14 +480,54 @@
               <span class="ac-text-overline" i18n="@@forge.level1Eyebrow">Niveau 1 · Famille</span>
               <h3 class="ac-section-title mb-0" i18n="@@forge.level1Title">Noms, textes d’ambiance et type</h3>
             </div>
-            <div class="ac-tabs ac-tabs--pill" role="tablist">
-              @for (loc of locales; track loc) {
-                <button type="button" role="tab" [attr.aria-selected]="l1Locale() === loc" (click)="l1Locale.set(loc)">
-                  {{ loc.slice(0, 2) | uppercase }}
-                </button>
-              }
+            <div class="ac-row">
+              <button
+                type="button"
+                class="ac-chip cr-impact-toggle"
+                [attr.aria-expanded]="impactOpen()[1]"
+                (click)="toggleImpact(1)"
+              >
+                <ac-icon name="layers" [size]="13" />
+                <span i18n="@@forge.impactCount">{{ level1ImpactedPrints().length }} carte(s) concernée(s)</span>
+                <ac-icon [name]="impactOpen()[1] ? 'chevron-up' : 'chevron-down'" [size]="13" />
+              </button>
+              <div class="ac-tabs ac-tabs--pill" role="tablist">
+                @for (loc of locales; track loc) {
+                  <button type="button" role="tab" [attr.aria-selected]="l1Locale() === loc" (click)="l1Locale.set(loc)">
+                    {{ loc.slice(0, 2) | uppercase }}
+                  </button>
+                }
+              </div>
             </div>
           </div>
+          @if (impactOpen()[1]) {
+            <div class="cr-impact-drawer ac-row ac-row--wrap">
+              @for (ip of level1ImpactedPrints(); track ip.reference) {
+                <span class="cr-impact-item">
+                  <button
+                    type="button"
+                    class="ac-chip"
+                    [attr.aria-pressed]="activePrint()?.reference === ip.reference"
+                    (click)="selectPrint(ip.reference)"
+                  >
+                    <span>{{ printShortLabel(ip) }}</span>
+                  </button>
+                  <a
+                    class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
+                    [href]="publicCardUrl(ip.reference)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    i18n-title="@@forge.openCardPage"
+                    title="Ouvrir la fiche carte"
+                    i18n-aria-label="@@forge.openCardPage"
+                    aria-label="Ouvrir la fiche carte"
+                  >
+                    <ac-icon name="arrow-up-right-from-square" [size]="13" />
+                  </a>
+                </span>
+              }
+            </div>
+          }
 
           @let loc = l1Locale();
           <div class="ac-grid cr-grid-2">

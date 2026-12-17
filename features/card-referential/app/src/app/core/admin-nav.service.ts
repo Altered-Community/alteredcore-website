@@ -91,6 +91,10 @@ export class AdminNavService {
     });
   }
 
+  publicBaseUrl(): string {
+    return this.host.baseUrl;
+  }
+
   phpSectionUrl(section: string, params: Record<string, string | number | null | undefined> = {}): string {
     const usp = new URLSearchParams();
     usp.set('section', section);

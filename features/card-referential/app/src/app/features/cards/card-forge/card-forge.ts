@@ -100,6 +100,7 @@ export class CardForge {
   // Unified save state
   protected readonly saveReason = signal('');
   protected readonly saving = signal(false);
+  protected readonly impactOpen = signal<Record<1 | 2 | 3, boolean>>({ 1: false, 2: false, 3: false });
 
   // Quick Variant / Alt-Art creation drawers
   protected readonly showR2Picker = signal(false);
@@ -159,6 +160,26 @@ export class CardForge {
     if (!cur) return [];
     return this.variantGroups().filter((g) => g.key !== cur.key);
   });
+
+  protected readonly level3ImpactedPrints = computed<CardPrint[]>(() => {
+    const cur = this.activePrint();
+    if (!cur) return [];
+    const reprints = this.prints().filter((p) => p.reprintOf === cur.reference);
+    return [cur, ...reprints];
+  });
+
+  protected readonly level2ImpactedPrints = computed<CardPrint[]>(() => {
+    const cur = this.activeVariantGroup();
+    if (!cur) return [];
+    const out: CardPrint[] = [...cur.prints];
+    const checked = this.l2SiblingChecked();
+    for (const g of this.siblingVariantGroups()) {
+      if (checked[g.key]) out.push(...g.prints);
+    }
+    return out;
+  });
+
+  protected readonly level1ImpactedPrints = computed<CardPrint[]>(() => this.prints());
 
   protected readonly hasR1 = computed(() => this.prints().some((p) => raritySegmentOf(p.reference) === 'R1'));
   protected readonly hasR2 = computed(() => this.prints().some((p) => raritySegmentOf(p.reference) === 'R2'));
@@ -250,6 +271,20 @@ export class CardForge {
   protected async selectPrint(ref: string): Promise<void> {
     this.activePrintRef.set(ref);
     await this.loadPrintDetail(ref);
+  }
+
+  protected toggleImpact(level: 1 | 2 | 3): void {
+    this.impactOpen.update((cur) => ({ ...cur, [level]: !cur[level] }));
+  }
+
+  protected printShortLabel(p: CardPrint): string {
+    return `${p.setReference} · ${p.productReference} · ${p.factionReference} · ${p.reference.split('_')[5] ?? p.rarityReference}`;
+  }
+
+  protected publicCardUrl(reference: string): string {
+    const base = this.nav.publicBaseUrl();
+    const lang = this.store.uiLang();
+    return `${base}/pages/card?ref=${encodeURIComponent(reference)}&card_lang=${encodeURIComponent(lang)}`;
   }
 
   protected setL1Name(loc: CardLocale, val: string): void {

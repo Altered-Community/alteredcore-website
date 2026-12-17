@@ -38,6 +38,23 @@
   border-top: 1px solid var(--ac-color-divider);
 }
 
+.cr-impact-toggle {
+  font-size: var(--ac-font-size-small);
+}
+
+.cr-impact-drawer {
+  padding: var(--ac-space-2-5) var(--ac-space-3);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-bg-subtle);
+}
+
+.cr-impact-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-0-5);
+}
+
 .cr-line-card {
   padding: var(--ac-space-3);
   border: 1px solid var(--ac-color-border);
