@@ -78,7 +78,12 @@ export class AcUniqueCard implements OnDestroy {
   });
   protected readonly swirlSrc = `${ASSETS}/logos/Altered-Swirl.svg`;
   protected readonly frameSrc = computed(() => `${ASSETS}/frames/${this.faction()}_${this.frame()}.webp`);
-  protected readonly sources = computed(() => uniqueArtSources(this.card().reference, this.frame()));
+  protected readonly sources = computed(() =>
+    uniqueArtSources(this.card().reference, this.frame(), {
+      hasCommunityImages: this.card().hasCommunityImages,
+      imageVersion: this.card().imageVersion,
+    }),
+  );
   protected readonly setLogo = computed(() => {
     const set = setOfReference(this.card().reference);
     return `${ASSETS}/logos/${SET_LOGOS.includes(set) ? set : 'Altered-Swirl'}.svg`;

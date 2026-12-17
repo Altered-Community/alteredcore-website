@@ -203,7 +203,7 @@
                       [class.card-print-tile--current]="pr.reference === c.reference"
                       [attr.aria-current]="pr.reference === c.reference ? 'page' : null"
                     >
-                      <span class="card-print-art"><ac-card-art [reference]="pr.reference" [faction]="c.faction?.code" [sources]="printSources(pr.reference)" /></span>
+                      <span class="card-print-art"><ac-card-art [reference]="pr.reference" [faction]="c.faction?.code" [sources]="printSources(pr)" /></span>
                       <span class="card-print-meta">
                         <span class="ac-text-caption card-print-set">{{ printSetLabel(pr) }}</span>
                         <span class="card-print-rarity">

@@ -71,6 +71,10 @@ export interface Card {
   isBanned?: boolean;
   isErrated?: boolean;
   isSuspended?: boolean;
+  /** True when community-rendered images exist on the community CDN (takes priority over official CDN). */
+  hasCommunityImages?: boolean;
+  /** Monotonically increasing cache-buster for community-rendered card images. */
+  imageVersion?: number;
   /** Formats a Unique is played in (`['FRONTIER']` when it is on the Frontier list), from the cards API. */
   gameplayFormat?: string[];
 }

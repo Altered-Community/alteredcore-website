@@ -1,4 +1,4 @@
-import { heroPortraitUrl, isUniqueReference, uniqueCardId } from './card-art-urls';
+import { cardImageSources, cardImageUrl, heroPortraitUrl, isUniqueReference, uniqueCardId } from './card-art-urls';
 
 describe('heroPortraitUrl (NUM-002)', () => {
   it('uppercases input, strips TOP/CB/OP before mapping BISE to CORE, and maps A/P to B', () => {
@@ -31,5 +31,19 @@ describe('heroPortraitUrl (NUM-002)', () => {
     expect(heroPortraitUrl('FAN_RUA1_A_LY_102_C')).toBe('https://cdn.alteredcore.org/cards/hero/FAN_RUA1_B_LY_102_C_1.webp');
     expect(isUniqueReference('FAN_RUA1_B_LY_102_U_7')).toBe(true);
     expect(uniqueCardId('FAN_RUA1_B_LY_102_U_7')).toBe('FAN_RUA1_B_LY_102');
+  });
+
+  it('prefers community CDN with version cache-buster when hasCommunityImages is true or for FAN_ cards', () => {
+    expect(cardImageUrl('ALT_ALIZE_B_LY_39_C', 'fr', { hasCommunityImages: true, imageVersion: 3 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/fr/ALIZE/ALT_ALIZE_B_LY_39_C.webp?v=3',
+    );
+    expect(cardImageSources('ALT_ALIZE_B_LY_39_C', 'fr', { hasCommunityImages: true, imageVersion: 3 })).toEqual([
+      'https://cdn.alteredcore.org/community/cards/fr/ALIZE/ALT_ALIZE_B_LY_39_C.webp?v=3',
+      'https://cdn.alteredcore.org/cards/fr/ALIZE/ALT_ALIZE_B_LY_39_C.webp',
+      expect.stringContaining('cardback.webp'),
+    ]);
+    expect(cardImageUrl('FAN_RUA1_B_LY_01_C', 'en', { imageVersion: 2 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/en/RUA1/FAN_RUA1_B_LY_01_C.webp?v=2',
+    );
   });
 });

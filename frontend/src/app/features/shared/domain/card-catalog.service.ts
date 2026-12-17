@@ -98,6 +98,8 @@ interface CardV2 {
   isBanned?: boolean;
   isErrated?: boolean;
   isSuspended?: boolean;
+  hasCommunityImages?: boolean;
+  imageVersion?: number;
   permanent?: number | null;
   reserve?: number | null;
   legalFormats?: string[];
@@ -161,6 +163,8 @@ export interface CardGroupPrint {
   rarity?: { reference?: string };
   variation?: string;
   collectorNumberFormatedId?: string;
+  hasCommunityImages?: boolean;
+  imageVersion?: number;
 }
 
 export interface CardGroupDetails {
@@ -1094,6 +1098,8 @@ export function toCard(c: CardV2): Card {
     isBanned: c.isBanned,
     isErrated: c.isErrated,
     isSuspended: c.isSuspended,
+    ...(c.hasCommunityImages ? { hasCommunityImages: true } : {}),
+    ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
     gameplayFormat: c.legalFormats?.map((f) => f.toUpperCase()),
   };
 }

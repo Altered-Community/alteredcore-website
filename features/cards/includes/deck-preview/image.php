@@ -66,8 +66,8 @@ function deckImageIsUnique(string $ref): bool {
     return (bool)preg_match('#_U_\d+$#', $ref);
 }
 
-/** CDN image of a card; a Unique takes its common version's (see the file's header). */
-function deckImageCardUrl(string $ref, string $lang): string {
+/** CDN image of a card; a Unique takes its common version's (see the file's header). FAN_ and community renders use COMMUNITY_CDN_URL/community/. */
+function deckImageCardUrl(string $ref, string $lang, bool $hasCommunityImages = false, int $imageVersion = 0): string {
     $ref = trim($ref);
     if (strlen($ref) > DECK_IMAGE_REF_MAX_LEN || preg_match('#^[A-Z0-9_]{1,80}$#i', $ref) !== 1) {
         return '';
@@ -76,6 +76,14 @@ function deckImageCardUrl(string $ref, string $lang): string {
     $parts = explode('_', $ref);
     if (empty($parts[1])) {
         return '';
+    }
+    $isFan = strtoupper($parts[0]) === 'FAN';
+    if ($isFan || $hasCommunityImages) {
+        $base = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
+            ? rtrim((string)COMMUNITY_CDN_URL, '/')
+            : rtrim(CDN_URL, '/');
+        $v = $imageVersion > 0 ? '?v=' . $imageVersion : '';
+        return $base . '/community/cards/' . $lang . '/' . $parts[1] . '/' . $ref . '.webp' . $v;
     }
     return rtrim(CDN_URL, '/') . '/cards/' . $lang . '/' . $parts[1] . '/' . $ref . '.webp';
 }

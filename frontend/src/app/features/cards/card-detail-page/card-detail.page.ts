@@ -190,11 +190,15 @@ export class CardDetailPage {
     const r = c?.reference || this.ref();
     if (!r) return null;
     const lang = this.cardLang() as Locale;
-    return this.showArt() ? cardArtworkSources(r, lang) : cardImageSources(r, lang);
+    const opts = c ? { hasCommunityImages: c.hasCommunityImages, imageVersion: c.imageVersion } : undefined;
+    return this.showArt() ? cardArtworkSources(r, lang, opts) : cardImageSources(r, lang, opts);
   });
 
-  protected printSources(ref: string): string[] {
-    return cardImageSources(ref, this.cardLang() as Locale);
+  protected printSources(pr: CardGroupPrint): string[] {
+    return cardImageSources(pr.reference, this.cardLang() as Locale, {
+      hasCommunityImages: pr.hasCommunityImages,
+      imageVersion: pr.imageVersion,
+    });
   }
 
   protected readonly mainEffectLines = computed(() => {

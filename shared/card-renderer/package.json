@@ -1,0 +1,30 @@
+{
+  "name": "@alteredcore/card-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared zero-Angular HTML/CSS/SVG + html-to-image card renderer for Altered TCG cards (all rarities and types).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "html-to-image": "^1.11.13",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "jsdom": "^28.0.0",
+    "typescript": "~6.0.2",
+    "vitest": "^4.0.8"
+  }
+}

@@ -34,13 +34,25 @@ export class AcCardArt implements OnDestroy {
   /** Light grey placeholder, no hatch, no faction colour, no text. */
   readonly neutral = input(false);
   readonly position = input('center');
+  /** When true, prefer community CDN renders over the official Equinox CDN. */
+  readonly hasCommunityImages = input(false);
+  /** Cache-buster version for community renders. */
+  readonly imageVersion = input(0);
   /** Replaces the fallback chain derived from `reference`. */
   readonly sources = input<string[] | null>(null);
 
   /** Compared by value: a parent that rebuilds the same list must not retry sources that already failed. */
-  private readonly chain = computed(() => this.sources() ?? cardImageSources(this.reference(), cardLocale()), {
-    equal: (a, b) => a.length === b.length && a.every((src, i) => src === b[i]),
-  });
+  private readonly chain = computed(
+    () =>
+      this.sources() ??
+      cardImageSources(this.reference(), cardLocale(), {
+        hasCommunityImages: this.hasCommunityImages(),
+        imageVersion: this.imageVersion(),
+      }),
+    {
+      equal: (a, b) => a.length === b.length && a.every((src, i) => src === b[i]),
+    },
+  );
   private readonly attempt = linkedSignal({ source: this.chain, computation: () => 0 });
   protected readonly src = computed(() => this.chain()[this.attempt()] ?? null);
   /**
