@@ -8,10 +8,25 @@
   display: block;
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 /* Admin shell already provides .admin-main padding and full viewport height. */
+.ac-spa-root.ac-plugin-root,
 .ac-plugin-root {
   min-height: 0;
   background: transparent;
+}
+
+.ac-row--wrap {
+  flex-wrap: wrap;
+}
+
+.ac-plugin-root code {
+  overflow-wrap: anywhere;
 }
 
 .ac-plugin-root a {

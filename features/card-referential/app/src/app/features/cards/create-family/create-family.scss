@@ -3,6 +3,10 @@
   grid-template-columns: minmax(0, 1fr) 360px;
   gap: var(--ac-space-6);
   align-items: start;
+
+  > * {
+    min-width: 0;
+  }
 }
 
 @media (max-width: 1199.98px) {
@@ -12,15 +16,21 @@
 }
 
 .cr-grid-2 {
-  --ac-grid-min: 220px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
 .cr-grid-stats {
-  --ac-grid-min: 110px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
 }
 
 .cr-grid-fragments {
-  --ac-grid-min: 200px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+
+.cr-grid-2 > *,
+.cr-grid-stats > *,
+.cr-grid-fragments > * {
+  min-width: 0;
 }
 
 .cr-line-card {

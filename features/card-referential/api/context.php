@@ -25,7 +25,7 @@ if (!empty($_SESSION['kc_username'])) {
     $actorName = (string) $_SESSION['kc_username'];
 } elseif (!empty($_SESSION['admin_username'])) {
     $actorName = (string) $_SESSION['admin_username'];
-} elseif (!empty($_SESSION['admin_logged_in'])) {
+} elseif (function_exists('adminSessionIsValid') && adminSessionIsValid()) {
     $actorName = 'local-admin';
 }
 

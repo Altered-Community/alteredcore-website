@@ -92,23 +92,33 @@ function crProxyRequestsPublish(array $payload): bool
 }
 
 /**
+ * Pure permission evaluator for proxy write operations, mirroring includes/functions.php's
+ * adminCanEdit()/adminCanPublish() (RAA-033 fail-closed on empty/unowned section) without
+ * relying on global adminCurrentSection() state (which is empty on /api/ requests).
+ *
+ * @param array<string, mixed>|null $group
+ */
+function crProxyEvaluateWritePerm(?array $group, string $section, bool $publish = false): bool
+{
+    if ($group === null || empty($group['can_access_admin'])) {
+        return false;
+    }
+    if ($section === '' || !in_array($section, (array) ($group['sections'] ?? []), true)) {
+        return false;
+    }
+    return $publish ? !empty($group['can_publish']) : !empty($group['can_edit']);
+}
+
+/**
  * Checks whether the current admin session has edit or publish permission on $section.
- * Mirrors includes/functions.php while passing $section explicitly (since adminCurrentSection()
- * is not populated on /papi/ requests).
  */
 function crProxyHasWritePerm(string $section, bool $publish = false): bool
 {
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (!empty($_SESSION['admin_logged_in']) && !saIsPreviewingGroup()) {
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) {
         return true;
     }
-    $g = adminGetUserGroup();
-    if (!$g || empty($g['can_access_admin'])) return false;
-    if (!empty($g['can_readonly_all']) && !in_array($section, $g['sections'] ?? [], true)) return false;
-    if ($publish) {
-        return !empty($g['can_publish']) && adminCanPublish();
-    }
-    return !empty($g['can_edit']) && adminCanEdit();
+    return crProxyEvaluateWritePerm(adminGetUserGroup(), $section, $publish);
 }
 
 function crProxyJsonError(int $status, string $error, ?string $detail = null): never

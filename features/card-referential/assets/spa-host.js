@@ -58,7 +58,7 @@
             var shadow = el.getAttribute('data-ac-mount') !== 'light';
             var mountRoot = shadow ? (el.shadowRoot || el.attachShadow({ mode: 'open' })) : el;
             var container = document.createElement('div');
-            container.className = 'ac-plugin-root';
+            container.className = 'ac-spa-root ac-plugin-root';
             container.setAttribute('data-theme', host.theme);
             container.setAttribute('lang', host.lang);
 

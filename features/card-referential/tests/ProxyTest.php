@@ -37,6 +37,17 @@ assertSame(true, crProxyRequestsPublish(['flags' => ['isPublic' => true]]), 'pub
 assertSame(true, crProxyRequestsPublish(['initialPrint' => ['isPublic' => true]]), 'publish check: initialPrint.isPublic');
 assertSame(false, crProxyRequestsPublish(['initialPrint' => ['isPublic' => false]]), 'publish check: initialPrint draft');
 
+// Write permission evaluation (RAA-033 parity without global adminCurrentSection)
+$superGroup = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => true, 'sections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog']];
+$roGroup    = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => false, 'can_readonly_all' => true, 'sections' => ['cardref-cards']];
+assertSame(true,  crProxyEvaluateWritePerm($superGroup, 'cardref-cards', false), 'write perm: super admin edits cardref-cards');
+assertSame(true,  crProxyEvaluateWritePerm($superGroup, 'cardref-cards', true),  'write perm: super admin publishes cardref-cards');
+assertSame(false, crProxyEvaluateWritePerm($superGroup, '', false),              'write perm: empty section fails closed');
+assertSame(true,  crProxyEvaluateWritePerm($roGroup, 'cardref-cards', false),    'write perm: editor edits owned section');
+assertSame(false, crProxyEvaluateWritePerm($roGroup, 'cardref-cards', true),     'write perm: non-publisher cannot publish');
+assertSame(false, crProxyEvaluateWritePerm($roGroup, 'cardref-catalog', false),  'write perm: readonly-all cannot edit unowned section');
+assertSame(false, crProxyEvaluateWritePerm(null, 'cardref-cards', false),        'write perm: null group denied');
+
 // SPA admin manifest resolution
 $tmpDir = sys_get_temp_dir() . '/ac-cardref-admin-spa-' . getmypid();
 @mkdir($tmpDir . '/dist', 0777, true);
