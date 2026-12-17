@@ -40,31 +40,27 @@
 }
 
 .cr-level {
-  --cr-level-accent: #2563eb;
-  --cr-level-tint: 8%;
+  --cr-level-tint: 6%;
   padding: 0;
   overflow: hidden;
 }
 
 .cr-level--3 {
-  --cr-level-accent: #0284c7;
-  --cr-level-tint: 7%;
+  --cr-level-tint: 4%;
 }
 
 .cr-level--2 {
-  --cr-level-accent: #2563eb;
-  --cr-level-tint: 12%;
+  --cr-level-tint: 9%;
 }
 
 .cr-level--1 {
-  --cr-level-accent: #1d4ed8;
-  --cr-level-tint: 18%;
+  --cr-level-tint: 15%;
 }
 
 .cr-level__header {
-  padding: var(--ac-space-3-5) var(--ac-space-5);
-  background: color-mix(in srgb, var(--cr-level-accent) var(--cr-level-tint), transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--cr-level-accent) 20%, var(--ac-color-divider));
+  padding: var(--ac-space-3) var(--ac-space-5);
+  background: color-mix(in srgb, var(--ac-color-text) var(--cr-level-tint), var(--ac-color-surface));
+  border-bottom: 1px solid var(--ac-color-divider);
 }
 
 .cr-level__title-group {
@@ -78,7 +74,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--ac-space-1-5);
-  color: var(--cr-level-accent);
+  color: var(--ac-color-text-muted);
   font-size: var(--ac-font-size-caption);
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -117,7 +113,7 @@
   gap: var(--ac-space-2);
   padding: var(--ac-space-2) var(--ac-space-3);
   font-size: var(--ac-font-size-small);
-  color: var(--ac-color-text-secondary);
+  color: var(--ac-color-text-2);
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -140,8 +136,8 @@
   height: 1.35rem;
   padding-inline: var(--ac-space-1-5);
   border-radius: var(--ac-radius-pill);
-  background: color-mix(in srgb, var(--cr-level-accent) 16%, transparent);
-  color: var(--cr-level-accent);
+  background: var(--ac-color-inverse);
+  color: var(--ac-color-on-inverse);
   font-size: var(--ac-font-size-caption);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -166,12 +162,12 @@
   transition: border-color 0.15s ease, color 0.15s ease;
 
   &:hover {
-    border-color: var(--ac-color-accent);
-    color: var(--ac-color-accent);
+    border-color: var(--ac-color-primary);
+    color: var(--ac-color-primary);
   }
 
   &--current {
-    border-color: var(--ac-color-accent);
+    border-color: var(--ac-color-primary);
     font-weight: 600;
   }
 }
