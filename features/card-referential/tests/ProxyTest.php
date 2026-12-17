@@ -1,0 +1,61 @@
+<?php
+
+require_once __DIR__ . '/../includes/proxy.php';
+require_once __DIR__ . '/../includes/spa-host.php';
+
+// Route allowlist & section mapping
+assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog']],
+    crProxyMatchRoute('GET', '/api/referentials'), 'proxy: GET /api/referentials');
+assertSame(['write' => false, 'section' => 'cardref-cards'],
+    crProxyMatchRoute('GET', '/api/admin/sets/CORE/next-number'), 'proxy: GET next-number');
+assertSame(['write' => false, 'section' => 'cardref-cards'],
+    crProxyMatchRoute('GET', '/api/admin/prints/stale'), 'proxy: GET stale prints');
+assertSame(['write' => false, 'section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
+    crProxyMatchRoute('GET', '/api/admin/effect-fragments/-12/usage'), 'proxy: GET negative fragment usage');
+
+assertSame(['section' => 'cardref-cards', 'write' => true],
+    crProxyMatchRoute('POST', '/api/admin/families'), 'proxy: POST families');
+assertSame(['section' => 'cardref-cards', 'write' => true],
+    crProxyMatchRoute('POST', '/api/admin/families/42/variants'), 'proxy: POST variants');
+assertSame(['section' => 'cardref-cards', 'write' => true],
+    crProxyMatchRoute('PUT', '/api/admin/families/42/variants/R1'), 'proxy: PUT variant');
+assertSame(['section' => 'cardref-effects', 'write' => true],
+    crProxyMatchRoute('PATCH', '/api/admin/effect-fragments/-5'), 'proxy: PATCH negative fragment');
+assertSame(['section' => 'cardref-catalog', 'write' => true],
+    crProxyMatchRoute('POST', '/api/admin/sets'), 'proxy: POST sets');
+
+// Disallowed routes (no fragment creation, no traversal, no arbitrary paths)
+assertSame(null, crProxyMatchRoute('POST', '/api/admin/effect-fragments'), 'proxy: creating effect fragments is blocked');
+assertSame(null, crProxyMatchRoute('DELETE', '/api/admin/families/42'), 'proxy: DELETE family blocked');
+assertSame(null, crProxyMatchRoute('GET', '/api/families/../admin/releases'), 'proxy: path traversal blocked');
+assertSame(null, crProxyMatchRoute('GET', 'api/families'), 'proxy: relative path blocked');
+
+// Publish gate detection
+assertSame(false, crProxyRequestsPublish(['isPublic' => false]), 'publish check: draft print');
+assertSame(true, crProxyRequestsPublish(['isPublic' => true]), 'publish check: top-level isPublic');
+assertSame(true, crProxyRequestsPublish(['flags' => ['isPublic' => true]]), 'publish check: flags.isPublic');
+assertSame(true, crProxyRequestsPublish(['initialPrint' => ['isPublic' => true]]), 'publish check: initialPrint.isPublic');
+assertSame(false, crProxyRequestsPublish(['initialPrint' => ['isPublic' => false]]), 'publish check: initialPrint draft');
+
+// SPA admin manifest resolution
+$tmpDir = sys_get_temp_dir() . '/ac-cardref-admin-spa-' . getmypid();
+@mkdir($tmpDir . '/dist', 0777, true);
+file_put_contents($tmpDir . '/dist/embed-manifest.json', json_encode([
+    'version'     => 1,
+    'base'        => 'browser/',
+    'js'          => ['polyfills-1.js', 'main-2.js'],
+    'css'         => ['embed.css?v=abc'],
+    'documentCss' => ['document.css?v=def'],
+    'preload'     => ['*' => ['chunk-a.js']],
+]));
+$resolved = crResolveSpaManifest($tmpDir, 'cardref-cards', '');
+assertSame(null, $resolved['error'], 'spa admin: valid manifest has no error');
+assertSame('/features/card-referential/dist/browser/document.css?v=def', $resolved['document_css'][0] ?? null, 'spa admin: documentCss resolved');
+assertSame('/admin/feature?section=cardref-cards', $resolved['base_path'], 'spa admin: base_path uses admin/feature');
+assertSame('/api/card-referential/', $resolved['api_url'], 'spa admin: api_url uses /api/card-referential/');
+
+@unlink($tmpDir . '/dist/embed-manifest.json');
+$broken = crResolveSpaManifest($tmpDir, 'cardref-cards', '');
+assertSame(true, is_string($broken['error']) && $broken['error'] !== '', 'spa admin: missing manifest reports error');
+@rmdir($tmpDir . '/dist');
+@rmdir($tmpDir);

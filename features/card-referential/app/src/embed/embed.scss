@@ -1,0 +1,56 @@
+/*
+ * Embedded build (AlteredCore admin, plugin `card-referential`): loaded inside the plugin's shadow root,
+ * after the design system's base.css and ac-* component styles injected by js/altered-core-host.js.
+ */
+
+:host {
+  all: initial;
+  display: block;
+}
+
+/* Admin shell already provides .admin-main padding and full viewport height. */
+.ac-plugin-root {
+  min-height: 0;
+  background: transparent;
+}
+
+.ac-plugin-root a {
+  text-decoration: none;
+}
+
+.ac-plugin-root button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.ac-plugin-root img {
+  max-width: 100%;
+}
+
+:where(.ac-plugin-root *) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ac-color-scrollbar) transparent;
+}
+
+@keyframes cr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cr-spin {
+  animation: cr-spin 0.9s linear infinite;
+}
+
+.cr-toast-anchor {
+  position: fixed;
+  left: 50%;
+  bottom: var(--ac-space-6);
+  transform: translateX(-50%);
+  z-index: var(--ac-z-toast);
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}

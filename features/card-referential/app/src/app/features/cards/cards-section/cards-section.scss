@@ -1,0 +1,30 @@
+.cr-search-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  gap: var(--ac-space-3);
+  align-items: end;
+}
+
+@media (max-width: 767.98px) {
+  .cr-search-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cr-link-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ac-color-link);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--ac-color-link-hover);
+      text-decoration: underline;
+    }
+  }
+}

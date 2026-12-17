@@ -1,0 +1,182 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { CardApiService } from '../../../core/card-api.service';
+import {
+  CARD_LOCALES,
+  localizedValue,
+  type CardLocale,
+  type EffectFragmentItem,
+  type EffectFragmentUsage,
+} from '../../../core/models';
+import { ReferentialStore } from '../../../core/referential.store';
+import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
+import { AcIcon } from '../../../ui/icon/icon';
+import { ToastService } from '../../../ui/toast/toast.service';
+
+const ALTERED_MARKUP_TOKENS = [
+  { code: '{R}', label: 'Réserve' },
+  { code: '{J}', label: 'Main' },
+  { code: '{H}', label: 'Flèche' },
+  { code: '{T}', label: 'Épuiser' },
+  { code: '{D}', label: 'Défausse' },
+  { code: '{V}', label: 'Forêt' },
+  { code: '{M}', label: 'Montagne' },
+  { code: '{O}', label: 'Océan' },
+  { code: '{X}', label: 'X' },
+  { code: '{I}', label: 'Infinie' },
+  { code: '{E}', label: 'Écho' },
+  { code: '{1}', label: '1' },
+  { code: '{2}', label: '2' },
+  { code: '{3}', label: '3' },
+] as const;
+
+@Component({
+  selector: 'ac-effects-section',
+  imports: [AcIcon],
+  templateUrl: './effects-section.html',
+  styleUrl: './effects-section.scss',
+})
+export class EffectsSection {
+  private readonly api = inject(CardApiService);
+  protected readonly store = inject(ReferentialStore);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toast = inject(ToastService);
+
+  protected readonly locales = CARD_LOCALES;
+  protected readonly tokens = ALTERED_MARKUP_TOKENS;
+
+  protected readonly q = signal('');
+  protected readonly typeFilter = signal('');
+  protected readonly slotFilter = signal('');
+  protected readonly page = signal(1);
+  protected readonly loading = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly items = signal<EffectFragmentItem[]>([]);
+  protected readonly total = signal(0);
+  protected readonly pageSize = signal(50);
+
+  protected readonly selected = signal<EffectFragmentItem | null>(null);
+  protected readonly usage = signal<EffectFragmentUsage | null>(null);
+  protected readonly loadingUsage = signal(false);
+  protected readonly draftText = signal<Record<string, string>>({});
+  protected readonly draftSlot = signal<'MAIN_EFFECT' | 'ECHO_EFFECT' | ''>('');
+  protected readonly draftKeyword = signal('');
+  protected readonly reason = signal('');
+  protected readonly saving = signal(false);
+  protected readonly focusedLocale = signal<CardLocale>('en_US');
+
+  protected readonly canEdit = computed(() => !!this.store.context()?.sections.effects.canEdit);
+  protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.total() / Math.max(1, this.pageSize()))));
+
+  constructor() {
+    void this.loadList();
+  }
+
+  async loadList(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      const res = await this.api.searchEffectFragments({
+        q: this.q().trim(),
+        type: this.typeFilter(),
+        slot: this.slotFilter(),
+        page: this.page(),
+        pageSize: 50,
+      });
+      this.items.set(res.items ?? []);
+      this.total.set(res.total ?? 0);
+      this.pageSize.set(res.pageSize ?? 50);
+    } catch (err) {
+      this.error.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  protected onSearchSubmit(event: Event): void {
+    event.preventDefault();
+    this.page.set(1);
+    void this.loadList();
+  }
+
+  protected goToPage(p: number): void {
+    this.page.set(p);
+    void this.loadList();
+  }
+
+  protected async selectFragment(item: EffectFragmentItem): Promise<void> {
+    this.selected.set(item);
+    this.draftText.set({ ...(item.text ?? {}) });
+    this.draftSlot.set(item.slot ?? '');
+    this.draftKeyword.set(item.keywordReference ?? '');
+    this.reason.set('');
+    this.usage.set(null);
+    this.loadingUsage.set(true);
+    try {
+      const u = await this.api.getEffectFragmentUsage(item.idGd);
+      this.usage.set(u);
+    } catch {
+      this.usage.set(null);
+    } finally {
+      this.loadingUsage.set(false);
+    }
+  }
+
+  protected setLocaleText(loc: CardLocale, val: string): void {
+    this.draftText.update((m) => ({ ...m, [loc]: val }));
+  }
+
+  protected insertToken(token: string): void {
+    const loc = this.focusedLocale();
+    this.draftText.update((m) => ({ ...m, [loc]: (m[loc] ?? '') + token }));
+  }
+
+  protected previewText(item: EffectFragmentItem): string {
+    return localizedValue(item.text, this.store.uiLang()) || `#${item.idGd}`;
+  }
+
+  protected async saveFragment(): Promise<void> {
+    const sel = this.selected();
+    if (!sel || this.saving() || !this.canEdit()) return;
+    const u = this.usage();
+    const impactedPrints = u?.prints.length ?? 0;
+    const impactedUniques = u?.uniquePrints ?? 0;
+
+    if (impactedPrints > 0 || impactedUniques > 0) {
+      const ok = await this.confirm.ask({
+        title: $localize`:@@effects.confirmTitle:Modifier ce fragment ?`,
+        message: $localize`:@@effects.confirmMsg:Cette modification affecte ${impactedPrints}:prints: édition(s) non-unique(s) et ${impactedUniques}:uniques: unique(s). Les visuels concernés seront marqués à régénérer.`,
+        confirmLabel: $localize`:@@common.save:Enregistrer`,
+      });
+      if (!ok) return;
+    }
+
+    const textPatch: Record<string, string> = {};
+    for (const loc of CARD_LOCALES) {
+      const nextVal = (this.draftText()[loc] ?? '').trim();
+      const prevVal = sel.text?.[loc] ?? '';
+      if (nextVal !== prevVal) textPatch[loc] = nextVal;
+    }
+
+    this.saving.set(true);
+    try {
+      const body: Record<string, unknown> = {
+        reason: this.reason().trim() || null,
+      };
+      if (Object.keys(textPatch).length) body['text'] = textPatch;
+      if (this.draftKeyword().trim() !== (sel.keywordReference ?? '')) {
+        body['keywordReference'] = this.draftKeyword().trim();
+      }
+      if (sel.type === 'Trigger' && this.draftSlot() && this.draftSlot() !== (sel.slot ?? '')) {
+        body['slot'] = this.draftSlot();
+      }
+      const updated = await this.api.patchEffectFragment(sel.idGd, body);
+      this.selected.set(updated);
+      this.toast.show($localize`:@@effects.saved:Fragment #${sel.idGd}:id: mis à jour.`);
+      await this.loadList();
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}

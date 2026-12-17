@@ -1,0 +1,49 @@
+.cr-forge-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--ac-space-6);
+  align-items: start;
+}
+
+@media (max-width: 1199.98px) {
+  .cr-forge-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cr-grid-2 {
+  --ac-grid-min: 220px;
+}
+
+.cr-grid-stats {
+  --ac-grid-min: 110px;
+}
+
+.cr-grid-fragments {
+  --ac-grid-min: 200px;
+}
+
+.cr-inline-drawer {
+  padding-top: var(--ac-space-2);
+  border-top: 1px solid var(--ac-color-divider);
+}
+
+.cr-line-card {
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-bg-subtle);
+}
+
+.cr-reason-inline {
+  max-width: 32ch;
+}
+
+.cr-align-bottom {
+  justify-content: flex-end;
+}
+
+.cr-zoom-row {
+  flex: 1 1 auto;
+  min-width: 200px;
+}

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "base": "browser/",
+  "js": [
+    "polyfills-HPOAVXFL.js",
+    "main-L6MCURU3.js"
+  ],
+  "css": [
+    "embed.css?v=755257fd6753"
+  ],
+  "documentCss": [
+    "document.css?v=156529f841f4"
+  ],
+  "preload": {
+    "*": [
+      "chunk-2NFLSA4Y.js",
+      "chunk-EUHKUTDK.js",
+      "chunk-JPZTOZ7Q.js"
+    ],
+    "lang:en": [
+      "chunk-F3ML3QEX.js"
+    ]
+  }
+}

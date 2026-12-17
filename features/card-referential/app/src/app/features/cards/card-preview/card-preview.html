@@ -1,0 +1,42 @@
+<div class="cr-preview ac-stack ac-stack--sm">
+  <div class="ac-row ac-row--between">
+    <div class="ac-segmented" role="group" i18n-aria-label="@@preview.langSwitch" aria-label="Langue d’aperçu">
+      @for (l of langs; track l) {
+        <button type="button" [attr.aria-pressed]="activeLang() === l" (click)="setLang(l)">
+          {{ l | uppercase }}
+        </button>
+      }
+    </div>
+    @if (statusLabel()) {
+      <span
+        class="ac-badge"
+        [class.ac-badge--green]="statusTone() === 'green'"
+        [class.ac-badge--orange]="statusTone() === 'orange'"
+      >
+        {{ statusLabel() }}
+      </span>
+    }
+  </div>
+
+  <div
+    class="cr-card-stage"
+    [class.cr-card-stage--editable]="editableArt() && !!artUrl()"
+    [class.cr-card-stage--dragging]="dragging()"
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp($event)"
+    (pointercancel)="onPointerUp($event)"
+    (wheel)="onWheel($event)"
+  >
+    <div #stageHost class="cr-card-host"></div>
+  </div>
+
+  @if (editableArt() && artUrl()) {
+    <p class="ac-text-caption ac-text-muted cr-preview-hint" i18n="@@preview.dragHint">
+      Glissez directement l’illustration sur l’aperçu pour recadrer, ou utilisez la molette pour zoomer.
+    </p>
+  }
+  <p class="ac-text-caption ac-text-muted cr-preview-ref">
+    <code>{{ card().reference }}</code>
+  </p>
+</div>

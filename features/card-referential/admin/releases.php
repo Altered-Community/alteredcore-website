@@ -15,7 +15,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && ($_POST['action']
         $errors[] = $e;
     } else {
         $notes = trim((string) ($_POST['notes'] ?? ''));
-        $r = crRequest('POST', '/api/admin/releases', [], ['notes' => $notes !== '' ? $notes : null]);
+        $autoIndex = !empty($_POST['autoIndex']);
+        $r = crRequest('POST', '/api/admin/releases', [], [
+            'notes'     => $notes !== '' ? $notes : null,
+            'autoIndex' => $autoIndex,
+        ]);
         if ($r['ok']) {
             flash(crT('flash_release_queued', (int) ($r['data']['version'] ?? 0)));
             redirect(crAdminUrl(CR_SECTION_RELEASES, ['tab' => 'releases']));
@@ -70,6 +74,10 @@ echo crErrors($errors);
                 <textarea class="ac-textarea" id="cr-notes" name="notes" rows="3" maxlength="2000" aria-describedby="cr-notes-hint"></textarea>
                 <p class="ac-field__hint" id="cr-notes-hint"><?= h(crT('release_notes_hint')) ?></p>
             </div>
+            <label class="ac-check">
+                <input type="checkbox" name="autoIndex" value="1" checked>
+                <span><?= h(crT('auto_index_label')) ?></span>
+            </label>
             <div><button type="button" class="ac-button" data-cr-open="cr-publish-dialog"><?= ac_icon('rocket') ?> <?= h(crT('publish_button', $next)) ?></button></div>
         </form>
         <?= crConfirmDialog('cr-publish-dialog', crT('publish_confirm_title', $next), crT('publish_confirm_text', $pending, $next), 'cr-publish-form', crT('publish_button', $next), 'rocket') ?>

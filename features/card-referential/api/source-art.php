@@ -1,0 +1,60 @@
+<?php
+/**
+ * GET /papi/card-referential/source-art?reference=REF
+ * Same-origin image proxy for CardApi GET /api/admin/prints/{reference}/source-art
+ * so browser canvas re-rendering never taints.
+ */
+require_once dirname(__DIR__) . '/includes/proxy.php';
+
+crProxyRequireAdminSession();
+crProxyRequireSection('cardref-cards');
+crProxyRequireConfigured();
+
+$reference = trim((string) ($_GET['reference'] ?? ''));
+if (!preg_match('/^[A-Za-z0-9_-]{3,80}$/', $reference)) {
+    crProxyJsonError(422, 'invalid_reference', 'Invalid print reference.');
+}
+
+if (session_status() === PHP_SESSION_NONE) session_start();
+$headers = array_merge(
+    ['X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
+    crActorHeaders($_SESSION)
+);
+
+$ch = curl_init();
+$respContentType = 'application/octet-stream';
+curl_setopt_array($ch, [
+    CURLOPT_URL            => crUrl('/api/admin/prints/' . rawurlencode($reference) . '/source-art'),
+    CURLOPT_HTTPGET        => true,
+    CURLOPT_HTTPHEADER     => $headers,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_FOLLOWLOCATION => true,
+    CURLOPT_CONNECTTIMEOUT => 5,
+    CURLOPT_TIMEOUT        => 30,
+    CURLOPT_HEADERFUNCTION => static function ($ch, string $headerLine) use (&$respContentType): int {
+        if (stripos($headerLine, 'Content-Type:') === 0) {
+            $respContentType = trim(substr($headerLine, strlen('Content-Type:')));
+        }
+        return strlen($headerLine);
+    },
+]);
+
+$body   = curl_exec($ch);
+$status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+$err    = curl_error($ch);
+unset($ch);
+
+if ($status === 0) {
+    crProxyJsonError(502, 'cardapi_unreachable', $err !== '' ? $err : 'Unable to reach CardApi.');
+}
+if ($status < 200 || $status >= 300) {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo is_string($body) && $body !== '' ? $body : json_encode(['error' => 'HTTP ' . $status]);
+    exit;
+}
+
+header('Content-Type: ' . $respContentType);
+header('Cache-Control: no-store');
+echo $body;
+exit;
