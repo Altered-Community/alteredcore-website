@@ -3,7 +3,7 @@
   "base": "browser/",
   "js": [
     "polyfills-HPOAVXFL.js",
-    "main-BNESESBY.js"
+    "main-E6A56Z6D.js"
   ],
   "css": [
     "embed.css?v=47a649e8df81"
@@ -14,11 +14,11 @@
   "preload": {
     "*": [
       "chunk-2NFLSA4Y.js",
-      "chunk-EUHKUTDK.js",
-      "chunk-AHDFRTR3.js"
+      "chunk-VJV2HU4T.js",
+      "chunk-X2UTIC3Y.js"
     ],
     "lang:en": [
-      "chunk-F3ML3QEX.js"
+      "chunk-ADWPLOKT.js"
     ]
   }
 }

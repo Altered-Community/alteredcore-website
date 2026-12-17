@@ -15,26 +15,22 @@
           type="button"
           class="ac-button"
           [disabled]="syncingSearch()"
+          [title]="syncButtonTitle()"
           (click)="publishAndIndex()"
         >
           <ac-icon [name]="syncingSearch() ? 'loader-circle' : 'rocket'" [spin]="syncingSearch()" />
-          @if (pendingChanges() > 0) {
+          @if (syncStepLabel(); as step) {
+            <span>{{ step }}</span>
+          } @else if (pendingChanges() > 0 || staleCount() > 0) {
             <ng-container i18n="@@cards.publishAndIndex">Publier et indexer</ng-container>
-            <span class="ac-count">{{ pendingChanges() }}</span>
+            @if (syncBadgeCount() > 0) {
+              <span class="ac-count">{{ syncBadgeCount() }}</span>
+            }
           } @else {
             <ng-container i18n="@@cards.syncSearchIndex">Mettre à jour la recherche</ng-container>
           }
         </button>
       }
-      <button
-        type="button"
-        class="ac-button ac-button--secondary"
-        (click)="showStaleModal.set(true)"
-      >
-        <ac-icon name="refresh-cw" />
-        <ng-container i18n="@@cards.staleQueue">Visuels à régénérer</ng-container>
-        <span class="ac-count" [class.ac-count--danger]="staleCount() > 0">{{ staleCount() }}</span>
-      </button>
       @if (canEdit() && mode() !== 'create') {
         <button type="button" class="ac-button ac-button--secondary" (click)="nav.openCreateFamily()">
           <ac-icon name="plus" />
@@ -162,9 +158,5 @@
         }
       }
     }
-  }
-
-  @if (showStaleModal()) {
-    <ac-stale-queue (closed)="onStaleClosed($event)" />
   }
 </div>
