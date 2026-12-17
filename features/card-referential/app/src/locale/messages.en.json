@@ -37,6 +37,7 @@
     "effects.linesLabel": "Ability lines (existing fragments only)",
     "forge.addMain": "Main",
     "effects.addEcho": "Support / Echo",
+    "effects.echoLimitHint": "A card can only have one support effect.",
     "effects.trigger": "Trigger",
     "effects.condition": "Condition",
     "effects.output": "Effect",

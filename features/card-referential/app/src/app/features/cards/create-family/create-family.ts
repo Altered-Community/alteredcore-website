@@ -146,7 +146,11 @@ export class CreateFamily {
     this.selectedSubTypes.update((cur) => (cur.includes(ref) ? cur.filter((x) => x !== ref) : [...cur, ref]));
   }
 
+  protected readonly hasEchoLine = computed(() => this.lines().some((l) => l.slot === 'ECHO_EFFECT'));
+  protected readonly echoLimitTitle = $localize`:@@effects.echoLimitHint:Une carte ne peut avoir qu’un seul effet de soutien.`;
+
   protected addLine(slot: 'MAIN_EFFECT' | 'ECHO_EFFECT'): void {
+    if (slot === 'ECHO_EFFECT' && this.hasEchoLine()) return;
     this.lines.update((cur) => [
       ...cur,
       { uid: this.nextLineUid++, slot, trigger: null, condition: null, output: null },

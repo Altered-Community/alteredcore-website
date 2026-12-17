@@ -115,6 +115,8 @@ export class CardForge {
   private loadSeq = 0;
 
   protected readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
+  protected readonly hasEchoLine = computed(() => this.l2Lines().some((l) => l.slot === 'ECHO_EFFECT'));
+  protected readonly echoLimitTitle = $localize`:@@effects.echoLimitHint:Une carte ne peut avoir qu’un seul effet de soutien.`;
 
   protected readonly activePrint = computed<CardPrint | null>(() => {
     const ref = this.activePrintRef();
@@ -300,6 +302,7 @@ export class CardForge {
   }
 
   protected addL2Line(slot: 'MAIN_EFFECT' | 'ECHO_EFFECT'): void {
+    if (slot === 'ECHO_EFFECT' && this.hasEchoLine()) return;
     this.l2Lines.update((cur) => [
       ...cur,
       { uid: this.nextLineUid++, slot, trigger: null, condition: null, output: null },

@@ -387,7 +387,13 @@
                       <ac-icon name="plus" [size]="14" />
                       <ng-container i18n="@@forge.addMain">Principal</ng-container>
                     </button>
-                    <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="addL2Line('ECHO_EFFECT')">
+                    <button
+                      type="button"
+                      class="ac-button ac-button--secondary ac-button--sm"
+                      [disabled]="hasEchoLine()"
+                      [title]="hasEchoLine() ? echoLimitTitle : ''"
+                      (click)="addL2Line('ECHO_EFFECT')"
+                    >
                       <ac-icon name="plus" [size]="14" />
                       <ng-container i18n="@@effects.addEcho">Soutien / Écho</ng-container>
                     </button>
