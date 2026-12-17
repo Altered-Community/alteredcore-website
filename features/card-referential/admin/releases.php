@@ -10,21 +10,35 @@ const CR_ENTITY_TYPES = ['cardFamily', 'print', 'uniquePrint', 'printEffects', '
 
 $canEdit = adminCanEdit();
 $errors  = [];
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && ($_POST['action'] ?? '') === 'publish') {
-    if (($e = crPostError()) !== null) {
-        $errors[] = $e;
-    } else {
-        $notes = trim((string) ($_POST['notes'] ?? ''));
-        $autoIndex = !empty($_POST['autoIndex']);
-        $r = crRequest('POST', '/api/admin/releases', [], [
-            'notes'     => $notes !== '' ? $notes : null,
-            'autoIndex' => $autoIndex,
-        ]);
-        if ($r['ok']) {
-            flash(crT('flash_release_queued', (int) ($r['data']['version'] ?? 0)));
-            redirect(crAdminUrl(CR_SECTION_RELEASES, ['tab' => 'releases']));
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
+    $postAction = (string) ($_POST['action'] ?? '');
+    if ($postAction === 'publish') {
+        if (($e = crPostError()) !== null) {
+            $errors[] = $e;
+        } else {
+            $notes = trim((string) ($_POST['notes'] ?? ''));
+            $autoIndex = !empty($_POST['autoIndex']);
+            $r = crRequest('POST', '/api/admin/releases', [], [
+                'notes'     => $notes !== '' ? $notes : null,
+                'autoIndex' => $autoIndex,
+            ]);
+            if ($r['ok']) {
+                flash(crT('flash_release_queued', (int) ($r['data']['version'] ?? 0)));
+                redirect(crAdminUrl(CR_SECTION_RELEASES, ['tab' => 'releases']));
+            }
+            $errors[] = $r['error'];
         }
-        $errors[] = $r['error'];
+    } elseif ($postAction === 'reindex') {
+        if (($e = crPostError()) !== null) {
+            $errors[] = $e;
+        } else {
+            $r = crRequest('POST', '/api/admin/search-index', [], ['mode' => 'nonunique']);
+            if ($r['ok']) {
+                flash(crT('flash_index_queued', (int) ($r['data']['id'] ?? 0), (int) ($r['data']['releaseVersion'] ?? 0)));
+                redirect(crAdminUrl(CR_SECTION_RELEASES, ['tab' => 'releases']));
+            }
+            $errors[] = $r['error'];
+        }
     }
 }
 
@@ -35,7 +49,11 @@ $entityType = in_array($_GET['type'] ?? '', CR_ENTITY_TYPES, true) ? $_GET['type
 $actorId    = crActorId();
 $mine       = !empty($_GET['mine']) && $actorId !== '';
 
-$requests = ['releases' => ['/api/admin/releases', []]];
+$requests = [
+    'releases'    => ['/api/admin/releases', []],
+    'stale'       => ['/api/admin/prints/stale', []],
+    'searchIndex' => ['/api/admin/search-index', []],
+];
 if ($tab === 'pending') {
     $requests['changes'] = ['/api/admin/changes', ['pending' => 'true', 'entityType' => $entityType, 'actorId' => $mine ? $actorId : null, 'page' => $page]];
 }
@@ -45,28 +63,107 @@ if (!$res['releases']['ok']) {
     crPageEnd();
     return;
 }
-$pending  = (int) ($res['releases']['data']['pendingChanges'] ?? 0);
-$releases = $res['releases']['data']['releases'] ?? [];
-$running  = array_filter($releases, static fn($r) => in_array($r['status'] ?? '', ['Queued', 'Publishing'], true));
-$next     = 1 + max([0, ...array_map(static fn($r) => ($r['status'] ?? '') === 'Published' ? (int) $r['version'] : 0, $releases)]);
-$repo     = crCardsDataRepoUrl();
+$pending     = (int) ($res['releases']['data']['pendingChanges'] ?? 0);
+$releases    = $res['releases']['data']['releases'] ?? [];
+$running     = array_filter($releases, static fn($r) => in_array($r['status'] ?? '', ['Queued', 'Publishing'], true));
+$latestRel   = max([0, ...array_map(static fn($r) => ($r['status'] ?? '') === 'Published' ? (int) $r['version'] : 0, $releases)]);
+$next        = 1 + $latestRel;
+$repo        = crCardsDataRepoUrl();
+
+$stalePrints = !empty($res['stale']['ok']) ? (array) ($res['stale']['data']['items'] ?? []) : [];
+$staleCount  = count($stalePrints);
+$builds      = !empty($res['searchIndex']['ok']) ? (array) ($res['searchIndex']['data']['builds'] ?? []) : [];
+$runningIdx  = array_filter($builds, static fn($b) => in_array($b['status'] ?? '', ['Queued', 'Building'], true));
+$latestIdx   = max([0, ...array_map(static fn($b) => ($b['status'] ?? '') === 'Published' ? (int) ($b['releaseVersion'] ?? 0) : 0, $builds)]);
+$indexBehind = $latestRel > 0 && $latestIdx < $latestRel;
+
+$cdnUrl = function_exists('spaPublicServiceUrl') ? spaPublicServiceUrl('CDN') : '';
+$communityCdnUrl = '';
+foreach (['COMMUNITY_CDN_PUBLIC_URL', 'COMMUNITY_CDN_URL'] as $_cConst) {
+    if (defined($_cConst) && (string) constant($_cConst) !== '') {
+        $communityCdnUrl = rtrim((string) constant($_cConst), '/');
+        break;
+    }
+}
+if ($communityCdnUrl === '') {
+    $communityCdnUrl = $cdnUrl;
+}
+$releaseJsConfig = [
+    'apiBase'         => BASE_URL . '/api/card-referential',
+    'assetsBaseUrl'   => BASE_URL . '/assets/card-renderer',
+    'cdnUrl'          => $cdnUrl,
+    'communityCdnUrl' => $communityCdnUrl,
+    'csrfToken'       => csrfToken(),
+    'staleItems'      => array_values(array_map(static fn(array $p): array => [
+        'reference' => (string) ($p['reference'] ?? ''),
+        'artConfig' => $p['artConfig'] ?? null,
+        'set'       => $p['set'] ?? null,
+    ], $stalePrints)),
+    'labels'          => [
+        'loadingRefs'     => crT('release_js_loading_refs'),
+        'regenStep'       => crT('release_js_regen_step'),
+        'submitting'      => crT('release_js_submitting'),
+        'regenError'      => crT('release_js_regen_error'),
+        'rendererMissing' => crT('release_js_renderer_missing'),
+    ],
+];
 
 echo crErrors($errors);
 ?>
 <section class="ac-card ac-stack ac-stack--sm">
-    <div class="ac-row ac-row--between">
+    <div class="ac-row ac-row--between ac-row--wrap">
         <h2 class="ac-section-title mb-0"><?= ac_icon('rocket', 'me-1') ?><?= h(crT('publish_title', $next)) ?></h2>
-        <span class="ac-badge<?= $pending > 0 ? ' ac-badge--orange' : '' ?>"><?= h(crT('pending_count', $pending)) ?></span>
+        <div class="ac-row ac-row--wrap">
+            <span class="ac-badge<?= $pending > 0 ? ' ac-badge--orange' : '' ?>"><?= h(crT('pending_count', $pending)) ?></span>
+            <?php if ($staleCount > 0): ?>
+                <span class="ac-badge ac-badge--blue"><?= ac_icon('image', 'ac-icon--14') ?> <?= h(crT('stale_visuals_count', $staleCount)) ?></span>
+            <?php endif; ?>
+            <?php if ($indexBehind && !$runningIdx): ?>
+                <span class="ac-badge ac-badge--orange"><?= h(crT('index_behind_badge', $latestIdx, $latestRel)) ?></span>
+            <?php endif; ?>
+        </div>
     </div>
     <?php if ($running): $r = reset($running); ?>
         <?= crNotice('', crT('release_running', (int) $r['version']), null, 'loader-circle') ?>
-        <?= crAutoRefresh() ?>
-    <?php elseif ($pending === 0): ?>
+        <?= crAutoRefresh(3) ?>
+    <?php elseif ($runningIdx): $b = reset($runningIdx); ?>
+        <?= crNotice('', crT('index_running_release', (int) ($b['id'] ?? 0), (int) ($b['releaseVersion'] ?? 0)), null, 'loader-circle') ?>
+        <?= crAutoRefresh(3) ?>
+    <?php elseif ($pending === 0 && $staleCount === 0 && !$indexBehind): ?>
         <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('publish_nothing')) ?></p>
     <?php elseif (!$canEdit): ?>
         <?= crNotice('neutral', crT('readonly_text')) ?>
+    <?php elseif ($pending === 0 && $staleCount === 0 && $indexBehind): ?>
+        <?= crNotice('warning', crT('index_behind', $latestIdx, $latestRel), null, 'circle-alert') ?>
+        <form method="post" class="ac-row">
+            <?= crCsrfField() ?>
+            <input type="hidden" name="action" value="reindex">
+            <button type="submit" class="ac-button"><?= ac_icon('refresh-cw') ?> <?= h(crT('index_sync_now', $latestRel)) ?></button>
+        </form>
     <?php else: ?>
-        <form method="post" id="cr-publish-form" class="ac-stack ac-stack--sm">
+        <?php if ($staleCount > 0): ?>
+            <div class="ac-notice" role="status">
+                <?= ac_icon('image') ?>
+                <div>
+                    <p class="mb-0"><?= h(crT('stale_visuals_notice', $staleCount)) ?></p>
+                    <p class="ac-text-small ac-text-muted mb-0">
+                        <?php
+                        $shownRefs = array_slice(array_map(static fn(array $p): string => (string) ($p['reference'] ?? ''), $stalePrints), 0, 8);
+                        echo implode(', ', array_map(static fn(string $ref): string => '<code>' . h($ref) . '</code>', $shownRefs));
+                        if ($staleCount > 8) {
+                            echo ' +' . ($staleCount - 8);
+                        }
+                        ?>
+                    </p>
+                </div>
+            </div>
+        <?php endif; ?>
+        <form
+            method="post"
+            id="cr-publish-form"
+            class="ac-stack ac-stack--sm"
+            data-cr-release-config="<?= h(json_encode($releaseJsConfig, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) ?>"
+        >
             <?= crCsrfField() ?>
             <input type="hidden" name="action" value="publish">
             <div class="ac-field">
@@ -78,9 +175,19 @@ echo crErrors($errors);
                 <input type="checkbox" name="autoIndex" value="1" checked>
                 <span><?= h(crT('auto_index_label')) ?></span>
             </label>
+            <div id="cr-publish-progress" hidden></div>
             <div><button type="button" class="ac-button" data-cr-open="cr-publish-dialog"><?= ac_icon('rocket') ?> <?= h(crT('publish_button', $next)) ?></button></div>
         </form>
-        <?= crConfirmDialog('cr-publish-dialog', crT('publish_confirm_title', $next), crT('publish_confirm_text', $pending, $next), 'cr-publish-form', crT('publish_button', $next), 'rocket') ?>
+        <?php
+        $confirmText = $staleCount > 0
+            ? crT('publish_confirm_text_visuals', $staleCount, $pending, $next)
+            : crT('publish_confirm_text', $pending, $next);
+        echo crConfirmDialog('cr-publish-dialog', crT('publish_confirm_title', $next), $confirmText, 'cr-publish-form', crT('publish_button', $next), 'rocket');
+        if ($staleCount > 0):
+            ?>
+            <script src="<?= h(BASE_URL . '/assets/js/card-renderer/altered-card.js') ?>"></script>
+            <script src="<?= h(BASE_URL . '/features/' . CR_FEATURE . '/assets/releases-publish.js') ?>"></script>
+        <?php endif; ?>
     <?php endif; ?>
 </section>
 

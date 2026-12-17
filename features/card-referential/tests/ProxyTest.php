@@ -4,11 +4,11 @@ require_once __DIR__ . '/../includes/proxy.php';
 require_once __DIR__ . '/../includes/spa-host.php';
 
 // Route allowlist & section mapping
-assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog']],
+assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
     crProxyMatchRoute('GET', '/api/referentials'), 'proxy: GET /api/referentials');
 assertSame(['write' => false, 'section' => 'cardref-cards'],
     crProxyMatchRoute('GET', '/api/admin/sets/CORE/next-number'), 'proxy: GET next-number');
-assertSame(['write' => false, 'section' => 'cardref-cards'],
+assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
     crProxyMatchRoute('GET', '/api/admin/prints/stale'), 'proxy: GET stale prints');
 assertSame(['write' => false, 'section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
     crProxyMatchRoute('GET', '/api/admin/effect-fragments/-12/usage'), 'proxy: GET negative fragment usage');

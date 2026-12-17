@@ -6,14 +6,14 @@
 require_once dirname(__DIR__) . '/includes/proxy.php';
 
 crProxyRequireAdminSession();
-crProxyRequireSection('cardref-cards');
+crProxyRequireAnySection(['cardref-cards', 'cardref-releases']);
 
 $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
 if (!csrfValid(is_string($token) ? $token : null)) {
     crProxyJsonError(403, 'csrf', 'Invalid CSRF token.');
 }
-if (!crProxyHasWritePerm('cardref-cards', false)) {
-    crProxyJsonError(403, 'forbidden', 'You do not have permission to edit cards.');
+if (!crProxyHasWritePerm('cardref-cards', false) && !crProxyHasWritePerm('cardref-releases', false)) {
+    crProxyJsonError(403, 'forbidden', 'You do not have permission to edit cards or publish releases.');
 }
 
 $reference = trim((string) ($_GET['reference'] ?? $_POST['reference'] ?? ''));

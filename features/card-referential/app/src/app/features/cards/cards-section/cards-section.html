@@ -10,26 +10,16 @@
       </p>
     </div>
     <div class="ac-page-header__actions">
-      @if (showSyncButton()) {
-        <button
-          type="button"
-          class="ac-button"
-          [disabled]="syncingSearch()"
-          [title]="syncButtonTitle()"
-          (click)="publishAndIndex()"
+      @if (canAccessReleases()) {
+        <a
+          [class]="releaseBadgeCount() > 0 ? 'ac-button' : 'ac-button ac-button--secondary'"
+          [href]="nav.phpSectionUrl('cardref-releases')"
+          [title]="releasesButtonTitle()"
         >
-          <ac-icon [name]="syncingSearch() ? 'loader-circle' : 'rocket'" [spin]="syncingSearch()" />
-          @if (syncStepLabel(); as step) {
-            <span>{{ step }}</span>
-          } @else if (pendingChanges() > 0 || staleCount() > 0) {
-            <ng-container i18n="@@cards.publishAndIndex">Publier et indexer</ng-container>
-            @if (syncBadgeCount() > 0) {
-              <span class="ac-count">{{ syncBadgeCount() }}</span>
-            }
-          } @else {
-            <ng-container i18n="@@cards.syncSearchIndex">Mettre à jour la recherche</ng-container>
-          }
-        </button>
+          <ac-icon name="git-branch" />
+          <ng-container i18n="@@links.releases">Releases</ng-container>
+          <span class="ac-count">{{ releaseBadgeCount() }}</span>
+        </a>
       }
       @if (canEdit() && mode() !== 'create') {
         <button type="button" class="ac-button ac-button--secondary" (click)="nav.openCreateFamily()">

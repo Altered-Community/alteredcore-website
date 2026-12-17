@@ -22,16 +22,16 @@ function crProxyMatchRoute(string $method, string $path): ?array
 
     if ($method === 'GET') {
         $reads = [
-            '#^/api/referentials$#'                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog']],
+            '#^/api/referentials$#'                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
             '#^/api/artists$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-catalog']],
             '#^/api/families$#'                                   => ['section' => 'cardref-cards'],
             '#^/api/families/\d+$#'                               => ['section' => 'cardref-cards'],
             '#^/api/families/\d+/uniques$#'                       => ['section' => 'cardref-cards'],
             '#^/api/families/\d+/history$#'                       => ['section' => 'cardref-cards'],
-            '#^/api/cards/[A-Za-z0-9_-]+$#'                       => ['section' => 'cardref-cards'],
+            '#^/api/cards/[A-Za-z0-9_-]+$#'                       => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
             '#^/api/sets/[A-Za-z0-9]+/prints$#'                   => ['section' => 'cardref-cards'],
             '#^/api/admin/sets/[A-Za-z0-9]+/next-number$#'        => ['section' => 'cardref-cards'],
-            '#^/api/admin/prints/stale$#'                         => ['section' => 'cardref-cards'],
+            '#^/api/admin/prints/stale$#'                         => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
             '#^/api/admin/effect-fragments$#'                     => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
             '#^/api/admin/effect-fragments/-?\d+/usage$#'         => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
             '#^/api/admin/changes$#'                              => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog']],

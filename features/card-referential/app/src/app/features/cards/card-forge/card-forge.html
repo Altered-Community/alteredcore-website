@@ -37,12 +37,6 @@
             <ng-container i18n="@@links.rulings">Q&amp;R</ng-container>
           </a>
         }
-        @if (store.context()?.sections?.releases?.access) {
-          <a class="ac-button ac-button--secondary ac-button--sm" [href]="nav.phpSectionUrl('cardref-releases')">
-            <ac-icon name="git-branch" [size]="14" />
-            <ng-container i18n="@@links.releases">Releases</ng-container>
-          </a>
-        }
       </div>
     </div>
 

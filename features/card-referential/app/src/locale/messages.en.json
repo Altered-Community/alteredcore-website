@@ -150,18 +150,10 @@
     "shell.loadErrorTitle": "Loading error",
     "shell.notConfiguredTitle": "CardApi is not configured",
     "shell.notConfiguredText": " CARDAPI_URL and CARDAPI_ADMIN_KEY are not set in config.local.php. ",
-    "cards.publishAndIndex": "Publish & index",
-    "cards.syncSearchIndex": "Update search index",
-    "cards.syncTitleWithVisuals": "Regenerates {$stale} visual(s), publishes the release and updates search.",
-    "cards.syncTitleRelease": "Publishes the release ({$pending} change(s)) and updates search.",
-    "cards.syncTitleIndex": "Updates the non-unique search index.",
-    "cards.syncStepVisuals": "Visuals {$done}/{$total}…",
-    "cards.syncStepRelease": "Release…",
-    "cards.syncStepIndex": "Indexing…",
-    "cards.syncAllDone": "{$visuals} visual(s) regenerated, release v{$version} published and search updated.",
-    "cards.syncReleaseDone": "Release v{$version} published and search updated.",
-    "cards.syncIndexDone": "Search index updated.",
-    "cards.syncVisualsOnlyDone": "{$visuals} visual(s) regenerated.",
-    "cards.rendererMissing": "The universal card renderer is not available yet."
+    "cards.releasesTitlePendingAndVisuals": "{$pending} pending change(s) and {$stale} visual(s) to regenerate on release.",
+    "cards.releasesTitlePending": "{$pending} pending change(s) waiting to be published.",
+    "cards.releasesTitleVisuals": "{$stale} visual(s) to regenerate on release.",
+    "cards.releasesTitleIndex": "Search index is behind the latest release.",
+    "cards.releasesTitleUpToDate": "No pending changes."
   }
 }
