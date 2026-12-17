@@ -61,24 +61,23 @@
   padding: var(--ac-space-3) var(--ac-space-5);
   background: color-mix(in srgb, var(--ac-color-text) var(--cr-level-tint), var(--ac-color-surface));
   border-bottom: 1px solid var(--ac-color-divider);
+  gap: var(--ac-space-2) var(--ac-space-4);
 }
 
-.cr-level__title-group {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ac-space-1);
-}
-
-.cr-level__eyebrow {
+.cr-level__title {
   display: inline-flex;
   align-items: center;
-  gap: var(--ac-space-1-5);
+  gap: var(--ac-space-2);
+  margin: 0;
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+}
+
+.cr-level__meta {
+  font-size: var(--ac-font-size-small);
+  font-weight: 600;
   color: var(--ac-color-text-muted);
-  font-size: var(--ac-font-size-caption);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  margin-left: auto;
 }
 
 .cr-level__body {
