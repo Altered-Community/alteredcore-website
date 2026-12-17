@@ -1,6 +1,12 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { CardApiService } from '../../../core/card-api.service';
-import { localizedValue, type EffectFragmentItem, type EffectFragmentRef } from '../../../core/models';
+import {
+  localizedValue,
+  resolveEffectText,
+  type EffectFragmentItem,
+  type EffectFragmentRef,
+  type KeywordEntry,
+} from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
 
@@ -39,10 +45,14 @@ export class FragmentPicker {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private seq = 0;
 
+  private readonly keywordsByRef = computed<ReadonlyMap<string, KeywordEntry>>(
+    () => new Map((this.store.referentials()?.keywords ?? []).map((k) => [k.reference, k])),
+  );
+
   protected readonly selectedLabel = computed(() => {
     const sel = this.selected();
     if (!sel) return '';
-    return localizedValue(sel.text, this.store.uiLang()) || `#${sel.id}`;
+    return this.formatFragmentText(sel.text, sel.id);
   });
 
   protected onFocus(): void {
@@ -82,7 +92,15 @@ export class FragmentPicker {
   }
 
   protected itemText(item: EffectFragmentItem): string {
-    return localizedValue(item.text, this.store.uiLang()) || `#${item.idGd}`;
+    return this.formatFragmentText(item.text, item.idGd);
+  }
+
+  private formatFragmentText(text: Record<string, string> | undefined, id: number): string {
+    const uiLang = this.store.uiLang();
+    const raw = localizedValue(text, uiLang);
+    if (!raw) return `#${id}`;
+    const locale = uiLang === 'fr' ? 'fr_FR' : 'en_US';
+    return resolveEffectText(raw, locale, this.keywordsByRef()) || raw;
   }
 
   private async searchNow(q: string): Promise<void> {
@@ -92,9 +110,9 @@ export class FragmentPicker {
       const res = await this.api.searchEffectFragments({
         q: q.trim(),
         type: this.fragmentType(),
-        slot: this.fragmentType() === 'Trigger' ? (this.slotFilter() ?? undefined) : undefined,
+        slot: this.slotFilter() ?? undefined,
         page: 1,
-        pageSize: 20,
+        pageSize: 30,
       });
       if (n !== this.seq) return;
       this.results.set(res.items ?? []);

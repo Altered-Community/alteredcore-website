@@ -367,6 +367,7 @@
                     />
                     <ac-fragment-picker
                       fragmentType="Condition"
+                      [slotFilter]="line.slot"
                       [selected]="line.condition"
                       [optional]="true"
                       [disabled]="!canEdit()"
@@ -376,6 +377,7 @@
                     />
                     <ac-fragment-picker
                       fragmentType="Output"
+                      [slotFilter]="line.slot"
                       [selected]="line.output"
                       [disabled]="!canEdit()"
                       i18n-label="@@effects.output"
