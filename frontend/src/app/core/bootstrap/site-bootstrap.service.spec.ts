@@ -106,7 +106,7 @@ describe('SiteBootstrapService', () => {
     mountBootstrapScript({
       baseUrl: '',
       flags: {
-        disabledFeatures: ['hidden-creatures', 'ownership'],
+        disabledFeatures: ['deck-vote', 'ownership'],
         disabledFeatureSlugs: ['ownership', 'boosters', 'history'],
       },
       user: { id: 1, username: 'Admin', email: null, sub: null, isAdmin: true },
@@ -118,7 +118,7 @@ describe('SiteBootstrapService', () => {
     });
     const bootstrap = TestBed.inject(SiteBootstrapService);
 
-    expect(bootstrap.isFeatureActive('hidden-creatures')).toBe(false);
+    expect(bootstrap.isFeatureActive('deck-vote')).toBe(false);
     expect(bootstrap.isFeatureActive('ownership')).toBe(false);
     expect(bootstrap.isFeatureActive('cards')).toBe(true);
     expect(bootstrap.isFeatureHidden('boosters')).toBe(true);

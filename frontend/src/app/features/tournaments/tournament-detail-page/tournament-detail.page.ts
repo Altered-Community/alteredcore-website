@@ -398,9 +398,6 @@ export class TournamentDetailPage {
       data: { segments },
       width: 640,
     });
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('ac-hidden-spot', { detail: 'tournament-heroes' }));
-    }
   }
 
   protected openZoom(card: Card): void {

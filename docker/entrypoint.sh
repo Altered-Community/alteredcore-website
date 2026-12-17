@@ -67,11 +67,4 @@ if [ "${AC_STACK_MIRROR:-}" = "1" ]; then
     php /var/www/html/docker/stack/mirror-prod.php || echo "[entrypoint] WARNING: production mirror failed." >&2
 fi
 
-# Local / CI stack only: test spots of hidden-creatures for its e2e specs (its real spots stay in
-# the admin, out of the repository).
-if [ "${AC_STACK_SEED:-}" = "1" ]; then
-    php /var/www/html/features/hidden-creatures/e2e/fixtures.php \
-        || echo "[entrypoint] WARNING: hidden-creatures fixtures failed." >&2
-fi
-
 exec apache2-foreground

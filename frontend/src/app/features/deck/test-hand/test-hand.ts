@@ -1,5 +1,5 @@
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, type CdkDragDrop } from '@angular/cdk/drag-drop';
-import { Component, DestroyRef, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { uiLocale } from '../../../core/i18n/locale.service';
 import { typeOf } from '../../shared/domain/deck-rules';
@@ -113,8 +113,6 @@ export class TestHand {
     effect(() => {
       if (this.compact()) untracked(() => this.game.set(null));
     });
-    // For the site's hidden creatures (features/hidden-creatures): a spot can wait for this event. No effect otherwise.
-    afterNextRender(() => window.dispatchEvent(new CustomEvent('ac-hidden-spot', { detail: 'test-hand' })));
   }
 
   newHand(): void {

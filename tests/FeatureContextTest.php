@@ -46,7 +46,7 @@ foreach (featureDefinitions() as $fid => $fdef) {
 }
 
 // 5. Feature activation helpers (`featureDisabledIds`, `featureIsActive`, `featureDisabledPageSlugs`)
-assertSame(['hidden-creatures', 'ownership'], featureDisabledIds(['ownership', 'unknown-id', 'hidden-creatures', 'ownership']), 'featureDisabledIds filters unknown IDs, deduplicates, and sorts');
+assertSame(['deck-vote', 'ownership'], featureDisabledIds(['ownership', 'unknown-id', 'deck-vote', 'ownership']), 'featureDisabledIds filters unknown IDs, deduplicates, and sorts');
 assertSame(true, featureIsActive('cards', ['ownership']), 'active feature reports true');
 assertSame(false, featureIsActive('ownership', ['ownership']), 'disabled feature reports false');
 assertSame(false, featureIsActive('nonexistent', []), 'unknown feature reports false');
@@ -75,17 +75,17 @@ assertSame(false, featureServiceAvailable('ownership', ['ownership']), 'featureS
 assertSame(true, featureServiceAvailable('ownership', []), 'featureServiceAvailable allows ownership proxy when ownership is active');
 assertSame(true, featureServiceAvailable('unowned-service', ['cards', 'rebuilder', 'ownership']), 'featureServiceAvailable allows unowned services');
 
-$activeAdminSecs = featureAdminSections(true, ['hidden-creatures']);
-assertSame(false, in_array('hidden-creatures', array_column($activeAdminSecs, 'section'), true), 'featureAdminSections(true) hides deactivated feature from sidebar');
-$allAdminSecs = featureAdminSections(false, ['hidden-creatures']);
-$hcSec = null;
+$activeAdminSecs = featureAdminSections(true, ['deck-vote']);
+assertSame(false, in_array('deck-vote', array_column($activeAdminSecs, 'section'), true), 'featureAdminSections(true) hides deactivated feature from sidebar');
+$allAdminSecs = featureAdminSections(false, ['deck-vote']);
+$dvSec = null;
 foreach ($allAdminSecs as $s) {
-    if ($s['section'] === 'hidden-creatures') {
-        $hcSec = $s;
+    if ($s['section'] === 'deck-vote') {
+        $dvSec = $s;
         break;
     }
 }
-assertSame(false, $hcSec['feature_active'] ?? true, 'featureAdminSections(false) keeps deactivated section for ACL with feature_active=false');
+assertSame(false, $dvSec['feature_active'] ?? true, 'featureAdminSections(false) keeps deactivated section for ACL with feature_active=false');
 
 // 7. featureSpaHooks emits declarative disabled_flags for disabled features and keeps slug_aliases so route guards block aliases
 $hooksOff = featureSpaHooks(['ownership', 'card-scan', 'rebuilder']);
