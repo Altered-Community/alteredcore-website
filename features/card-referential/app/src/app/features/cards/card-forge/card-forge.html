@@ -156,9 +156,9 @@
           <section class="ac-card cr-level cr-level--3">
             <header class="cr-level__header">
               <div class="cr-level__title-group">
-                <span class="cr-level__badge">
-                  <ac-icon name="image" [size]="13" />
-                  <span i18n="@@forge.level3Eyebrow">Niveau 3 · Illustration et édition</span>
+                <span class="cr-level__eyebrow">
+                  <ac-icon name="image" [size]="14" />
+                  <span i18n="@@forge.level3Eyebrow">Illustration et édition</span>
                 </span>
                 <h3 class="ac-section-title mb-0"><code>{{ pr.reference }}</code></h3>
               </div>
@@ -166,8 +166,8 @@
             <div class="cr-level__body ac-stack">
               <details class="cr-impact-bar">
                 <summary class="cr-impact-summary">
-                  <ac-icon name="image" [size]="14" />
-                  <span i18n="@@forge.impactCount">{{ level3ImpactedPrints().length }} carte(s) concernée(s)</span>
+                  <span class="cr-impact-count">{{ level3ImpactedPrints().length }}</span>
+                  <span i18n="@@forge.impactLabel">carte(s) concernée(s)</span>
                   <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
                 </summary>
                 <div class="cr-impact-list ac-row ac-row--wrap">
@@ -302,9 +302,9 @@
           <section class="ac-card cr-level cr-level--2">
             <header class="cr-level__header">
               <div class="cr-level__title-group">
-                <span class="cr-level__badge">
-                  <ac-icon name="sparkles" [size]="13" />
-                  <span i18n="@@forge.level2Eyebrow">Niveau 2 · Variante de jeu</span>
+                <span class="cr-level__eyebrow">
+                  <ac-icon name="sparkles" [size]="14" />
+                  <span i18n="@@forge.level2Eyebrow">Variante de jeu</span>
                 </span>
                 <h3 class="ac-section-title mb-0">{{ pr.factionReference }} · {{ activeRaritySegment() }}</h3>
               </div>
@@ -312,8 +312,8 @@
             <div class="cr-level__body ac-stack">
               <details class="cr-impact-bar">
                 <summary class="cr-impact-summary">
-                  <ac-icon name="sparkles" [size]="14" />
-                  <span i18n="@@forge.impactCount">{{ level2ImpactedPrints().length }} carte(s) concernée(s)</span>
+                  <span class="cr-impact-count">{{ level2ImpactedPrints().length }}</span>
+                  <span i18n="@@forge.impactLabel">carte(s) concernée(s)</span>
                   <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
                 </summary>
                 <div class="cr-impact-list ac-row ac-row--wrap">
@@ -485,9 +485,9 @@
         <section class="ac-card cr-level cr-level--1">
           <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
             <div class="cr-level__title-group">
-              <span class="cr-level__badge">
-                <ac-icon name="layers" [size]="13" />
-                <span i18n="@@forge.level1Eyebrow">Niveau 1 · Famille</span>
+              <span class="cr-level__eyebrow">
+                <ac-icon name="layers" [size]="14" />
+                <span i18n="@@forge.level1Eyebrow">Famille</span>
               </span>
               <h3 class="ac-section-title mb-0" i18n="@@forge.level1Title">Noms, textes d’ambiance et type</h3>
             </div>
@@ -502,8 +502,8 @@
           <div class="cr-level__body ac-stack">
             <details class="cr-impact-bar">
               <summary class="cr-impact-summary">
-                <ac-icon name="layers" [size]="14" />
-                <span i18n="@@forge.impactCount">{{ level1ImpactedPrints().length }} carte(s) concernée(s)</span>
+                <span class="cr-impact-count">{{ level1ImpactedPrints().length }}</span>
+                <span i18n="@@forge.impactLabel">carte(s) concernée(s)</span>
                 <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
               </summary>
               <div class="cr-impact-list ac-row ac-row--wrap">
