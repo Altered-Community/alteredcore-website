@@ -25,7 +25,7 @@
     "forge.save": "Save",
     "forge.impactCount": "{$INTERPOLATION} impacted card(s)",
     "forge.reprintTag": "Reprint",
-    "forge.openCardPage": "Open card page",
+    "forge.openAdminCard": "Open card in admin (new tab)",
     "forge.level2Eyebrow": "Level 2 · Gameplay variant",
     "stat.mainCost": "Hand cost",
     "stat.recallCost": "Reserve cost",

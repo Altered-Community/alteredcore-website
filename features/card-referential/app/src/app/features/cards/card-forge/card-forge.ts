@@ -57,6 +57,8 @@ export class CardForge {
 
   readonly familyId = input<number | null>(null);
   readonly initialPrintRef = input<string | null>(null);
+  readonly releaseBadgeCount = input<number>(0);
+  readonly releasesButtonTitle = input<string>('');
 
   readonly backToList = output<void>();
   readonly staleChanged = output<void>();
@@ -100,7 +102,6 @@ export class CardForge {
   // Unified save state
   protected readonly saveReason = signal('');
   protected readonly saving = signal(false);
-  protected readonly impactOpen = signal<Record<1 | 2 | 3, boolean>>({ 1: false, 2: false, 3: false });
 
   // Quick Variant / Alt-Art creation drawers
   protected readonly showR2Picker = signal(false);
@@ -275,18 +276,12 @@ export class CardForge {
     await this.loadPrintDetail(ref);
   }
 
-  protected toggleImpact(level: 1 | 2 | 3): void {
-    this.impactOpen.update((cur) => ({ ...cur, [level]: !cur[level] }));
-  }
-
   protected printShortLabel(p: CardPrint): string {
     return `${p.setReference} · ${p.productReference} · ${p.factionReference} · ${p.reference.split('_')[5] ?? p.rarityReference}`;
   }
 
-  protected publicCardUrl(reference: string): string {
-    const base = this.nav.publicBaseUrl();
-    const lang = this.store.uiLang();
-    return `${base}/pages/card?ref=${encodeURIComponent(reference)}&card_lang=${encodeURIComponent(lang)}`;
+  protected adminPrintUrl(p: CardPrint): string {
+    return this.nav.phpSectionUrl('cardref-cards', { family: p.cardFamilyId, print: p.reference });
   }
 
   protected setL1Name(loc: CardLocale, val: string): void {

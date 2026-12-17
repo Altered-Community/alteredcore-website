@@ -10,7 +10,7 @@
       </p>
     </div>
     <div class="ac-page-header__actions">
-      @if (canAccessReleases()) {
+      @if (canAccessReleases() && mode() !== 'forge') {
         <a
           [class]="releaseBadgeCount() > 0 ? 'ac-button' : 'ac-button ac-button--secondary'"
           [href]="nav.phpSectionUrl('cardref-releases')"
@@ -41,6 +41,8 @@
       <ac-card-forge
         [familyId]="nav.state().familyId"
         [initialPrintRef]="nav.state().printRef"
+        [releaseBadgeCount]="releaseBadgeCount()"
+        [releasesButtonTitle]="releasesButtonTitle()"
         (backToList)="nav.openSearch(); refreshStatusCounts()"
         (staleChanged)="refreshStatusCounts()"
       />
