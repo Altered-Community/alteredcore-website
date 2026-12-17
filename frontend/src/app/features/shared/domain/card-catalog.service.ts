@@ -987,6 +987,8 @@ function normalizeSiblingPrint(c: CardGroupPrint, groupRarity?: { reference?: st
     rarity,
     variation: c.variation || inferPrintVariation(c.reference),
     ...(c.collectorNumberFormatedId ? { collectorNumberFormatedId: c.collectorNumberFormatedId } : {}),
+    ...(c.hasCommunityImages ? { hasCommunityImages: true } : {}),
+    ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
   };
 }
 
