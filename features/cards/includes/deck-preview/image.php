@@ -89,6 +89,38 @@ function deckImageCardUrl(string $ref, string $lang, bool $hasCommunityImages = 
 }
 
 /**
+ * The hero's portrait banner URL. Community and FAN hero banners keep the exact alt-art/promo product
+ * segment (e.g. `_A_`/`_P_`, stripping only DUSTERCB serials to match `shared/card-renderer/src/cdn.ts`)
+ * and append `_v{N}` when versioned; Equinox CDN banners normalize via `cacHeroPortraitRef()`.
+ */
+function deckImageHeroBannerUrl(string $heroRef, bool $hasCommunityImages = false, int $imageVersion = 0): string {
+    $cleanRef = trim($heroRef);
+    if ($cleanRef === '') {
+        return '';
+    }
+    $isFan = str_starts_with(strtoupper($cleanRef), 'FAN_');
+    if ($isFan || $hasCommunityImages) {
+        $parts = explode('_', $cleanRef);
+        $commRef = (($parts[1] ?? '') === 'DUSTERCB' && count($parts) > 6)
+            ? ($parts[0] . '_DUSTER_A_' . ($parts[3] ?? '') . '_' . ($parts[4] ?? '') . '_' . ($parts[5] ?? ''))
+            : $cleanRef;
+        if (preg_match('#^[A-Z0-9_]{1,80}$#i', $commRef) !== 1) {
+            return '';
+        }
+        $commBase = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
+            ? rtrim((string)COMMUNITY_CDN_URL, '/')
+            : rtrim(CDN_URL, '/');
+        $hv = $imageVersion > 0 ? '_v' . $imageVersion : '';
+        return $commBase . '/community/cards/hero/' . $commRef . '_1' . $hv . '.webp';
+    }
+    $heroPortrait = cacHeroPortraitRef($cleanRef);
+    if ($heroPortrait === '' || preg_match('#^[A-Z0-9_]{1,80}$#i', $heroPortrait) !== 1) {
+        return '';
+    }
+    return rtrim(CDN_URL, '/') . '/cards/hero/' . $heroPortrait . '_1.webp';
+}
+
+/**
  * The deck's cards as stacks, hero left out: one stack per card name holding a reference per copy (common
  * first, so the rarest lies on top), one stack per Unique. Sorted by type, hand cost, then name.
  */
@@ -517,8 +549,12 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     // Images: the hero and one per card reference, in the deck's language, else in English.
     $heroRef = (string)($deck['stats']['hero']['reference'] ?? '');
     $cardMeta = [];
+    $explicitMetaRefs = [];
     if ($heroRef !== '') {
         $heroData = is_array($deck['stats']['hero'] ?? null) ? $deck['stats']['hero'] : [];
+        if (array_key_exists('hasCommunityImages', $heroData) || array_key_exists('imageVersion', $heroData)) {
+            $explicitMetaRefs[$heroRef] = true;
+        }
         $cardMeta[$heroRef] = [
             'hasCommunityImages' => !empty($heroData['hasCommunityImages']),
             'imageVersion'       => max(0, (int)($heroData['imageVersion'] ?? 0)),
@@ -527,35 +563,38 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     foreach ($deck['cards'] ?? [] as $card) {
         $cRef = (string)($card['cardReference'] ?? '');
         if ($cRef === '') continue;
+        if (array_key_exists('hasCommunityImages', $card) || array_key_exists('imageVersion', $card)) {
+            $explicitMetaRefs[$cRef] = true;
+        }
         $cardMeta[$cRef] = [
             'hasCommunityImages' => !empty($card['hasCommunityImages']),
             'imageVersion'       => max(0, (int)($card['imageVersion'] ?? 0)),
         ];
     }
     $refs    = array_values(array_unique(array_merge($heroRef !== '' ? [$heroRef] : [], ...array_map(function ($s) { return $s['refs']; }, $stacks ?: [['refs' => []]]))));
+    // Hydrate community image metadata for non-unique refs when not already supplied by DeckApi / caller.
+    $missingMetaRefs = array_values(array_filter($refs, function ($r) use ($explicitMetaRefs) {
+        return !isset($explicitMetaRefs[$r]) && !deckImageIsUnique($r);
+    }));
+    if ($missingMetaRefs !== [] && function_exists('cacCardsApiBatch')) {
+        foreach (cacCardsApiBatch($missingMetaRefs, $lang) as $hydrated) {
+            if (!is_array($hydrated) || empty($hydrated['reference'])) continue;
+            $hRef = (string)$hydrated['reference'];
+            $cardMeta[$hRef] = [
+                'hasCommunityImages' => !empty($hydrated['hasCommunityImages']),
+                'imageVersion'       => max(0, (int)($hydrated['imageVersion'] ?? 0)),
+            ];
+        }
+    }
     $urls    = [];
     foreach ($refs as $ref) {
         $meta = $cardMeta[$ref] ?? ['hasCommunityImages' => false, 'imageVersion' => 0];
         $cardUrl = deckImageCardUrl($ref, $lang, $meta['hasCommunityImages'], $meta['imageVersion']);
         if ($cardUrl !== '') $urls[$ref] = $cardUrl;
     }
-    // The hero's portrait crop, as on the deckbuilder's hero banner (assets/deckbuilder/hero.js).
-    $heroPortrait = $heroRef !== '' ? cacHeroPortraitRef($heroRef) : '';
+    // The hero's portrait crop, as on the deckbuilder's hero banner (shared/card-renderer/src/cdn.ts).
     $heroMeta = $cardMeta[$heroRef] ?? ['hasCommunityImages' => false, 'imageVersion' => 0];
-    $heroIsFan = $heroPortrait !== '' && str_starts_with(strtoupper($heroPortrait), 'FAN_');
-    if ($heroPortrait !== '' && preg_match('#^[A-Z0-9_]{1,80}$#i', $heroPortrait) === 1) {
-        if ($heroIsFan || $heroMeta['hasCommunityImages']) {
-            $commBase = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
-                ? rtrim((string)COMMUNITY_CDN_URL, '/')
-                : rtrim(CDN_URL, '/');
-            $hv = $heroMeta['imageVersion'] > 0 ? '_v' . $heroMeta['imageVersion'] : '';
-            $heroBanner = $commBase . '/community/cards/hero/' . $heroPortrait . '_1' . $hv . '.webp';
-        } else {
-            $heroBanner = rtrim(CDN_URL, '/') . '/cards/hero/' . $heroPortrait . '_1.webp';
-        }
-    } else {
-        $heroBanner = '';
-    }
+    $heroBanner = deckImageHeroBannerUrl($heroRef, $heroMeta['hasCommunityImages'], $heroMeta['imageVersion']);
     $got = deckImageDownload(array_values(array_filter(array_merge($urls, [$heroBanner]))));
     if ($lang !== 'en') {
         $missing = array_values(array_filter($refs, function ($r) use ($urls, $got) { return isset($urls[$r]) && !isset($got[$urls[$r]]); }));
@@ -985,11 +1024,24 @@ function deckImageGuestDeck($body, string $lang): ?array {
         foreach (['mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower'] as $key) {
             if (($v = $int($card[$key] ?? null)) !== null) $line[$key] = max(0, min(99, $v));
         }
+        if (array_key_exists('hasCommunityImages', $card)) {
+            $line['hasCommunityImages'] = !empty($card['hasCommunityImages']);
+        }
+        if (($ver = $int($card['imageVersion'] ?? null)) !== null) {
+            $line['imageVersion'] = max(0, min(100000, $ver));
+        }
         $cards[] = $line;
     }
-    $hero = is_array($body['hero'] ?? null) && $validRef($body['hero']['reference'] ?? null)
-        ? ['reference' => $body['hero']['reference'], 'name' => $text($body['hero']['name'] ?? '', 80)]
-        : null;
+    $hero = null;
+    if (is_array($body['hero'] ?? null) && $validRef($body['hero']['reference'] ?? null)) {
+        $hero = ['reference' => $body['hero']['reference'], 'name' => $text($body['hero']['name'] ?? '', 80)];
+        if (array_key_exists('hasCommunityImages', $body['hero'])) {
+            $hero['hasCommunityImages'] = !empty($body['hero']['hasCommunityImages']);
+        }
+        if (($hVer = $int($body['hero']['imageVersion'] ?? null)) !== null) {
+            $hero['imageVersion'] = max(0, min(100000, $hVer));
+        }
+    }
     if ($copies > DECK_IMAGE_GUEST_MAX_COPIES || (!$cards && $hero === null)) return null;
     $format = $body['format'] ?? '';
     return [

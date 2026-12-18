@@ -766,7 +766,7 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     expect(pickCanonicalCommon(prints, { setReference: 'CORE' })?.reference).toBe('ALT_CORE_P_AX_01_C');
     expect(pickCanonicalCommon(null, null)).toBeNull();
 
-    const customArt = { ...DEFAULT_ART_CONFIG, zoom: 1.4, x: 10, mirrorX: true };
+    const customArt = { ...DEFAULT_ART_CONFIG, zoom: 140, x: 10, flipX: true };
     const mapped = toCardRenderDataFromApi(
       {
         family: { cardTypeReference: 'CHARACTER', name: { fr_FR: 'Test' }, subTypes: ['ROBOT'] },

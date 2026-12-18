@@ -292,6 +292,7 @@ describe('ChangeDetail', () => {
         id: 77,
         dryRun: false,
         expectedMode: 'discard_draft',
+        allowAsync: true,
       }),
     );
 
@@ -412,10 +413,10 @@ describe('ChangeDetail', () => {
     expect(pair!.afterArtUrl).toContain('ALT_OLD_B_AX_04_C');
   });
 
-  it('handles 202 asyncRevert response cleanly without crashing', async () => {
+  it('handles 202 asyncRevert response cleanly without crashing and falls back to detail.artist when missing from store', async () => {
     revertHistory
       .mockResolvedValueOnce(makeOutcome({ ok: true, mode: 'create_revert_draft' }))
-      .mockResolvedValueOnce(makeOutcome({ ok: true, statusCode: 202, dryRun: false, asyncRevert: true, jobId: 42, createdChangeIds: [] }));
+      .mockResolvedValueOnce({ ok: true, asyncRevert: true, jobId: 42 } as unknown as RevertOutcomeDto);
 
     const fixture = TestBed.createComponent(ChangeDetail);
     fixture.componentRef.setInput('batch', makeBatch(88));
@@ -431,6 +432,73 @@ describe('ChangeDetail', () => {
     await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
 
+    expect(revertHistory).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'change', id: 88, allowAsync: true }));
     expect(fixture.nativeElement.querySelector('.cr-revert-panel')).toBeNull();
+
+    // Verify visual diff uses detail.artist.nickName when store.artists() does not contain the artist id
+    const store = TestBed.inject(ReferentialStore);
+    store.referentialsLoaded.set(true);
+    store.artists.set([]);
+    store.referentials.set({
+      sets: [{ reference: 'CORE', name: { fr_FR: 'BTG', en_US: 'BTG' }, isBaseSet: true, origin: 'Official', organizationReference: 'EQUINOX', hasLogo: false, logoVersion: 0, logoExtension: null }],
+      factions: [],
+      rarities: [],
+      cardTypes: [{ reference: 'CHARACTER', name: { fr_FR: 'Personnage', en_US: 'Character' } }],
+      cardSubTypes: [],
+      products: [],
+      organizations: [],
+      keywords: [],
+      reminders: [],
+      fragmentReminders: [],
+    });
+    getCard.mockResolvedValue({
+      kind: 'nonUnique',
+      origin: 'Official',
+      organization: 'EQUINOX',
+      family: { id: 302, cardTypeReference: 'CHARACTER', name: { fr_FR: 'Kélon', en_US: 'Kelon' }, flavorText: {}, subTypes: [] },
+      print: {
+        id: 1,
+        reference: 'ALT_CORE_B_AX_04_C',
+        cardFamilyId: 302,
+        setReference: 'CORE',
+        factionReference: 'AX',
+        rarityReference: 'C',
+        productReference: 'B',
+        artistId: 99,
+        collectorNumberFormatted: 'BTG-010-C-EN',
+        isPublic: true,
+        isOwnerless: false,
+        reprintOf: null,
+        mainCost: 3,
+        recallCost: 2,
+        forestPower: 1,
+        mountainPower: 3,
+        oceanPower: 3,
+        reserve: null,
+        permanent: null,
+        hasCommunityImages: false,
+        imageVersion: 0,
+      },
+      artist: { id: 99, nickName: 'Fallback Nick' },
+      mainEffect: {},
+      echoEffect: {},
+      effects: [],
+      status: { banned: false, suspended: false, errated: false, serialized: false },
+    });
+    getHistoryChange.mockResolvedValue({
+      change: { ...makeBatch(88).changes[0], before: JSON.stringify({ mainCost: 2, artistId: 99 }), after: JSON.stringify({ mainCost: 3, artistId: 99 }) },
+      batch: { ...makeBatch(88), changes: [{ ...makeBatch(88).changes[0], before: JSON.stringify({ mainCost: 2, artistId: 99 }), after: JSON.stringify({ mainCost: 3, artistId: 99 }) }] },
+      revertedTarget: null,
+      revertedBy: [],
+    });
+    const checkboxes = fixture.nativeElement.querySelectorAll('input[type="checkbox"]') as NodeListOf<HTMLInputElement>;
+    checkboxes[2].checked = true;
+    checkboxes[2].dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    const pair = (fixture.componentInstance as unknown as {
+      visualDiffPair: () => { after: { artistName?: string } } | null;
+    }).visualDiffPair();
+    expect(pair?.after.artistName).toBe('Fallback Nick');
   });
 });

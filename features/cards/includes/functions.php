@@ -133,6 +133,8 @@ function cacAdaptV2Card(array $c): array {
         'isBanned'                  => !empty($c['isBanned']),
         'isErrated'                 => !empty($c['isErrated']),
         'isSuspended'               => !empty($c['isSuspended']),
+        'hasCommunityImages'        => !empty($c['hasCommunityImages']),
+        'imageVersion'              => max(0, (int)($c['imageVersion'] ?? 0)),
         'legalFormats'              => $legalFormats,
     ];
     if (!empty($legalFormats)) {

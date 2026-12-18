@@ -247,7 +247,7 @@ export class CardApiService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [403, 409, 422]);
+    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [403, 404, 409, 422]);
     if (!outcome || typeof outcome.ok !== 'boolean') {
       throw new ApiError(res.status, 'Invalid empty revert response.');
     }
@@ -260,7 +260,7 @@ export class CardApiService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'discard_all', dryRun, reason: reason ?? null }),
     });
-    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [403, 409, 422]);
+    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [403, 404, 409, 422]);
     if (!outcome || typeof outcome.ok !== 'boolean') {
       throw new ApiError(res.status, 'Invalid empty bulk discard response.');
     }

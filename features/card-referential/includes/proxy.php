@@ -172,7 +172,7 @@ function crProxyMatchRoute(string $method, string $path): ?array
             '#^/api/referentials$#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history', 'cardref-releases']],
             '#^/api/artists$#'                                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-catalog', 'cardref-history']],
             '#^/api/families$#'                                              => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history']],
-            '#^/api/families/\d+$#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history']],
+            '#^/api/families/\d+$#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/families/\d+/uniques$#'                                  => ['section' => 'cardref-cards'],
             '#^/api/families/\d+/history$#'                                  => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history']],
             '#^/api/cards/[A-Za-z0-9_-]+$#'                                  => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],

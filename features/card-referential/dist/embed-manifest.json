@@ -3,7 +3,7 @@
   "base": "browser/",
   "js": [
     "polyfills-HPOAVXFL.js",
-    "main-5PDHER6P.js"
+    "main-KVDV22R7.js"
   ],
   "css": [
     "embed.css?v=e1aa936f1b4c"
@@ -15,7 +15,7 @@
     "*": [
       "chunk-2NFLSA4Y.js",
       "chunk-GF4FMCI7.js",
-      "chunk-Y6BTCDCZ.js"
+      "chunk-T5OPO37P.js"
     ],
     "lang:en": [
       "chunk-MDMPIZY2.js"

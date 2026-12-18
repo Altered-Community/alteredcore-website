@@ -39,7 +39,7 @@ if ($rule['write']) {
 }
 
 $extraHeaders = [];
-if ($method === 'GET' && str_starts_with($path, '/api/admin/history')) {
+if ($method === 'GET' && (str_starts_with($path, '/api/admin/history') || str_starts_with($path, '/api/admin/jobs'))) {
     $extraHeaders = crProxyCapabilityHeaders(includeEditable: false);
 }
 

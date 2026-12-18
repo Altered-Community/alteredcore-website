@@ -264,6 +264,7 @@ export class ChangeDetail {
         reason: this.revertReason().trim() || null,
         dryRun: false,
         expectedMode: this.dryRunOutcome()?.mode ?? null,
+        allowAsync: target.kind === 'change',
       });
       if (seq !== this.revertSeq) return;
       if (!outcome.ok) {
@@ -371,10 +372,12 @@ export class ChangeDetail {
 
       const opts = (pr: CardPrint) => {
         const setMeta = this.store.setByRef(pr.setReference);
+        const knownArtist =
+          pr.artistId != null ? (this.store.artists().find((a) => a.id === pr.artistId)?.nickName ?? '') : '';
         const fallbackArtist =
           pr.artistId != null && pr.artistId === detail.print.artistId ? (detail.artist?.nickName ?? '') : '';
         return {
-          artistName: this.store.artistName(pr.artistId) || fallbackArtist,
+          artistName: knownArtist || fallbackArtist || this.store.artistName(pr.artistId),
           mainEffect: detail.mainEffect,
           echoEffect: detail.echoEffect,
           setMeta,

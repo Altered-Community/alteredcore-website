@@ -24,6 +24,8 @@ assertSame(null, crProxyMatchRoute('GET', '/api/admin/history/changes/9999999999
 assertSame(null, crProxyMatchRoute('POST', '/api/admin/history/changes/42/revert'), 'proxy: direct revert route blocked in generic proxy (must use api/revert.php)');
 assertSame(['write' => false, 'section' => 'cardref-cards'],
     crProxyMatchRoute('GET', '/api/admin/sets/CORE/next-number'), 'proxy: GET next-number');
+assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
+    crProxyMatchRoute('GET', '/api/families/42'), 'proxy: GET /api/families/42 allows cardref-releases for rare diff highlighting');
 assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
     crProxyMatchRoute('GET', '/api/admin/prints/stale'), 'proxy: GET stale prints');
 assertSame(['write' => false, 'section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],

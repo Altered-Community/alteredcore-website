@@ -8,9 +8,9 @@ require_once __DIR__ . '/../includes/deck-preview/image.php';
 $deck = deckImageGuestDeck([
     'name'   => '  Mon deck  ',
     'format' => 'standard',
-    'hero'   => ['reference' => 'ALT_CORE_B_AX_01_C', 'name' => ['fr' => 'Sierra', 'en' => 'Sierra EN']],
+    'hero'   => ['reference' => 'ALT_CORE_B_AX_01_C', 'name' => ['fr' => 'Sierra', 'en' => 'Sierra EN'], 'hasCommunityImages' => true, 'imageVersion' => 3],
     'cards'  => [
-        ['cardReference' => 'ALT_CORE_B_AX_04_C', 'quantity' => 3, 'name' => ['fr' => 'Carte', 'en' => 'Card'], 'cardTypeReference' => 'CHARACTER', 'mainCost' => 2, 'forestPower' => '1'],
+        ['cardReference' => 'ALT_CORE_B_AX_04_C', 'quantity' => 3, 'name' => ['fr' => 'Carte', 'en' => 'Card'], 'cardTypeReference' => 'CHARACTER', 'mainCost' => 2, 'forestPower' => '1', 'hasCommunityImages' => true, 'imageVersion' => 2],
         ['cardReference' => 'ALT_CORE_B_AX_05_U_42', 'quantity' => 1, 'name' => 'Unique'],
         ['cardReference' => '../../etc/passwd', 'quantity' => 1],
         ['cardReference' => 'ALT_CORE_B_AX_06_C', 'quantity' => 0],
@@ -19,10 +19,37 @@ $deck = deckImageGuestDeck([
 
 assertSame('Mon deck', $deck['name'], 'guest deck: name trimmed');
 assertSame('standard', $deck['format'], 'guest deck: known format kept');
-assertSame(['reference' => 'ALT_CORE_B_AX_01_C', 'name' => 'Sierra'], $deck['stats']['hero'], 'guest deck: hero as stats.hero, name in the language');
+assertSame(['reference' => 'ALT_CORE_B_AX_01_C', 'name' => 'Sierra', 'hasCommunityImages' => true, 'imageVersion' => 3], $deck['stats']['hero'], 'guest deck: hero preserves community image metadata');
 assertSame(2, count($deck['cards']), 'guest deck: invalid reference and empty line left out');
 assertSame('Carte', $deck['cards'][0]['name'], 'guest deck: card name in the language');
 assertSame(1, $deck['cards'][0]['forestPower'], 'guest deck: numeric string power as int');
+assertSame(true, $deck['cards'][0]['hasCommunityImages'], 'guest deck: card preserves hasCommunityImages');
+assertSame(2, $deck['cards'][0]['imageVersion'], 'guest deck: card preserves imageVersion');
+
+// Hero banner URL: community & FAN alt-art/promo keep exact _A_/_P_ segment + _vN; official Equinox normalizes via cacHeroPortraitRef
+$commBase = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
+    ? rtrim((string)COMMUNITY_CDN_URL, '/')
+    : rtrim(CDN_URL, '/');
+assertSame(
+    $commBase . '/community/cards/hero/ALT_CORE_A_AX_01_C_1_v3.webp',
+    deckImageHeroBannerUrl('ALT_CORE_A_AX_01_C', true, 3),
+    'hero banner: community alt-art hero keeps _A_ segment and appends _v3'
+);
+assertSame(
+    $commBase . '/community/cards/hero/FAN_S1_P_AX_01_C_1_v2.webp',
+    deckImageHeroBannerUrl('FAN_S1_P_AX_01_C', false, 2),
+    'hero banner: FAN promo hero keeps _P_ segment and appends _v2'
+);
+assertSame(
+    $commBase . '/community/cards/hero/ALT_DUSTER_A_AX_01_C_1_v1.webp',
+    deckImageHeroBannerUrl('ALT_DUSTERCB_A_AX_01_C_42', true, 1),
+    'hero banner: community DUSTERCB serial maps to DUSTER_A matching cdn.ts'
+);
+assertSame(
+    rtrim(CDN_URL, '/') . '/cards/hero/ALT_CORE_B_AX_01_C_1.webp',
+    deckImageHeroBannerUrl('ALT_CORE_P_AX_01_C', false, 0),
+    'hero banner: official Equinox promo hero normalizes via cacHeroPortraitRef'
+);
 assertTrue(!isset($deck['cards'][0]['recallCost']), 'guest deck: missing cost stays missing');
 assertSame('ALT_CORE_B_AX_05_U_42', $deck['cards'][1]['cardReference'], 'guest deck: unique reference kept');
 assertTrue(!isset($deck['id']), 'guest deck: no id (no QR code)');

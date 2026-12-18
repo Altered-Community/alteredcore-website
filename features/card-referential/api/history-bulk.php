@@ -33,7 +33,7 @@ $capHeaders = crProxyCapabilityHeaders(includeEditable: true);
 
 $parseReason = static function (array $src): array {
     if (!array_key_exists('reason', $src) || $src['reason'] === null) {
-        return ['ok' => true, 'present' => array_key_exists('reason', $src), 'value' => null];
+        return ['ok' => true, 'present' => false, 'value' => null];
     }
     if (!is_string($src['reason'])) {
         return ['ok' => false, 'detail' => 'Expected reason to be a string or null.'];
@@ -42,7 +42,7 @@ $parseReason = static function (array $src): array {
     if (mb_strlen($trimmed, 'UTF-8') > 500) {
         return ['ok' => false, 'detail' => 'Reason must not exceed 500 characters.'];
     }
-    return ['ok' => true, 'present' => true, 'value' => $trimmed !== '' ? $trimmed : null];
+    return ['ok' => true, 'present' => true, 'value' => $trimmed];
 };
 
 if ($action === 'discard_all') {
@@ -52,7 +52,7 @@ if ($action === 'discard_all') {
     }
     $payload = json_encode([
         'dryRun' => ($body['dryRun'] ?? false) === true,
-        'reason' => $reasonRes['value'],
+        'reason' => ($reasonRes['value'] !== null && $reasonRes['value'] !== '') ? $reasonRes['value'] : null,
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if ($payload === false) {
         crProxyJsonError(400, 'invalid_json', 'Unable to encode payload.');
