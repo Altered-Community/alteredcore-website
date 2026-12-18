@@ -40,6 +40,22 @@
       "hasCommunityImages": false,
       "imageVersion": 0,
       "expected": "{COMMUNITY_CDN}/community/cards/en/S1/FAN_S1_B_LY_05_R1.webp"
+    },
+    {
+      "label": "lowercase official ALT print uppercases set and ref",
+      "ref": "  alt_core_b_ax_04_c  ",
+      "locale": "en",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/en/CORE/ALT_CORE_B_AX_04_C.webp"
+    },
+    {
+      "label": "lowercase community FAN print uppercases set and ref with version",
+      "ref": "fan_s1_p_ax_01_c",
+      "locale": "fr",
+      "hasCommunityImages": false,
+      "imageVersion": 2,
+      "expected": "{COMMUNITY_CDN}/community/cards/fr/S1/FAN_S1_P_AX_01_C.webp?v=2"
     }
   ],
   "heroPortrait": [
@@ -114,18 +130,18 @@
       "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_CORE_P_BR_02_C_1.webp"
     },
     {
-      "label": "community DUSTERCB 7-segment hero maps to DUSTER_A with ?v=1",
+      "label": "community DUSTERCB 7-segment hero preserves exact ref with ?v=1",
       "ref": "ALT_DUSTERCB_A_AX_01_C_42",
       "hasCommunityImages": true,
       "imageVersion": 1,
-      "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp?v=1"
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=1"
     },
     {
-      "label": "community lowercase DUSTERCB 7-segment hero maps to DUSTER_A with ?v=4",
+      "label": "community lowercase DUSTERCB 7-segment hero preserves exact uppercased ref with ?v=4",
       "ref": "alt_dustercb_a_ax_01_c_42",
       "hasCommunityImages": true,
       "imageVersion": 4,
-      "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp?v=4"
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=4"
     },
     {
       "label": "FAN alt-art hero routes to community and keeps _A_",

@@ -83,11 +83,11 @@ function heroPortraitRef(ref, preserveVariant = false) {
   if (raw.length < 6 || raw[0] !== "ALT" && raw[0] !== "FAN" || raw.slice(0, 6).some((part) => !part)) {
     return "";
   }
-  if (raw.length > 6 && raw[1] === "DUSTERCB") {
-    return `${raw[0]}_DUSTER_A_${raw[3]}_${raw[4]}_${raw[5]}`;
-  }
   if (preserveVariant) {
     return trimmed;
+  }
+  if (raw.length > 6 && raw[1] === "DUSTERCB") {
+    return `${raw[0]}_DUSTER_A_${raw[3]}_${raw[4]}_${raw[5]}`;
   }
   const p = raw.slice(0, 6);
   p[1] = p[1].replace(/(?:TOP|CB|OP)$/, "");
@@ -125,7 +125,7 @@ function safeSegment(value) {
   return encodeURIComponent(trimmed);
 }
 function cardImageUrl(ref, opts = {}) {
-  const cleanRef = ref.trim();
+  const cleanRef = ref.trim().toUpperCase();
   const segLocale = safeSegment(normalizeLocale(opts.locale));
   const segSet = safeSegment(setOfReference(cleanRef));
   const segRef = safeSegment(cleanRef);
@@ -138,7 +138,7 @@ function cardImageUrl(ref, opts = {}) {
   return `${base}/cards/${segLocale}/${segSet}/${segRef}.webp`;
 }
 function cardAssetUrl(ref, opts = {}) {
-  const cleanRef = ref.trim();
+  const cleanRef = ref.trim().toUpperCase();
   const segSet = safeSegment(setOfReference(cleanRef));
   const segAsset = safeSegment(assetRefOf(cleanRef));
   if (!segSet || !segAsset) return "";
@@ -188,7 +188,7 @@ function uniqueArtUrls(ref, frame = "T1", opts = {}) {
   return out;
 }
 function heroArtUrls(ref, opts = {}) {
-  const cleanRef = ref.trim();
+  const cleanRef = ref.trim().toUpperCase();
   const segSet = safeSegment(setOfReference(cleanRef));
   const segRef = safeSegment(cleanRef);
   if (!segSet || !segRef) return [];
@@ -271,12 +271,13 @@ function cardIllustrationSources(card, frameVariant = "T1", opts = {}) {
   return [...new Set(out)];
 }
 function communitySetLogoUrl(set, opts = {}) {
-  const ref = set?.reference?.trim();
+  const ref = set?.reference?.trim().toUpperCase();
   const hasLogo = opts.setHasLogo ?? set?.hasLogo ?? false;
   if (!ref || !hasLogo) return null;
   const segRef = safeSegment(ref);
   if (!segRef) return null;
-  const ext = (opts.setLogoExtension ?? set?.logoExtension ?? "svg").replace(/^\./, "").toLowerCase();
+  const rawExt = (opts.setLogoExtension?.trim() || set?.logoExtension?.trim() || "svg").replace(/^\./, "").toLowerCase();
+  const ext = rawExt || "svg";
   const ver = opts.setLogoVersion ?? set?.logoVersion ?? 0;
   const base = cleanCommunityBase(opts);
   return appendVersion(`${base}/community/assets/logos/${segRef}.${ext}`, ver);
@@ -5884,10 +5885,6 @@ var AlteredRenderApi = {
   pickCanonicalCommon,
   toCardRenderDataFromApi
 };
-if (typeof window !== "undefined") {
-  window.AlteredRender = AlteredRenderApi;
-  registerAlteredCardElement();
-}
 export {
   AlteredCardElement,
   AlteredRenderApi,

@@ -1,4 +1,5 @@
 import type { CardLocale, CardRenderData, CdnResolveOptions, FrameVariant } from './types';
+export type { CardLocale, CardRenderData, CdnResolveOptions, FrameVariant };
 export declare const DEFAULT_CDN_URL = "https://cdn.alteredcore.org";
 export declare function isAdobeRgbCdnSet(set: string | null | undefined): boolean;
 /**
@@ -30,10 +31,10 @@ export declare function uniqueCardId(ref: string): string | null;
 export declare function assetRefOf(ref: string): string;
 /**
  * Canonical hero portrait reference (matching PHP `CardRef::heroPortraitRef()`).
- * - When `preserveVariant` is true (`FAN_` or `hasCommunityImages`), keeps exact `_A_`/`_P_` segment
- *   and strips only the 7th serial segment on `DUSTERCB` (`{p0}_DUSTER_A_{p3}_{p4}_{p5}`).
- * - Otherwise (official Equinox CDN), strips `TOP|CB|OP`, maps `BISE -> CORE`, and maps `A|P -> B`
- *   (while 7-segment serialized `DUSTERCB` maps to `ALT_DUSTER_A_...`).
+ * - When `preserveVariant` is true (`FAN_` or `hasCommunityImages`), keeps the exact uppercased ref
+ *   (including `_A_`/`_P_` and 7-segment `DUSTERCB` serials) to match CardApi's `CommunityMediaPaths.HeroPath(ref)`.
+ * - Otherwise (official Equinox CDN), maps 7-segment serialized `DUSTERCB` to `{p0}_DUSTER_A_{p3}_{p4}_{p5}`,
+ *   and for standard 6-segment refs strips `TOP|CB|OP`, maps `BISE -> CORE`, and maps `A|P -> B`.
  */
 export declare function heroPortraitRef(ref: string, preserveVariant?: boolean): string;
 export declare function rarityFromReference(ref: string): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED';
@@ -46,10 +47,10 @@ export declare function cardImageUrl(ref: string, opts?: CdnResolveOptions): str
 export declare function cardAssetUrl(ref: string, opts?: CdnResolveOptions): string;
 /**
  * Hero portrait crop URL (`cards/hero/{REF}_1.webp`).
- * - `FAN_` or `hasCommunityImages`: keeps exact `_A_`/`_P_` segment (stripping 7th segment only on `DUSTERCB`)
+ * - `FAN_` or `hasCommunityImages`: keeps the exact uppercased ref (including `_A_`/`_P_` and 7-segment `DUSTERCB`)
  *   under `{communityBase}/community/cards/hero/{REF}_1.webp[?v={N}]`.
- * - Official Equinox (`!isFan && !hasCommunityImages`): normalizes `TOP|CB|OP` + `BISE -> CORE` + `A|P -> B`
- *   under `{cdnBase}/cards/hero/{NORMALIZED}_1.webp` (matching PHP `CardRef::heroPortraitRef()`).
+ * - Official Equinox (`!isFan && !hasCommunityImages`): normalizes 7-segment `DUSTERCB -> DUSTER_A` and `TOP|CB|OP` +
+ *   `BISE -> CORE` + `A|P -> B` under `{cdnBase}/cards/hero/{NORMALIZED}_1.webp` (matching PHP `CardRef::heroPortraitRef()`).
  */
 export declare function heroPortraitUrl(ref: string, opts?: CdnResolveOptions): string;
 /**

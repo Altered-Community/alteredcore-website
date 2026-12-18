@@ -161,4 +161,33 @@ describe('EffectsSection & ReferentialStore resilience (I2, I9)', () => {
     expect(patchEffectFragment).toHaveBeenCalledTimes(1);
     expect(comp.draftText()['en_US']).toBe('Draw two cards.');
   });
+
+  it('allows forceTrue errataMode save without text edits (I9) and falls back to printCount when usage fails', async () => {
+    getEffectFragmentUsage.mockRejectedValueOnce(new Error('HTTP 500'));
+    patchEffectFragment.mockResolvedValueOnce(makeFragment());
+
+    const fixture = TestBed.createComponent(EffectsSection);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      selectFragment: (f: EffectFragmentItem) => Promise<void>;
+      errataMode: { set: (v: 'auto' | 'forceTrue' | 'forceFalse') => void };
+      usage: () => unknown;
+      saveFragment: () => Promise<void>;
+    };
+
+    await comp.selectFragment(makeFragment({ printCount: 4 }));
+    expect(comp.usage()).toBeNull();
+
+    comp.errataMode.set('forceTrue');
+    await comp.saveFragment();
+
+    expect(confirmAsk).toHaveBeenCalledTimes(1);
+    expect(confirmAsk.mock.calls[0][0].message).toContain('4');
+    expect(patchEffectFragment).toHaveBeenCalledTimes(1);
+    expect(patchEffectFragment.mock.calls[0][1]['errataMode']).toBe('forceTrue');
+    expect(patchEffectFragment.mock.calls[0][1]).not.toHaveProperty('text');
+  });
 });

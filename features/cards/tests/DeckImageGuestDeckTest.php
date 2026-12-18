@@ -41,14 +41,42 @@ assertSame(
     'hero banner: FAN promo hero keeps _P_ segment and appends ?v=2'
 );
 assertSame(
-    $commBase . '/community/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp?v=1',
+    $commBase . '/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=1',
     deckImageHeroBannerUrl('ALT_DUSTERCB_A_AX_01_C_42', true, 1),
-    'hero banner: community DUSTERCB serial maps to DUSTER_A matching cdn.ts'
+    'hero banner: community DUSTERCB 7-segment hero preserves exact ref matching CardApi CommunityMediaPaths.HeroPath'
 );
 assertSame(
     rtrim(CDN_URL, '/') . '/cards/hero/ALT_CORE_B_AX_01_C_1.webp',
     deckImageHeroBannerUrl('ALT_CORE_P_AX_01_C', false, 0),
     'hero banner: official Equinox promo hero normalizes via cacHeroPortraitRef'
+);
+
+// I5: hero community metadata is NOT clobbered when the hero also appears in $deck['cards'] without metadata,
+// and reference keys are normalized with strtoupper(trim($ref)).
+$collected = deckImageCollectCardMeta([
+    'stats' => [
+        'hero' => [
+            'reference'          => ' alt_core_b_ax_01_c ',
+            'hasCommunityImages' => true,
+            'imageVersion'       => 5,
+        ],
+    ],
+    'cards' => [
+        ['cardReference' => 'ALT_CORE_B_AX_01_C', 'cardTypeReference' => 'HERO', 'quantity' => 1],
+        ['cardReference' => '  alt_alize_b_ly_39_c  ', 'hasCommunityImages' => true, 'imageVersion' => 4],
+        ['cardReference' => 'ALT_ALIZE_B_LY_39_C', 'quantity' => 2],
+    ],
+]);
+assertSame(
+    ['hasCommunityImages' => true, 'imageVersion' => 5],
+    $collected['cardMeta']['ALT_CORE_B_AX_01_C'] ?? null,
+    'deck meta: hero line repeated in cards without metadata does not clobber hero community metadata'
+);
+assertSame(true, $collected['explicitMetaRefs']['ALT_CORE_B_AX_01_C'] ?? false, 'deck meta: trimmed hero key marked explicit');
+assertSame(
+    ['hasCommunityImages' => true, 'imageVersion' => 4],
+    $collected['cardMeta']['ALT_ALIZE_B_LY_39_C'] ?? null,
+    'deck meta: card line repeated without metadata does not clobber earlier complete metadata'
 );
 
 // Shared JSON CDN URL parity fixtures (100% parity with shared/card-renderer/src/cdn.ts)

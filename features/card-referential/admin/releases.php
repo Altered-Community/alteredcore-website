@@ -92,11 +92,6 @@ $releaseJsConfig = [
     'cdnUrl'          => $cdnUrl,
     'communityCdnUrl' => $communityCdnUrl,
     'csrfToken'       => csrfToken(),
-    'staleItems'      => array_values(array_map(static fn(array $p): array => [
-        'reference' => (string) ($p['reference'] ?? ''),
-        'artConfig' => $p['artConfig'] ?? null,
-        'set'       => $p['set'] ?? null,
-    ], $stalePrints)),
     'labels'          => [
         'loadingRefs'     => crT('release_js_loading_refs'),
         'regenStep'       => crT('release_js_regen_step'),
@@ -131,8 +126,6 @@ echo crErrors($errors);
         <?= crAutoRefresh(3) ?>
     <?php elseif ($pending === 0 && $staleCount === 0 && !$indexBehind): ?>
         <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('publish_nothing')) ?></p>
-    <?php elseif (!$canEdit): ?>
-        <?= crNotice('neutral', crT('readonly_text')) ?>
     <?php elseif ($pending === 0 && $staleCount === 0 && $indexBehind): ?>
         <?= crNotice('warning', crT('index_behind', $latestIdx, $latestRel), null, 'circle-alert') ?>
         <?php if ($canEditIndex): ?>
@@ -144,6 +137,8 @@ echo crErrors($errors);
         <?php else: ?>
             <?= crNotice('neutral', crT('readonly_text')) ?>
         <?php endif; ?>
+    <?php elseif (!$canEdit): ?>
+        <?= crNotice('neutral', crT('readonly_text')) ?>
     <?php else: ?>
         <?php if ($staleCount > 0): ?>
             <div class="ac-notice" role="status">

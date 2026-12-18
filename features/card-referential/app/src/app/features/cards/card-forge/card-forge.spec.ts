@@ -66,6 +66,8 @@ function makeDetail(print: CardPrint = makePrint(), family: CardFamily = makeFam
 describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
   const getFamily = vi.fn<CardApiService['getFamily']>();
   const getCard = vi.fn<CardApiService['getCard']>();
+  const patchFamily = vi.fn<CardApiService['patchFamily']>();
+  const updateVariant = vi.fn<CardApiService['updateVariant']>();
   const patchPrint = vi.fn<CardApiService['patchPrint']>();
   const uploadPrintImages = vi.fn<CardApiService['uploadPrintImages']>();
   const exportAllLocales = vi.fn<CardRendererService['exportAllLocales']>();
@@ -74,6 +76,8 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
   beforeEach(() => {
     getFamily.mockReset();
     getCard.mockReset();
+    patchFamily.mockReset();
+    updateVariant.mockReset();
     patchPrint.mockReset();
     uploadPrintImages.mockReset();
     exportAllLocales.mockReset();
@@ -89,6 +93,8 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     };
     getFamily.mockResolvedValue(famRes);
     getCard.mockResolvedValue(makeDetail(pr, fam));
+    patchFamily.mockResolvedValue(fam);
+    updateVariant.mockResolvedValue({ updated: [pr.reference] });
     patchPrint.mockResolvedValue({ ...pr, isPublic: true });
     uploadPrintImages.mockResolvedValue(pr);
     const dummyBlob = new Blob(['x'], { type: 'image/webp' });
@@ -137,6 +143,8 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
           useValue: {
             getFamily,
             getCard,
+            patchFamily,
+            updateVariant,
             patchPrint,
             uploadPrintImages,
             sourceArtProxyUrl: (ref: string) => `/api/card-referential/source-art?reference=${ref}`,
@@ -278,5 +286,97 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
     fixture.destroy();
     expect(revokeSpy).toHaveBeenCalledWith('blob:mock-art');
+  });
+
+  it('rolls back activePrintRef and shows danger toast when selectPrint fails (I8)', async () => {
+    const fam = makeFamily();
+    const pr1 = makePrint({ reference: 'ALT_CORE_B_AX_04_C' });
+    const pr2 = makePrint({ id: 101, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R' });
+    getFamily.mockResolvedValueOnce({
+      family: fam,
+      prints: [pr1, pr2],
+      statuses: {},
+      uniqueCount: 0,
+    });
+    getCard.mockResolvedValueOnce(makeDetail(pr1, fam));
+
+    const fixture = await mountForge();
+    const toast = TestBed.inject(ToastService);
+    const comp = fixture.componentInstance as unknown as {
+      activePrintRef: () => string | null;
+      selectPrint: (ref: string) => Promise<void>;
+    };
+
+    expect(comp.activePrintRef()).toBe('ALT_CORE_B_AX_04_C');
+
+    getCard.mockRejectedValueOnce(new Error('Network timeout'));
+    await comp.selectPrint('ALT_CORE_B_AX_04_R1');
+
+    expect(comp.activePrintRef()).toBe('ALT_CORE_B_AX_04_C');
+    expect(toast.current()?.tone).toBe('danger');
+    expect(toast.current()?.text).toContain('Network timeout');
+  });
+
+  it('allows forceTrue errataMode save without dummy edits on L1 and L2 and skips CDN re-render (I9)', async () => {
+    const fixture = await mountForge();
+    const comp = fixture.componentInstance as unknown as {
+      l1ErrataMode: { set: (v: 'auto' | 'forceTrue' | 'forceFalse') => void };
+      l2ErrataMode: { set: (v: 'auto' | 'forceTrue' | 'forceFalse') => void };
+      saveLevel1: () => Promise<void>;
+      saveLevel2: () => Promise<void>;
+    };
+
+    comp.l1ErrataMode.set('forceTrue');
+    await comp.saveLevel1();
+
+    expect(patchFamily).toHaveBeenCalledTimes(1);
+    expect(patchFamily.mock.calls[0][1]['errataMode']).toBe('forceTrue');
+    expect(exportAllLocales).not.toHaveBeenCalled();
+    expect(uploadPrintImages).not.toHaveBeenCalled();
+
+    comp.l2ErrataMode.set('forceTrue');
+    await comp.saveLevel2();
+
+    expect(updateVariant).toHaveBeenCalledTimes(1);
+    expect(updateVariant.mock.calls[0][2].errataMode).toBe('forceTrue');
+    expect(exportAllLocales).not.toHaveBeenCalled();
+    expect(uploadPrintImages).not.toHaveBeenCalled();
+  });
+
+  it('omits artConfig from upload on L1 metadata save (I1) and forwards X-Source-Color-Space header (A2)', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Blob(['webp'], { type: 'image/webp' }), {
+        status: 200,
+        headers: { 'X-Source-Color-Space': 'adobe-rgb' },
+      }),
+    );
+    const fixture = await mountForge();
+    const comp = fixture.componentInstance as unknown as {
+      setL1Name: (loc: 'en_US', val: string) => void;
+      saveLevel1: () => Promise<void>;
+    };
+
+    comp.setL1Name('en_US', 'Kelon Elemental Updated');
+    await comp.saveLevel1();
+
+    expect(exportAllLocales).toHaveBeenCalledTimes(1);
+    expect(exportAllLocales.mock.calls[0][2]).toEqual({ adobeRgbSource: true });
+    expect(buildUploadFormData).toHaveBeenCalledTimes(1);
+    expect(buildUploadFormData.mock.calls[0][1]).not.toHaveProperty('artConfig');
+  });
+
+  it('treats clearing artistId to empty string as no-op when print already has an artist (I10)', async () => {
+    const fixture = await mountForge();
+    const toast = TestBed.inject(ToastService);
+    const comp = fixture.componentInstance as unknown as {
+      l3ArtistId: { set: (v: string) => void };
+      saveLevel3: () => Promise<void>;
+    };
+
+    comp.l3ArtistId.set('');
+    await comp.saveLevel3();
+
+    expect(patchPrint).not.toHaveBeenCalled();
+    expect(toast.current()?.text).toContain('Aucune modification');
   });
 });

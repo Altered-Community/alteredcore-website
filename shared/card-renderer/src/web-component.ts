@@ -500,8 +500,3 @@ export const AlteredRenderApi = {
   pickCanonicalCommon,
   toCardRenderDataFromApi,
 };
-
-if (typeof window !== 'undefined') {
-  window.AlteredRender = AlteredRenderApi;
-  registerAlteredCardElement();
-}

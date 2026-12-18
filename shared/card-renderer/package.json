@@ -4,12 +4,17 @@
   "private": true,
   "description": "Shared zero-Angular HTML/CSS/SVG + html-to-image card renderer for Altered TCG cards (all rarities and types).",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./cdn": {
+      "types": "./dist/cdn.d.ts",
+      "import": "./dist/cdn.js"
     }
   },
   "scripts": {

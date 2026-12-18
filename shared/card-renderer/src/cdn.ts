@@ -1,5 +1,7 @@
 import type { CardLocale, CardRenderData, CdnResolveOptions, FrameVariant } from './types';
 
+export type { CardLocale, CardRenderData, CdnResolveOptions, FrameVariant };
+
 export const DEFAULT_CDN_URL = 'https://cdn.alteredcore.org';
 
 const SUPPORTED_LOCALES: readonly CardLocale[] = ['en', 'fr', 'es', 'de', 'it'];
@@ -115,10 +117,10 @@ export function assetRefOf(ref: string): string {
 
 /**
  * Canonical hero portrait reference (matching PHP `CardRef::heroPortraitRef()`).
- * - When `preserveVariant` is true (`FAN_` or `hasCommunityImages`), keeps exact `_A_`/`_P_` segment
- *   and strips only the 7th serial segment on `DUSTERCB` (`{p0}_DUSTER_A_{p3}_{p4}_{p5}`).
- * - Otherwise (official Equinox CDN), strips `TOP|CB|OP`, maps `BISE -> CORE`, and maps `A|P -> B`
- *   (while 7-segment serialized `DUSTERCB` maps to `ALT_DUSTER_A_...`).
+ * - When `preserveVariant` is true (`FAN_` or `hasCommunityImages`), keeps the exact uppercased ref
+ *   (including `_A_`/`_P_` and 7-segment `DUSTERCB` serials) to match CardApi's `CommunityMediaPaths.HeroPath(ref)`.
+ * - Otherwise (official Equinox CDN), maps 7-segment serialized `DUSTERCB` to `{p0}_DUSTER_A_{p3}_{p4}_{p5}`,
+ *   and for standard 6-segment refs strips `TOP|CB|OP`, maps `BISE -> CORE`, and maps `A|P -> B`.
  */
 export function heroPortraitRef(ref: string, preserveVariant = false): string {
   const trimmed = ref.trim().toUpperCase();
@@ -127,11 +129,11 @@ export function heroPortraitRef(ref: string, preserveVariant = false): string {
   if (raw.length < 6 || (raw[0] !== 'ALT' && raw[0] !== 'FAN') || raw.slice(0, 6).some((part) => !part)) {
     return '';
   }
-  if (raw.length > 6 && raw[1] === 'DUSTERCB') {
-    return `${raw[0]}_DUSTER_A_${raw[3]}_${raw[4]}_${raw[5]}`;
-  }
   if (preserveVariant) {
     return trimmed;
+  }
+  if (raw.length > 6 && raw[1] === 'DUSTERCB') {
+    return `${raw[0]}_DUSTER_A_${raw[3]}_${raw[4]}_${raw[5]}`;
   }
   const p = raw.slice(0, 6);
   p[1] = p[1].replace(/(?:TOP|CB|OP)$/, '');
@@ -179,7 +181,7 @@ function safeSegment(value: string): string | null {
  * prints with `hasCommunityImages` to `{communityBase}/community/` (with `?v={N}` when `imageVersion > 0`).
  */
 export function cardImageUrl(ref: string, opts: CdnResolveOptions = {}): string {
-  const cleanRef = ref.trim();
+  const cleanRef = ref.trim().toUpperCase();
   const segLocale = safeSegment(normalizeLocale(opts.locale));
   const segSet = safeSegment(setOfReference(cleanRef));
   const segRef = safeSegment(cleanRef);
@@ -194,7 +196,7 @@ export function cardImageUrl(ref: string, opts: CdnResolveOptions = {}): string 
 
 /** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}.webp`), routing `FAN_` and `hasCommunityImages` to `community/`. */
 export function cardAssetUrl(ref: string, opts: CdnResolveOptions = {}): string {
-  const cleanRef = ref.trim();
+  const cleanRef = ref.trim().toUpperCase();
   const segSet = safeSegment(setOfReference(cleanRef));
   const segAsset = safeSegment(assetRefOf(cleanRef));
   if (!segSet || !segAsset) return '';
@@ -208,10 +210,10 @@ export function cardAssetUrl(ref: string, opts: CdnResolveOptions = {}): string 
 
 /**
  * Hero portrait crop URL (`cards/hero/{REF}_1.webp`).
- * - `FAN_` or `hasCommunityImages`: keeps exact `_A_`/`_P_` segment (stripping 7th segment only on `DUSTERCB`)
+ * - `FAN_` or `hasCommunityImages`: keeps the exact uppercased ref (including `_A_`/`_P_` and 7-segment `DUSTERCB`)
  *   under `{communityBase}/community/cards/hero/{REF}_1.webp[?v={N}]`.
- * - Official Equinox (`!isFan && !hasCommunityImages`): normalizes `TOP|CB|OP` + `BISE -> CORE` + `A|P -> B`
- *   under `{cdnBase}/cards/hero/{NORMALIZED}_1.webp` (matching PHP `CardRef::heroPortraitRef()`).
+ * - Official Equinox (`!isFan && !hasCommunityImages`): normalizes 7-segment `DUSTERCB -> DUSTER_A` and `TOP|CB|OP` +
+ *   `BISE -> CORE` + `A|P -> B` under `{cdnBase}/cards/hero/{NORMALIZED}_1.webp` (matching PHP `CardRef::heroPortraitRef()`).
  */
 export function heroPortraitUrl(ref: string, opts: CdnResolveOptions = {}): string {
   const isCommunity = isFanReference(ref) || Boolean(opts.hasCommunityImages);
@@ -269,7 +271,7 @@ export function uniqueArtUrls(
  * then full rendered card image. Never emits official Equinox CDN URLs for `FAN_` heroes.
  */
 export function heroArtUrls(ref: string, opts: CdnResolveOptions = {}): string[] {
-  const cleanRef = ref.trim();
+  const cleanRef = ref.trim().toUpperCase();
   const segSet = safeSegment(setOfReference(cleanRef));
   const segRef = safeSegment(cleanRef);
   if (!segSet || !segRef) return [];
@@ -374,12 +376,13 @@ export function communitySetLogoUrl(
   set: CardRenderData['set'] | undefined | null,
   opts: CdnResolveOptions = {},
 ): string | null {
-  const ref = set?.reference?.trim();
+  const ref = set?.reference?.trim().toUpperCase();
   const hasLogo = opts.setHasLogo ?? set?.hasLogo ?? false;
   if (!ref || !hasLogo) return null;
   const segRef = safeSegment(ref);
   if (!segRef) return null;
-  const ext = (opts.setLogoExtension ?? set?.logoExtension ?? 'svg').replace(/^\./, '').toLowerCase();
+  const rawExt = (opts.setLogoExtension?.trim() || set?.logoExtension?.trim() || 'svg').replace(/^\./, '').toLowerCase();
+  const ext = rawExt || 'svg';
   const ver = opts.setLogoVersion ?? set?.logoVersion ?? 0;
   const base = cleanCommunityBase(opts);
   return appendVersion(`${base}/community/assets/logos/${segRef}.${ext}`, ver);

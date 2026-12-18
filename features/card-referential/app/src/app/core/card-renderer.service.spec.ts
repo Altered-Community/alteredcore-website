@@ -61,6 +61,10 @@ describe('CardRendererService', () => {
     expect(fd.get('artConfig')).toBe(JSON.stringify({ zoom: 150, x: 50, y: 50, flipX: true }));
     expect(fd.get('isPublic')).toBeNull();
     expect(fd.get('reason')).toBe('Initial upload');
+
+    const fdWithoutArtConfig = svc.buildUploadFormData(bundle, { reason: 'Metadata update' });
+    expect(fdWithoutArtConfig.get('artConfig')).toBeNull();
+    expect(fdWithoutArtConfig.get('reason')).toBe('Metadata update');
   });
 
   it('populates localized cardType.name and cardSubTypes[].name from referentials', () => {

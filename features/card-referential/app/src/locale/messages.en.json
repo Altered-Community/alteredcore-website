@@ -299,6 +299,19 @@
     "history.conflictModeChanged": "Lifecycle changed meanwhile (draft ↔ published)",
     "history.conflictReleaseInProgress": "A release is currently publishing",
     "history.conflictAlreadyPublished": "This draft was just published",
-    "history.conflictGeneric": "Revert blocked by a conflict"
+    "history.conflictGeneric": "Revert blocked by a conflict",
+    "forge.moveUp": "Move up",
+    "forge.moveDown": "Move down",
+    "forge.removeLine": "Remove",
+    "markup.reserve": "Reserve",
+    "markup.hand": "Hand",
+    "markup.arrow": "Arrow",
+    "markup.exhaust": "Exhaust",
+    "markup.discard": "Discard",
+    "markup.forest": "Forest",
+    "markup.mountain": "Mountain",
+    "markup.ocean": "Ocean",
+    "markup.infinite": "Infinite",
+    "markup.echo": "Echo"
   }
 }

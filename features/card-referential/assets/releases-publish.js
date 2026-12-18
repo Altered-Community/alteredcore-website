@@ -1,7 +1,7 @@
 /**
  * Release validation orchestrator for features/card-referential/admin/releases.php.
  *
- * Fetches the live stale print queue on Publish (skipping items that already succeeded on retry),
+ * Fetches the live stale print queue on Publish (trusting the server queue on every retry),
  * delegates card payload conversion, set logo URL resolution, canonical common baseline selection,
  * and single-pass multi-locale image export to the shared window.AlteredRender bundle, uploads
  * updated visuals to CardApi, and then submits the release form.
@@ -29,7 +29,6 @@
   const dialog = document.getElementById('cr-publish-dialog');
   const allowStaleBox = form.querySelector('input[name="allowStaleVisuals"]');
   const dialogBodyP = dialog ? dialog.querySelector('.ac-dialog__body p') : null;
-  const succeededRefs = new Set();
   let running = false;
 
   if (allowStaleBox && dialogBodyP && cfg.labels) {
@@ -61,7 +60,7 @@
   function formatMsg(template, vars) {
     let out = String(template || '');
     for (const [k, v] of Object.entries(vars || {})) {
-      out = out.replace('{' + k + '}', String(v));
+      out = out.replaceAll('{' + k + '}', () => String(v));
     }
     return out;
   }
@@ -134,6 +133,7 @@
     if (!artRes.ok) {
       throw new Error('Source art HTTP ' + artRes.status);
     }
+    const colorSpace = (artRes.headers.get('X-Source-Color-Space') || '').trim().toLowerCase();
     const sourceBlob = await artRes.blob();
 
     const printObj = card && card.print ? card.print : null;
@@ -155,6 +155,9 @@
       commonCard: commonCard || undefined,
       qrNonce: false,
     };
+    if (colorSpace === 'adobe-rgb' || colorSpace === 'srgb') {
+      exportOpts.adobeRgbSource = colorSpace === 'adobe-rgb';
+    }
 
     const fd = new FormData();
     let assetBlob = null;
@@ -185,7 +188,6 @@
     if (heroBlob) {
       fd.append('hero', heroBlob, 'hero.webp');
     }
-    fd.append('artConfig', JSON.stringify(artConfig));
     fd.append('reason', 'Auto-regenerate stale visuals on release');
 
     const uploadRes = await fetch(apiBase + '/upload-images?reference=' + encodeURIComponent(ref), {
@@ -223,7 +225,7 @@
       setProgress('', labels.loadingRefs || 'Loading referentials…', true);
       const staleRes = await fetchJson(cfg.apiBase + '/cardapi?path=' + encodeURIComponent('/api/admin/prints/stale'));
       const liveItems = Array.isArray(staleRes && staleRes.items) ? staleRes.items : [];
-      const pendingItems = liveItems.filter((item) => item && item.reference && !succeededRefs.has(item.reference));
+      const pendingItems = liveItems.filter((item) => item && item.reference);
 
       if (pendingItems.length === 0) {
         setProgress('', labels.submitting || 'Creating release…', true);
@@ -262,7 +264,6 @@
         );
         try {
           await regenerateOne(item, refs, setsByRef, familyCache, commonCardCache, api);
-          succeededRefs.add(item.reference);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           throw new Error(item.reference + ': ' + msg);

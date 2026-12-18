@@ -75,9 +75,9 @@ $mixedCasePub = crProxyParseAndReencodeWriteJson('{"isPublic":false,"IsPublic":t
 assertSame(true, $mixedCasePub['ok'], 'json re-encode: mixed-case accepted for publish inspection');
 assertSame(true, $mixedCasePub['requestsPublish'], 'json re-encode: mixed-case IsPublic=true caught');
 
-$preserveShapes = crProxyParseAndReencodeWriteJson('{"flavorText":{},"lines":[]}');
+$preserveShapes = crProxyParseAndReencodeWriteJson('{"flavorText":{},"lines":[],"zoom":1.0}');
 assertSame(true, $preserveShapes['ok'], 'json re-encode: empty object & array valid');
-assertSame('{"flavorText":{},"lines":[]}', $preserveShapes['json'], 'json re-encode: preserves {} vs []');
+assertSame('{"flavorText":{},"lines":[],"zoom":1.0}', $preserveShapes['json'], 'json re-encode: preserves {} vs [] and float zero fraction');
 
 $tooBig = crProxyParseAndReencodeWriteJson('{"a":"' . str_repeat('x', 100) . '"}', 50);
 assertSame(false, $tooBig['ok'], 'json re-encode: oversized body rejected');
@@ -120,7 +120,7 @@ assertSame(
     'logo upload: clean SVG past 512 bytes validated and accepted'
 );
 
-// Source-art MIME allowlist (I6)
+// Source-art MIME & color-space allowlists (I6, A2)
 assertSame('image/png', crProxyNormalizeSourceArtMime('image/png'), 'source-art mime: png allowed');
 assertSame('image/jpeg', crProxyNormalizeSourceArtMime('IMAGE/JPEG; charset=binary'), 'source-art mime: jpeg normalized');
 assertSame('image/webp', crProxyNormalizeSourceArtMime('image/webp'), 'source-art mime: webp allowed');
@@ -128,14 +128,59 @@ assertSame(null, crProxyNormalizeSourceArtMime('image/svg+xml'), 'source-art mim
 assertSame(null, crProxyNormalizeSourceArtMime('text/html; charset=utf-8'), 'source-art mime: html rejected');
 assertSame(null, crProxyNormalizeSourceArtMime(''), 'source-art mime: empty rejected');
 
+assertSame('adobe-rgb', crProxyNormalizeSourceColorSpace('Adobe-RGB '), 'source-art color space: adobe-rgb allowed');
+assertSame('srgb', crProxyNormalizeSourceColorSpace('sRGB'), 'source-art color space: srgb allowed');
+assertSame(null, crProxyNormalizeSourceColorSpace('cmyk'), 'source-art color space: unknown value rejected');
+assertSame(null, crProxyNormalizeSourceColorSpace(''), 'source-art color space: empty rejected');
+
+// upload-images.php RBAC & malformed array upload validation (I1, Mineur #2)
+$stubFileBuilder = static fn(array $f): string => 'FILE:' . $f['name'];
+$artCfgDenied = crProxyPrepareImageUploadFields(false, ['artConfig' => '{"zoom":120}'], [], $stubFileBuilder);
+assertSame(false, $artCfgDenied['ok'], 'upload-images: artConfig denied without cardref-cards edit perm');
+assertSame(403, $artCfgDenied['status'], 'upload-images: artConfig without cardref-cards returns 403');
+
+$artCfgAllowed = crProxyPrepareImageUploadFields(true, ['artConfig' => '{"zoom":120}'], [], $stubFileBuilder);
+assertSame(true, $artCfgAllowed['ok'], 'upload-images: artConfig allowed with cardref-cards edit perm');
+assertSame('{"zoom":120}', $artCfgAllowed['fields']['artConfig'] ?? null, 'upload-images: artConfig forwarded');
+
+$emptyArtCfgRelease = crProxyPrepareImageUploadFields(
+    false,
+    ['artConfig' => '   ', 'reason' => 'regen'],
+    ['sd_en' => ['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/en.webp', 'name' => 'en.webp', 'type' => 'image/webp']],
+    $stubFileBuilder
+);
+assertSame(true, $emptyArtCfgRelease['ok'], 'upload-images: blank artConfig with release editor allowed');
+assertSame(false, isset($emptyArtCfgRelease['fields']['artConfig']), 'upload-images: blank artConfig omitted from forwarded fields');
+assertSame('FILE:en.webp', $emptyArtCfgRelease['fields']['sd_en'] ?? null, 'upload-images: sd_en file included');
+
+$sourceDenied = crProxyPrepareImageUploadFields(
+    false,
+    [],
+    ['source' => ['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/src.png', 'name' => 'src.png', 'type' => 'image/png']],
+    $stubFileBuilder
+);
+assertSame(false, $sourceDenied['ok'], 'upload-images: source file denied without cardref-cards edit perm');
+assertSame(403, $sourceDenied['status'], 'upload-images: source file returns 403');
+
+$arrayUpload = crProxyPrepareImageUploadFields(
+    true,
+    [],
+    ['sd_en' => ['error' => [UPLOAD_ERR_OK], 'tmp_name' => ['/tmp/en.webp'], 'name' => ['en.webp'], 'type' => ['image/webp']]],
+    $stubFileBuilder
+);
+assertSame(false, $arrayUpload['ok'], 'upload-images: array upload sd_en[] rejected cleanly');
+assertSame(422, $arrayUpload['status'], 'upload-images: array upload sd_en[] returns 422 without warning');
+
 // Write permission evaluation (RAA-033 parity without global adminCurrentSection)
 $superGroup = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => true, 'sections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog']];
 $roGroup    = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => false, 'can_readonly_all' => true, 'sections' => ['cardref-cards']];
+$pubNoEdit  = ['can_access_admin' => true, 'can_edit' => false, 'can_publish' => true, 'can_readonly_all' => true, 'sections' => ['cardref-cards']];
 assertSame(true,  crProxyEvaluateWritePerm($superGroup, 'cardref-cards', false), 'write perm: super admin edits cardref-cards');
 assertSame(true,  crProxyEvaluateWritePerm($superGroup, 'cardref-cards', true),  'write perm: super admin publishes cardref-cards');
 assertSame(false, crProxyEvaluateWritePerm($superGroup, '', false),              'write perm: empty section fails closed');
 assertSame(true,  crProxyEvaluateWritePerm($roGroup, 'cardref-cards', false),    'write perm: editor edits owned section');
 assertSame(false, crProxyEvaluateWritePerm($roGroup, 'cardref-cards', true),     'write perm: non-publisher cannot publish');
+assertSame(false, crProxyEvaluateWritePerm($pubNoEdit, 'cardref-cards', true),   'write perm: publish requires both can_edit and can_publish');
 assertSame(false, crProxyEvaluateWritePerm($roGroup, 'cardref-catalog', false),  'write perm: readonly-all cannot edit unowned section');
 assertSame(false, crProxyEvaluateWritePerm(null, 'cardref-cards', false),        'write perm: null group denied');
 

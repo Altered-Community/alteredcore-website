@@ -5,7 +5,6 @@ import { CardApiService } from '../../../core/card-api.service';
 import {
   CardRendererService,
   DEFAULT_ART_CONFIG,
-  isAdobeRgbCdnSet,
   pickCanonicalCommon,
   type CardRenderInput,
 } from '../../../core/card-renderer.service';
@@ -342,6 +341,8 @@ export class CardForge {
   }
 
   protected async selectPrint(ref: string): Promise<void> {
+    if (this.savingLevel() !== null) return;
+    const prevRef = this.activePrintRef();
     const seq = ++this.detailSeq;
     this.activePrintRef.set(ref);
     const fam = this.family();
@@ -352,13 +353,20 @@ export class CardForge {
       !!canonicalCommon &&
       canonicalCommon.reference !== ref &&
       this.commonCardDetail()?.print.reference !== canonicalCommon.reference;
-    const [, commonRes] = await Promise.all([
-      this.loadPrintDetail(ref, seq),
-      needCommonRefresh ? this.api.getCard(canonicalCommon.reference).catch(() => null) : Promise.resolve(null),
-    ]);
-    if (seq !== this.detailSeq) return;
-    if (commonRes) {
-      this.commonCardDetail.set(commonRes);
+    try {
+      const [, commonRes] = await Promise.all([
+        this.loadPrintDetail(ref, seq),
+        needCommonRefresh ? this.api.getCard(canonicalCommon.reference).catch(() => null) : Promise.resolve(null),
+      ]);
+      if (seq !== this.detailSeq) return;
+      if (commonRes) {
+        this.commonCardDetail.set(commonRes);
+      }
+    } catch (err) {
+      if (seq !== this.detailSeq) return;
+      this.activePrintRef.set(prevRef);
+      if (fam && prevRef) this.nav.syncPrintUrl(fam.id, prevRef);
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
     }
   }
 
@@ -515,13 +523,14 @@ export class CardForge {
     }
     const prevSubs = [...(fam.subTypes ?? [])].sort().join('|');
     const nextSubs = [...this.l1SubTypes()].sort().join('|');
-    const l1Dirty =
+    const l1ContentDirty =
       Object.keys(namePatch).length > 0 ||
       Object.keys(flavorPatch).length > 0 ||
       this.l1Type() !== fam.cardTypeReference ||
       prevSubs !== nextSubs;
+    const forceErrata = this.l1ErrataMode() === 'forceTrue';
 
-    if (!l1Dirty) {
+    if (!l1ContentDirty && !forceErrata) {
       this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
       return;
     }
@@ -542,12 +551,13 @@ export class CardForge {
       metaSaved = true;
 
       const pr = this.activePrint();
-      const renderResult = pr
-        ? await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, {
-            useFormArtConfig: false,
-            requireSourceArt: false,
-          })
-        : 'skipped';
+      const renderResult =
+        pr && l1ContentDirty
+          ? await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, {
+              persistArtConfig: false,
+              requireSourceArt: false,
+            })
+          : 'skipped';
 
       this.l1Reason.set('');
       this.l1Category.set('correction');
@@ -606,8 +616,9 @@ export class CardForge {
       permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
     };
 
-    const l2Dirty = this.isLevel2Dirty(pr, this.cardDetail(), nextStats, lines) || alsoApplyTo.length > 0;
-    if (!l2Dirty) {
+    const l2ContentDirty = this.isLevel2Dirty(pr, this.cardDetail(), nextStats, lines) || alsoApplyTo.length > 0;
+    const forceErrata = this.l2ErrataMode() === 'forceTrue';
+    if (!l2ContentDirty && !forceErrata) {
       this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
       return;
     }
@@ -626,11 +637,13 @@ export class CardForge {
       });
       metaSaved = true;
 
-      const renderResult = await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, {
-        useFormArtConfig: false,
-        requireSourceArt: false,
-        refreshCommonBaseline: alsoApplyTo.length > 0,
-      });
+      const renderResult = l2ContentDirty
+        ? await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, {
+            persistArtConfig: false,
+            requireSourceArt: false,
+            refreshCommonBaseline: alsoApplyTo.length > 0,
+          })
+        : 'skipped';
 
       this.l2Reason.set('');
       this.l2Category.set('correction');
@@ -668,7 +681,7 @@ export class CardForge {
     const matchedDetail = this.cardDetail()?.print.reference === pr.reference ? this.cardDetail() : null;
     const prevErrated = !!(pr.isErrated ?? matchedDetail?.status?.errated);
     const erratedChanged = this.l3Errated() !== prevErrated;
-    const artistChanged = nextArtistId !== (pr.artistId ?? null);
+    const artistChanged = nextArtistId !== null && nextArtistId !== (pr.artistId ?? null);
     const collectorChanged = nextCollector !== (pr.collectorNumberFormatted ?? '');
     const reprintChanged = reprint !== (pr.reprintOf ?? '');
     const ownerlessChanged = this.l3Ownerless() !== !!pr.isOwnerless;
@@ -680,6 +693,7 @@ export class CardForge {
       erratedChanged ||
       ownerlessChanged;
     const file = this.l3SelectedFile();
+    const snapshotArtConfig: ArtConfig = { ...this.l3ArtConfig() };
     const l3ArtDirty = !!file || reprintChanged || this.artConfigDirty(pr);
 
     if (!l3MetaDirty && !l3ArtDirty) {
@@ -712,7 +726,8 @@ export class CardForge {
       let renderResult: 'uploaded' | 'skipped' | 'source_error' = 'skipped';
       if (l3ArtDirty || artistChanged || collectorChanged) {
         renderResult = await this.renderAndUploadActivePrint(pr, file, reprint, reason, {
-          useFormArtConfig: true,
+          artConfigSnapshot: l3ArtDirty ? snapshotArtConfig : undefined,
+          persistArtConfig: l3ArtDirty,
           requireSourceArt: l3ArtDirty,
         });
       }
@@ -746,7 +761,8 @@ export class CardForge {
     reprint: string,
     reason: string | null,
     opts: {
-      useFormArtConfig: boolean;
+      artConfigSnapshot?: ArtConfig;
+      persistArtConfig: boolean;
       requireSourceArt: boolean;
       refreshCommonBaseline?: boolean;
     },
@@ -760,6 +776,7 @@ export class CardForge {
       return 'skipped';
     }
 
+    let adobeRgbOpt: { adobeRgbSource?: boolean } | undefined;
     let artSource: Blob | null = file;
     if (!artSource) {
       if (!reprint && !pr.hasCommunityImages && pr.reference.toUpperCase().startsWith('FAN_')) {
@@ -780,6 +797,10 @@ export class CardForge {
           );
         }
         return 'source_error';
+      }
+      const colorSpace = artRes.headers.get('X-Source-Color-Space')?.trim().toLowerCase();
+      if (colorSpace === 'adobe-rgb' || colorSpace === 'srgb') {
+        adobeRgbOpt = { adobeRgbSource: colorSpace === 'adobe-rgb' };
       }
       artSource = await artRes.blob();
     }
@@ -802,8 +823,8 @@ export class CardForge {
 
     const setRef = freshCard.print.setReference;
     const setMeta = this.store.setByRef(setRef);
-    const exportArtConfig = opts.useFormArtConfig
-      ? this.l3ArtConfig()
+    const exportArtConfig = opts.artConfigSnapshot
+      ? { ...opts.artConfigSnapshot }
       : freshCard.print.artConfig
         ? { ...DEFAULT_ART_CONFIG, ...freshCard.print.artConfig }
         : { ...DEFAULT_ART_CONFIG };
@@ -819,24 +840,9 @@ export class CardForge {
     renderInput.commonCard =
       freshCard.print.rarityReference === 'R' ? this.buildCommonBaselineFromDetail(commonDetail, 'printed') : null;
 
-    // Preserve Adobe RGB correction accurately when source-art came from an official CORE..EOLE reprint origin.
-    let adobeRgbOpt: { adobeRgbSource?: boolean } | undefined;
-    if (!file && reprint) {
-      const originPrint = this.prints().find((p) => p.reference === reprint);
-      const mime = (artSource.type ?? '').toLowerCase();
-      if (originPrint) {
-        const needsFix =
-          !originPrint.reference.toUpperCase().startsWith('FAN_') &&
-          !originPrint.hasCommunityImages &&
-          isAdobeRgbCdnSet(originPrint.setReference) &&
-          (mime === '' || mime === 'image/webp');
-        adobeRgbOpt = { adobeRgbSource: needsFix };
-      }
-    }
-
     const bundle = await this.renderer.exportAllLocales(renderInput, artSource, adobeRgbOpt);
     const fd = this.renderer.buildUploadFormData(bundle, {
-      artConfig: exportArtConfig,
+      ...(opts.persistArtConfig ? { artConfig: exportArtConfig } : {}),
       sourceFile: file,
       reason,
     });

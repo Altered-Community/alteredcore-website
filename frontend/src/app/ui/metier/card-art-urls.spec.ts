@@ -36,7 +36,7 @@ describe('heroPortraitUrl (NUM-002)', () => {
       'https://cdn.alteredcore.org/community/cards/hero/ALT_CORE_A_AX_01_C_1.webp?v=3',
     );
     expect(heroPortraitUrl('ALT_DUSTERCB_A_AX_01_C_42', { hasCommunityImages: true, imageVersion: 1 })).toBe(
-      'https://cdn.alteredcore.org/community/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp?v=1',
+      'https://cdn.alteredcore.org/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=1',
     );
     expect(heroArtSources('FAN_RUA1_A_LY_102_C', 'fr', { imageVersion: 2 })).toEqual([
       'https://cdn.alteredcore.org/community/cards/assets/RUA1/FAN_RUA1_A_LY_102_C.webp?v=2',

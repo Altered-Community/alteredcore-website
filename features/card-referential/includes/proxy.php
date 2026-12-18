@@ -31,6 +31,16 @@ const CR_PNG_MAGIC = "\x89PNG\r\n\x1a\n";
 /** Allowed upstream media types relayed by source-art.php. */
 const CR_SOURCE_ART_ALLOWED_MIMES = ['image/png', 'image/jpeg', 'image/webp'];
 
+/** Allowed upstream X-Source-Color-Space header values relayed by source-art.php. */
+const CR_SOURCE_ART_ALLOWED_COLOR_SPACES = ['adobe-rgb', 'srgb'];
+
+/** Allowed multipart file keys accepted by upload-images.php. */
+const CR_UPLOAD_IMAGE_FILE_KEYS = [
+    'sd_en', 'sd_fr', 'sd_es', 'sd_de', 'sd_it',
+    'hd_en', 'hd_fr', 'hd_es', 'hd_de', 'hd_it',
+    'asset', 'hero', 'source',
+];
+
 /**
  * Computes the actor's readable & editable CardApi business domains plus card publish capability.
  *
@@ -221,16 +231,18 @@ function crProxyMatchRoute(string $method, string $path): ?array
 }
 
 /**
- * Recursively checks whether a decoded JSON write payload tries to set isPublic = true
- * at any nesting depth using case-insensitive key matching (requires adminCanPublish()).
+ * Recursively checks whether a decoded JSON write payload (array or stdClass object) tries to set
+ * isPublic = true at any nesting depth using case-insensitive key matching (requires adminCanPublish()).
+ *
+ * @param array<mixed>|object $payload
  */
-function crProxyRequestsPublish(array $payload): bool
+function crProxyRequestsPublish(array|object $payload): bool
 {
     foreach ($payload as $k => $v) {
         if (strtolower((string) $k) === 'ispublic' && $v === true) {
             return true;
         }
-        if (is_array($v) && crProxyRequestsPublish($v)) {
+        if ((is_array($v) || is_object($v)) && crProxyRequestsPublish($v)) {
             return true;
         }
     }
@@ -238,9 +250,9 @@ function crProxyRequestsPublish(array $payload): bool
 }
 
 /**
- * Validates size & JSON syntax of a proxied write body, inspects it for isPublic=true,
- * and re-encodes it from the decoded AST to eliminate duplicate-key parser differentials
- * while preserving empty JSON objects `{}` vs arrays `[]`.
+ * Validates size & JSON syntax of a proxied write body, inspects it for isPublic=true in a single
+ * decode pass, and re-encodes it from the decoded AST to eliminate duplicate-key parser differentials
+ * while preserving empty JSON objects `{}` vs arrays `[]` and float zero fractions.
  *
  * @return array{ok: true, json: string, requestsPublish: bool}|array{ok: false, status: int, error: string, detail: string}
  */
@@ -263,16 +275,7 @@ function crProxyParseAndReencodeWriteJson(string $rawBody, int $maxBytes = CR_PR
             'detail' => 'Expected a valid JSON object or array body.',
         ];
     }
-    $decodedArr = json_decode($rawBody, true, 64);
-    if (!is_array($decodedArr)) {
-        return [
-            'ok'     => false,
-            'status' => 400,
-            'error'  => 'invalid_json',
-            'detail' => 'Expected a valid JSON object or array body.',
-        ];
-    }
-    $reencoded = json_encode($decodedObj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $reencoded = json_encode($decodedObj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     if ($reencoded === false) {
         return [
             'ok'     => false,
@@ -284,7 +287,7 @@ function crProxyParseAndReencodeWriteJson(string $rawBody, int $maxBytes = CR_PR
     return [
         'ok'              => true,
         'json'            => $reencoded,
-        'requestsPublish' => crProxyRequestsPublish($decodedArr),
+        'requestsPublish' => crProxyRequestsPublish($decodedObj),
     ];
 }
 
@@ -328,6 +331,119 @@ function crProxyNormalizeSourceArtMime(string $headerValue): ?string
 }
 
 /**
+ * Validates and normalizes an upstream X-Source-Color-Space header against the allowlist.
+ */
+function crProxyNormalizeSourceColorSpace(string $headerValue): ?string
+{
+    $space = strtolower(trim($headerValue));
+    return in_array($space, CR_SOURCE_ART_ALLOWED_COLOR_SPACES, true) ? $space : null;
+}
+
+/**
+ * Validates RBAC and multipart structure for upload-images.php without touching globals.
+ * Enforces cardref-cards edit permission for raw `source` uploads and non-empty `artConfig`,
+ * and rejects array upload fields (e.g. `sd_en[]`) cleanly with HTTP 422 and no PHP warnings.
+ *
+ * @param array<string, mixed> $post
+ * @param array<string, mixed> $files
+ * @return array{ok: true, fields: array<string, mixed>}|array{ok: false, status: int, error: string, detail: string}
+ */
+function crProxyPrepareImageUploadFields(
+    bool $canEditCards,
+    array $post,
+    array $files,
+    ?callable $fileBuilder = null
+): array {
+    if (!empty($files['source']) && is_array($files['source'])) {
+        $sourceErr = $files['source']['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ((!is_int($sourceErr) || $sourceErr !== UPLOAD_ERR_NO_FILE) && !$canEditCards) {
+            return [
+                'ok'     => false,
+                'status' => 403,
+                'error'  => 'forbidden',
+                'detail' => 'Uploading raw source artwork requires cardref-cards edit permission.',
+            ];
+        }
+    }
+
+    if (array_key_exists('artConfig', $post) && $post['artConfig'] !== null) {
+        $artConfigRaw = $post['artConfig'];
+        $hasArtConfig = is_array($artConfigRaw) || (is_string($artConfigRaw) && trim($artConfigRaw) !== '') || (!is_string($artConfigRaw) && trim((string) $artConfigRaw) !== '');
+        if ($hasArtConfig && !$canEditCards) {
+            return [
+                'ok'     => false,
+                'status' => 403,
+                'error'  => 'forbidden',
+                'detail' => 'Updating artConfig requires cardref-cards edit permission.',
+            ];
+        }
+    }
+
+    $postFields = [];
+    if (isset($post['artConfig']) && !is_array($post['artConfig'])) {
+        $artConfigStr = trim((string) $post['artConfig']);
+        if ($artConfigStr !== '') {
+            $postFields['artConfig'] = $artConfigStr;
+        }
+    }
+    if (isset($post['reason']) && !is_array($post['reason'])) {
+        $postFields['reason'] = (string) $post['reason'];
+    }
+
+    $buildFile = $fileBuilder ?? static function (array $file): CURLFile {
+        $mime = mime_content_type($file['tmp_name']) ?: ($file['type'] ?: 'application/octet-stream');
+        return new CURLFile($file['tmp_name'], $mime, basename((string) $file['name']));
+    };
+
+    foreach (CR_UPLOAD_IMAGE_FILE_KEYS as $key) {
+        if (empty($files[$key]) || !is_array($files[$key])) {
+            continue;
+        }
+        $file = $files[$key];
+        $fileError = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if (!is_int($fileError)) {
+            return [
+                'ok'     => false,
+                'status' => 422,
+                'error'  => 'upload_error',
+                'detail' => "Invalid upload structure for {$key}.",
+            ];
+        }
+        if ($fileError === UPLOAD_ERR_NO_FILE) {
+            continue;
+        }
+        if ($fileError !== UPLOAD_ERR_OK) {
+            return [
+                'ok'     => false,
+                'status' => 422,
+                'error'  => 'upload_error',
+                'detail' => "Upload failed for {$key} (code {$fileError}).",
+            ];
+        }
+        if (!is_string($file['tmp_name'] ?? null) || $file['tmp_name'] === '' || !is_string($file['name'] ?? null)) {
+            return [
+                'ok'     => false,
+                'status' => 422,
+                'error'  => 'upload_error',
+                'detail' => "Invalid upload payload for {$key}.",
+            ];
+        }
+        $postFields[$key] = $buildFile($file);
+    }
+
+    if ($postFields === []) {
+        return [
+            'ok'     => false,
+            'status' => 422,
+            'error'  => 'empty_upload',
+            'detail' => 'No files or artConfig supplied.',
+        ];
+    }
+
+    return ['ok' => true, 'fields' => $postFields];
+}
+
+/**
  * Pure permission evaluator for proxy write operations, mirroring includes/functions.php's
  * adminCanEdit()/adminCanPublish() (RAA-033 fail-closed on empty/unowned section) without
  * relying on global adminCurrentSection() state (which is empty on /api/ requests).
@@ -336,13 +452,13 @@ function crProxyNormalizeSourceArtMime(string $headerValue): ?string
  */
 function crProxyEvaluateWritePerm(?array $group, string $section, bool $publish = false): bool
 {
-    if ($group === null || empty($group['can_access_admin'])) {
+    if ($group === null || empty($group['can_access_admin']) || empty($group['can_edit'])) {
         return false;
     }
     if ($section === '' || !in_array($section, (array) ($group['sections'] ?? []), true)) {
         return false;
     }
-    return $publish ? !empty($group['can_publish']) : !empty($group['can_edit']);
+    return $publish ? !empty($group['can_publish']) : true;
 }
 
 /**

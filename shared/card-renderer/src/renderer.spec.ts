@@ -29,6 +29,7 @@ import {
   needsAdobeRgbToSrgbCorrection,
   pickCanonicalCommon,
   qrModules,
+  registerAlteredCardElement,
   renderCardElement,
   selectFrameType,
   supportFontPx,
@@ -92,8 +93,34 @@ describe('CDN & reference helpers', () => {
     ).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp');
 
     expect(
+      heroPortraitUrl('ALT_DUSTERCB_A_AX_01_C_42', { hasCommunityImages: true, imageVersion: 1 }),
+    ).toBe('https://cdn.alteredcore.org/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=1');
+
+    expect(
       communitySetLogoUrl({ reference: 'MYSET', hasLogo: true, logoVersion: 5, logoExtension: 'png' }),
     ).toBe('https://cdn.alteredcore.org/community/assets/logos/MYSET.png?v=5');
+
+    // I7: lowercase ref normalization & empty logoExtension fallback to 'svg'
+    expect(cardImageUrl('  alt_core_b_ax_04_c  ', { locale: 'fr' })).toBe(
+      'https://cdn.alteredcore.org/cards/fr/CORE/ALT_CORE_B_AX_04_C.webp',
+    );
+    expect(cardAssetUrl('  alt_core_b_ax_04_u_12  ', { hasCommunityImages: true, imageVersion: 2 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/assets/CORE/ALT_CORE_B_AX_04_U.webp?v=2',
+    );
+    expect(heroArtUrls('alt_core_a_ax_01_c', { locale: 'en' })).toEqual([
+      'https://cdn.alteredcore.org/illustrations/CORE/ALT_CORE_A_AX_01_C_FRAMELESS_T1.webp',
+      'https://cdn.alteredcore.org/cards/assets/CORE/ALT_CORE_A_AX_01_C.webp',
+      'https://cdn.alteredcore.org/cards/en/CORE/ALT_CORE_A_AX_01_C.webp',
+    ]);
+    expect(
+      communitySetLogoUrl({ reference: ' myset ', hasLogo: true, logoVersion: 3, logoExtension: '' }),
+    ).toBe('https://cdn.alteredcore.org/community/assets/logos/MYSET.svg?v=3');
+    expect(
+      communitySetLogoUrl(
+        { reference: 'myset', hasLogo: true, logoVersion: 0, logoExtension: '   ' },
+        { setLogoExtension: '' },
+      ),
+    ).toBe('https://cdn.alteredcore.org/community/assets/logos/MYSET.svg');
   });
 
   it('orders community illustration sources first for FAN_ and custom prints without nonexistent /community/illustrations/ URLs or Equinox fallbacks on FAN_', () => {
@@ -810,7 +837,11 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     commonRender.cleanup();
   });
 
-  it('batches <altered-card> requests via POST /api/cards/batch and emits light-DOM canvas ready marker', async () => {
+  it('does not auto-register <altered-card> or window.AlteredRender on ESM import (A1), and batches once registered', async () => {
+    expect(window.AlteredRender).toBeUndefined();
+    expect(customElements.get('altered-card')).toBeUndefined();
+    registerAlteredCardElement();
+
     const fetchMock = vi.fn(async () => ({
       ok: true,
       json: async () => [

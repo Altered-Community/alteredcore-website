@@ -154,10 +154,10 @@ export class CardRendererService {
   buildUploadFormData(
     bundle: ExportedCardBundle,
     opts: {
-      artConfig: ArtConfig;
+      artConfig?: ArtConfig | null;
       sourceFile?: File | null;
       reason?: string | null;
-    },
+    } = {},
   ): FormData {
     const fd = new FormData();
     for (const lang of PREVIEW_LANGS) {
@@ -171,7 +171,9 @@ export class CardRendererService {
     if (opts.sourceFile) {
       fd.append('source', opts.sourceFile, opts.sourceFile.name);
     }
-    fd.append('artConfig', JSON.stringify(opts.artConfig));
+    if (opts.artConfig != null) {
+      fd.append('artConfig', JSON.stringify(opts.artConfig));
+    }
     if (opts.reason) {
       fd.append('reason', opts.reason);
     }

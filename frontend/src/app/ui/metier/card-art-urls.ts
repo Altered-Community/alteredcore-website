@@ -10,7 +10,7 @@ import {
   uniqueArtUrls as cdnUniqueArtUrls,
   uniqueCardId,
   type CdnResolveOptions,
-} from '@ac/card-renderer';
+} from '@ac/card-renderer/cdn';
 import { assetUrl } from '../../core/asset-url';
 import { runtimeConfig } from '../../core/bootstrap/site-bootstrap.service';
 import { cardLocale } from '../../core/i18n/locale.service';
@@ -85,9 +85,9 @@ export function heroArtSources(ref: string, locale: Locale = cardLocale(), opts?
 }
 
 /**
- * Canonical cropped Hero Portrait Reference URL, delegating to `@ac/card-renderer`:
- * - `FAN_` or `hasCommunityImages`: keeps `_A_`/`_P_` (normalizing only 7-segment `DUSTERCB`) under `{communityCdn}/community/cards/hero/...`
- * - Official Equinox: normalizes `TOP|CB|OP`, `BISE -> CORE`, `A|P -> B` (matching PHP `CardRef::heroPortraitRef()`).
+ * Canonical cropped Hero Portrait Reference URL, delegating to `@ac/card-renderer/cdn`:
+ * - `FAN_` or `hasCommunityImages`: keeps the exact uppercased ref (including `_A_`/`_P_` and 7-segment `DUSTERCB`) under `{communityCdn}/community/cards/hero/...`
+ * - Official Equinox: normalizes 7-segment `DUSTERCB -> DUSTER_A` and `TOP|CB|OP`, `BISE -> CORE`, `A|P -> B` (matching PHP `CardRef::heroPortraitRef()`).
  */
 export function heroPortraitUrl(heroRef: string, opts?: CardImageOptions): string {
   return cdnHeroPortraitUrl(heroRef, cdnOpts(undefined, opts));
