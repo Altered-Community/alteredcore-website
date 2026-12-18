@@ -53,8 +53,18 @@ echo json_encode([
             'canEdit'    => adminHasSection('cardref-catalog') && crProxyHasWritePerm('cardref-catalog', false),
             'canPublish' => adminHasSection('cardref-catalog') && crProxyHasWritePerm('cardref-catalog', true),
         ],
-        'lore'     => ['access' => adminHasSection('cardref-lore')],
-        'rulings'  => ['access' => adminHasSection('cardref-rulings')],
+        'lore' => [
+            'access'  => adminHasSection('cardref-lore'),
+            'canEdit' => adminHasSection('cardref-lore') && crProxyHasWritePerm('cardref-lore', false),
+        ],
+        'rulings' => [
+            'access'  => adminHasSection('cardref-rulings'),
+            'canEdit' => adminHasSection('cardref-rulings') && crProxyHasWritePerm('cardref-rulings', false),
+        ],
+        'history' => [
+            'access'  => adminHasSection('cardref-history'),
+            'canEdit' => adminHasSection('cardref-history') && crProxyHasWritePerm('cardref-history', false),
+        ],
         'releases' => [
             'access'  => adminHasSection('cardref-releases'),
             'canEdit' => adminHasSection('cardref-releases') && crProxyHasWritePerm('cardref-releases', false),
@@ -62,6 +72,14 @@ echo json_encode([
         'index' => [
             'access'  => adminHasSection('cardref-index'),
             'canEdit' => adminHasSection('cardref-index') && crProxyHasWritePerm('cardref-index', false),
+        ],
+        'formats' => [
+            'access'  => adminHasSection('cardref-formats'),
+            'canEdit' => adminHasSection('cardref-formats') && crProxyHasWritePerm('cardref-formats', false),
+        ],
+        'banlists' => [
+            'access'  => adminHasSection('cardref-banlists'),
+            'canEdit' => adminHasSection('cardref-banlists') && crProxyHasWritePerm('cardref-banlists', false),
         ],
     ],
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

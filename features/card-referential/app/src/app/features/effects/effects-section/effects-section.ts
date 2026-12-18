@@ -1,12 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import {
   CARD_LOCALES,
   localizedValue,
   resolveEffectText,
   type CardLocale,
+  type ChangeCategory,
   type EffectFragmentItem,
   type EffectFragmentUsage,
+  type ErrataMode,
   type KeywordEntry,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
@@ -40,6 +43,7 @@ const ALTERED_MARKUP_TOKENS = [
 export class EffectsSection {
   private readonly api = inject(CardApiService);
   protected readonly store = inject(ReferentialStore);
+  protected readonly nav = inject(AdminNavService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
 
@@ -62,6 +66,8 @@ export class EffectsSection {
   protected readonly draftText = signal<Record<string, string>>({});
   protected readonly draftSlot = signal<'MAIN_EFFECT' | 'ECHO_EFFECT' | ''>('');
   protected readonly draftKeyword = signal('');
+  protected readonly category = signal<ChangeCategory>('rewording');
+  protected readonly errataMode = signal<ErrataMode>('auto');
   protected readonly reason = signal('');
   protected readonly saving = signal(false);
   protected readonly focusedLocale = signal<CardLocale>('en_US');
@@ -170,6 +176,8 @@ export class EffectsSection {
     try {
       const body: Record<string, unknown> = {
         reason: this.reason().trim() || null,
+        category: this.category(),
+        errataMode: this.errataMode(),
       };
       if (Object.keys(textPatch).length) body['text'] = textPatch;
       if (this.draftKeyword().trim() !== (sel.keywordReference ?? '')) {

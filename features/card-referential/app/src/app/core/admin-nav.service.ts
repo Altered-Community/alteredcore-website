@@ -1,6 +1,24 @@
 import { Service, inject, signal } from '@angular/core';
 import { ALTERED_CORE } from '../embed/host';
-import type { AdminSectionSlug } from './models';
+import type { AdminSectionSlug, HistorySourceFilter, HistoryStatusFilter } from './models';
+
+export interface HistoryNavFilters {
+  domain: string;
+  level: 1 | 2 | 3 | null;
+  familyId: number | null;
+  printRef: string | null;
+  entityType: string;
+  entityKey: string;
+  status: HistoryStatusFilter;
+  releaseVersion: number | null;
+  category: string;
+  mine: boolean;
+  source: HistorySourceFilter;
+  q: string;
+  page: number;
+  changeId: number | null;
+  batchId: string | null;
+}
 
 export interface AdminNavState {
   section: AdminSectionSlug;
@@ -10,29 +28,90 @@ export interface AdminNavState {
   q: string;
   type: string;
   page: number;
+  history: HistoryNavFilters;
 }
 
 function parseSection(slug: string): AdminSectionSlug {
-  if (slug === 'cardref-effects' || slug === 'cardref-catalog') return slug;
+  if (slug === 'cardref-effects' || slug === 'cardref-catalog' || slug === 'cardref-history') return slug;
   return 'cardref-cards';
+}
+
+function parsePositiveInt(raw: string | null): number | null {
+  return raw && /^\d+$/.test(raw) ? Number(raw) : null;
+}
+
+function parseLevel(raw: string | null): 1 | 2 | 3 | null {
+  if (raw === '1') return 1;
+  if (raw === '2') return 2;
+  if (raw === '3') return 3;
+  return null;
+}
+
+function parseStatus(raw: string | null): HistoryStatusFilter {
+  if (raw === 'draft' || raw === 'published' || raw === 'reverted') return raw;
+  return '';
+}
+
+function parseSource(raw: string | null): HistorySourceFilter {
+  if (raw === 'admin' || raw === 'import') return raw;
+  return '';
+}
+
+function defaultHistoryFilters(): HistoryNavFilters {
+  return {
+    domain: '',
+    level: null,
+    familyId: null,
+    printRef: null,
+    entityType: '',
+    entityKey: '',
+    status: '',
+    releaseVersion: null,
+    category: '',
+    mine: false,
+    source: '',
+    q: '',
+    page: 1,
+    changeId: null,
+    batchId: null,
+  };
 }
 
 function readUrlState(defaultSection: AdminSectionSlug): AdminNavState {
   const sp = new URLSearchParams(window.location.search);
   const sec = sp.get('section');
-  const famRaw = sp.get('family');
-  const familyId = famRaw && /^\d+$/.test(famRaw) ? Number(famRaw) : null;
+  const section = sec ? parseSection(sec) : defaultSection;
+  const familyId = parsePositiveInt(sp.get('family'));
   const printRef = sp.get('print')?.trim() || null;
   const creating = sp.get('new') === '1';
-  const pageRaw = sp.get('page');
+  const pageRaw = parsePositiveInt(sp.get('page'));
+  const page = pageRaw ? Math.max(1, pageRaw) : 1;
+
   return {
-    section: sec ? parseSection(sec) : defaultSection,
+    section,
     familyId,
     printRef,
     creating,
     q: sp.get('q') ?? '',
     type: sp.get('type') ?? '',
-    page: pageRaw && /^\d+$/.test(pageRaw) ? Math.max(1, Number(pageRaw)) : 1,
+    page,
+    history: {
+      domain: sp.get('domain')?.trim() ?? '',
+      level: parseLevel(sp.get('level')),
+      familyId,
+      printRef,
+      entityType: sp.get('entityType')?.trim() ?? '',
+      entityKey: sp.get('entityKey')?.trim() ?? '',
+      status: parseStatus(sp.get('status')),
+      releaseVersion: parsePositiveInt(sp.get('release')),
+      category: sp.get('category')?.trim() ?? '',
+      mine: sp.get('mine') === '1',
+      source: parseSource(sp.get('source')),
+      q: sp.get('q') ?? '',
+      page,
+      changeId: parsePositiveInt(sp.get('change')),
+      batchId: sp.get('batch')?.trim() || null,
+    },
   };
 }
 
@@ -81,6 +160,7 @@ export class AdminNavService {
   openSearch(q?: string, type?: string, page = 1): void {
     const cur = this.state();
     this.navigate({
+      ...cur,
       section: 'cardref-cards',
       familyId: null,
       printRef: null,
@@ -89,6 +169,40 @@ export class AdminNavService {
       type: type ?? cur.type,
       page,
     });
+  }
+
+  openHistory(patch: Partial<HistoryNavFilters> = {}): void {
+    const cur = this.state();
+    const nextHistory: HistoryNavFilters = {
+      ...cur.history,
+      ...patch,
+    };
+    this.navigate({
+      ...cur,
+      section: 'cardref-history',
+      history: nextHistory,
+    });
+  }
+
+  resetHistoryFilters(): void {
+    const cur = this.state();
+    this.navigate({
+      ...cur,
+      section: 'cardref-history',
+      history: defaultHistoryFilters(),
+    });
+  }
+
+  openHistoryChange(changeId: number): void {
+    this.openHistory({ changeId, batchId: null });
+  }
+
+  openHistoryBatch(batchId: string): void {
+    this.openHistory({ batchId, changeId: null });
+  }
+
+  closeHistoryDetail(): void {
+    this.openHistory({ changeId: null, batchId: null });
   }
 
   syncPrintUrl(familyId: number, printRef: string): void {
@@ -116,14 +230,35 @@ export class AdminNavService {
     this.state.set(next);
     const usp = new URLSearchParams();
     usp.set('section', next.section);
-    if (next.creating) usp.set('new', '1');
-    if (next.familyId) usp.set('family', String(next.familyId));
-    if (next.printRef) usp.set('print', next.printRef);
-    if (!next.familyId && !next.printRef && !next.creating) {
-      if (next.q) usp.set('q', next.q);
-      if (next.type) usp.set('type', next.type);
-      if (next.page > 1) usp.set('page', String(next.page));
+
+    if (next.section === 'cardref-history') {
+      const h = next.history;
+      if (h.changeId) usp.set('change', String(h.changeId));
+      if (h.batchId) usp.set('batch', h.batchId);
+      if (h.domain) usp.set('domain', h.domain);
+      if (h.level) usp.set('level', String(h.level));
+      if (h.familyId) usp.set('family', String(h.familyId));
+      if (h.printRef) usp.set('print', h.printRef);
+      if (h.entityType) usp.set('entityType', h.entityType);
+      if (h.entityKey) usp.set('entityKey', h.entityKey);
+      if (h.status) usp.set('status', h.status);
+      if (h.releaseVersion) usp.set('release', String(h.releaseVersion));
+      if (h.category) usp.set('category', h.category);
+      if (h.mine) usp.set('mine', '1');
+      if (h.source) usp.set('source', h.source);
+      if (h.q) usp.set('q', h.q);
+      if (h.page > 1 && !h.changeId && !h.batchId) usp.set('page', String(h.page));
+    } else {
+      if (next.creating) usp.set('new', '1');
+      if (next.familyId) usp.set('family', String(next.familyId));
+      if (next.printRef) usp.set('print', next.printRef);
+      if (!next.familyId && !next.printRef && !next.creating) {
+        if (next.q) usp.set('q', next.q);
+        if (next.type) usp.set('type', next.type);
+        if (next.page > 1) usp.set('page', String(next.page));
+      }
     }
+
     const url = `${window.location.pathname}?${usp.toString()}`;
     window.history.pushState(null, '', url);
   }

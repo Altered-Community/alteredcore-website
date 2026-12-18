@@ -7,10 +7,11 @@ import { ToastService } from '../../ui/toast/toast.service';
 import { CardsSection } from '../cards/cards-section/cards-section';
 import { CatalogSection } from '../catalog/catalog-section/catalog-section';
 import { EffectsSection } from '../effects/effects-section/effects-section';
+import { HistorySection } from '../history/history-section/history-section';
 
 @Component({
   selector: 'ac-cardref-admin',
-  imports: [AcIcon, CardsSection, EffectsSection, CatalogSection, ConfirmDialog],
+  imports: [AcIcon, CardsSection, EffectsSection, CatalogSection, HistorySection, ConfirmDialog],
   templateUrl: './admin-shell.html',
   styleUrl: './admin-shell.scss',
 })

@@ -22,21 +22,24 @@ function crProxyMatchRoute(string $method, string $path): ?array
 
     if ($method === 'GET') {
         $reads = [
-            '#^/api/referentials$#'                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
-            '#^/api/artists$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-catalog']],
-            '#^/api/families$#'                                   => ['section' => 'cardref-cards'],
-            '#^/api/families/\d+$#'                               => ['section' => 'cardref-cards'],
+            '#^/api/referentials$#'                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history', 'cardref-releases']],
+            '#^/api/artists$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-catalog', 'cardref-history']],
+            '#^/api/families$#'                                   => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history']],
+            '#^/api/families/\d+$#'                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history']],
             '#^/api/families/\d+/uniques$#'                       => ['section' => 'cardref-cards'],
-            '#^/api/families/\d+/history$#'                       => ['section' => 'cardref-cards'],
-            '#^/api/cards/[A-Za-z0-9_-]+$#'                       => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
+            '#^/api/families/\d+/history$#'                       => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history']],
+            '#^/api/cards/[A-Za-z0-9_-]+$#'                       => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/sets/[A-Za-z0-9]+/prints$#'                   => ['section' => 'cardref-cards'],
             '#^/api/admin/sets/[A-Za-z0-9]+/next-number$#'        => ['section' => 'cardref-cards'],
             '#^/api/admin/prints/stale$#'                         => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
             '#^/api/admin/effect-fragments$#'                     => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
             '#^/api/admin/effect-fragments/-?\d+/usage$#'         => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
-            '#^/api/admin/changes$#'                              => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog']],
-            '#^/api/admin/releases$#'                             => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
-            '#^/api/admin/releases/\d+$#'                         => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
+            '#^/api/admin/changes$#'                              => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history']],
+            '#^/api/admin/history$#'                              => ['section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+            '#^/api/admin/history/changes/\d+$#'                  => ['section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+            '#^/api/admin/history/batches/[0-9a-fA-F-]{36}$#'     => ['section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+            '#^/api/admin/releases$#'                             => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
+            '#^/api/admin/releases/\d+$#'                         => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/admin/search-index$#'                         => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index']],
             '#^/api/admin/search-index/\d+$#'                     => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index']],
         ];
@@ -119,6 +122,90 @@ function crProxyHasWritePerm(string $section, bool $publish = false): bool
         return true;
     }
     return crProxyEvaluateWritePerm(adminGetUserGroup(), $section, $publish);
+}
+
+/**
+ * Pure revert permission evaluator: the admin must be able to edit EVERY owning section of the
+ * reverted change(s), plus publish on cardref-cards if the revert restores isPublic = true.
+ * Returns null when allowed, or a structured error array when denied.
+ *
+ * @param array<string, mixed>|null $group
+ * @param list<string>              $owningSections
+ * @return array{code: string, detail: string}|null
+ */
+function crProxyEvaluateRevertPerms(?array $group, array $owningSections, bool $requiresPublishPerm): ?array
+{
+    if ($owningSections === []) {
+        return ['code' => 'forbidden', 'detail' => 'No owning section resolved for revert target.'];
+    }
+    foreach ($owningSections as $sec) {
+        if (!is_string($sec) || !crProxyEvaluateWritePerm($group, $sec, false)) {
+            return ['code' => 'forbidden', 'detail' => 'Missing edit permission for section ' . (string) $sec];
+        }
+    }
+    if ($requiresPublishPerm && !crProxyEvaluateWritePerm($group, 'cardref-cards', true)) {
+        return ['code' => 'publish_forbidden', 'detail' => 'Restoring isPublic = true requires publish permission on cardref-cards.'];
+    }
+    return null;
+}
+
+/**
+ * Checks revert permissions for the current admin session.
+ *
+ * @param list<string> $owningSections
+ * @return array{code: string, detail: string}|null
+ */
+function crProxyCheckRevertPerms(array $owningSections, bool $requiresPublishPerm): ?array
+{
+    if (session_status() === PHP_SESSION_NONE) session_start();
+    if (adminSessionIsValid() && !saIsPreviewingGroup()) {
+        return null;
+    }
+    return crProxyEvaluateRevertPerms(adminGetUserGroup(), $owningSections, $requiresPublishPerm);
+}
+
+/**
+ * Executes a JSON HTTP request to CardApi and returns status + raw/decoded payload without exiting.
+ *
+ * @return array{status: int, raw: string, data: array<string, mixed>|null, error: string}
+ */
+function crProxyCallJson(string $method, string $path, array $query = [], ?string $rawBody = null): array
+{
+    crProxyRequireConfigured();
+    if (session_status() === PHP_SESSION_NONE) session_start();
+
+    $headers = array_merge(
+        ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
+        crActorHeaders($_SESSION)
+    );
+    $ch = curl_init();
+    $options = [
+        CURLOPT_URL            => crUrl($path, $query),
+        CURLOPT_CUSTOMREQUEST  => $method,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT        => 30,
+    ];
+    if ($rawBody !== null && $rawBody !== '') {
+        $headers[] = 'Content-Type: application/json';
+        $options[CURLOPT_POSTFIELDS] = $rawBody;
+    }
+    $options[CURLOPT_HTTPHEADER] = $headers;
+    curl_setopt_array($ch, $options);
+
+    $response = curl_exec($ch);
+    $status   = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErr  = curl_error($ch);
+    unset($ch);
+
+    $raw = is_string($response) ? $response : '';
+    $decoded = $raw !== '' ? json_decode($raw, true) : null;
+    return [
+        'status' => $status,
+        'raw'    => $raw,
+        'data'   => is_array($decoded) ? $decoded : null,
+        'error'  => $curlErr,
+    ];
 }
 
 function crProxyJsonError(int $status, string $error, ?string $detail = null): never

@@ -199,22 +199,29 @@ echo crErrors($errors);
 
 if ($tab === 'pending'):
     ?>
-    <form method="get" action="<?= h(BASE_URL . '/admin/feature') ?>" class="ac-row ac-row--lg">
-        <input type="hidden" name="section" value="<?= h(CR_SECTION_RELEASES) ?>">
-        <div class="ac-field">
-            <label class="ac-field__label" for="cr-type"><?= h(crT('entity_type')) ?></label>
-            <select class="ac-select" id="cr-type" name="type" onchange="this.form.submit()">
-                <option value=""><?= h(crT('all_entities')) ?></option>
-                <?php foreach (CR_ENTITY_TYPES as $t): ?>
-                <option value="<?= h($t) ?>"<?= $t === $entityType ? ' selected' : '' ?>><?= h(crT('entity_' . $t)) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <?php if ($actorId !== ''): ?>
-        <label class="ac-check"><input type="checkbox" name="mine" value="1"<?= $mine ? ' checked' : '' ?> onchange="this.form.submit()"> <?= h(crT('only_mine')) ?></label>
+    <div class="ac-row ac-row--between ac-row--wrap">
+        <form method="get" action="<?= h(BASE_URL . '/admin/feature') ?>" class="ac-row ac-row--lg">
+            <input type="hidden" name="section" value="<?= h(CR_SECTION_RELEASES) ?>">
+            <div class="ac-field">
+                <label class="ac-field__label" for="cr-type"><?= h(crT('entity_type')) ?></label>
+                <select class="ac-select" id="cr-type" name="type" onchange="this.form.submit()">
+                    <option value=""><?= h(crT('all_entities')) ?></option>
+                    <?php foreach (CR_ENTITY_TYPES as $t): ?>
+                    <option value="<?= h($t) ?>"<?= $t === $entityType ? ' selected' : '' ?>><?= h(crT('entity_' . $t)) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <?php if ($actorId !== ''): ?>
+            <label class="ac-check"><input type="checkbox" name="mine" value="1"<?= $mine ? ' checked' : '' ?> onchange="this.form.submit()"> <?= h(crT('only_mine')) ?></label>
+            <?php endif; ?>
+            <noscript><button type="submit" class="ac-button ac-button--secondary ac-button--sm"><?= h(crT('filter')) ?></button></noscript>
+        </form>
+        <?php if (adminHasSection('cardref-history')): ?>
+            <a class="ac-button ac-button--secondary ac-button--sm" href="<?= h(crAdminUrl('cardref-history', ['status' => 'draft'])) ?>">
+                <?= ac_icon('history', 'ac-icon--14') ?> <?= h(crT('view_in_history')) ?>
+            </a>
         <?php endif; ?>
-        <noscript><button type="submit" class="ac-button ac-button--secondary ac-button--sm"><?= h(crT('filter')) ?></button></noscript>
-    </form>
+    </div>
     <?php
     $changes = $res['changes'];
     if (!$changes['ok']) {
@@ -247,7 +254,15 @@ else:
                     </td>
                     <td><?= h((string) ($r['actor'] ?? '')) ?></td>
                     <td><?= h(crDate($r['publishedAt'] ?? null) ?: crDate($r['createdAt'] ?? null)) ?></td>
-                    <td class="ac-table__num"><?= ($r['status'] ?? '') === 'Published' ? (int) ($r['changeCount'] ?? 0) : '' ?></td>
+                    <td class="ac-table__num">
+                        <?php if (($r['status'] ?? '') === 'Published'): ?>
+                            <?php if (adminHasSection('cardref-history')): ?>
+                                <a href="<?= h(crAdminUrl('cardref-history', ['release' => $v])) ?>" title="<?= h(crT('view_in_history')) ?>"><?= (int) ($r['changeCount'] ?? 0) ?></a>
+                            <?php else: ?>
+                                <?= (int) ($r['changeCount'] ?? 0) ?>
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    </td>
                     <td>
                         <?php if (($r['status'] ?? '') === 'Published'): ?>
                         <a href="<?= h($repo . '/releases/tag/v' . $v) ?>" target="_blank" rel="noopener"><?= ac_icon('tag', 'ac-icon--14') ?> v<?= $v ?></a>

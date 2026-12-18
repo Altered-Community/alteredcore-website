@@ -4,8 +4,15 @@ require_once __DIR__ . '/../includes/proxy.php';
 require_once __DIR__ . '/../includes/spa-host.php';
 
 // Route allowlist & section mapping
-assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history', 'cardref-releases']],
     crProxyMatchRoute('GET', '/api/referentials'), 'proxy: GET /api/referentials');
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+    crProxyMatchRoute('GET', '/api/admin/history'), 'proxy: GET /api/admin/history');
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+    crProxyMatchRoute('GET', '/api/admin/history/changes/42'), 'proxy: GET history change detail');
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+    crProxyMatchRoute('GET', '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001'), 'proxy: GET history batch detail');
+assertSame(null, crProxyMatchRoute('POST', '/api/admin/history/changes/42/revert'), 'proxy: direct revert route blocked in generic proxy (must use api/revert.php)');
 assertSame(['write' => false, 'section' => 'cardref-cards'],
     crProxyMatchRoute('GET', '/api/admin/sets/CORE/next-number'), 'proxy: GET next-number');
 assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
@@ -47,6 +54,13 @@ assertSame(true,  crProxyEvaluateWritePerm($roGroup, 'cardref-cards', false),   
 assertSame(false, crProxyEvaluateWritePerm($roGroup, 'cardref-cards', true),     'write perm: non-publisher cannot publish');
 assertSame(false, crProxyEvaluateWritePerm($roGroup, 'cardref-catalog', false),  'write perm: readonly-all cannot edit unowned section');
 assertSame(false, crProxyEvaluateWritePerm(null, 'cardref-cards', false),        'write perm: null group denied');
+
+// Revert multi-section & publish permission evaluation
+assertSame(null, crProxyEvaluateRevertPerms($superGroup, ['cardref-cards', 'cardref-effects'], false), 'revert perm: allowed when all owning sections editable');
+assertSame(null, crProxyEvaluateRevertPerms($superGroup, ['cardref-cards'], true),                     'revert perm: publisher can restore isPublic=true');
+assertSame('publish_forbidden', crProxyEvaluateRevertPerms($roGroup, ['cardref-cards'], true)['code'] ?? null, 'revert perm: non-publisher blocked when restoring isPublic=true');
+assertSame('forbidden', crProxyEvaluateRevertPerms($roGroup, ['cardref-cards', 'cardref-catalog'], false)['code'] ?? null, 'revert perm: blocked if any owning section not editable');
+assertSame('forbidden', crProxyEvaluateRevertPerms($superGroup, [], false)['code'] ?? null,            'revert perm: empty owningSections fails closed');
 
 // SPA admin manifest resolution
 $tmpDir = sys_get_temp_dir() . '/ac-cardref-admin-spa-' . getmypid();

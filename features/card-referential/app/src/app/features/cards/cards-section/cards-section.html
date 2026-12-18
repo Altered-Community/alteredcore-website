@@ -10,6 +10,12 @@
       </p>
     </div>
     <div class="ac-page-header__actions">
+      @if (store.context()?.sections?.history?.access && mode() !== 'forge') {
+        <a class="ac-button ac-button--secondary" [href]="nav.phpSectionUrl('cardref-history', { domain: 'cards' })">
+          <ac-icon name="history" />
+          <ng-container i18n="@@links.history">Historique</ng-container>
+        </a>
+      }
       @if (canAccessReleases() && mode() !== 'forge') {
         <a
           [class]="releaseBadgeCount() > 0 ? 'ac-button' : 'ac-button ac-button--secondary'"

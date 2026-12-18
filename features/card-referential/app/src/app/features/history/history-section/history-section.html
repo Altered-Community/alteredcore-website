@@ -1,0 +1,347 @@
+<div class="ac-stack">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title">
+        <ac-icon name="history" [size]="24" />
+        <ng-container i18n="@@history.title">Référentiel · Historique</ng-container>
+      </h1>
+      <p class="ac-page-header__subtitle" i18n="@@history.subtitle">
+        Suivre les modifications en cours (brouillons) et publiées par domaine et par niveau, inspecter les écarts et annuler proprement une action.
+      </p>
+    </div>
+    <div class="ac-row ac-row--wrap">
+      @if (draftCount() > 0 && !isDetailMode()) {
+        <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="setStatus(filters().status === 'draft' ? '' : 'draft')">
+          <span class="ac-badge ac-badge--orange">{{ draftCount() }}</span>
+          <ng-container i18n="@@history.draftsPending">brouillon(s) en cours</ng-container>
+        </button>
+      }
+      @if (store.context()?.sections?.releases?.access) {
+        <a class="ac-button ac-button--secondary ac-button--sm" [href]="nav.phpSectionUrl('cardref-releases')">
+          <ac-icon name="git-branch" [size]="14" />
+          <ng-container i18n="@@links.releases">Releases</ng-container>
+        </a>
+      }
+    </div>
+  </header>
+
+  @if (isDetailMode()) {
+    <!-- Shareable single-change or batch detail view -->
+    <div class="ac-row ac-row--between ac-row--wrap">
+      <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="nav.closeHistoryDetail()">
+        <ac-icon name="arrow-left" [size]="15" />
+        <ng-container i18n="@@history.backToList">Retour à l’historique</ng-container>
+      </button>
+      <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="copyCurrentUrl()">
+        <ac-icon name="copy" [size]="14" />
+        <ng-container i18n="@@history.copyLink">Copier le lien</ng-container>
+      </button>
+    </div>
+
+    @if (detailLoading()) {
+      <div class="ac-stack" aria-busy="true">
+        <span class="ac-skeleton ac-skeleton--title" style="--ac-skeleton-width: 35%"></span>
+        <span class="ac-skeleton ac-skeleton--panel" style="height: 36vh"></span>
+      </div>
+    } @else if (detailError(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ err }}</p></div>
+      </div>
+    } @else if (changeDetail(); as cd) {
+      <section class="ac-card">
+        <ac-change-detail
+          [batch]="cd.batch"
+          [focusChangeId]="cd.change.id"
+          [revertedTarget]="cd.revertedTarget"
+          [revertedBy]="cd.revertedBy"
+          (reverted)="onDetailReverted($event)"
+          (openChange)="nav.openHistoryChange($event)"
+          (openBatch)="nav.openHistoryBatch($event)"
+        />
+      </section>
+    } @else if (batchDetail(); as bd) {
+      <section class="ac-card">
+        <ac-change-detail
+          [batch]="bd.batch"
+          [revertedTargets]="bd.revertedTargets"
+          [revertedBy]="bd.revertedBy"
+          (reverted)="onDetailReverted($event)"
+          (openChange)="nav.openHistoryChange($event)"
+          (openBatch)="nav.openHistoryBatch($event)"
+        />
+      </section>
+    }
+  } @else {
+    <!-- Domain tabs -->
+    <nav class="ac-tabs ac-tabs--underline" i18n-aria-label="@@history.domainsAria" aria-label="Domaines de l’historique">
+      <button type="button" [attr.aria-current]="filters().domain === '' ? 'page' : null" (click)="setDomain('')" i18n="@@common.all">
+        Tous
+      </button>
+      <button type="button" [attr.aria-current]="filters().domain === 'cards' ? 'page' : null" (click)="setDomain('cards')" i18n="@@history.domainCards">
+        Cartes
+      </button>
+      <button type="button" [attr.aria-current]="filters().domain === 'effects' ? 'page' : null" (click)="setDomain('effects')" i18n="@@history.domainEffects">
+        Effets &amp; Rappels
+      </button>
+      <button type="button" [attr.aria-current]="filters().domain === 'catalog' ? 'page' : null" (click)="setDomain('catalog')" i18n="@@history.domainCatalog">
+        Catalogue
+      </button>
+      <button type="button" [attr.aria-current]="filters().domain === 'lore_rulings' ? 'page' : null" (click)="setDomain('lore_rulings')" i18n="@@history.domainLoreRulings">
+        Lore &amp; Q&amp;R
+      </button>
+      <button type="button" [attr.aria-current]="filters().domain === 'formats_banlists' ? 'page' : null" (click)="setDomain('formats_banlists')" i18n="@@history.domainFormatsBanlists">
+        Formats &amp; Banlists
+      </button>
+    </nav>
+
+    <!-- Card-level sub-filters (mirrors card-forge L1/L2/L3) -->
+    @if (showCardLevels()) {
+      <div class="ac-row ac-row--wrap cr-level-bar">
+        <button type="button" class="ac-chip" [attr.aria-pressed]="filters().level === null" (click)="setLevel(null)" i18n="@@history.allLevels">
+          Tous les niveaux
+        </button>
+        <button type="button" class="ac-chip" [attr.aria-pressed]="filters().level === 1" (click)="setLevel(1)" i18n="@@history.level1Chip">
+          Niv. 1 · Famille
+        </button>
+        <button type="button" class="ac-chip" [attr.aria-pressed]="filters().level === 2" (click)="setLevel(2)" i18n="@@history.level2Chip">
+          Niv. 2 · Variante (stats / effets)
+        </button>
+        <button type="button" class="ac-chip" [attr.aria-pressed]="filters().level === 3" (click)="setLevel(3)" i18n="@@history.level3Chip">
+          Niv. 3 · Édition (art / flags)
+        </button>
+      </div>
+    }
+
+    <!-- Active target scope chip (family / print / entity) -->
+    @if (filters().familyId || filters().printRef || filters().entityKey) {
+      <div class="ac-row ac-row--wrap">
+        <span class="ac-badge ac-badge--blue">
+          @if (filters().printRef) {
+            <ng-container i18n="@@history.scopedPrint">Filtre édition : {{ filters().printRef }}</ng-container>
+          } @else if (filters().familyId) {
+            <ng-container i18n="@@history.scopedFamily">Filtre famille : #{{ filters().familyId }}</ng-container>
+          } @else {
+            {{ filters().entityType }} · {{ filters().entityKey }}
+          }
+        </span>
+        @if (filters().familyId) {
+          <a class="ac-button ac-button--ghost ac-button--sm" [href]="nav.phpSectionUrl('cardref-cards', { family: filters().familyId, print: filters().printRef })">
+            <ac-icon name="layers" [size]="14" />
+            <ng-container i18n="@@history.backToCard">Retour à la carte</ng-container>
+          </a>
+        }
+        <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="clearCardScope()">
+          <ac-icon name="x" [size]="14" />
+          <ng-container i18n="@@history.clearScope">Retirer ce filtre</ng-container>
+        </button>
+      </div>
+    }
+
+    <!-- Filters bar -->
+    <form class="ac-card ac-stack ac-stack--sm" (submit)="submitSearch($event)">
+      <div class="cr-history-filters">
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-hist-status" i18n="@@history.filterStatus">Statut</label>
+          <select id="cr-hist-status" class="ac-select" [value]="filters().status" (change)="setStatus($any($event.target).value)">
+            <option value="" i18n="@@history.statusAll">Tous (Draft + Publiées)</option>
+            <option value="draft" i18n="@@history.statusDraft">En cours (Draft)</option>
+            <option value="published" i18n="@@history.statusPublished">Publiées</option>
+            <option value="reverted" i18n="@@history.statusReverted">Annulées</option>
+          </select>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-hist-rel" i18n="@@history.filterRelease">Release</label>
+          <select id="cr-hist-rel" class="ac-select" [value]="filters().releaseVersion ?? ''" (change)="setRelease($any($event.target).value)">
+            <option value="" i18n="@@history.allReleases">Toutes les releases</option>
+            @for (r of publishedReleases(); track r.version) {
+              <option [value]="r.version">v{{ r.version }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-hist-cat" i18n="@@history.filterCategory">Catégorie</label>
+          <select id="cr-hist-cat" class="ac-select" [value]="filters().category" (change)="setCategory($any($event.target).value)">
+            <option value="" i18n="@@common.all">Tous</option>
+            <option value="form" i18n="@@category.form">Forme</option>
+            <option value="rewording" i18n="@@category.rewording">Reformulation</option>
+            <option value="correction" i18n="@@category.correction">Correction</option>
+            <option value="balancing" i18n="@@category.balancing">Équilibrage</option>
+          </select>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-hist-src" i18n="@@history.filterSource">Source</label>
+          <select id="cr-hist-src" class="ac-select" [value]="filters().source" (change)="setSource($any($event.target).value)">
+            <option value="" i18n="@@common.all">Tous</option>
+            <option value="admin" i18n="@@history.sourceAdmin">Éditions admin</option>
+            <option value="import" i18n="@@history.sourceImport">Imports système</option>
+          </select>
+        </div>
+
+        <div class="ac-field cr-history-filters__search">
+          <label class="ac-field__label" for="cr-hist-q" i18n="@@common.search">Recherche</label>
+          <div class="ac-input-icon">
+            <ac-icon name="search" />
+            <input
+              id="cr-hist-q"
+              type="search"
+              class="ac-input"
+              [value]="searchInput()"
+              (input)="searchInput.set($any($event.target).value)"
+              i18n-placeholder="@@history.searchPlaceholder"
+              placeholder="Carte, référence, motif, auteur, #id…"
+            />
+          </div>
+        </div>
+
+        <button type="submit" class="ac-button" i18n="@@common.searchAction">Rechercher</button>
+      </div>
+
+      <div class="ac-row ac-row--between ac-row--wrap">
+        <div class="ac-row ac-row--wrap">
+          @if (store.context()?.actorId) {
+            <label class="ac-check">
+              <input type="checkbox" [checked]="filters().mine" (change)="setMine($any($event.target).checked)" />
+              <span class="ac-text-small" i18n="@@history.onlyMine">Mes modifications uniquement</span>
+            </label>
+          }
+        </div>
+        @if (hasActiveFilters()) {
+          <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="nav.resetHistoryFilters()">
+            <ac-icon name="x" [size]="14" />
+            <ng-container i18n="@@history.resetFilters">Réinitialiser les filtres</ng-container>
+          </button>
+        }
+      </div>
+    </form>
+
+    @if (error(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ err }}</p></div>
+      </div>
+    } @else if (loading()) {
+      <div class="ac-stack" aria-busy="true">
+        <span class="ac-skeleton ac-skeleton--panel" style="height: 36vh"></span>
+      </div>
+    } @else {
+      <p class="ac-text-small ac-text-muted mb-0" i18n="@@history.count">{{ total() }} action(s)</p>
+
+      @if (items().length === 0) {
+        <div class="ac-card ac-empty">
+          <ac-icon name="history" [size]="32" />
+          <p class="ac-empty__title" i18n="@@history.empty">Aucune modification trouvée pour ces critères.</p>
+        </div>
+      } @else {
+        <div class="ac-stack ac-stack--sm">
+          @for (item of items(); track item.actionId) {
+            <article class="ac-card cr-action-card" [class.cr-action-card--reverted]="item.isReverted">
+              <div class="cr-action-card__row">
+                <button
+                  type="button"
+                  class="cr-action-card__main"
+                  [attr.aria-expanded]="expandedActionId() === item.actionId"
+                  (click)="toggleExpand(item.actionId)"
+                >
+                  <div class="ac-row ac-row--wrap cr-action-card__badges">
+                    @if (item.isDraft) {
+                      <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">Draft</span>
+                    } @else if (item.releaseVersion) {
+                      <span class="ac-badge ac-badge--green">v{{ item.releaseVersion }}</span>
+                    }
+                    <span class="ac-tag">{{ domainLabel(item.domain) }}</span>
+                    @if (item.cardLevel) {
+                      <span class="ac-tag">{{ levelLabel(item.cardLevel) }}</span>
+                    }
+                    @if (item.category) {
+                      <span class="ac-tag" [class.ac-tag--orange]="item.category === 'correction' || item.category === 'balancing'">
+                        {{ categoryLabel(item.category) }}
+                      </span>
+                    }
+                    @if (item.changeCount > 1) {
+                      <span class="ac-badge">{{ item.changeCount }}×</span>
+                    }
+                    @if (item.isRevertAction) {
+                      <span class="ac-badge ac-badge--blue" i18n="@@history.badgeRevertAction">Annulation</span>
+                    }
+                    @if (item.isReverted) {
+                      <span class="ac-tag" i18n="@@history.badgeReverted">Annulée</span>
+                    }
+                    @if (item.errataImpact) {
+                      <span class="ac-badge ac-badge--orange" i18n="@@history.badgeErrataShort">Érratée</span>
+                    }
+                  </div>
+
+                  <div class="cr-action-card__headline">
+                    <strong>{{ item.targetLabel }}</strong>
+                    <span class="ac-text-muted">— {{ item.summary }}</span>
+                  </div>
+
+                  <div class="ac-text-caption ac-text-muted cr-action-card__sub">
+                    <span>#{{ item.primaryChangeId }}</span>
+                    <span>·</span>
+                    <span>{{ item.actor }}</span>
+                    <span>·</span>
+                    <span>{{ item.createdAt | date: 'yyyy-MM-dd HH:mm' }}</span>
+                    @if (item.reason) {
+                      <span>·</span>
+                      <span class="cr-action-card__reason">« {{ item.reason }} »</span>
+                    }
+                  </div>
+                </button>
+
+                <div class="cr-action-card__actions ac-row">
+                  <button
+                    type="button"
+                    class="ac-button ac-button--secondary ac-button--sm"
+                    (click)="openItemDetail(item)"
+                  >
+                    <ac-icon name="eye" [size]="14" />
+                    <ng-container i18n="@@history.openDetail">Détails</ng-container>
+                  </button>
+                  <button
+                    type="button"
+                    class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
+                    [attr.aria-label]="expandedActionId() === item.actionId ? 'Replier' : 'Déplier'"
+                    (click)="toggleExpand(item.actionId)"
+                  >
+                    <ac-icon [name]="expandedActionId() === item.actionId ? 'chevron-up' : 'chevron-down'" [size]="16" />
+                  </button>
+                </div>
+              </div>
+
+              @if (expandedActionId() === item.actionId) {
+                <div class="cr-action-card__expand">
+                  <ac-change-detail
+                    [batch]="item"
+                    [compact]="true"
+                    (reverted)="onListReverted()"
+                    (openChange)="nav.openHistoryChange($event)"
+                    (openBatch)="nav.openHistoryBatch($event)"
+                  />
+                </div>
+              }
+            </article>
+          }
+        </div>
+
+        @if (totalPages() > 1) {
+          <nav class="ac-row ac-row--between" aria-label="Pagination">
+            <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="filters().page <= 1" (click)="goToPage(filters().page - 1)">
+              <ac-icon name="chevron-left" [size]="14" />
+              <ng-container i18n="@@common.prev">Précédent</ng-container>
+            </button>
+            <span class="ac-text-small ac-text-muted">{{ filters().page }} / {{ totalPages() }}</span>
+            <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="filters().page >= totalPages()" (click)="goToPage(filters().page + 1)">
+              <ng-container i18n="@@common.next">Suivant</ng-container>
+              <ac-icon name="chevron-right" [size]="14" />
+            </button>
+          </nav>
+        }
+      }
+    }
+  }
+</div>

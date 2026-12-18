@@ -37,6 +37,12 @@
             <ng-container i18n="@@links.rulings">Q&amp;R</ng-container>
           </a>
         }
+        @if (store.context()?.sections?.history?.access) {
+          <a class="ac-button ac-button--secondary ac-button--sm" [href]="historyUrl()">
+            <ac-icon name="history" [size]="14" />
+            <ng-container i18n="@@links.history">Historique</ng-container>
+          </a>
+        }
         @if (store.context()?.sections?.releases?.access) {
           <a
             [class]="releaseBadgeCount() > 0 ? 'ac-button ac-button--sm' : 'ac-button ac-button--secondary ac-button--sm'"
@@ -161,7 +167,15 @@
                 <ac-icon name="image" [size]="15" />
                 <span i18n="@@forge.level3Eyebrow">Illustration et édition</span>
               </h3>
-              <span class="cr-level__meta"><code>{{ pr.reference }}</code></span>
+              <div class="ac-row ac-row--wrap cr-level__right">
+                <span class="cr-level__meta"><code>{{ pr.reference }}</code></span>
+                @if (store.context()?.sections?.history?.access) {
+                  <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(3)">
+                    <ac-icon name="history" [size]="13" />
+                    <ng-container i18n="@@links.history">Historique</ng-container>
+                  </a>
+                }
+              </div>
             </header>
             <div class="cr-level__body ac-stack">
               <details class="cr-impact-bar">
@@ -226,6 +240,10 @@
                   <label class="ac-check">
                     <input type="checkbox" [disabled]="!canEdit()" [checked]="l3Ownerless()" (change)="l3Ownerless.set($any($event.target).checked)" />
                     <span i18n="@@flags.ownerless">Sans propriété (Ownerless)</span>
+                  </label>
+                  <label class="ac-check">
+                    <input type="checkbox" [disabled]="!canEdit()" [checked]="l3Errated()" (change)="l3Errated.set($any($event.target).checked)" />
+                    <span i18n="@@flags.errated">Érratée</span>
                   </label>
                 </div>
               </div>
@@ -311,7 +329,15 @@
                 <ac-icon name="sparkles" [size]="15" />
                 <span i18n="@@forge.level2Eyebrow">Variante de jeu</span>
               </h3>
-              <span class="cr-level__meta">{{ pr.factionReference }} · {{ activeRaritySegment() }}</span>
+              <div class="ac-row ac-row--wrap cr-level__right">
+                <span class="cr-level__meta">{{ pr.factionReference }} · {{ activeRaritySegment() }}</span>
+                @if (store.context()?.sections?.history?.access) {
+                  <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(2)">
+                    <ac-icon name="history" [size]="13" />
+                    <ng-container i18n="@@links.history">Historique</ng-container>
+                  </a>
+                }
+              </div>
             </header>
             <div class="cr-level__body ac-stack">
               <details class="cr-impact-bar">
@@ -501,19 +527,40 @@
             }
             </div>
             @if (canEdit()) {
-              <footer class="cr-level__footer ac-row ac-row--between">
-                <input
-                  class="ac-input cr-reason-inline"
-                  maxlength="500"
-                  [value]="l2Reason()"
-                  (input)="l2Reason.set($any($event.target).value)"
-                  i18n-placeholder="@@common.reasonPlaceholder"
-                  placeholder="Motif (facultatif)"
-                />
-                <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel2()">
-                  <ac-icon [name]="savingLevel() === 2 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 2" />
-                  <ng-container i18n="@@forge.save">Enregistrer</ng-container>
-                </button>
+              <footer class="cr-level__footer ac-stack ac-stack--sm">
+                <div class="ac-row ac-row--wrap cr-errata-controls">
+                  <div class="ac-field cr-footer-select">
+                    <label class="ac-field__label" for="cr-l2-cat" i18n="@@forge.changeCategory">Type de modification</label>
+                    <select id="cr-l2-cat" class="ac-select" [value]="l2Category()" (change)="l2Category.set($any($event.target).value)">
+                      <option value="correction" i18n="@@category.correction">Correction</option>
+                      <option value="balancing" i18n="@@category.balancing">Équilibrage</option>
+                      <option value="rewording" i18n="@@category.rewording">Reformulation</option>
+                      <option value="form" i18n="@@category.form">Forme</option>
+                    </select>
+                  </div>
+                  <div class="ac-field cr-footer-select">
+                    <label class="ac-field__label" for="cr-l2-errata" i18n="@@forge.errataMode">Statut Érratée</label>
+                    <select id="cr-l2-errata" class="ac-select" [value]="l2ErrataMode()" (change)="l2ErrataMode.set($any($event.target).value)">
+                      <option value="auto" i18n="@@errataMode.auto">Automatique (selon type)</option>
+                      <option value="forceTrue" i18n="@@errataMode.forceTrue">Forcer Érratée (Oui)</option>
+                      <option value="forceFalse" i18n="@@errataMode.forceFalse">Ne pas marquer Érratée</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="ac-row ac-row--between ac-row--wrap">
+                  <input
+                    class="ac-input cr-reason-inline"
+                    maxlength="500"
+                    [value]="l2Reason()"
+                    (input)="l2Reason.set($any($event.target).value)"
+                    i18n-placeholder="@@common.reasonPlaceholder"
+                    placeholder="Motif (facultatif)"
+                  />
+                  <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel2()">
+                    <ac-icon [name]="savingLevel() === 2 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 2" />
+                    <ng-container i18n="@@forge.save">Enregistrer</ng-container>
+                  </button>
+                </div>
               </footer>
             }
           </section>
@@ -526,7 +573,15 @@
               <ac-icon name="layers" [size]="15" />
               <span i18n="@@forge.level1Eyebrow">Famille</span>
             </h3>
-            <span class="cr-level__meta" i18n="@@forge.level1Title">Noms, textes d’ambiance et type</span>
+            <div class="ac-row ac-row--wrap cr-level__right">
+              <span class="cr-level__meta" i18n="@@forge.level1Title">Noms, textes d’ambiance et type</span>
+              @if (store.context()?.sections?.history?.access) {
+                <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(1)">
+                  <ac-icon name="history" [size]="13" />
+                  <ng-container i18n="@@links.history">Historique</ng-container>
+                </a>
+              }
+            </div>
           </header>
           <div class="cr-level__body ac-stack">
             <details class="cr-impact-bar">
@@ -600,19 +655,40 @@
           </div>
           </div>
           @if (canEdit()) {
-            <footer class="cr-level__footer ac-row ac-row--between">
-              <input
-                class="ac-input cr-reason-inline"
-                maxlength="500"
-                [value]="l1Reason()"
-                (input)="l1Reason.set($any($event.target).value)"
-                i18n-placeholder="@@common.reasonPlaceholder"
-                placeholder="Motif (facultatif)"
-              />
-              <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel1()">
-                <ac-icon [name]="savingLevel() === 1 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 1" />
-                <ng-container i18n="@@forge.save">Enregistrer</ng-container>
-              </button>
+            <footer class="cr-level__footer ac-stack ac-stack--sm">
+              <div class="ac-row ac-row--wrap cr-errata-controls">
+                <div class="ac-field cr-footer-select">
+                  <label class="ac-field__label" for="cr-l1-cat" i18n="@@forge.changeCategory">Type de modification</label>
+                  <select id="cr-l1-cat" class="ac-select" [value]="l1Category()" (change)="l1Category.set($any($event.target).value)">
+                    <option value="correction" i18n="@@category.correction">Correction</option>
+                    <option value="balancing" i18n="@@category.balancing">Équilibrage</option>
+                    <option value="rewording" i18n="@@category.rewording">Reformulation</option>
+                    <option value="form" i18n="@@category.form">Forme</option>
+                  </select>
+                </div>
+                <div class="ac-field cr-footer-select">
+                  <label class="ac-field__label" for="cr-l1-errata" i18n="@@forge.errataMode">Statut Érratée</label>
+                  <select id="cr-l1-errata" class="ac-select" [value]="l1ErrataMode()" (change)="l1ErrataMode.set($any($event.target).value)">
+                    <option value="auto" i18n="@@errataMode.auto">Automatique (selon type)</option>
+                    <option value="forceTrue" i18n="@@errataMode.forceTrue">Forcer Érratée (Oui)</option>
+                    <option value="forceFalse" i18n="@@errataMode.forceFalse">Ne pas marquer Érratée</option>
+                  </select>
+                </div>
+              </div>
+              <div class="ac-row ac-row--between ac-row--wrap">
+                <input
+                  class="ac-input cr-reason-inline"
+                  maxlength="500"
+                  [value]="l1Reason()"
+                  (input)="l1Reason.set($any($event.target).value)"
+                  i18n-placeholder="@@common.reasonPlaceholder"
+                  placeholder="Motif (facultatif)"
+                />
+                <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel1()">
+                  <ac-icon [name]="savingLevel() === 1 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 1" />
+                  <ng-container i18n="@@forge.save">Enregistrer</ng-container>
+                </button>
+              </div>
             </footer>
           }
         </section>

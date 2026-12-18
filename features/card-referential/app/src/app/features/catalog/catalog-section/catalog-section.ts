@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import {
   CARD_LOCALES,
@@ -23,6 +24,7 @@ type CatalogTab = 'sets' | 'organizations' | 'artists';
 export class CatalogSection {
   private readonly api = inject(CardApiService);
   protected readonly store = inject(ReferentialStore);
+  protected readonly nav = inject(AdminNavService);
   private readonly toast = inject(ToastService);
 
   protected readonly locales = CARD_LOCALES;

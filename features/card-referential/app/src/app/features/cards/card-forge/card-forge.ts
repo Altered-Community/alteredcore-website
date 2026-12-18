@@ -18,7 +18,9 @@ import {
   type CardFamily,
   type CardLocale,
   type CardPrint,
+  type ChangeCategory,
   type EffectLineInput,
+  type ErrataMode,
   type PreviewLang,
   type ReminderMode,
 } from '../../../core/models';
@@ -100,13 +102,18 @@ export class CardForge {
   protected readonly l3CollectorNum = signal('');
   protected readonly l3Public = signal(false);
   protected readonly l3Ownerless = signal(false);
+  protected readonly l3Errated = signal(false);
   protected readonly l3ArtConfig = signal<ArtConfig>({ ...DEFAULT_ART_CONFIG });
   protected readonly l3SelectedFile = signal<File | null>(null);
   protected readonly l3PreviewArtUrl = signal<string | null>(null);
   protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
   protected readonly previewReminderMode = signal<ReminderMode>('printed');
 
-  // Per-level save state
+  // Per-level save state (category + errataMode + reason)
+  protected readonly l1Category = signal<ChangeCategory>('correction');
+  protected readonly l1ErrataMode = signal<ErrataMode>('auto');
+  protected readonly l2Category = signal<ChangeCategory>('correction');
+  protected readonly l2ErrataMode = signal<ErrataMode>('auto');
   protected readonly l1Reason = signal('');
   protected readonly l2Reason = signal('');
   protected readonly l3Reason = signal('');
@@ -354,6 +361,17 @@ export class CardForge {
     return this.nav.phpSectionUrl('cardref-cards', { family: p.cardFamilyId, print: p.reference });
   }
 
+  protected historyUrl(level?: 1 | 2 | 3): string {
+    const fam = this.family();
+    const pr = this.activePrint();
+    return this.nav.phpSectionUrl('cardref-history', {
+      domain: 'cards',
+      family: fam?.id ?? null,
+      print: level === 2 || level === 3 ? pr?.reference ?? null : null,
+      level: level ?? null,
+    });
+  }
+
   protected setL1Name(loc: CardLocale, val: string): void {
     this.l1Names.update((m) => ({ ...m, [loc]: val }));
   }
@@ -496,6 +514,8 @@ export class CardForge {
         ...(Object.keys(flavorPatch).length ? { flavorText: flavorPatch } : {}),
         cardTypeReference: this.l1Type(),
         subTypes: this.l1SubTypes(),
+        category: this.l1Category(),
+        errataMode: this.l1ErrataMode(),
         reason,
       });
 
@@ -561,6 +581,8 @@ export class CardForge {
         stats: nextStats,
         lines,
         ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
+        category: this.l2Category(),
+        errataMode: this.l2ErrataMode(),
         reason,
       });
 
@@ -586,11 +608,14 @@ export class CardForge {
     const nextCollector = this.l3CollectorNum().trim();
     const nextPublic = this.l3Public();
     const publicChanged = this.canPublish() && nextPublic !== !!pr.isPublic;
+    const prevErrated = !!(pr.isErrated ?? this.cardDetail()?.status?.errated);
+    const erratedChanged = this.l3Errated() !== prevErrated;
     const l3MetaDirty =
       nextArtistId !== (pr.artistId ?? null) ||
       nextCollector !== (pr.collectorNumberFormatted ?? '') ||
       reprint !== (pr.reprintOf ?? '') ||
       publicChanged ||
+      erratedChanged ||
       this.l3Ownerless() !== !!pr.isOwnerless;
     const file = this.l3SelectedFile();
     const l3ArtDirty = !!file || reprint !== (pr.reprintOf ?? '') || this.artConfigDirty(pr);
@@ -610,6 +635,7 @@ export class CardForge {
           reprintOf: reprint,
           flags: {
             ...(publicChanged ? { isPublic: nextPublic } : {}),
+            ...(erratedChanged ? { isErrated: this.l3Errated() } : {}),
             isOwnerless: this.l3Ownerless(),
           },
           reason,
@@ -867,6 +893,7 @@ export class CardForge {
     this.l3CollectorNum.set(p.collectorNumberFormatted ?? '');
     this.l3Public.set(!!p.isPublic);
     this.l3Ownerless.set(!!p.isOwnerless);
+    this.l3Errated.set(!!(p.isErrated ?? card.status?.errated));
     this.l3ArtConfig.set(p.artConfig ? { ...DEFAULT_ART_CONFIG, ...p.artConfig } : { ...DEFAULT_ART_CONFIG });
     this.l3SelectedFile.set(null);
     this.revokeObjectUrl();

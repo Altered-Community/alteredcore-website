@@ -3,18 +3,22 @@ import { ALTERED_CORE } from '../embed/host';
 import type {
   AdminContext,
   ArtistsResponse,
+  BatchDetailResponse,
   CardDetailResponse,
   CardFamily,
   CardPrint,
+  ChangeDetailResponse,
   EffectFragmentItem,
   EffectFragmentUsage,
   EffectLineInput,
   FamilyDetailResponse,
+  HistoryListResponse,
   NextNumberResponse,
   PagedResponse,
   Referentials,
   ReleaseSummary,
   ReleasesResponse,
+  RevertOutcomeDto,
   SearchIndexBuildSummary,
   SearchIndexListResponse,
   StalePrintItem,
@@ -78,7 +82,14 @@ export class CardApiService {
   updateVariant(
     familyId: number,
     raritySegment: string,
-    body: { stats?: Record<string, number | null>; lines?: EffectLineInput[]; alsoApplyTo?: string[]; reason?: string | null },
+    body: {
+      stats?: Record<string, number | null>;
+      lines?: EffectLineInput[];
+      alsoApplyTo?: string[];
+      reason?: string | null;
+      category?: string | null;
+      errataMode?: string | null;
+    },
   ): Promise<{ updated: string[] }> {
     return this.proxy<{ updated: string[] }>('PUT', `/api/admin/families/${familyId}/variants/${encodeURIComponent(raritySegment)}`, undefined, body);
   }
@@ -178,6 +189,69 @@ export class CardApiService {
 
   createSearchIndexBuild(body: { releaseVersion?: number; mode?: 'full' | 'nonunique' }): Promise<SearchIndexBuildSummary> {
     return this.proxy<SearchIndexBuildSummary>('POST', '/api/admin/search-index', undefined, body);
+  }
+
+  getHistory(params: {
+    domain?: string | null;
+    level?: number | null;
+    familyId?: number | null;
+    printReference?: string | null;
+    entityType?: string | null;
+    entityKey?: string | null;
+    status?: string | null;
+    releaseVersion?: number | null;
+    category?: string | null;
+    actorId?: string | null;
+    source?: string | null;
+    q?: string | null;
+    page?: number;
+    pageSize?: number;
+  }): Promise<HistoryListResponse> {
+    return this.proxy<HistoryListResponse>('GET', '/api/admin/history', params);
+  }
+
+  getHistoryChange(id: number): Promise<ChangeDetailResponse> {
+    return this.proxy<ChangeDetailResponse>('GET', `/api/admin/history/changes/${id}`);
+  }
+
+  getHistoryBatch(batchId: string): Promise<BatchDetailResponse> {
+    return this.proxy<BatchDetailResponse>('GET', `/api/admin/history/batches/${encodeURIComponent(batchId)}`);
+  }
+
+  async revertHistory(body: {
+    kind: 'change' | 'batch';
+    id: number | string;
+    reason?: string | null;
+    dryRun?: boolean;
+  }): Promise<RevertOutcomeDto> {
+    const res = await this.host.fetch(`${this.apiBase}revert`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    let data: Record<string, unknown> | null = null;
+    if (text) {
+      try {
+        data = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        data = null;
+      }
+    }
+    // 409 Conflict & 422 Unprocessable Entity carry structured RevertOutcomeDto (conflict / error details).
+    if ((res.status === 409 || res.status === 422) && data && typeof data['statusCode'] === 'number') {
+      return data as unknown as RevertOutcomeDto;
+    }
+    if (!res.ok) {
+      const msg =
+        (data && typeof data['detail'] === 'string' && data['detail']) ||
+        (data && typeof data['title'] === 'string' && data['title']) ||
+        (data && typeof data['error'] === 'string' && data['error']) ||
+        `HTTP ${res.status}`;
+      const code = data && typeof data['error'] === 'string' ? data['error'] : undefined;
+      throw new ApiError(res.status, msg, code);
+    }
+    return data as unknown as RevertOutcomeDto;
   }
 
   private async proxy<T>(
