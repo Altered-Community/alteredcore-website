@@ -53,6 +53,14 @@
   border-inline-start: 3px solid var(--ac-color-border-strong, var(--ac-color-border));
   background: var(--ac-color-bg-subtle);
 }
+/* Size the two environment segments to their labels ("Tous les formats" / "Frontier") so neither ellipsizes in the sidebar. */
+.env-segmented {
+  display: flex;
+  width: 100%;
+  --ac-segmented-button-flex: 1 1 auto;
+  --ac-segmented-button-min-width: max-content;
+  --ac-segmented-button-padding-x: var(--ac-space-2);
+}
 .advanced {
   display: flex;
   flex-direction: column;

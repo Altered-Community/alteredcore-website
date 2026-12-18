@@ -34,7 +34,7 @@
 @if (!hideTabs()) {
   <ac-tabs
     ariaLabel="Source des cartes" i18n-ariaLabel="@@search.card.sources"
-    [maxTabs]="bp.compact() ? compactSourceTabs : null"
+    [maxTabs]="useShortTabs() ? compactSourceTabs : null"
     [tabs]="displayedSources()"
     [active]="activeSource()"
     (activeChange)="setSource($event)"
@@ -88,6 +88,18 @@
     } @else {
       <div class="toolbar">
         <span class="total">{{ totalLabel() }}</span>
+        @if ((!bp.expanded() || !filtersOpen()) && search.source() !== 'favorites') {
+          <ac-input
+            class="q-inline"
+            icon="search"
+            ariaLabel="Rechercher par nom" i18n-ariaLabel="@@search.card.byName"
+            placeholder="Rechercher une carte…" i18n-placeholder="@@search.card.placeholder"
+            enterkeyhint="search"
+            [clearable]="true"
+            [value]="draft().q"
+            (valueChange)="setQuery($event)"
+          />
+        }
         @if (!bp.expanded()) {
           <button acButton variant="secondary" icon="sliders-horizontal" (click)="openFilters()">
             <ng-container i18n="@@search.card.filters">Filtres</ng-container>

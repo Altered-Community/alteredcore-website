@@ -92,9 +92,12 @@ const TEXTS = {
   oceanPower: 'ocean',
 } as const satisfies Partial<Record<keyof SearchFilters, string>>;
 
-/** Every key the browser writes (plus legacy keys cleared on reset), set to `null` when absent. */
+const BARE_LIST_KEYS: readonly string[] = Object.values(LISTS).map((k) => k.slice(0, -2));
+
+/** Every key the browser writes (plus legacy/bare keys cleared on normalization/reset), set to `null` when absent. */
 export const SEARCH_URL_KEYS: readonly string[] = [
   ...Object.values(LISTS),
+  ...BARE_LIST_KEYS,
   ...Object.values(TEXTS),
   'hasNoEffect',
   'hasZeroPower',
@@ -169,9 +172,18 @@ export function filtersToParams(filters: SearchFilters, base: SearchFilters, sou
 export function filtersFromParams(base: SearchFilters, getAll: (key: string) => string[], get: (key: string) => string | null): SearchFilters {
   const f: SearchFilters = { ...base };
   const has = (key: string) => getAll(key).length > 0 || get(key) !== null;
+  const listKeyPresent = (key: string) => {
+    const bare = key.endsWith('[]') ? key.slice(0, -2) : null;
+    return has(key) || (bare !== null && has(bare));
+  };
+  const listRawValues = (key: string): string[] => {
+    if (has(key)) return getAll(key).filter(Boolean);
+    const bare = key.endsWith('[]') ? key.slice(0, -2) : null;
+    return bare && has(bare) ? getAll(bare).filter(Boolean) : [];
+  };
   for (const [field, key] of Object.entries(LISTS) as [keyof typeof LISTS, string][]) {
-    if (!has(key)) continue;
-    let values = getAll(key).filter(Boolean);
+    if (!listKeyPresent(key)) continue;
+    let values = listRawValues(key);
     switch (field) {
       case 'factions':
         values = allowlisted(values, ALLOWED_FACTIONS);
@@ -200,9 +212,9 @@ export function filtersFromParams(base: SearchFilters, getAll: (key: string) => 
   const rawSource = get('source');
   const legacyUnique = (rawSource === null || rawSource === 'uniques') && (get('tab') === 'unique' || rawSource === 'uniques');
   if (legacyUnique) {
-    if (!has('rarity[]')) f.rarities = ['UNIQUE'];
-    if (!has('set[]') && !f.sets.includes('COREKS')) f.sets = [...f.sets, 'COREKS'];
-  } else if (!has('set[]') && f.rarities.includes('UNIQUE') && f.sets.includes('CORE') && !f.sets.includes('COREKS')) {
+    if (!listKeyPresent('rarity[]')) f.rarities = ['UNIQUE'];
+    if (!listKeyPresent('set[]') && !f.sets.includes('COREKS')) f.sets = [...f.sets, 'COREKS'];
+  } else if (!listKeyPresent('set[]') && f.rarities.includes('UNIQUE') && f.sets.includes('CORE') && !f.sets.includes('COREKS')) {
     f.sets = [...f.sets, 'COREKS'];
   }
   for (const [field, key] of Object.entries(TEXTS) as [keyof typeof TEXTS, string][]) {

@@ -114,7 +114,7 @@
           (changeHero)="changeHero()"
           (showLegality)="showLegality()"
           >
-          <div barActions class="bar-actions" [class.row]="effectiveView() !== 'apercu'">
+          <div barActions class="bar-actions" [class.bar-actions--row]="effectiveView() !== 'apercu'">
             <!-- Until the owner is known: the actions in skeleton, rather than « Supprimer » appearing once it is. -->
             @if (deck.owned() === null) {
               @if (effectiveView() === 'apercu') {
