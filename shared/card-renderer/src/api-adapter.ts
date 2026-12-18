@@ -61,14 +61,17 @@ export interface ApiReferentials {
  */
 export function pickCanonicalCommon<T extends ApiPrintSummary>(
   prints: readonly T[] | undefined | null,
-  targetPrint: Pick<ApiPrintSummary, 'setReference'>,
+  targetPrint: Pick<ApiPrintSummary, 'setReference'> | undefined | null,
 ): T | null {
-  const commons = (prints ?? []).filter((p) => p.rarityReference === 'C');
+  const commons = (prints ?? []).filter((p) => p && p.rarityReference === 'C');
   if (commons.length === 0) return null;
-  const sameSet =
-    commons.find((c) => c.setReference === targetPrint.setReference && c.productReference === 'B' && !c.reprintOf) ??
-    commons.find((c) => c.setReference === targetPrint.setReference);
-  if (sameSet) return sameSet;
+  const targetSet = targetPrint?.setReference ?? '';
+  if (targetSet) {
+    const sameSet =
+      commons.find((c) => c.setReference === targetSet && c.productReference === 'B' && !c.reprintOf) ??
+      commons.find((c) => c.setReference === targetSet);
+    if (sameSet) return sameSet;
+  }
   return commons.find((c) => c.productReference === 'B' && !c.reprintOf) ?? commons[0] ?? null;
 }
 
@@ -77,16 +80,16 @@ export function pickCanonicalCommon<T extends ApiPrintSummary>(
  * Single shared implementation replacing duplicated Vanilla JS conversion in `releases-publish.js`.
  */
 export function toCardRenderDataFromApi(
-  card: ApiCardDetail,
+  card: ApiCardDetail | undefined | null,
   refs: ApiReferentials | undefined | null,
   setObj: ApiSetEntry | undefined | null,
-  _artConfig?: Partial<BgTransform> | null,
+  artConfig?: Partial<BgTransform> | null,
 ): CardRenderData {
-  const family = card.family ?? {};
-  const print = card.print;
+  const family = card?.family ?? {};
+  const print = card?.print;
   const cardTypeEntry = (refs?.cardTypes ?? []).find((t) => t.reference === family.cardTypeReference);
   const subTypeMap = new Map((refs?.cardSubTypes ?? []).map((s) => [s.reference, s]));
-  const artistName = card.artist?.nickName ?? '';
+  const artistName = card?.artist?.nickName ?? '';
 
   return {
     reference: print?.reference ?? '',
@@ -108,13 +111,14 @@ export function toCardRenderDataFromApi(
     oceanPower: print?.oceanPower ?? null,
     reserve: print?.reserve ?? null,
     permanent: print?.permanent ?? null,
-    mainEffect: card.mainEffect ?? {},
-    echoEffect: card.echoEffect ?? {},
+    mainEffect: card?.mainEffect ?? {},
+    echoEffect: card?.echoEffect ?? {},
     flavorText: family.flavorText ?? {},
     collectorNumberFormatted: print?.collectorNumberFormatted ?? null,
     artists: artistName ? [{ name: artistName }] : [],
     hasCommunityImages: print?.hasCommunityImages,
     imageVersion: print?.imageVersion,
+    artConfig: artConfig ?? print?.artConfig ?? null,
     set: setObj
       ? {
           reference: setObj.reference,

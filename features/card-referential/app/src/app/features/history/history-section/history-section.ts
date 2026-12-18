@@ -18,7 +18,9 @@ import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { ChangeDetail } from '../change-detail/change-detail';
-import { categoryLabel, domainLabel, levelLabel } from '../history-labels';
+import { categoryLabel, domainLabel, domainSectionLabel, hasDomainEditPerm, levelLabel } from '../history-labels';
+
+const ALL_EDITABLE_DOMAINS = ['cards', 'effects', 'catalog', 'lore', 'rulings', 'formats', 'banlists'] as const;
 
 @Component({
   selector: 'ac-history-section',
@@ -100,6 +102,7 @@ export class HistorySection {
       const f = this.filters();
       const actorId = this.store.context()?.actorId || null;
       this.searchInput.set(f.q);
+      this.selectedDraftIds.set([]);
       if (f.changeId) {
         this.listSeq++;
         this.listAbort?.abort();
@@ -299,14 +302,44 @@ export class HistorySection {
     }
   }
 
+  protected readonly canEditAnyDomain = computed(() => {
+    const sections = this.store.context()?.sections;
+    if (!sections) return false;
+    return ALL_EDITABLE_DOMAINS.some((dom) => hasDomainEditPerm(sections, dom));
+  });
+
+  protected canEditDomains(domains: readonly string[]): boolean {
+    const sections = this.store.context()?.sections;
+    if (!sections) return false;
+    return domains.length > 0 && domains.every((dom) => hasDomainEditPerm(sections, dom));
+  }
+
+  protected selectableDraftChangeIds(item: HistoryActionGroupDto): number[] {
+    if (!item.isDraft || this.filters().status !== 'draft') return [];
+    if (item.changes.length === 0 || item.changes.length !== item.changeCount) return [];
+    if (!this.canEditDomains(item.owningDomains)) return [];
+    return item.changes.map((c) => c.id);
+  }
+
+  protected isActionSelected(item: HistoryActionGroupDto): boolean {
+    const ids = this.selectableDraftChangeIds(item);
+    if (ids.length === 0) return false;
+    const selected = this.selectedDraftIds();
+    return ids.every((id) => selected.includes(id));
+  }
+
   protected onDetailReverted(outcome: RevertOutcomeDto): void {
+    const createdIds = outcome.createdChangeIds ?? [];
+    if (outcome.asyncRevert) {
+      return;
+    }
     if (outcome.mode === 'discard_draft') {
       // Discarded draft no longer exists -> return to list view!
       this.nav.closeHistoryDetail();
-    } else if (outcome.createdBatchId && outcome.createdChangeIds.length > 1) {
+    } else if (outcome.createdBatchId && createdIds.length > 1) {
       this.nav.openHistoryBatch(outcome.createdBatchId);
-    } else if (outcome.createdChangeIds.length > 0) {
-      this.nav.openHistoryChange(outcome.createdChangeIds[0]);
+    } else if (createdIds.length > 0) {
+      this.nav.openHistoryChange(createdIds[0]);
     } else {
       const f = this.filters();
       if (f.changeId) void this.loadChangeDetail(f.changeId);
@@ -322,17 +355,29 @@ export class HistorySection {
     void this.loadList(f, actorId);
   }
 
-  protected toggleDraftSelection(changeId: number, checked: boolean): void {
-    this.selectedDraftIds.update((ids) =>
-      checked ? (ids.includes(changeId) ? ids : [...ids, changeId]) : ids.filter((id) => id !== changeId),
-    );
+  protected toggleActionDraftSelection(item: HistoryActionGroupDto, checked: boolean): void {
+    const itemIds = this.selectableDraftChangeIds(item);
+    if (itemIds.length === 0) return;
+    this.selectedDraftIds.update((prev) => {
+      if (checked) {
+        const set = new Set(prev);
+        for (const id of itemIds) set.add(id);
+        return [...set];
+      }
+      const removeSet = new Set(itemIds);
+      return prev.filter((id) => !removeSet.has(id));
+    });
   }
 
   protected async discardAllDrafts(): Promise<void> {
-    if (this.bulkBusy()) return;
+    if (this.bulkBusy() || !this.canEditAnyDomain()) return;
+    const baseMsg = $localize`:@@history.discardAllMessage:Toutes les modifications en brouillon (${this.draftCount()}:count:) seront annulées et leurs données restaurées.`;
+    const filterWarn = this.hasActiveFilters()
+      ? ' ' + $localize`:@@history.discardAllFilteredNote:Attention : cette action s’applique à l’ensemble des brouillons en base, indépendamment des filtres actifs.`
+      : '';
     const ok = await this.confirm.ask({
       title: $localize`:@@history.discardAllTitle:Supprimer tous les brouillons ?`,
-      message: $localize`:@@history.discardAllMessage:Toutes les modifications en brouillon (${this.draftCount()}:count:) seront annulées et leurs données restaurées.`,
+      message: baseMsg + filterWarn,
       confirmLabel: $localize`:@@history.discardAllConfirm:Tout annuler`,
       danger: true,
     });
@@ -341,10 +386,19 @@ export class HistorySection {
     try {
       const outcome = await this.api.discardAllDrafts(false, 'Bulk discard all drafts');
       if (!outcome.ok) {
-        this.toast.show(outcome.conflict?.message ?? outcome.error ?? $localize`:@@history.discardAllFailed:Impossible de supprimer tous les brouillons.`, 'danger');
+        const missing = outcome.missingDomains?.length
+          ? ' (' + outcome.missingDomains.map((d) => domainSectionLabel(d)).join(', ') + ')'
+          : '';
+        this.toast.show(
+          (outcome.conflict?.message ?? outcome.error ?? $localize`:@@history.discardAllFailed:Impossible de supprimer tous les brouillons.`) + missing,
+          'danger',
+        );
+        if (outcome.statusCode === 404 || outcome.statusCode === 409) {
+          this.onListReverted();
+        }
         return;
       }
-      this.toast.show($localize`:@@history.discardAllSuccess:Tous les brouillons (${outcome.revertedChangeIds.length}:count:) ont été annulés.`);
+      this.toast.show($localize`:@@history.discardAllSuccess:Tous les brouillons (${(outcome.revertedChangeIds ?? []).length}:count:) ont été annulés.`);
       this.onListReverted();
     } catch (err) {
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');

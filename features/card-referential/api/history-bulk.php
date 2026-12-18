@@ -31,10 +31,28 @@ if (!csrfValid(is_string($token) ? $token : null)) {
 $action = is_string($body['action'] ?? null) ? $body['action'] : '';
 $capHeaders = crProxyCapabilityHeaders(includeEditable: true);
 
+$parseReason = static function (array $src): array {
+    if (!array_key_exists('reason', $src) || $src['reason'] === null) {
+        return ['ok' => true, 'present' => array_key_exists('reason', $src), 'value' => null];
+    }
+    if (!is_string($src['reason'])) {
+        return ['ok' => false, 'detail' => 'Expected reason to be a string or null.'];
+    }
+    $trimmed = trim($src['reason']);
+    if (mb_strlen($trimmed, 'UTF-8') > 500) {
+        return ['ok' => false, 'detail' => 'Reason must not exceed 500 characters.'];
+    }
+    return ['ok' => true, 'present' => true, 'value' => $trimmed !== '' ? $trimmed : null];
+};
+
 if ($action === 'discard_all') {
+    $reasonRes = $parseReason($body);
+    if (!$reasonRes['ok']) {
+        crProxyJsonError(400, 'invalid_reason', $reasonRes['detail']);
+    }
     $payload = json_encode([
         'dryRun' => ($body['dryRun'] ?? false) === true,
-        'reason' => is_string($body['reason'] ?? null) ? trim($body['reason']) : null,
+        'reason' => $reasonRes['value'],
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if ($payload === false) {
         crProxyJsonError(400, 'invalid_json', 'Unable to encode payload.');
@@ -43,17 +61,34 @@ if ($action === 'discard_all') {
 }
 
 if ($action === 'reclassify') {
-    $ids = array_values(array_filter(
-        is_array($body['changeIds'] ?? null) ? $body['changeIds'] : [],
-        static fn($v) => is_int($v) && $v > 0
-    ));
-    $category = is_string($body['category'] ?? null) ? trim($body['category']) : '';
-    if ($ids === [] || $category === '') {
-        crProxyJsonError(400, 'invalid_payload', 'Expected non-empty changeIds and category.');
+    if (!is_array($body['changeIds'] ?? null) || $body['changeIds'] === []) {
+        crProxyJsonError(400, 'invalid_payload', 'Expected a non-empty changeIds array.');
     }
+    $ids = [];
+    foreach ($body['changeIds'] as $v) {
+        if (!is_int($v) || $v <= 0) {
+            crProxyJsonError(400, 'invalid_payload', 'All changeIds must be positive integers.');
+        }
+        $ids[$v] = $v;
+    }
+    $ids = array_values($ids);
+    if (count($ids) > 500) {
+        crProxyJsonError(400, 'invalid_payload', 'At most 500 changeIds can be reclassified at once.');
+    }
+
+    $category = is_string($body['category'] ?? null) ? strtolower(trim($body['category'])) : '';
+    if (!in_array($category, ['form', 'rewording', 'correction', 'balancing'], true)) {
+        crProxyJsonError(400, 'invalid_category', 'Expected category to be form, rewording, correction, or balancing.');
+    }
+
+    $reasonRes = $parseReason($body);
+    if (!$reasonRes['ok']) {
+        crProxyJsonError(400, 'invalid_reason', $reasonRes['detail']);
+    }
+
     $payloadData = ['changeIds' => $ids, 'category' => $category];
-    if (array_key_exists('reason', $body) && is_string($body['reason'])) {
-        $payloadData['reason'] = $body['reason'];
+    if ($reasonRes['present']) {
+        $payloadData['reason'] = $reasonRes['value'];
     }
     $payload = json_encode($payloadData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if ($payload === false) {

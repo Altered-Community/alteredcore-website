@@ -195,7 +195,12 @@ export class EffectsSection {
       this.category.set('rewording');
       this.errataMode.set('auto');
       this.reason.set('');
-      this.toast.show($localize`:@@effects.saved:Fragment #${sel.idGd}:id: mis à jour.`);
+      if (updated.asyncErrata) {
+        const jobId = updated.errataJobId ?? 0;
+        this.toast.show($localize`:@@effects.savedAsyncErrata:Fragment #${sel.idGd}:id: mis à jour : propagation des erratas en tâche de fond (#${jobId}:jobId:).`);
+      } else {
+        this.toast.show($localize`:@@effects.saved:Fragment #${sel.idGd}:id: mis à jour.`);
+      }
       await this.loadList();
     } catch (err) {
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');

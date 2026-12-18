@@ -51,8 +51,13 @@ export class ChangeDetail {
   protected readonly showVisualDiff = signal(false);
   protected readonly loadingVisualDiff = signal(false);
   protected readonly visualDiffError = signal<string | null>(null);
-  protected readonly visualDiffLang = signal<PreviewLang>('fr');
-  protected readonly visualDiffPair = signal<{ before: CardRenderInput; after: CardRenderInput; artUrl: string | null } | null>(null);
+  protected readonly visualDiffLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
+  protected readonly visualDiffPair = signal<{
+    before: CardRenderInput;
+    after: CardRenderInput;
+    beforeArtUrl: string | null;
+    afterArtUrl: string | null;
+  } | null>(null);
   protected readonly loadingRaw = signal(false);
   protected readonly rawLoadError = signal<string | null>(null);
   protected readonly loadedRawById = signal<Record<number, { before: string | null; after: string | null }>>({});
@@ -267,7 +272,10 @@ export class ChangeDetail {
       }
       this.executingRevert.set(false);
       this.cancelRevertPanel();
-      if (outcome.mode === 'discard_draft') {
+      if (outcome.asyncRevert) {
+        const jobId = outcome.jobId ?? 0;
+        this.toast.show($localize`:@@history.revertAsyncQueued:Annulation lourde lancée en tâche de fond (#${jobId}:id:).`);
+      } else if (outcome.mode === 'discard_draft') {
         this.toast.show($localize`:@@history.revertDraftSuccess:Brouillon annulé et retiré de la file d’attente.`);
       } else {
         this.toast.show($localize`:@@history.revertPublishedSuccess:Modification annulée : un brouillon d’annulation a été créé pour la prochaine release.`);
@@ -300,6 +308,8 @@ export class ChangeDetail {
     this.loadingVisualDiff.set(true);
     try {
       await this.store.ensureReferentialsLoaded();
+      if (seq !== this.visualSeq) return;
+
       const [detail, rawItems] = await Promise.all([
         this.api.getCard(printRef),
         b.changes.some((c) => c.before === null && c.after === null)
@@ -310,8 +320,9 @@ export class ChangeDetail {
       ]);
       if (seq !== this.visualSeq) return;
 
-      const beforeFam: CardFamily = { ...detail.family, name: { ...detail.family.name }, flavorText: { ...detail.family.flavorText }, subTypes: [...detail.family.subTypes] };
-      const afterFam: CardFamily = { ...detail.family, name: { ...detail.family.name }, flavorText: { ...detail.family.flavorText }, subTypes: [...detail.family.subTypes] };
+      const baseSubTypes = [...(detail.family.subTypes ?? [])];
+      const beforeFam: CardFamily = { ...detail.family, name: { ...detail.family.name }, flavorText: { ...detail.family.flavorText }, subTypes: [...baseSubTypes] };
+      const afterFam: CardFamily = { ...detail.family, name: { ...detail.family.name }, flavorText: { ...detail.family.flavorText }, subTypes: [...baseSubTypes] };
       const beforePrint: CardPrint = { ...detail.print };
       const afterPrint: CardPrint = { ...detail.print };
 
@@ -337,28 +348,48 @@ export class ChangeDetail {
             if (key in obj) pr[key] = (obj[key] as number | null) ?? null;
           }
           if ('collectorNumberFormatted' in obj) pr.collectorNumberFormatted = (obj['collectorNumberFormatted'] as string | null) ?? null;
+          if ('reprintOf' in obj) pr.reprintOf = (obj['reprintOf'] as string | null) ?? null;
           if ('artConfig' in obj) pr.artConfig = (obj['artConfig'] as CardPrint['artConfig']) ?? null;
         }
       };
 
-      for (const c of rawItems) {
+      // Process chronologically (id ASC): apply `before` only once per entity (earliest state before the batch)
+      // and `after` on every row (ending at the latest state after the batch).
+      const sorted = [...rawItems].sort((a, z) => a.id - z.id);
+      const seenBefore = new Set<string>();
+      for (const c of sorted) {
         if (c.operation !== 'update') continue;
         if (c.entityType === 'cardFamily' || (c.entityType === 'print' && c.entityKey === printRef)) {
-          applySnap(c.entityType, c.before, beforeFam, beforePrint);
+          const entityId = `${c.entityType}:${c.entityKey}`;
+          if (!seenBefore.has(entityId)) {
+            seenBefore.add(entityId);
+            applySnap(c.entityType, c.before, beforeFam, beforePrint);
+          }
           applySnap(c.entityType, c.after, afterFam, afterPrint);
         }
       }
 
-      const opts = (pr: CardPrint) => ({
-        artistName: this.store.artistName(pr.artistId) || detail.artist?.nickName || '',
-        mainEffect: detail.mainEffect,
-        echoEffect: detail.echoEffect,
-        setLogoUrl: this.store.setLogoUrl(this.store.setByRef(pr.setReference)),
-      });
+      const opts = (pr: CardPrint) => {
+        const setMeta = this.store.setByRef(pr.setReference);
+        const fallbackArtist =
+          pr.artistId != null && pr.artistId === detail.print.artistId ? (detail.artist?.nickName ?? '') : '';
+        return {
+          artistName: this.store.artistName(pr.artistId) || fallbackArtist,
+          mainEffect: detail.mainEffect,
+          echoEffect: detail.echoEffect,
+          setMeta,
+          setLogoUrl: this.store.setLogoUrl(setMeta),
+        };
+      };
+      const beforeArtRef = beforePrint.reprintOf || printRef;
+      const afterArtRef = afterPrint.reprintOf || printRef;
+      const beforeArtUrl = this.api.sourceArtProxyUrl(beforeArtRef);
+      const afterArtUrl = afterArtRef === beforeArtRef ? beforeArtUrl : this.api.sourceArtProxyUrl(afterArtRef);
       this.visualDiffPair.set({
         before: CardRendererService.toRenderInput(beforeFam, beforePrint, opts(beforePrint)),
         after: CardRendererService.toRenderInput(afterFam, afterPrint, opts(afterPrint)),
-        artUrl: this.api.sourceArtProxyUrl(detail.print.reprintOf || printRef),
+        beforeArtUrl,
+        afterArtUrl,
       });
     } catch (err) {
       if (seq === this.visualSeq) {

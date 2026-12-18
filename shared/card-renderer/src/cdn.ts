@@ -133,7 +133,8 @@ export function rarityFromReference(ref: string): 'COMMON' | 'RARE' | 'UNIQUE' |
 }
 
 function versionedAssetPath(stem: string, ext: string, version?: number): string {
-  return version && version > 0 ? `${stem}_v${version}.${ext}` : `${stem}.${ext}`;
+  const v = typeof version === 'number' && Number.isFinite(version) && version > 0 ? Math.floor(version) : 0;
+  return v > 0 ? `${stem}_v${v}.${ext}` : `${stem}.${ext}`;
 }
 
 function appendVersion(url: string, version?: number): string {

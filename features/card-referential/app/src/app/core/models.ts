@@ -243,6 +243,8 @@ export interface EffectFragmentItem {
   slot: 'MAIN_EFFECT' | 'ECHO_EFFECT' | null;
   text: Record<string, string>;
   printCount?: number;
+  asyncErrata?: boolean;
+  errataJobId?: number;
 }
 
 export interface EffectFragmentUsage {
@@ -433,6 +435,8 @@ export interface RevertOutcomeDto {
   statusCode: number;
   mode: 'discard_draft' | 'create_revert_draft' | 'error' | string;
   dryRun: boolean;
+  asyncRevert?: boolean;
+  jobId?: number;
   revertedChangeIds: number[];
   createdChangeIds: number[];
   createdBatchId: string | null;

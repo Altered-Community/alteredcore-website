@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardApiService } from '../../../core/card-api.service';
 import type { AdminContext, HistoryActionGroupDto, RevertOutcomeDto } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
-import { ALTERED_CORE } from '../../../embed/host';
+import { ALTERED_CORE, EMBED_MOUNT } from '../../../embed/host';
 import { ChangeDetail } from './change-detail';
 
 function makeBatch(id: number, overrides: Partial<HistoryActionGroupDto> = {}): HistoryActionGroupDto {
@@ -91,11 +91,15 @@ describe('ChangeDetail', () => {
   const revertHistory = vi.fn<CardApiService['revertHistory']>();
   const getHistoryChange = vi.fn<CardApiService['getHistoryChange']>();
   const getHistoryBatch = vi.fn<CardApiService['getHistoryBatch']>();
+  const getCard = vi.fn<CardApiService['getCard']>();
+  const sourceArtProxyUrl = vi.fn<CardApiService['sourceArtProxyUrl']>((ref: string) => `/api/source-art?reference=${ref}`);
 
   beforeEach(() => {
     revertHistory.mockReset();
     getHistoryChange.mockReset();
     getHistoryBatch.mockReset();
+    getCard.mockReset();
+    sourceArtProxyUrl.mockClear();
 
     TestBed.configureTestingModule({
       imports: [ChangeDetail],
@@ -127,8 +131,12 @@ describe('ChangeDetail', () => {
           },
         },
         {
+          provide: EMBED_MOUNT,
+          useValue: { root: document, host: document.body },
+        },
+        {
           provide: CardApiService,
-          useValue: { revertHistory, getHistoryChange, getHistoryBatch },
+          useValue: { revertHistory, getHistoryChange, getHistoryBatch, getCard, sourceArtProxyUrl },
         },
       ],
     });
@@ -302,5 +310,127 @@ describe('ChangeDetail', () => {
     await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.cr-revert-panel')?.textContent).toContain('Catalogue');
+  });
+
+  it('preserves earliest Before snapshot on multi-change print batches and does not leak live artist when artistId was null', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    store.referentialsLoaded.set(true);
+    store.artists.set([{ id: 7, nickName: 'New Artist' }]);
+    store.referentials.set({
+      sets: [{ reference: 'CORE', name: { fr_FR: 'BTG', en_US: 'BTG' }, isBaseSet: true, origin: 'Official', organizationReference: 'EQUINOX', hasLogo: false, logoVersion: 0, logoExtension: null }],
+      factions: [],
+      rarities: [],
+      cardTypes: [{ reference: 'CHARACTER', name: { fr_FR: 'Personnage', en_US: 'Character' } }],
+      cardSubTypes: [],
+      products: [],
+      organizations: [],
+      keywords: [],
+      reminders: [],
+      fragmentReminders: [],
+    });
+
+    getCard.mockResolvedValue({
+      kind: 'nonUnique',
+      origin: 'Official',
+      organization: 'EQUINOX',
+      family: { id: 302, cardTypeReference: 'CHARACTER', name: { fr_FR: 'Kélon', en_US: 'Kelon' }, flavorText: {}, subTypes: [] },
+      print: {
+        id: 1,
+        reference: 'ALT_CORE_B_AX_04_C',
+        cardFamilyId: 302,
+        setReference: 'CORE',
+        factionReference: 'AX',
+        rarityReference: 'C',
+        productReference: 'B',
+        artistId: 7,
+        collectorNumberFormatted: 'BTG-010-C-EN',
+        isPublic: true,
+        isOwnerless: false,
+        reprintOf: 'ALT_OLD_B_AX_04_C',
+        mainCost: 4,
+        recallCost: 2,
+        forestPower: 1,
+        mountainPower: 3,
+        oceanPower: 3,
+        reserve: null,
+        permanent: null,
+        hasCommunityImages: true,
+        imageVersion: 1,
+      },
+      artist: { id: 7, nickName: 'New Artist' },
+      mainEffect: { fr_FR: 'Effet' },
+      echoEffect: {},
+      effects: [],
+      status: { banned: false, suspended: false, errated: false, serialized: false },
+    });
+
+    const batch = makeBatch(100, {
+      actionId: 'batch:01950f00-1234-7000-8000-000000000099',
+      batchId: '01950f00-1234-7000-8000-000000000099',
+      changeCount: 2,
+      changes: [
+        {
+          ...makeBatch(100).changes[0],
+          id: 100,
+          before: JSON.stringify({ mainCost: 2, artistId: null, reprintOf: null }),
+          after: JSON.stringify({ mainCost: 4, artistId: 7, reprintOf: 'ALT_OLD_B_AX_04_C' }),
+        },
+        {
+          ...makeBatch(101).changes[0],
+          id: 101,
+          before: JSON.stringify({ mainCost: 4, artistId: 7, reprintOf: 'ALT_OLD_B_AX_04_C', imageVersion: 0 }),
+          after: JSON.stringify({ mainCost: 4, artistId: 7, reprintOf: 'ALT_OLD_B_AX_04_C', imageVersion: 1 }),
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput('batch', batch);
+    fixture.detectChanges();
+
+    const checkboxes = fixture.nativeElement.querySelectorAll('input[type="checkbox"]') as NodeListOf<HTMLInputElement>;
+    checkboxes[2].checked = true;
+    checkboxes[2].dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const pair = (fixture.componentInstance as unknown as {
+      visualDiffPair: () => {
+        before: { mainCost: number | null; artistName?: string };
+        after: { mainCost: number | null; artistName?: string };
+        beforeArtUrl: string | null;
+        afterArtUrl: string | null;
+      } | null;
+    }).visualDiffPair();
+
+    expect(pair).not.toBeNull();
+    expect(pair!.before.mainCost).toBe(2);
+    expect(pair!.after.mainCost).toBe(4);
+    expect(pair!.before.artistName).toBe('');
+    expect(pair!.after.artistName).toBe('New Artist');
+    expect(pair!.beforeArtUrl).toContain('ALT_CORE_B_AX_04_C');
+    expect(pair!.afterArtUrl).toContain('ALT_OLD_B_AX_04_C');
+  });
+
+  it('handles 202 asyncRevert response cleanly without crashing', async () => {
+    revertHistory
+      .mockResolvedValueOnce(makeOutcome({ ok: true, mode: 'create_revert_draft' }))
+      .mockResolvedValueOnce(makeOutcome({ ok: true, statusCode: 202, dryRun: false, asyncRevert: true, jobId: 42, createdChangeIds: [] }));
+
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput('batch', makeBatch(88));
+    fixture.detectChanges();
+
+    const startBtn = fixture.nativeElement.querySelector('.cr-detail__header button.ac-button') as HTMLButtonElement;
+    startBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const confirmBtn = fixture.nativeElement.querySelector('.cr-revert-panel button.ac-button') as HTMLButtonElement;
+    confirmBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.cr-revert-panel')).toBeNull();
   });
 });

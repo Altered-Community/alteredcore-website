@@ -94,7 +94,8 @@ function rarityFromReference(ref) {
   }
 }
 function versionedAssetPath(stem, ext, version) {
-  return version && version > 0 ? `${stem}_v${version}.${ext}` : `${stem}.${ext}`;
+  const v = typeof version === "number" && Number.isFinite(version) && version > 0 ? Math.floor(version) : 0;
+  return v > 0 ? `${stem}_v${v}.${ext}` : `${stem}.${ext}`;
 }
 function appendVersion(url, version) {
   return version && version > 0 ? `${url}?v=${version}` : url;
@@ -5314,18 +5315,21 @@ async function exportCardImages(card, options = {}) {
 // src/api-adapter.ts
 var DEFAULT_ART_CONFIG = DEFAULT_BG_TRANSFORM;
 function pickCanonicalCommon(prints, targetPrint) {
-  const commons = (prints ?? []).filter((p) => p.rarityReference === "C");
+  const commons = (prints ?? []).filter((p) => p && p.rarityReference === "C");
   if (commons.length === 0) return null;
-  const sameSet = commons.find((c) => c.setReference === targetPrint.setReference && c.productReference === "B" && !c.reprintOf) ?? commons.find((c) => c.setReference === targetPrint.setReference);
-  if (sameSet) return sameSet;
+  const targetSet = targetPrint?.setReference ?? "";
+  if (targetSet) {
+    const sameSet = commons.find((c) => c.setReference === targetSet && c.productReference === "B" && !c.reprintOf) ?? commons.find((c) => c.setReference === targetSet);
+    if (sameSet) return sameSet;
+  }
   return commons.find((c) => c.productReference === "B" && !c.reprintOf) ?? commons[0] ?? null;
 }
-function toCardRenderDataFromApi(card, refs, setObj, _artConfig) {
-  const family = card.family ?? {};
-  const print = card.print;
+function toCardRenderDataFromApi(card, refs, setObj, artConfig) {
+  const family = card?.family ?? {};
+  const print = card?.print;
   const cardTypeEntry = (refs?.cardTypes ?? []).find((t) => t.reference === family.cardTypeReference);
   const subTypeMap = new Map((refs?.cardSubTypes ?? []).map((s) => [s.reference, s]));
-  const artistName = card.artist?.nickName ?? "";
+  const artistName = card?.artist?.nickName ?? "";
   return {
     reference: print?.reference ?? "",
     name: family.name ?? {},
@@ -5346,13 +5350,14 @@ function toCardRenderDataFromApi(card, refs, setObj, _artConfig) {
     oceanPower: print?.oceanPower ?? null,
     reserve: print?.reserve ?? null,
     permanent: print?.permanent ?? null,
-    mainEffect: card.mainEffect ?? {},
-    echoEffect: card.echoEffect ?? {},
+    mainEffect: card?.mainEffect ?? {},
+    echoEffect: card?.echoEffect ?? {},
     flavorText: family.flavorText ?? {},
     collectorNumberFormatted: print?.collectorNumberFormatted ?? null,
     artists: artistName ? [{ name: artistName }] : [],
     hasCommunityImages: print?.hasCommunityImages,
     imageVersion: print?.imageVersion,
+    artConfig: artConfig ?? print?.artConfig ?? null,
     set: setObj ? {
       reference: setObj.reference,
       name: setObj.name,

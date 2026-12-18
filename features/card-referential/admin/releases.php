@@ -99,6 +99,8 @@ $releaseJsConfig = [
         'submitting'      => crT('release_js_submitting'),
         'regenError'      => crT('release_js_regen_error'),
         'rendererMissing' => crT('release_js_renderer_missing'),
+        'confirmVisuals'  => crT('publish_confirm_text_visuals', $staleCount, $pending, $next),
+        'confirmSkip'     => crT('publish_confirm_text', $pending, $next),
     ],
 ];
 
@@ -184,9 +186,13 @@ echo crErrors($errors);
             : crT('publish_confirm_text', $pending, $next);
         echo crConfirmDialog('cr-publish-dialog', crT('publish_confirm_title', $next), $confirmText, 'cr-publish-form', crT('publish_button', $next), 'rocket');
         if ($staleCount > 0):
+            $rendererPath = dirname(__DIR__, 3) . '/assets/js/card-renderer/altered-card.js';
+            $publishPath  = dirname(__DIR__) . '/assets/releases-publish.js';
+            $rendererVer  = is_file($rendererPath) ? (string) filemtime($rendererPath) : '1';
+            $publishVer   = is_file($publishPath) ? (string) filemtime($publishPath) : '1';
             ?>
-            <script src="<?= h(BASE_URL . '/assets/js/card-renderer/altered-card.js') ?>"></script>
-            <script src="<?= h(BASE_URL . '/features/' . CR_FEATURE . '/assets/releases-publish.js') ?>"></script>
+            <script src="<?= h(BASE_URL . '/assets/js/card-renderer/altered-card.js?v=' . $rendererVer) ?>"></script>
+            <script src="<?= h(BASE_URL . '/features/' . CR_FEATURE . '/assets/releases-publish.js?v=' . $publishVer) ?>"></script>
         <?php endif; ?>
     <?php endif; ?>
 </section>

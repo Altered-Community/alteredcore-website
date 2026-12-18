@@ -54,9 +54,9 @@ export interface ApiReferentials {
  * Selects the canonical common print baseline for rare-card stat/effect divergence highlighting.
  * Prefers the same-set booster non-reprint common, then any same-set common, then any booster common.
  */
-export declare function pickCanonicalCommon<T extends ApiPrintSummary>(prints: readonly T[] | undefined | null, targetPrint: Pick<ApiPrintSummary, 'setReference'>): T | null;
+export declare function pickCanonicalCommon<T extends ApiPrintSummary>(prints: readonly T[] | undefined | null, targetPrint: Pick<ApiPrintSummary, 'setReference'> | undefined | null): T | null;
 /**
  * Converts a CardApi `/api/cards/{ref}` detail response into `CardRenderData` for the shared renderer.
  * Single shared implementation replacing duplicated Vanilla JS conversion in `releases-publish.js`.
  */
-export declare function toCardRenderDataFromApi(card: ApiCardDetail, refs: ApiReferentials | undefined | null, setObj: ApiSetEntry | undefined | null, _artConfig?: Partial<BgTransform> | null): CardRenderData;
+export declare function toCardRenderDataFromApi(card: ApiCardDetail | undefined | null, refs: ApiReferentials | undefined | null, setObj: ApiSetEntry | undefined | null, artConfig?: Partial<BgTransform> | null): CardRenderData;

@@ -74,6 +74,48 @@ function crProxyEvaluateActorCapabilities(?array $group, bool $isSuperAdmin): ar
 }
 
 /**
+ * Formats upstream capability headers for libcurl.
+ * IMPORTANT: libcurl silently strips headers with an empty value after ':', which CardApi would interpret
+ * as unrestricted. Always emit the non-empty sentinel 'none' when a domain list is empty.
+ *
+ * @param array{readable: list<string>, editable: list<string>, canPublishCards: bool} $caps
+ * @return list<string>
+ */
+function crProxyFormatCapabilityHeaders(array $caps, bool $includeEditable = false): array
+{
+    $readable = $caps['readable'] !== [] ? implode(',', $caps['readable']) : 'none';
+    $headers = ['X-Actor-Readable-Domains: ' . $readable];
+    if ($includeEditable) {
+        $editable = $caps['editable'] !== [] ? implode(',', $caps['editable']) : 'none';
+        $headers[] = 'X-Actor-Editable-Domains: ' . $editable;
+        $headers[] = 'X-Actor-Can-Publish-Cards: ' . ($caps['canPublishCards'] ? 'true' : 'false');
+    }
+    return $headers;
+}
+
+/**
+ * Pure check of whether an admin group can edit at least one CardApi business domain.
+ * Non-domain sections (cardref-history, cardref-releases, cardref-index) do NOT grant domain write rights.
+ *
+ * @param array<string, mixed>|null $group
+ */
+function crProxyGroupCanEditAnyDomain(?array $group, bool $isSuperAdmin): bool
+{
+    if ($isSuperAdmin) {
+        return true;
+    }
+    if ($group === null || empty($group['can_access_admin']) || empty($group['can_edit'])) {
+        return false;
+    }
+    foreach ((array) ($group['sections'] ?? []) as $sec) {
+        if (is_string($sec) && in_array($sec, CR_DOMAIN_TO_SECTION, true)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
  * Reads actor capability headers from session (releases PHP session lock promptly if started here).
  *
  * @return list<string>
@@ -91,12 +133,7 @@ function crProxyCapabilityHeaders(bool $includeEditable = false): array
         session_write_close();
     }
     $caps = crProxyEvaluateActorCapabilities($group, $isSuper);
-    $headers = ['X-Actor-Readable-Domains: ' . implode(',', $caps['readable'])];
-    if ($includeEditable) {
-        $headers[] = 'X-Actor-Editable-Domains: ' . implode(',', $caps['editable']);
-        $headers[] = 'X-Actor-Can-Publish-Cards: ' . ($caps['canPublishCards'] ? 'true' : 'false');
-    }
-    return $headers;
+    return crProxyFormatCapabilityHeaders($caps, $includeEditable);
 }
 
 /** Strict lowercase/uppercase RFC-style UUID pattern (8-4-4-4-12 hex). */
@@ -149,8 +186,8 @@ function crProxyMatchRoute(string $method, string $path): ?array
             '#^/api/admin/history/schema$#'                                  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/history/changes/' . CR_POSITIVE_ID_PATTERN . '$#'  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/history/batches/' . CR_UUID_PATTERN . '$#'         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-            '#^/api/admin/jobs$#'                                            => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-            '#^/api/admin/jobs/' . CR_POSITIVE_ID_PATTERN . '$#'             => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+            '#^/api/admin/jobs$#'                                            => ['section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-effects']],
+            '#^/api/admin/jobs/' . CR_POSITIVE_ID_PATTERN . '$#'             => ['section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-effects']],
             '#^/api/admin/releases$#'                                        => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/admin/releases/\d+$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/admin/search-index$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index']],
@@ -282,14 +319,15 @@ function crProxyCheckRevertPerms(array $owningSections, bool $requiresPublishPer
  * Validates and normalizes a revert request payload.
  *
  * @param array<string, mixed> $body
- * @return array{ok: true, path: string, dryRun: bool, reason: ?string, expectedMode: ?string}|array{ok: false, error: string, detail: string}
+ * @return array{ok: true, path: string, dryRun: bool, allowAsync: bool, reason: ?string, expectedMode: ?string}|array{ok: false, error: string, detail: string}
  */
 function crProxyValidateRevertPayload(array $body): array
 {
-    $kind   = isset($body['kind']) && is_string($body['kind']) ? $body['kind'] : '';
-    $idRaw  = $body['id'] ?? '';
-    $id     = is_string($idRaw) || is_int($idRaw) ? trim((string) $idRaw) : '';
-    $dryRun = ($body['dryRun'] ?? false) === true;
+    $kind       = isset($body['kind']) && is_string($body['kind']) ? $body['kind'] : '';
+    $idRaw      = $body['id'] ?? '';
+    $id         = is_string($idRaw) || is_int($idRaw) ? trim((string) $idRaw) : '';
+    $dryRun     = ($body['dryRun'] ?? false) === true;
+    $allowAsync = ($body['allowAsync'] ?? false) === true;
 
     $expectedMode = null;
     if (array_key_exists('expectedMode', $body) && $body['expectedMode'] !== null) {
@@ -327,28 +365,42 @@ function crProxyValidateRevertPayload(array $body): array
         return ['ok' => false, 'error' => 'invalid_target', 'detail' => 'Expected kind=change with positive numeric id or kind=batch with UUID id.'];
     }
 
-    return ['ok' => true, 'path' => $targetPath, 'dryRun' => $dryRun, 'reason' => $reason, 'expectedMode' => $expectedMode];
+    return ['ok' => true, 'path' => $targetPath, 'dryRun' => $dryRun, 'allowAsync' => $allowAsync, 'reason' => $reason, 'expectedMode' => $expectedMode];
 }
 
 /**
- * Checks whether the current admin session can edit at least one section (before invoking upstream revert dryRun).
+ * Checks whether the current admin session can edit at least one CardApi business domain.
  */
 function crProxyCanEditAnyCardrefSection(): bool
 {
-    if (session_status() === PHP_SESSION_NONE && !headers_sent()) session_start();
-    if (adminSessionIsValid() && !saIsPreviewingGroup()) {
-        return true;
+    $startedHere = false;
+    if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+        session_start();
+        $startedHere = true;
     }
-    $group = adminGetUserGroup();
-    if ($group === null || empty($group['can_access_admin']) || empty($group['can_edit'])) {
-        return false;
+    $isSuper = adminSessionIsValid() && !saIsPreviewingGroup();
+    $group = $isSuper ? null : adminGetUserGroup();
+    if ($startedHere) {
+        session_write_close();
     }
-    foreach ((array) ($group['sections'] ?? []) as $sec) {
-        if (is_string($sec) && str_starts_with($sec, 'cardref-')) {
-            return true;
+    return crProxyGroupCanEditAnyDomain($group, $isSuper);
+}
+
+/**
+ * Strips any header line containing CR/LF/NUL characters before passing to libcurl.
+ *
+ * @param list<string> $headers
+ * @return list<string>
+ */
+function crProxySanitizeExtraHeaders(array $headers): array
+{
+    $clean = [];
+    foreach ($headers as $h) {
+        if (is_string($h) && $h !== '' && preg_match('/[\r\n\0]/', $h) !== 1) {
+            $clean[] = $h;
         }
     }
-    return false;
+    return $clean;
 }
 
 /**
@@ -364,7 +416,7 @@ function crProxyCallJson(string $method, string $path, array $query = [], ?strin
     $headers = array_merge(
         ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
         crReadActorHeadersFromSession(),
-        $extraHeaders
+        crProxySanitizeExtraHeaders($extraHeaders)
     );
     $batchId = null;
     $ch = curl_init();
@@ -377,7 +429,9 @@ function crProxyCallJson(string $method, string $path, array $query = [], ?strin
         CURLOPT_HEADERFUNCTION => static function ($ch, string $headerLine) use (&$batchId): int {
             if (stripos($headerLine, 'X-Batch-Id:') === 0) {
                 $val = trim(substr($headerLine, strlen('X-Batch-Id:')));
-                if ($val !== '') $batchId = $val;
+                if ($val !== '' && preg_match('#^' . CR_UUID_PATTERN . '$#', $val) === 1) {
+                    $batchId = $val;
+                }
             }
             return strlen($headerLine);
         },
@@ -494,7 +548,7 @@ function crProxyForwardMultipart(string $path, array $postFields, array $extraHe
     $headers = array_merge(
         ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
         crReadActorHeadersFromSession(),
-        $extraHeaders
+        crProxySanitizeExtraHeaders($extraHeaders)
     );
     $ch = curl_init();
     curl_setopt_array($ch, [

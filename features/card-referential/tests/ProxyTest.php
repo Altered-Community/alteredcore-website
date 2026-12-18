@@ -10,10 +10,10 @@ assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' =>
     crProxyMatchRoute('GET', '/api/admin/history'), 'proxy: GET /api/admin/history');
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history/schema'), 'proxy: GET /api/admin/history/schema');
-assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-    crProxyMatchRoute('GET', '/api/admin/jobs'), 'proxy: GET /api/admin/jobs');
-assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-    crProxyMatchRoute('GET', '/api/admin/jobs/42'), 'proxy: GET /api/admin/jobs/42');
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-effects']],
+    crProxyMatchRoute('GET', '/api/admin/jobs'), 'proxy: GET /api/admin/jobs restricted to history/effects');
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-effects']],
+    crProxyMatchRoute('GET', '/api/admin/jobs/42'), 'proxy: GET /api/admin/jobs/42 restricted to history/effects');
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history/changes/42'), 'proxy: GET history change detail');
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
@@ -77,10 +77,10 @@ $catalogOnlyPub = ['can_access_admin' => true, 'can_edit' => true, 'can_publish'
 assertSame('forbidden', crProxyEvaluateRevertPerms($catalogOnlyPub, ['cardref-cards'], true)['code'] ?? null, 'revert perm: publish perm on wrong section denied');
 
 // Strict revert payload validation
-assertSame(['ok' => true, 'path' => '/api/admin/history/changes/42/revert', 'dryRun' => false, 'reason' => null, 'expectedMode' => null],
+assertSame(['ok' => true, 'path' => '/api/admin/history/changes/42/revert', 'dryRun' => false, 'allowAsync' => false, 'reason' => null, 'expectedMode' => null],
     crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'dryRun' => 'false', 'reason' => '   ']), 'revert payload: string "false" dryRun stays false, blank reason becomes null');
-assertSame(['ok' => true, 'path' => '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001/revert', 'dryRun' => true, 'reason' => 'undo', 'expectedMode' => 'discard_draft'],
-    crProxyValidateRevertPayload(['kind' => 'batch', 'id' => '01950f00-1234-7000-8000-000000000001', 'dryRun' => true, 'reason' => ' undo ', 'expectedMode' => 'discard_draft']), 'revert payload: valid batch UUID + expectedMode');
+assertSame(['ok' => true, 'path' => '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001/revert', 'dryRun' => true, 'allowAsync' => true, 'reason' => 'undo', 'expectedMode' => 'discard_draft'],
+    crProxyValidateRevertPayload(['kind' => 'batch', 'id' => '01950f00-1234-7000-8000-000000000001', 'dryRun' => true, 'allowAsync' => true, 'reason' => ' undo ', 'expectedMode' => 'discard_draft']), 'revert payload: valid batch UUID + expectedMode + allowAsync');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'expectedMode' => 'unknown'])['ok'], 'revert payload: invalid expectedMode rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'expectedMode' => ['bad']])['ok'], 'revert payload: non-string expectedMode rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '0'])['ok'], 'revert payload: id 0 rejected');
@@ -101,6 +101,24 @@ $histReader = ['can_access_admin' => true, 'can_edit' => false, 'can_publish' =>
 assertSame(7, count(crProxyEvaluateActorCapabilities($histReader, false)['readable']), 'caps: history viewer reads all domains');
 assertSame([], crProxyEvaluateActorCapabilities($histReader, false)['editable'], 'caps: history viewer cannot edit');
 assertSame(false, crProxyEvaluateActorCapabilities($catalogOnlyPub, false)['canPublishCards'], 'caps: publish on wrong section does not grant canPublishCards');
+
+// Regression: non-domain sections (cardref-history, cardref-releases, cardref-index) must NOT satisfy domain edit gate,
+// and capability headers must emit non-empty 'none' sentinel so libcurl never strips them into Unrestricted!
+$histEditGroup = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-history', 'cardref-releases', 'cardref-index']];
+assertSame(false, crProxyGroupCanEditAnyDomain($histEditGroup, false), 'domain edit gate: non-domain cardref sections rejected');
+assertSame(true,  crProxyGroupCanEditAnyDomain($cardsOnly, false),     'domain edit gate: cardref-cards accepted');
+assertSame(true,  crProxyGroupCanEditAnyDomain(null, true),            'domain edit gate: superadmin accepted');
+$emptyCaps = ['readable' => [], 'editable' => [], 'canPublishCards' => false];
+assertSame(
+    ['X-Actor-Readable-Domains: none', 'X-Actor-Editable-Domains: none', 'X-Actor-Can-Publish-Cards: false'],
+    crProxyFormatCapabilityHeaders($emptyCaps, true),
+    'cap headers: empty domain lists emit non-empty none sentinel for libcurl safety'
+);
+assertSame(
+    ['X-Batch-Id: 01950f00-1234-7000-8000-000000000001'],
+    crProxySanitizeExtraHeaders(['X-Batch-Id: 01950f00-1234-7000-8000-000000000001', "X-Evil: a\r\nX-Injected: b", '']),
+    'sanitize headers: strips CRLF and empty lines'
+);
 
 // SPA admin manifest resolution
 $tmpDir = sys_get_temp_dir() . '/ac-cardref-admin-spa-' . getmypid();

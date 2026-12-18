@@ -251,6 +251,28 @@ try {
 assertSame('', deckImageCardUrl('../../etc/passwd', 'en'), 'PFA-003: deckImageCardUrl rejects path traversal');
 assertSame('', deckImageCardUrl('ALT_CORE_B_AX_' . str_repeat('1', 80) . '_C', 'en'), 'PFA-003: deckImageCardUrl rejects >80 char ref');
 
+// Immutable versioned community CDN paths (_v{N}.webp)
+assertSame(
+    rtrim(defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== '' ? (string)COMMUNITY_CDN_URL : CDN_URL, '/') . '/community/cards/fr/CORE/ALT_CORE_B_AX_01_C_v4.webp',
+    deckImageCardUrl('ALT_CORE_B_AX_01_C', 'fr', true, 4),
+    'community deck preview URL uses immutable _v4.webp suffix'
+);
+assertSame(
+    rtrim(defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== '' ? (string)COMMUNITY_CDN_URL : CDN_URL, '/') . '/community/cards/en/FAN1/FAN_FAN1_B_LY_01_C_v2.webp',
+    deckImageCardUrl('FAN_FAN1_B_LY_01_C', 'en', false, 2),
+    'FAN_ deck preview URL uses immutable _v2.webp suffix'
+);
+assertSame(
+    rtrim(CDN_URL, '/') . '/cards/en/CORE/ALT_CORE_B_AX_01_C.webp',
+    deckImageCardUrl('ALT_CORE_B_AX_01_C', 'en', false, 0),
+    'official deck preview URL stays unversioned'
+);
+if (function_exists('deckUniqueArtUrls')) {
+    $fanUniqueUrls = deckUniqueArtUrls('FAN_FAN1_B_LY_01_U_7', 'T1', 3);
+    assertTrue(str_ends_with($fanUniqueUrls[0] ?? '', '/community/cards/assets/FAN1/FAN_FAN1_B_LY_01_U_v3.webp'), 'FAN_ unique art uses immutable _v3.webp');
+    assertTrue(str_ends_with($fanUniqueUrls[1] ?? '', '/community/cards/assets/FAN1/FAN_FAN1_B_LY_01_U.webp'), 'FAN_ unique art falls back to unversioned .webp');
+}
+
 // ── PFA-009: deckImageLayout & GD helpers clamp positive dimensions ──
 $crowded = array_fill(0, 4, ['count' => 100, 'minW' => 120]);
 $layout = deckImageLayout($crowded, 10, 100, 80);

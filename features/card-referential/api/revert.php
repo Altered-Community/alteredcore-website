@@ -36,6 +36,7 @@ if (!$parsed['ok']) {
 
 $payload = json_encode([
     'dryRun'       => $parsed['dryRun'],
+    'allowAsync'   => $parsed['allowAsync'],
     'reason'       => $parsed['reason'],
     'expectedMode' => $parsed['expectedMode'],
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -55,7 +55,7 @@ $expectedAuth = [
         'upload-logo'   => ['auth' => 'admin', 'methods' => ['POST']],
         'source-art'    => ['auth' => 'admin', 'methods' => ['GET']],
         'revert'        => ['auth' => 'admin', 'methods' => ['POST']],
-    'history-bulk'  => ['auth' => 'admin', 'methods' => ['POST']],
+        'history-bulk'  => ['auth' => 'admin', 'methods' => ['POST']],
     ],
 ];
 

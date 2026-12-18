@@ -516,22 +516,52 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
 
     // Images: the hero and one per card reference, in the deck's language, else in English.
     $heroRef = (string)($deck['stats']['hero']['reference'] ?? '');
+    $cardMeta = [];
+    if ($heroRef !== '') {
+        $heroData = is_array($deck['stats']['hero'] ?? null) ? $deck['stats']['hero'] : [];
+        $cardMeta[$heroRef] = [
+            'hasCommunityImages' => !empty($heroData['hasCommunityImages']),
+            'imageVersion'       => max(0, (int)($heroData['imageVersion'] ?? 0)),
+        ];
+    }
+    foreach ($deck['cards'] ?? [] as $card) {
+        $cRef = (string)($card['cardReference'] ?? '');
+        if ($cRef === '') continue;
+        $cardMeta[$cRef] = [
+            'hasCommunityImages' => !empty($card['hasCommunityImages']),
+            'imageVersion'       => max(0, (int)($card['imageVersion'] ?? 0)),
+        ];
+    }
     $refs    = array_values(array_unique(array_merge($heroRef !== '' ? [$heroRef] : [], ...array_map(function ($s) { return $s['refs']; }, $stacks ?: [['refs' => []]]))));
     $urls    = [];
     foreach ($refs as $ref) {
-        $cardUrl = deckImageCardUrl($ref, $lang);
+        $meta = $cardMeta[$ref] ?? ['hasCommunityImages' => false, 'imageVersion' => 0];
+        $cardUrl = deckImageCardUrl($ref, $lang, $meta['hasCommunityImages'], $meta['imageVersion']);
         if ($cardUrl !== '') $urls[$ref] = $cardUrl;
     }
     // The hero's portrait crop, as on the deckbuilder's hero banner (assets/deckbuilder/hero.js).
     $heroPortrait = $heroRef !== '' ? cacHeroPortraitRef($heroRef) : '';
-    $heroBanner = ($heroPortrait !== '' && preg_match('#^[A-Z0-9_]{1,80}$#i', $heroPortrait) === 1)
-        ? rtrim(CDN_URL, '/') . '/cards/hero/' . $heroPortrait . '_1.webp'
-        : '';
+    $heroMeta = $cardMeta[$heroRef] ?? ['hasCommunityImages' => false, 'imageVersion' => 0];
+    $heroIsFan = $heroPortrait !== '' && str_starts_with(strtoupper($heroPortrait), 'FAN_');
+    if ($heroPortrait !== '' && preg_match('#^[A-Z0-9_]{1,80}$#i', $heroPortrait) === 1) {
+        if ($heroIsFan || $heroMeta['hasCommunityImages']) {
+            $commBase = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
+                ? rtrim((string)COMMUNITY_CDN_URL, '/')
+                : rtrim(CDN_URL, '/');
+            $hv = $heroMeta['imageVersion'] > 0 ? '_v' . $heroMeta['imageVersion'] : '';
+            $heroBanner = $commBase . '/community/cards/hero/' . $heroPortrait . '_1' . $hv . '.webp';
+        } else {
+            $heroBanner = rtrim(CDN_URL, '/') . '/cards/hero/' . $heroPortrait . '_1.webp';
+        }
+    } else {
+        $heroBanner = '';
+    }
     $got = deckImageDownload(array_values(array_filter(array_merge($urls, [$heroBanner]))));
     if ($lang !== 'en') {
         $missing = array_values(array_filter($refs, function ($r) use ($urls, $got) { return isset($urls[$r]) && !isset($got[$urls[$r]]); }));
         foreach ($missing as $ref) {
-            $enUrl = deckImageCardUrl($ref, 'en');
+            $meta = $cardMeta[$ref] ?? ['hasCommunityImages' => false, 'imageVersion' => 0];
+            $enUrl = deckImageCardUrl($ref, 'en', $meta['hasCommunityImages'], $meta['imageVersion']);
             if ($enUrl !== '') $urls[$ref] = $enUrl;
         }
         if ($missing) $got += deckImageDownload(array_values(array_filter(array_map(function ($r) use ($urls) { return $urls[$r] ?? ''; }, $missing))));
@@ -546,7 +576,8 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
         $faces = deckUniqueFetch($uniqueRefs, $uniqueLang);
         $maxTier = 0;
         foreach ($faces as $ref => $card) {
-            $list = deckUniqueArtUrls($ref, deckUniqueFrame($card, $uniqueLang));
+            $uVer = max(0, (int)($card['imageVersion'] ?? ($cardMeta[$ref]['imageVersion'] ?? 0)));
+            $list = deckUniqueArtUrls($ref, deckUniqueFrame($card, $uniqueLang), $uVer);
             $artUrls[$ref] = $list;
             if (count($list) > $maxTier) $maxTier = count($list);
         }

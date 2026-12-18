@@ -30,7 +30,19 @@
   const openBtn = document.querySelector('[data-cr-open="cr-publish-dialog"]');
   const dialog = document.getElementById('cr-publish-dialog');
   const allowStaleBox = form.querySelector('input[name="allowStaleVisuals"]');
+  const dialogBodyP = dialog ? dialog.querySelector('.ac-dialog__body p') : null;
   let running = false;
+
+  if (allowStaleBox && dialogBodyP && cfg.labels) {
+    const syncConfirmCopy = function () {
+      const nextText = allowStaleBox.checked ? cfg.labels.confirmSkip : cfg.labels.confirmVisuals;
+      if (typeof nextText === 'string' && nextText.length > 0) {
+        dialogBodyP.textContent = nextText;
+      }
+    };
+    allowStaleBox.addEventListener('change', syncConfirmCopy);
+    syncConfirmCopy();
+  }
 
   function setProgress(tone, message, spinning) {
     if (!progressBox) return;
@@ -124,8 +136,12 @@
     }
     const sourceBlob = await artRes.blob();
 
-    const setObj = setsByRef.get(card.print.setReference) || item.set || null;
-    const artConfig = Object.assign({}, api.DEFAULT_ART_CONFIG, card.print.artConfig || item.artConfig || {});
+    const printObj = card && card.print ? card.print : null;
+    if (!printObj) {
+      throw new Error('Card API response missing print payload for ' + ref);
+    }
+    const setObj = setsByRef.get(printObj.setReference) || item.set || null;
+    const artConfig = Object.assign({}, api.DEFAULT_ART_CONFIG, printObj.artConfig || item.artConfig || {});
     const renderData = api.toCardRenderDataFromApi(card, refs, setObj, artConfig);
     const setLogoUrl = buildSetLogoUrl(setObj);
 
@@ -194,7 +210,13 @@
     const labels = cfg.labels || {};
     try {
       const api = window.AlteredRender;
-      if (!api || typeof api.exportImages !== 'function' || typeof api.toCardRenderDataFromApi !== 'function') {
+      if (
+        !api ||
+        typeof api.exportImages !== 'function' ||
+        typeof api.toCardRenderDataFromApi !== 'function' ||
+        typeof api.pickCanonicalCommon !== 'function' ||
+        !api.DEFAULT_ART_CONFIG
+      ) {
         throw new Error(labels.rendererMissing || 'Universal card renderer is not loaded.');
       }
 

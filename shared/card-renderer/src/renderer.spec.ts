@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AlteredCardElement,
+  DEFAULT_ART_CONFIG,
   FRAME_LAYOUTS,
   OFFICIAL_SET_LOGOS,
   assetRefOf,
@@ -24,10 +25,12 @@ import {
   isUniqueReference,
   linesHtml,
   needsAdobeRgbToSrgbCorrection,
+  pickCanonicalCommon,
   qrModules,
   renderCardElement,
   selectFrameType,
   supportFontPx,
+  toCardRenderDataFromApi,
   type CardRenderData,
 } from './index';
 
@@ -750,5 +753,55 @@ describe('DOM renderer and <altered-card> Web Component', () => {
       expect(el.dataset['ready']).toBe('true');
     });
     expect(el.querySelector('canvas')).not.toBeNull();
+  });
+
+  it('toCardRenderDataFromApi preserves artConfig and handles nullish inputs; pickCanonicalCommon prioritizes same-set booster', () => {
+    const prints = [
+      { reference: 'ALT_CORE_P_AX_01_C', setReference: 'CORE', factionReference: 'AX', rarityReference: 'C', productReference: 'P' },
+      { reference: 'ALT_CORE_B_AX_01_C', setReference: 'CORE', factionReference: 'AX', rarityReference: 'C', productReference: 'B', reprintOf: 'ALT_OLD_B_AX_01_C' },
+      { reference: 'ALT_ALIZE_B_AX_01_C', setReference: 'ALIZE', factionReference: 'AX', rarityReference: 'C', productReference: 'B' },
+      { reference: 'ALT_ALIZE_B_AX_01_R1', setReference: 'ALIZE', factionReference: 'AX', rarityReference: 'R', productReference: 'B' },
+    ];
+    expect(pickCanonicalCommon(prints, { setReference: 'ALIZE' })?.reference).toBe('ALT_ALIZE_B_AX_01_C');
+    expect(pickCanonicalCommon(prints, { setReference: 'CORE' })?.reference).toBe('ALT_CORE_P_AX_01_C');
+    expect(pickCanonicalCommon(null, null)).toBeNull();
+
+    const customArt = { ...DEFAULT_ART_CONFIG, zoom: 1.4, x: 10, mirrorX: true };
+    const mapped = toCardRenderDataFromApi(
+      {
+        family: { cardTypeReference: 'CHARACTER', name: { fr_FR: 'Test' }, subTypes: ['ROBOT'] },
+        print: {
+          reference: 'FAN_S1_B_AX_01_C',
+          setReference: 'S1',
+          factionReference: 'AX',
+          rarityReference: 'C',
+          hasCommunityImages: true,
+          imageVersion: 2,
+          artConfig: { zoom: 1.2 },
+        },
+        artist: { nickName: 'Jane' },
+      },
+      { cardTypes: [{ reference: 'CHARACTER', name: { fr_FR: 'Personnage' } }], cardSubTypes: [{ reference: 'ROBOT', name: { fr_FR: 'Robot' } }] },
+      { reference: 'S1', hasLogo: true, logoVersion: 1, logoExtension: 'svg' },
+      customArt,
+    );
+    expect(mapped.artConfig).toEqual(customArt);
+    expect(mapped.artists).toEqual([{ name: 'Jane' }]);
+
+    const fallbackArt = toCardRenderDataFromApi(
+      {
+        print: {
+          reference: 'FAN_S1_B_AX_01_C',
+          setReference: 'S1',
+          factionReference: 'AX',
+          rarityReference: 'C',
+          artConfig: { zoom: 1.25 },
+        },
+      },
+      null,
+      null,
+    );
+    expect(fallbackArt.artConfig).toEqual({ zoom: 1.25 });
+    expect(toCardRenderDataFromApi(null, null, null).reference).toBe('');
   });
 });

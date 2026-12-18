@@ -231,11 +231,17 @@
     } @else {
       <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@history.count">{{ total() }} action(s)</p>
 
-      @if (filters().status === 'draft' && draftCount() > 0) {
+      @if (filters().status === 'draft' && draftCount() > 0 && canEditAnyDomain()) {
         <div class="ac-card ac-row ac-row--between ac-row--wrap">
           <div class="ac-row ac-row--wrap">
             @if (selectedDraftIds().length > 0) {
-              <select class="ac-select" [value]="reclassifyCategory()" (change)="reclassifyCategory.set($any($event.target).value)">
+              <select
+                class="ac-select"
+                i18n-aria-label="@@history.reclassifyCategoryAria"
+                aria-label="Catégorie de reclassification"
+                [value]="reclassifyCategory()"
+                (change)="reclassifyCategory.set($any($event.target).value)"
+              >
                 <option value="form" i18n="@@category.form">Forme</option>
                 <option value="rewording" i18n="@@category.rewording">Reformulation</option>
                 <option value="correction" i18n="@@category.correction">Correction</option>
@@ -265,12 +271,12 @@
           @for (item of items(); track item.actionId) {
             <article class="ac-card cr-action-card" [class.cr-action-card--reverted]="item.isReverted">
               <div class="cr-action-card__row">
-                @if (item.isDraft && filters().status === 'draft' && item.changeCount === 1) {
+                @if (selectableDraftChangeIds(item).length > 0) {
                   <label class="ac-check">
                     <input
                       type="checkbox"
-                      [checked]="selectedDraftIds().includes(item.primaryChangeId)"
-                      (change)="toggleDraftSelection(item.primaryChangeId, $any($event.target).checked)"
+                      [checked]="isActionSelected(item)"
+                      (change)="toggleActionDraftSelection(item, $any($event.target).checked)"
                       [attr.aria-label]="'#' + item.primaryChangeId"
                     />
                   </label>

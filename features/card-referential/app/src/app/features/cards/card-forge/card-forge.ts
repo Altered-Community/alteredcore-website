@@ -523,7 +523,7 @@ export class CardForge {
     this.savingLevel.set(1);
     let metaSaved = false;
     try {
-      await this.api.patchFamily(fam.id, {
+      const { batchId } = await this.api.patchFamilyWithBatch(fam.id, {
         ...(Object.keys(namePatch).length ? { name: namePatch } : {}),
         ...(Object.keys(flavorPatch).length ? { flavorText: flavorPatch } : {}),
         cardTypeReference: this.l1Type(),
@@ -533,7 +533,6 @@ export class CardForge {
         reason,
       });
       metaSaved = true;
-      const batchId = this.api.lastBatchId;
 
       const pr = this.activePrint();
       if (pr) {
@@ -600,7 +599,7 @@ export class CardForge {
     this.savingLevel.set(2);
     let metaSaved = false;
     try {
-      await this.api.updateVariant(fam.id, seg, {
+      const { batchId } = await this.api.updateVariantWithBatch(fam.id, seg, {
         stats: nextStats,
         lines,
         ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
@@ -609,7 +608,6 @@ export class CardForge {
         reason,
       });
       metaSaved = true;
-      const batchId = this.api.lastBatchId;
 
       await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, true, batchId);
 
@@ -664,8 +662,9 @@ export class CardForge {
     this.savingLevel.set(3);
     let metaSaved = false;
     try {
+      let batchId: string | null = null;
       if (l3MetaDirty) {
-        await this.api.patchPrint(pr.reference, {
+        const res = await this.api.patchPrintWithBatch(pr.reference, {
           artistId: nextArtistId,
           collectorNumberFormatted: nextCollector,
           reprintOf: reprint,
@@ -678,8 +677,8 @@ export class CardForge {
           reason,
         });
         metaSaved = true;
+        batchId = res.batchId;
       }
-      const batchId = metaSaved ? this.api.lastBatchId : null;
 
       // Only re-render community images when artwork, crop, reprint, artist credit, or collector number changed.
       if (l3ArtDirty || artistChanged || collectorChanged) {

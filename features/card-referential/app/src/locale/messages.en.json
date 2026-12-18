@@ -304,6 +304,10 @@
     "history.reclassifySuccess": "{$count} draft(s) reclassified.",
     "history.reclassifySelected": "Reclassify ({$INTERPOLATION})",
     "history.bulkDraftHint": "Select drafts to reclassify them or clear the entire pending queue.",
-    "history.discardAllBtn": "Discard all ({$INTERPOLATION})"
+    "history.discardAllBtn": "Discard all ({$INTERPOLATION})",
+    "history.reclassifyCategoryAria": "Reclassification category",
+    "history.discardAllFilteredNote": "Warning: this applies to all pending drafts globally, regardless of active filters.",
+    "history.revertAsyncQueued": "Heavy revert queued as background job (#{$id}).",
+    "effects.savedAsyncErrata": "Fragment #{$id} updated: errata propagation queued as background job (#{$jobId})."
   }
 }

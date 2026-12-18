@@ -93,7 +93,7 @@ export interface CdnResolveOptions {
     locale?: CardLocale | string;
     /** Whether the print has community-rendered images (`community/`). */
     hasCommunityImages?: boolean;
-    /** Cache-busting version for community images (`?v={imageVersion}`). */
+    /** Immutable version suffix for community images (`_v{imageVersion}`). */
     imageVersion?: number;
     /** Set logo metadata for `community/assets/logos/{SET}.{ext}`. */
     setHasLogo?: boolean;
