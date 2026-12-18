@@ -3785,7 +3785,7 @@ function renderCardElement(card, options = {}, targetDocument) {
   const main = effectLines(rawMainText);
   const echo = effectLines(rawEchoText);
   const rawFlavor = resolveLocalizedText(card.flavorText, locale).trim();
-  const allowFlavor = rawFlavor.length > 0 && !layout.hasEchoBox && layout.category !== "hero" && layout.category !== "token";
+  const allowFlavor = rawFlavor.length > 0 && layout.category !== "hero" && layout.category !== "token";
   let effectsEl = null;
   let flavorEl = null;
   let baseEffectPx = 0;
@@ -3923,7 +3923,7 @@ function renderCardElement(card, options = {}, targetDocument) {
               const overflows = effectsEl.scrollHeight > boxH + 1 || contentSpan > 0 && contentSpan > boxH - flavorMarginPx;
               if (overflows) {
                 if (main.length === 0) {
-                  while (curPx > 14 && effectsEl.scrollHeight > boxH + 1) {
+                  while (curPx > 14 && (effectsEl.scrollHeight > boxH + 1 || flavorEl.offsetHeight > boxH - minMarginPx)) {
                     curPx -= 1;
                     effectsEl.style.fontSize = cardCqw(curPx);
                   }

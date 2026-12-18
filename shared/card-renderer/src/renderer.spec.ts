@@ -457,7 +457,31 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     expect(flavor.querySelector('.ac-card-flavor-text')?.textContent).toContain('goût de la découverte');
     kelon.cleanup();
 
-    // Card with an Echo box never prints flavorText inside the main box
+    // Echo-only card with empty main box (e.g. Alice) prints flavorText centered without a divider rule
+    const alice = renderCardElement(
+      {
+        reference: 'ALT_CORE_B_YZ_13_C',
+        name: 'Alice',
+        cardType: { reference: 'CHARACTER', name: 'Personnage' },
+        mainCost: 2,
+        recallCost: 2,
+        forestPower: 2,
+        mountainPower: 2,
+        oceanPower: 2,
+        mainEffect: null,
+        echoEffect: '{D} : [Après vous].',
+        flavorText: '« Je parie que vous n’avez jamais parlé au Temps. »',
+      },
+      { locale: 'fr' },
+    );
+    const aliceFlavor = alice.element.querySelector('.ac-card-flavor') as HTMLElement;
+    expect(aliceFlavor).not.toBeNull();
+    expect(aliceFlavor.classList.contains('is-hidden')).toBe(false);
+    expect(aliceFlavor.querySelector('.ac-card-flavor-rule')).toBeNull();
+    expect(aliceFlavor.querySelector('.ac-card-flavor-text')?.textContent).toContain('parlé au Temps');
+    alice.cleanup();
+
+    // Card with a short main effect + Echo box shows divider + flavorText when space permits
     const withEcho = renderCardElement(
       {
         reference: 'ALT_EOLE_B_AX_106_U_1',
@@ -474,7 +498,10 @@ describe('DOM renderer and <altered-card> Web Component', () => {
       },
       { locale: 'fr' },
     );
-    expect(withEcho.element.querySelector('.ac-card-flavor')).toBeNull();
+    const echoFlavor = withEcho.element.querySelector('.ac-card-flavor') as HTMLElement;
+    expect(echoFlavor).not.toBeNull();
+    expect(echoFlavor.classList.contains('is-hidden')).toBe(false);
+    expect(echoFlavor.querySelector('.ac-card-flavor-rule')).not.toBeNull();
     withEcho.cleanup();
 
     // Card with very long main effect hides flavorText automatically so ability text is never crowded
