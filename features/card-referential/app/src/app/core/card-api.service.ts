@@ -35,11 +35,6 @@ export class ApiError extends Error {
   }
 }
 
-export interface BatchAwareResult<T> {
-  data: T;
-  batchId: string | null;
-}
-
 @Service()
 export class CardApiService {
   private readonly host = inject(ALTERED_CORE);
@@ -81,10 +76,6 @@ export class CardApiService {
     return this.proxy<CardFamily>('PATCH', `/api/admin/families/${id}`, undefined, body);
   }
 
-  patchFamilyWithBatch(id: number, body: Record<string, unknown>): Promise<BatchAwareResult<CardFamily>> {
-    return this.proxyWithBatch<CardFamily>('PATCH', `/api/admin/families/${id}`, undefined, body);
-  }
-
   createVariant(familyId: number, body: Record<string, unknown>): Promise<CardPrint> {
     return this.proxy<CardPrint>('POST', `/api/admin/families/${familyId}/variants`, undefined, body);
   }
@@ -104,31 +95,12 @@ export class CardApiService {
     return this.proxy<{ updated: string[] }>('PUT', `/api/admin/families/${familyId}/variants/${encodeURIComponent(raritySegment)}`, undefined, body);
   }
 
-  updateVariantWithBatch(
-    familyId: number,
-    raritySegment: string,
-    body: {
-      stats?: Record<string, number | null>;
-      lines?: EffectLineInput[];
-      alsoApplyTo?: string[];
-      reason?: string | null;
-      category?: string | null;
-      errataMode?: string | null;
-    },
-  ): Promise<BatchAwareResult<{ updated: string[] }>> {
-    return this.proxyWithBatch<{ updated: string[] }>('PUT', `/api/admin/families/${familyId}/variants/${encodeURIComponent(raritySegment)}`, undefined, body);
-  }
-
   createAltArt(body: Record<string, unknown>): Promise<CardPrint> {
     return this.proxy<CardPrint>('POST', '/api/admin/prints', undefined, body);
   }
 
   patchPrint(reference: string, body: Record<string, unknown>): Promise<CardPrint> {
     return this.proxy<CardPrint>('PATCH', `/api/admin/prints/${encodeURIComponent(reference)}`, undefined, body);
-  }
-
-  patchPrintWithBatch(reference: string, body: Record<string, unknown>): Promise<BatchAwareResult<CardPrint>> {
-    return this.proxyWithBatch<CardPrint>('PATCH', `/api/admin/prints/${encodeURIComponent(reference)}`, undefined, body);
   }
 
   getStalePrints(): Promise<{ total: number; items: StalePrintItem[] }> {
@@ -139,11 +111,9 @@ export class CardApiService {
     return `${this.apiBase}source-art?reference=${encodeURIComponent(reference)}&_t=${Date.now()}`;
   }
 
-  async uploadPrintImages(reference: string, formData: FormData, batchId?: string | null): Promise<CardPrint> {
+  async uploadPrintImages(reference: string, formData: FormData): Promise<CardPrint> {
     const url = `${this.apiBase}upload-images?reference=${encodeURIComponent(reference)}`;
-    const headers: Record<string, string> = {};
-    if (batchId) headers['X-Batch-Id'] = batchId;
-    const res = await this.host.fetch(url, { method: 'POST', headers, body: formData });
+    const res = await this.host.fetch(url, { method: 'POST', body: formData });
     return this.parseResponse<CardPrint>(res);
   }
 
@@ -240,7 +210,6 @@ export class CardApiService {
     reason?: string | null;
     dryRun?: boolean;
     expectedMode?: string | null;
-    allowAsync?: boolean;
   }): Promise<RevertOutcomeDto> {
     const res = await this.host.fetch(`${this.apiBase}revert`, {
       method: 'POST',
@@ -254,28 +223,6 @@ export class CardApiService {
     return outcome;
   }
 
-  async discardAllDrafts(dryRun: boolean, reason?: string | null): Promise<RevertOutcomeDto> {
-    const res = await this.host.fetch(`${this.apiBase}history-bulk`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'discard_all', dryRun, reason: reason ?? null }),
-    });
-    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [403, 404, 409, 422]);
-    if (!outcome || typeof outcome.ok !== 'boolean') {
-      throw new ApiError(res.status, 'Invalid empty bulk discard response.');
-    }
-    return outcome;
-  }
-
-  async reclassifyDrafts(changeIds: number[], category: string, reason?: string | null): Promise<{ updated: number; category: string }> {
-    const res = await this.host.fetch(`${this.apiBase}history-bulk`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'reclassify', changeIds, category, ...(reason !== undefined ? { reason } : {}) }),
-    });
-    return this.parseResponse<{ updated: number; category: string }>(res);
-  }
-
   private async proxy<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
@@ -283,17 +230,6 @@ export class CardApiService {
     body?: unknown,
     signal?: AbortSignal,
   ): Promise<T> {
-    const result = await this.proxyWithBatch<T>(method, path, query, body, signal);
-    return result.data;
-  }
-
-  private async proxyWithBatch<T>(
-    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
-    path: string,
-    query?: Record<string, string | number | boolean | undefined | null> | HistoryQueryParams,
-    body?: unknown,
-    signal?: AbortSignal,
-  ): Promise<BatchAwareResult<T>> {
     const usp = new URLSearchParams();
     usp.set('path', path);
     if (query) {
@@ -308,7 +244,7 @@ export class CardApiService {
       init.body = JSON.stringify(body);
     }
     const res = await this.host.fetch(url, init);
-    return this.parseResponseWithBatch<T>(res);
+    return this.parseResponse<T>(res);
   }
 
   private async json<T>(url: string, init?: RequestInit): Promise<T> {
@@ -317,15 +253,6 @@ export class CardApiService {
   }
 
   private async parseResponse<T>(res: Response, structuredErrorStatuses: readonly number[] = []): Promise<T> {
-    const { data } = await this.parseResponseWithBatch<T>(res, structuredErrorStatuses);
-    return data;
-  }
-
-  private async parseResponseWithBatch<T>(
-    res: Response,
-    structuredErrorStatuses: readonly number[] = [],
-  ): Promise<BatchAwareResult<T>> {
-    const headerBatch = res.headers?.get?.('X-Batch-Id')?.trim() || null;
     const text = await res.text();
     let data: Record<string, unknown> | null = null;
     if (text) {
@@ -336,7 +263,7 @@ export class CardApiService {
       }
     }
     if (structuredErrorStatuses.includes(res.status) && data && typeof data['statusCode'] === 'number') {
-      return { data: data as T, batchId: headerBatch };
+      return data as T;
     }
     if (!res.ok) {
       const msg =
@@ -347,6 +274,6 @@ export class CardApiService {
       const code = data && typeof data['error'] === 'string' ? data['error'] : undefined;
       throw new ApiError(res.status, msg, code);
     }
-    return { data: data as T, batchId: headerBatch };
+    return data as T;
   }
 }

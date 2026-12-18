@@ -76,7 +76,6 @@ function featureApiRoutes(): array
             'upload-logo'   => ['file' => 'features/card-referential/api/upload-logo.php',   'methods' => ['POST'],                                   'auth' => 'admin'],
             'source-art'    => ['file' => 'features/card-referential/api/source-art.php',    'methods' => ['GET'],                                    'auth' => 'admin'],
             'revert'        => ['file' => 'features/card-referential/api/revert.php',        'methods' => ['POST'],                                   'auth' => 'admin'],
-            'history-bulk'  => ['file' => 'features/card-referential/api/history-bulk.php',  'methods' => ['POST'],                                   'auth' => 'admin'],
         ],
     ];
 }

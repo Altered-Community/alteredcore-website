@@ -93,12 +93,9 @@ function rarityFromReference(ref) {
       return "COMMON";
   }
 }
-function versionedAssetPath(stem, ext, version) {
-  const v = typeof version === "number" && Number.isFinite(version) && version > 0 ? Math.floor(version) : 0;
-  return v > 0 ? `${stem}_v${v}.${ext}` : `${stem}.${ext}`;
-}
 function appendVersion(url, version) {
-  return version && version > 0 ? `${url}?v=${version}` : url;
+  const v = typeof version === "number" && Number.isFinite(version) && version > 0 ? Math.floor(version) : 0;
+  return v > 0 ? `${url}?v=${v}` : url;
 }
 function cleanBase(url) {
   return (url && url.trim() ? url : DEFAULT_CDN_URL).replace(/\/+$/, "");
@@ -108,7 +105,7 @@ function cardImageUrl(ref, opts = {}) {
   const set = setOfReference(ref);
   if (opts.hasCommunityImages) {
     const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return `${base2}/${versionedAssetPath(`community/cards/${lang}/${set}/${ref}`, "webp", opts.imageVersion)}`;
+    return appendVersion(`${base2}/community/cards/${lang}/${set}/${ref}.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/${lang}/${set}/${ref}.webp`;
@@ -118,7 +115,7 @@ function cardAssetUrl(ref, opts = {}) {
   const assetRef = assetRefOf(ref);
   if (opts.hasCommunityImages) {
     const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return `${base2}/${versionedAssetPath(`community/cards/assets/${set}/${assetRef}`, "webp", opts.imageVersion)}`;
+    return appendVersion(`${base2}/community/cards/assets/${set}/${assetRef}.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/assets/${set}/${assetRef}.webp`;
@@ -127,7 +124,7 @@ function heroPortraitUrl(ref, opts = {}) {
   const heroRef = heroPortraitRef(ref);
   if (opts.hasCommunityImages) {
     const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return `${base2}/${versionedAssetPath(`community/cards/hero/${heroRef}_1`, "webp", opts.imageVersion)}`;
+    return appendVersion(`${base2}/community/cards/hero/${heroRef}_1.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/hero/${heroRef}_1.webp`;
@@ -143,8 +140,8 @@ function cardIllustrationSources(card, frameVariant = "T1", opts = {}) {
   if (hasCommunity && ref && set) {
     const commRef = assetRefOf(ref);
     out.push(
-      `${communityBase}/${versionedAssetPath(`community/cards/assets/${set}/${commRef}`, "webp", imageVersion)}`,
-      `${communityBase}/${versionedAssetPath(`community/illustrations/${set}/${commRef}_FRAMELESS_${frameVariant}`, "webp", imageVersion)}`
+      appendVersion(`${communityBase}/community/cards/assets/${set}/${commRef}.webp`, imageVersion),
+      appendVersion(`${communityBase}/community/illustrations/${set}/${commRef}_FRAMELESS_${frameVariant}.webp`, imageVersion)
     );
   }
   if (isUniqueReference(ref)) {

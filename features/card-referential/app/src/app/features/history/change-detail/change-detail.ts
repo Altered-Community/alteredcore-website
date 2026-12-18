@@ -2,27 +2,22 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
-import { CardRendererService, type CardRenderInput } from '../../../core/card-renderer.service';
 import type {
-  CardFamily,
-  CardPrint,
   ChangeHistoryItemDto,
   FieldDiffDto,
   HistoryActionGroupDto,
-  PreviewLang,
   RevertOutcomeDto,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
-import { CardPreview } from '../../cards/card-preview/card-preview';
 import { categoryLabel, domainSectionLabel, hasDomainEditPerm, levelLabel, operationLabel } from '../history-labels';
 
 let nextChangeDetailInstanceId = 1;
 
 @Component({
   selector: 'ac-change-detail',
-  imports: [AcIcon, CardPreview, DatePipe],
+  imports: [AcIcon, DatePipe],
   templateUrl: './change-detail.html',
   styleUrl: './change-detail.scss',
 })
@@ -48,16 +43,6 @@ export class ChangeDetail {
 
   protected readonly showTechnical = signal(false);
   protected readonly showRawJson = signal(false);
-  protected readonly showVisualDiff = signal(false);
-  protected readonly loadingVisualDiff = signal(false);
-  protected readonly visualDiffError = signal<string | null>(null);
-  protected readonly visualDiffLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
-  protected readonly visualDiffPair = signal<{
-    before: CardRenderInput;
-    after: CardRenderInput;
-    beforeArtUrl: string | null;
-    afterArtUrl: string | null;
-  } | null>(null);
   protected readonly loadingRaw = signal(false);
   protected readonly rawLoadError = signal<string | null>(null);
   protected readonly loadedRawById = signal<Record<number, { before: string | null; after: string | null }>>({});
@@ -70,7 +55,6 @@ export class ChangeDetail {
 
   private revertSeq = 0;
   private rawSeq = 0;
-  private visualSeq = 0;
   private lastActionId: string | null = null;
 
   protected readonly categoryLabel = categoryLabel;
@@ -103,11 +87,6 @@ export class ChangeDetail {
     const many = this.revertedTargets();
     if (many.length > 0) return many;
     return single ? [single] : [];
-  });
-
-  protected readonly canShowVisualDiff = computed(() => {
-    const b = this.batch();
-    return !!b.printReference && b.changes.some((c) => c.operation === 'update' && (c.entityType === 'cardFamily' || c.entityType === 'print'));
   });
 
   protected canEditDomains(domains: readonly string[]): boolean {
@@ -264,7 +243,6 @@ export class ChangeDetail {
         reason: this.revertReason().trim() || null,
         dryRun: false,
         expectedMode: this.dryRunOutcome()?.mode ?? null,
-        allowAsync: target.kind === 'change',
       });
       if (seq !== this.revertSeq) return;
       if (!outcome.ok) {
@@ -273,10 +251,7 @@ export class ChangeDetail {
       }
       this.executingRevert.set(false);
       this.cancelRevertPanel();
-      if (outcome.asyncRevert) {
-        const jobId = outcome.jobId ?? 0;
-        this.toast.show($localize`:@@history.revertAsyncQueued:Annulation lourde lancée en tâche de fond (#${jobId}:id:).`);
-      } else if (outcome.mode === 'discard_draft') {
+      if (outcome.mode === 'discard_draft') {
         this.toast.show($localize`:@@history.revertDraftSuccess:Brouillon annulé et retiré de la file d’attente.`);
       } else {
         this.toast.show($localize`:@@history.revertPublishedSuccess:Modification annulée : un brouillon d’annulation a été créé pour la prochaine release.`);
@@ -291,128 +266,11 @@ export class ChangeDetail {
     }
   }
 
-  protected async toggleVisualDiff(checked: boolean): Promise<void> {
-    this.showVisualDiff.set(checked);
-    this.visualDiffError.set(null);
-    if (!checked) {
-      this.visualSeq++;
-      this.loadingVisualDiff.set(false);
-      return;
-    }
-    if (this.visualDiffPair()) return;
-
-    const b = this.batch();
-    const printRef = b.printReference;
-    if (!printRef) return;
-
-    const seq = ++this.visualSeq;
-    this.loadingVisualDiff.set(true);
-    try {
-      await this.store.ensureReferentialsLoaded();
-      if (seq !== this.visualSeq) return;
-
-      const [detail, rawItems] = await Promise.all([
-        this.api.getCard(printRef),
-        b.changes.some((c) => c.before === null && c.after === null)
-          ? b.batchId && b.changes.length > 1
-            ? this.api.getHistoryBatch(b.batchId).then((r) => r.batch.changes)
-            : this.api.getHistoryChange(b.primaryChangeId).then((r) => r.batch.changes)
-          : Promise.resolve(b.changes),
-      ]);
-      if (seq !== this.visualSeq) return;
-
-      const baseSubTypes = [...(detail.family.subTypes ?? [])];
-      const beforeFam: CardFamily = { ...detail.family, name: { ...detail.family.name }, flavorText: { ...detail.family.flavorText }, subTypes: [...baseSubTypes] };
-      const afterFam: CardFamily = { ...detail.family, name: { ...detail.family.name }, flavorText: { ...detail.family.flavorText }, subTypes: [...baseSubTypes] };
-      const beforePrint: CardPrint = { ...detail.print };
-      const afterPrint: CardPrint = { ...detail.print };
-
-      const applySnap = (entityType: string, raw: string | null, fam: CardFamily, pr: CardPrint): void => {
-        if (!raw) return;
-        let obj: Record<string, unknown>;
-        try {
-          obj = JSON.parse(raw) as Record<string, unknown>;
-        } catch {
-          return;
-        }
-        if (entityType === 'cardFamily') {
-          if (typeof obj['cardTypeReference'] === 'string') fam.cardTypeReference = obj['cardTypeReference'];
-          if (obj['name'] && typeof obj['name'] === 'object') fam.name = { ...(obj['name'] as Record<string, string>) };
-          if (obj['flavorText'] && typeof obj['flavorText'] === 'object') fam.flavorText = { ...(obj['flavorText'] as Record<string, string>) };
-          if (Array.isArray(obj['subTypes'])) {
-            fam.subTypes = obj['subTypes'].map((s) =>
-              typeof s === 'string' ? s : String((s as Record<string, unknown>)['cardSubTypeReference'] ?? ''),
-            ).filter(Boolean);
-          }
-        } else if (entityType === 'print') {
-          for (const key of ['mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower', 'reserve', 'permanent', 'artistId'] as const) {
-            if (key in obj) pr[key] = (obj[key] as number | null) ?? null;
-          }
-          if ('collectorNumberFormatted' in obj) pr.collectorNumberFormatted = (obj['collectorNumberFormatted'] as string | null) ?? null;
-          if ('reprintOf' in obj) pr.reprintOf = (obj['reprintOf'] as string | null) ?? null;
-          if ('artConfig' in obj) pr.artConfig = (obj['artConfig'] as CardPrint['artConfig']) ?? null;
-        }
-      };
-
-      // Process chronologically (id ASC): apply `before` only once per entity (earliest state before the batch)
-      // and `after` on every row (ending at the latest state after the batch).
-      const sorted = [...rawItems].sort((a, z) => a.id - z.id);
-      const seenBefore = new Set<string>();
-      for (const c of sorted) {
-        if (c.operation !== 'update') continue;
-        if (c.entityType === 'cardFamily' || (c.entityType === 'print' && c.entityKey === printRef)) {
-          const entityId = `${c.entityType}:${c.entityKey}`;
-          if (!seenBefore.has(entityId)) {
-            seenBefore.add(entityId);
-            applySnap(c.entityType, c.before, beforeFam, beforePrint);
-          }
-          applySnap(c.entityType, c.after, afterFam, afterPrint);
-        }
-      }
-
-      const opts = (pr: CardPrint) => {
-        const setMeta = this.store.setByRef(pr.setReference);
-        const knownArtist =
-          pr.artistId != null ? (this.store.artists().find((a) => a.id === pr.artistId)?.nickName ?? '') : '';
-        const fallbackArtist =
-          pr.artistId != null && pr.artistId === detail.print.artistId ? (detail.artist?.nickName ?? '') : '';
-        return {
-          artistName: knownArtist || fallbackArtist || this.store.artistName(pr.artistId),
-          mainEffect: detail.mainEffect,
-          echoEffect: detail.echoEffect,
-          setMeta,
-          setLogoUrl: this.store.setLogoUrl(setMeta),
-        };
-      };
-      const beforeArtRef = beforePrint.reprintOf || printRef;
-      const afterArtRef = afterPrint.reprintOf || printRef;
-      const beforeArtUrl = this.api.sourceArtProxyUrl(beforeArtRef);
-      const afterArtUrl = afterArtRef === beforeArtRef ? beforeArtUrl : this.api.sourceArtProxyUrl(afterArtRef);
-      this.visualDiffPair.set({
-        before: CardRendererService.toRenderInput(beforeFam, beforePrint, opts(beforePrint)),
-        after: CardRendererService.toRenderInput(afterFam, afterPrint, opts(afterPrint)),
-        beforeArtUrl,
-        afterArtUrl,
-      });
-    } catch (err) {
-      if (seq === this.visualSeq) {
-        this.visualDiffError.set(err instanceof Error ? err.message : String(err));
-      }
-    } finally {
-      if (seq === this.visualSeq) this.loadingVisualDiff.set(false);
-    }
-  }
-
   private resetTransientState(): void {
     this.revertSeq++;
     this.rawSeq++;
-    this.visualSeq++;
     this.showTechnical.set(false);
     this.showRawJson.set(false);
-    this.showVisualDiff.set(false);
-    this.loadingVisualDiff.set(false);
-    this.visualDiffError.set(null);
-    this.visualDiffPair.set(null);
     this.loadingRaw.set(false);
     this.rawLoadError.set(null);
     this.loadedRawById.set({});

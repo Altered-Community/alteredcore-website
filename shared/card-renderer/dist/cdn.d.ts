@@ -31,13 +31,13 @@ export declare function assetRefOf(ref: string): string;
 export declare function heroPortraitRef(ref: string): string;
 export declare function rarityFromReference(ref: string): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED';
 /**
- * Full rendered card image URL (`cards/{lang}/{SET}/{REF}_v{N}.webp`), prioritizing `community/` when
- * `hasCommunityImages` is true.
+ * Full rendered card image URL (`cards/{lang}/{SET}/{REF}.webp`), prioritizing `community/` when
+ * `hasCommunityImages` is true (with `?v={N}` cache-busting when `imageVersion > 0`).
  */
 export declare function cardImageUrl(ref: string, opts?: CdnResolveOptions): string;
-/** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}_v{N}.webp`), with `community/` priority. */
+/** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}.webp`), with `community/` priority and `?v={N}`. */
 export declare function cardAssetUrl(ref: string, opts?: CdnResolveOptions): string;
-/** Hero portrait crop URL (`cards/hero/{REF}_1_v{N}.webp`), with `community/` priority. */
+/** Hero portrait crop URL (`cards/hero/{REF}_1.webp`), with `community/` priority and `?v={N}`. */
 export declare function heroPortraitUrl(ref: string, opts?: CdnResolveOptions): string;
 /**
  * Illustration sources (ordered fallback chain) for rendering a card face.

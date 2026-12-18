@@ -7,7 +7,7 @@
 require_once dirname(__DIR__) . '/includes/proxy.php';
 
 crProxyRequireAdminSession();
-crProxyRequireAnySection(['cardref-cards', 'cardref-history', 'cardref-releases']);
+crProxyRequireAnySection(['cardref-cards', 'cardref-releases']);
 crProxyRequireConfigured();
 
 $reference = trim((string) ($_GET['reference'] ?? ''));

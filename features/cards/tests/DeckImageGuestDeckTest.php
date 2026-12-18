@@ -26,22 +26,22 @@ assertSame(1, $deck['cards'][0]['forestPower'], 'guest deck: numeric string powe
 assertSame(true, $deck['cards'][0]['hasCommunityImages'], 'guest deck: card preserves hasCommunityImages');
 assertSame(2, $deck['cards'][0]['imageVersion'], 'guest deck: card preserves imageVersion');
 
-// Hero banner URL: community & FAN alt-art/promo keep exact _A_/_P_ segment + _vN; official Equinox normalizes via cacHeroPortraitRef
+// Hero banner URL: community & FAN alt-art/promo keep exact _A_/_P_ segment + ?v={N}; official Equinox normalizes via cacHeroPortraitRef
 $commBase = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
     ? rtrim((string)COMMUNITY_CDN_URL, '/')
     : rtrim(CDN_URL, '/');
 assertSame(
-    $commBase . '/community/cards/hero/ALT_CORE_A_AX_01_C_1_v3.webp',
+    $commBase . '/community/cards/hero/ALT_CORE_A_AX_01_C_1.webp?v=3',
     deckImageHeroBannerUrl('ALT_CORE_A_AX_01_C', true, 3),
-    'hero banner: community alt-art hero keeps _A_ segment and appends _v3'
+    'hero banner: community alt-art hero keeps _A_ segment and appends ?v=3'
 );
 assertSame(
-    $commBase . '/community/cards/hero/FAN_S1_P_AX_01_C_1_v2.webp',
+    $commBase . '/community/cards/hero/FAN_S1_P_AX_01_C_1.webp?v=2',
     deckImageHeroBannerUrl('FAN_S1_P_AX_01_C', false, 2),
-    'hero banner: FAN promo hero keeps _P_ segment and appends _v2'
+    'hero banner: FAN promo hero keeps _P_ segment and appends ?v=2'
 );
 assertSame(
-    $commBase . '/community/cards/hero/ALT_DUSTER_A_AX_01_C_1_v1.webp',
+    $commBase . '/community/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp?v=1',
     deckImageHeroBannerUrl('ALT_DUSTERCB_A_AX_01_C_42', true, 1),
     'hero banner: community DUSTERCB serial maps to DUSTER_A matching cdn.ts'
 );

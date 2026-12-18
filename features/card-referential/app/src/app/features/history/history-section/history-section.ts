@@ -4,7 +4,6 @@ import { AdminNavService, type HistoryNavFilters } from '../../../core/admin-nav
 import { CardApiService } from '../../../core/card-api.service';
 import type {
   BatchDetailResponse,
-  ChangeCategory,
   ChangeDetailResponse,
   HistoryActionGroupDto,
   HistoryLifecycleFilter,
@@ -14,13 +13,10 @@ import type {
   RevertOutcomeDto,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
-import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { ChangeDetail } from '../change-detail/change-detail';
-import { categoryLabel, domainLabel, domainSectionLabel, hasDomainEditPerm, levelLabel } from '../history-labels';
-
-const ALL_EDITABLE_DOMAINS = ['cards', 'effects', 'catalog', 'lore', 'rulings', 'formats', 'banlists'] as const;
+import { categoryLabel, domainLabel, levelLabel } from '../history-labels';
 
 @Component({
   selector: 'ac-history-section',
@@ -34,11 +30,6 @@ export class HistorySection {
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
   private readonly toast = inject(ToastService);
-  private readonly confirm = inject(ConfirmService);
-
-  protected readonly bulkBusy = signal(false);
-  protected readonly selectedDraftIds = signal<number[]>([]);
-  protected readonly reclassifyCategory = signal<ChangeCategory>('correction');
 
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -102,7 +93,6 @@ export class HistorySection {
       const f = this.filters();
       const actorId = this.store.context()?.actorId || null;
       this.searchInput.set(f.q);
-      this.selectedDraftIds.set([]);
       if (f.changeId) {
         this.listSeq++;
         this.listAbort?.abort();
@@ -302,37 +292,8 @@ export class HistorySection {
     }
   }
 
-  protected readonly canEditAnyDomain = computed(() => {
-    const sections = this.store.context()?.sections;
-    if (!sections) return false;
-    return ALL_EDITABLE_DOMAINS.some((dom) => hasDomainEditPerm(sections, dom));
-  });
-
-  protected canEditDomains(domains: readonly string[]): boolean {
-    const sections = this.store.context()?.sections;
-    if (!sections) return false;
-    return domains.length > 0 && domains.every((dom) => hasDomainEditPerm(sections, dom));
-  }
-
-  protected selectableDraftChangeIds(item: HistoryActionGroupDto): number[] {
-    if (!item.isDraft || this.filters().status !== 'draft') return [];
-    if (item.changes.length === 0 || item.changes.length !== item.changeCount) return [];
-    if (!this.canEditDomains(item.owningDomains)) return [];
-    return item.changes.map((c) => c.id);
-  }
-
-  protected isActionSelected(item: HistoryActionGroupDto): boolean {
-    const ids = this.selectableDraftChangeIds(item);
-    if (ids.length === 0) return false;
-    const selected = this.selectedDraftIds();
-    return ids.every((id) => selected.includes(id));
-  }
-
   protected onDetailReverted(outcome: RevertOutcomeDto): void {
     const createdIds = outcome.createdChangeIds ?? [];
-    if (outcome.asyncRevert) {
-      return;
-    }
     if (outcome.mode === 'discard_draft') {
       // Discarded draft no longer exists -> return to list view!
       this.nav.closeHistoryDetail();
@@ -349,77 +310,9 @@ export class HistorySection {
 
   protected onListReverted(): void {
     this.expandedActionId.set(null);
-    this.selectedDraftIds.set([]);
     const f = this.filters();
     const actorId = f.mine ? this.store.context()?.actorId || null : null;
     void this.loadList(f, actorId);
-  }
-
-  protected toggleActionDraftSelection(item: HistoryActionGroupDto, checked: boolean): void {
-    const itemIds = this.selectableDraftChangeIds(item);
-    if (itemIds.length === 0) return;
-    this.selectedDraftIds.update((prev) => {
-      if (checked) {
-        const set = new Set(prev);
-        for (const id of itemIds) set.add(id);
-        return [...set];
-      }
-      const removeSet = new Set(itemIds);
-      return prev.filter((id) => !removeSet.has(id));
-    });
-  }
-
-  protected async discardAllDrafts(): Promise<void> {
-    if (this.bulkBusy() || !this.canEditAnyDomain()) return;
-    const baseMsg = $localize`:@@history.discardAllMessage:Toutes les modifications en brouillon (${this.draftCount()}:count:) seront annulées et leurs données restaurées.`;
-    const filterWarn = this.hasActiveFilters()
-      ? ' ' + $localize`:@@history.discardAllFilteredNote:Attention : cette action s’applique à l’ensemble des brouillons en base, indépendamment des filtres actifs.`
-      : '';
-    const ok = await this.confirm.ask({
-      title: $localize`:@@history.discardAllTitle:Supprimer tous les brouillons ?`,
-      message: baseMsg + filterWarn,
-      confirmLabel: $localize`:@@history.discardAllConfirm:Tout annuler`,
-      danger: true,
-    });
-    if (!ok) return;
-    this.bulkBusy.set(true);
-    try {
-      const outcome = await this.api.discardAllDrafts(false, 'Bulk discard all drafts');
-      if (!outcome.ok) {
-        const missing = outcome.missingDomains?.length
-          ? ' (' + outcome.missingDomains.map((d) => domainSectionLabel(d)).join(', ') + ')'
-          : '';
-        this.toast.show(
-          (outcome.conflict?.message ?? outcome.error ?? $localize`:@@history.discardAllFailed:Impossible de supprimer tous les brouillons.`) + missing,
-          'danger',
-        );
-        if (outcome.statusCode === 404 || outcome.statusCode === 409) {
-          this.onListReverted();
-        }
-        return;
-      }
-      this.toast.show($localize`:@@history.discardAllSuccess:Tous les brouillons (${(outcome.revertedChangeIds ?? []).length}:count:) ont été annulés.`);
-      this.onListReverted();
-    } catch (err) {
-      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
-    } finally {
-      this.bulkBusy.set(false);
-    }
-  }
-
-  protected async reclassifySelectedDrafts(): Promise<void> {
-    const ids = this.selectedDraftIds();
-    if (ids.length === 0 || this.bulkBusy()) return;
-    this.bulkBusy.set(true);
-    try {
-      const res = await this.api.reclassifyDrafts(ids, this.reclassifyCategory());
-      this.toast.show($localize`:@@history.reclassifySuccess:${res.updated}:count: brouillon(s) reclassifié(s).`);
-      this.onListReverted();
-    } catch (err) {
-      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
-    } finally {
-      this.bulkBusy.set(false);
-    }
   }
 
   protected readonly domainLabel = domainLabel;

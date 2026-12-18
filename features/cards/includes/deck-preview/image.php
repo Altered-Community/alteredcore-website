@@ -82,8 +82,8 @@ function deckImageCardUrl(string $ref, string $lang, bool $hasCommunityImages = 
         $base = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
             ? rtrim((string)COMMUNITY_CDN_URL, '/')
             : rtrim(CDN_URL, '/');
-        $v = $imageVersion > 0 ? '_v' . $imageVersion : '';
-        return $base . '/community/cards/' . $lang . '/' . $parts[1] . '/' . $ref . $v . '.webp';
+        $v = $imageVersion > 0 ? '?v=' . $imageVersion : '';
+        return $base . '/community/cards/' . $lang . '/' . $parts[1] . '/' . $ref . '.webp' . $v;
     }
     return rtrim(CDN_URL, '/') . '/cards/' . $lang . '/' . $parts[1] . '/' . $ref . '.webp';
 }
@@ -91,7 +91,7 @@ function deckImageCardUrl(string $ref, string $lang, bool $hasCommunityImages = 
 /**
  * The hero's portrait banner URL. Community and FAN hero banners keep the exact alt-art/promo product
  * segment (e.g. `_A_`/`_P_`, stripping only DUSTERCB serials to match `shared/card-renderer/src/cdn.ts`)
- * and append `_v{N}` when versioned; Equinox CDN banners normalize via `cacHeroPortraitRef()`.
+ * and append `?v={N}` when versioned; Equinox CDN banners normalize via `cacHeroPortraitRef()`.
  */
 function deckImageHeroBannerUrl(string $heroRef, bool $hasCommunityImages = false, int $imageVersion = 0): string {
     $cleanRef = trim($heroRef);
@@ -110,8 +110,8 @@ function deckImageHeroBannerUrl(string $heroRef, bool $hasCommunityImages = fals
         $commBase = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
             ? rtrim((string)COMMUNITY_CDN_URL, '/')
             : rtrim(CDN_URL, '/');
-        $hv = $imageVersion > 0 ? '_v' . $imageVersion : '';
-        return $commBase . '/community/cards/hero/' . $commRef . '_1' . $hv . '.webp';
+        $hv = $imageVersion > 0 ? '?v=' . $imageVersion : '';
+        return $commBase . '/community/cards/hero/' . $commRef . '_1.webp' . $hv;
     }
     $heroPortrait = cacHeroPortraitRef($cleanRef);
     if ($heroPortrait === '' || preg_match('#^[A-Z0-9_]{1,80}$#i', $heroPortrait) !== 1) {
@@ -549,12 +549,8 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     // Images: the hero and one per card reference, in the deck's language, else in English.
     $heroRef = (string)($deck['stats']['hero']['reference'] ?? '');
     $cardMeta = [];
-    $explicitMetaRefs = [];
     if ($heroRef !== '') {
         $heroData = is_array($deck['stats']['hero'] ?? null) ? $deck['stats']['hero'] : [];
-        if (array_key_exists('hasCommunityImages', $heroData) || array_key_exists('imageVersion', $heroData)) {
-            $explicitMetaRefs[$heroRef] = true;
-        }
         $cardMeta[$heroRef] = [
             'hasCommunityImages' => !empty($heroData['hasCommunityImages']),
             'imageVersion'       => max(0, (int)($heroData['imageVersion'] ?? 0)),
@@ -563,29 +559,12 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     foreach ($deck['cards'] ?? [] as $card) {
         $cRef = (string)($card['cardReference'] ?? '');
         if ($cRef === '') continue;
-        if (array_key_exists('hasCommunityImages', $card) || array_key_exists('imageVersion', $card)) {
-            $explicitMetaRefs[$cRef] = true;
-        }
         $cardMeta[$cRef] = [
             'hasCommunityImages' => !empty($card['hasCommunityImages']),
             'imageVersion'       => max(0, (int)($card['imageVersion'] ?? 0)),
         ];
     }
     $refs    = array_values(array_unique(array_merge($heroRef !== '' ? [$heroRef] : [], ...array_map(function ($s) { return $s['refs']; }, $stacks ?: [['refs' => []]]))));
-    // Hydrate community image metadata for non-unique refs when not already supplied by DeckApi / caller.
-    $missingMetaRefs = array_values(array_filter($refs, function ($r) use ($explicitMetaRefs) {
-        return !isset($explicitMetaRefs[$r]) && !deckImageIsUnique($r);
-    }));
-    if ($missingMetaRefs !== [] && function_exists('cacCardsApiBatch')) {
-        foreach (cacCardsApiBatch($missingMetaRefs, $lang) as $hydrated) {
-            if (!is_array($hydrated) || empty($hydrated['reference'])) continue;
-            $hRef = (string)$hydrated['reference'];
-            $cardMeta[$hRef] = [
-                'hasCommunityImages' => !empty($hydrated['hasCommunityImages']),
-                'imageVersion'       => max(0, (int)($hydrated['imageVersion'] ?? 0)),
-            ];
-        }
-    }
     $urls    = [];
     foreach ($refs as $ref) {
         $meta = $cardMeta[$ref] ?? ['hasCommunityImages' => false, 'imageVersion' => 0];

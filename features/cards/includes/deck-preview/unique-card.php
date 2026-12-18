@@ -83,11 +83,8 @@ function deckUniqueArtUrls(string $ref, string $frame, int $imageVersion = 0): a
         : $cdn;
     $urls = [];
     if ($isFan) {
-        $v = $imageVersion > 0 ? '_v' . $imageVersion : '';
-        $urls[] = $communityCdn . '/community/cards/assets/' . $m[2] . '/' . $m[1] . '_U' . $v . '.webp';
-        if ($v !== '') {
-            $urls[] = $communityCdn . '/community/cards/assets/' . $m[2] . '/' . $m[1] . '_U.webp';
-        }
+        $v = $imageVersion > 0 ? '?v=' . $imageVersion : '';
+        $urls[] = $communityCdn . '/community/cards/assets/' . $m[2] . '/' . $m[1] . '_U.webp' . $v;
         return $urls;
     }
     $urls[] = $cdn . '/illustrations/' . $m[2] . '/' . $m[1] . '_U_FRAMELESS_' . $frame . '.webp';

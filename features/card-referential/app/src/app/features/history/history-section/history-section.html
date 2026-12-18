@@ -231,36 +231,6 @@
     } @else {
       <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@history.count">{{ total() }} action(s)</p>
 
-      @if (filters().status === 'draft' && draftCount() > 0 && canEditAnyDomain()) {
-        <div class="ac-card ac-row ac-row--between ac-row--wrap">
-          <div class="ac-row ac-row--wrap">
-            @if (selectedDraftIds().length > 0) {
-              <select
-                class="ac-select"
-                i18n-aria-label="@@history.reclassifyCategoryAria"
-                aria-label="Catégorie de reclassification"
-                [value]="reclassifyCategory()"
-                (change)="reclassifyCategory.set($any($event.target).value)"
-              >
-                <option value="form" i18n="@@category.form">Forme</option>
-                <option value="rewording" i18n="@@category.rewording">Reformulation</option>
-                <option value="correction" i18n="@@category.correction">Correction</option>
-                <option value="balancing" i18n="@@category.balancing">Équilibrage</option>
-              </select>
-              <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="bulkBusy()" (click)="reclassifySelectedDrafts()">
-                <ng-container i18n="@@history.reclassifySelected">Reclassifier ({{ selectedDraftIds().length }})</ng-container>
-              </button>
-            } @else {
-              <span class="ac-text-small ac-text-muted" i18n="@@history.bulkDraftHint">Sélectionnez des brouillons pour les reclassifier ou videz toute la file.</span>
-            }
-          </div>
-          <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="bulkBusy()" (click)="discardAllDrafts()">
-            <ac-icon name="rotate-ccw" [size]="14" />
-            <ng-container i18n="@@history.discardAllBtn">Tout annuler ({{ draftCount() }})</ng-container>
-          </button>
-        </div>
-      }
-
       @if (items().length === 0) {
         <div class="ac-card ac-empty">
           <ac-icon name="history" [size]="32" />
@@ -271,16 +241,6 @@
           @for (item of items(); track item.actionId) {
             <article class="ac-card cr-action-card" [class.cr-action-card--reverted]="item.isReverted">
               <div class="cr-action-card__row">
-                @if (selectableDraftChangeIds(item).length > 0) {
-                  <label class="ac-check">
-                    <input
-                      type="checkbox"
-                      [checked]="isActionSelected(item)"
-                      (change)="toggleActionDraftSelection(item, $any($event.target).checked)"
-                      [attr.aria-label]="'#' + item.primaryChangeId"
-                    />
-                  </label>
-                }
                 <button
                   type="button"
                   class="cr-action-card__main"

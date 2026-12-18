@@ -523,7 +523,7 @@ export class CardForge {
     this.savingLevel.set(1);
     let metaSaved = false;
     try {
-      const { batchId } = await this.api.patchFamilyWithBatch(fam.id, {
+      await this.api.patchFamily(fam.id, {
         ...(Object.keys(namePatch).length ? { name: namePatch } : {}),
         ...(Object.keys(flavorPatch).length ? { flavorText: flavorPatch } : {}),
         cardTypeReference: this.l1Type(),
@@ -536,7 +536,7 @@ export class CardForge {
 
       const pr = this.activePrint();
       if (pr) {
-        await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, true, batchId);
+        await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, true);
       }
 
       this.l1Reason.set('');
@@ -599,7 +599,7 @@ export class CardForge {
     this.savingLevel.set(2);
     let metaSaved = false;
     try {
-      const { batchId } = await this.api.updateVariantWithBatch(fam.id, seg, {
+      await this.api.updateVariant(fam.id, seg, {
         stats: nextStats,
         lines,
         ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
@@ -609,7 +609,7 @@ export class CardForge {
       });
       metaSaved = true;
 
-      await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, true, batchId);
+      await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, true);
 
       this.l2Reason.set('');
       this.l2Category.set('correction');
@@ -662,9 +662,8 @@ export class CardForge {
     this.savingLevel.set(3);
     let metaSaved = false;
     try {
-      let batchId: string | null = null;
       if (l3MetaDirty) {
-        const res = await this.api.patchPrintWithBatch(pr.reference, {
+        await this.api.patchPrint(pr.reference, {
           artistId: nextArtistId,
           collectorNumberFormatted: nextCollector,
           reprintOf: reprint,
@@ -677,12 +676,11 @@ export class CardForge {
           reason,
         });
         metaSaved = true;
-        batchId = res.batchId;
       }
 
       // Only re-render community images when artwork, crop, reprint, artist credit, or collector number changed.
       if (l3ArtDirty || artistChanged || collectorChanged) {
-        await this.renderAndUploadActivePrint(pr, file, reprint, reason, false, batchId);
+        await this.renderAndUploadActivePrint(pr, file, reprint, reason, false);
       }
 
       this.l3SelectedFile.set(null);
@@ -707,7 +705,6 @@ export class CardForge {
     reprint: string,
     reason: string | null,
     useSavedLevel3 = false,
-    batchId: string | null = null,
   ): Promise<void> {
     if (!this.renderer.hasUniversalRenderer()) return;
     let artSource: Blob | null = file;
@@ -732,7 +729,7 @@ export class CardForge {
       sourceFile: file,
       reason,
     });
-    await this.api.uploadPrintImages(pr.reference, fd, batchId);
+    await this.api.uploadPrintImages(pr.reference, fd);
   }
 
   private isLevel2Dirty(

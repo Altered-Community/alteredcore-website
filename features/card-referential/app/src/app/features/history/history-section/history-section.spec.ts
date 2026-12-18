@@ -40,7 +40,7 @@ function makeDraftAction(id: number, changeCount = 2): HistoryActionGroupDto {
     after: null,
   }));
   return {
-    actionId: `batch:01950f00-1234-7000-8000-000000000010`,
+    actionId: 'batch:01950f00-1234-7000-8000-000000000010',
     batchId: '01950f00-1234-7000-8000-000000000010',
     primaryChangeId: id,
     createdAt: '2026-12-18T12:00:00Z',
@@ -93,7 +93,7 @@ function buildContext(canEditCards: boolean): AdminContext {
   };
 }
 
-describe('HistorySection bulk draft permissions, batch selection, and filter reset', () => {
+describe('HistorySection', () => {
   const getHistory = vi.fn<CardApiService['getHistory']>();
   const getReleases = vi.fn<CardApiService['getReleases']>();
 
@@ -146,22 +146,7 @@ describe('HistorySection bulk draft permissions, batch selection, and filter res
     });
   });
 
-  it('hides bulk draft toolbar and checkboxes for history-only read-only actors', async () => {
-    const store = TestBed.inject(ReferentialStore);
-    store.context.set(buildContext(false));
-    const nav = TestBed.inject(AdminNavService);
-    nav.openHistory({ status: 'draft' });
-
-    const fixture = TestBed.createComponent(HistorySection);
-    fixture.detectChanges();
-    await new Promise((r) => setTimeout(r, 0));
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.querySelectorAll('article.cr-action-card input[type="checkbox"]')).toHaveLength(0);
-    expect(fixture.nativeElement.textContent).not.toContain('Tout annuler');
-  });
-
-  it('allows selecting multi-change draft batches, clears selection on filter change, and tolerates asyncRevert outcomes', async () => {
+  it('renders draft actions without bulk checkboxes or bulk toolbar', async () => {
     const store = TestBed.inject(ReferentialStore);
     store.context.set(buildContext(true));
     const nav = TestBed.inject(AdminNavService);
@@ -172,34 +157,67 @@ describe('HistorySection bulk draft permissions, batch selection, and filter res
     await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
 
-    const boxes = fixture.nativeElement.querySelectorAll('article.cr-action-card input[type="checkbox"]') as NodeListOf<HTMLInputElement>;
-    expect(boxes).toHaveLength(1);
-    boxes[0].checked = true;
-    boxes[0].dispatchEvent(new Event('change'));
-    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('article.cr-action-card')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelectorAll('article.cr-action-card input[type="checkbox"]')).toHaveLength(0);
+    expect(fixture.nativeElement.textContent).not.toContain('Tout annuler');
+  });
 
-    const comp = fixture.componentInstance as unknown as {
-      selectedDraftIds: () => number[];
-      onDetailReverted: (o: RevertOutcomeDto) => void;
-    };
-    expect(comp.selectedDraftIds()).toEqual([50, 51]);
+  it('navigates cleanly on synchronous detail revert outcomes', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    store.context.set(buildContext(true));
+    const nav = TestBed.inject(AdminNavService);
+    const closeSpy = vi.spyOn(nav, 'closeHistoryDetail');
+    const openChangeSpy = vi.spyOn(nav, 'openHistoryChange');
+    const openBatchSpy = vi.spyOn(nav, 'openHistoryBatch');
 
-    // Changing any filter must immediately clear selectedDraftIds
-    nav.openHistory({ q: 'Kelon' });
+    const fixture = TestBed.createComponent(HistorySection);
     fixture.detectChanges();
     await new Promise((r) => setTimeout(r, 0));
-    expect(comp.selectedDraftIds()).toEqual([]);
 
-    // 202 asyncRevert outcome without createdChangeIds must not throw
-    expect(() =>
-      comp.onDetailReverted({
-        ok: true,
-        statusCode: 202,
-        mode: 'create_revert_draft',
-        dryRun: false,
-        asyncRevert: true,
-        jobId: 7,
-      } as unknown as RevertOutcomeDto),
-    ).not.toThrow();
+    const comp = fixture.componentInstance as unknown as {
+      onDetailReverted: (o: RevertOutcomeDto) => void;
+    };
+
+    comp.onDetailReverted({
+      ok: true,
+      statusCode: 200,
+      mode: 'discard_draft',
+      dryRun: false,
+      revertedChangeIds: [50],
+      createdChangeIds: [],
+      createdBatchId: null,
+      owningDomains: ['cards'],
+      requiresPublishPerm: false,
+      visualsMarkedStale: 0,
+    });
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    comp.onDetailReverted({
+      ok: true,
+      statusCode: 200,
+      mode: 'create_revert_draft',
+      dryRun: false,
+      revertedChangeIds: [50],
+      createdChangeIds: [99],
+      createdBatchId: null,
+      owningDomains: ['cards'],
+      requiresPublishPerm: false,
+      visualsMarkedStale: 0,
+    });
+    expect(openChangeSpy).toHaveBeenCalledWith(99);
+
+    comp.onDetailReverted({
+      ok: true,
+      statusCode: 200,
+      mode: 'create_revert_draft',
+      dryRun: false,
+      revertedChangeIds: [50, 51],
+      createdChangeIds: [101, 102],
+      createdBatchId: '01950f00-1234-7000-8000-000000000022',
+      owningDomains: ['cards'],
+      requiresPublishPerm: false,
+      visualsMarkedStale: 0,
+    });
+    expect(openBatchSpy).toHaveBeenCalledWith('01950f00-1234-7000-8000-000000000022');
   });
 });

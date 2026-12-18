@@ -186,8 +186,6 @@ function crProxyMatchRoute(string $method, string $path): ?array
             '#^/api/admin/history/schema$#'                                  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/history/changes/' . CR_POSITIVE_ID_PATTERN . '$#'  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/history/batches/' . CR_UUID_PATTERN . '$#'         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-            '#^/api/admin/jobs$#'                                            => ['section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-effects']],
-            '#^/api/admin/jobs/' . CR_POSITIVE_ID_PATTERN . '$#'             => ['section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-effects']],
             '#^/api/admin/releases$#'                                        => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/admin/releases/\d+$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/admin/search-index$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index']],
@@ -319,7 +317,7 @@ function crProxyCheckRevertPerms(array $owningSections, bool $requiresPublishPer
  * Validates and normalizes a revert request payload.
  *
  * @param array<string, mixed> $body
- * @return array{ok: true, path: string, dryRun: bool, allowAsync: bool, reason: ?string, expectedMode: ?string}|array{ok: false, error: string, detail: string}
+ * @return array{ok: true, path: string, dryRun: bool, reason: ?string, expectedMode: ?string}|array{ok: false, error: string, detail: string}
  */
 function crProxyValidateRevertPayload(array $body): array
 {
@@ -327,7 +325,6 @@ function crProxyValidateRevertPayload(array $body): array
     $idRaw      = $body['id'] ?? '';
     $id         = is_string($idRaw) || is_int($idRaw) ? trim((string) $idRaw) : '';
     $dryRun     = ($body['dryRun'] ?? false) === true;
-    $allowAsync = ($body['allowAsync'] ?? false) === true;
 
     $expectedMode = null;
     if (array_key_exists('expectedMode', $body) && $body['expectedMode'] !== null) {
@@ -365,7 +362,7 @@ function crProxyValidateRevertPayload(array $body): array
         return ['ok' => false, 'error' => 'invalid_target', 'detail' => 'Expected kind=change with positive numeric id or kind=batch with UUID id.'];
     }
 
-    return ['ok' => true, 'path' => $targetPath, 'dryRun' => $dryRun, 'allowAsync' => $allowAsync, 'reason' => $reason, 'expectedMode' => $expectedMode];
+    return ['ok' => true, 'path' => $targetPath, 'dryRun' => $dryRun, 'reason' => $reason, 'expectedMode' => $expectedMode];
 }
 
 /**
@@ -408,7 +405,7 @@ function crProxySanitizeExtraHeaders(array $headers): array
  * Uses crReadActorHeadersFromSession() so PHP's session lock is released BEFORE curl_exec().
  *
  * @param list<string> $extraHeaders
- * @return array{status: int, raw: string, data: array<string, mixed>|null, error: string, batchId: ?string}
+ * @return array{status: int, raw: string, data: array<string, mixed>|null, error: string}
  */
 function crProxyCallJson(string $method, string $path, array $query = [], ?string $rawBody = null, array $extraHeaders = []): array
 {
@@ -418,7 +415,6 @@ function crProxyCallJson(string $method, string $path, array $query = [], ?strin
         crReadActorHeadersFromSession(),
         crProxySanitizeExtraHeaders($extraHeaders)
     );
-    $batchId = null;
     $ch = curl_init();
     $options = [
         CURLOPT_URL            => crUrl($path, $query),
@@ -426,15 +422,6 @@ function crProxyCallJson(string $method, string $path, array $query = [], ?strin
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT        => 30,
-        CURLOPT_HEADERFUNCTION => static function ($ch, string $headerLine) use (&$batchId): int {
-            if (stripos($headerLine, 'X-Batch-Id:') === 0) {
-                $val = trim(substr($headerLine, strlen('X-Batch-Id:')));
-                if ($val !== '' && preg_match('#^' . CR_UUID_PATTERN . '$#', $val) === 1) {
-                    $batchId = $val;
-                }
-            }
-            return strlen($headerLine);
-        },
     ];
     if ($rawBody !== null && $rawBody !== '') {
         $headers[] = 'Content-Type: application/json';
@@ -451,11 +438,10 @@ function crProxyCallJson(string $method, string $path, array $query = [], ?strin
     $raw = is_string($response) ? $response : '';
     $decoded = $raw !== '' ? json_decode($raw, true) : null;
     return [
-        'status'  => $status,
-        'raw'     => $raw,
-        'data'    => is_array($decoded) ? $decoded : null,
-        'error'   => $curlErr,
-        'batchId' => $batchId,
+        'status' => $status,
+        'raw'    => $raw,
+        'data'   => is_array($decoded) ? $decoded : null,
+        'error'  => $curlErr,
     ];
 }
 
@@ -527,9 +513,6 @@ function crProxyForwardJson(string $method, string $path, array $query = [], ?st
         exit;
     }
     crProxySendJsonHeaders();
-    if (!headers_sent() && !empty($res['batchId'])) {
-        header('X-Batch-Id: ' . $res['batchId']);
-    }
     http_response_code($res['status']);
     echo $res['raw'];
     exit;

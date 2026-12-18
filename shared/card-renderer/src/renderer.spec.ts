@@ -58,14 +58,14 @@ describe('CDN & reference helpers', () => {
     expect(assetRefOf('ALT_EOLE_B_OR_109_U_374')).toBe('ALT_EOLE_B_OR_109_U');
   });
 
-  it('prioritizes immutable versioned community/ URLs when hasCommunityImages is true', () => {
+  it('prioritizes stable community/ URLs with ?v={N} query version when hasCommunityImages is true', () => {
     expect(
       cardImageUrl('FAN_MYSET_P_AX_01_C', {
         locale: 'fr',
         hasCommunityImages: true,
         imageVersion: 7,
       }),
-    ).toBe('https://cdn.alteredcore.org/community/cards/fr/MYSET/FAN_MYSET_P_AX_01_C_v7.webp');
+    ).toBe('https://cdn.alteredcore.org/community/cards/fr/MYSET/FAN_MYSET_P_AX_01_C.webp?v=7');
 
     expect(
       cardAssetUrl('ALT_CORE_B_AX_01_C', {
@@ -73,7 +73,15 @@ describe('CDN & reference helpers', () => {
         imageVersion: 3,
         communityCdnUrl: 'http://localhost:8008/storage/cdn',
       }),
-    ).toBe('http://localhost:8008/storage/cdn/community/cards/assets/CORE/ALT_CORE_B_AX_01_C_v3.webp');
+    ).toBe('http://localhost:8008/storage/cdn/community/cards/assets/CORE/ALT_CORE_B_AX_01_C.webp?v=3');
+
+    expect(
+      heroPortraitUrl('FAN_MYSET_A_AX_01_C', { hasCommunityImages: true, imageVersion: 4 }),
+    ).toBe('https://cdn.alteredcore.org/community/cards/hero/FAN_MYSET_A_AX_01_C_1.webp?v=4');
+
+    expect(
+      heroPortraitUrl('FAN_MYSET_A_AX_01_C', { hasCommunityImages: true, imageVersion: 0 }),
+    ).toBe('https://cdn.alteredcore.org/community/cards/hero/FAN_MYSET_A_AX_01_C_1.webp');
 
     expect(
       heroPortraitUrl('ALT_DUSTERCB_B_AX_01_C_12', { hasCommunityImages: false }),
@@ -91,18 +99,18 @@ describe('CDN & reference helpers', () => {
         set: { reference: 'CUSTOM' },
         hasCommunityImages: true,
         imageVersion: 11,
-        imagePath: { en: 'https://cdn.alteredcore.org/community/cards/en/CUSTOM/FAN_CUSTOM_A_YZ_04_R1_v11.webp' },
+        imagePath: { en: 'https://cdn.alteredcore.org/community/cards/en/CUSTOM/FAN_CUSTOM_A_YZ_04_R1.webp?v=11' },
       },
       'T3',
     );
     expect(sources[0]).toBe(
-      'https://cdn.alteredcore.org/community/cards/assets/CUSTOM/FAN_CUSTOM_A_YZ_04_R1_v11.webp',
+      'https://cdn.alteredcore.org/community/cards/assets/CUSTOM/FAN_CUSTOM_A_YZ_04_R1.webp?v=11',
     );
     expect(sources[1]).toBe(
-      'https://cdn.alteredcore.org/community/illustrations/CUSTOM/FAN_CUSTOM_A_YZ_04_R1_FRAMELESS_T3_v11.webp',
+      'https://cdn.alteredcore.org/community/illustrations/CUSTOM/FAN_CUSTOM_A_YZ_04_R1_FRAMELESS_T3.webp?v=11',
     );
     expect(sources[2]).toBe(
-      'https://cdn.alteredcore.org/community/cards/en/CUSTOM/FAN_CUSTOM_A_YZ_04_R1_v11.webp',
+      'https://cdn.alteredcore.org/community/cards/en/CUSTOM/FAN_CUSTOM_A_YZ_04_R1.webp?v=11',
     );
   });
 
@@ -743,7 +751,7 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe('https://cards.alteredcore.org/api/cards/batch?locale=fr');
 
     const art = el.shadowRoot?.querySelector('.ac-card-art-img') as HTMLImageElement;
-    expect(art.src).toContain('/community/cards/assets/CUSTOM/FAN_CUSTOM_A_BR_01_R1_v9.webp');
+    expect(art.src).toContain('/community/cards/assets/CUSTOM/FAN_CUSTOM_A_BR_01_R1.webp?v=9');
 
     // Simulate frame/art/biome/logo loads finishing in jsdom so ready resolves
     for (const img of el.shadowRoot?.querySelectorAll('img') ?? []) {

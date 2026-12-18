@@ -222,8 +222,10 @@
                 <p class="ac-notice__title" i18n="@@history.confirmPublishedTitle">Annulation d’une modification publiée</p>
                 <p class="cr-no-margin" i18n="@@history.confirmPublishedText">Les données seront restaurées immédiatement et un nouveau brouillon d’annulation sera créé (publié lors de la prochaine release).</p>
               }
-              @if (outcome.errataRestored.nonUniqueCount > 0 || outcome.errataRestored.uniqueCount > 0) {
-                <p class="ac-text-small cr-no-margin" i18n="@@history.confirmErrataRestore">Le statut « Erratée » sera aussi restauré sur {{ outcome.errataRestored.nonUniqueCount }} édition(s) et {{ outcome.errataRestored.uniqueCount }} unique(s).</p>
+              @if (outcome.errataRestored; as er) {
+                @if (er.nonUniqueCount > 0 || er.uniqueCount > 0) {
+                  <p class="ac-text-small cr-no-margin" i18n="@@history.confirmErrataRestore">Le statut « Erratée » sera aussi restauré sur {{ er.nonUniqueCount }} édition(s) et {{ er.uniqueCount }} unique(s).</p>
+                }
               }
               @if (outcome.visualsMarkedStale > 0) {
                 <p class="ac-text-small cr-no-margin" i18n="@@history.confirmStaleVisuals">{{ outcome.visualsMarkedStale }} visuel(s) communautaire(s) seront marqué(s) à régénérer.</p>
@@ -274,50 +276,7 @@
       <input type="checkbox" [checked]="showRawJson()" (change)="toggleRawJson($any($event.target).checked)" />
       <span class="ac-text-small" i18n="@@history.showRawJson">Afficher le JSON brut (avant / après)</span>
     </label>
-    @if (canShowVisualDiff()) {
-      <label class="ac-check">
-        <input type="checkbox" [checked]="showVisualDiff()" (change)="toggleVisualDiff($any($event.target).checked)" />
-        <span class="ac-text-small" i18n="@@history.showVisualDiff">Aperçu visuel (avant / après)</span>
-      </label>
-    }
   </div>
-
-  @if (showVisualDiff()) {
-    <section class="cr-visual-diff ac-stack ac-stack--sm" i18n-aria-label="@@history.visualDiffAria" aria-label="Aperçu visuel avant et après">
-      @if (loadingVisualDiff()) {
-        <div class="ac-row">
-          <span class="ac-spinner" aria-hidden="true"></span>
-          <span class="ac-text-small ac-text-muted" i18n="@@history.loadingVisualDiff">Chargement des rendus avant / après…</span>
-        </div>
-      } @else if (visualDiffError(); as verr) {
-        <div class="ac-notice ac-notice--danger" role="alert">
-          <ac-icon name="circle-alert" />
-          <div><p class="cr-no-margin">{{ verr }}</p></div>
-        </div>
-      } @else if (visualDiffPair(); as pair) {
-        <div class="cr-visual-diff__grid">
-          <div class="cr-visual-diff__pane">
-            <span class="ac-badge" i18n="@@history.diffBefore">Avant</span>
-            <ac-card-preview
-              [card]="pair.before"
-              [artUrl]="pair.beforeArtUrl"
-              [(activeLang)]="visualDiffLang"
-              [showReminderToggle]="false"
-            />
-          </div>
-          <div class="cr-visual-diff__pane">
-            <span class="ac-badge ac-badge--green" i18n="@@history.diffAfter">Après</span>
-            <ac-card-preview
-              [card]="pair.after"
-              [artUrl]="pair.afterArtUrl"
-              [(activeLang)]="visualDiffLang"
-              [showReminderToggle]="false"
-            />
-          </div>
-        </div>
-      }
-    </section>
-  }
 
   <!-- Individual changes inside this action / batch -->
   @if (b.changeCount > b.changes.length) {
