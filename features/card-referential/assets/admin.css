@@ -39,7 +39,7 @@
 .cr-locales td { vertical-align: top; min-width: 16ch; }
 .cr-locales .ac-textarea { min-height: auto; }
 
-.cr-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cr-wrap { white-space: pre-wrap; overflow-wrap: break-word; }
 
 /* Changes: one <details> per change, the fields that changed in a table. */
 .cr-changes { display: flex; flex-direction: column; gap: var(--ac-space-2); }

@@ -69,6 +69,13 @@ function featureApiRoutes(): array
             'state' => ['file' => 'features/deck-vote/api/state.php', 'methods' => ['GET'],  'auth' => null, 'no_store' => true],
             'vote'  => ['file' => 'features/deck-vote/api/vote.php',  'methods' => ['POST'], 'auth' => 'user'],
         ],
+        'card-referential' => [
+            'context'       => ['file' => 'features/card-referential/api/context.php',       'methods' => ['GET'],                                    'auth' => 'admin'],
+            'cardapi'       => ['file' => 'features/card-referential/api/cardapi.php',       'methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],  'auth' => 'admin'],
+            'upload-images' => ['file' => 'features/card-referential/api/upload-images.php', 'methods' => ['POST'],                                   'auth' => 'admin'],
+            'upload-logo'   => ['file' => 'features/card-referential/api/upload-logo.php',   'methods' => ['POST'],                                   'auth' => 'admin'],
+            'source-art'    => ['file' => 'features/card-referential/api/source-art.php',    'methods' => ['GET'],                                    'auth' => 'admin'],
+        ],
     ];
 }
 
@@ -223,7 +230,7 @@ function apiGuard(array $api): ?array
         'csrfToken'         => is_string($token) ? $token : null,
         'csrfValid'         => static fn(?string $t): bool => csrfValid($t),
         'isLoggedIn'        => static fn(): bool => kcIsLoggedIn(),
-        'isAdmin'           => static fn(): bool => isAdminUser(),
+        'isAdmin'           => static fn(): bool => isAdminUser() || canViewAdminPanel(),
         'serviceConfigured' => static fn(string $s): bool => apiServiceUrl($s) !== null,
         'featureActive'     => static fn(string $id): bool => !function_exists('featureIsActive') || featureIsActive($id),
     ]);

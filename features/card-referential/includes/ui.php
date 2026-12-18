@@ -114,6 +114,7 @@ function crChangeTarget(string $entityType, string $entityKey): ?array {
         'loreStory'                           => ['cardref-lore', ['id' => $entityKey]],
         'ruling'                              => ['cardref-rulings', ['id' => $entityKey]],
         'banlist'                             => ['cardref-banlists', ['list' => $entityKey]],
+        'organization', 'set', 'artist'       => ['cardref-catalog', []],
         default                               => null,
     };
 }
@@ -513,6 +514,6 @@ function crParseBanEntries(string $raw): array {
 
 /** What a ban-list entry designates: unique, print (a reference), family (BR_06) or familyRarity (OR_27_R1). */
 function crBanEntryKind(string $entry): string {
-    if (str_starts_with($entry, 'ALT_')) return preg_match('/_U_\d+$/', $entry) === 1 ? 'unique' : 'print';
+    if (str_starts_with($entry, 'ALT_') || str_starts_with($entry, 'FAN_')) return preg_match('/_U_\d+$/', $entry) === 1 ? 'unique' : 'print';
     return preg_match('/^[A-Z]{2}_\d+_[A-Z0-9]+$/', $entry) === 1 ? 'familyRarity' : 'family';
 }
