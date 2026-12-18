@@ -98,7 +98,7 @@ describe('TournamentDetailPage', () => {
     expect(fixture.nativeElement.querySelector('button[icon="log-in"]')).not.toBeNull();
   });
 
-  it('resolves card/hero names via CardCatalogService, switches variants, renders charts and dispatches ac-hidden-spot', () => {
+  it('resolves card/hero names via CardCatalogService, switches variants, renders charts and opens heroes modal', () => {
     query$.next(convertToParamMap({ id: 't-123' }));
     const fixture = setup();
     const req = httpMock.expectOne('/api/tournaments/detail?id=t-123');
@@ -153,16 +153,11 @@ describe('TournamentDetailPage', () => {
     const searchInput = fixture.nativeElement.querySelector('input[type="search"]') as HTMLInputElement;
     expect(searchInput.getAttribute('aria-label')).toBeTruthy();
 
-    // Clicking "Détail" opens modal and dispatches ac-hidden-spot
-    const spotSpy = vi.fn();
-    window.addEventListener('ac-hidden-spot', spotSpy);
+    // Clicking "Détail" opens modal
     const detailBtn = fixture.nativeElement.querySelector('.tr-chart-footer button') as HTMLButtonElement;
     expect(detailBtn).not.toBeNull();
     detailBtn.click();
     expect(overlayOpen).toHaveBeenCalledTimes(1);
-    expect(spotSpy).toHaveBeenCalledTimes(1);
-    expect((spotSpy.mock.calls[0][0] as CustomEvent).detail).toBe('tournament-heroes');
-    window.removeEventListener('ac-hidden-spot', spotSpy);
   });
 
   it('encodes tournamentId in auth.login() return URL', () => {

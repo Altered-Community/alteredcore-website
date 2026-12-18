@@ -48,10 +48,6 @@ $expectedAuth = [
         'state' => ['auth' => null,   'methods' => ['GET']],
         'vote'  => ['auth' => 'user', 'methods' => ['POST']],
     ],
-    'hidden-creatures' => [
-        'state' => ['auth' => null, 'methods' => ['GET']],
-        'find'  => ['auth' => null, 'methods' => ['POST']],
-    ],
 ];
 
 foreach ($expectedAuth as $domain => $endpoints) {

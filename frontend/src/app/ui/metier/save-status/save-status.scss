@@ -10,9 +10,9 @@
 }
 
 :host(.icon-only) {
-  /* A status, not a control: no touch target to keep, just room for the icon (the phone app bar is short of it). */
+  /* A status, not a control: no touch target to keep, just room for the 14 px icon (the phone app bar is short of it). */
   justify-content: center;
-  min-width: var(--ac-space-6);
+  min-width: 16px;
 }
 
 :host(.ac-save-status--saved) {

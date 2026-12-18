@@ -287,9 +287,10 @@ jobs:
                   pages/feedback.php pages/privacy.php pages/iframe.php pages/design-system.php \
                   pages/maintenance.php pages/404.php pages/_router.php pages/template.php \
                   api/v1/site/discover.php plugins/plugin.schema.json bin/plugins.php \
-                  .deploy-hashes/data_discover .deploy-hashes/feature_equinox-import .deploy-hashes/themes \
+                  .deploy-hashes/data_discover .deploy-hashes/feature_equinox-import \
+                  .deploy-hashes/feature_hidden-creatures .deploy-hashes/themes \
                   .deploy-hashes/plugin_*
-            rm -rf data/discover features/equinox-import themes pages/_discover \
+            rm -rf data/discover features/equinox-import features/hidden-creatures themes pages/_discover \
                    plugins/core-altered-cards plugins/card-referential plugins/card-scan \
                    plugins/deck-contest-vote plugins/equinox-deck-import plugins/hello-world \
                    plugins/hero-tier-list plugins/hidden-creatures plugins/ownership \

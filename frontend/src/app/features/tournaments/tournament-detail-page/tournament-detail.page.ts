@@ -13,10 +13,10 @@ import { matchesSearch } from '../../../core/text-search';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
-import { AcTextValue } from '../../../ui/fields';
+import { AcSelect, AcTextValue, type AcOption } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcCardArt } from '../../../ui/metier/card-art/card-art';
-import { factionName } from '../../../ui/metier/factions';
+import { factionColor, factionName } from '../../../ui/metier/factions';
 import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
@@ -81,7 +81,7 @@ const HERO_TOP_COUNT = 6;
 
 @Component({
   selector: 'app-tournament-detail-page',
-  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardArt, AcUniqueCard, AcTextValue],
+  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardArt, AcUniqueCard, AcSelect, AcTextValue],
   templateUrl: './tournament-detail.page.html',
   styleUrl: './tournament-detail.page.scss',
 })
@@ -138,6 +138,16 @@ export class TournamentDetailPage {
       .map((ref) => ({ ref, name: this.resolveCardName(ref) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   });
+
+  protected readonly factionOptions = computed<AcOption[]>(() => [
+    { value: '', label: $localize`:@@tournament.allFactions:Toutes les factions` },
+    ...this.factions().map((f) => ({ value: f, label: this.factionLabel(f), color: factionColor(f) })),
+  ]);
+
+  protected readonly heroOptions = computed<AcOption[]>(() => [
+    { value: '', label: $localize`:@@tournament.allHeroes:Tous les héros` },
+    ...this.heroes().map((h) => ({ value: h.ref, label: h.name })),
+  ]);
 
   protected readonly factionDist = computed(() => computeFactionDistribution(this.detail()?.players ?? []));
   protected readonly factionDonutBg = computed(() => donutBackground(this.factionDist().segments));
@@ -364,14 +374,12 @@ export class TournamentDetailPage {
     return $localize`:@@ui.cardTile.zoom:Agrandir ${name}:name:`;
   }
 
-  protected onFactionChange(event: Event): void {
-    const el = event.target;
-    if (el instanceof HTMLSelectElement) this.factionFilter.set(el.value);
+  protected onFactionChange(value: string): void {
+    this.factionFilter.set(value);
   }
 
-  protected onHeroChange(event: Event): void {
-    const el = event.target;
-    if (el instanceof HTMLSelectElement) this.heroFilter.set(el.value);
+  protected onHeroChange(value: string): void {
+    this.heroFilter.set(value);
   }
 
   protected onSearchInput(event: Event): void {
@@ -398,9 +406,6 @@ export class TournamentDetailPage {
       data: { segments },
       width: 640,
     });
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('ac-hidden-spot', { detail: 'tournament-heroes' }));
-    }
   }
 
   protected openZoom(card: Card): void {

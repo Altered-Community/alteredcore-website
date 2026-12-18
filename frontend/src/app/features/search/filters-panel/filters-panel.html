@@ -1,8 +1,8 @@
 <!-- Favoris: only the filters the site's favorites search applies (faction, set, rarity; « légales » and another faction
      in the editor), the others left out. -->
-@if (!limited() && (mode() === 'aside' || textSearch())) {
+@if (!limited() && (showName() || textSearch())) {
   <div class="queries">
-    @if (mode() === 'aside') {
+    @if (showName()) {
       <ac-input
         icon="search"
         appearance="subtle"
@@ -64,8 +64,8 @@
     <div class="scope-section scope-section--unified">
       <ac-filter-section title="Environnement" i18n-title="@@search.filters.environment" [headless]="true">
         <ac-segmented
+          class="env-segmented"
           ariaLabel="Environnement" i18n-ariaLabel="@@search.filters.environment"
-          [fullWidth]="true"
           [options]="environments"
           [value]="value().environment"
           (valueChange)="set({ environment: $event ?? 'all' })"

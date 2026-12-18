@@ -38,10 +38,23 @@ if (!$live['ok']) {
     $errStatus = ($live['status'] ?? null) === 404
         ? 404
         : (($live['status'] ?? null) === 503 ? 503 : 502);
+    $uiLang = getUiLang();
+    $errMsg = (string)($live['error'] ?? '');
+    if ($errMsg === 'GameApi URL is not configured.') {
+        $errMsg = $uiLang === 'fr'
+            ? 'Le service de tournois n’est pas configuré.'
+            : 'The tournaments service is not configured.';
+    } elseif ($errMsg === 'GameApi URL configuration is invalid.') {
+        $errMsg = $uiLang === 'fr'
+            ? 'La configuration du service de tournois est invalide.'
+            : 'The tournaments service configuration is invalid.';
+    } elseif ($errMsg === '') {
+        $errMsg = $uiLang === 'fr' ? 'Tournoi introuvable.' : 'Tournament not found.';
+    }
     apiReply($errStatus, [
         'loggedIn'     => true,
         'tournamentId' => $tournamentId,
-        'error'        => (string)($live['error'] ?? 'Tournament not found'),
+        'error'        => $errMsg,
     ]);
 }
 

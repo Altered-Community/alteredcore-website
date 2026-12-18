@@ -3,3 +3,31 @@
   min-width: 0;
   max-width: 100%;
 }
+
+/* On narrow screens, switch the 5 subnav tabs to wrapping pills so every section stays visible and reachable without clipped labels. */
+@media (max-width: 639.98px) {
+  .own-subnav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: var(--ac-space-1-5);
+    border-bottom: none;
+    padding-bottom: var(--ac-space-1);
+  }
+
+  .own-subnav > a {
+    height: var(--ac-control-sm);
+    padding: 0 var(--ac-space-2-5);
+    margin-bottom: 0;
+    border: 1px solid var(--ac-color-border-control);
+    border-radius: var(--ac-radius-pill);
+    background: var(--ac-color-surface);
+    font: var(--ac-font-small);
+  }
+
+  .own-subnav > a[aria-current='page'] {
+    border-color: var(--ac-color-inverse);
+    background: var(--ac-color-inverse);
+    color: var(--ac-color-on-inverse);
+    font-weight: 700;
+  }
+}

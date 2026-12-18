@@ -96,6 +96,15 @@ describe('card browser URL', () => {
     const parsedAliases = filtersFromParams(defaultFilters('all', null, true), (k) => aliases.getAll(k), (k) => aliases.get(k));
     expect(parsedAliases.rarities).toEqual(['RARE']);
     expect(parsedAliases.factions).toEqual(['NE']);
+
+    const bareKeys = convertToParamMap({ rarity: 'RARE', faction: ['AX', 'BR'], set: 'CORE' });
+    const parsedBare = filtersFromParams(defaultFilters('all', null, true), (k) => bareKeys.getAll(k), (k) => bareKeys.get(k));
+    expect(parsedBare.rarities).toEqual(['RARE']);
+    expect(parsedBare.factions).toEqual(['AX', 'BR']);
+    expect(parsedBare.sets).toEqual(['CORE']);
+    const normalized = filtersToParams(parsedBare, defaultFilters('all', null, true));
+    expect(normalized['rarity[]']).toEqual(['RARE']);
+    expect(normalized['rarity']).toBeNull();
   });
 
   it('prefers ?source= and falls back to « Toutes les cartes »', () => {

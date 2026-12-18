@@ -43,6 +43,8 @@ export class AcDeckCard {
   readonly variant = input<'mine' | 'community' | 'contest'>('mine');
   /** The card leads to the deck's editor, on « Aperçu », instead of its page (the user's own deck, from 768 px). */
   readonly openInEditor = input(false);
+  /** Load hero art immediately without waiting for viewport dwell (above-the-fold cards). */
+  readonly eager = input(false);
   readonly likeToggle = output<void>();
   /** « Non légal » badge clicked: the page opens the deck's rules window. */
   readonly legalityClick = output<void>();

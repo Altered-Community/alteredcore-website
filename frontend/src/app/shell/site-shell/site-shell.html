@@ -38,11 +38,6 @@
     <app-card-scan-fab />
   }
 }
-@if (showHiddenCreatures()) {
-  @defer (on immediate) {
-    <app-hidden-creatures-overlay />
-  }
-}
 
 @if (pwa.installAvailable()) {
   <div class="ac-pwa-toast" role="region" aria-labelledby="ac-pwa-title">

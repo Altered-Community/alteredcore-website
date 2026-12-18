@@ -67,6 +67,18 @@ if (!$index['ok']) {
     if (!empty($index['authExpired']) && $kcMode) {
         apiAuthExpiredReply();
     }
+    $errMsg = (string)($index['error'] ?? '');
+    if ($errMsg === 'GameApi URL is not configured.') {
+        $errMsg = $uiLang === 'fr'
+            ? 'Le service de tournois n’est pas configuré.'
+            : 'The tournaments service is not configured.';
+    } elseif ($errMsg === 'GameApi URL configuration is invalid.') {
+        $errMsg = $uiLang === 'fr'
+            ? 'La configuration du service de tournois est invalide.'
+            : 'The tournaments service configuration is invalid.';
+    } elseif ($errMsg === '') {
+        $errMsg = $uiLang === 'fr' ? 'Erreur inconnue.' : 'Unknown error.';
+    }
     apiReply(200, [
         'loggedIn'    => true,
         'modes'       => $modes,
@@ -74,7 +86,7 @@ if (!$index['ok']) {
         'totalCount'  => 0,
         'totalPages'  => 0,
         'page'        => $currentPage,
-        'error'       => (string)($index['error'] ?? 'Unknown error'),
+        'error'       => $errMsg,
     ]);
 }
 
