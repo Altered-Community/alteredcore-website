@@ -8,7 +8,7 @@
     alt=""
     [attr.fetchpriority]="eager() ? 'high' : null"
     [style.object-position]="position()"
-    (load)="loaded.set(true)"
+    (load)="onImgLoad()"
     (error)="next()"
   />
 }

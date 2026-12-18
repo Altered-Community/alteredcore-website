@@ -73,11 +73,20 @@ function deckUniqueFrame(array $card, string $lang): string {
     return $long ? 'T4' : 'T3';
 }
 
-/** CDN illustrations of a unique, in the renderer's order: frameless cut for the frame, CORE copy, card asset. */
+/** CDN illustrations of a unique, in the renderer's order: community art (for FAN_ / community), frameless cut for the frame, CORE copy, card asset. */
 function deckUniqueArtUrls(string $ref, string $frame): array {
-    if (!preg_match('#^(ALT_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$#', $ref, $m)) return [];
+    if (!preg_match('#^((?:ALT|FAN)_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$#', $ref, $m)) return [];
+    $isFan = str_starts_with($m[1], 'FAN_');
     $cdn = rtrim(CDN_URL, '/');
-    $urls = [$cdn . '/illustrations/' . $m[2] . '/' . $m[1] . '_U_FRAMELESS_' . $frame . '.webp'];
+    $communityCdn = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
+        ? rtrim((string)COMMUNITY_CDN_URL, '/')
+        : $cdn;
+    $urls = [];
+    if ($isFan) {
+        $urls[] = $communityCdn . '/community/cards/assets/' . $m[2] . '/' . $m[1] . '_U.webp';
+        return $urls;
+    }
+    $urls[] = $cdn . '/illustrations/' . $m[2] . '/' . $m[1] . '_U_FRAMELESS_' . $frame . '.webp';
     if ($m[2] === 'COREKS') $urls[] = $cdn . '/illustrations/CORE/' . str_replace('_COREKS_', '_CORE_', $m[1]) . '_U_FRAMELESS_' . $frame . '.webp';
     $urls[] = $cdn . '/cards/assets/' . $m[2] . '/' . $m[1] . '_U.webp';
     return $urls;

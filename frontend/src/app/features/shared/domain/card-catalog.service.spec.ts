@@ -446,9 +446,38 @@ describe('CardCatalogService', () => {
       let cardName = '';
       cardApiCatalog.byReference('ALT_CORE_B_AX_04_C', 'fr').subscribe((c) => (cardName = c.name as string));
       cardApiHttp
-        .expectOne((r) => r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_C' && r.params.get('locale') === 'fr')
+        .expectOne(
+          (r) =>
+            r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_C' &&
+            r.params.get('locale') === 'fr' &&
+            !r.params.has('reminders'),
+        )
         .flush({ reference: 'ALT_CORE_B_AX_04_C', name: 'Kelon (CardApi)' });
       expect(cardName).toBe('Kelon (CardApi)');
+
+      let beginnerEffect: unknown = '';
+      cardApiCatalog.byReference('ALT_CORE_B_AX_04_C', 'fr', 'beginner').subscribe((c) => (beginnerEffect = c.mainEffect));
+      cardApiHttp
+        .expectOne(
+          (r) =>
+            r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_C' &&
+            r.params.get('locale') === 'fr' &&
+            r.params.get('reminders') === 'beginner',
+        )
+        .flush({ reference: 'ALT_CORE_B_AX_04_C', mainEffect: 'Full reminder text' });
+      expect(beginnerEffect).toBe('Full reminder text');
+
+      let expertEffect: unknown = '';
+      cardApiCatalog.byReference('ALT_CORE_B_AX_04_C', 'fr', 'expert').subscribe((c) => (expertEffect = c.mainEffect));
+      cardApiHttp
+        .expectOne(
+          (r) =>
+            r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_C' &&
+            r.params.get('locale') === 'fr' &&
+            r.params.get('reminders') === 'expert',
+        )
+        .flush({ reference: 'ALT_CORE_B_AX_04_C', mainEffect: 'No reminder text' });
+      expect(expertEffect).toBe('No reminder text');
 
       let fallbackName: unknown = '';
       cardApiCatalog.byReference('ALT_CORE_B_AX_04_U_1', 'fr').subscribe((c) => (fallbackName = c.name));

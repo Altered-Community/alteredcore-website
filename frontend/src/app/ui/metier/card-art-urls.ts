@@ -7,6 +7,24 @@ function cdnBase(): string {
   return runtimeConfig().services.cdn.replace(/\/$/, '');
 }
 
+function communityCdnBase(): string {
+  const raw = runtimeConfig().services.communityCdn || runtimeConfig().services.cdn;
+  return raw.replace(/\/$/, '');
+}
+
+export interface CardImageOptions {
+  hasCommunityImages?: boolean;
+  imageVersion?: number;
+}
+
+export function isFanReference(ref: string): boolean {
+  return ref.trim().toUpperCase().startsWith('FAN_');
+}
+
+function versionSuffix(version?: number): string {
+  return version && version > 0 ? `?v=${version}` : '';
+}
+
 /** Local fallback from `features/cards/assets/img`. */
 export function cardBackUrl(): string {
   return assetUrl('assets/img/cardback.webp');
@@ -45,12 +63,15 @@ function safeSegment(value: string): string | null {
   return encodeURIComponent(trimmed);
 }
 
-/** CDN card image, `{CDN_URL}/cards/{lang}/{SET}/{REFERENCE}.webp` (docs/backend-api.md). */
-export function cardImageUrl(ref: string, locale: Locale = cardLocale()): string {
+/** CDN card image, preferring `{COMMUNITY_CDN}/community/cards/{lang}/{SET}/{REFERENCE}.webp` when community renders exist or for `FAN_` cards. */
+export function cardImageUrl(ref: string, locale: Locale = cardLocale(), opts?: CardImageOptions): string {
   const segLocale = safeSegment(locale);
   const segSet = safeSegment(setOfReference(ref));
   const segRef = safeSegment(ref);
   if (!segLocale || !segSet || !segRef) return cardBackUrl();
+  if (opts?.hasCommunityImages || isFanReference(ref)) {
+    return `${communityCdnBase()}/community/cards/${segLocale}/${segSet}/${segRef}.webp${versionSuffix(opts?.imageVersion)}`;
+  }
   return `${cdnBase()}/cards/${segLocale}/${segSet}/${segRef}.webp`;
 }
 
@@ -58,10 +79,10 @@ export function cardImageUrl(ref: string, locale: Locale = cardLocale()): string
  * Unique illustration, shared by every unique of a printed card (not the common art).
  * Each unique only differs by its stats and effects, so there is no per-unique image: the CDN has
  * no `cards/{lang}/…/…_U_374.webp` and the API `imagePath` (Equinox S3) answers 403.
- * Same order as Altered-Card-Renderer: the frameless art cut for the frame (`T1`…`T4`), the CORE
- * copy for Kickstarter cards (some are missing), then `cards/assets/`, which covers every set.
+ * Same order as Altered-Card-Renderer: community illustration (when present / FAN_), the frameless art
+ * cut for the frame (`T1`…`T4`), the CORE copy for Kickstarter cards (some are missing), then `cards/assets/`.
  */
-export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
+export function uniqueArtSources(ref: string, frame = 'T1', opts?: CardImageOptions): string[] {
   const id = uniqueCardId(ref);
   const back = cardBackUrl();
   if (!id) return [back];
@@ -71,12 +92,20 @@ export function uniqueArtSources(ref: string, frame = 'T1'): string[] {
   const segFrame = safeSegment(frame);
   if (!segSet || !segId || !segFrame) return [back];
   const cdn = cdnBase();
-  const out = [`${cdn}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`];
-  if (set === 'COREKS') {
-    const coreId = safeSegment(id.replace('_COREKS_', '_CORE_'));
-    if (coreId) out.push(`${cdn}/illustrations/CORE/${coreId}_U_FRAMELESS_${segFrame}.webp`);
+  const out: string[] = [];
+  if (opts?.hasCommunityImages || isFanReference(ref)) {
+    const v = versionSuffix(opts?.imageVersion);
+    out.push(`${communityCdnBase()}/community/cards/assets/${segSet}/${segId}_U.webp${v}`);
   }
-  out.push(`${cdn}/cards/assets/${segSet}/${segId}_U.webp`, back);
+  if (!isFanReference(ref)) {
+    out.push(`${cdn}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`);
+    if (set === 'COREKS') {
+      const coreId = safeSegment(id.replace('_COREKS_', '_CORE_'));
+      if (coreId) out.push(`${cdn}/illustrations/CORE/${coreId}_U_FRAMELESS_${segFrame}.webp`);
+    }
+    out.push(`${cdn}/cards/assets/${segSet}/${segId}_U.webp`);
+  }
+  out.push(back);
   return out;
 }
 
@@ -121,17 +150,32 @@ export function heroPortraitUrl(heroRef: string): string {
   return seg ? `${cdnBase()}/cards/hero/${seg}_1.webp` : '';
 }
 
-/** Ordered sources for an <img>: the card image (the unique illustration for uniques), then the card back. */
-export function cardImageSources(ref: string, locale: Locale = cardLocale()): string[] {
-  return isUniqueReference(ref) ? uniqueArtSources(ref) : [cardImageUrl(ref, locale), cardBackUrl()];
+/** Ordered sources for an <img>: the card image (community first when flagged, unique illustration for uniques), then official fallback and card back. */
+export function cardImageSources(ref: string, locale: Locale = cardLocale(), opts?: CardImageOptions): string[] {
+  if (isUniqueReference(ref)) return uniqueArtSources(ref, 'T1', opts);
+  const primary = cardImageUrl(ref, locale, opts);
+  const out = [primary];
+  if (opts?.hasCommunityImages && !isFanReference(ref)) {
+    const official = cardImageUrl(ref, locale);
+    if (official !== primary) out.push(official);
+  }
+  out.push(cardBackUrl());
+  return out;
 }
 
 /** Full artwork sources (`cards/assets/` first, falling back to standard card image sources). */
-export function cardArtworkSources(ref: string, locale: Locale = cardLocale()): string[] {
+export function cardArtworkSources(ref: string, locale: Locale = cardLocale(), opts?: CardImageOptions): string[] {
   const segSet = safeSegment(setOfReference(ref));
   const segAsset = safeSegment(isUniqueReference(ref) ? ref.replace(/_\d+$/, '') : ref);
-  if (!segSet || !segAsset) return cardImageSources(ref, locale);
-  return [`${cdnBase()}/cards/assets/${segSet}/${segAsset}.webp`, ...cardImageSources(ref, locale)];
+  if (!segSet || !segAsset) return cardImageSources(ref, locale, opts);
+  const out: string[] = [];
+  if (opts?.hasCommunityImages || isFanReference(ref)) {
+    out.push(`${communityCdnBase()}/community/cards/assets/${segSet}/${segAsset}.webp${versionSuffix(opts?.imageVersion)}`);
+  }
+  if (!isFanReference(ref)) {
+    out.push(`${cdnBase()}/cards/assets/${segSet}/${segAsset}.webp`);
+  }
+  return [...out, ...cardImageSources(ref, locale, opts)];
 }
 
 /** Set art behind an extension tile (`features/cards/assets/set/small_bg`, 192 × 108 WebP), as on the site's search. */

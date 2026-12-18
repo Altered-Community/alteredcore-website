@@ -2,7 +2,13 @@
   @if (unique()) {
     <ac-unique-card [card]="card()" [eager]="eager()" [decorative]="zoomable()" />
   } @else {
-    <ac-card-art [reference]="card().reference" [eager]="eager()" [neutral]="true" />
+    <ac-card-art
+      [reference]="card().reference"
+      [hasCommunityImages]="!!card().hasCommunityImages"
+      [imageVersion]="card().imageVersion ?? 0"
+      [eager]="eager()"
+      [neutral]="true"
+    />
   }
 </ng-template>
 @if (zoomable()) {

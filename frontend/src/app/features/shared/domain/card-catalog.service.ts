@@ -28,6 +28,9 @@ export type { HeroGroup } from './models';
 
 export type AbilityKind = 'triggers' | 'conditions' | 'effects';
 
+/** Level of inline rules reminders requested from CardApi (`printed` = physical card default). */
+export type ReminderMode = 'printed' | 'beginner' | 'expert';
+
 /** Where an effect block is matched: a main-effect slot (its index in `effects`) or the support line. */
 export type EffectSlot = number | 'support';
 
@@ -98,6 +101,8 @@ interface CardV2 {
   isBanned?: boolean;
   isErrated?: boolean;
   isSuspended?: boolean;
+  hasCommunityImages?: boolean;
+  imageVersion?: number;
   permanent?: number | null;
   reserve?: number | null;
   legalFormats?: string[];
@@ -161,6 +166,8 @@ export interface CardGroupPrint {
   rarity?: { reference?: string };
   variation?: string;
   collectorNumberFormatedId?: string;
+  hasCommunityImages?: boolean;
+  imageVersion?: number;
 }
 
 export interface CardGroupDetails {
@@ -284,10 +291,12 @@ export class CardCatalogService {
   }
 
   /** Fetch a single Unique or non-Unique card by reference (CardApi first per PR #218, `/api/v2/card/{ref}` fallback). */
-  byReference(reference: string, locale = 'en'): Observable<Card> {
+  byReference(reference: string, locale = 'en', reminders: ReminderMode = 'printed'): Observable<Card> {
+    const params: Record<string, string> = { locale };
+    if (reminders !== 'printed') params['reminders'] = reminders;
     const cardApi$ = this.http.get<Card>(
       `${this.cardApiBaseUrl}/api/cards/reference/${encodeURIComponent(reference)}`,
-      { params: { locale } },
+      { params },
     );
     if (!this.baseUrl) return cardApi$;
     const unified$ = this.http
@@ -983,6 +992,8 @@ function normalizeSiblingPrint(c: CardGroupPrint, groupRarity?: { reference?: st
     rarity,
     variation: c.variation || inferPrintVariation(c.reference),
     ...(c.collectorNumberFormatedId ? { collectorNumberFormatedId: c.collectorNumberFormatedId } : {}),
+    ...(c.hasCommunityImages ? { hasCommunityImages: true } : {}),
+    ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
   };
 }
 
@@ -1094,6 +1105,8 @@ export function toCard(c: CardV2): Card {
     isBanned: c.isBanned,
     isErrated: c.isErrated,
     isSuspended: c.isSuspended,
+    ...(c.hasCommunityImages ? { hasCommunityImages: true } : {}),
+    ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
     gameplayFormat: c.legalFormats?.map((f) => f.toUpperCase()),
   };
 }

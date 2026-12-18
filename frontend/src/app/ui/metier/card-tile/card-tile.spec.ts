@@ -52,7 +52,7 @@ describe('AcCardTile', () => {
     const zoomBtn = el.querySelector<HTMLButtonElement>('button.visual.zoom')!;
     const uniqueEl = zoomBtn.querySelector('ac-unique-card')!;
     expect(uniqueEl.getAttribute('aria-hidden')).toBe('true');
-    expect([...uniqueEl.querySelectorAll('.powers [role="listitem"]')].map((n) => n.textContent?.trim())).toEqual(['1', '2', '0']);
+    expect([...uniqueEl.querySelectorAll('.ac-card-biomes [role="listitem"]')].map((n) => n.textContent?.trim())).toEqual(['1', '2', '0']);
 
     const descId = zoomBtn.getAttribute('aria-describedby');
     expect(descId).toBeTruthy();

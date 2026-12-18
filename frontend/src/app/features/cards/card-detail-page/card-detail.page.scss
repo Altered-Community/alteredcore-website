@@ -94,6 +94,18 @@
   gap: var(--ac-space-2);
 }
 
+.card-reminders-block {
+  display: grid;
+  gap: var(--ac-space-1-5);
+  justify-items: center;
+}
+
+.card-detail-reminders {
+  > button {
+    padding: 0 var(--ac-space-2-5);
+  }
+}
+
 .card-effect-line {
   margin: 0;
   line-height: 1.5;
@@ -103,16 +115,30 @@
   font-family: var(--ac-card-icons);
   display: inline-block;
   line-height: 1;
-  vertical-align: -0.08em;
+  vertical-align: -0.09em;
+  margin: 0 0.04em;
 }
 
 .card-cost-digit {
-  font-family: var(--ac-card-circled);
+  font-family: var(--ac-card-icons);
+  display: inline-block;
+  font-size: 1.04em;
   line-height: 1;
+  vertical-align: -0.09em;
+  margin: 0 0.03em;
 }
 
 .card-effect-italic {
   font-style: italic;
+}
+
+.card-effect-reminder {
+  color: var(--ac-color-text-muted);
+  font-size: 0.9em;
+}
+
+.card-cost-digit.card-effect-reminder {
+  font-size: 0.94em;
 }
 
 .card-effect-underline {
@@ -121,7 +147,6 @@
 
 .card-effect-gold {
   color: var(--ac-cards-unique);
-  font-weight: 700;
 }
 
 .card-detail-set-val {
