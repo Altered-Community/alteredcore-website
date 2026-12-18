@@ -69,6 +69,11 @@
   gap: var(--ac-space-2);
 }
 
+.card-detail-tabs.ac-tabs--pill {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
 .card-detail-faction-badge {
   color: var(--ac-color-on-strong);
 }

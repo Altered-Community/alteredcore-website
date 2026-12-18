@@ -113,23 +113,21 @@
       </div>
 
       <div class="feedback-grid">
-        <div class="ac-field">
-          <label class="ac-field__label" for="fb-type" i18n="@@feedback.type">Type de demande</label>
-          <select id="fb-type" class="ac-select" [value]="type()" (change)="onSelectType($event)">
-            <option value="bug" i18n="@@feedback.type.bug">Signalement de bug</option>
-            <option value="feature" i18n="@@feedback.type.feature">Proposition de fonctionnalité</option>
-            <option value="question" i18n="@@feedback.type.question">Question</option>
-          </select>
-        </div>
+        <ac-select
+          label="Type de demande"
+          i18n-label="@@feedback.type"
+          [options]="typeOptions"
+          [value]="type()"
+          (valueChange)="onSelectType($event)"
+        />
 
-        <div class="ac-field">
-          <label class="ac-field__label" for="fb-service" i18n="@@feedback.service">Service</label>
-          <select id="fb-service" class="ac-select" [value]="service()" (change)="onSelectService($event)">
-            @for (opt of serviceOptions(); track opt.value) {
-              <option [value]="opt.value">{{ opt.label }}</option>
-            }
-          </select>
-        </div>
+        <ac-select
+          label="Service"
+          i18n-label="@@feedback.service"
+          [options]="serviceOptions()"
+          [value]="service()"
+          (valueChange)="onSelectService($event)"
+        />
       </div>
 
       <div class="ac-field">

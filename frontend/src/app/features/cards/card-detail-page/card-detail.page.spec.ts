@@ -17,6 +17,7 @@ import type { FormatRules } from '../../shared/domain/format-rules';
 import { FormatsService } from '../../shared/domain/formats.service';
 import type { Card, Deck } from '../../shared/domain/models';
 import { filtersFromParams } from '../../shared/domain/search-url';
+import { AcBreakpointService } from '../../../ui/layout.services';
 import { CardDetailPage } from './card-detail.page';
 
 describe('CardDetailPage', () => {
@@ -1236,5 +1237,53 @@ describe('CardDetailPage', () => {
     await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
     expect(el.textContent).not.toContain('Saisons Frontier');
+  });
+
+  it('switches card detail tabs to wrapping pills on compact viewports and underline on desktop', async () => {
+    const sampleCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { en: 'Kelon Elemental' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    const catalogStub = {
+      byReference: () => of(sampleCard),
+      groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+      siblingPrints: () => of([]),
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        { provide: CardCatalogService, useValue: catalogStub },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: 'ALT_CORE_B_AX_04_C' })) } },
+      ],
+    });
+
+    const bp = TestBed.inject(AcBreakpointService);
+    bp.setWidth(1280);
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const tabsEl = (fixture.nativeElement as HTMLElement).querySelector('ac-tabs.card-detail-tabs');
+    expect(tabsEl).toBeTruthy();
+    expect(tabsEl!.classList.contains('ac-tabs--underline')).toBe(true);
+    expect(tabsEl!.classList.contains('ac-tabs--pill')).toBe(false);
+
+    bp.setWidth(390);
+    fixture.detectChanges();
+    expect(tabsEl!.classList.contains('ac-tabs--pill')).toBe(true);
+    expect(tabsEl!.classList.contains('ac-tabs--underline')).toBe(false);
   });
 });

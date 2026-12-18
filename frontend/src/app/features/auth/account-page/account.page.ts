@@ -8,6 +8,7 @@ import { extractApiError } from '../../../core/http/api-error';
 import { LocaleService } from '../../../core/i18n/locale.service';
 import { SiteApiService, type SiteAccountPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
+import { AcSelect, type AcOption } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openConfirm } from '../../shared/confirm/confirm.overlay';
@@ -28,7 +29,7 @@ let nextEmailTooltipId = 0;
 
 @Component({
   selector: 'app-account-page',
-  imports: [AcButton, AcIcon],
+  imports: [AcButton, AcIcon, AcSelect],
   templateUrl: './account.page.html',
   styleUrl: './account.page.scss',
 })
@@ -52,6 +53,14 @@ export class AccountPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly account = signal<AccountPayload | null>(null);
   protected readonly langPref = signal('');
+  protected readonly langOptions: AcOption[] = [
+    { value: '', label: $localize`:@@account.langAuto:Auto (navigateur)` },
+    { value: 'en', label: '🇬🇧 English' },
+    { value: 'fr', label: '🇫🇷 Français' },
+    { value: 'es', label: '🇪🇸 Español' },
+    { value: 'it', label: '🇮🇹 Italiano' },
+    { value: 'de', label: '🇩🇪 Deutsch' },
+  ];
   protected readonly saving = signal(false);
   protected readonly nlBusy = signal(false);
   protected readonly deleting = signal(false);
@@ -113,9 +122,8 @@ export class AccountPage implements OnInit {
     }
   }
 
-  protected onLangChange(event: Event): void {
-    const el = event.target;
-    if (el instanceof HTMLSelectElement) this.langPref.set(el.value);
+  protected onLangChange(value: string): void {
+    this.langPref.set(value);
   }
 
   protected async savePreferences(event: Event): Promise<void> {

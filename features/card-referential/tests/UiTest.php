@@ -157,8 +157,13 @@ assertSame(['family', 'familyRarity', 'print', 'unique'], array_map('crBanEntryK
 $allTexts = require dirname(__DIR__) . '/includes/texts.php';
 assertSame('Ruling', $allTexts['en']['entity_ruling'] ?? null, 'texts en: entity_ruling defined');
 assertSame('Q&R de règle', $allTexts['fr']['entity_ruling'] ?? null, 'texts fr: entity_ruling defined');
+foreach (['keyword', 'reminder', 'fragmentReminder', 'effectDecomposition'] as $et) {
+    assertTrue(!empty($allTexts['en']['entity_' . $et]), "texts en: entity_{$et} defined");
+    assertTrue(!empty($allTexts['fr']['entity_' . $et]), "texts fr: entity_{$et} defined");
+}
 $releasesSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/releases.php');
 assertTrue(strpos($releasesSrc, "'ruling'") !== false, 'releases.php CR_ENTITY_TYPES includes ruling');
+assertTrue(strpos($releasesSrc, "'effectDecomposition'") !== false, 'releases.php CR_ENTITY_TYPES includes effectDecomposition');
 
 // WPF-022: crChangeList escapes raw fallback crDate() values and crSafeHttpUrl restricts schemes.
 $html = crChangeList([[

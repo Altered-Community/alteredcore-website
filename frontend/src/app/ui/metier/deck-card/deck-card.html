@@ -1,7 +1,7 @@
 <a [routerLink]="link()" [attr.aria-label]="ariaLabel()">
   <span class="visual">
     @if (deck().hero; as h) {
-      <ac-card-art [reference]="h.reference" [faction]="h.faction" placeholder="Visuel du héros" i18n-placeholder="@@ui.heroTile.placeholder" position="center 22%" />
+      <ac-card-art [reference]="h.reference" [faction]="h.faction" [eager]="eager()" placeholder="Visuel du héros" i18n-placeholder="@@ui.heroTile.placeholder" position="center 22%" />
     } @else {
       <span class="ph ac-hatch"></span>
     }

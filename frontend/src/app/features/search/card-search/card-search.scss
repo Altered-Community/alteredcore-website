@@ -154,6 +154,18 @@
     background: var(--ac-color-bg-app);
   }
 
+  /* When short fill-tabs activate inside a narrow desktop/editor column, keep them aligned with the column instead of bleeding into page gutters. */
+  ac-tabs.ac-tabs--fill {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  .toolbar .q-inline {
+    flex: 1 1 180px;
+    min-width: 150px;
+    max-width: 300px;
+  }
+
   .chips {
     margin: 0;
     --ac-filter-bar-bg: var(--ac-color-bg-app);
@@ -195,11 +207,11 @@
     --app-filters-top: calc(var(--ac-sticky-top) + var(--app-tabs-height, 0px) + var(--ac-space-4));
   }
 
-  .toolbar {
+  .toolbar:not(:has(.q-inline)) {
     flex-wrap: nowrap;
   }
 
-  .toolbar .chips {
+  .toolbar:not(:has(.q-inline)) .chips {
     order: 0;
     flex-basis: auto;
   }

@@ -51,6 +51,7 @@ import { AcToast } from '../../../ui/containers';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
+import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcCardArt, AcUniqueCard, FACTIONS, factionColor } from '../../../ui/metier';
 import { rarityOf } from '../../../ui/metier/card-models';
 import { copyPngBlobToClipboard } from '../../../ui/metier/unique-card/unique-snapshot';
@@ -81,6 +82,7 @@ export class CardDetailPage {
   private readonly pageTitle = inject(PageTitle);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly bootstrap = inject(SiteBootstrapService);
+  protected readonly bp = inject(AcBreakpointService);
   protected readonly features = inject(FeatureAccess);
   protected readonly auth = inject(AuthService);
   private readonly catalog = inject(CardCatalogService);

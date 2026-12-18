@@ -336,20 +336,13 @@
               </div>
             </div>
 
-            <div class="events-field">
-              <label for="ev-radius" i18n="@@events.searchRadius">Rayon (km)</label>
-              <select
-                id="ev-radius"
-                class="ac-select"
-                [ngModel]="radius()"
-                (ngModelChange)="radius.set(+$event)"
-                name="radius"
-              >
-                @for (r of radiusOptions; track r) {
-                  <option [value]="r">{{ r }} km</option>
-                }
-              </select>
-            </div>
+            <ac-select
+              label="Rayon (km)"
+              i18n-label="@@events.searchRadius"
+              [options]="radiusSelectOptions"
+              [value]="radiusStr()"
+              (valueChange)="onRadiusChange($event)"
+            />
 
             <div class="events-field">
               <label for="ev-from" i18n="@@events.dateFrom">Du</label>
@@ -443,33 +436,27 @@
 
         <div class="ac-card events-search-form">
           <div class="events-form-grid">
-            <div class="events-field">
-              <label for="bga-fmt" i18n="@@events.bgaFormat">Format</label>
-              <select id="bga-fmt" class="ac-select" [ngModel]="bgaFormat()" (ngModelChange)="bgaFormat.set($event)" name="bgaFormat">
-                <option value="" i18n="@@events.filterAllOption">Tous</option>
-                @for (opt of data.bgaFilterOpts.formats; track opt) {
-                  <option [value]="opt">{{ opt }}</option>
-                }
-              </select>
-            </div>
-            <div class="events-field">
-              <label for="bga-deck" i18n="@@events.bgaDeck">Format de deck</label>
-              <select id="bga-deck" class="ac-select" [ngModel]="bgaDeck()" (ngModelChange)="bgaDeck.set($event)" name="bgaDeck">
-                <option value="" i18n="@@events.filterAllOptDeck">Tous</option>
-                @for (opt of data.bgaFilterOpts.decks; track opt) {
-                  <option [value]="opt">{{ opt }}</option>
-                }
-              </select>
-            </div>
-            <div class="events-field">
-              <label for="bga-pace" i18n="@@events.bgaPace">Rythme</label>
-              <select id="bga-pace" class="ac-select" [ngModel]="bgaPace()" (ngModelChange)="bgaPace.set($event)" name="bgaPace">
-                <option value="" i18n="@@events.filterAllOptPace">Tous</option>
-                @for (opt of data.bgaFilterOpts.paces; track opt) {
-                  <option [value]="opt">{{ opt }}</option>
-                }
-              </select>
-            </div>
+            <ac-select
+              label="Format"
+              i18n-label="@@events.bgaFormat"
+              [options]="bgaFormatOptions()"
+              [value]="bgaFormat()"
+              (valueChange)="bgaFormat.set($event)"
+            />
+            <ac-select
+              label="Format de deck"
+              i18n-label="@@events.bgaDeck"
+              [options]="bgaDeckOptions()"
+              [value]="bgaDeck()"
+              (valueChange)="bgaDeck.set($event)"
+            />
+            <ac-select
+              label="Rythme"
+              i18n-label="@@events.bgaPace"
+              [options]="bgaPaceOptions()"
+              [value]="bgaPace()"
+              (valueChange)="bgaPace.set($event)"
+            />
             <div class="events-form-btns">
               <button type="button" acIconButton="rotate-ccw" variant="secondary" [ariaLabel]="resetSearchLabel" (click)="resetBgaFilters()"></button>
             </div>

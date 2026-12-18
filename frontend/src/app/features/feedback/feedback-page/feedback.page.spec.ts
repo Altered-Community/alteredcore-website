@@ -201,8 +201,14 @@ describe('FeedbackPage', () => {
       'Alice',
     );
     const el = fixture.nativeElement as HTMLElement;
-    const values = Array.from(el.querySelectorAll<HTMLOptionElement>('#fb-service option')).map((o) => o.value);
-    expect(values).toEqual(['general', 'deckbuilder', 'custom-svc']);
+    const triggers = Array.from(el.querySelectorAll<HTMLButtonElement>('ac-select .ac-listbox__trigger'));
+    expect(triggers.length).toBe(2);
+    triggers[1].click();
+    fixture.detectChanges();
+    const options = Array.from(document.querySelectorAll<HTMLElement>('.ac-listbox__option'));
+    expect(options.map((o) => o.textContent?.trim())).toEqual(['Général', 'Deckbuilder', 'custom-svc']);
+    options[2].click();
+    fixture.detectChanges();
 
     const hpEl = el.querySelector<HTMLInputElement>('input[name="ac_hp_field"]')!;
     hpEl.value = 'bot-trap';
@@ -217,6 +223,7 @@ describe('FeedbackPage', () => {
 
     el.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
     const postReq = http.expectOne('/api/v1/site/feedback');
+    expect(postReq.request.body.service).toBe('custom-svc');
     expect(postReq.request.body._hp).toBe('bot-trap');
     postReq.flush({ ok: true, issueUrl: '', waitSecondsLeft: 0 });
     await fixture.whenStable();
