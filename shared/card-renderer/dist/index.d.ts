@@ -6,4 +6,5 @@ export * from './qr';
 export * from './frames';
 export * from './dom';
 export * from './export';
+export * from './api-adapter';
 export * from './web-component';

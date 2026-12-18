@@ -1,16 +1,14 @@
 /**
  * Release validation orchestrator for features/card-referential/admin/releases.php.
  *
- * When stale community visuals exist, intercepts #cr-publish-form submission after the admin
- * confirms the dialog, regenerates all 5 locales for each stale print using the universal
- * window.AlteredRender.exportImages renderer, uploads them to CardApi, and only then submits
- * the release form (which chains Release -> Fast NonUnique Search Index -> SearchApi hot-reload).
+ * Delegates card payload conversion and canonical common baseline selection to the shared
+ * window.AlteredRender bundle (eliminating duplicate Vanilla JS logic), regenerates all 5 locales
+ * for each stale print, uploads them to CardApi, and then submits the release form.
  */
 (function () {
   'use strict';
 
   const PREVIEW_LANGS = ['en', 'fr', 'es', 'de', 'it'];
-  const DEFAULT_ART_CONFIG = { zoom: 100, x: 50, y: 50, flipX: false };
 
   const form = document.getElementById('cr-publish-form');
   if (!form) return;
@@ -31,6 +29,7 @@
   const progressBox = document.getElementById('cr-publish-progress');
   const openBtn = document.querySelector('[data-cr-open="cr-publish-dialog"]');
   const dialog = document.getElementById('cr-publish-dialog');
+  const allowStaleBox = form.querySelector('input[name="allowStaleVisuals"]');
   let running = false;
 
   function setProgress(tone, message, spinning) {
@@ -65,53 +64,6 @@
     return base + '/community/assets/logos/' + encodeURIComponent(setObj.reference) + '.' + ext + v;
   }
 
-  function toCardRenderData(card, refs, setObj, artConfig) {
-    const family = card.family || {};
-    const print = card.print || {};
-    const cardTypes = Array.isArray(refs.cardTypes) ? refs.cardTypes : [];
-    const cardSubTypes = Array.isArray(refs.cardSubTypes) ? refs.cardSubTypes : [];
-    const cardTypeEntry = cardTypes.find((t) => t.reference === family.cardTypeReference);
-    const subTypeMap = new Map(cardSubTypes.map((s) => [s.reference, s]));
-    const artistName = (card.artist && card.artist.nickName) ? card.artist.nickName : '';
-
-    return {
-      reference: print.reference,
-      name: family.name || {},
-      faction: { code: print.factionReference },
-      cardType: Object.assign(
-        { reference: family.cardTypeReference },
-        cardTypeEntry && cardTypeEntry.name ? { name: cardTypeEntry.name } : {},
-      ),
-      cardSubTypes: (family.subTypes || []).map((s) => {
-        const sub = subTypeMap.get(s);
-        return sub && sub.name ? { reference: s, name: sub.name } : { reference: s };
-      }),
-      cardRarity: { reference: print.rarityReference },
-      mainCost: print.mainCost ?? null,
-      recallCost: print.recallCost ?? null,
-      forestPower: print.forestPower ?? null,
-      mountainPower: print.mountainPower ?? null,
-      oceanPower: print.oceanPower ?? null,
-      reserve: print.reserve ?? null,
-      permanent: print.permanent ?? null,
-      mainEffect: card.mainEffect || {},
-      echoEffect: card.echoEffect || {},
-      flavorText: family.flavorText || {},
-      collectorNumberFormatted: print.collectorNumberFormatted ?? null,
-      artists: artistName ? [{ name: artistName }] : [],
-      set: setObj
-        ? {
-            reference: setObj.reference,
-            name: setObj.name,
-            hasLogo: setObj.hasLogo,
-            logoVersion: setObj.logoVersion,
-            logoExtension: setObj.logoExtension,
-          }
-        : { reference: print.setReference },
-      artConfig,
-    };
-  }
-
   async function fetchJson(url) {
     const res = await fetch(url, {
       credentials: 'same-origin',
@@ -130,17 +82,7 @@
     return res.json();
   }
 
-  function pickCanonicalCommon(prints, targetPrint) {
-    const commons = (prints || []).filter((p) => p.rarityReference === 'C');
-    if (!commons.length) return null;
-    const sameSet =
-      commons.find((c) => c.setReference === targetPrint.setReference && c.productReference === 'B' && !c.reprintOf) ||
-      commons.find((c) => c.setReference === targetPrint.setReference);
-    if (sameSet) return sameSet;
-    return commons.find((c) => c.productReference === 'B' && !c.reprintOf) || commons[0];
-  }
-
-  async function resolveCommonBaseline(card, refs, familyCache, commonCardCache) {
+  async function resolveCommonBaseline(card, refs, familyCache, commonCardCache, api) {
     const print = card.print || {};
     if (print.rarityReference !== 'R' || !print.cardFamilyId) return null;
     const apiBase = cfg.apiBase;
@@ -153,7 +95,7 @@
       }
       familyCache.set(print.cardFamilyId, fam);
     }
-    const commonPrint = fam ? pickCanonicalCommon(fam.prints, print) : null;
+    const commonPrint = fam ? api.pickCanonicalCommon(fam.prints, print) : null;
     if (!commonPrint) return null;
 
     let commonDetail = commonCardCache.get(commonPrint.reference);
@@ -165,15 +107,15 @@
       }
       commonCardCache.set(commonPrint.reference, commonDetail);
     }
-    return commonDetail ? toCardRenderData(commonDetail, refs, null, DEFAULT_ART_CONFIG) : null;
+    return commonDetail ? api.toCardRenderDataFromApi(commonDetail, refs, null, api.DEFAULT_ART_CONFIG) : null;
   }
 
-  async function regenerateOne(item, refs, setsByRef, familyCache, commonCardCache) {
+  async function regenerateOne(item, refs, setsByRef, familyCache, commonCardCache, api) {
     const ref = item.reference;
     const apiBase = cfg.apiBase;
 
     const card = await fetchJson(apiBase + '/cardapi?path=' + encodeURIComponent('/api/cards/' + ref));
-    const commonCard = await resolveCommonBaseline(card, refs, familyCache, commonCardCache);
+    const commonCard = await resolveCommonBaseline(card, refs, familyCache, commonCardCache, api);
     const artRes = await fetch(apiBase + '/source-art?reference=' + encodeURIComponent(ref), {
       credentials: 'same-origin',
     });
@@ -183,8 +125,8 @@
     const sourceBlob = await artRes.blob();
 
     const setObj = setsByRef.get(card.print.setReference) || item.set || null;
-    const artConfig = Object.assign({}, DEFAULT_ART_CONFIG, card.print.artConfig || item.artConfig || {});
-    const renderData = toCardRenderData(card, refs, setObj, artConfig);
+    const artConfig = Object.assign({}, api.DEFAULT_ART_CONFIG, card.print.artConfig || item.artConfig || {});
+    const renderData = api.toCardRenderDataFromApi(card, refs, setObj, artConfig);
     const setLogoUrl = buildSetLogoUrl(setObj);
 
     const fd = new FormData();
@@ -192,7 +134,7 @@
     let heroBlob = null;
 
     for (const lang of PREVIEW_LANGS) {
-      const blobs = await window.AlteredRender.exportImages(renderData, {
+      const blobs = await api.exportImages(renderData, {
         locale: lang,
         assetsBaseUrl: cfg.assetsBaseUrl,
         cdnUrl: cfg.cdnUrl || undefined,
@@ -239,6 +181,7 @@
 
   form.addEventListener('submit', async function (event) {
     if (form.dataset.visualsReady === '1') return;
+    if (allowStaleBox && allowStaleBox.checked) return;
     event.preventDefault();
     if (running) return;
     running = true;
@@ -250,7 +193,8 @@
 
     const labels = cfg.labels || {};
     try {
-      if (!window.AlteredRender || typeof window.AlteredRender.exportImages !== 'function') {
+      const api = window.AlteredRender;
+      if (!api || typeof api.exportImages !== 'function' || typeof api.toCardRenderDataFromApi !== 'function') {
         throw new Error(labels.rendererMissing || 'Universal card renderer is not loaded.');
       }
 
@@ -272,7 +216,7 @@
           true,
         );
         try {
-          await regenerateOne(item, refs, setsByRef, familyCache, commonCardCache);
+          await regenerateOne(item, refs, setsByRef, familyCache, commonCardCache, api);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           throw new Error(item.reference + ': ' + msg);

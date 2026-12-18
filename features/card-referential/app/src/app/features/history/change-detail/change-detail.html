@@ -274,7 +274,50 @@
       <input type="checkbox" [checked]="showRawJson()" (change)="toggleRawJson($any($event.target).checked)" />
       <span class="ac-text-small" i18n="@@history.showRawJson">Afficher le JSON brut (avant / après)</span>
     </label>
+    @if (canShowVisualDiff()) {
+      <label class="ac-check">
+        <input type="checkbox" [checked]="showVisualDiff()" (change)="toggleVisualDiff($any($event.target).checked)" />
+        <span class="ac-text-small" i18n="@@history.showVisualDiff">Aperçu visuel (avant / après)</span>
+      </label>
+    }
   </div>
+
+  @if (showVisualDiff()) {
+    <section class="cr-visual-diff ac-stack ac-stack--sm" i18n-aria-label="@@history.visualDiffAria" aria-label="Aperçu visuel avant et après">
+      @if (loadingVisualDiff()) {
+        <div class="ac-row">
+          <span class="ac-spinner" aria-hidden="true"></span>
+          <span class="ac-text-small ac-text-muted" i18n="@@history.loadingVisualDiff">Chargement des rendus avant / après…</span>
+        </div>
+      } @else if (visualDiffError(); as verr) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" />
+          <div><p class="cr-no-margin">{{ verr }}</p></div>
+        </div>
+      } @else if (visualDiffPair(); as pair) {
+        <div class="cr-visual-diff__grid">
+          <div class="cr-visual-diff__pane">
+            <span class="ac-badge" i18n="@@history.diffBefore">Avant</span>
+            <ac-card-preview
+              [card]="pair.before"
+              [artUrl]="pair.artUrl"
+              [(activeLang)]="visualDiffLang"
+              [showReminderToggle]="false"
+            />
+          </div>
+          <div class="cr-visual-diff__pane">
+            <span class="ac-badge ac-badge--green" i18n="@@history.diffAfter">Après</span>
+            <ac-card-preview
+              [card]="pair.after"
+              [artUrl]="pair.artUrl"
+              [(activeLang)]="visualDiffLang"
+              [showReminderToggle]="false"
+            />
+          </div>
+        </div>
+      }
+    </section>
+  }
 
   <!-- Individual changes inside this action / batch -->
   @if (b.changeCount > b.changes.length) {
@@ -291,6 +334,9 @@
             <button type="button" class="cr-id-link" (click)="openChange.emit(item.id)"><code>#{{ item.id }}</code></button>
             <span class="ac-tag">{{ operationLabel(item.operation) }}</span>
             <span class="ac-badge">{{ item.entityType }}</span>
+            @if (showTechnical() && item.schemaVersion && item.schemaVersion >= 2) {
+              <span class="ac-tag">schema v{{ item.schemaVersion }}</span>
+            }
             <strong class="cr-change-card__target">{{ item.targetLabel }}</strong>
             @if (item.cardLevel) {
               <span class="ac-tag">{{ levelLabel(item.cardLevel) }}</span>

@@ -1,3 +1,4 @@
+import { DEFAULT_ART_CONFIG, pickCanonicalCommon, toCardRenderDataFromApi } from './api-adapter';
 import { cardImageUrl, DEFAULT_CDN_URL, normalizeLocale, resolveLocalizedText } from './cdn';
 import {
   buildFontFaceCss,
@@ -486,6 +487,10 @@ export const AlteredRenderApi = {
   exportImages(card: CardRenderData, options: ExportCardOptions = {}): Promise<ExportCardBlobs> {
     return exportCardImages(card, options);
   },
+
+  DEFAULT_ART_CONFIG,
+  pickCanonicalCommon,
+  toCardRenderDataFromApi,
 };
 
 if (typeof window !== 'undefined') {

@@ -2,22 +2,27 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
+import { CardRendererService, type CardRenderInput } from '../../../core/card-renderer.service';
 import type {
+  CardFamily,
+  CardPrint,
   ChangeHistoryItemDto,
   FieldDiffDto,
   HistoryActionGroupDto,
+  PreviewLang,
   RevertOutcomeDto,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
+import { CardPreview } from '../../cards/card-preview/card-preview';
 import { categoryLabel, domainSectionLabel, hasDomainEditPerm, levelLabel, operationLabel } from '../history-labels';
 
 let nextChangeDetailInstanceId = 1;
 
 @Component({
   selector: 'ac-change-detail',
-  imports: [AcIcon, DatePipe],
+  imports: [AcIcon, CardPreview, DatePipe],
   templateUrl: './change-detail.html',
   styleUrl: './change-detail.scss',
 })
@@ -43,6 +48,11 @@ export class ChangeDetail {
 
   protected readonly showTechnical = signal(false);
   protected readonly showRawJson = signal(false);
+  protected readonly showVisualDiff = signal(false);
+  protected readonly loadingVisualDiff = signal(false);
+  protected readonly visualDiffError = signal<string | null>(null);
+  protected readonly visualDiffLang = signal<PreviewLang>('fr');
+  protected readonly visualDiffPair = signal<{ before: CardRenderInput; after: CardRenderInput; artUrl: string | null } | null>(null);
   protected readonly loadingRaw = signal(false);
   protected readonly rawLoadError = signal<string | null>(null);
   protected readonly loadedRawById = signal<Record<number, { before: string | null; after: string | null }>>({});
@@ -55,6 +65,7 @@ export class ChangeDetail {
 
   private revertSeq = 0;
   private rawSeq = 0;
+  private visualSeq = 0;
   private lastActionId: string | null = null;
 
   protected readonly categoryLabel = categoryLabel;
@@ -87,6 +98,11 @@ export class ChangeDetail {
     const many = this.revertedTargets();
     if (many.length > 0) return many;
     return single ? [single] : [];
+  });
+
+  protected readonly canShowVisualDiff = computed(() => {
+    const b = this.batch();
+    return !!b.printReference && b.changes.some((c) => c.operation === 'update' && (c.entityType === 'cardFamily' || c.entityType === 'print'));
   });
 
   protected canEditDomains(domains: readonly string[]): boolean {
@@ -266,11 +282,103 @@ export class ChangeDetail {
     }
   }
 
+  protected async toggleVisualDiff(checked: boolean): Promise<void> {
+    this.showVisualDiff.set(checked);
+    this.visualDiffError.set(null);
+    if (!checked) {
+      this.visualSeq++;
+      this.loadingVisualDiff.set(false);
+      return;
+    }
+    if (this.visualDiffPair()) return;
+
+    const b = this.batch();
+    const printRef = b.printReference;
+    if (!printRef) return;
+
+    const seq = ++this.visualSeq;
+    this.loadingVisualDiff.set(true);
+    try {
+      await this.store.ensureReferentialsLoaded();
+      const [detail, rawItems] = await Promise.all([
+        this.api.getCard(printRef),
+        b.changes.some((c) => c.before === null && c.after === null)
+          ? b.batchId && b.changes.length > 1
+            ? this.api.getHistoryBatch(b.batchId).then((r) => r.batch.changes)
+            : this.api.getHistoryChange(b.primaryChangeId).then((r) => r.batch.changes)
+          : Promise.resolve(b.changes),
+      ]);
+      if (seq !== this.visualSeq) return;
+
+      const beforeFam: CardFamily = { ...detail.family, name: { ...detail.family.name }, flavorText: { ...detail.family.flavorText }, subTypes: [...detail.family.subTypes] };
+      const afterFam: CardFamily = { ...detail.family, name: { ...detail.family.name }, flavorText: { ...detail.family.flavorText }, subTypes: [...detail.family.subTypes] };
+      const beforePrint: CardPrint = { ...detail.print };
+      const afterPrint: CardPrint = { ...detail.print };
+
+      const applySnap = (entityType: string, raw: string | null, fam: CardFamily, pr: CardPrint): void => {
+        if (!raw) return;
+        let obj: Record<string, unknown>;
+        try {
+          obj = JSON.parse(raw) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        if (entityType === 'cardFamily') {
+          if (typeof obj['cardTypeReference'] === 'string') fam.cardTypeReference = obj['cardTypeReference'];
+          if (obj['name'] && typeof obj['name'] === 'object') fam.name = { ...(obj['name'] as Record<string, string>) };
+          if (obj['flavorText'] && typeof obj['flavorText'] === 'object') fam.flavorText = { ...(obj['flavorText'] as Record<string, string>) };
+          if (Array.isArray(obj['subTypes'])) {
+            fam.subTypes = obj['subTypes'].map((s) =>
+              typeof s === 'string' ? s : String((s as Record<string, unknown>)['cardSubTypeReference'] ?? ''),
+            ).filter(Boolean);
+          }
+        } else if (entityType === 'print') {
+          for (const key of ['mainCost', 'recallCost', 'forestPower', 'mountainPower', 'oceanPower', 'reserve', 'permanent', 'artistId'] as const) {
+            if (key in obj) pr[key] = (obj[key] as number | null) ?? null;
+          }
+          if ('collectorNumberFormatted' in obj) pr.collectorNumberFormatted = (obj['collectorNumberFormatted'] as string | null) ?? null;
+          if ('artConfig' in obj) pr.artConfig = (obj['artConfig'] as CardPrint['artConfig']) ?? null;
+        }
+      };
+
+      for (const c of rawItems) {
+        if (c.operation !== 'update') continue;
+        if (c.entityType === 'cardFamily' || (c.entityType === 'print' && c.entityKey === printRef)) {
+          applySnap(c.entityType, c.before, beforeFam, beforePrint);
+          applySnap(c.entityType, c.after, afterFam, afterPrint);
+        }
+      }
+
+      const opts = (pr: CardPrint) => ({
+        artistName: this.store.artistName(pr.artistId) || detail.artist?.nickName || '',
+        mainEffect: detail.mainEffect,
+        echoEffect: detail.echoEffect,
+        setLogoUrl: this.store.setLogoUrl(this.store.setByRef(pr.setReference)),
+      });
+      this.visualDiffPair.set({
+        before: CardRendererService.toRenderInput(beforeFam, beforePrint, opts(beforePrint)),
+        after: CardRendererService.toRenderInput(afterFam, afterPrint, opts(afterPrint)),
+        artUrl: this.api.sourceArtProxyUrl(detail.print.reprintOf || printRef),
+      });
+    } catch (err) {
+      if (seq === this.visualSeq) {
+        this.visualDiffError.set(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (seq === this.visualSeq) this.loadingVisualDiff.set(false);
+    }
+  }
+
   private resetTransientState(): void {
     this.revertSeq++;
     this.rawSeq++;
+    this.visualSeq++;
     this.showTechnical.set(false);
     this.showRawJson.set(false);
+    this.showVisualDiff.set(false);
+    this.loadingVisualDiff.set(false);
+    this.visualDiffError.set(null);
+    this.visualDiffPair.set(null);
     this.loadingRaw.set(false);
     this.rawLoadError.set(null);
     this.loadedRawById.set({});

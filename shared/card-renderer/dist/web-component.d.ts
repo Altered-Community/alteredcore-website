@@ -1,3 +1,4 @@
+import { pickCanonicalCommon, toCardRenderDataFromApi } from './api-adapter';
 import { type RenderedCardHandle } from './dom';
 import type { CardLocale, CardRenderData, CardRenderOptions, ExportCardBlobs, ExportCardOptions } from './types';
 export interface AlteredRendererGlobalConfig {
@@ -60,4 +61,7 @@ export declare const AlteredRenderApi: {
         apiUrl?: string;
     }): Promise<RenderedCardHandle>;
     exportImages(card: CardRenderData, options?: ExportCardOptions): Promise<ExportCardBlobs>;
+    DEFAULT_ART_CONFIG: import("./types").BgTransform;
+    pickCanonicalCommon: typeof pickCanonicalCommon;
+    toCardRenderDataFromApi: typeof toCardRenderDataFromApi;
 };

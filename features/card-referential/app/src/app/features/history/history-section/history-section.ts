@@ -4,6 +4,7 @@ import { AdminNavService, type HistoryNavFilters } from '../../../core/admin-nav
 import { CardApiService } from '../../../core/card-api.service';
 import type {
   BatchDetailResponse,
+  ChangeCategory,
   ChangeDetailResponse,
   HistoryActionGroupDto,
   HistoryLifecycleFilter,
@@ -13,6 +14,7 @@ import type {
   RevertOutcomeDto,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
+import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { ChangeDetail } from '../change-detail/change-detail';
@@ -30,6 +32,11 @@ export class HistorySection {
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
+
+  protected readonly bulkBusy = signal(false);
+  protected readonly selectedDraftIds = signal<number[]>([]);
+  protected readonly reclassifyCategory = signal<ChangeCategory>('correction');
 
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -309,9 +316,56 @@ export class HistorySection {
 
   protected onListReverted(): void {
     this.expandedActionId.set(null);
+    this.selectedDraftIds.set([]);
     const f = this.filters();
     const actorId = f.mine ? this.store.context()?.actorId || null : null;
     void this.loadList(f, actorId);
+  }
+
+  protected toggleDraftSelection(changeId: number, checked: boolean): void {
+    this.selectedDraftIds.update((ids) =>
+      checked ? (ids.includes(changeId) ? ids : [...ids, changeId]) : ids.filter((id) => id !== changeId),
+    );
+  }
+
+  protected async discardAllDrafts(): Promise<void> {
+    if (this.bulkBusy()) return;
+    const ok = await this.confirm.ask({
+      title: $localize`:@@history.discardAllTitle:Supprimer tous les brouillons ?`,
+      message: $localize`:@@history.discardAllMessage:Toutes les modifications en brouillon (${this.draftCount()}:count:) seront annulées et leurs données restaurées.`,
+      confirmLabel: $localize`:@@history.discardAllConfirm:Tout annuler`,
+      danger: true,
+    });
+    if (!ok) return;
+    this.bulkBusy.set(true);
+    try {
+      const outcome = await this.api.discardAllDrafts(false, 'Bulk discard all drafts');
+      if (!outcome.ok) {
+        this.toast.show(outcome.conflict?.message ?? outcome.error ?? $localize`:@@history.discardAllFailed:Impossible de supprimer tous les brouillons.`, 'danger');
+        return;
+      }
+      this.toast.show($localize`:@@history.discardAllSuccess:Tous les brouillons (${outcome.revertedChangeIds.length}:count:) ont été annulés.`);
+      this.onListReverted();
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.bulkBusy.set(false);
+    }
+  }
+
+  protected async reclassifySelectedDrafts(): Promise<void> {
+    const ids = this.selectedDraftIds();
+    if (ids.length === 0 || this.bulkBusy()) return;
+    this.bulkBusy.set(true);
+    try {
+      const res = await this.api.reclassifyDrafts(ids, this.reclassifyCategory());
+      this.toast.show($localize`:@@history.reclassifySuccess:${res.updated}:count: brouillon(s) reclassifié(s).`);
+      this.onListReverted();
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.bulkBusy.set(false);
+    }
   }
 
   protected readonly domainLabel = domainLabel;

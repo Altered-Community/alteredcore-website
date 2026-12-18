@@ -39,6 +39,8 @@ export class ApiError extends Error {
 export class CardApiService {
   private readonly host = inject(ALTERED_CORE);
   private readonly apiBase = this.host.page.apiUrl;
+  /** Latest X-Batch-Id returned by CardApi so sequential metadata + media upload share one history batch. */
+  lastBatchId: string | null = null;
 
   getContext(): Promise<AdminContext> {
     return this.json<AdminContext>(`${this.apiBase}context`);
@@ -111,9 +113,11 @@ export class CardApiService {
     return `${this.apiBase}source-art?reference=${encodeURIComponent(reference)}&_t=${Date.now()}`;
   }
 
-  async uploadPrintImages(reference: string, formData: FormData): Promise<CardPrint> {
+  async uploadPrintImages(reference: string, formData: FormData, batchId?: string | null): Promise<CardPrint> {
     const url = `${this.apiBase}upload-images?reference=${encodeURIComponent(reference)}`;
-    const res = await this.host.fetch(url, { method: 'POST', body: formData });
+    const headers: Record<string, string> = {};
+    if (batchId) headers['X-Batch-Id'] = batchId;
+    const res = await this.host.fetch(url, { method: 'POST', headers, body: formData });
     return this.parseResponse<CardPrint>(res);
   }
 
@@ -210,6 +214,7 @@ export class CardApiService {
     reason?: string | null;
     dryRun?: boolean;
     expectedMode?: string | null;
+    allowAsync?: boolean;
   }): Promise<RevertOutcomeDto> {
     const res = await this.host.fetch(`${this.apiBase}revert`, {
       method: 'POST',
@@ -221,6 +226,28 @@ export class CardApiService {
       throw new ApiError(res.status, 'Invalid empty revert response.');
     }
     return outcome;
+  }
+
+  async discardAllDrafts(dryRun: boolean, reason?: string | null): Promise<RevertOutcomeDto> {
+    const res = await this.host.fetch(`${this.apiBase}history-bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'discard_all', dryRun, reason: reason ?? null }),
+    });
+    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [403, 409, 422]);
+    if (!outcome || typeof outcome.ok !== 'boolean') {
+      throw new ApiError(res.status, 'Invalid empty bulk discard response.');
+    }
+    return outcome;
+  }
+
+  async reclassifyDrafts(changeIds: number[], category: string, reason?: string | null): Promise<{ updated: number; category: string }> {
+    const res = await this.host.fetch(`${this.apiBase}history-bulk`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reclassify', changeIds, category, ...(reason !== undefined ? { reason } : {}) }),
+    });
+    return this.parseResponse<{ updated: number; category: string }>(res);
   }
 
   private async proxy<T>(
@@ -252,6 +279,10 @@ export class CardApiService {
   }
 
   private async parseResponse<T>(res: Response, structuredErrorStatuses: readonly number[] = []): Promise<T> {
+    const headerBatch = res.headers?.get?.('X-Batch-Id');
+    if (headerBatch) {
+      this.lastBatchId = headerBatch;
+    }
     const text = await res.text();
     let data: Record<string, unknown> | null = null;
     if (text) {

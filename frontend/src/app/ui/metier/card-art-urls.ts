@@ -21,10 +21,6 @@ export function isFanReference(ref: string): boolean {
   return ref.trim().toUpperCase().startsWith('FAN_');
 }
 
-function versionSuffix(version?: number): string {
-  return version && version > 0 ? `?v=${version}` : '';
-}
-
 /** Local fallback from `features/cards/assets/img`. */
 export function cardBackUrl(): string {
   return assetUrl('assets/img/cardback.webp');
@@ -63,14 +59,15 @@ function safeSegment(value: string): string | null {
   return encodeURIComponent(trimmed);
 }
 
-/** CDN card image, preferring `{COMMUNITY_CDN}/community/cards/{lang}/{SET}/{REFERENCE}.webp` when community renders exist or for `FAN_` cards. */
+/** CDN card image, preferring immutable `{COMMUNITY_CDN}/community/cards/{lang}/{SET}/{REFERENCE}_v{N}.webp` when community renders exist or for `FAN_` cards. */
 export function cardImageUrl(ref: string, locale: Locale = cardLocale(), opts?: CardImageOptions): string {
   const segLocale = safeSegment(locale);
   const segSet = safeSegment(setOfReference(ref));
   const segRef = safeSegment(ref);
   if (!segLocale || !segSet || !segRef) return cardBackUrl();
   if (opts?.hasCommunityImages || isFanReference(ref)) {
-    return `${communityCdnBase()}/community/cards/${segLocale}/${segSet}/${segRef}.webp${versionSuffix(opts?.imageVersion)}`;
+    const ver = opts?.imageVersion && opts.imageVersion > 0 ? `_v${Math.floor(opts.imageVersion)}` : '';
+    return `${communityCdnBase()}/community/cards/${segLocale}/${segSet}/${segRef}${ver}.webp`;
   }
   return `${cdnBase()}/cards/${segLocale}/${segSet}/${segRef}.webp`;
 }
@@ -94,8 +91,8 @@ export function uniqueArtSources(ref: string, frame = 'T1', opts?: CardImageOpti
   const cdn = cdnBase();
   const out: string[] = [];
   if (opts?.hasCommunityImages || isFanReference(ref)) {
-    const v = versionSuffix(opts?.imageVersion);
-    out.push(`${communityCdnBase()}/community/cards/assets/${segSet}/${segId}_U.webp${v}`);
+    const ver = opts?.imageVersion && opts.imageVersion > 0 ? `_v${Math.floor(opts.imageVersion)}` : '';
+    out.push(`${communityCdnBase()}/community/cards/assets/${segSet}/${segId}_U${ver}.webp`);
   }
   if (!isFanReference(ref)) {
     out.push(`${cdn}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`);
@@ -170,7 +167,8 @@ export function cardArtworkSources(ref: string, locale: Locale = cardLocale(), o
   if (!segSet || !segAsset) return cardImageSources(ref, locale, opts);
   const out: string[] = [];
   if (opts?.hasCommunityImages || isFanReference(ref)) {
-    out.push(`${communityCdnBase()}/community/cards/assets/${segSet}/${segAsset}.webp${versionSuffix(opts?.imageVersion)}`);
+    const ver = opts?.imageVersion && opts.imageVersion > 0 ? `_v${Math.floor(opts.imageVersion)}` : '';
+    out.push(`${communityCdnBase()}/community/cards/assets/${segSet}/${segAsset}${ver}.webp`);
   }
   if (!isFanReference(ref)) {
     out.push(`${cdnBase()}/cards/assets/${segSet}/${segAsset}.webp`);

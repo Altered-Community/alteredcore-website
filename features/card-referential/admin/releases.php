@@ -18,9 +18,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
         } else {
             $notes = trim((string) ($_POST['notes'] ?? ''));
             $autoIndex = !empty($_POST['autoIndex']);
+            $allowStaleVisuals = !empty($_POST['allowStaleVisuals']);
             $r = crRequest('POST', '/api/admin/releases', [], [
-                'notes'     => $notes !== '' ? $notes : null,
-                'autoIndex' => $autoIndex,
+                'notes'             => $notes !== '' ? $notes : null,
+                'autoIndex'         => $autoIndex,
+                'allowStaleVisuals' => $allowStaleVisuals,
             ]);
             if ($r['ok']) {
                 flash(crT('flash_release_queued', (int) ($r['data']['version'] ?? 0)));
@@ -166,6 +168,12 @@ echo crErrors($errors);
                 <input type="checkbox" name="autoIndex" value="1" checked>
                 <span><?= h(crT('auto_index_label')) ?></span>
             </label>
+            <?php if ($staleCount > 0): ?>
+            <label class="ac-check">
+                <input type="checkbox" name="allowStaleVisuals" value="1">
+                <span><?= h(crT('allow_stale_visuals_label')) ?></span>
+            </label>
+            <?php endif; ?>
             <div id="cr-publish-progress" hidden></div>
             <div><button type="button" class="ac-button" data-cr-open="cr-publish-dialog"><?= ac_icon('rocket') ?> <?= h(crT('publish_button', $next)) ?></button></div>
         </form>

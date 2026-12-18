@@ -146,8 +146,11 @@ function crProxyMatchRoute(string $method, string $path): ?array
             '#^/api/admin/effect-fragments/-?\d+/usage$#'                    => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
             '#^/api/admin/changes$#'                                         => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history']],
             '#^/api/admin/history$#'                                         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+            '#^/api/admin/history/schema$#'                                  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/history/changes/' . CR_POSITIVE_ID_PATTERN . '$#'  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/history/batches/' . CR_UUID_PATTERN . '$#'         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+            '#^/api/admin/jobs$#'                                            => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+            '#^/api/admin/jobs/' . CR_POSITIVE_ID_PATTERN . '$#'             => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/releases$#'                                        => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/admin/releases/\d+$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/admin/search-index$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index']],
@@ -353,7 +356,7 @@ function crProxyCanEditAnyCardrefSection(): bool
  * Uses crReadActorHeadersFromSession() so PHP's session lock is released BEFORE curl_exec().
  *
  * @param list<string> $extraHeaders
- * @return array{status: int, raw: string, data: array<string, mixed>|null, error: string}
+ * @return array{status: int, raw: string, data: array<string, mixed>|null, error: string, batchId: ?string}
  */
 function crProxyCallJson(string $method, string $path, array $query = [], ?string $rawBody = null, array $extraHeaders = []): array
 {
@@ -363,6 +366,7 @@ function crProxyCallJson(string $method, string $path, array $query = [], ?strin
         crReadActorHeadersFromSession(),
         $extraHeaders
     );
+    $batchId = null;
     $ch = curl_init();
     $options = [
         CURLOPT_URL            => crUrl($path, $query),
@@ -370,6 +374,13 @@ function crProxyCallJson(string $method, string $path, array $query = [], ?strin
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT        => 30,
+        CURLOPT_HEADERFUNCTION => static function ($ch, string $headerLine) use (&$batchId): int {
+            if (stripos($headerLine, 'X-Batch-Id:') === 0) {
+                $val = trim(substr($headerLine, strlen('X-Batch-Id:')));
+                if ($val !== '') $batchId = $val;
+            }
+            return strlen($headerLine);
+        },
     ];
     if ($rawBody !== null && $rawBody !== '') {
         $headers[] = 'Content-Type: application/json';
@@ -386,10 +397,11 @@ function crProxyCallJson(string $method, string $path, array $query = [], ?strin
     $raw = is_string($response) ? $response : '';
     $decoded = $raw !== '' ? json_decode($raw, true) : null;
     return [
-        'status' => $status,
-        'raw'    => $raw,
-        'data'   => is_array($decoded) ? $decoded : null,
-        'error'  => $curlErr,
+        'status'  => $status,
+        'raw'     => $raw,
+        'data'    => is_array($decoded) ? $decoded : null,
+        'error'   => $curlErr,
+        'batchId' => $batchId,
     ];
 }
 
@@ -461,6 +473,9 @@ function crProxyForwardJson(string $method, string $path, array $query = [], ?st
         exit;
     }
     crProxySendJsonHeaders();
+    if (!headers_sent() && !empty($res['batchId'])) {
+        header('X-Batch-Id: ' . $res['batchId']);
+    }
     http_response_code($res['status']);
     echo $res['raw'];
     exit;
@@ -471,13 +486,15 @@ function crProxyForwardJson(string $method, string $path, array $query = [], ?st
  * Releases PHP's session lock before the upload starts.
  *
  * @param array<string, CURLFile|string> $postFields
+ * @param list<string> $extraHeaders
  */
-function crProxyForwardMultipart(string $path, array $postFields): never
+function crProxyForwardMultipart(string $path, array $postFields, array $extraHeaders = []): never
 {
     crProxyRequireConfigured();
     $headers = array_merge(
         ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
-        crReadActorHeadersFromSession()
+        crReadActorHeadersFromSession(),
+        $extraHeaders
     );
     $ch = curl_init();
     curl_setopt_array($ch, [

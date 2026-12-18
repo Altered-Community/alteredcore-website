@@ -93,6 +93,9 @@ function rarityFromReference(ref) {
       return "COMMON";
   }
 }
+function versionedAssetPath(stem, ext, version) {
+  return version && version > 0 ? `${stem}_v${version}.${ext}` : `${stem}.${ext}`;
+}
 function appendVersion(url, version) {
   return version && version > 0 ? `${url}?v=${version}` : url;
 }
@@ -104,7 +107,7 @@ function cardImageUrl(ref, opts = {}) {
   const set = setOfReference(ref);
   if (opts.hasCommunityImages) {
     const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base2}/community/cards/${lang}/${set}/${ref}.webp`, opts.imageVersion);
+    return `${base2}/${versionedAssetPath(`community/cards/${lang}/${set}/${ref}`, "webp", opts.imageVersion)}`;
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/${lang}/${set}/${ref}.webp`;
@@ -114,7 +117,7 @@ function cardAssetUrl(ref, opts = {}) {
   const assetRef = assetRefOf(ref);
   if (opts.hasCommunityImages) {
     const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base2}/community/cards/assets/${set}/${assetRef}.webp`, opts.imageVersion);
+    return `${base2}/${versionedAssetPath(`community/cards/assets/${set}/${assetRef}`, "webp", opts.imageVersion)}`;
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/assets/${set}/${assetRef}.webp`;
@@ -123,7 +126,7 @@ function heroPortraitUrl(ref, opts = {}) {
   const heroRef = heroPortraitRef(ref);
   if (opts.hasCommunityImages) {
     const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base2}/community/cards/hero/${heroRef}_1.webp`, opts.imageVersion);
+    return `${base2}/${versionedAssetPath(`community/cards/hero/${heroRef}_1`, "webp", opts.imageVersion)}`;
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/hero/${heroRef}_1.webp`;
@@ -139,8 +142,8 @@ function cardIllustrationSources(card, frameVariant = "T1", opts = {}) {
   if (hasCommunity && ref && set) {
     const commRef = assetRefOf(ref);
     out.push(
-      appendVersion(`${communityBase}/community/cards/assets/${set}/${commRef}.webp`, imageVersion),
-      appendVersion(`${communityBase}/community/illustrations/${set}/${commRef}_FRAMELESS_${frameVariant}.webp`, imageVersion)
+      `${communityBase}/${versionedAssetPath(`community/cards/assets/${set}/${commRef}`, "webp", imageVersion)}`,
+      `${communityBase}/${versionedAssetPath(`community/illustrations/${set}/${commRef}_FRAMELESS_${frameVariant}`, "webp", imageVersion)}`
     );
   }
   if (isUniqueReference(ref)) {
@@ -5308,6 +5311,58 @@ async function exportCardImages(card, options = {}) {
   }
 }
 
+// src/api-adapter.ts
+var DEFAULT_ART_CONFIG = DEFAULT_BG_TRANSFORM;
+function pickCanonicalCommon(prints, targetPrint) {
+  const commons = (prints ?? []).filter((p) => p.rarityReference === "C");
+  if (commons.length === 0) return null;
+  const sameSet = commons.find((c) => c.setReference === targetPrint.setReference && c.productReference === "B" && !c.reprintOf) ?? commons.find((c) => c.setReference === targetPrint.setReference);
+  if (sameSet) return sameSet;
+  return commons.find((c) => c.productReference === "B" && !c.reprintOf) ?? commons[0] ?? null;
+}
+function toCardRenderDataFromApi(card, refs, setObj, _artConfig) {
+  const family = card.family ?? {};
+  const print = card.print;
+  const cardTypeEntry = (refs?.cardTypes ?? []).find((t) => t.reference === family.cardTypeReference);
+  const subTypeMap = new Map((refs?.cardSubTypes ?? []).map((s) => [s.reference, s]));
+  const artistName = card.artist?.nickName ?? "";
+  return {
+    reference: print?.reference ?? "",
+    name: family.name ?? {},
+    faction: { code: print?.factionReference ?? "" },
+    cardType: {
+      reference: family.cardTypeReference ?? "",
+      ...cardTypeEntry?.name ? { name: cardTypeEntry.name } : {}
+    },
+    cardSubTypes: (family.subTypes ?? []).map((s) => {
+      const sub = subTypeMap.get(s);
+      return sub?.name ? { reference: s, name: sub.name } : { reference: s };
+    }),
+    cardRarity: { reference: print?.rarityReference ?? "C" },
+    mainCost: print?.mainCost ?? null,
+    recallCost: print?.recallCost ?? null,
+    forestPower: print?.forestPower ?? null,
+    mountainPower: print?.mountainPower ?? null,
+    oceanPower: print?.oceanPower ?? null,
+    reserve: print?.reserve ?? null,
+    permanent: print?.permanent ?? null,
+    mainEffect: card.mainEffect ?? {},
+    echoEffect: card.echoEffect ?? {},
+    flavorText: family.flavorText ?? {},
+    collectorNumberFormatted: print?.collectorNumberFormatted ?? null,
+    artists: artistName ? [{ name: artistName }] : [],
+    hasCommunityImages: print?.hasCommunityImages,
+    imageVersion: print?.imageVersion,
+    set: setObj ? {
+      reference: setObj.reference,
+      name: setObj.name,
+      hasLogo: setObj.hasLogo,
+      logoVersion: setObj.logoVersion,
+      logoExtension: setObj.logoExtension ?? void 0
+    } : { reference: print?.setReference ?? "" }
+  };
+}
+
 // src/web-component.ts
 var DEFAULT_CARDS_API = "https://cards.alteredcore.org";
 var DEFAULT_ASSETS_BASE2 = "/assets/card-renderer";
@@ -5684,7 +5739,10 @@ var AlteredRenderApi = {
   },
   exportImages(card, options = {}) {
     return exportCardImages(card, options);
-  }
+  },
+  DEFAULT_ART_CONFIG,
+  pickCanonicalCommon,
+  toCardRenderDataFromApi
 };
 if (typeof window !== "undefined") {
   window.AlteredRender = AlteredRenderApi;
@@ -5699,6 +5757,7 @@ export {
   CARD_RENDERER_STYLES,
   CARD_WIDTH,
   CIRCLED_DIGITS,
+  DEFAULT_ART_CONFIG,
   DEFAULT_BG_TRANSFORM,
   DEFAULT_CDN_URL,
   EXTRA_MAIN_LINE_CHARS,
@@ -5755,6 +5814,7 @@ export {
   normalizeLocale,
   parseCardReference,
   permanentReminderText,
+  pickCanonicalCommon,
   printedLength,
   qrModules,
   qrVersion,
@@ -5771,6 +5831,7 @@ export {
   splitFeatCompletedEffect,
   stripRareDiffMarker,
   supportFontPx,
+  toCardRenderDataFromApi,
   typeLineOf,
   uniqueCardId
 };

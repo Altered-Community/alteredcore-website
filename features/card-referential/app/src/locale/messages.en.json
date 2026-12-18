@@ -292,6 +292,18 @@
     "history.missingDomainsLabel": "Missing required domains: {$INTERPOLATION}",
     "history.conflictModeChanged": "Lifecycle changed meanwhile (draft ↔ published)",
     "history.conflictReleaseInProgress": "A release is currently publishing",
-    "history.conflictAlreadyPublished": "This draft was just published"
+    "history.conflictAlreadyPublished": "This draft was just published",
+    "history.showVisualDiff": "Visual preview (before / after)",
+    "history.visualDiffAria": "Visual before and after preview",
+    "history.loadingVisualDiff": "Loading before / after renders…",
+    "history.discardAllTitle": "Discard all drafts?",
+    "history.discardAllMessage": "All pending draft changes ({$count}) will be reverted and their data restored.",
+    "history.discardAllConfirm": "Discard all",
+    "history.discardAllFailed": "Unable to discard all drafts.",
+    "history.discardAllSuccess": "All drafts ({$count}) have been discarded.",
+    "history.reclassifySuccess": "{$count} draft(s) reclassified.",
+    "history.reclassifySelected": "Reclassify ({$INTERPOLATION})",
+    "history.bulkDraftHint": "Select drafts to reclassify them or clear the entire pending queue.",
+    "history.discardAllBtn": "Discard all ({$INTERPOLATION})"
   }
 }

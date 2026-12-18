@@ -9,6 +9,12 @@ assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => [
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history'), 'proxy: GET /api/admin/history');
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+    crProxyMatchRoute('GET', '/api/admin/history/schema'), 'proxy: GET /api/admin/history/schema');
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+    crProxyMatchRoute('GET', '/api/admin/jobs'), 'proxy: GET /api/admin/jobs');
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+    crProxyMatchRoute('GET', '/api/admin/jobs/42'), 'proxy: GET /api/admin/jobs/42');
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history/changes/42'), 'proxy: GET history change detail');
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001'), 'proxy: GET history batch detail');

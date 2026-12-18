@@ -54,4 +54,10 @@ if ($postFields === []) {
     crProxyJsonError(422, 'empty_upload', 'No files or artConfig supplied.');
 }
 
-crProxyForwardMultipart('/api/admin/prints/' . rawurlencode($reference) . '/images', $postFields);
+$extraHeaders = [];
+$batchHeader = $_SERVER['HTTP_X_BATCH_ID'] ?? '';
+if (is_string($batchHeader) && preg_match('/^' . CR_UUID_PATTERN . '$/', trim($batchHeader)) === 1) {
+    $extraHeaders[] = 'X-Batch-Id: ' . trim($batchHeader);
+}
+
+crProxyForwardMultipart('/api/admin/prints/' . rawurlencode($reference) . '/images', $postFields, $extraHeaders);

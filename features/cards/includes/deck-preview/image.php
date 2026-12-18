@@ -82,8 +82,8 @@ function deckImageCardUrl(string $ref, string $lang, bool $hasCommunityImages = 
         $base = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
             ? rtrim((string)COMMUNITY_CDN_URL, '/')
             : rtrim(CDN_URL, '/');
-        $v = $imageVersion > 0 ? '?v=' . $imageVersion : '';
-        return $base . '/community/cards/' . $lang . '/' . $parts[1] . '/' . $ref . '.webp' . $v;
+        $v = $imageVersion > 0 ? '_v' . $imageVersion : '';
+        return $base . '/community/cards/' . $lang . '/' . $parts[1] . '/' . $ref . $v . '.webp';
     }
     return rtrim(CDN_URL, '/') . '/cards/' . $lang . '/' . $parts[1] . '/' . $ref . '.webp';
 }

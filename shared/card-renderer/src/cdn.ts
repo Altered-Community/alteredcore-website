@@ -132,6 +132,10 @@ export function rarityFromReference(ref: string): 'COMMON' | 'RARE' | 'UNIQUE' |
   }
 }
 
+function versionedAssetPath(stem: string, ext: string, version?: number): string {
+  return version && version > 0 ? `${stem}_v${version}.${ext}` : `${stem}.${ext}`;
+}
+
 function appendVersion(url: string, version?: number): string {
   return version && version > 0 ? `${url}?v=${version}` : url;
 }
@@ -141,7 +145,7 @@ function cleanBase(url?: string): string {
 }
 
 /**
- * Full rendered card image URL (`cards/{lang}/{SET}/{REF}.webp`), prioritizing `community/` when
+ * Full rendered card image URL (`cards/{lang}/{SET}/{REF}_v{N}.webp`), prioritizing `community/` when
  * `hasCommunityImages` is true.
  */
 export function cardImageUrl(ref: string, opts: CdnResolveOptions = {}): string {
@@ -149,30 +153,30 @@ export function cardImageUrl(ref: string, opts: CdnResolveOptions = {}): string 
   const set = setOfReference(ref);
   if (opts.hasCommunityImages) {
     const base = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base}/community/cards/${lang}/${set}/${ref}.webp`, opts.imageVersion);
+    return `${base}/${versionedAssetPath(`community/cards/${lang}/${set}/${ref}`, 'webp', opts.imageVersion)}`;
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/${lang}/${set}/${ref}.webp`;
 }
 
-/** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}.webp`), with `community/` priority. */
+/** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}_v{N}.webp`), with `community/` priority. */
 export function cardAssetUrl(ref: string, opts: CdnResolveOptions = {}): string {
   const set = setOfReference(ref);
   const assetRef = assetRefOf(ref);
   if (opts.hasCommunityImages) {
     const base = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base}/community/cards/assets/${set}/${assetRef}.webp`, opts.imageVersion);
+    return `${base}/${versionedAssetPath(`community/cards/assets/${set}/${assetRef}`, 'webp', opts.imageVersion)}`;
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/assets/${set}/${assetRef}.webp`;
 }
 
-/** Hero portrait crop URL (`cards/hero/{REF}_1.webp`), with `community/` priority. */
+/** Hero portrait crop URL (`cards/hero/{REF}_1_v{N}.webp`), with `community/` priority. */
 export function heroPortraitUrl(ref: string, opts: CdnResolveOptions = {}): string {
   const heroRef = heroPortraitRef(ref);
   if (opts.hasCommunityImages) {
     const base = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base}/community/cards/hero/${heroRef}_1.webp`, opts.imageVersion);
+    return `${base}/${versionedAssetPath(`community/cards/hero/${heroRef}_1`, 'webp', opts.imageVersion)}`;
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/hero/${heroRef}_1.webp`;
@@ -199,8 +203,8 @@ export function cardIllustrationSources(
   if (hasCommunity && ref && set) {
     const commRef = assetRefOf(ref);
     out.push(
-      appendVersion(`${communityBase}/community/cards/assets/${set}/${commRef}.webp`, imageVersion),
-      appendVersion(`${communityBase}/community/illustrations/${set}/${commRef}_FRAMELESS_${frameVariant}.webp`, imageVersion),
+      `${communityBase}/${versionedAssetPath(`community/cards/assets/${set}/${commRef}`, 'webp', imageVersion)}`,
+      `${communityBase}/${versionedAssetPath(`community/illustrations/${set}/${commRef}_FRAMELESS_${frameVariant}`, 'webp', imageVersion)}`,
     );
   }
 

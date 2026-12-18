@@ -326,6 +326,7 @@ export interface ChangeHistoryItemDto {
   diffs: FieldDiffDto[] | null;
   before: string | null;
   after: string | null;
+  schemaVersion?: number;
 }
 
 export interface HistoryActionGroupDto {

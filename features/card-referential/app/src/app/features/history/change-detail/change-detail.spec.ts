@@ -237,7 +237,7 @@ describe('ChangeDetail', () => {
     fixture.detectChanges();
 
     const checkboxes = fixture.nativeElement.querySelectorAll('input[type="checkbox"]') as NodeListOf<HTMLInputElement>;
-    expect(checkboxes).toHaveLength(2);
+    expect(checkboxes).toHaveLength(3);
     checkboxes[1].checked = true;
     checkboxes[1].dispatchEvent(new Event('change'));
     await Promise.resolve();
