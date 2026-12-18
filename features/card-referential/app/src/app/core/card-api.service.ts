@@ -215,35 +215,17 @@ export class CardApiService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const text = await res.text();
-    let data: Record<string, unknown> | null = null;
-    if (text) {
-      try {
-        data = JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        data = null;
-      }
+    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [409, 422]);
+    if (!outcome || typeof outcome.ok !== 'boolean') {
+      throw new ApiError(res.status, 'Invalid empty revert response.');
     }
-    // 409 Conflict & 422 Unprocessable Entity carry structured RevertOutcomeDto (conflict / error details).
-    if ((res.status === 409 || res.status === 422) && data && typeof data['statusCode'] === 'number') {
-      return data as unknown as RevertOutcomeDto;
-    }
-    if (!res.ok) {
-      const msg =
-        (data && typeof data['detail'] === 'string' && data['detail']) ||
-        (data && typeof data['title'] === 'string' && data['title']) ||
-        (data && typeof data['error'] === 'string' && data['error']) ||
-        `HTTP ${res.status}`;
-      const code = data && typeof data['error'] === 'string' ? data['error'] : undefined;
-      throw new ApiError(res.status, msg, code);
-    }
-    return data as unknown as RevertOutcomeDto;
+    return outcome;
   }
 
   private async proxy<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
-    query?: object,
+    query?: Record<string, string | number | boolean | undefined | null> | HistoryQueryParams,
     body?: unknown,
   ): Promise<T> {
     const usp = new URLSearchParams();
@@ -267,7 +249,7 @@ export class CardApiService {
     return this.parseResponse<T>(res);
   }
 
-  private async parseResponse<T>(res: Response): Promise<T> {
+  private async parseResponse<T>(res: Response, structuredErrorStatuses: readonly number[] = []): Promise<T> {
     const text = await res.text();
     let data: Record<string, unknown> | null = null;
     if (text) {
@@ -276,6 +258,9 @@ export class CardApiService {
       } catch {
         data = null;
       }
+    }
+    if (structuredErrorStatuses.includes(res.status) && data && typeof data['statusCode'] === 'number') {
+      return data as T;
     }
     if (!res.ok) {
       const msg =

@@ -9,20 +9,18 @@
 require_once dirname(__DIR__) . '/includes/proxy.php';
 
 crProxyRequireAdminSession();
-crProxyRequireAnySection(['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']);
+crProxyRequireAnySection(CR_HISTORY_READ_SECTIONS);
 
 if (strtoupper($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     crProxyJsonError(405, 'method_not_allowed', 'Expected POST.');
 }
 
-$body = function_exists('apiJsonBody') ? apiJsonBody() : [];
-if ($body === []) {
-    $rawInput = (string) file_get_contents('php://input');
-    $decoded  = $rawInput !== '' ? json_decode($rawInput, true) : null;
-    if (is_array($decoded)) {
-        $body = $decoded;
-    }
+// Fail fast before triggering upstream dryRun POST if the admin has no edit permission anywhere in cardref.
+if (!crProxyCanEditAnyCardrefSection()) {
+    crProxyJsonError(403, 'forbidden', 'Edit permission required to revert changes.');
 }
+
+$body = function_exists('apiJsonBody') ? apiJsonBody() : [];
 if ($body === []) {
     crProxyJsonError(400, 'invalid_json', 'Expected a JSON body.');
 }
@@ -32,28 +30,28 @@ if (!csrfValid(is_string($token) ? $token : null)) {
     crProxyJsonError(403, 'csrf', 'Invalid CSRF token.');
 }
 
-$kind   = isset($body['kind']) ? (string) $body['kind'] : '';
-$id     = isset($body['id']) ? trim((string) $body['id']) : '';
-$dryRun = !empty($body['dryRun']);
-$reason = isset($body['reason']) && is_string($body['reason']) ? trim($body['reason']) : null;
-
-if ($kind === 'change' && preg_match('/^\d+$/', $id) === 1) {
-    $targetPath = '/api/admin/history/changes/' . $id . '/revert';
-} elseif ($kind === 'batch' && preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/', $id) === 1) {
-    $targetPath = '/api/admin/history/batches/' . $id . '/revert';
-} else {
-    crProxyJsonError(400, 'invalid_target', 'Expected kind=change with numeric id or kind=batch with UUID id.');
+$parsed = crProxyValidateRevertPayload($body);
+if (!$parsed['ok']) {
+    crProxyJsonError(400, $parsed['error'], $parsed['detail']);
 }
+
+$targetPath = $parsed['path'];
+$dryRun     = $parsed['dryRun'];
+$reason     = $parsed['reason'];
 
 // 1. Always run server-side dryRun first to inspect owningSections & requiresPublishPerm (and surface 404/409/422 cleanly).
 $dryPayload = json_encode(['dryRun' => true, 'reason' => $reason], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-$dryRes     = crProxyCallJson('POST', $targetPath, [], $dryPayload ?: '{"dryRun":true}');
+if ($dryPayload === false) {
+    crProxyJsonError(400, 'invalid_json', 'Unable to encode revert payload.');
+}
+$dryRes = crProxyCallJson('POST', $targetPath, [], $dryPayload);
 if ($dryRes['status'] === 0) {
     crProxyJsonError(502, 'cardapi_unreachable', $dryRes['error'] !== '' ? $dryRes['error'] : 'Unable to reach CardApi.');
 }
 
 // Relay non-2xx dryRun responses (404, 409 conflict with blockers, 422 published create protected) directly.
 if ($dryRes['status'] < 200 || $dryRes['status'] >= 300) {
+    crProxySendJsonHeaders();
     http_response_code($dryRes['status']);
     echo $dryRes['raw'];
     exit;
@@ -69,6 +67,7 @@ if (($permErr = crProxyCheckRevertPerms($owningSections, $requiresPublishPerm)) 
 }
 
 if ($dryRun) {
+    crProxySendJsonHeaders();
     http_response_code($dryRes['status']);
     echo $dryRes['raw'];
     exit;
@@ -76,4 +75,7 @@ if ($dryRun) {
 
 // 3. Execute the real revert.
 $execPayload = json_encode(['dryRun' => false, 'reason' => $reason], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-crProxyForwardJson('POST', $targetPath, [], $execPayload ?: '{"dryRun":false}');
+if ($execPayload === false) {
+    crProxyJsonError(400, 'invalid_json', 'Unable to encode revert payload.');
+}
+crProxyForwardJson('POST', $targetPath, [], $execPayload);

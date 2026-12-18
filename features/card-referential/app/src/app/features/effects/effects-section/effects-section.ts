@@ -120,6 +120,7 @@ export class EffectsSection {
     this.draftText.set({ ...(item.text ?? {}) });
     this.draftSlot.set(item.slot ?? '');
     this.draftKeyword.set(item.keywordReference ?? '');
+    this.category.set('rewording');
     this.errataMode.set('auto');
     this.reason.set('');
     this.usage.set(null);
@@ -190,7 +191,9 @@ export class EffectsSection {
       }
       const updated = await this.api.patchEffectFragment(sel.idGd, body);
       this.selected.set(updated);
+      this.category.set('rewording');
       this.errataMode.set('auto');
+      this.reason.set('');
       this.toast.show($localize`:@@effects.saved:Fragment #${sel.idGd}:id: mis à jour.`);
       await this.loadList();
     } catch (err) {

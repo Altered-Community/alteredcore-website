@@ -5,8 +5,7 @@
       [id]="idPrefix() + '-cat'"
       class="ac-select"
       [disabled]="disabled()"
-      [value]="category()"
-      (change)="category.set($any($event.target).value)"
+      (change)="onCategoryChange($event)"
     >
       <option value="correction" [selected]="category() === 'correction'" i18n="@@category.correction">Correction</option>
       <option value="balancing" [selected]="category() === 'balancing'" i18n="@@category.balancing">Équilibrage</option>
@@ -15,17 +14,16 @@
     </select>
   </div>
   <div class="ac-field">
-    <label class="ac-field__label" [for]="idPrefix() + '-errata'" i18n="@@forge.errataMode">Statut Érratée</label>
+    <label class="ac-field__label" [for]="idPrefix() + '-errata'" i18n="@@forge.errataMode">Statut Erratée</label>
     <select
       [id]="idPrefix() + '-errata'"
       class="ac-select"
       [disabled]="disabled()"
-      [value]="errataMode()"
-      (change)="errataMode.set($any($event.target).value)"
+      (change)="onErrataModeChange($event)"
     >
       <option value="auto" [selected]="errataMode() === 'auto'" i18n="@@errataMode.auto">Automatique (selon type)</option>
-      <option value="forceTrue" [selected]="errataMode() === 'forceTrue'" i18n="@@errataMode.forceTrue">Forcer Érratée (Oui)</option>
-      <option value="forceFalse" [selected]="errataMode() === 'forceFalse'" i18n="@@errataMode.forceFalse">Ne pas marquer Érratée</option>
+      <option value="forceTrue" [selected]="errataMode() === 'forceTrue'" i18n="@@errataMode.forceTrue">Forcer Erratée (Oui)</option>
+      <option value="forceFalse" [selected]="errataMode() === 'forceFalse'" i18n="@@errataMode.forceFalse">Ne pas marquer Erratée</option>
     </select>
   </div>
 </div>

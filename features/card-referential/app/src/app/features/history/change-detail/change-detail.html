@@ -1,5 +1,5 @@
 @let b = batch();
-<div class="cr-detail ac-stack" [class.cr-detail--compact]="compact()">
+<div class="cr-detail ac-stack">
   <div class="cr-detail__header ac-row ac-row--between ac-row--wrap">
     <div class="ac-row ac-row--wrap">
       @if (b.isDraft) {
@@ -24,9 +24,9 @@
       @if (b.errataImpact; as err) {
         <span class="ac-badge ac-badge--orange">
           @if (err.newValue) {
-            <ng-container i18n="@@history.errataMarked">Érratée : +{{ err.nonUniqueCount }} éd. / +{{ err.uniqueCount }} uniq.</ng-container>
+            <ng-container i18n="@@history.errataMarked">Erratée : +{{ err.nonUniqueCount }} éd. / +{{ err.uniqueCount }} uniq.</ng-container>
           } @else {
-            <ng-container i18n="@@history.errataRestored">Érratée restaurée : {{ err.nonUniqueCount }} éd. / {{ err.uniqueCount }} uniq.</ng-container>
+            <ng-container i18n="@@history.errataRestored">Erratée restaurée : {{ err.nonUniqueCount }} éd. / {{ err.uniqueCount }} uniq.</ng-container>
           }
         </span>
       }
@@ -67,8 +67,9 @@
             }
           </button>
         } @else {
-          <span class="ac-text-caption ac-text-muted" i18n="@@history.noRevertPerm">
-            <ac-icon name="lock" [size]="12" /> Droits d’édition requis pour annuler
+          <span class="ac-text-caption ac-text-muted ac-row">
+            <ac-icon name="lock" [size]="12" />
+            <ng-container i18n="@@history.noRevertPerm">Droits d’édition requis pour annuler</ng-container>
           </span>
         }
       } @else if (b.revertDisabledReason) {
@@ -113,10 +114,10 @@
 
   <!-- Inline Revert Preview / Conflict Blocker Panel -->
   @if (revertTarget(); as rt) {
-    <section class="cr-revert-panel ac-stack ac-stack--sm">
+    <section class="cr-revert-panel ac-stack ac-stack--sm" i18n-aria-label="@@history.revertPanelAria" aria-label="Prévisualisation de l’annulation">
       <div class="ac-row ac-row--between">
         <strong i18n="@@history.revertPanelTitle">Prévisualisation de l’annulation</strong>
-        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" (click)="cancelRevertPanel()" i18n-aria-label="@@common.close" aria-label="Fermer">
+        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="executingRevert()" (click)="cancelRevertPanel()" i18n-aria-label="@@common.close" aria-label="Fermer">
           <ac-icon name="x" [size]="14" />
         </button>
       </div>
@@ -137,7 +138,7 @@
             <ac-icon name="circle-alert" />
             <div class="ac-stack ac-stack--sm cr-conflict-body">
               <p class="ac-notice__title" i18n="@@history.conflictTitle">Annulation bloquée par des modifications plus récentes</p>
-              <p class="mb-0">{{ conflict.message }}</p>
+              <p class="cr-no-margin">{{ conflict.message }}</p>
 
               @if (conflict.conflictingFields.length > 0) {
                 <div class="ac-row ac-row--wrap">
@@ -195,7 +196,13 @@
         } @else if (!outcome.ok) {
           <div class="ac-notice ac-notice--warning" role="alert">
             <ac-icon name="circle-alert" />
-            <div><p>{{ outcome.error }}</p></div>
+            <div>
+              @if (outcome.error) {
+                <p class="cr-no-margin">{{ outcome.error }}</p>
+              } @else {
+                <p class="cr-no-margin" i18n="@@history.revertUnexpectedError">Impossible d’annuler cette modification.</p>
+              }
+            </div>
           </div>
         } @else {
           <div class="ac-notice" [class.ac-notice--warning]="outcome.mode === 'create_revert_draft'" role="status">
@@ -203,28 +210,22 @@
             <div class="ac-stack ac-stack--sm">
               @if (outcome.mode === 'discard_draft') {
                 <p class="ac-notice__title" i18n="@@history.confirmDraftTitle">Suppression d’un brouillon (aucune trace publiée)</p>
-                <p class="mb-0" i18n="@@history.confirmDraftText">
-                  Les données seront restaurées à leur état précédent et ce brouillon ({{ outcome.revertedChangeIds.length }} ligne(s)) sera supprimé de la file d’attente.
-                </p>
+                <p class="cr-no-margin" i18n="@@history.confirmDraftText">Les données seront restaurées à leur état précédent et ce brouillon ({{ outcome.revertedChangeIds.length }} ligne(s)) sera supprimé de la file d’attente.</p>
               } @else {
                 <p class="ac-notice__title" i18n="@@history.confirmPublishedTitle">Annulation d’une modification publiée</p>
-                <p class="mb-0" i18n="@@history.confirmPublishedText">
-                  Les données seront restaurées immédiatement et un nouveau brouillon d’annulation sera créé (publié lors de la prochaine release).
-                </p>
+                <p class="cr-no-margin" i18n="@@history.confirmPublishedText">Les données seront restaurées immédiatement et un nouveau brouillon d’annulation sera créé (publié lors de la prochaine release).</p>
               }
               @if (outcome.errataRestored.nonUniqueCount > 0 || outcome.errataRestored.uniqueCount > 0) {
-                <p class="ac-text-small mb-0" i18n="@@history.confirmErrataRestore">
-                  Le statut « Érratée » sera aussi restauré sur {{ outcome.errataRestored.nonUniqueCount }} édition(s) et {{ outcome.errataRestored.uniqueCount }} unique(s).
-                </p>
+                <p class="ac-text-small cr-no-margin" i18n="@@history.confirmErrataRestore">Le statut « Erratée » sera aussi restauré sur {{ outcome.errataRestored.nonUniqueCount }} édition(s) et {{ outcome.errataRestored.uniqueCount }} unique(s).</p>
               }
             </div>
           </div>
 
           @if (outcome.mode === 'create_revert_draft') {
             <div class="ac-field">
-              <label class="ac-field__label" for="cr-revert-reason" i18n="@@history.revertReasonLabel">Motif de l’annulation (facultatif)</label>
+              <label class="ac-field__label" [for]="revertReasonInputId" i18n="@@history.revertReasonLabel">Motif de l’annulation (facultatif)</label>
               <input
-                id="cr-revert-reason"
+                [id]="revertReasonInputId"
                 class="ac-input"
                 maxlength="500"
                 [value]="revertReason()"
@@ -341,15 +342,13 @@
             </table>
           </div>
         } @else {
-          <p class="ac-text-small ac-text-muted mb-0">{{ item.summary }}</p>
+          <p class="ac-text-small ac-text-muted cr-no-margin">{{ item.summary }}</p>
         }
 
         @if (item.errataImpact; as imp) {
           @if (imp.nonUniqueReferences.length > 0) {
             <details class="cr-errata-refs">
-              <summary class="ac-text-small" i18n="@@history.errataRefsSummary">
-                Éditions impactées par le changement de statut « Érratée » ({{ imp.nonUniqueCount }} non-unique(s), {{ imp.uniqueCount }} unique(s))
-              </summary>
+              <summary class="ac-text-small" i18n="@@history.errataRefsSummary">Éditions impactées par le changement de statut « Erratée » ({{ imp.nonUniqueCount }} non-unique(s), {{ imp.uniqueCount }} unique(s))</summary>
               <div class="ac-row ac-row--wrap cr-errata-refs__list">
                 @for (ref of imp.nonUniqueReferences; track ref) {
                   <code class="cr-code-pill">{{ ref }}</code>

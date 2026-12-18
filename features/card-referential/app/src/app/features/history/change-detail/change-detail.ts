@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import type {
@@ -12,6 +12,8 @@ import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { categoryLabel, hasSectionEditPerm, levelLabel, operationLabel } from '../history-labels';
+
+let nextChangeDetailInstanceId = 1;
 
 @Component({
   selector: 'ac-change-detail',
@@ -36,6 +38,9 @@ export class ChangeDetail {
   readonly openChange = output<number>();
   readonly openBatch = output<string>();
 
+  protected readonly instanceId = `cr-cd-${nextChangeDetailInstanceId++}`;
+  protected readonly revertReasonInputId = `${this.instanceId}-revert-reason`;
+
   protected readonly showTechnical = signal(false);
   protected readonly showRawJson = signal(false);
   protected readonly loadingRaw = signal(false);
@@ -48,9 +53,24 @@ export class ChangeDetail {
   protected readonly revertError = signal<string | null>(null);
   protected readonly revertReason = signal('');
 
+  private revertSeq = 0;
+  private rawSeq = 0;
+  private lastActionId: string | null = null;
+
   protected readonly categoryLabel = categoryLabel;
   protected readonly operationLabel = operationLabel;
   protected readonly levelLabel = levelLabel;
+
+  constructor() {
+    // Reset transient UI state and raw JSON cache whenever the bound action changes in place.
+    effect(() => {
+      const actionId = this.batch().actionId;
+      if (this.lastActionId !== null && this.lastActionId !== actionId) {
+        this.resetTransientState();
+      }
+      this.lastActionId = actionId;
+    });
+  }
 
   protected readonly displayedChanges = computed<ChangeHistoryItemDto[]>(() => {
     const b = this.batch();
@@ -117,19 +137,25 @@ export class ChangeDetail {
   protected async toggleRawJson(checked: boolean): Promise<void> {
     this.showRawJson.set(checked);
     this.rawLoadError.set(null);
-    if (!checked) return;
+    if (!checked) {
+      this.rawSeq++;
+      this.loadingRaw.set(false);
+      return;
+    }
 
     const b = this.batch();
     const cached = this.loadedRawById();
     const needsFetch = b.changes.some((c) => c.before === null && c.after === null && !(c.id in cached));
-    if (!needsFetch || this.loadingRaw()) return;
+    if (!needsFetch) return;
 
+    const seq = ++this.rawSeq;
     this.loadingRaw.set(true);
     try {
       const items =
         b.batchId && b.changes.length > 1
           ? (await this.api.getHistoryBatch(b.batchId)).batch.changes
           : (await this.api.getHistoryChange(b.primaryChangeId)).batch.changes;
+      if (seq !== this.rawSeq) return;
       this.loadedRawById.update((prev) => {
         const next = { ...prev };
         for (const c of items) {
@@ -138,9 +164,11 @@ export class ChangeDetail {
         return next;
       });
     } catch (err) {
-      this.rawLoadError.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.rawSeq) {
+        this.rawLoadError.set(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      this.loadingRaw.set(false);
+      if (seq === this.rawSeq) this.loadingRaw.set(false);
     }
   }
 
@@ -154,6 +182,8 @@ export class ChangeDetail {
   }
 
   protected async startRevert(kind: 'change' | 'batch', id: number | string, label: string): Promise<void> {
+    if (this.executingRevert()) return;
+    const seq = ++this.revertSeq;
     this.revertTarget.set({ kind, id, label });
     this.dryRunOutcome.set(null);
     this.revertError.set(null);
@@ -161,15 +191,20 @@ export class ChangeDetail {
     this.checkingRevert.set(true);
     try {
       const outcome = await this.api.revertHistory({ kind, id, dryRun: true });
+      if (seq !== this.revertSeq) return;
       this.dryRunOutcome.set(outcome);
     } catch (err) {
-      this.revertError.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.revertSeq) {
+        this.revertError.set(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      this.checkingRevert.set(false);
+      if (seq === this.revertSeq) this.checkingRevert.set(false);
     }
   }
 
   protected cancelRevertPanel(): void {
+    this.revertSeq++;
+    this.checkingRevert.set(false);
     this.revertTarget.set(null);
     this.dryRunOutcome.set(null);
     this.revertError.set(null);
@@ -179,6 +214,7 @@ export class ChangeDetail {
   protected async confirmRevert(): Promise<void> {
     const target = this.revertTarget();
     if (!target || this.executingRevert()) return;
+    const seq = ++this.revertSeq;
     this.executingRevert.set(true);
     this.revertError.set(null);
     try {
@@ -188,6 +224,7 @@ export class ChangeDetail {
         reason: this.revertReason().trim() || null,
         dryRun: false,
       });
+      if (seq !== this.revertSeq) return;
       if (!outcome.ok) {
         this.dryRunOutcome.set(outcome);
         return;
@@ -200,9 +237,27 @@ export class ChangeDetail {
       }
       this.reverted.emit(outcome);
     } catch (err) {
-      this.revertError.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.revertSeq) {
+        this.revertError.set(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      this.executingRevert.set(false);
+      if (seq === this.revertSeq) this.executingRevert.set(false);
     }
+  }
+
+  private resetTransientState(): void {
+    this.revertSeq++;
+    this.rawSeq++;
+    this.showTechnical.set(false);
+    this.showRawJson.set(false);
+    this.loadingRaw.set(false);
+    this.rawLoadError.set(null);
+    this.loadedRawById.set({});
+    this.checkingRevert.set(false);
+    this.executingRevert.set(false);
+    this.revertTarget.set(null);
+    this.dryRunOutcome.set(null);
+    this.revertError.set(null);
+    this.revertReason.set('');
   }
 }

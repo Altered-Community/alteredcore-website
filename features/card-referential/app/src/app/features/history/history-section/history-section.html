@@ -75,24 +75,12 @@
   } @else {
     <!-- Domain tabs -->
     <nav class="ac-tabs ac-tabs--underline" i18n-aria-label="@@history.domainsAria" aria-label="Domaines de l’historique">
-      <button type="button" [attr.aria-current]="filters().domain === '' ? 'page' : null" (click)="setDomain('')" i18n="@@common.all">
-        Tous
-      </button>
-      <button type="button" [attr.aria-current]="filters().domain === 'cards' ? 'page' : null" (click)="setDomain('cards')" i18n="@@history.domainCards">
-        Cartes
-      </button>
-      <button type="button" [attr.aria-current]="filters().domain === 'effects' ? 'page' : null" (click)="setDomain('effects')" i18n="@@history.domainEffects">
-        Effets &amp; Rappels
-      </button>
-      <button type="button" [attr.aria-current]="filters().domain === 'catalog' ? 'page' : null" (click)="setDomain('catalog')" i18n="@@history.domainCatalog">
-        Catalogue
-      </button>
-      <button type="button" [attr.aria-current]="filters().domain === 'lore_rulings' ? 'page' : null" (click)="setDomain('lore_rulings')" i18n="@@history.domainLoreRulings">
-        Lore &amp; Q&amp;R
-      </button>
-      <button type="button" [attr.aria-current]="filters().domain === 'formats_banlists' ? 'page' : null" (click)="setDomain('formats_banlists')" i18n="@@history.domainFormatsBanlists">
-        Formats &amp; Banlists
-      </button>
+      <button type="button" [attr.aria-current]="filters().domain === '' ? 'page' : null" (click)="setDomain('')" i18n="@@common.all">Tous</button>
+      <button type="button" [attr.aria-current]="filters().domain === 'cards' ? 'page' : null" (click)="setDomain('cards')" i18n="@@history.domainCards">Cartes</button>
+      <button type="button" [attr.aria-current]="filters().domain === 'effects' ? 'page' : null" (click)="setDomain('effects')" i18n="@@history.domainEffects">Effets &amp; Rappels</button>
+      <button type="button" [attr.aria-current]="filters().domain === 'catalog' ? 'page' : null" (click)="setDomain('catalog')" i18n="@@history.domainCatalog">Catalogue</button>
+      <button type="button" [attr.aria-current]="filters().domain === 'lore_rulings' ? 'page' : null" (click)="setDomain('lore_rulings')" i18n="@@history.domainLoreRulings">Lore &amp; Q&amp;R</button>
+      <button type="button" [attr.aria-current]="filters().domain === 'formats_banlists' ? 'page' : null" (click)="setDomain('formats_banlists')" i18n="@@history.domainFormatsBanlists">Formats &amp; Banlists</button>
     </nav>
 
     <!-- Card-level sub-filters (mirrors card-forge L1/L2/L3) -->
@@ -143,7 +131,7 @@
       <div class="cr-history-filters">
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-status" i18n="@@history.filterStatus">Statut</label>
-          <select id="cr-hist-status" class="ac-select" [value]="filters().status" (change)="setStatus($any($event.target).value)">
+          <select id="cr-hist-status" class="ac-select" (change)="setStatus($any($event.target).value)">
             <option value="" [selected]="filters().status === ''" i18n="@@history.statusAll">Tous (Draft + Publiées)</option>
             <option value="draft" [selected]="filters().status === 'draft'" i18n="@@history.statusDraft">En cours (Draft)</option>
             <option value="published" [selected]="filters().status === 'published'" i18n="@@history.statusPublished">Publiées</option>
@@ -153,7 +141,7 @@
 
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-rel" i18n="@@history.filterRelease">Release</label>
-          <select id="cr-hist-rel" class="ac-select" [value]="filters().releaseVersion ?? ''" (change)="setRelease($any($event.target).value)">
+          <select id="cr-hist-rel" class="ac-select" (change)="setRelease($any($event.target).value)">
             <option value="" [selected]="filters().releaseVersion === null" i18n="@@history.allReleases">Toutes les releases</option>
             @for (r of publishedReleases(); track r.version) {
               <option [value]="r.version" [selected]="filters().releaseVersion === r.version">v{{ r.version }}</option>
@@ -163,7 +151,7 @@
 
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-cat" i18n="@@history.filterCategory">Catégorie</label>
-          <select id="cr-hist-cat" class="ac-select" [value]="filters().category" (change)="setCategory($any($event.target).value)">
+          <select id="cr-hist-cat" class="ac-select" (change)="setCategory($any($event.target).value)">
             <option value="" [selected]="filters().category === ''" i18n="@@common.all">Tous</option>
             <option value="form" [selected]="filters().category === 'form'" i18n="@@category.form">Forme</option>
             <option value="rewording" [selected]="filters().category === 'rewording'" i18n="@@category.rewording">Reformulation</option>
@@ -174,7 +162,7 @@
 
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-src" i18n="@@history.filterSource">Source</label>
-          <select id="cr-hist-src" class="ac-select" [value]="filters().source" (change)="setSource($any($event.target).value)">
+          <select id="cr-hist-src" class="ac-select" (change)="setSource($any($event.target).value)">
             <option value="" [selected]="filters().source === ''" i18n="@@common.all">Tous</option>
             <option value="admin" [selected]="filters().source === 'admin'" i18n="@@history.sourceAdmin">Éditions admin</option>
             <option value="import" [selected]="filters().source === 'import'" i18n="@@history.sourceImport">Imports système</option>
@@ -228,7 +216,7 @@
         <span class="ac-skeleton ac-skeleton--panel" style="height: 36vh"></span>
       </div>
     } @else {
-      <p class="ac-text-small ac-text-muted mb-0" i18n="@@history.count">{{ total() }} action(s)</p>
+      <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@history.count">{{ total() }} action(s)</p>
 
       @if (items().length === 0) {
         <div class="ac-card ac-empty">
@@ -244,6 +232,7 @@
                   type="button"
                   class="cr-action-card__main"
                   [attr.aria-expanded]="expandedActionId() === item.actionId"
+                  [attr.aria-controls]="'cr-hist-expand-' + item.actionId"
                   (click)="toggleExpand(item.actionId)"
                 >
                   <div class="ac-row ac-row--wrap cr-action-card__badges">
@@ -271,7 +260,7 @@
                       <span class="ac-tag" i18n="@@history.badgeReverted">Annulée</span>
                     }
                     @if (item.errataImpact) {
-                      <span class="ac-badge ac-badge--orange" i18n="@@history.badgeErrataShort">Érratée</span>
+                      <span class="ac-badge ac-badge--orange" i18n="@@history.badgeErrataShort">Erratée</span>
                     }
                   </div>
 
@@ -305,7 +294,10 @@
                   <button
                     type="button"
                     class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
-                    [attr.aria-label]="expandedActionId() === item.actionId ? 'Replier' : 'Déplier'"
+                    [attr.aria-expanded]="expandedActionId() === item.actionId"
+                    [attr.aria-controls]="'cr-hist-expand-' + item.actionId"
+                    [attr.aria-hidden]="true"
+                    tabindex="-1"
                     (click)="toggleExpand(item.actionId)"
                   >
                     <ac-icon [name]="expandedActionId() === item.actionId ? 'chevron-up' : 'chevron-down'" [size]="16" />
@@ -314,7 +306,7 @@
               </div>
 
               @if (expandedActionId() === item.actionId) {
-                <div class="cr-action-card__expand">
+                <div class="cr-action-card__expand" [id]="'cr-hist-expand-' + item.actionId">
                   <ac-change-detail
                     [batch]="item"
                     [compact]="true"
@@ -329,7 +321,7 @@
         </div>
 
         @if (totalPages() > 1) {
-          <nav class="ac-row ac-row--between" aria-label="Pagination">
+          <nav class="ac-row ac-row--between" i18n-aria-label="@@history.paginationAria" aria-label="Pagination">
             <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="filters().page <= 1" (click)="goToPage(filters().page - 1)">
               <ac-icon name="chevron-left" [size]="14" />
               <ng-container i18n="@@common.prev">Précédent</ng-container>

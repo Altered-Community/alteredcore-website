@@ -1,0 +1,253 @@
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CardApiService } from '../../../core/card-api.service';
+import type { AdminContext, HistoryActionGroupDto, RevertOutcomeDto } from '../../../core/models';
+import { ReferentialStore } from '../../../core/referential.store';
+import { ALTERED_CORE } from '../../../embed/host';
+import { ChangeDetail } from './change-detail';
+
+function makeBatch(id: number, overrides: Partial<HistoryActionGroupDto> = {}): HistoryActionGroupDto {
+  return {
+    actionId: `change:${id}`,
+    batchId: null,
+    primaryChangeId: id,
+    createdAt: '2026-12-18T12:00:00Z',
+    actor: 'alice',
+    actorId: 'u1',
+    reason: `Edit ${id}`,
+    category: 'correction',
+    releaseId: 1,
+    releaseVersion: 1,
+    domain: 'cards',
+    cardLevel: 2,
+    owningSections: ['cardref-cards'],
+    isDraft: false,
+    isReverted: false,
+    isRevertAction: false,
+    reversible: true,
+    revertDisabledReason: null,
+    cardFamilyId: 302,
+    cardFamilyName: { fr_FR: 'Kélon', en_US: 'Kelon' },
+    printReference: 'ALT_CORE_B_AX_04_C',
+    targetLabel: `Card #${id}`,
+    summary: 'mainCost',
+    changeCount: 1,
+    errataImpact: null,
+    changes: [
+      {
+        id,
+        createdAt: '2026-12-18T12:00:00Z',
+        actor: 'alice',
+        actorId: 'u1',
+        reason: `Edit ${id}`,
+        entityType: 'print',
+        entityKey: 'ALT_CORE_B_AX_04_C',
+        operation: 'update',
+        category: 'correction',
+        batchId: null,
+        revertedChangeId: null,
+        revertedByChangeId: null,
+        isReverted: false,
+        releaseId: 1,
+        releaseVersion: 1,
+        domain: 'cards',
+        cardLevel: 2,
+        owningSection: 'cardref-cards',
+        reversible: true,
+        revertDisabledReason: null,
+        cardFamilyId: 302,
+        cardFamilyName: { fr_FR: 'Kélon', en_US: 'Kelon' },
+        printReference: 'ALT_CORE_B_AX_04_C',
+        targetLabel: `Card #${id}`,
+        summary: 'mainCost',
+        errataImpact: null,
+        diffs: [{ field: 'mainCost', before: '2', after: '3', isTechnical: false }],
+        before: null,
+        after: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function makeOutcome(overrides: Partial<RevertOutcomeDto> = {}): RevertOutcomeDto {
+  return {
+    ok: true,
+    statusCode: 200,
+    mode: 'create_revert_draft',
+    dryRun: true,
+    revertedChangeIds: [1],
+    createdChangeIds: [],
+    createdBatchId: null,
+    owningSections: ['cardref-cards'],
+    requiresPublishPerm: false,
+    errataRestored: { nonUniqueCount: 0, uniqueCount: 0 },
+    visualsMarkedStale: 0,
+    ...overrides,
+  };
+}
+
+describe('ChangeDetail', () => {
+  const revertHistory = vi.fn<CardApiService['revertHistory']>();
+  const getHistoryChange = vi.fn<CardApiService['getHistoryChange']>();
+  const getHistoryBatch = vi.fn<CardApiService['getHistoryBatch']>();
+
+  beforeEach(() => {
+    revertHistory.mockReset();
+    getHistoryChange.mockReset();
+    getHistoryBatch.mockReset();
+
+    TestBed.configureTestingModule({
+      imports: [ChangeDetail],
+      providers: [
+        {
+          provide: ALTERED_CORE,
+          useValue: {
+            version: 1,
+            baseUrl: '',
+            siteName: 'AlteredCore',
+            lang: 'fr',
+            theme: 'dark',
+            csrf: 'tok',
+            services: {},
+            page: {
+              plugin: 'card-referential',
+              slug: 'cardref-history',
+              basePath: '',
+              subPath: '',
+              assetsUrl: '',
+              apiUrl: '/api/card-referential/',
+              mount: 'shadow',
+            },
+            fetch: globalThis.fetch,
+            setTitle: () => undefined,
+            getMount: () => {
+              throw new Error('unused');
+            },
+          },
+        },
+        {
+          provide: CardApiService,
+          useValue: { revertHistory, getHistoryChange, getHistoryBatch },
+        },
+      ],
+    });
+
+    const store = TestBed.inject(ReferentialStore);
+    store.context.set({
+      configured: true,
+      lang: 'fr',
+      actor: 'alice',
+      actorId: 'u1',
+      cdnUrl: '',
+      communityCdnUrl: '',
+      csrf: 'tok',
+      sections: {
+        cards: { access: true, canEdit: true, canPublish: true },
+        effects: { access: true, canEdit: true, canPublish: false },
+        catalog: { access: true, canEdit: true, canPublish: false },
+        lore: { access: true, canEdit: true },
+        rulings: { access: true, canEdit: true },
+        history: { access: true, canEdit: true },
+        releases: { access: true, canEdit: true },
+        index: { access: true, canEdit: true },
+        formats: { access: true, canEdit: true },
+        banlists: { access: true, canEdit: true },
+      },
+    } as AdminContext);
+  });
+
+  it('generates distinct revert reason input ids across simultaneous instances', async () => {
+    revertHistory.mockResolvedValue(makeOutcome());
+    const f1 = TestBed.createComponent(ChangeDetail);
+    const f2 = TestBed.createComponent(ChangeDetail);
+    f1.componentRef.setInput('batch', makeBatch(10));
+    f2.componentRef.setInput('batch', makeBatch(20));
+    f1.detectChanges();
+    f2.detectChanges();
+
+    const btn1 = f1.nativeElement.querySelector('.cr-detail__header button.ac-button') as HTMLButtonElement;
+    const btn2 = f2.nativeElement.querySelector('.cr-detail__header button.ac-button') as HTMLButtonElement;
+    btn1.click();
+    btn2.click();
+    await Promise.resolve();
+    f1.detectChanges();
+    f2.detectChanges();
+
+    const id1 = (f1.nativeElement.querySelector('.cr-revert-panel input.ac-input') as HTMLInputElement | null)?.id;
+    const id2 = (f2.nativeElement.querySelector('.cr-revert-panel input.ac-input') as HTMLInputElement | null)?.id;
+    expect(id1).toBeTruthy();
+    expect(id2).toBeTruthy();
+    expect(id1).not.toBe(id2);
+  });
+
+  it('ignores stale dryRun responses after cancelRevertPanel and resets state when batch changes', async () => {
+    let resolveFirst!: (val: RevertOutcomeDto) => void;
+    revertHistory.mockImplementationOnce(
+      () => new Promise<RevertOutcomeDto>((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
+
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput('batch', makeBatch(100));
+    fixture.detectChanges();
+
+    const startBtn = fixture.nativeElement.querySelector('.cr-detail__header button.ac-button') as HTMLButtonElement;
+    startBtn.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.cr-revert-panel')).not.toBeNull();
+
+    // Close panel before the pending dryRun resolves
+    const closeBtn = fixture.nativeElement.querySelector('.cr-revert-panel button.ac-icon-button') as HTMLButtonElement;
+    closeBtn.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.cr-revert-panel')).toBeNull();
+
+    // Resolve stale response -> panel stays closed and does not resurrect
+    resolveFirst(makeOutcome());
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.cr-revert-panel')).toBeNull();
+
+    // Re-open with a fallback unexpected error outcome (no conflict, no error string)
+    revertHistory.mockResolvedValueOnce(makeOutcome({ ok: false, statusCode: 422, conflict: null, error: null }));
+    startBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.cr-revert-panel .ac-notice--warning p')?.textContent).toContain('Impossible');
+
+    // Change batch input in place -> panel and cached state reset cleanly
+    fixture.componentRef.setInput('batch', makeBatch(200));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.cr-revert-panel')).toBeNull();
+  });
+
+  it('lazily loads raw JSON on demand in compact mode', async () => {
+    getHistoryChange.mockResolvedValue({
+      change: { ...makeBatch(55).changes[0], before: '{"a":1}', after: '{"a":2}' },
+      batch: { ...makeBatch(55), changes: [{ ...makeBatch(55).changes[0], before: '{"a":1}', after: '{"a":2}' }] },
+      revertedTarget: null,
+      revertedBy: [],
+    });
+
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput('batch', makeBatch(55));
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+
+    const checkboxes = fixture.nativeElement.querySelectorAll('input[type="checkbox"]') as NodeListOf<HTMLInputElement>;
+    expect(checkboxes).toHaveLength(2);
+    checkboxes[1].checked = true;
+    checkboxes[1].dispatchEvent(new Event('change'));
+    await Promise.resolve();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(getHistoryChange).toHaveBeenCalledWith(55);
+    const blocks = fixture.nativeElement.querySelectorAll('pre.cr-code-block');
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].textContent).toContain('"a": 1');
+    expect(blocks[1].textContent).toContain('"a": 2');
+  });
+});

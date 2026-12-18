@@ -39,6 +39,7 @@ export class HistorySection {
 
   protected readonly expandedActionId = signal<string | null>(null);
   protected readonly searchInput = signal('');
+  private readonly defaultPageSize = 30;
 
   // Shareable detail mode (?change=ID or ?batch=UUID)
   protected readonly detailLoading = signal(false);
@@ -64,6 +65,7 @@ export class HistorySection {
 
   protected readonly hasActiveFilters = computed(() => {
     const f = this.filters();
+    const hasActorFilter = f.mine && !!this.store.context()?.actorId;
     return !!(
       f.domain ||
       f.level ||
@@ -74,7 +76,7 @@ export class HistorySection {
       f.status ||
       f.releaseVersion ||
       f.category ||
-      f.mine ||
+      hasActorFilter ||
       f.source ||
       f.q
     );
@@ -84,15 +86,26 @@ export class HistorySection {
     void this.loadReleases();
     effect(() => {
       const f = this.filters();
+      const actorId = this.store.context()?.actorId || null;
       this.searchInput.set(f.q);
       if (f.changeId) {
+        this.listSeq++;
+        this.loading.set(false);
+        this.expandedActionId.set(null);
         void this.loadChangeDetail(f.changeId);
       } else if (f.batchId) {
+        this.listSeq++;
+        this.loading.set(false);
+        this.expandedActionId.set(null);
         void this.loadBatchDetail(f.batchId);
       } else {
+        this.detailSeq++;
+        this.detailLoading.set(false);
+        this.detailError.set(null);
         this.changeDetail.set(null);
         this.batchDetail.set(null);
-        void this.loadList(f);
+        this.expandedActionId.set(null);
+        void this.loadList(f, f.mine ? actorId : null);
       }
     });
   }
@@ -106,12 +119,11 @@ export class HistorySection {
     }
   }
 
-  private async loadList(f: HistoryNavFilters): Promise<void> {
+  private async loadList(f: HistoryNavFilters, actorId: string | null): Promise<void> {
     const seq = ++this.listSeq;
     this.loading.set(true);
     this.error.set(null);
     try {
-      const actorId = f.mine ? this.store.context()?.actorId || null : null;
       const res = await this.api.getHistory({
         domain: f.domain || null,
         level: f.level,
@@ -126,12 +138,12 @@ export class HistorySection {
         source: f.source || null,
         q: f.q.trim() || null,
         page: f.page,
-        pageSize: 30,
+        pageSize: this.defaultPageSize,
       });
       if (seq !== this.listSeq) return;
       this.items.set(res.items ?? []);
       this.total.set(res.total ?? 0);
-      this.pageSize.set(res.pageSize ?? 30);
+      this.pageSize.set(res.pageSize ?? this.defaultPageSize);
       this.draftCount.set(res.draftCount ?? 0);
     } catch (err) {
       if (seq === this.listSeq) {
@@ -208,7 +220,7 @@ export class HistorySection {
   }
 
   protected setRelease(raw: string): void {
-    const ver = raw && /^\d+$/.test(raw) ? Number(raw) : null;
+    const ver = raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
     this.nav.openHistory({
       releaseVersion: ver,
       status: ver ? 'published' : this.filters().status,
@@ -280,7 +292,9 @@ export class HistorySection {
 
   protected onListReverted(): void {
     this.expandedActionId.set(null);
-    void this.loadList(this.filters());
+    const f = this.filters();
+    const actorId = f.mine ? this.store.context()?.actorId || null : null;
+    void this.loadList(f, actorId);
   }
 
   protected readonly domainLabel = domainLabel;

@@ -1,4 +1,4 @@
-import { Service, inject, signal } from '@angular/core';
+import { DestroyRef, Service, inject, signal } from '@angular/core';
 import { ALTERED_CORE } from '../embed/host';
 import type { AdminSectionSlug, HistorySourceFilter, HistoryStatusFilter } from './models';
 
@@ -37,7 +37,7 @@ function parseSection(slug: string): AdminSectionSlug {
 }
 
 function parsePositiveInt(raw: string | null): number | null {
-  return raw && /^\d+$/.test(raw) ? Number(raw) : null;
+  return raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
 }
 
 function parseLevel(raw: string | null): 1 | 2 | 3 | null {
@@ -118,13 +118,16 @@ function readUrlState(defaultSection: AdminSectionSlug): AdminNavState {
 @Service()
 export class AdminNavService {
   private readonly host = inject(ALTERED_CORE);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly defaultSection = parseSection(this.host.page.slug);
   readonly state = signal<AdminNavState>(readUrlState(this.defaultSection));
 
   constructor() {
-    window.addEventListener('popstate', () => {
+    const onPopState = () => {
       this.state.set(readUrlState(this.defaultSection));
-    });
+    };
+    window.addEventListener('popstate', onPopState);
+    this.destroyRef.onDestroy(() => window.removeEventListener('popstate', onPopState));
   }
 
   openFamily(familyId: number, printRef: string | null = null): void {

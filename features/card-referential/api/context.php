@@ -6,19 +6,9 @@
 require_once dirname(__DIR__) . '/includes/proxy.php';
 
 crProxyRequireAdminSession();
-if (session_status() === PHP_SESSION_NONE) session_start();
 
-$cdnUrl = function_exists('spaPublicServiceUrl') ? spaPublicServiceUrl('CDN') : '';
-$communityCdnUrl = '';
-foreach (['COMMUNITY_CDN_PUBLIC_URL', 'COMMUNITY_CDN_URL'] as $_cConst) {
-    if (defined($_cConst) && (string) constant($_cConst) !== '') {
-        $communityCdnUrl = rtrim((string) constant($_cConst), '/');
-        break;
-    }
-}
-if ($communityCdnUrl === '') {
-    $communityCdnUrl = $cdnUrl;
-}
+$cdnUrl          = function_exists('spaPublicServiceUrl') ? spaPublicServiceUrl('CDN') : '';
+$communityCdnUrl = crCommunityCdnUrl($cdnUrl);
 $actorSub = crActorId();
 $actorName = '';
 if (!empty($_SESSION['kc_username'])) {

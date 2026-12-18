@@ -77,17 +77,8 @@ $runningIdx  = array_filter($builds, static fn($b) => in_array($b['status'] ?? '
 $latestIdx   = max([0, ...array_map(static fn($b) => ($b['status'] ?? '') === 'Published' ? (int) ($b['releaseVersion'] ?? 0) : 0, $builds)]);
 $indexBehind = $latestRel > 0 && $latestIdx < $latestRel;
 
-$cdnUrl = function_exists('spaPublicServiceUrl') ? spaPublicServiceUrl('CDN') : '';
-$communityCdnUrl = '';
-foreach (['COMMUNITY_CDN_PUBLIC_URL', 'COMMUNITY_CDN_URL'] as $_cConst) {
-    if (defined($_cConst) && (string) constant($_cConst) !== '') {
-        $communityCdnUrl = rtrim((string) constant($_cConst), '/');
-        break;
-    }
-}
-if ($communityCdnUrl === '') {
-    $communityCdnUrl = $cdnUrl;
-}
+$cdnUrl          = function_exists('spaPublicServiceUrl') ? spaPublicServiceUrl('CDN') : '';
+$communityCdnUrl = crCommunityCdnUrl($cdnUrl);
 $releaseJsConfig = [
     'apiBase'         => BASE_URL . '/api/card-referential',
     'assetsBaseUrl'   => BASE_URL . '/assets/card-renderer',

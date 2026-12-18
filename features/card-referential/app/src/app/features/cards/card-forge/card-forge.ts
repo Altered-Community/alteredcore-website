@@ -526,6 +526,7 @@ export class CardForge {
       }
 
       this.l1Reason.set('');
+      this.l1Category.set('correction');
       this.l1ErrataMode.set('auto');
       this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
       await this.reloadCurrent();
@@ -591,6 +592,7 @@ export class CardForge {
       await this.renderAndUploadActivePrint(pr, null, this.l3ReprintOf().trim(), reason);
 
       this.l2Reason.set('');
+      this.l2Category.set('correction');
       this.l2ErrataMode.set('auto');
       this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
       await this.reloadCurrent();
@@ -611,17 +613,21 @@ export class CardForge {
     const nextCollector = this.l3CollectorNum().trim();
     const nextPublic = this.l3Public();
     const publicChanged = this.canPublish() && nextPublic !== !!pr.isPublic;
-    const prevErrated = !!(pr.isErrated ?? this.cardDetail()?.status?.errated);
+    const matchedDetail = this.cardDetail()?.print.reference === pr.reference ? this.cardDetail() : null;
+    const prevErrated = !!(pr.isErrated ?? matchedDetail?.status?.errated);
     const erratedChanged = this.l3Errated() !== prevErrated;
+    const artistChanged = nextArtistId !== (pr.artistId ?? null);
+    const collectorChanged = nextCollector !== (pr.collectorNumberFormatted ?? '');
+    const reprintChanged = reprint !== (pr.reprintOf ?? '');
     const l3MetaDirty =
-      nextArtistId !== (pr.artistId ?? null) ||
-      nextCollector !== (pr.collectorNumberFormatted ?? '') ||
-      reprint !== (pr.reprintOf ?? '') ||
+      artistChanged ||
+      collectorChanged ||
+      reprintChanged ||
       publicChanged ||
       erratedChanged ||
       this.l3Ownerless() !== !!pr.isOwnerless;
     const file = this.l3SelectedFile();
-    const l3ArtDirty = !!file || reprint !== (pr.reprintOf ?? '') || this.artConfigDirty(pr);
+    const l3ArtDirty = !!file || reprintChanged || this.artConfigDirty(pr);
 
     if (!l3MetaDirty && !l3ArtDirty) {
       this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
@@ -646,7 +652,8 @@ export class CardForge {
         });
       }
 
-      if (l3ArtDirty || pr.hasCommunityImages || nextArtistId !== (pr.artistId ?? null) || nextCollector !== (pr.collectorNumberFormatted ?? '')) {
+      // Only re-render community images when artwork, crop, reprint, artist credit, or collector number changed.
+      if (l3ArtDirty || artistChanged || collectorChanged) {
         await this.renderAndUploadActivePrint(pr, file, reprint, reason);
       }
 
@@ -824,11 +831,14 @@ export class CardForge {
       this.family.set(res.family);
       this.prints.set(res.prints ?? []);
 
-      // Populate Level 1
+      // Populate Level 1 and reset sticky save controls
       this.l1Names.set({ ...(res.family.name ?? {}) });
       this.l1Flavors.set({ ...(res.family.flavorText ?? {}) });
       this.l1Type.set(res.family.cardTypeReference);
       this.l1SubTypes.set([...(res.family.subTypes ?? [])]);
+      this.l1Category.set('correction');
+      this.l1ErrataMode.set('auto');
+      this.l1Reason.set('');
 
       const chosenRef =
         (targetPrintRef && res.prints.some((p) => p.reference === targetPrintRef) ? targetPrintRef : null) ??
@@ -872,6 +882,9 @@ export class CardForge {
     const p = card.print;
 
     // Level 2
+    this.l2Category.set('correction');
+    this.l2ErrataMode.set('auto');
+    this.l2Reason.set('');
     this.l2MainCost.set(p.mainCost != null ? String(p.mainCost) : '');
     this.l2RecallCost.set(p.recallCost != null ? String(p.recallCost) : '');
     this.l2Forest.set(p.forestPower != null ? String(p.forestPower) : '');
@@ -892,6 +905,7 @@ export class CardForge {
     );
 
     // Level 3
+    this.l3Reason.set('');
     this.l3ReprintOf.set(p.reprintOf ?? '');
     this.l3ArtistId.set(p.artistId ? String(p.artistId) : '');
     this.l3CollectorNum.set(p.collectorNumberFormatted ?? '');

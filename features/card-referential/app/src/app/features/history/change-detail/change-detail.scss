@@ -44,8 +44,12 @@
   background: var(--ac-color-surface);
 }
 
+.cr-no-margin {
+  margin: 0;
+}
+
 .cr-change-card--focused {
-  border-color: var(--ac-color-accent);
+  border-color: var(--ac-color-primary);
 }
 
 .cr-change-card__target {
@@ -61,7 +65,7 @@
   padding: 0 var(--ac-space-1);
   font-size: var(--ac-font-size-small);
   font-weight: 700;
-  color: var(--ac-color-accent);
+  color: var(--ac-color-link);
   cursor: pointer;
 
   @media (hover: hover) {

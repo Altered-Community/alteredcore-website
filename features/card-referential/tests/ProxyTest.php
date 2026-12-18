@@ -12,6 +12,9 @@ assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' =>
     crProxyMatchRoute('GET', '/api/admin/history/changes/42'), 'proxy: GET history change detail');
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
     crProxyMatchRoute('GET', '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001'), 'proxy: GET history batch detail');
+assertSame(null, crProxyMatchRoute('GET', '/api/admin/history/batches/------------------------------------'), 'proxy: malformed UUID rejected');
+assertSame(null, crProxyMatchRoute('GET', '/api/admin/history/changes/0'), 'proxy: change id 0 rejected');
+assertSame(null, crProxyMatchRoute('GET', '/api/admin/history/changes/99999999999999999999999'), 'proxy: overflowing change id rejected');
 assertSame(null, crProxyMatchRoute('POST', '/api/admin/history/changes/42/revert'), 'proxy: direct revert route blocked in generic proxy (must use api/revert.php)');
 assertSame(['write' => false, 'section' => 'cardref-cards'],
     crProxyMatchRoute('GET', '/api/admin/sets/CORE/next-number'), 'proxy: GET next-number');
@@ -61,6 +64,21 @@ assertSame(null, crProxyEvaluateRevertPerms($superGroup, ['cardref-cards'], true
 assertSame('publish_forbidden', crProxyEvaluateRevertPerms($roGroup, ['cardref-cards'], true)['code'] ?? null, 'revert perm: non-publisher blocked when restoring isPublic=true');
 assertSame('forbidden', crProxyEvaluateRevertPerms($roGroup, ['cardref-cards', 'cardref-catalog'], false)['code'] ?? null, 'revert perm: blocked if any owning section not editable');
 assertSame('forbidden', crProxyEvaluateRevertPerms($superGroup, [], false)['code'] ?? null,            'revert perm: empty owningSections fails closed');
+assertSame('forbidden', crProxyEvaluateRevertPerms($superGroup, [['nested']], false)['code'] ?? null,    'revert perm: non-string owningSection fails closed without warning');
+assertSame('forbidden', crProxyEvaluateRevertPerms(null, ['cardref-cards'], false)['code'] ?? null,      'revert perm: null group fails closed');
+assertSame('forbidden', crProxyEvaluateRevertPerms(['can_access_admin' => false, 'can_edit' => true, 'sections' => ['cardref-cards']], ['cardref-cards'], false)['code'] ?? null, 'revert perm: non-admin group denied');
+$catalogOnlyPub = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'sections' => ['cardref-catalog']];
+assertSame('forbidden', crProxyEvaluateRevertPerms($catalogOnlyPub, ['cardref-cards'], true)['code'] ?? null, 'revert perm: publish perm on wrong section denied');
+
+// Strict revert payload validation
+assertSame(['ok' => true, 'path' => '/api/admin/history/changes/42/revert', 'dryRun' => false, 'reason' => null],
+    crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'dryRun' => 'false', 'reason' => '   ']), 'revert payload: string "false" dryRun stays false, blank reason becomes null');
+assertSame(['ok' => true, 'path' => '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001/revert', 'dryRun' => true, 'reason' => 'undo'],
+    crProxyValidateRevertPayload(['kind' => 'batch', 'id' => '01950f00-1234-7000-8000-000000000001', 'dryRun' => true, 'reason' => ' undo ']), 'revert payload: valid batch UUID');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '0'])['ok'], 'revert payload: id 0 rejected');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'reason' => str_repeat('a', 501)])['ok'], 'revert payload: reason > 500 chars rejected');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'batch', 'id' => 'not-a-uuid'])['ok'], 'revert payload: malformed UUID rejected');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'reason' => ['bad']])['ok'], 'revert payload: non-string reason rejected');
 
 // SPA admin manifest resolution
 $tmpDir = sys_get_temp_dir() . '/ac-cardref-admin-spa-' . getmypid();
