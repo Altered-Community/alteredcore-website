@@ -586,3 +586,15 @@
     height: var(--ac-space-6);
   }
 }
+
+@media (max-width: 520px) {
+  .events-tabs > button {
+    padding: 0 var(--ac-space-1);
+    gap: var(--ac-space-1);
+    font-size: var(--ac-font-size-small);
+  }
+
+  .events-tabs > button ac-icon {
+    display: none;
+  }
+}

@@ -81,17 +81,14 @@
     <section class="ac-card ac-stack">
       <h2 class="ac-section-title" i18n="@@account.preferences">Préférences</h2>
       <form class="ac-stack account-pref-form" (submit)="savePreferences($event)">
-        <div class="ac-field">
-          <label class="ac-field__label" for="account-lang" i18n="@@account.langPref">Langue</label>
-          <select id="account-lang" class="ac-select" [value]="langPref()" (change)="onLangChange($event)">
-            <option value="" i18n="@@account.langAuto">Auto (navigateur)</option>
-            <option value="en">🇬🇧 English</option>
-            <option value="fr">🇫🇷 Français</option>
-            <option value="es">🇪🇸 Español</option>
-            <option value="it">🇮🇹 Italiano</option>
-            <option value="de">🇩🇪 Deutsch</option>
-          </select>
-        </div>
+        <ac-select
+          class="account-lang-select"
+          label="Langue"
+          i18n-label="@@account.langPref"
+          [options]="langOptions"
+          [value]="langPref()"
+          (valueChange)="onLangChange($event)"
+        />
         <div>
           <button type="submit" acButton icon="save" [disabled]="saving()" i18n="@@common.save">Enregistrer</button>
         </div>
