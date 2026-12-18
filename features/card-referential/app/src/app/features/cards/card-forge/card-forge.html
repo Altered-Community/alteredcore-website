@@ -216,10 +216,16 @@
               </div>
 
               <div class="ac-field cr-align-bottom">
-                <label class="ac-check">
-                  <input type="checkbox" [disabled]="!canEdit()" [checked]="l3Ownerless()" (change)="l3Ownerless.set($any($event.target).checked)" />
-                  <span i18n="@@flags.ownerless">Sans propriété (Ownerless)</span>
-                </label>
+                <div class="ac-row ac-row--wrap">
+                  <label class="ac-check">
+                    <input type="checkbox" [disabled]="!canPublish()" [checked]="l3Public()" (change)="l3Public.set($any($event.target).checked)" />
+                    <span i18n="@@flags.public">Publiée (visible publiquement)</span>
+                  </label>
+                  <label class="ac-check">
+                    <input type="checkbox" [disabled]="!canEdit()" [checked]="l3Ownerless()" (change)="l3Ownerless.set($any($event.target).checked)" />
+                    <span i18n="@@flags.ownerless">Sans propriété (Ownerless)</span>
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -613,7 +619,9 @@
       <aside class="cr-forge-aside">
         <ac-card-preview
           [card]="previewInput()"
+          [(activeLang)]="previewLang"
           [artUrl]="l3PreviewArtUrl()"
+          [allowCdnFallback]="!isActivePrintUnrenderedFan()"
           [editableArt]="canEdit() && !l3ReprintOf()"
           [statusLabel]="previewStatusLabel()"
           [statusTone]="previewStatusTone()"

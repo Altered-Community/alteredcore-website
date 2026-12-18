@@ -52,6 +52,7 @@
     "forge.ownArt": "Own artwork (not a reprint)",
     "common.collectorNumber": "Collector number",
     "flags.ownerless": "Ownerless",
+    "flags.public": "Published (publicly visible)",
     "forge.reprintHint": " Automatically inherits the artwork and crop of {$START_TAG_CODE}{$INTERPOLATION}{$CLOSE_TAG_CODE}. Saving renders visuals with this print’s set logo and collector number. ",
     "forge.uploadArt": "Raw artwork (PNG / JPG / WebP)",
     "forge.chooseArt": "Choose an image or drag directly onto the preview…",

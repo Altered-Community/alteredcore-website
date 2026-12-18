@@ -19,6 +19,7 @@ import {
   type CardLocale,
   type CardPrint,
   type EffectLineInput,
+  type PreviewLang,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
@@ -95,10 +96,12 @@ export class CardForge {
   protected readonly l3ReprintOf = signal('');
   protected readonly l3ArtistId = signal('');
   protected readonly l3CollectorNum = signal('');
+  protected readonly l3Public = signal(false);
   protected readonly l3Ownerless = signal(false);
   protected readonly l3ArtConfig = signal<ArtConfig>({ ...DEFAULT_ART_CONFIG });
   protected readonly l3SelectedFile = signal<File | null>(null);
   protected readonly l3PreviewArtUrl = signal<string | null>(null);
+  protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
 
   // Per-level save state
   protected readonly l1Reason = signal('');
@@ -119,6 +122,17 @@ export class CardForge {
   private loadSeq = 0;
 
   protected readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
+  protected readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
+  protected readonly isActivePrintUnrenderedFan = computed(() => {
+    const p = this.activePrint();
+    return (
+      !!p &&
+      p.reference.toUpperCase().startsWith('FAN_') &&
+      !p.hasCommunityImages &&
+      !this.l3ReprintOf().trim() &&
+      !this.l3SelectedFile()
+    );
+  });
   protected readonly hasEchoLine = computed(() => this.l2Lines().some((l) => l.slot === 'ECHO_EFFECT'));
   protected readonly echoLimitTitle = $localize`:@@effects.echoLimitHint:Une carte ne peut avoir qu’un seul effet de soutien.`;
 
@@ -280,6 +294,8 @@ export class CardForge {
 
   protected async selectPrint(ref: string): Promise<void> {
     this.activePrintRef.set(ref);
+    const fam = this.family();
+    if (fam) this.nav.syncPrintUrl(fam.id, ref);
     await this.loadPrintDetail(ref);
   }
 
@@ -374,7 +390,12 @@ export class CardForge {
       }
       this.l3PreviewArtUrl.set(this.api.sourceArtProxyUrl(ref));
     } else if (this.activePrint()) {
-      this.l3PreviewArtUrl.set(this.api.sourceArtProxyUrl(this.activePrint()!.reference));
+      const p = this.activePrint()!;
+      this.l3PreviewArtUrl.set(
+        p.hasCommunityImages || !p.reference.toUpperCase().startsWith('FAN_')
+          ? this.api.sourceArtProxyUrl(p.reference)
+          : null,
+      );
     }
   }
 
@@ -516,10 +537,13 @@ export class CardForge {
     const reprint = this.l3ReprintOf().trim();
     const nextArtistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
     const nextCollector = this.l3CollectorNum().trim();
+    const nextPublic = this.l3Public();
+    const publicChanged = this.canPublish() && nextPublic !== !!pr.isPublic;
     const l3MetaDirty =
       nextArtistId !== (pr.artistId ?? null) ||
       nextCollector !== (pr.collectorNumberFormatted ?? '') ||
       reprint !== (pr.reprintOf ?? '') ||
+      publicChanged ||
       this.l3Ownerless() !== !!pr.isOwnerless;
     const file = this.l3SelectedFile();
     const l3ArtDirty = !!file || reprint !== (pr.reprintOf ?? '') || this.artConfigDirty(pr);
@@ -538,13 +562,16 @@ export class CardForge {
           collectorNumberFormatted: nextCollector,
           reprintOf: reprint,
           flags: {
+            ...(publicChanged ? { isPublic: nextPublic } : {}),
             isOwnerless: this.l3Ownerless(),
           },
           reason,
         });
       }
 
-      await this.renderAndUploadActivePrint(pr, file, reprint, reason);
+      if (l3ArtDirty || pr.hasCommunityImages || nextArtistId !== (pr.artistId ?? null) || nextCollector !== (pr.collectorNumberFormatted ?? '')) {
+        await this.renderAndUploadActivePrint(pr, file, reprint, reason);
+      }
 
       this.l3SelectedFile.set(null);
       this.l3Reason.set('');
@@ -642,6 +669,7 @@ export class CardForge {
       });
       this.showR2Picker.set(false);
       this.toast.show($localize`:@@forge.variantCreated:Variante créée : ${created.reference}:ref:.`);
+      this.nav.syncPrintUrl(fam.id, created.reference);
       await this.loadFamily(fam.id, created.reference);
     } catch (err) {
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
@@ -673,6 +701,7 @@ export class CardForge {
       });
       this.showAltArtForm.set(false);
       this.toast.show($localize`:@@forge.altArtCreated:Illustration alternative créée : ${created.reference}:ref:.`);
+      this.nav.syncPrintUrl(source.cardFamilyId, created.reference);
       await this.loadFamily(source.cardFamilyId, created.reference);
     } catch (err) {
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
@@ -767,11 +796,13 @@ export class CardForge {
     this.l3ReprintOf.set(p.reprintOf ?? '');
     this.l3ArtistId.set(p.artistId ? String(p.artistId) : '');
     this.l3CollectorNum.set(p.collectorNumberFormatted ?? '');
+    this.l3Public.set(!!p.isPublic);
     this.l3Ownerless.set(!!p.isOwnerless);
     this.l3ArtConfig.set(p.artConfig ? { ...DEFAULT_ART_CONFIG, ...p.artConfig } : { ...DEFAULT_ART_CONFIG });
     this.l3SelectedFile.set(null);
     this.revokeObjectUrl();
-    this.l3PreviewArtUrl.set(this.api.sourceArtProxyUrl(p.reprintOf || p.reference));
+    const shouldProbeArt = !!p.reprintOf || !!p.hasCommunityImages || !p.reference.toUpperCase().startsWith('FAN_');
+    this.l3PreviewArtUrl.set(shouldProbeArt ? this.api.sourceArtProxyUrl(p.reprintOf || p.reference) : null);
   }
 
   private artConfigDirty(p: CardPrint): boolean {

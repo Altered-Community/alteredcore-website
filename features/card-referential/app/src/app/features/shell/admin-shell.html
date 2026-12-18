@@ -40,16 +40,14 @@
   <ac-confirm-dialog />
 
   @if (toast.current(); as t) {
-    <div class="cr-toast-anchor">
-      <div class="ac-toast" role="status" aria-live="polite">
-        <span class="ac-toast__message">
-          <ac-icon [name]="t.tone === 'danger' ? 'circle-alert' : 'circle-check'" [size]="16" />
-          {{ t.text }}
-        </span>
-        <button type="button" class="ac-toast__action" (click)="toast.dismiss()" i18n="@@common.close">
-          Fermer
-        </button>
-      </div>
+    <div class="ac-toast" role="status" aria-live="polite">
+      <span class="ac-toast__message">
+        <ac-icon [name]="t.tone === 'danger' ? 'circle-alert' : 'circle-check'" [size]="16" />
+        <span>{{ t.text }}</span>
+      </span>
+      <button type="button" class="ac-toast__action" (click)="toast.dismiss()" i18n="@@common.close">
+        Fermer
+      </button>
     </div>
   }
 </div>

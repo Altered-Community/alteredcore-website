@@ -8,6 +8,7 @@ import {
   localizedValue,
   type CardLocale,
   type EffectLineInput,
+  type PreviewLang,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
@@ -41,6 +42,7 @@ export class CreateFamily {
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly activeLocaleTab = signal<CardLocale>('en_US');
+  protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
 
   protected readonly setReference = signal('');
   protected readonly factionReference = signal('AX');

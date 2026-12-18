@@ -91,6 +91,14 @@ export class AdminNavService {
     });
   }
 
+  syncPrintUrl(familyId: number, printRef: string): void {
+    const usp = new URLSearchParams();
+    usp.set('section', 'cardref-cards');
+    usp.set('family', String(familyId));
+    usp.set('print', printRef);
+    window.history.replaceState(null, '', `${window.location.pathname}?${usp.toString()}`);
+  }
+
   publicBaseUrl(): string {
     return this.host.baseUrl;
   }

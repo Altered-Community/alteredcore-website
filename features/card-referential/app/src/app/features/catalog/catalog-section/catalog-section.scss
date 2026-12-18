@@ -1,8 +1,12 @@
 .cr-catalog-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: var(--ac-space-6);
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 0.85fr);
+  gap: var(--ac-space-5);
   align-items: start;
+
+  .ac-table :is(th, td) {
+    padding: var(--ac-space-2-5) var(--ac-space-2-5);
+  }
 }
 
 @media (max-width: 1199.98px) {

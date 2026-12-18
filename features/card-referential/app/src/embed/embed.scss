@@ -54,6 +54,16 @@
   appearance: none;
 }
 
+.ac-plugin-root select.ac-select {
+  -webkit-appearance: none;
+  appearance: none;
+  line-height: normal;
+}
+
+.ac-plugin-root select.ac-select::picker-icon {
+  display: none;
+}
+
 .ac-plugin-root img {
   max-width: 100%;
 }
@@ -73,15 +83,7 @@
   animation: cr-spin 0.9s linear infinite;
 }
 
-.cr-toast-anchor {
-  position: fixed;
-  left: 50%;
-  bottom: var(--ac-space-6);
-  transform: translateX(-50%);
-  z-index: var(--ac-z-toast);
-  pointer-events: none;
-
-  > * {
-    pointer-events: auto;
-  }
+.ac-plugin-root .ac-toast {
+  width: max-content;
+  max-width: min(560px, calc(100vw - 2 * var(--ac-space-4)));
 }

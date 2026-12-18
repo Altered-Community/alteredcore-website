@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   input,
+  model,
   output,
   signal,
   untracked,
@@ -52,8 +53,8 @@ export class CardPreview implements OnDestroy {
 
   readonly artConfigChange = output<ArtConfig>();
 
+  readonly activeLang = model<PreviewLang>('en');
   protected readonly langs = PREVIEW_LANGS;
-  protected readonly activeLang = signal<PreviewLang>('en');
   protected readonly dragging = signal(false);
 
   private dragStart: { x: number; y: number; origX: number; origY: number; w: number; h: number } | null = null;

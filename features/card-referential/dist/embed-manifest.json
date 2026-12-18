@@ -3,10 +3,10 @@
   "base": "browser/",
   "js": [
     "polyfills-HPOAVXFL.js",
-    "main-YBRN5O3V.js"
+    "main-YC3XWR64.js"
   ],
   "css": [
-    "embed.css?v=b7db7877e671"
+    "embed.css?v=e1aa936f1b4c"
   ],
   "documentCss": [
     "document.css?v=156529f841f4"
@@ -14,11 +14,11 @@
   "preload": {
     "*": [
       "chunk-2NFLSA4Y.js",
-      "chunk-MIXRKGB4.js",
-      "chunk-FK5EH4XZ.js"
+      "chunk-SXXGZ42F.js",
+      "chunk-WZ6JNHCD.js"
     ],
     "lang:en": [
-      "chunk-MBVHXPV4.js"
+      "chunk-OL35AN63.js"
     ]
   }
 }
