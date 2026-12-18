@@ -28,6 +28,7 @@ export interface CardRenderInput {
   name: Record<string, string>;
   mainEffect: Record<string, string>;
   echoEffect: Record<string, string>;
+  flavorText?: Record<string, string>;
   subTypes: string[];
   mainCost: number | null;
   recallCost: number | null;
@@ -38,6 +39,8 @@ export interface CardRenderInput {
   permanent: number | null;
   artConfig: ArtConfig;
   setLogoUrl: string | null;
+  /** Optional Common (`C`) sibling card used to highlight Rare (`R`) stat and effect divergences in gold. */
+  commonCard?: CardRenderData | null;
 }
 
 export interface ExportedCardBundle {
@@ -88,6 +91,7 @@ export class CardRendererService {
       permanent: input.permanent,
       mainEffect: input.mainEffect,
       echoEffect: input.echoEffect,
+      flavorText: input.flavorText ?? null,
       collectorNumberFormatted: input.collectorNumberFormatted,
       artists: input.artistName ? [{ name: input.artistName }] : [],
       set: input.setMeta
@@ -124,6 +128,7 @@ export class CardRendererService {
         illustrationSource: sourceArt,
         bgTransform: input.artConfig as Partial<BgTransform>,
         setLogoSource: input.setLogoUrl,
+        commonCard: input.commonCard ?? undefined,
         qrNonce: false,
       });
       sd[lang] = blobs.sdWebp;
@@ -193,6 +198,7 @@ export class CardRendererService {
       name: family.name ?? {},
       mainEffect: extras.mainEffect,
       echoEffect: extras.echoEffect,
+      flavorText: family.flavorText ?? {},
       subTypes: family.subTypes ?? [],
       mainCost: print.mainCost,
       recallCost: print.recallCost,

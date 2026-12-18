@@ -20,7 +20,7 @@
 
   <div
     class="cr-card-stage"
-    [class.cr-card-stage--editable]="editableArt() && !!artUrl()"
+    [class.cr-card-stage--editable]="canDragArt()"
     [class.cr-card-stage--dragging]="dragging()"
     (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
@@ -29,11 +29,21 @@
     (wheel)="onWheel($event)"
   >
     <div #stageHost class="cr-card-host"></div>
+    @if (artState() === 'missing') {
+      <div class="cr-art-placeholder-badge" role="status">
+        <ac-icon name="image" [size]="16" />
+        <span i18n="@@preview.noArtBadge">Aucune illustration</span>
+      </div>
+    }
   </div>
 
-  @if (editableArt() && artUrl()) {
+  @if (canDragArt()) {
     <p class="ac-text-caption ac-text-muted cr-preview-hint" i18n="@@preview.dragHint">
       Glissez directement l’illustration sur l’aperçu pour recadrer, ou utilisez la molette pour zoomer.
+    </p>
+  } @else if (editableArt() && artState() === 'missing') {
+    <p class="ac-text-caption ac-text-muted cr-preview-hint" i18n="@@preview.noArtHint">
+      Aucune illustration associée — importez une image ci-contre.
     </p>
   }
   <p class="ac-text-caption ac-text-muted cr-preview-ref">

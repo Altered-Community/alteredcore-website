@@ -72,6 +72,7 @@ export class CardForge {
   protected readonly prints = signal<CardPrint[]>([]);
   protected readonly activePrintRef = signal<string | null>(null);
   protected readonly cardDetail = signal<CardDetailResponse | null>(null);
+  private readonly commonCardDetail = signal<CardDetailResponse | null>(null);
 
   // Level 1 (Family) form state
   protected readonly l1Locale = signal<CardLocale>('en_US');
@@ -120,6 +121,7 @@ export class CardForge {
 
   private loadedObjectUrl: string | null = null;
   private loadSeq = 0;
+  private detailSeq = 0;
 
   protected readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
   protected readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
@@ -226,6 +228,22 @@ export class CardForge {
   protected readonly isHero = computed(() => this.l1Type() === 'HERO');
   protected readonly isSpell = computed(() => this.l1Type() === 'SPELL');
 
+  /** Canonical Common (`C`) sibling rendered baseline used to highlight Rare (`R`) divergences in gold. */
+  private readonly commonBaselineCard = computed(() => {
+    const active = this.activePrint();
+    if (!active || active.rarityReference !== 'R') return null;
+    const common = this.commonCardDetail();
+    if (!common || common.print.rarityReference !== 'C') return null;
+    return this.renderer.toCardRenderData(
+      CardRendererService.toRenderInput(common.family, common.print, {
+        artistName: common.artist?.nickName ?? '',
+        mainEffect: common.mainEffect ?? {},
+        echoEffect: common.echoEffect ?? {},
+        setLogoUrl: null,
+      }),
+    );
+  });
+
   protected readonly previewInput = computed<CardRenderInput>(() => {
     const pr = this.activePrint();
     const { mainEffect, echoEffect } = composeEffectTexts(
@@ -247,6 +265,7 @@ export class CardForge {
       name: this.l1Names(),
       mainEffect,
       echoEffect,
+      flavorText: this.l1Flavors(),
       subTypes: this.l1SubTypes(),
       mainCost: this.parseNum(this.l2MainCost()),
       recallCost: this.parseNum(this.l2RecallCost()),
@@ -257,6 +276,7 @@ export class CardForge {
       permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
       artConfig: this.l3ArtConfig(),
       setLogoUrl: this.store.setLogoUrl(this.store.setByRef(setRef)),
+      commonCard: this.commonBaselineCard(),
     };
   });
 
@@ -293,10 +313,23 @@ export class CardForge {
   }
 
   protected async selectPrint(ref: string): Promise<void> {
+    const seq = ++this.detailSeq;
     this.activePrintRef.set(ref);
     const fam = this.family();
     if (fam) this.nav.syncPrintUrl(fam.id, ref);
-    await this.loadPrintDetail(ref);
+    const canonicalCommon = this.pickCanonicalCommon(this.prints(), ref);
+    const needCommonRefresh =
+      !!canonicalCommon &&
+      canonicalCommon.reference !== ref &&
+      this.commonCardDetail()?.print.reference !== canonicalCommon.reference;
+    const [, commonRes] = await Promise.all([
+      this.loadPrintDetail(ref, seq),
+      needCommonRefresh ? this.api.getCard(canonicalCommon.reference).catch(() => null) : Promise.resolve(null),
+    ]);
+    if (seq !== this.detailSeq) return;
+    if (commonRes) {
+      this.commonCardDetail.set(commonRes);
+    }
   }
 
   protected printShortLabel(p: CardPrint): string {
@@ -757,9 +790,23 @@ export class CardForge {
         (targetPrintRef && res.prints.some((p) => p.reference === targetPrintRef) ? targetPrintRef : null) ??
         res.prints[0]?.reference ??
         null;
+      this.commonCardDetail.set(null);
       this.activePrintRef.set(chosenRef);
-      if (chosenRef) {
-        await this.loadPrintDetail(chosenRef);
+      const dSeq = ++this.detailSeq;
+      const commonPrint = this.pickCanonicalCommon(res.prints ?? [], chosenRef);
+      const commonPromise =
+        commonPrint && commonPrint.reference !== chosenRef
+          ? this.api.getCard(commonPrint.reference).catch(() => null)
+          : Promise.resolve(null);
+      const [, commonRes] = await Promise.all([
+        chosenRef ? this.loadPrintDetail(chosenRef, dSeq) : Promise.resolve(),
+        commonPromise,
+      ]);
+      if (seq !== this.loadSeq || dSeq !== this.detailSeq) return;
+      if (commonRes) {
+        this.commonCardDetail.set(commonRes);
+      } else if (commonPrint && commonPrint.reference === chosenRef) {
+        this.commonCardDetail.set(this.cardDetail());
       }
     } catch (err) {
       if (seq === this.loadSeq) {
@@ -770,9 +817,14 @@ export class CardForge {
     }
   }
 
-  private async loadPrintDetail(ref: string): Promise<void> {
+  private async loadPrintDetail(ref: string, seq = ++this.detailSeq): Promise<void> {
     const card = await this.api.getCard(ref);
+    if (seq !== this.detailSeq) return;
     this.cardDetail.set(card);
+    const canonicalCommon = this.pickCanonicalCommon(this.prints(), ref);
+    if (card.print.rarityReference === 'C' && (!canonicalCommon || canonicalCommon.reference === card.print.reference)) {
+      this.commonCardDetail.set(card);
+    }
     const p = card.print;
 
     // Level 2
@@ -806,6 +858,19 @@ export class CardForge {
     this.revokeObjectUrl();
     const shouldProbeArt = !!p.reprintOf || !!p.hasCommunityImages || !p.reference.toUpperCase().startsWith('FAN_');
     this.l3PreviewArtUrl.set(shouldProbeArt ? this.api.sourceArtProxyUrl(p.reprintOf || p.reference) : null);
+  }
+
+  private pickCanonicalCommon(prints: CardPrint[], targetRef: string | null): CardPrint | null {
+    const commons = prints.filter((p) => p.rarityReference === 'C');
+    if (!commons.length) return null;
+    const target = targetRef ? prints.find((p) => p.reference === targetRef) : null;
+    if (target) {
+      const sameSet =
+        commons.find((c) => c.setReference === target.setReference && c.productReference === 'B' && !c.reprintOf) ??
+        commons.find((c) => c.setReference === target.setReference);
+      if (sameSet) return sameSet;
+    }
+    return commons.find((c) => c.productReference === 'B' && !c.reprintOf) ?? commons[0];
   }
 
   private artConfigDirty(p: CardPrint): boolean {

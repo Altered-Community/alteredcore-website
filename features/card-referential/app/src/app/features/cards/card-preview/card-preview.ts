@@ -23,6 +23,7 @@ import { CardRendererService, DEFAULT_ART_CONFIG, type CardRenderInput } from '.
 import { PREVIEW_LANGS, type ArtConfig, type PreviewLang } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ALTERED_CORE, EMBED_MOUNT } from '../../../embed/host';
+import { AcIcon } from '../../../ui/icon/icon';
 
 const SHADOW_STYLE_ID = 'ac-card-renderer-shadow-styles';
 
@@ -32,7 +33,7 @@ function stripArtConfig(card: CardRenderInput): CardRenderInput {
 
 @Component({
   selector: 'ac-card-preview',
-  imports: [UpperCasePipe],
+  imports: [AcIcon, UpperCasePipe],
   templateUrl: './card-preview.html',
   styleUrl: './card-preview.scss',
 })
@@ -56,9 +57,12 @@ export class CardPreview implements OnDestroy {
   readonly activeLang = model<PreviewLang>('en');
   protected readonly langs = PREVIEW_LANGS;
   protected readonly dragging = signal(false);
+  protected readonly artState = signal<'loading' | 'loaded' | 'missing'>('loading');
+  protected readonly canDragArt = computed(() => this.editableArt() && this.artState() === 'loaded');
 
   private dragStart: { x: number; y: number; origX: number; origY: number; w: number; h: number } | null = null;
   private activeHandle: RenderedCardHandle | null = null;
+  private renderSeq = 0;
 
   /**
    * Structural card data without `artConfig` (zoom/x/y/flipX), serialized for value equality
@@ -87,6 +91,7 @@ export class CardPreview implements OnDestroy {
       const allowCdn = this.allowCdnFallback();
       if (!container) return;
 
+      const seq = ++this.renderSeq;
       this.activeHandle?.cleanup();
       this.activeHandle = null;
       container.replaceChildren();
@@ -97,7 +102,9 @@ export class CardPreview implements OnDestroy {
 
       const initialArtConfig = untracked(() => this.artConfig());
       const inputCard: CardRenderInput = { ...structural, artConfig: initialArtConfig };
-      const effectiveArt = art ?? (allowCdn ? undefined : `${assetsBaseUrl}/img/ALT_OFFICIAL_CARDBACK.png`);
+      const placeholderArt = `${assetsBaseUrl}/img/ALT_OFFICIAL_CARDBACK.png`;
+      const effectiveArt = art ?? (allowCdn ? undefined : placeholderArt);
+      this.artState.set(effectiveArt === placeholderArt ? 'missing' : 'loading');
 
       const handle = renderCardElement(this.renderer.toCardRenderData(inputCard), {
         locale: lang,
@@ -107,7 +114,13 @@ export class CardPreview implements OnDestroy {
         illustrationSource: effectiveArt,
         bgTransform: initialArtConfig,
         setLogoSource: inputCard.setLogoUrl,
+        commonCard: inputCard.commonCard ?? undefined,
         qrNonce: false,
+        onArtStatus: (status) => {
+          if (this.renderSeq === seq) {
+            this.artState.set(status === 'loaded' ? 'loaded' : 'missing');
+          }
+        },
       });
       this.activeHandle = handle;
       container.appendChild(handle.element);
@@ -120,6 +133,7 @@ export class CardPreview implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.renderSeq++;
     this.activeHandle?.cleanup();
     this.activeHandle = null;
   }
@@ -129,7 +143,7 @@ export class CardPreview implements OnDestroy {
   }
 
   protected onPointerDown(event: PointerEvent): void {
-    if (!this.editableArt() || !this.artUrl()) return;
+    if (!this.canDragArt()) return;
     event.preventDefault();
     const target = event.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
@@ -168,7 +182,7 @@ export class CardPreview implements OnDestroy {
   }
 
   protected onWheel(event: WheelEvent): void {
-    if (!this.editableArt() || !this.artUrl()) return;
+    if (!this.canDragArt()) return;
     event.preventDefault();
     const cfg = this.artConfig();
     const delta = event.deltaY < 0 ? 5 : -5;

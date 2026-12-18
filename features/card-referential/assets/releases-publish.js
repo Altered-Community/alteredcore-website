@@ -96,6 +96,7 @@
       permanent: print.permanent ?? null,
       mainEffect: card.mainEffect || {},
       echoEffect: card.echoEffect || {},
+      flavorText: family.flavorText || {},
       collectorNumberFormatted: print.collectorNumberFormatted ?? null,
       artists: artistName ? [{ name: artistName }] : [],
       set: setObj
@@ -129,11 +130,50 @@
     return res.json();
   }
 
-  async function regenerateOne(item, refs, setsByRef) {
+  function pickCanonicalCommon(prints, targetPrint) {
+    const commons = (prints || []).filter((p) => p.rarityReference === 'C');
+    if (!commons.length) return null;
+    const sameSet =
+      commons.find((c) => c.setReference === targetPrint.setReference && c.productReference === 'B' && !c.reprintOf) ||
+      commons.find((c) => c.setReference === targetPrint.setReference);
+    if (sameSet) return sameSet;
+    return commons.find((c) => c.productReference === 'B' && !c.reprintOf) || commons[0];
+  }
+
+  async function resolveCommonBaseline(card, refs, familyCache, commonCardCache) {
+    const print = card.print || {};
+    if (print.rarityReference !== 'R' || !print.cardFamilyId) return null;
+    const apiBase = cfg.apiBase;
+    let fam = familyCache.get(print.cardFamilyId);
+    if (fam === undefined) {
+      try {
+        fam = await fetchJson(apiBase + '/cardapi?path=' + encodeURIComponent('/api/families/' + print.cardFamilyId));
+      } catch {
+        fam = null;
+      }
+      familyCache.set(print.cardFamilyId, fam);
+    }
+    const commonPrint = fam ? pickCanonicalCommon(fam.prints, print) : null;
+    if (!commonPrint) return null;
+
+    let commonDetail = commonCardCache.get(commonPrint.reference);
+    if (commonDetail === undefined) {
+      try {
+        commonDetail = await fetchJson(apiBase + '/cardapi?path=' + encodeURIComponent('/api/cards/' + commonPrint.reference));
+      } catch {
+        commonDetail = null;
+      }
+      commonCardCache.set(commonPrint.reference, commonDetail);
+    }
+    return commonDetail ? toCardRenderData(commonDetail, refs, null, DEFAULT_ART_CONFIG) : null;
+  }
+
+  async function regenerateOne(item, refs, setsByRef, familyCache, commonCardCache) {
     const ref = item.reference;
     const apiBase = cfg.apiBase;
 
     const card = await fetchJson(apiBase + '/cardapi?path=' + encodeURIComponent('/api/cards/' + ref));
+    const commonCard = await resolveCommonBaseline(card, refs, familyCache, commonCardCache);
     const artRes = await fetch(apiBase + '/source-art?reference=' + encodeURIComponent(ref), {
       credentials: 'same-origin',
     });
@@ -160,6 +200,7 @@
         illustrationSource: sourceBlob,
         bgTransform: artConfig,
         setLogoSource: setLogoUrl,
+        commonCard: commonCard || undefined,
         qrNonce: false,
       });
       fd.append('sd_' + lang, blobs.sdWebp, lang + '.webp');
@@ -216,6 +257,8 @@
       setProgress('', labels.loadingRefs || 'Loading referentials…', true);
       const refs = await fetchJson(cfg.apiBase + '/cardapi?path=' + encodeURIComponent('/api/referentials'));
       const setsByRef = new Map((refs.sets || []).map((s) => [s.reference, s]));
+      const familyCache = new Map();
+      const commonCardCache = new Map();
 
       for (let i = 0; i < staleItems.length; i++) {
         const item = staleItems[i];
@@ -229,7 +272,7 @@
           true,
         );
         try {
-          await regenerateOne(item, refs, setsByRef);
+          await regenerateOne(item, refs, setsByRef, familyCache, commonCardCache);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           throw new Error(item.reference + ': ' + msg);

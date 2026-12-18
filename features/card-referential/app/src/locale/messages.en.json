@@ -70,6 +70,8 @@
     "forge.altArtCreated": "Alt art created: {$ref}.",
     "preview.langSwitch": "Preview language",
     "preview.dragHint": " Drag the artwork directly on the preview to pan, or scroll to zoom. ",
+    "preview.noArtBadge": "No artwork",
+    "preview.noArtHint": " No artwork attached — upload an image on the left. ",
     "cards.title": "Referential · Cards",
     "cards.subtitle": " Families, C/R1/R2/E variants, prints and 5-locale community rendering. ",
     "cards.newFanCard": "New FAN_ card",

@@ -112,6 +112,7 @@ export class CreateFamily {
       name: this.names(),
       mainEffect,
       echoEffect,
+      flavorText: this.flavorTexts(),
       subTypes: this.selectedSubTypes(),
       mainCost: this.parseNum(this.mainCost()),
       recallCost: this.parseNum(this.recallCost()),
