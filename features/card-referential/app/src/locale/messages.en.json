@@ -213,6 +213,8 @@
     "history.confirmRevertBtn": "Confirm revert",
     "history.showTechnical": "Show technical fields",
     "history.showRawJson": "Show raw JSON (before / after)",
+    "history.loadingRawJson": "Loading raw JSON…",
+    "history.revertsShort": "Reverts #{$INTERPOLATION}",
     "history.revertedByShort": "Reverted by #{$INTERPOLATION}",
     "history.revertLineOnly": "Revert this line only",
     "history.diffField": "Field",

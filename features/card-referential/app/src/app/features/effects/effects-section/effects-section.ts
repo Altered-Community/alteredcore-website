@@ -16,6 +16,7 @@ import { ReferentialStore } from '../../../core/referential.store';
 import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
+import { ErrataControls } from '../../history/errata-controls/errata-controls';
 
 const ALTERED_MARKUP_TOKENS = [
   { code: '{R}', label: 'Réserve' },
@@ -36,7 +37,7 @@ const ALTERED_MARKUP_TOKENS = [
 
 @Component({
   selector: 'ac-effects-section',
-  imports: [AcIcon],
+  imports: [AcIcon, ErrataControls],
   templateUrl: './effects-section.html',
   styleUrl: './effects-section.scss',
 })
@@ -119,6 +120,7 @@ export class EffectsSection {
     this.draftText.set({ ...(item.text ?? {}) });
     this.draftSlot.set(item.slot ?? '');
     this.draftKeyword.set(item.keywordReference ?? '');
+    this.errataMode.set('auto');
     this.reason.set('');
     this.usage.set(null);
     this.loadingUsage.set(true);
@@ -188,6 +190,7 @@ export class EffectsSection {
       }
       const updated = await this.api.patchEffectFragment(sel.idGd, body);
       this.selected.set(updated);
+      this.errataMode.set('auto');
       this.toast.show($localize`:@@effects.saved:Fragment #${sel.idGd}:id: mis à jour.`);
       await this.loadList();
     } catch (err) {

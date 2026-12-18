@@ -144,19 +144,19 @@
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-status" i18n="@@history.filterStatus">Statut</label>
           <select id="cr-hist-status" class="ac-select" [value]="filters().status" (change)="setStatus($any($event.target).value)">
-            <option value="" i18n="@@history.statusAll">Tous (Draft + Publiées)</option>
-            <option value="draft" i18n="@@history.statusDraft">En cours (Draft)</option>
-            <option value="published" i18n="@@history.statusPublished">Publiées</option>
-            <option value="reverted" i18n="@@history.statusReverted">Annulées</option>
+            <option value="" [selected]="filters().status === ''" i18n="@@history.statusAll">Tous (Draft + Publiées)</option>
+            <option value="draft" [selected]="filters().status === 'draft'" i18n="@@history.statusDraft">En cours (Draft)</option>
+            <option value="published" [selected]="filters().status === 'published'" i18n="@@history.statusPublished">Publiées</option>
+            <option value="reverted" [selected]="filters().status === 'reverted'" i18n="@@history.statusReverted">Annulées</option>
           </select>
         </div>
 
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-rel" i18n="@@history.filterRelease">Release</label>
           <select id="cr-hist-rel" class="ac-select" [value]="filters().releaseVersion ?? ''" (change)="setRelease($any($event.target).value)">
-            <option value="" i18n="@@history.allReleases">Toutes les releases</option>
+            <option value="" [selected]="filters().releaseVersion === null" i18n="@@history.allReleases">Toutes les releases</option>
             @for (r of publishedReleases(); track r.version) {
-              <option [value]="r.version">v{{ r.version }}</option>
+              <option [value]="r.version" [selected]="filters().releaseVersion === r.version">v{{ r.version }}</option>
             }
           </select>
         </div>
@@ -164,20 +164,20 @@
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-cat" i18n="@@history.filterCategory">Catégorie</label>
           <select id="cr-hist-cat" class="ac-select" [value]="filters().category" (change)="setCategory($any($event.target).value)">
-            <option value="" i18n="@@common.all">Tous</option>
-            <option value="form" i18n="@@category.form">Forme</option>
-            <option value="rewording" i18n="@@category.rewording">Reformulation</option>
-            <option value="correction" i18n="@@category.correction">Correction</option>
-            <option value="balancing" i18n="@@category.balancing">Équilibrage</option>
+            <option value="" [selected]="filters().category === ''" i18n="@@common.all">Tous</option>
+            <option value="form" [selected]="filters().category === 'form'" i18n="@@category.form">Forme</option>
+            <option value="rewording" [selected]="filters().category === 'rewording'" i18n="@@category.rewording">Reformulation</option>
+            <option value="correction" [selected]="filters().category === 'correction'" i18n="@@category.correction">Correction</option>
+            <option value="balancing" [selected]="filters().category === 'balancing'" i18n="@@category.balancing">Équilibrage</option>
           </select>
         </div>
 
         <div class="ac-field">
           <label class="ac-field__label" for="cr-hist-src" i18n="@@history.filterSource">Source</label>
           <select id="cr-hist-src" class="ac-select" [value]="filters().source" (change)="setSource($any($event.target).value)">
-            <option value="" i18n="@@common.all">Tous</option>
-            <option value="admin" i18n="@@history.sourceAdmin">Éditions admin</option>
-            <option value="import" i18n="@@history.sourceImport">Imports système</option>
+            <option value="" [selected]="filters().source === ''" i18n="@@common.all">Tous</option>
+            <option value="admin" [selected]="filters().source === 'admin'" i18n="@@history.sourceAdmin">Éditions admin</option>
+            <option value="import" [selected]="filters().source === 'import'" i18n="@@history.sourceImport">Imports système</option>
           </select>
         </div>
 

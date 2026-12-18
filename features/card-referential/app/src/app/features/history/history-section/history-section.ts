@@ -15,6 +15,7 @@ import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { ChangeDetail } from '../change-detail/change-detail';
+import { categoryLabel, domainLabel, levelLabel } from '../history-labels';
 
 @Component({
   selector: 'ac-history-section',
@@ -282,48 +283,7 @@ export class HistorySection {
     void this.loadList(this.filters());
   }
 
-  protected domainLabel(domain: string): string {
-    switch (domain) {
-      case 'cards':
-        return $localize`:@@history.domainCards:Cartes`;
-      case 'effects':
-        return $localize`:@@history.domainEffects:Effets & Rappels`;
-      case 'catalog':
-        return $localize`:@@history.domainCatalog:Catalogue`;
-      case 'lore_rulings':
-        return $localize`:@@history.domainLoreRulings:Lore & Q&R`;
-      case 'formats_banlists':
-        return $localize`:@@history.domainFormatsBanlists:Formats & Banlists`;
-      default:
-        return domain;
-    }
-  }
-
-  protected levelLabel(level: 1 | 2 | 3 | null): string {
-    switch (level) {
-      case 1:
-        return $localize`:@@history.level1Short:Niv. 1 · Famille`;
-      case 2:
-        return $localize`:@@history.level2Short:Niv. 2 · Variante`;
-      case 3:
-        return $localize`:@@history.level3Short:Niv. 3 · Édition`;
-      default:
-        return '';
-    }
-  }
-
-  protected categoryLabel(cat: string | null): string {
-    switch (cat) {
-      case 'form':
-        return $localize`:@@category.form:Forme`;
-      case 'rewording':
-        return $localize`:@@category.rewording:Reformulation`;
-      case 'correction':
-        return $localize`:@@category.correction:Correction`;
-      case 'balancing':
-        return $localize`:@@category.balancing:Équilibrage`;
-      default:
-        return '';
-    }
-  }
+  protected readonly domainLabel = domainLabel;
+  protected readonly levelLabel = levelLabel;
+  protected readonly categoryLabel = categoryLabel;
 }

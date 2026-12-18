@@ -29,6 +29,7 @@ import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { CardPreview } from '../card-preview/card-preview';
 import { FragmentPicker, type PickedFragment } from '../fragment-picker/fragment-picker';
+import { ErrataControls } from '../../history/errata-controls/errata-controls';
 
 interface VariantGroup {
   key: string;
@@ -49,7 +50,7 @@ interface EditableEffectLine {
 
 @Component({
   selector: 'ac-card-forge',
-  imports: [AcIcon, CardPreview, FragmentPicker, UpperCasePipe],
+  imports: [AcIcon, CardPreview, ErrataControls, FragmentPicker, UpperCasePipe],
   templateUrl: './card-forge.html',
   styleUrl: './card-forge.scss',
 })
@@ -525,6 +526,7 @@ export class CardForge {
       }
 
       this.l1Reason.set('');
+      this.l1ErrataMode.set('auto');
       this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
       await this.reloadCurrent();
       this.staleChanged.emit();
@@ -589,6 +591,7 @@ export class CardForge {
       await this.renderAndUploadActivePrint(pr, null, this.l3ReprintOf().trim(), reason);
 
       this.l2Reason.set('');
+      this.l2ErrataMode.set('auto');
       this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
       await this.reloadCurrent();
       this.staleChanged.emit();
@@ -638,6 +641,7 @@ export class CardForge {
             ...(erratedChanged ? { isErrated: this.l3Errated() } : {}),
             isOwnerless: this.l3Ownerless(),
           },
+          ...(erratedChanged ? {} : { category: 'form', errataMode: 'forceFalse' }),
           reason,
         });
       }

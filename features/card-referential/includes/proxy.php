@@ -254,41 +254,15 @@ function crProxyRequireConfigured(): void
  */
 function crProxyForwardJson(string $method, string $path, array $query = [], ?string $rawBody = null): never
 {
-    crProxyRequireConfigured();
-    if (session_status() === PHP_SESSION_NONE) session_start();
-
-    $headers = array_merge(
-        ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
-        crActorHeaders($_SESSION)
-    );
-    $ch = curl_init();
-    $options = [
-        CURLOPT_URL            => crUrl($path, $query),
-        CURLOPT_CUSTOMREQUEST  => $method,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 5,
-        CURLOPT_TIMEOUT        => 30,
-    ];
-    if ($rawBody !== null && $rawBody !== '') {
-        $headers[] = 'Content-Type: application/json';
-        $options[CURLOPT_POSTFIELDS] = $rawBody;
+    $res = crProxyCallJson($method, $path, $query, $rawBody);
+    if ($res['status'] === 0) {
+        crProxyJsonError(502, 'cardapi_unreachable', $res['error'] !== '' ? $res['error'] : 'Unable to reach CardApi.');
     }
-    $options[CURLOPT_HTTPHEADER] = $headers;
-    curl_setopt_array($ch, $options);
-
-    $response = curl_exec($ch);
-    $status   = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $curlErr  = curl_error($ch);
-    unset($ch);
-
-    if ($status === 0) {
-        crProxyJsonError(502, 'cardapi_unreachable', $curlErr !== '' ? $curlErr : 'Unable to reach CardApi.');
-    }
-    http_response_code($status);
-    if ($status === 204 || $response === '' || $response === false) {
+    http_response_code($res['status']);
+    if ($res['status'] === 204 || $res['raw'] === '') {
         exit;
     }
-    echo $response;
+    echo $res['raw'];
     exit;
 }
 

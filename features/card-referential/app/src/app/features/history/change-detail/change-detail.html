@@ -162,7 +162,7 @@
                   <div class="cr-blocker-list ac-stack ac-stack--sm">
                     @for (bc of conflict.blockingChanges; track bc.id) {
                       <div class="cr-blocker-card ac-row ac-row--between ac-row--wrap">
-                        <div class="ac-stack ac-stack--xs">
+                        <div class="ac-stack ac-stack--sm">
                           <div class="ac-row ac-row--wrap">
                             <strong>#{{ bc.id }}</strong>
                             <span class="ac-tag">{{ bc.entityType }} · {{ bc.entityKey }}</span>
@@ -200,7 +200,7 @@
         } @else {
           <div class="ac-notice" [class.ac-notice--warning]="outcome.mode === 'create_revert_draft'" role="status">
             <ac-icon name="rotate-ccw" />
-            <div class="ac-stack ac-stack--xs">
+            <div class="ac-stack ac-stack--sm">
               @if (outcome.mode === 'discard_draft') {
                 <p class="ac-notice__title" i18n="@@history.confirmDraftTitle">Suppression d’un brouillon (aucune trace publiée)</p>
                 <p class="mb-0" i18n="@@history.confirmDraftText">
@@ -254,18 +254,16 @@
   }
 
   <!-- Toggle technical / raw JSON controls -->
-  @if (!compact()) {
-    <div class="ac-row ac-row--wrap">
-      <label class="ac-check">
-        <input type="checkbox" [checked]="showTechnical()" (change)="showTechnical.set($any($event.target).checked)" />
-        <span class="ac-text-small" i18n="@@history.showTechnical">Afficher les champs techniques</span>
-      </label>
-      <label class="ac-check">
-        <input type="checkbox" [checked]="showRawJson()" (change)="showRawJson.set($any($event.target).checked)" />
-        <span class="ac-text-small" i18n="@@history.showRawJson">Afficher le JSON brut (avant / après)</span>
-      </label>
-    </div>
-  }
+  <div class="ac-row ac-row--wrap">
+    <label class="ac-check">
+      <input type="checkbox" [checked]="showTechnical()" (change)="showTechnical.set($any($event.target).checked)" />
+      <span class="ac-text-small" i18n="@@history.showTechnical">Afficher les champs techniques</span>
+    </label>
+    <label class="ac-check">
+      <input type="checkbox" [checked]="showRawJson()" (change)="toggleRawJson($any($event.target).checked)" />
+      <span class="ac-text-small" i18n="@@history.showRawJson">Afficher le JSON brut (avant / après)</span>
+    </label>
+  </div>
 
   <!-- Individual changes inside this action / batch -->
   <div class="ac-stack ac-stack--sm">
@@ -273,12 +271,18 @@
       <article class="cr-change-card ac-stack ac-stack--sm" [class.cr-change-card--focused]="focusChangeId() === item.id">
         <header class="cr-change-card__header ac-row ac-row--between ac-row--wrap">
           <div class="ac-row ac-row--wrap">
-            <button type="button" class="cr-id-link" (click)="openChange.emit(item.id)">#{{ item.id }}</button>
+            <button type="button" class="cr-id-link" (click)="openChange.emit(item.id)"><code>#{{ item.id }}</code></button>
             <span class="ac-tag">{{ operationLabel(item.operation) }}</span>
             <span class="ac-badge">{{ item.entityType }}</span>
             <strong class="cr-change-card__target">{{ item.targetLabel }}</strong>
             @if (item.cardLevel) {
               <span class="ac-tag">{{ levelLabel(item.cardLevel) }}</span>
+            }
+            @if (item.revertedChangeId) {
+              <button type="button" class="ac-chip" (click)="openChange.emit(item.revertedChangeId!)">
+                <ac-icon name="rotate-ccw" [size]="12" />
+                <span i18n="@@history.revertsShort">Annule #{{ item.revertedChangeId }}</span>
+              </button>
             }
             @if (item.isReverted && item.revertedByChangeId) {
               <button type="button" class="ac-chip" (click)="openChange.emit(item.revertedByChangeId!)">
@@ -355,17 +359,29 @@
           }
         }
 
-        @if (showRawJson() && (item.before !== null || item.after !== null)) {
-          <div class="cr-raw-json">
-            <div class="cr-raw-json__pane">
-              <span class="ac-field__label" i18n="@@history.rawBefore">JSON Avant</span>
-              <pre class="cr-code-block">{{ formatJson(item.before) }}</pre>
+        @if (showRawJson()) {
+          @if (loadingRaw()) {
+            <div class="ac-row">
+              <span class="ac-spinner" aria-hidden="true"></span>
+              <span class="ac-text-small ac-text-muted" i18n="@@history.loadingRawJson">Chargement du JSON brut…</span>
             </div>
-            <div class="cr-raw-json__pane">
-              <span class="ac-field__label" i18n="@@history.rawAfter">JSON Après</span>
-              <pre class="cr-code-block">{{ formatJson(item.after) }}</pre>
+          } @else if (rawLoadError(); as rerr) {
+            <div class="ac-notice ac-notice--danger" role="alert">
+              <ac-icon name="circle-alert" />
+              <div><p>{{ rerr }}</p></div>
             </div>
-          </div>
+          } @else if (hasRawJson(item)) {
+            <div class="cr-raw-json">
+              <div class="cr-raw-json__pane">
+                <span class="ac-field__label" i18n="@@history.rawBefore">JSON Avant</span>
+                <pre class="cr-code-block">{{ formatJson(rawBefore(item)) }}</pre>
+              </div>
+              <div class="cr-raw-json__pane">
+                <span class="ac-field__label" i18n="@@history.rawAfter">JSON Après</span>
+                <pre class="cr-code-block">{{ formatJson(rawAfter(item)) }}</pre>
+              </div>
+            </div>
+          }
         }
       </article>
     }

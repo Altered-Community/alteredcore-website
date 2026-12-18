@@ -53,17 +53,21 @@
 }
 
 .cr-id-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ac-hit-min);
   border: 0;
   background: transparent;
-  padding: 0;
-  font-family: var(--ac-font-mono);
+  padding: 0 var(--ac-space-1);
   font-size: var(--ac-font-size-small);
   font-weight: 700;
   color: var(--ac-color-accent);
   cursor: pointer;
 
-  &:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    &:hover {
+      text-decoration: underline;
+    }
   }
 }
 
@@ -104,7 +108,7 @@
 
 .cr-code-pill {
   font-size: var(--ac-font-size-caption);
-  padding: 2px var(--ac-space-2);
+  padding: var(--ac-space-0-5) var(--ac-space-2);
   border-radius: var(--ac-radius-sm);
   background: var(--ac-color-bg-subtle);
   border: 1px solid var(--ac-color-divider);

@@ -528,25 +528,7 @@
             </div>
             @if (canEdit()) {
               <footer class="cr-level__footer ac-stack ac-stack--sm">
-                <div class="ac-row ac-row--wrap cr-errata-controls">
-                  <div class="ac-field cr-footer-select">
-                    <label class="ac-field__label" for="cr-l2-cat" i18n="@@forge.changeCategory">Type de modification</label>
-                    <select id="cr-l2-cat" class="ac-select" [value]="l2Category()" (change)="l2Category.set($any($event.target).value)">
-                      <option value="correction" i18n="@@category.correction">Correction</option>
-                      <option value="balancing" i18n="@@category.balancing">Équilibrage</option>
-                      <option value="rewording" i18n="@@category.rewording">Reformulation</option>
-                      <option value="form" i18n="@@category.form">Forme</option>
-                    </select>
-                  </div>
-                  <div class="ac-field cr-footer-select">
-                    <label class="ac-field__label" for="cr-l2-errata" i18n="@@forge.errataMode">Statut Érratée</label>
-                    <select id="cr-l2-errata" class="ac-select" [value]="l2ErrataMode()" (change)="l2ErrataMode.set($any($event.target).value)">
-                      <option value="auto" i18n="@@errataMode.auto">Automatique (selon type)</option>
-                      <option value="forceTrue" i18n="@@errataMode.forceTrue">Forcer Érratée (Oui)</option>
-                      <option value="forceFalse" i18n="@@errataMode.forceFalse">Ne pas marquer Érratée</option>
-                    </select>
-                  </div>
-                </div>
+                <ac-errata-controls idPrefix="cr-l2" [(category)]="l2Category" [(errataMode)]="l2ErrataMode" />
                 <div class="ac-row ac-row--between ac-row--wrap">
                   <input
                     class="ac-input cr-reason-inline"
@@ -656,25 +638,7 @@
           </div>
           @if (canEdit()) {
             <footer class="cr-level__footer ac-stack ac-stack--sm">
-              <div class="ac-row ac-row--wrap cr-errata-controls">
-                <div class="ac-field cr-footer-select">
-                  <label class="ac-field__label" for="cr-l1-cat" i18n="@@forge.changeCategory">Type de modification</label>
-                  <select id="cr-l1-cat" class="ac-select" [value]="l1Category()" (change)="l1Category.set($any($event.target).value)">
-                    <option value="correction" i18n="@@category.correction">Correction</option>
-                    <option value="balancing" i18n="@@category.balancing">Équilibrage</option>
-                    <option value="rewording" i18n="@@category.rewording">Reformulation</option>
-                    <option value="form" i18n="@@category.form">Forme</option>
-                  </select>
-                </div>
-                <div class="ac-field cr-footer-select">
-                  <label class="ac-field__label" for="cr-l1-errata" i18n="@@forge.errataMode">Statut Érratée</label>
-                  <select id="cr-l1-errata" class="ac-select" [value]="l1ErrataMode()" (change)="l1ErrataMode.set($any($event.target).value)">
-                    <option value="auto" i18n="@@errataMode.auto">Automatique (selon type)</option>
-                    <option value="forceTrue" i18n="@@errataMode.forceTrue">Forcer Érratée (Oui)</option>
-                    <option value="forceFalse" i18n="@@errataMode.forceFalse">Ne pas marquer Érratée</option>
-                  </select>
-                </div>
-              </div>
+              <ac-errata-controls idPrefix="cr-l1" [(category)]="l1Category" [(errataMode)]="l1ErrataMode" />
               <div class="ac-row ac-row--between ac-row--wrap">
                 <input
                   class="ac-input cr-reason-inline"

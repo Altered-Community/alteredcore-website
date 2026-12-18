@@ -13,6 +13,7 @@ import type {
   EffectLineInput,
   FamilyDetailResponse,
   HistoryListResponse,
+  HistoryQueryParams,
   NextNumberResponse,
   PagedResponse,
   Referentials,
@@ -191,22 +192,7 @@ export class CardApiService {
     return this.proxy<SearchIndexBuildSummary>('POST', '/api/admin/search-index', undefined, body);
   }
 
-  getHistory(params: {
-    domain?: string | null;
-    level?: number | null;
-    familyId?: number | null;
-    printReference?: string | null;
-    entityType?: string | null;
-    entityKey?: string | null;
-    status?: string | null;
-    releaseVersion?: number | null;
-    category?: string | null;
-    actorId?: string | null;
-    source?: string | null;
-    q?: string | null;
-    page?: number;
-    pageSize?: number;
-  }): Promise<HistoryListResponse> {
+  getHistory(params: HistoryQueryParams): Promise<HistoryListResponse> {
     return this.proxy<HistoryListResponse>('GET', '/api/admin/history', params);
   }
 
@@ -257,7 +243,7 @@ export class CardApiService {
   private async proxy<T>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
-    query?: Record<string, string | number | boolean | undefined | null>,
+    query?: object,
     body?: unknown,
   ): Promise<T> {
     const usp = new URLSearchParams();

@@ -363,6 +363,23 @@ export interface HistoryListResponse {
   items: HistoryActionGroupDto[];
 }
 
+export interface HistoryQueryParams {
+  domain?: string | null;
+  level?: number | null;
+  familyId?: number | null;
+  printReference?: string | null;
+  entityType?: string | null;
+  entityKey?: string | null;
+  status?: string | null;
+  releaseVersion?: number | null;
+  category?: string | null;
+  actorId?: string | null;
+  source?: string | null;
+  q?: string | null;
+  page?: number;
+  pageSize?: number;
+}
+
 export interface ChangeDetailResponse {
   change: ChangeHistoryItemDto;
   batch: HistoryActionGroupDto;

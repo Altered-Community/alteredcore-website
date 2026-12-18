@@ -1,0 +1,31 @@
+<div class="cr-errata-controls">
+  <div class="ac-field">
+    <label class="ac-field__label" [for]="idPrefix() + '-cat'" i18n="@@forge.changeCategory">Type de modification</label>
+    <select
+      [id]="idPrefix() + '-cat'"
+      class="ac-select"
+      [disabled]="disabled()"
+      [value]="category()"
+      (change)="category.set($any($event.target).value)"
+    >
+      <option value="correction" [selected]="category() === 'correction'" i18n="@@category.correction">Correction</option>
+      <option value="balancing" [selected]="category() === 'balancing'" i18n="@@category.balancing">Équilibrage</option>
+      <option value="rewording" [selected]="category() === 'rewording'" i18n="@@category.rewording">Reformulation</option>
+      <option value="form" [selected]="category() === 'form'" i18n="@@category.form">Forme</option>
+    </select>
+  </div>
+  <div class="ac-field">
+    <label class="ac-field__label" [for]="idPrefix() + '-errata'" i18n="@@forge.errataMode">Statut Érratée</label>
+    <select
+      [id]="idPrefix() + '-errata'"
+      class="ac-select"
+      [disabled]="disabled()"
+      [value]="errataMode()"
+      (change)="errataMode.set($any($event.target).value)"
+    >
+      <option value="auto" [selected]="errataMode() === 'auto'" i18n="@@errataMode.auto">Automatique (selon type)</option>
+      <option value="forceTrue" [selected]="errataMode() === 'forceTrue'" i18n="@@errataMode.forceTrue">Forcer Érratée (Oui)</option>
+      <option value="forceFalse" [selected]="errataMode() === 'forceFalse'" i18n="@@errataMode.forceFalse">Ne pas marquer Érratée</option>
+    </select>
+  </div>
+</div>

@@ -187,25 +187,12 @@
             </div>
           }
 
-          <div class="ac-grid" style="grid-template-columns: repeat(auto-fit, minmax(160px, 1fr))">
-            <div class="ac-field">
-              <label class="ac-field__label" for="cr-frag-cat" i18n="@@forge.changeCategory">Type de modification</label>
-              <select id="cr-frag-cat" class="ac-select" [disabled]="!canEdit()" [value]="category()" (change)="category.set($any($event.target).value)">
-                <option value="rewording" i18n="@@category.rewording">Reformulation</option>
-                <option value="form" i18n="@@category.form">Forme</option>
-                <option value="correction" i18n="@@category.correction">Correction</option>
-                <option value="balancing" i18n="@@category.balancing">Équilibrage</option>
-              </select>
-            </div>
-            <div class="ac-field">
-              <label class="ac-field__label" for="cr-frag-errata" i18n="@@forge.errataMode">Statut Érratée</label>
-              <select id="cr-frag-errata" class="ac-select" [disabled]="!canEdit()" [value]="errataMode()" (change)="errataMode.set($any($event.target).value)">
-                <option value="auto" i18n="@@errataMode.auto">Automatique (selon type)</option>
-                <option value="forceTrue" i18n="@@errataMode.forceTrue">Forcer Érratée (Oui)</option>
-                <option value="forceFalse" i18n="@@errataMode.forceFalse">Ne pas marquer Érratée</option>
-              </select>
-            </div>
-          </div>
+          <ac-errata-controls
+            idPrefix="cr-frag"
+            [(category)]="category"
+            [(errataMode)]="errataMode"
+            [disabled]="!canEdit()"
+          />
 
           <div class="ac-field">
             <label class="ac-field__label" for="cr-frag-reason" i18n="@@common.reason">Motif</label>
