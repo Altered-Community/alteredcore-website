@@ -5,7 +5,7 @@ import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.ser
 import { extractApiError } from '../../../core/http/api-error';
 import { SiteApiService, type SiteFeedbackStatusPayload } from '../../../core/site-api/site-api.service';
 import { AcButton } from '../../../ui/buttons';
-import { AcTextValue } from '../../../ui/fields';
+import { AcSelect, AcTextValue, type AcOption } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 
 type FeedbackType = 'bug' | 'feature' | 'question';
@@ -34,7 +34,7 @@ function serviceLabel(key: string): string {
 
 @Component({
   selector: 'app-feedback-page',
-  imports: [NgTemplateOutlet, AcButton, AcIcon, AcTextValue],
+  imports: [NgTemplateOutlet, AcButton, AcIcon, AcSelect, AcTextValue],
   templateUrl: './feedback.page.html',
   styleUrl: './feedback.page.scss',
 })
@@ -65,7 +65,13 @@ export class FeedbackPage implements OnInit {
     () => this.title().trim().length > 0 || this.description().trim().length > 0 || this.link().trim().length > 0,
   );
 
-  protected readonly serviceOptions = computed(() => {
+  protected readonly typeOptions: AcOption<FeedbackType>[] = [
+    { value: 'bug', label: $localize`:@@feedback.type.bug:Signalement de bug` },
+    { value: 'feature', label: $localize`:@@feedback.type.feature:Proposition de fonctionnalité` },
+    { value: 'question', label: $localize`:@@feedback.type.question:Question` },
+  ];
+
+  protected readonly serviceOptions = computed<AcOption[]>(() => {
     const raw = this.status()?.services;
     const keys =
       Array.isArray(raw) && raw.length > 0
@@ -120,17 +126,15 @@ export class FeedbackPage implements OnInit {
     }
   }
 
-  protected onSelectType(event: Event): void {
-    const el = event.target;
-    if (el instanceof HTMLSelectElement && (VALID_TYPES as readonly string[]).includes(el.value)) {
-      this.type.set(el.value as FeedbackType);
+  protected onSelectType(value: string): void {
+    if ((VALID_TYPES as readonly string[]).includes(value)) {
+      this.type.set(value as FeedbackType);
     }
   }
 
-  protected onSelectService(event: Event): void {
-    const el = event.target;
-    if (el instanceof HTMLSelectElement && this.serviceOptions().some((o) => o.value === el.value)) {
-      this.service.set(el.value);
+  protected onSelectService(value: string): void {
+    if (this.serviceOptions().some((o) => o.value === value)) {
+      this.service.set(value);
     }
   }
 

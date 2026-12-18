@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
+import { AcSelect, type AcOption } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import {
   brandsForEvent,
@@ -46,7 +47,7 @@ const TAB_ORDER: readonly EventsTab[] = ['calendar', 'physical', 'bga'];
 
 @Component({
   selector: 'app-events-page',
-  imports: [FormsModule, AcButton, AcIconButton, AcIcon],
+  imports: [FormsModule, AcButton, AcIconButton, AcIcon, AcSelect],
   templateUrl: './events.page.html',
   styleUrl: './events.page.scss',
 })
@@ -78,6 +79,26 @@ export class EventsPage implements OnInit {
   protected readonly bgaPace = signal('');
 
   protected readonly radiusOptions = [10, 25, 50, 100, 200, 500];
+  protected readonly radiusSelectOptions: AcOption[] = this.radiusOptions.map((r) => ({ value: String(r), label: `${r} km` }));
+  protected readonly radiusStr = computed(() => String(this.radius()));
+
+  protected readonly bgaFormatOptions = computed<AcOption[]>(() => [
+    { value: '', label: $localize`:@@events.filterAllOption:Tous` },
+    ...(this.payload()?.bgaFilterOpts.formats ?? []).map((opt) => ({ value: opt, label: opt })),
+  ]);
+  protected readonly bgaDeckOptions = computed<AcOption[]>(() => [
+    { value: '', label: $localize`:@@events.filterAllOptDeck:Tous` },
+    ...(this.payload()?.bgaFilterOpts.decks ?? []).map((opt) => ({ value: opt, label: opt })),
+  ]);
+  protected readonly bgaPaceOptions = computed<AcOption[]>(() => [
+    { value: '', label: $localize`:@@events.filterAllOptPace:Tous` },
+    ...(this.payload()?.bgaFilterOpts.paces ?? []).map((opt) => ({ value: opt, label: opt })),
+  ]);
+
+  protected onRadiusChange(value: string): void {
+    const n = Number(value);
+    if (Number.isFinite(n) && n > 0) this.radius.set(n);
+  }
 
   protected readonly dateLocale = computed(() => {
     const lang = (this.bootstrap.uiLang() || '').trim().toLowerCase().replace(/_/g, '-');
