@@ -160,4 +160,39 @@ describe('CardPreview', () => {
     expect(el.querySelector('.ac-card-biome-row--f')?.classList.contains('is-rare-diff')).toBe(false);
     expect(el.querySelector('.ac-card-effects .gold')).toBeNull();
   });
+
+  it('switches between printed, beginner, and expert reminder modes and respects printedDisabled', () => {
+    const fixture = TestBed.createComponent(CardPreview);
+    fixture.componentRef.setInput('card', SAMPLE_CARD);
+    fixture.componentRef.setInput('reminderMode', 'expert');
+    fixture.componentRef.setInput('printedDisabled', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.cr-preview-reminders .ac-segmented button'));
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0].disabled).toBe(true);
+    expect(buttons[1].disabled).toBe(false);
+    expect(buttons[2].disabled).toBe(false);
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+
+    // Clicking disabled Printed button does not switch mode
+    buttons[0].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.reminderMode()).toBe('expert');
+
+    // Switching to Beginner works
+    buttons[1].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.reminderMode()).toBe('beginner');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+
+    // Enabling Printed allows switching back to Printed
+    fixture.componentRef.setInput('printedDisabled', false);
+    fixture.detectChanges();
+    expect(buttons[0].disabled).toBe(false);
+    buttons[0].click();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.reminderMode()).toBe('printed');
+  });
 });

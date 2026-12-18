@@ -329,6 +329,12 @@
   </div>
 
   <aside class="cr-forge-aside">
-    <ac-card-preview [card]="previewInput()" [(activeLang)]="previewLang" [allowCdnFallback]="false" />
+    <ac-card-preview
+      [card]="previewInput()"
+      [(activeLang)]="previewLang"
+      [(reminderMode)]="previewReminderMode"
+      [printedDisabled]="true"
+      [allowCdnFallback]="false"
+    />
   </aside>
 </div>

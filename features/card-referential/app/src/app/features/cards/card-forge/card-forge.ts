@@ -20,6 +20,7 @@ import {
   type CardPrint,
   type EffectLineInput,
   type PreviewLang,
+  type ReminderMode,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
@@ -103,6 +104,7 @@ export class CardForge {
   protected readonly l3SelectedFile = signal<File | null>(null);
   protected readonly l3PreviewArtUrl = signal<string | null>(null);
   protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
+  protected readonly previewReminderMode = signal<ReminderMode>('printed');
 
   // Per-level save state
   protected readonly l1Reason = signal('');
@@ -229,27 +231,35 @@ export class CardForge {
   protected readonly isSpell = computed(() => this.l1Type() === 'SPELL');
 
   /** Canonical Common (`C`) sibling rendered baseline used to highlight Rare (`R`) divergences in gold. */
-  private readonly commonBaselineCard = computed(() => {
+  private buildCommonBaseline(mode: ReminderMode) {
     const active = this.activePrint();
     if (!active || active.rarityReference !== 'R') return null;
     const common = this.commonCardDetail();
     if (!common || common.print.rarityReference !== 'C') return null;
+    const refs = this.store.referentials();
+    const hasStructuredLines = (common.effects?.length ?? 0) > 0;
+    const composed = hasStructuredLines
+      ? composeEffectTexts(common.effects, refs?.keywords, refs?.reminders, mode, refs?.fragmentReminders)
+      : null;
     return this.renderer.toCardRenderData(
       CardRendererService.toRenderInput(common.family, common.print, {
         artistName: common.artist?.nickName ?? '',
-        mainEffect: common.mainEffect ?? {},
-        echoEffect: common.echoEffect ?? {},
+        mainEffect: composed ? composed.mainEffect : mode === 'printed' ? (common.mainEffect ?? {}) : {},
+        echoEffect: composed ? composed.echoEffect : mode === 'printed' ? (common.echoEffect ?? {}) : {},
         setLogoUrl: null,
       }),
     );
-  });
+  }
 
-  protected readonly previewInput = computed<CardRenderInput>(() => {
+  private buildRenderInput(mode: ReminderMode): CardRenderInput {
     const pr = this.activePrint();
+    const refs = this.store.referentials();
     const { mainEffect, echoEffect } = composeEffectTexts(
       this.l2Lines(),
-      this.store.referentials()?.keywords,
-      this.store.referentials()?.reminders,
+      refs?.keywords,
+      refs?.reminders,
+      mode,
+      refs?.fragmentReminders,
     );
     const artistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
     const setRef = pr?.setReference ?? '';
@@ -276,9 +286,13 @@ export class CardForge {
       permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
       artConfig: this.l3ArtConfig(),
       setLogoUrl: this.store.setLogoUrl(this.store.setByRef(setRef)),
-      commonCard: this.commonBaselineCard(),
+      commonCard: this.buildCommonBaseline(mode),
     };
-  });
+  }
+
+  protected readonly previewInput = computed<CardRenderInput>(() => this.buildRenderInput(this.previewReminderMode()));
+  /** Visuals uploaded to the CDN always use the printed reminder mode regardless of preview toggle. */
+  private readonly printedExportInput = computed<CardRenderInput>(() => this.buildRenderInput('printed'));
 
   protected readonly previewStatusLabel = computed(() => {
     const p = this.activePrint();
@@ -638,7 +652,7 @@ export class CardForge {
       }
     }
     if (!artSource) return;
-    const bundle = await this.renderer.exportAllLocales(this.previewInput(), artSource);
+    const bundle = await this.renderer.exportAllLocales(this.printedExportInput(), artSource);
     const fd = this.renderer.buildUploadFormData(bundle, {
       artConfig: this.l3ArtConfig(),
       sourceFile: file,

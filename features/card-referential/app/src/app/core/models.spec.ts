@@ -5,6 +5,7 @@ import {
   localizedValue,
   raritySegmentOf,
   resolveEffectText,
+  type FragmentReminderEntry,
   type KeywordEntry,
   type ReminderEntry,
 } from './models';
@@ -134,5 +135,148 @@ describe('models helpers', () => {
       'Si vous deviez lancer un dé, vous pouvez ajouter 1 au résultat. (Choisissez après avoir vu le résultat.)\n' +
         '{J} [Coriace 2] (Les adversaires paient {2} de plus pour me cibler.). Piochez une carte.',
     );
+  });
+
+  it('supports printed, beginner (fragment-linked with card-wide concept dedup), and expert modes', () => {
+    const keywords: KeywordEntry[] = [
+      {
+        reference: 'AFTER_YOU',
+        displayWeb: { en_US: 'After You', fr_FR: 'Après vous' },
+      },
+      {
+        reference: 'ASLEEP',
+        displayWeb: { en_US: 'Asleep', fr_FR: 'Endormi' },
+      },
+      {
+        reference: 'TOUGH_1',
+        displayWeb: { en_US: 'Tough 1', fr_FR: 'Coriace 1' },
+      },
+      {
+        reference: 'TOUGH_2',
+        displayWeb: { en_US: 'Tough 2', fr_FR: 'Coriace 2' },
+      },
+    ];
+    const reminders: ReminderEntry[] = [
+      {
+        id: 'R001',
+        concept: 'DISCARD_ECHO',
+        kind: 'generic',
+        position: 'end',
+        text: { en_US: 'Discard me from Reserve to do this.', fr_FR: 'Défaussez-moi de la Réserve pour ça.' },
+      },
+      {
+        id: 'R038',
+        concept: 'AFTER_YOU',
+        kind: 'generic',
+        position: 'end',
+        text: { en_US: 'End your turn as if you had played a card.', fr_FR: 'Terminez votre tour comme si vous aviez joué une carte.' },
+      },
+      {
+        id: 'R045',
+        concept: null,
+        kind: 'card',
+        position: 'end',
+        text: {
+          en_US: 'Discard me from Reserve to end your turn as if you had played a card.',
+          fr_FR: 'Défaussez-moi de la Réserve pour terminer votre tour comme si vous aviez joué une carte.',
+        },
+      },
+      {
+        id: 'R007',
+        concept: 'ASLEEP',
+        kind: 'generic',
+        position: 'end',
+        text: { en_US: 'Ignore its stats during Dusk.', fr_FR: 'Ignorez ses stats au Crépuscule.' },
+      },
+      {
+        id: 'R041',
+        concept: 'ASLEEP',
+        kind: 'generic',
+        position: 'end',
+        text: { en_US: 'Ignore my stats during Dusk.', fr_FR: 'Ignorez mes stats au Crépuscule.' },
+      },
+      {
+        id: 'R024',
+        concept: 'TOUGH',
+        kind: 'generic',
+        position: 'end',
+        text: { en_US: 'Opponents pay {X} extra.', fr_FR: 'Les adversaires paient {X} de plus.' },
+      },
+      {
+        id: 'R022',
+        concept: 'TOUGH',
+        kind: 'generic',
+        position: 'end',
+        text: { en_US: 'Opponents pay {X} extra to target them.', fr_FR: 'Les adversaires paient {X} de plus pour les cibler.' },
+      },
+    ];
+    const fragmentReminders: FragmentReminderEntry[] = [
+      { fragmentId: 33, reminderId: 'R041', order: 0 },
+      { fragmentId: 34, reminderId: 'R007', order: 0 },
+      { fragmentId: 50, reminderId: 'R024', order: 0 },
+      { fragmentId: 51, reminderId: 'R022', order: 0 },
+      { fragmentId: 192, reminderId: 'R001', order: 0 },
+      { fragmentId: 193, reminderId: 'R038', order: 0 },
+    ];
+    const lines = [
+      {
+        slot: 'MAIN_EFFECT' as const,
+        trigger: { id: 24, text: { en_US: '{J}', fr_FR: '{J}' } },
+        condition: null,
+        output: { id: 33, text: { en_US: 'I gain [ASLEEP].', fr_FR: 'Je gagne [ASLEEP].' } },
+        reminders: ['R041'],
+      },
+      {
+        slot: 'MAIN_EFFECT' as const,
+        trigger: null,
+        condition: null,
+        output: { id: 34, text: { en_US: 'Target gains [ASLEEP].', fr_FR: 'Une cible gagne [ASLEEP].' } },
+        reminders: [],
+      },
+      {
+        slot: 'MAIN_EFFECT' as const,
+        trigger: null,
+        condition: null,
+        output: { id: 50, text: { en_US: '[TOUGH_1].', fr_FR: '[TOUGH_1].' } },
+        reminders: [],
+      },
+      {
+        slot: 'MAIN_EFFECT' as const,
+        trigger: null,
+        condition: null,
+        output: { id: 51, text: { en_US: 'Allies gain [TOUGH_2].', fr_FR: 'Les alliés gagnent [TOUGH_2].' } },
+        reminders: [],
+      },
+      {
+        slot: 'ECHO_EFFECT' as const,
+        trigger: { id: 192, text: { en_US: '{D} :', fr_FR: '{D} :' } },
+        condition: null,
+        output: { id: 193, text: { en_US: '[AFTER_YOU].', fr_FR: '[AFTER_YOU].' } },
+        reminders: ['R045'],
+      },
+    ];
+
+    // Printed: keeps fused R045 on echo and only explicit printed reminders
+    const printed = composeEffectTexts(lines, keywords, reminders, 'printed', fragmentReminders);
+    expect(printed.echoEffect['fr_FR']).toBe(
+      '{D} : [Après vous]. (Défaussez-moi de la Réserve pour terminer votre tour comme si vous aviez joué une carte.)',
+    );
+    expect(printed.mainEffect['fr_FR']).toContain('Je gagne [Endormi]. (Ignorez mes stats au Crépuscule.)');
+    expect(printed.mainEffect['fr_FR']).not.toContain('paient {1}');
+
+    // Beginner: splits {D} + [AFTER_YOU] via fragment links, deduplicates ASLEEP once per card, keeps both TOUGH reminders
+    const beginner = composeEffectTexts(lines, keywords, reminders, 'beginner', fragmentReminders);
+    expect(beginner.echoEffect['fr_FR']).toBe(
+      '{D} : [Après vous]. (Défaussez-moi de la Réserve pour ça. Terminez votre tour comme si vous aviez joué une carte.)',
+    );
+    expect(beginner.mainEffect['fr_FR']).toContain('Je gagne [Endormi]. (Ignorez mes stats au Crépuscule.)');
+    expect(beginner.mainEffect['fr_FR']).not.toContain('Ignorez ses stats au Crépuscule.');
+    expect(beginner.mainEffect['fr_FR']).toContain('[Coriace 1]. (Les adversaires paient {1} de plus.)');
+    expect(beginner.mainEffect['fr_FR']).toContain('Les alliés gagnent [Coriace 2]. (Les adversaires paient {2} de plus pour les cibler.)');
+
+    // Expert: strips all reminders
+    const expert = composeEffectTexts(lines, keywords, reminders, 'expert', fragmentReminders);
+    expect(expert.echoEffect['fr_FR']).toBe('{D} : [Après vous].');
+    expect(expert.mainEffect['fr_FR']).not.toContain('(');
   });
 });

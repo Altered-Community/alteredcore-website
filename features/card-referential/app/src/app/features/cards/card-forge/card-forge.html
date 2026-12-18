@@ -622,6 +622,7 @@
         <ac-card-preview
           [card]="previewInput()"
           [(activeLang)]="previewLang"
+          [(reminderMode)]="previewReminderMode"
           [artUrl]="l3PreviewArtUrl()"
           [allowCdnFallback]="!isActivePrintUnrenderedFan()"
           [editableArt]="canEdit() && !l3ReprintOf()"

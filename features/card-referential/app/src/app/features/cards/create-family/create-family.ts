@@ -9,6 +9,7 @@ import {
   type CardLocale,
   type EffectLineInput,
   type PreviewLang,
+  type ReminderMode,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
@@ -43,6 +44,7 @@ export class CreateFamily {
   protected readonly error = signal<string | null>(null);
   protected readonly activeLocaleTab = signal<CardLocale>('en_US');
   protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
+  protected readonly previewReminderMode = signal<ReminderMode>('expert');
 
   protected readonly setReference = signal('');
   protected readonly factionReference = signal('AX');
@@ -94,10 +96,13 @@ export class CreateFamily {
   protected readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
 
   protected readonly previewInput = computed<CardRenderInput>(() => {
+    const refs = this.store.referentials();
     const { mainEffect, echoEffect } = composeEffectTexts(
       this.lines(),
-      this.store.referentials()?.keywords,
-      this.store.referentials()?.reminders,
+      refs?.keywords,
+      refs?.reminders,
+      this.previewReminderMode(),
+      refs?.fragmentReminders,
     );
     const artistNum = this.artistId() ? Number(this.artistId()) : null;
     return {

@@ -3,6 +3,14 @@
   top: var(--ac-space-4);
 }
 
+.cr-preview-reminders {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  flex-wrap: wrap;
+}
+
 .cr-card-stage {
   position: relative;
   width: 100%;

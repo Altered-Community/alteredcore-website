@@ -20,7 +20,7 @@ import {
   type RenderedCardHandle,
 } from '../../../../../../../../shared/card-renderer/dist/index';
 import { CardRendererService, DEFAULT_ART_CONFIG, type CardRenderInput } from '../../../core/card-renderer.service';
-import { PREVIEW_LANGS, type ArtConfig, type PreviewLang } from '../../../core/models';
+import { PREVIEW_LANGS, type ArtConfig, type PreviewLang, type ReminderMode } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ALTERED_CORE, EMBED_MOUNT } from '../../../embed/host';
 import { AcIcon } from '../../../ui/icon/icon';
@@ -55,7 +55,29 @@ export class CardPreview implements OnDestroy {
   readonly artConfigChange = output<ArtConfig>();
 
   readonly activeLang = model<PreviewLang>('en');
+  readonly reminderMode = model<ReminderMode>('printed');
+  readonly printedDisabled = input<boolean>(false);
+  readonly showReminderToggle = input<boolean>(true);
+
   protected readonly langs = PREVIEW_LANGS;
+  protected readonly reminderOptions: readonly { value: ReminderMode; label: string; hint: string }[] = [
+    {
+      value: 'printed',
+      label: $localize`:@@preview.reminders.printed:Imprimé`,
+      hint: $localize`:@@preview.reminders.printedHint:Rappels imprimés sur la carte (utilisé pour l’export visuel)`,
+    },
+    {
+      value: 'beginner',
+      label: $localize`:@@preview.reminders.beginner:Débutant`,
+      hint: $localize`:@@preview.reminders.beginnerHint:Afficher tous les rappels de règles des fragments`,
+    },
+    {
+      value: 'expert',
+      label: $localize`:@@preview.reminders.expert:Expert`,
+      hint: $localize`:@@preview.reminders.expertHint:Masquer tous les rappels de règles`,
+    },
+  ];
+  protected readonly printedDisabledHint = $localize`:@@preview.reminders.printedDisabledHint:Disponible après création, une fois les rappels imprimés configurés`;
   protected readonly dragging = signal(false);
   protected readonly artState = signal<'loading' | 'loaded' | 'missing'>('loading');
   protected readonly canDragArt = computed(() => this.editableArt() && this.artState() === 'loaded');
@@ -140,6 +162,11 @@ export class CardPreview implements OnDestroy {
 
   protected setLang(lang: PreviewLang): void {
     this.activeLang.set(lang);
+  }
+
+  protected setReminderMode(mode: ReminderMode): void {
+    if (mode === 'printed' && this.printedDisabled()) return;
+    this.reminderMode.set(mode);
   }
 
   protected onPointerDown(event: PointerEvent): void {

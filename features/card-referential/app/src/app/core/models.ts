@@ -94,6 +94,8 @@ export interface OrganizationEntry {
   name: string;
 }
 
+export type ReminderMode = 'printed' | 'beginner' | 'expert';
+
 export interface ReminderEntry {
   id: string;
   concept?: string | null;
@@ -101,6 +103,12 @@ export interface ReminderEntry {
   kind: 'generic' | 'card' | string;
   position: 'end' | 'inline' | string;
   text: Record<string, string>;
+}
+
+export interface FragmentReminderEntry {
+  fragmentId: number;
+  reminderId: string;
+  order: number;
 }
 
 export interface Referentials {
@@ -113,6 +121,7 @@ export interface Referentials {
   organizations: OrganizationEntry[];
   keywords: KeywordEntry[];
   reminders?: ReminderEntry[];
+  fragmentReminders?: FragmentReminderEntry[];
 }
 
 export interface ArtistEntry {
@@ -281,9 +290,9 @@ export function raritySegmentOf(reference: string): string {
 
 export interface ComposableEffectLine {
   slot: 'MAIN_EFFECT' | 'ECHO_EFFECT' | null;
-  trigger: { text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
-  condition: { text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
-  output: { text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
+  trigger: { id?: number; text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
+  condition: { id?: number; text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
+  output: { id?: number; text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
   reminders?: readonly string[] | null;
 }
 
@@ -333,13 +342,14 @@ export function resolveEffectText(
   text: string | undefined,
   locale: string,
   keywordsByRef: ReadonlyMap<string, KeywordEntry>,
+  includeLegacyDollarReminders = true,
 ): string {
   if (!text || !text.includes('[')) return text ?? '';
   const reminders: string[] = [];
   const rendered = text.replace(KEYWORD_TOKEN_RE, (match, dollar: string, code: string) => {
     const keyword = keywordsByRef.get(code);
     if (!keyword) return match;
-    if (dollar) {
+    if (includeLegacyDollarReminders && dollar) {
       const reminder = localizedDictValue(keyword.description, locale);
       if (reminder) reminders.push(reminder);
     }
@@ -401,18 +411,67 @@ function tryInsertInline(
   return false;
 }
 
-/** Compose localized `mainEffect` and `echoEffect` maps from ability lines (including printed reminders). */
+/**
+ * Compose localized `mainEffect` and `echoEffect` maps from ability lines, mirroring
+ * `CardApi/Cards/EffectText.cs` across `printed`, `beginner`, and `expert` reminder modes.
+ */
 export function composeEffectTexts(
   lines: readonly ComposableEffectLine[],
   keywords: readonly KeywordEntry[] = [],
   remindersCatalog: readonly ReminderEntry[] = [],
+  mode: ReminderMode = 'printed',
+  fragmentReminders: readonly FragmentReminderEntry[] = [],
 ): { mainEffect: Record<string, string>; echoEffect: Record<string, string> } {
   const kwMap = new Map(keywords.map((k) => [k.reference, k]));
   const remMap = new Map(remindersCatalog.map((r) => [r.id, r]));
-  const mainEffect: Record<string, string> = {};
-  const echoEffect: Record<string, string> = {};
+  const fragRemMap = new Map<number, FragmentReminderEntry[]>();
+  if (mode === 'beginner' && fragmentReminders.length > 0) {
+    for (const link of fragmentReminders) {
+      const list = fragRemMap.get(link.fragmentId);
+      if (list) list.push(link);
+      else fragRemMap.set(link.fragmentId, [link]);
+    }
+    for (const list of fragRemMap.values()) {
+      list.sort((a, b) => a.order - b.order || a.reminderId.localeCompare(b.reminderId));
+    }
+  }
 
-  const joinLine = (line: ComposableEffectLine, loc: string): string => {
+  const seenCardReminderIds = new Set<string>();
+  const seenCardConcepts = new Set<string>();
+  const selectLineReminders = (line: ComposableEffectLine): ReminderEntry[] => {
+    if (mode === 'expert' || remMap.size === 0) return [];
+    if (mode === 'printed') {
+      return (line.reminders ?? [])
+        .map((id) => remMap.get(id))
+        .filter((r): r is ReminderEntry => !!r);
+    }
+    const partIds = [line.trigger?.id, line.condition?.id, line.output?.id].filter(
+      (id): id is number => typeof id === 'number',
+    );
+    const out: ReminderEntry[] = [];
+    for (const fid of partIds) {
+      for (const link of fragRemMap.get(fid) ?? []) {
+        const rem = remMap.get(link.reminderId);
+        if (!rem || seenCardReminderIds.has(rem.id)) continue;
+        seenCardReminderIds.add(rem.id);
+        const concept = rem.concept ?? '';
+        if (concept && concept !== 'TOUGH') {
+          if (seenCardConcepts.has(concept)) continue;
+          seenCardConcepts.add(concept);
+        }
+        out.push(rem);
+      }
+    }
+    return out;
+  };
+
+  const includeLegacyDollar = mode === 'printed';
+  const preparedLines = lines.map((line) => ({
+    line,
+    reminders: selectLineReminders(line),
+  }));
+
+  const joinLine = (line: ComposableEffectLine, lineReminders: readonly ReminderEntry[], loc: string): string => {
     const rawEntries: { isTrigger: boolean; raw: string }[] = [];
     const slots: { isTrigger: boolean; part: { text: Record<string, string> } | null }[] = [
       { isTrigger: true, part: line.trigger },
@@ -427,15 +486,11 @@ export function composeEffectTexts(
       }
     }
 
-    const lineReminders = (line.reminders ?? [])
-      .map((id) => remMap.get(id))
-      .filter((r): r is ReminderEntry => !!r);
-
     if (rawEntries.length === 0 && lineReminders.length === 0) return '';
 
     const renderedParts: RenderedPart[] = [];
     for (const entry of rawEntries) {
-      const rendered = resolveEffectText(entry.raw, loc, kwMap);
+      const rendered = resolveEffectText(entry.raw, loc, kwMap, includeLegacyDollar);
       if (rendered.trim().length > 0) {
         renderedParts.push({ isTrigger: entry.isTrigger, raw: entry.raw, rendered });
       }
@@ -464,14 +519,16 @@ export function composeEffectTexts(
     return lineText ? `${lineText} (${endTexts.join(' ')})` : `(${endTexts.join(' ')})`;
   };
 
+  const mainEffect: Record<string, string> = {};
+  const echoEffect: Record<string, string> = {};
   for (const loc of CARD_LOCALES) {
-    const mainLines = lines
-      .filter((l) => l.slot === 'MAIN_EFFECT')
-      .map((l) => joinLine(l, loc))
+    const mainLines = preparedLines
+      .filter((p) => p.line.slot === 'MAIN_EFFECT')
+      .map((p) => joinLine(p.line, p.reminders, loc))
       .filter(Boolean);
-    const echoLines = lines
-      .filter((l) => l.slot === 'ECHO_EFFECT')
-      .map((l) => joinLine(l, loc))
+    const echoLines = preparedLines
+      .filter((p) => p.line.slot === 'ECHO_EFFECT')
+      .map((p) => joinLine(p.line, p.reminders, loc))
       .filter(Boolean);
     if (mainLines.length > 0) mainEffect[loc] = mainLines.join('\n');
     if (echoLines.length > 0) echoEffect[loc] = echoLines.join('\n');
