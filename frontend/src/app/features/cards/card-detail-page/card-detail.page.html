@@ -428,15 +428,30 @@
                       @for (part of line; track $index) {
                         @switch (part.kind) {
                           @case ('icon') {
-                            <span class="alteredicons card-glyph" [class.card-effect-gold]="part.gold" role="img" [attr.aria-label]="part.title" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
+                            <span
+                              class="alteredicons card-glyph"
+                              [class.card-effect-reminder]="part.reminder"
+                              [class.card-effect-gold]="part.gold"
+                              role="img"
+                              [attr.aria-label]="part.title"
+                              [style.font-size.em]="part.reminder ? part.scale * 0.9 : part.scale"
+                              [title]="part.title"
+                            >{{ part.glyph }}</span>
                           }
                           @case ('number') {
-                            <span class="card-cost-digit" [class.card-effect-gold]="part.gold" role="img" [attr.aria-label]="part.text">{{ part.glyph }}</span>
+                            <span
+                              class="card-cost-digit"
+                              [class.card-effect-reminder]="part.reminder"
+                              [class.card-effect-gold]="part.gold"
+                              role="img"
+                              [attr.aria-label]="part.text"
+                            >{{ part.glyph }}</span>
                           }
                           @default {
                             <span
                               [class.ac-text-strong]="part.bold"
                               [class.card-effect-italic]="part.italic"
+                              [class.card-effect-reminder]="part.reminder"
                               [class.card-effect-underline]="part.underline"
                               [class.card-effect-gold]="part.gold"
                             >{{ part.text }}</span>

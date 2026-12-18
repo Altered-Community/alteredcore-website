@@ -4,6 +4,23 @@ export const DEFAULT_CDN_URL = 'https://cdn.alteredcore.org';
 
 const SUPPORTED_LOCALES: readonly CardLocale[] = ['en', 'fr', 'es', 'de', 'it'];
 
+const ADOBE_RGB_CDN_SETS = new Set(['CORE', 'COREKS', 'ALIZE', 'BISE', 'CYCLONE', 'EOLE']);
+const ADOBE_RGB_CDN_ART_RE = /(?:^|\/)(?:illustrations|cards\/assets)\/([A-Z0-9]+)\/[^/?#]+\.webp(?:[?#]|$)/i;
+
+/**
+ * Early Equinox CDN `.webp` illustrations (`CORE` through `EOLE`) had their `Adobe RGB (1998)` ICC
+ * profile stripped without converting pixel values to `sRGB`, washing out reds and greens.
+ * `DUSTER`, `FUGUE`, `community/` uploads, custom blobs, and JPEGs are already `sRGB`.
+ */
+export function needsAdobeRgbToSrgbCorrection(url: string | null | undefined): boolean {
+  if (!url) return false;
+  if (/^data:|^blob:/i.test(url)) return false;
+  if (/\/community\//i.test(url)) return false;
+  const match = ADOBE_RGB_CDN_ART_RE.exec(url);
+  if (!match) return false;
+  return ADOBE_RGB_CDN_SETS.has(match[1].toUpperCase());
+}
+
 const FULL_LOCALE_KEY: Record<CardLocale, string> = {
   en: 'en_US',
   fr: 'fr_FR',

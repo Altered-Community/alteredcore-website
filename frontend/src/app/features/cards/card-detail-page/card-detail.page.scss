@@ -115,16 +115,30 @@
   font-family: var(--ac-card-icons);
   display: inline-block;
   line-height: 1;
-  vertical-align: -0.08em;
+  vertical-align: -0.09em;
+  margin: 0 0.04em;
 }
 
 .card-cost-digit {
-  font-family: var(--ac-card-circled);
+  font-family: var(--ac-card-icons);
+  display: inline-block;
+  font-size: 1.04em;
   line-height: 1;
+  vertical-align: -0.09em;
+  margin: 0 0.03em;
 }
 
 .card-effect-italic {
   font-style: italic;
+}
+
+.card-effect-reminder {
+  color: var(--ac-color-text-muted);
+  font-size: 0.9em;
+}
+
+.card-cost-digit.card-effect-reminder {
+  font-size: 0.94em;
 }
 
 .card-effect-underline {
