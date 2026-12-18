@@ -190,4 +190,48 @@ describe('EffectsSection & ReferentialStore resilience (I2, I9)', () => {
     expect(patchEffectFragment.mock.calls[0][1]['errataMode']).toBe('forceTrue');
     expect(patchEffectFragment.mock.calls[0][1]).not.toHaveProperty('text');
   });
+
+  it('preserves selected printCount after saveFragment when PATCH omits printCount so consecutive saves keep the confirmation guard', async () => {
+    getEffectFragmentUsage.mockRejectedValueOnce(new Error('HTTP 500'));
+    const rawPatchResponse = (enText: string): EffectFragmentItem => {
+      const { printCount: _omitted, ...raw } = makeFragment({
+        text: { en_US: enText, fr_FR: 'Piochez une carte.' },
+      });
+      void _omitted;
+      return raw;
+    };
+    patchEffectFragment
+      .mockResolvedValueOnce(rawPatchResponse('Draw two cards.'))
+      .mockResolvedValueOnce(rawPatchResponse('Draw three cards.'));
+
+    const fixture = TestBed.createComponent(EffectsSection);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      selectFragment: (f: EffectFragmentItem) => Promise<void>;
+      selected: () => EffectFragmentItem | null;
+      setLocaleText: (loc: 'en_US', val: string) => void;
+      saveFragment: () => Promise<void>;
+    };
+
+    await comp.selectFragment(makeFragment({ printCount: 5 }));
+
+    comp.setLocaleText('en_US', 'Draw two cards.');
+    await comp.saveFragment();
+
+    expect(comp.selected()?.printCount).toBe(5);
+    expect(confirmAsk).toHaveBeenCalledTimes(1);
+    expect(confirmAsk.mock.calls[0][0].message).toContain('5');
+
+    // Consecutive save with usage still null must still prompt using the preserved printCount
+    comp.setLocaleText('en_US', 'Draw three cards.');
+    await comp.saveFragment();
+
+    expect(comp.selected()?.printCount).toBe(5);
+    expect(confirmAsk).toHaveBeenCalledTimes(2);
+    expect(confirmAsk.mock.calls[1][0].message).toContain('5');
+    expect(patchEffectFragment).toHaveBeenCalledTimes(2);
+  });
 });

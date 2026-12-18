@@ -209,7 +209,7 @@ export class EffectsSection {
       if (Object.keys(textPatch).length) body['text'] = textPatch;
       const updated = await this.api.patchEffectFragment(sel.idGd, body);
       if (this.selected()?.idGd === sel.idGd) {
-        this.selected.set(updated);
+        this.selected.set({ ...updated, printCount: updated.printCount ?? sel.printCount });
         this.draftText.set({ ...(updated.text ?? {}) });
         this.category.set('rewording');
         this.errataMode.set('auto');
