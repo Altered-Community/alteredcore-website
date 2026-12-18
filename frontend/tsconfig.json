@@ -14,6 +14,7 @@
     "module": "preserve",
     "resolveJsonModule": true,
     "paths": {
+      "@ac/card-renderer": ["../shared/card-renderer/dist/index"],
       "@ac/features-manifest": ["../includes/features-manifest.json"],
       "@ac/core/*": ["./src/app/core/*"],
       "@ac/ui": ["./src/app/ui/index.ts"],

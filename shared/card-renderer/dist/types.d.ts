@@ -48,6 +48,11 @@ export interface CardRenderData {
     rarity?: CardRenderRarity | null;
     mainCost?: number | null;
     recallCost?: number | null;
+    /** Optional formatted costs (`"#5#"` marks a Rare divergence from the family's Common print). */
+    displayCosts?: {
+        main?: number | string | null;
+        recall?: number | string | null;
+    } | null;
     forestPower?: number | null;
     mountainPower?: number | null;
     oceanPower?: number | null;
@@ -60,6 +65,8 @@ export interface CardRenderData {
     permanent?: number | null;
     mainEffect?: LocalizedText | string | null;
     echoEffect?: LocalizedText | string | (LocalizedText | string)[] | null;
+    /** Optional flavor text rendered in italic beneath a thin divider when space allows on non-echo frames. */
+    flavorText?: LocalizedText | string | null;
     collectorNumberFormatedId?: string | null;
     collectorNumberFormatted?: string | null;
     artists?: CardRenderArtist[] | null;
@@ -114,6 +121,10 @@ export interface CardRenderOptions {
     qrNonce?: boolean;
     /** Optional footer credit suffix (default `'Altered Fan Content'`). */
     footerCredit?: string;
+    /** Optional Common (`C`) print of the same family used to highlight Rare (`R`) stat and effect divergences in gold. */
+    commonCard?: CardRenderData | null;
+    /** Optional callback when illustration resolves to real artwork (`'loaded'`) or placeholder (`'fallback'`). */
+    onArtStatus?: (status: 'loaded' | 'fallback') => void;
     /** Optional callback when illustration or frame fails/loads. */
     onReady?: () => void;
 }
@@ -136,6 +147,6 @@ export interface ExportCardBlobs {
     heroWebp?: Blob;
 }
 export type BiomeVariant = 'zero' | 'small' | 'normal' | 'best';
-export type FrameCategory = 'character' | 'landpermanent' | 'exppermanent' | 'spell' | 'token' | 'hero';
+export type FrameCategory = 'character' | 'landpermanent' | 'exppermanent' | 'feat' | 'spell' | 'token' | 'hero';
 export type FrameVariant = 'T1' | 'T2' | 'T3' | 'T4';
-export type FrameTypeId = 'char_c_1' | 'char_c_2' | 'char_c_3' | 'char_c_4' | 'char_r_1' | 'char_r_2' | 'char_r_3' | 'char_r_4' | 'char_u_1' | 'char_u_2' | 'char_u_3' | 'char_u_4' | 'char_e_1' | 'char_e_2' | 'char_e_3' | 'char_e_4' | 'perm_c_1' | 'perm_c_2' | 'perm_c_3' | 'perm_c_4' | 'perm_r_1' | 'perm_r_2' | 'perm_r_3' | 'perm_r_4' | 'perm_e_1' | 'perm_e_2' | 'perm_e_3' | 'perm_e_4' | 'expperm_c_1' | 'expperm_c_2' | 'expperm_c_3' | 'expperm_c_4' | 'expperm_r_1' | 'expperm_r_2' | 'expperm_r_3' | 'expperm_r_4' | 'spell_c_1' | 'spell_c_2' | 'spell_c_3' | 'spell_c_4' | 'spell_r_1' | 'spell_r_2' | 'spell_r_3' | 'spell_r_4' | 'hero_c_1' | 'tok_c_1' | 'tok_c_2' | 'tok_recall_1' | 'tok_recall_2' | 'tok_perm' | 'tok_ne_1' | 'tok_ne_2' | 'tok_ne_perm';
+export type FrameTypeId = 'char_c_1' | 'char_c_2' | 'char_c_3' | 'char_c_4' | 'char_r_1' | 'char_r_2' | 'char_r_3' | 'char_r_4' | 'char_u_1' | 'char_u_2' | 'char_u_3' | 'char_u_4' | 'char_e_1' | 'char_e_2' | 'char_e_3' | 'char_e_4' | 'perm_c_1' | 'perm_c_2' | 'perm_c_3' | 'perm_c_4' | 'perm_r_1' | 'perm_r_2' | 'perm_r_3' | 'perm_r_4' | 'perm_e_1' | 'perm_e_2' | 'perm_e_3' | 'perm_e_4' | 'expperm_c_1' | 'expperm_c_2' | 'expperm_c_3' | 'expperm_c_4' | 'expperm_r_1' | 'expperm_r_2' | 'expperm_r_3' | 'expperm_r_4' | 'feat_c_1' | 'feat_c_2' | 'feat_r_1' | 'feat_r_2' | 'feat_r_oof_1' | 'feat_r_oof_2' | 'feat_e_1' | 'feat_e_2' | 'spell_c_1' | 'spell_c_2' | 'spell_c_3' | 'spell_c_4' | 'spell_r_1' | 'spell_r_2' | 'spell_r_3' | 'spell_r_4' | 'spell_e_1' | 'spell_e_2' | 'spell_e_3' | 'spell_e_4' | 'hero_c_1' | 'tok_c_1' | 'tok_c_2' | 'tok_recall_1' | 'tok_recall_2' | 'tok_perm' | 'tok_ne_1' | 'tok_ne_2' | 'tok_ne_perm';

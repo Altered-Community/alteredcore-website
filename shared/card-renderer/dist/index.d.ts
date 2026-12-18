@@ -1,6 +1,7 @@
 export * from './types';
 export * from './cdn';
 export * from './text';
+export * from './rare-diff';
 export * from './qr';
 export * from './frames';
 export * from './dom';

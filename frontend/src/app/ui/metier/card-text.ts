@@ -14,9 +14,9 @@ export interface TextStyle {
 export type EffectPart =
   | ({ kind: 'text'; text: string } & TextStyle)
   /** A glyph of the `alteredicons` font; `scale` is relative to the text size. */
-  | { kind: 'icon'; glyph: string; scale: number; title: string }
+  | { kind: 'icon'; glyph: string; scale: number; title: string; gold?: boolean }
   /** `{2}` cost digits, printed as circled numbers. */
-  | { kind: 'number'; glyph: string; text: string };
+  | { kind: 'number'; glyph: string; text: string; gold?: boolean };
 
 /** `{D}`, `[Fugace]`, `{2}` of a one-line text as rich runs, and its plain reading (searched, sorted, read aloud). */
 export function richText(text: string): { rich: RichPart[] | undefined; plain: string } {
@@ -55,7 +55,7 @@ export const PEN_GLYPH = '\ue02e';
 
 const CIRCLED = ['\u24ea', '\u2776', '\u2777', '\u2778', '\u2779', '\u277a', '\u277b', '\u277c', '\u277d', '\u277e'];
 
-const TOKEN = /\[\[(.*?)\]\]|\[\]|\[(.*?)\]|#(.*?)#|\{([A-Za-z0-9])\}|[()]/g;
+const TOKEN = /\[\[(.*?)\]\]|\[\]|\[(.*?)\]|\{([A-Za-z0-9])\}|[()#]/g;
 
 /**
  * Card text markup (cards API), read like the Altered site renderer: `{J}` icons, `{2}` circled
@@ -75,9 +75,14 @@ export function effectLines(text: string | null | undefined): EffectLine[] {
 function parseLine(line: string): EffectLine {
   const parts: EffectLine = [];
   let italicDepth = 0;
+  let gold = false;
   const push = (text: string, style: TextStyle = {}) => {
     if (!text) return;
-    const s: TextStyle = { ...style, ...(italicDepth > 0 ? { italic: true } : {}) };
+    const s: TextStyle = {
+      ...style,
+      ...(italicDepth > 0 ? { italic: true } : {}),
+      ...(gold ? { gold: true } : {}),
+    };
     const last = parts[parts.length - 1];
     if (last?.kind === 'text' && sameStyle(last, s)) last.text += text;
     else parts.push({ kind: 'text', text, ...s });
@@ -86,15 +91,22 @@ function parseLine(line: string): EffectLine {
   for (const m of line.matchAll(TOKEN)) {
     push(line.slice(at, m.index));
     at = m.index + m[0].length;
-    const [all, link, keyword, gold, code] = m;
+    const [all, link, keyword, code] = m;
     if (link !== undefined) push(link, { bold: true, underline: true });
     else if (all === '[]') push(' ');
     else if (keyword !== undefined) push(keyword, { bold: true });
-    else if (gold !== undefined) push(gold, { gold: true });
-    else if (code !== undefined) {
+    else if (all === '#') {
+      if (gold) {
+        gold = false;
+      } else if (line.indexOf('#', at) !== -1) {
+        gold = true;
+      } else {
+        push('#');
+      }
+    } else if (code !== undefined) {
       const icon = ICONS[code.toUpperCase()];
-      if (icon) parts.push({ kind: 'icon', ...icon });
-      else if (/\d/.test(code)) parts.push({ kind: 'number', glyph: CIRCLED[Number(code)], text: code });
+      if (icon) parts.push({ kind: 'icon', ...icon, ...(gold ? { gold: true } : {}) });
+      else if (/\d/.test(code)) parts.push({ kind: 'number', glyph: CIRCLED[Number(code)], text: code, ...(gold ? { gold: true } : {}) });
       else push(code, { bold: true });
     } else if (all === '(') {
       push('(');
@@ -127,9 +139,13 @@ function partHtml(part: EffectPart): string {
   if (part.kind === 'icon') {
     const label = esc(part.title);
     const scale = Number(part.scale);
-    return `<span class="glyph" role="img" style="font-size: ${Number.isFinite(scale) ? scale : 1}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
+    const cls = part.gold ? 'glyph gold' : 'glyph';
+    return `<span class="${cls}" role="img" style="font-size: ${Number.isFinite(scale) ? scale : 1}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
   }
-  if (part.kind === 'number') return `<span class="num" role="img" aria-label="${esc(part.text)}">${esc(part.glyph)}</span>`;
+  if (part.kind === 'number') {
+    const cls = part.gold ? 'num gold' : 'num';
+    return `<span class="${cls}" role="img" aria-label="${esc(part.text)}">${esc(part.glyph)}</span>`;
+  }
   const cls = [part.bold && 'b', part.italic && 'i', part.underline && 'u', part.gold && 'gold'].filter(Boolean).join(' ');
   return `<span${cls ? ` class="${cls}"` : ''}>${esc(part.text)}</span>`;
 }

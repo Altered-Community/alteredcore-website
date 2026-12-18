@@ -1,8 +1,10 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AlteredCardElement,
+  FRAME_LAYOUTS,
+  OFFICIAL_SET_LOGOS,
   assetRefOf,
   biomeVariants,
   buildQrPayload,
@@ -11,8 +13,10 @@ import {
   cardIllustrationSources,
   cardImageUrl,
   clearCardFetchCache,
+  collectorNumberOf,
   communitySetLogoUrl,
   effectFontPx,
+  effectLines,
   frameAssetPath,
   heroPortraitUrl,
   isCardReference,
@@ -115,15 +119,19 @@ describe('frame selection across rarities and card types', () => {
     expect(selectFrameType({ reference: 'ALT_CORE_B_LY_01_U_55', cardType: { reference: 'CHARACTER' }, mainEffect: longMain, echoEffect: echo })).toBe('char_u_2');
   });
 
-  it('selects spell, landmark permanent, expedition permanent, hero, and token frames whose PNGs exist', () => {
+  it('selects spell, landmark permanent, expedition permanent, feat, hero, and token frames whose PNGs exist', () => {
     const cases: Array<[CardRenderData, string]> = [
       [{ reference: 'ALT_CORE_B_AX_01_C', cardType: { reference: 'SPELL' }, mainEffect: shortMain }, 'spell_c_3'],
       [{ reference: 'ALT_CORE_B_AX_01_R1', cardType: { reference: 'SPELL' }, mainEffect: shortMain, echoEffect: echo }, 'spell_r_1'],
+      [{ reference: 'ALT_FUGUE_B_YZ_147_E', cardType: { reference: 'SPELL' }, mainEffect: shortMain }, 'spell_e_3'],
       [{ reference: 'ALT_CORE_B_AX_01_C', cardType: { reference: 'LANDMARK_PERMANENT' }, mainEffect: shortMain }, 'perm_c_3'],
       [{ reference: 'ALT_EOLE_B_OR_01_E', cardType: { reference: 'PERMANENT' }, mainEffect: shortMain }, 'perm_e_3'],
+      [{ reference: 'ALT_EOLE_B_BR_122_E', cardType: { reference: 'LANDMARK_PERMANENT' }, cardSubTypes: [{ reference: 'FEAT' }], mainEffect: '{J} Gain 2 boosts.\n[Completed]: Draw a card.' }, 'feat_e_1'],
+      [{ reference: 'ALT_EOLE_B_BR_118_R2', faction: { code: 'OR' }, cardType: { reference: 'LANDMARK_PERMANENT' }, cardSubTypes: [{ reference: 'FEAT' }], mainEffect: '{J} Gain 2 boosts.\n[Completed]: Draw a card.' }, 'feat_r_oof_1'],
       [{ reference: 'ALT_CYCLONE_B_MU_01_R1', cardType: { reference: 'EXPEDITION_PERMANENT' }, mainEffect: shortMain, echoEffect: echo }, 'expperm_r_1'],
       [{ reference: 'ALT_CORE_B_YZ_01_C', cardType: { reference: 'HERO' } }, 'hero_c_1'],
       [{ reference: 'ALT_CORE_B_OR_01_C', cardType: { reference: 'TOKEN' }, mainEffect: shortMain }, 'tok_c_1'],
+      [{ reference: 'ALT_FUGUE_B_AX_148_C', cardType: { reference: 'TOKEN' }, recallCost: 2, mainEffect: 'I cost {2} less.\n(I am created in Reserve.)' }, 'tok_recall_2'],
       [{ reference: 'ALT_CORE_B_NE_01_C', cardType: { reference: 'TOKEN' }, mainEffect: 'x'.repeat(120) }, 'tok_ne_2'],
       [{ reference: 'ALT_CORE_B_NE_01_C', cardType: { reference: 'TOKEN_LANDMARK_PERMANENT' } }, 'tok_ne_perm'],
     ];
@@ -131,10 +139,24 @@ describe('frame selection across rarities and card types', () => {
     for (const [card, expectedFrame] of cases) {
       const ft = selectFrameType(card);
       expect(ft).toBe(expectedFrame);
-      const faction = card.reference.split('_')[3] as 'AX' | 'BR' | 'LY' | 'MU' | 'OR' | 'YZ' | 'NE';
+      const faction = (card.faction?.code ?? card.reference.split('_')[3]) as 'AX' | 'BR' | 'LY' | 'MU' | 'OR' | 'YZ' | 'NE';
       const relPath = frameAssetPath(faction, ft);
       expect(existsSync(resolve(ASSETS_ROOT, relPath)), `missing ${relPath}`).toBe(true);
     }
+  });
+
+  it('ships valid SVG files for every official set logo and localizes collector number suffixes', () => {
+    for (const setCode of OFFICIAL_SET_LOGOS) {
+      const logoPath = resolve(ASSETS_ROOT, 'logos', `${setCode}.svg`);
+      expect(existsSync(logoPath), `missing logo ${logoPath}`).toBe(true);
+      const body = readFileSync(logoPath, 'utf8').trim();
+      expect(body.startsWith('<svg') || body.startsWith('<?xml'), `corrupt logo ${logoPath}`).toBe(true);
+    }
+
+    expect(
+      collectorNumberOf({ reference: 'ALT_FUGUE_B_AX_148_C', collectorNumberFormatedId: 'NEJ-109-T-EN' }, 'fr'),
+    ).toBe('NEJ-109-T-FR');
+    expect(effectFontPx(147, 2, 27, true)).toBe(18);
   });
 
   it('computes biome badge variants accurately', () => {
@@ -222,18 +244,379 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     handle.cleanup();
   });
 
-  it('renders hero reserve and landmark slot markers', () => {
-    const handle = renderCardElement({
-      reference: 'ALT_CORE_B_OR_01_C',
-      name: 'Sigismar & Wingspan',
-      cardType: { reference: 'HERO', name: 'Hero' },
-      reserve: 2,
-      permanent: 3,
-      mainEffect: '{T} Create a Brassbug token.',
-    });
+  it('renders hero reserve and landmark slot markers with localized labels', () => {
+    const handle = renderCardElement(
+      {
+        reference: 'ALT_DUSTER_B_OR_85_C',
+        name: 'Matz & Hive',
+        faction: { code: 'OR', name: 'Ordis' },
+        cardType: { reference: 'HERO', name: { fr: 'Héros', en: 'Hero' } },
+        reserve: 2,
+        mainEffect: '{T} Créez un jeton.',
+      },
+      { locale: 'fr' },
+    );
+    expect(handle.element.querySelector('.ac-card-type')?.textContent).toBe('Héros Ordis');
+    expect(handle.element.querySelector('.ac-card-hero-slot-group--reserve .ac-card-hero-slot-label')?.textContent).toBe('RÉSERVE');
+    expect(handle.element.querySelector('.ac-card-hero-slot-group--landmarks .ac-card-hero-slot-label')?.textContent).toBe('REPÈRES');
     expect(handle.element.querySelectorAll('.ac-card-hero-slot-group--reserve .ac-card-hero-rect')).toHaveLength(2);
     expect(handle.element.querySelectorAll('.ac-card-hero-slot-group--landmarks .ac-card-hero-rect')).toHaveLength(3);
     handle.cleanup();
+  });
+
+  it('renders Feat cards with Completed effect split into the bottom bar and upper reminder banner', () => {
+    const handle = renderCardElement(
+      {
+        reference: 'ALT_EOLE_B_BR_122_E',
+        name: { fr: 'Tenez bon !' },
+        faction: { code: 'BR', name: 'Bravos' },
+        cardType: { reference: 'LANDMARK_PERMANENT', name: { fr: 'Repère Permanent' } },
+        cardSubTypes: [{ reference: 'FEAT', name: { fr: 'Prouesse' } }],
+        rarity: { reference: 'EXALTED' },
+        mainCost: 2,
+        recallCost: 2,
+        mainEffect: { fr: '{J} Un Personnage ciblé gagne 2 boosts.\n[Accomplie] : Lorsqu’un Compagnon rejoint — Il gagne 1 boost.' },
+      },
+      { locale: 'fr' },
+    );
+    expect(handle.element.dataset['frameType']).toBe('feat_e_1');
+    expect(handle.element.classList.contains('is-bravos')).toBe(true);
+    expect(handle.element.querySelector('.ac-card-perm-reminder')?.textContent).toContain('Accomplissez-moi');
+    expect(handle.element.querySelector('.ac-card-effects')?.textContent).not.toContain('Accomplie');
+    expect(handle.element.querySelector('.ac-card-echo')?.textContent).toContain('Accomplie');
+    expect(handle.element.querySelector('.ac-card-echo')?.textContent).toContain('—');
+    handle.cleanup();
+  });
+
+  it('renders FUGUE Signature Tokens with recallCost only and hides biomes on TOKEN_MANA', () => {
+    const recallToken = renderCardElement({
+      reference: 'ALT_FUGUE_B_AX_148_C',
+      name: 'Oddball',
+      cardType: { reference: 'TOKEN', name: 'Token Character' },
+      recallCost: 2,
+      forestPower: 2,
+      mountainPower: 2,
+      oceanPower: 2,
+      mainEffect: 'I cost {2} less.\n(I am created in Reserve.)',
+    });
+    expect(recallToken.element.dataset['frameType']).toBe('tok_recall_2');
+    expect(recallToken.element.querySelector('.ac-card-cost--main')).toBeNull();
+    expect(recallToken.element.querySelector('.ac-card-cost--recall')?.textContent).toBe('2');
+    expect(recallToken.element.querySelectorAll('.ac-card-biome-badge')).toHaveLength(3);
+    recallToken.cleanup();
+
+    const manaToken = renderCardElement({
+      reference: 'ALT_CORE_B_NE_01_C',
+      name: 'Mana',
+      cardType: { reference: 'TOKEN_MANA', name: 'Mana' },
+    });
+    expect(manaToken.element.querySelectorAll('.ac-card-biome-badge')).toHaveLength(0);
+    manaToken.cleanup();
+  });
+
+  it('vertically centers effect boxes across echo-flex, compact-narrow, and tall QR-float frames', () => {
+    for (const [id, spec] of Object.entries(FRAME_LAYOUTS)) {
+      expect(spec.boxTop, `${id} boxTop`).toBeGreaterThan(50);
+      expect(spec.boxBottom, `${id} boxBottom`).toBeGreaterThan(spec.boxTop + 10);
+      expect(spec.boxBottom, `${id} boxBottom`).toBeLessThanOrEqual(94);
+    }
+
+    // Compact narrow frame (ALT_FUGUE_B_LY_148_C Shift in Expert mode): flex-centered narrow box, no QR float spacer
+    const shiftExpert = renderCardElement(
+      {
+        reference: 'ALT_FUGUE_B_LY_148_C',
+        name: 'Shift',
+        cardType: { reference: 'TOKEN', name: 'Jeton Personnage' },
+        cardSubTypes: [{ reference: 'COMPANION', name: 'Compagnon' }],
+        recallCost: 1,
+        forestPower: 1,
+        mountainPower: 1,
+        oceanPower: 1,
+        mainEffect: '{R} Lancez un dé. Sur 4+ : Je gagne 1 boost.',
+      },
+      { locale: 'fr' },
+    );
+    expect(shiftExpert.element.dataset['frameType']).toBe('tok_recall_1');
+    const expertEffects = shiftExpert.element.querySelector('.ac-card-effects') as HTMLElement;
+    expect(expertEffects.classList.contains('is-flex')).toBe(true);
+    expect(expertEffects.style.width).toBe('64.5%');
+    expect(expertEffects.style.top).toBe('80.2%');
+    expect(expertEffects.querySelector('.ac-card-qr-spacer')).toBeNull();
+    // 28-char "Jeton Personnage - Compagnon" stays at full 28px (3.763cqw) matching official print
+    const expertType = shiftExpert.element.querySelector('.ac-card-type') as HTMLElement;
+    expect(expertType.style.fontSize).toBe('3.763cqw');
+    shiftExpert.cleanup();
+
+    // Tall single-box frame (Shift in Débutant mode): QR float cutout + vertical centering pad
+    const shiftBeginner = renderCardElement(
+      {
+        reference: 'ALT_FUGUE_B_LY_148_C',
+        name: 'Shift',
+        cardType: { reference: 'TOKEN', name: 'Jeton Personnage' },
+        cardSubTypes: [{ reference: 'COMPANION', name: 'Compagnon' }],
+        recallCost: 1,
+        forestPower: 1,
+        mountainPower: 1,
+        oceanPower: 1,
+        mainEffect:
+          "{R} Lancez un dé. Sur 4+ : Je gagne 1 boost. (Un boost est un compteur +1/+1/+1. Retirez-le lorsqu'il quitte la zone d'Expédition.)  (Je suis créé en Réserve. Vous pouvez me jouer en Expédition. Retirez-moi du jeu si je devais aller ailleurs.)",
+      },
+      { locale: 'fr' },
+    );
+    expect(shiftBeginner.element.dataset['frameType']).toBe('tok_recall_2');
+    const beginnerEffects = shiftBeginner.element.querySelector('.ac-card-effects') as HTMLElement;
+    expect(beginnerEffects.classList.contains('is-flex')).toBe(false);
+    expect(beginnerEffects.style.top).toBe('69.2%');
+    expect(beginnerEffects.querySelector('.ac-card-qr-spacer-top')).not.toBeNull();
+    expect(beginnerEffects.querySelector('.ac-card-vpad')).not.toBeNull();
+    shiftBeginner.cleanup();
+
+    // Echo frame (Character T1): pure flex box with no QR float inside main box
+    const charEcho = renderCardElement({
+      reference: 'ALT_CORE_B_AX_01_C',
+      name: 'Test',
+      cardType: { reference: 'CHARACTER', name: 'Character' },
+      mainEffect: '{J} Draw a card.',
+      echoEffect: '{D} Gain 1 boost.',
+    });
+    expect(charEcho.element.dataset['frameType']).toBe('char_c_1');
+    const charEffects = charEcho.element.querySelector('.ac-card-effects') as HTMLElement;
+    expect(charEffects.classList.contains('is-flex')).toBe(true);
+    expect(charEffects.querySelector('.ac-card-qr-spacer')).toBeNull();
+    charEcho.cleanup();
+  });
+
+  it('falls back to ALT_OFFICIAL_CARDBACK placeholder and reports fallback status when illustrationSource fails', () => {
+    const statuses: string[] = [];
+    const handle = renderCardElement(
+      {
+        reference: 'ALT_ALIZE_B_LY_39_E',
+        name: { fr: 'Tour de Passe-Passe' },
+        cardType: { reference: 'SPELL', name: { fr: 'Sort' } },
+        cardRarity: { reference: 'EXALTED' },
+        mainCost: 2,
+        recallCost: 2,
+        mainEffect: { fr: 'Piochez une carte.' },
+      },
+      {
+        locale: 'fr',
+        assetsBaseUrl: '/assets/card-renderer',
+        illustrationSource: '/papi/card-referential/source-art?reference=ALT_ALIZE_B_LY_39_E',
+        bgTransform: { zoom: 180, x: 20, y: 80, flipX: true },
+        onArtStatus: (s) => statuses.push(s),
+      },
+    );
+
+    const artImg = handle.element.querySelector('.ac-card-art-img') as HTMLImageElement;
+    const artPan = handle.element.querySelector('.ac-card-art-pan') as HTMLElement;
+    expect(artImg.src).toContain('/papi/card-referential/source-art');
+
+    // Simulate HTTP 404 on the source-art proxy
+    artImg.dispatchEvent(new Event('error'));
+    expect(artImg.src).toContain('/assets/card-renderer/img/ALT_OFFICIAL_CARDBACK.png');
+
+    // Placeholder loads cleanly -> marks fallback status and resets transform so cardback isn't distorted
+    artImg.dispatchEvent(new Event('load'));
+    expect(handle.element.dataset['artStatus']).toBe('fallback');
+    expect(handle.element.classList.contains('is-art-fallback')).toBe(true);
+    expect(artImg.classList.contains('is-broken')).toBe(false);
+    expect(artPan.style.transform).toBe('scale(1)');
+    expect(statuses).toEqual(['fallback']);
+    handle.cleanup();
+  });
+
+  it('uses phrasing-only HTML, exposes localized a11y labels, hides stats on unhydrated cards, and auto-shows flavorText when space permits', () => {
+    // Non-echo card with short effect + flavorText -> shows divider + flavorText and uses phrasing-only elements
+    const kelon = renderCardElement(
+      {
+        reference: 'ALT_CORE_B_AX_04_C',
+        name: { fr: 'Élémentaire de Kélon' },
+        cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+        cardSubTypes: [{ reference: 'ELEMENTAL', name: { fr: 'Élémentaire' } }],
+        mainCost: 2,
+        recallCost: 2,
+        forestPower: 1,
+        mountainPower: 3,
+        oceanPower: 3,
+        mainEffect: { fr: '{H} Mettez une carte de votre main en Réserve.' },
+        flavorText: { fr: 'Tout comme les ingénieurs Axiom, les Élémentaires de Kélon ont le goût de la découverte.' },
+      },
+      { locale: 'fr' },
+    );
+    expect(kelon.element.querySelector('div, p, ul, li, button')).toBeNull();
+    expect(kelon.element.tagName).toBe('SPAN');
+    expect([...kelon.element.querySelectorAll('.ac-card-biomes [role="listitem"]')].map((n) => n.getAttribute('aria-label'))).toEqual([
+      'Forêt 1',
+      'Montagne 3',
+      'Océan 3',
+    ]);
+    const flavor = kelon.element.querySelector('.ac-card-flavor') as HTMLElement;
+    expect(flavor).not.toBeNull();
+    expect(flavor.classList.contains('is-hidden')).toBe(false);
+    expect(flavor.querySelector('.ac-card-flavor-rule')).not.toBeNull();
+    expect(flavor.querySelector('.ac-card-flavor-text')?.textContent).toContain('goût de la découverte');
+    kelon.cleanup();
+
+    // Card with an Echo box never prints flavorText inside the main box
+    const withEcho = renderCardElement(
+      {
+        reference: 'ALT_EOLE_B_AX_106_U_1',
+        name: 'Salamandre Furtive',
+        cardType: { reference: 'CHARACTER', name: 'Personnage' },
+        mainCost: 3,
+        recallCost: 2,
+        forestPower: 3,
+        mountainPower: 0,
+        oceanPower: 3,
+        mainEffect: '{J} Piochez une carte.',
+        echoEffect: '{D} : [Ravitaillez Épuisé].',
+        flavorText: 'Parfaite pour passer sous les radars.',
+      },
+      { locale: 'fr' },
+    );
+    expect(withEcho.element.querySelector('.ac-card-flavor')).toBeNull();
+    withEcho.cleanup();
+
+    // Card with very long main effect hides flavorText automatically so ability text is never crowded
+    const longMain = renderCardElement(
+      {
+        reference: 'ALT_CORE_B_AX_04_C',
+        name: 'Long Effect',
+        cardType: { reference: 'CHARACTER', name: 'Personnage' },
+        mainCost: 2,
+        recallCost: 2,
+        forestPower: 1,
+        mountainPower: 1,
+        oceanPower: 1,
+        mainEffect: '{H} '.repeat(60) + 'Effet très long qui remplit toute la zone de texte de la carte.',
+        flavorText: 'Texte d’ambiance qui ne rentre pas.',
+      },
+      { locale: 'fr' },
+    );
+    expect(longMain.element.querySelector('.ac-card-flavor')?.classList.contains('is-hidden')).toBe(true);
+    longMain.cleanup();
+
+    // Unhydrated deck line with no costs/powers hides biome badges and cost orbs
+    const unhydrated = renderCardElement({
+      reference: 'ALT_CORE_B_OR_17_U_4785',
+      name: 'Jeanne d’Arc',
+    });
+    expect(unhydrated.element.querySelector('.ac-card-cost')).toBeNull();
+    expect(unhydrated.element.querySelector('.ac-card-biomes')).toBeNull();
+    expect(unhydrated.element.querySelector('.ac-card-effects')).toBeNull();
+    unhydrated.cleanup();
+  });
+
+  it('highlights Rare divergences in gold for costs, biomes, nested icons/numbers/keywords, and commonCard diffs', () => {
+    // 1. Nested tokens inside #...# preserve bold keywords, icons, and circled digits with gold styling
+    const lines = effectLines('#{D} : [Ravitaillez Épuisé].# (Défaussez-moi de la Réserve pour ça.)');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].some((p) => p.kind === 'icon' && p.title === 'Discard from Reserve' && p.gold)).toBe(true);
+    expect(lines[0].some((p) => p.kind === 'text' && p.text === 'Ravitaillez Épuisé' && p.bold && p.gold)).toBe(true);
+    expect(lines[0].some((p) => p.kind === 'text' && p.text.includes('Défaussez-moi') && p.italic && !p.gold)).toBe(true);
+
+    const numLines = effectLines('Base Cost #{2} or less.#');
+    expect(numLines[0].some((p) => p.kind === 'number' && p.text === '2' && p.gold)).toBe(true);
+
+    // Unmatched stray '#' stays literal and never turns following text gold
+    const stray = effectLines('Card #1 gains [Ancré].');
+    expect(stray[0].every((p) => !p.gold)).toBe(true);
+
+    // Nested parentheses inside reminders preserve italic after the inner closing ')'
+    const nestedParen = effectLines('(Épuisez-le ({T}) puis continuez.)');
+    expect(nestedParen[0].some((p) => p.kind === 'text' && p.text.includes('puis continuez') && p.italic)).toBe(true);
+
+    // Highlighted Rare Feat [Completed] line (leading '#') still splits into the bottom echo bar
+    const rareFeat = renderCardElement(
+      {
+        reference: 'ALT_EOLE_B_LY_121_R1',
+        name: 'Enfumez-les',
+        cardType: { reference: 'LANDMARK_PERMANENT', name: 'Repère Permanent' },
+        cardSubTypes: [{ reference: 'FEAT', name: 'Prouesse' }],
+        cardRarity: { reference: 'RARE' },
+        mainCost: 2,
+        recallCost: 2,
+        mainEffect: '{J} Piochez une carte.\n#[Accomplie] : Gagnez 2 boosts.#',
+      },
+      { locale: 'fr' },
+    );
+    expect(rareFeat.element.querySelector('.ac-card-echo .b.gold')?.textContent).toBe('Accomplie');
+    rareFeat.cleanup();
+
+    // 2. Explicit #...# displayCosts / displayPowers mark costs and biome values with .is-rare-diff
+    const explicitRare = renderCardElement(
+      {
+        reference: 'ALT_CORE_B_LY_20_R1',
+        name: 'Asmodée',
+        cardType: { reference: 'CHARACTER', name: 'Personnage' },
+        cardRarity: { reference: 'RARE' },
+        mainCost: 5,
+        recallCost: 5,
+        displayCosts: { main: '#5#', recall: '5' },
+        forestPower: 4,
+        mountainPower: 4,
+        oceanPower: 4,
+        displayPowers: { forest: '#4#', mountain: '4', ocean: '#4#' },
+        mainEffect: '{H} #Vous pouvez mettre# une carte de votre main en Réserve.',
+        echoEffect: '#{D} : [Ravitaillez Épuisé].# (Défaussez-moi de la Réserve pour ça.)',
+      },
+      { locale: 'fr' },
+    );
+    expect(explicitRare.element.querySelector('.ac-card-cost--main')?.classList.contains('is-rare-diff')).toBe(true);
+    expect(explicitRare.element.querySelector('.ac-card-cost--recall')?.classList.contains('is-rare-diff')).toBe(false);
+    expect(explicitRare.element.querySelector('.ac-card-biome-row--f')?.classList.contains('is-rare-diff')).toBe(true);
+    expect(explicitRare.element.querySelector('.ac-card-biome-row--m')?.classList.contains('is-rare-diff')).toBe(false);
+    expect(explicitRare.element.querySelector('.ac-card-biome-row--o')?.classList.contains('is-rare-diff')).toBe(true);
+    expect(explicitRare.element.querySelector('.ac-card-effects .gold')?.textContent).toBe('Vous pouvez mettre');
+    expect(explicitRare.element.querySelector('.ac-card-echo .glyph.gold')).not.toBeNull();
+    expect(explicitRare.element.querySelector('.ac-card-echo .b.gold')?.textContent).toBe('Ravitaillez Épuisé');
+    expect(explicitRare.element.querySelector('.ac-card-echo .i.gold')).toBeNull();
+    explicitRare.cleanup();
+
+    // 3. Automatic commonCard diffing (Card Forge live preview / export) highlights stats, main, and echo without reminders
+    const commonCard = {
+      reference: 'ALT_ALIZE_B_LY_33_C',
+      name: 'Le Bonhomme de Neige',
+      cardType: { reference: 'CHARACTER', name: 'Personnage' },
+      cardRarity: { reference: 'COMMON' },
+      mainCost: 2,
+      recallCost: 3,
+      forestPower: 1,
+      mountainPower: 3,
+      oceanPower: 3,
+      mainEffect: '{J} À moins que je ne sois en {O} : Je gagne [Fugace].',
+      echoEffect: '',
+    };
+    const rareFromCommon = renderCardElement(
+      {
+        reference: 'ALT_ALIZE_B_LY_33_R1',
+        name: 'Le Bonhomme de Neige',
+        cardType: { reference: 'CHARACTER', name: 'Personnage' },
+        cardRarity: { reference: 'RARE' },
+        mainCost: 2,
+        recallCost: 2,
+        forestPower: 2,
+        mountainPower: 3,
+        oceanPower: 3,
+        mainEffect: '{J} À moins que je ne sois en {O} : Je gagne [Fugace].',
+        echoEffect: '{D} : [Ravitaillez Épuisé]. (Défaussez-moi de la Réserve pour ça.)',
+      },
+      { locale: 'fr', commonCard },
+    );
+    expect(rareFromCommon.element.querySelector('.ac-card-cost--main')?.classList.contains('is-rare-diff')).toBe(false);
+    expect(rareFromCommon.element.querySelector('.ac-card-cost--recall')?.classList.contains('is-rare-diff')).toBe(true);
+    expect(rareFromCommon.element.querySelector('.ac-card-biome-row--f')?.classList.contains('is-rare-diff')).toBe(true);
+    expect(rareFromCommon.element.querySelector('.ac-card-biome-row--m')?.classList.contains('is-rare-diff')).toBe(false);
+    expect(rareFromCommon.element.querySelector('.ac-card-effects .gold')).toBeNull();
+    expect(rareFromCommon.element.querySelector('.ac-card-echo .glyph.gold')).not.toBeNull();
+    expect(rareFromCommon.element.querySelector('.ac-card-echo .b.gold')?.textContent).toBe('Ravitaillez Épuisé');
+    expect(rareFromCommon.element.querySelector('.ac-card-echo .i.gold')).toBeNull();
+    rareFromCommon.cleanup();
+
+    // 4. Common/Unique cards never receive Rare-diff stat classes even if commonCard is passed
+    const commonRender = renderCardElement(commonCard, { locale: 'fr', commonCard });
+    expect(commonRender.element.querySelector('.is-rare-diff')).toBeNull();
+    commonRender.cleanup();
   });
 
   it('batches <altered-card> requests via POST /api/cards/batch and emits light-DOM canvas ready marker', async () => {

@@ -94,12 +94,10 @@
   gap: var(--ac-space-2);
 }
 
-.card-reminders-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ac-space-2);
+.card-reminders-block {
+  display: grid;
+  gap: var(--ac-space-1-5);
+  justify-items: center;
 }
 
 .card-detail-reminders {
@@ -135,7 +133,6 @@
 
 .card-effect-gold {
   color: var(--ac-cards-unique);
-  font-weight: 700;
 }
 
 .card-detail-set-val {
