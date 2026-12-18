@@ -31,6 +31,7 @@
           placeholder="Rechercher un fragment existant…"
           (focus)="onFocus()"
           (blur)="onBlur()"
+          (keydown.escape)="onEscape($event)"
           (input)="onInput($any($event.target).value)"
         />
       </div>

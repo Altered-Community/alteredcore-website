@@ -112,7 +112,7 @@
             <label class="ac-field__label" for="cr-alt-set" i18n="@@common.set">Extension</label>
             <select id="cr-alt-set" class="ac-select" [value]="altSetRef()" (change)="altSetRef.set($any($event.target).value)">
               @for (s of store.sortedSets(); track s.reference) {
-                <option [value]="s.reference">{{ s.reference }}</option>
+                <option [value]="s.reference" [selected]="s.reference === altSetRef()">{{ s.reference }}</option>
               }
             </select>
           </div>
@@ -126,9 +126,9 @@
           <div class="ac-field">
             <label class="ac-field__label" for="cr-alt-artist" i18n="@@common.artist">Artiste</label>
             <select id="cr-alt-artist" class="ac-select" [value]="altArtistId()" (change)="altArtistId.set($any($event.target).value)">
-              <option value="">—</option>
+              <option value="" [selected]="altArtistId() === ''">—</option>
               @for (a of store.sortedArtists(); track a.id) {
-                <option [value]="a.id">{{ a.nickName }}</option>
+                <option [value]="a.id" [selected]="'' + a.id === altArtistId()">{{ a.nickName }}</option>
               }
             </select>
           </div>
@@ -193,9 +193,9 @@
               <div class="ac-field">
                 <label class="ac-field__label" for="cr-l3-reprint" i18n="@@forge.reprintOf">Réimpression de (reprintOf)</label>
                 <select id="cr-l3-reprint" class="ac-select" [disabled]="!canEdit()" [value]="l3ReprintOf()" (change)="onReprintChange($any($event.target).value)">
-                  <option value="" i18n="@@forge.ownArt">Illustration propre (pas un reprint)</option>
+                  <option value="" [selected]="l3ReprintOf() === ''" i18n="@@forge.ownArt">Illustration propre (pas un reprint)</option>
                   @for (cand of reprintCandidates(); track cand.reference) {
-                    <option [value]="cand.reference">{{ cand.reference }} ({{ cand.setReference }})</option>
+                    <option [value]="cand.reference" [selected]="cand.reference === l3ReprintOf()">{{ cand.reference }} ({{ cand.setReference }})</option>
                   }
                 </select>
               </div>
@@ -203,9 +203,9 @@
               <div class="ac-field">
                 <label class="ac-field__label" for="cr-l3-artist" i18n="@@common.artist">Artiste</label>
                 <select id="cr-l3-artist" class="ac-select" [disabled]="!canEdit()" [value]="l3ArtistId()" (change)="l3ArtistId.set($any($event.target).value)">
-                  <option value="">—</option>
+                  <option value="" [selected]="l3ArtistId() === ''">—</option>
                   @for (a of store.sortedArtists(); track a.id) {
-                    <option [value]="a.id">{{ a.nickName }}</option>
+                    <option [value]="a.id" [selected]="'' + a.id === l3ArtistId()">{{ a.nickName }}</option>
                   }
                 </select>
               </div>
@@ -438,6 +438,40 @@
                       (picked)="setL2Fragment(line.uid, 'output', $event)"
                     />
                   </div>
+                  @if (line.reminders.length > 0 || (canEdit() && (store.referentials()?.reminders?.length ?? 0) > 0)) {
+                    <div class="cr-line-reminders ac-row ac-row--wrap">
+                      <span class="ac-text-caption ac-text-muted" i18n="@@forge.reminders">Rappels imprimés :</span>
+                      @for (remId of line.reminders; track remId) {
+                        <span class="ac-badge cr-reminder-chip" [title]="reminderLabel(remId)">
+                          <span class="cr-reminder-chip__text">{{ reminderLabel(remId) }}</span>
+                          @if (canEdit()) {
+                            <button
+                              type="button"
+                              class="cr-reminder-chip__remove"
+                              i18n-aria-label="@@forge.removeReminder"
+                              aria-label="Retirer ce rappel"
+                              (click)="removeL2Reminder(line.uid, remId)"
+                            >
+                              <ac-icon name="x" [size]="12" />
+                            </button>
+                          }
+                        </span>
+                      }
+                      @if (canEdit() && (store.referentials()?.reminders?.length ?? 0) > 0) {
+                        <select
+                          class="ac-select cr-reminder-add"
+                          i18n-aria-label="@@forge.addReminderAria"
+                          aria-label="Ajouter un rappel"
+                          (change)="addL2Reminder(line.uid, $any($event.target).value); $any($event.target).value = ''"
+                        >
+                          <option value="" i18n="@@forge.addReminder">+ Ajouter un rappel…</option>
+                          @for (rem of store.referentials()?.reminders ?? []; track rem.id) {
+                            <option [value]="rem.id" [disabled]="line.reminders.includes(rem.id)">{{ reminderLabel(rem.id) }}</option>
+                          }
+                        </select>
+                      }
+                    </div>
+                  }
                 </div>
               } @empty {
                 <p class="ac-text-small ac-text-muted mb-0" i18n="@@effects.noneYet">Aucune capacité.</p>
@@ -529,7 +563,7 @@
               <label class="ac-field__label" for="cr-l1-type" i18n="@@common.cardType">Type de carte</label>
               <select id="cr-l1-type" class="ac-select" [disabled]="!canEdit()" [value]="l1Type()" (change)="l1Type.set($any($event.target).value)">
                 @for (t of store.referentials()?.cardTypes ?? []; track t.reference) {
-                  <option [value]="t.reference">{{ refLabel(t) }}</option>
+                  <option [value]="t.reference" [selected]="t.reference === l1Type()">{{ refLabel(t) }}</option>
                 }
               </select>
             </div>

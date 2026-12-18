@@ -94,6 +94,15 @@ export interface OrganizationEntry {
   name: string;
 }
 
+export interface ReminderEntry {
+  id: string;
+  concept?: string | null;
+  form?: string | null;
+  kind: 'generic' | 'card' | string;
+  position: 'end' | 'inline' | string;
+  text: Record<string, string>;
+}
+
 export interface Referentials {
   factions: RefEntry[];
   cardTypes: RefEntry[];
@@ -103,6 +112,7 @@ export interface Referentials {
   sets: CardSet[];
   organizations: OrganizationEntry[];
   keywords: KeywordEntry[];
+  reminders?: ReminderEntry[];
 }
 
 export interface ArtistEntry {
@@ -175,6 +185,7 @@ export interface CardEffectLine {
   trigger: EffectFragmentRef | null;
   condition: EffectFragmentRef | null;
   output: EffectFragmentRef | null;
+  reminders?: string[] | null;
 }
 
 export interface CardStatus {
@@ -254,6 +265,7 @@ export interface EffectLineInput {
   triggerId: number | null;
   conditionId: number | null;
   effectId: number | null;
+  reminders?: string[] | null;
 }
 
 export function localizedValue(dict: Record<string, string> | undefined | null, uiLang: 'en' | 'fr'): string {
@@ -269,18 +281,48 @@ export function raritySegmentOf(reference: string): string {
 
 export interface ComposableEffectLine {
   slot: 'MAIN_EFFECT' | 'ECHO_EFFECT' | null;
-  trigger: { text: Record<string, string> } | null;
-  condition: { text: Record<string, string> } | null;
-  output: { text: Record<string, string> } | null;
+  trigger: { text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
+  condition: { text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
+  output: { text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
+  reminders?: readonly string[] | null;
 }
 
 const KEYWORD_TOKEN_RE = /(\$?)\[([A-Z0-9_]+)\]/g;
+const TOUGH_KEYWORD_VALUE_RE = /\[TOUGH(?:_[A-Z]+)*_(\d+)\]/;
+const BRACE_NUMBER_RE = /\{(\d+)\}/;
+
+function isEmptySentinel(text: string | undefined): boolean {
+  return text !== undefined && text.trim() === '[]';
+}
 
 function localizedDictValue(dict: Record<string, string> | undefined | null, locale: string): string {
   if (!dict) return '';
   const primary = dict[locale];
   if (primary) return primary;
   return dict['en_US'] || '';
+}
+
+function conceptMatchesKeyword(concept: string, keywordRef: string): boolean {
+  if (keywordRef === concept) return true;
+  if (keywordRef.startsWith(`${concept}_`)) return true;
+  if (concept === 'ASCEND' && keywordRef.includes('ASCEN')) return true;
+  return false;
+}
+
+function extractPlaceholderNumber(rawTexts: readonly string[]): string | null {
+  for (const raw of rawTexts) {
+    const m = TOUGH_KEYWORD_VALUE_RE.exec(raw);
+    if (m) return m[1];
+  }
+  for (const raw of rawTexts) {
+    const m = BRACE_NUMBER_RE.exec(raw);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+function substitutePlaceholder(text: string, value: string | null): string {
+  return value !== null && text.includes('{X}') ? text.replaceAll('{X}', `{${value}}`) : text;
 }
 
 /**
@@ -308,21 +350,119 @@ export function resolveEffectText(
   return `${rendered.trimEnd()}${reminders.map((r) => ` (${r})`).join('')}`;
 }
 
-/** Compose localized `mainEffect` and `echoEffect` maps from ability lines. */
+interface RenderedPart {
+  isTrigger: boolean;
+  raw: string;
+  rendered: string;
+}
+
+function tryInsertInline(
+  parts: readonly RenderedPart[],
+  mutableRendered: string[],
+  reminder: ReminderEntry,
+  resolvedText: string,
+  locale: string,
+  kwMap: ReadonlyMap<string, KeywordEntry>,
+): boolean {
+  const insertion = ` (${resolvedText.trim()})`;
+  if (reminder.concept) {
+    for (let i = 0; i < parts.length; i++) {
+      const raw = parts[i].raw;
+      KEYWORD_TOKEN_RE.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = KEYWORD_TOKEN_RE.exec(raw)) !== null) {
+        const tokenRef = match[2];
+        if (!conceptMatchesKeyword(reminder.concept, tokenRef)) continue;
+        const kw = kwMap.get(tokenRef);
+        if (!kw) continue;
+        const display = localizedDictValue(kw.displayWeb ?? kw.name, locale);
+        if (!display) continue;
+        const renderedToken = `[${display}]`;
+        const idx = mutableRendered[i].indexOf(renderedToken);
+        if (idx < 0) continue;
+        const afterToken = idx + renderedToken.length;
+        const remainder = mutableRendered[i].slice(afterToken).replace(/^[.,:;\s\u00a0]+/, '');
+        const hasMoreParts = i < parts.length - 1;
+        if (!parts[i].isTrigger && remainder.length === 0 && !hasMoreParts) continue;
+        mutableRendered[i] = `${mutableRendered[i].slice(0, afterToken)}${insertion}${mutableRendered[i].slice(afterToken)}`;
+        return true;
+      }
+    }
+  }
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i].isTrigger) continue;
+    const dashIdx = mutableRendered[i].lastIndexOf('—');
+    if (dashIdx <= 0) continue;
+    let insertAt = dashIdx;
+    while (insertAt > 0 && /\s/.test(mutableRendered[i][insertAt - 1])) insertAt--;
+    mutableRendered[i] = `${mutableRendered[i].slice(0, insertAt)}${insertion}${mutableRendered[i].slice(insertAt)}`;
+    return true;
+  }
+  return false;
+}
+
+/** Compose localized `mainEffect` and `echoEffect` maps from ability lines (including printed reminders). */
 export function composeEffectTexts(
   lines: readonly ComposableEffectLine[],
   keywords: readonly KeywordEntry[] = [],
+  remindersCatalog: readonly ReminderEntry[] = [],
 ): { mainEffect: Record<string, string>; echoEffect: Record<string, string> } {
   const kwMap = new Map(keywords.map((k) => [k.reference, k]));
+  const remMap = new Map(remindersCatalog.map((r) => [r.id, r]));
   const mainEffect: Record<string, string> = {};
   const echoEffect: Record<string, string> = {};
 
-  const joinLine = (line: ComposableEffectLine, loc: string): string =>
-    [line.trigger, line.condition, line.output]
-      .filter((part): part is { text: Record<string, string> } => !!part)
-      .map((part) => resolveEffectText(localizedDictValue(part.text, loc), loc, kwMap))
-      .filter((part) => part.trim().length > 0)
-      .join(' ');
+  const joinLine = (line: ComposableEffectLine, loc: string): string => {
+    const rawEntries: { isTrigger: boolean; raw: string }[] = [];
+    const slots: { isTrigger: boolean; part: { text: Record<string, string> } | null }[] = [
+      { isTrigger: true, part: line.trigger },
+      { isTrigger: false, part: line.condition },
+      { isTrigger: false, part: line.output },
+    ];
+    for (const s of slots) {
+      if (!s.part) continue;
+      const raw = localizedDictValue(s.part.text, loc);
+      if (!isEmptySentinel(raw) && raw.trim().length > 0) {
+        rawEntries.push({ isTrigger: s.isTrigger, raw });
+      }
+    }
+
+    const lineReminders = (line.reminders ?? [])
+      .map((id) => remMap.get(id))
+      .filter((r): r is ReminderEntry => !!r);
+
+    if (rawEntries.length === 0 && lineReminders.length === 0) return '';
+
+    const renderedParts: RenderedPart[] = [];
+    for (const entry of rawEntries) {
+      const rendered = resolveEffectText(entry.raw, loc, kwMap);
+      if (rendered.trim().length > 0) {
+        renderedParts.push({ isTrigger: entry.isTrigger, raw: entry.raw, rendered });
+      }
+    }
+    if (renderedParts.length === 0 && lineReminders.length === 0) return '';
+    if (lineReminders.length === 0) {
+      return renderedParts.map((p) => p.rendered).join(' ');
+    }
+
+    const placeholderVal = extractPlaceholderNumber(rawEntries.map((r) => r.raw));
+    const mutableRendered = renderedParts.map((p) => p.rendered);
+    const endTexts: string[] = [];
+
+    for (const reminder of lineReminders) {
+      const rawRem = localizedDictValue(reminder.text, loc);
+      if (!rawRem.trim()) continue;
+      const resolved = substitutePlaceholder(rawRem, placeholderVal);
+      if (reminder.position === 'inline' && tryInsertInline(renderedParts, mutableRendered, reminder, resolved, loc, kwMap)) {
+        continue;
+      }
+      endTexts.push(resolved.trim());
+    }
+
+    const lineText = mutableRendered.join(' ').trimEnd();
+    if (endTexts.length === 0) return lineText;
+    return lineText ? `${lineText} (${endTexts.join(' ')})` : `(${endTexts.join(' ')})`;
+  };
 
   for (const loc of CARD_LOCALES) {
     const mainLines = lines

@@ -68,9 +68,9 @@
           <div class="ac-field">
             <label class="ac-field__label" for="cr-cards-type" i18n="@@common.cardType">Type de carte</label>
             <select id="cr-cards-type" class="ac-select" [value]="typeFilter()" (change)="onTypeChange($any($event.target).value)">
-              <option value="" i18n="@@cards.allTypes">Tous les types</option>
+              <option value="" [selected]="typeFilter() === ''" i18n="@@cards.allTypes">Tous les types</option>
               @for (t of store.referentials()?.cardTypes ?? []; track t.reference) {
-                <option [value]="t.reference">{{ refLabel(t) }}</option>
+                <option [value]="t.reference" [selected]="t.reference === typeFilter()">{{ refLabel(t) }}</option>
               }
             </select>
           </div>

@@ -27,7 +27,7 @@
             (change)="onSetOrFactionChange($any($event.target).value, undefined)"
           >
             @for (s of setsOrdered(); track s.reference) {
-              <option [value]="s.reference">
+              <option [value]="s.reference" [selected]="s.reference === setReference()">
                 {{ s.reference }} — {{ refLabel(s) }} ({{ s.origin === 'FanContent' ? 'FAN' : 'ALT' }})
               </option>
             }
@@ -43,7 +43,7 @@
             (change)="onSetOrFactionChange(undefined, $any($event.target).value)"
           >
             @for (f of store.referentials()?.factions ?? []; track f.reference) {
-              <option [value]="f.reference">{{ refLabel(f) }} ({{ f.reference }})</option>
+              <option [value]="f.reference" [selected]="f.reference === factionReference()">{{ refLabel(f) }} ({{ f.reference }})</option>
             }
           </select>
         </div>
@@ -86,7 +86,7 @@
             (change)="productReference.set($any($event.target).value)"
           >
             @for (p of store.referentials()?.products ?? []; track p.reference) {
-              <option [value]="p.reference">{{ p.reference }} — {{ refLabel(p) }}</option>
+              <option [value]="p.reference" [selected]="p.reference === productReference()">{{ p.reference }} — {{ refLabel(p) }}</option>
             }
           </select>
         </div>
@@ -100,7 +100,7 @@
             (change)="cardTypeReference.set($any($event.target).value)"
           >
             @for (t of store.referentials()?.cardTypes ?? []; track t.reference) {
-              <option [value]="t.reference">{{ refLabel(t) }}</option>
+              <option [value]="t.reference" [selected]="t.reference === cardTypeReference()">{{ refLabel(t) }}</option>
             }
           </select>
         </div>
@@ -286,9 +286,9 @@
         <div class="ac-field">
           <label class="ac-field__label" for="cr-new-artist" i18n="@@common.artist">Artiste</label>
           <select id="cr-new-artist" class="ac-select" [value]="artistId()" (change)="artistId.set($any($event.target).value)">
-            <option value="">—</option>
+            <option value="" [selected]="artistId() === ''">—</option>
             @for (a of store.sortedArtists(); track a.id) {
-              <option [value]="a.id">{{ a.nickName }}</option>
+              <option [value]="a.id" [selected]="'' + a.id === artistId()">{{ a.nickName }}</option>
             }
           </select>
         </div>
@@ -329,6 +329,6 @@
   </div>
 
   <aside class="cr-forge-aside">
-    <ac-card-preview [card]="previewInput()" />
+    <ac-card-preview [card]="previewInput()" [allowCdnFallback]="false" />
   </aside>
 </div>

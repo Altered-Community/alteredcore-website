@@ -3,9 +3,11 @@ import { CardApiService } from '../../../core/card-api.service';
 import {
   CARD_LOCALES,
   localizedValue,
+  resolveEffectText,
   type CardLocale,
   type EffectFragmentItem,
   type EffectFragmentUsage,
+  type KeywordEntry,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
@@ -66,6 +68,9 @@ export class EffectsSection {
 
   protected readonly canEdit = computed(() => !!this.store.context()?.sections.effects.canEdit);
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.total() / Math.max(1, this.pageSize()))));
+  private readonly keywordsByRef = computed<ReadonlyMap<string, KeywordEntry>>(
+    () => new Map((this.store.referentials()?.keywords ?? []).map((k) => [k.reference, k])),
+  );
 
   constructor() {
     void this.loadList();
@@ -131,7 +136,11 @@ export class EffectsSection {
   }
 
   protected previewText(item: EffectFragmentItem): string {
-    return localizedValue(item.text, this.store.uiLang()) || `#${item.idGd}`;
+    const uiLang = this.store.uiLang();
+    const raw = localizedValue(item.text, uiLang);
+    if (!raw) return `#${item.idGd}`;
+    const locale = uiLang === 'fr' ? 'fr_FR' : 'en_US';
+    return resolveEffectText(raw, locale, this.keywordsByRef()) || raw;
   }
 
   protected async saveFragment(): Promise<void> {

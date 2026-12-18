@@ -92,7 +92,11 @@ export class CreateFamily {
   protected readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
 
   protected readonly previewInput = computed<CardRenderInput>(() => {
-    const { mainEffect, echoEffect } = composeEffectTexts(this.lines(), this.store.referentials()?.keywords);
+    const { mainEffect, echoEffect } = composeEffectTexts(
+      this.lines(),
+      this.store.referentials()?.keywords,
+      this.store.referentials()?.reminders,
+    );
     const artistNum = this.artistId() ? Number(this.artistId()) : null;
     return {
       reference: this.computedReference(),

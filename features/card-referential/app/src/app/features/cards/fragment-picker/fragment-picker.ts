@@ -74,6 +74,12 @@ export class FragmentPicker {
     setTimeout(() => this.open.set(false), 160);
   }
 
+  protected onEscape(event: Event): void {
+    if (!this.open()) return;
+    event.stopPropagation();
+    this.open.set(false);
+  }
+
   protected choose(item: EffectFragmentItem): void {
     this.open.set(false);
     this.query.set('');

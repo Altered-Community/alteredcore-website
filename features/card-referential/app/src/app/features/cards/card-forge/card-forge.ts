@@ -40,6 +40,7 @@ interface EditableEffectLine {
   trigger: PickedFragment | null;
   condition: PickedFragment | null;
   output: PickedFragment | null;
+  reminders: string[];
 }
 
 @Component({
@@ -213,7 +214,11 @@ export class CardForge {
 
   protected readonly previewInput = computed<CardRenderInput>(() => {
     const pr = this.activePrint();
-    const { mainEffect, echoEffect } = composeEffectTexts(this.l2Lines(), this.store.referentials()?.keywords);
+    const { mainEffect, echoEffect } = composeEffectTexts(
+      this.l2Lines(),
+      this.store.referentials()?.keywords,
+      this.store.referentials()?.reminders,
+    );
     const artistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
     const setRef = pr?.setReference ?? '';
     return {
@@ -302,12 +307,33 @@ export class CardForge {
     if (slot === 'ECHO_EFFECT' && this.hasEchoLine()) return;
     this.l2Lines.update((cur) => [
       ...cur,
-      { uid: this.nextLineUid++, slot, trigger: null, condition: null, output: null },
+      { uid: this.nextLineUid++, slot, trigger: null, condition: null, output: null, reminders: [] },
     ]);
   }
 
   protected setL2Fragment(uid: number, part: 'trigger' | 'condition' | 'output', val: PickedFragment | null): void {
     this.l2Lines.update((cur) => cur.map((l) => (l.uid === uid ? { ...l, [part]: val } : l)));
+  }
+
+  protected addL2Reminder(uid: number, reminderId: string): void {
+    const clean = reminderId.trim();
+    if (!clean) return;
+    this.l2Lines.update((cur) =>
+      cur.map((l) => (l.uid === uid && !l.reminders.includes(clean) ? { ...l, reminders: [...l.reminders, clean] } : l)),
+    );
+  }
+
+  protected removeL2Reminder(uid: number, reminderId: string): void {
+    this.l2Lines.update((cur) =>
+      cur.map((l) => (l.uid === uid ? { ...l, reminders: l.reminders.filter((r) => r !== reminderId) } : l)),
+    );
+  }
+
+  protected reminderLabel(id: string): string {
+    const rem = this.store.referentials()?.reminders?.find((r) => r.id === id);
+    if (!rem) return id;
+    const text = localizedValue(rem.text, this.store.uiLang());
+    return text ? `${id} · ${text}` : id;
   }
 
   protected moveL2Line(idx: number, delta: -1 | 1): void {
@@ -434,6 +460,7 @@ export class CardForge {
         triggerId: l.trigger?.id ?? null,
         conditionId: l.condition?.id ?? null,
         effectId: l.output?.id ?? null,
+        reminders: l.reminders.length > 0 ? [...l.reminders] : null,
       });
     }
     const alsoApplyTo: string[] = [];
@@ -586,13 +613,15 @@ export class CardForge {
       triggerId: e.trigger?.id ?? null,
       conditionId: e.condition?.id ?? null,
       effectId: e.output?.id ?? null,
+      reminders: (e.reminders ?? []).join(';'),
     }));
     if (prevLines.length !== nextLines.length) return true;
     return prevLines.some(
       (p, i) =>
         p.triggerId !== nextLines[i].triggerId ||
         p.conditionId !== nextLines[i].conditionId ||
-        p.effectId !== nextLines[i].effectId,
+        p.effectId !== nextLines[i].effectId ||
+        p.reminders !== (nextLines[i].reminders ?? []).join(';'),
     );
   }
 
@@ -730,6 +759,7 @@ export class CardForge {
         trigger: e.trigger ? { ...e.trigger, slot: e.slot } : null,
         condition: e.condition ? { ...e.condition } : null,
         output: e.output ? { ...e.output } : null,
+        reminders: [...(e.reminders ?? [])],
       })),
     );
 

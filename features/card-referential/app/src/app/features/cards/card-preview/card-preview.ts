@@ -45,6 +45,7 @@ export class CardPreview implements OnDestroy {
 
   readonly card = input.required<CardRenderInput>();
   readonly artUrl = input<string | null>(null);
+  readonly allowCdnFallback = input<boolean>(true);
   readonly editableArt = input<boolean>(false);
   readonly statusLabel = input<string>('');
   readonly statusTone = input<'green' | 'orange' | 'neutral'>('neutral');
@@ -82,6 +83,7 @@ export class CardPreview implements OnDestroy {
       const structural = this.structuralCard();
       const lang = this.activeLang();
       const art = this.artUrl();
+      const allowCdn = this.allowCdnFallback();
       if (!container) return;
 
       this.activeHandle?.cleanup();
@@ -94,13 +96,14 @@ export class CardPreview implements OnDestroy {
 
       const initialArtConfig = untracked(() => this.artConfig());
       const inputCard: CardRenderInput = { ...structural, artConfig: initialArtConfig };
+      const effectiveArt = art ?? (allowCdn ? undefined : `${assetsBaseUrl}/img/ALT_OFFICIAL_CARDBACK.png`);
 
       const handle = renderCardElement(this.renderer.toCardRenderData(inputCard), {
         locale: lang,
         assetsBaseUrl,
         cdnUrl: ctx?.cdnUrl || this.host.services.cdn || undefined,
         communityCdnUrl: ctx?.communityCdnUrl || ctx?.cdnUrl || undefined,
-        illustrationSource: art ?? undefined,
+        illustrationSource: effectiveArt,
         bgTransform: initialArtConfig,
         setLogoSource: inputCard.setLogoUrl,
         qrNonce: false,

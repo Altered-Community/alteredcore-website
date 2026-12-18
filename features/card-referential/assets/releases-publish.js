@@ -10,7 +10,7 @@
   'use strict';
 
   const PREVIEW_LANGS = ['en', 'fr', 'es', 'de', 'it'];
-  const DEFAULT_ART_CONFIG = { zoom: 1, x: 0, y: 0, flipX: false };
+  const DEFAULT_ART_CONFIG = { zoom: 100, x: 50, y: 50, flipX: false };
 
   const form = document.getElementById('cr-publish-form');
   if (!form) return;

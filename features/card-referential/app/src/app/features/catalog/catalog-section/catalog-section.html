@@ -61,7 +61,7 @@
                         <span class="ac-text-caption ac-text-muted">—</span>
                       }
                     </td>
-                    <td>
+                    <td class="cr-code-cell">
                       <button type="button" class="cr-link-btn" (click)="openEditSet(s)">
                         <code>{{ s.reference }}</code>
                       </button>
@@ -110,7 +110,7 @@
                   <label class="ac-field__label" for="cr-set-org" i18n="@@catalog.org">Organisation</label>
                   <select id="cr-set-org" class="ac-select" [disabled]="!canEdit()" [value]="setOrg()" (change)="setOrg.set($any($event.target).value)">
                     @for (o of store.sortedOrganizations(); track o.reference) {
-                      <option [value]="o.reference">{{ o.name }} ({{ o.reference }})</option>
+                      <option [value]="o.reference" [selected]="o.reference === setOrg()">{{ o.name }} ({{ o.reference }})</option>
                     }
                   </select>
                 </div>

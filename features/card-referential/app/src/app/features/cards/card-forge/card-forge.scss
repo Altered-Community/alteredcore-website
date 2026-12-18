@@ -15,6 +15,17 @@
   }
 }
 
+.cr-forge-aside {
+  position: sticky;
+  top: var(--ac-space-4);
+}
+
+@media (max-width: 1199.98px) {
+  .cr-forge-aside {
+    position: static;
+  }
+}
+
 .cr-grid-2 {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
@@ -176,6 +187,42 @@
   border: 1px solid var(--ac-color-border);
   border-radius: var(--ac-radius-md);
   background: var(--ac-color-bg-subtle);
+}
+
+.cr-line-reminders {
+  gap: var(--ac-space-1-5);
+  align-items: center;
+  padding-top: var(--ac-space-1);
+  border-top: 1px solid var(--ac-color-divider);
+}
+
+.cr-reminder-chip {
+  max-width: 100%;
+  gap: var(--ac-space-1);
+}
+
+.cr-reminder-chip__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 34ch;
+}
+
+.cr-reminder-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cr-reminder-add {
+  width: auto;
+  max-width: 240px;
+  height: var(--ac-control-sm);
 }
 
 .cr-reason-inline {
