@@ -120,6 +120,10 @@
   flex-wrap: wrap;
 }
 
+.tr-filter-select {
+  min-width: 170px;
+}
+
 .tr-standing-row {
   &.is-active {
     background: var(--ac-color-primary-soft);

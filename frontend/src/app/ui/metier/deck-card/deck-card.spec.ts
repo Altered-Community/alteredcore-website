@@ -40,4 +40,16 @@ describe('AcDeckCard (NUM-001)', () => {
     expect(img?.getAttribute('width')).toBe('18');
     expect(img?.getAttribute('height')).toBe('18');
   });
+
+  it('forwards eager to ac-card-art so above-the-fold deck cards render hero art immediately', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(AcDeckCard);
+    fixture.componentRef.setInput('deck', SAMPLE_DECK);
+    fixture.componentRef.setInput('eager', true);
+    fixture.detectChanges();
+
+    const heroImg = (fixture.nativeElement as HTMLElement).querySelector<HTMLImageElement>('ac-card-art img');
+    expect(heroImg).not.toBeNull();
+    expect(heroImg?.getAttribute('src')).toContain('ALT_CORE_B_AX_01_C.webp');
+  });
 });

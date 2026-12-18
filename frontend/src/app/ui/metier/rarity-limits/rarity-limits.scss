@@ -5,7 +5,11 @@
   flex-shrink: 0;
 }
 :host(.dense) {
-  gap: var(--ac-space-1);
+  gap: 3px;
+}
+:host(.dense) ac-badge {
+  padding: 0 4px;
+  font-size: var(--ac-font-size-micro);
 }
 img {
   height: 13px;
@@ -13,5 +17,5 @@ img {
   display: block;
 }
 :host(.dense) img {
-  height: 10px;
+  height: 9px;
 }

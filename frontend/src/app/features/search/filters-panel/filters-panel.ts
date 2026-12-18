@@ -34,6 +34,9 @@ export class FiltersPanel {
   private readonly formats = inject(FormatsService);
   readonly source = input<CardSource>('all');
   readonly mode = input<'aside' | 'sheet'>('aside');
+  /** Overrides whether the name input is shown inside the panel (defaults to true in `aside`, false in `sheet`). */
+  readonly showNameSearch = input<boolean | null>(null);
+  protected readonly showName = computed(() => this.showNameSearch() ?? this.mode() === 'aside');
   /** Editor: the deck's format, for the « légales » filter of the account tabs. */
   readonly format = input<DeckFormat | null>(null);
   /** Card browser only: the editor locks the faction to the hero's. */

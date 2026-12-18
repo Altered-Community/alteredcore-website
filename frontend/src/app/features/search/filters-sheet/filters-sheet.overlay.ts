@@ -14,6 +14,8 @@ export interface FiltersSheetData {
   format?: DeckFormat | null;
   filters: SearchFilters;
   factionFilter?: boolean;
+  /** True on medium viewports where the compact search head is not rendered above the sheet. */
+  showNameSearch?: boolean;
 }
 
 const SOURCE_LABEL: Record<CardSource, string> = {

@@ -139,14 +139,14 @@
     gap: var(--ac-space-1-5);
   }
 
-  .bar-actions.row {
+  .bar-actions.bar-actions--row {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     min-width: 294px;
   }
 
-  .bar-actions.row > .ac-skeleton {
+  .bar-actions.bar-actions--row > .ac-skeleton {
     flex-shrink: 0;
   }
 
@@ -307,7 +307,7 @@
   align-items: flex-start;
   justify-content: center;
   gap: 3px;
-  padding: 0 var(--ac-space-1);
+  padding: 0 2px;
   border: 0;
   border-radius: var(--ac-radius-md);
   background: none;

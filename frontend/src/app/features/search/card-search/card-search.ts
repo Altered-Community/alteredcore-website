@@ -212,6 +212,9 @@ export class CardSearch {
   /** Width of the results and gap between cards, measured; 0 until the first measure. */
   private readonly gridWidth = signal(0);
   private readonly gridGap = signal(8);
+  /** Width of the search host container (0 until measured); switches source tabs to short labels before they overflow. */
+  private readonly hostWidth = signal(0);
+  protected readonly useShortTabs = computed(() => this.bp.compact() || (this.hostWidth() > 0 && this.hostWidth() < 740));
   protected readonly minColumns = MIN_COLUMNS;
   /** Uniques are read: the grid keeps at most 7 columns on every tab that includes Uniques. */
   protected readonly readable = computed(
@@ -387,6 +390,7 @@ export class CardSearch {
       const measure = () => {
         const style = getComputedStyle(results);
         this.gridWidth.set(Math.round(results.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)));
+        this.hostWidth.set(Math.round(this.el.clientWidth));
         const grid = results.querySelector<HTMLElement>('ac-virtual-grid');
         const gap = grid ? parseFloat(getComputedStyle(grid).columnGap) : NaN;
         if (Number.isFinite(gap)) this.gridGap.set(gap);
@@ -395,6 +399,7 @@ export class CardSearch {
       if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(measure);
       observer.observe(results);
+      observer.observe(this.el);
       this.destroyRef.onDestroy(() => observer.disconnect());
     }, { injector: this.injector });
 
@@ -621,6 +626,7 @@ export class CardSearch {
       format: this.search.format(),
       filters: this.draft(),
       factionFilter: this.browse(),
+      showNameSearch: !this.bp.compact(),
     })
       .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((f) => {
