@@ -105,6 +105,23 @@
 .cr-inline-drawer {
   padding-top: var(--ac-space-2);
   border-top: 1px solid var(--ac-color-divider);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cr-alt-art-drawer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--ac-space-3);
+  align-items: end;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+.cr-alt-art-drawer__actions {
+  justify-content: flex-end;
 }
 
 .cr-impact-bar {

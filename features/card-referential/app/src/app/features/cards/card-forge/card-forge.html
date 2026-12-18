@@ -96,7 +96,7 @@
       </div>
 
       @if (showR2Picker()) {
-        <div class="cr-inline-drawer ac-row">
+        <div class="cr-inline-drawer ac-row ac-row--wrap">
           <span class="ac-text-small" i18n="@@forge.chooseR2Faction">Faction hors-faction pour R2 :</span>
           @for (f of outOfFactionChoices(); track f.reference) {
             <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="creatingVariant()" (click)="quickAddVariant('R2', f.reference)">
@@ -107,7 +107,7 @@
       }
 
       @if (showAltArtForm()) {
-        <div class="cr-inline-drawer ac-row ac-row--wrap">
+        <div class="cr-inline-drawer cr-alt-art-drawer">
           <div class="ac-field">
             <label class="ac-field__label" for="cr-alt-set" i18n="@@common.set">Extension</label>
             <select id="cr-alt-set" class="ac-select" [value]="altSetRef()" (change)="altSetRef.set($any($event.target).value)">
@@ -132,12 +132,14 @@
               }
             </select>
           </div>
-          <button type="button" class="ac-button ac-button--sm" [disabled]="creatingVariant()" (click)="submitAltArt()" i18n="@@common.create">
-            Créer
-          </button>
-          <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="showAltArtForm.set(false)" i18n="@@common.cancel">
-            Annuler
-          </button>
+          <div class="cr-alt-art-drawer__actions ac-row">
+            <button type="button" class="ac-button ac-button--sm" [disabled]="creatingVariant()" (click)="submitAltArt()" i18n="@@common.create">
+              Créer
+            </button>
+            <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="showAltArtForm.set(false)" i18n="@@common.cancel">
+              Annuler
+            </button>
+          </div>
         </div>
       }
     </div>

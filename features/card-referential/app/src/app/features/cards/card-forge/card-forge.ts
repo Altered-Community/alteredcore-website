@@ -594,6 +594,9 @@ export class CardForge {
     if (!this.renderer.hasUniversalRenderer()) return;
     let artSource: Blob | null = file;
     if (!artSource) {
+      if (!reprint && !pr.hasCommunityImages && pr.reference.toUpperCase().startsWith('FAN_')) {
+        return;
+      }
       const artRes = await fetch(this.api.sourceArtProxyUrl(reprint || pr.reference), {
         credentials: 'same-origin',
       });
