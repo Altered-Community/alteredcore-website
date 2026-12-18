@@ -34,33 +34,37 @@
 
     <div class="ac-row ac-row--wrap">
       @if (b.cardFamilyId) {
-        <a class="ac-button ac-button--secondary ac-button--sm" [href]="cardForgeUrl(b.cardFamilyId, b.printReference)">
+        <a
+          class="ac-button ac-button--secondary ac-button--sm"
+          [href]="cardForgeUrl(b.cardFamilyId, b.printReference)"
+          (click)="nav.openFamilyFromLink($event, b.cardFamilyId, b.printReference)"
+        >
           <ac-icon name="layers" [size]="14" />
           <ng-container i18n="@@history.openInForge">Ouvrir dans l’éditeur</ng-container>
         </a>
       }
       @if (b.reversible) {
-        @if (canEditSections(b.owningSections)) {
+        @if (canEditDomains(b.owningDomains)) {
           <button
             type="button"
             class="ac-button ac-button--secondary ac-button--sm"
             [disabled]="checkingRevert() || executingRevert()"
             (click)="
-              b.batchId && b.changes.length > 1
+              b.batchId && b.changeCount > 1
                 ? startRevert('batch', b.batchId, b.targetLabel)
                 : startRevert('change', b.primaryChangeId, b.targetLabel)
             "
           >
             <ac-icon name="rotate-ccw" [size]="14" />
             @if (b.isDraft) {
-              @if (b.changes.length > 1) {
-                <ng-container i18n="@@history.discardDraftBatch">Annuler le brouillon ({{ b.changes.length }})</ng-container>
+              @if (b.changeCount > 1) {
+                <ng-container i18n="@@history.discardDraftBatch">Annuler le brouillon ({{ b.changeCount }})</ng-container>
               } @else {
                 <ng-container i18n="@@history.discardDraft">Annuler le brouillon</ng-container>
               }
             } @else {
-              @if (b.changes.length > 1) {
-                <ng-container i18n="@@history.revertBatch">Annuler toute l’action ({{ b.changes.length }})</ng-container>
+              @if (b.changeCount > 1) {
+                <ng-container i18n="@@history.revertBatch">Annuler toute l’action ({{ b.changeCount }})</ng-container>
               } @else {
                 <ng-container i18n="@@history.revertSingle">Annuler (Revert)</ng-container>
               }
@@ -137,7 +141,7 @@
           <div class="ac-notice ac-notice--danger" role="alert">
             <ac-icon name="circle-alert" />
             <div class="ac-stack ac-stack--sm cr-conflict-body">
-              <p class="ac-notice__title" i18n="@@history.conflictTitle">Annulation bloquée par des modifications plus récentes</p>
+              <p class="ac-notice__title">{{ conflictHeadline(conflict.errorCode) }}</p>
               <p class="cr-no-margin">{{ conflict.message }}</p>
 
               @if (conflict.conflictingFields.length > 0) {
@@ -196,11 +200,14 @@
         } @else if (!outcome.ok) {
           <div class="ac-notice ac-notice--warning" role="alert">
             <ac-icon name="circle-alert" />
-            <div>
+            <div class="ac-stack ac-stack--sm">
               @if (outcome.error) {
                 <p class="cr-no-margin">{{ outcome.error }}</p>
               } @else {
                 <p class="cr-no-margin" i18n="@@history.revertUnexpectedError">Impossible d’annuler cette modification.</p>
+              }
+              @if (outcome.missingDomains && outcome.missingDomains.length > 0) {
+                <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@history.missingDomainsLabel">Domaines requis manquants : {{ formatMissingDomains(outcome.missingDomains) }}</p>
               }
             </div>
           </div>
@@ -217,6 +224,9 @@
               }
               @if (outcome.errataRestored.nonUniqueCount > 0 || outcome.errataRestored.uniqueCount > 0) {
                 <p class="ac-text-small cr-no-margin" i18n="@@history.confirmErrataRestore">Le statut « Erratée » sera aussi restauré sur {{ outcome.errataRestored.nonUniqueCount }} édition(s) et {{ outcome.errataRestored.uniqueCount }} unique(s).</p>
+              }
+              @if (outcome.visualsMarkedStale > 0) {
+                <p class="ac-text-small cr-no-margin" i18n="@@history.confirmStaleVisuals">{{ outcome.visualsMarkedStale }} visuel(s) communautaire(s) seront marqué(s) à régénérer.</p>
               }
             </div>
           </div>
@@ -267,6 +277,12 @@
   </div>
 
   <!-- Individual changes inside this action / batch -->
+  @if (b.changeCount > b.changes.length) {
+    <div class="ac-notice" role="status">
+      <ac-icon name="circle-alert" />
+      <p class="ac-text-small cr-no-margin" i18n="@@history.batchTruncatedNotice">Aperçu tronqué : affichage de {{ b.changes.length }} ligne(s) sur {{ b.changeCount }} au total. Les totaux et le revert couvrent bien l’ensemble du lot.</p>
+    </div>
+  }
   <div class="ac-stack ac-stack--sm">
     @for (item of displayedChanges(); track item.id) {
       <article class="cr-change-card ac-stack ac-stack--sm" [class.cr-change-card--focused]="focusChangeId() === item.id">
@@ -293,7 +309,7 @@
           </div>
 
           <div class="ac-row">
-            @if (b.changes.length > 1 && item.reversible && hasEditPerm(item.owningSection)) {
+            @if (b.changeCount > 1 && item.reversible && hasEditPerm(item.owningDomain)) {
               <button
                 type="button"
                 class="ac-button ac-button--ghost ac-button--sm"

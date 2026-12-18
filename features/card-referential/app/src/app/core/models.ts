@@ -18,6 +18,8 @@ export type ChangeCategory = 'form' | 'rewording' | 'correction' | 'balancing';
 export type ErrataMode = 'auto' | 'forceTrue' | 'forceFalse';
 export type HistoryDomain = 'cards' | 'effects' | 'catalog' | 'lore_rulings' | 'formats_banlists';
 export type HistoryStatusFilter = '' | 'draft' | 'published' | 'reverted';
+export type HistoryLifecycleFilter = '' | 'draft' | 'published';
+export type HistoryRevertStateFilter = '' | 'active' | 'reverted' | 'revert_action';
 export type HistorySourceFilter = '' | 'admin' | 'import';
 
 export interface SectionPerm {
@@ -312,7 +314,7 @@ export interface ChangeHistoryItemDto {
   releaseVersion: number | null;
   domain: HistoryDomain;
   cardLevel: 1 | 2 | 3 | null;
-  owningSection: string;
+  owningDomain: string;
   reversible: boolean;
   revertDisabledReason: string | null;
   cardFamilyId: number | null;
@@ -339,7 +341,7 @@ export interface HistoryActionGroupDto {
   releaseVersion: number | null;
   domain: HistoryDomain;
   cardLevel: 1 | 2 | 3 | null;
-  owningSections: string[];
+  owningDomains: string[];
   isDraft: boolean;
   isReverted: boolean;
   isRevertAction: boolean;
@@ -371,6 +373,7 @@ export interface HistoryQueryParams {
   entityType?: string | null;
   entityKey?: string | null;
   status?: string | null;
+  revertState?: string | null;
   releaseVersion?: number | null;
   category?: string | null;
   actorId?: string | null;
@@ -432,12 +435,13 @@ export interface RevertOutcomeDto {
   revertedChangeIds: number[];
   createdChangeIds: number[];
   createdBatchId: string | null;
-  owningSections: string[];
+  owningDomains: string[];
   requiresPublishPerm: boolean;
   errataRestored: { nonUniqueCount: number; uniqueCount: number };
   visualsMarkedStale: number;
   conflict?: RevertConflictDto | null;
   error?: string | null;
+  missingDomains?: string[] | null;
 }
 
 export interface EffectLineInput {

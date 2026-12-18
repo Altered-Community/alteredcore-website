@@ -80,6 +80,7 @@ export class EffectsSection {
   );
 
   constructor() {
+    void this.store.ensureReferentialsLoaded();
     void this.loadList();
   }
 

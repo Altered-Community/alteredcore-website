@@ -6,11 +6,11 @@ require_once __DIR__ . '/../includes/spa-host.php';
 // Route allowlist & section mapping
 assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history', 'cardref-releases']],
     crProxyMatchRoute('GET', '/api/referentials'), 'proxy: GET /api/referentials');
-assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history'), 'proxy: GET /api/admin/history');
-assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history/changes/42'), 'proxy: GET history change detail');
-assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => ['cardref-history', 'cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-releases']],
+assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001'), 'proxy: GET history batch detail');
 assertSame(null, crProxyMatchRoute('GET', '/api/admin/history/batches/------------------------------------'), 'proxy: malformed UUID rejected');
 assertSame(null, crProxyMatchRoute('GET', '/api/admin/history/changes/0'), 'proxy: change id 0 rejected');
@@ -71,14 +71,30 @@ $catalogOnlyPub = ['can_access_admin' => true, 'can_edit' => true, 'can_publish'
 assertSame('forbidden', crProxyEvaluateRevertPerms($catalogOnlyPub, ['cardref-cards'], true)['code'] ?? null, 'revert perm: publish perm on wrong section denied');
 
 // Strict revert payload validation
-assertSame(['ok' => true, 'path' => '/api/admin/history/changes/42/revert', 'dryRun' => false, 'reason' => null],
+assertSame(['ok' => true, 'path' => '/api/admin/history/changes/42/revert', 'dryRun' => false, 'reason' => null, 'expectedMode' => null],
     crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'dryRun' => 'false', 'reason' => '   ']), 'revert payload: string "false" dryRun stays false, blank reason becomes null');
-assertSame(['ok' => true, 'path' => '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001/revert', 'dryRun' => true, 'reason' => 'undo'],
-    crProxyValidateRevertPayload(['kind' => 'batch', 'id' => '01950f00-1234-7000-8000-000000000001', 'dryRun' => true, 'reason' => ' undo ']), 'revert payload: valid batch UUID');
+assertSame(['ok' => true, 'path' => '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001/revert', 'dryRun' => true, 'reason' => 'undo', 'expectedMode' => 'discard_draft'],
+    crProxyValidateRevertPayload(['kind' => 'batch', 'id' => '01950f00-1234-7000-8000-000000000001', 'dryRun' => true, 'reason' => ' undo ', 'expectedMode' => 'discard_draft']), 'revert payload: valid batch UUID + expectedMode');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'expectedMode' => 'unknown'])['ok'], 'revert payload: invalid expectedMode rejected');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'expectedMode' => ['bad']])['ok'], 'revert payload: non-string expectedMode rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '0'])['ok'], 'revert payload: id 0 rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'reason' => str_repeat('a', 501)])['ok'], 'revert payload: reason > 500 chars rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'batch', 'id' => 'not-a-uuid'])['ok'], 'revert payload: malformed UUID rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'reason' => ['bad']])['ok'], 'revert payload: non-string reason rejected');
+
+// Domain mapping & actor capability headers
+assertSame('cardref-banlists', crDomainToSection('banlists'), 'domain map: banlists -> cardref-banlists');
+assertSame('cards', crSectionToDomain('cardref-cards'), 'section map: cardref-cards -> cards');
+assertSame(null, crDomainToSection('unknown'), 'domain map: unknown -> null');
+assertSame(['cards', 'effects', 'catalog', 'lore', 'rulings', 'banlists', 'formats'], crProxyEvaluateActorCapabilities(null, true)['editable'], 'caps: super admin editable all domains');
+assertSame(true, crProxyEvaluateActorCapabilities(null, true)['canPublishCards'], 'caps: super admin canPublishCards');
+assertSame([], crProxyEvaluateActorCapabilities(null, false)['readable'], 'caps: null non-super denied');
+$cardsOnly = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-cards']];
+assertSame(['readable' => ['cards'], 'editable' => ['cards'], 'canPublishCards' => false], crProxyEvaluateActorCapabilities($cardsOnly, false), 'caps: cards-only editor isolated');
+$histReader = ['can_access_admin' => true, 'can_edit' => false, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-history']];
+assertSame(7, count(crProxyEvaluateActorCapabilities($histReader, false)['readable']), 'caps: history viewer reads all domains');
+assertSame([], crProxyEvaluateActorCapabilities($histReader, false)['editable'], 'caps: history viewer cannot edit');
+assertSame(false, crProxyEvaluateActorCapabilities($catalogOnlyPub, false)['canPublishCards'], 'caps: publish on wrong section does not grant canPublishCards');
 
 // SPA admin manifest resolution
 $tmpDir = sys_get_temp_dir() . '/ac-cardref-admin-spa-' . getmypid();

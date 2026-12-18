@@ -10,7 +10,11 @@
       </p>
     </div>
     @if (store.context()?.sections?.history?.access) {
-      <a class="ac-button ac-button--secondary ac-button--sm" [href]="nav.phpSectionUrl('cardref-history', { domain: 'effects' })">
+      <a
+        class="ac-button ac-button--secondary ac-button--sm"
+        [href]="nav.phpSectionUrl('cardref-history', { domain: 'effects' })"
+        (click)="nav.openHistoryFromLink($event, { domain: 'effects' })"
+      >
         <ac-icon name="history" [size]="14" />
         <ng-container i18n="@@links.history">Historique</ng-container>
       </a>
@@ -121,7 +125,11 @@
                 <span class="ac-badge ac-badge--blue">{{ sel.keywordReference }}</span>
               }
               @if (store.context()?.sections?.history?.access) {
-                <a class="ac-button ac-button--ghost ac-button--sm" [href]="nav.phpSectionUrl('cardref-history', { domain: 'effects', entityType: 'effectFragment', entityKey: sel.idGd })">
+                <a
+                  class="ac-button ac-button--ghost ac-button--sm"
+                  [href]="nav.phpSectionUrl('cardref-history', { domain: 'effects', entityType: 'effectFragment', entityKey: sel.idGd })"
+                  (click)="nav.openHistoryFromLink($event, { domain: 'effects', entityType: 'effectFragment', entityKey: '' + sel.idGd })"
+                >
                   <ac-icon name="history" [size]="13" />
                   <ng-container i18n="@@links.history">Historique</ng-container>
                 </a>

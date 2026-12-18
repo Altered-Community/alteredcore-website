@@ -192,8 +192,8 @@ export class CardApiService {
     return this.proxy<SearchIndexBuildSummary>('POST', '/api/admin/search-index', undefined, body);
   }
 
-  getHistory(params: HistoryQueryParams): Promise<HistoryListResponse> {
-    return this.proxy<HistoryListResponse>('GET', '/api/admin/history', params);
+  getHistory(params: HistoryQueryParams, signal?: AbortSignal): Promise<HistoryListResponse> {
+    return this.proxy<HistoryListResponse>('GET', '/api/admin/history', params, undefined, signal);
   }
 
   getHistoryChange(id: number): Promise<ChangeDetailResponse> {
@@ -209,13 +209,14 @@ export class CardApiService {
     id: number | string;
     reason?: string | null;
     dryRun?: boolean;
+    expectedMode?: string | null;
   }): Promise<RevertOutcomeDto> {
     const res = await this.host.fetch(`${this.apiBase}revert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [409, 422]);
+    const outcome = await this.parseResponse<RevertOutcomeDto | null>(res, [403, 409, 422]);
     if (!outcome || typeof outcome.ok !== 'boolean') {
       throw new ApiError(res.status, 'Invalid empty revert response.');
     }
@@ -227,6 +228,7 @@ export class CardApiService {
     path: string,
     query?: Record<string, string | number | boolean | undefined | null> | HistoryQueryParams,
     body?: unknown,
+    signal?: AbortSignal,
   ): Promise<T> {
     const usp = new URLSearchParams();
     usp.set('path', path);
@@ -236,7 +238,7 @@ export class CardApiService {
       }
     }
     const url = `${this.apiBase}cardapi?${usp.toString()}`;
-    const init: RequestInit = { method };
+    const init: RequestInit = { method, signal };
     if (body !== undefined) {
       init.headers = { 'Content-Type': 'application/json' };
       init.body = JSON.stringify(body);

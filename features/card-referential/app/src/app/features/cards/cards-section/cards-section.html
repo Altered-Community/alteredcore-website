@@ -11,7 +11,11 @@
     </div>
     <div class="ac-page-header__actions">
       @if (store.context()?.sections?.history?.access && mode() !== 'forge') {
-        <a class="ac-button ac-button--secondary" [href]="nav.phpSectionUrl('cardref-history', { domain: 'cards' })">
+        <a
+          class="ac-button ac-button--secondary"
+          [href]="nav.phpSectionUrl('cardref-history', { domain: 'cards' })"
+          (click)="nav.openHistoryFromLink($event, { domain: 'cards' })"
+        >
           <ac-icon name="history" />
           <ng-container i18n="@@links.history">Historique</ng-container>
         </a>

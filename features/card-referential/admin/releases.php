@@ -6,7 +6,7 @@ require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
 const CR_SECTION_RELEASES = 'cardref-releases';
-const CR_ENTITY_TYPES = ['cardFamily', 'print', 'uniquePrint', 'printEffects', 'effectFragment', 'keyword', 'reminder', 'fragmentReminder', 'effectDecomposition', 'organization', 'set', 'artist', 'loreStory', 'ruling', 'format', 'banlist', 'formatSeason', 'uniqueAllowlist', 'erratum'];
+const CR_ENTITY_TYPES = ['cardFamily', 'print', 'uniquePrint', 'printEffects', 'effectFragment', 'keyword', 'reminder', 'fragmentReminder', 'effectDecomposition', 'organization', 'set', 'artist', 'loreStory', 'ruling', 'format', 'banlist', 'banlistGroup', 'formatSeason', 'uniqueAllowlist', 'erratum'];
 
 $canEdit = adminCanEdit();
 $errors  = [];
@@ -190,6 +190,17 @@ echo crErrors($errors);
 
 if ($tab === 'pending'):
     ?>
+    <?php if (adminHasSection('cardref-history')): ?>
+        <div class="ac-notice" role="status">
+            <?= ac_icon('history') ?>
+            <div class="ac-row ac-row--between ac-row--wrap" style="flex:1">
+                <p class="mb-0"><?= h(crT('pending_count', $pending)) ?></p>
+                <a class="ac-button ac-button--secondary ac-button--sm" href="<?= h(crAdminUrl('cardref-history', ['status' => 'draft'])) ?>">
+                    <?= ac_icon('history', 'ac-icon--14') ?> <?= h(crT('view_in_history')) ?>
+                </a>
+            </div>
+        </div>
+    <?php endif; ?>
     <div class="ac-row ac-row--between ac-row--wrap">
         <form method="get" action="<?= h(BASE_URL . '/admin/feature') ?>" class="ac-row ac-row--lg">
             <input type="hidden" name="section" value="<?= h(CR_SECTION_RELEASES) ?>">
@@ -207,11 +218,6 @@ if ($tab === 'pending'):
             <?php endif; ?>
             <noscript><button type="submit" class="ac-button ac-button--secondary ac-button--sm"><?= h(crT('filter')) ?></button></noscript>
         </form>
-        <?php if (adminHasSection('cardref-history')): ?>
-            <a class="ac-button ac-button--secondary ac-button--sm" href="<?= h(crAdminUrl('cardref-history', ['status' => 'draft'])) ?>">
-                <?= ac_icon('history', 'ac-icon--14') ?> <?= h(crT('view_in_history')) ?>
-            </a>
-        <?php endif; ?>
     </div>
     <?php
     $changes = $res['changes'];

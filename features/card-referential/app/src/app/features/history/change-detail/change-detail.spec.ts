@@ -20,7 +20,7 @@ function makeBatch(id: number, overrides: Partial<HistoryActionGroupDto> = {}): 
     releaseVersion: 1,
     domain: 'cards',
     cardLevel: 2,
-    owningSections: ['cardref-cards'],
+    owningDomains: ['cards'],
     isDraft: false,
     isReverted: false,
     isRevertAction: false,
@@ -52,7 +52,7 @@ function makeBatch(id: number, overrides: Partial<HistoryActionGroupDto> = {}): 
         releaseVersion: 1,
         domain: 'cards',
         cardLevel: 2,
-        owningSection: 'cardref-cards',
+        owningDomain: 'cards',
         reversible: true,
         revertDisabledReason: null,
         cardFamilyId: 302,
@@ -79,7 +79,7 @@ function makeOutcome(overrides: Partial<RevertOutcomeDto> = {}): RevertOutcomeDt
     revertedChangeIds: [1],
     createdChangeIds: [],
     createdBatchId: null,
-    owningSections: ['cardref-cards'],
+    owningDomains: ['cards'],
     requiresPublishPerm: false,
     errataRestored: { nonUniqueCount: 0, uniqueCount: 0 },
     visualsMarkedStale: 0,
@@ -249,5 +249,58 @@ describe('ChangeDetail', () => {
     expect(blocks).toHaveLength(2);
     expect(blocks[0].textContent).toContain('"a": 1');
     expect(blocks[1].textContent).toContain('"a": 2');
+  });
+
+  it('sends expectedMode on confirmRevert and shows visualsMarkedStale, truncation notice, and missingDomains', async () => {
+    revertHistory
+      .mockResolvedValueOnce(makeOutcome({ ok: true, mode: 'discard_draft', visualsMarkedStale: 3 }))
+      .mockResolvedValueOnce(makeOutcome({ ok: true, dryRun: false, mode: 'discard_draft', visualsMarkedStale: 3 }));
+
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput(
+      'batch',
+      makeBatch(77, { isDraft: true, releaseId: null, releaseVersion: null, changeCount: 150 }),
+    );
+    fixture.detectChanges();
+
+    // Truncation notice shown because changeCount (150) > changes.length (1)
+    expect(fixture.nativeElement.textContent).toContain('150');
+
+    const startBtn = fixture.nativeElement.querySelector('.cr-detail__header button.ac-button') as HTMLButtonElement;
+    startBtn.click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.cr-revert-panel')?.textContent).toContain('3');
+
+    const confirmBtn = fixture.nativeElement.querySelector('.cr-revert-panel button.ac-button') as HTMLButtonElement;
+    confirmBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(revertHistory).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: 'change',
+        id: 77,
+        dryRun: false,
+        expectedMode: 'discard_draft',
+      }),
+    );
+
+    // 403 missingDomains renders cleanly
+    revertHistory.mockResolvedValueOnce(
+      makeOutcome({
+        ok: false,
+        statusCode: 403,
+        mode: 'forbidden',
+        error: 'Insufficient permissions',
+        missingDomains: ['catalog'],
+      }),
+    );
+    const retryBtn = fixture.nativeElement.querySelector('.cr-detail__header button.ac-button') as HTMLButtonElement;
+    retryBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.cr-revert-panel')?.textContent).toContain('Catalogue');
   });
 });

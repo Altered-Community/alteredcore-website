@@ -121,7 +121,13 @@ if (in_array($suggest, ['families', 'scope'], true) && crConfigured()) {
     exit;
 }
 
-if (!crPageStart(crT('rulings_title'), 'message-circle-question', $rulingId === '' && !$isNew ? crT('rulings_subtitle') : null)) return;
+$rulingHistParams = $rulingId !== ''
+    ? ['domain' => 'lore_rulings', 'entityType' => 'ruling', 'entityKey' => $rulingId]
+    : ['domain' => 'lore_rulings', 'entityType' => 'ruling'];
+$rulingActions = adminHasSection('cardref-history')
+    ? '<a class="ac-button ac-button--secondary ac-button--sm" href="' . h(crAdminUrl('cardref-history', $rulingHistParams)) . '">' . ac_icon('history', 'ac-icon--14') . ' ' . h(crT('tab_history')) . '</a>'
+    : '';
+if (!crPageStart(crT('rulings_title'), 'message-circle-question', $rulingId === '' && !$isNew ? crT('rulings_subtitle') : null, $rulingActions)) return;
 $refs = crGet('/api/referentials')['data'] ?? [];
 
 // ── Create / edit ─────────────────────────────────────────────────────────────────────────────────────────────

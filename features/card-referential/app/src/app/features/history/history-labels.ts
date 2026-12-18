@@ -56,6 +56,49 @@ export function operationLabel(op: string): string {
   }
 }
 
+export function domainSectionLabel(domain: string): string {
+  switch (domain) {
+    case 'cards':
+      return $localize`:@@history.domainCards:Cartes`;
+    case 'effects':
+      return $localize`:@@history.domainEffects:Effets & Rappels`;
+    case 'catalog':
+      return $localize`:@@history.domainCatalog:Catalogue`;
+    case 'lore':
+      return $localize`:@@history.domainLore:Lore`;
+    case 'rulings':
+      return $localize`:@@history.domainRulings:Q&R`;
+    case 'banlists':
+      return $localize`:@@history.domainBanlists:Banlists`;
+    case 'formats':
+      return $localize`:@@history.domainFormats:Formats`;
+    default:
+      return domain;
+  }
+}
+
+export function hasDomainEditPerm(sections: AdminContext['sections'] | undefined, domain: string): boolean {
+  if (!sections) return false;
+  switch (domain) {
+    case 'cards':
+      return !!sections.cards?.canEdit;
+    case 'effects':
+      return !!sections.effects?.canEdit;
+    case 'catalog':
+      return !!sections.catalog?.canEdit;
+    case 'lore':
+      return !!sections.lore?.canEdit;
+    case 'rulings':
+      return !!sections.rulings?.canEdit;
+    case 'banlists':
+      return !!sections.banlists?.canEdit;
+    case 'formats':
+      return !!sections.formats?.canEdit;
+    default:
+      return false;
+  }
+}
+
 export function hasSectionEditPerm(sections: AdminContext['sections'] | undefined, sectionSlug: string): boolean {
   if (!sections) return false;
   switch (sectionSlug) {

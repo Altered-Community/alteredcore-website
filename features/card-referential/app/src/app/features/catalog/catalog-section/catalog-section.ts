@@ -59,6 +59,10 @@ export class CatalogSection {
 
   protected readonly canEdit = computed(() => !!this.store.context()?.sections.catalog.canEdit);
 
+  constructor() {
+    void this.store.ensureReferentialsLoaded();
+  }
+
   protected readonly filteredArtists = computed(() => {
     const q = this.artistQuery().trim().toLowerCase();
     const list = this.store.sortedArtists();

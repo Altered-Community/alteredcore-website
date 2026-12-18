@@ -114,7 +114,11 @@
           }
         </span>
         @if (filters().familyId) {
-          <a class="ac-button ac-button--ghost ac-button--sm" [href]="nav.phpSectionUrl('cardref-cards', { family: filters().familyId, print: filters().printRef })">
+          <a
+            class="ac-button ac-button--ghost ac-button--sm"
+            [href]="nav.phpSectionUrl('cardref-cards', { family: filters().familyId, print: filters().printRef })"
+            (click)="nav.openFamilyFromLink($event, filters().familyId!, filters().printRef)"
+          >
             <ac-icon name="layers" [size]="14" />
             <ng-container i18n="@@history.backToCard">Retour à la carte</ng-container>
           </a>
@@ -130,12 +134,21 @@
     <form class="ac-card ac-stack ac-stack--sm" (submit)="submitSearch($event)">
       <div class="cr-history-filters">
         <div class="ac-field">
-          <label class="ac-field__label" for="cr-hist-status" i18n="@@history.filterStatus">Statut</label>
+          <label class="ac-field__label" for="cr-hist-status" i18n="@@history.filterLifecycle">Cycle de vie</label>
           <select id="cr-hist-status" class="ac-select" (change)="setStatus($any($event.target).value)">
-            <option value="" [selected]="filters().status === ''" i18n="@@history.statusAll">Tous (Draft + Publiées)</option>
+            <option value="" [selected]="filters().status === ''" i18n="@@history.lifecycleAll">Tous (Brouillons + Publiées)</option>
             <option value="draft" [selected]="filters().status === 'draft'" i18n="@@history.statusDraft">En cours (Draft)</option>
             <option value="published" [selected]="filters().status === 'published'" i18n="@@history.statusPublished">Publiées</option>
-            <option value="reverted" [selected]="filters().status === 'reverted'" i18n="@@history.statusReverted">Annulées</option>
+          </select>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-hist-rev" i18n="@@history.filterRevertState">Revert</label>
+          <select id="cr-hist-rev" class="ac-select" (change)="setRevertState($any($event.target).value)">
+            <option value="" [selected]="filters().revertState === ''" i18n="@@history.revertStateAll">Toutes</option>
+            <option value="active" [selected]="filters().revertState === 'active'" i18n="@@history.revertStateActive">Actives</option>
+            <option value="reverted" [selected]="filters().revertState === 'reverted'" i18n="@@history.revertStateReverted">Annulées</option>
+            <option value="revert_action" [selected]="filters().revertState === 'revert_action'" i18n="@@history.revertStateAction">Actions d’annulation</option>
           </select>
         </div>
 
@@ -259,8 +272,12 @@
                     @if (item.isReverted) {
                       <span class="ac-tag" i18n="@@history.badgeReverted">Annulée</span>
                     }
-                    @if (item.errataImpact) {
-                      <span class="ac-badge ac-badge--orange" i18n="@@history.badgeErrataShort">Erratée</span>
+                    @if (item.errataImpact; as err) {
+                      @if (err.newValue) {
+                        <span class="ac-badge ac-badge--orange" i18n="@@history.badgeErrataShort">Erratée</span>
+                      } @else {
+                        <span class="ac-badge ac-badge--blue" i18n="@@history.badgeErrataRestoredShort">Erratée restaurée</span>
+                      }
                     }
                   </div>
 

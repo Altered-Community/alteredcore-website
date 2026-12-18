@@ -259,7 +259,7 @@ export class CardForge {
     );
   }
 
-  private buildRenderInput(mode: ReminderMode): CardRenderInput {
+  private buildRenderInput(mode: ReminderMode, useSavedLevel3 = false): CardRenderInput {
     const pr = this.activePrint();
     const refs = this.store.referentials();
     const { mainEffect, echoEffect } = composeEffectTexts(
@@ -269,7 +269,7 @@ export class CardForge {
       mode,
       refs?.fragmentReminders,
     );
-    const artistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
+    const artistId = useSavedLevel3 ? (pr?.artistId ?? null) : (this.l3ArtistId() ? Number(this.l3ArtistId()) : null);
     const setRef = pr?.setReference ?? '';
     return {
       reference: pr?.reference ?? '',
@@ -278,7 +278,7 @@ export class CardForge {
       rarityReference: pr?.rarityReference ?? 'C',
       setReference: setRef,
       setMeta: this.store.setByRef(setRef),
-      collectorNumberFormatted: this.l3CollectorNum().trim() || null,
+      collectorNumberFormatted: useSavedLevel3 ? (pr?.collectorNumberFormatted ?? null) : (this.l3CollectorNum().trim() || null),
       artistName: this.store.artistName(artistId),
       name: this.l1Names(),
       mainEffect,
@@ -292,15 +292,16 @@ export class CardForge {
       oceanPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Ocean()),
       reserve: this.isHero() ? this.parseNum(this.l2Reserve()) : null,
       permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
-      artConfig: this.l3ArtConfig(),
+      artConfig: useSavedLevel3 ? (pr?.artConfig ? { ...DEFAULT_ART_CONFIG, ...pr.artConfig } : { ...DEFAULT_ART_CONFIG }) : this.l3ArtConfig(),
       setLogoUrl: this.store.setLogoUrl(this.store.setByRef(setRef)),
       commonCard: this.buildCommonBaseline(mode),
     };
   }
 
-  protected readonly previewInput = computed<CardRenderInput>(() => this.buildRenderInput(this.previewReminderMode()));
+  protected readonly previewInput = computed<CardRenderInput>(() => this.buildRenderInput(this.previewReminderMode(), false));
   /** Visuals uploaded to the CDN always use the printed reminder mode regardless of preview toggle. */
-  private readonly printedExportInput = computed<CardRenderInput>(() => this.buildRenderInput('printed'));
+  private readonly printedExportInput = computed<CardRenderInput>(() => this.buildRenderInput('printed', false));
+  private readonly printedExportSavedL3Input = computed<CardRenderInput>(() => this.buildRenderInput('printed', true));
 
   protected readonly previewStatusLabel = computed(() => {
     const p = this.activePrint();
@@ -360,6 +361,17 @@ export class CardForge {
 
   protected adminPrintUrl(p: CardPrint): string {
     return this.nav.phpSectionUrl('cardref-cards', { family: p.cardFamilyId, print: p.reference });
+  }
+
+  protected openHistoryLink(event: MouseEvent, level?: 1 | 2 | 3): void {
+    const fam = this.family();
+    const pr = this.activePrint();
+    this.nav.openHistoryFromLink(event, {
+      domain: 'cards',
+      familyId: fam?.id ?? null,
+      printRef: level === 2 || level === 3 ? (pr?.reference ?? null) : null,
+      level: level ?? null,
+    });
   }
 
   protected historyUrl(level?: 1 | 2 | 3): string {
@@ -509,6 +521,7 @@ export class CardForge {
 
     const reason = this.l1Reason().trim() || null;
     this.savingLevel.set(1);
+    let metaSaved = false;
     try {
       await this.api.patchFamily(fam.id, {
         ...(Object.keys(namePatch).length ? { name: namePatch } : {}),
@@ -519,10 +532,11 @@ export class CardForge {
         errataMode: this.l1ErrataMode(),
         reason,
       });
+      metaSaved = true;
 
       const pr = this.activePrint();
       if (pr) {
-        await this.renderAndUploadActivePrint(pr, null, this.l3ReprintOf().trim(), reason);
+        await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, true);
       }
 
       this.l1Reason.set('');
@@ -532,6 +546,10 @@ export class CardForge {
       await this.reloadCurrent();
       this.staleChanged.emit();
     } catch (err) {
+      if (metaSaved) {
+        await this.reloadCurrent();
+        this.staleChanged.emit();
+      }
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
     } finally {
       this.savingLevel.set(null);
@@ -579,6 +597,7 @@ export class CardForge {
 
     const reason = this.l2Reason().trim() || null;
     this.savingLevel.set(2);
+    let metaSaved = false;
     try {
       await this.api.updateVariant(fam.id, seg, {
         stats: nextStats,
@@ -588,8 +607,9 @@ export class CardForge {
         errataMode: this.l2ErrataMode(),
         reason,
       });
+      metaSaved = true;
 
-      await this.renderAndUploadActivePrint(pr, null, this.l3ReprintOf().trim(), reason);
+      await this.renderAndUploadActivePrint(pr, null, pr.reprintOf ?? '', reason, true);
 
       this.l2Reason.set('');
       this.l2Category.set('correction');
@@ -598,6 +618,10 @@ export class CardForge {
       await this.reloadCurrent();
       this.staleChanged.emit();
     } catch (err) {
+      if (metaSaved) {
+        await this.reloadCurrent();
+        this.staleChanged.emit();
+      }
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
     } finally {
       this.savingLevel.set(null);
@@ -636,6 +660,7 @@ export class CardForge {
 
     const reason = this.l3Reason().trim() || null;
     this.savingLevel.set(3);
+    let metaSaved = false;
     try {
       if (l3MetaDirty) {
         await this.api.patchPrint(pr.reference, {
@@ -650,11 +675,12 @@ export class CardForge {
           ...(erratedChanged ? {} : { category: 'form', errataMode: 'forceFalse' }),
           reason,
         });
+        metaSaved = true;
       }
 
       // Only re-render community images when artwork, crop, reprint, artist credit, or collector number changed.
       if (l3ArtDirty || artistChanged || collectorChanged) {
-        await this.renderAndUploadActivePrint(pr, file, reprint, reason);
+        await this.renderAndUploadActivePrint(pr, file, reprint, reason, false);
       }
 
       this.l3SelectedFile.set(null);
@@ -663,6 +689,10 @@ export class CardForge {
       await this.reloadCurrent();
       this.staleChanged.emit();
     } catch (err) {
+      if (metaSaved) {
+        await this.reloadCurrent();
+        this.staleChanged.emit();
+      }
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
     } finally {
       this.savingLevel.set(null);
@@ -674,6 +704,7 @@ export class CardForge {
     file: File | null,
     reprint: string,
     reason: string | null,
+    useSavedLevel3 = false,
   ): Promise<void> {
     if (!this.renderer.hasUniversalRenderer()) return;
     let artSource: Blob | null = file;
@@ -689,9 +720,12 @@ export class CardForge {
       }
     }
     if (!artSource) return;
-    const bundle = await this.renderer.exportAllLocales(this.printedExportInput(), artSource);
+    const bundle = await this.renderer.exportAllLocales(
+      useSavedLevel3 ? this.printedExportSavedL3Input() : this.printedExportInput(),
+      artSource,
+    );
     const fd = this.renderer.buildUploadFormData(bundle, {
-      artConfig: this.l3ArtConfig(),
+      artConfig: useSavedLevel3 ? (pr.artConfig ? { ...DEFAULT_ART_CONFIG, ...pr.artConfig } : { ...DEFAULT_ART_CONFIG }) : this.l3ArtConfig(),
       sourceFile: file,
       reason,
     });

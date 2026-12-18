@@ -38,7 +38,7 @@
           </a>
         }
         @if (store.context()?.sections?.history?.access) {
-          <a class="ac-button ac-button--secondary ac-button--sm" [href]="historyUrl()">
+          <a class="ac-button ac-button--secondary ac-button--sm" [href]="historyUrl()" (click)="openHistoryLink($event)">
             <ac-icon name="history" [size]="14" />
             <ng-container i18n="@@links.history">Historique</ng-container>
           </a>
@@ -170,7 +170,7 @@
               <div class="ac-row ac-row--wrap cr-level__right">
                 <span class="cr-level__meta"><code>{{ pr.reference }}</code></span>
                 @if (store.context()?.sections?.history?.access) {
-                  <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(3)">
+                  <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(3)" (click)="openHistoryLink($event, 3)">
                     <ac-icon name="history" [size]="13" />
                     <ng-container i18n="@@links.history">Historique</ng-container>
                   </a>
@@ -332,7 +332,7 @@
               <div class="ac-row ac-row--wrap cr-level__right">
                 <span class="cr-level__meta">{{ pr.factionReference }} · {{ activeRaritySegment() }}</span>
                 @if (store.context()?.sections?.history?.access) {
-                  <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(2)">
+                  <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(2)" (click)="openHistoryLink($event, 2)">
                     <ac-icon name="history" [size]="13" />
                     <ng-container i18n="@@links.history">Historique</ng-container>
                   </a>
@@ -558,7 +558,7 @@
             <div class="ac-row ac-row--wrap cr-level__right">
               <span class="cr-level__meta" i18n="@@forge.level1Title">Noms, textes d’ambiance et type</span>
               @if (store.context()?.sections?.history?.access) {
-                <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(1)">
+                <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(1)" (click)="openHistoryLink($event, 1)">
                   <ac-icon name="history" [size]="13" />
                   <ng-container i18n="@@links.history">Historique</ng-container>
                 </a>

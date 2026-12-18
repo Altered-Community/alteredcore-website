@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminContext } from '../../core/models';
-import { categoryLabel, domainLabel, hasSectionEditPerm, levelLabel, operationLabel } from './history-labels';
+import { categoryLabel, domainLabel, domainSectionLabel, hasDomainEditPerm, hasSectionEditPerm, levelLabel, operationLabel } from './history-labels';
 
 describe('history-labels', () => {
   it('maps domains, levels, categories, and operations to non-empty labels', () => {
@@ -47,5 +47,18 @@ describe('history-labels', () => {
     expect(hasSectionEditPerm(sections, 'cardref-banlists')).toBe(true);
     expect(hasSectionEditPerm(sections, 'unknown-section')).toBe(false);
     expect(hasSectionEditPerm(undefined, 'cardref-cards')).toBe(false);
+
+    expect(hasDomainEditPerm(sections, 'cards')).toBe(true);
+    expect(hasDomainEditPerm(sections, 'effects')).toBe(false);
+    expect(hasDomainEditPerm(sections, 'lore')).toBe(true);
+    expect(hasDomainEditPerm(sections, 'banlists')).toBe(true);
+    expect(hasDomainEditPerm(sections, 'formats')).toBe(false);
+    expect(hasDomainEditPerm(sections, 'unknown')).toBe(false);
+    expect(hasDomainEditPerm(undefined, 'cards')).toBe(false);
+
+    expect(domainSectionLabel('cards')).toBeTruthy();
+    expect(domainSectionLabel('lore')).toBeTruthy();
+    expect(domainSectionLabel('banlists')).toBeTruthy();
+    expect(domainSectionLabel('custom')).toBe('custom');
   });
 });

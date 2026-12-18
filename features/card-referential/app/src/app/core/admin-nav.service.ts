@@ -1,6 +1,6 @@
 import { DestroyRef, Service, inject, signal } from '@angular/core';
 import { ALTERED_CORE } from '../embed/host';
-import type { AdminSectionSlug, HistorySourceFilter, HistoryStatusFilter } from './models';
+import type { AdminSectionSlug, HistoryRevertStateFilter, HistorySourceFilter, HistoryStatusFilter } from './models';
 
 export interface HistoryNavFilters {
   domain: string;
@@ -10,6 +10,7 @@ export interface HistoryNavFilters {
   entityType: string;
   entityKey: string;
   status: HistoryStatusFilter;
+  revertState: HistoryRevertStateFilter;
   releaseVersion: number | null;
   category: string;
   mine: boolean;
@@ -52,6 +53,11 @@ function parseStatus(raw: string | null): HistoryStatusFilter {
   return '';
 }
 
+function parseRevertState(raw: string | null): HistoryRevertStateFilter {
+  if (raw === 'active' || raw === 'reverted' || raw === 'revert_action') return raw;
+  return '';
+}
+
 function parseSource(raw: string | null): HistorySourceFilter {
   if (raw === 'admin' || raw === 'import') return raw;
   return '';
@@ -66,6 +72,7 @@ function defaultHistoryFilters(): HistoryNavFilters {
     entityType: '',
     entityKey: '',
     status: '',
+    revertState: '',
     releaseVersion: null,
     category: '',
     mine: false,
@@ -86,6 +93,10 @@ function readUrlState(defaultSection: AdminSectionSlug): AdminNavState {
   const creating = sp.get('new') === '1';
   const pageRaw = parsePositiveInt(sp.get('page'));
   const page = pageRaw ? Math.max(1, pageRaw) : 1;
+  const rawStatus = parseStatus(sp.get('status'));
+  const rawRevertState = parseRevertState(sp.get('revertState'));
+  const status: HistoryStatusFilter = rawStatus === 'reverted' ? '' : rawStatus;
+  const revertState: HistoryRevertStateFilter = rawRevertState || (rawStatus === 'reverted' ? 'reverted' : '');
 
   return {
     section,
@@ -102,7 +113,8 @@ function readUrlState(defaultSection: AdminSectionSlug): AdminNavState {
       printRef,
       entityType: sp.get('entityType')?.trim() ?? '',
       entityKey: sp.get('entityKey')?.trim() ?? '',
-      status: parseStatus(sp.get('status')),
+      status,
+      revertState,
       releaseVersion: parsePositiveInt(sp.get('release')),
       category: sp.get('category')?.trim() ?? '',
       mine: sp.get('mine') === '1',
@@ -160,7 +172,7 @@ export class AdminNavService {
     });
   }
 
-  openSearch(q?: string, type?: string, page = 1): void {
+  openSearch(q?: string, type?: string, page = 1, replace = false): void {
     const cur = this.state();
     this.navigate({
       ...cur,
@@ -171,10 +183,10 @@ export class AdminNavService {
       q: q ?? cur.q,
       type: type ?? cur.type,
       page,
-    });
+    }, replace);
   }
 
-  openHistory(patch: Partial<HistoryNavFilters> = {}): void {
+  openHistory(patch: Partial<HistoryNavFilters> = {}, replace = false): void {
     const cur = this.state();
     const nextHistory: HistoryNavFilters = {
       ...cur.history,
@@ -184,7 +196,19 @@ export class AdminNavService {
       ...cur,
       section: 'cardref-history',
       history: nextHistory,
-    });
+    }, replace);
+  }
+
+  openHistoryFromLink(event: MouseEvent, patch: Partial<HistoryNavFilters>): void {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    this.openHistory({ ...defaultHistoryFilters(), ...patch });
+  }
+
+  openFamilyFromLink(event: MouseEvent, familyId: number, printRef: string | null = null): void {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    this.openFamily(familyId, printRef);
   }
 
   resetHistoryFilters(): void {
@@ -229,28 +253,34 @@ export class AdminNavService {
     return `${this.host.baseUrl}/admin/feature?${usp.toString()}`;
   }
 
-  private navigate(next: AdminNavState): void {
+  private navigate(next: AdminNavState, replace = false): void {
     this.state.set(next);
     const usp = new URLSearchParams();
     usp.set('section', next.section);
 
     if (next.section === 'cardref-history') {
       const h = next.history;
-      if (h.changeId) usp.set('change', String(h.changeId));
-      if (h.batchId) usp.set('batch', h.batchId);
-      if (h.domain) usp.set('domain', h.domain);
-      if (h.level) usp.set('level', String(h.level));
-      if (h.familyId) usp.set('family', String(h.familyId));
-      if (h.printRef) usp.set('print', h.printRef);
-      if (h.entityType) usp.set('entityType', h.entityType);
-      if (h.entityKey) usp.set('entityKey', h.entityKey);
-      if (h.status) usp.set('status', h.status);
-      if (h.releaseVersion) usp.set('release', String(h.releaseVersion));
-      if (h.category) usp.set('category', h.category);
-      if (h.mine) usp.set('mine', '1');
-      if (h.source) usp.set('source', h.source);
-      if (h.q) usp.set('q', h.q);
-      if (h.page > 1 && !h.changeId && !h.batchId) usp.set('page', String(h.page));
+      if (h.changeId) {
+        // Keep detail URLs clean & shareable while preserving list filters in memory for "Back to list".
+        usp.set('change', String(h.changeId));
+      } else if (h.batchId) {
+        usp.set('batch', h.batchId);
+      } else {
+        if (h.domain) usp.set('domain', h.domain);
+        if (h.level) usp.set('level', String(h.level));
+        if (h.familyId) usp.set('family', String(h.familyId));
+        if (h.printRef) usp.set('print', h.printRef);
+        if (h.entityType) usp.set('entityType', h.entityType);
+        if (h.entityKey) usp.set('entityKey', h.entityKey);
+        if (h.status) usp.set('status', h.status);
+        if (h.revertState) usp.set('revertState', h.revertState);
+        if (h.releaseVersion) usp.set('release', String(h.releaseVersion));
+        if (h.category) usp.set('category', h.category);
+        if (h.mine) usp.set('mine', '1');
+        if (h.source) usp.set('source', h.source);
+        if (h.q) usp.set('q', h.q);
+        if (h.page > 1) usp.set('page', String(h.page));
+      }
     } else {
       if (next.creating) usp.set('new', '1');
       if (next.familyId) usp.set('family', String(next.familyId));
@@ -263,6 +293,7 @@ export class AdminNavService {
     }
 
     const url = `${window.location.pathname}?${usp.toString()}`;
-    window.history.pushState(null, '', url);
+    if (replace) window.history.replaceState(null, '', url);
+    else window.history.pushState(null, '', url);
   }
 }

@@ -10,7 +10,11 @@
       </p>
     </div>
     @if (store.context()?.sections?.history?.access) {
-      <a class="ac-button ac-button--secondary ac-button--sm" [href]="nav.phpSectionUrl('cardref-history', { domain: 'catalog' })">
+      <a
+        class="ac-button ac-button--secondary ac-button--sm"
+        [href]="nav.phpSectionUrl('cardref-history', { domain: 'catalog' })"
+        (click)="nav.openHistoryFromLink($event, { domain: 'catalog' })"
+      >
         <ac-icon name="history" [size]="14" />
         <ng-container i18n="@@links.history">Historique</ng-container>
       </a>

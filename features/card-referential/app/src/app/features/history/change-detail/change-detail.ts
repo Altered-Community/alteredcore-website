@@ -11,7 +11,7 @@ import type {
 import { ReferentialStore } from '../../../core/referential.store';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
-import { categoryLabel, hasSectionEditPerm, levelLabel, operationLabel } from '../history-labels';
+import { categoryLabel, domainSectionLabel, hasDomainEditPerm, levelLabel, operationLabel } from '../history-labels';
 
 let nextChangeDetailInstanceId = 1;
 
@@ -60,6 +60,7 @@ export class ChangeDetail {
   protected readonly categoryLabel = categoryLabel;
   protected readonly operationLabel = operationLabel;
   protected readonly levelLabel = levelLabel;
+  protected readonly domainSectionLabel = domainSectionLabel;
 
   constructor() {
     // Reset transient UI state and raw JSON cache whenever the bound action changes in place.
@@ -88,14 +89,32 @@ export class ChangeDetail {
     return single ? [single] : [];
   });
 
-  protected canEditSections(sections: readonly string[]): boolean {
+  protected canEditDomains(domains: readonly string[]): boolean {
     const ctx = this.store.context();
     if (!ctx) return false;
-    return sections.length > 0 && sections.every((sec) => hasSectionEditPerm(ctx.sections, sec));
+    return domains.length > 0 && domains.every((dom) => hasDomainEditPerm(ctx.sections, dom));
   }
 
-  protected hasEditPerm(sectionSlug: string): boolean {
-    return hasSectionEditPerm(this.store.context()?.sections, sectionSlug);
+  protected hasEditPerm(domain: string): boolean {
+    return hasDomainEditPerm(this.store.context()?.sections, domain);
+  }
+
+  protected formatMissingDomains(domains: readonly string[] | null | undefined): string {
+    if (!domains || domains.length === 0) return '';
+    return domains.map((d) => domainSectionLabel(d)).join(', ');
+  }
+
+  protected conflictHeadline(errorCode: string): string {
+    switch (errorCode) {
+      case 'mode_changed':
+        return $localize`:@@history.conflictModeChanged:Le cycle de vie a changé entre-temps (brouillon ↔ publiée)`;
+      case 'release_in_progress':
+        return $localize`:@@history.conflictReleaseInProgress:Publication d’une release en cours`;
+      case 'already_published':
+        return $localize`:@@history.conflictAlreadyPublished:Ce brouillon vient d’être publié`;
+      default:
+        return $localize`:@@history.conflictTitle:Annulation bloquée par des modifications plus récentes`;
+    }
   }
 
   protected visibleDiffs(item: ChangeHistoryItemDto): FieldDiffDto[] {
@@ -223,12 +242,14 @@ export class ChangeDetail {
         id: target.id,
         reason: this.revertReason().trim() || null,
         dryRun: false,
+        expectedMode: this.dryRunOutcome()?.mode ?? null,
       });
       if (seq !== this.revertSeq) return;
       if (!outcome.ok) {
         this.dryRunOutcome.set(outcome);
         return;
       }
+      this.executingRevert.set(false);
       this.cancelRevertPanel();
       if (outcome.mode === 'discard_draft') {
         this.toast.show($localize`:@@history.revertDraftSuccess:Brouillon annulé et retiré de la file d’attente.`);

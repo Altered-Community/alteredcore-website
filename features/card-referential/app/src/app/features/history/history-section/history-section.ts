@@ -1,13 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { AdminNavService, type HistoryNavFilters } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import type {
   BatchDetailResponse,
   ChangeDetailResponse,
   HistoryActionGroupDto,
+  HistoryLifecycleFilter,
+  HistoryRevertStateFilter,
   HistorySourceFilter,
-  HistoryStatusFilter,
   ReleaseSummary,
   RevertOutcomeDto,
 } from '../../../core/models';
@@ -25,6 +26,7 @@ import { categoryLabel, domainLabel, levelLabel } from '../history-labels';
 })
 export class HistorySection {
   private readonly api = inject(CardApiService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
   private readonly toast = inject(ToastService);
@@ -49,6 +51,7 @@ export class HistorySection {
 
   private listSeq = 0;
   private detailSeq = 0;
+  private listAbort: AbortController | null = null;
 
   protected readonly filters = computed<HistoryNavFilters>(() => this.nav.state().history);
   protected readonly isDetailMode = computed(() => !!(this.filters().changeId || this.filters().batchId));
@@ -74,6 +77,7 @@ export class HistorySection {
       f.entityType ||
       f.entityKey ||
       f.status ||
+      f.revertState ||
       f.releaseVersion ||
       f.category ||
       hasActorFilter ||
@@ -83,6 +87,7 @@ export class HistorySection {
   });
 
   constructor() {
+    this.destroyRef.onDestroy(() => this.listAbort?.abort());
     void this.loadReleases();
     effect(() => {
       const f = this.filters();
@@ -90,11 +95,13 @@ export class HistorySection {
       this.searchInput.set(f.q);
       if (f.changeId) {
         this.listSeq++;
+        this.listAbort?.abort();
         this.loading.set(false);
         this.expandedActionId.set(null);
         void this.loadChangeDetail(f.changeId);
       } else if (f.batchId) {
         this.listSeq++;
+        this.listAbort?.abort();
         this.loading.set(false);
         this.expandedActionId.set(null);
         void this.loadBatchDetail(f.batchId);
@@ -121,6 +128,9 @@ export class HistorySection {
 
   private async loadList(f: HistoryNavFilters, actorId: string | null): Promise<void> {
     const seq = ++this.listSeq;
+    this.listAbort?.abort();
+    const controller = new AbortController();
+    this.listAbort = controller;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -132,6 +142,7 @@ export class HistorySection {
         entityType: f.entityType || null,
         entityKey: f.entityKey || null,
         status: f.status || null,
+        revertState: f.revertState || null,
         releaseVersion: f.releaseVersion,
         category: f.category || null,
         actorId,
@@ -139,13 +150,14 @@ export class HistorySection {
         q: f.q.trim() || null,
         page: f.page,
         pageSize: this.defaultPageSize,
-      });
+      }, controller.signal);
       if (seq !== this.listSeq) return;
       this.items.set(res.items ?? []);
       this.total.set(res.total ?? 0);
       this.pageSize.set(res.pageSize ?? this.defaultPageSize);
       this.draftCount.set(res.draftCount ?? 0);
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       if (seq === this.listSeq) {
         this.error.set(err instanceof Error ? err.message : String(err));
       }
@@ -211,12 +223,17 @@ export class HistorySection {
   }
 
   protected setStatus(status: string): void {
-    const s = (status === 'draft' || status === 'published' || status === 'reverted' ? status : '') as HistoryStatusFilter;
+    const s = (status === 'draft' || status === 'published' ? status : '') as HistoryLifecycleFilter;
     this.nav.openHistory({
       status: s,
       releaseVersion: s === 'draft' ? null : this.filters().releaseVersion,
       page: 1,
     });
+  }
+
+  protected setRevertState(raw: string): void {
+    const r = (raw === 'active' || raw === 'reverted' || raw === 'revert_action' ? raw : '') as HistoryRevertStateFilter;
+    this.nav.openHistory({ revertState: r, page: 1 });
   }
 
   protected setRelease(raw: string): void {
@@ -243,7 +260,7 @@ export class HistorySection {
 
   protected submitSearch(event: Event): void {
     event.preventDefault();
-    this.nav.openHistory({ q: this.searchInput().trim(), page: 1 });
+    this.nav.openHistory({ q: this.searchInput().trim(), page: 1 }, true);
   }
 
   protected clearCardScope(): void {
@@ -251,7 +268,7 @@ export class HistorySection {
   }
 
   protected goToPage(page: number): void {
-    this.nav.openHistory({ page: Math.max(1, page) });
+    this.nav.openHistory({ page: Math.max(1, page) }, true);
   }
 
   protected toggleExpand(actionId: string): void {
