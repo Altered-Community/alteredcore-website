@@ -5,6 +5,7 @@
 }
 /* Inside the text: no gap of its own, the spaces are the text's. */
 .glyph:not(.lead) {
+  min-width: 0;
   width: auto;
   margin: 0 1px;
   font-size: 1em;

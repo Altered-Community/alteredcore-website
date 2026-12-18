@@ -33,6 +33,11 @@ describe('CardDetailPage', () => {
   afterEach(() => {
     resetRuntimeConfigForTests();
     document.getElementById('ac-bootstrap')?.remove();
+    try {
+      localStorage.removeItem('acCardReminders');
+    } catch {
+      /* ignore */
+    }
   });
 
   function parseHrefFilters(href: string) {
@@ -1285,5 +1290,139 @@ describe('CardDetailPage', () => {
     fixture.detectChanges();
     expect(tabsEl!.classList.contains('ac-tabs--pill')).toBe(true);
     expect(tabsEl!.classList.contains('ac-tabs--underline')).toBe(false);
+  });
+
+  it('toggles rules reminder mode (printed/beginner/expert), reloads card effects without refetching group details, persists preference, and reverts on transient error', async () => {
+    const printedCard: Card = {
+      reference: 'ALT_CORE_B_LY_04_R1',
+      name: { fr: 'Ouroboros' },
+      faction: { code: 'LY', name: 'Lyra' },
+      rarity: { reference: 'R1' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainEffect: { fr: 'Ajoutez 1 au résultat. (Choisissez après avoir vu le résultat.)' },
+      echoEffect: { fr: '{D} : Coûte {1} de moins.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const beginnerCard: Card = {
+      ...printedCard,
+      echoEffect: { fr: '{D} : Coûte {1} de moins. (Défaussez-moi de la Réserve pour ça.)' },
+    };
+    const expertCard: Card = {
+      ...printedCard,
+      mainEffect: { fr: 'Ajoutez 1 au résultat.' },
+    };
+
+    const byReference = vi.fn((_ref: string, _lang: string, reminders?: string) => {
+      if (reminders === 'beginner') return of(beginnerCard);
+      if (reminders === 'expert') return of(expertCard);
+      return of(printedCard);
+    });
+    const groupDetails = vi.fn().mockReturnValue(of({ rulings: [], lore: [], prints: [] }));
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference,
+            groupDetails,
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: printedCard.reference, card_lang: 'fr' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.card-detail-reminders button'));
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+    expect(el.textContent).toContain('Choisissez après avoir vu le résultat.');
+    expect(el.textContent).not.toContain('Défaussez-moi de la Réserve pour ça.');
+    expect(groupDetails).toHaveBeenCalledTimes(1);
+
+    // Switch to beginner -> requests reminders=beginner without refetching groupDetails, persists to localStorage
+    buttons[1].click();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(byReference).toHaveBeenLastCalledWith('ALT_CORE_B_LY_04_R1', 'fr', 'beginner');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('acCardReminders')).toBe('beginner');
+    expect(el.textContent).toContain('Défaussez-moi de la Réserve pour ça.');
+    expect(groupDetails).toHaveBeenCalledTimes(1);
+
+    // Switch to expert -> strips reminders
+    buttons[2].click();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(byReference).toHaveBeenLastCalledWith('ALT_CORE_B_LY_04_R1', 'fr', 'expert');
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('acCardReminders')).toBe('expert');
+    expect(el.textContent).not.toContain('Choisissez après avoir vu le résultat.');
+
+    // Transient error on mode switch -> restores previous mode & keeps card displayed with toast
+    byReference.mockReturnValueOnce(throwError(() => ({ status: 503 })));
+    buttons[0].click();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('acCardReminders')).toBe('expert');
+    expect(el.querySelector('ac-toast')).not.toBeNull();
+  });
+
+  it('hides the rules reminder toggle on cards without effects', async () => {
+    const vanillaCard: Card = {
+      reference: 'ALT_CORE_B_AX_31_C',
+      name: { fr: 'Scarabot' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'TOKEN', name: { fr: 'Jeton Personnage' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(vanillaCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: vanillaCard.reference })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.card-detail-reminders')).toBeNull();
   });
 });

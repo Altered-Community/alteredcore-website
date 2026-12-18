@@ -28,6 +28,9 @@ export type { HeroGroup } from './models';
 
 export type AbilityKind = 'triggers' | 'conditions' | 'effects';
 
+/** Level of inline rules reminders requested from CardApi (`printed` = physical card default). */
+export type ReminderMode = 'printed' | 'beginner' | 'expert';
+
 /** Where an effect block is matched: a main-effect slot (its index in `effects`) or the support line. */
 export type EffectSlot = number | 'support';
 
@@ -288,10 +291,12 @@ export class CardCatalogService {
   }
 
   /** Fetch a single Unique or non-Unique card by reference (CardApi first per PR #218, `/api/v2/card/{ref}` fallback). */
-  byReference(reference: string, locale = 'en'): Observable<Card> {
+  byReference(reference: string, locale = 'en', reminders: ReminderMode = 'printed'): Observable<Card> {
+    const params: Record<string, string> = { locale };
+    if (reminders !== 'printed') params['reminders'] = reminders;
     const cardApi$ = this.http.get<Card>(
       `${this.cardApiBaseUrl}/api/cards/reference/${encodeURIComponent(reference)}`,
-      { params: { locale } },
+      { params },
     );
     if (!this.baseUrl) return cardApi$;
     const unified$ = this.http
