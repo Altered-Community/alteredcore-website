@@ -423,6 +423,27 @@
                   }
                 </ng-template>
 
+                @if (hasEffects()) {
+                  <div class="card-reminders-row">
+                    <span class="ac-text-overline" i18n="@@cardDetail.reminders.label">Rappels de règles</span>
+                    <div
+                      class="ac-segmented card-detail-reminders"
+                      role="group"
+                      i18n-aria-label="@@cardDetail.reminders.label"
+                      aria-label="Rappels de règles"
+                    >
+                      @for (opt of reminderOptions; track opt.value) {
+                        <button
+                          type="button"
+                          [attr.aria-pressed]="reminderMode() === opt.value"
+                          [attr.title]="opt.hint"
+                          (click)="switchReminderMode(opt.value)"
+                        >{{ opt.label }}</button>
+                      }
+                    </div>
+                  </div>
+                }
+
                 @if (mainEffectLines().length) {
                   <div class="ac-stack ac-stack--sm">
                     <div class="ac-text-overline" i18n="@@cardDetail.mainEffect">Effet principal</div>
