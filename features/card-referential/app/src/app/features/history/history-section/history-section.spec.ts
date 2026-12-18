@@ -34,7 +34,6 @@ function makeDraftAction(id: number, changeCount = 2): HistoryActionGroupDto {
     printReference: 'ALT_CORE_B_AX_04_C',
     targetLabel: 'Kélon',
     summary: 'mainCost',
-    errataImpact: null,
     diffs: [],
     before: null,
     after: null,
@@ -64,7 +63,6 @@ function makeDraftAction(id: number, changeCount = 2): HistoryActionGroupDto {
     targetLabel: 'Kélon',
     summary: 'mainCost',
     changeCount,
-    errataImpact: null,
     changes,
   };
 }
@@ -219,5 +217,21 @@ describe('HistorySection', () => {
       visualsMarkedStale: 0,
     });
     expect(openBatchSpy).toHaveBeenCalledWith('01950f00-1234-7000-8000-000000000022');
+  });
+
+  it('hides the back-to-card link when cards section access is false', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    const ctx = buildContext(false);
+    ctx.sections.cards.access = false;
+    store.context.set(ctx);
+    const nav = TestBed.inject(AdminNavService);
+    nav.openHistory({ domain: 'cards', familyId: 302 });
+
+    const fixture = TestBed.createComponent(HistorySection);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Retour à la carte');
   });
 });

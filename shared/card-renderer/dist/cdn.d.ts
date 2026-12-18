@@ -1,5 +1,6 @@
 import type { CardLocale, CardRenderData, CdnResolveOptions, FrameVariant } from './types';
 export declare const DEFAULT_CDN_URL = "https://cdn.alteredcore.org";
+export declare function isAdobeRgbCdnSet(set: string | null | undefined): boolean;
 /**
  * Early Equinox CDN `.webp` illustrations (`CORE` through `EOLE`) had their `Adobe RGB (1998)` ICC
  * profile stripped without converting pixel values to `sRGB`, washing out reds and greens.
@@ -27,22 +28,47 @@ export declare function isUniqueReference(ref: string): boolean;
 export declare function uniqueCardId(ref: string): string | null;
 /** Strip trailing serial from a Unique reference (`_U_1234` -> `_U`). */
 export declare function assetRefOf(ref: string): string;
-/** Collector Booster DUSTERCB hero serials share DUSTER_A portrait crops. */
-export declare function heroPortraitRef(ref: string): string;
+/**
+ * Canonical hero portrait reference (matching PHP `CardRef::heroPortraitRef()`).
+ * - When `preserveVariant` is true (`FAN_` or `hasCommunityImages`), keeps exact `_A_`/`_P_` segment
+ *   and strips only the 7th serial segment on `DUSTERCB` (`{p0}_DUSTER_A_{p3}_{p4}_{p5}`).
+ * - Otherwise (official Equinox CDN), strips `TOP|CB|OP`, maps `BISE -> CORE`, and maps `A|P -> B`
+ *   (while 7-segment serialized `DUSTERCB` maps to `ALT_DUSTER_A_...`).
+ */
+export declare function heroPortraitRef(ref: string, preserveVariant?: boolean): string;
 export declare function rarityFromReference(ref: string): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED';
 /**
- * Full rendered card image URL (`cards/{lang}/{SET}/{REF}.webp`), prioritizing `community/` when
- * `hasCommunityImages` is true (with `?v={N}` cache-busting when `imageVersion > 0`).
+ * Full rendered card image URL (`cards/{lang}/{SET}/{REF}.webp`), routing `FAN_` references and
+ * prints with `hasCommunityImages` to `{communityBase}/community/` (with `?v={N}` when `imageVersion > 0`).
  */
 export declare function cardImageUrl(ref: string, opts?: CdnResolveOptions): string;
-/** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}.webp`), with `community/` priority and `?v={N}`. */
+/** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}.webp`), routing `FAN_` and `hasCommunityImages` to `community/`. */
 export declare function cardAssetUrl(ref: string, opts?: CdnResolveOptions): string;
-/** Hero portrait crop URL (`cards/hero/{REF}_1.webp`), with `community/` priority and `?v={N}`. */
+/**
+ * Hero portrait crop URL (`cards/hero/{REF}_1.webp`).
+ * - `FAN_` or `hasCommunityImages`: keeps exact `_A_`/`_P_` segment (stripping 7th segment only on `DUSTERCB`)
+ *   under `{communityBase}/community/cards/hero/{REF}_1.webp[?v={N}]`.
+ * - Official Equinox (`!isFan && !hasCommunityImages`): normalizes `TOP|CB|OP` + `BISE -> CORE` + `A|P -> B`
+ *   under `{cdnBase}/cards/hero/{NORMALIZED}_1.webp` (matching PHP `CardRef::heroPortraitRef()`).
+ */
 export declare function heroPortraitUrl(ref: string, opts?: CdnResolveOptions): string;
 /**
+ * Ordered unique artwork URLs matching PHP `deckUniqueArtUrls()`:
+ * - `FAN_` or `hasCommunityImages`: checks `{communityBase}/community/cards/assets/{SET}/{ID}_U.webp[?v={N}]` first.
+ * - `FAN_` refs return ZERO official Equinox CDN fallback URLs.
+ * - Official `ALT_` refs follow with frameless `{frame}`, COREKS->CORE fallback, and `cards/assets/`.
+ */
+export declare function uniqueArtUrls(ref: string, frame?: FrameVariant | string, opts?: CdnResolveOptions): string[];
+/**
+ * Ordered hero illustration URLs without card frame (for small portraits):
+ * community asset first when `FAN_` or `hasCommunityImages`, official frameless + assets for non-`FAN_`,
+ * then full rendered card image. Never emits official Equinox CDN URLs for `FAN_` heroes.
+ */
+export declare function heroArtUrls(ref: string, opts?: CdnResolveOptions): string[];
+/**
  * Illustration sources (ordered fallback chain) for rendering a card face.
- * Handles `community/` priority, `FAN_` references, `UNIQUE` frameless art, and standard non-unique
- * `cards/assets/{SET}/{REF}.webp` / frameless art / `imagePath`.
+ * Handles `community/` priority, `FAN_` references (zero Equinox CDN fallbacks), `UNIQUE` frameless art,
+ * and standard non-unique `cards/assets/{SET}/{REF}.webp` / frameless art / `imagePath`.
  */
 export declare function cardIllustrationSources(card: CardRenderData, frameVariant?: FrameVariant, opts?: CdnResolveOptions): string[];
 /** Resolve community set logo URL if the set has a custom uploaded logo (`hasLogo: true`). */

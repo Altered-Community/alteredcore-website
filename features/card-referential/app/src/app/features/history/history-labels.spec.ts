@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminContext } from '../../core/models';
-import { categoryLabel, domainLabel, domainSectionLabel, hasDomainEditPerm, hasSectionEditPerm, levelLabel, operationLabel } from './history-labels';
+import { categoryLabel, domainLabel, domainSectionLabel, hasDomainEditPerm, levelLabel, operationLabel } from './history-labels';
 
 describe('history-labels', () => {
   it('maps domains, levels, categories, and operations to non-empty labels', () => {
@@ -27,7 +27,7 @@ describe('history-labels', () => {
     expect(operationLabel('update')).toBeTruthy();
   });
 
-  it('evaluates section edit permissions strictly', () => {
+  it('evaluates domain edit permissions strictly', () => {
     const sections = {
       cards: { access: true, canEdit: true, canPublish: false },
       effects: { access: true, canEdit: false, canPublish: false },
@@ -40,13 +40,6 @@ describe('history-labels', () => {
       formats: { access: false, canEdit: false },
       banlists: { access: true, canEdit: true },
     } as AdminContext['sections'];
-
-    expect(hasSectionEditPerm(sections, 'cardref-cards')).toBe(true);
-    expect(hasSectionEditPerm(sections, 'cardref-effects')).toBe(false);
-    expect(hasSectionEditPerm(sections, 'cardref-lore')).toBe(true);
-    expect(hasSectionEditPerm(sections, 'cardref-banlists')).toBe(true);
-    expect(hasSectionEditPerm(sections, 'unknown-section')).toBe(false);
-    expect(hasSectionEditPerm(undefined, 'cardref-cards')).toBe(false);
 
     expect(hasDomainEditPerm(sections, 'cards')).toBe(true);
     expect(hasDomainEditPerm(sections, 'effects')).toBe(false);

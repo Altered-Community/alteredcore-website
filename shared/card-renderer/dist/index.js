@@ -11,6 +11,9 @@ var DEFAULT_CDN_URL = "https://cdn.alteredcore.org";
 var SUPPORTED_LOCALES = ["en", "fr", "es", "de", "it"];
 var ADOBE_RGB_CDN_SETS = /* @__PURE__ */ new Set(["CORE", "COREKS", "ALIZE", "BISE", "CYCLONE", "EOLE"]);
 var ADOBE_RGB_CDN_ART_RE = /(?:^|\/)(?:illustrations|cards\/assets)\/([A-Z0-9]+)\/[^/?#]+\.webp(?:[?#]|$)/i;
+function isAdobeRgbCdnSet(set) {
+  return Boolean(set && ADOBE_RGB_CDN_SETS.has(set.trim().toUpperCase()));
+}
 function needsAdobeRgbToSrgbCorrection(url) {
   if (!url) return false;
   if (/^data:|^blob:/i.test(url)) return false;
@@ -73,12 +76,25 @@ function uniqueCardId(ref) {
 function assetRefOf(ref) {
   return ref.trim().replace(/_U_\d+$/i, "_U");
 }
-function heroPortraitRef(ref) {
-  const p = ref.trim().split("_");
-  if ((p[1] ?? "") === "DUSTERCB" && p.length > 6) {
-    return `${p[0]}_DUSTER_A_${p[3] ?? ""}_${p[4] ?? ""}_${p[5] ?? ""}`;
+function heroPortraitRef(ref, preserveVariant = false) {
+  const trimmed = ref.trim().toUpperCase();
+  if (!trimmed || trimmed.length > 80 || !/^[A-Z0-9_]+$/.test(trimmed)) return "";
+  const raw = trimmed.split("_");
+  if (raw.length < 6 || raw[0] !== "ALT" && raw[0] !== "FAN" || raw.slice(0, 6).some((part) => !part)) {
+    return "";
   }
-  return ref.trim();
+  if (raw.length > 6 && raw[1] === "DUSTERCB") {
+    return `${raw[0]}_DUSTER_A_${raw[3]}_${raw[4]}_${raw[5]}`;
+  }
+  if (preserveVariant) {
+    return trimmed;
+  }
+  const p = raw.slice(0, 6);
+  p[1] = p[1].replace(/(?:TOP|CB|OP)$/, "");
+  if (!p[1]) return "";
+  if (p[1] === "BISE") p[1] = "CORE";
+  if (p[2] === "A" || p[2] === "P") p[2] = "B";
+  return p.join("_");
 }
 function rarityFromReference(ref) {
   const m = /_([CRUE])\d*(?:_\d+)?$/i.exec(ref.trim());
@@ -98,81 +114,151 @@ function appendVersion(url, version) {
   return v > 0 ? `${url}?v=${v}` : url;
 }
 function cleanBase(url) {
-  return (url && url.trim() ? url : DEFAULT_CDN_URL).replace(/\/+$/, "");
+  return (url?.trim() || DEFAULT_CDN_URL).replace(/\/+$/, "");
+}
+function cleanCommunityBase(opts = {}) {
+  return (opts.communityCdnUrl?.trim() || opts.cdnUrl?.trim() || DEFAULT_CDN_URL).replace(/\/+$/, "");
+}
+function safeSegment(value) {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "." || trimmed === "..") return null;
+  return encodeURIComponent(trimmed);
 }
 function cardImageUrl(ref, opts = {}) {
-  const lang = normalizeLocale(opts.locale);
-  const set = setOfReference(ref);
-  if (opts.hasCommunityImages) {
-    const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base2}/community/cards/${lang}/${set}/${ref}.webp`, opts.imageVersion);
+  const cleanRef = ref.trim();
+  const segLocale = safeSegment(normalizeLocale(opts.locale));
+  const segSet = safeSegment(setOfReference(cleanRef));
+  const segRef = safeSegment(cleanRef);
+  if (!segLocale || !segSet || !segRef) return "";
+  if (isFanReference(cleanRef) || opts.hasCommunityImages) {
+    const base2 = cleanCommunityBase(opts);
+    return appendVersion(`${base2}/community/cards/${segLocale}/${segSet}/${segRef}.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
-  return `${base}/cards/${lang}/${set}/${ref}.webp`;
+  return `${base}/cards/${segLocale}/${segSet}/${segRef}.webp`;
 }
 function cardAssetUrl(ref, opts = {}) {
-  const set = setOfReference(ref);
-  const assetRef = assetRefOf(ref);
-  if (opts.hasCommunityImages) {
-    const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base2}/community/cards/assets/${set}/${assetRef}.webp`, opts.imageVersion);
+  const cleanRef = ref.trim();
+  const segSet = safeSegment(setOfReference(cleanRef));
+  const segAsset = safeSegment(assetRefOf(cleanRef));
+  if (!segSet || !segAsset) return "";
+  if (isFanReference(cleanRef) || opts.hasCommunityImages) {
+    const base2 = cleanCommunityBase(opts);
+    return appendVersion(`${base2}/community/cards/assets/${segSet}/${segAsset}.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
-  return `${base}/cards/assets/${set}/${assetRef}.webp`;
+  return `${base}/cards/assets/${segSet}/${segAsset}.webp`;
 }
 function heroPortraitUrl(ref, opts = {}) {
-  const heroRef = heroPortraitRef(ref);
-  if (opts.hasCommunityImages) {
-    const base2 = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
+  const isCommunity = isFanReference(ref) || Boolean(opts.hasCommunityImages);
+  const heroRef = heroPortraitRef(ref, isCommunity);
+  if (!heroRef) return "";
+  if (isCommunity) {
+    const base2 = cleanCommunityBase(opts);
     return appendVersion(`${base2}/community/cards/hero/${heroRef}_1.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
   return `${base}/cards/hero/${heroRef}_1.webp`;
 }
+function uniqueArtUrls(ref, frame = "T1", opts = {}) {
+  const cleanRef = ref.trim();
+  const rawId = uniqueCardId(cleanRef);
+  if (!rawId) return [];
+  const id = rawId.toUpperCase();
+  const set = setOfReference(id).toUpperCase();
+  const segSet = safeSegment(set);
+  const segId = safeSegment(id);
+  const segFrame = safeSegment(frame.trim().toUpperCase());
+  if (!segSet || !segId || !segFrame) return [];
+  const isFan = isFanReference(id);
+  const out = [];
+  if (isFan || opts.hasCommunityImages) {
+    const communityBase = cleanCommunityBase(opts);
+    out.push(appendVersion(`${communityBase}/community/cards/assets/${segSet}/${segId}_U.webp`, opts.imageVersion));
+  }
+  if (!isFan) {
+    const cdnBase = cleanBase(opts.cdnUrl);
+    out.push(`${cdnBase}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`);
+    if (set === "COREKS") {
+      const coreId = safeSegment(id.replace("_COREKS_", "_CORE_"));
+      if (coreId) out.push(`${cdnBase}/illustrations/CORE/${coreId}_U_FRAMELESS_${segFrame}.webp`);
+    }
+    out.push(`${cdnBase}/cards/assets/${segSet}/${segId}_U.webp`);
+  }
+  return out;
+}
+function heroArtUrls(ref, opts = {}) {
+  const cleanRef = ref.trim();
+  const segSet = safeSegment(setOfReference(cleanRef));
+  const segRef = safeSegment(cleanRef);
+  if (!segSet || !segRef) return [];
+  const isFan = isFanReference(cleanRef);
+  const out = [];
+  if (isFan || opts.hasCommunityImages) {
+    const asset = cardAssetUrl(cleanRef, opts);
+    if (asset) out.push(asset);
+  }
+  if (!isFan) {
+    const cdnBase = cleanBase(opts.cdnUrl);
+    out.push(
+      `${cdnBase}/illustrations/${segSet}/${segRef}_FRAMELESS_T1.webp`,
+      `${cdnBase}/cards/assets/${segSet}/${segRef}.webp`
+    );
+  }
+  const cardImg = cardImageUrl(cleanRef, opts);
+  if (cardImg) out.push(cardImg);
+  return [...new Set(out)];
+}
 function cardIllustrationSources(card, frameVariant = "T1", opts = {}) {
   const ref = (card.reference ?? "").trim();
-  const set = card.set?.reference || setOfReference(ref);
-  const hasCommunity = opts.hasCommunityImages ?? card.hasCommunityImages ?? false;
+  const set = (card.set?.reference || setOfReference(ref)).trim();
+  const isFan = isFanReference(ref);
+  const hasCommunity = isFan || (opts.hasCommunityImages ?? card.hasCommunityImages ?? false);
   const imageVersion = opts.imageVersion ?? card.imageVersion ?? 0;
-  const communityBase = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
+  const communityBase = cleanCommunityBase(opts);
   const cdnBase = cleanBase(opts.cdnUrl);
   const out = [];
   if (hasCommunity && ref && set) {
-    const commRef = assetRefOf(ref);
-    out.push(
-      appendVersion(`${communityBase}/community/cards/assets/${set}/${commRef}.webp`, imageVersion),
-      appendVersion(`${communityBase}/community/illustrations/${set}/${commRef}_FRAMELESS_${frameVariant}.webp`, imageVersion)
-    );
-  }
-  if (isUniqueReference(ref)) {
-    const id = uniqueCardId(ref);
-    if (id && set) {
-      out.push(`${cdnBase}/illustrations/${set}/${id}_U_FRAMELESS_${frameVariant}.webp`);
-      if (set === "COREKS") {
-        out.push(`${cdnBase}/illustrations/CORE/${id.replace("_COREKS_", "_CORE_")}_U_FRAMELESS_${frameVariant}.webp`);
-      }
-      if (frameVariant !== "T1") {
-        out.push(`${cdnBase}/illustrations/${set}/${id}_U_FRAMELESS_T1.webp`);
-      }
-      out.push(`${cdnBase}/cards/assets/${set}/${id}_U.webp`);
+    const commRef = assetRefOf(ref).toUpperCase();
+    const segSet = safeSegment(set.toUpperCase());
+    const segCommRef = safeSegment(commRef);
+    if (segSet && segCommRef) {
+      out.push(appendVersion(`${communityBase}/community/cards/assets/${segSet}/${segCommRef}.webp`, imageVersion));
     }
-  } else if (ref && set) {
-    const parts = ref.split("_");
-    const bgref = parts.length >= 6 ? `${parts.slice(0, 5).join("_")}_${parts[5].charAt(0)}` : ref;
-    if (!isFanReference(ref)) {
-      out.push(`${cdnBase}/illustrations/${set}/${bgref}_FRAMELESS_${frameVariant}.webp`);
-      if (set === "COREKS") {
+  }
+  if (!isFan) {
+    if (isUniqueReference(ref)) {
+      const rawId = uniqueCardId(ref);
+      if (rawId && set) {
+        const id = rawId.toUpperCase();
+        const setUpper = set.toUpperCase();
+        out.push(`${cdnBase}/illustrations/${setUpper}/${id}_U_FRAMELESS_${frameVariant}.webp`);
+        if (setUpper === "COREKS") {
+          out.push(`${cdnBase}/illustrations/CORE/${id.replace("_COREKS_", "_CORE_")}_U_FRAMELESS_${frameVariant}.webp`);
+        }
+        if (frameVariant !== "T1") {
+          out.push(`${cdnBase}/illustrations/${setUpper}/${id}_U_FRAMELESS_T1.webp`);
+        }
+        out.push(`${cdnBase}/cards/assets/${setUpper}/${id}_U.webp`);
+      }
+    } else if (ref && set) {
+      const refUpper = ref.toUpperCase();
+      const setUpper = set.toUpperCase();
+      const parts = refUpper.split("_");
+      const bgref = parts.length >= 6 ? `${parts.slice(0, 5).join("_")}_${parts[5].charAt(0)}` : refUpper;
+      out.push(`${cdnBase}/illustrations/${setUpper}/${bgref}_FRAMELESS_${frameVariant}.webp`);
+      if (setUpper === "COREKS") {
         const coreBgref = bgref.replace("_COREKS_", "_CORE_");
         out.push(`${cdnBase}/illustrations/CORE/${coreBgref}_FRAMELESS_${frameVariant}.webp`);
       }
       if (frameVariant !== "T1") {
-        out.push(`${cdnBase}/illustrations/${set}/${bgref}_FRAMELESS_T1.webp`);
-        if (set === "COREKS") {
+        out.push(`${cdnBase}/illustrations/${setUpper}/${bgref}_FRAMELESS_T1.webp`);
+        if (setUpper === "COREKS") {
           const coreBgref = bgref.replace("_COREKS_", "_CORE_");
           out.push(`${cdnBase}/illustrations/CORE/${coreBgref}_FRAMELESS_T1.webp`);
         }
       }
-      out.push(`${cdnBase}/cards/assets/${set}/${ref}.webp`);
+      out.push(`${cdnBase}/cards/assets/${setUpper}/${refUpper}.webp`);
     }
   }
   if (Array.isArray(card.assets)) {
@@ -185,13 +271,15 @@ function cardIllustrationSources(card, frameVariant = "T1", opts = {}) {
   return [...new Set(out)];
 }
 function communitySetLogoUrl(set, opts = {}) {
-  const ref = set?.reference;
+  const ref = set?.reference?.trim();
   const hasLogo = opts.setHasLogo ?? set?.hasLogo ?? false;
   if (!ref || !hasLogo) return null;
+  const segRef = safeSegment(ref);
+  if (!segRef) return null;
   const ext = (opts.setLogoExtension ?? set?.logoExtension ?? "svg").replace(/^\./, "").toLowerCase();
   const ver = opts.setLogoVersion ?? set?.logoVersion ?? 0;
-  const base = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-  return appendVersion(`${base}/community/assets/logos/${ref}.${ext}`, ver);
+  const base = cleanCommunityBase(opts);
+  return appendVersion(`${base}/community/assets/logos/${segRef}.${ext}`, ver);
 }
 
 // src/text.ts
@@ -5029,6 +5117,7 @@ async function toCanvas(node, options = {}) {
 // src/export.ts
 var HERO_PORTRAIT_WIDTH = 640;
 var HERO_PORTRAIT_HEIGHT = 227;
+var ALL_EXPORT_LOCALES = ["en", "fr", "es", "de", "it"];
 var fontCssCache = /* @__PURE__ */ new Map();
 function bytesToBase64(bytes) {
   let binary = "";
@@ -5119,21 +5208,32 @@ function convertCanvasAdobeRgbToSrgb(canvas) {
   }
   ctx.putImageData(imgData, 0, 0);
 }
+function inferAdobeRgbSourceForBlob(card, source) {
+  if (typeof File !== "undefined" && source instanceof File) return false;
+  const ref = (card.reference ?? "").trim();
+  if (!ref || isFanReference(ref) || card.hasCommunityImages) return false;
+  const set = (card.set?.reference || setOfReference(ref)).trim();
+  if (!isAdobeRgbCdnSet(set)) return false;
+  const mime = (source.type ?? "").toLowerCase();
+  return mime === "" || mime === "image/webp";
+}
 async function resolveArtworkImage(card, options, assetsBase) {
   const source = options.illustrationSource;
   if (source) {
     if (typeof source === "string") {
+      const adobeRgbSource = typeof options.adobeRgbSource === "boolean" ? options.adobeRgbSource : needsAdobeRgbToSrgbCorrection(source);
       return {
         img: await loadImage(source),
         cleanup: () => {
         },
-        adobeRgbSource: needsAdobeRgbToSrgbCorrection(source)
+        adobeRgbSource
       };
     }
     const blobUrl = URL.createObjectURL(source);
     try {
       const img = await loadImage(blobUrl);
-      return { img, cleanup: () => URL.revokeObjectURL(blobUrl), adobeRgbSource: false };
+      const adobeRgbSource = typeof options.adobeRgbSource === "boolean" ? options.adobeRgbSource : inferAdobeRgbSourceForBlob(card, source);
+      return { img, cleanup: () => URL.revokeObjectURL(blobUrl), adobeRgbSource };
     } catch (err) {
       URL.revokeObjectURL(blobUrl);
       throw err;
@@ -5152,11 +5252,12 @@ async function resolveArtworkImage(card, options, assetsBase) {
   for (const url of sources) {
     try {
       const img = await loadImage(url);
+      const adobeRgbSource = typeof options.adobeRgbSource === "boolean" ? options.adobeRgbSource : needsAdobeRgbToSrgbCorrection(url);
       return {
         img,
         cleanup: () => {
         },
-        adobeRgbSource: needsAdobeRgbToSrgbCorrection(url)
+        adobeRgbSource
       };
     } catch {
     }
@@ -5225,17 +5326,9 @@ function nextFrame() {
     }
   });
 }
-async function exportCardImages(card, options = {}) {
-  const assetsBase = (options.assetsBaseUrl ?? "/assets/card-renderer").replace(/\/+$/, "");
-  const locale = normalizeLocale(options.locale ?? card.forge?.lang);
+async function prepareExportArtwork(card, options, assetsBase) {
   const bg = normalizeBgTransform(options.bgTransform ?? card.artConfig ?? card.forge?.bgTransform);
-  const frameType = selectFrameType(card, locale);
-  const blackBleed = FRAME_LAYOUTS[frameType].blackBleed;
   const assetQuality = options.assetWebpQuality ?? 0.92;
-  const sdQuality = options.sdWebpQuality ?? 0.9;
-  const hdQuality = options.hdJpgQuality ?? 0.95;
-  await ensureCardFontsLoaded(assetsBase);
-  const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
   const { img, cleanup: cleanupArt, adobeRgbSource } = await resolveArtworkImage(card, options, assetsBase);
   let assetCanvas;
   let assetDataUrl;
@@ -5254,6 +5347,13 @@ async function exportCardImages(card, options = {}) {
     const heroCanvas = extractHeroPortraitCanvas(assetCanvas);
     heroWebp = await canvasToBlob2(heroCanvas, "image/webp", assetQuality);
   }
+  return { assetDataUrl, assetWebp, ...heroWebp ? { heroWebp } : {} };
+}
+async function renderLocaleCardBlobs(card, locale, assetDataUrl, fontEmbedCSS, assetsBase, options) {
+  const frameType = selectFrameType(card, locale);
+  const blackBleed = FRAME_LAYOUTS[frameType].blackBleed;
+  const sdQuality = options.sdWebpQuality ?? 0.9;
+  const hdQuality = options.hdJpgQuality ?? 0.95;
   const host = document.createElement("div");
   host.style.cssText = `position:fixed;left:-99999px;top:0;width:${CARD_WIDTH}px;height:${CARD_HEIGHT}px;overflow:hidden;pointer-events:none;z-index:-1;`;
   const inlineStyle = document.createElement("style");
@@ -5297,16 +5397,49 @@ async function exportCardImages(card, options = {}) {
     jctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
     jctx.drawImage(renderedCanvas, 0, 0, CARD_WIDTH, CARD_HEIGHT);
     const hdJpg = await canvasToBlob2(jpgCanvas, "image/jpeg", hdQuality);
-    return {
-      sdWebp,
-      hdJpg,
-      assetWebp,
-      ...heroWebp ? { heroWebp } : {}
-    };
+    return { sdWebp, hdJpg };
   } finally {
     handle.cleanup();
     host.remove();
   }
+}
+async function exportCardImages(card, options = {}) {
+  const assetsBase = (options.assetsBaseUrl ?? "/assets/card-renderer").replace(/\/+$/, "");
+  const locale = normalizeLocale(options.locale ?? card.forge?.lang);
+  await ensureCardFontsLoaded(assetsBase);
+  const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
+  const { assetDataUrl, assetWebp, heroWebp } = await prepareExportArtwork(card, { ...options, locale }, assetsBase);
+  const { sdWebp, hdJpg } = await renderLocaleCardBlobs(card, locale, assetDataUrl, fontEmbedCSS, assetsBase, options);
+  return {
+    sdWebp,
+    hdJpg,
+    assetWebp,
+    ...heroWebp ? { heroWebp } : {}
+  };
+}
+async function exportCardLocales(card, options = {}) {
+  const assetsBase = (options.assetsBaseUrl ?? "/assets/card-renderer").replace(/\/+$/, "");
+  const locales = options.locales?.length ? options.locales : ALL_EXPORT_LOCALES;
+  await ensureCardFontsLoaded(assetsBase);
+  const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
+  const { assetDataUrl, assetWebp, heroWebp } = await prepareExportArtwork(
+    card,
+    { ...options, locale: locales[0] },
+    assetsBase
+  );
+  const sd = {};
+  const hd = {};
+  for (const locale of locales) {
+    const { sdWebp, hdJpg } = await renderLocaleCardBlobs(card, locale, assetDataUrl, fontEmbedCSS, assetsBase, options);
+    sd[locale] = sdWebp;
+    hd[locale] = hdJpg;
+  }
+  return {
+    sd,
+    hd,
+    assetWebp,
+    ...heroWebp ? { heroWebp } : {}
+  };
 }
 
 // src/api-adapter.ts
@@ -5742,7 +5875,12 @@ var AlteredRenderApi = {
   exportImages(card, options = {}) {
     return exportCardImages(card, options);
   },
+  exportLocales(card, options = {}) {
+    return exportCardLocales(card, options);
+  },
   DEFAULT_ART_CONFIG,
+  communitySetLogoUrl,
+  isAdobeRgbCdnSet,
   pickCanonicalCommon,
   toCardRenderDataFromApi
 };
@@ -5790,17 +5928,21 @@ export {
   effectLines,
   ensureCardFontsLoaded,
   exportCardImages,
+  exportCardLocales,
   extractHeroPortraitCanvas,
   factionOfReference,
   fetchCardBatched,
   frameAssetPath,
   frameVariantOf,
   hasTokenRecallCost,
+  heroArtUrls,
   heroPortraitRef,
   heroPortraitUrl,
   heroStatLabels,
   highlightRareEffectDiff,
+  inferAdobeRgbSourceForBlob,
   injectCardRendererStyles,
+  isAdobeRgbCdnSet,
   isCardReference,
   isExpeditionPermanent,
   isFanReference,
@@ -5835,6 +5977,7 @@ export {
   supportFontPx,
   toCardRenderDataFromApi,
   typeLineOf,
+  uniqueArtUrls,
   uniqueCardId
 };
 //# sourceMappingURL=index.js.map

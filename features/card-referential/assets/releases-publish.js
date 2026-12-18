@@ -1,9 +1,10 @@
 /**
  * Release validation orchestrator for features/card-referential/admin/releases.php.
  *
- * Delegates card payload conversion and canonical common baseline selection to the shared
- * window.AlteredRender bundle (eliminating duplicate Vanilla JS logic), regenerates all 5 locales
- * for each stale print, uploads them to CardApi, and then submits the release form.
+ * Fetches the live stale print queue on Publish (skipping items that already succeeded on retry),
+ * delegates card payload conversion, set logo URL resolution, canonical common baseline selection,
+ * and single-pass multi-locale image export to the shared window.AlteredRender bundle, uploads
+ * updated visuals to CardApi, and then submits the release form.
  */
 (function () {
   'use strict';
@@ -23,14 +24,12 @@
     return;
   }
 
-  const staleItems = Array.isArray(cfg.staleItems) ? cfg.staleItems : [];
-  if (staleItems.length === 0) return;
-
   const progressBox = document.getElementById('cr-publish-progress');
   const openBtn = document.querySelector('[data-cr-open="cr-publish-dialog"]');
   const dialog = document.getElementById('cr-publish-dialog');
   const allowStaleBox = form.querySelector('input[name="allowStaleVisuals"]');
   const dialogBodyP = dialog ? dialog.querySelector('.ac-dialog__body p') : null;
+  const succeededRefs = new Set();
   let running = false;
 
   if (allowStaleBox && dialogBodyP && cfg.labels) {
@@ -67,13 +66,14 @@
     return out;
   }
 
-  function buildSetLogoUrl(setObj) {
-    if (!setObj || !setObj.hasLogo) return null;
-    const base = cfg.communityCdnUrl || cfg.cdnUrl || '';
-    if (!base) return null;
-    const ext = setObj.logoExtension || 'svg';
-    const v = setObj.logoVersion ? '?v=' + setObj.logoVersion : '';
-    return base + '/community/assets/logos/' + encodeURIComponent(setObj.reference) + '.' + ext + v;
+  function resolveSetLogoUrl(setObj, api) {
+    const cdnUrl = typeof cfg.cdnUrl === 'string' ? cfg.cdnUrl.trim() : '';
+    const communityCdnUrl = typeof cfg.communityCdnUrl === 'string' ? cfg.communityCdnUrl.trim() : '';
+    if (!cdnUrl && !communityCdnUrl) return null;
+    return api.communitySetLogoUrl(setObj, {
+      cdnUrl: cdnUrl || undefined,
+      communityCdnUrl: communityCdnUrl || undefined,
+    });
   }
 
   async function fetchJson(url) {
@@ -143,28 +143,39 @@
     const setObj = setsByRef.get(printObj.setReference) || item.set || null;
     const artConfig = Object.assign({}, api.DEFAULT_ART_CONFIG, printObj.artConfig || item.artConfig || {});
     const renderData = api.toCardRenderDataFromApi(card, refs, setObj, artConfig);
-    const setLogoUrl = buildSetLogoUrl(setObj);
+    const setLogoUrl = resolveSetLogoUrl(setObj, api);
+
+    const exportOpts = {
+      assetsBaseUrl: cfg.assetsBaseUrl,
+      cdnUrl: cfg.cdnUrl || undefined,
+      communityCdnUrl: cfg.communityCdnUrl || cfg.cdnUrl || undefined,
+      illustrationSource: sourceBlob,
+      bgTransform: artConfig,
+      setLogoSource: setLogoUrl,
+      commonCard: commonCard || undefined,
+      qrNonce: false,
+    };
 
     const fd = new FormData();
     let assetBlob = null;
     let heroBlob = null;
 
-    for (const lang of PREVIEW_LANGS) {
-      const blobs = await api.exportImages(renderData, {
-        locale: lang,
-        assetsBaseUrl: cfg.assetsBaseUrl,
-        cdnUrl: cfg.cdnUrl || undefined,
-        communityCdnUrl: cfg.communityCdnUrl || cfg.cdnUrl || undefined,
-        illustrationSource: sourceBlob,
-        bgTransform: artConfig,
-        setLogoSource: setLogoUrl,
-        commonCard: commonCard || undefined,
-        qrNonce: false,
-      });
-      fd.append('sd_' + lang, blobs.sdWebp, lang + '.webp');
-      fd.append('hd_' + lang, blobs.hdJpg, lang + '.jpg');
-      if (!assetBlob && blobs.assetWebp) assetBlob = blobs.assetWebp;
-      if (!heroBlob && blobs.heroWebp) heroBlob = blobs.heroWebp;
+    if (typeof api.exportLocales === 'function') {
+      const exported = await api.exportLocales(renderData, Object.assign({ locales: PREVIEW_LANGS }, exportOpts));
+      for (const lang of PREVIEW_LANGS) {
+        fd.append('sd_' + lang, exported.sd[lang], lang + '.webp');
+        fd.append('hd_' + lang, exported.hd[lang], lang + '.jpg');
+      }
+      assetBlob = exported.assetWebp;
+      heroBlob = exported.heroWebp || null;
+    } else {
+      for (const lang of PREVIEW_LANGS) {
+        const blobs = await api.exportImages(renderData, Object.assign({ locale: lang }, exportOpts));
+        fd.append('sd_' + lang, blobs.sdWebp, lang + '.webp');
+        fd.append('hd_' + lang, blobs.hdJpg, lang + '.jpg');
+        if (!assetBlob && blobs.assetWebp) assetBlob = blobs.assetWebp;
+        if (!heroBlob && blobs.heroWebp) heroBlob = blobs.heroWebp;
+      }
     }
 
     if (!assetBlob) {
@@ -209,36 +220,49 @@
 
     const labels = cfg.labels || {};
     try {
+      setProgress('', labels.loadingRefs || 'Loading referentials…', true);
+      const staleRes = await fetchJson(cfg.apiBase + '/cardapi?path=' + encodeURIComponent('/api/admin/prints/stale'));
+      const liveItems = Array.isArray(staleRes && staleRes.items) ? staleRes.items : [];
+      const pendingItems = liveItems.filter((item) => item && item.reference && !succeededRefs.has(item.reference));
+
+      if (pendingItems.length === 0) {
+        setProgress('', labels.submitting || 'Creating release…', true);
+        form.dataset.visualsReady = '1';
+        form.submit();
+        return;
+      }
+
       const api = window.AlteredRender;
       if (
         !api ||
-        typeof api.exportImages !== 'function' ||
+        (typeof api.exportLocales !== 'function' && typeof api.exportImages !== 'function') ||
         typeof api.toCardRenderDataFromApi !== 'function' ||
         typeof api.pickCanonicalCommon !== 'function' ||
+        typeof api.communitySetLogoUrl !== 'function' ||
         !api.DEFAULT_ART_CONFIG
       ) {
         throw new Error(labels.rendererMissing || 'Universal card renderer is not loaded.');
       }
 
-      setProgress('', labels.loadingRefs || 'Loading referentials…', true);
       const refs = await fetchJson(cfg.apiBase + '/cardapi?path=' + encodeURIComponent('/api/referentials'));
       const setsByRef = new Map((refs.sets || []).map((s) => [s.reference, s]));
       const familyCache = new Map();
       const commonCardCache = new Map();
 
-      for (let i = 0; i < staleItems.length; i++) {
-        const item = staleItems[i];
+      for (let i = 0; i < pendingItems.length; i++) {
+        const item = pendingItems[i];
         setProgress(
           '',
           formatMsg(labels.regenStep || 'Regenerating visuals {done}/{total} ({ref})…', {
             done: i + 1,
-            total: staleItems.length,
+            total: pendingItems.length,
             ref: item.reference,
           }),
           true,
         );
         try {
           await regenerateOne(item, refs, setsByRef, familyCache, commonCardCache, api);
+          succeededRefs.add(item.reference);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           throw new Error(item.reference + ': ' + msg);

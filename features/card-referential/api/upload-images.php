@@ -8,26 +8,33 @@ require_once dirname(__DIR__) . '/includes/proxy.php';
 crProxyRequireAdminSession();
 crProxyRequireAnySection(['cardref-cards', 'cardref-releases']);
 
-$token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
+$token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? (is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : null);
 if (!csrfValid(is_string($token) ? $token : null)) {
     crProxyJsonError(403, 'csrf', 'Invalid CSRF token.');
 }
-if (!crProxyHasWritePerm('cardref-cards', false) && !crProxyHasWritePerm('cardref-releases', false)) {
+$canEditCards = crProxyHasWritePerm('cardref-cards', false);
+$canEditReleases = crProxyHasWritePerm('cardref-releases', false);
+if (!$canEditCards && !$canEditReleases) {
     crProxyJsonError(403, 'forbidden', 'You do not have permission to edit cards or publish releases.');
 }
 
-$reference = trim((string) ($_GET['reference'] ?? $_POST['reference'] ?? ''));
+$refRaw = $_GET['reference'] ?? $_POST['reference'] ?? '';
+$reference = is_string($refRaw) ? trim($refRaw) : '';
 if (!preg_match('/^[A-Za-z0-9_-]{3,80}$/', $reference)) {
     crProxyJsonError(422, 'invalid_reference', 'Invalid print reference.');
 }
 
-$isPublicRaw = strtolower(trim((string) ($_POST['isPublic'] ?? '')));
-if (in_array($isPublicRaw, ['1', 'true', 'yes'], true) && !crProxyHasWritePerm('cardref-cards', true)) {
-    crProxyJsonError(403, 'publish_forbidden', 'Publishing (isPublic = true) requires publish permission.');
+if (
+    !empty($_FILES['source'])
+    && is_array($_FILES['source'])
+    && ($_FILES['source']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE
+    && !$canEditCards
+) {
+    crProxyJsonError(403, 'forbidden', 'Uploading raw source artwork requires cardref-cards edit permission.');
 }
 
 $postFields = [];
-$allowedFields = ['artConfig', 'zoom', 'x', 'y', 'flipX', 'reason', 'isPublic'];
+$allowedFields = ['artConfig', 'reason'];
 foreach ($allowedFields as $field) {
     if (isset($_POST[$field]) && !is_array($_POST[$field])) {
         $postFields[$field] = (string) $_POST[$field];

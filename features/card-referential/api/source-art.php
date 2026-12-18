@@ -27,7 +27,7 @@ curl_setopt_array($ch, [
     CURLOPT_HTTPGET        => true,
     CURLOPT_HTTPHEADER     => $headers,
     CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_FOLLOWLOCATION => true,
+    CURLOPT_FOLLOWLOCATION => false,
     CURLOPT_CONNECTTIMEOUT => 5,
     CURLOPT_TIMEOUT        => 30,
     CURLOPT_HEADERFUNCTION => static function ($ch, string $headerLine) use (&$respContentType): int {
@@ -47,13 +47,19 @@ if ($status === 0) {
     crProxyJsonError(502, 'cardapi_unreachable', $err !== '' ? $err : 'Unable to reach CardApi.');
 }
 if ($status < 200 || $status >= 300) {
+    crProxySendJsonHeaders();
     http_response_code($status);
-    header('Content-Type: application/json; charset=UTF-8');
     echo is_string($body) && $body !== '' ? $body : json_encode(['error' => 'HTTP ' . $status]);
     exit;
 }
 
-header('Content-Type: ' . $respContentType);
+$safeMime = crProxyNormalizeSourceArtMime($respContentType);
+if ($safeMime === null) {
+    crProxyJsonError(502, 'invalid_upstream_media_type', 'Upstream source-art returned an unsupported Content-Type.');
+}
+
+header('Content-Type: ' . $safeMime);
+header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
 echo $body;
 exit;

@@ -1,5 +1,12 @@
 import { toCanvas } from 'html-to-image';
-import { cardIllustrationSources, needsAdobeRgbToSrgbCorrection, normalizeLocale } from './cdn';
+import {
+  cardIllustrationSources,
+  isAdobeRgbCdnSet,
+  isFanReference,
+  needsAdobeRgbToSrgbCorrection,
+  normalizeLocale,
+  setOfReference,
+} from './cdn';
 import {
   buildFontFaceCss,
   CARD_RENDERER_STYLES,
@@ -8,10 +15,19 @@ import {
   renderCardElement,
 } from './dom';
 import { CARD_HEIGHT, CARD_WIDTH, FRAME_LAYOUTS, frameVariantOf, selectFrameType } from './frames';
-import type { BgTransform, CardRenderData, ExportCardBlobs, ExportCardOptions } from './types';
+import type {
+  BgTransform,
+  CardLocale,
+  CardRenderData,
+  ExportCardBlobs,
+  ExportCardLocalesBlobs,
+  ExportCardLocalesOptions,
+  ExportCardOptions,
+} from './types';
 
 const HERO_PORTRAIT_WIDTH = 640;
 const HERO_PORTRAIT_HEIGHT = 227;
+const ALL_EXPORT_LOCALES: readonly CardLocale[] = ['en', 'fr', 'es', 'de', 'it'];
 
 const fontCssCache = new Map<string, Promise<string>>();
 
@@ -113,6 +129,22 @@ function convertCanvasAdobeRgbToSrgb(canvas: HTMLCanvasElement): void {
   ctx.putImageData(imgData, 0, 0);
 }
 
+/**
+ * Determines whether a fetched `Blob` (e.g. from CardApi `/source-art` fallback) originates from
+ * an official Equinox `CORE..EOLE` `.webp` whose Adobe RGB ICC profile was stripped.
+ * Local user `File` uploads, `FAN_` prints, prints with existing `hasCommunityImages`, and non-WebP
+ * formats are already `sRGB`.
+ */
+export function inferAdobeRgbSourceForBlob(card: CardRenderData, source: Blob): boolean {
+  if (typeof File !== 'undefined' && source instanceof File) return false;
+  const ref = (card.reference ?? '').trim();
+  if (!ref || isFanReference(ref) || card.hasCommunityImages) return false;
+  const set = (card.set?.reference || setOfReference(ref)).trim();
+  if (!isAdobeRgbCdnSet(set)) return false;
+  const mime = (source.type ?? '').toLowerCase();
+  return mime === '' || mime === 'image/webp';
+}
+
 async function resolveArtworkImage(
   card: CardRenderData,
   options: ExportCardOptions,
@@ -121,16 +153,24 @@ async function resolveArtworkImage(
   const source = options.illustrationSource;
   if (source) {
     if (typeof source === 'string') {
+      const adobeRgbSource =
+        typeof options.adobeRgbSource === 'boolean'
+          ? options.adobeRgbSource
+          : needsAdobeRgbToSrgbCorrection(source);
       return {
         img: await loadImage(source),
         cleanup: () => {},
-        adobeRgbSource: needsAdobeRgbToSrgbCorrection(source),
+        adobeRgbSource,
       };
     }
     const blobUrl = URL.createObjectURL(source);
     try {
       const img = await loadImage(blobUrl);
-      return { img, cleanup: () => URL.revokeObjectURL(blobUrl), adobeRgbSource: false };
+      const adobeRgbSource =
+        typeof options.adobeRgbSource === 'boolean'
+          ? options.adobeRgbSource
+          : inferAdobeRgbSourceForBlob(card, source);
+      return { img, cleanup: () => URL.revokeObjectURL(blobUrl), adobeRgbSource };
     } catch (err) {
       URL.revokeObjectURL(blobUrl);
       throw err;
@@ -151,10 +191,14 @@ async function resolveArtworkImage(
   for (const url of sources) {
     try {
       const img = await loadImage(url);
+      const adobeRgbSource =
+        typeof options.adobeRgbSource === 'boolean'
+          ? options.adobeRgbSource
+          : needsAdobeRgbToSrgbCorrection(url);
       return {
         img,
         cleanup: () => {},
-        adobeRgbSource: needsAdobeRgbToSrgbCorrection(url),
+        adobeRgbSource,
       };
     } catch {
       // try next fallback source
@@ -238,29 +282,13 @@ function nextFrame(): Promise<void> {
   });
 }
 
-/**
- * Renders a card offscreen at 744x1039 and exports:
- * - `sdWebp`: 744x1039 rendered card WebP
- * - `hdJpg`: 744x1039 high-quality JPEG
- * - `assetWebp`: 744x1039 cropped illustration WebP (`cards/assets/`)
- * - `heroWebp`: 640x227 hero portrait crop WebP when `cardType === 'HERO'` (`cards/hero/`)
- */
-export async function exportCardImages(
+async function prepareExportArtwork(
   card: CardRenderData,
-  options: ExportCardOptions = {},
-): Promise<ExportCardBlobs> {
-  const assetsBase = (options.assetsBaseUrl ?? '/assets/card-renderer').replace(/\/+$/, '');
-  const locale = normalizeLocale(options.locale ?? card.forge?.lang);
+  options: ExportCardOptions,
+  assetsBase: string,
+): Promise<{ assetDataUrl: string; assetWebp: Blob; heroWebp?: Blob }> {
   const bg = normalizeBgTransform(options.bgTransform ?? card.artConfig ?? card.forge?.bgTransform);
-  const frameType = selectFrameType(card, locale);
-  const blackBleed = FRAME_LAYOUTS[frameType].blackBleed;
-
   const assetQuality = options.assetWebpQuality ?? 0.92;
-  const sdQuality = options.sdWebpQuality ?? 0.9;
-  const hdQuality = options.hdJpgQuality ?? 0.95;
-
-  await ensureCardFontsLoaded(assetsBase);
-  const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
 
   const { img, cleanup: cleanupArt, adobeRgbSource } = await resolveArtworkImage(card, options, assetsBase);
   let assetCanvas: HTMLCanvasElement;
@@ -281,6 +309,21 @@ export async function exportCardImages(
     const heroCanvas = extractHeroPortraitCanvas(assetCanvas);
     heroWebp = await canvasToBlob(heroCanvas, 'image/webp', assetQuality);
   }
+  return { assetDataUrl, assetWebp, ...(heroWebp ? { heroWebp } : {}) };
+}
+
+async function renderLocaleCardBlobs(
+  card: CardRenderData,
+  locale: CardLocale,
+  assetDataUrl: string,
+  fontEmbedCSS: string,
+  assetsBase: string,
+  options: ExportCardOptions,
+): Promise<{ sdWebp: Blob; hdJpg: Blob }> {
+  const frameType = selectFrameType(card, locale);
+  const blackBleed = FRAME_LAYOUTS[frameType].blackBleed;
+  const sdQuality = options.sdWebpQuality ?? 0.9;
+  const hdQuality = options.hdJpgQuality ?? 0.95;
 
   const host = document.createElement('div');
   host.style.cssText =
@@ -333,14 +376,73 @@ export async function exportCardImages(
     jctx.drawImage(renderedCanvas, 0, 0, CARD_WIDTH, CARD_HEIGHT);
     const hdJpg = await canvasToBlob(jpgCanvas, 'image/jpeg', hdQuality);
 
-    return {
-      sdWebp,
-      hdJpg,
-      assetWebp,
-      ...(heroWebp ? { heroWebp } : {}),
-    };
+    return { sdWebp, hdJpg };
   } finally {
     handle.cleanup();
     host.remove();
   }
+}
+
+/**
+ * Renders a card offscreen at 744x1039 and exports:
+ * - `sdWebp`: 744x1039 rendered card WebP
+ * - `hdJpg`: 744x1039 high-quality JPEG
+ * - `assetWebp`: 744x1039 cropped illustration WebP (`cards/assets/`)
+ * - `heroWebp`: 640x227 hero portrait crop WebP when `cardType === 'HERO'` (`cards/hero/`)
+ */
+export async function exportCardImages(
+  card: CardRenderData,
+  options: ExportCardOptions = {},
+): Promise<ExportCardBlobs> {
+  const assetsBase = (options.assetsBaseUrl ?? '/assets/card-renderer').replace(/\/+$/, '');
+  const locale = normalizeLocale(options.locale ?? card.forge?.lang);
+
+  await ensureCardFontsLoaded(assetsBase);
+  const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
+
+  const { assetDataUrl, assetWebp, heroWebp } = await prepareExportArtwork(card, { ...options, locale }, assetsBase);
+  const { sdWebp, hdJpg } = await renderLocaleCardBlobs(card, locale, assetDataUrl, fontEmbedCSS, assetsBase, options);
+
+  return {
+    sdWebp,
+    hdJpg,
+    assetWebp,
+    ...(heroWebp ? { heroWebp } : {}),
+  };
+}
+
+/**
+ * Exports all requested locales (default `en`, `fr`, `es`, `de`, `it`) for a card while decoding,
+ * color-correcting, and encoding `assetWebp` and `heroWebp` ONCE instead of once per locale.
+ */
+export async function exportCardLocales(
+  card: CardRenderData,
+  options: ExportCardLocalesOptions = {},
+): Promise<ExportCardLocalesBlobs> {
+  const assetsBase = (options.assetsBaseUrl ?? '/assets/card-renderer').replace(/\/+$/, '');
+  const locales = options.locales?.length ? options.locales : ALL_EXPORT_LOCALES;
+
+  await ensureCardFontsLoaded(assetsBase);
+  const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
+
+  const { assetDataUrl, assetWebp, heroWebp } = await prepareExportArtwork(
+    card,
+    { ...options, locale: locales[0] },
+    assetsBase,
+  );
+
+  const sd = {} as Record<CardLocale, Blob>;
+  const hd = {} as Record<CardLocale, Blob>;
+  for (const locale of locales) {
+    const { sdWebp, hdJpg } = await renderLocaleCardBlobs(card, locale, assetDataUrl, fontEmbedCSS, assetsBase, options);
+    sd[locale] = sdWebp;
+    hd[locale] = hdJpg;
+  }
+
+  return {
+    sd,
+    hd,
+    assetWebp,
+    ...(heroWebp ? { heroWebp } : {}),
+  };
 }

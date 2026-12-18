@@ -17,10 +17,8 @@ import type {
   NextNumberResponse,
   PagedResponse,
   Referentials,
-  ReleaseSummary,
   ReleasesResponse,
   RevertOutcomeDto,
-  SearchIndexBuildSummary,
   SearchIndexListResponse,
   StalePrintItem,
 } from './models';
@@ -172,24 +170,8 @@ export class CardApiService {
     return this.proxy<ReleasesResponse>('GET', '/api/admin/releases');
   }
 
-  getRelease(version: number): Promise<ReleaseSummary> {
-    return this.proxy<ReleaseSummary>('GET', `/api/admin/releases/${version}`);
-  }
-
-  createRelease(body: { notes?: string | null; autoIndex?: boolean }): Promise<ReleaseSummary> {
-    return this.proxy<ReleaseSummary>('POST', '/api/admin/releases', undefined, body);
-  }
-
   getSearchIndex(): Promise<SearchIndexListResponse> {
     return this.proxy<SearchIndexListResponse>('GET', '/api/admin/search-index');
-  }
-
-  getSearchIndexBuild(id: number): Promise<SearchIndexBuildSummary> {
-    return this.proxy<SearchIndexBuildSummary>('GET', `/api/admin/search-index/${id}`);
-  }
-
-  createSearchIndexBuild(body: { releaseVersion?: number; mode?: 'full' | 'nonunique' }): Promise<SearchIndexBuildSummary> {
-    return this.proxy<SearchIndexBuildSummary>('POST', '/api/admin/search-index', undefined, body);
   }
 
   getHistory(params: HistoryQueryParams, signal?: AbortSignal): Promise<HistoryListResponse> {

@@ -1,7 +1,9 @@
 import { Service, inject } from '@angular/core';
 import {
   DEFAULT_BG_TRANSFORM,
-  exportCardImages,
+  exportCardLocales,
+  isAdobeRgbCdnSet,
+  pickCanonicalCommon,
   type BgTransform,
   type CardRenderData,
 } from '../../../../../../shared/card-renderer/dist/index';
@@ -15,6 +17,8 @@ import {
   type PreviewLang,
 } from './models';
 import { ReferentialStore } from './referential.store';
+
+export { isAdobeRgbCdnSet, pickCanonicalCommon };
 
 export interface CardRenderInput {
   reference: string;
@@ -39,6 +43,8 @@ export interface CardRenderInput {
   permanent: number | null;
   artConfig: ArtConfig;
   setLogoUrl: string | null;
+  hasCommunityImages?: boolean;
+  imageVersion?: number;
   /** Optional Common (`C`) sibling card used to highlight Rare (`R`) stat and effect divergences in gold. */
   commonCard?: CardRenderData | null;
 }
@@ -62,7 +68,7 @@ export class CardRendererService {
   }
 
   hasUniversalRenderer(): boolean {
-    return typeof exportCardImages === 'function';
+    return typeof exportCardLocales === 'function';
   }
 
   toCardRenderData(input: CardRenderInput): CardRenderData {
@@ -104,44 +110,45 @@ export class CardRendererService {
           }
         : { reference: input.setReference },
       artConfig: input.artConfig,
+      ...(input.hasCommunityImages !== undefined ? { hasCommunityImages: input.hasCommunityImages } : {}),
+      ...(input.imageVersion !== undefined ? { imageVersion: input.imageVersion } : {}),
     };
   }
 
-  async exportAllLocales(input: CardRenderInput, sourceArt: Blob | string): Promise<ExportedCardBundle> {
+  async exportAllLocales(
+    input: CardRenderInput,
+    sourceArt: Blob | string,
+    opts?: { adobeRgbSource?: boolean },
+  ): Promise<ExportedCardBundle> {
     const data = this.toCardRenderData(input);
     const ctx = this.store.context();
     const cdnUrl = ctx?.cdnUrl || this.host.services.cdn || undefined;
     const communityCdnUrl = ctx?.communityCdnUrl || cdnUrl;
     const assetsBaseUrl = this.assetsBaseUrl();
 
-    const sd = {} as Record<PreviewLang, Blob>;
-    const hd = {} as Record<PreviewLang, Blob>;
-    let asset: Blob | null = null;
-    let hero: Blob | undefined;
+    const exported = await exportCardLocales(data, {
+      locales: PREVIEW_LANGS,
+      assetsBaseUrl,
+      cdnUrl,
+      communityCdnUrl,
+      illustrationSource: sourceArt,
+      bgTransform: input.artConfig as Partial<BgTransform>,
+      setLogoSource: input.setLogoUrl,
+      commonCard: input.commonCard ?? undefined,
+      qrNonce: false,
+      ...(opts?.adobeRgbSource !== undefined ? { adobeRgbSource: opts.adobeRgbSource } : {}),
+    });
 
-    for (const lang of PREVIEW_LANGS) {
-      const blobs = await exportCardImages(data, {
-        locale: lang,
-        assetsBaseUrl,
-        cdnUrl,
-        communityCdnUrl,
-        illustrationSource: sourceArt,
-        bgTransform: input.artConfig as Partial<BgTransform>,
-        setLogoSource: input.setLogoUrl,
-        commonCard: input.commonCard ?? undefined,
-        qrNonce: false,
-      });
-      sd[lang] = blobs.sdWebp;
-      hd[lang] = blobs.hdJpg;
-      asset ??= blobs.assetWebp;
-      hero ??= blobs.heroWebp;
-    }
-
-    if (!asset) {
+    if (!exported.assetWebp) {
       throw new Error('Asset WebP generation returned empty result.');
     }
 
-    return { sd, hd, asset, ...(hero ? { hero } : {}) };
+    return {
+      sd: exported.sd,
+      hd: exported.hd,
+      asset: exported.assetWebp,
+      ...(exported.heroWebp ? { hero: exported.heroWebp } : {}),
+    };
   }
 
   buildUploadFormData(
@@ -149,7 +156,6 @@ export class CardRendererService {
     opts: {
       artConfig: ArtConfig;
       sourceFile?: File | null;
-      isPublic?: boolean;
       reason?: string | null;
     },
   ): FormData {
@@ -166,9 +172,6 @@ export class CardRendererService {
       fd.append('source', opts.sourceFile, opts.sourceFile.name);
     }
     fd.append('artConfig', JSON.stringify(opts.artConfig));
-    if (opts.isPublic !== undefined) {
-      fd.append('isPublic', opts.isPublic ? 'true' : 'false');
-    }
     if (opts.reason) {
       fd.append('reason', opts.reason);
     }
@@ -209,6 +212,8 @@ export class CardRendererService {
       permanent: print.permanent,
       artConfig: print.artConfig ? { ...DEFAULT_ART_CONFIG, ...print.artConfig } : { ...DEFAULT_ART_CONFIG },
       setLogoUrl: extras.setLogoUrl,
+      hasCommunityImages: print.hasCommunityImages,
+      imageVersion: print.imageVersion,
     };
   }
 }

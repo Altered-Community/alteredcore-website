@@ -9,15 +9,16 @@ require_once dirname(__DIR__) . '/includes/ui.php';
 const CR_SECTION_RELEASES = 'cardref-releases';
 const CR_ENTITY_TYPES = ['cardFamily', 'print', 'uniquePrint', 'printEffects', 'effectFragment', 'keyword', 'reminder', 'fragmentReminder', 'effectDecomposition', 'organization', 'set', 'artist', 'loreStory', 'ruling', 'format', 'banlist', 'banlistGroup', 'formatSeason', 'uniqueAllowlist', 'erratum'];
 
-$canEdit = adminCanEdit();
-$errors  = [];
+$canEdit      = adminCanEdit();
+$canEditIndex = crProxyHasWritePerm('cardref-index', false);
+$errors       = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
-    $postAction = (string) ($_POST['action'] ?? '');
+    $postAction = is_string($_POST['action'] ?? null) ? $_POST['action'] : '';
     if ($postAction === 'publish') {
         if (($e = crPostError()) !== null) {
             $errors[] = $e;
         } else {
-            $notes = trim((string) ($_POST['notes'] ?? ''));
+            $notes = is_string($_POST['notes'] ?? null) ? trim($_POST['notes']) : '';
             $autoIndex = !empty($_POST['autoIndex']);
             $allowStaleVisuals = !empty($_POST['allowStaleVisuals']);
             $r = crRequest('POST', '/api/admin/releases', [], [
@@ -32,8 +33,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
             $errors[] = $r['error'];
         }
     } elseif ($postAction === 'reindex') {
-        if (($e = crPostError()) !== null) {
-            $errors[] = $e;
+        $token = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+        if (!csrfValid($token)) {
+            $errors[] = crT('err_token');
+        } elseif (!$canEditIndex) {
+            $errors[] = crT('err_readonly');
         } else {
             $r = crRequest('POST', '/api/admin/search-index', [], ['mode' => 'nonunique']);
             if ($r['ok']) {
@@ -131,11 +135,15 @@ echo crErrors($errors);
         <?= crNotice('neutral', crT('readonly_text')) ?>
     <?php elseif ($pending === 0 && $staleCount === 0 && $indexBehind): ?>
         <?= crNotice('warning', crT('index_behind', $latestIdx, $latestRel), null, 'circle-alert') ?>
+        <?php if ($canEditIndex): ?>
         <form method="post" class="ac-row">
             <?= crCsrfField() ?>
             <input type="hidden" name="action" value="reindex">
             <button type="submit" class="ac-button"><?= ac_icon('refresh-cw') ?> <?= h(crT('index_sync_now', $latestRel)) ?></button>
         </form>
+        <?php else: ?>
+            <?= crNotice('neutral', crT('readonly_text')) ?>
+        <?php endif; ?>
     <?php else: ?>
         <?php if ($staleCount > 0): ?>
             <div class="ac-notice" role="status">
@@ -185,15 +193,13 @@ echo crErrors($errors);
             ? crT('publish_confirm_text_visuals', $staleCount, $pending, $next)
             : crT('publish_confirm_text', $pending, $next);
         echo crConfirmDialog('cr-publish-dialog', crT('publish_confirm_title', $next), $confirmText, 'cr-publish-form', crT('publish_button', $next), 'rocket');
-        if ($staleCount > 0):
-            $rendererPath = dirname(__DIR__, 3) . '/assets/js/card-renderer/altered-card.js';
-            $publishPath  = dirname(__DIR__) . '/assets/releases-publish.js';
-            $rendererVer  = is_file($rendererPath) ? (string) filemtime($rendererPath) : '1';
-            $publishVer   = is_file($publishPath) ? (string) filemtime($publishPath) : '1';
-            ?>
-            <script src="<?= h(BASE_URL . '/assets/js/card-renderer/altered-card.js?v=' . $rendererVer) ?>"></script>
-            <script src="<?= h(BASE_URL . '/features/' . CR_FEATURE . '/assets/releases-publish.js?v=' . $publishVer) ?>"></script>
-        <?php endif; ?>
+        $rendererPath = dirname(__DIR__, 3) . '/assets/js/card-renderer/altered-card.js';
+        $publishPath  = dirname(__DIR__) . '/assets/releases-publish.js';
+        $rendererVer  = is_file($rendererPath) ? (string) filemtime($rendererPath) : '1';
+        $publishVer   = is_file($publishPath) ? (string) filemtime($publishPath) : '1';
+        ?>
+        <script src="<?= h(BASE_URL . '/assets/js/card-renderer/altered-card.js?v=' . $rendererVer) ?>"></script>
+        <script src="<?= h(BASE_URL . '/features/' . CR_FEATURE . '/assets/releases-publish.js?v=' . $publishVer) ?>"></script>
     <?php endif; ?>
 </section>
 

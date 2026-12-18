@@ -19,7 +19,9 @@ import {
   effectFontPx,
   effectLines,
   frameAssetPath,
+  heroArtUrls,
   heroPortraitUrl,
+  inferAdobeRgbSourceForBlob,
   isCardReference,
   isFanReference,
   isUniqueReference,
@@ -31,8 +33,10 @@ import {
   selectFrameType,
   supportFontPx,
   toCardRenderDataFromApi,
+  uniqueArtUrls,
   type CardRenderData,
 } from './index';
+import cdnParityFixtures from './cdn-parity.fixtures.json';
 
 const ASSETS_ROOT = resolve(__dirname, '../../../assets/card-renderer');
 
@@ -92,7 +96,7 @@ describe('CDN & reference helpers', () => {
     ).toBe('https://cdn.alteredcore.org/community/assets/logos/MYSET.png?v=5');
   });
 
-  it('orders community illustration sources first for FAN_ and custom prints', () => {
+  it('orders community illustration sources first for FAN_ and custom prints without nonexistent /community/illustrations/ URLs or Equinox fallbacks on FAN_', () => {
     const sources = cardIllustrationSources(
       {
         reference: 'FAN_CUSTOM_A_YZ_04_R1',
@@ -103,15 +107,104 @@ describe('CDN & reference helpers', () => {
       },
       'T3',
     );
-    expect(sources[0]).toBe(
+    expect(sources).toEqual([
       'https://cdn.alteredcore.org/community/cards/assets/CUSTOM/FAN_CUSTOM_A_YZ_04_R1.webp?v=11',
-    );
-    expect(sources[1]).toBe(
-      'https://cdn.alteredcore.org/community/illustrations/CUSTOM/FAN_CUSTOM_A_YZ_04_R1_FRAMELESS_T3.webp?v=11',
-    );
-    expect(sources[2]).toBe(
       'https://cdn.alteredcore.org/community/cards/en/CUSTOM/FAN_CUSTOM_A_YZ_04_R1.webp?v=11',
+    ]);
+    expect(sources.some((u) => u.includes('/community/illustrations/'))).toBe(false);
+
+    // FAN_ uniques auto-route to community/ even when hasCommunityImages is omitted/false, with ZERO Equinox fallback
+    const fanUniqueSources = cardIllustrationSources(
+      {
+        reference: 'FAN_CUSTOM_B_OR_10_U_42',
+        set: { reference: 'CUSTOM' },
+        imageVersion: 6,
+      },
+      'T2',
+      { cdnUrl: 'https://cdn.example', communityCdnUrl: '   ' },
     );
+    expect(fanUniqueSources).toEqual([
+      'https://cdn.example/community/cards/assets/CUSTOM/FAN_CUSTOM_B_OR_10_U.webp?v=6',
+    ]);
+
+    // heroArtUrls skips Equinox fallbacks for FAN_ heroes and prioritizes community asset for community ALT_ heroes
+    expect(heroArtUrls('FAN_S1_A_AX_01_C', { locale: 'fr', imageVersion: 2 })).toEqual([
+      'https://cdn.alteredcore.org/community/cards/assets/S1/FAN_S1_A_AX_01_C.webp?v=2',
+      'https://cdn.alteredcore.org/community/cards/fr/S1/FAN_S1_A_AX_01_C.webp?v=2',
+    ]);
+    expect(heroArtUrls('ALT_CORE_A_AX_01_C', { locale: 'fr', hasCommunityImages: true, imageVersion: 3 })[0]).toBe(
+      'https://cdn.alteredcore.org/community/cards/assets/CORE/ALT_CORE_A_AX_01_C.webp?v=3',
+    );
+  });
+
+  it('matches shared cdn-parity.fixtures.json across distinct CDN origins and whitespace communityCdnUrl fallback', () => {
+    const scenarios = [
+      { cdnUrl: 'https://cdn.alteredcore.org', communityCdnUrl: 'https://community.alteredcore.org', expectedComm: 'https://community.alteredcore.org' },
+      { cdnUrl: 'https://custom.cdn.test', communityCdnUrl: '   ', expectedComm: 'https://custom.cdn.test' },
+    ];
+    for (const s of scenarios) {
+      const sub = (tpl: string) =>
+        tpl.replace('{CDN}', s.cdnUrl).replace('{COMMUNITY_CDN}', s.expectedComm);
+
+      for (const tc of cdnParityFixtures.cardImage) {
+        expect(
+          cardImageUrl(tc.ref, {
+            cdnUrl: s.cdnUrl,
+            communityCdnUrl: s.communityCdnUrl,
+            locale: tc.locale,
+            hasCommunityImages: tc.hasCommunityImages,
+            imageVersion: tc.imageVersion,
+          }),
+          `${tc.label} (${s.cdnUrl})`,
+        ).toBe(sub(tc.expected));
+      }
+
+      for (const tc of cdnParityFixtures.heroPortrait) {
+        expect(
+          heroPortraitUrl(tc.ref, {
+            cdnUrl: s.cdnUrl,
+            communityCdnUrl: s.communityCdnUrl,
+            hasCommunityImages: tc.hasCommunityImages,
+            imageVersion: tc.imageVersion,
+          }),
+          `${tc.label} (${s.cdnUrl})`,
+        ).toBe(sub(tc.expected));
+      }
+
+      for (const tc of cdnParityFixtures.uniqueArt) {
+        expect(
+          uniqueArtUrls(tc.ref, tc.frame, {
+            cdnUrl: s.cdnUrl,
+            communityCdnUrl: s.communityCdnUrl,
+            hasCommunityImages: tc.hasCommunityImages,
+            imageVersion: tc.imageVersion,
+          }),
+          `${tc.label} (${s.cdnUrl})`,
+        ).toEqual(tc.expected.map(sub));
+      }
+    }
+
+    // Empty/whitespace communityCdnUrl on communitySetLogoUrl also falls back to opts.cdnUrl (not hardcoded DEFAULT_CDN_URL)
+    expect(
+      communitySetLogoUrl(
+        { reference: 'MYSET', hasLogo: true, logoVersion: 2, logoExtension: 'svg' },
+        { cdnUrl: 'http://localhost:8008/cdn', communityCdnUrl: '  ' },
+      ),
+    ).toBe('http://localhost:8008/cdn/community/assets/logos/MYSET.svg?v=2');
+  });
+
+  it('infers adobeRgbSource accurately for official CORE..EOLE source-art Blobs vs user Files and community prints', () => {
+    const webpBlob = new Blob(['webp'], { type: 'image/webp' });
+    const pngBlob = new Blob(['png'], { type: 'image/png' });
+    const userFile = new File(['webp'], 'custom.webp', { type: 'image/webp' });
+
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_CORE_B_AX_01_C', hasCommunityImages: false }, webpBlob)).toBe(true);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_EOLE_B_OR_10_C' }, webpBlob)).toBe(true);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_CORE_B_AX_01_C', hasCommunityImages: true }, webpBlob)).toBe(false);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_DUSTER_B_AX_01_C', hasCommunityImages: false }, webpBlob)).toBe(false);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'FAN_CORE_B_AX_01_C', hasCommunityImages: false }, webpBlob)).toBe(false);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_CORE_B_AX_01_C', hasCommunityImages: false }, pngBlob)).toBe(false);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_CORE_B_AX_01_C', hasCommunityImages: false }, userFile)).toBe(false);
   });
 
   it('detects Adobe RGB CDN .webp art for CORE..EOLE while skipping DUSTER, FUGUE, community/, JPEGs, and data/blob URLs', () => {

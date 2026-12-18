@@ -73,6 +73,9 @@ export class EffectsSection {
   protected readonly saving = signal(false);
   protected readonly focusedLocale = signal<CardLocale>('en_US');
 
+  private listSeq = 0;
+  private usageSeq = 0;
+
   protected readonly canEdit = computed(() => !!this.store.context()?.sections.effects.canEdit);
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.total() / Math.max(1, this.pageSize()))));
   private readonly keywordsByRef = computed<ReadonlyMap<string, KeywordEntry>>(
@@ -85,6 +88,7 @@ export class EffectsSection {
   }
 
   async loadList(): Promise<void> {
+    const seq = ++this.listSeq;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -95,13 +99,16 @@ export class EffectsSection {
         page: this.page(),
         pageSize: 50,
       });
+      if (seq !== this.listSeq) return;
       this.items.set(res.items ?? []);
       this.total.set(res.total ?? 0);
       this.pageSize.set(res.pageSize ?? 50);
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.listSeq) {
+        this.error.set(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      this.loading.set(false);
+      if (seq === this.listSeq) this.loading.set(false);
     }
   }
 
@@ -117,6 +124,7 @@ export class EffectsSection {
   }
 
   protected async selectFragment(item: EffectFragmentItem): Promise<void> {
+    const seq = ++this.usageSeq;
     this.selected.set(item);
     this.draftText.set({ ...(item.text ?? {}) });
     this.draftSlot.set(item.slot ?? '');
@@ -128,11 +136,14 @@ export class EffectsSection {
     this.loadingUsage.set(true);
     try {
       const u = await this.api.getEffectFragmentUsage(item.idGd);
+      if (seq !== this.usageSeq) return;
       this.usage.set(u);
     } catch {
-      this.usage.set(null);
+      if (seq === this.usageSeq) {
+        this.usage.set(null);
+      }
     } finally {
-      this.loadingUsage.set(false);
+      if (seq === this.usageSeq) this.loadingUsage.set(false);
     }
   }
 
@@ -156,6 +167,23 @@ export class EffectsSection {
   protected async saveFragment(): Promise<void> {
     const sel = this.selected();
     if (!sel || this.saving() || !this.canEdit()) return;
+
+    const textPatch: Record<string, string> = {};
+    for (const loc of CARD_LOCALES) {
+      const nextVal = (this.draftText()[loc] ?? '').trim();
+      const prevVal = sel.text?.[loc] ?? '';
+      if (nextVal !== prevVal) textPatch[loc] = nextVal;
+    }
+    const nextKeyword = this.draftKeyword().trim();
+    const keywordChanged = nextKeyword !== (sel.keywordReference ?? '');
+    const nextSlot = this.draftSlot();
+    const slotChanged = sel.type === 'Trigger' && !!nextSlot && nextSlot !== (sel.slot ?? '');
+
+    if (Object.keys(textPatch).length === 0 && !keywordChanged && !slotChanged) {
+      this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
+      return;
+    }
+
     const u = this.usage();
     const impactedPrints = u?.prints.length ?? 0;
     const impactedUniques = u?.uniquePrints ?? 0;
@@ -169,13 +197,6 @@ export class EffectsSection {
       if (!ok) return;
     }
 
-    const textPatch: Record<string, string> = {};
-    for (const loc of CARD_LOCALES) {
-      const nextVal = (this.draftText()[loc] ?? '').trim();
-      const prevVal = sel.text?.[loc] ?? '';
-      if (nextVal !== prevVal) textPatch[loc] = nextVal;
-    }
-
     this.saving.set(true);
     try {
       const body: Record<string, unknown> = {
@@ -184,17 +205,22 @@ export class EffectsSection {
         errataMode: this.errataMode(),
       };
       if (Object.keys(textPatch).length) body['text'] = textPatch;
-      if (this.draftKeyword().trim() !== (sel.keywordReference ?? '')) {
-        body['keywordReference'] = this.draftKeyword().trim();
+      if (keywordChanged) {
+        body['keywordReference'] = nextKeyword;
       }
-      if (sel.type === 'Trigger' && this.draftSlot() && this.draftSlot() !== (sel.slot ?? '')) {
-        body['slot'] = this.draftSlot();
+      if (slotChanged) {
+        body['slot'] = nextSlot;
       }
       const updated = await this.api.patchEffectFragment(sel.idGd, body);
-      this.selected.set(updated);
-      this.category.set('rewording');
-      this.errataMode.set('auto');
-      this.reason.set('');
+      if (this.selected()?.idGd === sel.idGd) {
+        this.selected.set(updated);
+        this.draftText.set({ ...(updated.text ?? {}) });
+        this.draftSlot.set(updated.slot ?? '');
+        this.draftKeyword.set(updated.keywordReference ?? '');
+        this.category.set('rewording');
+        this.errataMode.set('auto');
+        this.reason.set('');
+      }
       this.toast.show($localize`:@@effects.saved:Fragment #${sel.idGd}:id: mis à jour.`);
       await this.loadList();
     } catch (err) {

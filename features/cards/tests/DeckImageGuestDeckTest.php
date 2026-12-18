@@ -50,6 +50,37 @@ assertSame(
     deckImageHeroBannerUrl('ALT_CORE_P_AX_01_C', false, 0),
     'hero banner: official Equinox promo hero normalizes via cacHeroPortraitRef'
 );
+
+// Shared JSON CDN URL parity fixtures (100% parity with shared/card-renderer/src/cdn.ts)
+$fixturePath = dirname(__DIR__, 3) . '/shared/card-renderer/src/cdn-parity.fixtures.json';
+assertTrue(is_file($fixturePath), 'cdn parity fixture file exists');
+$fixtures = json_decode((string)file_get_contents($fixturePath), true);
+assertTrue(is_array($fixtures), 'cdn parity fixture decodes as JSON');
+$cdnBase = rtrim(CDN_URL, '/');
+$subBase = static fn(string $tpl): string => str_replace(['{CDN}', '{COMMUNITY_CDN}'], [$cdnBase, $commBase], $tpl);
+
+foreach ($fixtures['cardImage'] ?? [] as $tc) {
+    assertSame(
+        $subBase((string)$tc['expected']),
+        deckImageCardUrl((string)$tc['ref'], (string)$tc['locale'], !empty($tc['hasCommunityImages']), (int)($tc['imageVersion'] ?? 0)),
+        'cdn parity cardImage: ' . ($tc['label'] ?? '')
+    );
+}
+foreach ($fixtures['heroPortrait'] ?? [] as $tc) {
+    assertSame(
+        $subBase((string)$tc['expected']),
+        deckImageHeroBannerUrl((string)$tc['ref'], !empty($tc['hasCommunityImages']), (int)($tc['imageVersion'] ?? 0)),
+        'cdn parity heroPortrait: ' . ($tc['label'] ?? '')
+    );
+}
+foreach ($fixtures['uniqueArt'] ?? [] as $tc) {
+    $expectedList = array_map($subBase, (array)$tc['expected']);
+    assertSame(
+        $expectedList,
+        deckUniqueArtUrls((string)$tc['ref'], (string)$tc['frame'], (int)($tc['imageVersion'] ?? 0), !empty($tc['hasCommunityImages'])),
+        'cdn parity uniqueArt: ' . ($tc['label'] ?? '')
+    );
+}
 assertTrue(!isset($deck['cards'][0]['recallCost']), 'guest deck: missing cost stays missing');
 assertSame('ALT_CORE_B_AX_05_U_42', $deck['cards'][1]['cardReference'], 'guest deck: unique reference kept');
 assertTrue(!isset($deck['id']), 'guest deck: no id (no QR code)');

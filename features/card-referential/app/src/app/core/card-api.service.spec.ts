@@ -54,7 +54,7 @@ describe('CardApiService', () => {
           requiresPublishPerm: false,
           visualsMarkedStale: 0,
           conflict: {
-            errorCode: 'newer_change_exists',
+            errorCode: 'newer_changes_exist',
             message: 'Newer change blocks LIFO revert.',
             targetChangeId: 42,
             entityType: 'print',
@@ -72,7 +72,7 @@ describe('CardApiService', () => {
     const outcome = await api.revertHistory({ kind: 'change', id: 42, dryRun: true });
     expect(outcome.ok).toBe(false);
     expect(outcome.statusCode).toBe(409);
-    expect(outcome.conflict?.errorCode).toBe('newer_change_exists');
+    expect(outcome.conflict?.errorCode).toBe('newer_changes_exist');
   });
 
   it('posts multipart FormData to upload-images and throws ApiError on server error', async () => {

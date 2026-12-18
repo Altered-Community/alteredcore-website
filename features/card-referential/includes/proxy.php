@@ -22,17 +22,14 @@ const CR_DOMAIN_TO_SECTION = [
     'formats'  => 'cardref-formats',
 ];
 
-function crDomainToSection(string $domain): ?string
-{
-    return CR_DOMAIN_TO_SECTION[strtolower(trim($domain))] ?? null;
-}
+/** Maximum accepted JSON request body size on proxied CardApi write endpoints (1 MiB). */
+const CR_PROXY_MAX_WRITE_BODY_BYTES = 1048576;
 
-function crSectionToDomain(string $section): ?string
-{
-    static $map = null;
-    $map ??= array_flip(CR_DOMAIN_TO_SECTION);
-    return $map[$section] ?? null;
-}
+/** Strict 8-byte PNG file signature. */
+const CR_PNG_MAGIC = "\x89PNG\r\n\x1a\n";
+
+/** Allowed upstream media types relayed by source-art.php. */
+const CR_SOURCE_ART_ALLOWED_MIMES = ['image/png', 'image/jpeg', 'image/webp'];
 
 /**
  * Computes the actor's readable & editable CardApi business domains plus card publish capability.
@@ -170,7 +167,7 @@ function crProxyMatchRoute(string $method, string $path): ?array
     if ($method === 'GET') {
         $reads = [
             '#^/api/referentials$#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history', 'cardref-releases']],
-            '#^/api/artists$#'                                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-catalog', 'cardref-history']],
+            '#^/api/artists$#'                                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history']],
             '#^/api/families$#'                                              => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history']],
             '#^/api/families/\d+$#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
             '#^/api/families/\d+/uniques$#'                                  => ['section' => 'cardref-cards'],
@@ -181,7 +178,6 @@ function crProxyMatchRoute(string $method, string $path): ?array
             '#^/api/admin/prints/stale$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
             '#^/api/admin/effect-fragments$#'                                => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
             '#^/api/admin/effect-fragments/-?\d+/usage$#'                    => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
-            '#^/api/admin/changes$#'                                         => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history']],
             '#^/api/admin/history$#'                                         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/history/schema$#'                                  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
             '#^/api/admin/history/changes/' . CR_POSITIVE_ID_PATTERN . '$#'  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
@@ -206,7 +202,6 @@ function crProxyMatchRoute(string $method, string $path): ?array
         ['PUT',    '#^/api/admin/families/\d+/variants/[A-Za-z0-9]+$#',   'cardref-cards'],
         ['POST',   '#^/api/admin/prints$#',                               'cardref-cards'],
         ['PATCH',  '#^/api/admin/prints/[A-Za-z0-9_-]+$#',                'cardref-cards'],
-        ['PUT',    '#^/api/admin/prints/[A-Za-z0-9_-]+/effects$#',        'cardref-cards'],
         ['PATCH',  '#^/api/admin/effect-fragments/-?\d+$#',               'cardref-effects'],
         ['POST',   '#^/api/admin/organizations$#',                        'cardref-catalog'],
         ['PATCH',  '#^/api/admin/organizations/[A-Za-z0-9_]+$#',        'cardref-catalog'],
@@ -226,20 +221,110 @@ function crProxyMatchRoute(string $method, string $path): ?array
 }
 
 /**
- * True when a JSON write payload tries to set isPublic = true (requires adminCanPublish()).
+ * Recursively checks whether a decoded JSON write payload tries to set isPublic = true
+ * at any nesting depth using case-insensitive key matching (requires adminCanPublish()).
  */
 function crProxyRequestsPublish(array $payload): bool
 {
-    if (($payload['isPublic'] ?? null) === true) {
-        return true;
-    }
-    if (is_array($payload['flags'] ?? null) && ($payload['flags']['isPublic'] ?? null) === true) {
-        return true;
-    }
-    if (is_array($payload['initialPrint'] ?? null) && ($payload['initialPrint']['isPublic'] ?? null) === true) {
-        return true;
+    foreach ($payload as $k => $v) {
+        if (strtolower((string) $k) === 'ispublic' && $v === true) {
+            return true;
+        }
+        if (is_array($v) && crProxyRequestsPublish($v)) {
+            return true;
+        }
     }
     return false;
+}
+
+/**
+ * Validates size & JSON syntax of a proxied write body, inspects it for isPublic=true,
+ * and re-encodes it from the decoded AST to eliminate duplicate-key parser differentials
+ * while preserving empty JSON objects `{}` vs arrays `[]`.
+ *
+ * @return array{ok: true, json: string, requestsPublish: bool}|array{ok: false, status: int, error: string, detail: string}
+ */
+function crProxyParseAndReencodeWriteJson(string $rawBody, int $maxBytes = CR_PROXY_MAX_WRITE_BODY_BYTES): array
+{
+    if (strlen($rawBody) > $maxBytes) {
+        return [
+            'ok'     => false,
+            'status' => 413,
+            'error'  => 'payload_too_large',
+            'detail' => 'Request body exceeds the maximum allowed size.',
+        ];
+    }
+    $decodedObj = json_decode($rawBody, false, 64);
+    if (json_last_error() !== JSON_ERROR_NONE || (!is_object($decodedObj) && !is_array($decodedObj))) {
+        return [
+            'ok'     => false,
+            'status' => 400,
+            'error'  => 'invalid_json',
+            'detail' => 'Expected a valid JSON object or array body.',
+        ];
+    }
+    $decodedArr = json_decode($rawBody, true, 64);
+    if (!is_array($decodedArr)) {
+        return [
+            'ok'     => false,
+            'status' => 400,
+            'error'  => 'invalid_json',
+            'detail' => 'Expected a valid JSON object or array body.',
+        ];
+    }
+    $reencoded = json_encode($decodedObj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    if ($reencoded === false) {
+        return [
+            'ok'     => false,
+            'status' => 400,
+            'error'  => 'invalid_json',
+            'detail' => 'Unable to encode JSON payload.',
+        ];
+    }
+    return [
+        'ok'              => true,
+        'json'            => $reencoded,
+        'requestsPublish' => crProxyRequestsPublish($decodedArr),
+    ];
+}
+
+/**
+ * Classifies and validates a set logo upload (SVG or PNG).
+ * Never trusts filename extensions alone for PNG (requires 8-byte PNG magic + finfo image/png);
+ * scans the full payload (case-insensitive) for '<svg' before running validateSvgUpload().
+ *
+ * @return array{ok: true, mime: 'image/svg+xml'|'image/png'}|array{ok: false, error: string, detail: string}
+ */
+function crProxyValidateLogoUpload(string $content, string $finfoMime, string $filename = '', ?callable $svgValidator = null): array
+{
+    if ($content === '') {
+        return ['ok' => false, 'error' => 'upload_error', 'detail' => 'Logo file is empty.'];
+    }
+    $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    $normalizedMime = strtolower(trim(explode(';', $finfoMime, 2)[0]));
+    $isStrictPng = str_starts_with($content, CR_PNG_MAGIC) && $normalizedMime === 'image/png';
+    $hasSvgTag = stripos($content, '<svg') !== false;
+
+    if ($ext === 'svg' || $normalizedMime === 'image/svg+xml' || (!$isStrictPng && $hasSvgTag)) {
+        $validator = $svgValidator ?? (function_exists('validateSvgUpload') ? 'validateSvgUpload' : null);
+        if ($validator === null || !$validator($content)) {
+            return ['ok' => false, 'error' => 'unsafe_svg', 'detail' => 'SVG contains disallowed elements or attributes.'];
+        }
+        return ['ok' => true, 'mime' => 'image/svg+xml'];
+    }
+    if ($isStrictPng) {
+        return ['ok' => true, 'mime' => 'image/png'];
+    }
+    return ['ok' => false, 'error' => 'unsupported_format', 'detail' => 'Only SVG or PNG set logos are supported.'];
+}
+
+/**
+ * Validates and normalizes an upstream source-art Content-Type header against the image allowlist.
+ */
+function crProxyNormalizeSourceArtMime(string $headerValue): ?string
+{
+    $mime = strtolower(trim(explode(';', $headerValue, 2)[0]));
+    return in_array($mime, CR_SOURCE_ART_ALLOWED_MIMES, true) ? $mime : null;
 }
 
 /**
@@ -270,47 +355,6 @@ function crProxyHasWritePerm(string $section, bool $publish = false): bool
         return true;
     }
     return crProxyEvaluateWritePerm(adminGetUserGroup(), $section, $publish);
-}
-
-/**
- * Pure revert permission evaluator: the admin must be able to edit EVERY owning section of the
- * reverted change(s), plus publish on cardref-cards if the revert restores isPublic = true.
- * Returns null when allowed, or a structured error array when denied.
- *
- * @param array<string, mixed>|null $group
- * @param list<string>              $owningSections
- * @return array{code: string, detail: string}|null
- */
-function crProxyEvaluateRevertPerms(?array $group, array $owningSections, bool $requiresPublishPerm): ?array
-{
-    if ($owningSections === []) {
-        return ['code' => 'forbidden', 'detail' => 'No owning section resolved for revert target.'];
-    }
-    foreach ($owningSections as $sec) {
-        if (!is_string($sec) || !crProxyEvaluateWritePerm($group, $sec, false)) {
-            $label = is_string($sec) ? $sec : gettype($sec);
-            return ['code' => 'forbidden', 'detail' => 'Missing edit permission for section ' . $label];
-        }
-    }
-    if ($requiresPublishPerm && !crProxyEvaluateWritePerm($group, 'cardref-cards', true)) {
-        return ['code' => 'publish_forbidden', 'detail' => 'Restoring isPublic = true requires publish permission on cardref-cards.'];
-    }
-    return null;
-}
-
-/**
- * Checks revert permissions for the current admin session.
- *
- * @param list<string> $owningSections
- * @return array{code: string, detail: string}|null
- */
-function crProxyCheckRevertPerms(array $owningSections, bool $requiresPublishPerm): ?array
-{
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    if (adminSessionIsValid() && !saIsPreviewingGroup()) {
-        return null;
-    }
-    return crProxyEvaluateRevertPerms(adminGetUserGroup(), $owningSections, $requiresPublishPerm);
 }
 
 /**
@@ -552,6 +596,7 @@ function crProxyForwardMultipart(string $path, array $postFields, array $extraHe
     if ($status === 0) {
         crProxyJsonError(502, 'cardapi_unreachable', $curlErr !== '' ? $curlErr : 'Unable to reach CardApi.');
     }
+    crProxySendJsonHeaders();
     http_response_code($status);
     if ($response !== '' && $response !== false) {
         echo $response;

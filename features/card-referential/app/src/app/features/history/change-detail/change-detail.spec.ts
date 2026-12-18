@@ -32,7 +32,6 @@ function makeBatch(id: number, overrides: Partial<HistoryActionGroupDto> = {}): 
     targetLabel: `Card #${id}`,
     summary: 'mainCost',
     changeCount: 1,
-    errataImpact: null,
     changes: [
       {
         id,
@@ -60,7 +59,6 @@ function makeBatch(id: number, overrides: Partial<HistoryActionGroupDto> = {}): 
         printReference: 'ALT_CORE_B_AX_04_C',
         targetLabel: `Card #${id}`,
         summary: 'mainCost',
-        errataImpact: null,
         diffs: [{ field: 'mainCost', before: '2', after: '3', isTechnical: false }],
         before: null,
         after: null,
@@ -81,7 +79,6 @@ function makeOutcome(overrides: Partial<RevertOutcomeDto> = {}): RevertOutcomeDt
     createdBatchId: null,
     owningDomains: ['cards'],
     requiresPublishPerm: false,
-    errataRestored: { nonUniqueCount: 0, uniqueCount: 0 },
     visualsMarkedStale: 0,
     ...overrides,
   };
@@ -305,5 +302,46 @@ describe('ChangeDetail', () => {
     await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.cr-revert-panel')?.textContent).toContain('Catalogue');
+  });
+
+  it('distinguishes revert_unsupported from system_entry, shows accurate conflict headlines, and gates Open in editor link on cards.access', async () => {
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput(
+      'batch',
+      makeBatch(88, { reversible: false, revertDisabledReason: 'revert_unsupported' }),
+    );
+    fixture.detectChanges();
+    const unsupportedText = fixture.nativeElement.textContent as string;
+    expect(unsupportedText).toContain('non prise en charge');
+    expect(unsupportedText).not.toContain('Entrée système');
+
+    fixture.componentRef.setInput(
+      'batch',
+      makeBatch(89, { reversible: false, revertDisabledReason: 'system_entry' }),
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Entrée système en lecture seule');
+
+    // Distinct conflict headlines for all CardApi error codes (exact parity with ChangeRevertService.cs)
+    const comp = fixture.componentInstance as unknown as { conflictHeadline: (code: string) => string };
+    expect(comp.conflictHeadline('has_dependencies')).toContain('dépendants');
+    expect(comp.conflictHeadline('entity_missing')).toContain('n’existe plus');
+    expect(comp.conflictHeadline('missing_parent')).toContain('parente');
+    expect(comp.conflictHeadline('entity_already_exists')).toContain('existe déjà');
+    expect(comp.conflictHeadline('missing_snapshot')).toContain('instantané');
+    expect(comp.conflictHeadline('field_conflict')).toContain('modifiée');
+    expect(comp.conflictHeadline('modified_after_create')).toContain('modifiée');
+    expect(comp.conflictHeadline('already_reverted')).toContain('déjà été annulée');
+    expect(comp.conflictHeadline('newer_changes_exist')).toContain('plus récentes');
+    expect(comp.conflictHeadline('has_dependencies')).not.toBe(comp.conflictHeadline('newer_changes_exist'));
+
+    // Gate "Ouvrir dans l'éditeur" link on store.context().sections.cards.access
+    const store = TestBed.inject(ReferentialStore);
+    expect(fixture.nativeElement.querySelector('a.ac-button')).not.toBeNull();
+    store.context.update((ctx) =>
+      ctx ? { ...ctx, sections: { ...ctx.sections, cards: { ...ctx.sections.cards, access: false } } } : ctx,
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a.ac-button')).toBeNull();
   });
 });
