@@ -74,21 +74,27 @@ function deckUniqueFrame(array $card, string $lang): string {
 }
 
 /** CDN illustrations of a unique, in the renderer's order: community art (for FAN_ / community), frameless cut for the frame, CORE copy, card asset. */
-function deckUniqueArtUrls(string $ref, string $frame): array {
-    if (!preg_match('#^((?:ALT|FAN)_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$#', $ref, $m)) return [];
-    $isFan = str_starts_with($m[1], 'FAN_');
+function deckUniqueArtUrls(string $ref, string $frame, int $imageVersion = 0, bool $hasCommunityImages = false): array {
+    if (!preg_match('#^((?:ALT|FAN)_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$#i', trim($ref), $m)) return [];
+    $id = strtoupper($m[1]);
+    $set = strtoupper($m[2]);
+    $frame = strtoupper(trim($frame));
+    $isFan = str_starts_with($id, 'FAN_');
     $cdn = rtrim(CDN_URL, '/');
     $communityCdn = defined('COMMUNITY_CDN_URL') && trim((string)COMMUNITY_CDN_URL) !== ''
         ? rtrim((string)COMMUNITY_CDN_URL, '/')
         : $cdn;
     $urls = [];
-    if ($isFan) {
-        $urls[] = $communityCdn . '/community/cards/assets/' . $m[2] . '/' . $m[1] . '_U.webp';
-        return $urls;
+    if ($isFan || $hasCommunityImages) {
+        $v = $imageVersion > 0 ? '?v=' . $imageVersion : '';
+        $urls[] = $communityCdn . '/community/cards/assets/' . $set . '/' . $id . '_U.webp' . $v;
+        if ($isFan) {
+            return $urls;
+        }
     }
-    $urls[] = $cdn . '/illustrations/' . $m[2] . '/' . $m[1] . '_U_FRAMELESS_' . $frame . '.webp';
-    if ($m[2] === 'COREKS') $urls[] = $cdn . '/illustrations/CORE/' . str_replace('_COREKS_', '_CORE_', $m[1]) . '_U_FRAMELESS_' . $frame . '.webp';
-    $urls[] = $cdn . '/cards/assets/' . $m[2] . '/' . $m[1] . '_U.webp';
+    $urls[] = $cdn . '/illustrations/' . $set . '/' . $id . '_U_FRAMELESS_' . $frame . '.webp';
+    if ($set === 'COREKS') $urls[] = $cdn . '/illustrations/CORE/' . str_replace('_COREKS_', '_CORE_', $id) . '_U_FRAMELESS_' . $frame . '.webp';
+    $urls[] = $cdn . '/cards/assets/' . $set . '/' . $id . '_U.webp';
     return $urls;
 }
 

@@ -1,4 +1,5 @@
-import { cardImageUrl, DEFAULT_CDN_URL, normalizeLocale, resolveLocalizedText } from './cdn';
+import { DEFAULT_ART_CONFIG, pickCanonicalCommon, toCardRenderDataFromApi } from './api-adapter';
+import { cardImageUrl, communitySetLogoUrl, DEFAULT_CDN_URL, isAdobeRgbCdnSet, normalizeLocale, resolveLocalizedText } from './cdn';
 import {
   buildFontFaceCss,
   CARD_RENDERER_STYLES,
@@ -6,7 +7,7 @@ import {
   renderCardElement,
   type RenderedCardHandle,
 } from './dom';
-import { exportCardImages } from './export';
+import { exportCardImages, exportCardLocales } from './export';
 import { resolveRarityRef } from './frames';
 import { buildQrPayload, qrModules } from './qr';
 import type {
@@ -14,6 +15,8 @@ import type {
   CardRenderData,
   CardRenderOptions,
   ExportCardBlobs,
+  ExportCardLocalesBlobs,
+  ExportCardLocalesOptions,
   ExportCardOptions,
 } from './types';
 
@@ -486,9 +489,14 @@ export const AlteredRenderApi = {
   exportImages(card: CardRenderData, options: ExportCardOptions = {}): Promise<ExportCardBlobs> {
     return exportCardImages(card, options);
   },
-};
 
-if (typeof window !== 'undefined') {
-  window.AlteredRender = AlteredRenderApi;
-  registerAlteredCardElement();
-}
+  exportLocales(card: CardRenderData, options: ExportCardLocalesOptions = {}): Promise<ExportCardLocalesBlobs> {
+    return exportCardLocales(card, options);
+  },
+
+  DEFAULT_ART_CONFIG,
+  communitySetLogoUrl,
+  isAdobeRgbCdnSet,
+  pickCanonicalCommon,
+  toCardRenderDataFromApi,
+};

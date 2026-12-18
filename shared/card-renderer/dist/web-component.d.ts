@@ -1,5 +1,7 @@
+import { pickCanonicalCommon, toCardRenderDataFromApi } from './api-adapter';
+import { communitySetLogoUrl, isAdobeRgbCdnSet } from './cdn';
 import { type RenderedCardHandle } from './dom';
-import type { CardLocale, CardRenderData, CardRenderOptions, ExportCardBlobs, ExportCardOptions } from './types';
+import type { CardLocale, CardRenderData, CardRenderOptions, ExportCardBlobs, ExportCardLocalesBlobs, ExportCardLocalesOptions, ExportCardOptions } from './types';
 export interface AlteredRendererGlobalConfig {
     cardsApiUrl?: string;
     cdnUrl?: string;
@@ -60,4 +62,10 @@ export declare const AlteredRenderApi: {
         apiUrl?: string;
     }): Promise<RenderedCardHandle>;
     exportImages(card: CardRenderData, options?: ExportCardOptions): Promise<ExportCardBlobs>;
+    exportLocales(card: CardRenderData, options?: ExportCardLocalesOptions): Promise<ExportCardLocalesBlobs>;
+    DEFAULT_ART_CONFIG: import("./types").BgTransform;
+    communitySetLogoUrl: typeof communitySetLogoUrl;
+    isAdobeRgbCdnSet: typeof isAdobeRgbCdnSet;
+    pickCanonicalCommon: typeof pickCanonicalCommon;
+    toCardRenderDataFromApi: typeof toCardRenderDataFromApi;
 };

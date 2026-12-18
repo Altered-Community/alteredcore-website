@@ -93,7 +93,7 @@ export interface CdnResolveOptions {
     locale?: CardLocale | string;
     /** Whether the print has community-rendered images (`community/`). */
     hasCommunityImages?: boolean;
-    /** Cache-busting version for community images (`?v={imageVersion}`). */
+    /** Cache-busting query version for community images (`?v={imageVersion}`). */
     imageVersion?: number;
     /** Set logo metadata for `community/assets/logos/{SET}.{ext}`. */
     setHasLogo?: boolean;
@@ -135,6 +135,8 @@ export interface ExportCardOptions extends CardRenderOptions {
     hdJpgQuality?: number;
     /** WebP quality `0..1` for cropped asset and hero portrait (default `0.92`). */
     assetWebpQuality?: number;
+    /** Override Adobe RGB -> sRGB conversion for stripped-ICC Equinox `CORE..EOLE` artwork. */
+    adobeRgbSource?: boolean;
 }
 export interface ExportCardBlobs {
     /** 744x1039 rendered card WebP blob. */
@@ -144,6 +146,20 @@ export interface ExportCardBlobs {
     /** 744x1039 cropped illustration WebP blob (for `cards/assets/`). */
     assetWebp: Blob;
     /** 640x227 portrait crop WebP blob when cardType is `HERO` (for `cards/hero/`). */
+    heroWebp?: Blob;
+}
+export interface ExportCardLocalesOptions extends Omit<ExportCardOptions, 'locale'> {
+    /** Locales to export (default `['en', 'fr', 'es', 'de', 'it']`). */
+    locales?: readonly CardLocale[];
+}
+export interface ExportCardLocalesBlobs {
+    /** 744x1039 rendered card WebP blobs keyed by locale. */
+    sd: Record<CardLocale, Blob>;
+    /** 744x1039 high-quality rendered card JPEG blobs keyed by locale. */
+    hd: Record<CardLocale, Blob>;
+    /** 744x1039 cropped illustration WebP blob (encoded once for all locales). */
+    assetWebp: Blob;
+    /** 640x227 portrait crop WebP blob when cardType is `HERO` (encoded once). */
     heroWebp?: Blob;
 }
 export type BiomeVariant = 'zero' | 'small' | 'normal' | 'best';

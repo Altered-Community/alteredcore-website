@@ -106,6 +106,23 @@ export class ChangeDetail {
 
   protected conflictHeadline(errorCode: string): string {
     switch (errorCode) {
+      case 'newer_changes_exist':
+        return $localize`:@@history.conflictTitle:Annulation bloquée par des modifications plus récentes`;
+      case 'field_conflict':
+      case 'modified_after_create':
+        return $localize`:@@history.conflictFieldConflict:L’entité a été modifiée depuis cette action`;
+      case 'has_dependencies':
+        return $localize`:@@history.conflictHasDependencies:Annulation bloquée par des éléments dépendants`;
+      case 'entity_missing':
+        return $localize`:@@history.conflictEntityMissing:L’entité cible n’existe plus`;
+      case 'missing_parent':
+        return $localize`:@@history.conflictMissingParent:Entité parente requise introuvable`;
+      case 'entity_already_exists':
+        return $localize`:@@history.conflictEntityAlreadyExists:L’entité cible existe déjà`;
+      case 'missing_snapshot':
+        return $localize`:@@history.conflictMissingSnapshot:Données d’instantané manquantes pour l’annulation`;
+      case 'already_reverted':
+        return $localize`:@@history.conflictAlreadyReverted:Cette modification a déjà été annulée`;
       case 'mode_changed':
         return $localize`:@@history.conflictModeChanged:Le cycle de vie a changé entre-temps (brouillon ↔ publiée)`;
       case 'release_in_progress':
@@ -113,7 +130,7 @@ export class ChangeDetail {
       case 'already_published':
         return $localize`:@@history.conflictAlreadyPublished:Ce brouillon vient d’être publié`;
       default:
-        return $localize`:@@history.conflictTitle:Annulation bloquée par des modifications plus récentes`;
+        return $localize`:@@history.conflictGeneric:Annulation bloquée par un conflit`;
     }
   }
 
@@ -134,6 +151,8 @@ export class ChangeDetail {
         return $localize`:@@history.disabledPublishedCreate:Entité déjà publiée : non supprimable par revert (passez isPublic à faux à la place).`;
       case 'system_entry':
         return $localize`:@@history.disabledSystem:Entrée système en lecture seule.`;
+      case 'revert_unsupported':
+        return $localize`:@@history.disabledRevertUnsupported:Annulation automatique non prise en charge pour ce type d’entité.`;
       case 'already_reverted':
         return $localize`:@@history.disabledAlreadyReverted:Déjà annulée par une modification plus récente.`;
       default:

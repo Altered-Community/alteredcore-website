@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AlteredCardElement,
+  DEFAULT_ART_CONFIG,
   FRAME_LAYOUTS,
   OFFICIAL_SET_LOGOS,
   assetRefOf,
@@ -18,18 +19,25 @@ import {
   effectFontPx,
   effectLines,
   frameAssetPath,
+  heroArtUrls,
   heroPortraitUrl,
+  inferAdobeRgbSourceForBlob,
   isCardReference,
   isFanReference,
   isUniqueReference,
   linesHtml,
   needsAdobeRgbToSrgbCorrection,
+  pickCanonicalCommon,
   qrModules,
+  registerAlteredCardElement,
   renderCardElement,
   selectFrameType,
   supportFontPx,
+  toCardRenderDataFromApi,
+  uniqueArtUrls,
   type CardRenderData,
 } from './index';
+import cdnParityFixtures from './cdn-parity.fixtures.json';
 
 const ASSETS_ROOT = resolve(__dirname, '../../../assets/card-renderer');
 
@@ -55,7 +63,7 @@ describe('CDN & reference helpers', () => {
     expect(assetRefOf('ALT_EOLE_B_OR_109_U_374')).toBe('ALT_EOLE_B_OR_109_U');
   });
 
-  it('prioritizes community/ URLs with cache-busting ?v= when hasCommunityImages is true', () => {
+  it('prioritizes stable community/ URLs with ?v={N} query version when hasCommunityImages is true', () => {
     expect(
       cardImageUrl('FAN_MYSET_P_AX_01_C', {
         locale: 'fr',
@@ -73,15 +81,49 @@ describe('CDN & reference helpers', () => {
     ).toBe('http://localhost:8008/storage/cdn/community/cards/assets/CORE/ALT_CORE_B_AX_01_C.webp?v=3');
 
     expect(
+      heroPortraitUrl('FAN_MYSET_A_AX_01_C', { hasCommunityImages: true, imageVersion: 4 }),
+    ).toBe('https://cdn.alteredcore.org/community/cards/hero/FAN_MYSET_A_AX_01_C_1.webp?v=4');
+
+    expect(
+      heroPortraitUrl('FAN_MYSET_A_AX_01_C', { hasCommunityImages: true, imageVersion: 0 }),
+    ).toBe('https://cdn.alteredcore.org/community/cards/hero/FAN_MYSET_A_AX_01_C_1.webp');
+
+    expect(
       heroPortraitUrl('ALT_DUSTERCB_B_AX_01_C_12', { hasCommunityImages: false }),
     ).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp');
 
     expect(
+      heroPortraitUrl('ALT_DUSTERCB_A_AX_01_C_42', { hasCommunityImages: true, imageVersion: 1 }),
+    ).toBe('https://cdn.alteredcore.org/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=1');
+
+    expect(
       communitySetLogoUrl({ reference: 'MYSET', hasLogo: true, logoVersion: 5, logoExtension: 'png' }),
     ).toBe('https://cdn.alteredcore.org/community/assets/logos/MYSET.png?v=5');
+
+    // I7: lowercase ref normalization & empty logoExtension fallback to 'svg'
+    expect(cardImageUrl('  alt_core_b_ax_04_c  ', { locale: 'fr' })).toBe(
+      'https://cdn.alteredcore.org/cards/fr/CORE/ALT_CORE_B_AX_04_C.webp',
+    );
+    expect(cardAssetUrl('  alt_core_b_ax_04_u_12  ', { hasCommunityImages: true, imageVersion: 2 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/assets/CORE/ALT_CORE_B_AX_04_U.webp?v=2',
+    );
+    expect(heroArtUrls('alt_core_a_ax_01_c', { locale: 'en' })).toEqual([
+      'https://cdn.alteredcore.org/illustrations/CORE/ALT_CORE_A_AX_01_C_FRAMELESS_T1.webp',
+      'https://cdn.alteredcore.org/cards/assets/CORE/ALT_CORE_A_AX_01_C.webp',
+      'https://cdn.alteredcore.org/cards/en/CORE/ALT_CORE_A_AX_01_C.webp',
+    ]);
+    expect(
+      communitySetLogoUrl({ reference: ' myset ', hasLogo: true, logoVersion: 3, logoExtension: '' }),
+    ).toBe('https://cdn.alteredcore.org/community/assets/logos/MYSET.svg?v=3');
+    expect(
+      communitySetLogoUrl(
+        { reference: 'myset', hasLogo: true, logoVersion: 0, logoExtension: '   ' },
+        { setLogoExtension: '' },
+      ),
+    ).toBe('https://cdn.alteredcore.org/community/assets/logos/MYSET.svg');
   });
 
-  it('orders community illustration sources first for FAN_ and custom prints', () => {
+  it('orders community illustration sources first for FAN_ and custom prints without nonexistent /community/illustrations/ URLs or Equinox fallbacks on FAN_', () => {
     const sources = cardIllustrationSources(
       {
         reference: 'FAN_CUSTOM_A_YZ_04_R1',
@@ -92,15 +134,104 @@ describe('CDN & reference helpers', () => {
       },
       'T3',
     );
-    expect(sources[0]).toBe(
+    expect(sources).toEqual([
       'https://cdn.alteredcore.org/community/cards/assets/CUSTOM/FAN_CUSTOM_A_YZ_04_R1.webp?v=11',
-    );
-    expect(sources[1]).toBe(
-      'https://cdn.alteredcore.org/community/illustrations/CUSTOM/FAN_CUSTOM_A_YZ_04_R1_FRAMELESS_T3.webp?v=11',
-    );
-    expect(sources[2]).toBe(
       'https://cdn.alteredcore.org/community/cards/en/CUSTOM/FAN_CUSTOM_A_YZ_04_R1.webp?v=11',
+    ]);
+    expect(sources.some((u) => u.includes('/community/illustrations/'))).toBe(false);
+
+    // FAN_ uniques auto-route to community/ even when hasCommunityImages is omitted/false, with ZERO Equinox fallback
+    const fanUniqueSources = cardIllustrationSources(
+      {
+        reference: 'FAN_CUSTOM_B_OR_10_U_42',
+        set: { reference: 'CUSTOM' },
+        imageVersion: 6,
+      },
+      'T2',
+      { cdnUrl: 'https://cdn.example', communityCdnUrl: '   ' },
     );
+    expect(fanUniqueSources).toEqual([
+      'https://cdn.example/community/cards/assets/CUSTOM/FAN_CUSTOM_B_OR_10_U.webp?v=6',
+    ]);
+
+    // heroArtUrls skips Equinox fallbacks for FAN_ heroes and prioritizes community asset for community ALT_ heroes
+    expect(heroArtUrls('FAN_S1_A_AX_01_C', { locale: 'fr', imageVersion: 2 })).toEqual([
+      'https://cdn.alteredcore.org/community/cards/assets/S1/FAN_S1_A_AX_01_C.webp?v=2',
+      'https://cdn.alteredcore.org/community/cards/fr/S1/FAN_S1_A_AX_01_C.webp?v=2',
+    ]);
+    expect(heroArtUrls('ALT_CORE_A_AX_01_C', { locale: 'fr', hasCommunityImages: true, imageVersion: 3 })[0]).toBe(
+      'https://cdn.alteredcore.org/community/cards/assets/CORE/ALT_CORE_A_AX_01_C.webp?v=3',
+    );
+  });
+
+  it('matches shared cdn-parity.fixtures.json across distinct CDN origins and whitespace communityCdnUrl fallback', () => {
+    const scenarios = [
+      { cdnUrl: 'https://cdn.alteredcore.org', communityCdnUrl: 'https://community.alteredcore.org', expectedComm: 'https://community.alteredcore.org' },
+      { cdnUrl: 'https://custom.cdn.test', communityCdnUrl: '   ', expectedComm: 'https://custom.cdn.test' },
+    ];
+    for (const s of scenarios) {
+      const sub = (tpl: string) =>
+        tpl.replace('{CDN}', s.cdnUrl).replace('{COMMUNITY_CDN}', s.expectedComm);
+
+      for (const tc of cdnParityFixtures.cardImage) {
+        expect(
+          cardImageUrl(tc.ref, {
+            cdnUrl: s.cdnUrl,
+            communityCdnUrl: s.communityCdnUrl,
+            locale: tc.locale,
+            hasCommunityImages: tc.hasCommunityImages,
+            imageVersion: tc.imageVersion,
+          }),
+          `${tc.label} (${s.cdnUrl})`,
+        ).toBe(sub(tc.expected));
+      }
+
+      for (const tc of cdnParityFixtures.heroPortrait) {
+        expect(
+          heroPortraitUrl(tc.ref, {
+            cdnUrl: s.cdnUrl,
+            communityCdnUrl: s.communityCdnUrl,
+            hasCommunityImages: tc.hasCommunityImages,
+            imageVersion: tc.imageVersion,
+          }),
+          `${tc.label} (${s.cdnUrl})`,
+        ).toBe(sub(tc.expected));
+      }
+
+      for (const tc of cdnParityFixtures.uniqueArt) {
+        expect(
+          uniqueArtUrls(tc.ref, tc.frame, {
+            cdnUrl: s.cdnUrl,
+            communityCdnUrl: s.communityCdnUrl,
+            hasCommunityImages: tc.hasCommunityImages,
+            imageVersion: tc.imageVersion,
+          }),
+          `${tc.label} (${s.cdnUrl})`,
+        ).toEqual(tc.expected.map(sub));
+      }
+    }
+
+    // Empty/whitespace communityCdnUrl on communitySetLogoUrl also falls back to opts.cdnUrl (not hardcoded DEFAULT_CDN_URL)
+    expect(
+      communitySetLogoUrl(
+        { reference: 'MYSET', hasLogo: true, logoVersion: 2, logoExtension: 'svg' },
+        { cdnUrl: 'http://localhost:8008/cdn', communityCdnUrl: '  ' },
+      ),
+    ).toBe('http://localhost:8008/cdn/community/assets/logos/MYSET.svg?v=2');
+  });
+
+  it('infers adobeRgbSource accurately for official CORE..EOLE source-art Blobs vs user Files and community prints', () => {
+    const webpBlob = new Blob(['webp'], { type: 'image/webp' });
+    const pngBlob = new Blob(['png'], { type: 'image/png' });
+    const userFile = new File(['webp'], 'custom.webp', { type: 'image/webp' });
+
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_CORE_B_AX_01_C', hasCommunityImages: false }, webpBlob)).toBe(true);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_EOLE_B_OR_10_C' }, webpBlob)).toBe(true);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_CORE_B_AX_01_C', hasCommunityImages: true }, webpBlob)).toBe(false);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_DUSTER_B_AX_01_C', hasCommunityImages: false }, webpBlob)).toBe(false);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'FAN_CORE_B_AX_01_C', hasCommunityImages: false }, webpBlob)).toBe(false);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_CORE_B_AX_01_C', hasCommunityImages: false }, pngBlob)).toBe(false);
+    expect(inferAdobeRgbSourceForBlob({ reference: 'ALT_CORE_B_AX_01_C', hasCommunityImages: false }, userFile)).toBe(false);
   });
 
   it('detects Adobe RGB CDN .webp art for CORE..EOLE while skipping DUSTER, FUGUE, community/, JPEGs, and data/blob URLs', () => {
@@ -706,7 +837,11 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     commonRender.cleanup();
   });
 
-  it('batches <altered-card> requests via POST /api/cards/batch and emits light-DOM canvas ready marker', async () => {
+  it('does not auto-register <altered-card> or window.AlteredRender on ESM import (A1), and batches once registered', async () => {
+    expect(window.AlteredRender).toBeUndefined();
+    expect(customElements.get('altered-card')).toBeUndefined();
+    registerAlteredCardElement();
+
     const fetchMock = vi.fn(async () => ({
       ok: true,
       json: async () => [
@@ -750,5 +885,55 @@ describe('DOM renderer and <altered-card> Web Component', () => {
       expect(el.dataset['ready']).toBe('true');
     });
     expect(el.querySelector('canvas')).not.toBeNull();
+  });
+
+  it('toCardRenderDataFromApi preserves artConfig and handles nullish inputs; pickCanonicalCommon prioritizes same-set booster', () => {
+    const prints = [
+      { reference: 'ALT_CORE_P_AX_01_C', setReference: 'CORE', factionReference: 'AX', rarityReference: 'C', productReference: 'P' },
+      { reference: 'ALT_CORE_B_AX_01_C', setReference: 'CORE', factionReference: 'AX', rarityReference: 'C', productReference: 'B', reprintOf: 'ALT_OLD_B_AX_01_C' },
+      { reference: 'ALT_ALIZE_B_AX_01_C', setReference: 'ALIZE', factionReference: 'AX', rarityReference: 'C', productReference: 'B' },
+      { reference: 'ALT_ALIZE_B_AX_01_R1', setReference: 'ALIZE', factionReference: 'AX', rarityReference: 'R', productReference: 'B' },
+    ];
+    expect(pickCanonicalCommon(prints, { setReference: 'ALIZE' })?.reference).toBe('ALT_ALIZE_B_AX_01_C');
+    expect(pickCanonicalCommon(prints, { setReference: 'CORE' })?.reference).toBe('ALT_CORE_P_AX_01_C');
+    expect(pickCanonicalCommon(null, null)).toBeNull();
+
+    const customArt = { ...DEFAULT_ART_CONFIG, zoom: 140, x: 10, flipX: true };
+    const mapped = toCardRenderDataFromApi(
+      {
+        family: { cardTypeReference: 'CHARACTER', name: { fr_FR: 'Test' }, subTypes: ['ROBOT'] },
+        print: {
+          reference: 'FAN_S1_B_AX_01_C',
+          setReference: 'S1',
+          factionReference: 'AX',
+          rarityReference: 'C',
+          hasCommunityImages: true,
+          imageVersion: 2,
+          artConfig: { zoom: 1.2 },
+        },
+        artist: { nickName: 'Jane' },
+      },
+      { cardTypes: [{ reference: 'CHARACTER', name: { fr_FR: 'Personnage' } }], cardSubTypes: [{ reference: 'ROBOT', name: { fr_FR: 'Robot' } }] },
+      { reference: 'S1', hasLogo: true, logoVersion: 1, logoExtension: 'svg' },
+      customArt,
+    );
+    expect(mapped.artConfig).toEqual(customArt);
+    expect(mapped.artists).toEqual([{ name: 'Jane' }]);
+
+    const fallbackArt = toCardRenderDataFromApi(
+      {
+        print: {
+          reference: 'FAN_S1_B_AX_01_C',
+          setReference: 'S1',
+          factionReference: 'AX',
+          rarityReference: 'C',
+          artConfig: { zoom: 1.25 },
+        },
+      },
+      null,
+      null,
+    );
+    expect(fallbackArt.artConfig).toEqual({ zoom: 1.25 });
+    expect(toCardRenderDataFromApi(null, null, null).reference).toBe('');
   });
 });

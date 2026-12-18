@@ -1,11 +1,17 @@
 import type { CardLocale, CardRenderData, CdnResolveOptions, FrameVariant } from './types';
 
+export type { CardLocale, CardRenderData, CdnResolveOptions, FrameVariant };
+
 export const DEFAULT_CDN_URL = 'https://cdn.alteredcore.org';
 
 const SUPPORTED_LOCALES: readonly CardLocale[] = ['en', 'fr', 'es', 'de', 'it'];
 
 const ADOBE_RGB_CDN_SETS = new Set(['CORE', 'COREKS', 'ALIZE', 'BISE', 'CYCLONE', 'EOLE']);
 const ADOBE_RGB_CDN_ART_RE = /(?:^|\/)(?:illustrations|cards\/assets)\/([A-Z0-9]+)\/[^/?#]+\.webp(?:[?#]|$)/i;
+
+export function isAdobeRgbCdnSet(set: string | null | undefined): boolean {
+  return Boolean(set && ADOBE_RGB_CDN_SETS.has(set.trim().toUpperCase()));
+}
 
 /**
  * Early Equinox CDN `.webp` illustrations (`CORE` through `EOLE`) had their `Adobe RGB (1998)` ICC
@@ -109,13 +115,32 @@ export function assetRefOf(ref: string): string {
   return ref.trim().replace(/_U_\d+$/i, '_U');
 }
 
-/** Collector Booster DUSTERCB hero serials share DUSTER_A portrait crops. */
-export function heroPortraitRef(ref: string): string {
-  const p = ref.trim().split('_');
-  if ((p[1] ?? '') === 'DUSTERCB' && p.length > 6) {
-    return `${p[0]}_DUSTER_A_${p[3] ?? ''}_${p[4] ?? ''}_${p[5] ?? ''}`;
+/**
+ * Canonical hero portrait reference (matching PHP `CardRef::heroPortraitRef()`).
+ * - When `preserveVariant` is true (`FAN_` or `hasCommunityImages`), keeps the exact uppercased ref
+ *   (including `_A_`/`_P_` and 7-segment `DUSTERCB` serials) to match CardApi's `CommunityMediaPaths.HeroPath(ref)`.
+ * - Otherwise (official Equinox CDN), maps 7-segment serialized `DUSTERCB` to `{p0}_DUSTER_A_{p3}_{p4}_{p5}`,
+ *   and for standard 6-segment refs strips `TOP|CB|OP`, maps `BISE -> CORE`, and maps `A|P -> B`.
+ */
+export function heroPortraitRef(ref: string, preserveVariant = false): string {
+  const trimmed = ref.trim().toUpperCase();
+  if (!trimmed || trimmed.length > 80 || !/^[A-Z0-9_]+$/.test(trimmed)) return '';
+  const raw = trimmed.split('_');
+  if (raw.length < 6 || (raw[0] !== 'ALT' && raw[0] !== 'FAN') || raw.slice(0, 6).some((part) => !part)) {
+    return '';
   }
-  return ref.trim();
+  if (preserveVariant) {
+    return trimmed;
+  }
+  if (raw.length > 6 && raw[1] === 'DUSTERCB') {
+    return `${raw[0]}_DUSTER_A_${raw[3]}_${raw[4]}_${raw[5]}`;
+  }
+  const p = raw.slice(0, 6);
+  p[1] = p[1].replace(/(?:TOP|CB|OP)$/, '');
+  if (!p[1]) return '';
+  if (p[1] === 'BISE') p[1] = 'CORE';
+  if (p[2] === 'A' || p[2] === 'P') p[2] = 'B';
+  return p.join('_');
 }
 
 export function rarityFromReference(ref: string): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED' {
@@ -133,45 +158,69 @@ export function rarityFromReference(ref: string): 'COMMON' | 'RARE' | 'UNIQUE' |
 }
 
 function appendVersion(url: string, version?: number): string {
-  return version && version > 0 ? `${url}?v=${version}` : url;
+  const v = typeof version === 'number' && Number.isFinite(version) && version > 0 ? Math.floor(version) : 0;
+  return v > 0 ? `${url}?v=${v}` : url;
 }
 
 function cleanBase(url?: string): string {
-  return (url && url.trim() ? url : DEFAULT_CDN_URL).replace(/\/+$/, '');
+  return (url?.trim() || DEFAULT_CDN_URL).replace(/\/+$/, '');
+}
+
+function cleanCommunityBase(opts: CdnResolveOptions = {}): string {
+  return (opts.communityCdnUrl?.trim() || opts.cdnUrl?.trim() || DEFAULT_CDN_URL).replace(/\/+$/, '');
+}
+
+function safeSegment(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === '.' || trimmed === '..') return null;
+  return encodeURIComponent(trimmed);
 }
 
 /**
- * Full rendered card image URL (`cards/{lang}/{SET}/{REF}.webp`), prioritizing `community/` when
- * `hasCommunityImages` is true.
+ * Full rendered card image URL (`cards/{lang}/{SET}/{REF}.webp`), routing `FAN_` references and
+ * prints with `hasCommunityImages` to `{communityBase}/community/` (with `?v={N}` when `imageVersion > 0`).
  */
 export function cardImageUrl(ref: string, opts: CdnResolveOptions = {}): string {
-  const lang = normalizeLocale(opts.locale);
-  const set = setOfReference(ref);
-  if (opts.hasCommunityImages) {
-    const base = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base}/community/cards/${lang}/${set}/${ref}.webp`, opts.imageVersion);
+  const cleanRef = ref.trim().toUpperCase();
+  const segLocale = safeSegment(normalizeLocale(opts.locale));
+  const segSet = safeSegment(setOfReference(cleanRef));
+  const segRef = safeSegment(cleanRef);
+  if (!segLocale || !segSet || !segRef) return '';
+  if (isFanReference(cleanRef) || opts.hasCommunityImages) {
+    const base = cleanCommunityBase(opts);
+    return appendVersion(`${base}/community/cards/${segLocale}/${segSet}/${segRef}.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
-  return `${base}/cards/${lang}/${set}/${ref}.webp`;
+  return `${base}/cards/${segLocale}/${segSet}/${segRef}.webp`;
 }
 
-/** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}.webp`), with `community/` priority. */
+/** Cropped card artwork URL (`cards/assets/{SET}/{ASSET_REF}.webp`), routing `FAN_` and `hasCommunityImages` to `community/`. */
 export function cardAssetUrl(ref: string, opts: CdnResolveOptions = {}): string {
-  const set = setOfReference(ref);
-  const assetRef = assetRefOf(ref);
-  if (opts.hasCommunityImages) {
-    const base = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-    return appendVersion(`${base}/community/cards/assets/${set}/${assetRef}.webp`, opts.imageVersion);
+  const cleanRef = ref.trim().toUpperCase();
+  const segSet = safeSegment(setOfReference(cleanRef));
+  const segAsset = safeSegment(assetRefOf(cleanRef));
+  if (!segSet || !segAsset) return '';
+  if (isFanReference(cleanRef) || opts.hasCommunityImages) {
+    const base = cleanCommunityBase(opts);
+    return appendVersion(`${base}/community/cards/assets/${segSet}/${segAsset}.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
-  return `${base}/cards/assets/${set}/${assetRef}.webp`;
+  return `${base}/cards/assets/${segSet}/${segAsset}.webp`;
 }
 
-/** Hero portrait crop URL (`cards/hero/{REF}_1.webp`), with `community/` priority. */
+/**
+ * Hero portrait crop URL (`cards/hero/{REF}_1.webp`).
+ * - `FAN_` or `hasCommunityImages`: keeps the exact uppercased ref (including `_A_`/`_P_` and 7-segment `DUSTERCB`)
+ *   under `{communityBase}/community/cards/hero/{REF}_1.webp[?v={N}]`.
+ * - Official Equinox (`!isFan && !hasCommunityImages`): normalizes 7-segment `DUSTERCB -> DUSTER_A` and `TOP|CB|OP` +
+ *   `BISE -> CORE` + `A|P -> B` under `{cdnBase}/cards/hero/{NORMALIZED}_1.webp` (matching PHP `CardRef::heroPortraitRef()`).
+ */
 export function heroPortraitUrl(ref: string, opts: CdnResolveOptions = {}): string {
-  const heroRef = heroPortraitRef(ref);
-  if (opts.hasCommunityImages) {
-    const base = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
+  const isCommunity = isFanReference(ref) || Boolean(opts.hasCommunityImages);
+  const heroRef = heroPortraitRef(ref, isCommunity);
+  if (!heroRef) return '';
+  if (isCommunity) {
+    const base = cleanCommunityBase(opts);
     return appendVersion(`${base}/community/cards/hero/${heroRef}_1.webp`, opts.imageVersion);
   }
   const base = cleanBase(opts.cdnUrl);
@@ -179,9 +228,75 @@ export function heroPortraitUrl(ref: string, opts: CdnResolveOptions = {}): stri
 }
 
 /**
+ * Ordered unique artwork URLs matching PHP `deckUniqueArtUrls()`:
+ * - `FAN_` or `hasCommunityImages`: checks `{communityBase}/community/cards/assets/{SET}/{ID}_U.webp[?v={N}]` first.
+ * - `FAN_` refs return ZERO official Equinox CDN fallback URLs.
+ * - Official `ALT_` refs follow with frameless `{frame}`, COREKS->CORE fallback, and `cards/assets/`.
+ */
+export function uniqueArtUrls(
+  ref: string,
+  frame: FrameVariant | string = 'T1',
+  opts: CdnResolveOptions = {},
+): string[] {
+  const cleanRef = ref.trim();
+  const rawId = uniqueCardId(cleanRef);
+  if (!rawId) return [];
+  const id = rawId.toUpperCase();
+  const set = setOfReference(id).toUpperCase();
+  const segSet = safeSegment(set);
+  const segId = safeSegment(id);
+  const segFrame = safeSegment(frame.trim().toUpperCase());
+  if (!segSet || !segId || !segFrame) return [];
+  const isFan = isFanReference(id);
+  const out: string[] = [];
+  if (isFan || opts.hasCommunityImages) {
+    const communityBase = cleanCommunityBase(opts);
+    out.push(appendVersion(`${communityBase}/community/cards/assets/${segSet}/${segId}_U.webp`, opts.imageVersion));
+  }
+  if (!isFan) {
+    const cdnBase = cleanBase(opts.cdnUrl);
+    out.push(`${cdnBase}/illustrations/${segSet}/${segId}_U_FRAMELESS_${segFrame}.webp`);
+    if (set === 'COREKS') {
+      const coreId = safeSegment(id.replace('_COREKS_', '_CORE_'));
+      if (coreId) out.push(`${cdnBase}/illustrations/CORE/${coreId}_U_FRAMELESS_${segFrame}.webp`);
+    }
+    out.push(`${cdnBase}/cards/assets/${segSet}/${segId}_U.webp`);
+  }
+  return out;
+}
+
+/**
+ * Ordered hero illustration URLs without card frame (for small portraits):
+ * community asset first when `FAN_` or `hasCommunityImages`, official frameless + assets for non-`FAN_`,
+ * then full rendered card image. Never emits official Equinox CDN URLs for `FAN_` heroes.
+ */
+export function heroArtUrls(ref: string, opts: CdnResolveOptions = {}): string[] {
+  const cleanRef = ref.trim().toUpperCase();
+  const segSet = safeSegment(setOfReference(cleanRef));
+  const segRef = safeSegment(cleanRef);
+  if (!segSet || !segRef) return [];
+  const isFan = isFanReference(cleanRef);
+  const out: string[] = [];
+  if (isFan || opts.hasCommunityImages) {
+    const asset = cardAssetUrl(cleanRef, opts);
+    if (asset) out.push(asset);
+  }
+  if (!isFan) {
+    const cdnBase = cleanBase(opts.cdnUrl);
+    out.push(
+      `${cdnBase}/illustrations/${segSet}/${segRef}_FRAMELESS_T1.webp`,
+      `${cdnBase}/cards/assets/${segSet}/${segRef}.webp`,
+    );
+  }
+  const cardImg = cardImageUrl(cleanRef, opts);
+  if (cardImg) out.push(cardImg);
+  return [...new Set(out)];
+}
+
+/**
  * Illustration sources (ordered fallback chain) for rendering a card face.
- * Handles `community/` priority, `FAN_` references, `UNIQUE` frameless art, and standard non-unique
- * `cards/assets/{SET}/{REF}.webp` / frameless art / `imagePath`.
+ * Handles `community/` priority, `FAN_` references (zero Equinox CDN fallbacks), `UNIQUE` frameless art,
+ * and standard non-unique `cards/assets/{SET}/{REF}.webp` / frameless art / `imagePath`.
  */
 export function cardIllustrationSources(
   card: CardRenderData,
@@ -189,52 +304,58 @@ export function cardIllustrationSources(
   opts: CdnResolveOptions = {},
 ): string[] {
   const ref = (card.reference ?? '').trim();
-  const set = card.set?.reference || setOfReference(ref);
-  const hasCommunity = opts.hasCommunityImages ?? card.hasCommunityImages ?? false;
+  const set = (card.set?.reference || setOfReference(ref)).trim();
+  const isFan = isFanReference(ref);
+  const hasCommunity = isFan || (opts.hasCommunityImages ?? card.hasCommunityImages ?? false);
   const imageVersion = opts.imageVersion ?? card.imageVersion ?? 0;
-  const communityBase = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
+  const communityBase = cleanCommunityBase(opts);
   const cdnBase = cleanBase(opts.cdnUrl);
   const out: string[] = [];
 
   if (hasCommunity && ref && set) {
-    const commRef = assetRefOf(ref);
-    out.push(
-      appendVersion(`${communityBase}/community/cards/assets/${set}/${commRef}.webp`, imageVersion),
-      appendVersion(`${communityBase}/community/illustrations/${set}/${commRef}_FRAMELESS_${frameVariant}.webp`, imageVersion),
-    );
+    const commRef = assetRefOf(ref).toUpperCase();
+    const segSet = safeSegment(set.toUpperCase());
+    const segCommRef = safeSegment(commRef);
+    if (segSet && segCommRef) {
+      out.push(appendVersion(`${communityBase}/community/cards/assets/${segSet}/${segCommRef}.webp`, imageVersion));
+    }
   }
 
-  if (isUniqueReference(ref)) {
-    const id = uniqueCardId(ref);
-    if (id && set) {
-      out.push(`${cdnBase}/illustrations/${set}/${id}_U_FRAMELESS_${frameVariant}.webp`);
-      if (set === 'COREKS') {
-        out.push(`${cdnBase}/illustrations/CORE/${id.replace('_COREKS_', '_CORE_')}_U_FRAMELESS_${frameVariant}.webp`);
+  if (!isFan) {
+    if (isUniqueReference(ref)) {
+      const rawId = uniqueCardId(ref);
+      if (rawId && set) {
+        const id = rawId.toUpperCase();
+        const setUpper = set.toUpperCase();
+        out.push(`${cdnBase}/illustrations/${setUpper}/${id}_U_FRAMELESS_${frameVariant}.webp`);
+        if (setUpper === 'COREKS') {
+          out.push(`${cdnBase}/illustrations/CORE/${id.replace('_COREKS_', '_CORE_')}_U_FRAMELESS_${frameVariant}.webp`);
+        }
+        if (frameVariant !== 'T1') {
+          out.push(`${cdnBase}/illustrations/${setUpper}/${id}_U_FRAMELESS_T1.webp`);
+        }
+        out.push(`${cdnBase}/cards/assets/${setUpper}/${id}_U.webp`);
       }
-      if (frameVariant !== 'T1') {
-        out.push(`${cdnBase}/illustrations/${set}/${id}_U_FRAMELESS_T1.webp`);
-      }
-      out.push(`${cdnBase}/cards/assets/${set}/${id}_U.webp`);
-    }
-  } else if (ref && set) {
-    // Non-unique frameless illustration (matches Altered-Card-Renderer backgroundUrl) + T1/T3 & cards/assets backup
-    const parts = ref.split('_');
-    const bgref = parts.length >= 6 ? `${parts.slice(0, 5).join('_')}_${parts[5].charAt(0)}` : ref;
-    if (!isFanReference(ref)) {
-      out.push(`${cdnBase}/illustrations/${set}/${bgref}_FRAMELESS_${frameVariant}.webp`);
-      if (set === 'COREKS') {
+    } else if (ref && set) {
+      // Non-unique frameless illustration (matches Altered-Card-Renderer backgroundUrl) + T1/T3 & cards/assets backup
+      const refUpper = ref.toUpperCase();
+      const setUpper = set.toUpperCase();
+      const parts = refUpper.split('_');
+      const bgref = parts.length >= 6 ? `${parts.slice(0, 5).join('_')}_${parts[5].charAt(0)}` : refUpper;
+      out.push(`${cdnBase}/illustrations/${setUpper}/${bgref}_FRAMELESS_${frameVariant}.webp`);
+      if (setUpper === 'COREKS') {
         const coreBgref = bgref.replace('_COREKS_', '_CORE_');
         out.push(`${cdnBase}/illustrations/CORE/${coreBgref}_FRAMELESS_${frameVariant}.webp`);
       }
       // Heroes, tokens, and prints whose reminder mode expands their frame tier often only publish T1 frameless art
       if (frameVariant !== 'T1') {
-        out.push(`${cdnBase}/illustrations/${set}/${bgref}_FRAMELESS_T1.webp`);
-        if (set === 'COREKS') {
+        out.push(`${cdnBase}/illustrations/${setUpper}/${bgref}_FRAMELESS_T1.webp`);
+        if (setUpper === 'COREKS') {
           const coreBgref = bgref.replace('_COREKS_', '_CORE_');
           out.push(`${cdnBase}/illustrations/CORE/${coreBgref}_FRAMELESS_T1.webp`);
         }
       }
-      out.push(`${cdnBase}/cards/assets/${set}/${ref}.webp`);
+      out.push(`${cdnBase}/cards/assets/${setUpper}/${refUpper}.webp`);
     }
   }
 
@@ -255,11 +376,14 @@ export function communitySetLogoUrl(
   set: CardRenderData['set'] | undefined | null,
   opts: CdnResolveOptions = {},
 ): string | null {
-  const ref = set?.reference;
+  const ref = set?.reference?.trim().toUpperCase();
   const hasLogo = opts.setHasLogo ?? set?.hasLogo ?? false;
   if (!ref || !hasLogo) return null;
-  const ext = (opts.setLogoExtension ?? set?.logoExtension ?? 'svg').replace(/^\./, '').toLowerCase();
+  const segRef = safeSegment(ref);
+  if (!segRef) return null;
+  const rawExt = (opts.setLogoExtension?.trim() || set?.logoExtension?.trim() || 'svg').replace(/^\./, '').toLowerCase();
+  const ext = rawExt || 'svg';
   const ver = opts.setLogoVersion ?? set?.logoVersion ?? 0;
-  const base = cleanBase(opts.communityCdnUrl ?? opts.cdnUrl);
-  return appendVersion(`${base}/community/assets/logos/${ref}.${ext}`, ver);
+  const base = cleanCommunityBase(opts);
+  return appendVersion(`${base}/community/assets/logos/${segRef}.${ext}`, ver);
 }

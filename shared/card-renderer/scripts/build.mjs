@@ -31,9 +31,20 @@ await esbuild.build({
   sourcemap: true,
 });
 
-// 3. Bundle standalone <altered-card> Web Component (`assets/js/card-renderer/altered-card.js`)
+// 3. Bundle zero-dependency CDN subpath ESM (`dist/cdn.js`) for lightweight consumers (e.g. public frontend)
 await esbuild.build({
-  entryPoints: [resolve(rootDir, 'src/web-component.ts')],
+  entryPoints: [resolve(rootDir, 'src/cdn.ts')],
+  outfile: resolve(distDir, 'cdn.js'),
+  bundle: true,
+  format: 'esm',
+  platform: 'browser',
+  target: ['es2022'],
+  sourcemap: true,
+});
+
+// 4. Bundle standalone <altered-card> Web Component (`assets/js/card-renderer/altered-card.js`)
+await esbuild.build({
+  entryPoints: [resolve(rootDir, 'src/browser-entry.ts')],
   outfile: resolve(assetsJsDir, 'altered-card.js'),
   bundle: true,
   format: 'iife',
@@ -43,4 +54,4 @@ await esbuild.build({
   sourcemap: false,
 });
 
-console.log('Built @alteredcore/card-renderer -> dist/index.js + assets/js/card-renderer/altered-card.js');
+console.log('Built @alteredcore/card-renderer -> dist/index.js + dist/cdn.js + assets/js/card-renderer/altered-card.js');
