@@ -3,6 +3,7 @@
 // publishing one exports the whole referential to the CardsData git repo (one commit, tag vN) with every pending
 // change. The page follows a running release on its own.
 require_once dirname(__DIR__) . '/includes/client.php';
+require_once dirname(__DIR__) . '/includes/proxy.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
 const CR_SECTION_RELEASES = 'cardref-releases';
