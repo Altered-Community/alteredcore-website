@@ -9,6 +9,16 @@ var DEFAULT_BG_TRANSFORM = {
 // src/cdn.ts
 var DEFAULT_CDN_URL = "https://cdn.alteredcore.org";
 var SUPPORTED_LOCALES = ["en", "fr", "es", "de", "it"];
+var ADOBE_RGB_CDN_SETS = /* @__PURE__ */ new Set(["CORE", "COREKS", "ALIZE", "BISE", "CYCLONE", "EOLE"]);
+var ADOBE_RGB_CDN_ART_RE = /(?:^|\/)(?:illustrations|cards\/assets)\/([A-Z0-9]+)\/[^/?#]+\.webp(?:[?#]|$)/i;
+function needsAdobeRgbToSrgbCorrection(url) {
+  if (!url) return false;
+  if (/^data:|^blob:/i.test(url)) return false;
+  if (/\/community\//i.test(url)) return false;
+  const match = ADOBE_RGB_CDN_ART_RE.exec(url);
+  if (!match) return false;
+  return ADOBE_RGB_CDN_SETS.has(match[1].toUpperCase());
+}
 var FULL_LOCALE_KEY = {
   en: "en_US",
   fr: "fr_FR",
@@ -186,17 +196,30 @@ function communitySetLogoUrl(set, opts = {}) {
 // src/text.ts
 var ICONS = {
   R: { glyph: "\uE024", scale: 1, title: "Reserve" },
-  J: { glyph: "\uE026", scale: 0.8, title: "Play" },
-  H: { glyph: "\uE023", scale: 1, title: "Hand" },
-  T: { glyph: "\uE027", scale: 1, title: "Exhaust" },
-  D: { glyph: "\uE029", scale: 1.2, title: "Discard from Reserve" },
-  O: { glyph: "\uE02D", scale: 1, title: "Ocean" },
-  M: { glyph: "\uE025", scale: 1, title: "Mountain" },
-  V: { glyph: "\uE037", scale: 1, title: "Forest" },
-  I: { glyph: "\uE02F", scale: 0.8, title: "Initiative" }
+  J: { glyph: "\uE026", scale: 0.88, title: "Play" },
+  H: { glyph: "\uE023", scale: 0.96, title: "Hand" },
+  T: { glyph: "\uE027", scale: 0.98, title: "Exhaust" },
+  D: { glyph: "\uE029", scale: 1.12, title: "Discard from Reserve" },
+  O: { glyph: "\uE02D", scale: 0.96, title: "Ocean" },
+  M: { glyph: "\uE025", scale: 0.96, title: "Mountain" },
+  V: { glyph: "\uE037", scale: 0.96, title: "Forest" },
+  I: { glyph: "\uE02F", scale: 0.86, title: "Initiative" }
 };
 var PEN_GLYPH = "\uE02E";
-var CIRCLED = ["\u24EA", "\u2776", "\u2777", "\u2778", "\u2779", "\u277A", "\u277B", "\u277C", "\u277D", "\u277E"];
+var CIRCLED_DIGITS = {
+  "0": "\uE022",
+  "1": "\uE01B",
+  "2": "\uE01A",
+  "3": "\uE019",
+  "4": "\uE020",
+  "5": "\uE01C",
+  "6": "\uE01E",
+  "7": "\uE01D",
+  "8": "\uE01F",
+  "9": "\uE021",
+  X: "\uE02C"
+};
+var REMINDER_SCALE = 0.87;
 var TOKEN_RE = /\[\[(.*?)\]\]|\[\]|\[(.*?)\]|\{([A-Za-z0-9])\}|[()#]/g;
 var EXTRA_MAIN_LINE_CHARS = 65;
 var EXTRA_SUPPORT_LINE_CHARS = 55;
@@ -218,15 +241,41 @@ function effectLines(text) {
   if (!text?.trim()) return [];
   return text.split(/  |\r?\n/).map(parseLine).filter((line) => line.some((p) => p.kind !== "text" || p.text.trim().length > 0));
 }
+function findReminderRanges(line) {
+  const ranges = /* @__PURE__ */ new Map();
+  let depth = 0;
+  let openIdx = -1;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === "(") {
+      if (depth === 0) openIdx = i;
+      depth++;
+    } else if (ch === ")" && depth > 0) {
+      depth--;
+      if (depth === 0 && openIdx !== -1) {
+        const stripped = line.slice(openIdx + 1, i).replace(/#/g, "").replace(/\[\]/g, " ").replace(/\[|\]/g, "").replace(/\{[A-Za-z0-9]\}/g, "X").trim();
+        if (/\s/.test(stripped) || stripped.length >= 12) {
+          ranges.set(openIdx, i);
+        }
+        openIdx = -1;
+      }
+    }
+  }
+  return ranges;
+}
 function parseLine(line) {
   const parts = [];
+  const reminderRanges = findReminderRanges(line);
   let italicDepth = 0;
+  let reminderEnd = -1;
   let gold = false;
   const push = (text, style = {}) => {
     if (!text) return;
+    const isReminder = reminderEnd !== -1;
     const s = {
       ...style,
-      ...italicDepth > 0 ? { italic: true } : {},
+      ...italicDepth > 0 || isReminder ? { italic: true } : {},
+      ...isReminder ? { reminder: true } : {},
       ...gold ? { gold: true } : {}
     };
     const last = parts[parts.length - 1];
@@ -242,6 +291,7 @@ function parseLine(line) {
     push(line.slice(at, idx));
     at = idx + m[0].length;
     const [all, link, keyword, code] = m;
+    const isReminder = reminderEnd !== -1;
     if (link !== void 0) {
       push(link, { bold: true, underline: true });
     } else if (all === "[]") {
@@ -257,27 +307,52 @@ function parseLine(line) {
         push("#");
       }
     } else if (code !== void 0) {
-      const icon = ICONS[code.toUpperCase()];
+      const upper = code.toUpperCase();
+      const icon = ICONS[upper];
       if (icon) {
-        parts.push({ kind: "icon", ...icon, ...gold ? { gold: true } : {} });
-      } else if (/\d/.test(code)) {
-        parts.push({ kind: "number", glyph: CIRCLED[Number(code)], text: code, ...gold ? { gold: true } : {} });
+        parts.push({
+          kind: "icon",
+          ...icon,
+          ...gold ? { gold: true } : {},
+          ...isReminder ? { reminder: true } : {}
+        });
+      } else if (CIRCLED_DIGITS[upper]) {
+        parts.push({
+          kind: "number",
+          glyph: CIRCLED_DIGITS[upper],
+          text: upper,
+          ...gold ? { gold: true } : {},
+          ...isReminder ? { reminder: true } : {}
+        });
       } else {
         push(code, { bold: true });
       }
     } else if (all === "(") {
-      push("(");
-      italicDepth++;
+      const end = reminderRanges.get(idx);
+      if (end !== void 0) {
+        reminderEnd = end;
+        italicDepth++;
+        push("(");
+      } else {
+        push("(");
+        italicDepth++;
+      }
     } else {
-      italicDepth = Math.max(0, italicDepth - 1);
-      push(")");
+      if (reminderEnd === idx) {
+        push(")");
+        italicDepth = Math.max(0, italicDepth - 1);
+        reminderEnd = -1;
+      } else {
+        italicDepth = Math.max(0, italicDepth - 1);
+        push(")");
+      }
     }
   }
   push(line.slice(at));
   return parts;
 }
 function sameStyle(a, b) {
-  return !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.underline === !!b.underline && !!a.gold === !!b.gold;
+  return !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.underline === !!b.underline && !!a.gold === !!b.gold && !!a.reminder === !!b.reminder;
 }
 var ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 function esc(text) {
@@ -289,14 +364,15 @@ function linesHtml(lines) {
 function partHtml(part) {
   if (part.kind === "icon") {
     const label = esc(part.title);
-    const cls2 = part.gold ? "glyph gold" : "glyph";
-    return `<span class="${cls2}" role="img" style="font-size:${part.scale}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
+    const cls2 = ["glyph", part.reminder && "rem", part.gold && "gold"].filter(Boolean).join(" ");
+    const scale = part.reminder ? +(part.scale * REMINDER_SCALE).toFixed(3) : part.scale;
+    return `<span class="${cls2}" role="img" style="font-size:${scale}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
   }
   if (part.kind === "number") {
-    const cls2 = part.gold ? "num gold" : "num";
+    const cls2 = ["num", part.reminder && "rem", part.gold && "gold"].filter(Boolean).join(" ");
     return `<span class="${cls2}" role="img" aria-label="${esc(part.text)}">${esc(part.glyph)}</span>`;
   }
-  const cls = [part.bold && "b", part.italic && "i", part.underline && "u", part.gold && "gold"].filter(Boolean).join(" ");
+  const cls = [part.bold && "b", part.italic && "i", part.reminder && "rem", part.underline && "u", part.gold && "gold"].filter(Boolean).join(" ");
   return `<span${cls ? ` class="${cls}"` : ""}>${esc(part.text)}</span>`;
 }
 function printedLength(lines) {
@@ -2709,6 +2785,27 @@ function buildQrPayload(reference, rarityRef, withNonce = false) {
 var STYLE_ELEMENT_ID = "ac-card-renderer-styles";
 var FONT_STYLE_ID = "ac-card-renderer-fonts";
 var DEFAULT_ASSETS_BASE = "/assets/card-renderer";
+var SVG_NS = "http://www.w3.org/2000/svg";
+var ADOBE_RGB_TO_SRGB_MATRIX = "1.3983 -0.3983 0 0 0  0 1 0 0 0  0 -0.0429 1.0429 0 0  0 0 0 1 0";
+var colorFilterSeq = 0;
+function createAdobeRgbFilterSvg(doc, filterId) {
+  const svg = doc.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "ac-card-color-filter");
+  svg.setAttribute("width", "0");
+  svg.setAttribute("height", "0");
+  svg.setAttribute("aria-hidden", "true");
+  const defs = doc.createElementNS(SVG_NS, "defs");
+  const filter = doc.createElementNS(SVG_NS, "filter");
+  filter.setAttribute("id", filterId);
+  filter.setAttribute("color-interpolation-filters", "linearRGB");
+  const matrix = doc.createElementNS(SVG_NS, "feColorMatrix");
+  matrix.setAttribute("type", "matrix");
+  matrix.setAttribute("values", ADOBE_RGB_TO_SRGB_MATRIX);
+  filter.appendChild(matrix);
+  defs.appendChild(filter);
+  svg.appendChild(defs);
+  return svg;
+}
 function cleanBase2(url) {
   return (url && url.trim() ? url : DEFAULT_ASSETS_BASE).replace(/\/+$/, "");
 }
@@ -2810,6 +2907,14 @@ var CARD_RENDERER_STYLES = `
   box-sizing: border-box;
 }
 
+.ac-card-color-filter {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .ac-card-art-stage {
   position: absolute;
   inset: 0;
@@ -2818,7 +2923,15 @@ var CARD_RENDERER_STYLES = `
   background: #1c1917;
 }
 
-.ac-card-face.is-black-bleed .ac-card-art-stage {
+.ac-card-face.is-black-bleed .ac-card-color-filter {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ac-card-art-stage {
   inset: 0.27%;
 }
 
@@ -3151,6 +3264,15 @@ var CARD_RENDERER_STYLES = `
   text-underline-offset: 0.1em;
 }
 
+.ac-card-effects .rem {
+  font-size: 0.87em;
+  color: #544d46;
+}
+
+.ac-card-effects.is-dark-box .rem {
+  color: rgba(255, 255, 255, 0.72);
+}
+
 .ac-card-effects .gold {
   color: #896728;
 }
@@ -3160,21 +3282,28 @@ var CARD_RENDERER_STYLES = `
 }
 
 .ac-card-effects .glyph {
-  position: relative;
-  top: -0.538cqw;
-  margin-right: 0.06em;
+  display: inline-block;
+  vertical-align: -0.09em;
+  margin: 0 0.04em 0 0.01em;
   font-family: 'alteredicons', sans-serif;
   font-style: normal;
   font-weight: 400;
-  line-height: 0;
+  line-height: 1;
 }
 
 .ac-card-effects .num {
-  font-family: 'NotoSansSymbols-circled', 'HapticPro', sans-serif;
-  font-size: 1.3em;
+  display: inline-block;
+  vertical-align: -0.09em;
+  margin: 0 0.03em;
+  font-family: 'alteredicons', sans-serif;
+  font-size: 1.04em;
   font-style: normal;
   font-weight: 400;
-  line-height: 0;
+  line-height: 1;
+}
+
+.ac-card-effects .num.rem {
+  font-size: 0.905em;
 }
 
 .ac-card-qr-spacer-top {
@@ -3226,22 +3355,32 @@ var CARD_RENDERER_STYLES = `
 .ac-card-echo .b { font-weight: 800; }
 .ac-card-echo .i { font-style: italic; }
 .ac-card-echo .u { text-decoration: underline; text-underline-offset: 0.1em; }
+.ac-card-echo .rem {
+  font-size: 0.87em;
+  color: rgba(255, 255, 255, 0.72);
+}
 .ac-card-echo .gold { color: #f6cc64; }
 .ac-card-echo .glyph {
-  position: relative;
-  top: -0.538cqw;
-  margin-right: 0.06em;
+  display: inline-block;
+  vertical-align: -0.09em;
+  margin: 0 0.04em 0 0.01em;
   font-family: 'alteredicons', sans-serif;
   font-style: normal;
   font-weight: 400;
-  line-height: 0;
+  line-height: 1;
 }
 .ac-card-echo .num {
-  font-family: 'NotoSansSymbols-circled', 'HapticPro', sans-serif;
-  font-size: 1.3em;
+  display: inline-block;
+  vertical-align: -0.09em;
+  margin: 0 0.03em;
+  font-family: 'alteredicons', sans-serif;
+  font-size: 1.04em;
   font-style: normal;
   font-weight: 400;
-  line-height: 0;
+  line-height: 1;
+}
+.ac-card-echo .num.rem {
+  font-size: 0.905em;
 }
 
 .ac-card-qr {
@@ -3628,11 +3767,33 @@ function renderCardElement(card, options = {}, targetDocument) {
       artSources.push(placeholderArtUrl);
     }
   }
+  let artFilterSvg = null;
+  let artFilterId = null;
+  const setArtColorCorrection = (enabled) => {
+    if (enabled) {
+      if (!artFilterSvg) {
+        artFilterId = `ac-cr-adobe-${++colorFilterSeq}`;
+        artFilterSvg = createAdobeRgbFilterSvg(doc, artFilterId);
+        face.insertBefore(artFilterSvg, face.firstChild);
+      }
+      artImg.style.filter = `url(#${artFilterId})`;
+      face.dataset["artColorFix"] = "adobe-rgb";
+    } else {
+      artImg.style.filter = "";
+      delete face.dataset["artColorFix"];
+      if (artFilterSvg) {
+        artFilterSvg.remove();
+        artFilterSvg = null;
+        artFilterId = null;
+      }
+    }
+  };
   trackImg(artImg, artSources, (loadedSrc) => {
     const isFallback = loadedSrc === null || loadedSrc === placeholderArtUrl;
     artFallbackActive = isFallback;
     face.dataset["artStatus"] = isFallback ? "fallback" : "loaded";
     face.classList.toggle("is-art-fallback", isFallback);
+    setArtColorCorrection(!isFallback && needsAdobeRgbToSrgbCorrection(loadedSrc));
     writeBgTransform(isFallback ? DEFAULT_BG_TRANSFORM : currentBg);
     options.onArtStatus?.(isFallback ? "fallback" : "loaded");
   });
@@ -4928,17 +5089,47 @@ function loadImage(src) {
     img.src = src;
   });
 }
+var ADOBE_LINEAR_LUT = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  ADOBE_LINEAR_LUT[i] = Math.pow(i / 255, 563 / 256);
+}
+function linearToSrgbByte(v) {
+  if (v <= 0) return 0;
+  if (v >= 1) return 255;
+  const s = v <= 31308e-7 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+  return Math.max(0, Math.min(255, Math.round(s * 255)));
+}
+function convertCanvasAdobeRgbToSrgb(canvas) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    const r = ADOBE_LINEAR_LUT[d[i]];
+    const g = ADOBE_LINEAR_LUT[d[i + 1]];
+    const b = ADOBE_LINEAR_LUT[d[i + 2]];
+    d[i] = linearToSrgbByte(1.3983 * r - 0.3983 * g);
+    d[i + 1] = linearToSrgbByte(g);
+    d[i + 2] = linearToSrgbByte(-0.0429 * g + 1.0429 * b);
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
 async function resolveArtworkImage(card, options, assetsBase) {
   const source = options.illustrationSource;
   if (source) {
     if (typeof source === "string") {
-      return { img: await loadImage(source), cleanup: () => {
-      } };
+      return {
+        img: await loadImage(source),
+        cleanup: () => {
+        },
+        adobeRgbSource: needsAdobeRgbToSrgbCorrection(source)
+      };
     }
     const blobUrl = URL.createObjectURL(source);
     try {
       const img = await loadImage(blobUrl);
-      return { img, cleanup: () => URL.revokeObjectURL(blobUrl) };
+      return { img, cleanup: () => URL.revokeObjectURL(blobUrl), adobeRgbSource: false };
     } catch (err) {
       URL.revokeObjectURL(blobUrl);
       throw err;
@@ -4957,8 +5148,12 @@ async function resolveArtworkImage(card, options, assetsBase) {
   for (const url of sources) {
     try {
       const img = await loadImage(url);
-      return { img, cleanup: () => {
-      } };
+      return {
+        img,
+        cleanup: () => {
+        },
+        adobeRgbSource: needsAdobeRgbToSrgbCorrection(url)
+      };
     } catch {
     }
   }
@@ -5037,11 +5232,14 @@ async function exportCardImages(card, options = {}) {
   const hdQuality = options.hdJpgQuality ?? 0.95;
   await ensureCardFontsLoaded(assetsBase);
   const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
-  const { img, cleanup: cleanupArt } = await resolveArtworkImage(card, options, assetsBase);
+  const { img, cleanup: cleanupArt, adobeRgbSource } = await resolveArtworkImage(card, options, assetsBase);
   let assetCanvas;
   let assetDataUrl;
   try {
     assetCanvas = drawTransformedArtwork(img, bg, CARD_WIDTH, CARD_HEIGHT);
+    if (adobeRgbSource) {
+      convertCanvasAdobeRgbToSrgb(assetCanvas);
+    }
     assetDataUrl = assetCanvas.toDataURL("image/png");
   } finally {
     cleanupArt();
@@ -5497,6 +5695,7 @@ export {
   CARD_HEIGHT,
   CARD_RENDERER_STYLES,
   CARD_WIDTH,
+  CIRCLED_DIGITS,
   DEFAULT_BG_TRANSFORM,
   DEFAULT_CDN_URL,
   EXTRA_MAIN_LINE_CHARS,
@@ -5548,6 +5747,7 @@ export {
   isUniqueReference,
   linesHtml,
   makeQrNonce,
+  needsAdobeRgbToSrgbCorrection,
   normalizeBgTransform,
   normalizeLocale,
   parseCardReference,

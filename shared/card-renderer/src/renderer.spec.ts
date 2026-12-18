@@ -23,6 +23,7 @@ import {
   isFanReference,
   isUniqueReference,
   linesHtml,
+  needsAdobeRgbToSrgbCorrection,
   qrModules,
   renderCardElement,
   selectFrameType,
@@ -101,6 +102,20 @@ describe('CDN & reference helpers', () => {
       'https://cdn.alteredcore.org/community/cards/en/CUSTOM/FAN_CUSTOM_A_YZ_04_R1.webp?v=11',
     );
   });
+
+  it('detects Adobe RGB CDN .webp art for CORE..EOLE while skipping DUSTER, FUGUE, community/, JPEGs, and data/blob URLs', () => {
+    for (const set of ['CORE', 'COREKS', 'ALIZE', 'BISE', 'CYCLONE', 'EOLE']) {
+      expect(needsAdobeRgbToSrgbCorrection(`https://cdn.alteredcore.org/illustrations/${set}/ALT_${set}_B_AX_01_C_FRAMELESS_T1.webp`)).toBe(true);
+      expect(needsAdobeRgbToSrgbCorrection(`https://cdn.alteredcore.org/cards/assets/${set}/ALT_${set}_B_AX_01_U.webp`)).toBe(true);
+    }
+    expect(needsAdobeRgbToSrgbCorrection('https://cdn.alteredcore.org/illustrations/DUSTER/ALT_DUSTER_B_AX_01_C_FRAMELESS_T1.webp')).toBe(false);
+    expect(needsAdobeRgbToSrgbCorrection('https://cdn.alteredcore.org/illustrations/FUGUE/ALT_FUGUE_B_LY_148_C_FRAMELESS_T1.webp')).toBe(false);
+    expect(needsAdobeRgbToSrgbCorrection('https://cdn.alteredcore.org/community/cards/assets/CORE/ALT_CORE_B_AX_01_C.webp?v=2')).toBe(false);
+    expect(needsAdobeRgbToSrgbCorrection('https://cdn.alteredcore.org/illustrations_hd/CORE/ALT_CORE_B_AX_01_C.jpg')).toBe(false);
+    expect(needsAdobeRgbToSrgbCorrection('/assets/card-renderer/img/ALT_OFFICIAL_CARDBACK.png')).toBe(false);
+    expect(needsAdobeRgbToSrgbCorrection('data:image/png;base64,abc')).toBe(false);
+    expect(needsAdobeRgbToSrgbCorrection('blob:http://localhost/123')).toBe(false);
+  });
 });
 
 describe('frame selection across rarities and card types', () => {
@@ -170,7 +185,7 @@ describe('text formatting and QR generation', () => {
   it('parses icons, keywords, links, gold text, italic reminders, and step font sizing', () => {
     const { main, echo } = cardEffects({
       reference: 'ALT_CORE_B_AX_01_C',
-      mainEffect: '{J} [Resupply] and [[Anchored]] (#gold#) (Reminder & <tag>)  Next {2}',
+      mainEffect: '{J} [Resupply] and [[Anchored]] (#gold#) ({T}) (Reminder & <tag>)  Next {0} {2} {X}',
       echoEffect: '{D} Echo line',
     });
     const html = linesHtml(main);
@@ -178,9 +193,17 @@ describe('text formatting and QR generation', () => {
     expect(html).toContain('class="b">Resupply</span>');
     expect(html).toContain('class="b u">Anchored</span>');
     expect(html).toContain('class="i gold">gold</span>');
-    expect(html).toContain('&lt;tag&gt;');
-    expect(html).toContain('class="num"');
+    expect(html).toContain('class="i rem">(Reminder &amp; &lt;tag&gt;)</span>');
+    expect(html).not.toContain('class="glyph rem"');
+    expect(html).toContain('class="num" role="img" aria-label="0">\ue022</span>');
+    expect(html).toContain('class="num" role="img" aria-label="2">\ue01a</span>');
+    expect(html).toContain('class="num" role="img" aria-label="X">\ue02c</span>');
     expect(linesHtml(echo)).toContain('Echo line');
+
+    // Icons and circled numbers inside a reminder inherit the muted .rem class and scaled size
+    const remWithIcon = linesHtml(effectLines('(Épuisez-le ({T}) et payez {2} de plus.)'));
+    expect(remWithIcon).toContain('class="glyph rem"');
+    expect(remWithIcon).toContain('class="num rem"');
 
     expect(effectFontPx(50)).toBe(31);
     expect(effectFontPx(260)).toBe(25);
@@ -419,10 +442,42 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     artImg.dispatchEvent(new Event('load'));
     expect(handle.element.dataset['artStatus']).toBe('fallback');
     expect(handle.element.classList.contains('is-art-fallback')).toBe(true);
+    expect(handle.element.querySelector('.ac-card-color-filter')).toBeNull();
     expect(artImg.classList.contains('is-broken')).toBe(false);
     expect(artPan.style.transform).toBe('scale(1)');
     expect(statuses).toEqual(['fallback']);
     handle.cleanup();
+  });
+
+  it('attaches an inline linearRGB SVG color matrix filter for CORE..EOLE CDN .webp art and skips FUGUE', () => {
+    const coreCard = renderCardElement({
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: 'Kelon Elemental',
+      cardType: { reference: 'CHARACTER', name: 'Character' },
+    });
+    const coreArt = coreCard.element.querySelector('.ac-card-art-img') as HTMLImageElement;
+    coreArt.dispatchEvent(new Event('load'));
+    const filterSvg = coreCard.element.querySelector('.ac-card-color-filter');
+    const filterEl = filterSvg?.querySelector('filter');
+    expect(filterEl).not.toBeNull();
+    expect(filterEl?.getAttribute('color-interpolation-filters')).toBe('linearRGB');
+    const filterId = filterEl?.getAttribute('id');
+    expect(filterId).toMatch(/^ac-cr-adobe-\d+$/);
+    expect(coreArt.style.filter).toContain(`#${filterId}`);
+    expect(coreCard.element.dataset['artColorFix']).toBe('adobe-rgb');
+    expect(coreCard.element.querySelector('div, p, ul, li, button')).toBeNull();
+    coreCard.cleanup();
+
+    const fugueCard = renderCardElement({
+      reference: 'ALT_FUGUE_B_LY_148_C',
+      name: 'Shift',
+      cardType: { reference: 'TOKEN', name: 'Token' },
+    });
+    const fugueArt = fugueCard.element.querySelector('.ac-card-art-img') as HTMLImageElement;
+    fugueArt.dispatchEvent(new Event('load'));
+    expect(fugueCard.element.querySelector('.ac-card-color-filter')).toBeNull();
+    expect(fugueArt.style.filter).toBe('');
+    fugueCard.cleanup();
   });
 
   it('uses phrasing-only HTML, exposes localized a11y labels, hides stats on unhydrated cards, and auto-shows flavorText when space permits', () => {

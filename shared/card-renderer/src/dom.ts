@@ -1,6 +1,7 @@
 import {
   cardIllustrationSources,
   communitySetLogoUrl,
+  needsAdobeRgbToSrgbCorrection,
   normalizeLocale,
   resolveLocalizedText,
   setOfReference,
@@ -48,6 +49,31 @@ import {
 const STYLE_ELEMENT_ID = 'ac-card-renderer-styles';
 const FONT_STYLE_ID = 'ac-card-renderer-fonts';
 const DEFAULT_ASSETS_BASE = '/assets/card-renderer';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ADOBE_RGB_TO_SRGB_MATRIX = '1.3983 -0.3983 0 0 0  0 1 0 0 0  0 -0.0429 1.0429 0 0  0 0 0 1 0';
+let colorFilterSeq = 0;
+
+function createAdobeRgbFilterSvg(doc: Document, filterId: string): SVGSVGElement {
+  const svg = doc.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'ac-card-color-filter');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const defs = doc.createElementNS(SVG_NS, 'defs');
+  const filter = doc.createElementNS(SVG_NS, 'filter');
+  filter.setAttribute('id', filterId);
+  filter.setAttribute('color-interpolation-filters', 'linearRGB');
+
+  const matrix = doc.createElementNS(SVG_NS, 'feColorMatrix');
+  matrix.setAttribute('type', 'matrix');
+  matrix.setAttribute('values', ADOBE_RGB_TO_SRGB_MATRIX);
+
+  filter.appendChild(matrix);
+  defs.appendChild(filter);
+  svg.appendChild(defs);
+  return svg;
+}
 
 function cleanBase(url?: string): string {
   return (url && url.trim() ? url : DEFAULT_ASSETS_BASE).replace(/\/+$/, '');
@@ -157,6 +183,14 @@ export const CARD_RENDERER_STYLES = `
   box-sizing: border-box;
 }
 
+.ac-card-color-filter {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .ac-card-art-stage {
   position: absolute;
   inset: 0;
@@ -165,7 +199,15 @@ export const CARD_RENDERER_STYLES = `
   background: #1c1917;
 }
 
-.ac-card-face.is-black-bleed .ac-card-art-stage {
+.ac-card-face.is-black-bleed .ac-card-color-filter {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ac-card-art-stage {
   inset: 0.27%;
 }
 
@@ -498,6 +540,15 @@ export const CARD_RENDERER_STYLES = `
   text-underline-offset: 0.1em;
 }
 
+.ac-card-effects .rem {
+  font-size: 0.87em;
+  color: #544d46;
+}
+
+.ac-card-effects.is-dark-box .rem {
+  color: rgba(255, 255, 255, 0.72);
+}
+
 .ac-card-effects .gold {
   color: #896728;
 }
@@ -507,21 +558,28 @@ export const CARD_RENDERER_STYLES = `
 }
 
 .ac-card-effects .glyph {
-  position: relative;
-  top: -0.538cqw;
-  margin-right: 0.06em;
+  display: inline-block;
+  vertical-align: -0.09em;
+  margin: 0 0.04em 0 0.01em;
   font-family: 'alteredicons', sans-serif;
   font-style: normal;
   font-weight: 400;
-  line-height: 0;
+  line-height: 1;
 }
 
 .ac-card-effects .num {
-  font-family: 'NotoSansSymbols-circled', 'HapticPro', sans-serif;
-  font-size: 1.3em;
+  display: inline-block;
+  vertical-align: -0.09em;
+  margin: 0 0.03em;
+  font-family: 'alteredicons', sans-serif;
+  font-size: 1.04em;
   font-style: normal;
   font-weight: 400;
-  line-height: 0;
+  line-height: 1;
+}
+
+.ac-card-effects .num.rem {
+  font-size: 0.905em;
 }
 
 .ac-card-qr-spacer-top {
@@ -573,22 +631,32 @@ export const CARD_RENDERER_STYLES = `
 .ac-card-echo .b { font-weight: 800; }
 .ac-card-echo .i { font-style: italic; }
 .ac-card-echo .u { text-decoration: underline; text-underline-offset: 0.1em; }
+.ac-card-echo .rem {
+  font-size: 0.87em;
+  color: rgba(255, 255, 255, 0.72);
+}
 .ac-card-echo .gold { color: #f6cc64; }
 .ac-card-echo .glyph {
-  position: relative;
-  top: -0.538cqw;
-  margin-right: 0.06em;
+  display: inline-block;
+  vertical-align: -0.09em;
+  margin: 0 0.04em 0 0.01em;
   font-family: 'alteredicons', sans-serif;
   font-style: normal;
   font-weight: 400;
-  line-height: 0;
+  line-height: 1;
 }
 .ac-card-echo .num {
-  font-family: 'NotoSansSymbols-circled', 'HapticPro', sans-serif;
-  font-size: 1.3em;
+  display: inline-block;
+  vertical-align: -0.09em;
+  margin: 0 0.03em;
+  font-family: 'alteredicons', sans-serif;
+  font-size: 1.04em;
   font-style: normal;
   font-weight: 400;
-  line-height: 0;
+  line-height: 1;
+}
+.ac-card-echo .num.rem {
+  font-size: 0.905em;
 }
 
 .ac-card-qr {
@@ -1060,11 +1128,34 @@ export function renderCardElement(
       artSources.push(placeholderArtUrl);
     }
   }
+  let artFilterSvg: SVGSVGElement | null = null;
+  let artFilterId: string | null = null;
+  const setArtColorCorrection = (enabled: boolean) => {
+    if (enabled) {
+      if (!artFilterSvg) {
+        artFilterId = `ac-cr-adobe-${++colorFilterSeq}`;
+        artFilterSvg = createAdobeRgbFilterSvg(doc, artFilterId);
+        face.insertBefore(artFilterSvg, face.firstChild);
+      }
+      artImg.style.filter = `url(#${artFilterId})`;
+      face.dataset['artColorFix'] = 'adobe-rgb';
+    } else {
+      artImg.style.filter = '';
+      delete face.dataset['artColorFix'];
+      if (artFilterSvg) {
+        artFilterSvg.remove();
+        artFilterSvg = null;
+        artFilterId = null;
+      }
+    }
+  };
+
   trackImg(artImg, artSources, (loadedSrc) => {
     const isFallback = loadedSrc === null || loadedSrc === placeholderArtUrl;
     artFallbackActive = isFallback;
     face.dataset['artStatus'] = isFallback ? 'fallback' : 'loaded';
     face.classList.toggle('is-art-fallback', isFallback);
+    setArtColorCorrection(!isFallback && needsAdobeRgbToSrgbCorrection(loadedSrc));
     writeBgTransform(isFallback ? DEFAULT_BG_TRANSFORM : currentBg);
     options.onArtStatus?.(isFallback ? 'fallback' : 'loaded');
   });

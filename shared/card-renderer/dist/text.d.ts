@@ -4,6 +4,7 @@ export interface TextStyle {
     italic?: boolean;
     underline?: boolean;
     gold?: boolean;
+    reminder?: boolean;
 }
 export type EffectPart = ({
     kind: 'text';
@@ -14,11 +15,13 @@ export type EffectPart = ({
     scale: number;
     title: string;
     gold?: boolean;
+    reminder?: boolean;
 } | {
     kind: 'number';
     glyph: string;
     text: string;
     gold?: boolean;
+    reminder?: boolean;
 };
 export type EffectLine = EffectPart[];
 export declare const ICONS: Record<string, {
@@ -27,6 +30,8 @@ export declare const ICONS: Record<string, {
     title: string;
 }>;
 export declare const PEN_GLYPH = "\uE02E";
+/** Official geometric circled digits `0`–`9` and `X` inside `alteredicons.woff2`. */
+export declare const CIRCLED_DIGITS: Record<string, string>;
 /** Equivalent character budget added per main ability line beyond 3 when picking the main font size. */
 export declare const EXTRA_MAIN_LINE_CHARS = 65;
 /** Equivalent character budget added per support/echo ability line beyond 2. */

@@ -1,5 +1,5 @@
 import { toCanvas } from 'html-to-image';
-import { cardIllustrationSources, normalizeLocale } from './cdn';
+import { cardIllustrationSources, needsAdobeRgbToSrgbCorrection, normalizeLocale } from './cdn';
 import {
   buildFontFaceCss,
   CARD_RENDERER_STYLES,
@@ -84,20 +84,53 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+const ADOBE_LINEAR_LUT = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  ADOBE_LINEAR_LUT[i] = Math.pow(i / 255, 563 / 256);
+}
+
+function linearToSrgbByte(v: number): number {
+  if (v <= 0) return 0;
+  if (v >= 1) return 255;
+  const s = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+  return Math.max(0, Math.min(255, Math.round(s * 255)));
+}
+
+function convertCanvasAdobeRgbToSrgb(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] === 0) continue;
+    const r = ADOBE_LINEAR_LUT[d[i]];
+    const g = ADOBE_LINEAR_LUT[d[i + 1]];
+    const b = ADOBE_LINEAR_LUT[d[i + 2]];
+    d[i] = linearToSrgbByte(1.3983 * r - 0.3983 * g);
+    d[i + 1] = linearToSrgbByte(g);
+    d[i + 2] = linearToSrgbByte(-0.0429 * g + 1.0429 * b);
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
 async function resolveArtworkImage(
   card: CardRenderData,
   options: ExportCardOptions,
   assetsBase: string,
-): Promise<{ img: HTMLImageElement; cleanup: () => void }> {
+): Promise<{ img: HTMLImageElement; cleanup: () => void; adobeRgbSource: boolean }> {
   const source = options.illustrationSource;
   if (source) {
     if (typeof source === 'string') {
-      return { img: await loadImage(source), cleanup: () => {} };
+      return {
+        img: await loadImage(source),
+        cleanup: () => {},
+        adobeRgbSource: needsAdobeRgbToSrgbCorrection(source),
+      };
     }
     const blobUrl = URL.createObjectURL(source);
     try {
       const img = await loadImage(blobUrl);
-      return { img, cleanup: () => URL.revokeObjectURL(blobUrl) };
+      return { img, cleanup: () => URL.revokeObjectURL(blobUrl), adobeRgbSource: false };
     } catch (err) {
       URL.revokeObjectURL(blobUrl);
       throw err;
@@ -118,7 +151,11 @@ async function resolveArtworkImage(
   for (const url of sources) {
     try {
       const img = await loadImage(url);
-      return { img, cleanup: () => {} };
+      return {
+        img,
+        cleanup: () => {},
+        adobeRgbSource: needsAdobeRgbToSrgbCorrection(url),
+      };
     } catch {
       // try next fallback source
     }
@@ -225,11 +262,14 @@ export async function exportCardImages(
   await ensureCardFontsLoaded(assetsBase);
   const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
 
-  const { img, cleanup: cleanupArt } = await resolveArtworkImage(card, options, assetsBase);
+  const { img, cleanup: cleanupArt, adobeRgbSource } = await resolveArtworkImage(card, options, assetsBase);
   let assetCanvas: HTMLCanvasElement;
   let assetDataUrl: string;
   try {
     assetCanvas = drawTransformedArtwork(img, bg, CARD_WIDTH, CARD_HEIGHT);
+    if (adobeRgbSource) {
+      convertCanvasAdobeRgbToSrgb(assetCanvas);
+    }
     assetDataUrl = assetCanvas.toDataURL('image/png');
   } finally {
     cleanupArt();

@@ -1,5 +1,11 @@
 import type { CardLocale, CardRenderData, CdnResolveOptions, FrameVariant } from './types';
 export declare const DEFAULT_CDN_URL = "https://cdn.alteredcore.org";
+/**
+ * Early Equinox CDN `.webp` illustrations (`CORE` through `EOLE`) had their `Adobe RGB (1998)` ICC
+ * profile stripped without converting pixel values to `sRGB`, washing out reds and greens.
+ * `DUSTER`, `FUGUE`, `community/` uploads, custom blobs, and JPEGs are already `sRGB`.
+ */
+export declare function needsAdobeRgbToSrgbCorrection(url: string | null | undefined): boolean;
 export declare function normalizeLocale(locale?: string | null): CardLocale;
 export declare function resolveLocalizedText(value: Record<string, string | undefined> | string | null | undefined, locale?: string): string;
 export interface ParsedCardReference {

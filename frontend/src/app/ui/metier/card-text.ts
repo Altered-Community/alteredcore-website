@@ -9,21 +9,22 @@ export interface TextStyle {
   italic?: boolean;
   underline?: boolean;
   gold?: boolean;
+  reminder?: boolean;
 }
 
 export type EffectPart =
   | ({ kind: 'text'; text: string } & TextStyle)
   /** A glyph of the `alteredicons` font; `scale` is relative to the text size. */
-  | { kind: 'icon'; glyph: string; scale: number; title: string; gold?: boolean }
-  /** `{2}` cost digits, printed as circled numbers. */
-  | { kind: 'number'; glyph: string; text: string; gold?: boolean };
+  | { kind: 'icon'; glyph: string; scale: number; title: string; gold?: boolean; reminder?: boolean }
+  /** `{2}` or `{X}` cost symbols, printed as geometric `alteredicons` circled glyphs. */
+  | { kind: 'number'; glyph: string; text: string; gold?: boolean; reminder?: boolean };
 
 /** `{D}`, `[Fugace]`, `{2}` of a one-line text as rich runs, and its plain reading (searched, sorted, read aloud). */
 export function richText(text: string): { rich: RichPart[] | undefined; plain: string } {
   const parts = effectLines(text).flatMap((line, i) => (i ? [{ kind: 'text', text: ' ' } as EffectPart, ...line] : line));
   const rich: RichPart[] = parts.map((p) => {
     if (p.kind === 'icon') return { glyph: p.glyph, title: p.title, scale: p.scale };
-    if (p.kind === 'number') return { text: p.glyph };
+    if (p.kind === 'number') return { glyph: p.glyph, title: p.text, scale: 1.04 };
     return p.bold ? { text: p.text, bold: true } : { text: p.text };
   });
   const plain = parts
@@ -38,23 +39,36 @@ export function richText(text: string): { rich: RichPart[] | undefined; plain: s
 /** One printed line: abilities are separated by a double space in the API text. */
 export type EffectLine = EffectPart[];
 
-/** `alteredicons` code points and sizes, as in Altered-Card-Renderer `core.json`. */
+/** `alteredicons` code points and optical sizes matching official Altered cards. */
 export const ICONS: Record<string, { glyph: string; scale: number; title: string }> = {
   R: { glyph: '\ue024', scale: 1, title: $localize`:@@rules.icon.playedFromReserve:Joué depuis la Réserve` },
-  J: { glyph: '\ue026', scale: 0.8, title: $localize`:@@rules.icon.playedFromAnywhere:Quand j’entre en jeu` },
-  H: { glyph: '\ue023', scale: 1, title: $localize`:@@rules.icon.playedFromHand:Joué depuis la Main` },
-  T: { glyph: '\ue027', scale: 1, title: $localize`:@@rules.icon.exhaustMe:Épuisez-moi` },
-  D: { glyph: '\ue029', scale: 1.2, title: $localize`:@@rules.icon.discardMeFromReserve:Défaussez-moi de la Réserve` },
-  O: { glyph: '\ue02d', scale: 1, title: $localize`:@@rules.icon.ocean:Océan` },
-  M: { glyph: '\ue025', scale: 1, title: $localize`:@@rules.icon.mountain:Montagne` },
-  V: { glyph: '\ue037', scale: 1, title: $localize`:@@rules.icon.forest:Forêt` },
-  I: { glyph: '\ue02f', scale: 0.8, title: $localize`:@@rules.icon.support:Capacité de soutien` },
+  J: { glyph: '\ue026', scale: 0.88, title: $localize`:@@rules.icon.playedFromAnywhere:Quand j’entre en jeu` },
+  H: { glyph: '\ue023', scale: 0.96, title: $localize`:@@rules.icon.playedFromHand:Joué depuis la Main` },
+  T: { glyph: '\ue027', scale: 0.98, title: $localize`:@@rules.icon.exhaustMe:Épuisez-moi` },
+  D: { glyph: '\ue029', scale: 1.12, title: $localize`:@@rules.icon.discardMeFromReserve:Défaussez-moi de la Réserve` },
+  O: { glyph: '\ue02d', scale: 0.96, title: $localize`:@@rules.icon.ocean:Océan` },
+  M: { glyph: '\ue025', scale: 0.96, title: $localize`:@@rules.icon.mountain:Montagne` },
+  V: { glyph: '\ue037', scale: 0.96, title: $localize`:@@rules.icon.forest:Forêt` },
+  I: { glyph: '\ue02f', scale: 0.86, title: $localize`:@@rules.icon.support:Capacité de soutien` },
 };
 /** Pen glyph before the artist name in the card footer. */
 export const PEN_GLYPH = '\ue02e';
 
-const CIRCLED = ['\u24ea', '\u2776', '\u2777', '\u2778', '\u2779', '\u277a', '\u277b', '\u277c', '\u277d', '\u277e'];
+const CIRCLED_DIGITS: Record<string, string> = {
+  '0': '\ue022',
+  '1': '\ue01b',
+  '2': '\ue01a',
+  '3': '\ue019',
+  '4': '\ue020',
+  '5': '\ue01c',
+  '6': '\ue01e',
+  '7': '\ue01d',
+  '8': '\ue01f',
+  '9': '\ue021',
+  X: '\ue02c',
+};
 
+const REMINDER_SCALE = 0.87;
 const TOKEN = /\[\[(.*?)\]\]|\[\]|\[(.*?)\]|\{([A-Za-z0-9])\}|[()#]/g;
 
 /**
@@ -72,15 +86,48 @@ export function effectLines(text: string | null | undefined): EffectLine[] {
     .filter((line) => line.some((p) => p.kind !== 'text' || p.text.trim()));
 }
 
+function findReminderRanges(line: string): Map<number, number> {
+  const ranges = new Map<number, number>();
+  let depth = 0;
+  let openIdx = -1;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '(') {
+      if (depth === 0) openIdx = i;
+      depth++;
+    } else if (ch === ')' && depth > 0) {
+      depth--;
+      if (depth === 0 && openIdx !== -1) {
+        const stripped = line
+          .slice(openIdx + 1, i)
+          .replace(/#/g, '')
+          .replace(/\[\]/g, ' ')
+          .replace(/\[|\]/g, '')
+          .replace(/\{[A-Za-z0-9]\}/g, 'X')
+          .trim();
+        if (/\s/.test(stripped) || stripped.length >= 12) {
+          ranges.set(openIdx, i);
+        }
+        openIdx = -1;
+      }
+    }
+  }
+  return ranges;
+}
+
 function parseLine(line: string): EffectLine {
   const parts: EffectLine = [];
+  const reminderRanges = findReminderRanges(line);
   let italicDepth = 0;
+  let reminderEnd = -1;
   let gold = false;
   const push = (text: string, style: TextStyle = {}) => {
     if (!text) return;
+    const isReminder = reminderEnd !== -1;
     const s: TextStyle = {
       ...style,
-      ...(italicDepth > 0 ? { italic: true } : {}),
+      ...(italicDepth > 0 || isReminder ? { italic: true } : {}),
+      ...(isReminder ? { reminder: true } : {}),
       ...(gold ? { gold: true } : {}),
     };
     const last = parts[parts.length - 1];
@@ -89,9 +136,11 @@ function parseLine(line: string): EffectLine {
   };
   let at = 0;
   for (const m of line.matchAll(TOKEN)) {
-    push(line.slice(at, m.index));
-    at = m.index + m[0].length;
+    const idx = m.index ?? 0;
+    push(line.slice(at, idx));
+    at = idx + m[0].length;
     const [all, link, keyword, code] = m;
+    const isReminder = reminderEnd !== -1;
     if (link !== undefined) push(link, { bold: true, underline: true });
     else if (all === '[]') push(' ');
     else if (keyword !== undefined) push(keyword, { bold: true });
@@ -104,16 +153,37 @@ function parseLine(line: string): EffectLine {
         push('#');
       }
     } else if (code !== undefined) {
-      const icon = ICONS[code.toUpperCase()];
-      if (icon) parts.push({ kind: 'icon', ...icon, ...(gold ? { gold: true } : {}) });
-      else if (/\d/.test(code)) parts.push({ kind: 'number', glyph: CIRCLED[Number(code)], text: code, ...(gold ? { gold: true } : {}) });
-      else push(code, { bold: true });
+      const upper = code.toUpperCase();
+      const icon = ICONS[upper];
+      if (icon) parts.push({ kind: 'icon', ...icon, ...(gold ? { gold: true } : {}), ...(isReminder ? { reminder: true } : {}) });
+      else if (CIRCLED_DIGITS[upper]) {
+        parts.push({
+          kind: 'number',
+          glyph: CIRCLED_DIGITS[upper],
+          text: upper,
+          ...(gold ? { gold: true } : {}),
+          ...(isReminder ? { reminder: true } : {}),
+        });
+      } else push(code, { bold: true });
     } else if (all === '(') {
-      push('(');
-      italicDepth++;
+      const end = reminderRanges.get(idx);
+      if (end !== undefined) {
+        reminderEnd = end;
+        italicDepth++;
+        push('(');
+      } else {
+        push('(');
+        italicDepth++;
+      }
     } else {
-      italicDepth = Math.max(0, italicDepth - 1);
-      push(')');
+      if (reminderEnd === idx) {
+        push(')');
+        italicDepth = Math.max(0, italicDepth - 1);
+        reminderEnd = -1;
+      } else {
+        italicDepth = Math.max(0, italicDepth - 1);
+        push(')');
+      }
     }
   }
   push(line.slice(at));
@@ -121,7 +191,13 @@ function parseLine(line: string): EffectLine {
 }
 
 function sameStyle(a: TextStyle, b: TextStyle): boolean {
-  return !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.underline === !!b.underline && !!a.gold === !!b.gold;
+  return (
+    !!a.bold === !!b.bold &&
+    !!a.italic === !!b.italic &&
+    !!a.underline === !!b.underline &&
+    !!a.gold === !!b.gold &&
+    !!a.reminder === !!b.reminder
+  );
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -138,15 +214,18 @@ export function linesHtml(lines: EffectLine[]): string {
 function partHtml(part: EffectPart): string {
   if (part.kind === 'icon') {
     const label = esc(part.title);
-    const scale = Number(part.scale);
-    const cls = part.gold ? 'glyph gold' : 'glyph';
-    return `<span class="${cls}" role="img" style="font-size: ${Number.isFinite(scale) ? scale : 1}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
+    const baseScale = Number(part.scale);
+    const scale = Number.isFinite(baseScale) ? (part.reminder ? +(baseScale * REMINDER_SCALE).toFixed(3) : baseScale) : 1;
+    const cls = ['glyph', part.reminder && 'rem', part.gold && 'gold'].filter(Boolean).join(' ');
+    return `<span class="${cls}" role="img" style="font-size: ${scale}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
   }
   if (part.kind === 'number') {
-    const cls = part.gold ? 'num gold' : 'num';
+    const cls = ['num', part.reminder && 'rem', part.gold && 'gold'].filter(Boolean).join(' ');
     return `<span class="${cls}" role="img" aria-label="${esc(part.text)}">${esc(part.glyph)}</span>`;
   }
-  const cls = [part.bold && 'b', part.italic && 'i', part.underline && 'u', part.gold && 'gold'].filter(Boolean).join(' ');
+  const cls = [part.bold && 'b', part.italic && 'i', part.reminder && 'rem', part.underline && 'u', part.gold && 'gold']
+    .filter(Boolean)
+    .join(' ');
   return `<span${cls ? ` class="${cls}"` : ''}>${esc(part.text)}</span>`;
 }
 
