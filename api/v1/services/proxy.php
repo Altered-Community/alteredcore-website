@@ -110,8 +110,11 @@ if ($res->isUnreachable()) {
 if (acServiceProxyShouldSignalUnauthenticated($res->status, $kcMode, $authExpired, $res->authExpired)) {
     header('X-Ac-Auth-State: unauthenticated');
 }
+http_response_code($res->status);
+if ($res->status === 204 || $res->status === 304) {
+    exit;
+}
 require_once dirname(__DIR__, 3) . '/includes/json-gzip.php';
 jsonGzipStart();
-http_response_code($res->status);
 header('Content-Type: ' . ($res->contentType !== '' ? $res->contentType : 'application/json'));
 echo (string)$res->body;
