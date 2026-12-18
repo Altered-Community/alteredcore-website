@@ -718,7 +718,7 @@ export const CARD_RENDERER_STYLES = `
   position: absolute;
   z-index: 4;
   left: 52%;
-  top: 95.45%;
+  top: 95.2%;
   transform: translate(-50%, -50%);
   font-size: 2.688cqw;
   font-weight: 400;
@@ -730,10 +730,6 @@ export const CARD_RENDERER_STYLES = `
 
 .ac-card-face.is-bravos .ac-card-set-logo {
   top: 95.25%;
-}
-
-.ac-card-face.is-bravos .ac-card-foot {
-  top: 95.6%;
 }
 
 .ac-card-pen {

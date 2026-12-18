@@ -564,12 +564,15 @@ function selectFrameType(card, locale = "en") {
   if (type === "TOKEN_LANDMARK_PERMANENT") {
     return faction === "NE" ? "tok_ne_perm" : "tok_perm";
   }
-  if (type === "TOKEN" || type === "TOKEN_MANA") {
+  if (type === "TOKEN_MANA") {
+    return "tok_mana";
+  }
+  if (type === "TOKEN") {
     if (hasTokenRecallCost(card)) {
       const longRecall = eff1 >= 70 || mainLineCount >= 2;
       return longRecall ? "tok_recall_2" : "tok_recall_1";
     }
-    const longTok = eff1 >= 100 || mainLineCount >= 3 || type === "TOKEN_MANA";
+    const longTok = eff1 >= 100 || mainLineCount >= 3;
     if (faction === "NE") return longTok ? "tok_ne_2" : "tok_ne_1";
     return longTok ? "tok_c_2" : "tok_c_1";
   }
@@ -688,9 +691,13 @@ var FRAME_LAYOUTS = {
   tok_perm: { category: "token", blackBleed: true, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "token_landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
   tok_ne_1: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
   tok_ne_2: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  tok_mana: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
   tok_ne_perm: { category: "token", blackBleed: true, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "token_landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true }
 };
 function frameAssetPath(faction, frameType) {
+  if (frameType === "tok_mana") {
+    return "frames/OFFICIAL/NE/ALT_NEUTRE_FRAME_TOKEN_MANA.png";
+  }
   if (faction === "NE") {
     if (frameType === "tok_ne_perm" || frameType === "tok_perm") {
       return "frames/OFFICIAL/NE/ALT_NE_FRAME_TOKEN-PERMANENT.png";
@@ -3442,7 +3449,7 @@ var CARD_RENDERER_STYLES = `
   position: absolute;
   z-index: 4;
   left: 52%;
-  top: 95.45%;
+  top: 95.2%;
   transform: translate(-50%, -50%);
   font-size: 2.688cqw;
   font-weight: 400;
@@ -3454,10 +3461,6 @@ var CARD_RENDERER_STYLES = `
 
 .ac-card-face.is-bravos .ac-card-set-logo {
   top: 95.25%;
-}
-
-.ac-card-face.is-bravos .ac-card-foot {
-  top: 95.6%;
 }
 
 .ac-card-pen {

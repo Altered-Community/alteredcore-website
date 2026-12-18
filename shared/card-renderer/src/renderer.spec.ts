@@ -148,7 +148,10 @@ describe('frame selection across rarities and card types', () => {
       [{ reference: 'ALT_CORE_B_OR_01_C', cardType: { reference: 'TOKEN' }, mainEffect: shortMain }, 'tok_c_1'],
       [{ reference: 'ALT_FUGUE_B_AX_148_C', cardType: { reference: 'TOKEN' }, recallCost: 2, mainEffect: 'I cost {2} less.\n(I am created in Reserve.)' }, 'tok_recall_2'],
       [{ reference: 'ALT_CORE_B_NE_01_C', cardType: { reference: 'TOKEN' }, mainEffect: 'x'.repeat(120) }, 'tok_ne_2'],
+      [{ reference: 'ALT_CORE_B_NE_01_C', cardType: { reference: 'TOKEN_MANA' } }, 'tok_mana'],
       [{ reference: 'ALT_CORE_B_NE_01_C', cardType: { reference: 'TOKEN_LANDMARK_PERMANENT' } }, 'tok_ne_perm'],
+      [{ reference: 'ALT_ALIZE_B_MU_41_C', cardType: { reference: 'SPELL' }, mainEffect: shortMain, echoEffect: echo }, 'spell_c_1'],
+      [{ reference: 'ALT_BISE_B_MU_56_R1', cardType: { reference: 'CHARACTER' }, mainEffect: longMain, echoEffect: echo }, 'char_r_2'],
     ];
 
     for (const [card, expectedFrame] of cases) {
@@ -156,7 +159,9 @@ describe('frame selection across rarities and card types', () => {
       expect(ft).toBe(expectedFrame);
       const faction = (card.faction?.code ?? card.reference.split('_')[3]) as 'AX' | 'BR' | 'LY' | 'MU' | 'OR' | 'YZ' | 'NE';
       const relPath = frameAssetPath(faction, ft);
-      expect(existsSync(resolve(ASSETS_ROOT, relPath)), `missing ${relPath}`).toBe(true);
+      const absPath = resolve(ASSETS_ROOT, relPath);
+      expect(existsSync(absPath), `missing ${relPath}`).toBe(true);
+      expect(readFileSync(absPath).length, `truncated ${relPath}`).toBeGreaterThan(50_000);
     }
   });
 

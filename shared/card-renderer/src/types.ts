@@ -204,4 +204,4 @@ export type FrameTypeId =
   | 'spell_e_1' | 'spell_e_2' | 'spell_e_3' | 'spell_e_4'
   | 'hero_c_1'
   | 'tok_c_1' | 'tok_c_2' | 'tok_recall_1' | 'tok_recall_2' | 'tok_perm'
-  | 'tok_ne_1' | 'tok_ne_2' | 'tok_ne_perm';
+  | 'tok_ne_1' | 'tok_ne_2' | 'tok_mana' | 'tok_ne_perm';
