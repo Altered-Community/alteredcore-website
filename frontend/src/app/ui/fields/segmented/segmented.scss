@@ -2,6 +2,8 @@
 button {
   min-width: var(--ac-segmented-button-min-width, 0);
   overflow: var(--ac-segmented-button-overflow, hidden);
+  flex: var(--ac-segmented-button-flex, initial);
+  padding-inline: var(--ac-segmented-button-padding-x, var(--ac-space-3));
 }
 span {
   overflow: var(--ac-segmented-label-overflow, hidden);

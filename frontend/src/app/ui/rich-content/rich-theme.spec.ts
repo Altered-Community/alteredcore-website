@@ -55,6 +55,29 @@ describe('rich-theme generic CMS adapter', () => {
     expect(isLegacyDarkCmsStyle(dualCss)).toBe(false);
   });
 
+  it('strips inline pure-black text and hardcoded Google Docs link blues while preserving intentional colors and scripts', () => {
+    const raw =
+      '<p><span style="font-size: 11pt; color: #000000; font-weight: bold;">Constructed</span>' +
+      '<span style="color: rgb(0, 0, 0);"> and </span>' +
+      '<a style="text-decoration: none;" href="/pages/bans"><span style="font-size: 11pt; color: #1155cc; background-color: transparent;">Balance Updates</span></a>' +
+      '<a href="/pages/doc"><span style="color: rgb(17, 85, 204);">Doc</span></a>' +
+      '<span style="color: black; background-color: #000000;">badge</span>' +
+      '<span style="color: #c9a84c;">Gold</span></p>' +
+      '<script>var x = "style=\\"color: #000000; color: #1155cc;\\"";</script>';
+
+    const res = adaptLegacyDarkCmsHtml(raw);
+    expect(res.adapted).toBe(false);
+    expect(res.html).toContain('style="font-size: 11pt; font-weight: bold;"');
+    expect(res.html).not.toContain('color: #000000; font-weight');
+    expect(res.html).not.toContain('color: rgb(0, 0, 0)');
+    expect(res.html).not.toContain('color: #1155cc; background-color');
+    expect(res.html).not.toContain('color: rgb(17, 85, 204)');
+    expect(res.html).toContain('style="font-size: 11pt; background-color: transparent;">Balance Updates');
+    expect(res.html).toContain('style="background-color: #000000;"');
+    expect(res.html).toContain('style="color: #c9a84c;"');
+    expect(res.html).toContain('var x = "style=\\"color: #000000; color: #1155cc;\\"";');
+  });
+
   it('adapts Chart.js options, pie borders, custom fillText datalabels, and live theme toggles', async () => {
     const registeredPlugins: { id: string; beforeInit?: (c: unknown) => void }[] = [];
     const instances: Record<string, unknown> = {};
