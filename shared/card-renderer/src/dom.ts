@@ -16,19 +16,25 @@ import {
   FRAME_LAYOUTS,
   frameAssetPath,
   frameVariantOf,
+  heroStatLabels,
   OFFICIAL_SET_LOGOS,
+  permanentReminderText,
   resolveFactionCode,
   resolveRarityRef,
   selectFrameType,
+  THREE_LANDMARK_HERO_RE,
   typeLineOf,
 } from './frames';
 import { buildQrPayload, qrModules } from './qr';
+import { highlightRareEffectDiff, resolveRareStatDiffs, stripRareDiffMarker } from './rare-diff';
 import {
-  cardEffects,
+  echoText,
   effectFontPx,
+  effectLines,
   linesHtml,
   PEN_GLYPH,
   printedLength,
+  splitFeatCompletedEffect,
   supportFontPx,
 } from './text';
 import {
@@ -64,6 +70,10 @@ function esc(value: string): string {
   });
 }
 
+function cardCqw(px: number): string {
+  return `${((px / CARD_WIDTH) * 100).toFixed(3)}cqw`;
+}
+
 export function normalizeBgTransform(
   input?: Partial<BgTransform> | null,
 ): BgTransform {
@@ -91,6 +101,13 @@ export function buildFontFaceCss(assetsBaseUrl?: string): string {
        url('${base}/fonts/HapticPro-Extrabold.ttf') format('truetype');
   font-weight: 800;
   font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'HapticPro';
+  src: url('${base}/fonts/Jali_Greek_Variable_Italic.otf') format('opentype');
+  font-weight: 400;
+  font-style: italic;
   font-display: swap;
 }
 @font-face {
@@ -122,7 +139,9 @@ export const CARD_RENDERER_STYLES = `
   background: #141414;
   color: #ffffff;
   font-family: 'HapticPro', 'Helvetica Neue', Arial, sans-serif;
-  line-height: 1.24;
+  line-height: 1;
+  text-align: left;
+  isolation: isolate;
   user-select: none;
   -webkit-font-smoothing: antialiased;
   box-sizing: border-box;
@@ -147,8 +166,7 @@ export const CARD_RENDERER_STYLES = `
 }
 
 .ac-card-face.is-black-bleed .ac-card-art-stage {
-  inset: 1.4%;
-  border-radius: 3.4% / 2.45%;
+  inset: 0.27%;
 }
 
 .ac-card-art-pan {
@@ -169,53 +187,116 @@ export const CARD_RENDERER_STYLES = `
   opacity: 0;
 }
 
+.ac-card-art-img.is-broken,
+.ac-card-set-logo.is-broken {
+  visibility: hidden;
+}
+
+/* Biome badges sit UNDER the frame PNG so the frame edge masks their left border cleanly. */
+.ac-card-biome-badges {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.ac-card-biome-badge {
+  position: absolute;
+  left: 14.75%;
+  width: 25.5cqw;
+  height: auto;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0.806cqw 1.613cqw #000000);
+}
+
+.ac-card-biome-badge--f { top: 23.5%; }
+.ac-card-biome-badge--m { top: 30.25%; }
+.ac-card-biome-badge--o { top: 37%; }
+
 .ac-card-frame-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: fill;
-  z-index: 2;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ac-card-exalted-panel {
+  position: absolute;
+  z-index: 3;
+  left: 4.8%;
+  right: 4.8%;
+  bottom: 6.1%;
+  border-radius: 1.8cqw;
+  background: rgba(34, 28, 42, 0.72);
+  border: 0.24cqw solid rgba(212, 174, 134, 0.78);
+  pointer-events: none;
+}
+
+.ac-card-exalted-echo-bar {
+  position: absolute;
+  left: 0;
+  right: 22.8%;
+  bottom: 0;
+  border-bottom-left-radius: 1.55cqw;
+  background: rgba(74, 54, 92, 0.84);
+  border-top: 0.2cqw solid rgba(212, 174, 134, 0.55);
+}
+
+.ac-card-exalted-qr-box {
+  position: absolute;
+  z-index: 3;
+  left: 84.5%;
+  top: 86.75%;
+  width: 21cqw;
+  height: 21cqw;
+  transform: translate(-50%, -50%);
+  background: #ffffff;
+  border-radius: 1.5cqw;
   pointer-events: none;
 }
 
 .ac-card-cost {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   transform: translate(-50%, -50%);
   font-weight: 800;
   color: #ffffff;
-  text-shadow: 0 0.672cqw 1.344cqw rgba(0, 0, 0, 0.72);
+  text-shadow: 0 0.672cqw 1.344cqw #000000;
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
 }
 
 .ac-card-cost--main {
-  left: 10.3%;
-  top: 8.25%;
+  left: 10.15%;
+  top: 8.3%;
   font-size: 7.796cqw;
 }
 
 .ac-card-cost--recall {
   left: 17.3%;
-  top: 12%;
+  top: 12.35%;
   font-size: 6.452cqw;
+}
+
+.ac-card-cost.is-rare-diff {
+  color: #f6cc64;
 }
 
 .ac-card-title {
   position: absolute;
-  z-index: 3;
-  left: 20%;
-  right: 16%;
-  transform: translateY(-50%);
+  z-index: 4;
+  left: 50%;
+  max-width: 61%;
+  transform: translate(-50%, -50%);
   text-align: center;
   font-weight: 800;
-  font-size: 3.6cqw;
-  letter-spacing: 0.015em;
-  text-transform: uppercase;
+  font-size: 4.570cqw;
   color: #ffffff;
-  text-shadow: 0 0.12cqw 0.28cqw rgba(0, 0, 0, 0.55);
+  line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -224,26 +305,20 @@ export const CARD_RENDERER_STYLES = `
 
 .ac-card-face.is-hero .ac-card-title,
 .ac-card-face.is-permanent .ac-card-title {
-  left: 14%;
-  right: 14%;
-}
-
-.ac-card-face.is-unique .ac-card-title {
-  text-shadow: 0 0.14cqw 0.42cqw rgba(0, 0, 0, 0.78);
+  max-width: 68%;
 }
 
 .ac-card-type {
   position: absolute;
-  z-index: 3;
-  left: 20%;
-  right: 16%;
-  transform: translateY(-50%);
+  z-index: 4;
+  left: 50%;
+  max-width: 61%;
+  transform: translate(-50%, -50%);
   text-align: center;
-  font-weight: 800;
-  font-size: 2.35cqw;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: #141414;
+  font-weight: 400;
+  font-size: 3.763cqw;
+  color: #000000;
+  line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -252,63 +327,41 @@ export const CARD_RENDERER_STYLES = `
 
 .ac-card-face.is-hero .ac-card-type,
 .ac-card-face.is-permanent .ac-card-type {
-  left: 14%;
-  right: 14%;
+  max-width: 68%;
 }
 
 .ac-card-biomes {
   position: absolute;
-  z-index: 3;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
+  z-index: 4;
+  inset: 0;
   pointer-events: none;
 }
 
 .ac-card-biome-row {
   position: absolute;
-  left: 4.5%;
-  width: 15.8cqw;
-  height: 6.43cqw;
-  transform: translateY(-50%);
-}
-
-.ac-card-biome-row--f { top: 24.4%; }
-.ac-card-biome-row--m { top: 30.3%; }
-.ac-card-biome-row--o { top: 36.2%; }
-
-.ac-card-biome-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.ac-card-biome-val {
-  position: absolute;
-  top: 50%;
-  left: 53%;
+  left: 12.1%;
   transform: translate(-50%, -50%);
-  font-weight: 800;
-  font-size: 4.1cqw;
+  font-weight: 400;
+  font-size: 6.183cqw;
   line-height: 1;
   color: #ffffff;
-  text-shadow: 0 0.14cqw 0.3cqw rgba(0, 0, 0, 0.55);
+  text-shadow: 0 0.672cqw 1.344cqw #000000;
 }
 
-.ac-card-biome-row--zero .ac-card-biome-val {
-  left: 41%;
-  font-size: 3.4cqw;
-  color: rgba(255, 255, 255, 0.85);
+.ac-card-biome-row--f { top: 24%; }
+.ac-card-biome-row--m { top: 30.5%; }
+.ac-card-biome-row--o { top: 37%; }
+
+.ac-card-biome-row.is-rare-diff {
+  color: #f6cc64;
 }
 
 .ac-card-hero-stats {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   left: 0;
   right: 0;
-  top: 64.9%;
+  top: 64.6%;
   transform: translateY(-50%);
   pointer-events: none;
 }
@@ -319,62 +372,117 @@ export const CARD_RENDERER_STYLES = `
   transform: translateY(-50%);
   display: flex;
   align-items: center;
-  gap: 0.55cqw;
+  justify-content: center;
+  gap: 0.7cqw;
 }
 
 .ac-card-hero-slot-group--reserve {
-  left: 21%;
-  width: 22.5%;
-  justify-content: center;
+  left: 20%;
+  width: 23.5%;
 }
 
 .ac-card-hero-slot-group--landmarks {
   left: 56.5%;
-  width: 22.5%;
-  justify-content: center;
+  width: 23.5%;
 }
 
 .ac-card-hero-slot-label {
-  font-size: 1.55cqw;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: rgba(255, 255, 255, 0.92);
+  font-size: 2.419cqw;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #ffffff;
   text-transform: uppercase;
-  margin-right: 0.25cqw;
+  white-space: nowrap;
 }
 
 .ac-card-hero-slots {
   display: flex;
   align-items: center;
-  gap: 0.4cqw;
+  gap: 0.403cqw;
 }
 
 .ac-card-hero-rect {
   display: block;
-  width: 1.65cqw;
-  height: 2.55cqw;
-  border-radius: 0.26cqw;
+  width: 1.747cqw;
+  height: 2.688cqw;
+  border-radius: 0.08cqw;
   background: #ffffff;
-  box-shadow: 0 0.08cqw 0.2cqw rgba(0, 0, 0, 0.4);
+}
+
+.ac-card-perm-reminder {
+  position: absolute;
+  z-index: 4;
+  left: 18.2%;
+  right: 7.5%;
+  transform: translateY(-50%);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.15;
+  pointer-events: none;
 }
 
 .ac-card-effects {
   position: absolute;
-  z-index: 3;
-  right: 8%;
-  height: auto;
+  z-index: 4;
   overflow: hidden;
   font-weight: 400;
-  line-height: 1.24;
+  line-height: 1.2;
   pointer-events: none;
 }
 
-.ac-card-effects p {
-  margin: 0 0 0.34em;
+.ac-card-effects.is-flex {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-top: 0.45cqw;
+  padding-bottom: 0.25cqw;
 }
 
-.ac-card-effects p:last-child {
+.ac-card-vpad {
+  display: block;
+  height: 0;
+}
+
+.ac-card-effects .ac-card-line {
+  display: block;
+  margin: 0 0 0.22em;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.ac-card-effects .ac-card-line:last-child {
   margin-bottom: 0;
+}
+
+.ac-card-flavor {
+  display: block;
+}
+
+.ac-card-flavor.is-hidden {
+  display: none;
+}
+
+.ac-card-flavor-rule {
+  display: block;
+  width: 72%;
+  height: 0.2cqw;
+  margin: 0.48em 0 0.36em;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.ac-card-effects.is-flex .ac-card-flavor-rule {
+  width: 92%;
+}
+
+.ac-card-flavor-text {
+  display: block;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 0.92em;
+  line-height: 1.18;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
 .ac-card-effects .b {
@@ -387,25 +495,33 @@ export const CARD_RENDERER_STYLES = `
 
 .ac-card-effects .u {
   text-decoration: underline;
-  text-underline-offset: 0.14em;
+  text-underline-offset: 0.1em;
 }
 
 .ac-card-effects .gold {
-  color: #c37424;
-  font-weight: 800;
+  color: #896728;
+}
+
+.ac-card-effects.is-dark-box .gold {
+  color: #f6cc64;
 }
 
 .ac-card-effects .glyph {
+  position: relative;
+  top: -0.538cqw;
+  margin-right: 0.06em;
   font-family: 'alteredicons', sans-serif;
-  display: inline-block;
-  line-height: 1;
-  vertical-align: -0.06em;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 0;
 }
 
 .ac-card-effects .num {
   font-family: 'NotoSansSymbols-circled', 'HapticPro', sans-serif;
-  display: inline-block;
-  line-height: 1;
+  font-size: 1.3em;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 0;
 }
 
 .ac-card-qr-spacer-top {
@@ -417,65 +533,73 @@ export const CARD_RENDERER_STYLES = `
   float: right;
   clear: right;
   width: 21cqw;
-  height: 24cqw;
+  height: 100cqw;
 }
 
 .ac-card-echo {
   position: absolute;
-  z-index: 3;
-  left: 7%;
-  right: 26.5%;
-  top: 79.8%;
-  bottom: 6.2%;
+  z-index: 4;
+  left: 8%;
+  width: 64.5%;
+  top: 82%;
+  bottom: 6.3%;
+  padding-top: 0.45cqw;
+  padding-bottom: 0.25cqw;
   display: flex;
   align-items: center;
   color: #ffffff;
   font-weight: 400;
-  line-height: 1.22;
+  line-height: 1.18;
   overflow: hidden;
   pointer-events: none;
 }
 
 .ac-card-echo-inner {
+  display: block;
   width: 100%;
 }
 
-.ac-card-echo p {
-  margin: 0 0 0.25em;
+.ac-card-echo .ac-card-line {
+  display: block;
+  margin: 0 0 0.18em;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
-.ac-card-echo p:last-child {
+.ac-card-echo .ac-card-line:last-child {
   margin-bottom: 0;
 }
 
 .ac-card-echo .b { font-weight: 800; }
 .ac-card-echo .i { font-style: italic; }
-.ac-card-echo .u { text-decoration: underline; text-underline-offset: 0.14em; }
+.ac-card-echo .u { text-decoration: underline; text-underline-offset: 0.1em; }
+.ac-card-echo .gold { color: #f6cc64; }
 .ac-card-echo .glyph {
+  position: relative;
+  top: -0.538cqw;
+  margin-right: 0.06em;
   font-family: 'alteredicons', sans-serif;
-  display: inline-block;
-  line-height: 1;
-  vertical-align: -0.06em;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 0;
 }
 .ac-card-echo .num {
   font-family: 'NotoSansSymbols-circled', 'HapticPro', sans-serif;
-  display: inline-block;
-  line-height: 1;
+  font-size: 1.3em;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 0;
 }
 
 .ac-card-qr {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   left: 84.5%;
-  top: 86.4%;
-  width: 17.6cqw;
-  aspect-ratio: 1;
+  top: calc(86.75% + 0.134cqw);
+  width: 18.5cqw;
+  height: 18.5cqw;
   transform: translate(-50%, -50%);
-  display: grid;
-  place-items: center;
-  padding: 0.7cqw;
   background: #ffffff;
-  border-radius: 1.1cqw;
   pointer-events: none;
 }
 
@@ -486,58 +610,69 @@ export const CARD_RENDERER_STYLES = `
   shape-rendering: crispEdges;
 }
 
-.ac-card-foot {
+.ac-card-qr-logo {
   position: absolute;
-  z-index: 3;
-  left: 7%;
-  right: 7%;
-  bottom: 2.3%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.4cqw;
-  font-size: 1.55cqw;
-  font-weight: 800;
-  color: rgba(255, 255, 255, 0.92);
-  text-shadow: 0 0.08cqw 0.2cqw rgba(0, 0, 0, 0.7);
+  z-index: 5;
+  left: 84.5%;
+  top: 86.75%;
+  width: calc(18.5cqw * 0.22 * 1.24);
+  height: calc(18.5cqw * 0.22 * 1.24);
+  padding: calc(18.5cqw * 0.22 * 0.12);
+  transform: translate(-50%, -50%);
+  background: #ffffff;
   pointer-events: none;
 }
 
-.ac-card-foot-left {
-  display: flex;
-  align-items: center;
-  gap: 0.9cqw;
-  min-width: 0;
+.ac-card-qr-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .ac-card-set-logo {
-  display: block;
-  height: 2.3cqw;
-  width: auto;
-  max-width: 5cqw;
+  position: absolute;
+  z-index: 4;
+  left: 7%;
+  top: 96%;
+  width: 6cqw;
+  height: 3.5%;
   object-fit: contain;
+  transform: translate(-50%, -50%);
   filter: brightness(0) invert(1);
+  pointer-events: none;
 }
 
 .ac-card-set-logo.is-custom {
   filter: none;
 }
 
-.ac-card-collector {
-  white-space: nowrap;
+.ac-card-foot {
+  position: absolute;
+  z-index: 4;
+  left: 52%;
+  top: 95.45%;
+  transform: translate(-50%, -50%);
+  font-size: 2.688cqw;
+  font-weight: 400;
+  color: #ffffff;
+  white-space: pre;
+  line-height: 1;
+  pointer-events: none;
 }
 
-.ac-card-foot-right {
-  display: flex;
-  align-items: center;
-  gap: 1.4cqw;
-  white-space: nowrap;
+.ac-card-face.is-bravos .ac-card-set-logo {
+  top: 95.25%;
+}
+
+.ac-card-face.is-bravos .ac-card-foot {
+  top: 95.6%;
 }
 
 .ac-card-pen {
   font-family: 'alteredicons', sans-serif;
-  margin-right: 0.35em;
-  font-weight: normal;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 0;
 }
 `;
 
@@ -545,18 +680,25 @@ export function injectCardRendererStyles(targetDocument?: Document, assetsBaseUr
   const doc = targetDocument ?? (typeof document !== 'undefined' ? document : undefined);
   if (!doc?.head) return;
 
-  if (!doc.getElementById(STYLE_ELEMENT_ID)) {
+  const existingStyle = doc.getElementById(STYLE_ELEMENT_ID);
+  if (!existingStyle) {
     const style = doc.createElement('style');
     style.id = STYLE_ELEMENT_ID;
     style.textContent = CARD_RENDERER_STYLES;
     doc.head.appendChild(style);
+  } else if (existingStyle.textContent !== CARD_RENDERER_STYLES) {
+    existingStyle.textContent = CARD_RENDERER_STYLES;
   }
 
-  if (!doc.getElementById(FONT_STYLE_ID)) {
+  const fontCss = buildFontFaceCss(assetsBaseUrl);
+  const existingFontStyle = doc.getElementById(FONT_STYLE_ID);
+  if (!existingFontStyle) {
     const fontStyle = doc.createElement('style');
     fontStyle.id = FONT_STYLE_ID;
-    fontStyle.textContent = buildFontFaceCss(assetsBaseUrl);
+    fontStyle.textContent = fontCss;
     doc.head.appendChild(fontStyle);
+  } else if (existingFontStyle.textContent !== fontCss) {
+    existingFontStyle.textContent = fontCss;
   }
 }
 
@@ -568,6 +710,7 @@ export async function ensureCardFontsLoaded(assetsBaseUrl?: string): Promise<voi
   await Promise.allSettled([
     document.fonts.load('400 24px HapticPro'),
     document.fonts.load('800 24px HapticPro'),
+    document.fonts.load('italic 400 24px HapticPro'),
     document.fonts.load('24px alteredicons'),
     document.fonts.load('24px NotoSansSymbols-circled'),
   ]);
@@ -582,18 +725,36 @@ function resolveBlobOrUrl(source: File | Blob | string | null | undefined): { ur
   return null;
 }
 
-function attachImgFallback(img: HTMLImageElement, sources: string[], onDone?: () => void): void {
+function attachImgFallback(
+  img: HTMLImageElement,
+  sources: string[],
+  onDone?: (loadedSrc: string | null) => void,
+): void {
   let idx = 0;
+  let currentSrc: string | null = null;
   let done = false;
-  const finish = () => {
+  const commit = (loadedSrc: string | null) => {
     if (done) return;
     done = true;
     img.classList.remove('is-loading');
-    onDone?.();
+    if (loadedSrc === null) {
+      img.classList.add('is-broken');
+    } else {
+      img.classList.remove('is-broken');
+    }
+    onDone?.(loadedSrc);
+  };
+  const finish = (loadedSrc: string | null) => {
+    if (done) return;
+    if (loadedSrc !== null && img.naturalWidth > 0 && typeof img.decode === 'function') {
+      void img.decode().catch(() => undefined).finally(() => commit(loadedSrc));
+      return;
+    }
+    commit(loadedSrc);
   };
   const tryNext = () => {
     if (idx >= sources.length) {
-      finish();
+      finish(null);
       return;
     }
     const next = sources[idx++];
@@ -601,17 +762,18 @@ function attachImgFallback(img: HTMLImageElement, sources: string[], onDone?: ()
       tryNext();
       return;
     }
+    currentSrc = next;
     img.src = next;
     if (img.complete && img.naturalWidth > 0) {
-      finish();
+      finish(currentSrc);
     }
   };
-  img.addEventListener('load', finish, { once: true });
+  img.addEventListener('load', () => finish(currentSrc), { once: true });
   img.addEventListener('error', () => {
     if (idx < sources.length) {
       tryNext();
     } else {
-      finish();
+      finish(null);
     }
   });
   tryNext();
@@ -619,18 +781,146 @@ function attachImgFallback(img: HTMLImageElement, sources: string[], onDone?: ()
 
 function buildQrSvgMarkup(payload: string): string {
   const { size, path } = qrModules(payload);
-  return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" aria-label="${esc(payload)}"><path d="${path}" fill="#000000"/></svg>`;
+  return `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" aria-label="${esc(payload)}"><rect width="${size}" height="${size}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`;
 }
 
 function biomeValue(card: CardRenderData, key: 'forest' | 'mountain' | 'ocean'): number {
   const disp = card.displayPowers?.[key];
   if (disp !== undefined && disp !== null && disp !== '') {
-    const n = Number(disp);
+    const n = Number(stripRareDiffMarker(disp));
     if (Number.isFinite(n)) return Math.max(0, Math.round(n));
   }
   const direct =
     key === 'forest' ? card.forestPower : key === 'mountain' ? card.mountainPower : card.oceanPower;
   return Number.isFinite(direct) ? Math.max(0, Math.round(Number(direct))) : 0;
+}
+
+const BIOME_LABELS: Record<CardLocale, Record<'forest' | 'mountain' | 'ocean', string>> = {
+  en: { forest: 'Forest', mountain: 'Mountain', ocean: 'Ocean' },
+  fr: { forest: 'Forêt', mountain: 'Montagne', ocean: 'Océan' },
+  es: { forest: 'Bosque', mountain: 'Montaña', ocean: 'Océano' },
+  de: { forest: 'Wald', mountain: 'Gebirge', ocean: 'Ozean' },
+  it: { forest: 'Foresta', mountain: 'Montagna', ocean: 'Oceano' },
+};
+
+const COST_LABELS: Record<CardLocale, { main: string; recall: string }> = {
+  en: { main: 'Hand cost', recall: 'Reserve cost' },
+  fr: { main: 'Coût de main', recall: 'Coût de réserve' },
+  es: { main: 'Coste de mano', recall: 'Coste de reserva' },
+  de: { main: 'Handkosten', recall: 'Reservekosten' },
+  it: { main: 'Costo di mano', recall: 'Costo di riserva' },
+};
+
+function hasAnyBiomeStat(card: CardRenderData): boolean {
+  const type = (card.cardType?.reference ?? '').trim().toUpperCase();
+  if (type === 'TOKEN_MANA') return false;
+  const hasExplicitPower =
+    card.forestPower != null ||
+    card.mountainPower != null ||
+    card.oceanPower != null ||
+    card.displayPowers?.forest != null ||
+    card.displayPowers?.mountain != null ||
+    card.displayPowers?.ocean != null;
+  if (hasExplicitPower) return true;
+  if (type === 'TOKEN') return false;
+  // Unhydrated deck lines with no cost and no power stats hide biomes cleanly
+  return card.mainCost != null || card.recallCost != null;
+}
+
+function titleFontPx(text: string, isHero = false): number {
+  const len = text.length;
+  if (isHero) {
+    if (len >= 32) return 30;
+    if (len >= 24) return 35;
+    return 40;
+  }
+  if (len >= 34) return 26;
+  if (len >= 26) return 30;
+  return 34;
+}
+
+function typeFontPx(text: string): number {
+  const len = text.length;
+  if (len >= 42) return 21;
+  if (len >= 36) return 23;
+  if (len >= 31) return 25;
+  return 28;
+}
+
+const QR_CLEAR_TOP_PCT = 78.2;
+const AVG_CHAR_WIDTH_EM = 0.48;
+
+function estimateLinesHeightPct(
+  lines: ReturnType<typeof effectLines>,
+  px: number,
+  startPct: number,
+  wideWidthPct: number,
+  flavorStr = '',
+): number {
+  const wideChars = Math.max(12, Math.floor(((wideWidthPct / 100) * CARD_WIDTH) / (px * AVG_CHAR_WIDTH_EM)));
+  const narrowChars = Math.max(10, Math.floor((0.64 * CARD_WIDTH) / (px * AVG_CHAR_WIDTH_EM)));
+  const lineHeightPct = ((px * 1.2) / CARD_HEIGHT) * 100;
+  const paraGapPct = ((px * 0.22) / CARD_HEIGHT) * 100;
+
+  let y = startPct;
+  lines.forEach((line, idx) => {
+    const len = line.reduce((m, p) => m + (p.kind === 'text' ? p.text.length : 2), 0);
+    let remaining = Math.max(1, len);
+    while (remaining > 0) {
+      const cap = y + lineHeightPct <= QR_CLEAR_TOP_PCT ? wideChars : narrowChars;
+      remaining -= cap;
+      y += lineHeightPct;
+    }
+    if (idx < lines.length - 1) y += paraGapPct;
+  });
+
+  if (flavorStr) {
+    const fPx = px * 0.92;
+    const fLinePct = ((fPx * 1.18) / CARD_HEIGHT) * 100;
+    const fWide = Math.max(12, Math.floor(((wideWidthPct / 100) * CARD_WIDTH) / (fPx * AVG_CHAR_WIDTH_EM)));
+    const fNarrow = Math.max(10, Math.floor((0.64 * CARD_WIDTH) / (fPx * AVG_CHAR_WIDTH_EM)));
+    if (lines.length > 0) {
+      y += ((px * 0.85) / CARD_HEIGHT) * 100;
+    }
+    let remaining = flavorStr.length;
+    while (remaining > 0) {
+      const cap = y + fLinePct <= QR_CLEAR_TOP_PCT ? fWide : fNarrow;
+      remaining -= cap;
+      y += fLinePct;
+    }
+  }
+  return y - startPct;
+}
+
+function estimateFloatVpadCqw(
+  lines: ReturnType<typeof effectLines>,
+  px: number,
+  boxTop: number,
+  boxBottom: number,
+  wideWidthPct: number,
+  flavorStr = '',
+): number {
+  const boxH = Math.max(0, boxBottom - boxTop);
+  const h0 = estimateLinesHeightPct(lines, px, boxTop, wideWidthPct, flavorStr);
+  if (h0 >= boxH) return 0;
+  const start1 = boxTop + (boxH - h0) / 2;
+  const h1 = estimateLinesHeightPct(lines, px, start1, wideWidthPct, flavorStr);
+  const padPct = Math.max(0, Math.min(boxH - h1, (boxH - h1) / 2));
+  return padPct * (CARD_HEIGHT / CARD_WIDTH);
+}
+
+function permanentReminderFontPx(text: string): number {
+  const len = text.length;
+  if (len >= 105) return 18;
+  if (len >= 75) return 20;
+  return 22;
+}
+
+function footerFontPx(text: string): number {
+  const len = text.length;
+  if (len >= 60) return 16;
+  if (len >= 50) return 18;
+  return 20;
 }
 
 function resolveSetLogoChain(card: CardRenderData, options: CardRenderOptions, baseAssets: string): {
@@ -665,6 +955,7 @@ export interface RenderedCardHandle {
   cleanup: () => void;
   ready: Promise<void>;
   updateBgTransform: (bg?: Partial<BgTransform> | null) => void;
+  relayout: () => void;
 }
 
 /**
@@ -683,17 +974,26 @@ export function renderCardElement(
   const locale: CardLocale = normalizeLocale(options.locale ?? card.forge?.lang);
   const faction = resolveFactionCode(card);
   const rarity = resolveRarityRef(card);
+  const rareDiffs = resolveRareStatDiffs(card, options.commonCard);
   const frameType = selectFrameType(card, locale);
   const layout = FRAME_LAYOUTS[frameType];
   const frameVariant = frameVariantOf(frameType);
   const bg = normalizeBgTransform(options.bgTransform ?? card.artConfig ?? card.forge?.bgTransform);
+  const setRef = (card.set?.reference ?? setOfReference(card.reference ?? '')).toUpperCase();
 
-  const face = doc.createElement('div');
+  const face = doc.createElement('span');
   face.className = 'ac-card-face';
   if (layout.blackBleed) face.classList.add('is-black-bleed');
   if (rarity === 'UNIQUE') face.classList.add('is-unique');
+  if (faction === 'BR') face.classList.add('is-bravos');
   if (layout.category === 'hero') face.classList.add('is-hero');
-  if (layout.category === 'landpermanent' || layout.category === 'exppermanent') {
+  if (
+    layout.category === 'landpermanent' ||
+    layout.category === 'exppermanent' ||
+    layout.category === 'feat' ||
+    frameType === 'tok_perm' ||
+    frameType === 'tok_ne_perm'
+  ) {
     face.classList.add('is-permanent');
   }
   face.dataset['reference'] = card.reference ?? '';
@@ -702,18 +1002,25 @@ export function renderCardElement(
 
   const revokeUrls: string[] = [];
   const pendingLoads: Promise<void>[] = [];
-  const trackImg = (img: HTMLImageElement, sources: string[]) => {
+  const trackImg = (
+    img: HTMLImageElement,
+    sources: string[],
+    onResolved?: (loadedSrc: string | null) => void,
+  ) => {
     pendingLoads.push(
       new Promise<void>((resolve) => {
-        attachImgFallback(img, sources, resolve);
+        attachImgFallback(img, sources, (loadedSrc) => {
+          onResolved?.(loadedSrc);
+          resolve();
+        });
       }),
     );
   };
 
   // 1. Artwork layer
-  const artStage = doc.createElement('div');
+  const artStage = doc.createElement('span');
   artStage.className = 'ac-card-art-stage';
-  const artPan = doc.createElement('div');
+  const artPan = doc.createElement('span');
   artPan.className = 'ac-card-art-pan';
 
   const artImg = doc.createElement('img');
@@ -723,205 +1030,546 @@ export function renderCardElement(
   artImg.decoding = 'async';
   if (options.eager) artImg.setAttribute('fetchpriority', 'high');
 
-  const applyBgTransform = (next?: Partial<BgTransform> | null) => {
-    const norm = normalizeBgTransform(next);
+  let currentBg = bg;
+  let artFallbackActive = false;
+  const writeBgTransform = (norm: BgTransform) => {
     artPan.style.transformOrigin = `${norm.x}% ${norm.y}%`;
     artPan.style.transform = `scale(${norm.zoom / 100})`;
     artImg.style.objectPosition = `${norm.flipX ? 100 - norm.x : norm.x}% ${norm.y}%`;
     artImg.style.transform = norm.flipX ? 'scaleX(-1)' : 'none';
   };
+  const applyBgTransform = (next?: Partial<BgTransform> | null) => {
+    currentBg = normalizeBgTransform(next);
+    writeBgTransform(artFallbackActive ? DEFAULT_BG_TRANSFORM : currentBg);
+  };
   applyBgTransform(bg);
 
+  const placeholderArtUrl = `${assetsBase}/img/ALT_OFFICIAL_CARDBACK.png`;
   const overrideArt = resolveBlobOrUrl(options.illustrationSource);
   let artSources: string[];
   if (overrideArt) {
     if (overrideArt.revoke) revokeUrls.push(overrideArt.url);
-    artSources = [overrideArt.url];
+    artSources = overrideArt.url === placeholderArtUrl ? [overrideArt.url] : [overrideArt.url, placeholderArtUrl];
   } else {
     artSources = cardIllustrationSources(card, frameVariant, {
       cdnUrl: options.cdnUrl,
       communityCdnUrl: options.communityCdnUrl,
       locale,
     });
-    artSources.push(`${assetsBase}/img/ALT_OFFICIAL_CARDBACK.png`);
+    if (!artSources.includes(placeholderArtUrl)) {
+      artSources.push(placeholderArtUrl);
+    }
   }
-  trackImg(artImg, artSources);
+  trackImg(artImg, artSources, (loadedSrc) => {
+    const isFallback = loadedSrc === null || loadedSrc === placeholderArtUrl;
+    artFallbackActive = isFallback;
+    face.dataset['artStatus'] = isFallback ? 'fallback' : 'loaded';
+    face.classList.toggle('is-art-fallback', isFallback);
+    writeBgTransform(isFallback ? DEFAULT_BG_TRANSFORM : currentBg);
+    options.onArtStatus?.(isFallback ? 'fallback' : 'loaded');
+  });
   artPan.appendChild(artImg);
   artStage.appendChild(artPan);
   face.appendChild(artStage);
 
-  // 2. Frame overlay PNG
+  // 2. Biome background badges (UNDER the frame overlay PNG, matching Altered-Card-Renderer)
+  const renderBiomes = layout.showBiomes && hasAnyBiomeStat(card);
+  const powers = renderBiomes ? BIOME_SPECS.map((spec) => biomeValue(card, spec.key)) : [];
+  if (renderBiomes) {
+    const variants = biomeVariants(powers);
+    const badgeLayer = doc.createElement('span');
+    badgeLayer.className = 'ac-card-biome-badges';
+    BIOME_SPECS.forEach((spec, idx) => {
+      const variant = variants[idx];
+      const svgImg = doc.createElement('img');
+      svgImg.className = `ac-card-biome-badge ac-card-biome-badge--${spec.row}`;
+      svgImg.alt = '';
+      svgImg.crossOrigin = 'anonymous';
+      trackImg(svgImg, [`${assetsBase}/biomes/ALT_COMPONENT_${spec.file}_${BADGE_VARIANT_FILE[variant]}.svg`]);
+      badgeLayer.appendChild(svgImg);
+    });
+    face.appendChild(badgeLayer);
+  }
+
+  // 3. Frame overlay PNG
   const frameImg = doc.createElement('img');
   frameImg.className = 'ac-card-frame-img';
   frameImg.alt = '';
   frameImg.crossOrigin = 'anonymous';
-  frameImg.decoding = 'async';
+  frameImg.decoding = 'sync';
   const frameSrc = `${assetsBase}/${frameAssetPath(faction, frameType)}`;
   trackImg(frameImg, [frameSrc]);
   face.appendChild(frameImg);
 
-  // 3. Costs
-  if (layout.showCosts) {
-    if (card.mainCost !== undefined && card.mainCost !== null) {
-      const mainCost = doc.createElement('div');
-      mainCost.className = 'ac-card-cost ac-card-cost--main';
-      mainCost.textContent = String(card.mainCost);
-      face.appendChild(mainCost);
+  // 3b. Translucent dark panel + rounded white QR backing for Exalted Spells (which use E_FRAME_SPELL_FULL)
+  if (layout.exaltedSpellPanel) {
+    const panel = doc.createElement('span');
+    panel.className = 'ac-card-exalted-panel';
+    const panelTop = Math.max(52, layout.boxTop - 0.8);
+    panel.style.top = `${panelTop.toFixed(2)}%`;
+    if (layout.hasEchoBox) {
+      const bar = doc.createElement('span');
+      bar.className = 'ac-card-exalted-echo-bar';
+      const panelHeightPct = Math.max(1, 93.9 - panelTop);
+      bar.style.height = `${(((93.9 - 82.0) / panelHeightPct) * 100).toFixed(2)}%`;
+      panel.appendChild(bar);
     }
-    if (card.recallCost !== undefined && card.recallCost !== null) {
-      const recallCost = doc.createElement('div');
-      recallCost.className = 'ac-card-cost ac-card-cost--recall';
-      recallCost.textContent = String(card.recallCost);
-      face.appendChild(recallCost);
-    }
+    face.appendChild(panel);
+
+    const qrBox = doc.createElement('span');
+    qrBox.className = 'ac-card-exalted-qr-box';
+    face.appendChild(qrBox);
   }
 
-  // 4. Title & Type line
-  const titleEl = doc.createElement('div');
+  // 4. Costs (split main / recall so FUGUE Signature Tokens render recallCost only)
+  const costLabels = COST_LABELS[locale] ?? COST_LABELS.en;
+  const resolvedMainCost =
+    card.mainCost !== undefined && card.mainCost !== null
+      ? String(card.mainCost)
+      : stripRareDiffMarker(card.displayCosts?.main);
+  if (layout.showMainCost && resolvedMainCost !== '') {
+    const mainCost = doc.createElement('span');
+    mainCost.className = rareDiffs.mainCost
+      ? 'ac-card-cost ac-card-cost--main is-rare-diff'
+      : 'ac-card-cost ac-card-cost--main';
+    mainCost.setAttribute('aria-label', `${costLabels.main} ${resolvedMainCost}`);
+    mainCost.textContent = resolvedMainCost;
+    face.appendChild(mainCost);
+  }
+  const resolvedRecallCost =
+    card.recallCost !== undefined && card.recallCost !== null
+      ? String(card.recallCost)
+      : stripRareDiffMarker(card.displayCosts?.recall);
+  if (layout.showRecallCost && resolvedRecallCost !== '') {
+    const recallCost = doc.createElement('span');
+    recallCost.className = rareDiffs.recallCost
+      ? 'ac-card-cost ac-card-cost--recall is-rare-diff'
+      : 'ac-card-cost ac-card-cost--recall';
+    recallCost.setAttribute('aria-label', `${costLabels.recall} ${resolvedRecallCost}`);
+    recallCost.textContent = resolvedRecallCost;
+    face.appendChild(recallCost);
+  }
+
+  // 5. Title & Type line
+  const titleText = resolveLocalizedText(card.name, locale);
+  const titleEl = doc.createElement('span');
   titleEl.className = 'ac-card-title';
   titleEl.style.top = `${layout.cardNameY}%`;
-  titleEl.textContent = resolveLocalizedText(card.name, locale);
+  titleEl.style.fontSize = cardCqw(titleFontPx(titleText, layout.category === 'hero'));
+  titleEl.textContent = titleText;
   face.appendChild(titleEl);
 
   const typeText = typeLineOf(card, locale);
   if (typeText) {
-    const typeEl = doc.createElement('div');
+    const typeEl = doc.createElement('span');
     typeEl.className = 'ac-card-type';
-    typeEl.style.top = `${layout.cardTypeY}%`;
+    typeEl.style.top = `calc(${layout.cardTypeY}% + 0.04em)`;
+    typeEl.style.fontSize = cardCqw(typeFontPx(typeText));
     typeEl.textContent = typeText;
     face.appendChild(typeEl);
   }
 
-  // 5. Biome badges (Character & Token)
-  if (layout.showBiomes) {
-    const powers = BIOME_SPECS.map((spec) => biomeValue(card, spec.key));
-    const variants = biomeVariants(powers);
-    const biomesWrap = doc.createElement('div');
+  // 6. Biome values (ABOVE frame overlay PNG)
+  if (renderBiomes) {
+    const bLabels = BIOME_LABELS[locale] ?? BIOME_LABELS.en;
+    const biomesWrap = doc.createElement('span');
     biomesWrap.className = 'ac-card-biomes';
-
+    biomesWrap.setAttribute('role', 'list');
     BIOME_SPECS.forEach((spec, idx) => {
-      const variant = variants[idx];
-      const row = doc.createElement('div');
-      row.className = `ac-card-biome-row ac-card-biome-row--${spec.row}`;
-      if (variant === 'zero') row.classList.add('ac-card-biome-row--zero');
-
-      const svgImg = doc.createElement('img');
-      svgImg.className = 'ac-card-biome-svg';
-      svgImg.alt = spec.label;
-      svgImg.crossOrigin = 'anonymous';
-      trackImg(svgImg, [`${assetsBase}/biomes/ALT_COMPONENT_${spec.file}_${BADGE_VARIANT_FILE[variant]}.svg`]);
-
       const val = doc.createElement('span');
-      val.className = 'ac-card-biome-val';
+      val.className = rareDiffs[spec.key]
+        ? `ac-card-biome-row ac-card-biome-row--${spec.row} is-rare-diff`
+        : `ac-card-biome-row ac-card-biome-row--${spec.row}`;
+      val.setAttribute('role', 'listitem');
+      val.setAttribute('aria-label', `${bLabels[spec.key]} ${powers[idx]}`);
       val.textContent = String(powers[idx]);
-
-      row.appendChild(svgImg);
-      row.appendChild(val);
-      biomesWrap.appendChild(row);
+      biomesWrap.appendChild(val);
     });
     face.appendChild(biomesWrap);
   }
 
-  // 6. Hero reserve / landmarks rectangles
+  // 7. Hero reserve / landmarks rectangles
   if (layout.showHeroStats) {
-    const stats = doc.createElement('div');
+    const stats = doc.createElement('span');
     stats.className = 'ac-card-hero-stats';
 
-    const reserveCount = Math.max(0, Math.min(8, Number(card.reserve ?? 2)));
-    const permanentCount = Math.max(0, Math.min(8, Number(card.permanent ?? 2)));
+    const reserveRaw = card.reserve;
+    const reserveCount =
+      typeof reserveRaw === 'number' && Number.isFinite(reserveRaw) && reserveRaw > 0
+        ? Math.min(8, Math.round(reserveRaw))
+        : 2;
+    const permRaw = card.permanent;
+    const defaultPerm = THREE_LANDMARK_HERO_RE.test(card.reference ?? '') ? 3 : 2;
+    const permanentCount =
+      typeof permRaw === 'number' && Number.isFinite(permRaw) && permRaw > 0
+        ? Math.min(8, Math.round(permRaw))
+        : defaultPerm;
 
-    const reserveGroup = doc.createElement('div');
+    const labels = heroStatLabels(locale);
+
+    const reserveGroup = doc.createElement('span');
     reserveGroup.className = 'ac-card-hero-slot-group ac-card-hero-slot-group--reserve';
-    reserveGroup.innerHTML = `<span class="ac-card-hero-slot-label">RES</span><span class="ac-card-hero-slots">${'<i class="ac-card-hero-rect"></i>'.repeat(reserveCount)}</span>`;
+    reserveGroup.innerHTML = `<span class="ac-card-hero-slot-label">${esc(labels.reserve)}</span><span class="ac-card-hero-slots">${'<i class="ac-card-hero-rect"></i>'.repeat(reserveCount)}</span>`;
 
-    const landmarkGroup = doc.createElement('div');
+    const landmarkGroup = doc.createElement('span');
     landmarkGroup.className = 'ac-card-hero-slot-group ac-card-hero-slot-group--landmarks';
-    landmarkGroup.innerHTML = `<span class="ac-card-hero-slot-label">PERM</span><span class="ac-card-hero-slots">${'<i class="ac-card-hero-rect"></i>'.repeat(permanentCount)}</span>`;
+    landmarkGroup.innerHTML = `<span class="ac-card-hero-slot-label">${esc(labels.landmarks)}</span><span class="ac-card-hero-slots">${'<i class="ac-card-hero-rect"></i>'.repeat(permanentCount)}</span>`;
 
     stats.appendChild(reserveGroup);
     stats.appendChild(landmarkGroup);
     face.appendChild(stats);
   }
 
-  // 7. Main effects + Echo box
-  const { main, echo } = cardEffects(card, locale);
-  if (main.length > 0) {
-    const mainLen = printedLength(main);
-    const px = effectFontPx(mainLen);
-    const effectsEl = doc.createElement('div');
-    effectsEl.className = 'ac-card-effects';
-    effectsEl.style.left = `${layout.effectsX}%`;
-    effectsEl.style.top = `${layout.effectsY}%`;
-    effectsEl.style.bottom = layout.hasEchoBox ? '21.5%' : '5.5%';
-    effectsEl.style.color = layout.effectsColor;
-    effectsEl.style.fontSize = `${((px / CARD_WIDTH) * 100).toFixed(3)}cqw`;
+  // 8. Upper Permanent / Feat / Token-Permanent reminder banner
+  if (layout.permanentTextY != null && layout.permanentReminderKind) {
+    const remText = permanentReminderText(layout.permanentReminderKind, locale);
+    const remEl = doc.createElement('span');
+    remEl.className = 'ac-card-perm-reminder';
+    remEl.style.top = `${layout.permanentTextY}%`;
+    remEl.style.color = layout.permanentTextColor ?? '#000000';
+    remEl.style.fontSize = cardCqw(permanentReminderFontPx(remText));
+    remEl.textContent = remText;
+    face.appendChild(remEl);
+  }
 
-    let spacerHtml = '';
-    if (!layout.hasEchoBox) {
-      // Clear the bottom-right QR box (around 79% card height) when there is no echo box
-      const qrTopPct = 79.0;
-      const topGapCqw = Math.max(0, qrTopPct - layout.effectsY) * (CARD_HEIGHT / CARD_WIDTH);
-      spacerHtml = `<span class="ac-card-qr-spacer-top" style="height:${topGapCqw.toFixed(2)}cqw"></span><span class="ac-card-qr-spacer"></span>`;
+  // 9. Main effects + optional automatic flavor text + Echo / Feat Completed box
+  let rawMainText = resolveLocalizedText(card.mainEffect, locale);
+  let rawEchoText = echoText(card.echoEffect, locale);
+  let commonMainText = options.commonCard ? resolveLocalizedText(options.commonCard.mainEffect, locale) : '';
+  let commonEchoText = options.commonCard ? echoText(options.commonCard.echoEffect, locale) : '';
+
+  if (layout.category === 'feat') {
+    if (!rawEchoText.trim()) {
+      const split = splitFeatCompletedEffect(rawMainText);
+      if (split.completed) {
+        rawMainText = split.main;
+        rawEchoText = split.completed;
+      }
     }
-    effectsEl.innerHTML = spacerHtml + linesHtml(main);
+    if (options.commonCard && !commonEchoText.trim()) {
+      const cSplit = splitFeatCompletedEffect(commonMainText);
+      if (cSplit.completed) {
+        commonMainText = cSplit.main;
+        commonEchoText = cSplit.completed;
+      }
+    }
+  }
+
+  if (rarity === 'RARE' && options.commonCard) {
+    rawMainText = highlightRareEffectDiff(commonMainText, rawMainText);
+    rawEchoText = highlightRareEffectDiff(commonEchoText, rawEchoText);
+  }
+
+  const main = effectLines(rawMainText);
+  const echo = effectLines(rawEchoText);
+
+  const rawFlavor = resolveLocalizedText(card.flavorText, locale).trim();
+  const allowFlavor =
+    rawFlavor.length > 0 &&
+    !layout.hasEchoBox &&
+    layout.category !== 'hero' &&
+    layout.category !== 'token';
+
+  let effectsEl: HTMLSpanElement | null = null;
+  let flavorEl: HTMLSpanElement | null = null;
+  let baseEffectPx = 0;
+  let isFlexEffects = false;
+  if (main.length > 0 || allowFlavor) {
+    const mainLen = printedLength(main);
+    baseEffectPx =
+      main.length > 0
+        ? effectFontPx(mainLen, main.length, layout.maxEffectPx ?? 31, Boolean(layout.compactNarrow))
+        : Math.min(layout.maxEffectPx ?? 31, 28);
+    const wideWidthPct = layout.effectsX === 7 ? 86 : 85;
+    const narrowWidthPct = layout.effectsX === 7 ? 65.5 : 64.5;
+    const effectiveWidthPct = layout.compactNarrow && !layout.hasEchoBox ? narrowWidthPct : wideWidthPct;
+    isFlexEffects = layout.hasEchoBox || Boolean(layout.compactNarrow);
+
+    effectsEl = doc.createElement('span');
+    const isDarkBox = layout.effectsColor.trim().toUpperCase() === '#FFFFFF';
+    effectsEl.className = [
+      'ac-card-effects',
+      isFlexEffects && 'is-flex',
+      isDarkBox && 'is-dark-box',
+    ].filter(Boolean).join(' ');
+    effectsEl.style.left = `${layout.effectsX}%`;
+    effectsEl.style.width = `${effectiveWidthPct}%`;
+    effectsEl.style.top = `${layout.boxTop}%`;
+    effectsEl.style.bottom = `${(100 - layout.boxBottom).toFixed(2)}%`;
+    effectsEl.style.color = layout.effectsColor;
+    effectsEl.style.fontSize = cardCqw(baseEffectPx);
+
+    const boxHeightPct = Math.max(0, layout.boxBottom - layout.boxTop);
+    const flavorFitsInitial =
+      allowFlavor &&
+      (main.length === 0 ||
+        estimateLinesHeightPct(main, baseEffectPx, layout.boxTop, effectiveWidthPct, rawFlavor) <= boxHeightPct - 1.5);
+    const flavorHtml = allowFlavor
+      ? `<span class="ac-card-flavor${flavorFitsInitial ? '' : ' is-hidden'}">${main.length > 0 ? '<span class="ac-card-flavor-rule" aria-hidden="true"></span>' : ''}<span class="ac-card-flavor-text">${esc(rawFlavor)}</span></span>`
+      : '';
+
+    if (isFlexEffects) {
+      effectsEl.innerHTML = linesHtml(main) + flavorHtml;
+    } else {
+      // Clear the bottom-right QR frame (rounded border starts around 78.2% of card height)
+      const topGapCqw = Math.max(0, QR_CLEAR_TOP_PCT - layout.boxTop) * (CARD_HEIGHT / CARD_WIDTH);
+      const heightCss = topGapCqw > 0 ? `${topGapCqw.toFixed(2)}cqw` : '0';
+      const initialVpadCqw = estimateFloatVpadCqw(
+        main,
+        baseEffectPx,
+        layout.boxTop,
+        layout.boxBottom,
+        wideWidthPct,
+        flavorFitsInitial ? rawFlavor : '',
+      );
+      const spacerHtml =
+        `<span class="ac-card-qr-spacer-top" style="height:${heightCss}"></span>` +
+        `<span class="ac-card-qr-spacer"></span>` +
+        `<span class="ac-card-vpad" style="height:${initialVpadCqw.toFixed(3)}cqw"></span>`;
+      effectsEl.innerHTML = spacerHtml + linesHtml(main) + flavorHtml;
+    }
+    flavorEl = effectsEl.querySelector<HTMLSpanElement>('.ac-card-flavor');
     face.appendChild(effectsEl);
   }
 
+  let echoEl: HTMLSpanElement | null = null;
+  let baseEchoPx = 0;
   if (layout.hasEchoBox && echo.length > 0) {
-    const echoPx = supportFontPx(printedLength(echo));
-    const echoEl = doc.createElement('div');
+    baseEchoPx = supportFontPx(printedLength(echo), echo.length);
+    echoEl = doc.createElement('span');
     echoEl.className = 'ac-card-echo';
-    echoEl.style.fontSize = `${((echoPx / CARD_WIDTH) * 100).toFixed(3)}cqw`;
-    echoEl.innerHTML = `<div class="ac-card-echo-inner">${linesHtml(echo)}</div>`;
+    echoEl.style.fontSize = cardCqw(baseEchoPx);
+    echoEl.innerHTML = `<span class="ac-card-echo-inner">${linesHtml(echo)}</span>`;
     face.appendChild(echoEl);
   }
 
-  // 8. QR code
+  // 10. QR code + centered Altered Swirl logo
   const qrPayload = buildQrPayload(card.reference ?? '', rarity, options.qrNonce ?? false);
-  const qrEl = doc.createElement('div');
+  const qrEl = doc.createElement('span');
   qrEl.className = 'ac-card-qr';
   qrEl.innerHTML = buildQrSvgMarkup(qrPayload);
   face.appendChild(qrEl);
 
-  // 9. Footer (set logo, collector number, artist, credit)
-  const foot = doc.createElement('div');
-  foot.className = 'ac-card-foot';
+  const qrLogoWrap = doc.createElement('span');
+  qrLogoWrap.className = 'ac-card-qr-logo';
+  qrLogoWrap.setAttribute('aria-hidden', 'true');
+  const swirlImg = doc.createElement('img');
+  swirlImg.alt = '';
+  swirlImg.crossOrigin = 'anonymous';
+  trackImg(swirlImg, [`${assetsBase}/logos/Altered-Swirl.svg`]);
+  qrLogoWrap.appendChild(swirlImg);
+  face.appendChild(qrLogoWrap);
 
-  const footLeft = doc.createElement('div');
-  footLeft.className = 'ac-card-foot-left';
-  const logoResolved = resolveSetLogoChain(card, options, assetsBase);
-  if (logoResolved.revokeUrl) revokeUrls.push(logoResolved.revokeUrl);
-  const logoImg = doc.createElement('img');
-  logoImg.className = 'ac-card-set-logo' + (logoResolved.isCustom ? ' is-custom' : '');
-  logoImg.alt = card.set?.reference ?? setOfReference(card.reference ?? '');
-  logoImg.crossOrigin = 'anonymous';
-  trackImg(logoImg, logoResolved.sources);
-  footLeft.appendChild(logoImg);
+  // 11. Set logo (absolute left: 7%, top: 96% / 95.25% for Bravos)
+  const skipBakedFugueLogo = layout.bakedFugueLogo && setRef === 'FUGUE' && !options.setLogoSource && !card.set?.hasLogo;
+  if (!skipBakedFugueLogo) {
+    const logoResolved = resolveSetLogoChain(card, options, assetsBase);
+    if (logoResolved.revokeUrl) revokeUrls.push(logoResolved.revokeUrl);
+    const logoImg = doc.createElement('img');
+    logoImg.className = 'ac-card-set-logo' + (logoResolved.isCustom ? ' is-custom' : '');
+    logoImg.alt = card.set?.reference ?? setOfReference(card.reference ?? '');
+    logoImg.crossOrigin = 'anonymous';
+    trackImg(logoImg, logoResolved.sources);
+    face.appendChild(logoImg);
+  }
 
-  const collector = doc.createElement('span');
-  collector.className = 'ac-card-collector';
-  collector.textContent = collectorNumberOf(card);
-  footLeft.appendChild(collector);
-
-  const footRight = doc.createElement('div');
-  footRight.className = 'ac-card-foot-right';
+  // 12. Single centered footer line (`collector ·  pen artist · credit`, matching elements.json & unique-card)
+  const collector = collectorNumberOf(card, locale);
   const artist = artistNameOf(card);
+  const credit = options.footerCredit ?? 'Altered Fan Content';
+  const plainFooter = artist ? `${collector} ·  X ${artist} · ${credit}` : `${collector} · ${credit}`;
+
+  const foot = doc.createElement('span');
+  foot.className = 'ac-card-foot';
+  foot.style.fontSize = cardCqw(footerFontPx(plainFooter));
+
+  const collSpan = doc.createElement('span');
+  collSpan.className = 'ac-card-collector';
+  collSpan.textContent = collector;
+  foot.appendChild(collSpan);
+
   if (artist) {
+    foot.appendChild(doc.createTextNode(' ·  '));
     const artistSpan = doc.createElement('span');
     artistSpan.className = 'ac-card-artist';
-    artistSpan.innerHTML = `<span class="ac-card-pen" aria-hidden="true">${PEN_GLYPH}</span>${esc(artist)}`;
-    footRight.appendChild(artistSpan);
+    artistSpan.innerHTML = `<span class="ac-card-pen" aria-hidden="true">${PEN_GLYPH}</span> ${esc(artist)}`;
+    foot.appendChild(artistSpan);
   }
-  const credit = doc.createElement('span');
-  credit.className = 'ac-card-credit';
-  credit.textContent = options.footerCredit ?? 'Altered Fan Content';
-  footRight.appendChild(credit);
 
-  foot.appendChild(footLeft);
-  foot.appendChild(footRight);
+  if (credit) {
+    foot.appendChild(doc.createTextNode(' · '));
+    const creditSpan = doc.createElement('span');
+    creditSpan.className = 'ac-card-credit';
+    creditSpan.textContent = credit;
+    foot.appendChild(creditSpan);
+  }
+
   face.appendChild(foot);
 
+  let disposed = false;
+  let layingOut = false;
+  let rafId = 0;
+
+  const relayout = () => {
+    if (disposed || layingOut) return;
+    const faceWidth = face.clientWidth;
+    if (!faceWidth) return;
+    layingOut = true;
+    try {
+      if (effectsEl && baseEffectPx > 0) {
+        const boxH = effectsEl.clientHeight;
+        if (boxH > 0) {
+          let curPx = baseEffectPx;
+          effectsEl.style.fontSize = cardCqw(curPx);
+          const minMarginPx = Math.max(1, (0.6 / 100) * faceWidth);
+          const flavorMarginPx = Math.max(2, (1.1 / 100) * faceWidth);
+
+          if (isFlexEffects) {
+            if (flavorEl) flavorEl.classList.add('is-hidden');
+            while (curPx > 13 && effectsEl.scrollHeight > boxH + 1) {
+              curPx -= 1;
+              effectsEl.style.fontSize = cardCqw(curPx);
+            }
+            if (flavorEl && (main.length === 0 || curPx === baseEffectPx)) {
+              flavorEl.classList.remove('is-hidden');
+              const flexLines = Array.from(effectsEl.querySelectorAll<HTMLElement>('.ac-card-line'));
+              const firstBlock = flexLines[0] ?? flavorEl;
+              const contentSpan = Math.max(0, flavorEl.offsetTop + flavorEl.offsetHeight - firstBlock.offsetTop);
+              const overflows = effectsEl.scrollHeight > boxH + 1 || (contentSpan > 0 && contentSpan > boxH - flavorMarginPx);
+              if (overflows) {
+                if (main.length === 0) {
+                  while (curPx > 14 && effectsEl.scrollHeight > boxH + 1) {
+                    curPx -= 1;
+                    effectsEl.style.fontSize = cardCqw(curPx);
+                  }
+                } else {
+                  flavorEl.classList.add('is-hidden');
+                }
+              }
+            }
+          } else {
+            const vpad = effectsEl.querySelector<HTMLElement>('.ac-card-vpad');
+            const lines = Array.from(effectsEl.querySelectorAll<HTMLElement>('.ac-card-line'));
+            if (vpad && (lines.length > 0 || flavorEl)) {
+              const measureBlocks = (includeFlavor: boolean): number => {
+                const first = lines[0] ?? (includeFlavor ? flavorEl : null);
+                const last = includeFlavor && flavorEl ? flavorEl : lines[lines.length - 1];
+                if (!first || !last) return 0;
+                return Math.max(0, last.offsetTop + last.offsetHeight - first.offsetTop);
+              };
+
+              // 1. Fit main ability lines first (never sacrifice gameplay readability for flavor text)
+              if (flavorEl) flavorEl.classList.add('is-hidden');
+              vpad.style.height = '0px';
+              if (lines.length > 0) {
+                while (curPx > 13 && measureBlocks(false) > boxH - minMarginPx) {
+                  curPx -= 1;
+                  effectsEl.style.fontSize = cardCqw(curPx);
+                }
+              }
+
+              // 2. Show flavor text automatically only when it fits comfortably alongside main lines
+              let showFlavor = false;
+              if (flavorEl && (lines.length === 0 || curPx === baseEffectPx)) {
+                flavorEl.classList.remove('is-hidden');
+                if (lines.length === 0) {
+                  while (curPx > 14 && measureBlocks(true) > boxH - minMarginPx) {
+                    curPx -= 1;
+                    effectsEl.style.fontSize = cardCqw(curPx);
+                  }
+                  showFlavor = true;
+                } else if (measureBlocks(true) <= boxH - flavorMarginPx) {
+                  showFlavor = true;
+                } else {
+                  flavorEl.classList.add('is-hidden');
+                }
+              }
+
+              // 3. Convergent vertical centering around the fixed QR right-float cutout
+              const centerVisible = (withFlavor: boolean): boolean => {
+                const opticalBiasPx = (0.15 / 100) * faceWidth;
+                vpad.style.height = '0px';
+                let prevSpan = measureBlocks(withFlavor);
+                let pad = Math.max(0, Math.min(boxH - prevSpan, (boxH - prevSpan) / 2 + opticalBiasPx));
+                for (let iter = 0; iter < 5; iter++) {
+                  vpad.style.height = `${pad.toFixed(1)}px`;
+                  const nextSpan = measureBlocks(withFlavor);
+                  const target = Math.max(0, Math.min(boxH - nextSpan, (boxH - nextSpan) / 2 + opticalBiasPx));
+                  if (Math.abs(target - pad) < 0.8) {
+                    pad = target;
+                    break;
+                  }
+                  if (nextSpan > boxH) {
+                    pad = Math.max(0, pad / 2);
+                  } else if (Math.abs(nextSpan - prevSpan) < 1) {
+                    pad = target;
+                  } else {
+                    pad = (pad + target) / 2;
+                  }
+                  prevSpan = nextSpan;
+                }
+                vpad.style.height = `${pad.toFixed(1)}px`;
+                const finalSpan = measureBlocks(withFlavor);
+                if (withFlavor && lines.length > 0 && finalSpan > boxH - minMarginPx) {
+                  return false;
+                }
+                if (pad + finalSpan > boxH) {
+                  pad = Math.max(0, boxH - finalSpan);
+                }
+                vpad.style.height = `${((pad / faceWidth) * 100).toFixed(3)}cqw`;
+                return true;
+              };
+
+              if (!centerVisible(showFlavor) && flavorEl) {
+                flavorEl.classList.add('is-hidden');
+                centerVisible(false);
+              }
+            }
+          }
+        }
+      }
+
+      if (echoEl && baseEchoPx > 0) {
+        const echoH = echoEl.clientHeight;
+        if (echoH > 0) {
+          let curEchoPx = baseEchoPx;
+          echoEl.style.fontSize = cardCqw(curEchoPx);
+          while (curEchoPx > 10 && echoEl.scrollHeight > echoH + 1) {
+            curEchoPx -= 1;
+            echoEl.style.fontSize = cardCqw(curEchoPx);
+          }
+        }
+      }
+    } finally {
+      layingOut = false;
+    }
+  };
+
+  const scheduleRelayout = () => {
+    if (disposed) return;
+    if (typeof requestAnimationFrame === 'function') {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        relayout();
+      });
+    } else {
+      relayout();
+    }
+  };
+
+  let resizeObserver: ResizeObserver | undefined;
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => scheduleRelayout());
+    resizeObserver.observe(face);
+  }
+  if ('fonts' in doc && doc.fonts?.ready) {
+    void doc.fonts.ready.then(() => scheduleRelayout());
+  }
+  scheduleRelayout();
+
   const ready = Promise.allSettled(pendingLoads).then(() => {
+    relayout();
     face.dataset['ready'] = 'true';
     options.onReady?.();
   });
@@ -930,7 +1578,15 @@ export function renderCardElement(
     element: face,
     ready,
     updateBgTransform: applyBgTransform,
+    relayout,
     cleanup: () => {
+      disposed = true;
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      resizeObserver?.disconnect();
+      resizeObserver = undefined;
       for (const u of revokeUrls) {
         try {
           URL.revokeObjectURL(u);

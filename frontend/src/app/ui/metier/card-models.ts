@@ -50,10 +50,15 @@ export interface Card {
   cardSubTypes?: { reference?: string; name?: Localized | string }[];
   mainCost?: number | null;
   recallCost?: number | null;
+  /** Formatted costs (`"#5#"` marks a Rare divergence from the family's Common print). */
+  displayCosts?: {
+    main?: number | string | null;
+    recall?: number | string | null;
+  };
   displayPowers?: {
-    forest?: number | null;
-    mountain?: number | null;
-    ocean?: number | null;
+    forest?: number | string | null;
+    mountain?: number | string | null;
+    ocean?: number | string | null;
   };
   forestPower?: number | null;
   mountainPower?: number | null;

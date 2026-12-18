@@ -13,10 +13,12 @@ export type EffectPart = ({
     glyph: string;
     scale: number;
     title: string;
+    gold?: boolean;
 } | {
     kind: 'number';
     glyph: string;
     text: string;
+    gold?: boolean;
 };
 export type EffectLine = EffectPart[];
 export declare const ICONS: Record<string, {
@@ -25,8 +27,20 @@ export declare const ICONS: Record<string, {
     title: string;
 }>;
 export declare const PEN_GLYPH = "\uE02E";
+/** Equivalent character budget added per main ability line beyond 3 when picking the main font size. */
+export declare const EXTRA_MAIN_LINE_CHARS = 65;
+/** Equivalent character budget added per support/echo ability line beyond 2. */
+export declare const EXTRA_SUPPORT_LINE_CHARS = 55;
 /** Visible length of main effect as Altered-Card-Renderer measures it for frame selection. */
 export declare function rawEffectLength(text: string): number;
+/**
+ * Splits a Feat (`Prouesse`) card's mainEffect into the main box lines and the `[Completed]` /
+ * `[Accomplie]` unlock line(s) that belong in the bottom silver bar of Feat frames.
+ */
+export declare function splitFeatCompletedEffect(text: string | null | undefined): {
+    main: string;
+    completed: string;
+};
 /** Parse Altered card effect markup into styled runs per ability line. */
 export declare function effectLines(text: string | null | undefined): EffectLine[];
 export declare function linesHtml(lines: EffectLine[]): string;
@@ -36,5 +50,5 @@ export declare function cardEffects(card: CardRenderData, locale?: string): {
     main: EffectLine[];
     echo: EffectLine[];
 };
-export declare function effectFontPx(length: number): number;
-export declare function supportFontPx(length: number): number;
+export declare function effectFontPx(length: number, lineCount?: number, maxBasePx?: number, compactNarrow?: boolean): number;
+export declare function supportFontPx(length: number, lineCount?: number): number;

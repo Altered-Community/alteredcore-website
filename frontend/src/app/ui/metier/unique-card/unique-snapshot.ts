@@ -1,28 +1,13 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, inject } from '@angular/core';
-import { assetUrl } from '../../../core/asset-url';
+import { buildEmbeddedFontCss } from '@ac/card-renderer';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 
 /** Size of a printed card image (Altered-Card-Renderer, the CDN's card images). */
 export const SNAPSHOT_WIDTH = 744;
 export const SNAPSHOT_HEIGHT = 1039;
 /** Snapshots kept as object URLs; the oldest is revoked past this. */
 const CACHE_SIZE = 40;
-
-const FONTS = [
-  { family: 'Altered Haptic', weight: 400, file: 'HapticPro-Regular.woff2' },
-  { family: 'Altered Haptic', weight: 800, file: 'HapticPro-Extrabold.woff2' },
-  { family: 'Altered Icons', weight: 400, file: 'alteredicons.woff2' },
-  { family: 'Altered Circled', weight: 400, file: 'NotoSansSymbols-circled.woff2' },
-];
-
-function dataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error ?? new Error('FileReader failed'));
-    reader.readAsDataURL(blob);
-  });
-}
 
 /**
  * PNG of a drawn unique card (`ac-unique-card`), so that "Copy image" / "Save image" give the whole card and not
@@ -34,6 +19,7 @@ function dataUrl(blob: Blob): Promise<string> {
 @Service()
 export class AcUniqueSnapshot {
   private readonly doc = inject(DOCUMENT);
+  private readonly bootstrap = inject(SiteBootstrapService);
   private fontCss?: Promise<string>;
   private preloaded = false;
   private readonly cache = new Map<string, Promise<string | null>>();
@@ -161,26 +147,26 @@ export class AcUniqueSnapshot {
   }
 
   private fonts(): Promise<string> {
-    this.fontCss ??= Promise.all(
-      FONTS.map(async (f) => {
-        const res = await fetch(assetUrl(`assets/unique-card/fonts/${f.file}`));
-        if (!res.ok) throw new Error(`${f.file}: ${res.status}`);
-        const src = await dataUrl(await res.blob());
-        return `@font-face{font-family:'${f.family}';font-weight:${f.weight};src:url(${src}) format('woff2');}`;
-      }),
-    )
-      .then((rules) => rules.join('\n'))
-      .catch((e: unknown) => {
-        this.fontCss = undefined;
-        throw e;
-      });
+    this.fontCss ??= buildEmbeddedFontCss(this.bootstrap.siteUrl('/assets/card-renderer')).catch((e: unknown) => {
+      this.fontCss = undefined;
+      throw e;
+    });
     return this.fontCss;
   }
 }
 
+/** Whether the current browser / context supports writing PNG images to the system clipboard. */
+export function canCopyImageToClipboard(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.clipboard?.write === 'function' &&
+    typeof ClipboardItem !== 'undefined'
+  );
+}
+
 /** Copies a PNG blob to the system clipboard; returns `false` when ClipboardItem is unavailable or rejected. */
 export async function copyPngBlobToClipboard(blob: Blob): Promise<boolean> {
-  if (typeof navigator === 'undefined' || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+  if (!canCopyImageToClipboard()) {
     return false;
   }
   try {

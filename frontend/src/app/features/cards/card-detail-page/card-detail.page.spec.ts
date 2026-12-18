@@ -1345,14 +1345,20 @@ describe('CardDetailPage', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.card-detail-reminders button'));
+    const remindersBlock = el.querySelector('.card-detail-media .card-reminders-block');
+    expect(remindersBlock).not.toBeNull();
+    expect(remindersBlock!.textContent).toContain('Aide de jeu');
+    const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.card-detail-media .card-detail-reminders button'));
     expect(buttons).toHaveLength(3);
     expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
     expect(el.textContent).toContain('Choisissez après avoir vu le résultat.');
     expect(el.textContent).not.toContain('Défaussez-moi de la Réserve pour ça.');
+    expect(el.querySelector('ac-rendered-card')).toBeNull();
+    expect(el.querySelector('.card-detail-art-btn > ac-card-art')).not.toBeNull();
     expect(groupDetails).toHaveBeenCalledTimes(1);
 
-    // Switch to beginner -> requests reminders=beginner without refetching groupDetails, persists to localStorage
+    // Switch to beginner -> requests reminders=beginner without refetching groupDetails, persists to localStorage,
+    // and switches the non-unique card face to live <ac-rendered-card> with beginner reminder text
     buttons[1].click();
     await fixture.whenStable();
     await new Promise((r) => setTimeout(r, 0));
@@ -1362,9 +1368,13 @@ describe('CardDetailPage', () => {
     expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem('acCardReminders')).toBe('beginner');
     expect(el.textContent).toContain('Défaussez-moi de la Réserve pour ça.');
+    const renderedBeginner = el.querySelector('ac-rendered-card');
+    expect(renderedBeginner).not.toBeNull();
+    expect(renderedBeginner!.querySelector('.ac-card-echo')?.textContent).toContain('Défaussez-moi de la Réserve pour ça.');
+    expect(el.textContent).toContain('Copier l’image');
     expect(groupDetails).toHaveBeenCalledTimes(1);
 
-    // Switch to expert -> strips reminders
+    // Switch to expert -> strips reminders both in panel and live-rendered card face
     buttons[2].click();
     await fixture.whenStable();
     await new Promise((r) => setTimeout(r, 0));
@@ -1374,8 +1384,21 @@ describe('CardDetailPage', () => {
     expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem('acCardReminders')).toBe('expert');
     expect(el.textContent).not.toContain('Choisissez après avoir vu le résultat.');
+    const renderedExpert = el.querySelector('ac-rendered-card');
+    expect(renderedExpert).not.toBeNull();
+    expect(renderedExpert!.querySelector('.ac-card-effects')?.textContent).not.toContain('Choisissez après avoir vu le résultat.');
 
-    // Transient error on mode switch -> restores previous mode & keeps card displayed with toast
+    // Clicking the card art toggle swaps live renderer to full artwork and back
+    const artBtn = el.querySelector<HTMLButtonElement>('.card-detail-art-btn')!;
+    artBtn.click();
+    fixture.detectChanges();
+    expect(el.querySelector('ac-rendered-card')).toBeNull();
+    expect(el.querySelector('.card-detail-art-btn > ac-card-art')).not.toBeNull();
+    artBtn.click();
+    fixture.detectChanges();
+    expect(el.querySelector('ac-rendered-card')).not.toBeNull();
+
+    // Transient error on mode switch -> restores previous mode & keeps live card displayed with toast
     byReference.mockReturnValueOnce(throwError(() => ({ status: 503 })));
     buttons[0].click();
     await fixture.whenStable();
@@ -1384,6 +1407,7 @@ describe('CardDetailPage', () => {
 
     expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem('acCardReminders')).toBe('expert');
+    expect(el.querySelector('ac-rendered-card')).not.toBeNull();
     expect(el.querySelector('ac-toast')).not.toBeNull();
   });
 
@@ -1424,5 +1448,127 @@ describe('CardDetailPage', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.card-detail-reminders')).toBeNull();
+  });
+
+  it('keeps the rules reminder toggle and live renderer active when landing directly in expert mode on a reminder-only card', async () => {
+    localStorage.setItem('acCardReminders', 'expert');
+    const expertToken: Card = {
+      reference: 'ALT_CORE_B_OR_31_C',
+      name: { fr: 'Recrue Ordis' },
+      faction: { code: 'OR', name: 'Ordis' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'TOKEN', name: { fr: 'Jeton Personnage' } },
+      mainEffect: { fr: '' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(expertToken),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: expertToken.reference, card_lang: 'fr' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.card-detail-reminders')).not.toBeNull();
+    expect(el.querySelector('ac-rendered-card')).not.toBeNull();
+  });
+
+  it('always displays the copy-image button, disables it when unavailable, and copies printed card images once loaded', async () => {
+    const printedCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Élémentaire de Kélon' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainEffect: { fr: '{H} Mettez une carte de votre main en Réserve.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    const write = vi.fn().mockResolvedValue(undefined);
+    class FakeClipboardItem {
+      constructor(readonly data: Record<string, Blob>) {}
+    }
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+    const prevClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
+    const pngBlob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(pngBlob, { status: 200, headers: { 'Content-Type': 'image/png' } }));
+
+    try {
+      TestBed.configureTestingModule({
+        imports: [CardDetailPage],
+        providers: [
+          provideRouter([]),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          { provide: DOCUMENT, useValue: document },
+          {
+            provide: CardCatalogService,
+            useValue: {
+              byReference: () => of(printedCard),
+              groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+              siblingPrints: () => of([]),
+            },
+          },
+          { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: printedCard.reference, card_lang: 'fr' })) } },
+        ],
+      });
+
+      const fixture = TestBed.createComponent(CardDetailPage);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((r) => setTimeout(r, 0));
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const copyBtn = el.querySelector<HTMLButtonElement>('.card-detail-copy-btn');
+      expect(copyBtn).not.toBeNull();
+      // Disabled while the printed <ac-card-art> image has not loaded yet
+      expect(copyBtn!.disabled).toBe(true);
+
+      // Once the printed card <img> loads, the button enables and copies a PNG blob to the clipboard
+      const img = el.querySelector<HTMLImageElement>('.card-detail-art-btn ac-card-art img')!;
+      img.dispatchEvent(new Event('load'));
+      fixture.detectChanges();
+      expect(copyBtn!.disabled).toBe(false);
+
+      copyBtn!.click();
+      await fixture.whenStable();
+      await new Promise((r) => setTimeout(r, 10));
+      fixture.detectChanges();
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(el.querySelector('ac-toast')?.textContent).toContain('Image copiée');
+
+      // Toggling to full artwork keeps the button mounted (no layout shift) and disables it until artwork loads
+      el.querySelector<HTMLButtonElement>('.card-detail-art-btn')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('.card-detail-copy-btn')).not.toBeNull();
+      expect(el.querySelector<HTMLButtonElement>('.card-detail-copy-btn')!.disabled).toBe(true);
+    } finally {
+      fetchSpy.mockRestore();
+      vi.unstubAllGlobals();
+      Object.defineProperty(navigator, 'clipboard', { value: prevClipboard, configurable: true });
+    }
   });
 });

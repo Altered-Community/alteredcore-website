@@ -194,10 +194,13 @@ export function cardIllustrationSources(
       if (set === 'COREKS') {
         out.push(`${cdnBase}/illustrations/CORE/${id.replace('_COREKS_', '_CORE_')}_U_FRAMELESS_${frameVariant}.webp`);
       }
+      if (frameVariant !== 'T1') {
+        out.push(`${cdnBase}/illustrations/${set}/${id}_U_FRAMELESS_T1.webp`);
+      }
       out.push(`${cdnBase}/cards/assets/${set}/${id}_U.webp`);
     }
   } else if (ref && set) {
-    // Non-unique frameless illustration (matches Altered-Card-Renderer backgroundUrl) + cards/assets backup
+    // Non-unique frameless illustration (matches Altered-Card-Renderer backgroundUrl) + T1/T3 & cards/assets backup
     const parts = ref.split('_');
     const bgref = parts.length >= 6 ? `${parts.slice(0, 5).join('_')}_${parts[5].charAt(0)}` : ref;
     if (!isFanReference(ref)) {
@@ -205,6 +208,14 @@ export function cardIllustrationSources(
       if (set === 'COREKS') {
         const coreBgref = bgref.replace('_COREKS_', '_CORE_');
         out.push(`${cdnBase}/illustrations/CORE/${coreBgref}_FRAMELESS_${frameVariant}.webp`);
+      }
+      // Heroes, tokens, and prints whose reminder mode expands their frame tier often only publish T1 frameless art
+      if (frameVariant !== 'T1') {
+        out.push(`${cdnBase}/illustrations/${set}/${bgref}_FRAMELESS_T1.webp`);
+        if (set === 'COREKS') {
+          const coreBgref = bgref.replace('_COREKS_', '_CORE_');
+          out.push(`${cdnBase}/illustrations/CORE/${coreBgref}_FRAMELESS_T1.webp`);
+        }
       }
       out.push(`${cdnBase}/cards/assets/${set}/${ref}.webp`);
     }

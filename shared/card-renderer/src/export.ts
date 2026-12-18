@@ -24,12 +24,12 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-async function inlineFontDataUrl(url: string): Promise<string | null> {
+async function inlineFontDataUrl(url: string, mime = 'font/woff2'): Promise<string | null> {
   try {
     const res = await fetch(url, { mode: 'cors' });
     if (!res.ok) return null;
     const buf = await res.arrayBuffer();
-    return `data:font/woff2;base64,${bytesToBase64(new Uint8Array(buf))}`;
+    return `data:${mime};base64,${bytesToBase64(new Uint8Array(buf))}`;
   } catch {
     return null;
   }
@@ -41,13 +41,14 @@ export function buildEmbeddedFontCss(assetsBaseUrl = '/assets/card-renderer'): P
   if (existing) return existing;
 
   const promise = (async () => {
-    const [reg, bold, icons, sym] = await Promise.all([
-      inlineFontDataUrl(`${base}/fonts/HapticPro-Regular.woff2`),
-      inlineFontDataUrl(`${base}/fonts/HapticPro-Extrabold.woff2`),
-      inlineFontDataUrl(`${base}/fonts/alteredicons.woff2`),
-      inlineFontDataUrl(`${base}/fonts/NotoSansSymbols-circled.woff2`),
+    const [reg, bold, italic, icons, sym] = await Promise.all([
+      inlineFontDataUrl(`${base}/fonts/HapticPro-Regular.woff2`, 'font/woff2'),
+      inlineFontDataUrl(`${base}/fonts/HapticPro-Extrabold.woff2`, 'font/woff2'),
+      inlineFontDataUrl(`${base}/fonts/Jali_Greek_Variable_Italic.otf`, 'font/otf'),
+      inlineFontDataUrl(`${base}/fonts/alteredicons.woff2`, 'font/woff2'),
+      inlineFontDataUrl(`${base}/fonts/NotoSansSymbols-circled.woff2`, 'font/woff2'),
     ]);
-    if (!reg && !bold && !icons && !sym) {
+    if (!reg && !bold && !italic && !icons && !sym) {
       return buildFontFaceCss(base);
     }
     const rules: string[] = [];
@@ -56,6 +57,9 @@ export function buildEmbeddedFontCss(assetsBaseUrl = '/assets/card-renderer'): P
     }
     if (bold) {
       rules.push(`@font-face{font-family:'HapticPro';src:url('${bold}') format('woff2');font-weight:800;font-style:normal;}`);
+    }
+    if (italic) {
+      rules.push(`@font-face{font-family:'HapticPro';src:url('${italic}') format('opentype');font-weight:400;font-style:italic;}`);
     }
     if (icons) {
       rules.push(`@font-face{font-family:'alteredicons';src:url('${icons}') format('woff2');font-weight:normal;font-style:normal;}`);
@@ -264,7 +268,9 @@ export async function exportCardImages(
     if ('fonts' in document && document.fonts?.ready) {
       await document.fonts.ready;
     }
+    handle.relayout();
     await nextFrame();
+    handle.relayout();
     await nextFrame();
 
     const renderedCanvas = await toCanvas(handle.element, {

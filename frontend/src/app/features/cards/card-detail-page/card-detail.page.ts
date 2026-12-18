@@ -53,9 +53,10 @@ import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcBreakpointService } from '../../../ui/layout.services';
-import { AcCardArt, AcUniqueCard, FACTIONS, factionColor } from '../../../ui/metier';
+import type { CardRenderData } from '@ac/card-renderer';
+import { AcCardArt, AcRenderedCard, AcUniqueCard, FACTIONS, factionColor } from '../../../ui/metier';
 import { rarityOf } from '../../../ui/metier/card-models';
-import { copyPngBlobToClipboard } from '../../../ui/metier/unique-card/unique-snapshot';
+import { canCopyImageToClipboard, copyPngBlobToClipboard } from '../../../ui/metier/unique-card/unique-snapshot';
 import { AcTabs, type AcTab } from '../../../ui/nav';
 
 const REMINDER_STORAGE_KEY = 'acCardReminders';
@@ -93,6 +94,7 @@ function writeStoredReminderMode(storage: Storage | undefined, mode: ReminderMod
     AcFeatureLink,
     AcIcon,
     AcCardArt,
+    AcRenderedCard,
     AcUniqueCard,
     AcStepper,
     AcTabs,
@@ -120,6 +122,7 @@ export class CardDetailPage {
   protected readonly ref = signal('');
   protected readonly cardLang = signal('en');
   protected readonly reminderMode = signal<ReminderMode>(readStoredReminderMode(this.doc.defaultView?.localStorage));
+  private readonly loadedReminderMode = signal<ReminderMode>(this.reminderMode());
   protected readonly tournamentId = signal('');
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
@@ -145,7 +148,10 @@ export class CardDetailPage {
   protected readonly deckError = signal<string | null>(null);
 
   private readonly uniqueCardView = viewChild(AcUniqueCard);
+  private readonly renderedCardView = viewChild(AcRenderedCard);
+  private readonly heroCardArt = viewChild<AcCardArt>('heroCardArt');
   protected readonly copyImageBusy = signal(false);
+  private readonly refHasEffects = signal(false);
   protected readonly factions = FACTIONS;
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly isUnique = computed(() => this.isUniqueRef(this.ref()));
@@ -231,6 +237,49 @@ export class CardDetailPage {
     };
   });
 
+  /** First non-empty localized flavor text from card group lore entries, rendered on the card when space allows. */
+  protected readonly cardFlavorText = computed<string | null>(() => {
+    for (const entry of this.lore()) {
+      const text = entry.flavorText?.trim();
+      if (text) return text;
+    }
+    return null;
+  });
+
+  /** Projects the card into `@alteredcore/card-renderer`'s input shape for live non-unique rendering. */
+  protected readonly renderedCard = computed<CardRenderData | null>(() => {
+    const uc = this.uniqueRenderCard();
+    if (!uc) return null;
+    const raw = this.card();
+    return {
+      reference: uc.reference,
+      name: typeof uc.name === 'string' ? uc.name : this.cardName(),
+      faction: uc.faction ?? null,
+      cardType: uc.cardType ?? null,
+      cardSubTypes: uc.cardSubTypes ?? null,
+      rarity: uc.rarity ?? null,
+      cardRarity: uc.rarity ?? null,
+      mainCost: uc.mainCost ?? null,
+      recallCost: uc.recallCost ?? null,
+      displayCosts: uc.displayCosts ?? null,
+      forestPower: uc.forestPower ?? null,
+      mountainPower: uc.mountainPower ?? null,
+      oceanPower: uc.oceanPower ?? null,
+      displayPowers: uc.displayPowers ?? null,
+      reserve: uc.reserve ?? null,
+      permanent: uc.permanent ?? null,
+      mainEffect: typeof uc.mainEffect === 'string' ? uc.mainEffect : null,
+      echoEffect: typeof uc.echoEffect === 'string' ? uc.echoEffect : null,
+      flavorText: this.cardFlavorText(),
+      collectorNumberFormatedId: uc.collectorNumberFormatedId ?? null,
+      artists: uc.artists ?? null,
+      set: uc.set ?? null,
+      imagePath: raw?.imagePath ?? null,
+      hasCommunityImages: raw?.hasCommunityImages,
+      imageVersion: raw?.imageVersion,
+    };
+  });
+
   protected readonly renderSources = computed(() => {
     const c = this.card();
     const r = c?.reference || this.ref();
@@ -262,7 +311,26 @@ export class CardDetailPage {
     });
   });
 
-  protected readonly hasEffects = computed(() => this.mainEffectLines().length > 0 || this.echoEffectLines().length > 0);
+  protected readonly hasEffects = computed(
+    () => this.mainEffectLines().length > 0 || this.echoEffectLines().length > 0 || this.refHasEffects(),
+  );
+
+  /** Show the rules-aid control when the card has effects or a non-printed mode is active (e.g. reminder-only Token in Expert mode). */
+  protected readonly showReminderToggle = computed(
+    () => this.hasEffects() || this.loadedReminderMode() !== 'printed',
+  );
+
+  /** Use the live `@alteredcore/card-renderer` for non-unique cards whenever loaded reminder mode differs from printed scan. */
+  protected readonly useLiveRenderer = computed(
+    () => !this.isUnique() && !this.showArt() && this.loadedReminderMode() !== 'printed',
+  );
+
+  /** Whether the currently displayed card or illustration can be copied to the clipboard right now. */
+  protected readonly canCopyImage = computed(() => {
+    if (!this.card() || !canCopyImageToClipboard()) return false;
+    if (!this.showArt() && (this.isUnique() || this.useLiveRenderer())) return true;
+    return this.heroCardArt()?.hasImage() ?? false;
+  });
 
   protected readonly tabs = computed<AcTab[]>(() => {
     const current = this.card();
@@ -354,6 +422,7 @@ export class CardDetailPage {
       this.cardLang.set(chosen);
       if (r !== this.ref()) {
         this.ref.set(r);
+        this.refHasEffects.set(false);
         this.lastLoadedLang = '';
         this.showArt.set(false);
         this.rulings.set([]);
@@ -419,8 +488,12 @@ export class CardDetailPage {
       const c = await firstValueFrom(card$);
       if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.card.set(c);
+      if (this.mainEffectLines().length > 0 || this.echoEffectLines().length > 0) {
+        this.refHasEffects.set(true);
+      }
       this.lastLoadedLang = lang;
       this.lastLoadedReminders = mode;
+      this.loadedReminderMode.set(mode);
       if (!this.isDeckable(c) && this.activeTab() === 'deck') {
         this.activeTab.set('general');
       }
@@ -691,11 +764,18 @@ export class CardDetailPage {
     return THREE_LANDMARK_HERO_RE.test(ref) ? 3 : 2;
   }
 
-  protected async copyUniqueImage(): Promise<void> {
-    if (!this.isUnique() || this.showArt() || this.copyImageBusy()) return;
+  protected async copyCardImage(): Promise<void> {
+    if (!this.canCopyImage() || this.copyImageBusy()) return;
     this.copyImageBusy.set(true);
     try {
-      const blob = await this.uniqueCardView()?.captureBlob();
+      let blob: Blob | null = null;
+      if (!this.showArt() && this.isUnique()) {
+        blob = (await this.uniqueCardView()?.captureBlob()) ?? null;
+      } else if (!this.showArt() && this.useLiveRenderer()) {
+        blob = (await this.renderedCardView()?.captureBlob()) ?? null;
+      } else {
+        blob = (await this.heroCardArt()?.captureBlob()) ?? null;
+      }
       const ok = blob ? await copyPngBlobToClipboard(blob) : false;
       this.showToast(
         ok
