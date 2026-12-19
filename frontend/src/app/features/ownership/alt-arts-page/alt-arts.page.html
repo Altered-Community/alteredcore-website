@@ -150,7 +150,7 @@
                   <div class="alt-arts-strip">
                     @for (opt of optData.options; track opt.reference) {
                       <div class="alt-arts-opt" [class.alt-arts-opt--unowned]="opt.ownedQuantity === 0">
-                        <div class="ac-keys alt-arts-keys" role="group" [attr.aria-label]="groupLabel($index + 1)" [style.--ac-keys-count]="optData.slots.length">
+                        <div class="ac-keys alt-arts-keys" role="group" [attr.aria-label]="groupLabel($index + 1, optData.slots.length === 1)" [style.--ac-keys-count]="optData.slots.length">
                           @for (slot of optData.slots; track slot.slotIndex) {
                             @if ($count === 1) {
                               <button

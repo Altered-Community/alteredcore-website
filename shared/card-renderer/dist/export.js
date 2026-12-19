@@ -1278,10 +1278,14 @@ var CARD_RENDERER_STYLES = `
 
 .ac-card-art-stage {
   position: absolute;
-  inset: 0.27%;
+  inset: 0;
   overflow: hidden;
   z-index: 1;
   background: #1c1917;
+}
+
+.ac-card-face.is-black-bleed .ac-card-art-stage {
+  inset: 0.27%;
 }
 
 .ac-card-art-pan {

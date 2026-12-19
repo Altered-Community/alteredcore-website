@@ -31,7 +31,13 @@
   @if (altArtItems().length) {
     <section class="controls alt-arts" aria-labelledby="card-zoom-alt-arts-title">
       <div class="alt-arts__head">
-        <h3 id="card-zoom-alt-arts-title" class="alt-arts__title" i18n="@@cardZoom.altArts.title">Illustrations par défaut</h3>
+        <h3 id="card-zoom-alt-arts-title" class="alt-arts__title">
+          @if (altArtSingleSlot()) {
+            <ng-container i18n="@@cardZoom.altArts.titleSingle">Illustration par défaut</ng-container>
+          } @else {
+            <ng-container i18n="@@cardZoom.altArts.title">Illustrations par défaut</ng-container>
+          }
+        </h3>
         @if (altArtsScroll().overflow) {
           <div class="alt-arts__nav">
             <button
@@ -80,7 +86,11 @@
                   [disabled]="k.disabled"
                   (click)="chooseDefaultAltArt(item.reference, k.rank)"
                 >
-                  {{ k.num }}
+                  @if (k.single) {
+                    <span class="ac-key__label">{{ k.text }}</span>
+                  } @else {
+                    {{ k.num }}
+                  }
                 </button>
               }
             </div>

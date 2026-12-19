@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { gemSrc } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -125,6 +126,21 @@ export class AltArtsPage {
         this.pendingFamilies.clear();
         void this.search(false);
       });
+    });
+
+    this.ownership.preferenceSaved$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ family, slotReferences }) => {
+      const k = familyKey(family);
+      if (this.savingFamilies.has(k) || this.pendingFamilies.has(k)) return;
+      const cur = this.optionsMap()[k];
+      if (!cur) return;
+      const base = cur.options[0]?.reference ?? '';
+      const nextSlots = slotReferences.map((reference, i) => ({
+        slotIndex: i + 1,
+        reference,
+        isExplicitChoice: reference !== base,
+      }));
+      this.savedRefs.set(k, [...slotReferences]);
+      this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: nextSlots } }));
     });
 
     this.destroyRef.onDestroy(() => {
@@ -311,7 +327,8 @@ export class AltArtsPage {
     return this.disabledSlotKeys().has(`${familyKey(f)}|${opt.reference}|${slot.slotIndex}`);
   }
 
-  protected groupLabel(illustrationNum: number): string {
+  protected groupLabel(illustrationNum: number, single = false): string {
+    if (single) return $localize`:@@altArt.tile:Illustration ${illustrationNum}:n:`;
     return $localize`:@@altArts.illusGroup:Cartes de Illustration ${illustrationNum}:n:`;
   }
 

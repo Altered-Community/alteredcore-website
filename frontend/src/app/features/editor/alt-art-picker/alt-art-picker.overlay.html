@@ -13,13 +13,19 @@
     <section class="pool" aria-labelledby="alt-art-picker-hint">
       <h3 class="step">
         <span class="step-num" aria-hidden="true">1</span>
-        <span id="alt-art-picker-hint" i18n="@@editor.altArtPicker.hint">Choisissez l’illustration de chaque carte</span>
+        <span id="alt-art-picker-hint">
+          @if (singleSlot()) {
+            <ng-container i18n="@@editor.altArtPicker.hintSingle">Choisissez l’illustration de cette carte</ng-container>
+          } @else {
+            <ng-container i18n="@@editor.altArtPicker.hint">Choisissez l’illustration de chaque carte</ng-container>
+          }
+        </span>
       </h3>
       <p class="keys-hint" i18n="@@editor.altArtPicker.keysHint">Cliquez sur une case au-dessus d’une illustration pour la lui attribuer.</p>
       <ul class="prints" aria-label="Illustrations disponibles" i18n-aria-label="@@editor.altArtPicker.available">
         @for (a of arts(); track a.reference) {
           <li class="print" [class.unowned]="a.unowned">
-            <div class="ac-keys keys" role="group" [attr.aria-label]="a.keysLabel">
+            <div class="ac-keys keys" role="group" [attr.aria-label]="a.keysLabel" [style.--ac-keys-count]="a.keys.length">
               @for (k of a.keys; track k.rank) {
                 <button
                   type="button"
@@ -29,8 +35,12 @@
                   [disabled]="k.disabled || saving()"
                   (click)="choose(a.reference, k.rank)"
                 >
-                  <span class="ac-key__num">{{ k.num }}<sup>{{ k.suffix }}</sup></span>
-                  <span class="ac-key__word">{{ cardWord }}</span>
+                  @if (k.single) {
+                    <span class="ac-key__label">{{ k.text }}</span>
+                  } @else {
+                    <span class="ac-key__num">{{ k.num }}<sup>{{ k.suffix }}</sup></span>
+                    <span class="ac-key__word">{{ cardWord }}</span>
+                  }
                 </button>
               }
             </div>

@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Service, effect, inject, untracked } from '@angular/core';
-import { EMPTY, Observable, catchError, expand, forkJoin, map, of, reduce, switchMap, tap, throwError } from 'rxjs';
+import { EMPTY, Observable, Subject, catchError, expand, forkJoin, map, of, reduce, switchMap, tap, throwError } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
@@ -87,6 +87,11 @@ export interface AltArtChoice {
   options: AltArtOptions;
 }
 
+export interface AltArtPreferenceSaved {
+  family: AltArtFamily;
+  slotReferences: readonly string[];
+}
+
 export interface AltArtSearchResult {
   families: AltArtFamily[];
   options: Record<string, AltArtOptions>;
@@ -171,6 +176,9 @@ export class OwnershipApiService {
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly auth = inject(AuthSession);
   private readonly choiceCache = new Map<string, AltArtChoice | null>();
+  private readonly preferenceSavedSubject = new Subject<AltArtPreferenceSaved>();
+  /** Emits after a family's default alt-art preference is saved so open views stay synchronized. */
+  readonly preferenceSaved$ = this.preferenceSavedSubject.asObservable();
   private cacheGen = 0;
   private lastAuthUser: string | null | undefined = undefined;
 
@@ -400,14 +408,20 @@ export class OwnershipApiService {
   /** Which illustration each copy slot of a family shows (`PUT /api/alt-arts/preferences`); errors reach the caller. */
   setAltArtPreference(family: AltArtFamily, slotReferences: string[]): Observable<void> {
     if (!this.baseUrl) return throwError(() => new Error('Ownership API not configured'));
+    const savedRefs = [...slotReferences];
     return this.http
       .put<void>(`${this.baseUrl}/api/alt-arts/preferences`, {
         familyId: family.familyId,
         faction: family.faction,
         rarity: family.rarity,
-        slotReferences,
+        slotReferences: savedRefs,
       })
-      .pipe(tap(() => this.invalidateAltArtCache()));
+      .pipe(
+        tap(() => {
+          this.invalidateAltArtCache();
+          this.preferenceSavedSubject.next({ family, slotReferences: savedRefs });
+        }),
+      );
   }
 
   /** Lists unopened boosters (`GET /api/boosters`) with local cover image mapping. */

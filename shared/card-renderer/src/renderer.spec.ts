@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AlteredCardElement,
+  CARD_RENDERER_STYLES,
   DEFAULT_ART_CONFIG,
   FRAME_LAYOUTS,
   OFFICIAL_SET_LOGOS,
@@ -995,5 +996,10 @@ describe('Hardening regressions', () => {
     await handle.ready;
     expect(onArtStatus).not.toHaveBeenCalled();
     expect(onReady).not.toHaveBeenCalled();
+  });
+
+  it('scopes the art-stage 0.27% inset strictly to black-bleed frames so full-bleed cards have no dark top hairline', () => {
+    expect(CARD_RENDERER_STYLES).toMatch(/\.ac-card-art-stage\s*\{[^}]*inset:\s*0;/);
+    expect(CARD_RENDERER_STYLES).toMatch(/\.ac-card-face\.is-black-bleed\s+\.ac-card-art-stage\s*\{[^}]*inset:\s*0\.27%;/);
   });
 });
