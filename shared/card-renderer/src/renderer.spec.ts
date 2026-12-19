@@ -1086,4 +1086,59 @@ describe('Hardening regressions', () => {
     expect(costRule).not.toContain('0.672cqw');
     expect(biomeRule).not.toContain('1.344cqw');
   });
+
+  it('ships clean vector gradient biome SVGs without legacy #FFFFFF47 zero fills', () => {
+    const biomesDir = resolve(process.cwd(), '../../assets/card-renderer/biomes');
+    for (const biome of ['FOREST', 'MOUNTAIN', 'OCEAN']) {
+      for (const variant of ['ZERO', 'SMALL', 'MID', 'BIG']) {
+        const svgPath = resolve(biomesDir, `ALT_COMPONENT_${biome}_${variant}.svg`);
+        expect(existsSync(svgPath), svgPath).toBe(true);
+        const content = readFileSync(svgPath, 'utf8');
+        expect(content).toContain('<linearGradient');
+        if (variant === 'ZERO') {
+          expect(content).not.toContain('#FFFFFF47');
+        }
+      }
+    }
+  });
+
+  it('applies .is-double-digit scaling to multi-digit cost and biome values', () => {
+    const handle = renderCardElement({
+      reference: 'ALT_CORE_B_BR_24_C',
+      name: 'Double Digit Test',
+      cardType: { reference: 'CHARACTER', name: 'Character' },
+      mainCost: 10,
+      recallCost: 12,
+      forestPower: 12,
+      mountainPower: 3,
+      oceanPower: 10,
+    });
+    const mainCost = handle.element.querySelector('.ac-card-cost--main');
+    const recallCost = handle.element.querySelector('.ac-card-cost--recall');
+    const forest = handle.element.querySelector('.ac-card-biome-row--f');
+    const mountain = handle.element.querySelector('.ac-card-biome-row--m');
+    const ocean = handle.element.querySelector('.ac-card-biome-row--o');
+
+    expect(mainCost?.classList.contains('is-double-digit')).toBe(true);
+    expect(recallCost?.classList.contains('is-double-digit')).toBe(true);
+    expect(forest?.classList.contains('is-double-digit')).toBe(true);
+    expect(mountain?.classList.contains('is-double-digit')).toBe(false);
+    expect(ocean?.classList.contains('is-double-digit')).toBe(true);
+    handle.cleanup();
+  });
+
+  it('centers hero reserve and landmark slot groups on the official pill centers with HapticPro em-box compensation', () => {
+    const groupRule = CARD_RENDERER_STYLES.match(/\.ac-card-hero-slot-group\s*\{[^}]*\}/)?.[0] ?? '';
+    const reserveRule = CARD_RENDERER_STYLES.match(/\.ac-card-hero-slot-group--reserve\s*\{[^}]*\}/)?.[0] ?? '';
+    const landmarksRule = CARD_RENDERER_STYLES.match(/\.ac-card-hero-slot-group--landmarks\s*\{[^}]*\}/)?.[0] ?? '';
+    const labelRule = CARD_RENDERER_STYLES.match(/\.ac-card-hero-slot-label\s*\{[^}]*\}/)?.[0] ?? '';
+
+    expect(groupRule).toContain('translate(-50%, -50%)');
+    expect(reserveRule).toContain('left: 31.15%;');
+    expect(reserveRule).not.toContain('width: 23.5%');
+    expect(landmarksRule).toContain('left: 67.45%;');
+    expect(landmarksRule).not.toContain('width: 23.5%');
+    expect(labelRule).toContain('translateY(0.10em)');
+    expect(labelRule).not.toContain('translateY(-0.05em)');
+  });
 });

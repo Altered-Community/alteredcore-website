@@ -250,11 +250,11 @@ export const CARD_RENDERER_STYLES = `
   width: 25.5cqw;
   height: auto;
   transform: translate(-50%, -50%);
-  filter: drop-shadow(0 0.35cqw 0.72cqw rgba(0, 0, 0, 0.42));
+  filter: drop-shadow(0 0.42cqw 0.85cqw rgba(0, 0, 0, 0.52));
 }
 
 .ac-card-biome-badge--f { top: 23.3%; }
-.ac-card-biome-badge--m { top: 30.1%; }
+.ac-card-biome-badge--m { top: 30.0%; }
 .ac-card-biome-badge--o { top: 36.8%; }
 
 .ac-card-frame-img {
@@ -293,26 +293,37 @@ export const CARD_RENDERER_STYLES = `
   transform: translate(-50%, -50%);
   font-weight: 800;
   color: #ffffff;
-  text-shadow: 0 0.20cqw 0.48cqw rgba(0, 0, 0, 0.45), 0 0 0.18cqw rgba(0, 0, 0, 0.25);
+  text-shadow: 0 0.28cqw 0.58cqw rgba(0, 0, 0, 0.58), 0 0 0.24cqw rgba(0, 0, 0, 0.34);
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
 }
 
 .ac-card-cost--main {
-  left: 10.2%;
-  top: 7.75%;
+  left: 10.25%;
+  top: 8.33%;
   font-size: 7.796cqw;
 }
 
+.ac-card-cost--main.is-double-digit {
+  font-size: 6.586cqw;
+  letter-spacing: -0.05em;
+}
+
 .ac-card-cost--recall {
-  left: 17.3%;
-  top: 11.45%;
+  left: 17.35%;
+  top: 12.0%;
   font-size: 6.452cqw;
 }
 
+.ac-card-cost--recall.is-double-digit {
+  font-size: 5.376cqw;
+  letter-spacing: -0.05em;
+}
+
 .ac-card-cost.is-rare-diff {
-  color: #f9cf5e;
+  color: #fad669;
+  text-shadow: 0 0.28cqw 0.62cqw rgba(0, 0, 0, 0.70), 0 0 0.28cqw rgba(0, 0, 0, 0.45);
 }
 
 .ac-card-title {
@@ -374,15 +385,21 @@ export const CARD_RENDERER_STYLES = `
   font-size: 6.183cqw;
   line-height: 1;
   color: #ffffff;
-  text-shadow: 0 0.16cqw 0.40cqw rgba(0, 0, 0, 0.36);
+  text-shadow: 0 0.22cqw 0.48cqw rgba(0, 0, 0, 0.52), 0 0 0.18cqw rgba(0, 0, 0, 0.28);
 }
 
-.ac-card-biome-row--f { top: 23.65%; }
-.ac-card-biome-row--m { top: 30.05%; }
-.ac-card-biome-row--o { top: 36.4%; }
+.ac-card-biome-row--f { top: 24.08%; }
+.ac-card-biome-row--m { top: 30.52%; }
+.ac-card-biome-row--o { top: 36.86%; }
+
+.ac-card-biome-row.is-double-digit {
+  font-size: 5.108cqw;
+  letter-spacing: -0.05em;
+}
 
 .ac-card-biome-row.is-rare-diff {
-  color: #f9cf5e;
+  color: #fad669;
+  text-shadow: 0 0.22cqw 0.52cqw rgba(0, 0, 0, 0.68), 0 0 0.22cqw rgba(0, 0, 0, 0.42);
 }
 
 .ac-card-hero-stats {
@@ -390,7 +407,7 @@ export const CARD_RENDERER_STYLES = `
   z-index: 4;
   left: 0;
   right: 0;
-  top: 64.6%;
+  top: 64.73%;
   transform: translateY(-50%);
   pointer-events: none;
 }
@@ -398,43 +415,41 @@ export const CARD_RENDERER_STYLES = `
 .ac-card-hero-slot-group {
   position: absolute;
   top: 50%;
-  transform: translateY(-50%);
+  transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.7cqw;
+  gap: 0.68cqw;
 }
 
 .ac-card-hero-slot-group--reserve {
-  left: 20%;
-  width: 23.5%;
+  left: 31.15%;
 }
 
 .ac-card-hero-slot-group--landmarks {
-  left: 56.5%;
-  width: 23.5%;
+  left: 67.45%;
 }
 
 .ac-card-hero-slot-label {
-  font-size: 2.419cqw;
+  font-size: 2.487cqw;
   font-weight: 400;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.025em;
   color: #ffffff;
   text-transform: uppercase;
   white-space: nowrap;
-  transform: translateY(-0.05em);
+  transform: translateY(0.10em);
 }
 
 .ac-card-hero-slots {
   display: flex;
   align-items: center;
-  gap: 0.403cqw;
+  gap: 0.48cqw;
 }
 
 .ac-card-hero-rect {
   display: block;
-  width: 1.747cqw;
-  height: 2.688cqw;
+  width: 1.58cqw;
+  height: 2.38cqw;
   border-radius: 0.08cqw;
   background: #ffffff;
 }
@@ -1215,9 +1230,10 @@ export function renderCardElement(
       : stripRareDiffMarker(card.displayCosts?.main);
   if (layout.showMainCost && resolvedMainCost !== '') {
     const mainCost = doc.createElement('span');
-    mainCost.className = rareDiffs.mainCost
-      ? 'ac-card-cost ac-card-cost--main is-rare-diff'
-      : 'ac-card-cost ac-card-cost--main';
+    const classes = ['ac-card-cost', 'ac-card-cost--main'];
+    if (resolvedMainCost.length >= 2) classes.push('is-double-digit');
+    if (rareDiffs.mainCost) classes.push('is-rare-diff');
+    mainCost.className = classes.join(' ');
     mainCost.setAttribute('aria-label', `${costLabels.main} ${resolvedMainCost}`);
     mainCost.textContent = resolvedMainCost;
     face.appendChild(mainCost);
@@ -1228,9 +1244,10 @@ export function renderCardElement(
       : stripRareDiffMarker(card.displayCosts?.recall);
   if (layout.showRecallCost && resolvedRecallCost !== '') {
     const recallCost = doc.createElement('span');
-    recallCost.className = rareDiffs.recallCost
-      ? 'ac-card-cost ac-card-cost--recall is-rare-diff'
-      : 'ac-card-cost ac-card-cost--recall';
+    const classes = ['ac-card-cost', 'ac-card-cost--recall'];
+    if (resolvedRecallCost.length >= 2) classes.push('is-double-digit');
+    if (rareDiffs.recallCost) classes.push('is-rare-diff');
+    recallCost.className = classes.join(' ');
     recallCost.setAttribute('aria-label', `${costLabels.recall} ${resolvedRecallCost}`);
     recallCost.textContent = resolvedRecallCost;
     face.appendChild(recallCost);
@@ -1263,12 +1280,14 @@ export function renderCardElement(
     biomesWrap.setAttribute('role', 'list');
     BIOME_SPECS.forEach((spec, idx) => {
       const val = doc.createElement('span');
-      val.className = rareDiffs[spec.key]
-        ? `ac-card-biome-row ac-card-biome-row--${spec.row} is-rare-diff`
-        : `ac-card-biome-row ac-card-biome-row--${spec.row}`;
+      const powerText = String(powers[idx]);
+      const classes = ['ac-card-biome-row', `ac-card-biome-row--${spec.row}`];
+      if (powerText.length >= 2) classes.push('is-double-digit');
+      if (rareDiffs[spec.key]) classes.push('is-rare-diff');
+      val.className = classes.join(' ');
       val.setAttribute('role', 'listitem');
-      val.setAttribute('aria-label', `${bLabels[spec.key]} ${powers[idx]}`);
-      val.textContent = String(powers[idx]);
+      val.setAttribute('aria-label', `${bLabels[spec.key]} ${powerText}`);
+      val.textContent = powerText;
       biomesWrap.appendChild(val);
     });
     face.appendChild(biomesWrap);

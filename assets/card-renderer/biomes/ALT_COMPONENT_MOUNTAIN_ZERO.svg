@@ -1,6 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 20010904//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd">
-<svg version="1.0" xmlns="http://www.w3.org/2000/svg" width="199pt" height="81pt" viewBox="0 0 199 81" preserveAspectRatio="xMidYMid meet">
-<g fill="#FFFFFF4A">
-<path d="M 53.50 73.61 C 48.53 72.04 45.45 70.46 41.16 67.26 L 37.83 64.77 L 42.78 61.94 C 49.16 58.30 52.58 54.16 54.48 47.77 C 56.38 41.35 56.38 39.64 54.44 33.12 C 52.60 26.91 47.56 20.96 41.88 18.28 L 37.82 16.37 L 41.43 13.62 C 50.14 6.98 52.31 6.53 77.80 6.17 C 104.34 5.79 105.11 5.98 107.03 13.12 C 107.76 15.82 108.03 26.43 107.82 43.71 L 107.50 70.18 L 104.69 72.59 C 101.91 74.99 101.76 75.00 79.69 74.93 C 64.82 74.89 56.18 74.45 53.50 73.61Z"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="199" height="81" viewBox="0 0 199 81" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="bg-mountain-zero" x1="36" y1="0" x2="107.1" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5e646a" stop-opacity="0.68"/>
+      <stop offset="55%" stop-color="#888e94" stop-opacity="0.66"/>
+      <stop offset="100%" stop-color="#b4b8bc" stop-opacity="0.68"/>
+    </linearGradient>
+    <linearGradient id="sh-mountain-zero" x1="0" y1="7" x2="0" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="18%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="82%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.10"/>
+    </linearGradient>
+    <clipPath id="cp-mountain-zero">
+      <path d="M 46 7.5 L 100.1 7.5 A 7 7 0 0 1 107.1 14.5 L 107.1 66.5 A 7 7 0 0 1 100.1 73.5 L 46 73.5 C 54 61, 56 51, 56 40.5 C 56 30, 54 20, 46 7.5 Z"/>
+    </clipPath>
+  </defs>
+  <path d="M 46 7.5 L 100.1 7.5 A 7 7 0 0 1 107.1 14.5 L 107.1 66.5 A 7 7 0 0 1 100.1 73.5 L 46 73.5 C 54 61, 56 51, 56 40.5 C 56 30, 54 20, 46 7.5 Z" fill="url(#bg-mountain-zero)"/>
+  <path d="M 46 7.5 L 100.1 7.5 A 7 7 0 0 1 107.1 14.5 L 107.1 66.5 A 7 7 0 0 1 100.1 73.5 L 46 73.5 C 54 61, 56 51, 56 40.5 C 56 30, 54 20, 46 7.5 Z" fill="url(#sh-mountain-zero)"/>
+  <path d="M 46 7.5 L 100.1 7.5 A 7 7 0 0 1 107.1 14.5 L 107.1 66.5 A 7 7 0 0 1 100.1 73.5 L 46 73.5 C 54 61, 56 51, 56 40.5 C 56 30, 54 20, 46 7.5 Z" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.4" clip-path="url(#cp-mountain-zero)"/>
 </svg>
