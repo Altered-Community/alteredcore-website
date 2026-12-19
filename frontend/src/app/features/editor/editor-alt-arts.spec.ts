@@ -5,7 +5,7 @@ import { AuthSession } from '../../core/auth/auth.service';
 import { DeckStore } from '../shared/domain/deck-store';
 import { printKey } from '../shared/domain/deck-prints';
 import type { Card, HydratedLine } from '../shared/domain/models';
-import { OwnershipApiService, type AltArtChoice } from '../shared/domain/ownership-api.service';
+import { OwnershipApiService, type AltArtChoice, type AltArtPreferenceSaved } from '../shared/domain/ownership-api.service';
 import { EditorAltArts } from './editor-alt-arts';
 
 const BASE = 'ALT_CORE_B_AX_04_C';
@@ -26,6 +26,7 @@ const card = (reference: string): Card => ({ reference, name: 'Élémentaire de 
 
 describe('EditorAltArts', () => {
   let answers: Subject<Record<string, AltArtChoice>>;
+  let preferenceSaved$: Subject<AltArtPreferenceSaved>;
   let deckId: ReturnType<typeof signal<string | null>>;
   let lines: ReturnType<typeof signal<HydratedLine[]>>;
   let pins: ReturnType<typeof signal<ReadonlyMap<string, readonly string[]>>>;
@@ -39,6 +40,7 @@ describe('EditorAltArts', () => {
 
   function setup(): EditorAltArts {
     answers = new Subject();
+    preferenceSaved$ = new Subject();
     deckId = signal<string | null>('deck-1');
     lines = signal<HydratedLine[]>([]);
     pins = signal<ReadonlyMap<string, readonly string[]>>(new Map());
@@ -58,6 +60,7 @@ describe('EditorAltArts', () => {
           useValue: {
             baseUrl: '/ownership',
             altArtChoices: () => answers,
+            preferenceSaved$,
             setAltArtPreference: (family: AltArtChoice['family'], refs: string[]) =>
               preferenceFails ? throwError(() => new Error('down')) : (preferences.push([family, refs]), of(undefined)),
           },
@@ -279,5 +282,28 @@ describe('EditorAltArts', () => {
     slow$.next({ [BASE]: kelon });
     expect(switchOut).toEqual([false]);
     expect(cleared).toBe(0);
+  });
+
+  it('preserves 1-slot length for heroes in cardsFor() and syncs cached preferences on preferenceSaved$', () => {
+    const heroBase = 'ALT_BISE_B_BR_02_C';
+    const heroAlt = 'ALT_WCS25_P_BR_02_C';
+    const heroChoice: AltArtChoice = {
+      family: { familyId: 133, faction: 'BR', rarity: 'C' },
+      options: {
+        options: [
+          { reference: heroBase, ownedQuantity: null },
+          { reference: heroAlt, ownedQuantity: 3 },
+        ],
+        slots: [{ slotIndex: 1, reference: heroBase }],
+      },
+    };
+    const alt = setup();
+    alt.request([heroBase]);
+    answers.next({ [heroBase]: heroChoice });
+    expect(alt.cardsFor(alt.choiceFor(heroBase)!)).toEqual([heroBase]);
+
+    preferenceSaved$.next({ family: heroChoice.family, slotReferences: [heroAlt] });
+    expect(alt.cardsFor(alt.choiceFor(heroBase)!)).toEqual([heroAlt]);
+    expect(alt.cardsFor(alt.choiceFor(heroAlt)!)).toEqual([heroAlt]);
   });
 });

@@ -5,10 +5,10 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { canRank, rankPrints, withRanks } from '../domain/alt-art-defaults';
+import { canRank, preferenceSlots, withRanks } from '../domain/alt-art-defaults';
 import { cardImageUrl, isUniqueReference } from '../domain/card-art';
 import type { Card } from '../domain/models';
-import { localizedText, type DeckHero } from '../domain/models';
+import { isFoilerReference, localizedText, type DeckHero } from '../domain/models';
 import { OwnershipApiService, familyKey, formatAltArtConflict, type AltArtChoice } from '../domain/ownership-api.service';
 import { ALT_ART_PICKER_OPENER, type AltArtPickerData } from '../domain/alt-art-picker.token';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
@@ -119,10 +119,16 @@ export class CardZoomOverlay {
   private altArtGeneration = 0;
   protected readonly altArtError = signal<string | null>(null);
 
+  protected readonly altArtSingleSlot = computed(() => {
+    const choice = this.altArtChoice();
+    return !!choice && this.currentSlots(choice).length === 1;
+  });
+
   protected readonly altArtItems = computed(() => {
     const choice = this.altArtChoice();
     if (!choice || choice.options.options.length < 2) return [];
     const activeRanks = this.currentSlots(choice);
+    const singleSlot = activeRanks.length === 1;
     return choice.options.options.map((o, i) => {
       const label = printLabel(i + 1);
       return {
@@ -131,14 +137,19 @@ export class CardZoomOverlay {
         label,
         note: o.ownedQuantity === null ? unlimitedLabel() : o.ownedQuantity === 0 ? notOwnedLabel() : ownedCountLabel(o.ownedQuantity),
         unowned: o.ownedQuantity === 0,
-        keysLabel: keysGroupLabel(label),
-        keys: activeRanks.map((r, k) => ({
-          rank: k,
-          num: k + 1,
-          label: slotAriaLabel(k + 1),
-          pressed: r === o.reference,
-          disabled: r !== o.reference && !canRank(choice, activeRanks, k, o.reference),
-        })),
+        keysLabel: singleSlot ? label : keysGroupLabel(label),
+        keys: activeRanks.map((r, k) => {
+          const pressed = r === o.reference;
+          return {
+            rank: k,
+            num: k + 1,
+            single: singleSlot,
+            text: singleSlot ? (pressed ? selectedLabel() : selectLabel()) : String(k + 1),
+            label: singleSlot ? (pressed ? selectedLabel() : selectLabel()) : slotAriaLabel(k + 1),
+            pressed,
+            disabled: !pressed && !canRank(choice, activeRanks, k, o.reference),
+          };
+        }),
       };
     });
   });
@@ -221,7 +232,7 @@ export class CardZoomOverlay {
         this.copyImageStatus.set('idle');
       });
 
-      if (hasEditorBrush || !loggedIn || !ownActive || !api?.baseUrl || !cardRef || isUniqueReference(cardRef)) return;
+      if (hasEditorBrush || !loggedIn || !ownActive || !api?.baseUrl || !cardRef || isUniqueReference(cardRef) || isFoilerReference(cardRef)) return;
 
       const gen = this.altArtGeneration;
       const sub = api.altArtChoices([cardRef]).subscribe({
@@ -331,7 +342,7 @@ export class CardZoomOverlay {
   }
 
   private currentSlots(choice: AltArtChoice): string[] {
-    return rankPrints(choice);
+    return preferenceSlots(choice);
   }
 
   private async enqueueAltArtSave(family: AltArtChoice['family'], refs: readonly string[], gen: number): Promise<void> {
@@ -441,6 +452,8 @@ const ownedCountLabel = (n: number) =>
     : $localize`:@@cardZoom.altArts.ownedOne:1 possédée`;
 const keysGroupLabel = (label: string) => $localize`:@@cardZoom.altArts.keysGroup:Exemplaires pour ${label}:label:`;
 const slotAriaLabel = (n: number) => $localize`:@@cardZoom.altArts.slot:Exemplaire ${n}:n:`;
+const selectedLabel = () => $localize`:@@cardZoom.altArts.selected:Choisie`;
+const selectLabel = () => $localize`:@@cardZoom.altArts.select:Choisir`;
 
 export function openCardZoom(overlay: AcOverlayService, data: CardZoomData): AcOverlayRef<void, CardZoomData> {
   const hasNav =

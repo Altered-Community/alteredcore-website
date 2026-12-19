@@ -49,7 +49,7 @@ export const ICONS: Record<string, { glyph: string; scale: number; title: string
   O: { glyph: '\ue02d', scale: 0.96, title: $localize`:@@rules.icon.ocean:Océan` },
   M: { glyph: '\ue025', scale: 0.96, title: $localize`:@@rules.icon.mountain:Montagne` },
   V: { glyph: '\ue037', scale: 0.96, title: $localize`:@@rules.icon.forest:Forêt` },
-  I: { glyph: '\ue02f', scale: 0.86, title: $localize`:@@rules.icon.support:Capacité de soutien` },
+  I: { glyph: '\ue02f', scale: 0.96, title: $localize`:@@rules.icon.support:Capacité de soutien` },
 };
 /** Pen glyph before the artist name in the card footer. */
 export const PEN_GLYPH = '\ue02e';
@@ -79,10 +79,17 @@ const TOKEN = /\[\[(.*?)\]\]|\[\]|\[(.*?)\]|\{([A-Za-z0-9])\}|[()#]/g;
  */
 export function effectLines(text: string | null | undefined): EffectLine[] {
   if (!text?.trim()) return [];
-  return text
-    .replace(/—/g, '-')
+  const normalized = text.replace(/—/g, '-');
+  const totalHashes = (normalized.match(/#/g) ?? []).length;
+  const allowCrossLineGold = totalHashes >= 2 && totalHashes % 2 === 0;
+  let gold = false;
+  return normalized
     .split(/\r?\n| {2}/)
-    .map(parseLine)
+    .map((raw) => {
+      const parsed = parseLine(raw, gold, allowCrossLineGold);
+      gold = parsed.gold;
+      return parsed.parts;
+    })
     .filter((line) => line.some((p) => p.kind !== 'text' || p.text.trim()));
 }
 
@@ -115,12 +122,16 @@ function findReminderRanges(line: string): Map<number, number> {
   return ranges;
 }
 
-function parseLine(line: string): EffectLine {
+function parseLine(
+  line: string,
+  initialGold = false,
+  allowCrossLineGold = false,
+): { parts: EffectLine; gold: boolean } {
   const parts: EffectLine = [];
   const reminderRanges = findReminderRanges(line);
   let italicDepth = 0;
   let reminderEnd = -1;
-  let gold = false;
+  let gold = allowCrossLineGold ? initialGold : false;
   const push = (text: string, style: TextStyle = {}) => {
     if (!text) return;
     const isReminder = reminderEnd !== -1;
@@ -147,7 +158,7 @@ function parseLine(line: string): EffectLine {
     else if (all === '#') {
       if (gold) {
         gold = false;
-      } else if (line.indexOf('#', at) !== -1) {
+      } else if (allowCrossLineGold || line.indexOf('#', at) !== -1) {
         gold = true;
       } else {
         push('#');
@@ -187,7 +198,7 @@ function parseLine(line: string): EffectLine {
     }
   }
   push(line.slice(at));
-  return parts;
+  return { parts, gold: allowCrossLineGold ? gold : false };
 }
 
 function sameStyle(a: TextStyle, b: TextStyle): boolean {

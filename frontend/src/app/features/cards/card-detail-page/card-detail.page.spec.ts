@@ -18,6 +18,7 @@ import { FormatsService } from '../../shared/domain/formats.service';
 import type { Card, Deck } from '../../shared/domain/models';
 import { filtersFromParams } from '../../shared/domain/search-url';
 import { AcBreakpointService } from '../../../ui/layout.services';
+import { PrintedImageAvailability } from '../../../ui/metier';
 import { CardDetailPage } from './card-detail.page';
 
 const emptyFormatsStub = { loaded: signal(true), error: signal(false), rulesFor: () => null, retry: () => undefined };
@@ -33,6 +34,7 @@ describe('CardDetailPage', () => {
   });
 
   afterEach(() => {
+    TestBed.inject(PrintedImageAvailability).clear();
     resetRuntimeConfigForTests();
     document.getElementById('ac-bootstrap')?.remove();
     try {
@@ -1580,5 +1582,171 @@ describe('CardDetailPage', () => {
       vi.unstubAllGlobals();
       Object.defineProperty(navigator, 'clipboard', { value: prevClipboard, configurable: true });
     }
+  });
+
+  it('hides Printed, falls back to Expert live renderer without overwriting localStorage or refetching groupDetails when printed image errors', async () => {
+    const unprintedCard: Card = {
+      reference: 'ALT_ALIZE_B_LY_39_E',
+      name: { fr: 'Tour de Passe-Passe' },
+      faction: { code: 'LY', name: 'Lyra' },
+      rarity: { reference: 'EXALTED' },
+      cardType: { reference: 'SPELL', name: { fr: 'Sort' } },
+      mainCost: 1,
+      recallCost: 1,
+      mainEffect: { fr: 'Échangez une carte ciblée de votre Réserve contre une carte de votre main. [Ravitaillez].' },
+      set: { reference: 'ALIZE', name: 'Trial by Frost' },
+    };
+    localStorage.setItem('acCardReminders', 'printed');
+
+    const byReference = vi.fn(() => of(unprintedCard));
+    const groupDetails = vi.fn().mockReturnValue(of({ rulings: [], lore: [], prints: [] }));
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference,
+            groupDetails,
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: unprintedCard.reference, card_lang: 'fr' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const img = el.querySelector<HTMLImageElement>('.card-detail-art-btn ac-card-art img')!;
+    expect(img).not.toBeNull();
+    expect(el.querySelectorAll('.card-detail-reminders button')).toHaveLength(3);
+
+    img.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.card-detail-reminders button'));
+    expect(buttons).toHaveLength(2);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Débutant', 'Expert']);
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('ac-rendered-card')).not.toBeNull();
+    expect(byReference).toHaveBeenLastCalledWith('ALT_ALIZE_B_LY_39_E', 'fr', 'expert');
+    expect(groupDetails).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('acCardReminders')).toBe('printed');
+  });
+
+  it('immediately hides Printed and renders Expert live on unrendered FAN_ cards without mounting <ac-card-art>', async () => {
+    const fanCard: Card = {
+      reference: 'FAN_RUA1_B_LY_01_C',
+      name: { fr: 'Sort Fan' },
+      faction: { code: 'LY', name: 'Lyra' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'SPELL', name: { fr: 'Sort' } },
+      mainCost: 2,
+      recallCost: 2,
+      mainEffect: { fr: 'Piochez une carte.' },
+      hasCommunityImages: false,
+      set: { reference: 'RUA1', name: 'Fan Set' },
+    };
+
+    const byReference = vi.fn(() => of(fanCard));
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference,
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: fanCard.reference, card_lang: 'fr' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>('.card-detail-reminders button'));
+    expect(buttons).toHaveLength(2);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Débutant', 'Expert']);
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('.card-detail-art-btn > ac-card-art')).toBeNull();
+    expect(el.querySelector('ac-rendered-card')).not.toBeNull();
+    expect(byReference).toHaveBeenCalledWith('FAN_RUA1_B_LY_01_C', 'fr', 'expert');
+  });
+
+  it('does not hide Printed when full artwork errors while showArt is toggled on', async () => {
+    const normalCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Élémentaire de Kélon' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainEffect: { fr: '{H} Mettez une carte de votre main en Réserve.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(normalCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: normalCard.reference, card_lang: 'fr' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const artBtn = el.querySelector<HTMLButtonElement>('.card-detail-art-btn')!;
+    artBtn.click();
+    fixture.detectChanges();
+
+    const img = el.querySelector<HTMLImageElement>('.card-detail-art-btn ac-card-art img')!;
+    img.dispatchEvent(new Event('error'));
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('.card-detail-reminders button')).toHaveLength(3);
   });
 });

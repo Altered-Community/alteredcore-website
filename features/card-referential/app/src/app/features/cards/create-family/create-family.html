@@ -254,6 +254,7 @@
                 fragmentType="Trigger"
                 [slotFilter]="line.slot"
                 [selected]="line.trigger"
+                [required]="line.slot === 'ECHO_EFFECT'"
                 i18n-label="@@effects.trigger"
                 label="Déclencheur"
                 (picked)="setLineFragment(line.uid, 'trigger', $event)"

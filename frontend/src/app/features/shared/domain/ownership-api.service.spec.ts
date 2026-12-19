@@ -20,13 +20,17 @@ describe('OwnershipApiService', () => {
     resetRuntimeConfigForTests();
   });
 
-  it('saves a family’s default alt arts (« partout ») on the ownership service', async () => {
+  it('saves a family’s default alt arts (« partout ») on the ownership service and emits preferenceSaved$', async () => {
+    const events: { family: unknown; slotReferences: readonly string[] }[] = [];
+    const sub = api.preferenceSaved$.subscribe((e) => events.push(e));
     const saved = lastValueFrom(api.setAltArtPreference({ familyId: 4, faction: 'AX', rarity: 'C' }, ['ALT_CORE_A_AX_04_C']), { defaultValue: undefined });
     const req = http.expectOne('/api/v1/services/ownership/api/alt-arts/preferences');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({ familyId: 4, faction: 'AX', rarity: 'C', slotReferences: ['ALT_CORE_A_AX_04_C'] });
     req.flush(null);
     await saved;
+    sub.unsubscribe();
+    expect(events).toEqual([{ family: { familyId: 4, faction: 'AX', rarity: 'C' }, slotReferences: ['ALT_CORE_A_AX_04_C'] }]);
   });
 
   it('searches alt arts directly via the ownership service relay with faction/type/rarity/cost filters and indexes options by family key', async () => {

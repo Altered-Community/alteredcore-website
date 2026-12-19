@@ -52,6 +52,20 @@ describe('effectLines', () => {
       { kind: 'number', glyph: '\ue02c', text: 'X' },
     ]);
   });
+
+  it('carries even #...# gold highlights across double-space and newline separators without leaking literal #', () => {
+    const lines = effectLines('#Première ligne  • Deuxième puce\n• Troisième#  Quatrième');
+    expect(lines).toHaveLength(4);
+    expect(lines[0].some((p) => p.kind === 'text' && p.text.includes('Première ligne') && p.gold)).toBe(true);
+    expect(lines[1].some((p) => p.kind === 'text' && p.text.includes('Deuxième puce') && p.gold)).toBe(true);
+    expect(lines[2].some((p) => p.kind === 'text' && p.text.includes('Troisième') && p.gold)).toBe(true);
+    expect(lines[3].every((p) => !p.gold)).toBe(true);
+    expect(lines.flat().every((p) => p.kind !== 'text' || !p.text.includes('#'))).toBe(true);
+
+    // Odd stray '#' stays literal
+    const stray = effectLines('Carte #1 gagne [Ancré].');
+    expect(stray[0].some((p) => p.kind === 'text' && p.text.includes('#1') && !p.gold)).toBe(true);
+  });
 });
 
 describe('echoText', () => {

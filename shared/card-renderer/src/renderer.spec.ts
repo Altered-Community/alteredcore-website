@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AlteredCardElement,
+  CARD_RENDERER_STYLES,
   DEFAULT_ART_CONFIG,
   FRAME_LAYOUTS,
   OFFICIAL_SET_LOGOS,
@@ -19,6 +20,7 @@ import {
   effectFontPx,
   effectLines,
   frameAssetPath,
+  frameVariantOf,
   heroArtUrls,
   heroPortraitUrl,
   inferAdobeRgbSourceForBlob,
@@ -309,7 +311,21 @@ describe('frame selection across rarities and card types', () => {
     expect(
       collectorNumberOf({ reference: 'ALT_FUGUE_B_AX_148_C', collectorNumberFormatedId: 'NEJ-109-T-EN' }, 'fr'),
     ).toBe('NEJ-109-T-FR');
-    expect(effectFontPx(147, 2, 27, true)).toBe(18);
+    expect(effectFontPx(147, 2, 27, true)).toBe(24);
+    expect(frameVariantOf('tok_recall_2')).toBe('T1');
+    expect(frameVariantOf('tok_c_2')).toBe('T1');
+    expect(frameVariantOf('tok_ne_2')).toBe('T1');
+
+    // All 24 generated Exalted Spell frames exist and are non-truncated
+    for (const f of ['AX', 'BR', 'LY', 'MU', 'OR', 'YZ'] as const) {
+      for (const t of [1, 2, 3, 4] as const) {
+        const relPath = frameAssetPath(f, `spell_e_${t}`);
+        expect(relPath).toBe(`frames/OFFICIAL/${f}/ALT_${f}_E_FRAME_EXALTED_SPELL_T${t}.png`);
+        const absPath = resolve(ASSETS_ROOT, relPath);
+        expect(existsSync(absPath), `missing ${relPath}`).toBe(true);
+        expect(readFileSync(absPath).length, `truncated ${relPath}`).toBeGreaterThan(50_000);
+      }
+    }
   });
 
   it('computes biome badge variants accurately', () => {
@@ -344,8 +360,17 @@ describe('text formatting and QR generation', () => {
     expect(remWithIcon).toContain('class="num rem"');
 
     expect(effectFontPx(50)).toBe(31);
-    expect(effectFontPx(260)).toBe(25);
+    expect(effectFontPx(260)).toBe(28);
     expect(supportFontPx(190)).toBe(19);
+
+    // Multi-line #...# gold spans carry across "  " and "\n" cleanly without leaking literal '#'
+    const multiLineGold = effectLines('#Line one  • Bullet two#  Plain three');
+    expect(multiLineGold).toHaveLength(3);
+    expect(multiLineGold[0].some((p) => p.kind === 'text' && p.text.includes('Line one') && p.gold)).toBe(true);
+    expect(multiLineGold[1].some((p) => p.kind === 'text' && p.text.includes('Bullet two') && p.gold)).toBe(true);
+    expect(multiLineGold[2].every((p) => !p.gold)).toBe(true);
+    expect(linesHtml(multiLineGold)).not.toContain('#');
+    expect(linesHtml(multiLineGold)).toContain('class="ac-card-line is-bullet"');
   });
 
   it('builds QR modules and skips nonce for uniques', () => {
@@ -473,6 +498,55 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     });
     expect(manaToken.element.querySelectorAll('.ac-card-biome-badge')).toHaveLength(0);
     manaToken.cleanup();
+
+    // Exalted Spell uses generated EXALTED_SPELL frame with no synthetic .ac-card-exalted-panel
+    const exaltedSpell = renderCardElement({
+      reference: 'ALT_FUGUE_B_YZ_147_E',
+      name: 'Boucle Périlleuse',
+      faction: { code: 'YZ' },
+      cardType: { reference: 'SPELL', name: 'Sort' },
+      cardRarity: { reference: 'EXALTED' },
+      mainCost: 7,
+      recallCost: 7,
+      mainEffect: '[Fugace].  Redressez huit Orbes.',
+    });
+    expect(exaltedSpell.element.dataset['frameType']).toBe('spell_e_3');
+    expect(exaltedSpell.element.querySelector('.ac-card-exalted-panel')).toBeNull();
+    expect(exaltedSpell.element.querySelector('.ac-card-frame-img')?.getAttribute('src')).toContain(
+      'ALT_YZ_E_FRAME_EXALTED_SPELL_T3.png',
+    );
+    exaltedSpell.cleanup();
+
+    // Expedition Permanent renders Gear/Wrench .ac-card-perm-badge SVG while Landmark Permanent does not
+    const expPerm = renderCardElement({
+      reference: 'ALT_ALIZE_B_MU_44_R1',
+      name: 'Tente Florale',
+      faction: { code: 'MU' },
+      cardType: { reference: 'EXPEDITION_PERMANENT', name: "Permanent d'Expédition" },
+      cardRarity: { reference: 'RARE' },
+      mainCost: 2,
+      recallCost: 1,
+      mainEffect: '{J} [Ravitaillez].',
+      echoEffect: '{D} Gagnez Ancré.',
+    });
+    expect(expPerm.element.dataset['frameType']).toBe('expperm_r_1');
+    expect(expPerm.element.querySelector('.ac-card-perm-badge svg')).not.toBeNull();
+    expect(expPerm.element.querySelector('div, p, ul, li, button')).toBeNull();
+    expPerm.cleanup();
+
+    const landPerm = renderCardElement({
+      reference: 'ALT_ALIZE_B_AX_46_C',
+      name: 'Galeries',
+      faction: { code: 'AX' },
+      cardType: { reference: 'LANDMARK_PERMANENT', name: 'Repère Permanent' },
+      cardRarity: { reference: 'COMMON' },
+      mainCost: 3,
+      recallCost: 3,
+      mainEffect: '{J} Piochez.',
+    });
+    expect(landPerm.element.dataset['frameType']).toBe('perm_c_3');
+    expect(landPerm.element.querySelector('.ac-card-perm-badge')).toBeNull();
+    landPerm.cleanup();
   });
 
   it('vertically centers effect boxes across echo-flex, compact-narrow, and tall QR-float frames', () => {
@@ -995,5 +1069,76 @@ describe('Hardening regressions', () => {
     await handle.ready;
     expect(onArtStatus).not.toHaveBeenCalled();
     expect(onReady).not.toHaveBeenCalled();
+  });
+
+  it('scopes the art-stage 0.27% inset strictly to black-bleed frames so full-bleed cards have no dark top hairline', () => {
+    expect(CARD_RENDERER_STYLES).toMatch(/\.ac-card-art-stage\s*\{[^}]*inset:\s*0;/);
+    expect(CARD_RENDERER_STYLES).toMatch(/\.ac-card-face\.is-black-bleed\s+\.ac-card-art-stage\s*\{[^}]*inset:\s*0\.27%;/);
+  });
+
+  it('applies subtle translucent text-shadow on cost and biome numbers matching official printed cards', () => {
+    const costRule = CARD_RENDERER_STYLES.match(/\.ac-card-cost\s*\{[^}]*\}/)?.[0] ?? '';
+    const biomeRule = CARD_RENDERER_STYLES.match(/\.ac-card-biome-row\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(costRule).toMatch(/text-shadow:\s*[^;]*rgba\(0,\s*0,\s*0,/);
+    expect(biomeRule).toMatch(/text-shadow:\s*[^;]*rgba\(0,\s*0,\s*0,/);
+    expect(costRule).not.toContain('#000000');
+    expect(biomeRule).not.toContain('#000000');
+    expect(costRule).not.toContain('0.672cqw');
+    expect(biomeRule).not.toContain('1.344cqw');
+  });
+
+  it('ships clean vector gradient biome SVGs without legacy #FFFFFF47 zero fills', () => {
+    const biomesDir = resolve(process.cwd(), '../../assets/card-renderer/biomes');
+    for (const biome of ['FOREST', 'MOUNTAIN', 'OCEAN']) {
+      for (const variant of ['ZERO', 'SMALL', 'MID', 'BIG']) {
+        const svgPath = resolve(biomesDir, `ALT_COMPONENT_${biome}_${variant}.svg`);
+        expect(existsSync(svgPath), svgPath).toBe(true);
+        const content = readFileSync(svgPath, 'utf8');
+        expect(content).toContain('<linearGradient');
+        if (variant === 'ZERO') {
+          expect(content).not.toContain('#FFFFFF47');
+        }
+      }
+    }
+  });
+
+  it('applies .is-double-digit scaling to multi-digit cost and biome values', () => {
+    const handle = renderCardElement({
+      reference: 'ALT_CORE_B_BR_24_C',
+      name: 'Double Digit Test',
+      cardType: { reference: 'CHARACTER', name: 'Character' },
+      mainCost: 10,
+      recallCost: 12,
+      forestPower: 12,
+      mountainPower: 3,
+      oceanPower: 10,
+    });
+    const mainCost = handle.element.querySelector('.ac-card-cost--main');
+    const recallCost = handle.element.querySelector('.ac-card-cost--recall');
+    const forest = handle.element.querySelector('.ac-card-biome-row--f');
+    const mountain = handle.element.querySelector('.ac-card-biome-row--m');
+    const ocean = handle.element.querySelector('.ac-card-biome-row--o');
+
+    expect(mainCost?.classList.contains('is-double-digit')).toBe(true);
+    expect(recallCost?.classList.contains('is-double-digit')).toBe(true);
+    expect(forest?.classList.contains('is-double-digit')).toBe(true);
+    expect(mountain?.classList.contains('is-double-digit')).toBe(false);
+    expect(ocean?.classList.contains('is-double-digit')).toBe(true);
+    handle.cleanup();
+  });
+
+  it('centers hero reserve and landmark slot groups on the official pill centers with HapticPro em-box compensation', () => {
+    const groupRule = CARD_RENDERER_STYLES.match(/\.ac-card-hero-slot-group\s*\{[^}]*\}/)?.[0] ?? '';
+    const reserveRule = CARD_RENDERER_STYLES.match(/\.ac-card-hero-slot-group--reserve\s*\{[^}]*\}/)?.[0] ?? '';
+    const landmarksRule = CARD_RENDERER_STYLES.match(/\.ac-card-hero-slot-group--landmarks\s*\{[^}]*\}/)?.[0] ?? '';
+    const labelRule = CARD_RENDERER_STYLES.match(/\.ac-card-hero-slot-label\s*\{[^}]*\}/)?.[0] ?? '';
+
+    expect(groupRule).toContain('translate(-50%, -50%)');
+    expect(reserveRule).toContain('left: 31.15%;');
+    expect(reserveRule).not.toContain('width: 23.5%');
+    expect(landmarksRule).toContain('left: 67.45%;');
+    expect(landmarksRule).not.toContain('width: 23.5%');
+    expect(labelRule).toContain('translateY(0.10em)');
+    expect(labelRule).not.toContain('translateY(-0.05em)');
   });
 });

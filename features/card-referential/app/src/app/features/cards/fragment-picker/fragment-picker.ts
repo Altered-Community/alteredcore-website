@@ -32,6 +32,7 @@ export class FragmentPicker {
   readonly slotFilter = input<'MAIN_EFFECT' | 'ECHO_EFFECT' | null>(null);
   readonly selected = input<EffectFragmentRef | PickedFragment | null>(null);
   readonly optional = input<boolean>(false);
+  readonly required = input<boolean>(false);
   readonly disabled = input<boolean>(false);
   readonly label = input<string>('');
 

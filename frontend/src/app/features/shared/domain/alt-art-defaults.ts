@@ -25,6 +25,17 @@ export function slotPrints(choice: AltArtChoice): string[] {
   return [...choice.options.slots].sort((a, b) => a.slotIndex - b.slotIndex).map((s) => s.reference);
 }
 
+/**
+ * The family's editable default slots, 1st first, preserving the ownership service's slot count
+ * (1 for Heroes and Tokens, 3 for regular deck cards). Falls back to `[basePrint]` only when no slots are present.
+ */
+export function preferenceSlots(choice: AltArtChoice): string[] {
+  const slots = slotPrints(choice);
+  if (slots.length) return slots;
+  const base = basePrint(choice);
+  return base ? [base] : [];
+}
+
 /** Choices of the brush (1st, 2nd, 3rd): one a copy slot of the ownership service. */
 const RANK_COUNT = 3;
 

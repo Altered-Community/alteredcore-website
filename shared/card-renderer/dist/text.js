@@ -29,7 +29,7 @@ var ICONS = {
   O: { glyph: "\uE02D", scale: 0.96, title: "Ocean" },
   M: { glyph: "\uE025", scale: 0.96, title: "Mountain" },
   V: { glyph: "\uE037", scale: 0.96, title: "Forest" },
-  I: { glyph: "\uE02F", scale: 0.86, title: "Initiative" }
+  I: { glyph: "\uE02F", scale: 0.96, title: "Initiative" }
 };
 var PEN_GLYPH = "\uE02E";
 var CIRCLED_DIGITS = {
@@ -47,7 +47,7 @@ var CIRCLED_DIGITS = {
 };
 var REMINDER_SCALE = 0.87;
 var TOKEN_RE = /\[\[(.*?)\]\]|\[\]|\[(.*?)\]|\{([A-Za-z0-9])\}|[()#]/g;
-var EXTRA_MAIN_LINE_CHARS = 65;
+var EXTRA_MAIN_LINE_CHARS = 36;
 var EXTRA_SUPPORT_LINE_CHARS = 55;
 var FEAT_COMPLETED_LINE_RE = /^\s*#?\[{1,2}(?:Completed|Accomplie|Completada|Vollbracht|Eseguita)\]{1,2}/i;
 function rawEffectLength(text) {
@@ -65,7 +65,14 @@ function splitFeatCompletedEffect(text) {
 }
 function effectLines(text) {
   if (!text?.trim()) return [];
-  return text.split(/  |\r?\n/).map(parseLine).filter((line) => line.some((p) => p.kind !== "text" || p.text.trim().length > 0));
+  const totalHashes = (text.match(/#/g) ?? []).length;
+  const allowCrossLineGold = totalHashes >= 2 && totalHashes % 2 === 0;
+  let gold = false;
+  return text.split(/  |\r?\n/).map((raw) => {
+    const parsed = parseLine(raw, gold, allowCrossLineGold);
+    gold = parsed.gold;
+    return parsed.parts;
+  }).filter((line) => line.some((p) => p.kind !== "text" || p.text.trim().length > 0));
 }
 function findReminderRanges(line) {
   const ranges = /* @__PURE__ */ new Map();
@@ -89,12 +96,12 @@ function findReminderRanges(line) {
   }
   return ranges;
 }
-function parseLine(line) {
+function parseLine(line, initialGold = false, allowCrossLineGold = false) {
   const parts = [];
   const reminderRanges = findReminderRanges(line);
   let italicDepth = 0;
   let reminderEnd = -1;
-  let gold = false;
+  let gold = allowCrossLineGold ? initialGold : false;
   const push = (text, style = {}) => {
     if (!text) return;
     const isReminder = reminderEnd !== -1;
@@ -127,7 +134,7 @@ function parseLine(line) {
     } else if (all === "#") {
       if (gold) {
         gold = false;
-      } else if (line.indexOf("#", at) !== -1) {
+      } else if (allowCrossLineGold || line.indexOf("#", at) !== -1) {
         gold = true;
       } else {
         push("#");
@@ -175,7 +182,7 @@ function parseLine(line) {
     }
   }
   push(line.slice(at));
-  return parts;
+  return { parts, gold: allowCrossLineGold ? gold : false };
 }
 function sameStyle(a, b) {
   return !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.underline === !!b.underline && !!a.gold === !!b.gold && !!a.reminder === !!b.reminder;
@@ -184,8 +191,15 @@ var ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" 
 function esc(text) {
   return text.replace(/[&<>"']/g, (ch) => ESC[ch]);
 }
+function isBulletLine(line) {
+  const first = line[0];
+  return first?.kind === "text" && /^\s*•/.test(first.text);
+}
 function linesHtml(lines) {
-  return lines.map((line) => `<span class="ac-card-line">${line.map(partHtml).join("")}</span>`).join("");
+  return lines.map((line) => {
+    const cls = isBulletLine(line) ? "ac-card-line is-bullet" : "ac-card-line";
+    return `<span class="${cls}">${line.map(partHtml).join("")}</span>`;
+  }).join("");
 }
 function partHtml(part) {
   if (part.kind === "icon") {
@@ -224,12 +238,12 @@ function stepSize(length, base, steps) {
 }
 function effectFontPx(length, lineCount = 1, maxBasePx = 31, compactNarrow = false) {
   if (compactNarrow) {
-    const effective2 = length + Math.max(0, lineCount - 1) * 32;
-    const px2 = stepSize(effective2, 28, [[75, 25], [105, 22], [135, 20], [175, 18], [220, 16]]);
+    const effective2 = length + Math.max(0, lineCount - 1) * 18;
+    const px2 = stepSize(effective2, 29, [[95, 26], [135, 24], [175, 22], [220, 20], [270, 18]]);
     return Math.min(maxBasePx, px2);
   }
   const effective = length + Math.max(0, lineCount - 3) * EXTRA_MAIN_LINE_CHARS;
-  const px = stepSize(effective, 31, [[180, 28], [250, 25], [330, 22], [420, 19], [520, 17], [640, 15]]);
+  const px = stepSize(effective, 31, [[210, 28], [290, 26], [370, 24], [460, 21], [560, 19], [680, 17]]);
   return Math.min(maxBasePx, px);
 }
 function supportFontPx(length, lineCount = 1) {

@@ -1,6 +1,6 @@
 <div class="cr-fp">
   @if (label()) {
-    <span class="ac-field__label">{{ label() }}</span>
+    <span class="ac-field__label">{{ label() }}@if (required()) {<span aria-hidden="true"> *</span>}</span>
   }
   @if (selected(); as sel) {
     <div class="cr-fp__chosen">
@@ -26,6 +26,7 @@
           type="search"
           class="ac-input"
           [disabled]="disabled()"
+          [attr.aria-required]="required() ? 'true' : null"
           [value]="query()"
           i18n-placeholder="@@effects.picker.placeholder"
           placeholder="Rechercher un fragment existant…"

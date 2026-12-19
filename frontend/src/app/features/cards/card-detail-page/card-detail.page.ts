@@ -54,7 +54,15 @@ import { AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import type { CardRenderData } from '@ac/card-renderer';
-import { AcCardArt, AcRenderedCard, AcUniqueCard, FACTIONS, factionColor } from '../../../ui/metier';
+import {
+  AcCardArt,
+  AcRenderedCard,
+  AcUniqueCard,
+  FACTIONS,
+  PrintedImageAvailability,
+  factionColor,
+  toCardRenderData,
+} from '../../../ui/metier';
 import { rarityOf } from '../../../ui/metier/card-models';
 import { canCopyImageToClipboard, copyPngBlobToClipboard } from '../../../ui/metier/unique-card/unique-snapshot';
 import { AcTabs, type AcTab } from '../../../ui/nav';
@@ -118,11 +126,18 @@ export class CardDetailPage {
   protected readonly coll = inject(CollectionService);
   private readonly decksApi = inject(DecksApiService);
   private readonly formats = inject(FormatsService);
+  private readonly printedImages = inject(PrintedImageAvailability);
 
   protected readonly ref = signal('');
   protected readonly cardLang = signal('en');
-  protected readonly reminderMode = signal<ReminderMode>(readStoredReminderMode(this.doc.defaultView?.localStorage));
-  private readonly loadedReminderMode = signal<ReminderMode>(this.reminderMode());
+  private readonly preferredReminderMode = signal<ReminderMode>(readStoredReminderMode(this.doc.defaultView?.localStorage));
+  protected readonly printedUnavailable = signal(false);
+  protected readonly reminderMode = computed<ReminderMode>(() =>
+    !this.isUnique() && this.printedUnavailable() && this.preferredReminderMode() === 'printed'
+      ? 'expert'
+      : this.preferredReminderMode(),
+  );
+  private readonly loadedReminderMode = signal<ReminderMode>(this.preferredReminderMode());
   protected readonly tournamentId = signal('');
   protected readonly loading = signal(true);
   protected readonly notFound = signal(false);
@@ -186,6 +201,11 @@ export class CardDetailPage {
       hint: $localize`:@@cardDetail.reminders.expertHint:Expert : masquer tous les rappels de règles`,
     },
   ];
+  protected readonly visibleReminderOptions = computed(() =>
+    !this.isUnique() && this.printedUnavailable()
+      ? this.reminderOptions.filter((opt) => opt.value !== 'printed')
+      : this.reminderOptions,
+  );
   private readonly oofLabel = $localize`:@@cardDetail.oofRarity:Hors-faction`;
 
   protected readonly cardFormats = computed(() => {
@@ -248,36 +268,12 @@ export class CardDetailPage {
 
   /** Projects the card into `@alteredcore/card-renderer`'s input shape for live non-unique rendering. */
   protected readonly renderedCard = computed<CardRenderData | null>(() => {
-    const uc = this.uniqueRenderCard();
-    if (!uc) return null;
     const raw = this.card();
-    return {
-      reference: uc.reference,
-      name: typeof uc.name === 'string' ? uc.name : this.cardName(),
-      faction: uc.faction ?? null,
-      cardType: uc.cardType ?? null,
-      cardSubTypes: uc.cardSubTypes ?? null,
-      rarity: uc.rarity ?? null,
-      cardRarity: uc.rarity ?? null,
-      mainCost: uc.mainCost ?? null,
-      recallCost: uc.recallCost ?? null,
-      displayCosts: uc.displayCosts ?? null,
-      forestPower: uc.forestPower ?? null,
-      mountainPower: uc.mountainPower ?? null,
-      oceanPower: uc.oceanPower ?? null,
-      displayPowers: uc.displayPowers ?? null,
-      reserve: uc.reserve ?? null,
-      permanent: uc.permanent ?? null,
-      mainEffect: typeof uc.mainEffect === 'string' ? uc.mainEffect : null,
-      echoEffect: typeof uc.echoEffect === 'string' ? uc.echoEffect : null,
+    if (!raw) return null;
+    return toCardRenderData(raw, this.cardLang(), {
+      fallbackLocale: uiLocale(),
       flavorText: this.cardFlavorText(),
-      collectorNumberFormatedId: uc.collectorNumberFormatedId ?? null,
-      artists: uc.artists ?? null,
-      set: uc.set ?? null,
-      imagePath: raw?.imagePath ?? null,
-      hasCommunityImages: raw?.hasCommunityImages,
-      imageVersion: raw?.imageVersion,
-    };
+    });
   });
 
   protected readonly renderSources = computed(() => {
@@ -320,9 +316,9 @@ export class CardDetailPage {
     () => this.hasEffects() || this.loadedReminderMode() !== 'printed',
   );
 
-  /** Use the live `@alteredcore/card-renderer` for non-unique cards whenever loaded reminder mode differs from printed scan. */
+  /** Use the live `@alteredcore/card-renderer` for non-unique cards whenever loaded reminder mode differs from printed scan or printed image is unavailable. */
   protected readonly useLiveRenderer = computed(
-    () => !this.isUnique() && !this.showArt() && this.loadedReminderMode() !== 'printed',
+    () => !this.isUnique() && !this.showArt() && (this.loadedReminderMode() !== 'printed' || this.printedUnavailable()),
   );
 
   /** Whether the currently displayed card or illustration can be copied to the clipboard right now. */
@@ -378,7 +374,8 @@ export class CardDetailPage {
   private lastCollErrorSeq = untracked(() => this.coll.lastError?.() ?? 0);
   private toastTimer?: ReturnType<typeof setTimeout>;
   private lastLoadedLang = '';
-  private lastLoadedReminders: ReminderMode = this.reminderMode();
+  private lastLoadedReminders: ReminderMode = this.preferredReminderMode();
+  private lastLoadedPreferredReminders: ReminderMode = this.preferredReminderMode();
 
   constructor() {
     this.destroyRef.onDestroy(() => {
@@ -429,11 +426,18 @@ export class CardDetailPage {
       const tId = (params.get('tournament') ?? '').trim();
       this.tournamentId.set(tId);
       if (remParam) {
-        this.reminderMode.set(remParam);
+        this.preferredReminderMode.set(remParam);
       }
       const valid = this.isUniqueRef(r) ? ['en', 'fr'] : ['en', 'fr', 'de', 'it', 'es'];
       const chosen = valid.includes(langParam) ? langParam : valid.includes(siteLocale()) ? siteLocale() : 'en';
       this.cardLang.set(chosen);
+      const existingCard = r === this.ref() ? this.card() : null;
+      const knownOpts = existingCard
+        ? { hasCommunityImages: existingCard.hasCommunityImages, imageVersion: existingCard.imageVersion }
+        : undefined;
+      this.printedUnavailable.set(
+        Boolean(r) && !this.isUniqueRef(r) && this.printedImages.status(r, chosen, knownOpts) === 'missing',
+      );
       if (r !== this.ref()) {
         this.ref.set(r);
         this.refHasEffects.set(false);
@@ -485,7 +489,7 @@ export class CardDetailPage {
 
   private async loadCard(reference: string, lang: string, isNewRef: boolean, refreshGroupDetails = true): Promise<void> {
     const token = ++this.loadToken;
-    const mode = this.reminderMode();
+    let mode = this.reminderMode();
     if (!/^[A-Za-z0-9_-]+$/.test(reference)) {
       this.card.set(null);
       this.loading.set(false);
@@ -499,14 +503,39 @@ export class CardDetailPage {
     this.loadError.set(false);
     try {
       const card$ = mode === 'printed' ? this.catalog.byReference(reference, lang) : this.catalog.byReference(reference, lang, mode);
-      const c = await firstValueFrom(card$);
+      let c = await firstValueFrom(card$);
       if (token !== this.loadToken || this.destroyRef.destroyed) return;
+      const imgOpts = { hasCommunityImages: c.hasCommunityImages, imageVersion: c.imageVersion };
+      const imgStatus = !this.isUnique() ? this.printedImages.status(c.reference, lang, imgOpts) : 'unknown';
+      if (imgStatus === 'missing') {
+        this.printedUnavailable.set(true);
+        if (mode === 'printed') {
+          c = await firstValueFrom(this.catalog.byReference(reference, lang, 'expert'));
+          if (token !== this.loadToken || this.destroyRef.destroyed) return;
+          mode = 'expert';
+        }
+      } else if (!this.isUnique()) {
+        this.printedUnavailable.set(false);
+        if (this.preferredReminderMode() === 'printed' && mode !== 'printed') {
+          c = await firstValueFrom(this.catalog.byReference(reference, lang));
+          if (token !== this.loadToken || this.destroyRef.destroyed) return;
+          mode = 'printed';
+        }
+        if (mode !== 'printed') {
+          void this.printedImages.probe(c.reference, lang, imgOpts).then((ok) => {
+            if (ok === false && token === this.loadToken && !this.destroyRef.destroyed) {
+              this.printedUnavailable.set(true);
+            }
+          });
+        }
+      }
       this.card.set(c);
       if (this.mainEffectLines().length > 0 || this.echoEffectLines().length > 0) {
         this.refHasEffects.set(true);
       }
       this.lastLoadedLang = lang;
       this.lastLoadedReminders = mode;
+      this.lastLoadedPreferredReminders = this.preferredReminderMode();
       this.loadedReminderMode.set(mode);
       if (!this.isDeckable(c) && this.activeTab() === 'deck') {
         this.activeTab.set('general');
@@ -545,9 +574,9 @@ export class CardDetailPage {
             });
           }
         }
-        if (this.reminderMode() !== this.lastLoadedReminders) {
-          this.reminderMode.set(this.lastLoadedReminders);
-          writeStoredReminderMode(this.doc.defaultView?.localStorage, this.lastLoadedReminders);
+        if (this.preferredReminderMode() !== this.lastLoadedPreferredReminders) {
+          this.preferredReminderMode.set(this.lastLoadedPreferredReminders);
+          writeStoredReminderMode(this.doc.defaultView?.localStorage, this.lastLoadedPreferredReminders);
         }
         this.showToast($localize`:@@common.error:Une erreur est survenue.`);
         return;
@@ -636,9 +665,34 @@ export class CardDetailPage {
     });
   }
 
+  protected onHeroArtLoaded(): void {
+    if (this.showArt() || this.isUnique()) return;
+    const c = this.card();
+    if (!c) return;
+    this.printedImages.markAvailable(c.reference, this.cardLang(), {
+      hasCommunityImages: c.hasCommunityImages,
+      imageVersion: c.imageVersion,
+    });
+  }
+
+  protected onHeroArtMissing(): void {
+    if (this.showArt() || this.isUnique()) return;
+    const c = this.card();
+    if (!c) return;
+    this.printedImages.markMissing(c.reference, this.cardLang(), {
+      hasCommunityImages: c.hasCommunityImages,
+      imageVersion: c.imageVersion,
+    });
+    this.printedUnavailable.set(true);
+    if (this.loadedReminderMode() === 'printed') {
+      void this.loadCard(c.reference, this.cardLang(), false, false);
+    }
+  }
+
   protected switchReminderMode(mode: ReminderMode | undefined): void {
     if (!mode || mode === this.reminderMode()) return;
-    this.reminderMode.set(mode);
+    if (mode === 'printed' && this.printedUnavailable() && !this.isUnique()) return;
+    this.preferredReminderMode.set(mode);
     writeStoredReminderMode(this.doc.defaultView?.localStorage, mode);
     const r = this.ref();
     if (!r) return;

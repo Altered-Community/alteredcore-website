@@ -48,7 +48,7 @@
                 <ac-rendered-card [card]="rc" [locale]="cardLang()" [eager]="true" [decorative]="true" />
               }
             } @else {
-              <ac-card-art #heroCardArt [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" />
+              <ac-card-art #heroCardArt [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" (imageLoaded)="onHeroArtLoaded()" (imageMissing)="onHeroArtMissing()" />
             }
           </button>
 
@@ -82,7 +82,7 @@
                 i18n-aria-label="@@cardDetail.reminders.label"
                 aria-label="Aide de jeu"
               >
-                @for (opt of reminderOptions; track opt.value) {
+                @for (opt of visibleReminderOptions(); track opt.value) {
                   <button
                     type="button"
                     [attr.aria-pressed]="reminderMode() === opt.value"
@@ -227,7 +227,13 @@
                       [class.card-print-tile--current]="item.print.reference === c.reference"
                       [attr.aria-current]="item.print.reference === c.reference ? 'page' : null"
                     >
-                      <span class="card-print-art"><ac-card-art [reference]="item.print.reference" [faction]="c.faction?.code" [sources]="item.sources" /></span>
+                      <span class="card-print-art">
+                        @if (item.print.reference === c.reference && printedUnavailable() && renderedCard(); as rc) {
+                          <ac-rendered-card [card]="rc" [locale]="cardLang()" [decorative]="true" />
+                        } @else {
+                          <ac-card-art [reference]="item.print.reference" [faction]="c.faction?.code" [sources]="item.sources" />
+                        }
+                      </span>
                       <span class="card-print-meta">
                         <span class="ac-text-caption card-print-set">{{ item.setLabel }}</span>
                         <span class="card-print-rarity">

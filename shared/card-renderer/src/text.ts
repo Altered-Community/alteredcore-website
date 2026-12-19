@@ -25,7 +25,7 @@ export const ICONS: Record<string, { glyph: string; scale: number; title: string
   O: { glyph: '\ue02d', scale: 0.96, title: 'Ocean' },
   M: { glyph: '\ue025', scale: 0.96, title: 'Mountain' },
   V: { glyph: '\ue037', scale: 0.96, title: 'Forest' },
-  I: { glyph: '\ue02f', scale: 0.86, title: 'Initiative' },
+  I: { glyph: '\ue02f', scale: 0.96, title: 'Initiative' },
 };
 
 export const PEN_GLYPH = '\ue02e';
@@ -49,7 +49,7 @@ const REMINDER_SCALE = 0.87;
 const TOKEN_RE = /\[\[(.*?)\]\]|\[\]|\[(.*?)\]|\{([A-Za-z0-9])\}|[()#]/g;
 
 /** Equivalent character budget added per main ability line beyond 3 when picking the main font size. */
-export const EXTRA_MAIN_LINE_CHARS = 65;
+export const EXTRA_MAIN_LINE_CHARS = 36;
 
 /** Equivalent character budget added per support/echo ability line beyond 2. */
 export const EXTRA_SUPPORT_LINE_CHARS = 55;
@@ -84,9 +84,16 @@ export function splitFeatCompletedEffect(text: string | null | undefined): { mai
 /** Parse Altered card effect markup into styled runs per ability line. */
 export function effectLines(text: string | null | undefined): EffectLine[] {
   if (!text?.trim()) return [];
+  const totalHashes = (text.match(/#/g) ?? []).length;
+  const allowCrossLineGold = totalHashes >= 2 && totalHashes % 2 === 0;
+  let gold = false;
   return text
     .split(/  |\r?\n/)
-    .map(parseLine)
+    .map((raw) => {
+      const parsed = parseLine(raw, gold, allowCrossLineGold);
+      gold = parsed.gold;
+      return parsed.parts;
+    })
     .filter((line) => line.some((p) => p.kind !== 'text' || p.text.trim().length > 0));
 }
 
@@ -120,12 +127,16 @@ function findReminderRanges(line: string): Map<number, number> {
   return ranges;
 }
 
-function parseLine(line: string): EffectLine {
+function parseLine(
+  line: string,
+  initialGold = false,
+  allowCrossLineGold = false,
+): { parts: EffectLine; gold: boolean } {
   const parts: EffectLine = [];
   const reminderRanges = findReminderRanges(line);
   let italicDepth = 0;
   let reminderEnd = -1;
-  let gold = false;
+  let gold = allowCrossLineGold ? initialGold : false;
 
   const push = (text: string, style: TextStyle = {}): void => {
     if (!text) return;
@@ -160,7 +171,7 @@ function parseLine(line: string): EffectLine {
     } else if (all === '#') {
       if (gold) {
         gold = false;
-      } else if (line.indexOf('#', at) !== -1) {
+      } else if (allowCrossLineGold || line.indexOf('#', at) !== -1) {
         gold = true;
       } else {
         push('#');
@@ -208,7 +219,7 @@ function parseLine(line: string): EffectLine {
     }
   }
   push(line.slice(at));
-  return parts;
+  return { parts, gold: allowCrossLineGold ? gold : false };
 }
 
 function sameStyle(a: TextStyle, b: TextStyle): boolean {
@@ -227,8 +238,18 @@ function esc(text: string): string {
   return text.replace(/[&<>"']/g, (ch) => ESC[ch]);
 }
 
+function isBulletLine(line: EffectLine): boolean {
+  const first = line[0];
+  return first?.kind === 'text' && /^\s*•/.test(first.text);
+}
+
 export function linesHtml(lines: EffectLine[]): string {
-  return lines.map((line) => `<span class="ac-card-line">${line.map(partHtml).join('')}</span>`).join('');
+  return lines
+    .map((line) => {
+      const cls = isBulletLine(line) ? 'ac-card-line is-bullet' : 'ac-card-line';
+      return `<span class="${cls}">${line.map(partHtml).join('')}</span>`;
+    })
+    .join('');
 }
 
 function partHtml(part: EffectPart): string {
@@ -280,12 +301,12 @@ export function effectFontPx(
   compactNarrow = false,
 ): number {
   if (compactNarrow) {
-    const effective = length + Math.max(0, lineCount - 1) * 32;
-    const px = stepSize(effective, 28, [[75, 25], [105, 22], [135, 20], [175, 18], [220, 16]]);
+    const effective = length + Math.max(0, lineCount - 1) * 18;
+    const px = stepSize(effective, 29, [[95, 26], [135, 24], [175, 22], [220, 20], [270, 18]]);
     return Math.min(maxBasePx, px);
   }
   const effective = length + Math.max(0, lineCount - 3) * EXTRA_MAIN_LINE_CHARS;
-  const px = stepSize(effective, 31, [[180, 28], [250, 25], [330, 22], [420, 19], [520, 17], [640, 15]]);
+  const px = stepSize(effective, 31, [[210, 28], [290, 26], [370, 24], [460, 21], [560, 19], [680, 17]]);
   return Math.min(maxBasePx, px);
 }
 

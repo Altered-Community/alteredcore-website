@@ -255,8 +255,8 @@ function deckUniqueCentered($im, string $font, float $px, float $cx, float $cy, 
     $x = $anchor === 'center' ? $cx - $w / 2 : $cx;
     $baseline = $cy - $box[7] / 2;
     if ($shadow) {
-        $dark = imagecolorallocatealpha($im, 0, 0, 0, 105);
-        foreach ([[0, 3], [0, 5], [-2, 5], [2, 5], [0, 7], [-3, 6], [3, 6]] as [$dx, $dy]) {
+        $dark = imagecolorallocatealpha($im, 0, 0, 0, 114);
+        foreach ([[0, 2], [-1, 2], [1, 2]] as [$dx, $dy]) {
             imagettftext($im, $px * 0.75, 0, (int)round($x + $dx), (int)round($baseline + $dy), $dark, $font, $text);
         }
     }
@@ -328,9 +328,9 @@ function deckUniqueRender(array $card, $art, string $lang) {
 
     $hasStats = isset($card['mainCost']);
     $powers = [
-        'FOREST'   => [(int)($card['forestPower'] ?? $card['displayPowers']['forest'] ?? 0), 23.5, 24],
-        'MOUNTAIN' => [(int)($card['mountainPower'] ?? $card['displayPowers']['mountain'] ?? 0), 30.25, 30.5],
-        'OCEAN'    => [(int)($card['oceanPower'] ?? $card['displayPowers']['ocean'] ?? 0), 37, 37],
+        'FOREST'   => [(int)($card['forestPower'] ?? $card['displayPowers']['forest'] ?? 0), 23.3, 23.65],
+        'MOUNTAIN' => [(int)($card['mountainPower'] ?? $card['displayPowers']['mountain'] ?? 0), 30.1, 30.05],
+        'OCEAN'    => [(int)($card['oceanPower'] ?? $card['displayPowers']['ocean'] ?? 0), 36.8, 36.4],
     ];
     if ($hasStats) {
         $variants = deckUniqueBiomeVariants(array_column($powers, 0));
@@ -349,8 +349,8 @@ function deckUniqueRender(array $card, $art, string $lang) {
     $subs = implode(', ', array_filter(array_map(function ($s) use ($lang) { return deckUniqueLocalized($s['name'] ?? '', $lang); }, $card['cardSubTypes'] ?? []), 'strlen'));
     deckUniqueCentered($im, $f['regular'], 28, $W / 2, $pct(12.25, $H), $ink, $subs !== '' ? $type . ' - ' . $subs : $type);
     if ($hasStats) {
-        deckUniqueCentered($im, $f['bold'], 58, $pct(10.3, $W), $pct(8.25, $H), $white, (string)$card['mainCost'], true);
-        deckUniqueCentered($im, $f['bold'], 48, $pct(17.3, $W), $pct(12, $H), $white, (string)($card['recallCost'] ?? ''), true);
+        deckUniqueCentered($im, $f['bold'], 58, $pct(10.2, $W), $pct(7.75, $H), $white, (string)$card['mainCost'], true);
+        deckUniqueCentered($im, $f['bold'], 48, $pct(17.3, $W), $pct(11.45, $H), $white, (string)($card['recallCost'] ?? ''), true);
         foreach ($powers as [$value, , $textY]) {
             deckUniqueCentered($im, $f['regular'], 46, $pct(10.5, $W), $pct($textY, $H), $white, (string)$value, true, 'left');
         }
@@ -370,10 +370,10 @@ function deckUniqueRender(array $card, $art, string $lang) {
     // QR code of the reference, no quiet zone, the Altered swirl in the middle on a white pad.
     $qr = qrMatrix($ref);
     if ($qr) {
-        $size = $pct(18.5, $W);
+        $size = $pct(17.0, $W);
         $n = count($qr);
-        $x0 = $pct(84.5, $W) - $size / 2;
-        $y0 = $pct(86.75, $H) + 1 - $size / 2;
+        $x0 = $pct(84.6, $W) - $size / 2;
+        $y0 = $pct(86.5, $H) - $size / 2;
         imagefilledrectangle($im, (int)round($x0), (int)round($y0), (int)round($x0 + $size) - 1, (int)round($y0 + $size) - 1, $white);
         foreach ($qr as $r => $row) {
             foreach ($row as $c => $dark) {
@@ -383,20 +383,19 @@ function deckUniqueRender(array $card, $art, string $lang) {
             }
         }
         $pad = $size * 0.22 * 1.24;
-        $cx = $pct(84.5, $W);
-        $cy = $pct(86.75, $H);
+        $cx = $pct(84.6, $W);
+        $cy = $pct(86.5, $H);
         imagefilledrectangle($im, (int)round($cx - $pad / 2), (int)round($cy - $pad / 2), (int)round($cx + $pad / 2), (int)round($cy + $pad / 2), $white);
         deckUniquePaste($im, $assets . 'logos/Altered-Swirl.png', $cx, $cy, $size * 0.22, $size * 0.22);
     }
 
     // Set logo and footer « number ·  ✎ artist · Altered Fan Content ».
     $set = strtoupper(explode('_', $ref)[1] ?? '');
-    $bravos = $faction === 'BR';
     $setLogo = preg_match('/^[A-Z0-9_-]{1,16}$/', $set) === 1 ? $assets . 'logos/' . $set . '.png' : '';
     $logo = ($setLogo !== '' && is_file($setLogo) && (int)@filesize($setLogo) > 0)
         ? $setLogo
         : $assets . 'logos/Altered-Swirl.png';
-    deckUniquePaste($im, $logo, $pct(7, $W), $pct($bravos ? 95.25 : 96, $H), $pct(6, $W), $pct(3.5, $H), true);
+    deckUniquePaste($im, $logo, $pct(7.3, $W), $pct(95.15, $H), $pct(5.8, $W), $pct(3.3, $H), true);
     $number = (string)($card['collectorNumberFormatedId'] ?? '');
     if ($number === '') {
         $parts = explode('_', $ref);
@@ -409,7 +408,7 @@ function deckUniqueRender(array $card, $art, string $lang) {
     $wp = $artist !== '' ? deckUniqueAdvance($f['icons'], 20, "\u{e02e}") : 0;
     $wa = deckUniqueAdvance($f['regular'], 20, $after);
     $fx = $pct(52, $W) - ($wb + $wp + $wa) / 2;
-    $fy = $pct($bravos ? 95.5 : 95.25, $H);
+    $fy = $pct(95.25, $H);
     deckUniqueCentered($im, $f['regular'], 20, $fx, $fy, $white, $before, false, 'left');
     if ($artist !== '') deckUniqueCentered($im, $f['icons'], 20, $fx + $wb, $fy, $white, "\u{e02e}", false, 'left');
     deckUniqueCentered($im, $f['regular'], 20, $fx + $wb + $wp, $fy, $white, $after, false, 'left');

@@ -1,6 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 20010904//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd">
-<svg version="1.0" xmlns="http://www.w3.org/2000/svg" width="199pt" height="81pt" viewBox="0 0 199 81" preserveAspectRatio="xMidYMid meet">
-<g fill="#FFFFFF47">
-<path d="M 55.50 73.97 C 53.30 73.53 50.22 72.67 48.65 72.07 L 45.79 70.97 L 49.34 67.05 C 52.73 63.29 56.00 55.18 56.00 50.50 C 56.00 46.08 52.80 37.84 49.71 34.33 C 46.16 30.28 37.99 26.02 33.75 26.01 C 32.24 26.00 31.00 25.63 31.00 25.18 C 31.00 23.29 36.85 16.75 41.46 13.47 C 49.57 7.72 56.91 6.00 73.36 6.01 C 87.16 6.02 87.62 6.09 92.61 8.95 C 98.60 12.39 102.23 16.42 105.58 23.36 C 107.89 28.16 108.00 29.26 108.00 48.58 L 108.00 68.79 L 105.10 71.89 L 102.20 75.00 L 80.85 74.89 C 69.11 74.83 57.70 74.42 55.50 73.97Z"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="199" height="81" viewBox="0 0 199 81" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="bg-forest-zero" x1="36" y1="0" x2="107.1" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5e646a" stop-opacity="0.68"/>
+      <stop offset="55%" stop-color="#888e94" stop-opacity="0.66"/>
+      <stop offset="100%" stop-color="#b4b8bc" stop-opacity="0.68"/>
+    </linearGradient>
+    <linearGradient id="sh-forest-zero" x1="0" y1="7" x2="0" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="18%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="82%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.10"/>
+    </linearGradient>
+    <clipPath id="cp-forest-zero">
+      <path d="M 33 25 C 39 14, 49 7, 63 7 L 83.1 7 A 24 24 0 0 1 107.1 31 L 107.1 69 Q 107.1 74, 102.1 74 L 49 74 C 54 66, 56 57, 55 48 C 53 38, 45 29, 33 25 Z"/>
+    </clipPath>
+  </defs>
+  <path d="M 33 25 C 39 14, 49 7, 63 7 L 83.1 7 A 24 24 0 0 1 107.1 31 L 107.1 69 Q 107.1 74, 102.1 74 L 49 74 C 54 66, 56 57, 55 48 C 53 38, 45 29, 33 25 Z" fill="url(#bg-forest-zero)"/>
+  <path d="M 33 25 C 39 14, 49 7, 63 7 L 83.1 7 A 24 24 0 0 1 107.1 31 L 107.1 69 Q 107.1 74, 102.1 74 L 49 74 C 54 66, 56 57, 55 48 C 53 38, 45 29, 33 25 Z" fill="url(#sh-forest-zero)"/>
+  <path d="M 33 25 C 39 14, 49 7, 63 7 L 83.1 7 A 24 24 0 0 1 107.1 31 L 107.1 69 Q 107.1 74, 102.1 74 L 49 74 C 54 66, 56 57, 55 48 C 53 38, 45 29, 33 25 Z" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.4" clip-path="url(#cp-forest-zero)"/>
 </svg>

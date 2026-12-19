@@ -277,6 +277,13 @@
   font-weight: 800;
   line-height: 1;
 }
+.alt-arts__keys .ac-key__label {
+  font: var(--ac-font-caption);
+  padding-inline: var(--ac-space-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .alt-arts__thumb {
   display: block;
   width: 100%;
