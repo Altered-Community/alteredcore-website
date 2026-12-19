@@ -1749,4 +1749,144 @@ describe('CardDetailPage', () => {
 
     expect(el.querySelectorAll('.card-detail-reminders button')).toHaveLength(3);
   });
+
+  it('shows not-found state and no card content when byReference returns 404 for a draft card', async () => {
+    const { HttpErrorResponse } = await import('@angular/common/http');
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => throwError(() => new HttpErrorResponse({ status: 404, statusText: 'Not Found' })),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: 'FAN_VMDRAFT_B_LY_01_C', card_lang: 'fr' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      notFound: () => boolean;
+      card: () => Card | null;
+    };
+    const el = fixture.nativeElement as HTMLElement;
+    expect(comp.notFound()).toBe(true);
+    expect(comp.card()).toBeNull();
+    expect(el.querySelector('ac-rendered-card')).toBeNull();
+    expect(el.querySelector('ac-unique-card')).toBeNull();
+  });
+
+  it('shows not-found state when byReference returns HTTP 400 (unknown Unique from SearchApi fallback)', async () => {
+    const { HttpErrorResponse } = await import('@angular/common/http');
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => throwError(() => new HttpErrorResponse({ status: 400, statusText: 'Bad Request' })),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: 'ALT_CORE_B_AX_04_U_999999', card_lang: 'fr' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      notFound: () => boolean;
+      loadError: () => boolean;
+    };
+    expect(comp.notFound()).toBe(true);
+    expect(comp.loadError()).toBe(false);
+  });
+
+  it('renders newly published live card and shows only public sibling prints in a mixed family', async () => {
+    const pubCard: Card = {
+      reference: 'FAN_VMMIX_B_AX_01_C',
+      name: { en: 'Published Live Card', fr: 'Carte Publiée Live' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character', fr: 'Personnage' } },
+      mainEffect: { fr: '{H} Piochez une carte.' },
+      set: { reference: 'VMMIX', name: 'VM Mix' },
+    };
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(pubCard),
+            groupDetails: () =>
+              of({
+                rulings: [],
+                lore: [],
+                prints: [{ reference: 'FAN_VMMIX_B_AX_01_C', set: { reference: 'VMMIX', name: 'VM Mix' }, variation: 'standard' }],
+              }),
+            siblingPrints: () =>
+              of([
+                {
+                  reference: 'FAN_VMMIX_B_AX_01_C',
+                  cardSet: { reference: 'VMMIX', name: 'VM Mix' },
+                  rarity: { reference: 'COMMON' },
+                  variation: 'standard',
+                },
+              ]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: pubCard.reference, card_lang: 'fr' })) } },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      notFound: () => boolean;
+      activeTab: { set: (v: string) => void };
+      prints: () => { reference: string }[];
+    };
+    const el = fixture.nativeElement as HTMLElement;
+    expect(comp.notFound()).toBe(false);
+    expect(el.textContent).toContain('Carte Publiée Live');
+    expect(comp.prints().map((p) => p.reference)).toEqual(['FAN_VMMIX_B_AX_01_C']);
+
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('FAN_VMMIX_B_AX_01_R1');
+  });
 });

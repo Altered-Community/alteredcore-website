@@ -498,6 +498,35 @@ describe('CardCatalogService', () => {
         });
       expect(fallbackName).toEqual({ en: 'Kelon Fallback' });
 
+      let nonUniqueErrStatus: number | undefined;
+      cardApiCatalog.byReference('ALT_FUGUE_B_LY_01_C', 'fr').subscribe({
+        error: (err: { status?: number }) => (nonUniqueErrStatus = err.status),
+      });
+      cardApiHttp
+        .expectOne((r) => r.url === 'https://cardapi.test/api/cards/reference/ALT_FUGUE_B_LY_01_C')
+        .flush('Not found', { status: 404, statusText: 'Not Found' });
+      cardApiHttp.expectNone((r) => r.url.includes('/api/v2/card/ALT_FUGUE_B_LY_01_C'));
+      expect(nonUniqueErrStatus).toBe(404);
+
+      let fallback503Name: unknown = '';
+      cardApiCatalog.byReference('ALT_FUGUE_B_LY_02_C', 'fr').subscribe((c) => (fallback503Name = c.name));
+      cardApiHttp
+        .expectOne((r) => r.url === 'https://cardapi.test/api/cards/reference/ALT_FUGUE_B_LY_02_C')
+        .flush('Unavailable', { status: 503, statusText: 'Service Unavailable' });
+      cardApiHttp
+        .expectOne((r) => r.url === 'https://search.altered.re/api/v2/card/ALT_FUGUE_B_LY_02_C')
+        .flush({
+          reference: 'ALT_FUGUE_B_LY_02_C',
+          name: { en_US: 'Outage Fallback' },
+          faction: { code: 'LY', name: 'Lyra' },
+          cardType: { reference: 'CHARACTER' },
+          rarity: { reference: 'COMMON' },
+          set: { reference: 'FUGUE' },
+          mainCost: 2,
+          recallCost: 2,
+        });
+      expect(fallback503Name).toEqual({ en: 'Outage Fallback' });
+
       cardApiHttp.verify();
     } finally {
       resetRuntimeConfigForTests();

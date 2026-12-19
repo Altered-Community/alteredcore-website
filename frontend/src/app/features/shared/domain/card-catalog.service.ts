@@ -21,7 +21,7 @@ import type {
   Localized,
 } from './models';
 import { localizedText, rarityFromReference } from './models';
-import { factionOfReference, isOutOfFactionReference, setOfReference } from './card-art';
+import { factionOfReference, isOutOfFactionReference, isUniqueReference, setOfReference } from './card-art';
 import { encodeLegacyStat, encodeUnifiedStat } from './numeric-filter';
 
 export type { HeroGroup } from './models';
@@ -294,6 +294,7 @@ export class CardCatalogService {
 
   /** Fetch a single Unique or non-Unique card by reference (CardApi first per PR #218, `/api/v2/card/{ref}` fallback). */
   byReference(reference: string, locale = 'en', reminders: ReminderMode = 'printed'): Observable<Card> {
+    const norm = reference.trim().toUpperCase();
     const params: Record<string, string> = { locale };
     if (reminders !== 'printed') params['reminders'] = reminders;
     const cardApi$ = this.http.get<Card>(
@@ -302,9 +303,16 @@ export class CardCatalogService {
     );
     if (!this.baseUrl) return cardApi$;
     const unified$ = this.http
-      .get<CardV2>(`${this.baseUrl}/api/v2/card/${encodeURIComponent(reference.trim().toUpperCase())}`)
+      .get<CardV2>(`${this.baseUrl}/api/v2/card/${encodeURIComponent(norm)}`)
       .pipe(map(toCard));
-    return cardApi$.pipe(catchError(() => unified$));
+    return cardApi$.pipe(
+      catchError((err: unknown) => {
+        if (!isUniqueReference(norm) && err instanceof HttpErrorResponse && err.status === 404) {
+          return throwError(() => err);
+        }
+        return unified$;
+      }),
+    );
   }
 
   /**

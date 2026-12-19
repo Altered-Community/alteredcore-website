@@ -583,7 +583,7 @@ export class CardDetailPage {
       }
       if (isNewRef) this.card.set(null);
       const status = (err as { status?: number } | null)?.status;
-      if (status !== undefined && status !== 404) {
+      if (status !== undefined && status !== 404 && status !== 400) {
         this.loadError.set(true);
       } else {
         this.notFound.set(true);

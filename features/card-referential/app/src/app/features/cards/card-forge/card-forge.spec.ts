@@ -585,4 +585,182 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     expect(comp.previewStatusLabel()).toBe('Visuel à régénérer');
     expect(comp.previewStatusTone()).toBe('orange');
   });
+
+  const matrixCases: {
+    isPublic: boolean;
+    visualsStale: boolean;
+    familyDraftCount: number;
+    role: 'readonly' | 'editor' | 'publisher';
+    canEdit: boolean;
+    canPublish: boolean;
+  }[] = [];
+  for (const isPublic of [false, true]) {
+    for (const visualsStale of [false, true]) {
+      for (const familyDraftCount of [0, 2]) {
+        for (const [role, canEdit, canPublish] of [
+          ['readonly', false, false],
+          ['editor', true, false],
+          ['publisher', true, true],
+        ] as const) {
+          matrixCases.push({ isPublic, visualsStale, familyDraftCount, role, canEdit, canPublish });
+        }
+      }
+    }
+  }
+
+  it.each(matrixCases)(
+    'visibility matrix: isPublic=$isPublic visualsStale=$visualsStale drafts=$familyDraftCount role=$role',
+    async ({ isPublic, visualsStale, familyDraftCount, canEdit, canPublish }) => {
+      const store = TestBed.inject(ReferentialStore);
+      const ctx = store.context()!;
+      store.context.set({
+        ...ctx,
+        sections: {
+          ...ctx.sections,
+          cards: { access: true, canEdit, canPublish },
+        },
+      });
+
+      const fam = makeFamily();
+      const pr = makePrint({ isPublic, visualsStale });
+      getFamily.mockResolvedValue({
+        family: fam,
+        prints: [pr],
+        statuses: { [pr.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
+        uniqueCount: 0,
+      });
+      getCard.mockResolvedValue(makeDetail(pr, fam));
+      getHistory.mockResolvedValue({ total: familyDraftCount, page: 1, pageSize: 1, draftCount: familyDraftCount, items: [] });
+
+      const fixture = await mountForge();
+      fixture.detectChanges();
+
+      const comp = fixture.componentInstance as unknown as {
+        printChipTag: (p: CardPrint) => { label: string; title: string } | null;
+        previewStatusLabel: () => string;
+        previewStatusTone: () => 'green' | 'orange' | 'neutral';
+      };
+      const root: HTMLElement = fixture.nativeElement;
+
+      // Chip tag: Brouillon iff !isPublic
+      const chip = root.querySelector('.cr-variant-bar .ac-chip');
+      expect(chip).not.toBeNull();
+      if (!isPublic) {
+        expect(comp.printChipTag(pr)?.label).toBe('Brouillon');
+        expect(chip!.textContent).toContain('Brouillon');
+      } else {
+        expect(comp.printChipTag(pr)).toBeNull();
+        expect(chip!.textContent).not.toContain('Brouillon');
+        expect(chip!.textContent).not.toContain('Draft');
+      }
+
+      // Preview status badge: visualsStale takes precedence over draft/public
+      const expectedLabel = visualsStale ? 'Visuel à régénérer' : isPublic ? 'Publiée' : 'Brouillon';
+      const expectedTone = visualsStale ? 'orange' : isPublic ? 'green' : 'neutral';
+      expect(comp.previewStatusLabel()).toBe(expectedLabel);
+      expect(comp.previewStatusTone()).toBe(expectedTone);
+
+      // Admin-only draft hint iff !isPublic
+      if (!isPublic) {
+        expect(root.textContent).toContain('visible uniquement dans l’administration');
+      } else {
+        expect(root.textContent).not.toContain('visible uniquement dans l’administration');
+      }
+
+      // Read-only notice iff !canEdit
+      if (!canEdit) {
+        expect(root.textContent).toContain('Lecture seule');
+      } else {
+        expect(root.textContent).not.toContain('Lecture seule');
+      }
+
+      // Publiée checkbox checked === isPublic, disabled === !canPublish
+      const publicCheckbox = root.querySelector<HTMLInputElement>('.cr-level--3 .ac-check input[type="checkbox"]');
+      expect(publicCheckbox).not.toBeNull();
+      expect(publicCheckbox!.checked).toBe(isPublic);
+      expect(publicCheckbox!.disabled).toBe(!canPublish);
+
+      // Quick-add variant buttons iff canEdit
+      const quickAddButtons = root.querySelectorAll('.cr-variant-bar .ac-button');
+      expect(quickAddButtons.length > 0).toBe(canEdit);
+
+      // Historique badge count iff familyDraftCount > 0
+      const historyBadge = root.querySelector('a[href*="cardref-history"] .ac-badge--orange');
+      if (familyDraftCount > 0) {
+        expect(historyBadge?.textContent?.trim()).toBe(String(familyDraftCount));
+      } else {
+        expect(historyBadge).toBeNull();
+      }
+
+      fixture.destroy();
+    },
+  );
+
+  it('switches status, chip pressed state, l3Public, and draft hint cleanly across mixed family prints', async () => {
+    const fam = makeFamily();
+    const draftC = makePrint({ id: 100, reference: 'ALT_CORE_B_AX_04_C', rarityReference: 'C', isPublic: false, visualsStale: false });
+    const pubR1 = makePrint({ id: 101, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R', isPublic: true, visualsStale: false });
+    const staleE = makePrint({ id: 102, reference: 'ALT_CORE_B_AX_04_E', rarityReference: 'E', isPublic: true, visualsStale: true });
+
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [draftC, pubR1, staleE],
+      statuses: {
+        [draftC.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+        [pubR1.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+        [staleE.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+      },
+      uniqueCount: 0,
+    });
+    getCard.mockImplementation(async (ref) => {
+      if (ref === pubR1.reference) return makeDetail(pubR1, fam);
+      if (ref === staleE.reference) return makeDetail(staleE, fam);
+      return makeDetail(draftC, fam);
+    });
+    getHistory.mockResolvedValue({ total: 1, page: 1, pageSize: 1, draftCount: 1, items: [] });
+
+    const fixture = TestBed.createComponent(CardForge);
+    fixture.componentRef.setInput('familyId', fam.id);
+    fixture.componentRef.setInput('initialPrintRef', draftC.reference);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      selectPrint: (ref: string) => Promise<void>;
+      previewStatusLabel: () => string;
+      previewStatusTone: () => 'green' | 'orange' | 'neutral';
+      l3Public: () => boolean;
+    };
+    const root: HTMLElement = fixture.nativeElement;
+    const chips = () => Array.from(root.querySelectorAll<HTMLButtonElement>('.cr-variant-bar .ac-chip'));
+
+    // Initially draft C
+    expect(chips()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(chips()[1].getAttribute('aria-pressed')).toBe('false');
+    expect(chips()[2].getAttribute('aria-pressed')).toBe('false');
+    expect(comp.previewStatusLabel()).toBe('Brouillon');
+    expect(comp.previewStatusTone()).toBe('neutral');
+    expect(comp.l3Public()).toBe(false);
+    expect(root.textContent).toContain('visible uniquement dans l’administration');
+
+    // Switch to published R1
+    await comp.selectPrint(pubR1.reference);
+    fixture.detectChanges();
+    expect(chips()[0].getAttribute('aria-pressed')).toBe('false');
+    expect(chips()[1].getAttribute('aria-pressed')).toBe('true');
+    expect(comp.previewStatusLabel()).toBe('Publiée');
+    expect(comp.previewStatusTone()).toBe('green');
+    expect(comp.l3Public()).toBe(true);
+    expect(root.textContent).not.toContain('visible uniquement dans l’administration');
+
+    // Switch to stale published E
+    await comp.selectPrint(staleE.reference);
+    fixture.detectChanges();
+    expect(chips()[2].getAttribute('aria-pressed')).toBe('true');
+    expect(comp.previewStatusLabel()).toBe('Visuel à régénérer');
+    expect(comp.previewStatusTone()).toBe('orange');
+    expect(comp.l3Public()).toBe(true);
+    expect(root.textContent).not.toContain('visible uniquement dans l’administration');
+  });
 });

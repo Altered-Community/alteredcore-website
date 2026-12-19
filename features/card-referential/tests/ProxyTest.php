@@ -248,3 +248,99 @@ $broken = crResolveSpaManifest($tmpDir, 'cardref-cards', '');
 assertSame(true, is_string($broken['error']) && $broken['error'] !== '', 'spa admin: missing manifest reports error');
 @rmdir($tmpDir . '/dist');
 @rmdir($tmpDir);
+
+// Full 7-role x action RBAC & visibility combinatorics matrix
+$roleMatrix = [
+    'null_group' => [
+        'group'           => null,
+        'super'           => false,
+        'canEditCards'    => false,
+        'canPublishCards' => false,
+        'expectReadable'  => [],
+        'expectEditable'  => [],
+    ],
+    'no_admin_access' => [
+        'group'           => ['can_access_admin' => false, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => true, 'sections' => ['cardref-cards']],
+        'super'           => false,
+        'canEditCards'    => false,
+        'canPublishCards' => false,
+        'expectReadable'  => [],
+        'expectEditable'  => [],
+    ],
+    'cards_readonly' => [
+        'group'           => ['can_access_admin' => true, 'can_edit' => false, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-cards']],
+        'super'           => false,
+        'canEditCards'    => false,
+        'canPublishCards' => false,
+        'expectReadable'  => ['cards'],
+        'expectEditable'  => [],
+    ],
+    'cards_editor' => [
+        'group'           => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-cards']],
+        'super'           => false,
+        'canEditCards'    => true,
+        'canPublishCards' => false,
+        'expectReadable'  => ['cards'],
+        'expectEditable'  => ['cards'],
+    ],
+    'cards_publisher' => [
+        'group'           => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => false, 'sections' => ['cardref-cards']],
+        'super'           => false,
+        'canEditCards'    => true,
+        'canPublishCards' => true,
+        'expectReadable'  => ['cards'],
+        'expectEditable'  => ['cards'],
+    ],
+    'other_section_publisher' => [
+        'group'           => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => true, 'sections' => ['cardref-catalog']],
+        'super'           => false,
+        'canEditCards'    => false,
+        'canPublishCards' => false,
+        'expectReadable'  => ['cards', 'effects', 'catalog', 'lore', 'rulings', 'banlists', 'formats'],
+        'expectEditable'  => ['catalog'],
+    ],
+    'super_admin' => [
+        'group'           => null,
+        'super'           => true,
+        'canEditCards'    => true,
+        'canPublishCards' => true,
+        'expectReadable'  => ['cards', 'effects', 'catalog', 'lore', 'rulings', 'banlists', 'formats'],
+        'expectEditable'  => ['cards', 'effects', 'catalog', 'lore', 'rulings', 'banlists', 'formats'],
+    ],
+];
+
+$actionPayloads = [
+    'draft_create'      => ['raw' => '{"initialPrint":{"isPublic":false}}', 'requestsPublish' => false],
+    'draft_edit_stats'  => ['raw' => '{"stats":{"mainCost":3}}', 'requestsPublish' => false],
+    'unpublish_flag'    => ['raw' => '{"flags":{"isPublic":false}}', 'requestsPublish' => false],
+    'publish_direct'    => ['raw' => '{"flags":{"isPublic":true}}', 'requestsPublish' => true],
+    'publish_nested_ic' => ['raw' => '{"InitialPrint":{"Flags":{"ISPUBLIC":true}}}', 'requestsPublish' => true],
+];
+
+foreach ($roleMatrix as $roleName => $spec) {
+    $caps = crProxyEvaluateActorCapabilities($spec['group'], $spec['super']);
+    assertSame($spec['expectReadable'], $caps['readable'], "matrix {$roleName}: readable domains");
+    assertSame($spec['expectEditable'], $caps['editable'], "matrix {$roleName}: editable domains");
+    assertSame($spec['canPublishCards'], $caps['canPublishCards'], "matrix {$roleName}: canPublishCards");
+
+    $headers = crProxyFormatCapabilityHeaders($caps, true);
+    $expectedReadHeader = 'X-Actor-Readable-Domains: ' . ($spec['expectReadable'] !== [] ? implode(',', $spec['expectReadable']) : 'none');
+    $expectedEditHeader = 'X-Actor-Editable-Domains: ' . ($spec['expectEditable'] !== [] ? implode(',', $spec['expectEditable']) : 'none');
+    $expectedPubHeader  = 'X-Actor-Can-Publish-Cards: ' . ($spec['canPublishCards'] ? 'true' : 'false');
+    assertSame([$expectedReadHeader, $expectedEditHeader, $expectedPubHeader], $headers, "matrix {$roleName}: formatted headers");
+
+    if (!$spec['super']) {
+        assertSame($spec['canEditCards'], crProxyEvaluateWritePerm($spec['group'], 'cardref-cards', false), "matrix {$roleName}: edit perm");
+        assertSame($spec['canPublishCards'], crProxyEvaluateWritePerm($spec['group'], 'cardref-cards', true), "matrix {$roleName}: publish perm");
+    }
+
+    foreach ($actionPayloads as $actionName => $action) {
+        $parsed = crProxyParseAndReencodeWriteJson($action['raw']);
+        assertSame(true, $parsed['ok'], "matrix {$roleName}/{$actionName}: json ok");
+        assertSame($action['requestsPublish'], $parsed['requestsPublish'], "matrix {$roleName}/{$actionName}: requestsPublish");
+        $allowed = $spec['canEditCards'] && (!$action['requestsPublish'] || $spec['canPublishCards']);
+        $evalAllowed = ($spec['super'] || crProxyEvaluateWritePerm($spec['group'], 'cardref-cards', false))
+            && (!$parsed['requestsPublish'] || $spec['super'] || crProxyEvaluateWritePerm($spec['group'], 'cardref-cards', true));
+        assertSame($allowed, $evalAllowed, "matrix {$roleName}/{$actionName}: effective authorization");
+    }
+}
