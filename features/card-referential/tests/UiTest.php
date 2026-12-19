@@ -164,6 +164,9 @@ foreach (['keyword', 'reminder', 'fragmentReminder', 'effectDecomposition'] as $
 $releasesSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/releases.php');
 assertTrue(strpos($releasesSrc, "'ruling'") !== false, 'releases.php CR_ENTITY_TYPES includes ruling');
 assertTrue(strpos($releasesSrc, "'effectDecomposition'") !== false, 'releases.php CR_ENTITY_TYPES includes effectDecomposition');
+assertTrue(!str_contains($releasesSrc, 'autoIndex'), 'releases.php has no autoIndex checkbox, POST read, or payload field');
+assertTrue(!array_key_exists('auto_index_label', $allTexts['en']), 'texts en: auto_index_label removed');
+assertTrue(!array_key_exists('auto_index_label', $allTexts['fr']), 'texts fr: auto_index_label removed');
 
 // WPF-022: crChangeList escapes raw fallback crDate() values and crSafeHttpUrl restricts schemes.
 $html = crChangeList([[

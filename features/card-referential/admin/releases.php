@@ -19,11 +19,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
             $errors[] = $e;
         } else {
             $notes = is_string($_POST['notes'] ?? null) ? trim($_POST['notes']) : '';
-            $autoIndex = !empty($_POST['autoIndex']);
             $allowStaleVisuals = !empty($_POST['allowStaleVisuals']);
             $r = crRequest('POST', '/api/admin/releases', [], [
                 'notes'             => $notes !== '' ? $notes : null,
-                'autoIndex'         => $autoIndex,
                 'allowStaleVisuals' => $allowStaleVisuals,
             ]);
             if ($r['ok']) {
@@ -170,10 +168,6 @@ echo crErrors($errors);
                 <textarea class="ac-textarea" id="cr-notes" name="notes" rows="3" maxlength="2000" aria-describedby="cr-notes-hint"></textarea>
                 <p class="ac-field__hint" id="cr-notes-hint"><?= h(crT('release_notes_hint')) ?></p>
             </div>
-            <label class="ac-check">
-                <input type="checkbox" name="autoIndex" value="1" checked>
-                <span><?= h(crT('auto_index_label')) ?></span>
-            </label>
             <?php if ($staleCount > 0): ?>
             <label class="ac-check">
                 <input type="checkbox" name="allowStaleVisuals" value="1">
