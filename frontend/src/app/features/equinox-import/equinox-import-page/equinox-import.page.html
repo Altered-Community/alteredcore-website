@@ -4,6 +4,6 @@
   </header>
 
   <section class="ac-card equinox-card">
-    <app-equinox-import (signIn)="auth.login('/pages/equinox-import')" (closed)="backToDecks()" />
+    <app-equinox-import (busy)="importBusy.set($event)" (signIn)="auth.login('/pages/equinox-import')" (closed)="backToDecks()" />
   </section>
 </div>

@@ -1,0 +1,19 @@
+# Block all direct HTTP access to Docker configs and seed scripts.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order Deny,Allow
+    Deny from all
+</IfModule>
+
+# Local stack seed.php stores logo_path = 'docker/stack/reunion-logo.png'.
+<Files "reunion-logo.png">
+    <IfModule mod_authz_core.c>
+        Require all granted
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Allow from all
+    </IfModule>
+</Files>

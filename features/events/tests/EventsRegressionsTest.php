@@ -118,6 +118,7 @@ try {
     $negPath = rePhysTzNegativeCachePath();
     @unlink($negPath);
     reNominatimConsumeBudget(5, true);
+    reNominatimConsumeGlobalQuota(null, 10, 30, 1, true);
     $httpCalls = 0;
     AcServiceClient::setDefault(new AcServiceClient(
         static function (AcHttpRequest $req) use (&$httpCalls): AcHttpResponse {
@@ -237,19 +238,20 @@ assertSame('', $badTypesNorm['name'], 'PFB-003: non-scalar name coerced to empty
 assertSame(null, $badTypesNorm['deck_format'], 'PFB-003: non-scalar deck_format coerced to null');
 assertSame('', reBgaDeckFormatLabel(['nested']), 'PFB-003: reBgaDeckFormatLabel handles array without TypeError');
 
-$bgaPath = reGetBgaJsonPath();
-$bgaBackup = is_file($bgaPath) ? file_get_contents($bgaPath) : false;
+$tmpBgaDir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'ac-re-bga-' . bin2hex(random_bytes(4));
+$bgaPath   = $tmpBgaDir . DIRECTORY_SEPARATOR . 'bga-tournaments.json';
+@mkdir($tmpBgaDir, 0755, true);
+$bgaSeed   = json_encode(['scraped_at' => '2026-01-01', 'tournaments' => [['id' => '999', 'name' => 'Seed']]], JSON_PRETTY_PRINT);
+file_put_contents($bgaPath, $bgaSeed);
 try {
     // Corrupt non-scalar field rejected BEFORE modifying disk.
     $corrupt = json_encode([
         'scraped_at'  => '2026-12-06',
         'tournaments' => [['id' => '1', 'name' => 'Ok', 'deck_format' => ['bad' => true]]],
     ]);
-    $corruptRes = reSaveBgaTournamentsJsonFile((string)$corrupt);
+    $corruptRes = reSaveBgaTournamentsJsonFile((string)$corrupt, $bgaPath);
     assertSame(false, $corruptRes['ok'], 'PFB-003: rejects non-scalar deck_format before writing');
-    if ($bgaBackup !== false) {
-        assertSame($bgaBackup, file_get_contents($bgaPath), 'PFB-003: disk file untouched after rejected upload');
-    }
+    assertSame($bgaSeed, file_get_contents($bgaPath), 'PFB-003: disk file untouched after rejected upload');
 
     // scraped_at + list (without tournaments) succeeds and canonicalizes to tournaments.
     $listPayload = json_encode([
@@ -257,21 +259,20 @@ try {
         'timezone'   => 'America/New_York',
         'list'       => [['id' => '42', 'name' => 'List Cup', 'series' => 'S', 'deck_format' => 'Standard']],
     ]);
-    $listRes = reSaveBgaTournamentsJsonFile((string)$listPayload);
+    $listRes = reSaveBgaTournamentsJsonFile((string)$listPayload, $bgaPath);
     assertSame(['ok' => true, 'count' => 1], $listRes, 'PFB-003: scraped_at + list succeeds without count(null) TypeError');
     $savedDoc = json_decode((string)file_get_contents($bgaPath), true);
     assertSame(1, count($savedDoc['tournaments'] ?? []), 'PFB-003: list canonicalized into top-level tournaments');
 
     // PFB-011: reSaveBgaScrapedData preserves existing root `timezone` instead of injecting `datetime_timezone`.
-    $tzRes = reSaveBgaScrapedData(['timezone' => 'UTC', 'tournaments' => [['id' => '42', 'name' => 'UTC Cup']]]);
+    $tzRes = reSaveBgaScrapedData(['timezone' => 'UTC', 'tournaments' => [['id' => '42', 'name' => 'UTC Cup']]], $bgaPath);
     assertSame(true, $tzRes['ok'], 'PFB-011: reSaveBgaScrapedData succeeds');
     $tzDoc = json_decode((string)file_get_contents($bgaPath), true);
     assertSame('UTC', $tzDoc['timezone'] ?? null, 'PFB-011: root timezone preserved');
     assertTrue(!isset($tzDoc['datetime_timezone']), 'PFB-011: does not overwrite root timezone with datetime_timezone');
 } finally {
-    if ($bgaBackup !== false) {
-        file_put_contents($bgaPath, $bgaBackup);
-    }
+    @unlink($bgaPath);
+    @rmdir($tmpBgaDir);
 }
 
 // ── PFB-012: reFormatDate does not shift hours into server default timezone ──

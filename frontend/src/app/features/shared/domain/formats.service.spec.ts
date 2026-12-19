@@ -15,17 +15,20 @@ const STANDARD: FormatRules = {
 };
 
 describe('FormatsService', () => {
-  it('tracks loaded state and indexes format rules by code', () => {
+  it('tracks loaded state and indexes format rules by code', async () => {
     const formats$ = new Subject<FormatRules[]>();
     TestBed.configureTestingModule({
       providers: [{ provide: DecksApiService, useValue: { formats: () => formats$ } }],
     });
     const service = TestBed.inject(FormatsService);
+    TestBed.tick();
 
     expect(service.loaded()).toBe(false);
     expect(service.rulesFor('standard')).toBeNull();
 
     formats$.next([STANDARD]);
+    await Promise.resolve();
+    TestBed.tick();
     expect(service.loaded()).toBe(true);
     expect(service.rulesFor('standard')).toEqual(STANDARD);
     expect(service.rulesFor('unknown')).toBeNull();
@@ -38,8 +41,10 @@ describe('FormatsService', () => {
       providers: [{ provide: DecksApiService, useValue: { formats: () => throwError(() => new Error('offline')) } }],
     });
     const service = TestBed.inject(FormatsService);
+    TestBed.tick();
 
     expect(service.loaded()).toBe(true);
+    expect(service.error()).toBe(true);
     expect(service.rulesFor('standard')).toBeNull();
   });
 });

@@ -197,6 +197,23 @@ jobs:
       - name: Verify committed bundle is up to date
         run: test -z "$(git status --porcelain -- shared/card-renderer/dist assets/js/card-renderer/altered-card.js)"
 
+  card-referential-app:
+    name: Card referential admin SPA
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: features/card-referential/app/package-lock.json
+      - name: Install, lint, test, and build
+        working-directory: features/card-referential/app
+        run: npm ci && npm run lint && npm test && npm run build
+      - name: Verify committed dist is up to date
+        run: git diff --exit-code -- features/card-referential/dist
+
   frontend:
     name: Front-end (Angular 22 SPA)
     needs: plan
@@ -287,6 +304,10 @@ jobs:
           while [ ! -f "$RUNNER_TEMP/frontends.exit" ]; do sleep 2; done
           cat "$RUNNER_TEMP/frontends.log"
           exit "$(cat "$RUNNER_TEMP/frontends.exit")"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package-lock.json') }}
       - name: Install Playwright
         working-directory: tests/e2e
         run: npm ci && npx playwright install --with-deps chromium
@@ -413,7 +434,7 @@ jobs:
   result:
     # Single check to require in branch protection.
     name: Plugins CI
-    needs: [plan, php, node, card-renderer, frontend, e2e]
+    needs: [plan, php, node, card-renderer, card-referential-app, frontend, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:

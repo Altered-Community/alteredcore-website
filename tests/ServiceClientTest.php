@@ -1,6 +1,7 @@
 <?php
 // Tests for includes/service-client.php (AcServiceClient, AcHttpRequest, AcHttpResponse).
 require_once dirname(__DIR__) . '/includes/service-client.php';
+require_once dirname(__DIR__) . '/includes/safe-url.php';
 
 // 1. 2xx JSON response + bearer header + session lock release before transport
 $events = [];
@@ -244,3 +245,72 @@ assertSame(
     $multiSeen,
     'sendMulti never dispatches private request without token to transport'
 );
+
+// 7. Unified SSRF validator (includes/safe-url.php) + AcHttpRequest::$resolvePins
+assertSame(true,  acIsPublicIp('93.184.216.34'), 'safe-url: public IPv4 allowed');
+assertSame(true,  acIsPublicIp('2606:2800:220:1:248:1893:25c8:1946'), 'safe-url: public IPv6 allowed');
+assertSame(false, acIsPublicIp('0.0.0.0'), 'safe-url: 0.0.0.0/8 rejected');
+assertSame(false, acIsPublicIp('0.1.2.3'), 'safe-url: 0.1.2.3 in 0.0.0.0/8 rejected');
+assertSame(false, acIsPublicIp('127.0.0.1'), 'safe-url: loopback IPv4 rejected');
+assertSame(false, acIsPublicIp('10.0.0.1'), 'safe-url: RFC 1918 10/8 rejected');
+assertSame(false, acIsPublicIp('172.16.0.1'), 'safe-url: RFC 1918 172.16/12 rejected');
+assertSame(false, acIsPublicIp('192.168.1.1'), 'safe-url: RFC 1918 192.168/16 rejected');
+assertSame(false, acIsPublicIp('169.254.169.254'), 'safe-url: link-local metadata IP rejected');
+assertSame(false, acIsPublicIp('100.64.0.1'), 'safe-url: CGNAT 100.64/10 rejected');
+assertSame(false, acIsPublicIp('198.18.0.1'), 'safe-url: benchmark 198.18/15 rejected');
+assertSame(false, acIsPublicIp('198.19.255.254'), 'safe-url: benchmark 198.19/15 rejected');
+assertSame(false, acIsPublicIp('224.0.0.1'), 'safe-url: multicast >=224.0.0.0 rejected');
+assertSame(false, acIsPublicIp('240.0.0.1'), 'safe-url: reserved >=240.0.0.0 rejected');
+assertSame(false, acIsPublicIp('::'), 'safe-url: IPv6 unspecified rejected');
+assertSame(false, acIsPublicIp('::1'), 'safe-url: IPv6 loopback rejected');
+assertSame(false, acIsPublicIp('::ffff:127.0.0.1'), 'safe-url: dotted-quad IPv4-mapped loopback rejected');
+assertSame(false, acIsPublicIp('::ffff:7f00:1'), 'safe-url: hex IPv4-mapped loopback rejected');
+assertSame(false, acIsPublicIp('::ffff:100.64.0.1'), 'safe-url: IPv4-mapped CGNAT rejected');
+assertSame(false, acIsPublicIp('::ffff:a9fe:a9fe'), 'safe-url: hex IPv4-mapped metadata IP rejected');
+assertSame(false, acIsPublicIp('fc00::1'), 'safe-url: IPv6 ULA fc00::/7 rejected');
+assertSame(false, acIsPublicIp('fd12:3456::1'), 'safe-url: IPv6 ULA fd00::/8 rejected');
+assertSame(false, acIsPublicIp('fe80::1'), 'safe-url: IPv6 link-local fe80::/10 rejected');
+assertSame(false, acIsPublicIp('ff02::1'), 'safe-url: IPv6 multicast ff00::/8 rejected');
+assertSame(false, acIsPublicIp('64:ff9b::7f00:1'), 'safe-url: NAT64 embedded loopback rejected');
+assertSame(true,  acIsPublicIp('::ffff:93.184.216.34'), 'safe-url: IPv4-mapped public IP allowed');
+
+$dualStack = acResolveSafeUrl(
+    'https://api.example.com/feed.xml',
+    ['https'],
+    [443],
+    false,
+    static fn(string $h): array => ['2606:2800:220:1:248:1893:25c8:1946', '93.184.216.34']
+);
+assertSame(['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'], $dualStack !== null ? array_reverse($dualStack['ips']) : null, 'safe-url: keeps both A and AAAA public IPs');
+assertSame(
+    ['api.example.com:443:93.184.216.34,[2606:2800:220:1:248:1893:25c8:1946]'],
+    $dualStack['resolvePins'] ?? null,
+    'safe-url: resolvePins puts IPv4 first and brackets IPv6'
+);
+assertSame(
+    null,
+    acResolveSafeUrl('https://rebind.example.com/', ['https'], [443], false, static fn(): array => ['93.184.216.34', '::ffff:7f00:1']),
+    'safe-url: mixed public + hex IPv4-mapped loopback fails closed'
+);
+
+$defaultReq = new AcHttpRequest('GET', 'https://api.example.com/test');
+assertSame([], $defaultReq->resolvePins, 'AcHttpRequest::$resolvePins defaults to empty array');
+
+$pinnedReq = new AcHttpRequest(
+    'GET',
+    'https://api.example.com/test',
+    [],
+    null,
+    10,
+    5,
+    false,
+    null,
+    null,
+    true,
+    true,
+    false,
+    AcHttpRequest::DEFAULT_MAX_RESPONSE_BYTES,
+    ['api.example.com:443:93.184.216.34']
+);
+assertSame(['api.example.com:443:93.184.216.34'], $pinnedReq->resolvePins, 'AcHttpRequest::$resolvePins preserves CURLOPT_RESOLVE entries');
+assertSame(true, (new ReflectionProperty(AcHttpRequest::class, 'resolvePins'))->isReadOnly(), 'AcHttpRequest::$resolvePins is readonly');

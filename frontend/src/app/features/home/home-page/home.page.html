@@ -27,7 +27,7 @@
       @if (d.banner.bgImageUrl) {
         <div class="hero-overlay"></div>
       }
-      <div class="hero-content container">
+      <div class="hero-content home-container">
         <h1>{{ d.banner.title }}</h1>
         <p>{{ d.banner.subtitle }}</p>
         @if (showBannerCta()) {
@@ -50,7 +50,7 @@
         [class.ac-notice--neutral]="tone === 'neutral'"
         [attr.role]="tone === 'danger' ? 'alert' : 'status'"
       >
-        <div class="container home-announcement-inner">
+        <div class="home-container home-announcement-inner">
           @if (ann.icon) {
             <ac-icon [name]="ann.icon" [size]="20" />
           }
@@ -79,7 +79,7 @@
     }
   </div>
 
-  <div class="container home-sections">
+  <div class="home-container home-sections">
     @if (d.showNewsletter) {
       <section class="ac-card home-newsletter" aria-labelledby="home-nl-title">
         <div class="home-newsletter__copy">

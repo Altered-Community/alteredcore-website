@@ -4,18 +4,54 @@ Options -Indexes
 <IfModule mod_headers.c>
     Header unset X-Content-Type-Options
     Header always set X-Content-Type-Options "nosniff"
-    Header setifempty Referrer-Policy "strict-origin-when-cross-origin"
-    Header setifempty X-Frame-Options "SAMEORIGIN"
-    Header setifempty Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    Header always setifempty Referrer-Policy "strict-origin-when-cross-origin"
+    Header always setifempty X-Frame-Options "SAMEORIGIN"
+    Header always setifempty Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' https: data:; connect-src 'self' https:; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+    Header always setifempty Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+    <IfModule mod_setenvif.c>
+        SetEnvIfNoCase X-Forwarded-Proto "^https$" AC_HTTPS=1
+    </IfModule>
+    Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+    Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains" env=AC_HTTPS
+    <FilesMatch "\.(?i)(?:woff2?|ttf|otf|eot)$">
+        Header always setifempty Cache-Control "public, max-age=2592000"
+    </FilesMatch>
+    <If "%{QUERY_STRING} =~ /(?:^|&)v=/ && %{REQUEST_URI} =~ /\.(?:css|js|mjs)$/i">
+        Header always setifempty Cache-Control "public, max-age=604800"
+    </If>
 </IfModule>
+
+<FilesMatch "^(?:config(?:\.local)?\.php(?:\.example)?|Dockerfile|docker-compose.*\.yml|package(?:-lock)?\.json|composer\.(?:json|lock))$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Deny,Allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<FilesMatch "\.(?i)(?:md|lock|log|bak|sql|py)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order Deny,Allow
+        Deny from all
+    </IfModule>
+</FilesMatch>
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Block direct external access to internal routers, auth helpers, runtime logs, and deploy metadata
-    RewriteRule ^(?:logs|\.deploy-hashes|\.deploy-backups)(?:/|$) - [F,L]
-    RewriteCond %{THE_REQUEST} \s/+[^\s?]*(?:includes/_api_router|api/v1/site/_router|api/v1/services/proxy|auth/_local-helpers)(?:\.php)?(?:[\s?/]|$) [NC]
-    RewriteRule ^ - [F,L]
+    # Block direct external access to dotfiles, internal routers, auth helpers, runtime logs, deploy metadata, and non-public dirs
+    RewriteRule (?:^|/)\. - [F,L]
+    RewriteRule ^(?:logs|\.deploy-hashes|\.deploy-backups|data|tests|tools|shared|sql)(?:/|$) - [F,L,NC]
+    # Keep docker/stack/reunion-logo.png reachable for local stack seed.php while denying all other docker/ paths.
+    RewriteRule ^docker/(?!stack/reunion-logo\.png$) - [F,L,NC]
+    RewriteRule ^docker$ - [F,L,NC]
+    RewriteCond %{ENV:REDIRECT_STATUS} ^$
+    RewriteRule ^(?:includes/_api_router|api/v1/site/_router|api/v1/services/proxy|auth/_local-helpers)(?:\.php)?(?:/|$) - [F,L,NC]
 
     # Raw PHP endpoints under /pages/ (must win even if stale files exist)
     RewriteRule ^pages/rss/?$ pages/rss.php [QSA,L]
@@ -34,7 +70,7 @@ Options -Indexes
 
     # Authenticated service relay for SPA front-ends: /api/v1/services/{service}/{path}
     # No QSA: the relay forwards the client's query string as is, from REQUEST_URI.
-    RewriteRule ^api/v1/services/([a-z0-9-]+)/(.*)$ api/v1/services/proxy.php?_service=$1&_path=$2 [B,L]
+    RewriteRule ^api/v1/services/([a-z0-9-]+)/(.*)$ api/v1/services/proxy.php?_service=$1&_path=$2 [B,L,E=AC_PROXY_SERVICE:$1,E=AC_PROXY_PATH:$2]
 
     # Legacy /papi/ plugin API alias: preserve shared links while routing any domain/endpoint
     RewriteCond %{REQUEST_FILENAME} !-f
@@ -82,5 +118,6 @@ Options -Indexes
     # All other extensionless URLs get .php appended directly (e.g. /auth/*, /admin/*)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME}.php -f
     RewriteRule ^([^.]+?)/?$ $1.php [L]
 </IfModule>

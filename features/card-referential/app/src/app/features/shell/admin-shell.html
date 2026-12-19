@@ -52,7 +52,15 @@
   <ac-confirm-dialog />
 
   @if (toast.current(); as t) {
-    <div class="ac-toast" role="status" aria-live="polite">
+    <div
+      class="ac-toast"
+      role="status"
+      aria-live="polite"
+      (pointerenter)="toast.pause()"
+      (pointerleave)="toast.resume()"
+      (focusin)="toast.pause()"
+      (focusout)="toast.resume()"
+    >
       <span class="ac-toast__message">
         <ac-icon [name]="t.tone === 'danger' ? 'circle-alert' : 'circle-check'" [size]="16" />
         <span>{{ t.text }}</span>

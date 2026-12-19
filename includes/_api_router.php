@@ -1,5 +1,9 @@
 <?php
 // Feature API router — blocked from direct access by includes/.htaccess.
+if (PHP_SAPI !== 'cli' && empty($_SERVER['REDIRECT_STATUS'])) {
+    http_response_code(403);
+    exit;
+}
 // Reached via: /api/{domain}/{endpoint}
 // Rewritten by .htaccess with ?_domain=&_endpoint= query params.
 require_once __DIR__ . '/functions.php';

@@ -14,12 +14,14 @@ describe('site-route', () => {
     expect(resolveSiteRoute('', '')).toBeNull();
   });
 
-  it('respects baseUrl path boundaries and exact /admin prefix', () => {
+  it('respects baseUrl path boundaries, restricts to SPA routes, and strips .php on /pages/', () => {
     expect(resolveSiteRoute('/app/pages/cards', '/app', [])).toBe('/pages/cards');
-    expect(resolveSiteRoute('/apple/pages/cards', '/app', [])).toBe('/apple/pages/cards');
+    expect(resolveSiteRoute('/app/pages/cards.php?set=CORE', '/app', [])).toBe('/pages/cards?set=CORE');
+    expect(resolveSiteRoute('/index.php', '', [])).toBe('/index.php');
+    expect(resolveSiteRoute('/apple/pages/cards', '/app', [])).toBeNull();
     expect(resolveSiteRoute('/admin', '', [])).toBeNull();
     expect(resolveSiteRoute('/admin/users', '', [])).toBeNull();
-    expect(resolveSiteRoute('/administrator-guide', '', [])).toBe('/administrator-guide');
+    expect(resolveSiteRoute('/administrator-guide', '', [])).toBeNull();
     expect(resolveSiteRoute('/auth/keycloak-login', '', [])).toBeNull();
   });
 

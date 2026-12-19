@@ -1009,13 +1009,13 @@ function deckImageCacheDir(?string $overrideDir = null): ?string {
 
 /**
  * Max on-disk cache TTL in seconds for public deck preview JPEGs before
- * revalidating visibility/existence against the Decks API (default 24h; 0 disables cache reuse).
+ * revalidating visibility/existence against the Decks API (default 5 min; 0 disables cache reuse).
  */
 function deckImageCacheTtl(): int {
     if (defined('DECK_IMAGE_CACHE_TTL')) {
         return max(0, (int)DECK_IMAGE_CACHE_TTL);
     }
-    return 86400;
+    return 300;
 }
 
 /** True when `$file` exists and is younger than `$ttl` seconds. */

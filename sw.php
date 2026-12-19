@@ -50,10 +50,11 @@ $_swConfig = [
 
 const CONFIG = <?= json_encode($_swConfig, JSON_UNESCAPED_SLASHES) ?>;
 
-const PRECACHE = 'ac-precache-' + CONFIG.version;
-const RUNTIME  = 'ac-runtime-' + CONFIG.version;
-const CDN      = 'ac-cdn-v1'; // pinned-version URLs never change content: kept across deploys
-const KEEP     = [PRECACHE, RUNTIME, CDN];
+const PRECACHE  = 'ac-precache-' + CONFIG.version;
+const RUNTIME   = 'ac-runtime-' + CONFIG.version;
+const IMMUTABLE = 'ac-immutable-' + CONFIG.version;
+const CDN       = 'ac-cdn-v1'; // pinned-version URLs never change content: kept across deploys
+const KEEP      = [PRECACHE, RUNTIME, IMMUTABLE, CDN];
 const RUNTIME_MAX_ENTRIES = 200;
 const CDN_MAX_ENTRIES     = 60;
 
@@ -157,13 +158,12 @@ async function networkOrOffline(req) {
 
 async function cacheFirstImmutable(event) {
     const req = event.request;
-    const cache = await caches.open(RUNTIME);
+    const cache = await caches.open(IMMUTABLE);
     const cached = await cache.match(req);
     if (cached) return cached;
     const res = await fetch(req);
     if (isCacheableResponse(res, true)) {
         await cache.put(req, res.clone());
-        event.waitUntil(trimCache(RUNTIME, RUNTIME_MAX_ENTRIES));
     }
     return res;
 }
@@ -187,8 +187,10 @@ async function networkFirst(event) {
 
 async function staleWhileRevalidate(event) {
     const req = event.request;
+    const precache = await caches.open(PRECACHE);
+    const precached = await precache.match(req);
     const cache = await caches.open(RUNTIME);
-    const cached = await cache.match(req);
+    const cached = precached || await cache.match(req);
     const update = fetch(req).then(async (res) => {
         if (isCacheableResponse(res, true)) {
             await cache.put(req, res.clone());

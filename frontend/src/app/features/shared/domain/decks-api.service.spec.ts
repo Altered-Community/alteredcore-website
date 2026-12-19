@@ -13,11 +13,15 @@ describe('DecksApiService.listAllMine', () => {
   let api: DecksApiService;
 
   beforeEach(() => {
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     api = TestBed.inject(DecksApiService);
   });
-  afterEach(() => http.verify());
+  afterEach(() => {
+    resetRuntimeConfigForTests();
+    http.verify();
+  });
 
   const expectPage = (page: number) =>
     http.expectOne((r) => r.url === `${api.baseUrl}/api/decks` && r.params.get('page') === String(page) && r.params.get('itemsPerPage') === '2');
@@ -75,7 +79,7 @@ describe('DecksApiService.mineIds', () => {
   let api: DecksApiService;
 
   beforeEach(() => {
-    setRuntimeConfigForTests({ baseUrl: '' });
+    setRuntimeConfigForTests({ baseUrl: '', services: { decks: '/api/v1/services/decks' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     api = TestBed.inject(DecksApiService);

@@ -105,9 +105,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (empty($errors)) {
             // Images pasted from elsewhere (Google Docs…) are copied into uploads/editor/.
+            // Release PHP session lock before blocking outbound HTTP downloads.
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
             $failedImages = 0;
             $data['content_en'] = importExternalImages($data['content_en'], $failedImages);
             $data['content_fr'] = importExternalImages($data['content_fr'], $failedImages);
+            if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+                session_start();
+            }
 
             // Slug: generate if new, or if existing article has no slug yet
             $needSlug = false;

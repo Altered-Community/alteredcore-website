@@ -18,7 +18,7 @@ function renderStartupFallback(uiLang: 'en' | 'fr'): void {
       : 'The application failed to start. Reload the page to try again.';
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'btn btn-sm btn-secondary';
+  btn.className = 'ac-button ac-button--sm ac-button--secondary';
   btn.textContent = uiLang === 'fr' ? 'Recharger' : 'Reload';
   btn.addEventListener('click', () => location.reload());
   box.append(msg, btn);

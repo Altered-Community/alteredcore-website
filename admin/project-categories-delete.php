@@ -4,6 +4,10 @@ require_once dirname(__DIR__) . '/includes/functions.php';
 requireAdmin();
 $adminSection = 'project-categories';
 adminSetSection('project-categories');
+if (!adminHasSection($adminSection) || !adminCanDelete()) {
+    flash('You do not have permission to delete.', 'error');
+    redirect(BASE_URL . '/admin/project-categories');
+}
 
 $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 if (!$id) {

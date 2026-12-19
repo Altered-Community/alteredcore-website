@@ -5,9 +5,9 @@ require_once __DIR__ . '/includes/header.php';
 
 $db = getDB();
 
-// Auto-seed sidebar nav button if none exists
+// Auto-seed sidebar nav button if none exists (skip writes on read-only / preview sessions)
 $hasSidebarBtn = (int)$db->query(q("SELECT COUNT(*) FROM {nav_items} WHERE is_sidebar_toggle = 1"))->fetchColumn();
-if (!$hasSidebarBtn) {
+if (!$hasSidebarBtn && !saIsPreviewingGroup() && (adminIsTrueSuperAdmin() || adminCanCreate() || adminCanEdit())) {
     $db->prepare(q(
         "INSERT INTO {nav_items} (label_en, label_fr, url, icon, sort_order, is_visible, is_sidebar_toggle)
          VALUES ('Menu', 'Menu', '#', 'fa-solid fa-bars-staggered', 999, 1, 1)"

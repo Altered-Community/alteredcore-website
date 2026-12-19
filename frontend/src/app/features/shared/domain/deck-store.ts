@@ -1,5 +1,5 @@
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Observable, Subscription, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, finalize, map, switchMap } from 'rxjs/operators';
@@ -76,7 +76,7 @@ export class DeckStore {
   private readonly editedDeckSeq = new Map<string, number>();
   /** Local guest deck IDs awaiting confirmation of the catch-up `PATCH` after `moveToAccount()` with in-flight edits. */
   private readonly pendingGuestCleanup = new Map<string, string>();
-  private lastAuthUser: string | null | undefined = undefined;
+  private deletingId: string | null = null;
   private readonly migratingState = signal(false);
   /** `true` while `moveToAccount()` `POST /api/decks` is in flight. */
   readonly migrating = this.migratingState.asReadonly();
@@ -103,10 +103,14 @@ export class DeckStore {
 
   /** Id of the server deck to fetch; `null` for guest decks and new decks (resource idle). */
   private readonly serverId = signal<string | null>(null);
-  /** Switching id cancels the in-flight request, so a late response never overwrites the current deck. */
+  /** Switching id or auth session cancels the in-flight request, so a late response never overwrites the current deck. */
   private readonly serverDeck = rxResource({
-    params: () => this.serverId() ?? undefined,
-    stream: ({ params: id }) => this.decksApi.get(id, uiLocale()),
+    params: () => {
+      const id = this.serverId();
+      if (!id) return undefined;
+      return { id, user: this.auth.isLoggedIn() ? this.auth.username() : null };
+    },
+    stream: ({ params: { id } }) => this.decksApi.get(id, uiLocale()),
   });
 
   readonly loading = computed(() => this.serverDeck.isLoading());
@@ -181,7 +185,7 @@ export class DeckStore {
     stream: () => this.decksApi.mineIds(),
   });
   /** Decks created on the account from this tab: theirs before the account list is refetched. */
-  private readonly createdIds = signal<ReadonlySet<string>>(new Set());
+  private readonly createdIds = this.decksApi.createdIds;
   /**
    * The open deck belongs to the user: `true` for guest decks, `null` while the deck opens (the store holds an empty guest
    * deck meanwhile) or the account list loads.
@@ -203,6 +207,10 @@ export class DeckStore {
   readonly lastChange = signal<DeckLastChange | null>(null);
 
   constructor() {
+    this.decksApi.deckMutated$.pipe(takeUntilDestroyed()).subscribe((id) => {
+      if (this.deletingId === id) return;
+      this.invalidate(id);
+    });
     effect(() => {
       const err = this.serverDeck.error();
       if (err) {
@@ -218,15 +226,19 @@ export class DeckStore {
       const deck = this.serverDeck.value();
       untracked(() => this.apply({ ...deck, guest: false }));
     });
-    effect(() => {
-      const user = this.auth.isLoggedIn() ? this.auth.username() : null;
-      untracked(() => {
-        if (this.lastAuthUser !== undefined && this.lastAuthUser !== user) {
-          this.createdIds.set(new Set());
-        }
-        this.lastAuthUser = user;
-      });
-    });
+  }
+
+  /**
+   * Invalidates cached state for `deckId` after an external mutation (e.g. adding a card from
+   * `CardDetailPage`), forcing a refetch when next loaded or immediately if cleanly open.
+   */
+  invalidate(deckId: string): void {
+    if (this.loadedId === deckId) {
+      this.loadedId = null;
+      if (this.serverId() === deckId && !this.dirty()) {
+        this.serverDeck.reload();
+      }
+    }
   }
 
   quantityOf(reference: string): number {
@@ -285,7 +297,6 @@ export class DeckStore {
       map((created) => {
         this.autosave.setSaving(false);
         const deck: Deck = { ...created, hero: created.hero ?? plainHero(input.hero), deckCards: created.deckCards ?? [heroLine(input.hero)], guest: false };
-        this.createdIds.update((ids) => new Set([...ids, deck.id]));
         this.serverId.set(null);
         this.apply(deck);
         return deck;
@@ -331,6 +342,9 @@ export class DeckStore {
     }
     this.reset();
     this.deckId.set(id);
+    if (this.mineWanted() && this.mineIds.error()) {
+      this.mineIds.reload();
+    }
     // Same id after an error or a reset: the params do not change, so refetch explicitly.
     if (this.serverId() === id) this.serverDeck.reload();
     else this.serverId.set(id);
@@ -513,10 +527,7 @@ export class DeckStore {
       ...this.printModel.writeCards(this.shownLines(), this.owned() === true),
     };
     return this.decksApi.create(body).pipe(
-      map((created) => {
-        this.createdIds.update((ids) => new Set([...ids, created.id]));
-        return created.id;
-      }),
+      map((created) => created.id),
       catchError((err: unknown) => throwError(() => new Error(apiErrorMessage(err, duplicateErrorHead)))),
     );
   }
@@ -572,8 +583,10 @@ export class DeckStore {
       return of(true);
     }
     this.actionError.set(null);
+    this.deletingId = id;
     return this.decksApi.delete(id).pipe(
       map(() => {
+        this.deletingId = null;
         this.autosave.dropQueued(id);
         this.editedDeckSeq.delete(id);
         this.pendingGuestCleanup.delete(id);
@@ -581,8 +594,12 @@ export class DeckStore {
         return true;
       }),
       catchError((err: unknown) => {
+        this.deletingId = null;
         if (this.deckId() === id) this.actionError.set(apiErrorMessage(err, deleteErrorHead));
         return of(false);
+      }),
+      finalize(() => {
+        if (this.deletingId === id) this.deletingId = null;
       }),
     );
   }
@@ -634,7 +651,6 @@ export class DeckStore {
           if (this.deckId() === id) this.autosave.setError(saveErrorHead(401));
           return of(null);
         }
-        this.createdIds.update((ids) => new Set([...ids, created.id]));
         const editedDuringFlight = (this.editedDeckSeq.get(id) ?? 0) !== startSeq;
         if (this.deckId() !== id) {
           // User switched decks while POST was in flight: keep local copy if it gained unsent edits.

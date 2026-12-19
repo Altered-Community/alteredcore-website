@@ -1,9 +1,10 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient, provideHttpClient } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@angular/router';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
+import { siteCsrfInterceptor } from '../http/site-csrf.interceptor';
 import { authGuard } from './auth.guard';
 import { AuthService, AuthSession, safeInternalReturnPath } from './auth.service';
 
@@ -169,7 +170,7 @@ describe('AuthService & authGuard', () => {
       user: { id: 1, username: 'alice', email: 'a@example.test', sub: 's1', isAdmin: false },
     });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+      providers: [provideHttpClient(withInterceptors([siteCsrfInterceptor])), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
     });
     const service = TestBed.inject(AuthService);
     const httpMock = TestBed.inject(HttpTestingController);
@@ -200,7 +201,7 @@ describe('AuthService & authGuard', () => {
       user: { id: 1, username: 'alice', email: null, sub: 's1', isAdmin: false },
     });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
+      providers: [provideHttpClient(withInterceptors([siteCsrfInterceptor])), provideHttpClientTesting(), { provide: DOCUMENT, useValue: fakeDoc }],
     });
     const service = TestBed.inject(AuthService);
     const httpMock = TestBed.inject(HttpTestingController);

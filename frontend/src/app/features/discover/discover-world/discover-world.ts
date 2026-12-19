@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { factionIconSrc } from '../../../core/assets';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
@@ -158,7 +159,7 @@ export class DiscoverWorld implements OnInit, AfterViewInit, OnDestroy {
   }
 
   protected factionLogoSrc(marker: DiscoverFaction['marker']): string {
-    return this.bootstrap.siteUrl(`/features/cards/assets/faction/${marker}.png`);
+    return factionIconSrc(marker);
   }
 
   protected factionLinkLabel(code: DiscoverFaction['code'], slug: string): string {

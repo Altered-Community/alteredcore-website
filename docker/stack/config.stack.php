@@ -39,5 +39,6 @@ if (!defined('OWNERSHIP_API_URL')) define('OWNERSHIP_API_URL', 'http://ownership
 define('OWNERSHIP_WEB_URL',    '');
 define('COLLECTION_API_URL',   'http://ownership:8080');
 
+define('ERROR_LOG_TARGET', 'php://stderr');
 define('BASE_URL', '');
 define('SITE_NAME', 'AlteredCore');

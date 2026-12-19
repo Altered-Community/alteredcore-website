@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, type Observable, of, throwError } from 'rxjs';
@@ -50,7 +51,7 @@ describe('TournamentDetailPage', () => {
         provideHttpClientTesting(),
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { queryParamMap: query$.asObservable() } },
-        { provide: AuthService, useValue: { login: loginSpy } },
+        { provide: AuthService, useValue: { login: loginSpy, isLoggedIn: signal(true), username: signal('alice') } },
         {
           provide: SiteBootstrapService,
           useValue: { siteUrl: (p: string) => p, uiLang: () => 'fr' },

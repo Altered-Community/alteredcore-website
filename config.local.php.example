@@ -99,6 +99,11 @@ define('CARDAPI_URL',       '');
 define('CARDAPI_ADMIN_KEY', '');
 // define('CARDAPI_CARDSDATA_REPO_URL', 'https://github.com/Altered-Re-Union/CardsData');
 define('CDN_URL',           'https://cdn.alteredcore.org');
+// Optional community CDN origin for custom/FAN_ card art & set logos (defaults to CDN_URL when empty).
+//   COMMUNITY_CDN_URL:        server-side base URL used by PHP (deck previews, card-referential proxy).
+//   COMMUNITY_CDN_PUBLIC_URL: optional browser-facing base URL if COMMUNITY_CDN_URL is internal.
+// define('COMMUNITY_CDN_URL',        'https://cdn.altered.re');
+// define('COMMUNITY_CDN_PUBLIC_URL', 'https://cdn.altered.re');
 // Digital ownership service (AlteredOwnership).
 //   OWNERSHIP_API_URL: server-side base the website proxies to (GET /api/collection).
 //   OWNERSHIP_WEB_URL: browser-facing app root the "Digital ownership" link redirects to.
@@ -151,6 +156,11 @@ define('SITE_NAME',             'AlteredCore'); // Fallback site name (overridde
 // auto-detects X-Forwarded-Proto / -Ssl; uncomment to force HTTPS if your proxy
 // does not send those headers.
 // define('FORCE_HTTPS', true);
+// Optional comma-separated / array allowlists for reverse-proxy trust and Host header validation.
+//   TRUSTED_PROXIES: proxy IPs/CIDRs permitted to supply X-Forwarded-* headers.
+//   TRUSTED_HOSTS:   hostnames accepted when deriving absolute URLs from HTTP_HOST.
+// define('TRUSTED_PROXIES', []);
+// define('TRUSTED_HOSTS',   []);
 // ─── Newsletter (Listmonk) ───────────────────────────────────────────────────
 // "Newsletter" block of the account page (shows whether the account's e-mail
 // receives the newsletter, subscribe / unsubscribe) and the homepage "Stay

@@ -1,3 +1,7 @@
 <?php
 initLang();
-apiReply(200, spaSiteBootstrapPayload(false));
+$payload = spaSiteBootstrapPayload(false);
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+apiReply(200, $payload);

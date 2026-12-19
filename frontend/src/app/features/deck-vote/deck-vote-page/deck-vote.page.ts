@@ -1,6 +1,6 @@
 import { LowerCasePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -78,6 +78,7 @@ export class DeckVotePage implements OnInit {
 
   private activeDragDeckId: string | null = null;
   private loadToken = 0;
+  private lastAuthKey: string | null | undefined = undefined;
   private readonly confirmedVotes = new Map<string, BallotEntry | undefined>();
   private readonly pendingDecks = new Set<string>();
 
@@ -112,6 +113,35 @@ export class DeckVotePage implements OnInit {
       return true;
     });
   });
+
+  protected readonly decksByTier = computed<ReadonlyMap<number, VoteDeck[]>>(() => {
+    const decks = this.payload()?.decks ?? [];
+    const votes = this.votes();
+    const out = new Map<number, VoteDeck[]>();
+    for (const d of decks) {
+      const tier = votes[d.id]?.tier;
+      if (tier === null || tier === undefined) continue;
+      let bucket = out.get(tier);
+      if (!bucket) {
+        bucket = [];
+        out.set(tier, bucket);
+      }
+      bucket.push(d);
+    }
+    return out;
+  });
+
+  constructor() {
+    effect(() => {
+      const key = this.auth.isLoggedIn() ? (this.auth.username?.() ?? '') : null;
+      if (this.lastAuthKey !== undefined && this.lastAuthKey !== key) {
+        this.lastAuthKey = key;
+        untracked(() => void this.load());
+        return;
+      }
+      this.lastAuthKey = key;
+    });
+  }
 
   protected onEscape(): void {
     if ((this.overlay.openCount ?? 0) > 0) return;
@@ -148,9 +178,7 @@ export class DeckVotePage implements OnInit {
   }
 
   protected decksInTier(points: number): VoteDeck[] {
-    const decks = this.payload()?.decks ?? [];
-    const map = this.votes();
-    return decks.filter((d) => map[d.id]?.tier === points);
+    return this.decksByTier().get(points) ?? [];
   }
 
   protected isFrustrating(deckId: string): boolean {
@@ -314,7 +342,7 @@ export class DeckVotePage implements OnInit {
             this.pendingDecks.delete(deckId);
             this.selectedDeckId.set(null);
             this.payload.update((p) => (p ? { ...p, loggedIn: false } : p));
-            (this.auth as { markUnauthenticated?: () => void }).markUnauthenticated?.();
+            this.auth.markUnauthenticated();
             break;
           }
           failKind = 'generic';

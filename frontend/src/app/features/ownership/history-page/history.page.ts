@@ -48,6 +48,18 @@ export class HistoryPage {
   protected readonly detailLoadingId = signal<number | null>(null);
   protected readonly brokenBoosters = signal<ReadonlySet<string>>(new Set());
   private readonly uniqueFaces = signal<Record<string, Card>>({});
+  private readonly previewCards = computed<Record<string, Card>>(() => {
+    const faces = this.uniqueFaces();
+    const out: Record<string, Card> = {};
+    for (const evt of this.events()) {
+      for (const item of evt.preview ?? []) {
+        if (!out[item.reference]) {
+          out[item.reference] = faces[item.reference] ?? { reference: item.reference, name: item.name };
+        }
+      }
+    }
+    return out;
+  });
 
   constructor() {
     effect(() => {
@@ -136,7 +148,7 @@ export class HistoryPage {
   }
 
   protected cardFor(item: HistoryPreviewItem): Card {
-    return this.uniqueFaces()[item.reference] ?? { reference: item.reference, name: item.name };
+    return this.previewCards()[item.reference] ?? { reference: item.reference, name: item.name };
   }
 
   protected cardThumbUrl(item: HistoryPreviewItem): string {

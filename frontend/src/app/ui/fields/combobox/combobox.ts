@@ -46,6 +46,7 @@ const POSITIONS: ConnectedPosition[] = [
   styleUrl: './combobox.scss',
 })
 export class AcCombobox {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   readonly options = input<ComboOption[]>([]);
   readonly values = model<ComboOption[]>([]);
@@ -66,6 +67,7 @@ export class AcCombobox {
   protected readonly noSelection: readonly ComboOption[] = [];
   protected readonly scrollStrategy = createRepositionScrollStrategy(this.injector);
   protected readonly listId = nextId('ac-combo');
+  protected readonly emptyId = `${this.listId}-empty`;
   protected removeLabel(v: ComboOption): string {
     return $localize`:@@ui.combobox.remove:Retirer ${v.text}:value:`;
   }
@@ -115,7 +117,17 @@ export class AcCombobox {
   }
 
   remove(o: ComboOption): void {
+    const idx = this.values().findIndex((x) => x.id === o.id);
     this.values.update((v) => v.filter((x) => x.id !== o.id));
+    if (idx < 0) return;
+    afterNextRender(
+      () => {
+        const chips = this.host.nativeElement.querySelectorAll<HTMLButtonElement>('.picked > button');
+        const next = chips.length ? chips[Math.min(idx, chips.length - 1)] : this.toggle().nativeElement;
+        next?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected onSelect(e: ListboxValueChangeEvent<ComboOption>): void {

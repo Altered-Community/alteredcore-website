@@ -91,14 +91,6 @@ if ($password !== $confirm) {
     $errors[] = 'Passwords do not match.';
 }
 
-if (!$errors) {
-    $stmt = $db->prepare(q("SELECT COUNT(*) FROM {users} WHERE username = :u OR admin_username = :au OR email = :e"));
-    $stmt->execute([':u' => $username, ':au' => $username, ':e' => $email]);
-    if ((int)$stmt->fetchColumn() > 0) {
-        $errors[] = 'This username or email address is already registered.';
-    }
-}
-
 if ($errors) {
     if ($wantsJson) {
         localAuthJson(422, ['ok' => false, 'error' => $errors[0], 'errors' => $errors]);
@@ -110,21 +102,60 @@ if ($errors) {
 }
 
 $db = $db ?? getDB();
+$regLockAcquired = false;
+$regLockName = 'ac_local_register';
+$newId = 0;
+$regConflict = false;
+$regInsertFailed = false;
 try {
-    $db->prepare(q(
-        "INSERT INTO {users} (username, email, local_password_hash) VALUES (:u, :e, :h)"
-    ))->execute([':u' => $username, ':e' => $email, ':h' => password_hash($password, PASSWORD_BCRYPT)]);
-    // MySQL/MariaDB LAST_INSERT_ID() is scoped per connection, so it uniquely identifies this insert.
-    $newId = (int)$db->lastInsertId();
+    $lockStmt = $db->prepare("SELECT GET_LOCK(:name, 5)");
+    $lockStmt->execute([':name' => $regLockName]);
+    $regLockAcquired = (int)$lockStmt->fetchColumn() === 1;
+    if (!$regLockAcquired) {
+        localAuthFail($wantsJson, 503, 'Registration is busy. Please try again shortly.', '/pages/register');
+    }
+
+    $stmt = $db->prepare(q("SELECT COUNT(*) FROM {users} WHERE username = :u OR admin_username = :au OR email = :e"));
+    $stmt->execute([':u' => $username, ':au' => $username, ':e' => $email]);
+    if ((int)$stmt->fetchColumn() > 0) {
+        $regConflict = true;
+    } else {
+        $db->prepare(q(
+            "INSERT INTO {users} (username, email, local_password_hash) VALUES (:u, :e, :h)"
+        ))->execute([':u' => $username, ':e' => $email, ':h' => password_hash($password, PASSWORD_BCRYPT)]);
+        // MySQL/MariaDB LAST_INSERT_ID() is scoped per connection, so it uniquely identifies this insert.
+        $newId = (int)$db->lastInsertId();
+    }
 } catch (PDOException $e) {
     if ($e->getCode() === '23000') {
-        localAuthFail($wantsJson, 409, 'This username or email address is already registered.', '/pages/register');
+        $regConflict = true;
+    } else {
+        error_log('[local-register] insert failed: ' . $e->getMessage());
+        $regInsertFailed = true;
     }
-    error_log('[local-register] insert failed: ' . $e->getMessage());
-    localAuthFail($wantsJson, 500, 'Account creation failed. Please try again.', '/pages/register');
+} finally {
+    if ($regLockAcquired) {
+        try {
+            $relStmt = $db->prepare("SELECT RELEASE_LOCK(:name)");
+            $relStmt->execute([':name' => $regLockName]);
+        } catch (Throwable $e) {
+            // Connection dropped; lock is released automatically by MariaDB.
+        }
+    }
 }
 
-if (!$newId) {
+if ($regConflict) {
+    $conflictMsg = 'This username or email address is already registered.';
+    if ($wantsJson) {
+        localAuthJson(409, ['ok' => false, 'error' => $conflictMsg, 'errors' => [$conflictMsg]]);
+    }
+    $_SESSION['register_errors'] = [$conflictMsg];
+    $_SESSION['register_old']    = ['username' => $username, 'email' => $email];
+    header('Location: ' . BASE_URL . '/pages/register');
+    exit;
+}
+
+if ($regInsertFailed || !$newId) {
     localAuthFail($wantsJson, 500, 'Account creation failed. Please try again.', '/pages/register');
 }
 

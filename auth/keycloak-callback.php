@@ -11,6 +11,9 @@ if (session_status() === PHP_SESSION_NONE) session_start();
 $silent = !empty($_SESSION['kc_silent']);
 unset($_SESSION['kc_silent']);
 $backAsGuest = static function (): never {
+    if (session_status() !== PHP_SESSION_ACTIVE && !headers_sent()) {
+        session_start();
+    }
     $url = safeReturnUrl($_SESSION['kc_return_url'] ?? null, BASE_URL);
     unset($_SESSION['kc_return_url'], $_SESSION['kc_state']);
     header('Location: ' . $url);
@@ -53,7 +56,12 @@ if ($code === '') {
     exit;
 }
 
-$redirectUri = request_scheme() . '://' . $_SERVER['HTTP_HOST'] . BASE_URL . '/auth/keycloak-callback.php';
+$redirectUri = acCanonicalOrigin() . BASE_URL . '/auth/keycloak-callback.php';
+
+// Release the PHP session lock before blocking Keycloak token/userinfo HTTP calls.
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 // Exchange authorisation code for tokens
 $tokenRes = acServiceRequest(new AcHttpRequest(
@@ -134,6 +142,11 @@ $stmt->execute([':sub' => $sub]);
 $localUserId = (int)$stmt->fetchColumn();
 if (!$localUserId) {
     $kcCallbackFail('auth_failed', 'User record could not be found after upsert.');
+}
+
+// Re-open session before clearing and regenerating it after Keycloak HTTP calls.
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
 }
 
 // Read values to carry over BEFORE clearing and regenerating the session

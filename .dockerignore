@@ -1,0 +1,3 @@
+*
+!docker/apache.conf
+!docker/entrypoint.sh

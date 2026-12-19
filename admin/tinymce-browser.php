@@ -1,12 +1,13 @@
 <?php
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/includes/functions.php';
+require_once __DIR__ . '/includes/security-helpers.php';
 
-if (!canViewAdminPanel()) {
+if (!canViewAdminPanelEffective()) {
     http_response_code(403);
     exit('Forbidden');
 }
-if (empty($_SESSION['admin_logged_in']) && !adminCanCreate() && !adminCanEdit()) {
+if (!adminIsTrueSuperAdmin() && !adminHasAnyMediaCapableSection(true)) {
     http_response_code(403);
     exit('Forbidden');
 }

@@ -29,12 +29,15 @@ if ($maintenanceEnforced) {
     header('Retry-After: 3600');
 }
 
-$policy    = FeaturePolicy::current($isAdmin);
-$spaHooks  = $policy->spaHooks();
-$routeMeta = $maintenanceEnforced
-    ? [
+// Capture session-backed values BEFORE any upstream HTTP calls in spaResolveRouteMeta().
+$initialCsrf  = csrfToken();
+$initialFlash = $maintenanceEnforced ? null : getFlash();
+$maintContent = $maintenanceEnforced ? maintenanceContent($uiLang) : null;
+
+if ($maintenanceEnforced) {
+    $routeMeta = [
         'status'       => 503,
-        'title'        => maintenanceContent($uiLang)['title'],
+        'title'        => $maintContent['title'],
         'ogTitle'      => '',
         'description'  => '',
         'image'        => '',
@@ -42,8 +45,13 @@ $routeMeta = $maintenanceEnforced
         'oembedUrl'    => '',
         'preloadImage' => '',
         'robots'       => 'noindex, nofollow',
-    ]
-    : spaResolveRouteMeta($requestPath, $_GET, $spaHooks, $isAdmin);
+    ];
+    $spaHooks = null;
+} else {
+    $policy    = FeaturePolicy::current($isAdmin);
+    $spaHooks  = $policy->spaHooks();
+    $routeMeta = spaResolveRouteMeta($requestPath, $_GET, $spaHooks, $isAdmin);
+}
 
 if (!$maintenanceEnforced) {
     $trackedSlug = ($routeMeta['status'] ?? 200) === 404
@@ -63,15 +71,71 @@ if (!$maintenanceEnforced && $routeMeta['status'] !== 404) {
     }
 }
 
-if (!$maintenanceEnforced && $routeMeta['status'] === 404) {
+$httpStatus = $maintenanceEnforced ? 503 : (int)($routeMeta['status'] ?? 200);
+if (!$maintenanceEnforced && $httpStatus === 404) {
     http_response_code(404);
 }
 if (($routeMeta['robots'] ?? '') === 'noindex, nofollow') {
     header('X-Robots-Tag: noindex, nofollow');
 }
 
-$manifest  = spaReadAppManifest();
-$bootstrap = spaSiteBootstrapPayload(!$maintenanceEnforced, $isAdmin);
+$manifest = spaReadAppManifest();
+if ($maintenanceEnforced) {
+    $kcMode = defined('KC_URL') && KC_URL !== '';
+    $kcOrigin = null;
+    if ($kcMode) {
+        $kcParts = parse_url((string)KC_URL);
+        if (is_array($kcParts) && !empty($kcParts['scheme']) && !empty($kcParts['host'])) {
+            $kcOrigin = strtolower((string)$kcParts['scheme']) . '://' . (string)$kcParts['host']
+                . (!empty($kcParts['port']) ? ':' . (int)$kcParts['port'] : '');
+        }
+    }
+    $rawLogoPath = getSetting('logo_path');
+    $spriteMtime = @filemtime(__DIR__ . '/design-system/icons/sprite.svg');
+    $bootstrap = [
+        'version'       => SPA_APP_CONTRACT_VERSION,
+        'baseUrl'       => BASE_URL,
+        'spriteVersion' => $spriteMtime !== false ? (string)$spriteMtime : '',
+        'siteName'      => $siteName,
+        'logoPath'      => $rawLogoPath ? assetUrl($rawLogoPath) : '',
+        'logoWidth'     => null,
+        'logoHeight'    => null,
+        'lang'          => $lang,
+        'uiLang'        => $uiLang,
+        'user'          => null,
+        'csrf'          => $initialCsrf,
+        'auth'          => [
+            'provider'       => $kcMode ? 'keycloak' : 'local',
+            'loginUrl'       => $kcMode ? BASE_URL . '/auth/keycloak-login' : BASE_URL . '/pages/login',
+            'logoutUrl'      => $kcMode ? BASE_URL . '/auth/keycloak-logout' : BASE_URL . '/auth/local-logout',
+            'allowRegister'  => defined('LOCAL_ALLOW_REGISTER') && (bool)LOCAL_ALLOW_REGISTER,
+            'keycloakOrigin' => $kcOrigin,
+        ],
+        'services'      => [],
+        'flags'         => [
+            'isAdmin'              => false,
+            'collectionMode'       => false,
+            'showNewsletter'       => false,
+            'hiddenFeatureSlugs'   => [],
+            'disabledFeatures'     => [],
+            'disabledFeatureSlugs' => [],
+            'maintenanceEnabled'   => true,
+            'maintenanceTitle'     => $maintContent['title'],
+            'maintenanceText'      => $maintContent['text'],
+            'codePageSlugs'        => [],
+        ],
+        'nav'           => [],
+        'sidebar'       => [],
+        'userMenu'      => [],
+        'footer'        => ['columns' => [], 'rights' => ''],
+        'cookieConsent' => ['needed' => false, 'message' => ''],
+        'flash'         => null,
+    ];
+} else {
+    $bootstrap = spaSiteBootstrapPayload(false, $isAdmin);
+    $bootstrap['csrf']  = $initialCsrf;
+    $bootstrap['flash'] = $initialFlash;
+}
 $preloads  = spaShellPreloads($manifest, $uiLang);
 
 $metaTitle   = $routeMeta['title'] !== '' ? $routeMeta['title'] . ' — ' . $siteName : $siteName;
@@ -84,13 +148,19 @@ $metaAuthor  = getSetting('meta_author') ?: '';
 $metaKw      = getSetting('meta_keywords') ?: '';
 $themeColor  = $routeMeta['themeColor'] !== '' ? $routeMeta['themeColor'] : dsToken('--ac-header-bg');
 
-$scheme       = request_scheme();
-$host         = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
-$qp           = $_GET;
-unset($qp['lang']);
+$host            = acCanonicalOrigin();
+$canonicalParams = ['slug', 'id', 'ref', 'card_lang', 'cat', 'page', 'nav'];
+$qp              = [];
+foreach ($canonicalParams as $k) {
+    if (isset($_GET[$k]) && is_scalar($_GET[$k]) && (string)$_GET[$k] !== '') {
+        $qp[$k] = (string)$_GET[$k];
+    }
+}
 $canonicalUrl = $host . $requestPath . (empty($qp) ? '' : '?' . http_build_query($qp));
 $sep          = empty($qp) ? '?' : '&';
-$ogUrl        = $host . ($_SERVER['REQUEST_URI'] ?? '/');
+$ogUrl        = $canonicalUrl;
+$relSlug      = spaExtractTrackedPageSlug($requestPath, BASE_URL);
+$ogType       = in_array($relSlug, ['news-detail', 'deck', 'card', 'tournament'], true) ? 'article' : 'website';
 
 $ogRaw   = $routeMeta['image'] !== ''
     ? $routeMeta['image']
@@ -119,14 +189,16 @@ $bootstrapJson = json_encode(
     <meta name="author"      content="<?= h($metaAuthor) ?>">
     <?php endif; ?>
 
+    <?php if ($httpStatus === 200): ?>
     <!-- Canonical + hreflang -->
     <link rel="canonical"  href="<?= h($canonicalUrl) ?>">
     <link rel="alternate"  hreflang="x-default" href="<?= h($canonicalUrl) ?>">
     <link rel="alternate"  hreflang="en"        href="<?= h($canonicalUrl . $sep . 'lang=en') ?>">
     <link rel="alternate"  hreflang="fr"        href="<?= h($canonicalUrl . $sep . 'lang=fr') ?>">
+    <?php endif; ?>
 
     <!-- Open Graph -->
-    <meta property="og:type"        content="<?= $routeMeta['title'] !== '' ? 'article' : 'website' ?>">
+    <meta property="og:type"        content="<?= $ogType ?>">
     <meta property="og:site_name"   content="<?= h($siteName) ?>">
     <meta property="og:title"       content="<?= h($ogTitle) ?>">
     <meta property="og:description" content="<?= h($metaDesc) ?>">
