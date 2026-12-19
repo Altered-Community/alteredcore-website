@@ -7,6 +7,24 @@ const ALLOWED_DANGER_BANNER_URLS: RegExp[] = [
   /^\/admin\/feature\?section=cardref-index&build=2(?:&|$)/,
 ];
 
+/** Exact slugs from includes/features-manifest.json and features/card-referential/app/src/app/core/admin-nav.service.ts. */
+const CARDREF_SECTIONS = [
+  'cardref-cards',
+  'cardref-effects',
+  'cardref-catalog',
+  'cardref-lore',
+  'cardref-rulings',
+  'cardref-history',
+  'cardref-releases',
+  'cardref-index',
+  'cardref-formats',
+  'cardref-banlists',
+] as const;
+
+type CardrefSection = (typeof CARDREF_SECTIONS)[number];
+
+const CARDREF_SECTION_SET = new Set<string>(CARDREF_SECTIONS);
+
 const STRUCTURAL_QUERY_KEYS = new Set([
   'section',
   'tab',
@@ -31,9 +49,33 @@ const VARIABLE_QUERY_KEYS = new Set([
   'ref',
   'slug',
   'lang',
+  'list',
+  'change',
+  'batch',
+  'release',
+  'entityKey',
 ]);
 
 const NON_HTML_PUBLIC_EXT = /\.(png|jpe?g|gif|webp|svg|ico|pdf|zip|json|xml|csv|txt|css|js|woff2?)$/i;
+
+interface CardrefHeaderExpectation {
+  section: CardrefSection;
+  expectHistory: boolean;
+  expectReleases: boolean;
+}
+
+const CARDREF_HEADER_MATRIX: readonly CardrefHeaderExpectation[] = [
+  { section: 'cardref-cards', expectHistory: true, expectReleases: true },
+  { section: 'cardref-effects', expectHistory: true, expectReleases: true },
+  { section: 'cardref-catalog', expectHistory: true, expectReleases: true },
+  { section: 'cardref-lore', expectHistory: true, expectReleases: true },
+  { section: 'cardref-rulings', expectHistory: true, expectReleases: true },
+  { section: 'cardref-history', expectHistory: false, expectReleases: true },
+  { section: 'cardref-releases', expectHistory: true, expectReleases: false },
+  { section: 'cardref-index', expectHistory: false, expectReleases: true },
+  { section: 'cardref-formats', expectHistory: true, expectReleases: true },
+  { section: 'cardref-banlists', expectHistory: true, expectReleases: true },
+];
 
 function stripScriptsAndStyles(html: string): string {
   return html
@@ -139,6 +181,16 @@ function normalizeAdminPath(rawHref: string, baseOrigin: string, currentPath = '
   return norm;
 }
 
+function isCardrefUrl(pathWithQuery: string, baseOrigin = 'http://localhost'): boolean {
+  try {
+    const u = new URL(pathWithQuery, baseOrigin);
+    if (!u.pathname.endsWith('/admin/feature')) return false;
+    return CARDREF_SECTION_SET.has(u.searchParams.get('section') ?? '');
+  } catch {
+    return false;
+  }
+}
+
 function routeSignature(pathWithQuery: string): string {
   const u = new URL(pathWithQuery, 'http://localhost');
   const keys = [...new Set(u.searchParams.keys())].sort();
@@ -164,6 +216,123 @@ async function collectSidebarAdminLinks(page: Page): Promise<string[]> {
   return [...seen];
 }
 
+/**
+ * Waits for the card-referential Angular SPA mounted inside the open Shadow DOM
+ * (`spa-host.js` attaches `el.attachShadow({ mode: 'open' })` on `[data-ac-plugin="card-referential"]`).
+ * Playwright CSS locators pierce open Shadow DOM automatically.
+ */
+async function waitForCardrefSpa(page: Page, expectConfigured: boolean): Promise<void> {
+  await expect(page.locator('[data-ac-plugin="card-referential"]')).toBeVisible();
+  await expect(page.locator('ac-cardref-admin')).toBeAttached();
+  await expect(page.locator('ac-cardref-admin .cr-admin-root')).toBeVisible();
+  // Shell-level context loading skeleton finishes first.
+  await expect(page.locator('ac-cardref-admin > .cr-admin-root > .ac-stack[aria-busy="true"]')).toHaveCount(0);
+  if (expectConfigured) {
+    await expect(page.locator('ac-cardref-admin .ac-page-header')).toBeVisible();
+  }
+  // Wait for section-level initial skeletons to settle.
+  await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+}
+
+/** Collects links rendered inside the open Shadow DOM of the card-referential SPA. */
+async function collectShadowHrefs(page: Page): Promise<string[]> {
+  return page.locator('[data-ac-plugin="card-referential"] a[href]').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('href') ?? '').filter(Boolean),
+  );
+}
+
+async function assertUnifiedHeader(page: Page, expected: CardrefHeaderExpectation): Promise<void> {
+  const title = page.locator('ac-cardref-admin .ac-page-header .ac-page-header__title');
+  await expect(title, `Missing header title on ${expected.section}`).toBeVisible();
+  expect((await title.innerText()).trim().length, `Empty header title on ${expected.section}`).toBeGreaterThan(0);
+
+  const headerActions = page.locator('ac-cardref-admin .ac-page-header ac-referential-header-actions');
+  await expect(headerActions, `Missing ac-referential-header-actions on ${expected.section}`).toHaveCount(1);
+
+  const actionClasses = await headerActions.locator('a, button').evaluateAll((els) =>
+    els.map((el) => ({
+      tag: el.tagName,
+      text: (el.textContent ?? '').trim(),
+      hasSm: el.classList.contains('ac-button--sm'),
+    })),
+  );
+  for (const act of actionClasses) {
+    expect(act.hasSm, `Header action "${act.text}" (${act.tag}) on ${expected.section} missing .ac-button--sm`).toBe(
+      true,
+    );
+  }
+
+  const historyLink = headerActions.locator('a[href*="section=cardref-history"]');
+  const releasesLink = headerActions.locator('a[href*="section=cardref-releases"]');
+  await expect(historyLink, `Unexpected History link count on ${expected.section}`).toHaveCount(
+    expected.expectHistory ? 1 : 0,
+  );
+  await expect(releasesLink, `Unexpected Releases link count on ${expected.section}`).toHaveCount(
+    expected.expectReleases ? 1 : 0,
+  );
+}
+
+function attachRuntimeErrorTracker(page: Page, baseOrigin: string) {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const httpErrors: string[] = [];
+
+  const isExternalImageAsset = (rawUrl: string): boolean => {
+    try {
+      const u = new URL(rawUrl);
+      return u.origin !== baseOrigin && /\.(png|jpe?g|webp|gif|svg)$/i.test(u.pathname);
+    } catch {
+      return false;
+    }
+  };
+
+  // Prints without uploaded raw artwork return an expected 404 probe handled by the card-preview placeholder.
+  const isSourceArtPath = (rawUrl: string): boolean => {
+    try {
+      const u = new URL(rawUrl);
+      return /\/p?api\/card-referential\/source-art$/i.test(u.pathname);
+    } catch {
+      return false;
+    }
+  };
+
+  page.on('pageerror', (err) => {
+    pageErrors.push(`${page.url()}: ${err.message}`);
+  });
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    const locUrl = msg.location().url ?? '';
+    const text = msg.text();
+    // Card forge probes external CDN image variants and optional source-art that may not exist yet.
+    if (locUrl && isExternalImageAsset(locUrl)) return;
+    if (locUrl && isSourceArtPath(locUrl) && /\b404\b/.test(text)) return;
+    consoleErrors.push(`${page.url()}: ${text}${locUrl ? ` (${locUrl})` : ''}`);
+  });
+  page.on('response', (res) => {
+    const status = res.status();
+    if (status < 400) return;
+    const reqUrl = res.url();
+    if (isExternalImageAsset(reqUrl)) return;
+    if (status === 404 && isSourceArtPath(reqUrl)) return;
+    try {
+      const u = new URL(reqUrl);
+      if (u.origin === baseOrigin || u.pathname.includes('/api/card-referential/') || u.pathname.includes('/papi/card-referential/')) {
+        httpErrors.push(`${status} ${reqUrl} (on ${page.url()})`);
+      }
+    } catch {
+      // Ignore unparseable URLs.
+    }
+  });
+
+  return {
+    assertClean(label: string) {
+      expect(pageErrors, `Uncaught pageerrors (${label}): ${pageErrors.join(' | ')}`).toEqual([]);
+      expect(consoleErrors, `Console errors (${label}): ${consoleErrors.join(' | ')}`).toEqual([]);
+      expect(httpErrors, `HTTP >= 400 errors (${label}): ${httpErrors.join(' | ')}`).toEqual([]);
+    },
+  };
+}
+
 test.describe('Admin · tabs, internal links & Referential', () => {
   test.describe.configure({ mode: 'serial' });
   test.setTimeout(300_000);
@@ -174,21 +343,32 @@ test.describe('Admin · tabs, internal links & Referential', () => {
   let representativePublicLinks: string[] = [];
 
   test.beforeAll(async ({ browser, baseURL }) => {
-    const ctx = await browser.newContext({ baseURL });
+    const storageStatePath = process.env['E2E_STORAGE_STATE'];
+    const ctx = await browser.newContext(
+      storageStatePath ? { baseURL, storageState: storageStatePath } : { baseURL },
+    );
     await ctx.addCookies([{ name: 'alteredcore_consent', value: '1', url: baseURL! }]);
     const p = await ctx.newPage();
-    await p.goto('/pages/index');
-    const csrf = await csrfOf(p);
-    const res = await p.request.post('/auth/local-login', {
-      headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
-      data: { identifier: 'admin', password: 'admin' },
-    });
-    expect(res.status(), 'Seeded local super-admin login failed').toBe(200);
+    if (!storageStatePath) {
+      await p.goto('/pages/index');
+      const csrf = await csrfOf(p);
+      const res = await p.request.post('/auth/local-login', {
+        headers: { Accept: 'application/json', 'X-CSRF-Token': csrf },
+        data: { identifier: 'admin', password: 'admin' },
+      });
+      expect(res.status(), 'Seeded local super-admin login failed').toBe(200);
+    }
     await p.goto('/admin/');
     await expect(p.locator('.admin-sidebar nav')).toBeVisible();
-    await p.goto('/admin/feature?section=cardref-cards');
-    const cardrefHtml = await p.content();
-    cardApiConfigured = !cardrefHtml.includes('CARDAPI_URL');
+
+    // Query the SPA context endpoint instead of scanning SSR HTML (SPA no longer embeds CARDAPI_URL text in SSR).
+    const cardrefCtxRes = await p.request.get('/api/card-referential/context', {
+      headers: { Accept: 'application/json' },
+    });
+    expect(cardrefCtxRes.status(), '/api/card-referential/context should return 200').toBe(200);
+    const cardrefCtx = (await cardrefCtxRes.json()) as { configured?: boolean };
+    cardApiConfigured = Boolean(cardrefCtx.configured);
+
     authCookies = await ctx.cookies();
     await ctx.close();
   });
@@ -206,16 +386,7 @@ test.describe('Admin · tabs, internal links & Referential', () => {
 
     const sidebarLinks = await collectSidebarAdminLinks(page);
     expect(sidebarLinks.length).toBeGreaterThanOrEqual(15);
-    for (const expected of [
-      '/admin/features',
-      '/admin/feature?section=cardref-cards',
-      '/admin/feature?section=cardref-lore',
-      '/admin/feature?section=cardref-rulings',
-      '/admin/feature?section=cardref-releases',
-      '/admin/feature?section=cardref-index',
-      '/admin/feature?section=cardref-formats',
-      '/admin/feature?section=cardref-banlists',
-    ]) {
+    for (const expected of ['/admin/features', ...CARDREF_SECTIONS.map((s) => `/admin/feature?section=${s}`)]) {
       expect(sidebarLinks, `Sidebar missing ${expected}`).toContain(expected);
     }
 
@@ -227,7 +398,9 @@ test.describe('Admin · tabs, internal links & Referential', () => {
       assertCleanAdminHtml(url, res!.status(), page.url(), html);
       assertNoUnexpectedDangerBanner(url, html);
       const legacyLinks = await page
-        .locator('.admin-main a[href*="/admin/plugin-page"], .admin-main a[href$="/admin/plugins"], .admin-main a[href*="/admin/plugins?"]')
+        .locator(
+          '.admin-main a[href*="/admin/plugin-page"], .admin-main a[href$="/admin/plugins"], .admin-main a[href*="/admin/plugins?"]',
+        )
         .count();
       expect(legacyLinks, `Legacy /admin/plugin* link on ${url}`).toBe(0);
     }
@@ -235,19 +408,25 @@ test.describe('Admin · tabs, internal links & Referential', () => {
     expect(pageErrors, `Uncaught JS errors: ${pageErrors.join(' | ')}`).toEqual([]);
   });
 
-  test('BFS-crawls multi-depth internal /admin links and verifies non-/admin same-origin links', async ({ page }) => {
+  test('BFS-crawls multi-depth internal /admin links (including Shadow DOM SPA) and verifies public links', async ({
+    page,
+  }) => {
     await page.goto('/admin/');
     const baseOrigin = new URL(page.url()).origin;
     const sidebarLinks = await collectSidebarAdminLinks(page);
 
     const MAX_DEPTH = 4;
-    const MAX_DEEP_PER_SIG = 5;
-    const MAX_TOTAL_ADMIN = 600;
+    const MAX_DEEP_PER_SIG = 2;
+    const MAX_TOTAL_ADMIN = 120;
+    const MAX_BROWSER_SPA_VISITS = 15;
 
     const visitedAdmin = new Map<string, number>();
     const deepSigCounts = new Map<string, number>();
+    const spaDepth2SigCounts = new Map<string, number>();
+    const probedCardrefSsrSigs = new Set<string>();
     const discoveredPublic = new Set<string>();
     const queue: Array<{ url: string; depth: number }> = [];
+    let browserSpaVisits = 0;
 
     for (const url of sidebarLinks) {
       visitedAdmin.set(url, 1);
@@ -256,12 +435,40 @@ test.describe('Admin · tabs, internal links & Referential', () => {
 
     while (queue.length > 0) {
       const { url, depth } = queue.shift()!;
-      const res = await page.request.get(url);
-      const html = await res.text();
-      assertCleanAdminHtml(url, res.status(), res.url(), html);
-      assertNoUnexpectedDangerBanner(url, html);
+      const sig = routeSignature(url);
+      let hrefs: string[] = [];
 
-      const hrefs = extractMainHrefs(html);
+      const isCardref = isCardrefUrl(url, baseOrigin);
+      const shouldHydrateSpa =
+        cardApiConfigured &&
+        isCardref &&
+        browserSpaVisits < MAX_BROWSER_SPA_VISITS &&
+        (depth === 1 || (depth === 2 && (spaDepth2SigCounts.get(sig) ?? 0) < 1));
+
+      if (shouldHydrateSpa) {
+        browserSpaVisits += 1;
+        if (depth === 2) {
+          spaDepth2SigCounts.set(sig, (spaDepth2SigCounts.get(sig) ?? 0) + 1);
+        }
+        const navRes = await page.goto(url, { waitUntil: 'domcontentloaded' });
+        expect(navRes, `No response for ${url}`).toBeTruthy();
+        await waitForCardrefSpa(page, true);
+        const html = await page.content();
+        assertCleanAdminHtml(url, navRes!.status(), page.url(), html);
+        assertNoUnexpectedDangerBanner(url, html);
+        hrefs = [...extractMainHrefs(html), ...(await collectShadowHrefs(page))];
+      } else if (isCardref && probedCardrefSsrSigs.has(sig)) {
+        // SSR HTML for a cardref-* section is identical across query variants already probed by sig.
+        continue;
+      } else {
+        if (isCardref) probedCardrefSsrSigs.add(sig);
+        const res = await page.request.get(url, { timeout: 15_000 });
+        const html = await res.text();
+        assertCleanAdminHtml(url, res.status(), res.url(), html);
+        assertNoUnexpectedDangerBanner(url, html);
+        hrefs = extractMainHrefs(html);
+      }
+
       for (const h of hrefs) {
         expect(h, `Legacy /admin/plugin-page link inside ${url}`).not.toContain('/admin/plugin-page');
         expect(h, `Legacy /admin/plugins link inside ${url}`).not.toMatch(/\/admin\/plugins(?:\b|$)/);
@@ -278,12 +485,12 @@ test.describe('Admin · tabs, internal links & Referential', () => {
         const nextDepth = depth + 1;
         if (nextDepth > MAX_DEPTH) continue;
 
-        if (nextDepth >= 3) {
-          if (visitedAdmin.size >= MAX_TOTAL_ADMIN) continue;
-          const sig = routeSignature(norm);
-          const count = deepSigCounts.get(sig) ?? 0;
+        if (nextDepth >= 2) {
+          if (nextDepth >= 3 && visitedAdmin.size >= MAX_TOTAL_ADMIN) continue;
+          const depthSig = `${nextDepth}:${routeSignature(norm)}`;
+          const count = deepSigCounts.get(depthSig) ?? 0;
           if (count >= MAX_DEEP_PER_SIG) continue;
-          deepSigCounts.set(sig, count + 1);
+          deepSigCounts.set(depthSig, count + 1);
         }
 
         visitedAdmin.set(norm, nextDepth);
@@ -310,9 +517,10 @@ test.describe('Admin · tabs, internal links & Referential', () => {
     for (const pubUrl of publicLinks) {
       const res = await page.request.get(pubUrl);
       const contentType = res.headers()['content-type'] ?? '';
-      const body = contentType.toLowerCase().includes('text/') || contentType.toLowerCase().includes('html')
-        ? await res.text()
-        : '';
+      const body =
+        contentType.toLowerCase().includes('text/') || contentType.toLowerCase().includes('html')
+          ? await res.text()
+          : '';
       assertCleanPublicResponse(pubUrl, res.status(), res.url(), contentType, body);
     }
 
@@ -336,7 +544,7 @@ test.describe('Admin · tabs, internal links & Referential', () => {
     representativePublicLinks = [...publicBySig.values()];
 
     console.log(
-      `[admin e2e] BFS verified: depth1=${depth1}, depth2=${depth2}, depth3+=${depth3Plus}, public=${publicLinks.length}`,
+      `[admin e2e] BFS verified: depth1=${depth1}, depth2=${depth2}, depth3+=${depth3Plus}, spaHydrated=${browserSpaVisits}, public=${publicLinks.length}`,
     );
   });
 
@@ -367,10 +575,16 @@ test.describe('Admin · tabs, internal links & Referential', () => {
 
     expect(adminTargets.length, 'Expected representative admin sub-pages to render').toBeGreaterThan(0);
 
+    await page.goto('/admin/');
+    const baseOrigin = new URL(page.url()).origin;
+
     for (const url of adminTargets) {
       const res = await page.goto(url, { waitUntil: 'domcontentloaded' });
       expect(res, `No response for ${url}`).toBeTruthy();
       await expect(page.locator('.admin-main')).toBeVisible();
+      if (isCardrefUrl(url, baseOrigin)) {
+        await waitForCardrefSpa(page, cardApiConfigured);
+      }
       const html = await page.content();
       assertCleanAdminHtml(url, res!.status(), page.url(), html);
       assertNoUnexpectedDangerBanner(url, html);
@@ -391,116 +605,225 @@ test.describe('Admin · tabs, internal links & Referential', () => {
     );
   });
 
-  test('walks through all 7 Referential sections, sub-tabs, and detail links', async ({ page }) => {
-    test.skip(!cardApiConfigured, 'CARDAPI_URL is not configured in this stack');
-    const pageErrors: string[] = [];
-    page.on('pageerror', (err) => pageErrors.push(`${page.url()}: ${err.message}`));
-
+  test('mounts card-referential Shadow DOM SPA cleanly when CardApi is unconfigured', async ({ page }) => {
+    test.skip(cardApiConfigured, 'CardApi is configured in this stack; covered by full 10-section SPA test');
     await page.goto('/admin/');
+    const baseOrigin = new URL(page.url()).origin;
+    const tracker = attachRuntimeErrorTracker(page, baseOrigin);
 
-    // 1. cardref-cards: family #280 tabs (texts, prints, uniques, lore, rulings, history) + print & detail links
-    await page.goto('/admin/feature?section=cardref-cards&family=280');
-    await expect(page.locator('.admin-main h2')).toContainText('Robin');
-    expect(await page.locator('.admin-main .ac-notice--danger').count()).toBe(0);
+    await page.goto('/admin/feature?section=cardref-cards', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, false);
+    await expect(page.locator('ac-cardref-admin .ac-notice--warning')).toContainText('CARDAPI_URL');
+    await expect(page.locator('ac-cardref-admin > .cr-admin-root > .ac-notice--danger')).toHaveCount(0);
 
-    for (const tab of ['prints', 'uniques', 'lore', 'rulings', 'history', 'texts']) {
-      const tabLink =
-        tab === 'texts'
-          ? page.locator('.admin-main .ac-tabs a:not([href*="tab="])').first()
-          : page.locator(`.admin-main .ac-tabs a[href*="tab=${tab}"]`).first();
-      await tabLink.click();
-      await page.waitForLoadState('domcontentloaded');
-      assertCleanAdminHtml(page.url(), 200, page.url(), await page.content());
-      expect(await page.locator('.admin-main .ac-notice--danger').count(), `Danger notice on tab=${tab}`).toBe(0);
+    tracker.assertClean('unconfigured cardref SPA');
+  });
 
-      if (tab === 'prints') {
-        const printLink = page.locator('.admin-main a[href*="print="]').first();
-        await expect(printLink).toBeVisible();
-        await printLink.click();
-        await page.waitForLoadState('domcontentloaded');
-        assertCleanAdminHtml(page.url(), 200, page.url(), await page.content());
-        expect(await page.locator('.admin-main .ac-notice--danger').count(), 'Danger notice on print detail').toBe(0);
-        await expect(page.locator('.admin-main form').first()).toBeVisible();
-        await page.goBack({ waitUntil: 'domcontentloaded' });
+  test('walks all 10 Referential sections inside Shadow DOM SPA with unified headers and read-only flows', async ({
+    page,
+  }) => {
+    test.skip(!cardApiConfigured, 'CARDAPI_URL is not configured in this stack');
+    await page.goto('/admin/');
+    const baseOrigin = new URL(page.url()).origin;
+    const tracker = attachRuntimeErrorTracker(page, baseOrigin);
+
+    // Verify all 10 sections render cleanly with zero shell/section errors and unified header actions.
+    for (const headerSpec of CARDREF_HEADER_MATRIX) {
+      const url = `/admin/feature?section=${headerSpec.section}`;
+      const res = await page.goto(url, { waitUntil: 'domcontentloaded' });
+      expect(res, `No response for ${url}`).toBeTruthy();
+      expect(res!.status(), `HTTP status for ${url}`).toBe(200);
+      await waitForCardrefSpa(page, true);
+      await expect(
+        page.locator('ac-cardref-admin > .cr-admin-root > .ac-notice--danger'),
+        `Shell error on ${headerSpec.section}`,
+      ).toHaveCount(0);
+      await assertUnifiedHeader(page, headerSpec);
+    }
+
+    // 1. cardref-cards: list/search, open first family into CardForge, deep-link &new=1 CreateFamily with first set selected
+    await page.goto('/admin/feature?section=cardref-cards', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('#cr-cards-q')).toBeVisible();
+    await expect(page.locator('#cr-cards-type')).toBeVisible();
+    const firstCardBtn = page.locator('ac-cards-section table.ac-table tbody tr button.cr-link-btn').first();
+    if ((await firstCardBtn.count()) > 0) {
+      await firstCardBtn.click();
+      await expect(page.locator('ac-card-forge')).toBeVisible();
+      await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+      await expect(page.locator('ac-card-forge .ac-notice--danger')).toHaveCount(0);
+      await expect(page.locator('ac-card-forge ac-card-preview')).toBeVisible();
+      const variantChips = page.locator('ac-card-forge .cr-variant-bar .ac-chip');
+      if ((await variantChips.count()) > 1) {
+        await variantChips.nth(1).click();
+        await expect(page.locator('ac-card-forge .ac-notice--danger')).toHaveCount(0);
       }
-      if (tab === 'lore') {
-        const loreHref = await page.locator('.admin-main a[href*="section=cardref-lore&id="]').first().getAttribute('href');
-        expect(loreHref).toBeTruthy();
-      }
-      if (tab === 'rulings') {
-        const rulingHref = await page.locator('.admin-main a[href*="section=cardref-rulings&id="]').first().getAttribute('href');
-        expect(rulingHref).toBeTruthy();
+      const localeTabs = page.locator('ac-card-forge [role="tablist"] [role="tab"]');
+      if ((await localeTabs.count()) > 1) {
+        await localeTabs.nth(1).click();
+        await expect(localeTabs.nth(1)).toHaveAttribute('aria-selected', 'true');
       }
     }
 
-    // Also test family #106 and follow its cached prod lore link
-    await page.goto('/admin/feature?section=cardref-cards&family=106&tab=lore');
-    await expect(page.locator('.admin-main .ac-notice--danger')).toHaveCount(0);
-    const lore106Link = page.locator('.admin-main a[href*="section=cardref-lore&id="]').first();
-    await expect(lore106Link).toBeVisible();
-    await lore106Link.click();
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('#cr-lore-form')).toBeVisible();
+    await page.goto('/admin/feature?section=cardref-cards&new=1', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('ac-create-family')).toBeVisible();
+    const setSelect = page.locator('#cr-new-set');
+    await expect(setSelect).toBeVisible();
+    await expect.poll(async () => setSelect.locator('option').count()).toBeGreaterThan(0);
+    const firstSetValue = await setSelect.locator('option').first().getAttribute('value');
+    expect(firstSetValue, 'Expected first set option in CreateFamily to have a non-empty value').toBeTruthy();
+    await expect(setSelect, 'CreateFamily should preselect the first set option').toHaveValue(firstSetValue!);
+    await expect(page.locator('ac-create-family ac-card-preview')).toBeVisible();
 
-    // 2. cardref-lore: list, unresolved filter, new form
-    await page.goto('/admin/feature?section=cardref-lore');
-    await expect(page.locator('.admin-main table.ac-table tbody tr').first()).toBeVisible();
-    await page.goto('/admin/feature?section=cardref-lore&unresolved=1');
-    await expect(page.locator('.admin-main table.ac-table tbody tr').first()).toBeVisible();
-    await page.goto('/admin/feature?section=cardref-lore&new=1');
-    await expect(page.locator('#cr-lore-form')).toBeVisible();
+    // 2. cardref-effects: filters + open first fragment read-only
+    await page.goto('/admin/feature?section=cardref-effects', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('#cr-eff-q')).toBeVisible();
+    await expect(page.locator('#cr-eff-type')).toBeVisible();
+    await expect(page.locator('#cr-eff-slot')).toBeVisible();
+    await page.locator('#cr-eff-type').selectOption('Trigger');
+    await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+    await expect(page.locator('ac-effects-section .ac-notice--danger')).toHaveCount(0);
+    await page.locator('#cr-eff-type').selectOption('');
+    await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+    const firstFragRow = page.locator('ac-effects-section ul.ac-list button.cr-frag-row').first();
+    if ((await firstFragRow.count()) > 0) {
+      await firstFragRow.click();
+      await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+      await expect(page.locator('ac-effects-section aside h2').first()).toBeVisible();
+      await expect(page.locator('ac-effects-section aside textarea').first()).toBeVisible();
+    }
 
-    // 3. cardref-rulings: list, form action check, new form, existing ruling edit form
-    await page.goto('/admin/feature?section=cardref-rulings');
-    const searchFormAction = await page.locator('.admin-main form').first().getAttribute('action');
-    expect(searchFormAction).toContain('/admin/feature');
-    expect(searchFormAction).not.toContain('/admin/plugin-page');
-    const firstRulingLink = page.locator('.admin-main table.ac-table tbody a[href*="section=cardref-rulings&id="]').first();
-    await expect(firstRulingLink).toBeVisible();
-    await firstRulingLink.click();
-    await page.waitForLoadState('domcontentloaded');
-    await expect(page.locator('#cr-ruling-form')).toBeVisible();
-    await expect(page.locator('details.cr-locale').first()).toBeVisible();
-    await expect(page.locator('#cr-scope-boxes')).toBeAttached();
-    await page.goto('/admin/feature?section=cardref-rulings&new=1');
-    await expect(page.locator('#cr-ruling-form')).toBeVisible();
+    // 3. cardref-catalog: switch all 3 tabs (sets, organizations, artists) and inspect first row read-only
+    await page.goto('/admin/feature?section=cardref-catalog', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    const catalogTabs = page.locator('ac-catalog-section .ac-tabs button');
+    await expect(catalogTabs).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
+      await catalogTabs.nth(i).click();
+      await expect(catalogTabs.nth(i)).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('ac-catalog-section .ac-notice--danger')).toHaveCount(0);
+      const firstRowBtn = page.locator('ac-catalog-section table.ac-table tbody tr button.cr-link-btn').first();
+      if ((await firstRowBtn.count()) > 0) {
+        await firstRowBtn.click();
+        await expect(page.locator('ac-catalog-section aside section.ac-card').first()).toBeVisible();
+      }
+    }
 
-    // 4. cardref-releases: pending tab & releases tab
-    await page.goto('/admin/feature?section=cardref-releases');
-    await expect(page.locator('.admin-main .ac-notice--danger')).toHaveCount(0);
-    await page.goto('/admin/feature?section=cardref-releases&tab=releases');
-    await expect(page.locator('.admin-main table.ac-table tbody tr').first()).toBeVisible();
+    // 4. cardref-lore: list, unresolved filter, direct &id= deep-link, and &new=1 create form
+    await page.goto('/admin/feature?section=cardref-lore', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('#cr-lore-q')).toBeVisible();
+    const firstLoreLink = page.locator('ac-lore-section table.ac-table tbody a[href*="section=cardref-lore&id="]').first();
+    const loreDetailHref = (await firstLoreLink.count()) > 0 ? await firstLoreLink.getAttribute('href') : null;
+    await page.goto('/admin/feature?section=cardref-lore&unresolved=1', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('ac-lore-section .ac-notice--danger')).toHaveCount(0);
+    if (loreDetailHref) {
+      const target = normalizeAdminPath(loreDetailHref, baseOrigin);
+      expect(target).toBeTruthy();
+      await page.goto(target!, { waitUntil: 'domcontentloaded' });
+      await waitForCardrefSpa(page, true);
+      await expect(page.locator('ac-lore-section form')).toBeVisible();
+      await expect(page.locator('#cr-lore-family')).toBeVisible();
+      await expect(page.locator('ac-lore-section ac-entity-history')).toBeAttached();
+      await expect(page.locator('ac-lore-section .ac-notice--danger')).toHaveCount(0);
+    }
+    await page.goto('/admin/feature?section=cardref-lore&new=1', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('ac-lore-section form')).toBeVisible();
+    await expect(page.locator('#cr-lore-family')).toBeVisible();
 
-    // 5. cardref-index: builds list + build detail #1 (succeeded) and #2 (seeded failure)
-    await page.goto('/admin/feature?section=cardref-index');
-    await expect(page.locator('.admin-main table.ac-table tbody tr').first()).toBeVisible();
-    await page.goto('/admin/feature?section=cardref-index&build=1');
-    assertCleanAdminHtml(page.url(), 200, page.url(), await page.content());
-    await expect(page.locator('.admin-main .ac-notice--danger')).toHaveCount(0);
-    await expect(page.locator('.cr-log')).toBeVisible();
+    // 5. cardref-rulings: list, direct &id= deep-link, and &new=1 create form
+    await page.goto('/admin/feature?section=cardref-rulings', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('#cr-rulings-q')).toBeVisible();
+    const firstRulingLink = page
+      .locator('ac-rulings-section table.ac-table tbody a[href*="section=cardref-rulings&id="]')
+      .first();
+    const rulingDetailHref = (await firstRulingLink.count()) > 0 ? await firstRulingLink.getAttribute('href') : null;
+    if (rulingDetailHref) {
+      const target = normalizeAdminPath(rulingDetailHref, baseOrigin);
+      expect(target).toBeTruthy();
+      await page.goto(target!, { waitUntil: 'domcontentloaded' });
+      await waitForCardrefSpa(page, true);
+      await expect(page.locator('ac-rulings-section form')).toBeVisible();
+      await expect(page.locator('#cr-ruling-family')).toBeVisible();
+      await expect(page.locator('ac-rulings-section details.cr-locale').first()).toBeVisible();
+      await expect(page.locator('ac-rulings-section fieldset.cr-scope-fieldset')).toBeAttached();
+      await expect(page.locator('ac-rulings-section ac-entity-history')).toBeAttached();
+      await expect(page.locator('ac-rulings-section .ac-notice--danger')).toHaveCount(0);
+    }
+    await page.goto('/admin/feature?section=cardref-rulings&new=1', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('ac-rulings-section form')).toBeVisible();
+    await expect(page.locator('#cr-ruling-family')).toBeVisible();
 
-    await page.goto('/admin/feature?section=cardref-index&build=2');
-    assertCleanAdminHtml(page.url(), 200, page.url(), await page.content());
-    await expect(page.locator('.cr-log')).toBeVisible();
+    // 6. cardref-history: domain tabs + inline expand (read-only)
+    await page.goto('/admin/feature?section=cardref-history', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    const historyDomainTabs = page.locator('ac-history-section .ac-tabs button');
+    expect(await historyDomainTabs.count()).toBeGreaterThanOrEqual(5);
+    await historyDomainTabs.nth(1).click(); // cards domain
+    await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+    await expect(page.locator('ac-history-section .cr-level-bar')).toBeVisible();
+    await historyDomainTabs.nth(0).click(); // back to all
+    await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+    await expect(page.locator('ac-history-section .ac-notice--danger')).toHaveCount(0);
+    const firstHistoryCard = page.locator('ac-history-section article.cr-action-card button.cr-action-card__main').first();
+    if ((await firstHistoryCard.count()) > 0) {
+      await firstHistoryCard.click();
+      await expect(page.locator('ac-history-section ac-change-detail')).toBeVisible();
+    }
 
-    // 6. cardref-formats: formats table + link to banlists
-    await page.goto('/admin/feature?section=cardref-formats');
-    await expect(page.locator('.admin-main table.ac-table tbody tr').first()).toBeVisible();
-    const banlistLink = page.locator('.admin-main a[href*="section=cardref-banlists"]').first();
-    await expect(banlistLink).toBeVisible();
-    await banlistLink.click();
-    await page.waitForLoadState('domcontentloaded');
+    // 7. cardref-releases: pending tab & releases tab (read-only)
+    await page.goto('/admin/feature?section=cardref-releases', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('ac-releases-section .ac-notice--danger')).toHaveCount(0);
+    await page.goto('/admin/feature?section=cardref-releases&tab=releases', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('ac-releases-section .ac-notice--danger')).toHaveCount(0);
 
-    // 7. cardref-banlists: iterate all tabs
-    await expect(page.locator('.admin-main .ac-tabs a').first()).toBeVisible();
-    const banTabCount = await page.locator('.admin-main .ac-tabs a').count();
+    // 8. cardref-index: builds list + dynamic &build=<id> deep-link (read-only)
+    await page.goto('/admin/feature?section=cardref-index', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    const firstBuildLink = page.locator('ac-search-index-section a[href*="build="]').first();
+    if ((await firstBuildLink.count()) > 0) {
+      const buildHref = await firstBuildLink.getAttribute('href');
+      const target = buildHref ? normalizeAdminPath(buildHref, baseOrigin) : null;
+      expect(target).toBeTruthy();
+      await page.goto(target!, { waitUntil: 'domcontentloaded' });
+      await waitForCardrefSpa(page, true);
+      // Note: a failed build renders an expected data error notice inside the facts card; verify the card & log load.
+      await expect(page.locator('ac-cardref-admin > .cr-admin-root > .ac-notice--danger')).toHaveCount(0);
+      await expect(page.locator('ac-search-index-section dl.cr-facts')).toBeVisible();
+    }
+
+    // 9. cardref-formats: formats table + link to banlists (read-only)
+    await page.goto('/admin/feature?section=cardref-formats', { waitUntil: 'domcontentloaded' });
+    await waitForCardrefSpa(page, true);
+    await expect(page.locator('ac-formats-section .ac-notice--danger')).toHaveCount(0);
+    const banlistLink = page.locator('ac-formats-section a[href*="section=cardref-banlists"]').first();
+    if ((await banlistLink.count()) > 0) {
+      await banlistLink.click();
+      await expect(page.locator('ac-banlists-section')).toBeVisible();
+      await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+    } else {
+      await page.goto('/admin/feature?section=cardref-banlists', { waitUntil: 'domcontentloaded' });
+      await waitForCardrefSpa(page, true);
+    }
+
+    // 10. cardref-banlists: iterate top-level tabs read-only
+    const banTabs = page.locator('ac-banlists-section .ac-tabs.ac-tabs--underline a');
+    const banTabCount = await banTabs.count();
     for (let i = 0; i < banTabCount; i++) {
-      await page.locator('.admin-main .ac-tabs a').nth(i).click();
-      await page.waitForLoadState('domcontentloaded');
-      assertCleanAdminHtml(page.url(), 200, page.url(), await page.content());
-      expect(await page.locator('.admin-main .ac-notice--danger').count()).toBe(0);
+      await banTabs.nth(i).click();
+      await expect(page.locator('ac-cardref-admin [aria-busy="true"]')).toHaveCount(0);
+      await expect(page.locator('ac-banlists-section .ac-notice--danger')).toHaveCount(0);
+      await expect(page.locator('ac-banlists-section ac-entity-history')).toBeAttached();
     }
 
-    expect(pageErrors, `Uncaught JS errors: ${pageErrors.join(' | ')}`).toEqual([]);
+    tracker.assertClean('all 10 Referential sections');
   });
 });

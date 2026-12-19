@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   composeEffectTexts,
   familyNumberOf,
+  isAltReference,
+  isFanReference,
+  isValidEchoLine,
   localizedValue,
+  printShortLabel,
   raritySegmentOf,
   resolveEffectText,
   type FragmentReminderEntry,
@@ -14,7 +18,52 @@ describe('models helpers', () => {
   it('extracts rarity segment and family number from ALT_ and FAN_ references', () => {
     expect(raritySegmentOf('ALT_CORE_B_AX_04_C')).toBe('C');
     expect(raritySegmentOf('FAN_REUNION_A_MU_12_R2')).toBe('R2');
+    expect(raritySegmentOf('OTHER_SET_B_AX_04_C')).toBe('');
     expect(familyNumberOf('FAN_REUNION_B_YZ_07_E')).toBe('07');
+    expect(familyNumberOf('BAD_REF_A_B_07_C')).toBe('');
+    expect(isFanReference('fan_test_b_ax_01_c')).toBe(true);
+    expect(isFanReference('ALT_CORE_B_AX_01_C')).toBe(false);
+    expect(isAltReference('ALT_CORE_B_AX_01_C')).toBe(true);
+    expect(
+      printShortLabel({
+        reference: 'FAN_TEST_B_AX_01_R2',
+        setReference: 'TEST',
+        productReference: 'B',
+        factionReference: 'AX',
+        rarityReference: 'R',
+      }),
+    ).toBe('TEST · B · AX · R2');
+  });
+
+  it('validates echo lines by slot or leading echo glyph', () => {
+    expect(isValidEchoLine({ trigger: { slot: 'ECHO_EFFECT' } })).toBe(true);
+    expect(isValidEchoLine({ trigger: { slot: 'MAIN_EFFECT', text: { en_US: '{D}' } } })).toBe(false);
+    expect(isValidEchoLine({ output: { text: { en_US: '  #{I} Gain 1.' } } })).toBe(true);
+    expect(isValidEchoLine({ output: { text: { en_US: '{J} Draw.' } } })).toBe(false);
+  });
+
+  it('inserts inline reminder on the second occurrence when an earlier keyword shares the display label', () => {
+    const keywords: KeywordEntry[] = [
+      { reference: 'DUMMY_KW', displayWeb: { en_US: 'Tough 2' } },
+      { reference: 'TOUGH_2', displayWeb: { en_US: 'Tough 2' } },
+    ];
+    const reminders: ReminderEntry[] = [
+      { id: 'R10', concept: 'TOUGH', kind: 'generic', position: 'inline', text: { en_US: 'Pay {X} more.' } },
+    ];
+    const res = composeEffectTexts(
+      [
+        {
+          slot: 'MAIN_EFFECT',
+          trigger: { text: { en_US: '{J}' } },
+          condition: null,
+          output: { text: { en_US: '[DUMMY_KW] then [TOUGH_2]. Draw a card.' } },
+          reminders: ['R10'],
+        },
+      ],
+      keywords,
+      reminders,
+    );
+    expect(res.mainEffect['en_US']).toBe('{J} [Tough 2] then [Tough 2] (Pay {2} more.). Draw a card.');
   });
 
   it('picks localized value with fallback to en_US and first value', () => {

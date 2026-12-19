@@ -13,6 +13,8 @@
     var root = document.documentElement;
     var listeners = { theme: [], lang: [], auth: [] };
     var mounts = {};
+    var CSS_TIMEOUT_MS = 10000;
+    var BOOT_TIMEOUT_MS = 15000;
 
     function currentTheme() {
         return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
@@ -51,6 +53,14 @@
             document.title = title ? title + ' — ' + host.siteName : host.siteName;
         },
 
+        showError: function (pluginId, message) {
+            var mount = mounts[pluginId];
+            if (!mount) {
+                try { mount = host.getMount(pluginId); } catch (e) { return; }
+            }
+            mount.showError(message);
+        },
+
         getMount: function (pluginId) {
             if (mounts[pluginId]) return mounts[pluginId];
             var el = document.querySelector('[data-ac-plugin="' + pluginId + '"]');
@@ -62,7 +72,65 @@
             container.setAttribute('data-theme', host.theme);
             container.setAttribute('lang', host.lang);
 
+            var placeholder = el.querySelector('.ac-spa-placeholder');
+            var drawn = !placeholder;
+            var slot = null;
+            var cssTimer = null;
+            var bootTimer = null;
+            var firstScreen = null;
             var unstyled = 0;
+
+            function clearCssTimer() {
+                if (cssTimer !== null) {
+                    clearTimeout(cssTimer);
+                    cssTimer = null;
+                }
+            }
+
+            function clearBootTimer() {
+                if (bootTimer !== null) {
+                    clearTimeout(bootTimer);
+                    bootTimer = null;
+                }
+            }
+
+            function reveal() {
+                if (unstyled === 0) clearCssTimer();
+                if (unstyled || !drawn) return;
+                clearBootTimer();
+                container.style.visibility = '';
+                if (!placeholder) return;
+                container.style.minHeight = container.style.gridArea = container.style.minWidth = container.style.alignSelf = '';
+                el.style.display = '';
+                placeholder.remove();
+                if (slot) slot.remove();
+            }
+
+            function showError(message) {
+                clearCssTimer();
+                clearBootTimer();
+                if (firstScreen) {
+                    firstScreen.disconnect();
+                    firstScreen = null;
+                }
+                unstyled = 0;
+                drawn = true;
+                container.dataset.acError = 'true';
+                var text = message
+                    ? String(message)
+                    : (host.lang === 'fr'
+                        ? 'Impossible de charger le référentiel des cartes.'
+                        : 'Failed to load card referential.');
+                var alertBox = document.createElement('div');
+                alertBox.className = 'ac-notice ac-notice--danger';
+                alertBox.setAttribute('role', 'alert');
+                var p = document.createElement('p');
+                p.textContent = text;
+                alertBox.appendChild(p);
+                container.replaceChildren(alertBox);
+                reveal();
+            }
+
             if (shadow) {
                 var ds = (config.designSystem && config.designSystem.css) || [];
                 ds.concat((host.page.plugin === pluginId && host.page.css) || []).forEach(function (href) {
@@ -71,7 +139,7 @@
                     link.href = href;
                     link.onload = link.onerror = function () {
                         link.onload = link.onerror = null;
-                        unstyled--;
+                        unstyled = Math.max(0, unstyled - 1);
                         reveal();
                     };
                     unstyled++;
@@ -80,21 +148,14 @@
             }
             if (unstyled) {
                 container.style.visibility = 'hidden';
-                setTimeout(function () { unstyled = 0; reveal(); }, 10000);
+                cssTimer = setTimeout(function () {
+                    cssTimer = null;
+                    unstyled = 0;
+                    reveal();
+                }, CSS_TIMEOUT_MS);
             }
             mountRoot.appendChild(container);
 
-            var placeholder = el.querySelector('.ac-spa-placeholder');
-            var drawn = !placeholder, slot = null;
-            function reveal() {
-                if (unstyled || !drawn) return;
-                container.style.visibility = '';
-                if (!placeholder) return;
-                container.style.minHeight = container.style.gridArea = container.style.minWidth = container.style.alignSelf = '';
-                el.style.display = '';
-                placeholder.remove();
-                if (slot) slot.remove();
-            }
             if (placeholder) {
                 slot = shadow ? mountRoot.appendChild(document.createElement('slot')) : null;
                 if (!shadow) el.appendChild(placeholder);
@@ -103,15 +164,21 @@
                 container.style.gridArea = placeholder.style.gridArea = '1 / 1';
                 container.style.minWidth = placeholder.style.minWidth = '0';
                 container.style.alignSelf = 'start';
-                var firstScreen = new ResizeObserver(function (entries) {
+                firstScreen = new ResizeObserver(function (entries) {
+                    if (!entries || !entries.length) return;
                     if (entries[0].contentRect.height < 1) return;
                     firstScreen.disconnect();
+                    firstScreen = null;
                     drawn = true;
                     reveal();
                 });
                 firstScreen.observe(container);
+                bootTimer = setTimeout(function () {
+                    bootTimer = null;
+                    if (!drawn) showError('');
+                }, BOOT_TIMEOUT_MS);
             }
-            mounts[pluginId] = { host: el, root: mountRoot, container: container };
+            mounts[pluginId] = { host: el, root: mountRoot, container: container, showError: showError };
             return mounts[pluginId];
         },
 

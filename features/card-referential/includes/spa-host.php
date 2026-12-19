@@ -1,7 +1,7 @@
 <?php
 /**
  * Shadow DOM host bootstrap for the card-referential Angular 22 Admin SPA.
- * Used by admin/cards.php, admin/effects.php, admin/catalog.php, and admin/history.php.
+ * Used by all cardref-* admin sections (cards, effects, catalog, lore, rulings, history, releases, index, formats, banlists).
  */
 
 /**
@@ -122,7 +122,7 @@ function crRenderSpaAdminSection(string $section): void
         'version'      => 1,
         'baseUrl'      => rtrim($baseUrl, '/'),
         'siteName'     => function_exists('getSetting') ? (string) (getSetting('site_name') ?: 'AlteredCore') : 'AlteredCore',
-        'lang'         => function_exists('getUiLang') ? getUiLang() : 'fr',
+        'lang'         => function_exists('getUiLang') ? getUiLang() : 'en',
         'csrf'         => function_exists('csrfToken') ? csrfToken() : '',
         'services'     => [
             'cards'        => function_exists('spaPublicServiceUrl') ? spaPublicServiceUrl('CARDS_API') : '',

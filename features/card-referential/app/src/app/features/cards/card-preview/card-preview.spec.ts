@@ -215,4 +215,96 @@ describe('CardPreview', () => {
     expect(buttons).toHaveLength(3);
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
   });
+
+  it('supports pointer drag (normal and flipX), tolerates pointer capture errors, wheel zoom, keyboard crop, and cleans up on destroy', () => {
+    const fixture = TestBed.createComponent(CardPreview);
+    fixture.componentRef.setInput('card', {
+      ...SAMPLE_CARD,
+      artConfig: { zoom: 120, x: 50, y: 50, flipX: false },
+    });
+    fixture.componentRef.setInput('artUrl', 'blob:http://localhost/art');
+    fixture.componentRef.setInput('editableArt', true);
+    fixture.detectChanges();
+
+    const emitted: { zoom: number; x: number; y: number; flipX: boolean }[] = [];
+    fixture.componentInstance.artConfigChange.subscribe((cfg) => emitted.push(cfg));
+
+    const el = fixture.nativeElement as HTMLElement;
+    const artImg = el.querySelector('.ac-card-art-img') as HTMLImageElement;
+    artImg.dispatchEvent(new Event('load'));
+    fixture.detectChanges();
+
+    const stage = el.querySelector<HTMLElement>('.cr-card-stage')!;
+    Object.defineProperty(stage, 'getBoundingClientRect', {
+      value: () => ({ width: 200, height: 200, top: 0, left: 0, right: 200, bottom: 200, x: 0, y: 0, toJSON: () => ({}) }),
+    });
+    stage.setPointerCapture = () => {
+      throw new Error('NotSupportedError');
+    };
+    stage.releasePointerCapture = () => {
+      throw new Error('NotFoundError');
+    };
+    stage.hasPointerCapture = () => true;
+
+    const comp = fixture.componentInstance as unknown as {
+      dragging: () => boolean;
+      onPointerDown: (ev: PointerEvent) => void;
+      onPointerMove: (ev: PointerEvent) => void;
+      onPointerUp: (ev: PointerEvent) => void;
+    };
+
+    comp.onPointerDown({
+      pointerId: 1,
+      clientX: 100,
+      clientY: 100,
+      currentTarget: stage,
+      preventDefault: () => undefined,
+    } as unknown as PointerEvent);
+    expect(comp.dragging()).toBe(true);
+
+    comp.onPointerMove({ clientX: 120, clientY: 80 } as unknown as PointerEvent);
+    expect(emitted.at(-1)).toEqual({ zoom: 120, x: 40, y: 60, flipX: false });
+
+    comp.onPointerUp({ pointerId: 1, currentTarget: stage } as unknown as PointerEvent);
+    expect(comp.dragging()).toBe(false);
+
+    // FlipX reverses horizontal drag sign
+    fixture.componentRef.setInput('card', {
+      ...SAMPLE_CARD,
+      artConfig: { zoom: 120, x: 50, y: 50, flipX: true },
+    });
+    fixture.detectChanges();
+    comp.onPointerDown({
+      pointerId: 2,
+      clientX: 100,
+      clientY: 100,
+      currentTarget: stage,
+      preventDefault: () => undefined,
+    } as unknown as PointerEvent);
+    comp.onPointerMove({ clientX: 120, clientY: 100 } as unknown as PointerEvent);
+    expect(emitted.at(-1)).toEqual({ zoom: 120, x: 60, y: 50, flipX: true });
+    comp.onPointerUp({ pointerId: 2, currentTarget: stage } as unknown as PointerEvent);
+
+    // Wheel zoom in & out
+    stage.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, cancelable: true }));
+    expect(emitted.at(-1)?.zoom).toBe(125);
+    stage.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }));
+    expect(emitted.at(-1)?.zoom).toBe(115);
+
+    // Keyboard crop adjustment
+    stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', shiftKey: true, cancelable: true }));
+    expect(emitted.at(-1)).toEqual({ zoom: 120, x: 50, y: 60, flipX: true });
+
+    // Destroy cleans active drag state safely
+    comp.onPointerDown({
+      pointerId: 3,
+      clientX: 100,
+      clientY: 100,
+      currentTarget: stage,
+      preventDefault: () => undefined,
+    } as unknown as PointerEvent);
+    expect(comp.dragging()).toBe(true);
+    fixture.destroy();
+    expect(comp.dragging()).toBe(false);
+  });
 });

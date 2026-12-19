@@ -9,9 +9,9 @@ export function uiLocale(): UiLocale {
 }
 
 export async function setUiLocale(locale: UiLocale): Promise<void> {
-  current = locale;
   if (locale === 'en') {
     const { translations } = await import('../../locale/messages.en.json');
     loadTranslations(translations);
   }
+  current = locale;
 }
