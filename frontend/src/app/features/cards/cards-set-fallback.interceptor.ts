@@ -1,6 +1,10 @@
 import { HttpResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { map } from 'rxjs';
-import { setOfReference } from '../shared/domain/card-art';
+
+function setOfReference(reference: string): string {
+  const m = /^ALT_([^_]+)_/.exec(reference);
+  return m ? m[1] : '';
+}
 
 interface CardLike {
   reference?: string;

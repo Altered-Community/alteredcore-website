@@ -332,6 +332,20 @@ export class CardDetailPage {
     return this.heroCardArt()?.hasImage() ?? false;
   });
 
+  protected readonly printItems = computed(() =>
+    this.prints().map((pr) => {
+      const rarityRef = this.printRarityRef(pr);
+      return {
+        print: pr,
+        sources: this.printSources(pr),
+        setLabel: this.printSetLabel(pr),
+        gemUrl: this.rarityGemUrl(rarityRef),
+        rarityLabel: this.printRarityLabel(pr),
+        variationLabel: this.printVariationLabel(pr),
+      };
+    }),
+  );
+
   protected readonly tabs = computed<AcTab[]>(() => {
     const current = this.card();
     const list: AcTab[] = [
@@ -520,7 +534,17 @@ export class CardDetailPage {
     } catch (err: unknown) {
       if (token !== this.loadToken || this.destroyRef.destroyed) return;
       if (!isNewRef && this.card()) {
-        if (this.lastLoadedLang) this.cardLang.set(this.lastLoadedLang);
+        if (this.lastLoadedLang) {
+          this.cardLang.set(this.lastLoadedLang);
+          if ((this.route.snapshot?.queryParamMap?.get('card_lang') ?? '') !== this.lastLoadedLang) {
+            void this.router.navigate([], {
+              relativeTo: this.route,
+              queryParams: { card_lang: this.lastLoadedLang },
+              queryParamsHandling: 'merge',
+              replaceUrl: true,
+            });
+          }
+        }
         if (this.reminderMode() !== this.lastLoadedReminders) {
           this.reminderMode.set(this.lastLoadedReminders);
           writeStoredReminderMode(this.doc.defaultView?.localStorage, this.lastLoadedReminders);
@@ -820,8 +844,7 @@ export class CardDetailPage {
   protected deckFactionCode(d: Deck): string {
     if (d.hero?.faction) return d.hero.faction;
     const heroRef = d.stats?.hero?.reference ?? d.hero?.reference ?? '';
-    const m = /^ALT_[^_]+_[^_]+_([A-Z]{2})_/.exec(heroRef);
-    return m ? m[1] : '';
+    return heroRef ? factionOfReference(heroRef) : '';
   }
 
   protected deckHeroName(d: Deck): string {

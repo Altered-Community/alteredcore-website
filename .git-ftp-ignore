@@ -1,7 +1,0 @@
-docker/
-docker-compose.yml
-Dockerfile
-README.md
-LICENSE.md
-CONTRIBUTING.md
-git-manager.py

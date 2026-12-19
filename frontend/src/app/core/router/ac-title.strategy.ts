@@ -1,7 +1,10 @@
+import { DOCUMENT } from '@angular/common';
 import { Injector, Service, inject } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { Router, TitleStrategy, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@angular/router';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
+
+const DEFAULT_ROBOTS = 'index, follow';
 
 @Service({ factory: () => new DocumentPageTitle() })
 export abstract class PageTitle {
@@ -41,7 +44,8 @@ function deepestRouteData(root: ActivatedRouteSnapshot): Record<string, unknown>
 export class AcTitleStrategy extends TitleStrategy {
   private readonly pageTitle = inject(PageTitle);
   private readonly meta = inject(Meta);
-  private readonly defaultRobots = this.meta.getTag('name="robots"')?.content ?? null;
+  private readonly doc = inject(DOCUMENT);
+  private readonly bootstrap = inject(SiteBootstrapService);
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
     const title = this.buildTitle(snapshot);
@@ -53,10 +57,44 @@ export class AcTitleStrategy extends TitleStrategy {
       }
     }
     const robots = deepestRouteData(snapshot.root)['robots'];
-    if (typeof robots === 'string' && robots) {
-      this.meta.updateTag({ name: 'robots', content: robots });
-    } else if (this.defaultRobots !== null) {
-      this.meta.updateTag({ name: 'robots', content: this.defaultRobots });
+    this.meta.updateTag({
+      name: 'robots',
+      content: typeof robots === 'string' && robots ? robots : DEFAULT_ROBOTS,
+    });
+    this.syncSeoUrls(snapshot.url);
+  }
+
+  private syncSeoUrls(routerUrl: string): void {
+    const origin = this.doc.defaultView?.location?.origin;
+    if (!origin || origin === 'null') return;
+    const raw = (routerUrl || '/').split('#', 1)[0] || '/';
+    const baseUrl = this.bootstrap.siteUrl(raw.startsWith('/') ? raw : `/${raw}`);
+    const canonicalUrl = `${origin}${baseUrl}`;
+
+    let canonical = this.doc.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = this.doc.createElement('link');
+      canonical.rel = 'canonical';
+      this.doc.head?.appendChild(canonical);
     }
+    canonical.href = canonicalUrl;
+
+    this.meta.updateTag({ property: 'og:url', content: canonicalUrl });
+
+    const alternates = this.doc.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]');
+    alternates.forEach((link) => {
+      const hreflang = link.getAttribute('hreflang') ?? '';
+      try {
+        const u = new URL(canonicalUrl);
+        if (hreflang === 'x-default') {
+          u.searchParams.delete('lang');
+        } else if (hreflang) {
+          u.searchParams.set('lang', hreflang.split('-')[0].toLowerCase());
+        }
+        link.href = u.toString();
+      } catch {
+        // Ignore malformed URLs.
+      }
+    });
   }
 }

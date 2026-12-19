@@ -3,9 +3,13 @@ import qrcode from 'qrcode-generator';
 export type QrVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
 const QR_M_BYTES = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213];
+const QR_CACHE_MAX = 500;
+const utf8Encoder = new TextEncoder();
+const EMPTY_QR: QrModules = { size: 0, path: '' };
 
 export function qrVersion(text: string): QrVersion {
-  const i = QR_M_BYTES.findIndex((max) => text.length + 3 <= max);
+  const bytes = utf8Encoder.encode(text).length;
+  const i = QR_M_BYTES.findIndex((max) => bytes + 3 <= max);
   return (i === -1 ? 10 : i + 1) as QrVersion;
 }
 
@@ -19,11 +23,22 @@ const qrCache = new Map<string, QrModules>();
 /** Generate cached SVG path runs for a QR code payload (error correction M, no quiet zone). */
 export function qrModules(payload: string): QrModules {
   const hit = qrCache.get(payload);
-  if (hit) return hit;
+  if (hit) {
+    // True LRU touch-on-hit
+    qrCache.delete(payload);
+    qrCache.set(payload, hit);
+    return hit;
+  }
 
-  const code = qrcode(qrVersion(payload), 'M');
-  code.addData(payload);
-  code.make();
+  let code: ReturnType<typeof qrcode>;
+  try {
+    code = qrcode(qrVersion(payload), 'M');
+    code.addData(payload);
+    code.make();
+  } catch {
+    return EMPTY_QR;
+  }
+
   const n = code.getModuleCount();
   let path = '';
   for (let r = 0; r < n; r++) {
@@ -39,9 +54,9 @@ export function qrModules(payload: string): QrModules {
     }
   }
   const value = { size: n, path };
-  if (qrCache.size > 400) {
-    const first = qrCache.keys().next().value;
-    if (first !== undefined) qrCache.delete(first);
+  if (qrCache.size >= QR_CACHE_MAX) {
+    const oldest = qrCache.keys().next().value;
+    if (oldest !== undefined) qrCache.delete(oldest);
   }
   qrCache.set(payload, value);
   return value;

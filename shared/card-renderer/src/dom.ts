@@ -51,9 +51,10 @@ const FONT_STYLE_ID = 'ac-card-renderer-fonts';
 const DEFAULT_ASSETS_BASE = '/assets/card-renderer';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ADOBE_RGB_TO_SRGB_MATRIX = '1.3983 -0.3983 0 0 0  0 1 0 0 0  0 -0.0429 1.0429 0 0  0 0 0 1 0';
-let colorFilterSeq = 0;
+export const ADOBE_RGB_FILTER_ID = 'ac-cr-adobe-rgb';
+const ADOBE_RGB_FILTER_SVG_ID = 'ac-cr-adobe-rgb-defs';
 
-function createAdobeRgbFilterSvg(doc: Document, filterId: string): SVGSVGElement {
+export function createAdobeRgbFilterSvg(doc: Document, filterId = ADOBE_RGB_FILTER_ID): SVGSVGElement {
   const svg = doc.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', 'ac-card-color-filter');
   svg.setAttribute('width', '0');
@@ -73,6 +74,15 @@ function createAdobeRgbFilterSvg(doc: Document, filterId: string): SVGSVGElement
   defs.appendChild(filter);
   svg.appendChild(defs);
   return svg;
+}
+
+export function ensureAdobeRgbFilter(doc: Document): string {
+  if (!doc.getElementById(ADOBE_RGB_FILTER_ID) && doc.body) {
+    const svg = createAdobeRgbFilterSvg(doc, ADOBE_RGB_FILTER_ID);
+    svg.id = ADOBE_RGB_FILTER_SVG_ID;
+    doc.body.appendChild(svg);
+  }
+  return ADOBE_RGB_FILTER_ID;
 }
 
 function cleanBase(url?: string): string {
@@ -193,22 +203,10 @@ export const CARD_RENDERER_STYLES = `
 
 .ac-card-art-stage {
   position: absolute;
-  inset: 0;
+  inset: 0.27%;
   overflow: hidden;
   z-index: 1;
   background: #1c1917;
-}
-
-.ac-card-face.is-black-bleed .ac-card-color-filter {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.ac-card-art-stage {
-  inset: 0.27%;
 }
 
 .ac-card-art-pan {
@@ -793,13 +791,19 @@ function attachImgFallback(
   img: HTMLImageElement,
   sources: string[],
   onDone?: (loadedSrc: string | null) => void,
-): void {
+): () => void {
   let idx = 0;
   let currentSrc: string | null = null;
   let done = false;
+  let aborted = false;
+  const clearHandlers = () => {
+    img.onload = null;
+    img.onerror = null;
+  };
   const commit = (loadedSrc: string | null) => {
-    if (done) return;
+    if (done || aborted) return;
     done = true;
+    clearHandlers();
     img.classList.remove('is-loading');
     if (loadedSrc === null) {
       img.classList.add('is-broken');
@@ -809,7 +813,7 @@ function attachImgFallback(
     onDone?.(loadedSrc);
   };
   const finish = (loadedSrc: string | null) => {
-    if (done) return;
+    if (done || aborted) return;
     if (loadedSrc !== null && img.naturalWidth > 0 && typeof img.decode === 'function') {
       void img.decode().catch(() => undefined).finally(() => commit(loadedSrc));
       return;
@@ -817,6 +821,7 @@ function attachImgFallback(
     commit(loadedSrc);
   };
   const tryNext = () => {
+    if (aborted) return;
     if (idx >= sources.length) {
       finish(null);
       return;
@@ -832,15 +837,20 @@ function attachImgFallback(
       finish(currentSrc);
     }
   };
-  img.addEventListener('load', () => finish(currentSrc), { once: true });
-  img.addEventListener('error', () => {
+  img.onload = () => finish(currentSrc);
+  img.onerror = () => {
+    if (aborted) return;
     if (idx < sources.length) {
       tryNext();
     } else {
       finish(null);
     }
-  });
+  };
   tryNext();
+  return () => {
+    aborted = true;
+    clearHandlers();
+  };
 }
 
 function buildQrSvgMarkup(payload: string): string {
@@ -1065,7 +1075,9 @@ export function renderCardElement(
   face.dataset['locale'] = locale;
 
   const revokeUrls: string[] = [];
+  const imgCleanups: Array<() => void> = [];
   const pendingLoads: Promise<void>[] = [];
+  let disposed = false;
   const trackImg = (
     img: HTMLImageElement,
     sources: string[],
@@ -1073,8 +1085,12 @@ export function renderCardElement(
   ) => {
     pendingLoads.push(
       new Promise<void>((resolve) => {
-        attachImgFallback(img, sources, (loadedSrc) => {
-          onResolved?.(loadedSrc);
+        const stop = attachImgFallback(img, sources, (loadedSrc) => {
+          if (!disposed) onResolved?.(loadedSrc);
+          resolve();
+        });
+        imgCleanups.push(() => {
+          stop();
           resolve();
         });
       }),
@@ -1124,29 +1140,19 @@ export function renderCardElement(
       artSources.push(placeholderArtUrl);
     }
   }
-  let artFilterSvg: SVGSVGElement | null = null;
-  let artFilterId: string | null = null;
   const setArtColorCorrection = (enabled: boolean) => {
     if (enabled) {
-      if (!artFilterSvg) {
-        artFilterId = `ac-cr-adobe-${++colorFilterSeq}`;
-        artFilterSvg = createAdobeRgbFilterSvg(doc, artFilterId);
-        face.insertBefore(artFilterSvg, face.firstChild);
-      }
-      artImg.style.filter = `url(#${artFilterId})`;
+      const filterId = ensureAdobeRgbFilter(doc);
+      artImg.style.filter = `url(#${filterId})`;
       face.dataset['artColorFix'] = 'adobe-rgb';
     } else {
       artImg.style.filter = '';
       delete face.dataset['artColorFix'];
-      if (artFilterSvg) {
-        artFilterSvg.remove();
-        artFilterSvg = null;
-        artFilterId = null;
-      }
     }
   };
 
   trackImg(artImg, artSources, (loadedSrc) => {
+    if (disposed) return;
     const isFallback = loadedSrc === null || loadedSrc === placeholderArtUrl;
     artFallbackActive = isFallback;
     face.dataset['artStatus'] = isFallback ? 'fallback' : 'loaded';
@@ -1492,7 +1498,6 @@ export function renderCardElement(
 
   face.appendChild(foot);
 
-  let disposed = false;
   let layingOut = false;
   let rafId = 0;
 
@@ -1655,6 +1660,7 @@ export function renderCardElement(
   scheduleRelayout();
 
   const ready = Promise.allSettled(pendingLoads).then(() => {
+    if (disposed) return;
     relayout();
     face.dataset['ready'] = 'true';
     options.onReady?.();
@@ -1667,6 +1673,8 @@ export function renderCardElement(
     relayout,
     cleanup: () => {
       disposed = true;
+      for (const stop of imgCleanups) stop();
+      imgCleanups.length = 0;
       if (rafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
         rafId = 0;

@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal, type Signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
@@ -97,27 +97,14 @@ export class AuthService extends AuthSession {
       return;
     }
     if (auth.provider === 'keycloak') {
-      const res = await this.postWithCsrfRetry<{ ok?: boolean; redirectUrl?: string }>(auth.logoutUrl, {});
+      const res = await firstValueFrom(this.http.post<{ ok?: boolean; redirectUrl?: string }>(auth.logoutUrl, {}));
       this.bootstrap.setAuthState(null);
       win?.location.assign(this.safeLogoutRedirect(res?.redirectUrl, win.location.origin));
       return;
     }
-    await this.postWithCsrfRetry(auth.logoutUrl, {});
+    await firstValueFrom(this.http.post(auth.logoutUrl, {}));
     this.bootstrap.setAuthState(null);
     await this.bootstrap.refresh();
-  }
-
-  private async postWithCsrfRetry<T = unknown>(url: string, body: unknown): Promise<T> {
-    if (!this.http) return undefined as T;
-    try {
-      return await firstValueFrom(this.http.post<T>(url, body));
-    } catch (err) {
-      if (err instanceof HttpErrorResponse && err.status === 403) {
-        await this.bootstrap.refresh();
-        return await firstValueFrom(this.http.post<T>(url, body));
-      }
-      throw err;
-    }
   }
 
   private safeLogoutRedirect(raw: string | undefined, origin?: string): string {

@@ -446,7 +446,7 @@ describe('CollectionService session isolation', () => {
     TestBed.flushEffects();
     http.expectOne('/api/v1/services/collection/api/collection').flush([]);
 
-    stalePatch.flush({ id: 11, cardReference: 'ALT_CORE_B_AX_01_C', quantity: 2 });
+    expect(stalePatch.cancelled).toBe(true);
 
     // Queued PATCH for alice must NOT fire for bob, and bob's state stays empty.
     http.expectNone('/api/v1/services/collection/api/collection/11');

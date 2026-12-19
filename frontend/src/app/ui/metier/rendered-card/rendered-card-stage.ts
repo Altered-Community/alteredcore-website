@@ -1,10 +1,9 @@
+import type { CardRenderData, CardRenderOptions } from '@ac/card-renderer';
 import {
   ensureCardFontsLoaded,
   renderCardElement,
-  type CardRenderData,
-  type CardRenderOptions,
   type RenderedCardHandle,
-} from '@ac/card-renderer';
+} from '@ac/card-renderer/dom';
 import type { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 
 export interface MountCardStageOptions {

@@ -186,7 +186,7 @@ final class AuthSessionManager
         foreach ([
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email',
             'kc_username', 'kc_id_token', 'kc_access_token',
-            'kc_access_token_exp', 'kc_is_admin', 'sa_preview_group_id', 'user_id',
+            'kc_access_token_exp', 'sa_preview_group_id', 'user_id',
         ] as $key) {
             unset($session[$key]);
         }
@@ -201,7 +201,7 @@ final class AuthSessionManager
             'admin_logged_in', 'admin_logged_in_at', 'admin_username', 'admin_pw_fp',
             'local_logged_in', 'local_logged_in_at', 'local_email', 'local_username',
             'kc_logged_in', 'kc_logged_in_at', 'kc_sub', 'kc_email', 'kc_username', 'kc_id_token',
-            'kc_access_token', 'kc_access_token_exp', 'kc_is_admin', 'kc_return_url',
+            'kc_access_token', 'kc_access_token_exp', 'kc_return_url',
             'sa_preview_group_id', 'csrf_token', 'user_id',
         ] as $key) {
             unset($session[$key]);
@@ -551,6 +551,42 @@ final class AuthSessionManager
         $cookies['kc_remember'] = $value;
     }
 
+    /**
+     * Runs `$callback` under a short MariaDB advisory lock (`ac_auth_u_<userId>`)
+     * on real PDO connections to prevent concurrent remember-cookie rotation races.
+     *
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    private function withUserAdvisoryLock(?object $db, int $userId, callable $callback)
+    {
+        if (!($db instanceof PDO) || $userId <= 0) {
+            return $callback();
+        }
+        $lockName = 'ac_auth_u_' . $userId;
+        $locked = false;
+        try {
+            $lockStmt = $db->prepare('SELECT GET_LOCK(:name, 5)');
+            $lockStmt->execute([':name' => $lockName]);
+            $locked = (int)$lockStmt->fetchColumn() === 1;
+        } catch (Throwable $e) {
+            $locked = false;
+        }
+        try {
+            return $callback();
+        } finally {
+            if ($locked) {
+                try {
+                    $relStmt = $db->prepare('SELECT RELEASE_LOCK(:name)');
+                    $relStmt->execute([':name' => $lockName]);
+                } catch (Throwable $e) {
+                    // Connection dropped; lock is released automatically by MariaDB.
+                }
+            }
+        }
+    }
+
     public function restoreKcSession(): bool
     {
         $cookies = &$this->cookies();
@@ -590,52 +626,74 @@ final class AuthSessionManager
             return false;
         }
 
-        $userId    = (int)$data['uid'];
-        $refreshed = $this->refreshStoredToken($userId, true, false, false, $expectedRtf);
-        if (!$refreshed['ok']) {
-            return false;
+        $userId = (int)$data['uid'];
+        try {
+            $db = ($this->dbProvider)();
+        } catch (Throwable $e) {
+            $db = null;
         }
-        $user   = $refreshed['user'];
-        $tokens = $refreshed['tokens'];
 
-        $storeUserData = (bool)$this->cfg('STORE_KC_USER_DATA', true);
-        $userInfo      = null;
-        if (!$storeUserData) {
-            $infoUrl = rtrim((string)$this->cfg('KC_URL', ''), '/') . '/realms/' . rawurlencode((string)$this->cfg('KC_REALM', '')) . '/protocol/openid-connect/userinfo';
-            $infoRes = ($this->httpGetBearer)($infoUrl, (string)$tokens['access_token']);
-            $userInfo = is_string($infoRes['body']) ? json_decode($infoRes['body'], true) : null;
-            if (!is_array($userInfo) || empty($userInfo['sub'])) {
-                $session = &$this->session();
-                unset($session['kc_access_token'], $session['kc_access_token_exp']);
+        return $this->withUserAdvisoryLock($db, $userId, function () use ($userId, $expectedRtf, $globalLogoutAt, $db): bool {
+            // Re-verify session and reload token row after lock acquisition so a concurrent
+            // refresh doesn't reuse a stale cached row or overwrite a freshly established session.
+            $session = &$this->session();
+            if (!empty($session['kc_logged_in']) && (int)($session['user_id'] ?? 0) === $userId) {
+                $this->verifiedUserId = $userId;
+                return true;
+            }
+            if ($db instanceof PDO) {
+                unset($this->userTokenRowCache[$userId]);
+            }
+
+            $refreshed = $this->refreshStoredToken($userId, true, false, false, $expectedRtf);
+            if (!$refreshed['ok']) {
                 return false;
             }
-        }
+            $user   = $refreshed['user'];
+            $tokens = $refreshed['tokens'];
 
-        $this->setRememberCookie($userId);
-        ($this->sessionRegenerator)();
+            // Sync remember cookie immediately after refreshStoredToken() rotated the DB token
+            // so a transient userinfo failure never desyncs DB vs browser cookie.
+            $this->setRememberCookie($userId);
 
-        $session = &$this->session();
-        unset($session['csrf_token'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
-        $session['kc_logged_in']    = true;
-        $session['kc_logged_in_at'] = max($this->now(), $globalLogoutAt + 1);
-        $session['user_id']         = $userId;
-        $session['kc_sub']          = $user['kc_sub'] ?? '';
-        $session['kc_id_token']     = $tokens['id_token'] ?? '';
+            $storeUserData = (bool)$this->cfg('STORE_KC_USER_DATA', true);
+            $userInfo      = null;
+            if (!$storeUserData) {
+                $infoUrl = rtrim((string)$this->cfg('KC_URL', ''), '/') . '/realms/' . rawurlencode((string)$this->cfg('KC_REALM', '')) . '/protocol/openid-connect/userinfo';
+                $infoRes = ($this->httpGetBearer)($infoUrl, (string)$tokens['access_token']);
+                $userInfo = is_string($infoRes['body']) ? json_decode($infoRes['body'], true) : null;
+                if (!is_array($userInfo) || empty($userInfo['sub'])) {
+                    $session = &$this->session();
+                    unset($session['kc_access_token'], $session['kc_access_token_exp']);
+                    return false;
+                }
+            }
 
-        if ($storeUserData) {
-            $session['kc_email']    = $user['email']    ?? '';
-            $session['kc_username'] = $user['username'] ?? '';
-        } else {
-            $kcEmail                = (string)($userInfo['email'] ?? '');
-            $session['kc_email']    = $kcEmail;
-            $session['kc_username'] = $userInfo['pseudo']
-                ?? $userInfo['preferred_username']
-                ?? $userInfo['name']
-                ?? explode('@', $kcEmail ?: 'user@x')[0];
-        }
+            ($this->sessionRegenerator)();
 
-        $this->verifiedUserId = $userId;
-        return true;
+            $session = &$this->session();
+            unset($session['csrf_token'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
+            $session['kc_logged_in']    = true;
+            $session['kc_logged_in_at'] = max($this->now(), $globalLogoutAt + 1);
+            $session['user_id']         = $userId;
+            $session['kc_sub']          = $user['kc_sub'] ?? '';
+            $session['kc_id_token']     = $tokens['id_token'] ?? '';
+
+            if ($storeUserData) {
+                $session['kc_email']    = $user['email']    ?? '';
+                $session['kc_username'] = $user['username'] ?? '';
+            } else {
+                $kcEmail                = (string)($userInfo['email'] ?? '');
+                $session['kc_email']    = $kcEmail;
+                $session['kc_username'] = $userInfo['pseudo']
+                    ?? $userInfo['preferred_username']
+                    ?? $userInfo['name']
+                    ?? explode('@', $kcEmail ?: 'user@x')[0];
+            }
+
+            $this->verifiedUserId = $userId;
+            return true;
+        });
     }
 
     // ── Primary Login State Checks ──────────────────────────────────────────
@@ -769,46 +827,75 @@ final class AuthSessionManager
             return false;
         }
 
-        $lifetimeDays  = (int)$this->cfg('SESSION_LIFETIME_DAYS', 1);
-        $tokenIat      = (int)$user['local_remember_expiry'] - $lifetimeDays * 86400;
-        $logoutAt      = (int)($cookies['ac_global_logout'] ?? 0);
-        $forceLogoutAt = self::parseTimestampSetting((string)($this->settingReader)('kc_force_logout_at', '0'));
-        if (($logoutAt > 0 && $tokenIat <= $logoutAt) || ($forceLogoutAt > 0 && $tokenIat <= $forceLogoutAt)) {
-            $this->clearLocalSession();
-            return false;
-        }
+        $userId = (int)$user['id'];
+        return $this->withUserAdvisoryLock($db, $userId, function () use ($db, $user, $userId, $tokenHash, &$cookies): bool {
+            // Re-verify session and cookie row after lock acquisition on real PDO connections.
+            $session = &$this->session();
+            if (!empty($session['local_logged_in']) && (int)($session['user_id'] ?? 0) === $userId) {
+                $this->verifiedLocalUserId = $userId;
+                return true;
+            }
+            if ($db instanceof PDO) {
+                try {
+                    $recheck = $db->prepare(($this->sqlRewriter)(
+                        "SELECT id, email, username, local_remember_expiry
+                         FROM {users}
+                         WHERE id = :id AND local_remember_token = :tok_hash AND local_remember_expiry > :now
+                         LIMIT 1"
+                    ));
+                    $recheck->execute([':id' => $userId, ':tok_hash' => $tokenHash, ':now' => $this->now()]);
+                    $freshUser = $recheck->fetch();
+                } catch (Throwable $e) {
+                    return false;
+                }
+                if (!$freshUser) {
+                    $this->expireAuthCookie('local_remember');
+                    return false;
+                }
+                $user = $freshUser;
+            }
 
-        // Rotate remember token on restore and persist only its SHA-256 hash in DB.
-        $newToken  = bin2hex(random_bytes(32));
-        $newExpiry = max($this->now(), $logoutAt + 1) + $lifetimeDays * 86400;
-        try {
-            $db->prepare(($this->sqlRewriter)(
-                "UPDATE {users} SET local_remember_token = :tok, local_remember_expiry = :exp WHERE id = :id"
-            ))->execute([':tok' => hash('sha256', $newToken), ':exp' => $newExpiry, ':id' => (int)$user['id']]);
-            ($this->cookieWriter)('local_remember', $newToken, [
-                'expires'  => $newExpiry,
-                'path'     => $this->rememberCookiePath(),
-                'secure'   => ($this->isHttps)(),
-                'httponly' => true,
-                'samesite' => 'Lax',
-            ]);
-            $cookies['local_remember'] = $newToken;
-        } catch (Throwable $e) {
-            // Keep existing session restoration moving even if rotation update fails.
-        }
+            $lifetimeDays  = (int)$this->cfg('SESSION_LIFETIME_DAYS', 1);
+            $tokenIat      = (int)$user['local_remember_expiry'] - $lifetimeDays * 86400;
+            $logoutAt      = (int)($cookies['ac_global_logout'] ?? 0);
+            $forceLogoutAt = self::parseTimestampSetting((string)($this->settingReader)('kc_force_logout_at', '0'));
+            if (($logoutAt > 0 && $tokenIat <= $logoutAt) || ($forceLogoutAt > 0 && $tokenIat <= $forceLogoutAt)) {
+                $this->clearLocalSession();
+                return false;
+            }
 
-        ($this->sessionRegenerator)();
+            // Rotate remember token on restore and persist only its SHA-256 hash in DB.
+            $newToken  = bin2hex(random_bytes(32));
+            $newExpiry = max($this->now(), $logoutAt + 1) + $lifetimeDays * 86400;
+            try {
+                $db->prepare(($this->sqlRewriter)(
+                    "UPDATE {users} SET local_remember_token = :tok, local_remember_expiry = :exp WHERE id = :id"
+                ))->execute([':tok' => hash('sha256', $newToken), ':exp' => $newExpiry, ':id' => $userId]);
+                ($this->cookieWriter)('local_remember', $newToken, [
+                    'expires'  => $newExpiry,
+                    'path'     => $this->rememberCookiePath(),
+                    'secure'   => ($this->isHttps)(),
+                    'httponly' => true,
+                    'samesite' => 'Lax',
+                ]);
+                $cookies['local_remember'] = $newToken;
+            } catch (Throwable $e) {
+                // Keep existing session restoration moving even if rotation update fails.
+            }
 
-        $session = &$this->session();
-        unset($session['csrf_token'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
-        $session['local_logged_in']    = true;
-        $session['local_logged_in_at'] = max($this->now(), $logoutAt + 1);
-        $session['user_id']            = (int)$user['id'];
-        $session['local_email']        = $user['email']    ?? '';
-        $session['local_username']     = $user['username'] ?? '';
-        $this->verifiedLocalUserId     = (int)$user['id'];
+            ($this->sessionRegenerator)();
 
-        return true;
+            $session = &$this->session();
+            unset($session['csrf_token'], $session['admin_logged_in'], $session['admin_logged_in_at'], $session['admin_username'], $session['admin_pw_fp']);
+            $session['local_logged_in']    = true;
+            $session['local_logged_in_at'] = max($this->now(), $logoutAt + 1);
+            $session['user_id']            = $userId;
+            $session['local_email']        = $user['email']    ?? '';
+            $session['local_username']     = $user['username'] ?? '';
+            $this->verifiedLocalUserId     = $userId;
+
+            return true;
+        });
     }
 
     public function isLocalLoggedIn(): bool

@@ -2,7 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { DeckStore } from '../shared/domain/deck-store';
+import { flushFormats } from '../shared/domain/formats.testing';
 import type { Card, Deck } from '../shared/domain/models';
 import { editorLegality, lineIssues } from './deck-legality';
 
@@ -20,10 +22,13 @@ describe('editor legality', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     store = TestBed.inject(DeckStore);
     http = TestBed.inject(HttpTestingController);
   });
+
+  afterEach(() => resetRuntimeConfigForTests());
 
   it('computes nothing for a guest deck: its legality is unknown', () => {
     store.create({ name: 'D', hero: moyo, format: 'standard', isPublic: false });
@@ -54,6 +59,7 @@ describe('editor legality', () => {
       ],
     };
     http.expectOne((r) => r.url.endsWith('/api/decks/d1')).flush(deck);
+    flushFormats(http);
     await TestBed.inject(ApplicationRef).whenStable();
     TestBed.tick();
     const legality = editorLegality(store);

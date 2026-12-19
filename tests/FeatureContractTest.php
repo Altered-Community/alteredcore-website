@@ -228,14 +228,20 @@ foreach ($defs as $featureId => $def) {
         assertTrue(strpos($appRoutes, "featureRouteGroup('{$featureId}'") !== false, "app.routes.ts declares featureRouteGroup('{$featureId}', ...)");
     }
     foreach ($spaSlugs as $slug) {
-        assertTrue(in_array($slug, $htPhpSlugs, true), ".htaccess .php redirect includes feature slug '{$slug}'");
-        assertTrue(in_array($slug, $htSpaSlugs, true), ".htaccess SPA rewrite includes feature slug '{$slug}'");
+        if ($slug === 'tr-card') {
+            // Legacy tr-card is 301-redirected directly to /pages/card before the SPA catch-all rules.
+            assertTrue(strpos($htaccess, 'RewriteRule ^pages/tr-card(?:\.php)?/?$ %1/pages/card [R=301,QSA,L]') !== false, ".htaccess 301-redirects legacy slug 'tr-card' to /pages/card");
+        } else {
+            assertTrue(in_array($slug, $htPhpSlugs, true), ".htaccess .php redirect includes feature slug '{$slug}'");
+            assertTrue(in_array($slug, $htSpaSlugs, true), ".htaccess SPA rewrite includes feature slug '{$slug}'");
+        }
         if (!in_array($slug, ['deck', 'deckbuilder'], true)) {
             // `deck` and `deckbuilder` are translated by LegacyUrlSerializer -> `pages/decks/:id`
             assertTrue(strpos($appRoutes, "path: 'pages/{$slug}'") !== false, "app.routes.ts declares route for feature slug 'pages/{$slug}'");
         }
     }
 }
+assertSame([['decks', 'rebuilder']], $defs['rebuilder']['slug_aliases'] ?? null, 'rebuilder slug_aliases narrowed to [["decks", "rebuilder"]]');
 
 // Every feature API domain & requires_features references a valid manifest feature ID.
 foreach ($apiTable as $domain => $endpoints) {
@@ -296,10 +302,21 @@ $dirToFeature = [
     'equinox-import'   => 'equinox-import',
     'deck-vote'        => 'deck-vote',
 ];
-$ngFeaturesDir = $rootDir . '/frontend/src/app/features';
-$violations    = [];
-if (is_dir($ngFeaturesDir)) {
-    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($ngFeaturesDir));
+$ngScanDirs = [
+    $rootDir . '/frontend/src/app/features',
+    $rootDir . '/frontend/src/app/shell',
+    $rootDir . '/frontend/src/app/ui',
+];
+$crossFeatureUiAllowlist = [
+    'ui/metier/deck-card/deck-card.ts' => ['decks'],
+];
+$appBaseDir = str_replace('\\', '/', $rootDir . '/frontend/src/app');
+$violations = [];
+foreach ($ngScanDirs as $ngScanDir) {
+    if (!is_dir($ngScanDir)) {
+        continue;
+    }
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($ngScanDir, FilesystemIterator::SKIP_DOTS));
     foreach ($it as $fileInfo) {
         if (!$fileInfo->isFile()) {
             continue;
@@ -314,10 +331,13 @@ if (is_dir($ngFeaturesDir)) {
             continue;
         }
         $abs        = str_replace('\\', '/', $fileInfo->getPathname());
-        $rel        = ltrim(substr($abs, strlen(str_replace('\\', '/', $ngFeaturesDir))), '/');
-        $topDir     = explode('/', $rel)[0];
-        $ownFeature = $dirToFeature[$topDir] ?? null;
-        $lines      = file($fileInfo->getPathname(), FILE_IGNORE_NEW_LINES) ?: [];
+        $appRel     = ltrim(substr($abs, strlen($appBaseDir)), '/');
+        $ownFeature = null;
+        if (str_starts_with($appRel, 'features/')) {
+            $topDir     = explode('/', substr($appRel, strlen('features/')))[0];
+            $ownFeature = $dirToFeature[$topDir] ?? null;
+        }
+        $lines = file($fileInfo->getPathname(), FILE_IGNORE_NEW_LINES) ?: [];
 
         foreach ($lines as $idx => $line) {
             if ($isHtml && (
@@ -328,22 +348,31 @@ if (is_dir($ngFeaturesDir)) {
                 $targetSlug    = strtolower($m[1]);
                 $targetFeature = $featureBySlug[$targetSlug] ?? null;
                 if ($targetFeature !== null && $targetFeature !== $ownFeature) {
+                    if (in_array($targetSlug, $crossFeatureUiAllowlist[$appRel] ?? [], true)) {
+                        continue;
+                    }
                     $window  = implode("\n", array_slice($lines, max(0, $idx - 4), 5));
                     $guarded = preg_match('/@if\s*\([^\n]*(?:features\.|Available\(\)|Enabled\(\)|isPageVisible|isActive|isUrlVisible)/', $window) === 1
                         || stripos($line, '<ac-feature-link') !== false;
                     if (!$guarded) {
-                        $violations[] = "{$rel}:" . ($idx + 1) . " bare cross-feature link to /pages/{$targetSlug} (owner: {$targetFeature})";
+                        $violations[] = "{$appRel}:" . ($idx + 1) . " bare cross-feature link to /pages/{$targetSlug} (owner: {$targetFeature})";
                     }
                 }
             }
-            if ($isTs && preg_match('/router\.navigate(?:ByUrl)?\(\s*\[?\s*[\'"`]\/pages\/([a-z0-9_-]+)/i', $line, $m)) {
+            if ($isTs && (
+                preg_match('/router\.navigate(?:ByUrl)?\(\s*\[?\s*[\'"`]\/pages\/([a-z0-9_-]+)/i', $line, $m)
+                || preg_match('/\[\s*[\'"]\/pages\/([a-z0-9_-]+)[\'"]/', $line, $m)
+            )) {
                 $targetSlug    = strtolower($m[1]);
                 $targetFeature = $featureBySlug[$targetSlug] ?? null;
                 if ($targetFeature !== null && $targetFeature !== $ownFeature) {
+                    if (in_array($targetSlug, $crossFeatureUiAllowlist[$appRel] ?? [], true)) {
+                        continue;
+                    }
                     $window  = implode("\n", array_slice($lines, max(0, $idx - 6), 7));
                     $guarded = preg_match('/(?:features\.|canDuplicateToDeck|isPageVisible|isActive|canUse)/', $window) === 1;
                     if (!$guarded) {
-                        $violations[] = "{$rel}:" . ($idx + 1) . " unguarded cross-feature router.navigate to /pages/{$targetSlug} (owner: {$targetFeature})";
+                        $violations[] = "{$appRel}:" . ($idx + 1) . " unguarded cross-feature navigation/link to /pages/{$targetSlug} (owner: {$targetFeature})";
                     }
                 }
             }

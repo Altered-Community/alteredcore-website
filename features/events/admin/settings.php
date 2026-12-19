@@ -311,7 +311,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = is_string($_POST['action'] ?? null) ? $_POST['action'] : 'save';
     $isDeleteAction = in_array($action, ['delete_frontier_season', 'delete_event_brand', 'restore_frontier_logo'], true);
-    if ($isDeleteAction ? !adminCanDelete() : !adminCanEdit()) {
+    $isCreateAction = $action === 'add_bga'
+        || ($action === 'save_frontier_season' && trim((string)($_POST['frontier_id'] ?? '')) === '')
+        || ($action === 'save_event_brand' && trim((string)($_POST['brand_id'] ?? '')) === '');
+    if ($isDeleteAction) {
+        if (!adminCanDelete()) {
+            flash('You do not have permission to delete these items.', 'error');
+            redirect($settingsUrl);
+        }
+    } elseif ($isCreateAction) {
+        if (!adminCanCreate()) {
+            flash('You do not have permission to create these items.', 'error');
+            redirect($settingsUrl);
+        }
+    } elseif (!adminCanEdit()) {
         flash('You do not have permission to modify these settings.', 'error');
         redirect($settingsUrl);
     }
@@ -479,6 +492,7 @@ if ($editBrandId !== '') {
 }
 $frontierLogoUrl = reFrontierLogoUrl();
 $frontierLogoCustom = reGetSetting('frontier_logo_file', '') !== '';
+$canCreate = adminCanCreate();
 $canEdit = adminCanEdit();
 $canDelete = adminCanDelete();
 ?>
@@ -584,7 +598,7 @@ $canDelete = adminCanDelete();
     <form method="post">
         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
         <input type="hidden" name="action" value="add_bga">
-        <fieldset<?= !$canEdit ? ' disabled' : '' ?> class="border-0 p-0 m-0">
+        <fieldset<?= !$canCreate ? ' disabled' : '' ?> class="border-0 p-0 m-0">
 
         <div class="row g-3">
             <div class="col-md-4">
@@ -739,7 +753,7 @@ $canDelete = adminCanDelete();
         <?php if ($editFrontier): ?>
         <input type="hidden" name="frontier_id" value="<?= h($editFrontier['id']) ?>">
         <?php endif; ?>
-        <fieldset<?= !$canEdit ? ' disabled' : '' ?> class="border-0 p-0 m-0">
+        <fieldset<?= ($editFrontier ? !$canEdit : !$canCreate) ? ' disabled' : '' ?> class="border-0 p-0 m-0">
 
         <div class="row g-3">
             <div class="col-md-6">
@@ -910,7 +924,7 @@ $canDelete = adminCanDelete();
         <?php if ($editBrand): ?>
         <input type="hidden" name="brand_id" value="<?= h($editBrand['id']) ?>">
         <?php endif; ?>
-        <fieldset<?= !$canEdit ? ' disabled' : '' ?> class="border-0 p-0 m-0">
+        <fieldset<?= ($editBrand ? !$canEdit : !$canCreate) ? ' disabled' : '' ?> class="border-0 p-0 m-0">
 
         <div class="row g-3">
             <div class="col-md-6">

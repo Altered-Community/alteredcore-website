@@ -235,15 +235,37 @@ function dsStrayHovers(string $path, string $root): array {
     }
     return $stray;
 }
-$hoverFiles = array_merge(glob($ds . '/css/*.css') ?: [], glob($ds . '/css/components/*.css') ?: []);
-if (is_dir($frontendSrc)) {
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($frontendSrc, FilesystemIterator::SKIP_DOTS)) as $file) {
+$hoverFiles = array_merge([$root . '/css/style.css'], glob($ds . '/css/*.css') ?: [], glob($ds . '/css/components/*.css') ?: []);
+foreach ([$frontendSrc, $root . '/features'] as $styleRoot) {
+    if (!is_dir($styleRoot)) continue;
+    foreach ($walkFiltered($styleRoot, ['node_modules', 'dist', '.angular', 'tests']) as $file) {
         if (preg_match('/\.(css|scss)$/', $file->getFilename())) $hoverFiles[] = str_replace('\\', '/', $file->getPathname());
     }
 }
 $stray = [];
 foreach ($hoverFiles as $f) $stray = array_merge($stray, dsStrayHovers($f, $root));
-assertSame([], $stray, ':hover styles of the design system and frontend sit in @media (hover: hover)');
+assertSame([], $stray, ':hover styles of the design system, css/style.css, features and frontend sit in @media (hover: hover)');
+
+// ---- [data-theme] and [data-density] live only in tokens.css ----
+$themeRuleFiles = array_merge([$root . '/css/style.css'], glob($ds . '/css/*.css') ?: [], glob($ds . '/css/components/*.css') ?: [], glob($ds . '/css/bridges/*.css') ?: []);
+foreach ([$frontendSrc, $root . '/features'] as $styleRoot) {
+    if (!is_dir($styleRoot)) continue;
+    foreach ($walkFiltered($styleRoot, ['node_modules', 'dist', '.angular', 'tests']) as $file) {
+        if (preg_match('/\.(css|scss)$/', $file->getFilename())) $themeRuleFiles[] = str_replace('\\', '/', $file->getPathname());
+    }
+}
+$strayThemeRules = [];
+foreach ($themeRuleFiles as $f) {
+    $rel = str_replace('\\', '/', substr($f, strlen($root) + 1));
+    $clean = preg_replace('#/\*.*?\*/#s', '', (string)file_get_contents($f));
+    $clean = preg_replace('#//[^\n]*#', '', (string)$clean);
+    foreach (preg_split('/\r?\n/', (string)$clean) ?: [] as $ln => $line) {
+        if (preg_match('/\[data-(?:theme|density)\b/', $line)) {
+            $strayThemeRules[] = $rel . ':' . ($ln + 1);
+        }
+    }
+}
+assertSame([], $strayThemeRules, 'no [data-theme] or [data-density] selector outside design-system/tokens/tokens.css');
 
 // ---- The look has no admin setting: nothing reads a colour, background, font or layout setting ----
 $lookKeys = '/getSetting\(\s*[\'"](theme_color|bg_color|bg_image|bg_image_mode|footer_bg_image|footer_bg_mode|footer_deco_[a-z_]+|font_[a-z_]+|active_theme|navbar_width|sidebar_side|sidebar_btn_position)[\'"]/';
@@ -285,3 +307,32 @@ foreach (array_keys($inlineJson['icons']) as $iconName) {
     $needle = preg_match('/^[A-Za-z_$][A-Za-z0-9_$]*$/', $iconName) ? ($iconName . ':') : ("'" . $iconName . "':");
     assertSame(true, strpos($generatedTs, $needle) !== false, 'icon-data.generated.ts exports inline icon ' . $iconName);
 }
+
+// Every literal <ac-icon name="..."> in Angular templates resolves in inline-icons.json or sprite.svg.
+$spriteSrc = (string)file_get_contents($ds . '/icons/sprite.svg');
+$knownNgIcons = array_fill_keys(array_keys($inlineJson['icons']), true);
+if (preg_match_all('/<symbol\s[^>]*\bid="([^"]+)"/', $spriteSrc, $symMatches)) {
+    foreach ($symMatches[1] as $symId) {
+        $knownNgIcons[$symId] = true;
+    }
+}
+$missingNgIcons = [];
+foreach ([$frontendSrc, $root . '/features/card-referential/app/src'] as $tplRoot) {
+    if (!is_dir($tplRoot)) continue;
+    foreach ($walkFiltered($tplRoot, ['node_modules', 'dist', '.angular', 'tests']) as $file) {
+        if (!$file->isFile() || $file->getExtension() !== 'html') continue;
+        $rel = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
+        $html = (string)file_get_contents($file->getPathname());
+        if (!preg_match_all('/<ac-icon\b[^>]*\bname="([^"{}$]+)"/', $html, $im)) continue;
+        foreach ($im[1] as $rawIcon) {
+            $iconName = trim($rawIcon);
+            if ($iconName === '' || preg_match('/(?:^|\s)(?:fak|fa-kit)(?:\s|$)/i', $iconName)) continue;
+            if (!isset($knownNgIcons[$iconName])) {
+                $missingNgIcons[$iconName][] = $rel;
+            }
+        }
+    }
+}
+$ngIconReport = [];
+foreach ($missingNgIcons as $name => $paths) $ngIconReport[] = $name . ' (' . implode(', ', array_unique($paths)) . ')';
+assertSame([], $ngIconReport, 'every literal <ac-icon name="..."> resolves in inline-icons.json or sprite.svg');

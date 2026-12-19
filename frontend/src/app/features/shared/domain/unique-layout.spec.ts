@@ -1,13 +1,19 @@
 import {
   EXTRA_MAIN_LINE_CHARS,
-  QR_CACHE_MAX,
   effectFontPx,
+  frameVariantOf,
   qrModules,
   qrVersion,
   rawEffectLength,
-  uniqueFrame,
-} from './unique-layout';
+  selectFrameType,
+} from '@ac/card-renderer';
 import type { Card } from './models';
+
+const QR_CACHE_MAX = 500;
+
+function uniqueFrame(card: Card): 'T1' | 'T2' | 'T3' | 'T4' {
+  return frameVariantOf(selectFrameType(card, 'fr'));
+}
 
 describe('unique-layout QR helpers', () => {
   it('measures UTF-8 byte length rather than UTF-16 code units in qrVersion()', () => {

@@ -20,6 +20,10 @@ if (ERROR_LOG_TARGET !== '') {
         if (!is_dir($_errorLogDir)) {
             @mkdir($_errorLogDir, 0775, true);
         }
+        $_errorLogHtaccess = $_errorLogDir . '/.htaccess';
+        if (is_dir($_errorLogDir) && !is_file($_errorLogHtaccess)) {
+            @file_put_contents($_errorLogHtaccess, "Require all denied\n");
+        }
     }
     ini_set('log_errors', '1');
     ini_set('error_log', ERROR_LOG_TARGET);

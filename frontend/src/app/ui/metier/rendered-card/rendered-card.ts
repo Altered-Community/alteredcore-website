@@ -1,13 +1,9 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, ElementRef, effect, inject, input, viewChild, type OnDestroy } from '@angular/core';
-import {
-  CARD_HEIGHT,
-  CARD_WIDTH,
-  buildEmbeddedFontCss,
-  type CardRenderData,
-  type RenderedCardHandle,
-} from '@ac/card-renderer';
+import { Component, ElementRef, computed, effect, inject, input, viewChild, type OnDestroy } from '@angular/core';
+import type { CardRenderData } from '@ac/card-renderer';
+import type { RenderedCardHandle } from '@ac/card-renderer/dom';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { AcUniqueSnapshot } from '../unique-card/unique-snapshot';
 import { mountRenderedCardStage, waitForRenderedCardReady } from './rendered-card-stage';
 
 /**
@@ -18,22 +14,30 @@ import { mountRenderedCardStage, waitForRenderedCardReady } from './rendered-car
 @Component({
   selector: 'ac-rendered-card',
   host: {
-    '[attr.aria-hidden]': "decorative() ? 'true' : null",
+    '[attr.aria-hidden]': "isDecorative() ? 'true' : null",
   },
   templateUrl: './rendered-card.html',
   styleUrl: './rendered-card.scss',
 })
 export class AcRenderedCard implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly snapshots = inject(AcUniqueSnapshot);
   private readonly stageHost = viewChild<ElementRef<HTMLElement>>('stageHost');
 
   readonly card = input.required<CardRenderData>();
   readonly locale = input<string>('en');
   readonly eager = input<boolean>(false);
-  /** True when nested inside an interactive `<button>` so inner roles stay hidden from a11y trees. */
-  readonly decorative = input<boolean>(false);
+  /** True when nested inside an interactive `<button>` so inner roles stay hidden from a11y trees. Auto-detected when unset. */
+  readonly decorative = input<boolean | undefined>(undefined);
   readonly footerCredit = input<string>('Altered Fan Content');
+
+  protected readonly isDecorative = computed(() => {
+    const explicit = this.decorative();
+    if (explicit !== undefined) return explicit;
+    return Boolean(this.host.nativeElement.closest('button, a[href], [role="button"]'));
+  });
 
   private activeHandle: RenderedCardHandle | null = null;
   private destroyed = false;
@@ -59,7 +63,7 @@ export class AcRenderedCard implements OnDestroy {
     });
   }
 
-  /** Renders the live card face to a 744x1039 PNG Blob (for the "Copy image" action). */
+  /** Renders the live card face to a canonical 744x1039 PNG Blob (for the "Copy image" action). */
   async captureBlob(): Promise<Blob | null> {
     if (this.destroyed || !this.activeHandle) return null;
     const handle = this.activeHandle;
@@ -71,21 +75,8 @@ export class AcRenderedCard implements OnDestroy {
       return null;
     }
 
-    const assetsBaseUrl = this.bootstrap.siteUrl('/assets/card-renderer');
-    const [{ toBlob }, fontEmbedCSS] = await Promise.all([
-      import('html-to-image'),
-      buildEmbeddedFontCss(assetsBaseUrl),
-    ]);
-    if (!isAlive()) return null;
-    const width = el.offsetWidth || CARD_WIDTH;
-    const pixelRatio = Math.max(1, CARD_WIDTH / width);
-    return toBlob(el, {
-      width,
-      height: Math.round((width * CARD_HEIGHT) / CARD_WIDTH),
-      pixelRatio,
-      fontEmbedCSS,
-      cacheBust: false,
-    });
+    const key = JSON.stringify(['rendered', this.locale(), this.footerCredit(), this.card()]);
+    return this.snapshots.snapshotBlob(key, el);
   }
 
   ngOnDestroy(): void {

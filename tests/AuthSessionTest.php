@@ -516,3 +516,40 @@ $mgrRootScope = testAuthManager(
 );
 assertSame('/', $mgrRootScope->rememberCookiePath(), 'rememberCookiePath normalizes empty BASE_URL to /');
 assertSame(['/'], $mgrRootScope->rememberCookieExpirePaths(), 'rememberCookieExpirePaths deduplicates root path when BASE_URL is empty');
+
+// 16. restoreKcSession() rotates remember cookie BEFORE userinfo HTTP GET (prevents cookie/DB desync on transient failure)
+$sOrderTmp = [];
+$cOrderTmp = [];
+$mgrOrderHelper = testAuthManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered'],
+    ['db' => static fn() => $db2],
+    $sOrderTmp, $cOrderTmp, $now
+);
+$mgrOrderHelper->setRememberCookie(5, $db2->userRow['kc_refresh_token']);
+$orderEvents = [];
+$sOrder = [];
+$cOrder = ['kc_remember' => $cOrderTmp['kc_remember']];
+$mgrOrder = testAuthManager(
+    ['ENCRYPTION_KEY' => $key, 'KC_URL' => 'https://kc.test', 'KC_REALM' => 'altered', 'STORE_KC_USER_DATA' => false],
+    [
+        'db' => static fn() => $db2,
+        'httpPost' => static fn(string $url, array $fields): array => [
+            'status' => 200,
+            'body'   => json_encode(['access_token' => 'at-order', 'expires_in' => 300, 'refresh_token' => 'rt-order-2']),
+            'error'  => '',
+        ],
+        'httpGetBearer' => static function (string $url, string $tok) use (&$orderEvents): array {
+            $orderEvents[] = 'userinfo';
+            return ['status' => 503, 'body' => '', 'error' => 'upstream down'];
+        },
+        'cookieWriter' => static function (string $n, string $v, array $o) use (&$orderEvents): void {
+            if ($n === 'kc_remember' && $v !== '') {
+                $orderEvents[] = 'cookie';
+            }
+        },
+    ],
+    $sOrder, $cOrder, $now
+);
+assertSame(false, $mgrOrder->restoreKcSession(), 'restoreKcSession returns false when userinfo fails');
+assertSame(['cookie', 'userinfo'], $orderEvents, 'restoreKcSession updates remember cookie before calling userinfo');
+assertSame(false, str_contains((string)file_get_contents(dirname(__DIR__) . '/includes/auth-session.php'), 'kc_is_admin'), 'auth-session.php has no unused kc_is_admin references');

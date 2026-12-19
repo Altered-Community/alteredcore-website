@@ -219,24 +219,24 @@
                   </div>
                 }
                 <div class="card-prints-grid">
-                  @for (pr of prints(); track pr.reference) {
+                  @for (item of printItems(); track item.print.reference) {
                     <a
                       routerLink="/pages/card"
-                      [queryParams]="{ ref: pr.reference, card_lang: cardLang() }"
+                      [queryParams]="{ ref: item.print.reference, card_lang: cardLang() }"
                       class="ac-card ac-card--interactive ac-card--sm card-print-tile"
-                      [class.card-print-tile--current]="pr.reference === c.reference"
-                      [attr.aria-current]="pr.reference === c.reference ? 'page' : null"
+                      [class.card-print-tile--current]="item.print.reference === c.reference"
+                      [attr.aria-current]="item.print.reference === c.reference ? 'page' : null"
                     >
-                      <span class="card-print-art"><ac-card-art [reference]="pr.reference" [faction]="c.faction?.code" [sources]="printSources(pr)" /></span>
+                      <span class="card-print-art"><ac-card-art [reference]="item.print.reference" [faction]="c.faction?.code" [sources]="item.sources" /></span>
                       <span class="card-print-meta">
-                        <span class="ac-text-caption card-print-set">{{ printSetLabel(pr) }}</span>
+                        <span class="ac-text-caption card-print-set">{{ item.setLabel }}</span>
                         <span class="card-print-rarity">
-                          @if (rarityGemUrl(printRarityRef(pr)); as gUrl) {
+                          @if (item.gemUrl; as gUrl) {
                             <img [src]="gUrl" alt="" class="card-detail-badge-img" />
                           }
-                          <span class="ac-text-caption ac-text-muted">{{ printRarityLabel(pr) }}</span>
+                          <span class="ac-text-caption ac-text-muted">{{ item.rarityLabel }}</span>
                         </span>
-                        @if (printVariationLabel(pr); as vLabel) {
+                        @if (item.variationLabel; as vLabel) {
                           <span class="ac-tag">{{ vLabel }}</span>
                         }
                       </span>

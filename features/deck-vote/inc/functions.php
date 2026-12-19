@@ -1,6 +1,7 @@
 <?php
 // Deck contest vote: shared helpers.
 require_once dirname(__DIR__, 2) . '/cards/includes/altered-catalog.php';
+require_once dirname(__DIR__, 3) . '/includes/safe-url.php';
 require_once dirname(__DIR__, 3) . '/includes/service-client.php';
 
 const DCV_TZ = 'Europe/Paris';
@@ -134,59 +135,30 @@ function dcvPlacedCount(int $userId): int {
 
 /** Return true iff $url is a safe public https:// base URL (fail-closed on DNS / private IP / internal hosts). */
 function dcvIsValidPublicApiUrl(string $url, ?callable $resolveHost = null): bool {
-    $trimmed = rtrim(trim($url), '/');
-    if ($trimmed === '' || filter_var($trimmed, FILTER_VALIDATE_URL) === false) return false;
-    $parts = parse_url($trimmed);
-    if (!is_array($parts)) return false;
-    if (strtolower((string)($parts['scheme'] ?? '')) !== 'https') return false;
-    if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) return false;
-    $host = rtrim(strtolower(trim((string)($parts['host'] ?? ''), '[]')), '.');
-    if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost')
-        || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
-        return false;
+    return acResolveSafeUrl(rtrim(trim($url), '/'), ['https'], [443], true, $resolveHost) !== null;
+}
+
+/**
+ * Resolve the Decks API base URL and optional CURLOPT_RESOLVE pins for DB-configured URLs.
+ *
+ * @return array{url: string, resolvePins: string[]}
+ */
+function dcvResolveDecksApi(?callable $resolveHost = null): array {
+    if (defined('DECKS_API_URL') && trim((string)DECKS_API_URL) !== '') {
+        return ['url' => rtrim(trim((string)DECKS_API_URL), '/'), 'resolvePins' => []];
     }
-    $isPublicIp = static function (string $ip): bool {
-        if (preg_match('/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i', $ip, $m) === 1) $ip = $m[1];
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) return false;
-        $bin = @inet_pton($ip);
-        if ($bin === false) return false;
-        if (strlen($bin) === 4 && ord($bin[0]) === 100 && ord($bin[1]) >= 64 && ord($bin[1]) <= 127) return false;
-        return true;
-    };
-    if (filter_var($host, FILTER_VALIDATE_IP) !== false) return $isPublicIp($host);
-    $ips = [];
-    if ($resolveHost !== null) {
-        $ips = (array)$resolveHost($host);
-    } else {
-        $v4 = @gethostbynamel($host);
-        if (is_array($v4)) $ips = $v4;
-        if (function_exists('dns_get_record')) {
-            $aaaa = @dns_get_record($host, DNS_AAAA);
-            if (is_array($aaaa)) {
-                foreach ($aaaa as $rec) {
-                    if (!empty($rec['ipv6']) && is_string($rec['ipv6'])) $ips[] = $rec['ipv6'];
-                }
-            }
+    $dbUrl = trim((string)getSetting('dcv_decks_api_url', ''));
+    if ($dbUrl !== '') {
+        $resolved = acResolveSafeUrl(rtrim($dbUrl, '/'), ['https'], [443], true, $resolveHost);
+        if ($resolved !== null) {
+            return ['url' => $resolved['url'], 'resolvePins' => $resolved['resolvePins']];
         }
     }
-    $validCount = 0;
-    foreach ($ips as $ip) {
-        if (!is_string($ip) || $ip === '') continue;
-        if (!$isPublicIp($ip)) return false;
-        $validCount++;
-    }
-    return $validCount > 0;
+    return ['url' => 'https://decks.alteredcore.org', 'resolvePins' => []];
 }
 
 function dcvDecksApiUrl(?callable $resolveHost = null): string {
-    if (defined('DECKS_API_URL') && trim((string)DECKS_API_URL) !== '') {
-        return rtrim(trim((string)DECKS_API_URL), '/');
-    }
-    $dbUrl = trim((string)getSetting('dcv_decks_api_url', ''));
-    if ($dbUrl !== '' && dcvIsValidPublicApiUrl($dbUrl, $resolveHost)) {
-        return rtrim($dbUrl, '/');
-    }
-    return 'https://decks.alteredcore.org';
+    return dcvResolveDecksApi($resolveHost)['url'];
 }
 
 /** C, R, U or E, read from the end of a card reference (ALT_CORE_B_AX_01_R2, …_U_1234). */
@@ -219,12 +191,29 @@ function dcvCompactDeck(array $api): array {
  */
 function dcvRefreshDecks(array $decks): int {
     if (!$decks) return 0;
-    $base = dcvDecksApiUrl();
+    $api = dcvResolveDecksApi();
+    $base = $api['url'];
+    $resolvePins = $api['resolvePins'];
     $reqs = [];
     foreach ($decks as $d) {
         foreach (['fr', 'en'] as $lang) {
             $url = $base . '/api/decks/' . rawurlencode($d['deck_uuid']) . '?locale=' . $lang;
-            $reqs[$d['id'] . '|' . $lang] = new AcHttpRequest('GET', $url, ['Accept: application/json'], null, 20, 5);
+            $reqs[$d['id'] . '|' . $lang] = new AcHttpRequest(
+                'GET',
+                $url,
+                ['Accept: application/json'],
+                null,
+                20,
+                5,
+                false,
+                null,
+                null,
+                true,
+                true,
+                false,
+                AcHttpRequest::DEFAULT_MAX_RESPONSE_BYTES,
+                $resolvePins
+            );
         }
     }
     $responses = acServiceMulti($reqs);

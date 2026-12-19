@@ -1,4 +1,9 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit("CLI only.\n");
+}
+
 // Minimal assertion harness (no phpunit). Tracks a global pass/fail tally.
 
 $GLOBALS['__core_pass'] = 0;

@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { CommunityBuildersService } from '../../shared/domain/community-builders.service';
 import { setBgaTesterEnabled } from '../../shared/domain/formats';
 import { DecksPage } from './decks.page';
@@ -12,11 +13,13 @@ import { DecksPage } from './decks.page';
 describe('DecksPage reactive BGA tester formats', () => {
   beforeEach(() => {
     localStorage.clear();
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     setBgaTesterEnabled(false);
   });
 
   afterEach(() => {
     setBgaTesterEnabled(false);
+    resetRuntimeConfigForTests();
   });
 
   it('updates format filter options reactively when setBgaTesterEnabled toggles without remounting', async () => {
@@ -78,6 +81,7 @@ describe('DecksPage reactive BGA tester formats', () => {
     TestBed.tick();
 
     http.expectOne((r) => r.url.endsWith('/api/decks')).flush({}, { status: 500, statusText: 'Server Error' });
+    http.match((r) => r.url.endsWith('/api/formats')).forEach((r) => r.flush([]));
     await TestBed.inject(ApplicationRef).whenStable();
     fixture.detectChanges();
 

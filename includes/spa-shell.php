@@ -566,6 +566,14 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
             'sub'      => ($u['sub'] ?? '') !== '' ? (string)$u['sub'] : null,
             'isAdmin'  => $isAdmin,
         ];
+    } elseif (function_exists('adminSessionIsValid') && adminSessionIsValid()) {
+        $user = [
+            'id'       => (int)($_SESSION['user_id'] ?? 0),
+            'username' => (string)($_SESSION['admin_username'] ?? $_SESSION['local_username'] ?? 'admin'),
+            'email'    => null,
+            'sub'      => null,
+            'isAdmin'  => $isAdmin,
+        ];
     }
 
     $services = [
@@ -669,9 +677,20 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
         }
     }
 
+    $kcOrigin = null;
+    if ($kcMode) {
+        $kcParts = parse_url((string)KC_URL);
+        if (is_array($kcParts) && !empty($kcParts['scheme']) && !empty($kcParts['host'])) {
+            $kcOrigin = strtolower((string)$kcParts['scheme']) . '://' . (string)$kcParts['host']
+                . (!empty($kcParts['port']) ? ':' . (int)$kcParts['port'] : '');
+        }
+    }
+    $spriteMtime = @filemtime(dirname(__DIR__) . '/design-system/icons/sprite.svg');
+
     $payload = [
         'version'       => SPA_APP_CONTRACT_VERSION,
         'baseUrl'       => BASE_URL,
+        'spriteVersion' => $spriteMtime !== false ? (string)$spriteMtime : '',
         'siteName'      => getSiteName(),
         'logoPath'      => $rawLogoPath ? assetUrl($rawLogoPath) : '',
         'logoWidth'     => $logoWidth,
@@ -681,10 +700,11 @@ function spaSiteBootstrapPayload(bool $consumeFlash = true, ?bool $isAdminOverri
         'user'          => $user,
         'csrf'          => csrfToken(),
         'auth'          => [
-            'provider'      => $kcMode ? 'keycloak' : 'local',
-            'loginUrl'      => $kcMode ? BASE_URL . '/auth/keycloak-login' : BASE_URL . '/pages/login',
-            'logoutUrl'     => $kcMode ? BASE_URL . '/auth/keycloak-logout' : BASE_URL . '/auth/local-logout',
-            'allowRegister' => defined('LOCAL_ALLOW_REGISTER') && (bool)LOCAL_ALLOW_REGISTER,
+            'provider'       => $kcMode ? 'keycloak' : 'local',
+            'loginUrl'       => $kcMode ? BASE_URL . '/auth/keycloak-login' : BASE_URL . '/pages/login',
+            'logoutUrl'      => $kcMode ? BASE_URL . '/auth/keycloak-logout' : BASE_URL . '/auth/local-logout',
+            'allowRegister'  => defined('LOCAL_ALLOW_REGISTER') && (bool)LOCAL_ALLOW_REGISTER,
+            'keycloakOrigin' => $kcOrigin,
         ],
         'services'      => $services,
         'flags'         => array_merge($flagsBase, $spaHooks['flags']),
@@ -851,6 +871,14 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
         return $meta;
     }
 
+    // First pass: prefer exact slug match before falling back to alias groups.
+    foreach ($ctx['featurePages'] as $fp) {
+        $fpSlug = (string)($fp['slug'] ?? '');
+        if ($fpSlug !== '' && $slug === $fpSlug) {
+            $meta['title'] = (string)(($fp['title_' . $uiLang] ?? '') ?: ($fp['title_en'] ?? ''));
+            return $meta;
+        }
+    }
     $slugCandidates = spaHiddenFeatureSlugSet([$slug], $aliasGroups);
     foreach ($ctx['featurePages'] as $fp) {
         $fpSlug = (string)($fp['slug'] ?? '');
@@ -882,7 +910,7 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     ];
     if (isset($coreTitles[$slug])) {
         $meta['title'] = $coreTitles[$slug][$uiLang] ?? $coreTitles[$slug]['en'];
-        if ($slug === 'design-system') {
+        if (in_array($slug, ['design-system', 'login', 'register', 'account', 'feedback', 'iframe'], true)) {
             $meta['robots'] = 'noindex, nofollow';
         } elseif ($slug === 'discover') {
             $meta['description'] = $uiLang === 'fr'
@@ -895,7 +923,10 @@ function spaResolveRouteMetaWith(string $requestPath, array $query, array $ctx):
     try {
         $row = ($ctx['getContentPage'])($slug);
         if ($row) {
-            if ((int)($row['is_visible'] ?? 1) === 0 && empty($ctx['isAdmin'])) {
+            $canViewDraftPages = array_key_exists('canViewDraftPages', $ctx)
+                ? !empty($ctx['canViewDraftPages'])
+                : !empty($ctx['isAdmin']);
+            if ((int)($row['is_visible'] ?? 1) === 0 && !$canViewDraftPages) {
                 $meta['status'] = 404;
                 $meta['robots'] = 'noindex, nofollow';
                 return $meta;
@@ -931,11 +962,18 @@ function spaResolveRouteMeta(string $requestPath, array $query, ?array $spaHooks
     $isNewsPreview = !empty($query['preview']) && $isAdminOverride !== false && function_exists('adminHasSection') && adminHasSection('news');
     $maintTitle    = function_exists('maintenanceContent') ? maintenanceContent($uiLang)['title'] : '';
 
+    $canViewDraftPages = $isAdmin && (
+        $isAdminOverride === true
+        || !function_exists('adminHasSection')
+        || adminHasSection('pages')
+    );
+
     return spaResolveRouteMetaWith($requestPath, $query, [
         'lang'                 => getLang(),
         'uiLang'               => $uiLang,
         'baseUrl'              => defined('BASE_URL') ? (string)BASE_URL : '',
         'isAdmin'              => $isAdmin,
+        'canViewDraftPages'    => $canViewDraftPages,
         'maintenanceTitle'     => $maintTitle,
         'featurePages'         => $policy->allPages(),
         'disabledFeatureSlugs' => $policy->disabledFeaturePageSlugsRaw(),

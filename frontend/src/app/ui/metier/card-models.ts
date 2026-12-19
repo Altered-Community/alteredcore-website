@@ -316,3 +316,11 @@ export function formatPrecisePercent(p: number, locale: string): string {
   const safe = Number.isFinite(p) ? p : 0;
   return getPrecisePercentFormatter(locale).format(safe);
 }
+
+/** Collector number, or one derived from the reference like the renderer does. */
+export function collectorNumber(card: Card): string {
+  if (card.collectorNumberFormatedId) return card.collectorNumberFormatedId;
+  const parts = card.reference.split('_');
+  const collector = parts.length >= 6 ? parts.slice(3).join('-') : card.reference;
+  return card.set?.code ? `${card.set.code}-${collector}` : collector;
+}

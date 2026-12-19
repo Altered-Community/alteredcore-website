@@ -2,6 +2,9 @@
 require_once __DIR__ . '/_helpers.php';
 require_once dirname(__DIR__, 3) . '/includes/text-search.php';
 initLang();
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 
 $rawCat = $_GET['cat'] ?? '';
 $catId = is_scalar($rawCat) && $rawCat !== '' ? (int)$rawCat : null;

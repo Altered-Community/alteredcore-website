@@ -4,6 +4,14 @@ initLang();
 
 $lang = getLang();
 $uiLang = getUiLang();
+$canViewDraft = function_exists('adminHasSection')
+    ? (canViewAdminPanelEffective() && adminHasSection('pages'))
+    : (function_exists('canViewAdminPanelEffective')
+        ? canViewAdminPanelEffective()
+        : (canViewAdminPanel() && !saIsPreviewingGroup()));
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
 $slug = is_string($_GET['slug'] ?? null) ? trim($_GET['slug']) : '';
 $rawNav = $_GET['nav'] ?? 0;
 $navId = is_scalar($rawNav) ? (int)$rawNav : 0;
@@ -62,11 +70,6 @@ try {
     $cp = null;
 }
 
-$canViewDraft = function_exists('adminHasSection')
-    ? (canViewAdminPanelEffective() && adminHasSection('pages'))
-    : (function_exists('canViewAdminPanelEffective')
-        ? canViewAdminPanelEffective()
-        : (canViewAdminPanel() && !saIsPreviewingGroup()));
 if (!$cp || ((int)$cp['is_visible'] === 0 && !$canViewDraft)) {
     apiReply(404, ['error' => 'Page not found.']);
 }

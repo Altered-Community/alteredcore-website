@@ -7,6 +7,7 @@ require_once __DIR__ . '/collection-query.php';
 require_once __DIR__ . '/owned-uniques.php';
 require_once __DIR__ . '/out-of-faction.php';
 require_once dirname(__DIR__, 3) . '/includes/text-search.php';
+require_once dirname(__DIR__, 3) . '/includes/api.php';
 
 /**
  * Authenticates an account-tab search (`collection` | `ownership` | `favorites`).
@@ -75,8 +76,10 @@ function cacHandleAccountSearch(string $source): void
 
     $result = cacRunAccountSearch($source, $_GET, $auth['userId']);
     if (isset($result['status']) && $result['status'] !== 200) {
-        if ($result['status'] === 401 && defined('KC_URL') && KC_URL !== '') {
-            header('X-Ac-Auth-State: unauthenticated');
+        if ($result['status'] === 401) {
+            foreach (apiUpstreamUnauthorizedHeaders(!empty($result['authExpired'])) as $hdr) {
+                header($hdr);
+            }
         }
         http_response_code($result['status']);
         echo json_encode(['error' => $result['error'] ?? 'Search error']);
@@ -104,14 +107,17 @@ function cacRunAccountSearch(string $source, array $get, int $userId, ?callable 
         return cacAccountFavoritesAdapter($get, $userId, $page, $perPage);
     }
 
-    $request = $httpAdapter ?? static fn(string $base, string $path, int $uid): array =>
-        collApiRequestRaw($base, 'GET', $path, $uid);
+    $useDefaultHttp = $httpAdapter === null;
+    $request = $httpAdapter ?? static function (string $base, string $path, int $uid): array {
+        $res = collApiRequestResult($base, 'GET', $path, $uid);
+        return [$res->status, $res->body, $res->authExpired];
+    };
 
     if ($source === 'collection') {
         return cacAccountCollectionAdapter($get, $userId, $page, $perPage, $request);
     }
     if ($source === 'ownership') {
-        return cacAccountOwnershipAdapter($get, $userId, $page, $perPage, $request, $uniquesFetcher);
+        return cacAccountOwnershipAdapter($get, $userId, $page, $perPage, $request, $uniquesFetcher, $useDefaultHttp);
     }
 
     return ['status' => 400, 'error' => 'Unknown account search source'];
@@ -256,10 +262,13 @@ function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $pe
     }
     $plan  = cacPlanCollectionQuery($get);
     $path  = '/api/collection' . ($plan['query'] !== '' ? '?' . $plan['query'] : '');
-    [$code, $raw] = $request(rtrim(COLLECTION_API_URL, '/'), $path, $userId);
+    $resp = $request(rtrim(COLLECTION_API_URL, '/'), $path, $userId);
+    $code = $resp[0] ?? 0;
+    $raw  = $resp[1] ?? null;
+    $authExpired = !empty($resp[2]);
 
     if ($code === 401) {
-        return ['status' => 401, 'error' => 'Unauthorized'];
+        return ['status' => 401, 'error' => 'Unauthorized', 'authExpired' => $authExpired];
     }
     $data = ($code > 0 && $code < 400 && $raw !== null && $raw !== '') ? json_decode($raw, true) : false;
     if (!is_array($data)) {
@@ -287,7 +296,7 @@ function cacAccountCollectionAdapter(array $get, int $userId, int $page, int $pe
     return cacPaginateAccountItems($items, $page, $perPage);
 }
 
-function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $perPage, callable $request, ?callable $uniquesFetcher = null): array
+function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $perPage, callable $request, ?callable $uniquesFetcher = null, bool $useParallel = false): array
 {
     if (!defined('OWNERSHIP_API_URL') || OWNERSHIP_API_URL === '') {
         return ['status' => 503, 'error' => 'Ownership API not configured'];
@@ -331,10 +340,32 @@ function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $per
 
     $base = rtrim(OWNERSHIP_API_URL, '/');
     $path = '/api/collection' . ($parts ? '?' . implode('&', $parts) : '');
-    [$code, $raw] = $request($base, $path, $userId);
+    $upstreamFiltered = count($parts) > 1;
+    $hasUniquesApi = $uniquesFetcher !== null || (defined('UNIQUES_API_URL') && UNIQUES_API_URL !== '');
+    $needUnfiltered = $hasUniquesApi && $upstreamFiltered && cacOwnedUniquesWanted($get);
+    $allPath = '/api/collection?locale=' . rawurlencode($loc);
+
+    $allResp = null;
+    if ($needUnfiltered && $useParallel && function_exists('acServiceMulti')) {
+        $multi = acServiceMulti([
+            'filtered' => AcHttpRequest::json('GET', $base . $path, null, $userId),
+            'all'      => AcHttpRequest::json('GET', $base . $allPath, null, $userId),
+        ], $userId);
+        $fRes = $multi['filtered'];
+        $aRes = $multi['all'];
+        $code = $fRes->status;
+        $raw  = $fRes->body;
+        $authExpired = $fRes->authExpired;
+        $allResp = [$aRes->status, $aRes->body, $aRes->authExpired];
+    } else {
+        $resp = $request($base, $path, $userId);
+        $code = $resp[0] ?? 0;
+        $raw  = $resp[1] ?? null;
+        $authExpired = !empty($resp[2]);
+    }
 
     if ($code === 401) {
-        return ['status' => 401, 'error' => 'Unauthorized'];
+        return ['status' => 401, 'error' => 'Unauthorized', 'authExpired' => $authExpired];
     }
     $data = ($code > 0 && $code < 400 && $raw !== null && $raw !== '') ? json_decode($raw, true) : false;
     if (!is_array($data)) {
@@ -348,10 +379,10 @@ function cacAccountOwnershipAdapter(array $get, int $userId, int $page, int $per
     $items = cacFilterItemsByNumeric($items, $numPlan['localFilters']);
 
     // The owned Uniques: AlteredOwnership leaves them out as soon as upstream filters are sent (see includes/owned-uniques.php).
-    $upstreamFiltered = count($parts) > 1;
-    $hasUniquesApi = $uniquesFetcher !== null || (defined('UNIQUES_API_URL') && UNIQUES_API_URL !== '');
-    if ($hasUniquesApi && $upstreamFiltered && cacOwnedUniquesWanted($get)) {
-        [$allCode, $allRaw] = $request($base, '/api/collection?locale=' . rawurlencode($loc), $userId);
+    if ($needUnfiltered) {
+        $allResp = $allResp ?? $request($base, $allPath, $userId);
+        $allCode = $allResp[0] ?? 0;
+        $allRaw  = $allResp[1] ?? null;
         $all = ($allCode > 0 && $allCode < 400 && $allRaw !== null && $allRaw !== '') ? json_decode($allRaw, true) : null;
         if (is_array($all)) {
             $sets = array_values(array_unique(array_merge(cacOwnedValues($get, 'cardSet'), cacOwnedValues($get, 'set'))));

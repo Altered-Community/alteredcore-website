@@ -15,7 +15,7 @@
   scrollbar-width: none;
 }
 .ac-tabs--underline > :is(button, a) {
-  height: 44px;
+  height: var(--ac-control-md);
   padding: 0 14px;
   border: none;
   border-bottom: 2px solid transparent;

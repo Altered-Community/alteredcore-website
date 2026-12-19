@@ -42,24 +42,48 @@ $runPhpSubprocess = static function (string $phpCode): array {
 };
 
 $extractFnDef = static function (string $src, string $fnName): string {
-    if (!preg_match('/function\s+' . preg_quote($fnName, '/') . '\s*\(/', $src, $m, PREG_OFFSET_CAPTURE)) {
-        throw new RuntimeException("Function not found: {$fnName}");
-    }
-    $start = $m[0][1];
-    $brace = strpos($src, '{', $start);
-    $depth = 0;
-    $len = strlen($src);
-    for ($i = $brace; $i < $len; $i++) {
-        if ($src[$i] === '{') {
-            $depth++;
-        } elseif ($src[$i] === '}') {
-            $depth--;
-            if ($depth === 0) {
-                return substr($src, $start, $i - $start + 1);
+    $tokens = token_get_all($src);
+    $n = count($tokens);
+    for ($i = 0; $i < $n; $i++) {
+        if (!is_array($tokens[$i]) || $tokens[$i][0] !== T_FUNCTION) {
+            continue;
+        }
+        $j = $i + 1;
+        while ($j < $n && (is_array($tokens[$j]) && $tokens[$j][0] === T_WHITESPACE || $tokens[$j] === '&')) {
+            $j++;
+        }
+        if ($j >= $n || !is_array($tokens[$j]) || $tokens[$j][0] !== T_STRING || $tokens[$j][1] !== $fnName) {
+            continue;
+        }
+        $out = '';
+        $k = $i;
+        while ($k < $n && $tokens[$k] !== '{') {
+            $out .= is_array($tokens[$k]) ? $tokens[$k][1] : $tokens[$k];
+            $k++;
+        }
+        if ($k >= $n) {
+            throw new RuntimeException("Unclosed function signature: {$fnName}");
+        }
+        $depth = 0;
+        for (; $k < $n; $k++) {
+            $tok = $tokens[$k];
+            $text = is_array($tok) ? $tok[1] : $tok;
+            $out .= $text;
+            if (
+                $tok === '{'
+                || (is_array($tok) && ($tok[0] === T_CURLY_OPEN || $tok[0] === T_DOLLAR_OPEN_CURLY_BRACES))
+            ) {
+                $depth++;
+            } elseif ($tok === '}') {
+                $depth--;
+                if ($depth === 0) {
+                    return $out;
+                }
             }
         }
+        throw new RuntimeException("Unclosed function body: {$fnName}");
     }
-    throw new RuntimeException("Unclosed function body: {$fnName}");
+    throw new RuntimeException("Function not found: {$fnName}");
 };
 
 $functionsSrc = (string)file_get_contents($rootDir . '/includes/functions.php');

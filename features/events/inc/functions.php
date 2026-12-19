@@ -40,9 +40,14 @@ function reGetBgaJsonPath(): string
     return dirname(__DIR__) . '/data/bga-tournaments.json';
 }
 
-function reGetPhysTzCachePath(): string
+function reGetPhysTzCacheSeedPath(): string
 {
     return dirname(__DIR__) . '/data/phys-tz-cache.json';
+}
+
+function reGetPhysTzCachePath(): string
+{
+    return rtrim(sys_get_temp_dir(), '/\\') . '/alteredcore-events/phys-tz-cache.json';
 }
 
 /**
@@ -778,7 +783,8 @@ function reFormatDate(string $dateStr, string $lang = 'fr'): string
 }
 
 /**
- * Load the geocoded timezone cache from disk (memoized per request with mtime/size signature check).
+ * Load the geocoded timezone cache from runtime temp storage (falling back to
+ * the shipped seed file under features/events/data/ so git stays clean).
  *
  * @return array<string, string> Map of location string → IANA timezone
  */
@@ -788,7 +794,8 @@ function rePhysLoadTzCache(): array
     static $memoSig  = null;
     static $memoData = [];
 
-    $path = reGetPhysTzCachePath();
+    $runtimePath = reGetPhysTzCachePath();
+    $path = is_file($runtimePath) ? $runtimePath : reGetPhysTzCacheSeedPath();
     if (!file_exists($path)) {
         $memoPath = $path;
         $memoSig  = null;
@@ -828,12 +835,48 @@ function reWriteFileAtomic(string $path, string $contents): bool
 }
 
 /**
- * Persist the timezone cache to disk under an exclusive flock() (bounded to $maxEntries).
+ * Buffer/flush helper for batching timezone cache writes across a loop (e.g. api/state.php).
+ */
+function rePhysTzCacheBatchBuffer(?array $merge = null, ?bool $setActive = null): array
+{
+    static $active = false;
+    static $pending = [];
+    if ($setActive !== null) {
+        $active = $setActive;
+        if ($active) {
+            $pending = [];
+        }
+    }
+    if ($merge !== null) {
+        $pending = array_merge($pending, $merge);
+    }
+    return ['active' => $active, 'pending' => $pending];
+}
+
+function rePhysBeginTzCacheBatch(): void
+{
+    rePhysTzCacheBatchBuffer(null, true);
+}
+
+function rePhysFlushTzCacheBatch(): void
+{
+    $state = rePhysTzCacheBatchBuffer(null, false);
+    if ($state['pending'] !== []) {
+        rePhysSaveTzCache($state['pending'], 2000, true);
+    }
+}
+
+/**
+ * Persist the timezone cache to runtime temp storage under an exclusive flock() (bounded to $maxEntries).
  *
  * @param array<string, string> $cache
  */
-function rePhysSaveTzCache(array $cache, int $maxEntries = 2000): void
+function rePhysSaveTzCache(array $cache, int $maxEntries = 2000, bool $forceFlush = false): void
 {
+    if (!$forceFlush && rePhysTzCacheBatchBuffer()['active']) {
+        rePhysTzCacheBatchBuffer($cache);
+        return;
+    }
     $path = reGetPhysTzCachePath();
     $dir  = dirname($path);
     if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
@@ -844,8 +887,9 @@ function rePhysSaveTzCache(array $cache, int $maxEntries = 2000): void
         flock($lock, LOCK_EX);
     }
     try {
-        if (is_file($path)) {
-            $disk = json_decode((string)@file_get_contents($path), true);
+        $diskPath = is_file($path) ? $path : reGetPhysTzCacheSeedPath();
+        if (is_file($diskPath)) {
+            $disk = json_decode((string)@file_get_contents($diskPath), true);
             if (is_array($disk)) {
                 $cache = array_merge($disk, $cache);
             }
@@ -1207,7 +1251,7 @@ function rePhysLocationTimezone(string $location): string
 
     $geo = null;
     $attempted = false;
-    if (reNominatimConsumeBudget()) {
+    if (reNominatimConsumeBudget() && reNominatimConsumeGlobalQuota()) {
         $attempted = true;
         $geo = rePhysGeocodeAddress($location);
     }
@@ -1217,7 +1261,7 @@ function rePhysLocationTimezone(string $location): string
         $segments = array_values(array_filter(array_map('trim', explode(',', $location)), static fn(string $s): bool => $s !== ''));
         $maxFallback = min(count($segments), 3);
         for ($i = 1; $i < $maxFallback; $i++) {
-            if (!reNominatimConsumeBudget()) {
+            if (!reNominatimConsumeBudget() || !reNominatimConsumeGlobalQuota()) {
                 break;
             }
             $shorter = implode(', ', array_slice($segments, $i));
@@ -2046,8 +2090,9 @@ function reLoadBgaTournamentsJson(): array
  *
  * @return array{ok: bool, count?: int, error?: string}
  */
-function reSaveBgaTournamentsJsonFile(string $rawJson): array
+function reSaveBgaTournamentsJsonFile(string $rawJson, ?string $path = null): array
 {
+    $targetPath = $path ?? reGetBgaJsonPath();
     $data = json_decode($rawJson, true);
     if (!is_array($data)) {
         return ['ok' => false, 'error' => 'invalid_json'];
@@ -2106,12 +2151,23 @@ function reSaveBgaTournamentsJsonFile(string $rawJson): array
         if ($json === false) {
             return ['ok' => false, 'error' => 'write_failed'];
         }
-        $dir = dirname(reGetBgaJsonPath());
+        $dir = dirname($targetPath);
         if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
             return ['ok' => false, 'error' => 'mkdir_failed'];
         }
-        if (!reWriteFileAtomic(reGetBgaJsonPath(), $json)) {
-            return ['ok' => false, 'error' => 'write_failed'];
+        $lockFp = @fopen(rtrim(sys_get_temp_dir(), '/\\') . '/ac-lock-' . md5($targetPath) . '.lock', 'c');
+        if ($lockFp !== false) {
+            @flock($lockFp, LOCK_EX);
+        }
+        try {
+            if (!reWriteFileAtomic($targetPath, $json)) {
+                return ['ok' => false, 'error' => 'write_failed'];
+            }
+        } finally {
+            if ($lockFp !== false) {
+                @flock($lockFp, LOCK_UN);
+                @fclose($lockFp);
+            }
         }
         reSaveSetting('bga_json_uploaded_at', gmdate('Y-m-d H:i:s'));
 
@@ -2135,7 +2191,7 @@ function reSaveBgaTournamentsJsonFile(string $rawJson): array
         $normalized[] = $item;
     }
 
-    $dir = dirname(reGetBgaJsonPath());
+    $dir = dirname($targetPath);
     if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
         return ['ok' => false, 'error' => 'mkdir_failed'];
     }
@@ -2151,8 +2207,19 @@ function reSaveBgaTournamentsJsonFile(string $rawJson): array
     ];
 
     $json = json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false || !reWriteFileAtomic(reGetBgaJsonPath(), $json)) {
-        return ['ok' => false, 'error' => 'write_failed'];
+    $lockFp = @fopen(rtrim(sys_get_temp_dir(), '/\\') . '/ac-lock-' . md5($targetPath) . '.lock', 'c');
+    if ($lockFp !== false) {
+        @flock($lockFp, LOCK_EX);
+    }
+    try {
+        if ($json === false || !reWriteFileAtomic($targetPath, $json)) {
+            return ['ok' => false, 'error' => 'write_failed'];
+        }
+    } finally {
+        if ($lockFp !== false) {
+            @flock($lockFp, LOCK_UN);
+            @fclose($lockFp);
+        }
     }
 
     reSaveSetting('bga_json_uploaded_at', gmdate('Y-m-d H:i:s'));
@@ -2178,9 +2245,9 @@ function reEmptyBgaScrapedJson(): array
 /**
  * Load raw BGA JSON from disk (scrape format preserved).
  */
-function reLoadBgaJsonRaw(): array
+function reLoadBgaJsonRaw(?string $path = null): array
 {
-    $path = reGetBgaJsonPath();
+    $path = $path ?? reGetBgaJsonPath();
     if (!is_file($path)) {
         return reEmptyBgaScrapedJson();
     }
@@ -2191,12 +2258,13 @@ function reLoadBgaJsonRaw(): array
 }
 
 /**
- * Persist scrape-format BGA JSON.
+ * Persist scrape-format BGA JSON under an exclusive flock() in sys_get_temp_dir().
  *
  * @return array{ok: bool, count?: int, error?: string}
  */
-function reSaveBgaScrapedData(array $data): array
+function reSaveBgaScrapedData(array $data, ?string $path = null, bool $alreadyLocked = false): array
 {
+    $targetPath = $path ?? reGetBgaJsonPath();
     if (!isset($data['tournaments']) || !is_array($data['tournaments'])) {
         $data['tournaments'] = [];
     }
@@ -2212,14 +2280,31 @@ function reSaveBgaScrapedData(array $data): array
         $data['game'] = 'Altered';
     }
 
-    $dir = dirname(reGetBgaJsonPath());
+    $dir = dirname($targetPath);
     if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
         return ['ok' => false, 'error' => 'mkdir_failed'];
     }
 
     $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-    if ($json === false || !reWriteFileAtomic(reGetBgaJsonPath(), $json)) {
+    if ($json === false) {
         return ['ok' => false, 'error' => 'write_failed'];
+    }
+    $lockFp = null;
+    if (!$alreadyLocked) {
+        $lockFp = @fopen(rtrim(sys_get_temp_dir(), '/\\') . '/ac-lock-' . md5($targetPath) . '.lock', 'c');
+        if ($lockFp !== false) {
+            @flock($lockFp, LOCK_EX);
+        }
+    }
+    try {
+        if (!reWriteFileAtomic($targetPath, $json)) {
+            return ['ok' => false, 'error' => 'write_failed'];
+        }
+    } finally {
+        if ($lockFp !== false && $lockFp !== null) {
+            @flock($lockFp, LOCK_UN);
+            @fclose($lockFp);
+        }
     }
 
     reSaveSetting('bga_json_uploaded_at', gmdate('Y-m-d H:i:s'));
@@ -2342,33 +2427,45 @@ function reBuildBgaScrapeRowFromInput(array $input): array
  * @param array<string, mixed> $input Same fields as admin form
  * @return array{ok: bool, count?: int, error?: string}
  */
-function reAddBgaTournamentFromAdmin(array $input): array
+function reAddBgaTournamentFromAdmin(array $input, ?string $path = null): array
 {
     $built = reBuildBgaScrapeRowFromInput($input);
     if (empty($built['ok'])) {
         return $built;
     }
 
-    $row  = $built['row'];
-    $data = reLoadBgaJsonRaw();
-
-    if (!isset($data['tournaments']) || !is_array($data['tournaments'])) {
-        $data['tournaments'] = [];
+    $targetPath = $path ?? reGetBgaJsonPath();
+    $lockFp = @fopen(rtrim(sys_get_temp_dir(), '/\\') . '/ac-lock-' . md5($targetPath) . '.lock', 'c');
+    if ($lockFp !== false) {
+        @flock($lockFp, LOCK_EX);
     }
+    try {
+        $row  = $built['row'];
+        $data = reLoadBgaJsonRaw($targetPath);
 
-    foreach ($data['tournaments'] as $existing) {
-        if (!is_array($existing)) {
-            continue;
+        if (!isset($data['tournaments']) || !is_array($data['tournaments'])) {
+            $data['tournaments'] = [];
         }
-        if ((string)($existing['id'] ?? '') === (string)$row['id']) {
-            return ['ok' => false, 'error' => 'duplicate_id'];
+
+        foreach ($data['tournaments'] as $existing) {
+            if (!is_array($existing)) {
+                continue;
+            }
+            if ((string)($existing['id'] ?? '') === (string)$row['id']) {
+                return ['ok' => false, 'error' => 'duplicate_id'];
+            }
+        }
+
+        $data['tournaments'][] = $row;
+        $data['scraped_at']    = gmdate('Y-m-d');
+
+        return reSaveBgaScrapedData($data, $targetPath, true);
+    } finally {
+        if ($lockFp !== false) {
+            @flock($lockFp, LOCK_UN);
+            @fclose($lockFp);
         }
     }
-
-    $data['tournaments'][] = $row;
-    $data['scraped_at']    = gmdate('Y-m-d');
-
-    return reSaveBgaScrapedData($data);
 }
 
 /**

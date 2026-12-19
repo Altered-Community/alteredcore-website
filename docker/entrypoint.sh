@@ -8,9 +8,16 @@
 # transient hiccup doesn't crash-loop the site — the failure is logged for the dev.
 set -e
 
+mkdir -p /var/www/html/uploads /var/www/html/logs
+chown -R www-data:www-data /var/www/html/uploads /var/www/html/logs 2>/dev/null || true
+
 run_migration() {
     echo "[entrypoint] applying $1..."
     if ! php "/var/www/html/sql/$2"; then
+        if [ "${AC_MIGRATE_STRICT:-}" = "1" ]; then
+            echo "[entrypoint] ERROR: $1 failed and AC_MIGRATE_STRICT=1; aborting startup." >&2
+            exit 1
+        fi
         echo "[entrypoint] WARNING: $1 did not complete cleanly; starting Apache anyway." >&2
     fi
 }
