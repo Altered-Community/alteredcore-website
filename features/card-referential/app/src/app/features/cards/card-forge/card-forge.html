@@ -249,6 +249,11 @@
                     <span i18n="@@flags.errated">Erratée</span>
                   </label>
                 </div>
+                @if (!pr.isPublic) {
+                  <p class="ac-field__hint mb-0" i18n="@@forge.draftSearchHint">
+                    Brouillon : cette carte n’apparaîtra pas dans la recherche publique tant que « Publiée » n’est pas cochée et enregistrée avant une release.
+                  </p>
+                }
               </div>
             </div>
 
@@ -455,6 +460,7 @@
                       fragmentType="Trigger"
                       [slotFilter]="line.slot"
                       [selected]="line.trigger"
+                      [required]="line.slot === 'ECHO_EFFECT'"
                       [disabled]="!canEdit()"
                       i18n-label="@@effects.trigger"
                       label="Déclencheur"

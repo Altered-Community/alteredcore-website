@@ -1002,4 +1002,13 @@ describe('Hardening regressions', () => {
     expect(CARD_RENDERER_STYLES).toMatch(/\.ac-card-art-stage\s*\{[^}]*inset:\s*0;/);
     expect(CARD_RENDERER_STYLES).toMatch(/\.ac-card-face\.is-black-bleed\s+\.ac-card-art-stage\s*\{[^}]*inset:\s*0\.27%;/);
   });
+
+  it('omits text-shadow on cost and biome numbers to match official printed cards', () => {
+    const costRule = CARD_RENDERER_STYLES.match(/\.ac-card-cost\s*\{[^}]*\}/)?.[0] ?? '';
+    const biomeRule = CARD_RENDERER_STYLES.match(/\.ac-card-biome-row\s*\{[^}]*\}/)?.[0] ?? '';
+    expect(costRule).not.toBe('');
+    expect(biomeRule).not.toBe('');
+    expect(costRule).not.toContain('text-shadow');
+    expect(biomeRule).not.toContain('text-shadow');
+  });
 });

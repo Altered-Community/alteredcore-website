@@ -349,10 +349,10 @@ function deckUniqueRender(array $card, $art, string $lang) {
     $subs = implode(', ', array_filter(array_map(function ($s) use ($lang) { return deckUniqueLocalized($s['name'] ?? '', $lang); }, $card['cardSubTypes'] ?? []), 'strlen'));
     deckUniqueCentered($im, $f['regular'], 28, $W / 2, $pct(12.25, $H), $ink, $subs !== '' ? $type . ' - ' . $subs : $type);
     if ($hasStats) {
-        deckUniqueCentered($im, $f['bold'], 58, $pct(10.3, $W), $pct(8.25, $H), $white, (string)$card['mainCost'], true);
-        deckUniqueCentered($im, $f['bold'], 48, $pct(17.3, $W), $pct(12, $H), $white, (string)($card['recallCost'] ?? ''), true);
+        deckUniqueCentered($im, $f['bold'], 58, $pct(10.3, $W), $pct(8.25, $H), $white, (string)$card['mainCost']);
+        deckUniqueCentered($im, $f['bold'], 48, $pct(17.3, $W), $pct(12, $H), $white, (string)($card['recallCost'] ?? ''));
         foreach ($powers as [$value, , $textY]) {
-            deckUniqueCentered($im, $f['regular'], 46, $pct(10.5, $W), $pct($textY, $H), $white, (string)$value, true, 'left');
+            deckUniqueCentered($im, $f['regular'], 46, $pct(10.5, $W), $pct($textY, $H), $white, (string)$value, false, 'left');
         }
     }
 

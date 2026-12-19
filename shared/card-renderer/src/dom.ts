@@ -308,7 +308,6 @@ export const CARD_RENDERER_STYLES = `
   transform: translate(-50%, -50%);
   font-weight: 800;
   color: #ffffff;
-  text-shadow: 0 0.672cqw 1.344cqw #000000;
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
@@ -389,7 +388,6 @@ export const CARD_RENDERER_STYLES = `
   font-size: 6.183cqw;
   line-height: 1;
   color: #ffffff;
-  text-shadow: 0 0.672cqw 1.344cqw #000000;
 }
 
 .ac-card-biome-row--f { top: 24%; }

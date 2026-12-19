@@ -70,6 +70,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
   const updateVariant = vi.fn<CardApiService['updateVariant']>();
   const patchPrint = vi.fn<CardApiService['patchPrint']>();
   const uploadPrintImages = vi.fn<CardApiService['uploadPrintImages']>();
+  const searchEffectFragments = vi.fn<CardApiService['searchEffectFragments']>();
   const exportAllLocales = vi.fn<CardRendererService['exportAllLocales']>();
   const buildUploadFormData = vi.fn<CardRendererService['buildUploadFormData']>();
 
@@ -80,6 +81,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     updateVariant.mockReset();
     patchPrint.mockReset();
     uploadPrintImages.mockReset();
+    searchEffectFragments.mockReset();
     exportAllLocales.mockReset();
     buildUploadFormData.mockReset();
 
@@ -97,6 +99,20 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     updateVariant.mockResolvedValue({ updated: [pr.reference] });
     patchPrint.mockResolvedValue({ ...pr, isPublic: true });
     uploadPrintImages.mockResolvedValue(pr);
+    searchEffectFragments.mockResolvedValue({
+      items: [
+        {
+          idGd: 192,
+          type: 'Trigger',
+          slot: 'ECHO_EFFECT',
+          keywordReference: null,
+          text: { en_US: '{D} :', fr_FR: '{D} :' },
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 1,
+    });
     const dummyBlob = new Blob(['x'], { type: 'image/webp' });
     exportAllLocales.mockResolvedValue({
       sd: { en: dummyBlob, fr: dummyBlob, es: dummyBlob, de: dummyBlob, it: dummyBlob },
@@ -147,6 +163,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
             updateVariant,
             patchPrint,
             uploadPrintImages,
+            searchEffectFragments,
             sourceArtProxyUrl: (ref: string) => `/api/card-referential/source-art?reference=${ref}`,
           },
         },
@@ -378,5 +395,89 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
     expect(patchPrint).not.toHaveBeenCalled();
     expect(toast.current()?.text).toContain('Aucune modification');
+  });
+
+  it('auto-prefills default ECHO_EFFECT trigger, blocks echo lines without an echo trigger, and sends slot on save', async () => {
+    const fixture = await mountForge();
+    const toast = TestBed.inject(ToastService);
+    const comp = fixture.componentInstance as unknown as {
+      l2Lines: () => { uid: number; slot: 'MAIN_EFFECT' | 'ECHO_EFFECT'; trigger: { id: number } | null; output: { id: number } | null }[];
+      addL2Line: (slot: 'MAIN_EFFECT' | 'ECHO_EFFECT') => void;
+      setL2Fragment: (
+        uid: number,
+        part: 'trigger' | 'condition' | 'output',
+        val: { id: number; type: 'Trigger' | 'Condition' | 'Output'; slot?: 'MAIN_EFFECT' | 'ECHO_EFFECT' | null; keywordReference: string | null; text: Record<string, string> } | null,
+      ) => void;
+      saveLevel2: () => Promise<void>;
+    };
+
+    comp.addL2Line('ECHO_EFFECT');
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(searchEffectFragments).toHaveBeenCalledWith({
+      type: 'Trigger',
+      slot: 'ECHO_EFFECT',
+      page: 1,
+      pageSize: 1,
+    });
+    const added = comp.l2Lines()[0];
+    expect(added.slot).toBe('ECHO_EFFECT');
+    expect(added.trigger?.id).toBe(192);
+
+    comp.setL2Fragment(added.uid, 'output', {
+      id: 51,
+      type: 'Output',
+      keywordReference: 'RESUPPLY',
+      text: { en_US: '[RESUPPLY].', fr_FR: '[RESUPPLY].' },
+    });
+
+    // Clearing the Echo trigger blocks saving with a danger toast.
+    comp.setL2Fragment(added.uid, 'trigger', null);
+    await comp.saveLevel2();
+    expect(updateVariant).not.toHaveBeenCalled();
+    expect(toast.current()?.tone).toBe('danger');
+    expect(toast.current()?.text).toContain('déclencheur Écho');
+
+    // Re-attaching the Echo trigger allows saving and sends slot: 'ECHO_EFFECT'.
+    comp.setL2Fragment(added.uid, 'trigger', {
+      id: 192,
+      type: 'Trigger',
+      slot: 'ECHO_EFFECT',
+      keywordReference: null,
+      text: { en_US: '{D} :', fr_FR: '{D} :' },
+    });
+    await comp.saveLevel2();
+    expect(updateVariant).toHaveBeenCalledTimes(1);
+    expect(updateVariant.mock.calls[0][2].lines).toEqual([
+      {
+        triggerId: 192,
+        conditionId: null,
+        effectId: 51,
+        reminders: null,
+        slot: 'ECHO_EFFECT',
+      },
+    ]);
+  });
+
+  it('shows the draft search visibility hint only when the active print is not public', async () => {
+    const draftFixture = await mountForge();
+    draftFixture.detectChanges();
+    expect(draftFixture.nativeElement.textContent).toContain('n’apparaîtra pas dans la recherche publique');
+    draftFixture.destroy();
+
+    const fam = makeFamily();
+    const pub = makePrint({ isPublic: true });
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [pub],
+      statuses: { [pub.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
+      uniqueCount: 0,
+    });
+    getCard.mockResolvedValue(makeDetail(pub, fam));
+
+    const pubFixture = await mountForge();
+    pubFixture.detectChanges();
+    expect(pubFixture.nativeElement.textContent).not.toContain('n’apparaîtra pas dans la recherche publique');
   });
 });

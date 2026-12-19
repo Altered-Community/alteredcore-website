@@ -12,6 +12,7 @@ import {
   CARD_LOCALES,
   composeEffectTexts,
   familyNumberOf,
+  isValidEchoLine,
   localizedValue,
   raritySegmentOf,
   type ArtConfig,
@@ -98,6 +99,7 @@ export class CardForge {
   protected readonly l2Lines = signal<EditableEffectLine[]>([]);
   protected readonly l2SiblingChecked = signal<Record<string, boolean>>({});
   private nextLineUid = 1;
+  private defaultEchoTriggerPromise?: Promise<PickedFragment | null>;
 
   // Level 3 (Art / Print) form state
   protected readonly l3ReprintOf = signal('');
@@ -412,12 +414,49 @@ export class CardForge {
     this.l1SubTypes.update((cur) => (cur.includes(ref) ? cur.filter((x) => x !== ref) : [...cur, ref]));
   }
 
+  private loadDefaultEchoTrigger(): Promise<PickedFragment | null> {
+    if (!this.defaultEchoTriggerPromise) {
+      this.defaultEchoTriggerPromise = (async () => {
+        try {
+          if (typeof this.api.searchEffectFragments !== 'function') return null;
+          const res = await this.api.searchEffectFragments({
+            type: 'Trigger',
+            slot: 'ECHO_EFFECT',
+            page: 1,
+            pageSize: 1,
+          });
+          const item = res.items?.[0];
+          if (!item) return null;
+          return {
+            id: item.idGd,
+            type: item.type,
+            slot: item.slot,
+            keywordReference: item.keywordReference,
+            text: item.text,
+          };
+        } catch {
+          return null;
+        }
+      })();
+    }
+    return this.defaultEchoTriggerPromise;
+  }
+
   protected addL2Line(slot: 'MAIN_EFFECT' | 'ECHO_EFFECT'): void {
     if (slot === 'ECHO_EFFECT' && this.hasEchoLine()) return;
+    const uid = this.nextLineUid++;
     this.l2Lines.update((cur) => [
       ...cur,
-      { uid: this.nextLineUid++, slot, trigger: null, condition: null, output: null, reminders: [] },
+      { uid, slot, trigger: null, condition: null, output: null, reminders: [] },
     ]);
+    if (slot === 'ECHO_EFFECT') {
+      void this.loadDefaultEchoTrigger().then((trig) => {
+        if (!trig) return;
+        this.l2Lines.update((cur) =>
+          cur.map((l) => (l.uid === uid && l.slot === 'ECHO_EFFECT' && !l.trigger ? { ...l, trigger: trig } : l)),
+        );
+      });
+    }
   }
 
   protected setL2Fragment(uid: number, part: 'trigger' | 'condition' | 'output', val: PickedFragment | null): void {
@@ -592,11 +631,19 @@ export class CardForge {
     const lines: EffectLineInput[] = [];
     for (const l of this.l2Lines()) {
       if (!l.trigger && !l.condition && !l.output) continue;
+      if (l.slot === 'ECHO_EFFECT' && !isValidEchoLine(l)) {
+        this.toast.show(
+          $localize`:@@forge.echoTriggerRequired:Une capacité de Soutien / Écho nécessite un déclencheur Écho ({D} ou {I}).`,
+          'danger',
+        );
+        return;
+      }
       lines.push({
         triggerId: l.trigger?.id ?? null,
         conditionId: l.condition?.id ?? null,
         effectId: l.output?.id ?? null,
         reminders: l.reminders.length > 0 ? [...l.reminders] : null,
+        slot: l.slot,
       });
     }
     const alsoApplyTo: string[] = [];

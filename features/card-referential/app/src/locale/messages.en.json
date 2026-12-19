@@ -72,6 +72,8 @@
     "forge.sourceArtFetchFailed": "Unable to fetch source artwork (HTTP {$status}): visuals were not updated.",
     "forge.variantCreated": "Variant created: {$ref}.",
     "forge.altArtCreated": "Alt art created: {$ref}.",
+    "forge.echoTriggerRequired": "A Support / Echo ability requires an Echo trigger ({D} or {I}).",
+    "forge.draftSearchHint": "Draft: this card will not appear in public search until \"Public\" is checked and saved before a release.",
     "preview.langSwitch": "Preview language",
     "preview.reminders.label": "Rules aid",
     "preview.reminders.printed": "Printed",
