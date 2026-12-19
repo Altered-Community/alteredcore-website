@@ -33,7 +33,7 @@ export declare const PEN_GLYPH = "\uE02E";
 /** Official geometric circled digits `0`–`9` and `X` inside `alteredicons.woff2`. */
 export declare const CIRCLED_DIGITS: Record<string, string>;
 /** Equivalent character budget added per main ability line beyond 3 when picking the main font size. */
-export declare const EXTRA_MAIN_LINE_CHARS = 65;
+export declare const EXTRA_MAIN_LINE_CHARS = 36;
 /** Equivalent character budget added per support/echo ability line beyond 2. */
 export declare const EXTRA_SUPPORT_LINE_CHARS = 55;
 /** Visible length of main effect as Altered-Card-Renderer measures it for frame selection. */

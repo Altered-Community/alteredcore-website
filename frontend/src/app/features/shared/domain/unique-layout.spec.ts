@@ -79,21 +79,21 @@ describe('unique-layout frame & font sizing for 4-line uniques', () => {
   });
 
   it('keeps 1-3 line font steps intact and applies line penalty + small steps for 4+ lines and extreme lengths', () => {
-    // 1-3 lines: unchanged up to 420+
-    expect(effectFontPx(179, 3)).toBe(31);
-    expect(effectFontPx(180, 3)).toBe(28);
-    expect(effectFontPx(250, 3)).toBe(25);
-    expect(effectFontPx(330, 3)).toBe(22);
-    expect(effectFontPx(420, 3)).toBe(19);
-    expect(effectFontPx(520, 3)).toBe(17);
-    expect(effectFontPx(640, 3)).toBe(15);
+    // 1-3 lines: calibrated thresholds
+    expect(effectFontPx(209, 3)).toBe(31);
+    expect(effectFontPx(210, 3)).toBe(28);
+    expect(effectFontPx(290, 3)).toBe(26);
+    expect(effectFontPx(370, 3)).toBe(24);
+    expect(effectFontPx(460, 3)).toBe(21);
+    expect(effectFontPx(560, 3)).toBe(19);
+    expect(effectFontPx(680, 3)).toBe(17);
 
-    // 4 lines: adds EXTRA_MAIN_LINE_CHARS (65)
-    expect(EXTRA_MAIN_LINE_CHARS).toBe(65);
-    expect(effectFontPx(114, 4)).toBe(31);
-    expect(effectFontPx(168, 4)).toBe(28); // e.g. 3746684 (was 31px on T1)
-    expect(effectFontPx(194, 4)).toBe(25); // e.g. 3745048 (was 28px on T3)
-    expect(effectFontPx(265, 4)).toBe(22); // e.g. 4254478 (was 25px on T2)
-    expect(effectFontPx(576, 4)).toBe(15); // e.g. 1512366 (576 + 65 = 641 -> 15px)
+    // 4 lines: adds EXTRA_MAIN_LINE_CHARS (36)
+    expect(EXTRA_MAIN_LINE_CHARS).toBe(36);
+    expect(effectFontPx(173, 4)).toBe(31);
+    expect(effectFontPx(174, 4)).toBe(28);
+    expect(effectFontPx(254, 4)).toBe(26);
+    expect(effectFontPx(334, 4)).toBe(24);
+    expect(effectFontPx(644, 4)).toBe(17);
   });
 });

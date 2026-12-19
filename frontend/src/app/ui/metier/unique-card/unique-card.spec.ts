@@ -63,7 +63,7 @@ describe('AcUniqueCard', () => {
     const elNoEcho = render({ ...unique, mainEffect: { fr: fourLines }, echoEffect: [] });
     expect(elNoEcho.querySelector('.ac-card-frame-img')?.getAttribute('src')).toContain('ALT_AX_U_FRAME_CHARACTER_T4.png');
     expect(elNoEcho.querySelectorAll('.ac-card-effects .ac-card-line').length).toBe(4);
-    expect((elNoEcho.querySelector('.ac-card-effects') as HTMLElement).style.fontSize).toBe('3.763cqw'); // 28px on 744px
+    expect((elNoEcho.querySelector('.ac-card-effects') as HTMLElement).style.fontSize).toBe('4.167cqw'); // 31px on 744px
 
     const elEcho = render({ ...unique, mainEffect: { fr: fourLines }, echoEffect: [{ fr: '{D} : [Ravitaillez].' }] });
     expect(elEcho.querySelector('.ac-card-frame-img')?.getAttribute('src')).toContain('ALT_AX_U_FRAME_CHARACTER_T2.png');

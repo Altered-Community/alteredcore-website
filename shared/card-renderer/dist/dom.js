@@ -160,7 +160,7 @@ var ICONS = {
   O: { glyph: "\uE02D", scale: 0.96, title: "Ocean" },
   M: { glyph: "\uE025", scale: 0.96, title: "Mountain" },
   V: { glyph: "\uE037", scale: 0.96, title: "Forest" },
-  I: { glyph: "\uE02F", scale: 0.86, title: "Initiative" }
+  I: { glyph: "\uE02F", scale: 0.96, title: "Initiative" }
 };
 var PEN_GLYPH = "\uE02E";
 var CIRCLED_DIGITS = {
@@ -178,7 +178,7 @@ var CIRCLED_DIGITS = {
 };
 var REMINDER_SCALE = 0.87;
 var TOKEN_RE = /\[\[(.*?)\]\]|\[\]|\[(.*?)\]|\{([A-Za-z0-9])\}|[()#]/g;
-var EXTRA_MAIN_LINE_CHARS = 65;
+var EXTRA_MAIN_LINE_CHARS = 36;
 var EXTRA_SUPPORT_LINE_CHARS = 55;
 var FEAT_COMPLETED_LINE_RE = /^\s*#?\[{1,2}(?:Completed|Accomplie|Completada|Vollbracht|Eseguita)\]{1,2}/i;
 function rawEffectLength(text) {
@@ -196,7 +196,14 @@ function splitFeatCompletedEffect(text) {
 }
 function effectLines(text) {
   if (!text?.trim()) return [];
-  return text.split(/  |\r?\n/).map(parseLine).filter((line) => line.some((p) => p.kind !== "text" || p.text.trim().length > 0));
+  const totalHashes = (text.match(/#/g) ?? []).length;
+  const allowCrossLineGold = totalHashes >= 2 && totalHashes % 2 === 0;
+  let gold = false;
+  return text.split(/  |\r?\n/).map((raw) => {
+    const parsed = parseLine(raw, gold, allowCrossLineGold);
+    gold = parsed.gold;
+    return parsed.parts;
+  }).filter((line) => line.some((p) => p.kind !== "text" || p.text.trim().length > 0));
 }
 function findReminderRanges(line) {
   const ranges = /* @__PURE__ */ new Map();
@@ -220,12 +227,12 @@ function findReminderRanges(line) {
   }
   return ranges;
 }
-function parseLine(line) {
+function parseLine(line, initialGold = false, allowCrossLineGold = false) {
   const parts = [];
   const reminderRanges = findReminderRanges(line);
   let italicDepth = 0;
   let reminderEnd = -1;
-  let gold = false;
+  let gold = allowCrossLineGold ? initialGold : false;
   const push = (text, style = {}) => {
     if (!text) return;
     const isReminder = reminderEnd !== -1;
@@ -258,7 +265,7 @@ function parseLine(line) {
     } else if (all === "#") {
       if (gold) {
         gold = false;
-      } else if (line.indexOf("#", at) !== -1) {
+      } else if (allowCrossLineGold || line.indexOf("#", at) !== -1) {
         gold = true;
       } else {
         push("#");
@@ -306,7 +313,7 @@ function parseLine(line) {
     }
   }
   push(line.slice(at));
-  return parts;
+  return { parts, gold: allowCrossLineGold ? gold : false };
 }
 function sameStyle(a, b) {
   return !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.underline === !!b.underline && !!a.gold === !!b.gold && !!a.reminder === !!b.reminder;
@@ -315,8 +322,15 @@ var ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" 
 function esc(text) {
   return text.replace(/[&<>"']/g, (ch) => ESC[ch]);
 }
+function isBulletLine(line) {
+  const first = line[0];
+  return first?.kind === "text" && /^\s*•/.test(first.text);
+}
 function linesHtml(lines) {
-  return lines.map((line) => `<span class="ac-card-line">${line.map(partHtml).join("")}</span>`).join("");
+  return lines.map((line) => {
+    const cls = isBulletLine(line) ? "ac-card-line is-bullet" : "ac-card-line";
+    return `<span class="${cls}">${line.map(partHtml).join("")}</span>`;
+  }).join("");
 }
 function partHtml(part) {
   if (part.kind === "icon") {
@@ -349,12 +363,12 @@ function stepSize(length, base, steps) {
 }
 function effectFontPx(length, lineCount = 1, maxBasePx = 31, compactNarrow = false) {
   if (compactNarrow) {
-    const effective2 = length + Math.max(0, lineCount - 1) * 32;
-    const px2 = stepSize(effective2, 28, [[75, 25], [105, 22], [135, 20], [175, 18], [220, 16]]);
+    const effective2 = length + Math.max(0, lineCount - 1) * 18;
+    const px2 = stepSize(effective2, 29, [[95, 26], [135, 24], [175, 22], [220, 20], [270, 18]]);
     return Math.min(maxBasePx, px2);
   }
   const effective = length + Math.max(0, lineCount - 3) * EXTRA_MAIN_LINE_CHARS;
-  const px = stepSize(effective, 31, [[180, 28], [250, 25], [330, 22], [420, 19], [520, 17], [640, 15]]);
+  const px = stepSize(effective, 31, [[210, 28], [290, 26], [370, 24], [460, 21], [560, 19], [680, 17]]);
   return Math.min(maxBasePx, px);
 }
 function supportFontPx(length, lineCount = 1) {
@@ -557,6 +571,7 @@ function selectFrameType(card, locale = "en") {
   return `char_${rCode}_${tier}`;
 }
 function frameVariantOf(frameType) {
+  if (frameType.startsWith("tok_")) return "T1";
   if (frameType.endsWith("_2")) return "T2";
   if (frameType.endsWith("_3")) return "T3";
   if (frameType.endsWith("_4")) return "T4";
@@ -564,86 +579,86 @@ function frameVariantOf(frameType) {
 }
 var FRAME_LAYOUTS = {
   // Character Common
-  char_c_1: { category: "character", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
-  char_c_2: { category: "character", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
-  char_c_3: { category: "character", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
-  char_c_4: { category: "character", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.3, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  char_c_1: { category: "character", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
+  char_c_2: { category: "character", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
+  char_c_3: { category: "character", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  char_c_4: { category: "character", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.3, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
   // Character Rare
-  char_r_1: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
-  char_r_2: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
-  char_r_3: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
-  char_r_4: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.3, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  char_r_1: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
+  char_r_2: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
+  char_r_3: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  char_r_4: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.3, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
   // Character Unique
-  char_u_1: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.1, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
-  char_u_2: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 53, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
-  char_u_3: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.5, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
-  char_u_4: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 62.7, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
+  char_u_1: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.1, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
+  char_u_2: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 53, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
+  char_u_3: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.5, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
+  char_u_4: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 62.7, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
   // Character Exalted
-  char_e_1: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 7, boxTop: 61.4, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
-  char_e_2: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 7, boxTop: 53.8, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
-  char_e_3: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 7, boxTop: 69.1, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
-  char_e_4: { category: "character", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 7, boxTop: 61.6, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
+  char_e_1: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.4, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
+  char_e_2: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 53.8, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
+  char_e_3: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.1, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
+  char_e_4: { category: "character", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 61.6, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
   // Permanent Common
-  perm_c_1: { category: "landpermanent", blackBleed: true, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 68.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  perm_c_2: { category: "landpermanent", blackBleed: true, cardNameY: 44.2, cardTypeY: 48.2, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 61.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  perm_c_3: { category: "landpermanent", blackBleed: true, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  perm_c_4: { category: "landpermanent", blackBleed: true, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27 },
+  perm_c_1: { category: "landpermanent", blackBleed: true, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 68.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  perm_c_2: { category: "landpermanent", blackBleed: true, cardNameY: 43.9, cardTypeY: 48.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 61.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  perm_c_3: { category: "landpermanent", blackBleed: true, cardNameY: 58.1, cardTypeY: 62.3, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  perm_c_4: { category: "landpermanent", blackBleed: true, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27 },
   // Permanent Rare
-  perm_r_1: { category: "landpermanent", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 68.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  perm_r_2: { category: "landpermanent", blackBleed: false, cardNameY: 44.2, cardTypeY: 48.2, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 61.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  perm_r_3: { category: "landpermanent", blackBleed: false, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  perm_r_4: { category: "landpermanent", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27 },
+  perm_r_1: { category: "landpermanent", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 68.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  perm_r_2: { category: "landpermanent", blackBleed: false, cardNameY: 43.9, cardTypeY: 48.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 61.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  perm_r_3: { category: "landpermanent", blackBleed: false, cardNameY: 58.1, cardTypeY: 62.3, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  perm_r_4: { category: "landpermanent", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "landmark", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27 },
   // Permanent Exalted (AX/OR non-Feat Constructions, e.g. Sanctuaire d'Hélios)
-  perm_e_1: { category: "landpermanent", blackBleed: false, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.7, permanentTextColor: "#FFFFFF", permanentReminderKind: "landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, bakedFugueLogo: true, maxEffectPx: 27, compactNarrow: true },
-  perm_e_2: { category: "landpermanent", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#FFFFFF", permanentReminderKind: "landmark", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, bakedFugueLogo: true, maxEffectPx: 27 },
-  perm_e_3: { category: "landpermanent", blackBleed: false, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.7, permanentTextColor: "#FFFFFF", permanentReminderKind: "landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, bakedFugueLogo: true, maxEffectPx: 27, compactNarrow: true },
-  perm_e_4: { category: "landpermanent", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#FFFFFF", permanentReminderKind: "landmark", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, bakedFugueLogo: true, maxEffectPx: 27 },
-  // Expedition Permanent Common (uses OFFICIAL PERMANENT C T1-T4 frames)
-  expperm_c_1: { category: "exppermanent", blackBleed: true, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 68.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  expperm_c_2: { category: "exppermanent", blackBleed: true, cardNameY: 44.2, cardTypeY: 48.2, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 61.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  expperm_c_3: { category: "exppermanent", blackBleed: true, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  expperm_c_4: { category: "exppermanent", blackBleed: true, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27 },
-  // Expedition Permanent Rare (uses OFFICIAL PERMANENT R T1-T4 frames)
-  expperm_r_1: { category: "exppermanent", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 68.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  expperm_r_2: { category: "exppermanent", blackBleed: false, cardNameY: 44.2, cardTypeY: 48.2, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 61.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  expperm_r_3: { category: "exppermanent", blackBleed: false, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  expperm_r_4: { category: "exppermanent", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27 },
+  perm_e_1: { category: "landpermanent", blackBleed: false, cardNameY: 58.1, cardTypeY: 62.3, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.7, permanentTextColor: "#FFFFFF", permanentReminderKind: "landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, bakedFugueLogo: true, maxEffectPx: 27, compactNarrow: true },
+  perm_e_2: { category: "landpermanent", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#FFFFFF", permanentReminderKind: "landmark", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, bakedFugueLogo: true, maxEffectPx: 27 },
+  perm_e_3: { category: "landpermanent", blackBleed: false, cardNameY: 58.1, cardTypeY: 62.3, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.7, permanentTextColor: "#FFFFFF", permanentReminderKind: "landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, bakedFugueLogo: true, maxEffectPx: 27, compactNarrow: true },
+  perm_e_4: { category: "landpermanent", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#FFFFFF", permanentReminderKind: "landmark", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, bakedFugueLogo: true, maxEffectPx: 27 },
+  // Expedition Permanent Common (uses OFFICIAL PERMANENT C T1-T4 frames + Gear/Wrench badge overlay)
+  expperm_c_1: { category: "exppermanent", blackBleed: true, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 68.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  expperm_c_2: { category: "exppermanent", blackBleed: true, cardNameY: 43.9, cardTypeY: 48.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 61.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  expperm_c_3: { category: "exppermanent", blackBleed: true, cardNameY: 58.1, cardTypeY: 62.3, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  expperm_c_4: { category: "exppermanent", blackBleed: true, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27 },
+  // Expedition Permanent Rare (uses OFFICIAL PERMANENT R T1-T4 frames + Gear/Wrench badge overlay)
+  expperm_r_1: { category: "exppermanent", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 68.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  expperm_r_2: { category: "exppermanent", blackBleed: false, cardNameY: 43.9, cardTypeY: 48.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 61.9, boxBottom: 81.5, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  expperm_r_3: { category: "exppermanent", blackBleed: false, cardNameY: 58.1, cardTypeY: 62.3, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  expperm_r_4: { category: "exppermanent", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "expedition", effectsX: 8, boxTop: 69, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27 },
   // Feats / Prouesses (uses OFFICIAL PROWESS C / R / R_F{F} / E T1-T2 frames)
-  feat_c_1: { category: "feat", blackBleed: true, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 68.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  feat_c_2: { category: "feat", blackBleed: true, cardNameY: 44.2, cardTypeY: 48.2, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 61.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  feat_r_1: { category: "feat", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 68.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  feat_r_2: { category: "feat", blackBleed: false, cardNameY: 44.2, cardTypeY: 48.2, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 61.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  feat_r_oof_1: { category: "feat", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 68.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  feat_r_oof_2: { category: "feat", blackBleed: false, cardNameY: 44.2, cardTypeY: 48.2, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 61.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
-  feat_e_1: { category: "feat", blackBleed: false, cardNameY: 51.5, cardTypeY: 55.55, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#FFFFFF", permanentReminderKind: "feat", effectsX: 8, boxTop: 68.9, boxBottom: 81.7, effectsColor: "#FFFFFF", hasEchoBox: true, maxEffectPx: 27 },
-  feat_e_2: { category: "feat", blackBleed: false, cardNameY: 44.2, cardTypeY: 48.2, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#FFFFFF", permanentReminderKind: "feat", effectsX: 8, boxTop: 61.9, boxBottom: 81.7, effectsColor: "#FFFFFF", hasEchoBox: true, maxEffectPx: 27 },
+  feat_c_1: { category: "feat", blackBleed: true, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 68.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  feat_c_2: { category: "feat", blackBleed: true, cardNameY: 43.9, cardTypeY: 48.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 61.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  feat_r_1: { category: "feat", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 68.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  feat_r_2: { category: "feat", blackBleed: false, cardNameY: 43.9, cardTypeY: 48.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 61.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  feat_r_oof_1: { category: "feat", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 68.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  feat_r_oof_2: { category: "feat", blackBleed: false, cardNameY: 43.9, cardTypeY: 48.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#000000", permanentReminderKind: "feat", effectsX: 8, boxTop: 61.9, boxBottom: 81.7, effectsColor: "#000000", hasEchoBox: true, maxEffectPx: 27 },
+  feat_e_1: { category: "feat", blackBleed: false, cardNameY: 51.2, cardTypeY: 55.45, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 64.4, permanentTextColor: "#FFFFFF", permanentReminderKind: "feat", effectsX: 8, boxTop: 68.9, boxBottom: 81.7, effectsColor: "#FFFFFF", hasEchoBox: true, maxEffectPx: 27 },
+  feat_e_2: { category: "feat", blackBleed: false, cardNameY: 43.9, cardTypeY: 48.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, permanentTextY: 57.3, permanentTextColor: "#FFFFFF", permanentReminderKind: "feat", effectsX: 8, boxTop: 61.9, boxBottom: 81.7, effectsColor: "#FFFFFF", hasEchoBox: true, maxEffectPx: 27 },
   // Spell Common
-  spell_c_1: { category: "spell", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
-  spell_c_2: { category: "spell", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
-  spell_c_3: { category: "spell", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
-  spell_c_4: { category: "spell", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  spell_c_1: { category: "spell", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
+  spell_c_2: { category: "spell", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
+  spell_c_3: { category: "spell", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  spell_c_4: { category: "spell", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
   // Spell Rare
-  spell_r_1: { category: "spell", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
-  spell_r_2: { category: "spell", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
-  spell_r_3: { category: "spell", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
-  spell_r_4: { category: "spell", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
-  // Spell Exalted (uses E_FRAME_SPELL_FULL + translucent dark Exalted panel)
-  spell_e_1: { category: "spell", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true, exaltedSpellPanel: true },
-  spell_e_2: { category: "spell", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true, exaltedSpellPanel: true },
-  spell_e_3: { category: "spell", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, exaltedSpellPanel: true },
-  spell_e_4: { category: "spell", blackBleed: false, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.3, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false, exaltedSpellPanel: true },
+  spell_r_1: { category: "spell", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
+  spell_r_2: { category: "spell", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 53.6, boxBottom: 81.9, effectsColor: "#000000", hasEchoBox: true },
+  spell_r_3: { category: "spell", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  spell_r_4: { category: "spell", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  // Spell Exalted (uses generated ALT_{F}_E_FRAME_EXALTED_SPELL_T{1..4}.png)
+  spell_e_1: { category: "spell", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.4, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
+  spell_e_2: { category: "spell", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 53.8, boxBottom: 81.9, effectsColor: "#FFFFFF", hasEchoBox: true },
+  spell_e_3: { category: "spell", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 69.1, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
+  spell_e_4: { category: "spell", blackBleed: false, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: true, showRecallCost: true, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 61.6, boxBottom: 93.7, effectsColor: "#FFFFFF", hasEchoBox: false },
   // Hero
-  hero_c_1: { category: "hero", blackBleed: false, cardNameY: 9.15, cardTypeY: 13.45, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: true, effectsX: 8, boxTop: 68.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  hero_c_1: { category: "hero", blackBleed: false, cardNameY: 8.75, cardTypeY: 13.35, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: true, effectsX: 8, boxTop: 68.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
   // Tokens
-  tok_c_1: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  tok_c_2: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
-  tok_recall_1: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  tok_recall_2: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
-  tok_perm: { category: "token", blackBleed: true, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "token_landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  tok_ne_1: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  tok_ne_2: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
-  tok_mana: { category: "token", blackBleed: true, cardNameY: 8.35, cardTypeY: 12.35, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
-  tok_ne_perm: { category: "token", blackBleed: true, cardNameY: 58.4, cardTypeY: 62.4, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "token_landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true }
+  tok_c_1: { category: "token", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  tok_c_2: { category: "token", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  tok_recall_1: { category: "token", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: false, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  tok_recall_2: { category: "token", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: false, showRecallCost: true, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  tok_perm: { category: "token", blackBleed: true, cardNameY: 58.1, cardTypeY: 62.3, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "token_landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  tok_ne_1: { category: "token", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  tok_ne_2: { category: "token", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: false, showRecallCost: false, showBiomes: true, showHeroStats: false, effectsX: 8, boxTop: 69.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false },
+  tok_mana: { category: "token", blackBleed: true, cardNameY: 7.95, cardTypeY: 12.1, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, effectsX: 8, boxTop: 80.2, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true },
+  tok_ne_perm: { category: "token", blackBleed: true, cardNameY: 58.1, cardTypeY: 62.3, showMainCost: false, showRecallCost: false, showBiomes: false, showHeroStats: false, permanentTextY: 72.85, permanentTextColor: "#000000", permanentReminderKind: "token_landmark", effectsX: 8, boxTop: 77.4, boxBottom: 93.7, effectsColor: "#000000", hasEchoBox: false, maxEffectPx: 27, compactNarrow: true }
 };
 function frameAssetPath(faction, frameType) {
   if (frameType === "tok_mana") {
@@ -685,7 +700,7 @@ function frameAssetPath(faction, frameType) {
   if (frameType === "feat_e_2") return `frames/OFFICIAL/${f}/ALT_${f}_FRAME_PROWESS_E_T2.png`;
   if (frameType.startsWith("spell_c_")) return `frames/OFFICIAL/${f}/ALT_${f}_C_FRAME_SPELL_T${t}.png`;
   if (frameType.startsWith("spell_r_")) return `frames/OFFICIAL/${f}/ALT_${f}_R_FRAME_SPELL_T${t}.png`;
-  if (frameType.startsWith("spell_e_")) return `frames/OFFICIAL/${f}/ALT_${f}_E_FRAME_SPELL_FULL.png`;
+  if (frameType.startsWith("spell_e_")) return `frames/OFFICIAL/${f}/ALT_${f}_E_FRAME_EXALTED_SPELL_T${t}.png`;
   if (frameType === "hero_c_1") return `frames/OFFICIAL/${f}/ALT_${f}_FRAME_HERO.png`;
   if (frameType === "tok_c_1" || frameType === "tok_ne_1") return `frames/OFFICIAL/${f}/ALT_${f}_FRAME_TOKEN_T0.png`;
   if (frameType === "tok_c_2" || frameType === "tok_ne_2") return `frames/OFFICIAL/${f}/ALT_${f}_FRAME_TOKEN_T3.png`;
@@ -1319,12 +1334,12 @@ var CARD_RENDERER_STYLES = `
   width: 25.5cqw;
   height: auto;
   transform: translate(-50%, -50%);
-  filter: drop-shadow(0 0.806cqw 1.613cqw #000000);
+  filter: drop-shadow(0 0.35cqw 0.72cqw rgba(0, 0, 0, 0.42));
 }
 
-.ac-card-biome-badge--f { top: 23.5%; }
-.ac-card-biome-badge--m { top: 30.25%; }
-.ac-card-biome-badge--o { top: 37%; }
+.ac-card-biome-badge--f { top: 23.3%; }
+.ac-card-biome-badge--m { top: 30.1%; }
+.ac-card-biome-badge--o { top: 36.8%; }
 
 .ac-card-frame-img {
   position: absolute;
@@ -1336,39 +1351,24 @@ var CARD_RENDERER_STYLES = `
   pointer-events: none;
 }
 
-.ac-card-exalted-panel {
+.ac-card-perm-badge {
   position: absolute;
-  z-index: 3;
-  left: 4.8%;
-  right: 4.8%;
-  bottom: 6.1%;
-  border-radius: 1.8cqw;
-  background: rgba(34, 28, 42, 0.72);
-  border: 0.24cqw solid rgba(212, 174, 134, 0.78);
-  pointer-events: none;
-}
-
-.ac-card-exalted-echo-bar {
-  position: absolute;
-  left: 0;
-  right: 22.8%;
-  bottom: 0;
-  border-bottom-left-radius: 1.55cqw;
-  background: rgba(74, 54, 92, 0.84);
-  border-top: 0.2cqw solid rgba(212, 174, 134, 0.55);
-}
-
-.ac-card-exalted-qr-box {
-  position: absolute;
-  z-index: 3;
-  left: 84.5%;
-  top: 86.75%;
-  width: 21cqw;
-  height: 21cqw;
+  z-index: 4;
+  left: 12.35%;
+  width: 9.4cqw;
+  height: 9.0cqw;
   transform: translate(-50%, -50%);
-  background: #ffffff;
-  border-radius: 1.5cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.8cqw;
   pointer-events: none;
+}
+
+.ac-card-perm-badge svg {
+  display: block;
+  width: 82%;
+  height: 82%;
 }
 
 .ac-card-cost {
@@ -1377,25 +1377,26 @@ var CARD_RENDERER_STYLES = `
   transform: translate(-50%, -50%);
   font-weight: 800;
   color: #ffffff;
+  text-shadow: 0 0.20cqw 0.48cqw rgba(0, 0, 0, 0.45), 0 0 0.18cqw rgba(0, 0, 0, 0.25);
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
 }
 
 .ac-card-cost--main {
-  left: 10.15%;
-  top: 8.3%;
+  left: 10.2%;
+  top: 7.75%;
   font-size: 7.796cqw;
 }
 
 .ac-card-cost--recall {
   left: 17.3%;
-  top: 12.35%;
+  top: 11.45%;
   font-size: 6.452cqw;
 }
 
 .ac-card-cost.is-rare-diff {
-  color: #f6cc64;
+  color: #f9cf5e;
 }
 
 .ac-card-title {
@@ -1457,14 +1458,15 @@ var CARD_RENDERER_STYLES = `
   font-size: 6.183cqw;
   line-height: 1;
   color: #ffffff;
+  text-shadow: 0 0.16cqw 0.40cqw rgba(0, 0, 0, 0.36);
 }
 
-.ac-card-biome-row--f { top: 24%; }
-.ac-card-biome-row--m { top: 30.5%; }
-.ac-card-biome-row--o { top: 37%; }
+.ac-card-biome-row--f { top: 23.65%; }
+.ac-card-biome-row--m { top: 30.05%; }
+.ac-card-biome-row--o { top: 36.4%; }
 
 .ac-card-biome-row.is-rare-diff {
-  color: #f6cc64;
+  color: #f9cf5e;
 }
 
 .ac-card-hero-stats {
@@ -1504,6 +1506,7 @@ var CARD_RENDERER_STYLES = `
   color: #ffffff;
   text-transform: uppercase;
   white-space: nowrap;
+  transform: translateY(-0.05em);
 }
 
 .ac-card-hero-slots {
@@ -1523,8 +1526,8 @@ var CARD_RENDERER_STYLES = `
 .ac-card-perm-reminder {
   position: absolute;
   z-index: 4;
-  left: 18.2%;
-  right: 7.5%;
+  left: 17.8%;
+  right: 6.8%;
   transform: translateY(-50%);
   font-style: italic;
   font-weight: 400;
@@ -1559,6 +1562,11 @@ var CARD_RENDERER_STYLES = `
   margin: 0 0 0.22em;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+}
+
+.ac-card-effects .ac-card-line.is-bullet {
+  padding-left: 0.72em;
+  text-indent: -0.72em;
 }
 
 .ac-card-effects .ac-card-line:last-child {
@@ -1619,11 +1627,11 @@ var CARD_RENDERER_STYLES = `
 }
 
 .ac-card-effects .gold {
-  color: #896728;
+  color: #8c6314;
 }
 
 .ac-card-effects.is-dark-box .gold {
-  color: #f6cc64;
+  color: #f9cf5e;
 }
 
 .ac-card-effects .glyph {
@@ -1667,9 +1675,9 @@ var CARD_RENDERER_STYLES = `
   position: absolute;
   z-index: 4;
   left: 8%;
-  width: 64.5%;
-  top: 82%;
-  bottom: 6.3%;
+  width: 63.8%;
+  top: 82.4%;
+  bottom: 6.5%;
   padding-top: 0.45cqw;
   padding-bottom: 0.25cqw;
   display: flex;
@@ -1704,7 +1712,7 @@ var CARD_RENDERER_STYLES = `
   font-size: 0.87em;
   color: rgba(255, 255, 255, 0.72);
 }
-.ac-card-echo .gold { color: #f6cc64; }
+.ac-card-echo .gold { color: #f9cf5e; }
 .ac-card-echo .glyph {
   display: inline-block;
   vertical-align: -0.09em;
@@ -1731,10 +1739,10 @@ var CARD_RENDERER_STYLES = `
 .ac-card-qr {
   position: absolute;
   z-index: 4;
-  left: 84.5%;
-  top: calc(86.75% + 0.134cqw);
-  width: 18.5cqw;
-  height: 18.5cqw;
+  left: 84.6%;
+  top: 86.5%;
+  width: 17.0cqw;
+  height: 17.0cqw;
   transform: translate(-50%, -50%);
   background: #ffffff;
   pointer-events: none;
@@ -1750,11 +1758,11 @@ var CARD_RENDERER_STYLES = `
 .ac-card-qr-logo {
   position: absolute;
   z-index: 5;
-  left: 84.5%;
-  top: 86.75%;
-  width: calc(18.5cqw * 0.22 * 1.24);
-  height: calc(18.5cqw * 0.22 * 1.24);
-  padding: calc(18.5cqw * 0.22 * 0.12);
+  left: 84.6%;
+  top: 86.5%;
+  width: calc(17.0cqw * 0.22 * 1.24);
+  height: calc(17.0cqw * 0.22 * 1.24);
+  padding: calc(17.0cqw * 0.22 * 0.12);
   transform: translate(-50%, -50%);
   background: #ffffff;
   pointer-events: none;
@@ -1769,10 +1777,10 @@ var CARD_RENDERER_STYLES = `
 .ac-card-set-logo {
   position: absolute;
   z-index: 4;
-  left: 7%;
-  top: 96%;
-  width: 6cqw;
-  height: 3.5%;
+  left: 7.3%;
+  top: 95.15%;
+  width: 5.8cqw;
+  height: 3.3%;
   object-fit: contain;
   transform: translate(-50%, -50%);
   filter: brightness(0) invert(1);
@@ -1787,18 +1795,14 @@ var CARD_RENDERER_STYLES = `
   position: absolute;
   z-index: 4;
   left: 52%;
-  top: 95.2%;
+  top: 95.25%;
   transform: translate(-50%, -50%);
   font-size: 2.688cqw;
   font-weight: 400;
-  color: #ffffff;
+  color: rgba(255, 255, 255, 0.92);
   white-space: pre;
   line-height: 1;
   pointer-events: none;
-}
-
-.ac-card-face.is-bravos .ac-card-set-logo {
-  top: 95.25%;
 }
 
 .ac-card-pen {
@@ -1951,16 +1955,17 @@ function hasAnyBiomeStat(card) {
 function titleFontPx(text, isHero = false) {
   const len = text.length;
   if (isHero) {
-    if (len >= 32) return 30;
-    if (len >= 24) return 35;
-    return 40;
+    if (len >= 32) return 32;
+    if (len >= 24) return 38;
+    return 44;
   }
   if (len >= 34) return 26;
   if (len >= 26) return 30;
   return 34;
 }
-function typeFontPx(text) {
+function typeFontPx(text, isHero = false) {
   const len = text.length;
+  if (isHero && len < 22) return 31;
   if (len >= 42) return 21;
   if (len >= 36) return 23;
   if (len >= 31) return 25;
@@ -2012,9 +2017,20 @@ function estimateFloatVpadCqw(lines, px, boxTop, boxBottom, wideWidthPct, flavor
 }
 function permanentReminderFontPx(text) {
   const len = text.length;
-  if (len >= 105) return 18;
-  if (len >= 75) return 20;
-  return 22;
+  if (len >= 105) return 21;
+  if (len >= 75) return 23;
+  return 25;
+}
+var EXPEDITION_BADGE_COLORS = {
+  AX: { bg: "#f9efe5", icon: "#9b7969" },
+  BR: { bg: "#fdeded", icon: "#a8736b" },
+  LY: { bg: "#f2e9ec", icon: "#ba7c88" },
+  MU: { bg: "#ebf4eb", icon: "#7f937c" },
+  OR: { bg: "#d4dfeb", icon: "#698196" },
+  YZ: { bg: "#f2eaf5", icon: "#877a9d" }
+};
+function expeditionBadgeSvg(iconColor, bgColor) {
+  return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="${iconColor}"/><g transform="rotate(-45 32 32)"><path d="M27.5 12.5 A11.5 11.5 0 0 0 26.5 31.5 L26.5 47.5 A5.5 5.5 0 0 0 37.5 47.5 L37.5 31.5 A11.5 11.5 0 0 0 36.5 12.5 L36.5 21.5 A4.5 4.5 0 0 1 27.5 21.5 Z" fill="${bgColor}"/><circle cx="32" cy="47.5" r="2.2" fill="${iconColor}"/></g></svg>`;
 }
 function footerFontPx(text) {
   const len = text.length;
@@ -2174,23 +2190,6 @@ function renderCardElement(card, options = {}, targetDocument) {
   const frameSrc = `${assetsBase}/${frameAssetPath(faction, frameType)}`;
   trackImg(frameImg, [frameSrc]);
   face.appendChild(frameImg);
-  if (layout.exaltedSpellPanel) {
-    const panel = doc.createElement("span");
-    panel.className = "ac-card-exalted-panel";
-    const panelTop = Math.max(52, layout.boxTop - 0.8);
-    panel.style.top = `${panelTop.toFixed(2)}%`;
-    if (layout.hasEchoBox) {
-      const bar = doc.createElement("span");
-      bar.className = "ac-card-exalted-echo-bar";
-      const panelHeightPct = Math.max(1, 93.9 - panelTop);
-      bar.style.height = `${((93.9 - 82) / panelHeightPct * 100).toFixed(2)}%`;
-      panel.appendChild(bar);
-    }
-    face.appendChild(panel);
-    const qrBox = doc.createElement("span");
-    qrBox.className = "ac-card-exalted-qr-box";
-    face.appendChild(qrBox);
-  }
   const costLabels = COST_LABELS[locale] ?? COST_LABELS.en;
   const resolvedMainCost = card.mainCost !== void 0 && card.mainCost !== null ? String(card.mainCost) : stripRareDiffMarker(card.displayCosts?.main);
   if (layout.showMainCost && resolvedMainCost !== "") {
@@ -2219,8 +2218,8 @@ function renderCardElement(card, options = {}, targetDocument) {
   if (typeText) {
     const typeEl = doc.createElement("span");
     typeEl.className = "ac-card-type";
-    typeEl.style.top = `calc(${layout.cardTypeY}% + 0.04em)`;
-    typeEl.style.fontSize = cardCqw(typeFontPx(typeText));
+    typeEl.style.top = `${layout.cardTypeY}%`;
+    typeEl.style.fontSize = cardCqw(typeFontPx(typeText, layout.category === "hero"));
     typeEl.textContent = typeText;
     face.appendChild(typeEl);
   }
@@ -2259,6 +2258,16 @@ function renderCardElement(card, options = {}, targetDocument) {
     face.appendChild(stats);
   }
   if (layout.permanentTextY != null && layout.permanentReminderKind) {
+    if (layout.permanentReminderKind === "expedition") {
+      const palette = EXPEDITION_BADGE_COLORS[faction] ?? EXPEDITION_BADGE_COLORS["AX"];
+      const badgeEl = doc.createElement("span");
+      badgeEl.className = "ac-card-perm-badge";
+      badgeEl.setAttribute("aria-hidden", "true");
+      badgeEl.style.top = `${layout.permanentTextY}%`;
+      badgeEl.style.backgroundColor = palette.bg;
+      badgeEl.innerHTML = expeditionBadgeSvg(palette.icon, palette.bg);
+      face.appendChild(badgeEl);
+    }
     const remText = permanentReminderText(layout.permanentReminderKind, locale);
     const remEl = doc.createElement("span");
     remEl.className = "ac-card-perm-reminder";
@@ -2380,7 +2389,7 @@ function renderCardElement(card, options = {}, targetDocument) {
   const collector = collectorNumberOf(card, locale);
   const artist = artistNameOf(card);
   const credit = options.footerCredit ?? "Altered Fan Content";
-  const plainFooter = artist ? `${collector} \xB7  X ${artist} \xB7 ${credit}` : `${collector} \xB7 ${credit}`;
+  const plainFooter = artist ? `${collector} -  X ${artist} - ${credit}` : `${collector} - ${credit}`;
   const foot = doc.createElement("span");
   foot.className = "ac-card-foot";
   foot.style.fontSize = cardCqw(footerFontPx(plainFooter));
@@ -2389,14 +2398,14 @@ function renderCardElement(card, options = {}, targetDocument) {
   collSpan.textContent = collector;
   foot.appendChild(collSpan);
   if (artist) {
-    foot.appendChild(doc.createTextNode(" \xB7  "));
+    foot.appendChild(doc.createTextNode(" -  "));
     const artistSpan = doc.createElement("span");
     artistSpan.className = "ac-card-artist";
     artistSpan.innerHTML = `<span class="ac-card-pen" aria-hidden="true">${PEN_GLYPH}</span> ${esc2(artist)}`;
     foot.appendChild(artistSpan);
   }
   if (credit) {
-    foot.appendChild(doc.createTextNode(" \xB7 "));
+    foot.appendChild(doc.createTextNode(" - "));
     const creditSpan = doc.createElement("span");
     creditSpan.className = "ac-card-credit";
     creditSpan.textContent = credit;

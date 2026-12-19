@@ -41,7 +41,6 @@ export interface FrameLayoutSpec {
     permanentTextY?: number;
     permanentTextColor?: string;
     permanentReminderKind?: PermanentReminderKind;
-    exaltedSpellPanel?: boolean;
     bakedFugueLogo?: boolean;
     maxEffectPx?: number;
     compactNarrow?: boolean;

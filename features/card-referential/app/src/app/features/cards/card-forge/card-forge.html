@@ -38,9 +38,17 @@
           </a>
         }
         @if (store.context()?.sections?.history?.access) {
-          <a class="ac-button ac-button--secondary ac-button--sm" [href]="historyUrl()" (click)="openHistoryLink($event)">
+          <a
+            class="ac-button ac-button--secondary ac-button--sm"
+            [href]="historyUrl()"
+            [title]="historyButtonTitle()"
+            (click)="openHistoryLink($event)"
+          >
             <ac-icon name="history" [size]="14" />
             <ng-container i18n="@@links.history">Historique</ng-container>
+            @if (familyDraftCount() > 0) {
+              <span class="ac-badge ac-badge--orange">{{ familyDraftCount() }}</span>
+            }
           </a>
         }
         @if (store.context()?.sections?.releases?.access) {
@@ -61,6 +69,7 @@
       <div class="ac-row ac-row--between">
         <div class="ac-row ac-row--wrap">
           @for (p of prints(); track p.reference) {
+            @let chipTag = printChipTag(p);
             <button
               type="button"
               class="ac-chip"
@@ -69,8 +78,8 @@
               (click)="selectPrint(p.reference)"
             >
               <span>{{ p.setReference }} · {{ p.productReference }} · {{ p.factionReference }} · {{ p.reference.split('_')[5] }}</span>
-              @if (!p.isPublic) {
-                <span class="ac-tag ac-tag--orange" i18n="@@forge.draftTag">Brouillon</span>
+              @if (chipTag) {
+                <span class="ac-tag ac-tag--orange" [title]="chipTag.title">{{ chipTag.label }}</span>
               }
             </button>
           }
@@ -252,6 +261,10 @@
                 @if (!pr.isPublic) {
                   <p class="ac-field__hint mb-0" i18n="@@forge.draftSearchHint">
                     Brouillon : cette carte n’apparaîtra pas dans la recherche publique tant que « Publiée » n’est pas cochée et enregistrée avant une release.
+                  </p>
+                } @else if (isPrintPendingPublish(pr)) {
+                  <p class="ac-field__hint mb-0" i18n="@@forge.pendingReleaseSearchHint">
+                    En attente de release (Draft) : cette carte est marquée « Publiée », mais n’apparaîtra dans la recherche publique qu’après la publication d’une release.
                   </p>
                 }
               </div>

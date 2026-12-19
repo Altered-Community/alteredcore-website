@@ -250,12 +250,12 @@ export const CARD_RENDERER_STYLES = `
   width: 25.5cqw;
   height: auto;
   transform: translate(-50%, -50%);
-  filter: drop-shadow(0 0.806cqw 1.613cqw #000000);
+  filter: drop-shadow(0 0.35cqw 0.72cqw rgba(0, 0, 0, 0.42));
 }
 
-.ac-card-biome-badge--f { top: 23.5%; }
-.ac-card-biome-badge--m { top: 30.25%; }
-.ac-card-biome-badge--o { top: 37%; }
+.ac-card-biome-badge--f { top: 23.3%; }
+.ac-card-biome-badge--m { top: 30.1%; }
+.ac-card-biome-badge--o { top: 36.8%; }
 
 .ac-card-frame-img {
   position: absolute;
@@ -267,39 +267,24 @@ export const CARD_RENDERER_STYLES = `
   pointer-events: none;
 }
 
-.ac-card-exalted-panel {
+.ac-card-perm-badge {
   position: absolute;
-  z-index: 3;
-  left: 4.8%;
-  right: 4.8%;
-  bottom: 6.1%;
-  border-radius: 1.8cqw;
-  background: rgba(34, 28, 42, 0.72);
-  border: 0.24cqw solid rgba(212, 174, 134, 0.78);
-  pointer-events: none;
-}
-
-.ac-card-exalted-echo-bar {
-  position: absolute;
-  left: 0;
-  right: 22.8%;
-  bottom: 0;
-  border-bottom-left-radius: 1.55cqw;
-  background: rgba(74, 54, 92, 0.84);
-  border-top: 0.2cqw solid rgba(212, 174, 134, 0.55);
-}
-
-.ac-card-exalted-qr-box {
-  position: absolute;
-  z-index: 3;
-  left: 84.5%;
-  top: 86.75%;
-  width: 21cqw;
-  height: 21cqw;
+  z-index: 4;
+  left: 12.35%;
+  width: 9.4cqw;
+  height: 9.0cqw;
   transform: translate(-50%, -50%);
-  background: #ffffff;
-  border-radius: 1.5cqw;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.8cqw;
   pointer-events: none;
+}
+
+.ac-card-perm-badge svg {
+  display: block;
+  width: 82%;
+  height: 82%;
 }
 
 .ac-card-cost {
@@ -308,25 +293,26 @@ export const CARD_RENDERER_STYLES = `
   transform: translate(-50%, -50%);
   font-weight: 800;
   color: #ffffff;
+  text-shadow: 0 0.20cqw 0.48cqw rgba(0, 0, 0, 0.45), 0 0 0.18cqw rgba(0, 0, 0, 0.25);
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
 }
 
 .ac-card-cost--main {
-  left: 10.15%;
-  top: 8.3%;
+  left: 10.2%;
+  top: 7.75%;
   font-size: 7.796cqw;
 }
 
 .ac-card-cost--recall {
   left: 17.3%;
-  top: 12.35%;
+  top: 11.45%;
   font-size: 6.452cqw;
 }
 
 .ac-card-cost.is-rare-diff {
-  color: #f6cc64;
+  color: #f9cf5e;
 }
 
 .ac-card-title {
@@ -388,14 +374,15 @@ export const CARD_RENDERER_STYLES = `
   font-size: 6.183cqw;
   line-height: 1;
   color: #ffffff;
+  text-shadow: 0 0.16cqw 0.40cqw rgba(0, 0, 0, 0.36);
 }
 
-.ac-card-biome-row--f { top: 24%; }
-.ac-card-biome-row--m { top: 30.5%; }
-.ac-card-biome-row--o { top: 37%; }
+.ac-card-biome-row--f { top: 23.65%; }
+.ac-card-biome-row--m { top: 30.05%; }
+.ac-card-biome-row--o { top: 36.4%; }
 
 .ac-card-biome-row.is-rare-diff {
-  color: #f6cc64;
+  color: #f9cf5e;
 }
 
 .ac-card-hero-stats {
@@ -435,6 +422,7 @@ export const CARD_RENDERER_STYLES = `
   color: #ffffff;
   text-transform: uppercase;
   white-space: nowrap;
+  transform: translateY(-0.05em);
 }
 
 .ac-card-hero-slots {
@@ -454,8 +442,8 @@ export const CARD_RENDERER_STYLES = `
 .ac-card-perm-reminder {
   position: absolute;
   z-index: 4;
-  left: 18.2%;
-  right: 7.5%;
+  left: 17.8%;
+  right: 6.8%;
   transform: translateY(-50%);
   font-style: italic;
   font-weight: 400;
@@ -490,6 +478,11 @@ export const CARD_RENDERER_STYLES = `
   margin: 0 0 0.22em;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+}
+
+.ac-card-effects .ac-card-line.is-bullet {
+  padding-left: 0.72em;
+  text-indent: -0.72em;
 }
 
 .ac-card-effects .ac-card-line:last-child {
@@ -550,11 +543,11 @@ export const CARD_RENDERER_STYLES = `
 }
 
 .ac-card-effects .gold {
-  color: #896728;
+  color: #8c6314;
 }
 
 .ac-card-effects.is-dark-box .gold {
-  color: #f6cc64;
+  color: #f9cf5e;
 }
 
 .ac-card-effects .glyph {
@@ -598,9 +591,9 @@ export const CARD_RENDERER_STYLES = `
   position: absolute;
   z-index: 4;
   left: 8%;
-  width: 64.5%;
-  top: 82%;
-  bottom: 6.3%;
+  width: 63.8%;
+  top: 82.4%;
+  bottom: 6.5%;
   padding-top: 0.45cqw;
   padding-bottom: 0.25cqw;
   display: flex;
@@ -635,7 +628,7 @@ export const CARD_RENDERER_STYLES = `
   font-size: 0.87em;
   color: rgba(255, 255, 255, 0.72);
 }
-.ac-card-echo .gold { color: #f6cc64; }
+.ac-card-echo .gold { color: #f9cf5e; }
 .ac-card-echo .glyph {
   display: inline-block;
   vertical-align: -0.09em;
@@ -662,10 +655,10 @@ export const CARD_RENDERER_STYLES = `
 .ac-card-qr {
   position: absolute;
   z-index: 4;
-  left: 84.5%;
-  top: calc(86.75% + 0.134cqw);
-  width: 18.5cqw;
-  height: 18.5cqw;
+  left: 84.6%;
+  top: 86.5%;
+  width: 17.0cqw;
+  height: 17.0cqw;
   transform: translate(-50%, -50%);
   background: #ffffff;
   pointer-events: none;
@@ -681,11 +674,11 @@ export const CARD_RENDERER_STYLES = `
 .ac-card-qr-logo {
   position: absolute;
   z-index: 5;
-  left: 84.5%;
-  top: 86.75%;
-  width: calc(18.5cqw * 0.22 * 1.24);
-  height: calc(18.5cqw * 0.22 * 1.24);
-  padding: calc(18.5cqw * 0.22 * 0.12);
+  left: 84.6%;
+  top: 86.5%;
+  width: calc(17.0cqw * 0.22 * 1.24);
+  height: calc(17.0cqw * 0.22 * 1.24);
+  padding: calc(17.0cqw * 0.22 * 0.12);
   transform: translate(-50%, -50%);
   background: #ffffff;
   pointer-events: none;
@@ -700,10 +693,10 @@ export const CARD_RENDERER_STYLES = `
 .ac-card-set-logo {
   position: absolute;
   z-index: 4;
-  left: 7%;
-  top: 96%;
-  width: 6cqw;
-  height: 3.5%;
+  left: 7.3%;
+  top: 95.15%;
+  width: 5.8cqw;
+  height: 3.3%;
   object-fit: contain;
   transform: translate(-50%, -50%);
   filter: brightness(0) invert(1);
@@ -718,18 +711,14 @@ export const CARD_RENDERER_STYLES = `
   position: absolute;
   z-index: 4;
   left: 52%;
-  top: 95.2%;
+  top: 95.25%;
   transform: translate(-50%, -50%);
   font-size: 2.688cqw;
   font-weight: 400;
-  color: #ffffff;
+  color: rgba(255, 255, 255, 0.92);
   white-space: pre;
   line-height: 1;
   pointer-events: none;
-}
-
-.ac-card-face.is-bravos .ac-card-set-logo {
-  top: 95.25%;
 }
 
 .ac-card-pen {
@@ -906,17 +895,18 @@ function hasAnyBiomeStat(card: CardRenderData): boolean {
 function titleFontPx(text: string, isHero = false): number {
   const len = text.length;
   if (isHero) {
-    if (len >= 32) return 30;
-    if (len >= 24) return 35;
-    return 40;
+    if (len >= 32) return 32;
+    if (len >= 24) return 38;
+    return 44;
   }
   if (len >= 34) return 26;
   if (len >= 26) return 30;
   return 34;
 }
 
-function typeFontPx(text: string): number {
+function typeFontPx(text: string, isHero = false): number {
   const len = text.length;
+  if (isHero && len < 22) return 31;
   if (len >= 42) return 21;
   if (len >= 36) return 23;
   if (len >= 31) return 25;
@@ -987,9 +977,30 @@ function estimateFloatVpadCqw(
 
 function permanentReminderFontPx(text: string): number {
   const len = text.length;
-  if (len >= 105) return 18;
-  if (len >= 75) return 20;
-  return 22;
+  if (len >= 105) return 21;
+  if (len >= 75) return 23;
+  return 25;
+}
+
+const EXPEDITION_BADGE_COLORS: Record<string, { bg: string; icon: string }> = {
+  AX: { bg: '#f9efe5', icon: '#9b7969' },
+  BR: { bg: '#fdeded', icon: '#a8736b' },
+  LY: { bg: '#f2e9ec', icon: '#ba7c88' },
+  MU: { bg: '#ebf4eb', icon: '#7f937c' },
+  OR: { bg: '#d4dfeb', icon: '#698196' },
+  YZ: { bg: '#f2eaf5', icon: '#877a9d' },
+};
+
+function expeditionBadgeSvg(iconColor: string, bgColor: string): string {
+  return (
+    `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
+    `<circle cx="32" cy="32" r="27" fill="${iconColor}"/>` +
+    `<g transform="rotate(-45 32 32)">` +
+    `<path d="M27.5 12.5 A11.5 11.5 0 0 0 26.5 31.5 L26.5 47.5 A5.5 5.5 0 0 0 37.5 47.5 L37.5 31.5 A11.5 11.5 0 0 0 36.5 12.5 L36.5 21.5 A4.5 4.5 0 0 1 27.5 21.5 Z" fill="${bgColor}"/>` +
+    `<circle cx="32" cy="47.5" r="2.2" fill="${iconColor}"/>` +
+    `</g>` +
+    `</svg>`
+  );
 }
 
 function footerFontPx(text: string): number {
@@ -1196,26 +1207,6 @@ export function renderCardElement(
   trackImg(frameImg, [frameSrc]);
   face.appendChild(frameImg);
 
-  // 3b. Translucent dark panel + rounded white QR backing for Exalted Spells (which use E_FRAME_SPELL_FULL)
-  if (layout.exaltedSpellPanel) {
-    const panel = doc.createElement('span');
-    panel.className = 'ac-card-exalted-panel';
-    const panelTop = Math.max(52, layout.boxTop - 0.8);
-    panel.style.top = `${panelTop.toFixed(2)}%`;
-    if (layout.hasEchoBox) {
-      const bar = doc.createElement('span');
-      bar.className = 'ac-card-exalted-echo-bar';
-      const panelHeightPct = Math.max(1, 93.9 - panelTop);
-      bar.style.height = `${(((93.9 - 82.0) / panelHeightPct) * 100).toFixed(2)}%`;
-      panel.appendChild(bar);
-    }
-    face.appendChild(panel);
-
-    const qrBox = doc.createElement('span');
-    qrBox.className = 'ac-card-exalted-qr-box';
-    face.appendChild(qrBox);
-  }
-
   // 4. Costs (split main / recall so FUGUE Signature Tokens render recallCost only)
   const costLabels = COST_LABELS[locale] ?? COST_LABELS.en;
   const resolvedMainCost =
@@ -1258,8 +1249,8 @@ export function renderCardElement(
   if (typeText) {
     const typeEl = doc.createElement('span');
     typeEl.className = 'ac-card-type';
-    typeEl.style.top = `calc(${layout.cardTypeY}% + 0.04em)`;
-    typeEl.style.fontSize = cardCqw(typeFontPx(typeText));
+    typeEl.style.top = `${layout.cardTypeY}%`;
+    typeEl.style.fontSize = cardCqw(typeFontPx(typeText, layout.category === 'hero'));
     typeEl.textContent = typeText;
     face.appendChild(typeEl);
   }
@@ -1315,8 +1306,18 @@ export function renderCardElement(
     face.appendChild(stats);
   }
 
-  // 8. Upper Permanent / Feat / Token-Permanent reminder banner
+  // 8. Upper Permanent / Feat / Token-Permanent reminder banner (+ Expedition Gear/Wrench medallion)
   if (layout.permanentTextY != null && layout.permanentReminderKind) {
+    if (layout.permanentReminderKind === 'expedition') {
+      const palette = EXPEDITION_BADGE_COLORS[faction] ?? EXPEDITION_BADGE_COLORS['AX'];
+      const badgeEl = doc.createElement('span');
+      badgeEl.className = 'ac-card-perm-badge';
+      badgeEl.setAttribute('aria-hidden', 'true');
+      badgeEl.style.top = `${layout.permanentTextY}%`;
+      badgeEl.style.backgroundColor = palette.bg;
+      badgeEl.innerHTML = expeditionBadgeSvg(palette.icon, palette.bg);
+      face.appendChild(badgeEl);
+    }
     const remText = permanentReminderText(layout.permanentReminderKind, locale);
     const remEl = doc.createElement('span');
     remEl.className = 'ac-card-perm-reminder';
@@ -1467,11 +1468,11 @@ export function renderCardElement(
     face.appendChild(logoImg);
   }
 
-  // 12. Single centered footer line (`collector ·  pen artist · credit`, matching elements.json & unique-card)
+  // 12. Single centered footer line (`collector -  pen artist - credit`, matching official printed cards)
   const collector = collectorNumberOf(card, locale);
   const artist = artistNameOf(card);
   const credit = options.footerCredit ?? 'Altered Fan Content';
-  const plainFooter = artist ? `${collector} ·  X ${artist} · ${credit}` : `${collector} · ${credit}`;
+  const plainFooter = artist ? `${collector} -  X ${artist} - ${credit}` : `${collector} - ${credit}`;
 
   const foot = doc.createElement('span');
   foot.className = 'ac-card-foot';
@@ -1483,7 +1484,7 @@ export function renderCardElement(
   foot.appendChild(collSpan);
 
   if (artist) {
-    foot.appendChild(doc.createTextNode(' ·  '));
+    foot.appendChild(doc.createTextNode(' -  '));
     const artistSpan = doc.createElement('span');
     artistSpan.className = 'ac-card-artist';
     artistSpan.innerHTML = `<span class="ac-card-pen" aria-hidden="true">${PEN_GLYPH}</span> ${esc(artist)}`;
@@ -1491,7 +1492,7 @@ export function renderCardElement(
   }
 
   if (credit) {
-    foot.appendChild(doc.createTextNode(' · '));
+    foot.appendChild(doc.createTextNode(' - '));
     const creditSpan = doc.createElement('span');
     creditSpan.className = 'ac-card-credit';
     creditSpan.textContent = credit;

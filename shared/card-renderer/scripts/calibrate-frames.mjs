@@ -51,7 +51,7 @@ function paeth(a, b, c) {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 
-function readPng(filePath) {
+function readPng(filePath, forceDecode = false) {
   const buf = fs.readFileSync(filePath);
   if (!buf.subarray(0, 8).equals(PNG_SIG)) throw new Error(`Not a PNG: ${filePath}`);
   let off = 8;
@@ -80,7 +80,7 @@ function readPng(filePath) {
     off += 12 + len;
     if (type === 'IEND') break;
   }
-  if (hasSrgb) return { w, h, hasSrgb: true, physData, data: null };
+  if (hasSrgb && !forceDecode) return { w, h, hasSrgb: true, physData, data: null };
 
   const raw = zlib.inflateSync(Buffer.concat(idats));
   const stride = w * 4;
@@ -321,3 +321,78 @@ console.log(
   `Calibrated ${processed} OFFICIAL frame PNGs (${skipped} already sRGB skipped, ${failed.length} skipped due to corrupt/truncated source). Size: ${(beforeBytes / 1048576).toFixed(2)} MB -> ${(afterBytes / 1048576).toFixed(2)} MB`,
 );
 if (failed.length) console.log('Truncated source PNGs:', failed);
+
+// 4. Recalibrate flat chalky-grey boxes on Exalted Permanent frames (AX/OR T1..T4) -> sleek translucent dark smoke
+function recalibrateExaltedPermanents() {
+  let updated = 0;
+  for (const faction of ['AX', 'OR']) {
+    for (const t of [1, 2, 3, 4]) {
+      const filePath = path.join(FRAMES_ROOT, faction, `ALT_${faction}_E_FRAME_EXALTED_PERMANENT_T${t}.png`);
+      if (!fs.existsSync(filePath)) continue;
+      const png = readPng(filePath, true);
+      const { w, h, data } = png;
+      let changed = 0;
+      for (let y = 605; y <= 972 && y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const a = data[i + 3];
+          if (a < 180 || a > 230) continue;
+          const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (chroma < 20 && lum >= 70 && lum <= 130) {
+            data[i] = 8;
+            data[i + 1] = 9;
+            data[i + 2] = 12;
+            data[i + 3] = 156;
+            changed++;
+          }
+        }
+      }
+      if (changed > 0) {
+        writePng(filePath, w, h, data, png.physData);
+        updated++;
+      }
+    }
+  }
+  console.log(`Recalibrated ${updated} Exalted Permanent frame(s) to translucent dark smoke.`);
+}
+
+// 5. Generate true official Exalted Spell frames (top from SPELL_FULL, bottom from EXALTED_CHARACTER_T1..T4)
+function generateExaltedSpellFrames() {
+  let generated = 0;
+  const splitY = 450;
+  for (const faction of ['AX', 'BR', 'LY', 'MU', 'OR', 'YZ']) {
+    const spellFullPath = path.join(FRAMES_ROOT, faction, `ALT_${faction}_E_FRAME_SPELL_FULL.png`);
+    if (!fs.existsSync(spellFullPath)) continue;
+    const spellFull = readPng(spellFullPath, true);
+    const { w, h } = spellFull;
+    const stride = w * 4;
+    for (const t of [1, 2, 3, 4]) {
+      const charPath = path.join(FRAMES_ROOT, faction, `ALT_${faction}_E_FRAME_EXALTED_CHARACTER_T${t}.png`);
+      if (!fs.existsSync(charPath)) continue;
+      const charPng = readPng(charPath, true);
+      if (charPng.w !== w || charPng.h !== h) {
+        throw new Error(`Dimension mismatch for ${faction} T${t}: ${w}x${h} vs ${charPng.w}x${charPng.h}`);
+      }
+      const out = Buffer.alloc(h * stride);
+      spellFull.data.copy(out, 0, 0, splitY * stride);
+      charPng.data.copy(out, splitY * stride, splitY * stride, h * stride);
+      const outPath = path.join(FRAMES_ROOT, faction, `ALT_${faction}_E_FRAME_EXALTED_SPELL_T${t}.png`);
+      if (fs.existsSync(outPath)) {
+        const existing = readPng(outPath, true);
+        if (existing.w === w && existing.h === h && existing.data.equals(out)) {
+          continue;
+        }
+      }
+      writePng(outPath, w, h, out, charPng.physData ?? spellFull.physData);
+      generated++;
+    }
+  }
+  console.log(`Generated ${generated} Exalted Spell frame(s) (ALT_{F}_E_FRAME_EXALTED_SPELL_T{1..4}.png).`);
+}
+
+recalibrateExaltedPermanents();
+generateExaltedSpellFrames();
