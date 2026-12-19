@@ -51,10 +51,10 @@ export class CardsSection {
     const pending = this.pendingChanges();
     const stale = this.staleCount();
     if (pending > 0 && stale > 0) {
-      return $localize`:@@cards.releasesTitlePendingAndVisuals:${pending}:pending: modification(s) en attente et ${stale}:stale: visuel(s) à régénérer lors de la release.`;
+      return $localize`:@@cards.releasesTitlePendingAndVisuals:${pending}:pending: modification(s) non exportée(s) dans CardsData et ${stale}:stale: visuel(s) à régénérer lors de la release.`;
     }
     if (pending > 0) {
-      return $localize`:@@cards.releasesTitlePending:${pending}:pending: modification(s) en attente de publication.`;
+      return $localize`:@@cards.releasesTitlePending:${pending}:pending: modification(s) non encore exportée(s) dans une release CardsData.`;
     }
     if (stale > 0) {
       return $localize`:@@cards.releasesTitleVisuals:${stale}:stale: visuel(s) à régénérer lors de la release.`;
