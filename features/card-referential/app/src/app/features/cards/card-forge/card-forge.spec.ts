@@ -733,4 +733,138 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
     expect(patchPrint).not.toHaveBeenCalled();
   });
+
+  it('hides Imprimé and falls back to Expert for official prints without a CDN scan, restoring it on prints that have one', async () => {
+    const origImage = globalThis.Image;
+    class FakeImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(url: string) {
+        queueMicrotask(() => {
+          if (url.includes('ALT_ALIZE_B_LY_39_E')) this.onerror?.();
+          else this.onload?.();
+        });
+      }
+    }
+    globalThis.Image = FakeImage as unknown as typeof Image;
+
+    try {
+      const fam: CardFamily = { ...makeFamily(), id: 1 };
+      const exalted = makePrint({
+        id: 3475,
+        reference: 'ALT_ALIZE_B_LY_39_E',
+        cardFamilyId: 1,
+        setReference: 'ALIZE',
+        factionReference: 'LY',
+        rarityReference: 'E',
+        hasCommunityImages: false,
+      });
+      const common = makePrint({
+        id: 1,
+        reference: 'ALT_ALIZE_B_LY_39_C',
+        cardFamilyId: 1,
+        setReference: 'ALIZE',
+        factionReference: 'LY',
+        rarityReference: 'C',
+        hasCommunityImages: false,
+      });
+      getFamily.mockResolvedValue({
+        family: fam,
+        prints: [common, exalted],
+        statuses: {
+          [common.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+          [exalted.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+        },
+        uniqueCount: 0,
+      });
+      getCard.mockImplementation(async (ref: string) => makeDetail(ref === exalted.reference ? exalted : common, fam));
+
+      const fixture = TestBed.createComponent(CardForge);
+      fixture.componentRef.setInput('familyId', 1);
+      fixture.componentRef.setInput('initialPrintRef', exalted.reference);
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 15));
+      fixture.detectChanges();
+
+      const root: HTMLElement = fixture.nativeElement;
+      const reminderButtons = () =>
+        Array.from(root.querySelectorAll<HTMLButtonElement>('.cr-preview-reminders .ac-segmented button'));
+
+      expect(reminderButtons().map((b) => b.textContent?.trim())).toEqual(['Débutant', 'Expert']);
+      expect(reminderButtons()[1].getAttribute('aria-pressed')).toBe('true');
+
+      // Switch to common sibling whose CDN image exists: Imprimé returns and is selected again.
+      const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.cr-variant-bar .ac-chip'));
+      chips[0].click();
+      await new Promise((r) => setTimeout(r, 15));
+      fixture.detectChanges();
+
+      expect(reminderButtons().map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
+      expect(reminderButtons()[0].getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      globalThis.Image = origImage;
+    }
+  });
+
+  it('keeps Imprimé visible for editable unrendered FAN_ prints, hides it for read-only ones, and shows it when community images exist', async () => {
+    const fam: CardFamily = { ...makeFamily(), id: 500 };
+    const fan = makePrint({
+      id: 500,
+      reference: 'FAN_RUA1_B_LY_01_C',
+      cardFamilyId: 500,
+      setReference: 'RUA1',
+      factionReference: 'LY',
+      rarityReference: 'C',
+      hasCommunityImages: false,
+    });
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [fan],
+      statuses: { [fan.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
+      uniqueCount: 0,
+    });
+    getCard.mockResolvedValue(makeDetail(fan, fam));
+
+    // Editable FAN_ without community images: keeps all 3 buttons so reminders can be configured.
+    const editFixture = TestBed.createComponent(CardForge);
+    editFixture.componentRef.setInput('familyId', 500);
+    editFixture.componentRef.setInput('initialPrintRef', fan.reference);
+    editFixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    editFixture.detectChanges();
+    const editButtons = () =>
+      Array.from(editFixture.nativeElement.querySelectorAll('.cr-preview-reminders .ac-segmented button')) as HTMLButtonElement[];
+    expect(editButtons().map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
+
+    // Read-only FAN_ without community images: hides Imprimé and falls back to Expert.
+    const store = TestBed.inject(ReferentialStore);
+    const ctx = store.context()!;
+    store.context.set({
+      ...ctx,
+      sections: { ...ctx.sections, cards: { access: true, canEdit: false, canPublish: false } },
+    });
+    editFixture.detectChanges();
+    expect(editButtons().map((b) => b.textContent?.trim())).toEqual(['Débutant', 'Expert']);
+    expect(editButtons()[1].getAttribute('aria-pressed')).toBe('true');
+
+    // Read-only FAN_ with community images: keeps all 3 buttons visible.
+    const fanWithImg = makePrint({ ...fan, hasCommunityImages: true });
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [fanWithImg],
+      statuses: { [fanWithImg.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
+      uniqueCount: 0,
+    });
+    getCard.mockResolvedValue(makeDetail(fanWithImg, fam));
+    const imgFixture = TestBed.createComponent(CardForge);
+    imgFixture.componentRef.setInput('familyId', 500);
+    imgFixture.componentRef.setInput('initialPrintRef', fanWithImg.reference);
+    imgFixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    imgFixture.detectChanges();
+    const imgButtons = Array.from(
+      imgFixture.nativeElement.querySelectorAll('.cr-preview-reminders .ac-segmented button'),
+    ) as HTMLButtonElement[];
+    expect(imgButtons.map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
+  });
 });

@@ -13,7 +13,7 @@ import { deckWriteCards, familyOf, printKey } from './deck-prints';
 import { typeOf } from './deck-rules';
 import { isNonDeckableCard, maxCopiesFor } from './format-rules';
 import { FormatsService } from './formats.service';
-import { authorOf, cardToLine, deckStats, groupLines, heroOf, isHeroLine, lineToCard, mergeUniqueFace, uniqueNeedsPrintedEffect } from './deck-view';
+import { authorOf, cardNeedsHydration, cardToLine, deckStats, groupLines, heroOf, isHeroLine, lineToCard, mergeCardFace } from './deck-view';
 import { DecksApiService } from './decks-api.service';
 import { GuestDeckService } from './guest-deck.service';
 import type { AltArtChoice } from './ownership-api.service';
@@ -825,18 +825,19 @@ export class DeckStore {
   }
 
   /**
-   * Deck lines from the decks API (and guest lines saved before effects were kept) have costs and
-   * powers but not the printed effect. Commons carry that text in their image; a unique is drawn
-   * by `ac-unique-card`, so the face is fetched from the cards API.
+   * Deck lines from the decks API (and guest lines) can omit printed/expert effects — or entire card metadata
+   * when a newly added card is not yet in the decks API's upstream referential. Hydrate missing metadata and
+   * Expert faces in one batched catalog call so grouping (`Personnages` vs `Autres`), live Expert fallbacks,
+   * and card zoom overlays always display complete data.
    */
   private fillUniqueFaces(deckId: string): void {
     this.uniqueFaces?.unsubscribe();
-    this.uniqueFaces = this.cardsApi.uniqueFaces(this.lines().map((l) => l.card)).subscribe((faces) => {
+    this.uniqueFaces = this.cardsApi.hydrateCards(this.lines().map((l) => l.card)).subscribe((faces) => {
       if (this.deckId() !== deckId || !faces.size) return;
       this.lines.update((lines) =>
         lines.map((l) => {
           const full = faces.get(l.card.reference);
-          return full && uniqueNeedsPrintedEffect(l.card) ? { ...l, card: mergeUniqueFace(l.card, full) } : l;
+          return full && cardNeedsHydration(l.card) ? { ...l, card: mergeCardFace(l.card, full) } : l;
         }),
       );
     });

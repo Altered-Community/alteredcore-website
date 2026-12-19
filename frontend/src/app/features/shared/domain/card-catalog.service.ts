@@ -7,7 +7,7 @@ import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeCollectorNumber, looksLikeReference, toSuggestions } from './card-suggestions';
 import { ICONS, richText } from './card-text';
 import { printKeywordCodes } from './card-vocabulary';
-import { uniqueNeedsPrintedEffect } from './deck-view';
+import { cardNeedsHydration, uniqueNeedsPrintedEffect } from './deck-view';
 import { cardLocale, siteLocale } from '../../../core/i18n/locale.service';
 import type {
   Card,
@@ -381,8 +381,21 @@ export class CardCatalogService {
    * cached for the session by `locale|reference`.
    */
   uniqueFaces(cards: Card[]): Observable<Map<string, Card>> {
+    return this.fetchFaces(cards.filter(uniqueNeedsPrintedEffect));
+  }
+
+  /**
+   * Metadata and Expert/printed faces for any cards (unique or non-unique) missing type, name,
+   * or effect text (`cardNeedsHydration`), cached for the session by `locale|reference`.
+   */
+  hydrateCards(cards: Card[]): Observable<Map<string, Card>> {
+    if (!this.baseUrl && !this.cardApiBaseUrl) return of(new Map());
+    return this.fetchFaces(cards.filter(cardNeedsHydration));
+  }
+
+  private fetchFaces(targets: readonly Card[]): Observable<Map<string, Card>> {
     const locale = cardLocale();
-    const rawRefs = [...new Set(cards.filter(uniqueNeedsPrintedEffect).map((c) => c.reference).filter(Boolean))];
+    const rawRefs = [...new Set(targets.map((c) => c.reference).filter(Boolean))];
     const normalized = rawRefs.map((raw) => ({ raw, norm: raw.trim().toUpperCase() }));
     const known = () => {
       const out = new Map<string, Card>();
@@ -720,7 +733,7 @@ export class CardCatalogService {
     const fetchChunk = (chunk: string[]) =>
       this.http
         .post<Card[] | { member: Card[] }>(`${this.cardApiBaseUrl}/api/cards/batch`, { references: chunk }, {
-          params: { locale },
+          params: { locale, reminders: 'expert' },
         })
         .pipe(map((body) => (Array.isArray(body) ? body : body.member ?? [])));
     if (chunks.length === 1) return fetchChunk(chunks[0]);

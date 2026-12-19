@@ -149,6 +149,9 @@ export class CardDetailPage {
   protected readonly rulings = signal<CardGroupRuling[]>([]);
   protected readonly lore = signal<CardGroupLore[]>([]);
   protected readonly prints = signal<CardGroupPrint[]>([]);
+  private readonly siblingMissing = signal<ReadonlySet<string>>(new Set());
+  private readonly siblingExpertCards = signal<ReadonlyMap<string, Card>>(new Map());
+  private readonly siblingExpertInFlight = new Set<string>();
   protected readonly frontierSeasons = signal<FrontierSeason[] | null>(null);
 
   protected readonly myDecks = signal<Deck[]>([]);
@@ -446,6 +449,9 @@ export class CardDetailPage {
         this.rulings.set([]);
         this.lore.set([]);
         this.prints.set([]);
+        this.siblingMissing.set(new Set());
+        this.siblingExpertCards.set(new Map());
+        this.siblingExpertInFlight.clear();
         this.frontierSeasons.set(null);
         this.deckAddedIds.set(new Set());
         this.deckError.set(null);
@@ -674,6 +680,66 @@ export class CardDetailPage {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+  }
+
+  protected siblingRenderedCard(pr: CardGroupPrint): CardRenderData | null {
+    const current = this.card();
+    const ref = pr.reference.trim().toUpperCase();
+    const lang = this.cardLang();
+    if (current && ref === current.reference.trim().toUpperCase() && this.printedUnavailable()) {
+      return this.renderedCard();
+    }
+    const status = this.printedImages.status(ref, lang, {
+      hasCommunityImages: pr.hasCommunityImages,
+      imageVersion: pr.imageVersion,
+    });
+    const missing = status === 'missing' || this.siblingMissing().has(`${lang}|${ref}`);
+    if (!missing) return null;
+    const loaded = this.siblingExpertCards().get(`${lang}|${ref}`);
+    if (loaded) {
+      return toCardRenderData(loaded, lang, { fallbackLocale: uiLocale(), flavorText: this.cardFlavorText() });
+    }
+    this.loadSiblingExpertCard(pr.reference, lang);
+    return null;
+  }
+
+  protected onSiblingArtLoaded(pr: CardGroupPrint): void {
+    this.printedImages.markAvailable(pr.reference, this.cardLang(), {
+      hasCommunityImages: pr.hasCommunityImages,
+      imageVersion: pr.imageVersion,
+    });
+  }
+
+  protected onSiblingArtMissing(pr: CardGroupPrint): void {
+    const ref = pr.reference.trim().toUpperCase();
+    const lang = this.cardLang();
+    const key = `${lang}|${ref}`;
+    this.printedImages.markMissing(pr.reference, lang, {
+      hasCommunityImages: pr.hasCommunityImages,
+      imageVersion: pr.imageVersion,
+    });
+    this.siblingMissing.update((prev) => (prev.has(key) ? prev : new Set([...prev, key])));
+    this.loadSiblingExpertCard(pr.reference, lang);
+  }
+
+  private loadSiblingExpertCard(reference: string, lang: string): void {
+    const key = `${lang}|${reference.trim().toUpperCase()}`;
+    if (this.siblingExpertCards().has(key) || this.siblingExpertInFlight.has(key)) return;
+    this.siblingExpertInFlight.add(key);
+    const token = this.loadToken;
+    void firstValueFrom(this.catalog.byReference(reference, lang, 'expert'))
+      .then((card) => {
+        if (token !== this.loadToken || this.destroyRef.destroyed) return;
+        this.siblingExpertCards.update((prev) => {
+          const next = new Map(prev);
+          next.set(key, card);
+          return next;
+        });
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.siblingExpertInFlight.delete(key);
+      });
   }
 
   protected onHeroArtLoaded(): void {

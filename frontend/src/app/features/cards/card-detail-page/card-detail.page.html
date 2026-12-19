@@ -228,10 +228,16 @@
                       [attr.aria-current]="item.print.reference === c.reference ? 'page' : null"
                     >
                       <span class="card-print-art">
-                        @if (item.print.reference === c.reference && printedUnavailable() && renderedCard(); as rc) {
+                        @if (siblingRenderedCard(item.print); as rc) {
                           <ac-rendered-card [card]="rc" [locale]="cardLang()" [decorative]="true" />
                         } @else {
-                          <ac-card-art [reference]="item.print.reference" [faction]="c.faction?.code" [sources]="item.sources" />
+                          <ac-card-art
+                            [reference]="item.print.reference"
+                            [faction]="c.faction?.code"
+                            [sources]="item.sources"
+                            (imageLoaded)="onSiblingArtLoaded(item.print)"
+                            (imageMissing)="onSiblingArtMissing(item.print)"
+                          />
                         }
                       </span>
                       <span class="card-print-meta">

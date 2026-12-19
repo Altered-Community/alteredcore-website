@@ -1,12 +1,12 @@
 /* The arrows stand beside the card (the window is widened for them, see openCardZoom); the card, the controls and the link keep their width. */
 .ac-overlay-body {
   --arrow: calc(var(--ac-control-md) + var(--ac-space-2));
-  --tilt-pad-y: var(--ac-space-4);
+  --tilt-pad-y: var(--ac-space-10);
   --tilt-pad-x: var(--ac-space-6);
   display: flex;
   flex-direction: column;
   gap: var(--ac-space-2);
-  /* Clearance so 3D tilt perspective overshoot isn't clipped by overflow-y: auto. */
+  /* Clearance so 3D tilt perspective overshoot (~24 px pointer, ~28 px device orientation) and holo glow aren't clipped by overflow-y: auto. */
   padding: var(--tilt-pad-y) var(--tilt-pad-x) 0;
   overflow-x: hidden;
   scrollbar-width: none;

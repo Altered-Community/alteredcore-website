@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import type { CardRenderData } from '@ac/card-renderer';
 import { initRuntimeBootstrap, resetRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
+import { canLiveRenderCard } from './card-render-data';
 import { AcRenderedCard } from './rendered-card';
 
 describe('AcRenderedCard', () => {
@@ -65,5 +66,16 @@ describe('AcRenderedCard', () => {
     expect(latestFace.querySelector('.ac-card-effects')?.textContent).toContain('Avec rappel de règle');
 
     fixture.destroy();
+  });
+
+  it('rejects reference-only placeholders in canLiveRenderCard', () => {
+    expect(canLiveRenderCard({ reference: 'ALT_ALIZE_B_LY_39_E', name: 'ALT_ALIZE_B_LY_39_E' })).toBe(false);
+    expect(
+      canLiveRenderCard({
+        reference: 'ALT_ALIZE_B_LY_39_E',
+        name: 'Tour de Passe-Passe',
+        cardType: { reference: 'CHARACTER' },
+      }),
+    ).toBe(true);
   });
 });

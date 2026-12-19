@@ -685,7 +685,9 @@
         <ac-card-preview
           [card]="previewInput()"
           [(activeLang)]="previewLang"
-          [(reminderMode)]="previewReminderMode"
+          [reminderMode]="previewReminderMode()"
+          (reminderModeChange)="onPreviewReminderModeChange($event)"
+          [hidePrinted]="hidePrintedReminder()"
           [artUrl]="l3PreviewArtUrl()"
           [allowCdnFallback]="!isActivePrintUnrenderedFan()"
           [editableArt]="canEdit() && !l3ReprintOf()"

@@ -1,5 +1,6 @@
 import { UpperCasePipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { cardImageUrl, isFanReference } from '../../../../../../../../shared/card-renderer/dist/index';
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import {
@@ -27,6 +28,7 @@ import {
   type ReminderMode,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
+import { ALTERED_CORE } from '../../../embed/host';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { CardPreview } from '../card-preview/card-preview';
@@ -58,6 +60,7 @@ interface EditableEffectLine {
 })
 export class CardForge {
   private readonly api = inject(CardApiService);
+  private readonly host = inject(ALTERED_CORE);
   private readonly renderer = inject(CardRendererService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ReferentialStore);
@@ -113,7 +116,10 @@ export class CardForge {
   protected readonly l3SelectedFile = signal<File | null>(null);
   protected readonly l3PreviewArtUrl = signal<string | null>(null);
   protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
-  protected readonly previewReminderMode = signal<ReminderMode>('printed');
+  private readonly preferredReminderMode = signal<ReminderMode>('printed');
+  private readonly printedImgCache = new Map<string, boolean>();
+  private readonly printedImgInFlight = new Map<string, Promise<boolean>>();
+  private readonly printedImgRev = signal(0);
 
   // Per-level save state (category + errataMode + reason)
   protected readonly l1Category = signal<ChangeCategory>('correction');
@@ -308,6 +314,24 @@ export class CardForge {
     };
   }
 
+  protected readonly hidePrintedReminder = computed<boolean>(() => {
+    const p = this.activePrint();
+    if (!p) return false;
+    if (p.hasCommunityImages) return false;
+    // Keep "Imprimé" available to editors on FAN_ prints so printed reminders can be prepared before upload.
+    if (isFanReference(p.reference)) return !this.canEdit();
+    this.printedImgRev();
+    const url = this.printedImageUrlFor(p, this.previewLang());
+    if (!url) return true;
+    return this.printedImgCache.get(url) === false;
+  });
+
+  protected readonly previewReminderMode = computed<ReminderMode>(() =>
+    this.hidePrintedReminder() && this.preferredReminderMode() === 'printed'
+      ? 'expert'
+      : this.preferredReminderMode(),
+  );
+
   protected readonly previewInput = computed<CardRenderInput>(() => this.buildPreviewRenderInput(this.previewReminderMode()));
 
   protected readonly historyButtonTitle = computed(() => {
@@ -353,6 +377,47 @@ export class CardForge {
       const pref = this.initialPrintRef();
       void this.loadTarget(fid, pref);
     });
+    effect(() => {
+      const p = this.activePrint();
+      const lang = this.previewLang();
+      if (!p || p.hasCommunityImages || isFanReference(p.reference)) return;
+      const url = this.printedImageUrlFor(p, lang);
+      if (!url || typeof Image === 'undefined') return;
+      untracked(() => this.probePrintedImage(url));
+    });
+  }
+
+  protected onPreviewReminderModeChange(mode: ReminderMode): void {
+    if (mode === 'printed' && this.hidePrintedReminder()) return;
+    this.preferredReminderMode.set(mode);
+  }
+
+  private printedImageUrlFor(p: CardPrint, lang: PreviewLang): string {
+    const ctx = this.store.context();
+    return cardImageUrl(p.reference, {
+      locale: lang,
+      cdnUrl: ctx?.cdnUrl || this.host.services.cdn || undefined,
+      communityCdnUrl: ctx?.communityCdnUrl || ctx?.cdnUrl || undefined,
+      hasCommunityImages: p.hasCommunityImages,
+      imageVersion: p.imageVersion,
+    });
+  }
+
+  private probePrintedImage(url: string): void {
+    if (this.printedImgCache.has(url) || this.printedImgInFlight.has(url)) return;
+    const probe = new Promise<boolean>((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+      img.src = url;
+    }).then((ok) => {
+      this.printedImgInFlight.delete(url);
+      if (this.destroyRef.destroyed) return ok;
+      this.printedImgCache.set(url, ok);
+      this.printedImgRev.update((v) => v + 1);
+      return ok;
+    });
+    this.printedImgInFlight.set(url, probe);
   }
 
   protected familyDisplayName(): string {

@@ -22,7 +22,7 @@
     <div class="cr-preview-reminders">
       <span class="ac-text-caption ac-text-muted" i18n="@@preview.reminders.label">Aide de jeu</span>
       <div class="ac-segmented" role="group" i18n-aria-label="@@preview.reminders.label" aria-label="Aide de jeu">
-        @for (opt of reminderOptions; track opt.value) {
+        @for (opt of visibleReminderOptions(); track opt.value) {
           <button
             type="button"
             [disabled]="opt.value === 'printed' && printedDisabled()"
