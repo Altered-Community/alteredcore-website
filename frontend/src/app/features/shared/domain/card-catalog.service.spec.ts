@@ -1,6 +1,8 @@
-import { provideHttpClient } from '@angular/common/http';
+﻿import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import type { Observable } from 'rxjs';
+import { vi } from 'vitest';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import {
   CardCatalogService,
@@ -442,72 +444,16 @@ describe('CardCatalogService', () => {
       cardApiHttp
         .expectOne((r) => r.url === 'https://cardapi.test/api/card_groups' && r.params.get('name[en]') === 'Kelon Elemental')
         .flush({ member: [] });
-
-      let cardName = '';
-      cardApiCatalog.byReference('ALT_CORE_B_AX_04_C', 'fr').subscribe((c) => (cardName = c.name as string));
-      cardApiHttp
-        .expectOne(
-          (r) =>
-            r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_C' &&
-            r.params.get('locale') === 'fr' &&
-            !r.params.has('reminders'),
-        )
-        .flush({ reference: 'ALT_CORE_B_AX_04_C', name: 'Kelon (CardApi)' });
-      expect(cardName).toBe('Kelon (CardApi)');
-
-      let beginnerEffect: unknown = '';
-      cardApiCatalog.byReference('ALT_CORE_B_AX_04_C', 'fr', 'beginner').subscribe((c) => (beginnerEffect = c.mainEffect));
-      cardApiHttp
-        .expectOne(
-          (r) =>
-            r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_C' &&
-            r.params.get('locale') === 'fr' &&
-            r.params.get('reminders') === 'beginner',
-        )
-        .flush({ reference: 'ALT_CORE_B_AX_04_C', mainEffect: 'Full reminder text' });
-      expect(beginnerEffect).toBe('Full reminder text');
-
-      let expertEffect: unknown = '';
-      cardApiCatalog.byReference('ALT_CORE_B_AX_04_C', 'fr', 'expert').subscribe((c) => (expertEffect = c.mainEffect));
-      cardApiHttp
-        .expectOne(
-          (r) =>
-            r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_C' &&
-            r.params.get('locale') === 'fr' &&
-            r.params.get('reminders') === 'expert',
-        )
-        .flush({ reference: 'ALT_CORE_B_AX_04_C', mainEffect: 'No reminder text' });
-      expect(expertEffect).toBe('No reminder text');
-
-      let fallbackName: unknown = '';
-      cardApiCatalog.byReference('ALT_CORE_B_AX_04_U_1', 'fr').subscribe((c) => (fallbackName = c.name));
-      cardApiHttp
-        .expectOne((r) => r.url === 'https://cardapi.test/api/cards/reference/ALT_CORE_B_AX_04_U_1')
-        .flush('Not found', { status: 404, statusText: 'Not Found' });
-      cardApiHttp
-        .expectOne((r) => r.url === 'https://search.altered.re/api/v2/card/ALT_CORE_B_AX_04_U_1')
-        .flush({
-          reference: 'ALT_CORE_B_AX_04_U_1',
-          name: { en_US: 'Kelon Fallback' },
-          faction: { code: 'AX', name: 'Axiom' },
-          cardType: { reference: 'CHARACTER' },
-          rarity: { reference: 'UNIQUE' },
-          set: { reference: 'CORE' },
-          mainCost: 2,
-          recallCost: 2,
-        });
-      expect(fallbackName).toEqual({ en: 'Kelon Fallback' });
-
       cardApiHttp.verify();
     } finally {
       resetRuntimeConfigForTests();
     }
   });
 
-  it('enforces active faction and card-type constraints on exact-ref search (NSC-005)', () => {
+  it('enforces active faction and card-type constraints on exact-ref search, resolved CardApi-first (NSC-005)', () => {
     let offFaction: CardCollection | undefined;
     catalog.search({ q: 'ALT_CORE_B_BR_04_C', factions: ['AX'], types: ['CHARACTER', 'SPELL'] }).subscribe((r) => (offFaction = r));
-    http.expectOne(`${catalog.baseUrl}/api/v2/card/ALT_CORE_B_BR_04_C`).flush({
+    http.expectOne((req) => req.url === `${catalog.cardApiBaseUrl}/api/cards/reference/ALT_CORE_B_BR_04_C`).flush({
       reference: 'ALT_CORE_B_BR_04_C',
       faction: { code: 'BR', name: 'Bravos' },
       cardType: { reference: 'CHARACTER' },
@@ -516,7 +462,7 @@ describe('CardCatalogService', () => {
 
     let heroBlocked: CardCollection | undefined;
     catalog.search({ q: 'ALT_CORE_B_AX_01_C', factions: ['AX'], types: ['CHARACTER', 'SPELL'] }).subscribe((r) => (heroBlocked = r));
-    http.expectOne(`${catalog.baseUrl}/api/v2/card/ALT_CORE_B_AX_01_C`).flush({
+    http.expectOne((req) => req.url === `${catalog.cardApiBaseUrl}/api/cards/reference/ALT_CORE_B_AX_01_C`).flush({
       reference: 'ALT_CORE_B_AX_01_C',
       faction: { code: 'AX', name: 'Axiom' },
       cardType: { reference: 'HERO' },
@@ -525,7 +471,7 @@ describe('CardCatalogService', () => {
 
     let allowed: CardCollection | undefined;
     catalog.search({ q: 'ALT_CORE_B_AX_04_C', factions: ['AX'], types: ['CHARACTER', 'SPELL'] }).subscribe((r) => (allowed = r));
-    http.expectOne(`${catalog.baseUrl}/api/v2/card/ALT_CORE_B_AX_04_C`).flush({
+    http.expectOne((req) => req.url === `${catalog.cardApiBaseUrl}/api/cards/reference/ALT_CORE_B_AX_04_C`).flush({
       reference: 'ALT_CORE_B_AX_04_C',
       faction: { code: 'AX', name: 'Axiom' },
       cardType: { reference: 'CHARACTER' },
@@ -736,5 +682,228 @@ describe('CardCatalogService', () => {
       .expectOne(`${catalog.cardApiBaseUrl}/api/formats/frontier/seasons/unique/ALT_CORE_B_AX_04_U_2`)
       .flush('down', { status: 503, statusText: 'Service Unavailable' });
     expect(failedSeasons).toBeNull();
+  });
+});
+
+describe('CardCatalogService reference resolution with CardApi (byReference & exact-ref search)', () => {
+  const CARD_API = 'https://cardapi.test';
+  const SEARCH_API = 'https://search.altered.re';
+  const NOT_FOUND = { status: 404, statusText: 'Not Found' };
+  const BAD_REQUEST = { status: 400, statusText: 'Bad Request' };
+  const UNAVAILABLE = { status: 503, statusText: 'Service Unavailable' };
+
+  let catalog: CardCatalogService;
+  let http: HttpTestingController;
+
+  function configure(services: Record<string, string> = { cardApi: `${CARD_API}/` }): void {
+    setRuntimeConfigForTests({ services });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    catalog = TestBed.inject(CardCatalogService);
+    http = TestBed.inject(HttpTestingController);
+  }
+
+  const cardApiUrl = (ref: string): string => `${CARD_API}/api/cards/reference/${ref}`;
+  const searchApiUrl = (ref: string): string => `${SEARCH_API}/api/v2/card/${ref}`;
+
+  interface Outcome {
+    card?: Card;
+    error?: { status?: number };
+    completed: boolean;
+  }
+
+  function run(source: Observable<Card>): Outcome {
+    const out: Outcome = { completed: false };
+    source.subscribe({
+      next: (c) => (out.card = c),
+      error: (e: { status?: number }) => (out.error = e),
+      complete: () => (out.completed = true),
+    });
+    return out;
+  }
+
+  beforeEach(() => configure());
+
+  afterEach(() => {
+    http.verify();
+    vi.restoreAllMocks();
+    resetRuntimeConfigForTests();
+  });
+
+  it('resolves a non-Unique through CardApi with the normalized (trimmed, uppercased, encoded) reference', () => {
+    const out = run(catalog.byReference('  alt_core_b_ax_04_c \n', 'fr'));
+    const req = http.expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C') && r.params.get('locale') === 'fr');
+    req.flush({ reference: 'ALT_CORE_B_AX_04_C', name: 'Kelon (CardApi)' });
+    expect(out.card?.name).toBe('Kelon (CardApi)');
+  });
+
+  it('percent-encodes unusual characters of the normalized reference on the CardApi URL', () => {
+    run(catalog.byReference('alt core/04?x', 'en'));
+    const req = http.expectOne((r) => r.url === `${CARD_API}/api/cards/reference/${encodeURIComponent('ALT CORE/04?X')}`);
+    req.flush('Not found', NOT_FOUND);
+  });
+
+  it('propagates a CardApi 404 for a FAN_ non-Unique without asking SearchApi', () => {
+    const out = run(catalog.byReference('FAN_VMMIX_B_AX_01_C', 'fr'));
+    http.expectOne((r) => r.url === cardApiUrl('FAN_VMMIX_B_AX_01_C')).flush('Not found', NOT_FOUND);
+    http.expectNone(searchApiUrl('FAN_VMMIX_B_AX_01_C'));
+    expect(out.error?.status).toBe(404);
+  });
+
+  it('falls back to SearchApi when CardApi returns 404 for a FAN_ Unique instance', () => {
+    const out = run(catalog.byReference('fan_vmmix_b_ax_01_u_77', 'fr'));
+    http.expectOne((r) => r.url === cardApiUrl('FAN_VMMIX_B_AX_01_U_77')).flush('Not found', NOT_FOUND);
+    http.expectOne(searchApiUrl('FAN_VMMIX_B_AX_01_U_77')).flush({ reference: 'FAN_VMMIX_B_AX_01_U_77', name: { en_US: 'Fan Unique' } });
+    expect(out.card?.reference).toBe('FAN_VMMIX_B_AX_01_U_77');
+    expect(out.error).toBeUndefined();
+  });
+
+  it.each([
+    ['_A_ product', 'ALT_FUGUE_A_AX_04_C'],
+    ['_P_ product', 'ALT_CORE_P_AX_04_C'],
+    ['_NE_FOILER_C', 'ALT_DUSTER_B_NE_FOILER_C'],
+    ['serialized common _C_015', 'ALT_CORE_B_AX_04_C_015'],
+    ['bare _U without a serial', 'ALT_CORE_B_AX_04_U'],
+  ])('treats %s as a non-Unique instance: CardApi 404 is authoritative (no SearchApi retry)', (_label, ref) => {
+    const out = run(catalog.byReference(ref, 'en'));
+    http.expectOne((r) => r.url === cardApiUrl(ref)).flush('Not found', NOT_FOUND);
+    http.expectNone(searchApiUrl(ref));
+    expect(out.error?.status).toBe(404);
+  });
+
+  it('falls back to SearchApi for a serialized Unique instance on CardApi 404', () => {
+    const out = run(catalog.byReference('ALT_CORE_B_AX_04_U_1234', 'en'));
+    http.expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_U_1234')).flush('Not found', NOT_FOUND);
+    http.expectOne(searchApiUrl('ALT_CORE_B_AX_04_U_1234')).flush({ reference: 'ALT_CORE_B_AX_04_U_1234' });
+    expect(out.card?.reference).toBe('ALT_CORE_B_AX_04_U_1234');
+  });
+
+  it('goes straight to SearchApi when no CardApi base URL is configured', () => {
+    configure({ cardApi: '', cards: '' });
+    expect(catalog.cardApiBaseUrl).toBe('');
+    const out = run(catalog.byReference(' alt_core_b_ax_04_c ', 'fr'));
+    http.expectOne(searchApiUrl('ALT_CORE_B_AX_04_C')).flush({ reference: 'ALT_CORE_B_AX_04_C' });
+    http.expectNone((r) => r.url.includes('/api/cards/reference/'));
+    expect(out.card?.reference).toBe('ALT_CORE_B_AX_04_C');
+  });
+
+  it('propagates a CardApi 400 (e.g. invalid locale) for a non-Unique without falling back to SearchApi', () => {
+    const out = run(catalog.byReference('ALT_CORE_B_AX_04_C', 'xx'));
+    http.expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C')).flush('Bad locale', BAD_REQUEST);
+    http.expectNone(searchApiUrl('ALT_CORE_B_AX_04_C'));
+    expect(out.error?.status).toBe(400);
+  });
+
+  it('falls back to SearchApi on a CardApi 5xx for a non-Unique', () => {
+    const out = run(catalog.byReference('ALT_CORE_B_AX_04_C', 'en'));
+    http.expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C')).flush('Unavailable', UNAVAILABLE);
+    http.expectOne(searchApiUrl('ALT_CORE_B_AX_04_C')).flush({ reference: 'ALT_CORE_B_AX_04_C' });
+    expect(out.card?.reference).toBe('ALT_CORE_B_AX_04_C');
+  });
+
+  it('falls back to SearchApi on a CardApi network failure (status 0) for a non-Unique', () => {
+    const out = run(catalog.byReference('ALT_CORE_B_AX_04_C', 'en'));
+    http.expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C')).error(new ProgressEvent('error'));
+    http.expectOne(searchApiUrl('ALT_CORE_B_AX_04_C')).flush({ reference: 'ALT_CORE_B_AX_04_C' });
+    expect(out.card?.reference).toBe('ALT_CORE_B_AX_04_C');
+  });
+
+  it('shares one in-flight request between concurrent identical byReference() calls', () => {
+    const first = run(catalog.byReference('ALT_CORE_B_AX_04_C', 'fr'));
+    const second = run(catalog.byReference('alt_core_b_ax_04_c', 'fr'));
+    http.expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C')).flush({ reference: 'ALT_CORE_B_AX_04_C', name: 'Shared' });
+    expect(first.card?.name).toBe('Shared');
+    expect(second.card?.name).toBe('Shared');
+  });
+
+  it('does not share in-flight requests across different locales or reminder modes', () => {
+    run(catalog.byReference('ALT_CORE_B_AX_04_C', 'fr'));
+    run(catalog.byReference('ALT_CORE_B_AX_04_C', 'en'));
+    run(catalog.byReference('ALT_CORE_B_AX_04_C', 'fr', 'expert'));
+    const reqs = http.match((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C'));
+    expect(reqs).toHaveLength(3);
+    reqs.forEach((r) => r.flush({ reference: 'ALT_CORE_B_AX_04_C' }));
+  });
+
+  it('cleans up the in-flight entry after completion and after an error so later calls refetch', () => {
+    const ref = 'ALT_CORE_B_AX_04_C';
+    run(catalog.byReference(ref, 'fr'));
+    http.expectOne((r) => r.url === cardApiUrl(ref)).flush({ reference: ref });
+
+    run(catalog.byReference(ref, 'fr'));
+    http.expectOne((r) => r.url === cardApiUrl(ref)).flush('Not found', NOT_FOUND);
+
+    const out = run(catalog.byReference(ref, 'fr'));
+    http.expectOne((r) => r.url === cardApiUrl(ref)).flush({ reference: ref, name: 'Fresh' });
+    expect(out.card?.name).toBe('Fresh');
+  });
+
+  describe('exact-reference search (byReferenceV2OrEmpty)', () => {
+    it('asks CardApi first for a non-Unique reference and never SearchApi when it answers', () => {
+      let result: CardCollection | undefined;
+      catalog.search({ q: 'ALT_CORE_B_AX_04_C', page: 1, itemsPerPage: 36 }).subscribe((r) => (result = r));
+      http
+        .expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C') && r.params.has('locale'))
+        .flush({ reference: 'ALT_CORE_B_AX_04_C', name: 'Kelon (CardApi)' });
+      http.expectNone(searchApiUrl('ALT_CORE_B_AX_04_C'));
+      expect(result?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_C']);
+    });
+
+    it('returns no result on a CardApi 404 (a just-unpublished card) without consulting a possibly stale SearchApi', () => {
+      let result: CardCollection | undefined;
+      catalog.search({ q: 'ALT_CORE_B_AX_04_C', page: 1, itemsPerPage: 36 }).subscribe((r) => (result = r));
+      http.expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C')).flush('Not found', NOT_FOUND);
+      http.expectNone(searchApiUrl('ALT_CORE_B_AX_04_C'));
+      expect(result?.member).toEqual([]);
+      expect(result?.totalItems).toBe(0);
+    });
+
+    it('falls back to SearchApi only on a non-404 CardApi failure', () => {
+      let result: CardCollection | undefined;
+      catalog.search({ q: 'ALT_CORE_B_AX_04_C', page: 1, itemsPerPage: 36 }).subscribe((r) => (result = r));
+      http.expectOne((r) => r.url === cardApiUrl('ALT_CORE_B_AX_04_C')).flush('Unavailable', UNAVAILABLE);
+      http.expectOne(searchApiUrl('ALT_CORE_B_AX_04_C')).flush({ reference: 'ALT_CORE_B_AX_04_C' });
+      expect(result?.member.map((c) => c.reference)).toEqual(['ALT_CORE_B_AX_04_C']);
+    });
+
+    it('still resolves Unique instances through SearchApi directly', () => {
+      let result: CardCollection | undefined;
+      catalog.search({ q: 'ALT_CORE_B_AX_04_U_1', page: 1, itemsPerPage: 36 }).subscribe((r) => (result = r));
+      http.expectOne(searchApiUrl('ALT_CORE_B_AX_04_U_1')).flush({ reference: 'ALT_CORE_B_AX_04_U_1' });
+      http.expectNone((r) => r.url.includes('/api/cards/reference/'));
+      expect(result?.member).toHaveLength(1);
+    });
+
+    it('keeps querying SearchApi /api/v2/search when a format is set', () => {
+      let result: CardCollection | undefined;
+      catalog.search({ q: 'ALT_CORE_B_AX_04_C', format: 'frontier', page: 1, itemsPerPage: 36 }).subscribe((r) => (result = r));
+      http
+        .expectOne((r) => r.url === `${SEARCH_API}/api/v2/search` && r.params.get('format') === 'frontier')
+        .flush({ iter: { total: 1 }, cards: [{ reference: 'ALT_CORE_B_AX_04_C' }] });
+      http.expectNone((r) => r.url.includes('/api/cards/reference/'));
+      expect(result?.member).toHaveLength(1);
+    });
+  });
+
+  describe('unifiedCache TTL', () => {
+    it('replays a cached search page within 60 s and refetches once the entry has expired', () => {
+      let now = 1_700_000_000_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => now);
+      const params = { factions: ['AX'], page: 1, itemsPerPage: 36 };
+      const isSearch = (r: { url: string }) => r.url === `${SEARCH_API}/api/v2/search`;
+
+      catalog.search(params).subscribe();
+      http.expectOne(isSearch).flush({ iter: { total: 1 }, cards: [{ reference: 'ALT_CORE_B_AX_04_C' }] });
+
+      now += 59_000;
+      catalog.search(params).subscribe();
+      http.expectNone(isSearch);
+
+      now += 2_000;
+      let refreshed: CardCollection | undefined;
+      catalog.search(params).subscribe((r) => (refreshed = r));
+      http.expectOne(isSearch).flush({ iter: { total: 0 }, cards: [] });
+      expect(refreshed?.totalItems).toBe(0);
+    });
   });
 });

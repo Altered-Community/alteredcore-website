@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,21 @@ const MULTI_CHOICE: AltArtChoice = {
 };
 
 describe('CardZoomOverlay', () => {
+  const fixtures: ComponentFixture<unknown>[] = [];
+
+  function track<T>(fixture: ComponentFixture<T>): ComponentFixture<T> {
+    fixtures.push(fixture);
+    return fixture;
+  }
+
+  function destroyFixtures(): void {
+    while (fixtures.length) {
+      fixtures.pop()?.destroy();
+    }
+  }
+
   afterEach(() => {
+    destroyFixtures();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
@@ -94,7 +108,7 @@ describe('CardZoomOverlay', () => {
       ],
     });
 
-    const fixture = TestBed.createComponent(CardZoomOverlay);
+    const fixture = track(TestBed.createComponent(CardZoomOverlay));
     fixture.detectChanges();
     return { fixture, ref, altArtChoices, setAltArtPreference };
   }
@@ -128,6 +142,7 @@ describe('CardZoomOverlay', () => {
     fixture.detectChanges();
     expect(cardEl.style.getPropertyValue('--own-tilt-opacity')).toBe('0');
 
+    destroyFixtures();
     TestBed.resetTestingModule();
     const { fixture: commonFixture } = setup({ data: { card: SAMPLE_CARD } });
     const commonEl = commonFixture.nativeElement as HTMLElement;
@@ -382,7 +397,7 @@ describe('CardZoomOverlay', () => {
         { provide: ALT_ART_PICKER_OPENER, useValue: opener },
       ],
     });
-    const fixture = TestBed.createComponent(CardZoomOverlay);
+    const fixture = track(TestBed.createComponent(CardZoomOverlay));
     fixture.detectChanges();
     (fixture.componentInstance as unknown as { chooseIllustrations(): void }).chooseIllustrations();
     expect(closeSpy).toHaveBeenCalledTimes(1);
@@ -446,6 +461,7 @@ describe('CardZoomOverlay', () => {
     firstPut.next();
     firstPut.complete();
     for (let i = 0; i < 4; i++) await Promise.resolve();
+    await fixture.whenStable();
     expect(setAltArtPreference).toHaveBeenCalledTimes(2);
     expect(setAltArtPreference).toHaveBeenLastCalledWith(MULTI_CHOICE.family, [
       'ALT_COREKS_B_AX_01_C',
@@ -537,6 +553,7 @@ describe('CardZoomOverlay', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('button.copy-image')).not.toBeNull();
 
+    destroyFixtures();
     TestBed.resetTestingModule();
     const common = setup({ data: { card: SAMPLE_CARD }, loggedIn: false });
     expect((common.fixture.nativeElement as HTMLElement).querySelector('button.copy-image')).toBeNull();

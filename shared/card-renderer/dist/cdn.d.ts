@@ -24,7 +24,16 @@ export declare function parseCardReference(ref: string): ParsedCardReference | n
 export declare function setOfReference(ref: string): string;
 export declare function factionOfReference(ref: string): string;
 export declare function isFanReference(ref: string): boolean;
+/**
+ * Loose Unique check used by art helpers: a `_U` rarity segment with an optional serial
+ * (`ALT_CORE_B_AX_04_U` and `ALT_CORE_B_AX_04_U_1234` both match).
+ */
 export declare function isUniqueReference(ref: string): boolean;
+/**
+ * Strict Unique *instance* check: requires the serial (`_U_\d+$`). A bare `_U` (asset/printed id
+ * without serial) is not a Unique instance and is never resolvable as one by CardApi / SearchApi.
+ */
+export declare function isUniqueInstanceReference(ref: string): boolean;
 /** Printed card id a Unique belongs to: `ALT_EOLE_B_OR_109_U_374` -> `ALT_EOLE_B_OR_109`. */
 export declare function uniqueCardId(ref: string): string | null;
 /** Strip trailing serial from a Unique reference (`_U_1234` -> `_U`). */

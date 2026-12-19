@@ -1,8 +1,8 @@
-import { DOCUMENT } from '@angular/common';
-import { provideHttpClient } from '@angular/common/http';
+﻿import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -1748,5 +1748,257 @@ describe('CardDetailPage', () => {
     fixture.detectChanges();
 
     expect(el.querySelectorAll('.card-detail-reminders button')).toHaveLength(3);
+  });
+
+  interface DetailInternals {
+    notFound: () => boolean;
+    loadError: () => boolean;
+    card: () => Card | null;
+    printedUnavailable: () => boolean;
+    toast: () => string | null;
+    prints: () => { reference: string }[];
+    activeTab: { set: (v: string) => void };
+    onHeroArtMissing: () => void;
+  }
+
+  const httpError = (status: number) => new HttpErrorResponse({ status, statusText: `HTTP ${status}` });
+
+  async function settle(fixture: ComponentFixture<CardDetailPage>): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+  }
+
+  async function mountDetail(catalog: Record<string, unknown>, params: Record<string, string>) {
+    const queryParams$ = new BehaviorSubject(convertToParamMap(params));
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+            ...catalog,
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardDetailPage);
+    await settle(fixture);
+    return {
+      fixture,
+      queryParams$,
+      comp: fixture.componentInstance as unknown as DetailInternals,
+      el: fixture.nativeElement as HTMLElement,
+    };
+  }
+
+  it('shows not-found state and no card content when byReference returns 404 for a draft card', async () => {
+    const { comp, el } = await mountDetail(
+      { byReference: () => throwError(() => httpError(404)) },
+      { ref: 'FAN_VMDRAFT_B_LY_01_C', card_lang: 'fr' },
+    );
+    expect(comp.notFound()).toBe(true);
+    expect(comp.loadError()).toBe(false);
+    expect(comp.card()).toBeNull();
+    expect(el.querySelector('ac-rendered-card')).toBeNull();
+    expect(el.querySelector('ac-unique-card')).toBeNull();
+  });
+
+  it('shows not-found (not a retryable error) when a syntactically malformed Unique reference gets HTTP 400', async () => {
+    const { comp, el } = await mountDetail(
+      { byReference: () => throwError(() => httpError(400)) },
+      { ref: 'ALT_CORE_B_AX_04_U_12X', card_lang: 'fr' },
+    );
+    expect(comp.notFound()).toBe(true);
+    expect(comp.loadError()).toBe(false);
+    expect(el.textContent).toContain('Carte introuvable.');
+  });
+
+  it('shows not-found when an unknown but well-formed Unique reference gets HTTP 404', async () => {
+    const { comp, el } = await mountDetail(
+      { byReference: () => throwError(() => httpError(404)) },
+      { ref: 'ALT_CORE_B_AX_04_U_999999', card_lang: 'fr' },
+    );
+    expect(comp.notFound()).toBe(true);
+    expect(comp.loadError()).toBe(false);
+    expect(el.textContent).toContain('Carte introuvable.');
+  });
+
+  it('shows a retryable load error (not not-found) for HTTP 400 on a well-formed reference', async () => {
+    const { comp, el } = await mountDetail(
+      { byReference: () => throwError(() => httpError(400)) },
+      { ref: 'ALT_CORE_B_AX_04_C', card_lang: 'fr' },
+    );
+    expect(comp.loadError()).toBe(true);
+    expect(comp.notFound()).toBe(false);
+    expect(el.querySelector('.ac-empty[role="alert"] button')).not.toBeNull();
+  });
+
+  it.each([
+    ['HTTP 500', () => httpError(500)],
+    ['network failure (status 0)', () => httpError(0)],
+    ['JS runtime error (no status)', () => new TypeError('boom')],
+  ])('shows a retryable load error (not not-found) on %s', async (_label, makeError) => {
+    const { comp, el } = await mountDetail(
+      { byReference: () => throwError(() => makeError()) },
+      { ref: 'ALT_CORE_B_AX_04_C', card_lang: 'fr' },
+    );
+    expect(comp.loadError()).toBe(true);
+    expect(comp.notFound()).toBe(false);
+    expect(comp.card()).toBeNull();
+    expect(el.querySelector('.ac-empty[role="alert"] button')).not.toBeNull();
+  });
+
+  it('clears the displayed card and shows not-found when a refetch of the same ref returns 404 (just unpublished)', async () => {
+    const card: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { en: 'Kelon Elemental', fr: 'Élémentaire de Kelon' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const byReference = vi
+      .fn()
+      .mockReturnValueOnce(of(card))
+      .mockImplementation(() => throwError(() => httpError(404)));
+    const { comp, el, queryParams$, fixture } = await mountDetail({ byReference }, { ref: card.reference, card_lang: 'fr' });
+    expect(comp.card()?.reference).toBe(card.reference);
+
+    queryParams$.next(convertToParamMap({ ref: card.reference, card_lang: 'en' }));
+    await settle(fixture);
+
+    expect(byReference).toHaveBeenCalledTimes(2);
+    expect(comp.card()).toBeNull();
+    expect(comp.notFound()).toBe(true);
+    expect(el.textContent).toContain('Carte introuvable.');
+    expect(el.querySelector('.card-detail-grid')).toBeNull();
+  });
+
+  it('shows not-found with no leftover card when navigating to an unpublished sibling print (404)', async () => {
+    const published: Card = {
+      reference: 'FAN_VMMIX_B_AX_01_C',
+      name: { fr: 'Carte Publiée Live' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      hasCommunityImages: true,
+      set: { reference: 'VMMIX', name: 'VM Mix' },
+    };
+    const byReference = vi.fn((ref: string) => (ref === published.reference ? of(published) : throwError(() => httpError(404))));
+    const { comp, el, queryParams$, fixture } = await mountDetail({ byReference }, { ref: published.reference, card_lang: 'fr' });
+    expect(comp.card()?.reference).toBe(published.reference);
+    expect(el.textContent).toContain('Carte Publiée Live');
+
+    queryParams$.next(convertToParamMap({ ref: 'FAN_VMMIX_B_AX_01_R1', card_lang: 'fr' }));
+    await settle(fixture);
+
+    expect(comp.card()).toBeNull();
+    expect(comp.notFound()).toBe(true);
+    expect(comp.loadError()).toBe(false);
+    expect(el.textContent).toContain('Carte introuvable.');
+    expect(el.textContent).not.toContain('Carte Publiée Live');
+    expect(el.querySelector('ac-rendered-card')).toBeNull();
+  });
+
+  it('rolls printedUnavailable back when the Expert refetch after a missing hero image fails', async () => {
+    const card: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Élémentaire de Kelon' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainEffect: { fr: '{H} Mettez une carte de votre main en Réserve.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const byReference = vi
+      .fn()
+      .mockReturnValueOnce(of(card))
+      .mockImplementation(() => throwError(() => httpError(503)));
+    const { comp, fixture } = await mountDetail({ byReference }, { ref: card.reference, card_lang: 'fr' });
+    expect(comp.printedUnavailable()).toBe(false);
+
+    comp.onHeroArtMissing();
+    expect(comp.printedUnavailable()).toBe(true);
+    await settle(fixture);
+
+    expect(byReference).toHaveBeenLastCalledWith(card.reference, 'fr', 'expert');
+    expect(comp.printedUnavailable()).toBe(false);
+    expect(comp.card()?.reference).toBe(card.reference);
+    expect(comp.toast()).toBe('Une erreur est survenue.');
+  });
+
+  it('fetches a new FAN_ card with community images exactly once, in printed mode', async () => {
+    const fanCard: Card = {
+      reference: 'FAN_VMMIX_B_AX_01_C',
+      name: { fr: 'Carte Communautaire' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainEffect: { fr: '{H} Piochez une carte.' },
+      hasCommunityImages: true,
+      imageVersion: 3,
+      set: { reference: 'VMMIX', name: 'VM Mix' },
+    };
+    const byReference = vi.fn(() => of(fanCard));
+    const { comp, el } = await mountDetail({ byReference }, { ref: fanCard.reference, card_lang: 'fr' });
+
+    expect(byReference).toHaveBeenCalledTimes(1);
+    expect(byReference).toHaveBeenCalledWith('FAN_VMMIX_B_AX_01_C', 'fr');
+    expect(comp.printedUnavailable()).toBe(false);
+    expect(el.querySelectorAll('.card-detail-reminders button')).toHaveLength(3);
+  });
+
+  it('renders newly published live card and only its public sibling prints in a mixed family', async () => {
+    const pubCard: Card = {
+      reference: 'FAN_VMMIX_B_AX_01_C',
+      name: { en: 'Published Live Card', fr: 'Carte Publiée Live' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { en: 'Character', fr: 'Personnage' } },
+      mainEffect: { fr: '{H} Piochez une carte.' },
+      set: { reference: 'VMMIX', name: 'VM Mix' },
+    };
+    const { comp, el, fixture } = await mountDetail(
+      {
+        byReference: () => of(pubCard),
+        groupDetails: () =>
+          of({
+            rulings: [],
+            lore: [],
+            prints: [{ reference: 'FAN_VMMIX_B_AX_01_C', set: { reference: 'VMMIX', name: 'VM Mix' }, variation: 'standard' }],
+          }),
+        siblingPrints: () =>
+          of([
+            {
+              reference: 'FAN_VMMIX_B_AX_01_C',
+              cardSet: { reference: 'VMMIX', name: 'VM Mix' },
+              rarity: { reference: 'COMMON' },
+              variation: 'standard',
+            },
+          ]),
+      },
+      { ref: pubCard.reference, card_lang: 'fr' },
+    );
+
+    expect(comp.notFound()).toBe(false);
+    expect(el.textContent).toContain('Carte Publiée Live');
+    expect(comp.prints().map((p) => p.reference)).toEqual(['FAN_VMMIX_B_AX_01_C']);
+
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    const tileHrefs = Array.from(el.querySelectorAll<HTMLAnchorElement>('.card-print-tile')).map((a) => a.getAttribute('href') ?? '');
+    expect(tileHrefs).toHaveLength(1);
+    expect(tileHrefs[0]).toContain('ref=FAN_VMMIX_B_AX_01_C');
+    expect(tileHrefs.some((href) => href.includes('FAN_VMMIX_B_AX_01_R1'))).toBe(false);
   });
 });

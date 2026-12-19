@@ -16,7 +16,7 @@
           (pointermove)="onStagePointerMove($event)"
           (pointerleave)="onStagePointerLeave()"
         >
-          <ac-card-tile class="card" [card]="card" [plain]="true" [eager]="true" />
+          <ac-card-tile class="card" [card]="displayedCard()" [plain]="true" [eager]="true" />
           @if (isUnique()) {
             <div class="own-tilt-shine" aria-hidden="true"></div>
             <div class="own-tilt-glare" aria-hidden="true"></div>

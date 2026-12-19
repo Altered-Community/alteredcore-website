@@ -70,6 +70,7 @@ export interface ParsedCardReference {
 
 const CARD_REF_RE = /^([A-Z]+)_([A-Z0-9]+)_([A-Z]+)_([A-Z]{2})_(\d+)_([A-Z]\d*)(?:_(\d+))?$/i;
 const UNIQUE_REF_RE = /^((?:ALT|FAN)_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$/i;
+const UNIQUE_INSTANCE_REF_RE = /^(?:ALT|FAN)_[A-Z0-9]+_[A-Z]+_[A-Z]{2}_\d+_U_\d+$/i;
 
 export function isCardReference(ref: string): boolean {
   return /^(?:ALT|FAN)_[A-Z0-9]+_[A-Z]+_[A-Z]{2}_\d+_[A-Z]\d*(?:_\d+)?$/i.test(ref.trim());
@@ -101,8 +102,20 @@ export function isFanReference(ref: string): boolean {
   return ref.trim().toUpperCase().startsWith('FAN_');
 }
 
+/**
+ * Loose Unique check used by art helpers: a `_U` rarity segment with an optional serial
+ * (`ALT_CORE_B_AX_04_U` and `ALT_CORE_B_AX_04_U_1234` both match).
+ */
 export function isUniqueReference(ref: string): boolean {
   return UNIQUE_REF_RE.test(ref.trim());
+}
+
+/**
+ * Strict Unique *instance* check: requires the serial (`_U_\d+$`). A bare `_U` (asset/printed id
+ * without serial) is not a Unique instance and is never resolvable as one by CardApi / SearchApi.
+ */
+export function isUniqueInstanceReference(ref: string): boolean {
+  return UNIQUE_INSTANCE_REF_RE.test(ref.trim());
 }
 
 /** Printed card id a Unique belongs to: `ALT_EOLE_B_OR_109_U_374` -> `ALT_EOLE_B_OR_109`. */

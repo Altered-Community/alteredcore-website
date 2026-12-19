@@ -10,7 +10,18 @@ export interface ToCardRenderDataOptions {
 /** Whether a non-unique card has enough structured data to render live via `@ac/card-renderer`. */
 export function canLiveRenderCard(card: Card | null | undefined): boolean {
   if (!card || isUniqueReference(card.reference)) return false;
-  return Boolean(card.cardType?.reference || card.name || card.mainEffect != null || card.mainCost != null);
+  const rawName = typeof card.name === 'string' ? card.name.trim() : '';
+  const hasRealName = rawName !== '' && rawName.toUpperCase() !== card.reference.trim().toUpperCase();
+  const hasLocalizedName = Boolean(
+    card.name && typeof card.name === 'object' && Object.values(card.name).some((v) => typeof v === 'string' && v.trim() !== ''),
+  );
+  return Boolean(
+    card.cardType?.reference ||
+      hasRealName ||
+      hasLocalizedName ||
+      card.mainEffect != null ||
+      card.mainCost != null,
+  );
 }
 
 /** Projects an app `Card` into `@ac/card-renderer`'s `CardRenderData` shape, localized to `locale`. */

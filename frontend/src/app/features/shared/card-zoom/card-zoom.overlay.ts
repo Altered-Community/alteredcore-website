@@ -7,6 +7,8 @@ import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { canRank, preferenceSlots, withRanks } from '../domain/alt-art-defaults';
 import { cardImageUrl, isUniqueReference } from '../domain/card-art';
+import { CardCatalogService } from '../domain/card-catalog.service';
+import { cardNeedsHydration, mergeCardFace } from '../domain/deck-view';
 import type { Card } from '../domain/models';
 import { isFoilerReference, localizedText, type DeckHero } from '../domain/models';
 import { OwnershipApiService, familyKey, formatAltArtConflict, type AltArtChoice } from '../domain/ownership-api.service';
@@ -75,6 +77,7 @@ export class CardZoomOverlay {
   private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(AuthService, { optional: true });
   private readonly ownershipApi = inject(OwnershipApiService, { optional: true });
+  private readonly catalog = inject(CardCatalogService, { optional: true });
   private readonly openAltArtPicker = inject(ALT_ART_PICKER_OPENER, { optional: true });
   private readonly features = inject(FeatureAccess, { optional: true });
   protected readonly cardDetailAvailable = computed(() => this.features?.isPageVisible('card') ?? true);
@@ -96,6 +99,12 @@ export class CardZoomOverlay {
   });
   protected readonly quantity = linkedSignal(() => this.data().quantity?.value ?? 0);
   private readonly currentCardRef = computed(() => this.data().card.reference);
+  private readonly hydratedCards = signal<ReadonlyMap<string, Card>>(new Map());
+  protected readonly displayedCard = computed<Card>(() => {
+    const raw = this.data().card;
+    const full = this.hydratedCards().get(raw.reference.trim().toUpperCase());
+    return full && cardNeedsHydration(raw) ? mergeCardFace(raw, full) : raw;
+  });
   private readonly hasEditorBrush = computed(() => !!this.data().illustrations);
   private readonly cardTile = viewChild(AcCardTile);
   private readonly altArtsList = viewChild<ElementRef<HTMLUListElement>>('altArtsList');
@@ -104,7 +113,7 @@ export class CardZoomOverlay {
   protected readonly copyImageBusy = signal(false);
   protected readonly copyImageStatus = signal<'idle' | 'copied' | 'error'>('idle');
   private copyStatusTimer?: ReturnType<typeof setTimeout>;
-  protected readonly name = computed(() => localizedText(this.data().card.name, cardLocale()) || this.data().card.reference);
+  protected readonly name = computed(() => localizedText(this.displayedCard().name, cardLocale()) || this.displayedCard().reference);
   protected readonly isUnique = computed(() => isUniqueReference(this.data().card.reference));
   protected readonly tilt = signal<TiltState>(REST_TILT);
 
@@ -211,6 +220,25 @@ export class CardZoomOverlay {
     // Keep accessible dialog title synchronized across sibling navigation.
     effect(() => {
       this.ref.title.set(this.name());
+    });
+
+    // Hydrate incomplete card payloads (e.g. non-uniques missing effects/metadata when opened from ownership, deck vote, or stale decks).
+    effect((onCleanup) => {
+      const card = this.data().card;
+      const api = this.catalog;
+      if (!api || (!api.baseUrl && !api.cardApiBaseUrl) || !card.reference || !cardNeedsHydration(card)) return;
+      const key = card.reference.trim().toUpperCase();
+      if (untracked(() => this.hydratedCards().has(key))) return;
+      const sub = api.hydrateCards([card]).subscribe((map) => {
+        const hit = map.get(card.reference) ?? map.get(key);
+        if (!hit) return;
+        this.hydratedCards.update((prev) => {
+          const next = new Map(prev);
+          next.set(key, hit);
+          return next;
+        });
+      });
+      onCleanup(() => sub.unsubscribe());
     });
 
     // Load single-family Ownership default alt arts for browse lightboxes when signed in.

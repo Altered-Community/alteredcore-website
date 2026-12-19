@@ -248,3 +248,155 @@ $broken = crResolveSpaManifest($tmpDir, 'cardref-cards', '');
 assertSame(true, is_string($broken['error']) && $broken['error'] !== '', 'spa admin: missing manifest reports error');
 @rmdir($tmpDir . '/dist');
 @rmdir($tmpDir);
+
+// Publication-status flag detection (any non-null isPublic, both directions)
+assertSame(true, crProxyTouchesPublicFlag(['flags' => ['isPublic' => false]]), 'touches flag: flags.isPublic=false');
+assertSame(true, crProxyTouchesPublicFlag(['Flags' => ['IsPublic' => true]]), 'touches flag: PascalCase true');
+assertSame(true, crProxyTouchesPublicFlag((object) ['initialPrint' => (object) ['ISPUBLIC' => false]]), 'touches flag: nested stdClass UPPERCASE');
+assertSame(false, crProxyTouchesPublicFlag(['flags' => ['isPublic' => null]]), 'touches flag: explicit null is a CardApi no-op');
+assertSame(false, crProxyTouchesPublicFlag(['stats' => ['mainCost' => 3], 'flags' => ['isOwnerless' => true]]), 'touches flag: unrelated flags');
+$dupUnpub = crProxyParseAndReencodeWriteJson('{"flags":{"isPublic":true,"isPublic":false}}');
+assertSame([true, false, true], [$dupUnpub['ok'], $dupUnpub['requestsPublish'], $dupUnpub['touchesPublicFlag']], 'json re-encode: last-wins duplicate unpublish still touches flag');
+
+// Which writes need publish permission (pure route + payload decision)
+assertSame(true, crProxyWriteRequiresPublish('PATCH', '/api/admin/prints/ALT_CORE_B_AX_01_C', false, true), 'requires publish: PATCH print unpublish');
+assertSame(true, crProxyWriteRequiresPublish('patch', '/api/admin/prints/ALT_CORE_B_AX_01_C', false, true), 'requires publish: method case-insensitive');
+assertSame(false, crProxyWriteRequiresPublish('POST', '/api/admin/prints', false, true), 'requires publish: POST alt-art draft creation allowed');
+assertSame(false, crProxyWriteRequiresPublish('POST', '/api/admin/families/42/variants', false, true), 'requires publish: POST variant draft creation allowed');
+assertSame(false, crProxyWriteRequiresPublish('PATCH', '/api/admin/prints/ALT_CORE_B_AX_01_C', false, false), 'requires publish: plain stats PATCH');
+assertSame(true, crProxyWriteRequiresPublish('POST', '/api/admin/families', true, true), 'requires publish: public creation');
+
+// Full role x action RBAC matrix, evaluated through the SAME crProxyAuthorizeWrite() gate as api/cardapi.php.
+// Expectations are literal per-role / per-action facts, never a re-implementation of the gate expression.
+$allDomains = ['cards', 'effects', 'catalog', 'lore', 'rulings', 'banlists', 'formats'];
+$roleMatrix = [
+    'null_group' => [
+        'group' => null, 'super' => false,
+        'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => false,
+        'expectReadable' => [], 'expectEditable' => [],
+    ],
+    'no_admin_access' => [
+        'group' => ['can_access_admin' => false, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => true, 'sections' => ['cardref-cards']],
+        'super' => false,
+        'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => false,
+        'expectReadable' => [], 'expectEditable' => [],
+    ],
+    'cards_readonly' => [
+        'group' => ['can_access_admin' => true, 'can_edit' => false, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-cards']],
+        'super' => false,
+        'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => false,
+        'expectReadable' => ['cards'], 'expectEditable' => [],
+    ],
+    'pubNoEdit' => [
+        'group' => ['can_access_admin' => true, 'can_edit' => false, 'can_publish' => true, 'can_readonly_all' => false, 'sections' => ['cardref-cards']],
+        'super' => false,
+        'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => false,
+        'expectReadable' => ['cards'], 'expectEditable' => [],
+    ],
+    'readonly_all' => [
+        'group' => ['can_access_admin' => true, 'can_edit' => false, 'can_publish' => false, 'can_readonly_all' => true, 'sections' => []],
+        'super' => false,
+        'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => false,
+        'expectReadable' => $allDomains, 'expectEditable' => [],
+    ],
+    'history_only' => [
+        'group' => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => false, 'sections' => ['cardref-history']],
+        'super' => false,
+        'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => false,
+        'expectReadable' => $allDomains, 'expectEditable' => [],
+    ],
+    'cards_editor' => [
+        'group' => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-cards']],
+        'super' => false,
+        'canEditCards' => true, 'canPublishCards' => false, 'canEditAny' => true,
+        'expectReadable' => ['cards'], 'expectEditable' => ['cards'],
+    ],
+    'cards_publisher' => [
+        'group' => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => false, 'sections' => ['cardref-cards']],
+        'super' => false,
+        'canEditCards' => true, 'canPublishCards' => true, 'canEditAny' => true,
+        'expectReadable' => ['cards'], 'expectEditable' => ['cards'],
+    ],
+    'other_section_publisher' => [
+        'group' => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => true, 'sections' => ['cardref-catalog']],
+        'super' => false,
+        'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => true,
+        'expectReadable' => $allDomains, 'expectEditable' => ['catalog'],
+    ],
+    'super_admin' => [
+        'group' => null, 'super' => true,
+        'canEditCards' => true, 'canPublishCards' => true, 'canEditAny' => true,
+        'expectReadable' => $allDomains, 'expectEditable' => $allDomains,
+    ],
+];
+
+$printPath = '/api/admin/prints/ALT_CORE_B_AX_01_C';
+$actionPayloads = [
+    'draft_create'         => ['method' => 'POST',  'path' => '/api/admin/families',             'raw' => '{"initialPrint":{"isPublic":false}}',             'needsPublish' => false],
+    'variant_draft_create' => ['method' => 'POST',  'path' => '/api/admin/families/42/variants', 'raw' => '{"raritySegment":"R1","isPublic":false}',         'needsPublish' => false],
+    'alt_art_draft_create' => ['method' => 'POST',  'path' => '/api/admin/prints',               'raw' => '{"sourceReference":"ALT_CORE_B_AX_01_C","isPublic":false}', 'needsPublish' => false],
+    'draft_edit_stats'     => ['method' => 'PATCH', 'path' => $printPath,                        'raw' => '{"stats":{"mainCost":3}}',                        'needsPublish' => false],
+    'null_flag_noop'       => ['method' => 'PATCH', 'path' => $printPath,                        'raw' => '{"flags":{"isPublic":null}}',                     'needsPublish' => false],
+    'empty_body'           => ['method' => 'PATCH', 'path' => $printPath,                        'raw' => '',                                                'needsPublish' => false],
+    'unpublish_flag'       => ['method' => 'PATCH', 'path' => $printPath,                        'raw' => '{"flags":{"isPublic":false}}',                    'needsPublish' => true],
+    'unpublish_pascal'     => ['method' => 'PATCH', 'path' => $printPath,                        'raw' => '{"Flags":{"IsPublic":false}}',                    'needsPublish' => true],
+    'unpublish_dup_key'    => ['method' => 'PATCH', 'path' => $printPath,                        'raw' => '{"flags":{"isPublic":true,"isPublic":false}}',    'needsPublish' => true],
+    'publish_direct'       => ['method' => 'PATCH', 'path' => $printPath,                        'raw' => '{"flags":{"isPublic":true}}',                     'needsPublish' => true],
+    'publish_nested_ic'    => ['method' => 'POST',  'path' => '/api/admin/families',             'raw' => '{"InitialPrint":{"Flags":{"ISPUBLIC":true}}}',    'needsPublish' => true],
+];
+
+foreach ($roleMatrix as $roleName => $spec) {
+    $caps = crProxyEvaluateActorCapabilities($spec['group'], $spec['super']);
+    assertSame($spec['expectReadable'], $caps['readable'], "matrix {$roleName}: readable domains");
+    assertSame($spec['expectEditable'], $caps['editable'], "matrix {$roleName}: editable domains");
+    assertSame($spec['canPublishCards'], $caps['canPublishCards'], "matrix {$roleName}: canPublishCards");
+    assertSame($spec['canEditAny'], crProxyGroupCanEditAnyDomain($spec['group'], $spec['super']), "matrix {$roleName}: can revert (edits any domain)");
+
+    $headers = crProxyFormatCapabilityHeaders($caps, true);
+    $expectedReadHeader = 'X-Actor-Readable-Domains: ' . ($spec['expectReadable'] !== [] ? implode(',', $spec['expectReadable']) : 'none');
+    $expectedEditHeader = 'X-Actor-Editable-Domains: ' . ($spec['expectEditable'] !== [] ? implode(',', $spec['expectEditable']) : 'none');
+    $expectedPubHeader  = 'X-Actor-Can-Publish-Cards: ' . ($spec['canPublishCards'] ? 'true' : 'false');
+    assertSame([$expectedReadHeader, $expectedEditHeader, $expectedPubHeader], $headers, "matrix {$roleName}: formatted headers");
+
+    foreach ($actionPayloads as $actionName => $action) {
+        $rule = crProxyMatchRoute($action['method'], $action['path']);
+        assertSame(['section' => 'cardref-cards', 'write' => true], $rule, "matrix {$roleName}/{$actionName}: route allowed");
+        $result = crProxyAuthorizeWrite($spec['group'], $spec['super'], $action['method'], $action['path'], $rule, $action['raw']);
+
+        if (!$spec['canEditCards']) {
+            $expectedOutcome = [false, 403, 'forbidden'];
+        } elseif ($action['needsPublish'] && !$spec['canPublishCards']) {
+            $expectedOutcome = [false, 403, 'publish_forbidden'];
+        } else {
+            $expectedOutcome = [true, null, null];
+        }
+        assertSame($expectedOutcome, [$result['ok'], $result['status'] ?? null, $result['error'] ?? null], "matrix {$roleName}/{$actionName}: authorization outcome");
+        if ($result['ok']) {
+            assertSame($action['needsPublish'], $result['requiresPublish'], "matrix {$roleName}/{$actionName}: requiresPublish");
+        }
+    }
+}
+
+// Pinned regressions (P1 #4): an editor without can_publish can no longer unpublish a live print.
+assertSame(
+    ['ok' => false, 'status' => 403, 'error' => 'publish_forbidden', 'detail' => 'Changing publication status (isPublic) requires publish permission.'],
+    crProxyAuthorizeWrite($roleMatrix['cards_editor']['group'], false, 'PATCH', $printPath, ['section' => 'cardref-cards', 'write' => true], '{"flags":{"isPublic":false}}'),
+    'regression: cards_editor PATCH unpublish -> 403 publish_forbidden'
+);
+assertSame(
+    ['ok' => false, 'status' => 403, 'error' => 'publish_forbidden', 'detail' => 'Publishing (isPublic = true) requires publish permission.'],
+    crProxyAuthorizeWrite($roleMatrix['cards_editor']['group'], false, 'PATCH', $printPath, ['section' => 'cardref-cards', 'write' => true], '{"flags":{"isPublic":true}}'),
+    'regression: cards_editor PATCH publish -> 403 publish_forbidden'
+);
+assertSame(
+    ['ok' => true, 'json' => '{"flags":{"isPublic":false}}', 'requiresPublish' => true],
+    crProxyAuthorizeWrite($roleMatrix['cards_publisher']['group'], false, 'PATCH', $printPath, ['section' => 'cardref-cards', 'write' => true], '{"flags":{"isPublic":true,"isPublic":false}}'),
+    'regression: publisher unpublish forwards canonical last-wins JSON'
+);
+assertSame(
+    ['ok' => false, 'status' => 400, 'error' => 'invalid_json', 'detail' => 'Expected a valid JSON object or array body.'],
+    crProxyAuthorizeWrite($roleMatrix['cards_editor']['group'], false, 'PATCH', $printPath, ['section' => 'cardref-cards', 'write' => true], '{"flags":'),
+    'gate: malformed JSON rejected after edit check'
+);
+$proxySrc = (string) file_get_contents(__DIR__ . '/../api/cardapi.php');
+assertSame(true, str_contains($proxySrc, 'crProxyAuthorizeWrite('), 'api/cardapi.php delegates to the shared crProxyAuthorizeWrite() gate');

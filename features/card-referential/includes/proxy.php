@@ -250,11 +250,107 @@ function crProxyRequestsPublish(array|object $payload): bool
 }
 
 /**
- * Validates size & JSON syntax of a proxied write body, inspects it for isPublic=true in a single
- * decode pass, and re-encodes it from the decoded AST to eliminate duplicate-key parser differentials
- * while preserving empty JSON objects `{}` vs arrays `[]` and float zero fractions.
+ * Recursively checks whether a decoded JSON write payload carries a non-null isPublic key (true OR false)
+ * at any nesting depth using case-insensitive key matching. Used to gate publication status changes in
+ * BOTH directions (publish and unpublish) on routes listed in CR_PUBLISH_FLAG_GUARDED_ROUTES.
  *
- * @return array{ok: true, json: string, requestsPublish: bool}|array{ok: false, status: int, error: string, detail: string}
+ * @param array<mixed>|object $payload
+ */
+function crProxyTouchesPublicFlag(array|object $payload): bool
+{
+    foreach ($payload as $k => $v) {
+        if (strtolower((string) $k) === 'ispublic' && $v !== null) {
+            return true;
+        }
+        if ((is_array($v) || is_object($v)) && crProxyTouchesPublicFlag($v)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Write routes on which ANY isPublic value (true OR false) requires publish permission: unpublishing an
+ * existing print immediately removes it from the public site & search, so it is as sensitive as publishing.
+ * Creation routes (POST) keep allowing `isPublic: false` (a new draft) for editors without can_publish.
+ *
+ * @var list<array{0: string, 1: string}>
+ */
+const CR_PUBLISH_FLAG_GUARDED_ROUTES = [
+    ['PATCH', '#^/api/admin/prints/[A-Za-z0-9_-]+$#'],
+];
+
+/**
+ * Pure decision: does this proxied write need publish permission?
+ * - any route: a payload setting isPublic = true (publishing / creating a public print);
+ * - guarded routes (PATCH /api/admin/prints/*): any non-null isPublic (publish OR unpublish).
+ */
+function crProxyWriteRequiresPublish(string $method, string $path, bool $requestsPublish, bool $touchesPublicFlag): bool
+{
+    if ($requestsPublish) {
+        return true;
+    }
+    if (!$touchesPublicFlag) {
+        return false;
+    }
+    $method = strtoupper($method);
+    foreach (CR_PUBLISH_FLAG_GUARDED_ROUTES as [$m, $pattern]) {
+        if ($method === $m && preg_match($pattern, $path) === 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Single shared authorization evaluator for proxied CardApi writes (used by api/cardapi.php and
+ * tests/ProxyTest.php, so the tested gate IS the production gate). Pure: no session/curl globals.
+ *
+ * Checks section edit permission, validates + re-encodes the JSON body, then requires publish permission
+ * when crProxyWriteRequiresPublish() says so.
+ *
+ * @param array<string, mixed>|null $group
+ * @param array{section: string, write: bool} $rule Result of crProxyMatchRoute($method, $path).
+ * @return array{ok: true, json: string, requiresPublish: bool}|array{ok: false, status: int, error: string, detail: string}
+ */
+function crProxyAuthorizeWrite(?array $group, bool $isSuperAdmin, string $method, string $path, array $rule, string $rawInput): array
+{
+    $section = (string) ($rule['section'] ?? '');
+    if (!$isSuperAdmin && !crProxyEvaluateWritePerm($group, $section, false)) {
+        return [
+            'ok'     => false,
+            'status' => 403,
+            'error'  => 'forbidden',
+            'detail' => 'You do not have permission to edit this section.',
+        ];
+    }
+    if ($rawInput === '') {
+        return ['ok' => true, 'json' => '', 'requiresPublish' => false];
+    }
+    $parsed = crProxyParseAndReencodeWriteJson($rawInput);
+    if (!$parsed['ok']) {
+        return $parsed;
+    }
+    $requiresPublish = crProxyWriteRequiresPublish($method, $path, $parsed['requestsPublish'], $parsed['touchesPublicFlag']);
+    if ($requiresPublish && !$isSuperAdmin && !crProxyEvaluateWritePerm($group, $section, true)) {
+        return [
+            'ok'     => false,
+            'status' => 403,
+            'error'  => 'publish_forbidden',
+            'detail' => $parsed['requestsPublish']
+                ? 'Publishing (isPublic = true) requires publish permission.'
+                : 'Changing publication status (isPublic) requires publish permission.',
+        ];
+    }
+    return ['ok' => true, 'json' => $parsed['json'], 'requiresPublish' => $requiresPublish];
+}
+
+/**
+ * Validates size & JSON syntax of a proxied write body, inspects it for isPublic (=true, or any value)
+ * in a single decode pass, and re-encodes it from the decoded AST to eliminate duplicate-key parser
+ * differentials while preserving empty JSON objects `{}` vs arrays `[]` and float zero fractions.
+ *
+ * @return array{ok: true, json: string, requestsPublish: bool, touchesPublicFlag: bool}|array{ok: false, status: int, error: string, detail: string}
  */
 function crProxyParseAndReencodeWriteJson(string $rawBody, int $maxBytes = CR_PROXY_MAX_WRITE_BODY_BYTES): array
 {
@@ -287,7 +383,8 @@ function crProxyParseAndReencodeWriteJson(string $rawBody, int $maxBytes = CR_PR
     return [
         'ok'              => true,
         'json'            => $reencoded,
-        'requestsPublish' => crProxyRequestsPublish($decodedObj),
+        'requestsPublish'   => crProxyRequestsPublish($decodedObj),
+        'touchesPublicFlag' => crProxyTouchesPublicFlag($decodedObj),
     ];
 }
 
@@ -466,11 +563,20 @@ function crProxyEvaluateWritePerm(?array $group, string $section, bool $publish 
  */
 function crProxyHasWritePerm(string $section, bool $publish = false): bool
 {
+    $actor = crProxyCurrentActor();
+    return $actor['isSuper'] || crProxyEvaluateWritePerm($actor['group'], $section, $publish);
+}
+
+/**
+ * Reads the current admin actor (super-admin flag + effective group) from the session.
+ *
+ * @return array{group: array<string, mixed>|null, isSuper: bool}
+ */
+function crProxyCurrentActor(): array
+{
     if (session_status() === PHP_SESSION_NONE) session_start();
-    if (adminSessionIsValid() && !saIsPreviewingGroup()) {
-        return true;
-    }
-    return crProxyEvaluateWritePerm(adminGetUserGroup(), $section, $publish);
+    $isSuper = adminSessionIsValid() && !saIsPreviewingGroup();
+    return ['group' => $isSuper ? null : adminGetUserGroup(), 'isSuper' => $isSuper];
 }
 
 /**
