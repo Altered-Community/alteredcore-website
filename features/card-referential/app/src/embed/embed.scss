@@ -83,6 +83,12 @@
   animation: cr-spin 0.9s linear infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .cr-spin {
+    animation-duration: 3s;
+  }
+}
+
 .ac-plugin-root .ac-toast {
   width: max-content;
   max-width: min(560px, calc(100vw - 2 * var(--ac-space-4)));

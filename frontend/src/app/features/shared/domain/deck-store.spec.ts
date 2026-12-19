@@ -4,6 +4,7 @@ import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckCreateFailurePrompt, type DeckCreateFailureChoice } from './deck-create-failure';
 import { DeckStore } from './deck-store';
@@ -33,13 +34,18 @@ describe('DeckStore (guest mode)', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     store = TestBed.inject(DeckStore);
     http = TestBed.inject(HttpTestingController);
+    TestBed.tick();
     flushFormats(http);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
 
   it('creates a guest deck with its hero in localStorage', () => {
     const deck = store.create({ name: 'Moyo Embrasement', hero, format: 'standard', isPublic: false });
@@ -315,10 +321,12 @@ describe('DeckStore (signed in)', () => {
 
   beforeEach(async () => {
     localStorage.clear();
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     session = new SignedIn();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: session }] });
     store = TestBed.inject(DeckStore);
     http = TestBed.inject(HttpTestingController);
+    TestBed.tick();
     flushFormats(http);
     store.load('source');
     TestBed.tick();
@@ -655,6 +663,7 @@ describe('DeckStore.createDeck (signed in)', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     asked = [];
     choices = [];
     const prompt: DeckCreateFailurePrompt = {
@@ -733,10 +742,12 @@ describe('DeckStore.moveToAccount (signed in)', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     session = new SignedIn();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: session }] });
     store = TestBed.inject(DeckStore);
     http = TestBed.inject(HttpTestingController);
+    TestBed.tick();
     flushFormats(http);
     store.create({ name: 'Moyo', hero, format: 'standard', isPublic: false, description: 'Rush' });
     store.setQuantity(zou, 2);
@@ -893,9 +904,11 @@ describe('DeckStore (signed in, deck prints)', () => {
 
   function setup() {
     localStorage.clear();
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: new SignedIn() }] });
     const store = TestBed.inject(DeckStore);
     const http = TestBed.inject(HttpTestingController);
+    TestBed.tick();
     flushFormats(http);
     return { store, http };
   }

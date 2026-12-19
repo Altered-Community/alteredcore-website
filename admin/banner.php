@@ -6,8 +6,17 @@ require_once __DIR__ . '/includes/header.php';
 $db  = getDB();
 $row = $db->query(q("SELECT * FROM {banner} WHERE id = 1"))->fetch();
 if (!$row) {
-    $db->exec(q("INSERT INTO {banner} (id) VALUES (1)"));
-    $row = $db->query(q("SELECT * FROM {banner} WHERE id = 1"))->fetch();
+    if (!saIsPreviewingGroup() && (adminIsTrueSuperAdmin() || adminCanCreate() || adminCanEdit())) {
+        $db->exec(q("INSERT INTO {banner} (id) VALUES (1)"));
+        $row = $db->query(q("SELECT * FROM {banner} WHERE id = 1"))->fetch();
+    } else {
+        $row = [
+            'id' => 1, 'title_en' => '', 'title_fr' => '',
+            'subtitle_en' => '', 'subtitle_fr' => '',
+            'btn_label_en' => '', 'btn_label_fr' => '',
+            'btn_url' => '', 'bg_image' => null,
+        ];
+    }
 }
 
 $errors  = [];

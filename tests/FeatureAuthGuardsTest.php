@@ -79,9 +79,9 @@ foreach ($routes as $domain => $endpoints) {
     }
 }
 
-// 2. Static guardrail: no executable PHP under features/ or frontend/ may read $_SESSION['user_id'] directly.
+// 2. Static guardrail: no executable PHP under features/, frontend/, api/v1/site/, or pages/ may read $_SESSION['user_id'] directly.
 $offenders = [];
-foreach ([$root . '/features', $root . '/frontend'] as $scanDir) {
+foreach ([$root . '/features', $root . '/frontend', $root . '/api/v1/site', $root . '/pages'] as $scanDir) {
     if (!is_dir($scanDir)) {
         continue;
     }
@@ -129,7 +129,78 @@ foreach ([$root . '/features', $root . '/frontend'] as $scanDir) {
     }
 }
 
-assertSame([], $offenders, 'no feature/frontend PHP file reads $_SESSION["user_id"] directly (use kcCurrentUserId())');
+assertSame([], $offenders, 'no feature/frontend/site/pages PHP file reads $_SESSION["user_id"] directly (use kcCurrentUserId())');
+
+// 2b. Bi-directional api/v1/site/_router.php route table parity
+$siteRouterPath = $root . '/api/v1/site/_router.php';
+$siteRouterSrc  = (string)file_get_contents($siteRouterPath);
+$siteRoutes = null;
+if (preg_match('/^\$routes\s*=\s*(\[.*?\]);/ms', $siteRouterSrc, $siteRouteMatch)) {
+    $siteRoutes = eval('return ' . $siteRouteMatch[1] . ';');
+}
+assertSame(true, is_array($siteRoutes) && $siteRoutes !== [], 'api/v1/site/_router.php defines a parseable non-empty $routes map');
+$siteRegisteredFiles = [];
+if (is_array($siteRoutes)) {
+    foreach ($siteRoutes as $ep => $entry) {
+        $f = (string)($entry['file'] ?? '');
+        $siteRegisteredFiles[$f] = true;
+        assertSame(true, is_file($root . '/api/v1/site/' . $f), "api/v1/site/{$ep}: target file exists ({$f})");
+        assertSame(true, is_array($entry['methods'] ?? null) && $entry['methods'] !== [], "api/v1/site/{$ep}: explicit non-empty methods");
+    }
+}
+foreach (glob($root . '/api/v1/site/*.php') ?: [] as $absSiteFile) {
+    $baseSiteFile = basename($absSiteFile);
+    if (str_starts_with($baseSiteFile, '_')) {
+        continue;
+    }
+    assertSame(true, isset($siteRegisteredFiles[$baseSiteFile]), "api/v1/site/{$baseSiteFile} is registered in _router.php");
+}
+
+// 2c. Repo-wide curl_init guardrail with explicit shrinking allowlist
+$curlAllowlist = [
+    'includes/service-client.php',
+    'features/card-referential/api/source-art.php',
+    'features/card-referential/includes/proxy.php',
+];
+$curlOffenders = [];
+$curlIt = new RecursiveIteratorIterator(new RecursiveCallbackFilterIterator(
+    new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+    static function (SplFileInfo $current) use ($root): bool {
+        if ($current->isDir()) {
+            $name = $current->getFilename();
+            if (in_array($name, ['tests', 'vendor', 'node_modules', 'dist', '.angular', '.git', 'docker', 'uploads'], true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+));
+foreach ($curlIt as $file) {
+    if (!$file->isFile() || $file->getExtension() !== 'php') {
+        continue;
+    }
+    $rel = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
+    if (in_array($rel, $curlAllowlist, true)) {
+        continue;
+    }
+    $tokens = token_get_all((string)file_get_contents($file->getPathname()));
+    $n = count($tokens);
+    for ($i = 0; $i < $n; $i++) {
+        $tok = $tokens[$i];
+        if (!is_array($tok) || $tok[0] !== T_STRING || strtolower($tok[1]) !== 'curl_init') {
+            continue;
+        }
+        $prev = $i - 1;
+        while ($prev >= 0 && is_array($tokens[$prev]) && $tokens[$prev][0] === T_WHITESPACE) {
+            $prev--;
+        }
+        if ($prev >= 0 && is_array($tokens[$prev]) && in_array($tokens[$prev][0], [T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NEW], true)) {
+            continue;
+        }
+        $curlOffenders[] = "{$rel}:{$tok[2]}";
+    }
+}
+assertSame([], $curlOffenders, 'no PHP file outside curl_init allowlist calls curl_init() directly (use AcServiceClient)');
 
 // 3. Security & hygiene guardrails across auth/admin endpoints
 $localLogoutSrc = (string)file_get_contents($root . '/auth/local-logout.php');

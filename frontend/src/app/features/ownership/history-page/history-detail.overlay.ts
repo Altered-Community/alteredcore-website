@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { AcButton } from '../../../ui/buttons';
@@ -54,6 +54,16 @@ export class HistoryDetailOverlay implements OnInit {
   protected readonly data = this.ref.data;
   protected readonly brokenBoosters = signal<ReadonlySet<string>>(new Set());
   private readonly uniqueFaces = signal<Record<string, Card>>({});
+  private readonly lineCards = computed<Record<string, Card>>(() => {
+    const faces = this.uniqueFaces();
+    const out: Record<string, Card> = {};
+    for (const line of [...(this.data.received ?? []), ...(this.data.given ?? [])]) {
+      if (!out[line.reference]) {
+        out[line.reference] = faces[line.reference] ?? { reference: line.reference, name: line.name };
+      }
+    }
+    return out;
+  });
 
   protected readonly sections: HistorySection[] = (
     [
@@ -91,7 +101,7 @@ export class HistoryDetailOverlay implements OnInit {
   }
 
   protected cardOf(line: HistoryLine): Card {
-    return this.uniqueFaces()[line.reference] ?? { reference: line.reference, name: line.name };
+    return this.lineCards()[line.reference] ?? { reference: line.reference, name: line.name };
   }
 
   protected cardThumbUrl(line: HistoryLine): string {

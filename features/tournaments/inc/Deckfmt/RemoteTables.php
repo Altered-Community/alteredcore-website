@@ -42,12 +42,12 @@ final class RemoteTables
         }
         $cache = self::readCache();
         if ($cache === null || time() - $cache['fetchedAt'] >= self::REFRESH_SECONDS) {
-            $lockPath = self::cachePath() . '.lock';
-            if (!is_dir(dirname($lockPath))) {
-                @mkdir(dirname($lockPath), 0775, true);
-            }
+            // Fetch outside the cache lock so slow upstream I/O never blocks other workers.
+            $refreshedTables = self::refresh($url, $embedded, $cache['tables'] ?? []);
+            $path = self::cachePath();
+            $lockPath = rtrim(sys_get_temp_dir(), '/\\') . '/ac-lock-' . md5($path) . '.lock';
             $lock = @fopen($lockPath, 'c');
-            if ($lock !== false && flock($lock, LOCK_EX | LOCK_NB)) {
+            if ($lock !== false && flock($lock, LOCK_EX)) {
                 try {
                     // Re-read inside lock in case another worker just refreshed.
                     $fresh = self::readCache();
@@ -55,7 +55,7 @@ final class RemoteTables
                         $cache = $fresh;
                     } else {
                         // A failed refresh keeps the cached tables and waits REFRESH_SECONDS before the next try.
-                        $cache = ['fetchedAt' => time(), 'tables' => self::refresh($url, $embedded, $fresh['tables'] ?? ($cache['tables'] ?? []))];
+                        $cache = ['fetchedAt' => time(), 'tables' => self::apply($fresh['tables'] ?? [], $refreshedTables)];
                         self::writeCache($cache);
                     }
                 } finally {
@@ -66,9 +66,7 @@ final class RemoteTables
                 if ($lock !== false) {
                     fclose($lock);
                 }
-                if ($cache === null) {
-                    return $embedded;
-                }
+                $cache = ['fetchedAt' => time(), 'tables' => $refreshedTables];
             }
         }
         return self::apply($embedded, $cache['tables']);
@@ -194,21 +192,24 @@ final class RemoteTables
         if (preg_match('#^https?://#i', $url) !== 1) {
             return null;
         }
-        $ch = curl_init($url);
-        if ($ch === false) {
-            return null;
+        if (!class_exists(\AcServiceClient::class)) {
+            $clientPath = dirname(__DIR__, 4) . '/includes/service-client.php';
+            if (is_file($clientPath)) {
+                require_once $clientPath;
+            } else {
+                return null;
+            }
         }
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 2,
-            CURLOPT_TIMEOUT        => 4,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-            CURLOPT_HTTPHEADER     => ['Accept: application/json'],
-        ]);
-        $body   = curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        return is_string($body) && $status === 200 ? $body : null;
+        $res = \AcServiceClient::default()->send(new \AcHttpRequest(
+            'GET',
+            $url,
+            ['Accept: application/json'],
+            null,
+            4,
+            2,
+            false
+        ));
+        return $res->curlError === '' && $res->status === 200 && is_string($res->body) ? $res->body : null;
     }
 
     /** @return array{fetchedAt: int, tables: array}|null */

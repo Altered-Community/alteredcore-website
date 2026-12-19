@@ -76,17 +76,16 @@ $totalPages = 0;
 if (trGetApiUrl() === '') {
     $liveError = $txt['not_configured'];
 } else {
-    $modesResult = trFetchLiveTournamentModes($userId);
-    if ($modesResult['ok']) {
-        $modes = (array)($modesResult['data']['modes'] ?? []);
-    }
-
-    $index = trFetchLiveTournamentIndex($userId, [
+    [$modesResult, $index] = trFetchLiveTournamentModesAndIndex($userId, [
         'mode'       => $selectedMode,
         'minPlayers' => $selectedMinPlayers,
         'page'       => $currentPage,
         'pageSize'   => $pageSize,
     ]);
+    if ($modesResult['ok']) {
+        $modes = (array)($modesResult['data']['modes'] ?? []);
+    }
+
     if (!$index['ok']) {
         $liveError = sprintf($txt['live_error'], $index['error'] ?? 'Unknown error');
     } else {

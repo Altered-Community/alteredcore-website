@@ -70,6 +70,7 @@ export interface SiteBootstrapPayload {
   logoPath: string;
   logoWidth?: number | null;
   logoHeight?: number | null;
+  spriteVersion?: string;
   lang: SiteLang;
   uiLang: UiLang;
   user: SiteUser | null;

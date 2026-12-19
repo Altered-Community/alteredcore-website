@@ -54,6 +54,7 @@ $groups = $db->query(q(
      GROUP BY g.id
      ORDER BY g.name ASC"
 ))->fetchAll();
+$allGroupsFull = !$isTrueSa ? adminFetchAllGroupsWithSections($db) : [];
 ?>
 
 <div class="admin-header-bar">
@@ -121,7 +122,7 @@ $groups = $db->query(q(
                     <?php
                         $_canManageRow = $isTrueSa;
                         if (!$_canManageRow && (adminCanEdit() || adminCanDelete())) {
-                            $_fullRow = adminFetchGroupWithSections($db, (int)$g['id']);
+                            $_fullRow = $allGroupsFull[(int)$g['id']] ?? null;
                             $_canManageRow = $_fullRow !== null && adminGroupExceedsCaller($_fullRow, $_fullRow['sections'], $callerGroup) === null;
                         }
                     ?>

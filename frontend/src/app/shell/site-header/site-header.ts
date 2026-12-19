@@ -11,6 +11,7 @@ import { SiteBootstrapService, pruneUserMenuSeparators } from '../../core/bootst
 import { FeatureAccess } from '../../core/features/feature-access.service';
 import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
+import { BodyScrollLockService } from '../../core/ui/body-scroll-lock.service';
 import { AcButton } from '../../ui/buttons/button/button';
 import { AcIconButton } from '../../ui/buttons/icon-button/icon-button';
 import { AcSegmented, type AcSegment } from '../../ui/fields/segmented/segmented';
@@ -70,9 +71,11 @@ export class AcSiteHeader {
   private readonly auth = inject(AuthService);
   private readonly theme = inject(ThemeService);
   private readonly locale = inject(LocaleService);
+  private readonly scrollLock = inject(BodyScrollLockService);
   private readonly router = inject(Router);
   private readonly doc = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly scrollLockToken = Symbol('site-header-mobile-menu');
   private readonly headerEl = viewChild<ElementRef<HTMLElement>>('header');
   private readonly navListEl = viewChild<ElementRef<HTMLElement>>('navList');
   private readonly desktopSearchEl = viewChild<ElementRef<HTMLElement>>('desktopSearch');
@@ -235,12 +238,9 @@ export class AcSiteHeader {
 
     effect((onCleanup) => {
       if (!this.mobileMenuOpen()) return;
-      const body = this.doc.body;
-      if (!body) return;
-      const prevOverflow = body.style.overflow;
-      body.style.overflow = 'hidden';
+      this.scrollLock.acquire(this.scrollLockToken);
       onCleanup(() => {
-        body.style.overflow = prevOverflow;
+        this.scrollLock.release(this.scrollLockToken);
       });
     });
 
@@ -394,6 +394,7 @@ export class AcSiteHeader {
     input.value = '';
     input.blur();
     this.closePanels();
+    if (!this.features.isPageVisible('cards')) return;
     void this.router.navigate(['/pages/cards'], {
       queryParams: q ? { q } : {},
     });

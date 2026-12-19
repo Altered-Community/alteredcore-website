@@ -84,7 +84,7 @@
       <nav #navList class="az-nav-list" [attr.aria-label]="labels.menu">
         @for (item of navItems(); track item.id) {
           @if (item.isSidebarToggle) {
-            <button type="button" class="az-nav-link" [title]="item.label" [attr.aria-label]="item.hideLabel ? item.label : null" (click)="openSidebar.emit()">
+            <button type="button" class="az-nav-link" [title]="item.label" [attr.aria-label]="item.hideLabel ? item.label : null" (click)="openSidebarPanel()">
               @if (item.icon) {
                 <ac-icon [name]="item.icon" [size]="18" />
               }
@@ -300,7 +300,7 @@
 }
 
 @if (accountOpen()) {
-  <button type="button" class="az-am-backdrop" [attr.aria-label]="labels.closeMenu" (click)="closePanels()"></button>
+  <button type="button" class="az-am-backdrop" [attr.aria-label]="labels.closeMenu" (click)="closeAccountMenu()"></button>
   <div
     #accountMenu
     id="ac-account-menu"
@@ -319,9 +319,9 @@
         <div class="az-am-who">
           <span class="az-am-name">{{ user()?.username }}</span>
           @if (showEmailInHead() && maskedUserEmail(); as masked) {
-            <span class="az-am-sub ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ac-account-email-tip">
+            <span class="az-am-sub ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ac-account-email-head-tip">
               {{ masked }}
-              <span id="ac-account-email-tip" class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ user()?.email }}</span>
+              <span id="ac-account-email-head-tip" class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ user()?.email }}</span>
             </span>
           }
         </div>
@@ -365,9 +365,9 @@
             @if (maskedUserEmail(); as masked) {
               <div class="az-am-email-row">
                 <ac-icon name="mail" [size]="18" />
-                <span class="az-am-sub ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ac-account-email-tip">
+                <span class="az-am-sub ac-masked ac-tooltip-host" tabindex="0" aria-describedby="ac-account-email-row-tip">
                   {{ masked }}
-                  <span id="ac-account-email-tip" class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ user()?.email }}</span>
+                  <span id="ac-account-email-row-tip" class="ac-tooltip ac-tooltip--start ac-tooltip--below" role="tooltip">{{ user()?.email }}</span>
                 </span>
               </div>
             }

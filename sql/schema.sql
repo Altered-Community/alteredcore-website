@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}news` (
     `created_at`   DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at`   DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY `uq_news_slug` (`slug`),
+    KEY `idx_news_pub_pin_date` (`is_published`, `is_pinned`, `published_at`),
     FOREIGN KEY (`category_id`) REFERENCES `{prefix}news_categories`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -98,6 +99,8 @@ CREATE TABLE IF NOT EXISTS `{prefix}users` (
     `kc_remember_epoch`   CHAR(32)     DEFAULT NULL COMMENT 'Random, renewed at the first sign-in after a logout; kc_remember cookies are bound to it',
     `created_at`          DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at`          DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY `idx_users_email` (`email`),
+    KEY `idx_users_username` (`username`),
     KEY `idx_users_local_remember` (`local_remember_token`),
     CONSTRAINT `{prefix}fk_users_group` FOREIGN KEY (`group_id`)
         REFERENCES `{prefix}user_groups`(`id`) ON DELETE SET NULL
@@ -164,6 +167,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}nav_items` (
     `is_separator`      TINYINT(1) NOT NULL DEFAULT 0,
     `is_section_header` TINYINT(1) NOT NULL DEFAULT 0,
     `created_at`        DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_nav_items_vis_sort` (`is_visible`, `sort_order`),
     FOREIGN KEY (`parent_id`) REFERENCES `{prefix}nav_items`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -242,6 +246,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}projects` (
     `sort_order`   SMALLINT NOT NULL DEFAULT 0,
     `created_at`   DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at`   DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY `idx_projects_vis_sort` (`is_approved`, `is_visible`, `sort_order`),
     CONSTRAINT `{prefix}fk_projects_category` FOREIGN KEY (`category_id`) REFERENCES `{prefix}project_categories` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -280,7 +285,8 @@ CREATE TABLE IF NOT EXISTS `{prefix}announcements` (
     `is_active`     TINYINT(1)   NOT NULL DEFAULT 0,
     `sort_order`    SMALLINT     NOT NULL DEFAULT 0,
     `created_at`    DATETIME     DEFAULT CURRENT_TIMESTAMP,
-    `updated_at`    DATETIME     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    `updated_at`    DATETIME     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY `idx_announcements_active` (`is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ─── Pages ────────────────────────────────────────────────────────────────────
@@ -381,7 +387,9 @@ CREATE TABLE IF NOT EXISTS `{prefix}plugin_cac_favorites` (
     `card_set`   VARCHAR(16)  NOT NULL DEFAULT '',
     `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`user_id`, `card_ref`),
-    KEY `user_created` (`user_id`, `created_at`)
+    KEY `user_created` (`user_id`, `created_at`),
+    CONSTRAINT `{prefix}fk_cac_fav_user` FOREIGN KEY (`user_id`)
+        REFERENCES `{prefix}users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ─── Deck contest vote (features/deck-vote) ───────────────────────────────────
@@ -413,7 +421,11 @@ CREATE TABLE IF NOT EXISTS `{prefix}plugin_dcv_votes` (
     `frustrating` TINYINT(1)  NOT NULL DEFAULT 0,
     `updated_at`  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`user_id`, `deck_id`),
-    KEY `deck_id` (`deck_id`)
+    KEY `deck_id` (`deck_id`),
+    CONSTRAINT `{prefix}fk_dcv_votes_user` FOREIGN KEY (`user_id`)
+        REFERENCES `{prefix}users` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `{prefix}fk_dcv_votes_deck` FOREIGN KEY (`deck_id`)
+        REFERENCES `{prefix}plugin_dcv_decks` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS `{prefix}plugin_dcv_settings` (
@@ -931,6 +943,11 @@ INSERT IGNORE INTO `{prefix}site_settings` (`key`, `value`) VALUES
     ('dcv_opens_at',      '2026-11-05 12:00:00'),
     ('dcv_closes_at',     '2026-11-09 23:59:59'),
     ('dcv_decks_api_url', 'https://decks.alteredcore.org');
+
+-- Consolidated Tournament Reports settings in {prefix}site_settings (matches migration_012)
+INSERT IGNORE INTO `{prefix}site_settings` (`key`, `value`) VALUES
+    ('tr_api_url', ''),
+    ('tr_api_key', '');
 
 -- Consolidated Hero Tier List nav item (matches migration_013)
 INSERT INTO `{prefix}nav_items` (`parent_id`, `label_en`, `label_fr`, `url`, `icon`, `sort_order`, `is_visible`)

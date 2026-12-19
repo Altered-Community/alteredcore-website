@@ -2,6 +2,10 @@
 /**
  * Unified PHP BFF Site API router (`/api/v1/site/{endpoint}`).
  */
+if (PHP_SAPI !== 'cli' && empty($_SERVER['REDIRECT_STATUS'])) {
+    http_response_code(403);
+    exit;
+}
 require_once dirname(__DIR__, 3) . '/config.php';
 require_once dirname(__DIR__, 3) . '/includes/functions.php';
 require_once dirname(__DIR__, 3) . '/includes/spa-shell.php';

@@ -99,8 +99,7 @@ if ($userId > 0) {
     }
 }
 
-$scheme     = $secure ? 'https' : 'http';
-$postLogout = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . BASE_URL . '/';
+$postLogout = acCanonicalOrigin() . BASE_URL . '/';
 
 $params = http_build_query([
     'post_logout_redirect_uri' => $postLogout,

@@ -4,6 +4,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
+import { BodyScrollLockService } from '../../core/ui/body-scroll-lock.service';
 import { AcButton } from '../../ui/buttons/button/button';
 
 @Component({
@@ -15,7 +16,9 @@ import { AcButton } from '../../ui/buttons/button/button';
 export class AcCookieConsent {
   private readonly doc = inject(DOCUMENT);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly scrollLock = inject(BodyScrollLockService);
   private readonly router = inject(Router);
+  private readonly scrollLockToken = Symbol('cookie-consent');
   private readonly currentUrl = signal(
     this.router.navigated
       ? this.router.url
@@ -37,12 +40,9 @@ export class AcCookieConsent {
 
     effect((onCleanup) => {
       if (!this.visible()) return;
-      const body = this.doc.body;
-      if (!body) return;
-      const prevOverflow = body.style.overflow;
-      body.style.overflow = 'hidden';
+      this.scrollLock.acquire(this.scrollLockToken);
       onCleanup(() => {
-        body.style.overflow = prevOverflow;
+        this.scrollLock.release(this.scrollLockToken);
       });
     });
   }

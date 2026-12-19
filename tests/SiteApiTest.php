@@ -446,3 +446,37 @@ $discEnMeta = spaResolveRouteMetaWith('/sub/pages/discover', [], $baseCtx);
 assertSame('A card game, free to play online, maintained by a community.', $discEnMeta['description'], '/pages/discover sets EN SSR description (WNO-046)');
 $discFrMeta = spaResolveRouteMetaWith('/sub/pages/discover', [], ['uiLang' => 'fr'] + $baseCtx);
 assertSame('Un jeu de cartes, gratuit en ligne, maintenu par une communauté.', $discFrMeta['description'], '/pages/discover sets FR SSR description (WNO-046)');
+
+// 14. Exact feature-page match before alias fallback, draft page section check, noindex routes, manifest updates
+$exactVsAlias = spaResolveRouteMetaWith(
+    '/sub/pages/alias-slug',
+    [],
+    [
+        'slugAliasGroups' => [['primary-slug', 'alias-slug']],
+        'featurePages'    => [
+            ['slug' => 'primary-slug', 'title_en' => 'Primary Title', 'title_fr' => 'Titre principal'],
+            ['slug' => 'alias-slug', 'title_en' => 'Alias Exact Title', 'title_fr' => 'Titre alias exact'],
+        ],
+    ] + $baseCtx
+);
+assertSame('Alias Exact Title', $exactVsAlias['title'], 'spaResolveRouteMetaWith prefers exact slug match over alias match');
+
+$draftNoPagesPerm = spaResolveRouteMetaWith('/sub/pages/hidden-draft', [], ['isAdmin' => true, 'canViewDraftPages' => false] + $baseCtx);
+assertSame(404, $draftNoPagesPerm['status'], 'spaResolveRouteMetaWith hides draft page when canViewDraftPages=false even if isAdmin=true');
+
+foreach (['login', 'register', 'account', 'feedback', 'iframe'] as $noindexSlug) {
+    $niMeta = spaResolveRouteMetaWith('/sub/pages/' . $noindexSlug, [], $baseCtx);
+    assertSame('noindex, nofollow', $niMeta['robots'], "/pages/{$noindexSlug} sets noindex, nofollow");
+}
+
+$manifestJson = json_decode((string)file_get_contents($rootDir . '/includes/features-manifest.json'), true);
+assertSame([['decks', 'rebuilder']], $manifestJson['features']['rebuilder']['slug_aliases'] ?? null, 'rebuilder.slug_aliases narrowed to decks/rebuilder');
+$eventsPages = $manifestJson['features']['events']['pages'] ?? [];
+$bgaPage = null;
+foreach ($eventsPages as $ep) {
+    if (($ep['slug'] ?? '') === 're-bga-json-download') {
+        $bgaPage = $ep;
+        break;
+    }
+}
+assertSame(true, $bgaPage['admin_only'] ?? null, 're-bga-json-download marked admin_only: true in features-manifest.json');

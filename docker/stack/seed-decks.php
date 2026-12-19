@@ -4,6 +4,11 @@
 // production (community-decks.json, September 2026), created on the local decks API as bob.
 // Skipped when bob already has decks.
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit("CLI only.\n");
+}
+
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
 
 function seedHttp(string $method, string $url, array $headers, ?string $body = null): array {

@@ -36,6 +36,7 @@ describe('authExpiryInterceptor', () => {
       { headers: new HttpHeaders({ 'X-Ac-Auth-State': 'unauthenticated' }) },
     );
     await p;
+    ctrl.expectOne('/api/v1/site/bootstrap').flush({ user: null });
     expect(auth.isLoggedIn()).toBe(false);
   });
 
@@ -46,6 +47,7 @@ describe('authExpiryInterceptor', () => {
       { status: 401, statusText: 'Unauthorized', headers: new HttpHeaders({ 'X-Ac-Auth-State': 'unauthenticated' }) },
     );
     expect(await p).toBe('failed');
+    ctrl.expectOne('/api/v1/site/bootstrap').flush({ user: null });
     expect(auth.isLoggedIn()).toBe(false);
   });
 

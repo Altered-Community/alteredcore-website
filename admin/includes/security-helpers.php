@@ -223,6 +223,63 @@ function adminValidatePassword(string $password): ?string {
 }
 
 /**
+ * True if the current admin user holds at least one media-capable section
+ * (optionally requiring create or edit permission on that section).
+ * Saves and restores `adminCurrentSection()` so callers are never mutated.
+ */
+function adminHasAnyMediaCapableSection(bool $requireWrite = false): bool {
+    $mediaSections = ['media', 'news', 'pages', 'homepage', 'banner', 'logo', 'footer', 'privacy', 'projects', 'community-builders'];
+    $prevSection = function_exists('adminCurrentSection') ? adminCurrentSection() : '';
+    try {
+        foreach ($mediaSections as $sec) {
+            if (!adminHasSection($sec)) {
+                continue;
+            }
+            if (!$requireWrite) {
+                return true;
+            }
+            adminSetSection($sec);
+            if (adminCanCreate() || adminCanEdit()) {
+                return true;
+            }
+        }
+        return false;
+    } finally {
+        if (function_exists('adminSetSection')) {
+            adminSetSection($prevSection);
+        }
+    }
+}
+
+/**
+ * Load all user groups with their normalized capability booleans and `sections` list
+ * in a single query, eliminating N+1 lookups in admin users/groups screens.
+ *
+ * @return array<int, array<string, mixed>> Keyed by group id.
+ */
+function adminFetchAllGroupsWithSections(PDO $db): array {
+    try {
+        $rows = $db->query(q(
+            "SELECT g.id, g.name, g.slug, g.color, g.icon, g.can_access_admin, g.can_delete, "
+            . "g.can_publish, g.can_create, g.can_edit, g.can_readonly_all, g.can_preview, "
+            . "GROUP_CONCAT(p.section SEPARATOR ',') AS sections "
+            . "FROM {user_groups} g "
+            . "LEFT JOIN {group_permissions} p ON p.group_id = g.id "
+            . "GROUP BY g.id "
+            . "ORDER BY g.name ASC"
+        ))->fetchAll(PDO::FETCH_ASSOC);
+    } catch (\PDOException $e) {
+        return [];
+    }
+    $out = [];
+    foreach ($rows as $row) {
+        $norm = adminNormalizeGroupRow($row);
+        $out[(int)$norm['id']] = $norm;
+    }
+    return $out;
+}
+
+/**
  * Load a group row with its normalized capability booleans and `sections` list.
  */
 function adminFetchGroupWithSections(PDO $db, int $groupId): ?array {

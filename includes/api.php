@@ -225,13 +225,17 @@ function apiEvaluateGuard(array $api, array $ctx): ?array
  */
 function apiGuard(array $api): ?array
 {
-    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? apiJsonBody()['csrf_token'] ?? null;
+    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
+    if ($token === null && !in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+        $token = apiJsonBody()['csrf_token'] ?? null;
+    }
     return apiEvaluateGuard($api, [
-        'method'            => (string)($_SERVER['REQUEST_METHOD'] ?? 'GET'),
+        'method'            => $method,
         'csrfToken'         => is_string($token) ? $token : null,
         'csrfValid'         => static fn(?string $t): bool => csrfValid($t),
         'isLoggedIn'        => static fn(): bool => kcIsLoggedIn(),
-        'isAdmin'           => static fn(): bool => isAdminUser() || canViewAdminPanel(),
+        'isAdmin'           => static fn(): bool => canViewAdminPanelEffective(),
         'serviceConfigured' => static fn(string $s): bool => apiServiceUrl($s) !== null,
         'featureActive'     => static fn(string $id): bool => !function_exists('featureIsActive') || featureIsActive($id),
     ]);

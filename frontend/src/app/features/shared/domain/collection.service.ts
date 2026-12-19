@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Subscription, firstValueFrom } from 'rxjs';
+import { Observable, Subscription, finalize, firstValueFrom, map, shareReplay } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
@@ -335,6 +335,8 @@ export class CollectionService {
   private readonly inFlightSubs = new Map<string, Subscription>();
   /** Last quantity asked per card while its request runs: sent once it ends. */
   private readonly queued = new Map<string, number>();
+  private inFlightInitialLoad: { gen: number; obs$: Observable<RawCollectionEntry[]> } | null = null;
+  private readonly retryTick = signal(0);
   private sessionGen = 0;
   private bulkGen = 0;
   private bulkBusy = false;
@@ -348,6 +350,8 @@ export class CollectionService {
   );
   /** Copies can be read and changed. */
   readonly enabled = computed(() => this.on() && this.configured());
+  /** True when the initial collection load failed (recoverable via `retry()`). */
+  readonly loadError = signal(false);
   /** Monotonically incremented whenever a server write (POST/PATCH/DELETE) is confirmed. */
   readonly confirmedRevision = signal(0);
   /** Monotonically incremented whenever a single-card `set()` write fails and rolls back. */
@@ -357,29 +361,60 @@ export class CollectionService {
     effect((onCleanup) => {
       const base = this.bootstrap.collectionApiUrl();
       const user = this.configured() ? this.auth.username() : null;
+      this.retryTick();
       const gen = ++this.sessionGen;
       untracked(() => {
         this.on.set(false);
+        this.loadError.set(false);
         this.quantities.set(new Map());
         this.foilQuantities.set(new Map());
         this.entryIds.clear();
         this.foilEntryIds.clear();
         this.serverFoilQty.clear();
+        for (const sub of this.inFlightSubs.values()) sub.unsubscribe();
         this.inFlightSubs.clear();
         this.inFlight.clear();
         this.queued.clear();
+        this.inFlightInitialLoad = null;
         if (!user || !base) return;
-        const sub = this.http.get<unknown>(`${base}/api/collection`).subscribe({
-          next: (raw) => {
+        const startBulkGen = this.bulkGen;
+        const sub = this.fetchCollectionShared$(base, gen).subscribe({
+          next: (entries) => {
             if (gen !== this.sessionGen) return;
-            this.syncEntries(extractCollectionEntries(raw));
-            this.on.set(true);
+            if (startBulkGen === this.bulkGen && !this.bulkBusy && this.inFlight.size === 0) {
+              this.syncEntries(entries);
+              this.on.set(true);
+            }
           },
-          error: () => undefined,
+          error: () => {
+            if (gen !== this.sessionGen) return;
+            this.loadError.set(true);
+          },
         });
         onCleanup(() => sub.unsubscribe());
       });
     });
+  }
+
+  retry(): void {
+    this.retryTick.update((n) => n + 1);
+  }
+
+  private fetchCollectionShared$(base: string, gen: number): Observable<RawCollectionEntry[]> {
+    if (this.inFlightInitialLoad && this.inFlightInitialLoad.gen === gen) {
+      return this.inFlightInitialLoad.obs$;
+    }
+    const obs$: Observable<RawCollectionEntry[]> = this.http.get<unknown>(`${base}/api/collection`).pipe(
+      map((raw) => extractCollectionEntries(raw)),
+      finalize(() => {
+        if (this.inFlightInitialLoad?.obs$ === obs$) {
+          this.inFlightInitialLoad = null;
+        }
+      }),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    this.inFlightInitialLoad = { gen, obs$ };
+    return obs$;
   }
 
   quantity(reference: string): number {
@@ -758,10 +793,11 @@ export class CollectionService {
     const gen = this.sessionGen;
     const startBulkGen = this.bulkGen;
     const base = this.bootstrap.collectionApiUrl();
-    const entries = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
+    const entries = await firstValueFrom(this.fetchCollectionShared$(base, gen));
     if (gen === this.sessionGen && startBulkGen === this.bulkGen && !this.bulkBusy && this.inFlight.size === 0) {
       this.syncEntries(entries);
       this.on.set(true);
+      this.loadError.set(false);
     }
     return summarizeCollectionEntries(entries, true);
   }

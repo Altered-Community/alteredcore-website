@@ -26,11 +26,12 @@ if (!csrfValid($csrf)) {
     localAuthFail($wantsJson, 403, 'Invalid form token.', '/pages/login');
 }
 
-// Lightweight brute-force throttle: session-scoped (10 / 5 min) + IP-scoped DB table (20 / 5 min).
+// Lightweight brute-force throttle: session-scoped (10 / 5 min) + IP (60 / 5 min) + IP+identifier (20 / 5 min).
 $now = time();
 $failWindow = 300;
 $failMax = 10;
-$ipFailMax = 20;
+$ipFailMax = 60;
+$idFailMax = 20;
 $ipHash = localAuthClientIpHash();
 $recentFails = array_values(array_filter(
     is_array($_SESSION['_ac_login_fails'] ?? null) ? $_SESSION['_ac_login_fails'] : [],
@@ -52,22 +53,31 @@ if ($identifier === '' || $password === '') {
 }
 
 $db = getDB();
-$ipRetryAfter = localAuthIpThrottleCheck($db, $ipHash, $now, $failWindow, $ipFailMax);
+$idThrottleKey = localAuthIdentifierThrottleKey($ipHash, $identifier);
+$ipRetryAfter = max(
+    localAuthIpThrottleCheck($db, $ipHash, $now, $failWindow, $ipFailMax),
+    localAuthIpThrottleCheck($db, $idThrottleKey, $now, $failWindow, $idFailMax)
+);
 if ($ipRetryAfter > 0) {
     header('Retry-After: ' . $ipRetryAfter);
     localAuthFail($wantsJson, 429, 'Too many login attempts. Please try again shortly.', '/pages/login');
 }
 
-if (strlen($identifier) > 254 || strlen($password) > 256) {
+$recordLoginFail = static function () use ($db, $ipHash, $idThrottleKey, $now, $failWindow): void {
     $_SESSION['_ac_login_fails'][] = $now;
     localAuthIpThrottleRecord($db, $ipHash, $now, $failWindow);
+    localAuthIpThrottleRecord($db, $idThrottleKey, $now, $failWindow);
+};
+
+if (strlen($identifier) > 254 || strlen($password) > 256) {
+    $recordLoginFail();
     localAuthFail($wantsJson, 401, 'Incorrect credentials.', '/pages/login');
 }
 
-// Check super admin account first (admin_username + admin_password_hash)
+// Check super admin account first (admin_username + admin_password_hash, must still have is_admin = 1)
 $stmt = $db->prepare(q(
     "SELECT id, admin_password_hash FROM {users}
-     WHERE admin_username = :id AND admin_password_hash IS NOT NULL
+     WHERE admin_username = :id AND is_admin = 1 AND admin_password_hash IS NOT NULL
      LIMIT 1"
 ));
 $stmt->execute([':id' => $identifier]);
@@ -94,8 +104,7 @@ if ($adminUser && password_verify($password, $adminUser['admin_password_hash']))
 
 // In Keycloak mode, only break-glass super-admin accounts (`admin_username`) may sign in here.
 if (defined('KC_URL') && KC_URL !== '') {
-    $_SESSION['_ac_login_fails'][] = $now;
-    localAuthIpThrottleRecord($db, $ipHash, $now, $failWindow);
+    $recordLoginFail();
     localAuthFail($wantsJson, 401, 'Incorrect credentials.', '/pages/login');
 }
 
@@ -110,8 +119,7 @@ $stmt->execute([':id1' => $identifier, ':id2' => $identifier]);
 $user = $stmt->fetch();
 
 if (!$user || !password_verify($password, $user['local_password_hash'])) {
-    $_SESSION['_ac_login_fails'][] = $now;
-    localAuthIpThrottleRecord($db, $ipHash, $now, $failWindow);
+    $recordLoginFail();
     localAuthFail($wantsJson, 401, 'Incorrect credentials.', '/pages/login');
 }
 
