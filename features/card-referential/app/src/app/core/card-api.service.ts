@@ -2,24 +2,40 @@ import { Service, inject } from '@angular/core';
 import { ALTERED_CORE } from '../embed/host';
 import type {
   AdminContext,
+  AllowlistEntry,
   ArtistsResponse,
+  BanlistEntryInfo,
+  BanlistSaveResult,
   BatchDetailResponse,
   CardDetailResponse,
   CardFamily,
   CardPrint,
   ChangeDetailResponse,
+  DeckfmtPlan,
+  DeckfmtPublication,
+  DeckfmtPublishResult,
   EffectFragmentItem,
   EffectFragmentUsage,
   EffectLineInput,
   FamilyDetailResponse,
+  FormatsDocument,
+  FormatsPublication,
+  FormatsPublishResult,
   HistoryListResponse,
   HistoryQueryParams,
+  LoreStoryItem,
   NextNumberResponse,
   PagedResponse,
   Referentials,
+  ReleaseSummary,
   ReleasesResponse,
   RevertOutcomeDto,
+  RulingDetailResponse,
+  RulingScopeChoice,
+  RulingItem,
+  SearchIndexBuildSummary,
   SearchIndexListResponse,
+  SeasonActivateResult,
   StalePrintItem,
 } from './models';
 
@@ -170,8 +186,123 @@ export class CardApiService {
     return this.proxy<ReleasesResponse>('GET', '/api/admin/releases');
   }
 
+  createRelease(body: { notes: string | null; autoIndex: true; allowStaleVisuals: boolean }): Promise<ReleaseSummary> {
+    return this.proxy<ReleaseSummary>('POST', '/api/admin/releases', undefined, body);
+  }
+
   getSearchIndex(): Promise<SearchIndexListResponse> {
     return this.proxy<SearchIndexListResponse>('GET', '/api/admin/search-index');
+  }
+
+  getSearchIndexBuild(id: number): Promise<SearchIndexBuildSummary> {
+    return this.proxy<SearchIndexBuildSummary>('GET', `/api/admin/search-index/${id}`);
+  }
+
+  createSearchIndexBuild(body: { mode: 'nonunique' | 'full'; releaseVersion?: number }): Promise<SearchIndexBuildSummary> {
+    return this.proxy<SearchIndexBuildSummary>('POST', '/api/admin/search-index', undefined, body);
+  }
+
+  searchLore(params: { q?: string; unresolved?: boolean; page?: number; pageSize?: number }): Promise<PagedResponse<LoreStoryItem>> {
+    return this.proxy<PagedResponse<LoreStoryItem>>('GET', '/api/admin/lore', {
+      q: params.q,
+      unresolved: params.unresolved ? 'true' : undefined,
+      page: params.page,
+      pageSize: params.pageSize,
+    });
+  }
+
+  getLore(id: string): Promise<LoreStoryItem> {
+    return this.proxy<LoreStoryItem>('GET', `/api/admin/lore/${encodeURIComponent(id)}`);
+  }
+
+  createLore(body: Record<string, unknown>): Promise<LoreStoryItem> {
+    return this.proxy<LoreStoryItem>('POST', '/api/admin/lore', undefined, body);
+  }
+
+  updateLore(id: string, body: Record<string, unknown>): Promise<LoreStoryItem> {
+    return this.proxy<LoreStoryItem>('PUT', `/api/admin/lore/${encodeURIComponent(id)}`, undefined, body);
+  }
+
+  deleteLore(id: string, reason?: string | null): Promise<void> {
+    return this.proxy<void>('DELETE', `/api/admin/lore/${encodeURIComponent(id)}`, reason ? { reason } : undefined);
+  }
+
+  searchRulings(params: { q?: string; familyId?: number | null; page?: number; pageSize?: number }): Promise<PagedResponse<RulingItem>> {
+    return this.proxy<PagedResponse<RulingItem>>('GET', '/api/admin/rulings', {
+      q: params.q,
+      familyId: params.familyId ?? undefined,
+      page: params.page,
+      pageSize: params.pageSize,
+    });
+  }
+
+  getRuling(id: string): Promise<RulingDetailResponse> {
+    return this.proxy<RulingDetailResponse>('GET', `/api/admin/rulings/${encodeURIComponent(id)}`);
+  }
+
+  getRulingScopeChoices(familyId: number): Promise<RulingScopeChoice[]> {
+    return this.proxy<RulingScopeChoice[]>('GET', '/api/admin/rulings/scope-choices', { familyId });
+  }
+
+  createRuling(body: Record<string, unknown>): Promise<RulingItem> {
+    return this.proxy<RulingItem>('POST', '/api/admin/rulings', undefined, body);
+  }
+
+  updateRuling(id: string, body: Record<string, unknown>): Promise<RulingItem> {
+    return this.proxy<RulingItem>('PUT', `/api/admin/rulings/${encodeURIComponent(id)}`, undefined, body);
+  }
+
+  deleteRuling(id: string, reason?: string | null): Promise<void> {
+    return this.proxy<void>('DELETE', `/api/admin/rulings/${encodeURIComponent(id)}`, reason ? { reason } : undefined);
+  }
+
+  getFormats(): Promise<FormatsDocument> {
+    return this.proxy<FormatsDocument>('GET', '/api/formats');
+  }
+
+  getAllowlists(): Promise<AllowlistEntry[]> {
+    return this.proxy<AllowlistEntry[]>('GET', '/api/admin/allowlists');
+  }
+
+  getDeckfmtPlan(): Promise<DeckfmtPlan> {
+    return this.proxy<DeckfmtPlan>('GET', '/api/admin/deckfmt/plan');
+  }
+
+  getFormatsPublication(): Promise<FormatsPublication> {
+    return this.proxy<FormatsPublication>('GET', '/api/admin/formats/publication');
+  }
+
+  getDeckfmtPublication(): Promise<DeckfmtPublication> {
+    return this.proxy<DeckfmtPublication>('GET', '/api/admin/deckfmt/publication');
+  }
+
+  publishFormats(): Promise<FormatsPublishResult> {
+    return this.proxy<FormatsPublishResult>('POST', '/api/admin/formats/publish', undefined, {});
+  }
+
+  publishDeckfmt(): Promise<DeckfmtPublishResult> {
+    return this.proxy<DeckfmtPublishResult>('POST', '/api/admin/deckfmt/publish', undefined, {});
+  }
+
+  activateSeason(format: string, season: string): Promise<SeasonActivateResult> {
+    return this.proxy<SeasonActivateResult>(
+      'POST',
+      `/api/admin/formats/${encodeURIComponent(format)}/seasons/${encodeURIComponent(season)}/activate`,
+      undefined,
+      {},
+    );
+  }
+
+  getBanlistEntries(entries: readonly string[]): Promise<BanlistEntryInfo[]> {
+    if (entries.length === 0) return Promise.resolve([]);
+    return this.proxy<BanlistEntryInfo[]>('GET', '/api/admin/formats/banlist-entries', { entries: entries.join(',') });
+  }
+
+  saveBanlist(
+    route: string,
+    body: { kind: 'Banned' | 'Suspended'; season: string | null; add: string[]; remove: string[]; reason: string | null },
+  ): Promise<BanlistSaveResult> {
+    return this.proxy<BanlistSaveResult>('POST', route, undefined, body);
   }
 
   getHistory(params: HistoryQueryParams, signal?: AbortSignal): Promise<HistoryListResponse> {

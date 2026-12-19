@@ -9,20 +9,14 @@
         Suivre les modifications en attente de release et publiées par domaine et par niveau, inspecter les écarts et annuler proprement une action.
       </p>
     </div>
-    <div class="ac-row ac-row--wrap">
+    <ac-referential-header-actions [historyParams]="null" [showReleases]="true">
       @if (draftCount() > 0 && !isDetailMode()) {
         <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="setStatus(filters().status === 'draft' ? '' : 'draft')">
           <span class="ac-badge ac-badge--orange">{{ draftCount() }}</span>
           <ng-container i18n="@@history.draftsPending">modification(s) en attente de release</ng-container>
         </button>
       }
-      @if (store.context()?.sections?.releases?.access) {
-        <a class="ac-button ac-button--secondary ac-button--sm" [href]="nav.phpSectionUrl('cardref-releases')">
-          <ac-icon name="git-branch" [size]="14" />
-          <ng-container i18n="@@links.releases">Releases</ng-container>
-        </a>
-      }
-    </div>
+    </ac-referential-header-actions>
   </header>
 
   @if (isDetailMode()) {

@@ -1,0 +1,11 @@
+.cr-suggest {
+  position: relative;
+}
+
+.cr-suggest > .ac-listbox__panel {
+  position: absolute;
+  top: calc(100% + var(--ac-space-1));
+  left: 0;
+  width: max(100%, 280px);
+  z-index: 20;
+}

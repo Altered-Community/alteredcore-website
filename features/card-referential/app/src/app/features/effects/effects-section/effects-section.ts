@@ -13,8 +13,10 @@ import {
   type KeywordEntry,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
+import { ReleaseStatusService } from '../../../core/release-status.service';
 import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
+import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { ErrataControls } from '../../history/errata-controls/errata-controls';
 
@@ -39,7 +41,7 @@ function buildAlteredMarkupTokens() {
 
 @Component({
   selector: 'ac-effects-section',
-  imports: [AcIcon, ErrataControls],
+  imports: [AcIcon, ErrataControls, ReferentialHeaderActions],
   templateUrl: './effects-section.html',
   styleUrl: './effects-section.scss',
 })
@@ -47,6 +49,7 @@ export class EffectsSection {
   private readonly api = inject(CardApiService);
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
+  private readonly releaseStatus = inject(ReleaseStatusService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
 
@@ -85,6 +88,7 @@ export class EffectsSection {
 
   constructor() {
     void this.store.ensureReferentialsLoaded();
+    void this.releaseStatus.refresh();
     void this.loadList();
   }
 
@@ -216,6 +220,7 @@ export class EffectsSection {
         this.reason.set('');
       }
       this.toast.show($localize`:@@effects.saved:Fragment #${sel.idGd}:id: mis à jour.`);
+      void this.releaseStatus.refresh();
       await this.loadList();
     } catch (err) {
       this.toast.show(err instanceof Error ? err.message : String(err), 'danger');

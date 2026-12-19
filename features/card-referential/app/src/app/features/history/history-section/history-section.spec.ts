@@ -138,7 +138,12 @@ describe('HistorySection', () => {
         },
         {
           provide: CardApiService,
-          useValue: { getHistory, getReleases },
+          useValue: {
+            getHistory,
+            getReleases,
+            getStalePrints: vi.fn().mockResolvedValue({ total: 0, items: [] }),
+            getSearchIndex: vi.fn().mockResolvedValue({ builds: [] }),
+          },
         },
       ],
     });

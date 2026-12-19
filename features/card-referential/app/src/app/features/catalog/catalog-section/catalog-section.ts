@@ -10,14 +10,16 @@ import {
   type OrganizationEntry,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
+import { ReleaseStatusService } from '../../../core/release-status.service';
 import { AcIcon } from '../../../ui/icon/icon';
+import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 
 type CatalogTab = 'sets' | 'organizations' | 'artists';
 
 @Component({
   selector: 'ac-catalog-section',
-  imports: [AcIcon],
+  imports: [AcIcon, ReferentialHeaderActions],
   templateUrl: './catalog-section.html',
   styleUrl: './catalog-section.scss',
 })
@@ -25,6 +27,7 @@ export class CatalogSection {
   private readonly api = inject(CardApiService);
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
+  private readonly releaseStatus = inject(ReleaseStatusService);
   private readonly toast = inject(ToastService);
 
   protected readonly locales = CARD_LOCALES;
@@ -61,6 +64,7 @@ export class CatalogSection {
 
   constructor() {
     void this.store.ensureReferentialsLoaded();
+    void this.releaseStatus.refresh();
   }
 
   protected readonly filteredArtists = computed(() => {
@@ -138,6 +142,7 @@ export class CatalogSection {
         }
       }
       await this.store.reloadReferentials();
+      void this.releaseStatus.refresh();
       this.creatingSet.set(false);
       this.editingSet.set(null);
     } catch (err) {
@@ -155,6 +160,7 @@ export class CatalogSection {
     try {
       await this.api.uploadSetLogo(s.reference, file, this.setReason().trim() || undefined);
       await this.store.reloadReferentials();
+      void this.releaseStatus.refresh();
       const refreshed = this.store.setByRef(s.reference);
       if (refreshed) this.editingSet.set(refreshed);
       this.toast.show($localize`:@@catalog.logoUploaded:Logo d’extension mis à jour.`);
@@ -203,6 +209,7 @@ export class CatalogSection {
         }
       }
       await this.store.reloadReferentials();
+      void this.releaseStatus.refresh();
       this.creatingOrg.set(false);
       this.editingOrg.set(null);
     } catch (err) {
@@ -255,6 +262,7 @@ export class CatalogSection {
         }
       }
       await this.store.reloadArtists();
+      void this.releaseStatus.refresh();
       this.creatingArtist.set(false);
       this.editingArtist.set(null);
     } catch (err) {

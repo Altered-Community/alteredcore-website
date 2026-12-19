@@ -31,6 +31,20 @@
   gap: var(--ac-space-2);
 }
 
+.ac-plugin-root .ac-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.ac-plugin-root a:has(> ac-icon),
+.ac-plugin-root .cr-link-btn:has(> .ac-badge) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  flex-wrap: wrap;
+}
+
 .ac-plugin-root .ac-stack {
   min-width: 0;
 }
@@ -91,4 +105,89 @@
 .ac-plugin-root .ac-toast {
   width: max-content;
   max-width: min(560px, calc(100vw - 2 * var(--ac-space-4)));
+}
+
+/* Shared referential admin layout helpers (used across migrated PHP -> Angular views). */
+.cr-no-margin {
+  margin: 0;
+}
+
+.cr-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.cr-align-end {
+  align-items: flex-end;
+
+  .ac-field {
+    margin: 0;
+  }
+}
+
+.cr-two-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--ac-space-4);
+}
+
+.cr-search-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--ac-space-3);
+  align-items: end;
+
+  .ac-field {
+    margin: 0;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .cr-search-text {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cr-link-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ac-color-link);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--ac-color-link-hover);
+      text-decoration: underline;
+    }
+  }
+}
+
+.cr-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--ac-space-1) var(--ac-space-4);
+  margin: 0 0 var(--ac-space-3);
+
+  dt {
+    font-weight: 700;
+    color: var(--ac-color-text-2);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.cr-log {
+  max-height: 60vh;
+  overflow: auto;
+  padding: var(--ac-space-3);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-bg-subtle);
+  font-size: var(--ac-font-size-small);
+  white-space: pre-wrap;
 }

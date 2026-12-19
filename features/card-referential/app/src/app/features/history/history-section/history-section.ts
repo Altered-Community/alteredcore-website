@@ -9,18 +9,19 @@ import type {
   HistoryLifecycleFilter,
   HistoryRevertStateFilter,
   HistorySourceFilter,
-  ReleaseSummary,
   RevertOutcomeDto,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
+import { ReleaseStatusService } from '../../../core/release-status.service';
 import { AcIcon } from '../../../ui/icon/icon';
+import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { ChangeDetail } from '../change-detail/change-detail';
 import { categoryLabel, domainLabel, levelLabel } from '../history-labels';
 
 @Component({
   selector: 'ac-history-section',
-  imports: [AcIcon, ChangeDetail, DatePipe],
+  imports: [AcIcon, ChangeDetail, DatePipe, ReferentialHeaderActions],
   templateUrl: './history-section.html',
   styleUrl: './history-section.scss',
 })
@@ -29,6 +30,7 @@ export class HistorySection {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
+  protected readonly releaseStatus = inject(ReleaseStatusService);
   private readonly toast = inject(ToastService);
 
   protected readonly loading = signal(false);
@@ -37,7 +39,6 @@ export class HistorySection {
   protected readonly total = signal(0);
   protected readonly pageSize = signal(30);
   protected readonly draftCount = signal(0);
-  protected readonly releases = signal<ReleaseSummary[]>([]);
 
   protected readonly expandedActionId = signal<string | null>(null);
   protected readonly searchInput = signal('');
@@ -56,11 +57,7 @@ export class HistorySection {
   protected readonly filters = computed<HistoryNavFilters>(() => this.nav.state().history);
   protected readonly isDetailMode = computed(() => !!(this.filters().changeId || this.filters().batchId));
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.total() / Math.max(1, this.pageSize()))));
-  protected readonly publishedReleases = computed(() =>
-    this.releases()
-      .filter((r) => r.status === 'Published')
-      .sort((a, b) => b.version - a.version),
-  );
+  protected readonly publishedReleases = this.releaseStatus.publishedReleases;
   protected readonly showCardLevels = computed(() => {
     const f = this.filters();
     return f.domain === 'cards' || f.familyId !== null || f.printRef !== null;
@@ -88,7 +85,7 @@ export class HistorySection {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.listAbort?.abort());
-    void this.loadReleases();
+    void this.releaseStatus.refresh();
     effect(() => {
       const f = this.filters();
       const actorId = this.store.context()?.actorId || null;
@@ -115,15 +112,6 @@ export class HistorySection {
         void this.loadList(f, f.mine ? actorId : null);
       }
     });
-  }
-
-  private async loadReleases(): Promise<void> {
-    try {
-      const res = await this.api.getReleases();
-      this.releases.set(res.releases ?? []);
-    } catch {
-      // Optional dropdown enrichment
-    }
   }
 
   private async loadList(f: HistoryNavFilters, actorId: string | null): Promise<void> {
@@ -293,6 +281,7 @@ export class HistorySection {
   }
 
   protected onDetailReverted(outcome: RevertOutcomeDto): void {
+    void this.releaseStatus.refresh();
     const createdIds = outcome.createdChangeIds ?? [];
     if (outcome.mode === 'discard_draft') {
       // Discarded draft no longer exists -> return to list view!
@@ -310,6 +299,7 @@ export class HistorySection {
 
   protected onListReverted(): void {
     this.expandedActionId.set(null);
+    void this.releaseStatus.refresh();
     const f = this.filters();
     const actorId = f.mine ? this.store.context()?.actorId || null : null;
     void this.loadList(f, actorId);

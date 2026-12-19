@@ -4,6 +4,7 @@
  * Returns admin permissions, actor info, CardApi status, and public CDN URL for the Angular SPA.
  */
 require_once dirname(__DIR__) . '/includes/proxy.php';
+require_once dirname(__DIR__) . '/includes/ui.php';
 
 crProxyRequireAdminSession();
 
@@ -24,9 +25,10 @@ echo json_encode([
     'lang'       => function_exists('getUiLang') ? getUiLang() : 'en',
     'actor'           => $actorName,
     'actorId'         => $actorSub,
-    'cdnUrl'          => $cdnUrl,
-    'communityCdnUrl' => $communityCdnUrl,
-    'csrf'            => function_exists('csrfToken') ? csrfToken() : '',
+    'cdnUrl'           => $cdnUrl,
+    'communityCdnUrl'  => $communityCdnUrl,
+    'cardsDataRepoUrl' => crCardsDataRepoUrl(),
+    'csrf'             => function_exists('csrfToken') ? csrfToken() : '',
     'sections'   => [
         'cards' => [
             'access'     => adminHasSection('cardref-cards'),

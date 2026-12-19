@@ -1,0 +1,29 @@
+<div class="ac-page-header__actions">
+  <ng-content />
+  @if (showHistoryLink()) {
+    <a
+      class="ac-button ac-button--secondary ac-button--sm"
+      [href]="historyHref()"
+      [title]="historyTitle()"
+      (click)="onHistoryClick($event)"
+    >
+      <ac-icon name="history" [size]="14" />
+      <ng-container i18n="@@links.history">Historique</ng-container>
+      @if (historyBadgeCount() > 0) {
+        <span class="ac-badge ac-badge--orange">{{ historyBadgeCount() }}</span>
+      }
+    </a>
+  }
+  @if (showReleasesLink()) {
+    <a
+      [class]="releaseStatus.releaseBadgeCount() > 0 ? 'ac-button ac-button--sm' : 'ac-button ac-button--secondary ac-button--sm'"
+      [href]="nav.phpSectionUrl('cardref-releases')"
+      [title]="releaseStatus.releasesButtonTitle()"
+      (click)="onReleasesClick($event)"
+    >
+      <ac-icon name="git-branch" [size]="14" />
+      <ng-container i18n="@@links.releases">Releases</ng-container>
+      <span class="ac-count">{{ releaseStatus.releaseBadgeCount() }}</span>
+    </a>
+  }
+</div>

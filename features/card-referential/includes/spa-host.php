@@ -1,7 +1,7 @@
 <?php
 /**
  * Shadow DOM host bootstrap for the card-referential Angular 22 Admin SPA.
- * Used by admin/cards.php, admin/effects.php, admin/catalog.php, and admin/history.php.
+ * Used by all cardref-* admin sections (cards, effects, catalog, lore, rulings, history, releases, index, formats, banlists).
  */
 
 /**

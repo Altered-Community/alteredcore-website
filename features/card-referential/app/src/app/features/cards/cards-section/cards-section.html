@@ -9,35 +9,17 @@
         Familles, variantes C/R1/R2/E, éditions et rendu communautaire 5 langues.
       </p>
     </div>
-    <div class="ac-page-header__actions">
-      @if (store.context()?.sections?.history?.access && mode() !== 'forge') {
-        <a
-          class="ac-button ac-button--secondary"
-          [href]="nav.phpSectionUrl('cardref-history', { domain: 'cards' })"
-          (click)="nav.openHistoryFromLink($event, { domain: 'cards' })"
-        >
-          <ac-icon name="history" />
-          <ng-container i18n="@@links.history">Historique</ng-container>
-        </a>
-      }
-      @if (canAccessReleases() && mode() !== 'forge') {
-        <a
-          [class]="releaseBadgeCount() > 0 ? 'ac-button' : 'ac-button ac-button--secondary'"
-          [href]="nav.phpSectionUrl('cardref-releases')"
-          [title]="releasesButtonTitle()"
-        >
-          <ac-icon name="git-branch" />
-          <ng-container i18n="@@links.releases">Releases</ng-container>
-          <span class="ac-count">{{ releaseBadgeCount() }}</span>
-        </a>
-      }
+    <ac-referential-header-actions
+      [historyParams]="mode() !== 'forge' ? { domain: 'cards' } : null"
+      [showReleases]="mode() !== 'forge'"
+    >
       @if (canEdit() && mode() !== 'create') {
-        <button type="button" class="ac-button ac-button--secondary" (click)="nav.openCreateFamily()">
-          <ac-icon name="plus" />
+        <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="nav.openCreateFamily()">
+          <ac-icon name="plus" [size]="14" />
           <ng-container i18n="@@cards.newFanCard">Nouvelle carte FAN_</ng-container>
         </button>
       }
-    </div>
+    </ac-referential-header-actions>
   </header>
 
   @switch (mode()) {
@@ -51,8 +33,6 @@
       <ac-card-forge
         [familyId]="nav.state().familyId"
         [initialPrintRef]="nav.state().printRef"
-        [releaseBadgeCount]="releaseBadgeCount()"
-        [releasesButtonTitle]="releasesButtonTitle()"
         (backToList)="nav.openSearch(); refreshStatusCounts()"
         (staleChanged)="refreshStatusCounts()"
       />

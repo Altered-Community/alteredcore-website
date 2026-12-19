@@ -1,0 +1,147 @@
+import { Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
+import { AdminNavService } from '../../core/admin-nav.service';
+import { CardApiService } from '../../core/card-api.service';
+import { localizedValue } from '../../core/models';
+import { ReferentialStore } from '../../core/referential.store';
+import { AcIcon } from '../icon/icon';
+
+export interface FamilySuggestion {
+  id: number;
+  name: string;
+  type: string;
+}
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+@Component({
+  selector: 'ac-family-autocomplete',
+  imports: [AcIcon],
+  templateUrl: './family-autocomplete.html',
+  styleUrl: './family-autocomplete.scss',
+})
+export class FamilyAutocomplete {
+  private readonly api = inject(CardApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly store = inject(ReferentialStore);
+  protected readonly nav = inject(AdminNavService);
+
+  readonly inputId = input('cr-family-search');
+  readonly familyId = input<number | null>(null);
+  readonly familyName = input('');
+  readonly disabled = input(false);
+  readonly required = input(false);
+  readonly unresolvedRef = input<string | null>(null);
+
+  readonly picked = output<FamilySuggestion>();
+
+  protected readonly text = signal('');
+  protected readonly items = signal<FamilySuggestion[]>([]);
+  protected readonly open = signal(false);
+  protected readonly activeIndex = signal(-1);
+
+  private committedText = '';
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private reqSeq = 0;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      if (this.timer) clearTimeout(this.timer);
+    });
+    effect(() => {
+      const name = this.familyName();
+      const id = this.familyId();
+      const display = name || (id ? String(id) : '');
+      this.committedText = display;
+      this.text.set(display);
+    });
+  }
+
+  protected onInput(raw: string): void {
+    this.text.set(raw);
+    if (this.timer) clearTimeout(this.timer);
+    const q = raw.trim();
+    if (q.length < 2) {
+      this.close();
+      return;
+    }
+    this.timer = setTimeout(() => {
+      const seq = ++this.reqSeq;
+      void this.api
+        .searchFamilies({ q, pageSize: 20 })
+        .then((res) => {
+          if (seq !== this.reqSeq) return;
+          const uiLang = this.store.uiLang();
+          const qNorm = normalizeSearch(q);
+          const mapped: FamilySuggestion[] = (res.items ?? []).map((f) => ({
+            id: f.id,
+            name: localizedValue(f.name, uiLang) || `#${f.id}`,
+            type: this.store.cardTypeName(f.cardTypeReference),
+          }));
+          mapped.sort((a, b) => {
+            const aStarts = normalizeSearch(a.name).startsWith(qNorm) ? 0 : 1;
+            const bStarts = normalizeSearch(b.name).startsWith(qNorm) ? 0 : 1;
+            if (aStarts !== bStarts) return aStarts - bStarts;
+            const cmp = a.name.localeCompare(b.name);
+            return cmp !== 0 ? cmp : a.id - b.id;
+          });
+          this.items.set(mapped);
+          this.activeIndex.set(-1);
+          this.open.set(true);
+        })
+        .catch(() => {
+          if (seq === this.reqSeq) this.close();
+        });
+    }, 200);
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    if (!this.open()) return;
+    const list = this.items();
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (list.length === 0) return;
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      this.activeIndex.update((i) => (i + delta + list.length) % list.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (list.length > 0) {
+        this.select(list[Math.max(this.activeIndex(), 0)]);
+      }
+    } else if (event.key === 'Escape') {
+      this.close();
+    }
+  }
+
+  protected onBlur(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.reqSeq++;
+    this.close();
+    this.text.set(this.committedText);
+  }
+
+  protected select(item: FamilySuggestion): void {
+    this.close();
+    this.committedText = item.name;
+    this.text.set(item.name);
+    this.picked.emit(item);
+  }
+
+  protected onOptionMouseDown(event: MouseEvent, item: FamilySuggestion): void {
+    event.preventDefault();
+    this.select(item);
+  }
+
+  protected activeDescendant(): string | null {
+    return this.open() && this.activeIndex() >= 0 ? `${this.inputId()}-opt-${this.activeIndex()}` : null;
+  }
+
+  private close(): void {
+    this.open.set(false);
+    this.activeIndex.set(-1);
+  }
+}

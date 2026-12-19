@@ -12,7 +12,17 @@ export const LANG_TO_LOCALE: Record<PreviewLang, CardLocale> = {
   it: 'it_IT',
 };
 
-export type AdminSectionSlug = 'cardref-cards' | 'cardref-effects' | 'cardref-catalog' | 'cardref-history';
+export type AdminSectionSlug =
+  | 'cardref-cards'
+  | 'cardref-effects'
+  | 'cardref-catalog'
+  | 'cardref-lore'
+  | 'cardref-rulings'
+  | 'cardref-history'
+  | 'cardref-releases'
+  | 'cardref-index'
+  | 'cardref-formats'
+  | 'cardref-banlists';
 
 export type ChangeCategory = 'form' | 'rewording' | 'correction' | 'balancing';
 export type ErrataMode = 'auto' | 'forceTrue' | 'forceFalse';
@@ -35,6 +45,7 @@ export interface AdminContext {
   actorId: string;
   cdnUrl: string;
   communityCdnUrl: string;
+  cardsDataRepoUrl?: string;
   csrf: string;
   sections: {
     cards: SectionPerm;
@@ -54,6 +65,13 @@ export interface ReleaseSummary {
   id: number;
   version: number;
   status: string;
+  notes?: string | null;
+  actor?: string | null;
+  createdAt?: string | null;
+  publishedAt?: string | null;
+  changeCount?: number | null;
+  commitSha?: string | null;
+  attempts?: number | null;
   error?: string | null;
 }
 
@@ -67,6 +85,15 @@ export interface SearchIndexBuildSummary {
   releaseVersion: number;
   mode?: string;
   status: string;
+  actor?: string | null;
+  createdAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  archiveBytes?: number | null;
+  indexVersion?: string | null;
+  uniqueSets?: string[] | null;
+  sha256?: string | null;
+  log?: string | null;
   error?: string | null;
 }
 
@@ -74,6 +101,166 @@ export interface SearchIndexListResponse {
   archiveUrl?: string | null;
   nonUniqueArchiveUrl?: string | null;
   builds: SearchIndexBuildSummary[];
+}
+
+export interface LoreStoryItem {
+  id: string;
+  cardFamilyId: number | null;
+  familyName?: Record<string, string> | null;
+  name?: string | null;
+  type?: string | null;
+  cardReference?: string | null;
+  unresolvedCardReference?: string | null;
+  date?: string | null;
+  narrator?: string | null;
+  author?: string | null;
+  flavorTextEn?: string | null;
+  flavorTextFr?: string | null;
+  inspirationEn?: string | null;
+  inspirationFr?: string | null;
+  storyEn?: string | null;
+  storyFr?: string | null;
+}
+
+export interface RulingItem {
+  id: string;
+  cardFamilyId: number;
+  familyName?: Record<string, string> | null;
+  scope?: string[] | null;
+  date?: string | null;
+  source?: string | null;
+  title?: Record<string, string> | null;
+  question?: Record<string, string> | null;
+  answer?: Record<string, string> | null;
+}
+
+export interface RulingScopeChoice {
+  entry: string;
+  rarity: string;
+  faction: string | null;
+  prints?: string[];
+}
+
+export interface RulingDetailResponse {
+  ruling: RulingItem;
+  scopeChoices: RulingScopeChoice[];
+}
+
+export interface FormatSeasonEntry {
+  code: string;
+  label?: string | null;
+  allowlistId?: string | null;
+  banned?: string[];
+  suspended?: string[];
+}
+
+export interface FormatEntry {
+  code: string;
+  label?: string | null;
+  hidden?: boolean;
+  aliases?: string[];
+  banlistGroup?: string | null;
+  allowBanned?: boolean;
+  allowSuspended?: boolean;
+  banned?: string[];
+  suspended?: string[];
+  currentSeason?: string | null;
+  seasons?: FormatSeasonEntry[];
+}
+
+export interface BanlistGroupEntry {
+  code: string;
+  label?: string | null;
+  formats?: string[];
+  banned?: string[];
+  suspended?: string[];
+}
+
+export interface FormatsDocument {
+  formats?: FormatEntry[];
+  banlistGroups?: BanlistGroupEntry[];
+}
+
+export interface AllowlistEntry {
+  id: string;
+  publishedVersion?: number | null;
+}
+
+export interface FormatsPublication {
+  published?: boolean;
+  upToDate?: boolean;
+  version?: number;
+  publishedAt?: string | null;
+  publishedBy?: string | null;
+  url?: string | null;
+}
+
+export interface DeckfmtPublication {
+  publishedAt?: string | null;
+  upToDate?: boolean;
+  manifestUrl?: string | null;
+  unpublished?: string[];
+}
+
+export interface DeckfmtPlan {
+  kind?: 'none' | 'revision' | 'version' | string;
+  version?: number;
+  revision?: number;
+  addedSets?: string[];
+  widenedSets?: string[];
+  errors?: string[];
+}
+
+export interface DeckApiNotifyResult {
+  sent?: boolean;
+  status?: number | null;
+  message?: string | null;
+}
+
+export interface FormatsPublishResult {
+  version?: number;
+  changed?: boolean;
+  deckApi?: DeckApiNotifyResult;
+}
+
+export interface SeasonActivateResult {
+  season?: string;
+  allowlistId?: string;
+  deckApi?: DeckApiNotifyResult;
+}
+
+export interface DeckfmtPublishResult {
+  kind?: string;
+  created?: string | null;
+  manifestUrl?: string | null;
+  manifest?: { latest?: number; versions?: unknown[] };
+}
+
+export interface BanlistView {
+  key: string;
+  tab: string;
+  route: string;
+  season: string | null;
+  group: string | null;
+  label: string;
+  formatLabel: string | null;
+  members: string[];
+  banned: string[];
+  suspended: string[];
+  kinds: ('Banned' | 'Suspended')[];
+  allowBanned: boolean;
+  allowSuspended: boolean;
+}
+
+export interface BanlistEntryInfo {
+  entry: string;
+  familyId?: number | null;
+  name?: Record<string, string> | null;
+}
+
+export interface BanlistSaveResult {
+  banned?: string[];
+  suspended?: string[];
 }
 
 export interface RefEntry {

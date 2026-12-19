@@ -1,0 +1,341 @@
+<div class="ac-stack">
+  <header class="ac-page-header">
+    <div>
+      <h1 class="ac-page-header__title">
+        <ac-icon name="git-branch" [size]="24" />
+        <ng-container i18n="@@releases.title">Référentiel · Releases</ng-container>
+      </h1>
+      <p class="ac-page-header__subtitle" i18n="@@releases.subtitle">
+        Modifications en attente et leur publication dans le dépôt CardsData (un commit et un tag vN par release).
+      </p>
+    </div>
+    <ac-referential-header-actions [historyParams]="{ status: 'draft' }" [showReleases]="false" />
+  </header>
+
+  @if (overviewError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <div><p>{{ err }}</p></div>
+    </div>
+  }
+
+  <section class="ac-card ac-stack ac-stack--sm">
+    <div class="ac-row ac-row--between ac-row--wrap">
+      <h2 class="ac-section-title mb-0">
+        <ac-icon name="rocket" [size]="18" />
+        <span i18n="@@releases.publishTitle">Release v{{ nextVersion() }}</span>
+      </h2>
+      <div class="ac-row ac-row--wrap">
+        <span class="ac-badge" [class.ac-badge--orange]="pendingCount() > 0" i18n="@@releases.pendingCount">
+          {{ pendingCount() }} modification(s) en attente
+        </span>
+        @if (staleCount() > 0) {
+          <span class="ac-badge ac-badge--blue">
+            <ac-icon name="image" [size]="14" />
+            <span i18n="@@releases.staleVisualsCount">{{ staleCount() }} visuel(s) à régénérer</span>
+          </span>
+        }
+        @if (indexBehind() && !runningIndex()) {
+          <span class="ac-badge ac-badge--orange" i18n="@@releases.indexBehindBadge">
+            Index en retard (v{{ latestIdx() }} → v{{ latestRel() }})
+          </span>
+        }
+      </div>
+    </div>
+
+    @if (runningRelease(); as runRel) {
+      <div class="ac-notice" role="status">
+        <ac-icon name="loader-circle" [spin]="true" />
+        <div><p i18n="@@releases.running">Publication de la release v{{ runRel.version }} en cours…</p></div>
+      </div>
+      <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@common.autoRefresh">Actualisation automatique…</p>
+    } @else if (runningIndex(); as runIdx) {
+      <div class="ac-notice" role="status">
+        <ac-icon name="loader-circle" [spin]="true" />
+        <div>
+          <p i18n="@@releases.indexRunning">
+            Mise à jour de l'index de recherche n°{{ runIdx.id }} (release v{{ runIdx.releaseVersion }}) en cours…
+          </p>
+        </div>
+      </div>
+      <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@common.autoRefresh">Actualisation automatique…</p>
+    } @else if (pendingCount() === 0 && staleCount() === 0 && !indexBehind()) {
+      <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@releases.nothing">
+        Aucune modification en attente : rien à publier.
+      </p>
+    } @else if (pendingCount() === 0 && staleCount() === 0 && indexBehind()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="circle-alert" />
+        <div>
+          <p i18n="@@index.behind">
+            Le dernier instantané de l'index vient de la release v{{ latestIdx() }} alors que la dernière release est la v{{ latestRel() }}. Les éditions publiées des non-uniques sont déjà synchronisées en direct ; reconstruisez depuis la release uniquement pour aligner l'instantané CardsData (et lancez une reconstruction complète pour les changements d'Uniques).
+          </p>
+        </div>
+      </div>
+      @if (canEditIndex()) {
+        <div class="ac-row">
+          <button type="button" class="ac-button" [disabled]="reindexing()" (click)="syncSearchIndex()">
+            <ac-icon [name]="reindexing() ? 'loader-circle' : 'refresh-cw'" [spin]="reindexing()" />
+            <span i18n="@@releases.syncIndexNow">Mettre à jour la recherche (v{{ latestRel() }})</span>
+          </button>
+        </div>
+      } @else {
+        <div class="ac-notice ac-notice--neutral">
+          <ac-icon name="lock" />
+          <div><p i18n="@@common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
+        </div>
+      }
+    } @else if (!canEdit()) {
+      <div class="ac-notice ac-notice--neutral">
+        <ac-icon name="lock" />
+        <div><p i18n="@@common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
+      </div>
+    } @else {
+      @if (staleCount() > 0) {
+        <div class="ac-notice" role="status">
+          <ac-icon name="image" />
+          <div class="ac-stack ac-stack--sm">
+            <p class="cr-no-margin" i18n="@@releases.staleVisualsNotice">
+              {{ staleCount() }} visuel(s) communautaire(s) seront automatiquement régénérés (5 langues) lors de la validation de cette release.
+            </p>
+            @if (staleItems().length > 0) {
+              <p class="ac-text-small ac-text-muted cr-no-margin">
+                @for (item of staleItems().slice(0, 8); track item.reference) {
+                  <code>{{ item.reference }}</code>@if (!$last) {, }
+                }
+                @if (staleItems().length > 8) {
+                  <span> +{{ staleItems().length - 8 }}</span>
+                }
+              </p>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="ac-stack ac-stack--sm">
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-release-notes" i18n="@@releases.notes">Notes</label>
+          <textarea
+            id="cr-release-notes"
+            class="ac-textarea"
+            rows="3"
+            maxlength="2000"
+            [disabled]="publishing()"
+            [value]="notes()"
+            (input)="notes.set($any($event.target).value)"
+          ></textarea>
+          <p class="ac-field__hint" i18n="@@releases.notesHint">
+            Facultatif. Première ligne du message de commit, par ex. « Errata de la banlist de novembre 2026 ».
+          </p>
+        </div>
+
+        @if (staleCount() > 0) {
+          <label class="ac-check">
+            <input
+              type="checkbox"
+              [disabled]="publishing()"
+              [checked]="allowStaleVisuals()"
+              (change)="allowStaleVisuals.set($any($event.target).checked)"
+            />
+            <span i18n="@@releases.allowStale">
+              Autoriser la publication même si des visuels communautaires sont à régénérer (ignorer la régénération auto)
+            </span>
+          </label>
+        }
+
+        @if (progressMessage(); as msg) {
+          <div class="ac-notice" [class.ac-notice--danger]="progressTone() === 'danger'" [attr.role]="progressTone() === 'danger' ? 'alert' : 'status'">
+            <ac-icon [name]="progressTone() === 'danger' ? 'circle-alert' : 'loader-circle'" [spin]="progressTone() !== 'danger'" />
+            <div><p class="cr-no-margin">{{ msg }}</p></div>
+          </div>
+        }
+
+        <div>
+          <button type="button" class="ac-button" [disabled]="publishing() || loadingOverview()" (click)="publishRelease()">
+            <ac-icon [name]="publishing() ? 'loader-circle' : 'rocket'" [spin]="publishing()" />
+            <span i18n="@@releases.publishBtn">Publier la v{{ nextVersion() }}</span>
+          </button>
+        </div>
+      </div>
+    }
+  </section>
+
+  <nav class="ac-tabs ac-tabs--underline" i18n-aria-label="@@releases.title" aria-label="Référentiel · Releases">
+    <a
+      [href]="nav.phpSectionUrl('cardref-releases')"
+      [attr.aria-current]="navState().tab === 'pending' ? 'page' : null"
+      (click)="nav.openReleasesFromLink($event, { tab: 'pending' })"
+    >
+      <ng-container i18n="@@releases.tabPending">En attente</ng-container>
+      <span class="ac-tabs__count">{{ pendingCount() }}</span>
+    </a>
+    <a
+      [href]="nav.phpSectionUrl('cardref-releases', { tab: 'releases' })"
+      [attr.aria-current]="navState().tab === 'releases' ? 'page' : null"
+      (click)="nav.openReleasesFromLink($event, { tab: 'releases' })"
+    >
+      <ng-container i18n="@@links.releases">Releases</ng-container>
+    </a>
+  </nav>
+
+  @if (navState().tab === 'pending') {
+    <div class="ac-row ac-row--between ac-row--wrap">
+      <div class="ac-row ac-row--wrap cr-align-end">
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-rel-entity" i18n="@@releases.entityType">Nature</label>
+          <select id="cr-rel-entity" class="ac-select" [value]="navState().entityType" (change)="setEntityFilter($any($event.target).value)">
+            <option value="" i18n="@@releases.allEntities">Toutes</option>
+            @for (t of entityTypes; track t) {
+              <option [value]="t" [selected]="t === navState().entityType">{{ entityLabel(t) }}</option>
+            }
+          </select>
+        </div>
+        @if (store.context()?.actorId) {
+          <label class="ac-check">
+            <input type="checkbox" [checked]="navState().mine" (change)="setMineFilter($any($event.target).checked)" />
+            <span i18n="@@history.onlyMine">Mes modifications uniquement</span>
+          </label>
+        }
+      </div>
+    </div>
+
+    @if (pendingError(); as perr) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ perr }}</p></div>
+      </div>
+    } @else if (pendingLoading()) {
+      <div class="ac-stack" aria-busy="true">
+        <span class="ac-skeleton ac-skeleton--panel" style="height: 30vh"></span>
+      </div>
+    } @else if (pendingItems().length === 0) {
+      <div class="ac-empty">
+        <p class="ac-empty__title" i18n="@@history.changesNone">Aucune modification enregistrée.</p>
+      </div>
+    } @else {
+      <div class="ac-stack ac-stack--sm">
+        @for (item of pendingItems(); track item.actionId) {
+          <article class="ac-card ac-stack ac-stack--sm">
+            <div class="ac-row ac-row--between ac-row--wrap">
+              <button
+                type="button"
+                class="cr-link-btn"
+                [attr.aria-expanded]="expandedActionId() === item.actionId"
+                (click)="toggleExpand(item.actionId)"
+              >
+                <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">En attente de release</span>
+                <strong>{{ item.targetLabel }}</strong>
+                <span class="ac-text-muted">— {{ item.summary }}</span>
+              </button>
+              <span class="ac-text-caption ac-text-muted">
+                {{ item.actor }} · {{ item.createdAt | date: 'yyyy-MM-dd HH:mm' }}
+                @if (item.reason) { · « {{ item.reason }} » }
+              </span>
+            </div>
+            @if (expandedActionId() === item.actionId) {
+              <ac-change-detail
+                [batch]="item"
+                [compact]="true"
+                (reverted)="onPendingReverted()"
+                (openChange)="nav.openHistoryChange($event)"
+                (openBatch)="nav.openHistoryBatch($event)"
+              />
+            }
+          </article>
+        }
+      </div>
+
+      @if (pendingTotalPages() > 1) {
+        <nav class="ac-row ac-row--between" aria-label="Pagination">
+          <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="navState().page <= 1" (click)="goToPendingPage(navState().page - 1)">
+            <ac-icon name="chevron-left" [size]="14" />
+            <ng-container i18n="@@common.prev">Précédent</ng-container>
+          </button>
+          <span class="ac-text-small ac-text-muted">{{ navState().page }} / {{ pendingTotalPages() }}</span>
+          <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="navState().page >= pendingTotalPages()" (click)="goToPendingPage(navState().page + 1)">
+            <ng-container i18n="@@common.next">Suivant</ng-container>
+            <ac-icon name="chevron-right" [size]="14" />
+          </button>
+        </nav>
+      }
+    }
+  } @else {
+    @if (releases().length === 0) {
+      <div class="ac-empty">
+        <p class="ac-empty__title" i18n="@@releases.none">Aucune release pour l'instant.</p>
+      </div>
+    } @else {
+      <div class="ac-table-wrap">
+        <table class="ac-table">
+          <thead>
+            <tr>
+              <th scope="col" i18n="@@releases.version">Version</th>
+              <th scope="col" i18n="@@releases.status">Statut</th>
+              <th scope="col" i18n="@@releases.notes">Notes</th>
+              <th scope="col" i18n="@@releases.by">Par</th>
+              <th scope="col" i18n="@@releases.publishedAt">Date</th>
+              <th scope="col" class="ac-table__num" i18n="@@releases.changes">Modifications</th>
+              <th scope="col" i18n="@@releases.commit">GitHub</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of releases(); track r.version) {
+              <tr>
+                <td><strong>v{{ r.version }}</strong></td>
+                <td>
+                  <span [class]="statusBadgeTone(r.status)">
+                    @if (r.status === 'Queued' || r.status === 'Publishing' || r.status === 'Building') {
+                      <ac-icon name="loader-circle" [size]="14" [spin]="true" />
+                    }
+                    {{ statusLabel(r.status) }}
+                  </span>
+                  @if ((r.attempts ?? 0) > 1) {
+                    <span class="ac-text-caption ac-text-muted" i18n="@@releases.attempts"> {{ r.attempts }} tentatives</span>
+                  }
+                </td>
+                <td>
+                  <span class="cr-wrap">{{ r.notes }}</span>
+                  @if (r.status === 'Failed' && r.error) {
+                    <p class="ac-field__error cr-no-margin">{{ r.error }}</p>
+                  }
+                </td>
+                <td>{{ r.actor }}</td>
+                <td>{{ (r.publishedAt || r.createdAt) | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td class="ac-table__num">
+                  @if (r.status === 'Published') {
+                    @if (store.context()?.sections?.history?.access) {
+                      <a
+                        [href]="nav.phpSectionUrl('cardref-history', { release: r.version })"
+                        i18n-title="@@links.openInHistory"
+                        title="Voir dans l’historique"
+                        (click)="nav.openHistoryFromLink($event, { releaseVersion: r.version })"
+                      >{{ r.changeCount ?? 0 }}</a>
+                    } @else {
+                      {{ r.changeCount ?? 0 }}
+                    }
+                  }
+                </td>
+                <td>
+                  @if (r.status === 'Published') {
+                    <a [href]="repoUrl() + '/releases/tag/v' + r.version" target="_blank" rel="noopener noreferrer">
+                      <ac-icon name="tag" [size]="14" /> v{{ r.version }}
+                    </a>
+                    @if (r.commitSha) {
+                      <span> · </span>
+                      <a [href]="repoUrl() + '/commit/' + r.commitSha" target="_blank" rel="noopener noreferrer">
+                        <code>{{ r.commitSha.slice(0, 7) }}</code>
+                      </a>
+                    } @else {
+                      <span> · </span>
+                      <span class="ac-text-caption ac-text-muted" i18n="@@releases.noDiff">aucun écart</span>
+                    }
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</div>

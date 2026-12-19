@@ -24,45 +24,32 @@
         </button>
         <h2 class="ac-section-title mb-0">{{ familyDisplayName() }} <span class="ac-text-muted">#{{ fam.id }}</span></h2>
       </div>
-      <div class="ac-row">
+      <ac-referential-header-actions
+        [historyParams]="{ domain: 'cards', familyId: fam.id, printRef: activePrint()?.reference ?? null }"
+        [historyBadgeCount]="familyDraftCount()"
+        [historyTitle]="historyButtonTitle()"
+      >
         @if (store.context()?.sections?.lore?.access) {
-          <a class="ac-button ac-button--secondary ac-button--sm" [href]="nav.phpSectionUrl('cardref-lore', { family: fam.id })">
+          <a
+            class="ac-button ac-button--secondary ac-button--sm"
+            [href]="nav.phpSectionUrl('cardref-lore', { new: store.context()?.sections?.lore?.canEdit ? 1 : null, family: fam.id })"
+            (click)="nav.openLoreFromLink($event, { familyId: fam.id, creating: !!store.context()?.sections?.lore?.canEdit })"
+          >
             <ac-icon name="book-open" [size]="14" />
             <ng-container i18n="@@links.lore">Lore</ng-container>
           </a>
         }
         @if (store.context()?.sections?.rulings?.access) {
-          <a class="ac-button ac-button--secondary ac-button--sm" [href]="nav.phpSectionUrl('cardref-rulings', { family: fam.id })">
+          <a
+            class="ac-button ac-button--secondary ac-button--sm"
+            [href]="nav.phpSectionUrl('cardref-rulings', { family: fam.id })"
+            (click)="nav.openRulingsFromLink($event, { familyId: fam.id })"
+          >
             <ac-icon name="scroll-text" [size]="14" />
             <ng-container i18n="@@links.rulings">Q&amp;R</ng-container>
           </a>
         }
-        @if (store.context()?.sections?.history?.access) {
-          <a
-            class="ac-button ac-button--secondary ac-button--sm"
-            [href]="historyUrl()"
-            [title]="historyButtonTitle()"
-            (click)="openHistoryLink($event)"
-          >
-            <ac-icon name="history" [size]="14" />
-            <ng-container i18n="@@links.history">Historique</ng-container>
-            @if (familyDraftCount() > 0) {
-              <span class="ac-badge ac-badge--orange">{{ familyDraftCount() }}</span>
-            }
-          </a>
-        }
-        @if (store.context()?.sections?.releases?.access) {
-          <a
-            [class]="releaseBadgeCount() > 0 ? 'ac-button ac-button--sm' : 'ac-button ac-button--secondary ac-button--sm'"
-            [href]="nav.phpSectionUrl('cardref-releases')"
-            [title]="releasesButtonTitle()"
-          >
-            <ac-icon name="git-branch" [size]="14" />
-            <ng-container i18n="@@links.releases">Releases</ng-container>
-            <span class="ac-count">{{ releaseBadgeCount() }}</span>
-          </a>
-        }
-      </div>
+      </ac-referential-header-actions>
     </div>
 
     <div class="ac-card cr-variant-bar ac-stack ac-stack--sm">

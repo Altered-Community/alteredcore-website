@@ -4,7 +4,7 @@ require_once __DIR__ . '/../includes/proxy.php';
 require_once __DIR__ . '/../includes/spa-host.php';
 
 // Route allowlist & section mapping
-assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history', 'cardref-releases']],
+assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-lore', 'cardref-rulings', 'cardref-history', 'cardref-releases', 'cardref-index', 'cardref-formats', 'cardref-banlists']],
     crProxyMatchRoute('GET', '/api/referentials'), 'proxy: GET /api/referentials');
 assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history']],
     crProxyMatchRoute('GET', '/api/artists'), 'proxy: GET /api/artists allows cardref-effects');
@@ -24,10 +24,26 @@ assertSame(null, crProxyMatchRoute('GET', '/api/admin/history/changes/9999999999
 assertSame(null, crProxyMatchRoute('POST', '/api/admin/history/changes/42/revert'), 'proxy: direct revert route blocked in generic proxy (must use api/revert.php)');
 assertSame(['write' => false, 'section' => 'cardref-cards'],
     crProxyMatchRoute('GET', '/api/admin/sets/CORE/next-number'), 'proxy: GET next-number');
-assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
+assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-lore', 'cardref-rulings', 'cardref-history', 'cardref-releases']],
     crProxyMatchRoute('GET', '/api/families/42'), 'proxy: GET /api/families/42 allows cardref-releases for rare diff highlighting');
 assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
     crProxyMatchRoute('GET', '/api/admin/prints/stale'), 'proxy: GET stale prints');
+assertSame(['write' => false, 'section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index', 'cardref-releases']],
+    crProxyMatchRoute('GET', '/api/admin/search-index'), 'proxy: GET search-index allows cardref-releases for badge');
+assertSame(['write' => false, 'section' => 'cardref-lore'],
+    crProxyMatchRoute('GET', '/api/admin/lore'), 'proxy: GET lore');
+assertSame(['section' => 'cardref-lore', 'write' => true],
+    crProxyMatchRoute('DELETE', '/api/admin/lore/01950f00-1234-7000-8000-000000000001'), 'proxy: DELETE lore');
+assertSame(['write' => false, 'section' => 'cardref-rulings'],
+    crProxyMatchRoute('GET', '/api/admin/rulings/scope-choices'), 'proxy: GET rulings scope-choices');
+assertSame(['section' => 'cardref-rulings', 'write' => true],
+    crProxyMatchRoute('PUT', '/api/admin/rulings/01950f00-1234-7000-8000-000000000001'), 'proxy: PUT ruling');
+assertSame(['write' => false, 'section' => 'cardref-formats', 'anyOfSections' => ['cardref-formats', 'cardref-banlists']],
+    crProxyMatchRoute('GET', '/api/formats'), 'proxy: GET formats');
+assertSame(['section' => 'cardref-formats', 'write' => true],
+    crProxyMatchRoute('POST', '/api/admin/formats/frontier/seasons/S6/activate'), 'proxy: POST activate season');
+assertSame(['section' => 'cardref-banlists', 'write' => true],
+    crProxyMatchRoute('POST', '/api/admin/banlist-groups/constructed/banlist'), 'proxy: POST group banlist');
 assertSame(['write' => false, 'section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
     crProxyMatchRoute('GET', '/api/admin/effect-fragments/-12/usage'), 'proxy: GET negative fragment usage');
 

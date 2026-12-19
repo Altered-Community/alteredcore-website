@@ -30,6 +30,7 @@ import {
 import { ReferentialStore } from '../../../core/referential.store';
 import { ALTERED_CORE } from '../../../embed/host';
 import { AcIcon } from '../../../ui/icon/icon';
+import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { CardPreview } from '../card-preview/card-preview';
 import { FragmentPicker, type PickedFragment } from '../fragment-picker/fragment-picker';
@@ -54,7 +55,7 @@ interface EditableEffectLine {
 
 @Component({
   selector: 'ac-card-forge',
-  imports: [AcIcon, CardPreview, ErrataControls, FragmentPicker, UpperCasePipe],
+  imports: [AcIcon, CardPreview, ErrataControls, FragmentPicker, ReferentialHeaderActions, UpperCasePipe],
   templateUrl: './card-forge.html',
   styleUrl: './card-forge.scss',
 })
@@ -69,8 +70,6 @@ export class CardForge {
 
   readonly familyId = input<number | null>(null);
   readonly initialPrintRef = input<string | null>(null);
-  readonly releaseBadgeCount = input<number>(0);
-  readonly releasesButtonTitle = input<string>('');
 
   readonly backToList = output<void>();
   readonly staleChanged = output<void>();

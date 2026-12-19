@@ -162,10 +162,12 @@ foreach (['keyword', 'reminder', 'fragmentReminder', 'effectDecomposition'] as $
     assertTrue(!empty($allTexts['fr']['entity_' . $et]), "texts fr: entity_{$et} defined");
 }
 $releasesSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/releases.php');
-assertTrue(strpos($releasesSrc, "'ruling'") !== false, 'releases.php CR_ENTITY_TYPES includes ruling');
-assertTrue(strpos($releasesSrc, "'effectDecomposition'") !== false, 'releases.php CR_ENTITY_TYPES includes effectDecomposition');
-assertTrue(!str_contains($releasesSrc, 'name="autoIndex"'), 'releases.php has no autoIndex checkbox (auto-indexing is always on)');
-assertTrue(str_contains($releasesSrc, 'crReleaseCreatePayload($_POST)'), 'releases.php builds the release body with crReleaseCreatePayload()');
+assertTrue(str_contains($releasesSrc, "crRenderSpaAdminSection('cardref-releases')"), 'releases.php mounts the Angular SPA');
+$releasesTs = (string)file_get_contents(dirname(__DIR__) . '/app/src/app/core/formats-helpers.ts');
+assertTrue(strpos($releasesTs, "'ruling'") !== false, 'formats-helpers CR_RELEASE_ENTITY_TYPES includes ruling');
+assertTrue(strpos($releasesTs, "'effectDecomposition'") !== false, 'formats-helpers CR_RELEASE_ENTITY_TYPES includes effectDecomposition');
+$releasesCompTs = (string)file_get_contents(dirname(__DIR__) . '/app/src/app/features/releases/releases-section/releases-section.ts');
+assertTrue(str_contains($releasesCompTs, 'autoIndex: true'), 'releases-section always sends autoIndex: true');
 
 // crReleaseCreatePayload(): rolling-deploy-safe release body (autoIndex always true, never read from the form).
 assertSame(['notes' => 'Errata Nov', 'autoIndex' => true, 'allowStaleVisuals' => true],
@@ -209,7 +211,9 @@ foreach (['en', 'fr'] as $lng) {
 assertTrue(str_contains($allTexts['en']['index_restart_text'], 'live') && str_contains($allTexts['en']['index_restart_text'], 'full build'), 'texts en: index_restart_text explains live sync vs full rebuild');
 assertTrue(str_contains($allTexts['fr']['index_restart_text'], 'en direct') && str_contains($allTexts['fr']['index_restart_text'], 'complète'), 'texts fr: index_restart_text explains live sync vs full rebuild');
 $searchIndexSrc = (string) file_get_contents(dirname(__DIR__) . '/admin/search-index.php');
-assertTrue(str_contains($searchIndexSrc, "'nonUniqueArchiveUrl'") && str_contains($searchIndexSrc, 'crLatestPublishedBuild('), 'search-index.php links the archive matching the build mode and uses max(releaseVersion)');
+assertTrue(str_contains($searchIndexSrc, "crRenderSpaAdminSection('cardref-index')"), 'search-index.php mounts the Angular SPA');
+$searchIndexTs = (string) file_get_contents(dirname(__DIR__) . '/app/src/app/features/search-index/search-index-section/search-index-section.ts');
+assertTrue(str_contains($searchIndexTs, 'nonUniqueArchiveUrl') && str_contains($searchIndexTs, 'latestPublishedBuild('), 'search-index-section links the archive matching the build mode and uses max(releaseVersion)');
 assertTrue(!array_key_exists('auto_index_label', $allTexts['en']), 'texts en: auto_index_label removed');
 assertTrue(!array_key_exists('auto_index_label', $allTexts['fr']), 'texts fr: auto_index_label removed');
 
@@ -227,10 +231,9 @@ assertSame(null, crSafeHttpUrl('data:text/html,x'), 'crSafeHttpUrl rejects data:
 assertSame(null, crSafeHttpUrl('https://'), 'crSafeHttpUrl rejects empty host');
 assertSame(null, crSafeHttpUrl(['bad']), 'crSafeHttpUrl rejects non-string');
 
-// WPF-002: formats.php uses crSessionSet/crSessionPull so session outcomes survive session_write_close().
+// WPF-002: formats.php mounts the Angular SPA; pure session helpers remain covered directly.
 $formatsSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/formats.php');
-assertTrue(strpos($formatsSrc, '$_SESSION[CR_FORMATS_OUTCOME]') === false, 'formats.php does not mutate $_SESSION[CR_FORMATS_OUTCOME] directly');
-assertTrue(strpos($formatsSrc, 'crSessionSet(CR_FORMATS_OUTCOME,') !== false, 'formats.php uses crSessionSet');
+assertTrue(str_contains($formatsSrc, "crRenderSpaAdminSection('cardref-formats')"), 'formats.php mounts the Angular SPA');
 crSessionSet('cr_test_outcome', ['tone' => 'success', 'text' => 'ok']);
 assertSame(['tone' => 'success', 'text' => 'ok'], crSessionPull('cr_test_outcome'), 'crSessionPull returns stored value');
 assertSame(null, crSessionPull('cr_test_outcome'), 'crSessionPull clears stored value after read');
@@ -289,10 +292,9 @@ assertSame(false, crShortInput(['nested']), 'crShortInput rejects array without 
 assertSame(null, crShortInput(null), 'crShortInput treats null as empty');
 assertSame([], crLocaleChanges(['en_US' => 'Old'], ['en_US' => ['nested']]), 'crLocaleChanges skips non-string locale input');
 
-// PFA-015: rulings.php passes $rulingId to crT('ruling_not_found', $rulingId).
+// PFA-015: rulings.php mounts the Angular SPA.
 $rulingsSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/rulings.php');
-assertTrue(str_contains($rulingsSrc, "crT('ruling_not_found', \$rulingId)"), 'PFA-015: rulings.php passes $rulingId to ruling_not_found');
-assertTrue(!str_contains($rulingsSrc, "crT('ruling_not_found')"), 'PFA-015: no bare crT(ruling_not_found) without argument');
+assertTrue(str_contains($rulingsSrc, "crRenderSpaAdminSection('cardref-rulings')"), 'rulings.php mounts the Angular SPA');
 
 // FAN_ ban-list entries & catalog change targets.
 assertSame('print', crBanEntryKind('FAN_RUA1_B_AX_01_C'), 'ban kind: FAN_ print');

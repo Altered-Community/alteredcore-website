@@ -56,4 +56,25 @@ if ($rule['write']) {
 $query = $_GET;
 unset($query['_domain'], $query['_plugin'], $query['_endpoint'], $query['path']);
 
+if ($method === 'POST' && preg_match('#^/api/admin/formats/frontier/seasons/[A-Za-z0-9_-]{1,40}/activate$#', $path) === 1) {
+    $res = crProxyCallJson($method, $path, $query, $rawBody, $extraHeaders);
+    if ($res['status'] === 0) {
+        crProxyJsonError(502, 'cardapi_unreachable', $res['error'] !== '' ? $res['error'] : 'Unable to reach CardApi.');
+    }
+    if ($res['status'] >= 200 && $res['status'] < 300 && is_array($res['data'])) {
+        // Keep the site's Frontier filter aligned immediately instead of waiting for the next CardApi sync.
+        $pool = (string) ($res['data']['allowlistId'] ?? '');
+        if ($pool !== '' && function_exists('isUniquesFormatId') && isUniquesFormatId($pool) && function_exists('saveSetting')) {
+            saveSetting('uniques_frontier_format', $pool);
+            saveSetting('uniques_frontier_format_synced_at', (string) time());
+        }
+    }
+    crProxySendJsonHeaders();
+    http_response_code($res['status']);
+    if ($res['status'] !== 204 && $res['raw'] !== '') {
+        echo $res['raw'];
+    }
+    exit;
+}
+
 crProxyForwardJson($method, $path, $query, $rawBody, $extraHeaders);

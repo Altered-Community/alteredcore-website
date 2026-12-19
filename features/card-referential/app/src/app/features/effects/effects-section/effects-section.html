@@ -9,16 +9,7 @@
         Parcourir et corriger les fragments d’effets existants (aucune création libre). Toute modification marque les cartes impactées à régénérer.
       </p>
     </div>
-    @if (store.context()?.sections?.history?.access) {
-      <a
-        class="ac-button ac-button--secondary ac-button--sm"
-        [href]="nav.phpSectionUrl('cardref-history', { domain: 'effects' })"
-        (click)="nav.openHistoryFromLink($event, { domain: 'effects' })"
-      >
-        <ac-icon name="history" [size]="14" />
-        <ng-container i18n="@@links.history">Historique</ng-container>
-      </a>
-    }
+    <ac-referential-header-actions [historyParams]="{ domain: 'effects' }" />
   </header>
 
   <div class="cr-effects-layout">
