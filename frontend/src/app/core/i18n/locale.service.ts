@@ -1,13 +1,14 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, linkedSignal } from '@angular/core';
 import { loadTranslations } from '@angular/localize';
 import { firstValueFrom } from 'rxjs';
 import type { SiteLang, UiLang } from '../bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../bootstrap/site-bootstrap.service';
 import { normalizeSameOriginPath } from '../http/safe-url';
+import { setCurrentUiLocale, setSiteLocale } from './locale-state';
 
-export type Locale = UiLang;
+export { cardLocale, setSiteLocale, siteLocale, uiLocale, type Locale } from './locale-state';
 
 export const SITE_LANG_OPTIONS: { value: SiteLang; label: string }[] = [
   { value: 'en', label: 'EN' },
@@ -23,25 +24,6 @@ function isSiteLang(value: string): value is SiteLang {
   return VALID_SITE_LANGS.has(value);
 }
 
-let currentUi: UiLang = 'fr';
-let currentSite: SiteLang = 'fr';
-
-export function uiLocale(): UiLang {
-  return currentUi;
-}
-
-export function siteLocale(): SiteLang {
-  return currentSite;
-}
-
-export function cardLocale(): Locale {
-  return currentSite === 'fr' ? 'fr' : 'en';
-}
-
-export function setSiteLocale(locale: SiteLang): void {
-  currentSite = locale;
-}
-
 function persistOfflineUiLang(locale: UiLang): void {
   try {
     globalThis.localStorage?.setItem('acUiLang', locale);
@@ -55,7 +37,7 @@ function persistOfflineUiLang(locale: UiLang): void {
  * evaluate in the active language.
  */
 export async function setUiLocale(locale: UiLang): Promise<void> {
-  currentUi = locale;
+  setCurrentUiLocale(locale);
   persistOfflineUiLang(locale);
   if (locale === 'en') {
     const { translations } = await import('../../../locale/messages.en.json');
@@ -98,7 +80,7 @@ export class LocaleService {
     this.switching = true;
     try {
       if (this.http) {
-        await this.postWithCsrfRetry('/api/v1/site/lang', { lang: next });
+        await firstValueFrom(this.http.post(this.bootstrap.siteUrl('/api/v1/site/lang'), { lang: next }));
       }
       this.commitLocaleAndReload(next);
       return true;
@@ -111,9 +93,11 @@ export class LocaleService {
     if (!this.http) return;
     const prevLang = this.lang();
     const prevUi = this.uiLang();
-    const res = await this.postWithCsrfRetry<{ ok: boolean; langPref: string; lang: SiteLang; uiLang: UiLang }>(
-      '/api/v1/site/account',
-      { action: 'save_preferences', lang_pref: langPref },
+    const res = await firstValueFrom(
+      this.http.post<{ ok: boolean; langPref: string; lang: SiteLang; uiLang: UiLang }>(
+        this.bootstrap.siteUrl('/api/v1/site/account'),
+        { action: 'save_preferences', lang_pref: langPref },
+      ),
     );
     if (res.uiLang !== prevUi || res.lang !== prevLang) {
       this.commitLocaleAndReload(res.lang);
@@ -121,21 +105,6 @@ export class LocaleService {
     }
     setSiteLocale(res.lang);
     await this.bootstrap.refresh();
-  }
-
-  private async postWithCsrfRetry<T = unknown>(path: string, body: unknown): Promise<T> {
-    if (!this.http) return undefined as T;
-    const url = this.bootstrap.siteUrl(path);
-    try {
-      return await firstValueFrom(this.http.post<T>(url, body));
-    } catch (err) {
-      // Refresh CSRF token once if the session token rotated since initial page load.
-      if (err instanceof HttpErrorResponse && err.status === 403) {
-        await this.bootstrap.refresh();
-        return await firstValueFrom(this.http.post<T>(url, body));
-      }
-      throw err;
-    }
   }
 
   private commitLocaleAndReload(lang: SiteLang): void {

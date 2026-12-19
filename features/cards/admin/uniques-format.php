@@ -100,6 +100,7 @@ $isDefault   = getSetting($settingKey, '') === '';
 $manifestUrl = cacFormatsManifestUrl();
 $manifest    = cacFetchFormatsManifest();
 $inManifest  = $manifest !== null && in_array($current, array_column($manifest, 'id'), true);
+$canEdit     = adminCanEdit();
 ?>
 
 <div class="admin-header-bar">
@@ -136,6 +137,7 @@ $inManifest  = $manifest !== null && in_array($current, array_column($manifest, 
     <?php else: ?>
     <form method="post">
         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+        <fieldset<?= !$canEdit ? ' disabled' : '' ?> class="border-0 p-0 m-0">
 
         <div class="mb-3">
             <?php if ($manifest !== null): ?>
@@ -171,6 +173,7 @@ $inManifest  = $manifest !== null && in_array($current, array_column($manifest, 
             <?= ac_icon('save', 'me-1') ?>
             <?= h($txt['btn_save']) ?>
         </button>
+        </fieldset>
     </form>
     <?php endif; ?>
 </div>

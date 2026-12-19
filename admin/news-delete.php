@@ -4,6 +4,10 @@ require_once dirname(__DIR__) . '/includes/functions.php';
 requireAdmin();
 $adminSection = 'news';
 adminSetSection('news');
+if (!adminHasSection($adminSection) || !adminCanDelete()) {
+    flash('You do not have permission to delete.', 'error');
+    redirect(BASE_URL . '/admin/news');
+}
 
 $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 if (!$id) {

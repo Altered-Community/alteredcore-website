@@ -3,6 +3,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { MAX_TIERS, MAX_TITLE, type Ranking, addTier, moveHero, setTitle, shiftHero, tierOf, unrankAll } from '../../core/ranking';
 import { exportFileName, renderTierListPng } from '../../core/png-export';
 import { TierListStore, type TileSize } from '../../core/tier-list.store';
+import { AcToast } from '../../../../ui/containers';
 import { AcIcon } from '../../../../ui/icon';
 import { HeroDrag } from '../drag/hero-drag';
 import { HeroPool } from '../hero-pool/hero-pool';
@@ -24,7 +25,7 @@ const SIZES: { id: TileSize; label: string }[] = [
  */
 @Component({
   selector: 'ac-hero-tier-list',
-  imports: [TierRow, HeroPool, HeroTile, AcIcon],
+  imports: [TierRow, HeroPool, HeroTile, AcIcon, AcToast],
   providers: [HeroDrag],
   templateUrl: './tier-list-page.html',
   styleUrl: './tier-list-page.scss',
@@ -43,10 +44,10 @@ export class TierListPage {
   protected readonly editing = signal(false);
   protected readonly exporting = signal(false);
   protected readonly toast = signal<{ message: string; undo: boolean } | null>(null);
+  protected readonly undoLabel = $localize`:@@toast.undo:Annuler`;
   /** The ranking right after « Tout retirer »: its toast offers to undo it only while nothing else has changed. */
   protected readonly canUndoReset = computed(() => this.store.ranking() === this.resetResult());
   private readonly resetResult = signal<Ranking | null>(null);
-  private toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly heading = computed(() => this.store.ranking().title || DEFAULT_TITLE);
   protected readonly selectedTier = computed(() => {
@@ -63,10 +64,6 @@ export class TierListPage {
     return hero && row ? row.heroes.findIndex((h) => h.id === hero.id) : -1;
   });
   protected readonly selectedTierCount = computed(() => this.selectedRow()?.heroes.length ?? 0);
-
-  constructor() {
-    this.destroyRef.onDestroy(() => clearTimeout(this.toastTimer));
-  }
 
   protected rename(value: string): void {
     this.store.apply((r) => setTitle(r, value));
@@ -141,13 +138,10 @@ export class TierListPage {
   }
 
   private showToast(message: string, undo: boolean): void {
-    clearTimeout(this.toastTimer);
     this.toast.set({ message, undo });
-    this.toastTimer = setTimeout(() => this.toast.set(null), 6000);
   }
 
   protected hideToast(): void {
-    clearTimeout(this.toastTimer);
     this.toast.set(null);
   }
 }

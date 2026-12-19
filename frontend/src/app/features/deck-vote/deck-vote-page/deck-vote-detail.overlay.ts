@@ -106,6 +106,24 @@ export class DeckVoteDetailOverlay {
   protected readonly difficultyText = difficultyLabel(this.data.deck.difficulty);
   protected readonly cardGroups = groupCardsByType(this.data.deck.cards);
   private readonly hydratedUniques = signal<ReadonlyMap<string, Card>>(new Map());
+  private readonly resolvedCards = computed<ReadonlyMap<string, Card>>(() => {
+    const hydrated = this.hydratedUniques();
+    const out = new Map<string, Card>();
+    for (const entry of this.data.deck.cards) {
+      const key = entry.ref.trim().toUpperCase();
+      if (out.has(key)) continue;
+      out.set(
+        key,
+        hydrated.get(key) ?? {
+          reference: entry.ref,
+          name: entry.name || entry.ref,
+          cardType: entry.type ? { reference: entry.type } : undefined,
+          rarity: entry.rarity ? { reference: entry.rarity } : undefined,
+        },
+      );
+    }
+    return out;
+  });
 
   constructor() {
     const uniqueRefs = [...new Set(this.data.deck.cards.filter((c) => isUniqueReference(c.ref)).map((c) => c.ref))];
@@ -129,14 +147,14 @@ export class DeckVoteDetailOverlay {
 
   protected resolveCard(entry: VoteDeckCardEntry): Card {
     const key = entry.ref.trim().toUpperCase();
-    const hit = this.hydratedUniques().get(key);
-    if (hit) return hit;
-    return {
-      reference: entry.ref,
-      name: entry.name || entry.ref,
-      cardType: entry.type ? { reference: entry.type } : undefined,
-      rarity: entry.rarity ? { reference: entry.rarity } : undefined,
-    };
+    return (
+      this.resolvedCards().get(key) ?? {
+        reference: entry.ref,
+        name: entry.name || entry.ref,
+        cardType: entry.type ? { reference: entry.type } : undefined,
+        rarity: entry.rarity ? { reference: entry.rarity } : undefined,
+      }
+    );
   }
 
   protected zoomLabel(name: string): string {

@@ -30,7 +30,13 @@ if (!$userId) {
 
 $kcMode = trIsKeycloakMode();
 $modes = [];
-$modesResult = trFetchLiveTournamentModes($userId);
+$indexParams = [
+    'mode'       => $selectedMode,
+    'minPlayers' => $selectedMinPlayers,
+    'page'       => $currentPage,
+    'pageSize'   => $pageSize,
+];
+[$modesResult, $index] = trFetchLiveTournamentModesAndIndex($userId, $indexParams);
 if (!empty($modesResult['authExpired'])) {
     if ($kcMode) {
         apiAuthExpiredReply();
@@ -55,13 +61,6 @@ if ($modesResult['ok']) {
         ];
     }
 }
-
-$index = trFetchLiveTournamentIndex($userId, [
-    'mode'       => $selectedMode,
-    'minPlayers' => $selectedMinPlayers,
-    'page'       => $currentPage,
-    'pageSize'   => $pageSize,
-]);
 
 if (!$index['ok']) {
     if (!empty($index['authExpired']) && $kcMode) {

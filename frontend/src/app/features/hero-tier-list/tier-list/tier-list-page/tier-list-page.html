@@ -109,11 +109,12 @@
   }
 
   @if (toast(); as t) {
-    <div class="ac-toast toast" role="status">
-      <span class="ac-toast__message">{{ t.message }}</span>
-      @if (t.undo && canUndoReset()) {
-        <button type="button" class="ac-toast__action" (click)="undoFromToast()" i18n="@@toast.undo">Annuler</button>
-      }
-    </div>
+    <ac-toast
+      class="toast"
+      [duration]="6000"
+      [actionLabel]="t.undo && canUndoReset() ? undoLabel : ''"
+      (action)="undoFromToast()"
+      (dismissed)="hideToast()"
+    >{{ t.message }}</ac-toast>
   }
 </div>

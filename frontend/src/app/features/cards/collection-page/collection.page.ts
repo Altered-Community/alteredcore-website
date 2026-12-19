@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, of } from 'rxjs';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { COLLECTION_CSV_ZIP_PATH, parseCollectionCsv } from '../../shared/domain/collection-csv';
 import { CollectionService, type CollectionSummary } from '../../shared/domain/collection.service';
@@ -31,6 +31,8 @@ export class CollectionPage implements OnInit {
   protected readonly features = inject(FeatureAccess);
   private readonly overlay = inject(AcOverlayService);
   private readonly doc = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
+  private loadToken = 0;
 
   protected readonly loading = signal(true);
   protected readonly loadError = signal(false);
@@ -52,7 +54,21 @@ export class CollectionPage implements OnInit {
   protected readonly textareaPh = '3 ALT_CORE_B_AX_01_C\n1 ALT_EOLE_B_LY_15_R';
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => {
+      this.loadToken++;
+    });
     void this.load();
+  }
+
+  canDeactivate(): Observable<boolean> {
+    if (!this.dirty() && !this.busy() && !this.zipBusy()) return of(true);
+    return openConfirm(this.overlay, {
+      title: $localize`:@@collection.leaveTitle:Quitter sans enregistrer ?`,
+      message: $localize`:@@collection.leaveMessage:Vous avez des modifications non enregistrées ou une opération en cours.`,
+      confirmLabel: $localize`:@@common.leave:Quitter`,
+      icon: 'triangle-alert',
+      danger: true,
+    });
   }
 
   private readLegacyDisclaimer(): boolean {
@@ -64,23 +80,28 @@ export class CollectionPage implements OnInit {
   }
 
   protected onBeforeUnload(event: BeforeUnloadEvent): void {
-    if (!this.dirty() || this.busy() || this.zipBusy()) return;
+    if (!this.dirty() && !this.busy() && !this.zipBusy()) return;
     event.preventDefault();
   }
 
   protected async load(): Promise<void> {
+    const token = ++this.loadToken;
     this.loading.set(true);
     this.loadError.set(false);
     this.notice.set(null);
     try {
       const res = await this.coll.getSummary();
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.summary.set(res);
       this.text.set(res.text ?? '');
     } catch {
+      if (token !== this.loadToken || this.destroyRef.destroyed) return;
       this.loadError.set(true);
       this.notice.set({ tone: 'danger', text: $localize`:@@collection.dbError:Impossible de charger votre collection.` });
     } finally {
-      this.loading.set(false);
+      if (token === this.loadToken && !this.destroyRef.destroyed) {
+        this.loading.set(false);
+      }
     }
   }
 

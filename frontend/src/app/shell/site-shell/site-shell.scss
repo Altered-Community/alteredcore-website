@@ -41,7 +41,7 @@
 .ac-pwa-toast {
   position: fixed;
   right: var(--ac-space-4);
-  bottom: var(--ac-space-4);
+  bottom: calc(var(--ac-space-4) + env(safe-area-inset-bottom, 0px) + var(--ac-pwa-bottom-offset, 0px));
   z-index: var(--ac-z-toast);
   display: flex;
   align-items: flex-start;
@@ -52,6 +52,8 @@
   border-radius: var(--ac-radius-card);
   background: var(--ac-color-surface);
   box-shadow: var(--ac-shadow-dialog);
+  opacity: 1;
+  transform: none;
 }
 
 .ac-pwa-toast-icon {

@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { Observable, catchError, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, throwError, toArray } from 'rxjs';
+import { Observable, catchError, finalize, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, throwError, toArray } from 'rxjs';
 import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { AbilityRef } from './card-filters';
@@ -241,6 +241,8 @@ export class CardCatalogService {
   private heroes$?: Observable<HeroGroup[]>;
   /** Unique faces fetched this session, by `locale|reference` (bounded LRU). */
   private readonly faces = new LruCache<string, Card>(FACES_CACHE_SIZE);
+  /** In-flight `uniqueFaces()` batch requests keyed by `locale|sortedRefs`. */
+  private readonly facesInFlight = new Map<string, Observable<Map<string, Card>>>();
 
   /** True when the unified search API (`uniquesApiUrl`) is configured. */
   get supportsUnified(): boolean {
@@ -346,13 +348,26 @@ export class CardCatalogService {
     };
     const missing = [...new Set(normalized.filter(({ norm }) => !this.faces.has(`${locale}|${norm}`)).map(({ norm }) => norm))];
     if (!missing.length) return of(known());
-    return this.batch(missing, locale).pipe(
-      map((full) => {
-        full.forEach((c) => this.faces.set(`${locale}|${c.reference.trim().toUpperCase()}`, c));
-        return known();
-      }),
-      catchError(() => of(known())),
-    );
+    const flightKey = `${locale}|${missing.slice().sort().join(',')}`;
+    let batch$ = this.facesInFlight.get(flightKey);
+    if (!batch$) {
+      batch$ = this.batch(missing, locale).pipe(
+        map((full) => {
+          const fetched = new Map<string, Card>();
+          for (const c of full) {
+            const norm = c.reference.trim().toUpperCase();
+            this.faces.set(`${locale}|${norm}`, c);
+            fetched.set(norm, c);
+          }
+          return fetched;
+        }),
+        catchError(() => of(new Map<string, Card>())),
+        finalize(() => this.facesInFlight.delete(flightKey)),
+        shareReplay({ bufferSize: 1, refCount: true }),
+      );
+      this.facesInFlight.set(flightKey, batch$);
+    }
+    return batch$.pipe(map(() => known()));
   }
 
   /** All heroes (36 groups), cached for the session (primary `/api/v2/search?cardType[]=HERO`, CardApi fallback). */

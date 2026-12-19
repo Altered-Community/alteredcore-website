@@ -10,8 +10,8 @@
       #trigger
       type="button"
       class="ac-listbox__trigger"
-      role="combobox"
-      aria-haspopup="listbox"
+      [attr.role]="open() && withSearch() ? null : 'combobox'"
+      [attr.aria-haspopup]="open() && withSearch() ? null : 'listbox'"
       [id]="id"
       [disabled]="isDisabled()"
       [attr.aria-expanded]="open()"
@@ -21,7 +21,7 @@
       [attr.aria-required]="required() || null"
       [attr.aria-invalid]="invalid() || null"
       [attr.aria-describedby]="describedBy() || null"
-      [attr.aria-activedescendant]="activeId()"
+      [attr.aria-activedescendant]="open() && withSearch() && searchFocused() ? null : activeId()"
       (click)="toggle()"
       (keydown)="onTriggerKey($event)"
       (focusout)="onFocusOut($event)"
@@ -68,6 +68,8 @@
           [acTextValue]="query()"
           (input)="setQuery(search.value)"
           (keydown)="onSearchKey($event)"
+          (focus)="searchFocused.set(true)"
+          (blur)="searchFocused.set(false)"
         />
       </div>
     }

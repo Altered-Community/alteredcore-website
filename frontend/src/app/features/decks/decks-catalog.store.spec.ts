@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthSession } from '../../core/auth/auth.service';
+import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { GuestDeckService } from '../shared/domain/guest-deck.service';
 import { DecksCatalogStore } from './decks-catalog.store';
 
@@ -27,6 +28,7 @@ describe('DecksCatalogStore', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
     auth = new TestAuthSession();
     TestBed.configureTestingModule({
       providers: [DecksCatalogStore, provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: auth }],
@@ -35,7 +37,10 @@ describe('DecksCatalogStore', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
 
   it('loads account decks and performs optimistic like toggle with rollback on error', async () => {
     TestBed.tick();

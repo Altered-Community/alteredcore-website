@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { AcUniqueSnapshot } from './unique-snapshot';
+import { AcUniqueSnapshot } from '../../../ui/metier/unique-card/unique-snapshot';
 
 describe('AcUniqueSnapshot', () => {
   afterEach(() => vi.restoreAllMocks());

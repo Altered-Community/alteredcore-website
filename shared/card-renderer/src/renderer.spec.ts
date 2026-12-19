@@ -29,6 +29,8 @@ import {
   needsAdobeRgbToSrgbCorrection,
   pickCanonicalCommon,
   qrModules,
+  qrVersion,
+  fetchCardBatched,
   registerAlteredCardElement,
   renderCardElement,
   selectFrameType,
@@ -593,12 +595,13 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     });
     const coreArt = coreCard.element.querySelector('.ac-card-art-img') as HTMLImageElement;
     coreArt.dispatchEvent(new Event('load'));
-    const filterSvg = coreCard.element.querySelector('.ac-card-color-filter');
+    const filterSvg = document.getElementById('ac-cr-adobe-rgb-defs');
     const filterEl = filterSvg?.querySelector('filter');
     expect(filterEl).not.toBeNull();
     expect(filterEl?.getAttribute('color-interpolation-filters')).toBe('linearRGB');
     const filterId = filterEl?.getAttribute('id');
-    expect(filterId).toMatch(/^ac-cr-adobe-\d+$/);
+    expect(filterId).toBe('ac-cr-adobe-rgb');
+    expect(coreCard.element.querySelector('.ac-card-color-filter')).toBeNull();
     expect(coreArt.style.filter).toContain(`#${filterId}`);
     expect(coreCard.element.dataset['artColorFix']).toBe('adobe-rgb');
     expect(coreCard.element.querySelector('div, p, ul, li, button')).toBeNull();
@@ -935,5 +938,62 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     );
     expect(fallbackArt.artConfig).toEqual({ zoom: 1.25 });
     expect(toCardRenderDataFromApi(null, null, null).reference).toBe('');
+  });
+});
+
+describe('Hardening regressions', () => {
+  it('uses UTF-8 byte sizing and overflow fallback in qrVersion()/qrModules()', () => {
+    expect(qrVersion('a'.repeat(10))).toBe(1);
+    expect(qrVersion('é'.repeat(10))).toBe(2);
+    expect(qrModules('X'.repeat(300))).toEqual({ size: 0, path: '' });
+    expect(qrModules('😀'.repeat(120))).toEqual({ size: 0, path: '' });
+
+    const first = qrModules('ALT_CORE_B_AX_01_U_1');
+    expect(first.size).toBeGreaterThan(0);
+    // Touch-on-hit keeps it alive past 500 other entries
+    for (let i = 0; i < 499; i++) {
+      qrModules(`ALT_CORE_B_AX_01_U_${2000 + i}`);
+    }
+    expect(qrModules('ALT_CORE_B_AX_01_U_1')).toBe(first);
+    // Adding one more evicts the least-recently-used key (2000), not ALT_CORE_B_AX_01_U_1
+    qrModules('ALT_CORE_B_AX_01_U_9999');
+    expect(qrModules('ALT_CORE_B_AX_01_U_1')).toBe(first);
+  });
+
+  it('does not permanently cache null fetch failures in fetchCardBatched()', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
+      .mockResolvedValueOnce({ ok: false, status: 404 } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ reference: 'ALT_CORE_B_AX_01_C', name: 'Retry OK' }),
+      } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const first = await fetchCardBatched('ALT_CORE_B_AX_01_C', { fetchMode: 'single', apiUrl: 'https://test.local' });
+      expect(first).toBeNull();
+      const second = await fetchCardBatched('ALT_CORE_B_AX_01_C', { fetchMode: 'single', apiUrl: 'https://test.local' });
+      expect(second?.reference).toBe('ALT_CORE_B_AX_01_C');
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('suppresses onArtStatus and onReady callbacks after cleanup()', async () => {
+    const onArtStatus = vi.fn();
+    const onReady = vi.fn();
+    const handle = renderCardElement(
+      { reference: 'ALT_CORE_B_AX_04_C', name: 'Test', cardType: { reference: 'CHARACTER', name: 'Character' } },
+      { onArtStatus, onReady },
+    );
+    const art = handle.element.querySelector('.ac-card-art-img') as HTMLImageElement;
+    handle.cleanup();
+    art.dispatchEvent(new Event('load'));
+    await handle.ready;
+    expect(onArtStatus).not.toHaveBeenCalled();
+    expect(onReady).not.toHaveBeenCalled();
   });
 });

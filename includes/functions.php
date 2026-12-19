@@ -6,10 +6,90 @@ require_once __DIR__ . '/service-client.php';
 require_once __DIR__ . '/auth-session.php';
 
 /**
+ * Returns true when `$ip` matches any exact IP or CIDR entry in `$allowlist`.
+ *
+ * @param array<int, string> $allowlist
+ */
+function acIpMatchesAllowlist(string $ip, array $allowlist): bool {
+    $ipBin = @inet_pton(trim($ip));
+    if ($ipBin === false) {
+        return false;
+    }
+    $ipLen = strlen($ipBin);
+    foreach ($allowlist as $entry) {
+        $entry = trim($entry);
+        if ($entry === '') continue;
+        if (strpos($entry, '/') === false) {
+            $entryBin = @inet_pton($entry);
+            if ($entryBin !== false && $entryBin === $ipBin) {
+                return true;
+            }
+            continue;
+        }
+        [$net, $bitsStr] = explode('/', $entry, 2);
+        if (!ctype_digit($bitsStr)) continue;
+        $netBin = @inet_pton(trim($net));
+        if ($netBin === false || strlen($netBin) !== $ipLen) continue;
+        $bits = (int)$bitsStr;
+        $maxBits = $ipLen * 8;
+        if ($bits < 0 || $bits > $maxBits) continue;
+        $fullBytes = intdiv($bits, 8);
+        $remBits = $bits % 8;
+        if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($netBin, 0, $fullBytes)) {
+            continue;
+        }
+        if ($remBits > 0) {
+            $mask = (0xFF << (8 - $remBits)) & 0xFF;
+            if ((ord($ipBin[$fullBytes]) & $mask) !== (ord($netBin[$fullBytes]) & $mask)) {
+                continue;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Returns the configured `TRUSTED_PROXIES` list as normalized strings, or `[]` when unset/empty.
+ *
+ * @return array<int, string>
+ */
+function acTrustedProxies(): array {
+    if (!defined('TRUSTED_PROXIES')) {
+        return [];
+    }
+    $raw = is_array(TRUSTED_PROXIES)
+        ? TRUSTED_PROXIES
+        : explode(',', (string)TRUSTED_PROXIES);
+    $out = [];
+    foreach ($raw as $entry) {
+        $trimmed = trim((string)$entry);
+        if ($trimmed !== '') {
+            $out[] = $trimmed;
+        }
+    }
+    return $out;
+}
+
+/**
+ * True when forwarding headers from `REMOTE_ADDR` may be trusted.
+ * When `TRUSTED_PROXIES` is unset/empty, preserves legacy behavior (returns true).
+ */
+function acShouldTrustForwardedHeaders(?string $remoteAddr = null): bool {
+    $proxies = acTrustedProxies();
+    if ($proxies === []) {
+        return true;
+    }
+    $ip = $remoteAddr ?? (is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '');
+    return $ip !== '' && acIpMatchesAllowlist($ip, $proxies);
+}
+
+/**
  * True when the *original* request is HTTPS, honouring a TLS-terminating reverse
  * proxy / load balancer (which makes PHP see a plain-HTTP connection).
  * Checks, in order: a FORCE_HTTPS config override, the direct HTTPS flag, the
- * X-Forwarded-Proto / X-Forwarded-Ssl proxy headers, then the 443 port.
+ * X-Forwarded-Proto / X-Forwarded-Ssl proxy headers (gated by optional TRUSTED_PROXIES),
+ * then the 443 port.
  *
  * Used to build correct absolute URLs (e.g. the Keycloak redirect_uri) and to set
  * the `secure` flag on cookies when behind a proxy.
@@ -21,15 +101,17 @@ function request_is_https(): bool {
     if (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') {
         return true;
     }
-    $xfProto = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '';
-    if ($xfProto !== '') {
-        // May be a comma-separated chain ("https, http") — the first hop is the client's.
-        if (strtolower(trim(explode(',', $xfProto)[0])) === 'https') {
+    if (acShouldTrustForwardedHeaders()) {
+        $xfProto = $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '';
+        if ($xfProto !== '') {
+            // May be a comma-separated chain ("https, http") — the first hop is the client's.
+            if (strtolower(trim(explode(',', $xfProto)[0])) === 'https') {
+                return true;
+            }
+        }
+        if (strtolower($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '') === 'on') {
             return true;
         }
-    }
-    if (strtolower($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '') === 'on') {
-        return true;
     }
     return ($_SERVER['SERVER_PORT'] ?? '') === '443';
 }
@@ -37,6 +119,42 @@ function request_is_https(): bool {
 /** Scheme ('https' or 'http') of the original request — see request_is_https(). */
 function request_scheme(): string {
     return request_is_https() ? 'https' : 'http';
+}
+
+/**
+ * Canonical origin (`scheme://host[:port]`) safe against Host header injection.
+ * Prefers validated `SITE_URL`, then validates `$_SERVER['HTTP_HOST']` against a strict
+ * RFC host[:port] regex (and optional `TRUSTED_HOSTS` allowlist), falling back to `localhost`.
+ */
+function acCanonicalOrigin(): string {
+    if (defined('SITE_URL')) {
+        $cfg = trim((string)SITE_URL);
+        if ($cfg !== '' && preg_match('#^(https?)://([^/?\#]+)#i', $cfg, $m) === 1 && filter_var($cfg, FILTER_VALIDATE_URL) !== false) {
+            return strtolower($m[1]) . '://' . $m[2];
+        }
+    }
+    $scheme  = request_scheme();
+    $rawHost = is_string($_SERVER['HTTP_HOST'] ?? null) ? trim($_SERVER['HTTP_HOST']) : '';
+    $hostOk  = $rawHost !== ''
+        && preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|\[[0-9a-f:]+\])(?::(\d{1,5}))?$/i', $rawHost, $hm) === 1
+        && (empty($hm[1]) || ((int)$hm[1] >= 1 && (int)$hm[1] <= 65535));
+    if ($hostOk && defined('TRUSTED_HOSTS')) {
+        $rawList = is_array(TRUSTED_HOSTS)
+            ? TRUSTED_HOSTS
+            : explode(',', (string)TRUSTED_HOSTS);
+        $trusted = [];
+        foreach ($rawList as $entry) {
+            $e = strtolower(trim((string)$entry));
+            if ($e !== '') {
+                $trusted[] = $e;
+            }
+        }
+        if ($trusted !== []) {
+            $hostOnly = strtolower((string)preg_replace('/:\d+$/', '', $rawHost));
+            $hostOk = in_array(strtolower($rawHost), $trusted, true) || in_array($hostOnly, $trusted, true);
+        }
+    }
+    return $scheme . '://' . ($hostOk ? $rawHost : 'localhost');
 }
 
 
@@ -239,7 +357,7 @@ function validateSvgUpload(string $svg): bool {
         return false;
     }
     $maxBytes = defined('UPLOAD_MAX_SIZE_SVG') ? (int)UPLOAD_MAX_SIZE_SVG : 2 * 1024 * 1024;
-    if (strlen($svg) > max($maxBytes, 2 * 1024 * 1024)) {
+    if ($maxBytes > 0 && strlen($svg) > $maxBytes) {
         return false;
     }
     // Strip UTF-8 BOM if present.
@@ -440,13 +558,32 @@ function initLang(): void {
         } catch (Exception $e) { /* ignore */ }
     }
 
-    // Fall back to browser language header
-    $accept   = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '';
-    $detected = DEFAULT_LANG;
-    foreach (['fr', 'es', 'it', 'de'] as $_bl) {
-        if (stripos($accept, $_bl) !== false) { $detected = $_bl; break; }
+    // Fall back to browser language header (RFC 9110 q-weighted negotiation)
+    $accept    = (string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '');
+    $supported = ['en', 'fr', 'es', 'it', 'de'];
+    $bestLang  = DEFAULT_LANG;
+    $bestQ     = -1.0;
+    if ($accept !== '') {
+        foreach (explode(',', $accept) as $part) {
+            $part = trim($part);
+            if ($part === '') continue;
+            $pieces  = explode(';', $part);
+            $primary = explode('-', strtolower(trim($pieces[0])))[0];
+            $q       = 1.0;
+            for ($i = 1, $n = count($pieces); $i < $n; $i++) {
+                if (preg_match('/^\s*q\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*$/i', $pieces[$i], $qm) === 1) {
+                    $q = (float)$qm[1];
+                    break;
+                }
+            }
+            if ($q <= 0.0) continue;
+            if (in_array($primary, $supported, true) && $q > $bestQ) {
+                $bestQ    = $q;
+                $bestLang = $primary;
+            }
+        }
     }
-    $_SESSION['lang'] = $detected;
+    $_SESSION['lang'] = $bestLang;
 }
 
 function getLang(): string {
@@ -1177,6 +1314,7 @@ function kcSilentSsoRedirect(): void {
     if (($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') !== 'document' || ($_SERVER['HTTP_SEC_FETCH_MODE'] ?? '') !== 'navigate') return;
     if (!empty($_SERVER['HTTP_SEC_PURPOSE']) || !empty($_SERVER['HTTP_PURPOSE'])) return; // prefetch / prerender
     if (!empty($_COOKIE['ac_sso_checked']) || empty($_COOKIE[session_name()])) return;
+    if (adminSessionIsValid()) return;
     if (kcIsLoggedIn()) return;
 
     setcookie('ac_sso_checked', '1', [
@@ -1246,9 +1384,15 @@ function getFooterLinks(): array {
             "SELECT id, label_{$lang} AS label, url, icon, column_num FROM {footer_links} ORDER BY sort_order, id"
         ))->fetchAll();
         foreach ($rows as &$row) {
-            $row['url'] = resolveUrlLang($row['url']);
-            if ($row['url'] !== '' && !preg_match('#^https?://#i', $row['url'])) {
-                $row['url'] = BASE_URL . '/' . ltrim($row['url'], '/');
+            $row['url'] = resolveUrlLang((string)$row['url']);
+            $u = $row['url'];
+            if (
+                $u !== ''
+                && $u[0] !== '#'
+                && !preg_match('#^(?:https?://|mailto:|//)#i', $u)
+                && (BASE_URL === '' || ($u !== BASE_URL && strpos($u, BASE_URL . '/') !== 0))
+            ) {
+                $row['url'] = BASE_URL . '/' . ltrim($u, '/');
             }
         }
         unset($row);

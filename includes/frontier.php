@@ -20,15 +20,33 @@ function uniquesFrontierFormat(): string {
     $id   = function_exists('getSetting') ? trim((string) getSetting('uniques_frontier_format', 'frontier')) : 'frontier';
     $base = defined('CARDAPI_URL') ? rtrim((string) CARDAPI_URL, '/') : '';
     if ($base !== '' && function_exists('getSetting') && function_exists('saveSetting') && time() - (int) getSetting('uniques_frontier_format_synced_at', '0') >= 300) {
-        try {
-            saveSetting('uniques_frontier_format_synced_at', (string) time());
-            $season = cardApiFrontierSeason($base);
-            if ($season !== null && $season !== $id) {
-                saveSetting('uniques_frontier_format', $season);
-                $id = $season;
+        $lockKey = md5((defined('DB_PREFIX') ? (string)DB_PREFIX : '') . '|' . $base);
+        $lockPath = sys_get_temp_dir() . '/ac_frontier_sync_' . $lockKey . '.lock';
+        $fh = @fopen($lockPath, 'c');
+        $locked = $fh !== false && @flock($fh, LOCK_EX | LOCK_NB);
+        if ($fh === false || $locked) {
+            try {
+                // Re-check timestamp after acquiring lock so concurrent requests never double-sync.
+                if (time() - (int) getSetting('uniques_frontier_format_synced_at', '0') >= 300) {
+                    saveSetting('uniques_frontier_format_synced_at', (string) time());
+                    $season = cardApiFrontierSeason($base);
+                    if ($season !== null && $season !== $id) {
+                        saveSetting('uniques_frontier_format', $season);
+                        $id = $season;
+                    }
+                }
+            } catch (Exception $e) {
+                error_log('[frontier] season not synced from CardApi: ' . $e->getMessage());
+            } finally {
+                if ($fh !== false) {
+                    if ($locked) {
+                        @flock($fh, LOCK_UN);
+                    }
+                    @fclose($fh);
+                }
             }
-        } catch (Exception $e) {
-            error_log('[frontier] season not synced from CardApi: ' . $e->getMessage());
+        } elseif ($fh !== false) {
+            @fclose($fh);
         }
     }
     return $resolved = isUniquesFormatId($id) ? $id : 'frontier';
@@ -38,17 +56,17 @@ function uniquesFrontierFormat(): string {
 function cardApiFrontierSeason(string $cardApiBase): ?string {
     require_once __DIR__ . '/service-client.php';
     $res = AcServiceClient::default()->send(new AcHttpRequest(
-        'GET',
-        rtrim($cardApiBase, '/') . '/api/formats/frontier/current-season',
-        ['Accept: application/json'],
-        null,
-        3,
-        2,
-        false,
-        null,
-        null,
-        false,
-        false
+        method: 'GET',
+        url: rtrim($cardApiBase, '/') . '/api/formats/frontier/current-season',
+        headers: ['Accept: application/json'],
+        body: null,
+        timeout: 3,
+        connectTimeout: 2,
+        followLocation: false,
+        userId: null,
+        bearerToken: null,
+        retryOn401: false,
+        releaseSessionLock: true
     ));
     $data = $res->status === 200 ? $res->json() : null;
     $id   = is_array($data) ? trim((string) ($data['allowlistId'] ?? '')) : '';

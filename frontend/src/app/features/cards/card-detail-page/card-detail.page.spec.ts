@@ -20,6 +20,8 @@ import { filtersFromParams } from '../../shared/domain/search-url';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { CardDetailPage } from './card-detail.page';
 
+const emptyFormatsStub = { loaded: signal(true), error: signal(false), rulesFor: () => null, retry: () => undefined };
+
 describe('CardDetailPage', () => {
   beforeEach(() => {
     const script = document.createElement('script');
@@ -76,6 +78,7 @@ describe('CardDetailPage', () => {
         provideHttpClientTesting(),
         { provide: DOCUMENT, useValue: document },
         { provide: CardCatalogService, useValue: catalogStub },
+        { provide: FormatsService, useValue: emptyFormatsStub },
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: 'ALT_CORE_B_AX_04_C' })) } },
       ],
     });
@@ -140,6 +143,7 @@ describe('CardDetailPage', () => {
         provideHttpClientTesting(),
         { provide: DOCUMENT, useValue: document },
         { provide: CardCatalogService, useValue: catalogStub },
+        { provide: FormatsService, useValue: emptyFormatsStub },
         { provide: ActivatedRoute, useValue: { queryParamMap: queryParams$.asObservable() } },
       ],
     });
@@ -1201,6 +1205,7 @@ describe('CardDetailPage', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
         { provide: DOCUMENT, useValue: document },
         {
           provide: CardCatalogService,
@@ -1268,6 +1273,7 @@ describe('CardDetailPage', () => {
         provideHttpClientTesting(),
         { provide: DOCUMENT, useValue: document },
         { provide: CardCatalogService, useValue: catalogStub },
+        { provide: FormatsService, useValue: emptyFormatsStub },
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: 'ALT_CORE_B_AX_04_C' })) } },
       ],
     });
@@ -1325,6 +1331,7 @@ describe('CardDetailPage', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
         { provide: DOCUMENT, useValue: document },
         {
           provide: CardCatalogService,
@@ -1427,6 +1434,7 @@ describe('CardDetailPage', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
         { provide: DOCUMENT, useValue: document },
         {
           provide: CardCatalogService,
@@ -1468,6 +1476,7 @@ describe('CardDetailPage', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
         { provide: DOCUMENT, useValue: document },
         {
           provide: CardCatalogService,
@@ -1520,6 +1529,7 @@ describe('CardDetailPage', () => {
           provideRouter([]),
           provideHttpClient(),
           provideHttpClientTesting(),
+          { provide: FormatsService, useValue: emptyFormatsStub },
           { provide: DOCUMENT, useValue: document },
           {
             provide: CardCatalogService,

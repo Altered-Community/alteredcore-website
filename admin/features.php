@@ -177,10 +177,15 @@ foreach ($features as $id => $def) {
                         <div class="d-flex flex-wrap gap-1 align-items-center">
                             <?php if (!empty($row['pages'])): ?>
                                 <?php foreach ($row['pages'] as $pg):
-                                    $slug     = (string)$pg['slug'];
-                                    $isHidden = isset($hiddenSlugSet[$slug]);
+                                    $slug      = (string)$pg['slug'];
+                                    $isHidden  = isset($hiddenSlugSet[$slug]);
+                                    $adminOnly = !empty($pg['admin_only']);
                                 ?>
-                                    <?php if ($isActive): ?>
+                                    <?php if ($adminOnly): ?>
+                                    <span class="ac-badge" title="Admin-only page">
+                                        /<?= h($slug) ?> · admin
+                                    </span>
+                                    <?php elseif ($isActive): ?>
                                     <a href="<?= BASE_URL ?>/pages/<?= h($slug) ?>" target="_blank"
                                        class="ac-badge<?= $isHidden ? '' : ' ac-badge--blue' ?>"
                                        title="<?= h($slug . ($isHidden ? ' (hidden in Pages)' : '')) ?>">

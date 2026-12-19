@@ -1,7 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { isCardsListUrl } from '../../../core/router/list-reuse.strategy';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcAppBar, attachScrollPreservation } from '../../../ui/nav';
-import { isCardsListUrl } from '../../decks/decks-list-reuse';
 import { CardSearchStore } from '../../search/card-search.store';
 import { CardSearch } from '../../search/card-search/card-search';
 
@@ -19,11 +19,16 @@ import { CardSearch } from '../../search/card-search/card-search';
 export class CardsPage {
   protected readonly bp = inject(AcBreakpointService);
   private readonly search = inject(CardSearchStore);
+  protected readonly active = signal(true);
 
   constructor() {
     attachScrollPreservation({
       isTargetUrl: isCardsListUrl,
-      onLeave: () => this.search.setWantMore(false),
+      onLeave: () => {
+        this.active.set(false);
+        this.search.setWantMore(false);
+      },
+      onReturn: () => this.active.set(true),
     });
   }
 }

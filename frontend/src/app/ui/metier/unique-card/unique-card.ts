@@ -12,7 +12,8 @@ import {
   viewChild,
   type OnDestroy,
 } from '@angular/core';
-import type { CardRenderData, RenderedCardHandle } from '@ac/card-renderer';
+import type { CardRenderData } from '@ac/card-renderer';
+import type { RenderedCardHandle } from '@ac/card-renderer/dom';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { localizedText, type Card } from '../card-models';
@@ -88,7 +89,7 @@ function toUniqueRenderData(c: Card, flavorText: string | null): CardRenderData 
 @Component({
   selector: 'ac-unique-card',
   host: {
-    '[attr.aria-hidden]': "decorative() ? 'true' : null",
+    '[attr.aria-hidden]': "isDecorative() ? 'true' : null",
     '(pointerenter)': 'prepareSnapshot()',
     '(pointerdown)': 'prepareSnapshot()',
     '(contextmenu)': 'prepareSnapshot()',
@@ -109,11 +110,22 @@ export class AcUniqueCard implements OnDestroy {
   readonly locale = input<string | null>(null);
   readonly flavorText = input<string | null>(null);
   readonly eager = input(false);
-  /** True when nested inside an interactive `<button>` so inner roles (`list`/`listitem`/`img`) stay hidden from a11y trees. */
-  readonly decorative = input(false);
+  /** True when nested inside an interactive `<button>` so inner roles (`list`/`listitem`/`img`) stay hidden from a11y trees. Auto-detected when unset. */
+  readonly decorative = input<boolean | undefined>(undefined);
+
+  protected readonly isDecorative = computed(() => {
+    const explicit = this.decorative();
+    if (explicit !== undefined) return explicit;
+    return Boolean(this.host.nativeElement.closest('button, a[href], [role="button"]'));
+  });
 
   private readonly effectiveLocale = computed(() => this.locale() ?? cardLocale());
   private readonly renderData = computed(() => toUniqueRenderData(this.card(), this.flavorText()));
+
+  /** Structural render key: avoids tearing down and remounting the stage for equivalent card payloads. */
+  private readonly renderKey = computed(() =>
+    JSON.stringify([this.effectiveLocale(), this.eager(), this.renderData()]),
+  );
 
   /** What the face prints: a card whose effect, faction, or flavor arrives later invalidates its cached snapshot. */
   private readonly snapshotKey = computed(() => {
@@ -140,6 +152,8 @@ export class AcUniqueCard implements OnDestroy {
 
   protected readonly snapshot = linkedSignal<string, string | null>({ source: this.snapshotKey, computation: () => null });
   private activeHandle: RenderedCardHandle | null = null;
+  private activeRenderKey: string | null = null;
+  private activeStageEl: HTMLElement | null = null;
   private acquiredKey: string | null = null;
   private drawingKey: string | null = null;
   private observer?: IntersectionObserver;
@@ -148,11 +162,15 @@ export class AcUniqueCard implements OnDestroy {
   constructor() {
     effect(() => {
       const container = this.stageHost()?.nativeElement;
+      const key = this.renderKey();
       const data = this.renderData();
       const locale = this.effectiveLocale();
       const eager = this.eager();
 
       if (!container) return;
+      if (this.activeHandle && this.activeRenderKey === key && this.activeStageEl === container) {
+        return;
+      }
 
       this.activeHandle?.cleanup();
       this.activeHandle = null;
@@ -162,6 +180,8 @@ export class AcUniqueCard implements OnDestroy {
         eager,
       });
       this.activeHandle = handle;
+      this.activeRenderKey = key;
+      this.activeStageEl = container;
 
       if (eager) {
         void handle.ready.then(() => {

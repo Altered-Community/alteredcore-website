@@ -145,6 +145,8 @@ export class CardSearch {
   readonly lockedSource = input<CardSource | null>(null);
   /** Hides the `<ac-tabs>` source switcher when embedded on a single-source page. */
   readonly hideTabs = input<boolean>(false);
+  /** False while a kept-alive host (`CardsPage`) is detached via `RouteReuseStrategy`. */
+  readonly active = input(true);
   /** The remembered tab has been put back in the URL (once per deck `memoryKey`). */
   private restoredSource = false;
   /** Remembered source currently being restored via async router navigation (prevents intermediate `'all'` configure). */
@@ -276,6 +278,13 @@ export class CardSearch {
 
   constructor() {
     effect(() => {
+      if (!this.active()) {
+        untracked(() => this.clearApplyTimer());
+      }
+    });
+
+    effect(() => {
+      if (!this.active()) return;
       const source = this.source();
       const faction = this.faction();
       const format = this.format();
@@ -362,6 +371,7 @@ export class CardSearch {
 
     // Card browser: the filters applied go in the URL (reload, shared link); user changes push history for Back/Forward.
     effect(() => {
+      if (!this.active()) return;
       const filters = this.search.filters();
       const source = this.search.source();
       if (!this.browse() || !this.search.configured()) return;
@@ -407,7 +417,7 @@ export class CardSearch {
     let measuring = 0;
     let readyFrame = 0;
     const measureDrawer = () => {
-      if (this.bp.compact()) return;
+      if (!this.active() || this.bp.compact()) return;
       // Card browser: the source tabs stick above the panel, which sits under them.
       const tabs = host.querySelector<HTMLElement>('ac-tabs');
       host.style.setProperty('--app-tabs-height', tabs ? `${tabs.offsetHeight}px` : '0px');
@@ -417,6 +427,7 @@ export class CardSearch {
       host.style.setProperty('--app-filters-offset', `${Math.max(0, Math.round(below))}px`);
     };
     const onScroll = () => {
+      if (!this.active()) return;
       const next = window.scrollY > 170;
       if (next !== this.condensed()) this.condensed.set(next);
       // The desktop filters panel ends at the bottom of the window: its height leaves out how far it still sits below

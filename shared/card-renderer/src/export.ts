@@ -56,7 +56,8 @@ export function buildEmbeddedFontCss(assetsBaseUrl = '/assets/card-renderer'): P
   const existing = fontCssCache.get(base);
   if (existing) return existing;
 
-  const promise = (async () => {
+  let promise!: Promise<string>;
+  promise = (async () => {
     const [reg, bold, italic, icons, sym] = await Promise.all([
       inlineFontDataUrl(`${base}/fonts/HapticPro-Regular.woff2`, 'font/woff2'),
       inlineFontDataUrl(`${base}/fonts/HapticPro-Extrabold.woff2`, 'font/woff2'),
@@ -65,6 +66,9 @@ export function buildEmbeddedFontCss(assetsBaseUrl = '/assets/card-renderer'): P
       inlineFontDataUrl(`${base}/fonts/NotoSansSymbols-circled.woff2`, 'font/woff2'),
     ]);
     if (!reg && !bold && !italic && !icons && !sym) {
+      if (fontCssCache.get(base) === promise) {
+        fontCssCache.delete(base);
+      }
       return buildFontFaceCss(base);
     }
     const rules: string[] = [];
@@ -87,7 +91,12 @@ export function buildEmbeddedFontCss(assetsBaseUrl = '/assets/card-renderer'): P
   })();
 
   fontCssCache.set(base, promise);
-  return promise;
+  return promise.catch((err) => {
+    if (fontCssCache.get(base) === promise) {
+      fontCssCache.delete(base);
+    }
+    throw err;
+  });
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -100,9 +109,16 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-const ADOBE_LINEAR_LUT = new Float32Array(256);
-for (let i = 0; i < 256; i++) {
-  ADOBE_LINEAR_LUT[i] = Math.pow(i / 255, 563 / 256);
+let adobeLinearLut: Float32Array | null = null;
+function getAdobeLinearLut(): Float32Array {
+  if (!adobeLinearLut) {
+    const lut = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      lut[i] = Math.pow(i / 255, 563 / 256);
+    }
+    adobeLinearLut = lut;
+  }
+  return adobeLinearLut;
 }
 
 function linearToSrgbByte(v: number): number {
@@ -115,13 +131,14 @@ function linearToSrgbByte(v: number): number {
 function convertCanvasAdobeRgbToSrgb(canvas: HTMLCanvasElement): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  const lut = getAdobeLinearLut();
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const d = imgData.data;
   for (let i = 0; i < d.length; i += 4) {
     if (d[i + 3] === 0) continue;
-    const r = ADOBE_LINEAR_LUT[d[i]];
-    const g = ADOBE_LINEAR_LUT[d[i + 1]];
-    const b = ADOBE_LINEAR_LUT[d[i + 2]];
+    const r = lut[d[i]];
+    const g = lut[d[i + 1]];
+    const b = lut[d[i + 2]];
     d[i] = linearToSrgbByte(1.3983 * r - 0.3983 * g);
     d[i + 1] = linearToSrgbByte(g);
     d[i + 2] = linearToSrgbByte(-0.0429 * g + 1.0429 * b);
@@ -291,25 +308,32 @@ async function prepareExportArtwork(
   const assetQuality = options.assetWebpQuality ?? 0.92;
 
   const { img, cleanup: cleanupArt, adobeRgbSource } = await resolveArtworkImage(card, options, assetsBase);
-  let assetCanvas: HTMLCanvasElement;
-  let assetDataUrl: string;
+  let assetCanvas: HTMLCanvasElement | null = null;
+  let heroCanvas: HTMLCanvasElement | null = null;
   try {
     assetCanvas = drawTransformedArtwork(img, bg, CARD_WIDTH, CARD_HEIGHT);
     if (adobeRgbSource) {
       convertCanvasAdobeRgbToSrgb(assetCanvas);
     }
-    assetDataUrl = assetCanvas.toDataURL('image/png');
+    const assetDataUrl = assetCanvas.toDataURL('image/png');
+    const assetWebp = await canvasToBlob(assetCanvas, 'image/webp', assetQuality);
+    let heroWebp: Blob | undefined;
+    if ((card.cardType?.reference ?? '').trim().toUpperCase() === 'HERO') {
+      heroCanvas = extractHeroPortraitCanvas(assetCanvas);
+      heroWebp = await canvasToBlob(heroCanvas, 'image/webp', assetQuality);
+    }
+    return { assetDataUrl, assetWebp, ...(heroWebp ? { heroWebp } : {}) };
   } finally {
     cleanupArt();
+    if (heroCanvas) {
+      heroCanvas.width = 0;
+      heroCanvas.height = 0;
+    }
+    if (assetCanvas) {
+      assetCanvas.width = 0;
+      assetCanvas.height = 0;
+    }
   }
-
-  const assetWebp = await canvasToBlob(assetCanvas, 'image/webp', assetQuality);
-  let heroWebp: Blob | undefined;
-  if ((card.cardType?.reference ?? '').trim().toUpperCase() === 'HERO') {
-    const heroCanvas = extractHeroPortraitCanvas(assetCanvas);
-    heroWebp = await canvasToBlob(heroCanvas, 'image/webp', assetQuality);
-  }
-  return { assetDataUrl, assetWebp, ...(heroWebp ? { heroWebp } : {}) };
 }
 
 async function renderLocaleCardBlobs(
@@ -346,6 +370,8 @@ async function renderLocaleCardBlobs(
   host.appendChild(handle.element);
   document.body.appendChild(host);
 
+  let renderedCanvas: HTMLCanvasElement | null = null;
+  let jpgCanvas: HTMLCanvasElement | null = null;
   try {
     await handle.ready;
     if ('fonts' in document && document.fonts?.ready) {
@@ -356,7 +382,7 @@ async function renderLocaleCardBlobs(
     handle.relayout();
     await nextFrame();
 
-    const renderedCanvas = await toCanvas(handle.element, {
+    renderedCanvas = await toCanvas(handle.element, {
       width: CARD_WIDTH,
       height: CARD_HEIGHT,
       pixelRatio: 1,
@@ -366,7 +392,7 @@ async function renderLocaleCardBlobs(
 
     const sdWebp = await canvasToBlob(renderedCanvas, 'image/webp', sdQuality);
 
-    const jpgCanvas = document.createElement('canvas');
+    jpgCanvas = document.createElement('canvas');
     jpgCanvas.width = CARD_WIDTH;
     jpgCanvas.height = CARD_HEIGHT;
     const jctx = jpgCanvas.getContext('2d');
@@ -378,6 +404,14 @@ async function renderLocaleCardBlobs(
 
     return { sdWebp, hdJpg };
   } finally {
+    if (jpgCanvas) {
+      jpgCanvas.width = 0;
+      jpgCanvas.height = 0;
+    }
+    if (renderedCanvas) {
+      renderedCanvas.width = 0;
+      renderedCanvas.height = 0;
+    }
     handle.cleanup();
     host.remove();
   }

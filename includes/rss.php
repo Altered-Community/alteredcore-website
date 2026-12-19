@@ -1,5 +1,8 @@
 <?php
 
+require_once __DIR__ . '/safe-url.php';
+require_once __DIR__ . '/service-client.php';
+
 /**
  * Extract a named field from a SimpleXML RSS/Atom item.
  *
@@ -86,39 +89,11 @@ function extractRssField(\SimpleXMLElement $item, string $fieldName): ?string
 
 /**
  * True only when `$ip` is a globally routable public IPv4 or IPv6 address.
- * Blocks RFC 1918, loopback, link-local, RFC 6598 CGNAT (`100.64.0.0/10`), multicast,
- * reserved ranges, and IPv4-mapped IPv6 encodings (e.g. `::ffff:127.0.0.1`).
+ * Delegates to the shared SSRF helper in `includes/safe-url.php`.
  */
 function rssIsPublicIp(string $ip): bool
 {
-    $bin = @inet_pton($ip);
-    if ($bin === false) {
-        return false;
-    }
-    if (strlen($bin) === 16) {
-        // Check IPv4-mapped (::ffff:a.b.c.d) and legacy IPv4-compatible (::a.b.c.d) forms.
-        if (str_starts_with($bin, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff")
-            || (str_starts_with($bin, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00") && $bin !== str_repeat("\x00", 16) && $bin !== str_repeat("\x00", 15) . "\x01")
-        ) {
-            $mapped = @inet_ntop(substr($bin, 12, 4));
-            return is_string($mapped) && rssIsPublicIp($mapped);
-        }
-        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
-    }
-    if (strlen($bin) !== 4) {
-        return false;
-    }
-    $b0 = ord($bin[0]);
-    $b1 = ord($bin[1]);
-    // RFC 6598 Carrier-Grade NAT 100.64.0.0/10 (not excluded by PHP's NO_PRIV_RANGE | NO_RES_RANGE)
-    if ($b0 === 100 && $b1 >= 64 && $b1 <= 127) {
-        return false;
-    }
-    // RFC 2544 benchmarking 198.18.0.0/15, multicast/reserved >= 224.0.0.0, 0.0.0.0/8
-    if ($b0 === 0 || ($b0 === 198 && ($b1 === 18 || $b1 === 19)) || $b0 >= 224) {
-        return false;
-    }
-    return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+    return acIsPublicIp($ip);
 }
 
 /**
@@ -126,92 +101,11 @@ function rssIsPublicIp(string $ip): bool
  * Returns null if the scheme, host, port, or any resolved IP is disallowed or unresolvable.
  *
  * @param ?callable(string): string[] $dnsResolver Optional injectable resolver for tests.
- * @return ?array{url: string, host: string, port: int, ips: string[]}
+ * @return ?array{url: string, host: string, port: int, ips: string[], resolvePins: string[]}
  */
 function rssResolveSafeUrl(string $url, ?callable $dnsResolver = null): ?array
 {
-    $url = trim($url);
-    if ($url === '' || preg_match('/[\x00-\x1F\x7F\s]/', $url) === 1) {
-        return null;
-    }
-    $parts = parse_url($url);
-    if (!is_array($parts)) {
-        return null;
-    }
-    $scheme = strtolower((string)($parts['scheme'] ?? ''));
-    if ($scheme !== 'http' && $scheme !== 'https') {
-        return null;
-    }
-    if (isset($parts['user']) || isset($parts['pass'])) {
-        return null;
-    }
-    $rawHost = (string)($parts['host'] ?? '');
-    if ($rawHost === '') {
-        return null;
-    }
-    $host = strtolower(rtrim(trim($rawHost, '[]'), '.'));
-    if ($host === '') {
-        return null;
-    }
-
-    $port = isset($parts['port']) ? (int)$parts['port'] : ($scheme === 'https' ? 443 : 80);
-    if ($port !== 80 && $port !== 443) {
-        return null;
-    }
-
-    $isIp = filter_var($host, FILTER_VALIDATE_IP) !== false;
-    if (!$isIp) {
-        if ($host === 'localhost'
-            || str_ends_with($host, '.localhost')
-            || str_ends_with($host, '.local')
-            || str_ends_with($host, '.internal')
-            || str_ends_with($host, '.home.arpa')
-            || strpos($host, '.') === false
-        ) {
-            return null;
-        }
-        if ($dnsResolver !== null) {
-            $ips = array_values(array_filter(array_map('strval', $dnsResolver($host))));
-        } else {
-            $ips = [];
-            $records = @dns_get_record($host, DNS_A | DNS_AAAA);
-            if (is_array($records)) {
-                foreach ($records as $rec) {
-                    if (!empty($rec['ip']) && is_string($rec['ip'])) {
-                        $ips[] = $rec['ip'];
-                    } elseif (!empty($rec['ipv6']) && is_string($rec['ipv6'])) {
-                        $ips[] = $rec['ipv6'];
-                    }
-                }
-            }
-            if ($ips === []) {
-                $v4 = @gethostbynamel($host);
-                if (is_array($v4)) {
-                    $ips = $v4;
-                }
-            }
-        }
-    } else {
-        $ips = [$host];
-    }
-
-    $ips = array_values(array_unique($ips));
-    // Fail-closed: empty DNS result or ANY non-public resolved IP rejects the request.
-    if ($ips === []) {
-        return null;
-    }
-    foreach ($ips as $ip) {
-        if (!rssIsPublicIp($ip)) {
-            return null;
-        }
-    }
-
-    return [
-        'url'  => $url,
-        'host' => $host,
-        'port' => $port,
-        'ips'  => $ips,
-    ];
+    return acResolveSafeUrl($url, ['http', 'https'], [80, 443], false, $dnsResolver);
 }
 
 /**
@@ -234,66 +128,41 @@ function rssSanitizeItemUrl(?string $url): ?string
 }
 
 /**
- * SSRF-safe RSS HTTP fetch with pinned DNS (`CURLOPT_RESOLVE`), no redirects,
- * HTTP 2xx check, and strict response byte cap (default 2 MiB).
+ * SSRF-safe RSS HTTP fetch via AcServiceClient with pinned DNS (`CURLOPT_RESOLVE`),
+ * no redirects, HTTP 2xx check, and strict response byte cap (default 2 MiB).
  */
 function rssSafeHttpFetch(string $url, int $maxBytes = 2097152, int $timeout = 10, ?callable $dnsResolver = null): ?string
 {
     $resolved = rssResolveSafeUrl($url, $dnsResolver);
-    if ($resolved === null || !function_exists('curl_init')) {
+    if ($resolved === null) {
         return null;
     }
 
-    // Prefer first IPv4 (else first IPv6) for broad libcurl CURLOPT_RESOLVE compatibility.
-    $pinnedIp = $resolved['ips'][0];
-    foreach ($resolved['ips'] as $candidate) {
-        if (filter_var($candidate, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
-            $pinnedIp = $candidate;
-            break;
-        }
-    }
-    $resolveIp = strpos($pinnedIp, ':') !== false ? '[' . $pinnedIp . ']' : $pinnedIp;
-    $resolveEntry = $resolved['host'] . ':' . $resolved['port'] . ':' . $resolveIp;
+    $req = new AcHttpRequest(
+        'GET',
+        $resolved['url'],
+        [
+            'User-Agent: alteredcore.org/rss-fetcher',
+            'Accept: application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.1',
+        ],
+        null,
+        max(1, $timeout),
+        min(5, max(1, $timeout)),
+        false,
+        null,
+        null,
+        false,
+        true,
+        false,
+        max(1, $maxBytes),
+        $resolved['resolvePins']
+    );
 
-    $ch = curl_init($resolved['url']);
-    if ($ch === false) {
+    $res = AcServiceClient::default()->send($req);
+    if (!$res->isOk() || $res->body === null) {
         return null;
     }
-
-    $buffer = '';
-    $tooLarge = false;
-    curl_setopt_array($ch, [
-        CURLOPT_HTTPGET        => true,
-        CURLOPT_RETURNTRANSFER => false,
-        CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-        CURLOPT_RESOLVE        => [$resolveEntry],
-        CURLOPT_CONNECTTIMEOUT => min(5, max(1, $timeout)),
-        CURLOPT_TIMEOUT        => max(1, $timeout),
-        CURLOPT_ENCODING       => '',
-        CURLOPT_USERAGENT      => 'alteredcore.org/rss-fetcher',
-        CURLOPT_HTTPHEADER     => ['Accept: application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.1'],
-        CURLOPT_WRITEFUNCTION  => static function ($handle, string $chunk) use (&$buffer, &$tooLarge, $maxBytes): int {
-            $len = strlen($chunk);
-            if ((strlen($buffer) + $len) > $maxBytes) {
-                $tooLarge = true;
-                return 0;
-            }
-            $buffer .= $chunk;
-            return $len;
-        },
-    ]);
-
-    $ok = curl_exec($ch);
-    $errno = curl_errno($ch);
-    $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    unset($ch);
-
-    if ($tooLarge || $ok === false || $errno !== 0 || $status < 200 || $status >= 300) {
-        return null;
-    }
-    return trim($buffer) !== '' ? $buffer : null;
+    return trim($res->body) !== '' ? $res->body : null;
 }
 
 /**

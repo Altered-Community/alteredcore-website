@@ -36,9 +36,6 @@
             "allowedCommonJsDependencies": [
               "jsqr"
             ],
-            "externalDependencies": [
-              "assets/unique-card/fonts/*"
-            ],
             "outputPath": {
               "base": "dist",
               "browser": "browser"

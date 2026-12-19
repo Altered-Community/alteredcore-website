@@ -33,6 +33,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
       # ─── Front-end Angular 22 Full-SPA (frontend/) ─────────────────────────
       # Le bundle n'est pas versionné : on le construit ici, puis seul frontend/dist
       # (et frontend/.htaccess) est transféré sur le serveur.
@@ -40,10 +45,26 @@ jobs:
         with:
           node-version: '22' # dernière 22.x (Angular 22 demande ≥ 22.22)
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Build unified Angular SPA
-        working-directory: frontend
+          cache-dependency-path: |
+            shared/card-renderer/package-lock.json
+            frontend/package-lock.json
+
+      - name: Pre-deploy checks (PHP lint, PHP tests, parity test)
+        run: |
+          set -euo pipefail
+          find . -name '*.php' -not -path '*/node_modules/*' -not -path './.git/*' -print0 \
+            | xargs -0 -n1 -P4 php -l > /tmp/lint.log 2>&1 || { grep -v '^No syntax errors' /tmp/lint.log; exit 1; }
+          echo "$(grep -c '^No syntax errors' /tmp/lint.log) PHP files OK"
+          php tests/run.php
+          node --test features/cards/tests/beta-standard-parity.test.mjs
+
+      - name: Build shared card renderer
+        working-directory: shared/card-renderer
         run: npm ci && npm run build
+
+      - name: Lint, test, and build unified Angular SPA
+        working-directory: frontend
+        run: npm ci && npm run lint && npm test && npm run build
 
       # ─── Transfert (lftp : ftps / sftp uniquement) ──────────────────────────
       # APPROCHE LISTE BLANCHE : on ne synchronise QUE les dossiers/fichiers
@@ -113,7 +134,7 @@ jobs:
           # api/ : push (pas de --delete), le serveur y a des fichiers hors dépôt
           # (index.php, nav.php, footer.php) qu'un miroir supprimerait.
           PUSH_DIRS=(pages api)
-          ROOT_FILES=(index.php spa-entry.php .htaccess config.php config.php.example config.local.php.example sw.php offline.php)
+          ROOT_FILES=(index.php spa-entry.php .htaccess config.php sw.php offline.php)
           FEATURE_TOP_FILES=(features/.htaccess)
           FRONTEND_TOP_FILES=(frontend/.htaccess)
           cp data/tinymce_shortcodes.json data/tinymce_shortcodes.json.dist
@@ -134,7 +155,11 @@ jobs:
           for d in "${MIRROR_DIRS[@]}"; do UNITS+=("$d|$d|$RP/$d|mirror"); done
           for d in "${PUSH_DIRS[@]}"; do UNITS+=("$d|$d|$RP/$d|push"); done
           for d in features/*/; do n="$(basename "$d")"; UNITS+=("feature_$n|${d%/}|$RP/features/$n|mirror"); done
-          UNITS+=("frontend_dist|frontend/dist|$RP/frontend/dist|mirror")
+
+          # Track frontend/dist separately for atomic deploys: mirror browser/ without --delete,
+          # then atomically replace app-manifest.json last so active clients never hit missing chunks.
+          FE_UNIT="frontend_dist"
+          FE_LPATH="frontend/dist"
 
           lftp_escape() {
             local s="$1"
@@ -174,6 +199,10 @@ jobs:
               | sha256sum | awk '{print $1}' > "/tmp/lh/$name"
             : > "/tmp/rh/$name"
           done
+          ( cd "$FE_LPATH" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum ) \
+            | sha256sum | awk '{print $1}' > "/tmp/lh/$FE_UNIT"
+          ( cd "$FE_LPATH/browser" && find . -type f | sed 's|^\./||' | LC_ALL=C sort ) > "/tmp/lh/frontend_dist_files"
+          : > "/tmp/rh/$FE_UNIT"
 
           # 2) Récupère les hash distants (best-effort : absents au 1er run → vides).
           {
@@ -181,11 +210,12 @@ jobs:
             echo "set cmd:fail-exit no"
             echo "lcd /tmp/rh"
             for u in "${UNITS[@]}"; do echo "get \"$RP/$HASHDIR/${u%%|*}\""; done
+            echo "get \"$RP/$HASHDIR/$FE_UNIT\""
             echo "bye"
           } | lftp || true
 
           # 3) Décide quoi synchroniser (boucle SANS pipe → variables conservées).
-          MIRROR_LINES=(); CHANGED=()
+          MIRROR_LINES=(); CHANGED=(); FE_CHANGED=false
           for u in "${UNITS[@]}"; do
             IFS='|' read -r name lpath rpath mode <<< "$u"
             lh="$(tr -d '[:space:]' < "/tmp/lh/$name")"
@@ -196,19 +226,36 @@ jobs:
               DELETE_FLAG=""; [ "$mode" = "mirror" ] && DELETE_FLAG="--delete"
               EXCLUDE_FLAGS=""
               if [[ "$name" == feature_* ]]; then
-                EXCLUDE_FLAGS="--exclude '^data/.*\.(json|tmp)$'"
+                EXCLUDE_FLAGS="--exclude '^(?:app|tests|e2e)(?:/|$)' --exclude '^data/.*\.(json|tmp|lock)$'"
+              elif [ "$name" = "design-system" ]; then
+                EXCLUDE_FLAGS="--exclude '^docs(?:/|$)' --exclude '\.md$' --exclude '^icons/build\.mjs$' --exclude '(?:^|/)package.*\.json$'"
               fi
               echo "[sync] $lpath (mode=$mode)"
               MIRROR_LINES+=("mirror -R $DELETE_FLAG $EXCLUDE_FLAGS --parallel=$PARALLEL -- ./$lpath/ $rpath/")
               CHANGED+=("$name")
             fi
           done
+          fe_lh="$(tr -d '[:space:]' < "/tmp/lh/$FE_UNIT")"
+          fe_rh="$(tr -d '[:space:]' < "/tmp/rh/$FE_UNIT" 2>/dev/null || true)"
+          if [ -n "$fe_lh" ] && [ "$fe_lh" = "$fe_rh" ]; then
+            echo "[skip] $FE_LPATH (inchangé)"
+          else
+            echo "[sync] $FE_LPATH (atomic: browser/ without --delete, then app-manifest.json)"
+            FE_CHANGED=true
+            CHANGED+=("$FE_UNIT")
+          fi
 
-          # 4) Miroir des unités modifiées + uploads (sans --delete) + fichiers racine/modules.
+          # 4) Miroir des unités modifiées + frontend atomic + uploads (sans --delete) + fichiers racine/modules.
           {
             conn
             echo "set cmd:fail-exit yes"
             for line in "${MIRROR_LINES[@]}"; do echo "$line"; done
+            if [ "$FE_CHANGED" = true ]; then
+              echo "mkdir -p -f $RP/frontend/dist/browser"
+              echo "mirror -R --parallel=$PARALLEL -- ./frontend/dist/browser/ $RP/frontend/dist/browser/"
+              echo "put ./frontend/dist/app-manifest.json -o $RP/frontend/dist/app-manifest.json.tmp"
+              echo "mv $RP/frontend/dist/app-manifest.json.tmp $RP/frontend/dist/app-manifest.json"
+            fi
             # uploads/ : on pousse seulement le(s) fichier(s) suivi(s) (pas de --delete,
             # pas de scan distant) → les images uploadées par les users sont préservées.
             echo "mkdir -p $RP/uploads || echo exists"
@@ -237,6 +284,9 @@ jobs:
               echo "mkdir -p $RP/$HASHDIR"
               echo "set cmd:fail-exit yes"
               for name in "${CHANGED[@]}"; do echo "put -O $RP/$HASHDIR /tmp/lh/$name"; done
+              if [ "$FE_CHANGED" = true ]; then
+                echo "put -O $RP/$HASHDIR /tmp/lh/frontend_dist_files"
+              fi
               echo "bye"
             } | lftp
           fi
@@ -296,4 +346,32 @@ jobs:
                    plugins/hero-tier-list plugins/hidden-creatures plugins/ownership \
                    plugins/rebuilder plugins/reunion-events plugins/tournament-reports \
                    frontend/rebuilder frontend/hero-tier-list
+            # Purge les anciens chunks orphelins (>24h) de frontend/dist/browser absents du manifest courant et de la liste déployée
+            if [ -f frontend/dist/app-manifest.json ] && [ -f .deploy-hashes/frontend_dist_files ] && [ -d frontend/dist/browser ]; then
+              ${{ vars.PHP_BIN || 'php' }} -r '
+                $manifest = json_decode((string)@file_get_contents("frontend/dist/app-manifest.json"), true);
+                $listed = file(".deploy-hashes/frontend_dist_files", FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+                if (!is_array($manifest) || !is_array($listed) || $listed === []) exit(0);
+                $keep = array_fill_keys(array_map("trim", $listed), true);
+                array_walk_recursive($manifest, static function ($v) use (&$keep): void {
+                    if (is_string($v) && $v !== "") {
+                        $p = parse_url($v, PHP_URL_PATH);
+                        $keep[ltrim((string)($p !== false && $p !== null ? $p : $v), "/")] = true;
+                        $keep[basename((string)($p !== false && $p !== null ? $p : $v))] = true;
+                    }
+                });
+                $base = realpath("frontend/dist/browser");
+                if ($base === false) exit(0);
+                $cutoff = time() - 86400;
+                $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($base, FilesystemIterator::SKIP_DOTS));
+                foreach ($it as $f) {
+                    if (!$f->isFile()) continue;
+                    $rel = str_replace("\\", "/", ltrim(substr($f->getPathname(), strlen($base)), "/\\"));
+                    if (isset($keep[$rel]) || isset($keep[$f->getFilename()])) continue;
+                    if ($f->getMTime() < $cutoff) {
+                        @unlink($f->getPathname());
+                    }
+                }
+              '
+            fi
             ${{ vars.PHP_BIN || 'php' }} sql/bootstrap.php

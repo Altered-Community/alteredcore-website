@@ -127,3 +127,5 @@ assertSame([], apiUpstreamUnauthorizedHeaders(false, false), 'upstream 401 suppr
 
 $apiSrc = (string)file_get_contents(dirname(__DIR__) . '/includes/api.php');
 assertSame(true, strpos($apiSrc, "if (\$status >= 400)") !== false && strpos($apiSrc, 'Cache-Control: private, no-store') !== false, 'apiReply() sends Cache-Control: private, no-store on 4xx/5xx responses');
+assertSame(true, strpos($apiSrc, 'canViewAdminPanelEffective()') !== false, 'apiGuard() checks canViewAdminPanelEffective() for admin routes');
+assertSame(true, strpos($apiSrc, "in_array(\$method, ['GET', 'HEAD', 'OPTIONS'], true)") !== false, 'apiGuard() skips apiJsonBody() on safe HTTP methods');

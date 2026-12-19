@@ -1,8 +1,10 @@
 import { DEFAULT_ART_CONFIG, pickCanonicalCommon, toCardRenderDataFromApi } from './api-adapter';
 import { cardImageUrl, communitySetLogoUrl, DEFAULT_CDN_URL, isAdobeRgbCdnSet, normalizeLocale, resolveLocalizedText } from './cdn';
 import {
+  ADOBE_RGB_FILTER_ID,
   buildFontFaceCss,
   CARD_RENDERER_STYLES,
+  createAdobeRgbFilterSvg,
   injectCardRendererStyles,
   renderCardElement,
   type RenderedCardHandle,
@@ -40,6 +42,7 @@ declare global {
 const DEFAULT_CARDS_API = 'https://cards.alteredcore.org';
 const DEFAULT_ASSETS_BASE = '/assets/card-renderer';
 const BATCH_DELAY_MS = 16;
+const CARD_CACHE_MAX = 500;
 
 interface PendingBatchRequest {
   ref: string;
@@ -158,7 +161,12 @@ export function fetchCardBatched(
   const cacheKey = `${apiBase}|${locale}|${ref}`;
 
   const cached = cardCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    // True LRU touch-on-hit
+    cardCache.delete(cacheKey);
+    cardCache.set(cacheKey, cached);
+    return cached;
+  }
 
   const fetchMode = options.fetchMode ?? cfg.fetchMode ?? 'batch';
   const promise =
@@ -177,10 +185,24 @@ export function fetchCardBatched(
           }
         });
 
-  const wrapped = promise.catch((err) => {
-    cardCache.delete(cacheKey);
-    throw err;
-  });
+  const wrapped = promise
+    .then((card) => {
+      if (card === null && cardCache.get(cacheKey) === wrapped) {
+        cardCache.delete(cacheKey);
+      }
+      return card;
+    })
+    .catch((err) => {
+      if (cardCache.get(cacheKey) === wrapped) {
+        cardCache.delete(cacheKey);
+      }
+      throw err;
+    });
+
+  if (cardCache.size >= CARD_CACHE_MAX) {
+    const oldest = cardCache.keys().next().value;
+    if (oldest !== undefined) cardCache.delete(oldest);
+  }
   cardCache.set(cacheKey, wrapped);
   return wrapped;
 }
@@ -309,11 +331,16 @@ export class AlteredCardElement extends HTMLElement {
       style.textContent = `${buildFontFaceCss(assetsBase)}\n${CARD_RENDERER_STYLES}\n${SHADOW_EXTRA_CSS}`;
       this._shadow.appendChild(style);
     }
+    if (!this._shadow.querySelector(`#${ADOBE_RGB_FILTER_ID}`)) {
+      const filterSvg = createAdobeRgbFilterSvg(document, ADOBE_RGB_FILTER_ID);
+      filterSvg.setAttribute('data-ac-wc', 'true');
+      this._shadow.appendChild(filterSvg);
+    }
   }
 
   private clearShadowContent(): void {
     for (const node of [...this._shadow.childNodes]) {
-      if (node instanceof HTMLStyleElement && node.hasAttribute('data-ac-wc')) continue;
+      if (node instanceof Element && node.hasAttribute('data-ac-wc')) continue;
       this._shadow.removeChild(node);
     }
   }
@@ -322,8 +349,8 @@ export class AlteredCardElement extends HTMLElement {
     this.dataset['ready'] = 'true';
     if (!this.querySelector('canvas[data-ac-ready]')) {
       const marker = document.createElement('canvas');
-      marker.width = 744;
-      marker.height = 1039;
+      marker.width = 1;
+      marker.height = 1;
       marker.hidden = true;
       marker.setAttribute('aria-hidden', 'true');
       marker.dataset['acReady'] = 'true';

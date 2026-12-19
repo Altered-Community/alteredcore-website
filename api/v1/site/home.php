@@ -4,6 +4,12 @@ require_once __DIR__ . '/_helpers.php';
 initLang();
 
 $uiLang       = getUiLang();
+$hasAccountEmail = kcIsLoggedIn()
+    && filter_var((string)(kcUser()['email'] ?? ''), FILTER_VALIDATE_EMAIL) !== false;
+if (session_status() === PHP_SESSION_ACTIVE) {
+    session_write_close();
+}
+
 $policy       = FeaturePolicy::current();
 $banner       = $policy->sanitizeBanner(getBanner());
 $announcement = $policy->sanitizeAnnouncement(getAnnouncement($uiLang));
@@ -13,9 +19,6 @@ $newsList     = array_map('spaSerializeNewsItem', getNewsList($newsCount));
 $homeHtml = $uiLang === 'fr'
     ? (getSetting('homepage_content_fr') ?: getSetting('homepage_content_en') ?: '')
     : (getSetting('homepage_content_en') ?: '');
-
-$hasAccountEmail = kcIsLoggedIn()
-    && filter_var((string)(kcUser()['email'] ?? ''), FILTER_VALIDATE_EMAIL) !== false;
 
 spaReplyAndRefreshRss(200, [
     'banner' => [

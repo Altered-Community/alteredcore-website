@@ -7,6 +7,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { extractApiError } from '../../../core/http/api-error';
 import { cardLocale } from '../../../core/i18n/locale.service';
+import { BodyScrollLockService } from '../../../core/ui/body-scroll-lock.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
 import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
@@ -33,10 +34,11 @@ export class BoostersPage {
   private readonly catalog = inject(CardCatalogService);
   private readonly overlay = inject(AcOverlayService);
   private readonly doc = inject(DOCUMENT);
+  private readonly scrollLock = inject(BodyScrollLockService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly stageDialog = viewChild<ElementRef<HTMLElement>>('stageDialog');
+  private readonly scrollLockToken = Symbol('boosters-stage');
   private triggerBeforeStage: HTMLElement | null = null;
-  private savedBodyOverflow: string | null = null;
   private loadToken = 0;
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
@@ -106,17 +108,11 @@ export class BoostersPage {
   }
 
   private lockBodyScroll(): void {
-    const body = this.doc.body;
-    if (!body || this.savedBodyOverflow !== null) return;
-    this.savedBodyOverflow = body.style.overflow;
-    body.style.overflow = 'hidden';
+    this.scrollLock.acquire(this.scrollLockToken);
   }
 
   private unlockBodyScroll(): void {
-    if (this.savedBodyOverflow === null) return;
-    const body = this.doc.body;
-    if (body) body.style.overflow = this.savedBodyOverflow;
-    this.savedBodyOverflow = null;
+    this.scrollLock.release(this.scrollLockToken);
   }
 
   protected markImageBroken(key: string): void {

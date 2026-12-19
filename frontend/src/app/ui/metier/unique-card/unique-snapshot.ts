@@ -1,6 +1,5 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, inject } from '@angular/core';
-import { buildEmbeddedFontCss } from '@ac/card-renderer';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 
 /** Size of a printed card image (Altered-Card-Renderer, the CDN's card images). */
@@ -79,13 +78,18 @@ export class AcUniqueSnapshot {
 
   /** Returns the PNG `Blob` for a unique card node, reusing the cached snapshot when available. */
   async snapshotBlob(key: string, node: HTMLElement): Promise<Blob | null> {
-    const url = await this.snapshot(key, node);
-    if (!url) return null;
+    this.acquire(key);
     try {
-      const res = await fetch(url);
-      return res.ok ? await res.blob() : null;
-    } catch {
-      return null;
+      const url = await this.snapshot(key, node);
+      if (!url) return null;
+      try {
+        const res = await fetch(url);
+        return res.ok ? await res.blob() : null;
+      } catch {
+        return null;
+      }
+    } finally {
+      this.release(key);
     }
   }
 
@@ -125,6 +129,13 @@ export class AcUniqueSnapshot {
       'overflow:hidden;opacity:0;z-index:-1;pointer-events:none;contain:layout paint;';
     const copy = node.cloneNode(true) as HTMLElement;
     copy.querySelector('.snapshot')?.remove();
+    // Ensure hoisted Adobe RGB SVG filter is present inside the isolated clone for html-to-image foreignObject.
+    if (copy.querySelector('[data-art-color-fix="adobe-rgb"]') && !copy.querySelector('#ac-cr-adobe-rgb')) {
+      const filterDefs = this.doc.getElementById('ac-cr-adobe-rgb-defs');
+      if (filterDefs) {
+        copy.insertBefore(filterDefs.cloneNode(true), copy.firstChild);
+      }
+    }
     box.append(copy);
     // Attach to document.body (or the enclosing ShadowRoot if any), never inside a card tile whose
     // CSS transform / containment turns `position: fixed` into a local containing block and flashes
@@ -147,10 +158,12 @@ export class AcUniqueSnapshot {
   }
 
   private fonts(): Promise<string> {
-    this.fontCss ??= buildEmbeddedFontCss(this.bootstrap.siteUrl('/assets/card-renderer')).catch((e: unknown) => {
-      this.fontCss = undefined;
-      throw e;
-    });
+    this.fontCss ??= import('@ac/card-renderer/export')
+      .then((m) => m.buildEmbeddedFontCss(this.bootstrap.siteUrl('/assets/card-renderer')))
+      .catch((e: unknown) => {
+        this.fontCss = undefined;
+        throw e;
+      });
     return this.fontCss;
   }
 }

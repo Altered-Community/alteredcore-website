@@ -24,7 +24,7 @@ import { heroPortraitUrl, isUniqueReference } from '../../shared/domain/card-art
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
 import { formatInfo } from '../../shared/domain/formats';
-import { localizedText, type Card } from '../../shared/domain/models';
+import { MAX_DECK_NAME_LENGTH, localizedText, type Card } from '../../shared/domain/models';
 import { TournamentHeroesOverlay } from './tournament-heroes.overlay';
 import {
   computeFactionDistribution,
@@ -110,6 +110,9 @@ export class TournamentDetailPage {
   protected readonly duplicating = signal(false);
   protected readonly feedback = signal<{ tone: 'danger' | 'success'; message: string } | null>(null);
   private copyTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly currentTournamentId = signal('');
+  private readonly authReloadTick = signal(0);
+  private lastAuthKey: string | null | undefined = undefined;
 
   /** Hydrated cards from `CardCatalogService.batch()`, keyed by uppercase card reference. */
   protected readonly cardMap = signal<ReadonlyMap<string, Card>>(new Map());
@@ -243,69 +246,46 @@ export class TournamentDetailPage {
       this.hydrateReferences(refs);
     });
 
+    effect(() => {
+      const key = this.auth.isLoggedIn() ? (this.auth.username?.() ?? '') : null;
+      if (this.lastAuthKey !== undefined && this.lastAuthKey !== key) {
+        this.authReloadTick.update((n) => n + 1);
+      }
+      this.lastAuthKey = key;
+    });
+
+    effect((onCleanup) => {
+      if (this.authReloadTick() === 0) return;
+      const id = untracked(() => this.currentTournamentId());
+      if (!id) return;
+      this.loading.set(true);
+      this.detail.set(null);
+      const sub = this.fetchDetail(id).subscribe((res) => {
+        this.detail.set(res);
+        this.loading.set(false);
+      });
+      onCleanup(() => sub.unsubscribe());
+    });
+
     this.route.queryParamMap
       .pipe(
         switchMap((params) => {
           const id = (params.get('id') ?? '').trim();
+          this.currentTournamentId.set(id);
           if (!id) {
+            this.detail.set(null);
             void this.router.navigateByUrl(this.features.isPageVisible('tournaments') ? '/pages/tournaments' : '/');
             return of<TournamentDetailResponse | null>(null);
           }
           this.loading.set(true);
+          this.detail.set(null);
           this.feedback.set(null);
           this.selectedPlayerId.set(null);
           this.selectedVariantIndex.set(0);
           this.factionFilter.set('');
           this.heroFilter.set('');
           this.searchPlayer.set('');
-          const hp = new HttpParams().set('id', id);
-          const defaultTitle = $localize`:@@title.tournamentDetail:Tournoi`;
-          return this.http.get<TournamentDetailResponse>(this.bootstrap.siteUrl('/api/tournaments/detail'), { params: hp }).pipe(
-            tap((res) => {
-              if (!this.destroyRef.destroyed) {
-                this.pageTitle.set(res.tournamentName || defaultTitle);
-              }
-            }),
-            catchError((err: unknown) => {
-              if (err instanceof HttpErrorResponse) {
-                if (err.status === 401) {
-                  if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
-                  return of<TournamentDetailResponse>({
-                    loggedIn: false,
-                    tournamentId: id,
-                    error: extractApiError(
-                      err,
-                      $localize`:@@tournament.sessionExpired:Votre session a expiré. Veuillez vous reconnecter.`,
-                    ),
-                  });
-                }
-                if (err.status === 404) {
-                  const notFoundTitle = $localize`:@@tournament.notFound:Tournoi introuvable`;
-                  if (!this.destroyRef.destroyed) this.pageTitle.set(notFoundTitle);
-                  return of<TournamentDetailResponse>({
-                    loggedIn: true,
-                    tournamentId: id,
-                    error: extractApiError(err, notFoundTitle),
-                  });
-                }
-                if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
-                return of<TournamentDetailResponse>({
-                  loggedIn: true,
-                  tournamentId: id,
-                  error: extractApiError(
-                    err,
-                    $localize`:@@tournament.loadError:Impossible de charger ce tournoi.`,
-                  ),
-                });
-              }
-              if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
-              return of<TournamentDetailResponse>({
-                loggedIn: true,
-                tournamentId: id,
-                error: $localize`:@@tournament.loadError:Impossible de charger ce tournoi.`,
-              });
-            }),
-          );
+          return this.fetchDetail(id);
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -321,6 +301,57 @@ export class TournamentDetailPage {
           }
         }
       });
+  }
+
+  private fetchDetail(id: string) {
+    const hp = new HttpParams().set('id', id);
+    const defaultTitle = $localize`:@@title.tournamentDetail:Tournoi`;
+    return this.http.get<TournamentDetailResponse>(this.bootstrap.siteUrl('/api/tournaments/detail'), { params: hp }).pipe(
+      tap((res) => {
+        if (!this.destroyRef.destroyed) {
+          this.pageTitle.set(res.tournamentName || defaultTitle);
+        }
+      }),
+      catchError((err: unknown) => {
+        if (err instanceof HttpErrorResponse) {
+          if (err.status === 401) {
+            if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
+            return of<TournamentDetailResponse>({
+              loggedIn: false,
+              tournamentId: id,
+              error: extractApiError(
+                err,
+                $localize`:@@tournament.sessionExpired:Votre session a expiré. Veuillez vous reconnecter.`,
+              ),
+            });
+          }
+          if (err.status === 404) {
+            const notFoundTitle = $localize`:@@tournament.notFound:Tournoi introuvable`;
+            if (!this.destroyRef.destroyed) this.pageTitle.set(notFoundTitle);
+            return of<TournamentDetailResponse>({
+              loggedIn: true,
+              tournamentId: id,
+              error: extractApiError(err, notFoundTitle),
+            });
+          }
+          if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
+          return of<TournamentDetailResponse>({
+            loggedIn: true,
+            tournamentId: id,
+            error: extractApiError(
+              err,
+              $localize`:@@tournament.loadError:Impossible de charger ce tournoi.`,
+            ),
+          });
+        }
+        if (!this.destroyRef.destroyed) this.pageTitle.set(defaultTitle);
+        return of<TournamentDetailResponse>({
+          loggedIn: true,
+          tournamentId: id,
+          error: $localize`:@@tournament.loadError:Impossible de charger ce tournoi.`,
+        });
+      }),
+    );
   }
 
   protected factionLabel(code: string | null | undefined): string {
@@ -473,20 +504,23 @@ export class TournamentDetailPage {
       deckCards.unshift({ cardReference: heroRef, quantity: 1 });
     }
     if (!deckCards.length) return;
+    const startTournamentId = d.tournamentId;
     const fmt = formatInfo(d.deckFormat).value;
+    const rawName = `${d.tournamentName ?? d.tournamentId} — ${player.name}`.trim() || 'Deck';
+    const deckName = rawName.slice(0, MAX_DECK_NAME_LENGTH);
     this.duplicating.set(true);
     this.feedback.set(null);
     try {
       const created = await firstValueFrom(
         this.decksApi.create({
-          name: `${d.tournamentName ?? d.tournamentId} — ${player.name}`.trim() || 'Deck',
+          name: deckName,
           format: fmt,
           isPublic: false,
           isDraft: false,
           deckCards,
         }),
       );
-      if (this.destroyRef.destroyed) return;
+      if (this.destroyRef.destroyed || this.detail()?.tournamentId !== startTournamentId) return;
       if (created?.id) {
         if (this.features.isPageVisible('deck')) {
           void this.router.navigate(['/pages/decks', created.id]);
@@ -500,7 +534,7 @@ export class TournamentDetailPage {
         this.feedback.set({ tone: 'danger', message: $localize`:@@common.error:Une erreur est survenue.` });
       }
     } catch {
-      if (this.destroyRef.destroyed) return;
+      if (this.destroyRef.destroyed || this.detail()?.tournamentId !== startTournamentId) return;
       this.feedback.set({ tone: 'danger', message: $localize`:@@common.error:Une erreur est survenue.` });
     } finally {
       if (!this.destroyRef.destroyed) this.duplicating.set(false);

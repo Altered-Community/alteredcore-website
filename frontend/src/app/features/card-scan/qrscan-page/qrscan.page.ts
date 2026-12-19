@@ -77,6 +77,7 @@ export class QrscanPage implements OnInit, OnDestroy {
   private canvas: HTMLCanvasElement | null = null;
   private destroyed = false;
   private startSeq = 0;
+  private lastDecodeAt = 0;
 
   constructor() {
     effect(() => {
@@ -345,6 +346,9 @@ export class QrscanPage implements OnInit, OnDestroy {
     } finally {
       if (!this.destroyed) {
         this.busy.set(false);
+        if (this.scanning() && this.rafId === null) {
+          this.scheduleTick();
+        }
       }
       input.value = '';
     }
@@ -356,16 +360,20 @@ export class QrscanPage implements OnInit, OnDestroy {
   }
 
   private decodeCrop(video: HTMLVideoElement, sx: number, sy: number, sw: number, sh: number): string | null {
-    const width = Math.floor(sw);
-    const height = Math.floor(sh);
-    if (width <= 0 || height <= 0) return null;
+    const srcW = Math.floor(sw);
+    const srcH = Math.floor(sh);
+    if (srcW <= 0 || srcH <= 0) return null;
+    const maxDim = 640;
+    const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+    const dstW = Math.max(1, Math.floor(srcW * scale));
+    const dstH = Math.max(1, Math.floor(srcH * scale));
     if (!this.canvas) this.canvas = document.createElement('canvas');
-    this.canvas.width = width;
-    this.canvas.height = height;
+    this.canvas.width = dstW;
+    this.canvas.height = dstH;
     const ctx = this.canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
-    ctx.drawImage(video, Math.floor(sx), Math.floor(sy), width, height, 0, 0, width, height);
-    const img = ctx.getImageData(0, 0, width, height);
+    ctx.drawImage(video, Math.floor(sx), Math.floor(sy), srcW, srcH, 0, 0, dstW, dstH);
+    const img = ctx.getImageData(0, 0, dstW, dstH);
     return this.scanner.decodeImageData(img.data, img.width, img.height);
   }
 
@@ -394,6 +402,12 @@ export class QrscanPage implements OnInit, OnDestroy {
   private tick(): void {
     this.rafId = null;
     if (this.destroyed || !this.scanning() || this.busy()) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - this.lastDecodeAt < 125) {
+      this.scheduleTick();
+      return;
+    }
+    this.lastDecodeAt = now;
     const video = this.videoRef()?.nativeElement;
     if (video) {
       const raw = this.decodeFrame(video);

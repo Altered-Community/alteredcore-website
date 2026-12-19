@@ -9,7 +9,7 @@ import { canRank, rankPrints, withRanks } from '../domain/alt-art-defaults';
 import { cardImageUrl, isUniqueReference } from '../domain/card-art';
 import type { Card } from '../domain/models';
 import { localizedText, type DeckHero } from '../domain/models';
-import { OwnershipApiService, familyKey, type AltArtChoice } from '../domain/ownership-api.service';
+import { OwnershipApiService, familyKey, formatAltArtConflict, type AltArtChoice } from '../domain/ownership-api.service';
 import { ALT_ART_PICKER_OPENER, type AltArtPickerData } from '../domain/alt-art-picker.token';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -251,7 +251,7 @@ export class CardZoomOverlay {
         this.lastAltArtCardRef = cardRef;
         el.scrollLeft = 0;
       }
-      this.syncAltArtsScroll();
+      untracked(() => this.syncAltArtsScroll());
       const frameId = win ? win.requestAnimationFrame(() => this.syncAltArtsScroll()) : null;
       const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.syncAltArtsScroll()) : null;
       ro?.observe(el);
@@ -345,7 +345,7 @@ export class CardZoomOverlay {
     this.altArtSaves.set(key, state);
     if (state.saving) return;
     state.saving = true;
-    let failed = false;
+    let lastErr: unknown = null;
 
     try {
       while (state.pendingRefs) {
@@ -354,9 +354,9 @@ export class CardZoomOverlay {
         try {
           await firstValueFrom(api.setAltArtPreference(state.family, toSend));
           if (gen === this.altArtGeneration) this.savedAltArtRanks = toSend;
-          failed = false;
-        } catch {
-          failed = true;
+          lastErr = null;
+        } catch (err: unknown) {
+          lastErr = err;
         }
       }
     } finally {
@@ -364,12 +364,13 @@ export class CardZoomOverlay {
       if (!state.pendingRefs) this.altArtSaves.delete(key);
     }
 
-    if (failed && gen === this.altArtGeneration) {
+    if (lastErr !== null && gen === this.altArtGeneration) {
       const choice = this.altArtChoice();
       if (choice && this.savedAltArtRanks.length) {
         this.altArtChoice.set(withRanks(choice, this.savedAltArtRanks));
       }
-      this.altArtError.set(saveFailed());
+      const conflict = formatAltArtConflict(lastErr);
+      this.altArtError.set(conflict ? `${saveFailed()} ${conflict}` : saveFailed());
     }
   }
 
@@ -417,11 +418,15 @@ export class CardZoomOverlay {
     clearTimeout(this.copyStatusTimer);
     try {
       const blob = await this.cardTile()?.captureUniqueBlob();
+      if (this.destroyRef.destroyed) return;
       const ok = blob ? await copyPngBlobToClipboard(blob) : false;
+      if (this.destroyRef.destroyed) return;
       this.copyImageStatus.set(ok ? 'copied' : 'error');
-      this.copyStatusTimer = setTimeout(() => this.copyImageStatus.set('idle'), 3000);
+      this.copyStatusTimer = setTimeout(() => {
+        if (!this.destroyRef.destroyed) this.copyImageStatus.set('idle');
+      }, 3000);
     } finally {
-      this.copyImageBusy.set(false);
+      if (!this.destroyRef.destroyed) this.copyImageBusy.set(false);
     }
   }
 }

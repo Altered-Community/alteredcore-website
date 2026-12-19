@@ -20,7 +20,9 @@ execFileSync(tscBin, ['-p', resolve(rootDir, 'tsconfig.json')], {
   shell: process.platform === 'win32',
 });
 
-// 2. Bundle shared library ESM (`dist/index.js`) with all dependencies included for CI zero-install plugins
+const externalDeps = ['html-to-image', 'qrcode-generator'];
+
+// 2. Bundle shared library ESM (`dist/index.js`) with workspace deps externalized
 await esbuild.build({
   entryPoints: [resolve(rootDir, 'src/index.ts')],
   outfile: resolve(distDir, 'index.js'),
@@ -29,20 +31,27 @@ await esbuild.build({
   platform: 'browser',
   target: ['es2022'],
   sourcemap: true,
+  external: externalDeps,
 });
 
-// 3. Bundle zero-dependency CDN subpath ESM (`dist/cdn.js`) for lightweight consumers (e.g. public frontend)
-await esbuild.build({
-  entryPoints: [resolve(rootDir, 'src/cdn.ts')],
-  outfile: resolve(distDir, 'cdn.js'),
-  bundle: true,
-  format: 'esm',
-  platform: 'browser',
-  target: ['es2022'],
-  sourcemap: true,
-});
+// 3. Bundle granular subpath ESM entries (`dist/{cdn,dom,text,export,web-component}.js`)
+const subpaths = ['cdn', 'dom', 'text', 'export', 'web-component'];
+await Promise.all(
+  subpaths.map((name) =>
+    esbuild.build({
+      entryPoints: [resolve(rootDir, `src/${name}.ts`)],
+      outfile: resolve(distDir, `${name}.js`),
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      target: ['es2022'],
+      sourcemap: true,
+      external: externalDeps,
+    }),
+  ),
+);
 
-// 4. Bundle standalone <altered-card> Web Component (`assets/js/card-renderer/altered-card.js`)
+// 4. Bundle standalone <altered-card> Web Component (`assets/js/card-renderer/altered-card.js`) — fully self-contained IIFE
 await esbuild.build({
   entryPoints: [resolve(rootDir, 'src/browser-entry.ts')],
   outfile: resolve(assetsJsDir, 'altered-card.js'),
@@ -54,4 +63,4 @@ await esbuild.build({
   sourcemap: false,
 });
 
-console.log('Built @alteredcore/card-renderer -> dist/index.js + dist/cdn.js + assets/js/card-renderer/altered-card.js');
+console.log('Built @alteredcore/card-renderer -> dist/{index,cdn,dom,text,export,web-component}.js + assets/js/card-renderer/altered-card.js');

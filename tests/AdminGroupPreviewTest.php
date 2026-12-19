@@ -38,9 +38,12 @@ $extractFunctionBody = static function (string $src, string $fnName): ?string {
         for ($k = $j; $k < $n; $k++) {
             $tok = $tokens[$k];
             $text = is_array($tok) ? $tok[1] : $tok;
-            if ($text === '{') {
+            if (
+                $tok === '{'
+                || (is_array($tok) && ($tok[0] === T_CURLY_OPEN || $tok[0] === T_DOLLAR_OPEN_CURLY_BRACES))
+            ) {
                 $depth++;
-            } elseif ($text === '}') {
+            } elseif ($tok === '}') {
                 $depth--;
                 $body .= $text;
                 if ($depth === 0) {
@@ -84,25 +87,46 @@ assertTrue(str_contains($footerSrc, 'sel.form.submit()'), 'admin/includes/footer
 // 5. adminSetSection / adminCurrentSection share state and preview clamping prevents escalation
 // Evaluate the 4 pure functions in an isolated namespace so tests/run.php does not load includes/functions.php -> db.php.
 $extractFullFunction = static function (string $src, string $fnName): ?string {
-    if (!preg_match('/function\s+' . preg_quote($fnName, '/') . '\s*\(/', $src, $m, PREG_OFFSET_CAPTURE)) {
-        return null;
-    }
-    $start = $m[0][1];
-    $brace = strpos($src, '{', $start);
-    if ($brace === false) {
-        return null;
-    }
-    $depth = 0;
-    $len   = strlen($src);
-    for ($i = $brace; $i < $len; $i++) {
-        if ($src[$i] === '{') {
-            $depth++;
-        } elseif ($src[$i] === '}') {
-            $depth--;
-            if ($depth === 0) {
-                return substr($src, $start, $i - $start + 1);
+    $tokens = token_get_all($src);
+    $n = count($tokens);
+    for ($i = 0; $i < $n; $i++) {
+        if (!is_array($tokens[$i]) || $tokens[$i][0] !== T_FUNCTION) {
+            continue;
+        }
+        $j = $i + 1;
+        while ($j < $n && (is_array($tokens[$j]) && $tokens[$j][0] === T_WHITESPACE || $tokens[$j] === '&')) {
+            $j++;
+        }
+        if ($j >= $n || !is_array($tokens[$j]) || $tokens[$j][0] !== T_STRING || $tokens[$j][1] !== $fnName) {
+            continue;
+        }
+        $out = '';
+        $k = $i;
+        while ($k < $n && $tokens[$k] !== '{') {
+            $out .= is_array($tokens[$k]) ? $tokens[$k][1] : $tokens[$k];
+            $k++;
+        }
+        if ($k >= $n) {
+            return null;
+        }
+        $depth = 0;
+        for (; $k < $n; $k++) {
+            $tok = $tokens[$k];
+            $text = is_array($tok) ? $tok[1] : $tok;
+            $out .= $text;
+            if (
+                $tok === '{'
+                || (is_array($tok) && ($tok[0] === T_CURLY_OPEN || $tok[0] === T_DOLLAR_OPEN_CURLY_BRACES))
+            ) {
+                $depth++;
+            } elseif ($tok === '}') {
+                $depth--;
+                if ($depth === 0) {
+                    return $out;
+                }
             }
         }
+        return null;
     }
     return null;
 };

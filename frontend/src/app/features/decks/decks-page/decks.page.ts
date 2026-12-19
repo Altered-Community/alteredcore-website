@@ -27,7 +27,7 @@ import type { ContestSet } from '../contest/contest-decks';
 import { EMPTY_DECK_FILTERS, type DeckFilters, type DeckStatus, type Visibility } from '../deck-filters';
 import { DeckFiltersSheet, type DeckFiltersResult } from '../deck-filters-sheet/deck-filters-sheet';
 import { DecksCatalogStore, cardOption } from '../decks-catalog.store';
-import { isDecksListUrl } from '../decks-list-reuse';
+import { isDecksListUrl } from '../../../core/router/list-reuse.strategy';
 import { decodeDecksUrl, encodeDecksUrl, queryParamsEqual, SORTS, tabFromParam, tabQueryParams, TABS, type Tab } from '../decks-url-codec';
 import { openImportDeck } from '../import-deck/import-deck.overlay';
 
