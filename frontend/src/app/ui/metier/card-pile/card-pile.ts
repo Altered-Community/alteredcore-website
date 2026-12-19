@@ -1,11 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { isUniqueReference } from '../card-art-urls';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { localizedText, type Card } from '../card-models';
 import { AcStepper } from '../../buttons';
 import { AcIcon } from '../../icon';
 import { AcCardArt } from '../card-art/card-art';
+import { PrintedImageAvailability } from '../card-art/printed-image-availability';
+import { canLiveRenderCard, toCardRenderData } from '../rendered-card/card-render-data';
+import { AcRenderedCard } from '../rendered-card/rendered-card';
 import { AcUniqueCard } from '../unique-card/unique-card';
 
 /**
@@ -15,7 +18,7 @@ import { AcUniqueCard } from '../unique-card/unique-card';
  */
 @Component({
   selector: 'ac-card-pile',
-  imports: [NgTemplateOutlet, AcCardArt, AcUniqueCard, AcStepper, AcIcon],
+  imports: [NgTemplateOutlet, AcCardArt, AcRenderedCard, AcUniqueCard, AcStepper, AcIcon],
   host: {
     role: 'listitem',
     '[class.zero]': 'quantity() === 0',
@@ -27,6 +30,7 @@ import { AcUniqueCard } from '../unique-card/unique-card';
   styleUrl: './card-pile.scss',
 })
 export class AcCardPile {
+  private readonly printedImages = inject(PrintedImageAvailability);
   readonly card = input.required<Card>();
   readonly quantity = input(1);
   /** The copies' prints, front first (a pile of a card's illustrations); `null`: every copy shows `card`. */
@@ -42,8 +46,47 @@ export class AcCardPile {
   readonly illustrations = input(false);
   readonly illustrate = output<void>();
 
-  protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
+  protected readonly locale = computed(() => cardLocale());
+  protected readonly name = computed(() => localizedText(this.card().name, this.locale()) || this.card().reference);
   protected readonly unique = computed(() => isUniqueReference(this.card().reference));
+  private readonly localMissing = linkedSignal({
+    source: () =>
+      `${this.card().reference}|${this.locale()}|${this.card().hasCommunityImages ? 1 : 0}|${this.card().imageVersion ?? 0}`,
+    computation: () => false,
+  });
+
+  protected renderedCardFor(reference: string) {
+    const c = this.card();
+    if (this.unique() || reference !== c.reference || !canLiveRenderCard(c)) return null;
+    const missing =
+      this.localMissing() ||
+      this.printedImages.status(reference, this.locale(), {
+        hasCommunityImages: c.hasCommunityImages,
+        imageVersion: c.imageVersion,
+      }) === 'missing';
+    return missing ? toCardRenderData(c, this.locale(), { fallbackLocale: uiLocale() }) : null;
+  }
+
+  protected onArtLoaded(reference: string): void {
+    const c = this.card();
+    const opts =
+      reference === c.reference
+        ? { hasCommunityImages: c.hasCommunityImages, imageVersion: c.imageVersion }
+        : undefined;
+    this.printedImages.markAvailable(reference, this.locale(), opts);
+  }
+
+  protected onArtMissing(reference: string): void {
+    const c = this.card();
+    const opts =
+      reference === c.reference
+        ? { hasCommunityImages: c.hasCommunityImages, imageVersion: c.imageVersion }
+        : undefined;
+    if (reference === c.reference) {
+      this.localMissing.set(true);
+    }
+    this.printedImages.markMissing(reference, this.locale(), opts);
+  }
   /** Front card print (`prints[0]` when provided, otherwise `card().reference`). */
   protected readonly frontReference = computed(() => this.prints()?.[0] ?? this.card().reference);
   /** Copies behind the front one (a pile at 0 shows one card). */

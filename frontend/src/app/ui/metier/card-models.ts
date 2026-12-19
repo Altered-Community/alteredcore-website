@@ -63,6 +63,10 @@ export interface Card {
   forestPower?: number | null;
   mountainPower?: number | null;
   oceanPower?: number | null;
+  /** Hero Reserve zone slot capacity (usually 2; emitted by unified search & CardApi). */
+  reserve?: number | null;
+  /** Hero Landmark zone slot capacity (2 or 3 for 3-landmark heroes; emitted by unified search & CardApi). */
+  permanent?: number | null;
   mainEffect?: Localized | string | null;
   echoEffect?: Localized | string | (Localized | string)[] | null;
   /** Printed collector number, e.g. `ROC-002-U-1`: tells two uniques of the same card apart. */

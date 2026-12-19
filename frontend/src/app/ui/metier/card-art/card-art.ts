@@ -1,5 +1,5 @@
-import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, effect, inject, input, linkedSignal, signal, viewChild, type OnDestroy } from '@angular/core';
-import { cardImageSources } from '../card-art-urls';
+import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, effect, inject, input, linkedSignal, output, signal, viewChild, type OnDestroy } from '@angular/core';
+import { cardBackUrl, cardImageSources } from '../card-art-urls';
 import { factionColor } from '../factions';
 import { cardLocale } from '../../../core/i18n/locale.service';
 
@@ -40,6 +40,10 @@ export class AcCardArt implements OnDestroy {
   readonly imageVersion = input(0);
   /** Replaces the fallback chain derived from `reference`. */
   readonly sources = input<string[] | null>(null);
+  /** Emits when a real card/artwork URL (not `cardBackUrl()`) loads. */
+  readonly imageLoaded = output<void>();
+  /** Emits once per source chain when every real URL fails and only `cardBackUrl()` (or nothing) remains. */
+  readonly imageMissing = output<void>();
 
   /** Compared by value: a parent that rebuilds the same list must not retry sources that already failed. */
   private readonly chain = computed(
@@ -54,6 +58,7 @@ export class AcCardArt implements OnDestroy {
     },
   );
   private readonly attempt = linkedSignal({ source: this.chain, computation: () => 0 });
+  private readonly missingEmitted = linkedSignal({ source: this.chain, computation: () => false });
   protected readonly src = computed(() => this.chain()[this.attempt()] ?? null);
   /**
    * Reset with the displayed src only: a new image shows the placeholder until it loads, while an <img> that keeps
@@ -73,9 +78,13 @@ export class AcCardArt implements OnDestroy {
    */
   protected readonly instant = linkedSignal({ source: this.src, computation: () => false });
 
+  private isFallbackUrl(url: string | null): boolean {
+    return !url || url === cardBackUrl();
+  }
+
   constructor() {
     effect(() => {
-      this._hasImage.set(this.loaded() && !!this.src());
+      this._hasImage.set(this.loaded() && !this.isFallbackUrl(this.src()));
     });
     afterRenderEffect(() => {
       if (this.eager() || this.inView()) {
@@ -100,7 +109,10 @@ export class AcCardArt implements OnDestroy {
       if (!img || this.loaded() || !img.complete || !img.naturalWidth) return;
       this.instant.set(true);
       this.loaded.set(true);
-      this._hasImage.set(true);
+      if (!this.isFallbackUrl(this.src())) {
+        this._hasImage.set(true);
+        this.imageLoaded.emit();
+      }
     });
   }
 
@@ -111,12 +123,23 @@ export class AcCardArt implements OnDestroy {
 
   protected onImgLoad(): void {
     this.loaded.set(true);
-    this._hasImage.set(true);
+    if (!this.isFallbackUrl(this.src())) {
+      this._hasImage.set(true);
+      this.imageLoaded.emit();
+    } else {
+      this._hasImage.set(false);
+    }
   }
 
   next(): void {
     this._hasImage.set(false);
-    this.attempt.update((n) => n + 1);
+    const nextIdx = this.attempt() + 1;
+    this.attempt.set(nextIdx);
+    const nextUrl = this.chain()[nextIdx] ?? null;
+    if (this.isFallbackUrl(nextUrl) && !this.missingEmitted()) {
+      this.missingEmitted.set(true);
+      this.imageMissing.emit();
+    }
   }
 
   /** Captures the currently displayed card or artwork image as a PNG Blob (for clipboard copy). */

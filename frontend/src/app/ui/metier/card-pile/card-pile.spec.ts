@@ -1,4 +1,6 @@
 import { TestBed } from '@angular/core/testing';
+import { cardLocale } from '../../../core/i18n/locale.service';
+import { PrintedImageAvailability } from '../card-art/printed-image-availability';
 import type { Card } from '../card-models';
 import { AcCardPile } from './card-pile';
 
@@ -8,7 +10,10 @@ const SAMPLE_CARD: Card = {
 };
 
 describe('AcCardPile (NUM-003)', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.inject(PrintedImageAvailability).clear();
+    TestBed.resetTestingModule();
+  });
 
   it('orders 3-copy back layers from back-most prints[2] to middle prints[1] and renders prints[0] on front', () => {
     const fixture = TestBed.createComponent(AcCardPile);
@@ -53,5 +58,30 @@ describe('AcCardPile (NUM-003)', () => {
       { i: 0, reference: 'ALT_CORE_B_AX_99_C' },
       { i: 1, reference: 'ALT_CORE_B_AX_99_C' },
     ]);
+  });
+
+  it('falls back to live <ac-rendered-card> when the front print image is missing', () => {
+    const unprintedCard: Card = {
+      reference: 'ALT_ALIZE_B_LY_39_E',
+      name: { fr: 'Tour de Passe-Passe' },
+      faction: { code: 'LY', name: 'Lyra' },
+      rarity: { reference: 'EXALTED' },
+      cardType: { reference: 'SPELL', name: { fr: 'Sort' } },
+      mainCost: 1,
+      recallCost: 1,
+      mainEffect: { fr: 'Échangez une carte.' },
+    };
+
+    const availability = TestBed.inject(PrintedImageAvailability);
+    availability.markMissing('ALT_ALIZE_B_LY_39_E', cardLocale());
+
+    const fixture = TestBed.createComponent(AcCardPile);
+    fixture.componentRef.setInput('card', unprintedCard);
+    fixture.componentRef.setInput('quantity', 1);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.face.front ac-rendered-card')).not.toBeNull();
+    expect(el.querySelector('.face.front ac-card-art')).toBeNull();
   });
 });
