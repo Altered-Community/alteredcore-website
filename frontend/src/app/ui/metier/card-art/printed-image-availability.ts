@@ -26,10 +26,14 @@ export class PrintedImageAvailability {
   private readonly revision = signal(0);
   private readonly inFlight = new Map<string, Promise<boolean>>();
 
-  /** Synchronously true for unrendered `FAN_` prints that have no community CDN assets yet. */
+  /**
+   * Synchronously true for unrendered `FAN_` prints that are *known* to have no community CDN assets yet
+   * (`hasCommunityImages === false`). When the flag is not known (`undefined`, e.g. a freshly navigated
+   * ref before its card has loaded) the print stays `'unknown'` rather than being assumed missing.
+   */
   isKnownUnprinted(ref: string, opts?: CardImageOptions): boolean {
     if (!ref) return false;
-    return !isUniqueReference(ref) && isFanReference(ref) && !opts?.hasCommunityImages;
+    return !isUniqueReference(ref) && isFanReference(ref) && opts?.hasCommunityImages === false;
   }
 
   status(ref: string, locale: string, opts?: CardImageOptions): PrintedImageStatus {

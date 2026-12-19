@@ -18,12 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured()) {
         if (($e = crPostError()) !== null) {
             $errors[] = $e;
         } else {
-            $notes = is_string($_POST['notes'] ?? null) ? trim($_POST['notes']) : '';
-            $allowStaleVisuals = !empty($_POST['allowStaleVisuals']);
-            $r = crRequest('POST', '/api/admin/releases', [], [
-                'notes'             => $notes !== '' ? $notes : null,
-                'allowStaleVisuals' => $allowStaleVisuals,
-            ]);
+            $r = crRequest('POST', '/api/admin/releases', [], crReleaseCreatePayload($_POST));
             if ($r['ok']) {
                 flash(crT('flash_release_queued', (int) ($r['data']['version'] ?? 0)));
                 redirect(crAdminUrl(CR_SECTION_RELEASES, ['tab' => 'releases']));
@@ -84,6 +79,7 @@ $indexBehind = $latestRel > 0 && $latestIdx < $latestRel;
 
 $cdnUrl          = function_exists('spaPublicServiceUrl') ? spaPublicServiceUrl('CDN') : '';
 $communityCdnUrl = crCommunityCdnUrl($cdnUrl);
+$confirmTexts    = crReleaseConfirmTexts($pending, $staleCount, $next);
 $releaseJsConfig = [
     'apiBase'         => BASE_URL . '/api/card-referential',
     'assetsBaseUrl'   => BASE_URL . '/assets/card-renderer',
@@ -96,8 +92,8 @@ $releaseJsConfig = [
         'submitting'      => crT('release_js_submitting'),
         'regenError'      => crT('release_js_regen_error'),
         'rendererMissing' => crT('release_js_renderer_missing'),
-        'confirmVisuals'  => crT('publish_confirm_text_visuals', $staleCount, $pending, $next),
-        'confirmSkip'     => crT('publish_confirm_text', $pending, $next),
+        'confirmVisuals'  => $confirmTexts['visuals'],
+        'confirmSkip'     => $confirmTexts['skip'],
     ],
 ];
 
@@ -178,9 +174,7 @@ echo crErrors($errors);
             <div><button type="button" class="ac-button" data-cr-open="cr-publish-dialog"><?= ac_icon('rocket') ?> <?= h(crT('publish_button', $next)) ?></button></div>
         </form>
         <?php
-        $confirmText = $staleCount > 0
-            ? crT('publish_confirm_text_visuals', $staleCount, $pending, $next)
-            : crT('publish_confirm_text', $pending, $next);
+        $confirmText = $staleCount > 0 ? $confirmTexts['visuals'] : $confirmTexts['skip'];
         echo crConfirmDialog('cr-publish-dialog', crT('publish_confirm_title', $next), $confirmText, 'cr-publish-form', crT('publish_button', $next), 'rocket');
         $rendererPath = dirname(__DIR__, 3) . '/assets/js/card-renderer/altered-card.js';
         $publishPath  = dirname(__DIR__) . '/assets/releases-publish.js';

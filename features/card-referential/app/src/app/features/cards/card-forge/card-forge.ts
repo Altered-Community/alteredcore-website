@@ -331,6 +331,8 @@ export class CardForge {
   protected readonly previewStatusLabel = computed(() => {
     const p = this.activePrint();
     if (!p) return '';
+    // Never let "stale visuals" hide the Draft status: a draft with stale visuals gets a compound badge.
+    if (!p.isPublic && p.visualsStale) return $localize`:@@forge.statusDraftStale:Brouillon · Visuel à régénérer`;
     if (p.visualsStale) return $localize`:@@forge.statusStale:Visuel à régénérer`;
     if (!p.isPublic) return $localize`:@@forge.statusDraft:Brouillon`;
     return $localize`:@@forge.statusPublic:Publiée`;

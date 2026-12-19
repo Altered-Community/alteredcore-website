@@ -3,6 +3,7 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked, vie
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { isCardReference, isUniqueInstanceReference } from '@ac/card-renderer/cdn';
 import { biomeIconSrc, factionSrc, flagIconSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
@@ -12,7 +13,6 @@ import {
   cardImageSources,
   factionOfReference,
   isOutOfFactionReference,
-  isUniqueReference,
   rarityOfReference,
   setOfReference,
   uniqueCardId,
@@ -484,17 +484,18 @@ export class CardDetailPage {
   private decksToken = 0;
 
   private isUniqueRef(reference: string): boolean {
-    return isUniqueReference(reference) || rarityOfReference(reference).toUpperCase().startsWith('U');
+    return isUniqueInstanceReference(reference) || rarityOfReference(reference).toUpperCase().startsWith('U');
   }
 
-  private async loadCard(reference: string, lang: string, isNewRef: boolean, refreshGroupDetails = true): Promise<void> {
+  /** Resolves `false` only when the fetch failed (and kept the previous card, if any); a superseded load resolves `true`. */
+  private async loadCard(reference: string, lang: string, isNewRef: boolean, refreshGroupDetails = true): Promise<boolean> {
     const token = ++this.loadToken;
     let mode = this.reminderMode();
     if (!/^[A-Za-z0-9_-]+$/.test(reference)) {
       this.card.set(null);
       this.loading.set(false);
       this.notFound.set(true);
-      return;
+      return true;
     }
     if (isNewRef || !this.card()) {
       this.loading.set(true);
@@ -504,21 +505,21 @@ export class CardDetailPage {
     try {
       const card$ = mode === 'printed' ? this.catalog.byReference(reference, lang) : this.catalog.byReference(reference, lang, mode);
       let c = await firstValueFrom(card$);
-      if (token !== this.loadToken || this.destroyRef.destroyed) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed) return true;
       const imgOpts = { hasCommunityImages: c.hasCommunityImages, imageVersion: c.imageVersion };
       const imgStatus = !this.isUnique() ? this.printedImages.status(c.reference, lang, imgOpts) : 'unknown';
       if (imgStatus === 'missing') {
         this.printedUnavailable.set(true);
         if (mode === 'printed') {
           c = await firstValueFrom(this.catalog.byReference(reference, lang, 'expert'));
-          if (token !== this.loadToken || this.destroyRef.destroyed) return;
+          if (token !== this.loadToken || this.destroyRef.destroyed) return true;
           mode = 'expert';
         }
       } else if (!this.isUnique()) {
         this.printedUnavailable.set(false);
         if (this.preferredReminderMode() === 'printed' && mode !== 'printed') {
           c = await firstValueFrom(this.catalog.byReference(reference, lang));
-          if (token !== this.loadToken || this.destroyRef.destroyed) return;
+          if (token !== this.loadToken || this.destroyRef.destroyed) return true;
           mode = 'printed';
         }
         if (mode !== 'printed') {
@@ -560,8 +561,16 @@ export class CardDetailPage {
       ) {
         void this.loadMyDecks();
       }
+      return true;
     } catch (err: unknown) {
-      if (token !== this.loadToken || this.destroyRef.destroyed) return;
+      if (token !== this.loadToken || this.destroyRef.destroyed) return true;
+      const status = (err as { status?: number } | null)?.status;
+      if (!isNewRef && this.card() && status === 404) {
+        // The card was unpublished since it was displayed: do not keep showing it.
+        this.card.set(null);
+        this.notFound.set(true);
+        return false;
+      }
       if (!isNewRef && this.card()) {
         if (this.lastLoadedLang) {
           this.cardLang.set(this.lastLoadedLang);
@@ -579,15 +588,17 @@ export class CardDetailPage {
           writeStoredReminderMode(this.doc.defaultView?.localStorage, this.lastLoadedPreferredReminders);
         }
         this.showToast($localize`:@@common.error:Une erreur est survenue.`);
-        return;
+        return false;
       }
       if (isNewRef) this.card.set(null);
-      const status = (err as { status?: number } | null)?.status;
-      if (status !== undefined && status !== 404 && status !== 400) {
-        this.loadError.set(true);
-      } else {
+      // `404` and a `400` on a syntactically invalid reference mean "no such card"; everything else
+      // (5xx, network `0`, a JS runtime error without `status`, a `400` on a valid ref) is a retryable failure.
+      if (status === 404 || (status === 400 && !isCardReference(reference))) {
         this.notFound.set(true);
+      } else {
+        this.loadError.set(true);
       }
+      return false;
     } finally {
       if (token === this.loadToken && !this.destroyRef.destroyed) this.loading.set(false);
     }
@@ -683,9 +694,13 @@ export class CardDetailPage {
       hasCommunityImages: c.hasCommunityImages,
       imageVersion: c.imageVersion,
     });
+    const wasUnavailable = this.printedUnavailable();
     this.printedUnavailable.set(true);
     if (this.loadedReminderMode() === 'printed') {
-      void this.loadCard(c.reference, this.cardLang(), false, false);
+      void this.loadCard(c.reference, this.cardLang(), false, false).then((ok) => {
+        // The expert refetch failed: keep the previously loaded (printed) card consistent with the UI state.
+        if (!ok && !wasUnavailable && this.card()) this.printedUnavailable.set(false);
+      });
     }
   }
 

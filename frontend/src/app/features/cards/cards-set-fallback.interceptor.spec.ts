@@ -38,6 +38,16 @@ describe('cardsSetFallbackInterceptor', () => {
     expect((rawItem1 as { set?: unknown }).set).toBeUndefined();
   });
 
+  it('populates missing set.reference for community FAN_ references too', () => {
+    let result: { member: { set?: { reference?: string } }[] } | undefined;
+    http.get<{ member: { set?: { reference?: string } }[] }>('/api/cards?page=1').subscribe((r) => (result = r));
+    controller.expectOne('/api/cards?page=1').flush({
+      member: [{ reference: 'FAN_VMMIX_B_AX_01_C' }, { cardReference: 'FAN_RUA1_B_LY_01_C', set: {} }],
+    });
+    expect(result?.member[0].set?.reference).toBe('VMMIX');
+    expect(result?.member[1].set?.reference).toBe('RUA1');
+  });
+
   it('ignores non-cards URLs and returns unchanged body reference when all sets are present', () => {
     const existing = { reference: 'ALT_CORE_B_AX_01_C', set: { reference: 'CORE' } };
     let cardsResult: unknown;

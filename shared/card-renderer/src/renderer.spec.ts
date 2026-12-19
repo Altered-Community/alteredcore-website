@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+﻿import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -26,6 +26,7 @@ import {
   inferAdobeRgbSourceForBlob,
   isCardReference,
   isFanReference,
+  isUniqueInstanceReference,
   isUniqueReference,
   linesHtml,
   needsAdobeRgbToSrgbCorrection,
@@ -65,6 +66,19 @@ describe('CDN & reference helpers', () => {
     expect(isUniqueReference('ALT_EOLE_B_OR_109_U_374')).toBe(true);
     expect(isUniqueReference('FAN_SET_B_OR_10_U_4')).toBe(true);
     expect(assetRefOf('ALT_EOLE_B_OR_109_U_374')).toBe('ALT_EOLE_B_OR_109_U');
+  });
+
+  it('isUniqueInstanceReference requires a serial while isUniqueReference stays lenient for art helpers', () => {
+    expect(isUniqueInstanceReference('ALT_EOLE_B_OR_109_U_374')).toBe(true);
+    expect(isUniqueInstanceReference(' fan_set_b_or_10_u_4 ')).toBe(true);
+    expect(isUniqueInstanceReference('ALT_EOLE_B_OR_109_U')).toBe(false);
+    expect(isUniqueInstanceReference('ALT_EOLE_B_OR_109_U_')).toBe(false);
+    expect(isUniqueInstanceReference('ALT_EOLE_B_OR_109_U_12X')).toBe(false);
+    expect(isUniqueInstanceReference('ALT_EOLE_B_OR_109_C_015')).toBe(false);
+    expect(isUniqueInstanceReference('ALT_DUSTER_B_NE_FOILER_C')).toBe(false);
+    expect(isUniqueInstanceReference('ALT_FUGUE_A_AX_04_C')).toBe(false);
+    expect(isUniqueInstanceReference('ALT_CORE_P_AX_04_C')).toBe(false);
+    expect(isUniqueReference('ALT_EOLE_B_OR_109_U')).toBe(true);
   });
 
   it('prioritizes stable community/ URLs with ?v={N} query version when hasCommunityImages is true', () => {

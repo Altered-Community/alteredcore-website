@@ -164,7 +164,52 @@ foreach (['keyword', 'reminder', 'fragmentReminder', 'effectDecomposition'] as $
 $releasesSrc = (string)file_get_contents(dirname(__DIR__) . '/admin/releases.php');
 assertTrue(strpos($releasesSrc, "'ruling'") !== false, 'releases.php CR_ENTITY_TYPES includes ruling');
 assertTrue(strpos($releasesSrc, "'effectDecomposition'") !== false, 'releases.php CR_ENTITY_TYPES includes effectDecomposition');
-assertTrue(!str_contains($releasesSrc, 'autoIndex'), 'releases.php has no autoIndex checkbox, POST read, or payload field');
+assertTrue(!str_contains($releasesSrc, 'name="autoIndex"'), 'releases.php has no autoIndex checkbox (auto-indexing is always on)');
+assertTrue(str_contains($releasesSrc, 'crReleaseCreatePayload($_POST)'), 'releases.php builds the release body with crReleaseCreatePayload()');
+
+// crReleaseCreatePayload(): rolling-deploy-safe release body (autoIndex always true, never read from the form).
+assertSame(['notes' => 'Errata Nov', 'autoIndex' => true, 'allowStaleVisuals' => true],
+    crReleaseCreatePayload(['notes' => "  Errata Nov \n", 'allowStaleVisuals' => '1']), 'release payload: trimmed notes, stale visuals allowed');
+assertSame(['notes' => null, 'autoIndex' => true, 'allowStaleVisuals' => false],
+    crReleaseCreatePayload(['notes' => '   ']), 'release payload: blank notes -> null, stale visuals not allowed by default');
+assertSame(['notes' => null, 'autoIndex' => true, 'allowStaleVisuals' => false],
+    crReleaseCreatePayload(['notes' => ['x'], 'autoIndex' => '0']), 'release payload: array notes ignored, posted autoIndex cannot disable auto-indexing');
+
+// crReleaseConfirmTexts(): dedicated copy when only stale visuals are pending (never "0 pending changes").
+$onlyVisuals = crReleaseConfirmTexts(0, 3, 12);
+assertSame(crT('publish_confirm_text_visuals_only', 3, 12), $onlyVisuals['visuals'], 'release confirm: visuals-only copy');
+assertSame(crT('publish_confirm_text_stale_skip', 3, 12), $onlyVisuals['skip'], 'release confirm: stale-skip copy');
+assertTrue(!str_contains($onlyVisuals['visuals'], ' 0 ') && !str_contains($onlyVisuals['skip'], ' 0 '), 'release confirm: no "0 pending" wording');
+$mixed = crReleaseConfirmTexts(5, 2, 12);
+assertSame(crT('publish_confirm_text_visuals', 2, 5, 12), $mixed['visuals'], 'release confirm: pending + visuals copy');
+assertSame(crT('publish_confirm_text', 5, 12), $mixed['skip'], 'release confirm: pending-only copy');
+
+// crLatestPublishedBuild(): max(releaseVersion) over Published builds, newest first on ties.
+$idxBuilds = [
+    ['id' => 9, 'status' => 'Failed',    'releaseVersion' => 12, 'mode' => 'Full'],
+    ['id' => 8, 'status' => 'Published', 'releaseVersion' => 4,  'mode' => 'Full'],      // manual rebuild of an old release
+    ['id' => 7, 'status' => 'Published', 'releaseVersion' => 11, 'mode' => 'NonUnique'],
+    ['id' => 6, 'status' => 'Published', 'releaseVersion' => 11, 'mode' => 'Full'],
+];
+assertSame(7, crLatestPublishedBuild($idxBuilds)['id'] ?? null, 'latest published build: max releaseVersion, newest on tie');
+assertSame(null, crLatestPublishedBuild([['id' => 1, 'status' => 'Building', 'releaseVersion' => 3]]), 'latest published build: none published');
+
+// Copy: immediate live visibility vs CardsData snapshots, both languages; orphaned keys removed.
+foreach (['en', 'fr'] as $lng) {
+    foreach (['publish_confirm_text_visuals_only', 'publish_confirm_text_stale_skip', 'archive_full', 'archive_nonunique'] as $k) {
+        assertTrue(!empty($allTexts[$lng][$k]), "texts {$lng}: {$k} defined");
+    }
+    foreach (['cards_subtitle', 'flash_family_saved', 'flash_print_saved', 'archive'] as $k) {
+        assertTrue(!array_key_exists($k, $allTexts[$lng]), "texts {$lng}: orphaned {$k} removed");
+    }
+    foreach (['flash_lore_saved', 'flash_lore_deleted', 'ruling_delete_text', 'lore_delete_text'] as $k) {
+        assertTrue(!preg_match('/pending until|en attente de la prochaine|once the next release is published|une fois la prochaine release/u', $allTexts[$lng][$k]), "texts {$lng}: {$k} no longer claims it waits for the next release");
+    }
+}
+assertTrue(str_contains($allTexts['en']['index_restart_text'], 'live') && str_contains($allTexts['en']['index_restart_text'], 'full build'), 'texts en: index_restart_text explains live sync vs full rebuild');
+assertTrue(str_contains($allTexts['fr']['index_restart_text'], 'en direct') && str_contains($allTexts['fr']['index_restart_text'], 'complète'), 'texts fr: index_restart_text explains live sync vs full rebuild');
+$searchIndexSrc = (string) file_get_contents(dirname(__DIR__) . '/admin/search-index.php');
+assertTrue(str_contains($searchIndexSrc, "'nonUniqueArchiveUrl'") && str_contains($searchIndexSrc, 'crLatestPublishedBuild('), 'search-index.php links the archive matching the build mode and uses max(releaseVersion)');
 assertTrue(!array_key_exists('auto_index_label', $allTexts['en']), 'texts en: auto_index_label removed');
 assertTrue(!array_key_exists('auto_index_label', $allTexts['fr']), 'texts fr: auto_index_label removed');
 

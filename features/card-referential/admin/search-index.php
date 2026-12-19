@@ -1,7 +1,9 @@
 <?php
-// Admin > Referential · Search index. Builds the uniques search index (uniques-search-api's cli-indexer) from a
-// published CardsData release and uploads it to the public bucket (search/full_index.tar.zst). The search service
-// only loads the index when it starts: it has to be restarted after a build. &build=<id> shows one build and its log.
+// Admin > Referential · Search index. Builds the search index (uniques-search-api's cli-indexer) from a published
+// CardsData release: "fast" NonUnique builds (search/nonunique.tar.zst) or Full builds with every unique
+// (search/full_index.tar.zst), uploaded to the public bucket and hot-reloaded by the search service (no restart).
+// Published non-unique edits are also synced live from CardApi's database on save/publish, independently of releases.
+// &build=<id> shows one build and its log.
 require_once dirname(__DIR__) . '/includes/client.php';
 require_once dirname(__DIR__) . '/includes/ui.php';
 
@@ -83,9 +85,12 @@ if (!$res['index']['ok']) {
 }
 $builds    = $res['index']['data']['builds'] ?? [];
 $published = array_values(array_filter($res['releases']['data']['releases'] ?? [], static fn($r) => ($r['status'] ?? '') === 'Published'));
-$latest    = $published[0]['version'] ?? null; // newest first
+$latest    = $published === [] ? null : max(array_map(static fn($r) => (int) ($r['version'] ?? 0), $published));
 $running   = array_filter($builds, static fn($b) => in_array($b['status'] ?? '', ['Queued', 'Building'], true));
-$lastOk    = array_values(array_filter($builds, static fn($b) => ($b['status'] ?? '') === 'Published'))[0] ?? null;
+$lastOk    = crLatestPublishedBuild($builds);
+$lastOkIsFast = $lastOk !== null && (($lastOk['mode'] ?? 'Full') === 'NonUnique');
+$safeArchiveUrl = $lastOk === null ? null
+    : crSafeHttpUrl($res['index']['data'][$lastOkIsFast ? 'nonUniqueArchiveUrl' : 'archiveUrl'] ?? null);
 ?>
 <section class="ac-card ac-stack ac-stack--sm">
     <h2 class="ac-section-title mb-0"><?= ac_icon('database', 'me-1') ?><?= h(crT('index_current')) ?></h2>
@@ -93,11 +98,12 @@ $lastOk    = array_values(array_filter($builds, static fn($b) => ($b['status'] ?
         <p class="ac-text-small ac-text-muted mb-0"><?= h(crT('index_never')) ?></p>
     <?php else: ?>
         <p class="mb-0"><?= h(crT('index_last_build', (int) $lastOk['id'], (int) $lastOk['releaseVersion'], crDate($lastOk['finishedAt'] ?? null))) ?>
-            <?php $safeArchiveUrl = crSafeHttpUrl($res['index']['data']['archiveUrl'] ?? null); if ($safeArchiveUrl !== null): ?>
-            · <a href="<?= h($safeArchiveUrl) ?>" target="_blank" rel="noopener noreferrer"><?= ac_icon('external-link', 'ac-icon--14') ?> <?= h(crT('archive')) ?></a>
+            <span class="ac-badge<?= $lastOkIsFast ? ' ac-badge--green' : '' ?>"><?= h(crT($lastOkIsFast ? 'index_mode_fast' : 'index_mode_full')) ?></span>
+            <?php if ($safeArchiveUrl !== null): ?>
+            · <a href="<?= h($safeArchiveUrl) ?>" target="_blank" rel="noopener noreferrer"><?= ac_icon('external-link', 'ac-icon--14') ?> <?= h(crT($lastOkIsFast ? 'archive_nonunique' : 'archive_full')) ?></a>
             <?php endif; ?>
         </p>
-        <?php if ($latest !== null && (int) $lastOk['releaseVersion'] < (int) $latest): ?>
+        <?php if (!$running && $latest !== null && (int) $lastOk['releaseVersion'] < (int) $latest): ?>
             <?= crNotice('warning', crT('index_behind', (int) $lastOk['releaseVersion'], (int) $latest), null, 'circle-alert') ?>
         <?php endif; ?>
     <?php endif; ?>

@@ -32,6 +32,8 @@
   let running = false;
 
   if (allowStaleBox && dialogBodyP && cfg.labels) {
+    // Both labels come from crReleaseConfirmTexts() (includes/ui.php), which already switches to dedicated
+    // "stale visuals only" copy when there is no pending data change (never "0 pending changes").
     const syncConfirmCopy = function () {
       const nextText = allowStaleBox.checked ? cfg.labels.confirmSkip : cfg.labels.confirmVisuals;
       if (typeof nextText === 'string' && nextText.length > 0) {

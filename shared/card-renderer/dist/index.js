@@ -42,6 +42,7 @@ function resolveLocalizedText(value, locale = "en") {
 }
 var CARD_REF_RE = /^([A-Z]+)_([A-Z0-9]+)_([A-Z]+)_([A-Z]{2})_(\d+)_([A-Z]\d*)(?:_(\d+))?$/i;
 var UNIQUE_REF_RE = /^((?:ALT|FAN)_([A-Z0-9]+)_[A-Z]+_[A-Z]{2}_\d+)_U(?:_\d+)?$/i;
+var UNIQUE_INSTANCE_REF_RE = /^(?:ALT|FAN)_[A-Z0-9]+_[A-Z]+_[A-Z]{2}_\d+_U_\d+$/i;
 function isCardReference(ref) {
   return /^(?:ALT|FAN)_[A-Z0-9]+_[A-Z]+_[A-Z]{2}_\d+_[A-Z]\d*(?:_\d+)?$/i.test(ref.trim());
 }
@@ -69,6 +70,9 @@ function isFanReference(ref) {
 }
 function isUniqueReference(ref) {
   return UNIQUE_REF_RE.test(ref.trim());
+}
+function isUniqueInstanceReference(ref) {
+  return UNIQUE_INSTANCE_REF_RE.test(ref.trim());
 }
 function uniqueCardId(ref) {
   return UNIQUE_REF_RE.exec(ref.trim())?.[1] ?? null;
@@ -3639,6 +3643,7 @@ export {
   isLandmarkPermanent,
   isOutOfFactionRef,
   isRareDiffMarked,
+  isUniqueInstanceReference,
   isUniqueReference,
   linesHtml,
   makeQrNonce,
