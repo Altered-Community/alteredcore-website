@@ -11,7 +11,12 @@
     </div>
     <ac-referential-header-actions [historyParams]="null" [showReleases]="true">
       @if (draftCount() > 0 && !isDetailMode()) {
-        <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="setStatus(filters().status === 'draft' ? '' : 'draft')">
+        <button
+          type="button"
+          class="ac-button ac-button--secondary ac-button--sm"
+          [attr.aria-pressed]="filters().status === 'draft'"
+          (click)="setStatus(filters().status === 'draft' ? '' : 'draft')"
+        >
           <span class="ac-badge ac-badge--orange">{{ draftCount() }}</span>
           <ng-container i18n="@@history.draftsPending">modification(s) en attente de release</ng-container>
         </button>
@@ -40,7 +45,7 @@
     } @else if (detailError(); as err) {
       <div class="ac-notice ac-notice--danger" role="alert">
         <ac-icon name="circle-alert" />
-        <div><p>{{ err }}</p></div>
+        <div><p class="cr-no-margin">{{ err }}</p></div>
       </div>
     } @else if (changeDetail(); as cd) {
       <section class="ac-card">
@@ -104,7 +109,7 @@
           } @else if (filters().familyId) {
             <ng-container i18n="@@history.scopedFamily">Filtre famille : #{{ filters().familyId }}</ng-container>
           } @else {
-            {{ filters().entityType }} · {{ filters().entityKey }}
+            {{ entityLabel(filters().entityType) }} · {{ filters().entityKey }}
           }
         </span>
         @if (filters().familyId && store.context()?.sections?.cards?.access) {
@@ -160,10 +165,9 @@
           <label class="ac-field__label" for="cr-hist-cat" i18n="@@history.filterCategory">Catégorie</label>
           <select id="cr-hist-cat" class="ac-select" (change)="setCategory($any($event.target).value)">
             <option value="" [selected]="filters().category === ''" i18n="@@common.all">Tous</option>
-            <option value="form" [selected]="filters().category === 'form'" i18n="@@category.form">Forme</option>
-            <option value="rewording" [selected]="filters().category === 'rewording'" i18n="@@category.rewording">Reformulation</option>
-            <option value="correction" [selected]="filters().category === 'correction'" i18n="@@category.correction">Correction</option>
-            <option value="balancing" [selected]="filters().category === 'balancing'" i18n="@@category.balancing">Équilibrage</option>
+            @for (cat of categories; track cat) {
+              <option [value]="cat" [selected]="filters().category === cat">{{ categoryLabel(cat) }}</option>
+            }
           </select>
         </div>
 
@@ -216,7 +220,7 @@
     @if (error(); as err) {
       <div class="ac-notice ac-notice--danger" role="alert">
         <ac-icon name="circle-alert" />
-        <div><p>{{ err }}</p></div>
+        <div><p class="cr-no-margin">{{ err }}</p></div>
       </div>
     } @else if (loading()) {
       <div class="ac-stack" aria-busy="true">
@@ -233,110 +237,29 @@
       } @else {
         <div class="ac-stack ac-stack--sm">
           @for (item of items(); track item.actionId) {
-            <article class="ac-card cr-action-card" [class.cr-action-card--reverted]="item.isReverted">
-              <div class="cr-action-card__row">
-                <button
-                  type="button"
-                  class="cr-action-card__main"
-                  [attr.aria-expanded]="expandedActionId() === item.actionId"
-                  [attr.aria-controls]="'cr-hist-expand-' + item.actionId"
-                  (click)="toggleExpand(item.actionId)"
-                >
-                  <div class="ac-row ac-row--wrap cr-action-card__badges">
-                    @if (item.isDraft) {
-                      <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">En attente de release</span>
-                    } @else if (item.releaseVersion) {
-                      <span class="ac-badge ac-badge--green">v{{ item.releaseVersion }}</span>
-                    }
-                    <span class="ac-tag">{{ domainLabel(item.domain) }}</span>
-                    @if (item.cardLevel) {
-                      <span class="ac-tag">{{ levelLabel(item.cardLevel) }}</span>
-                    }
-                    @if (item.category) {
-                      <span class="ac-tag" [class.ac-tag--orange]="item.category === 'correction' || item.category === 'balancing'">
-                        {{ categoryLabel(item.category) }}
-                      </span>
-                    }
-                    @if (item.changeCount > 1) {
-                      <span class="ac-badge">{{ item.changeCount }}×</span>
-                    }
-                    @if (item.isRevertAction) {
-                      <span class="ac-badge ac-badge--blue" i18n="@@history.badgeRevertAction">Annulation</span>
-                    }
-                    @if (item.isReverted) {
-                      <span class="ac-tag" i18n="@@history.badgeReverted">Annulée</span>
-                    }
-                  </div>
-
-                  <div class="cr-action-card__headline">
-                    <strong>{{ item.targetLabel }}</strong>
-                    <span class="ac-text-muted">— {{ item.summary }}</span>
-                  </div>
-
-                  <div class="ac-text-caption ac-text-muted cr-action-card__sub">
-                    <span>#{{ item.primaryChangeId }}</span>
-                    <span>·</span>
-                    <span>{{ item.actor }}</span>
-                    <span>·</span>
-                    <span>{{ item.createdAt | date: 'yyyy-MM-dd HH:mm' }}</span>
-                    @if (item.reason) {
-                      <span>·</span>
-                      <span class="cr-action-card__reason">« {{ item.reason }} »</span>
-                    }
-                  </div>
-                </button>
-
-                <div class="cr-action-card__actions ac-row">
-                  <button
-                    type="button"
-                    class="ac-button ac-button--secondary ac-button--sm"
-                    (click)="openItemDetail(item)"
-                  >
-                    <ac-icon name="eye" [size]="14" />
-                    <ng-container i18n="@@history.openDetail">Détails</ng-container>
-                  </button>
-                  <button
-                    type="button"
-                    class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm"
-                    [attr.aria-expanded]="expandedActionId() === item.actionId"
-                    [attr.aria-controls]="'cr-hist-expand-' + item.actionId"
-                    [attr.aria-hidden]="true"
-                    tabindex="-1"
-                    (click)="toggleExpand(item.actionId)"
-                  >
-                    <ac-icon [name]="expandedActionId() === item.actionId ? 'chevron-up' : 'chevron-down'" [size]="16" />
-                  </button>
-                </div>
-              </div>
-
-              @if (expandedActionId() === item.actionId) {
-                <div class="cr-action-card__expand" [id]="'cr-hist-expand-' + item.actionId">
-                  <ac-change-detail
-                    [batch]="item"
-                    [compact]="true"
-                    (reverted)="onListReverted()"
-                    (openChange)="nav.openHistoryChange($event)"
-                    (openBatch)="nav.openHistoryBatch($event)"
-                  />
-                </div>
-              }
-            </article>
+            <ac-action-group-card
+              [item]="item"
+              idPrefix="cr-hist"
+              [expanded]="expandedActionId() === item.actionId"
+              [showDetailButton]="true"
+              [domainLabel]="domainLabel(item.domain)"
+              [levelLabel]="levelLabel(item.cardLevel)"
+              [categoryLabel]="categoryLabel(item.category)"
+              (toggleCard)="toggleExpand($event)"
+              (openDetail)="openItemDetail($event)"
+            >
+              <ac-change-detail
+                [batch]="item"
+                [compact]="true"
+                (reverted)="onListReverted()"
+                (openChange)="nav.openHistoryChange($event)"
+                (openBatch)="nav.openHistoryBatch($event)"
+              />
+            </ac-action-group-card>
           }
         </div>
 
-        @if (totalPages() > 1) {
-          <nav class="ac-row ac-row--between" i18n-aria-label="@@history.paginationAria" aria-label="Pagination">
-            <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="filters().page <= 1" (click)="goToPage(filters().page - 1)">
-              <ac-icon name="chevron-left" [size]="14" />
-              <ng-container i18n="@@common.prev">Précédent</ng-container>
-            </button>
-            <span class="ac-text-small ac-text-muted">{{ filters().page }} / {{ totalPages() }}</span>
-            <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="filters().page >= totalPages()" (click)="goToPage(filters().page + 1)">
-              <ng-container i18n="@@common.next">Suivant</ng-container>
-              <ac-icon name="chevron-right" [size]="14" />
-            </button>
-          </nav>
-        }
+        <ac-pagination [page]="filters().page" [totalPages]="totalPages()" (pageChange)="goToPage($event)" />
       }
     }
   }

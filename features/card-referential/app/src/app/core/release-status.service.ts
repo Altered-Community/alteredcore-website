@@ -1,7 +1,8 @@
 import { Service, computed, inject, signal } from '@angular/core';
 import { CardApiService } from './card-api.service';
-import type { ReleaseSummary, SearchIndexBuildSummary } from './models';
+import type { AdminContext, ReleaseSummary, SearchIndexBuildSummary, StalePrintItem } from './models';
 import { ReferentialStore } from './referential.store';
+import { errorMessage } from './utils';
 
 /**
  * Whether the newest Published search-index build is older than the newest Published CardsData release.
@@ -34,6 +35,13 @@ export function latestPublishedBuild<T extends { status: string; releaseVersion:
   return best;
 }
 
+function anySectionAccess(
+  sections: AdminContext['sections'],
+  keys: readonly (keyof AdminContext['sections'])[],
+): boolean {
+  return keys.some((k) => !!sections[k]?.access);
+}
+
 @Service()
 export class ReleaseStatusService {
   private readonly api = inject(CardApiService);
@@ -41,11 +49,15 @@ export class ReleaseStatusService {
 
   readonly releases = signal<ReleaseSummary[]>([]);
   readonly indexBuilds = signal<SearchIndexBuildSummary[]>([]);
+  readonly staleItems = signal<StalePrintItem[]>([]);
   readonly staleCount = signal(0);
   readonly pendingChanges = signal(0);
   readonly indexBehind = signal(false);
+  readonly loaded = signal(false);
+  readonly error = signal<string | null>(null);
 
   private refreshInFlight: Promise<void> | null = null;
+  private refreshSeq = 0;
 
   readonly publishedReleases = computed(() =>
     this.releases()
@@ -81,37 +93,51 @@ export class ReleaseStatusService {
 
   async ensureLoaded(): Promise<void> {
     if (this.refreshInFlight) return this.refreshInFlight;
-    if (this.releases().length > 0) return;
+    if (this.loaded()) return;
     return this.refresh();
   }
 
-  async refresh(): Promise<void> {
+  async refresh(opts?: { force?: boolean }): Promise<void> {
+    if (this.refreshInFlight && !opts?.force) return this.refreshInFlight;
     const sections = this.store.context()?.sections;
     if (!sections) return;
-    const canReadReleases = !!(sections.releases?.access || sections.cards?.access || sections.history?.access || sections.index?.access);
-    const canReadStale = !!(sections.releases?.access || sections.cards?.access);
-    const canReadIndex = !!(sections.releases?.access || sections.cards?.access || sections.index?.access);
+    const canReadReleases = anySectionAccess(sections, ['releases', 'cards', 'history', 'index']);
+    const canReadStale = anySectionAccess(sections, ['releases', 'cards']);
+    const canReadIndex = anySectionAccess(sections, ['releases', 'cards', 'index']);
     if (!canReadReleases && !canReadStale && !canReadIndex) return;
 
+    const seq = ++this.refreshSeq;
     const task = (async () => {
-      const [relRes, staleRes, idxRes] = await Promise.all([
-        canReadReleases ? this.api.getReleases().catch(() => null) : Promise.resolve(null),
-        canReadStale ? this.api.getStalePrints().catch(() => null) : Promise.resolve(null),
-        canReadIndex ? this.api.getSearchIndex().catch(() => null) : Promise.resolve(null),
+      const [relRes, staleRes, idxRes] = await Promise.allSettled([
+        canReadReleases ? this.api.getReleases() : Promise.resolve(null),
+        canReadStale ? this.api.getStalePrints() : Promise.resolve(null),
+        canReadIndex ? this.api.getSearchIndex() : Promise.resolve(null),
       ]);
-      if (relRes) {
-        this.releases.set(relRes.releases ?? []);
-        this.pendingChanges.set(relRes.pendingChanges ?? 0);
+      if (seq !== this.refreshSeq) return;
+
+      const errors: string[] = [];
+      const rel = relRes.status === 'fulfilled' ? relRes.value : (errors.push(errorMessage(relRes.reason)), null);
+      const stale =
+        staleRes.status === 'fulfilled' ? staleRes.value : (errors.push(errorMessage(staleRes.reason)), null);
+      const idx = idxRes.status === 'fulfilled' ? idxRes.value : (errors.push(errorMessage(idxRes.reason)), null);
+
+      if (rel) {
+        this.releases.set(rel.releases ?? []);
+        this.pendingChanges.set(rel.pendingChanges ?? 0);
       }
-      if (staleRes) {
-        this.staleCount.set(staleRes.total ?? staleRes.items?.length ?? 0);
+      if (stale) {
+        const items = stale.items ?? [];
+        this.staleItems.set(items);
+        this.staleCount.set(stale.total ?? items.length);
       }
-      if (idxRes) {
-        this.indexBuilds.set(idxRes.builds ?? []);
+      if (idx) {
+        this.indexBuilds.set(idx.builds ?? []);
       }
-      if (relRes && idxRes) {
-        this.indexBehind.set(computeIndexBehind(relRes.releases ?? [], idxRes.builds ?? []));
+      if (rel && idx) {
+        this.indexBehind.set(computeIndexBehind(rel.releases ?? [], idx.builds ?? []));
       }
+      this.error.set(errors.length > 0 ? errors.join(' · ') : null);
+      this.loaded.set(errors.length === 0 || !!(rel || stale || idx));
     })();
 
     this.refreshInFlight = task;

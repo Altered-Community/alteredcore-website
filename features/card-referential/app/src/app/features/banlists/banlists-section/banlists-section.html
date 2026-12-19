@@ -69,10 +69,7 @@
       <div class="ac-row ac-row--between ac-row--wrap">
         <p class="cr-no-margin">{{ scopeDescription(list) }}</p>
         @if (publication(); as pub) {
-          <span [class]="pubBadgeClass(!!pub.upToDate, !!pub.published)">
-            <ac-icon [name]="pub.upToDate ? 'circle-check' : 'circle-alert'" [size]="14" />
-            {{ pubBadgeLabel(!!pub.upToDate, !!pub.published) }}
-          </span>
+          <ac-publication-badge [publication]="pub" />
         }
       </div>
       @if (list.allowBanned) {
@@ -95,6 +92,12 @@
           i18n="@@banlists.publishLink"
         >publier dans Référentiel · Formats</a>.
       </p>
+      @if (publicationError(); as perr) {
+        <div class="ac-notice ac-notice--warning" role="status">
+          <ac-icon name="circle-alert" />
+          <div><p class="cr-no-margin" i18n="@@formats.pubStatusError">Impossible de vérifier l'état de publication : {{ perr }}</p></div>
+        </div>
+      }
       @if (entriesError(); as eerr) {
         <div class="ac-notice ac-notice--warning" role="status">
           <ac-icon name="circle-alert" />
@@ -108,7 +111,7 @@
         @let entries = entriesOf(list, kind);
         @let formId = 'cr-ban-' + kind;
         <section class="ac-card ac-stack ac-stack--sm">
-          <h2 class="ac-section-title mb-0">
+          <h2 class="ac-section-title cr-no-margin">
             <span class="ac-badge" [class.ac-badge--red]="kind === 'Banned'" [class.ac-badge--orange]="kind === 'Suspended'">
               {{ kindLabel(kind) }}
             </span>
@@ -116,6 +119,7 @@
           </h2>
 
           <form class="ac-stack ac-stack--sm" (submit)="saveKind($event, kind)">
+            <fieldset class="ac-stack ac-stack--sm" [disabled]="savingKind() !== null">
             @if (entries.length === 0) {
               <div class="ac-empty">
                 <p class="ac-empty__title" i18n="@@banlists.empty">Aucune entrée.</p>
@@ -141,7 +145,7 @@
                             <input
                               type="checkbox"
                               [checked]="isRemoved(kind, entry)"
-                              [attr.aria-label]="entry"
+                              [attr.aria-label]="removeEntryAriaLabel(kind, entry)"
                               (change)="toggleRemove(kind, entry)"
                             />
                           </td>
@@ -161,6 +165,8 @@
                               <ac-icon name="circle-alert" [size]="14" />
                               <ng-container i18n="@@banlists.noCard">Carte introuvable</ng-container>
                             </span>
+                          } @else if (entriesLoading()) {
+                            <span class="ac-text-small ac-text-muted" i18n="@@common.loading">Chargement…</span>
                           }
                         </td>
                       </tr>
@@ -209,6 +215,7 @@
                 </button>
               </div>
             }
+            </fieldset>
           </form>
         </section>
       }

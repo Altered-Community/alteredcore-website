@@ -13,15 +13,15 @@
   </header>
 
   <nav class="ac-tabs ac-tabs--underline" i18n-aria-label="@@catalog.tabsAria" aria-label="Sections du catalogue">
-    <button type="button" [attr.aria-current]="activeTab() === 'sets' ? 'page' : null" (click)="activeTab.set('sets')">
+    <button type="button" [attr.aria-current]="activeTab() === 'sets' ? 'page' : null" (click)="switchTab('sets')">
       <ng-container i18n="@@catalog.tabSets">Extensions</ng-container>
       <span class="ac-tabs__count">{{ store.sortedSets().length }}</span>
     </button>
-    <button type="button" [attr.aria-current]="activeTab() === 'organizations' ? 'page' : null" (click)="activeTab.set('organizations')">
+    <button type="button" [attr.aria-current]="activeTab() === 'orgs' ? 'page' : null" (click)="switchTab('orgs')">
       <ng-container i18n="@@catalog.tabOrgs">Organisations</ng-container>
       <span class="ac-tabs__count">{{ store.sortedOrganizations().length }}</span>
     </button>
-    <button type="button" [attr.aria-current]="activeTab() === 'artists' ? 'page' : null" (click)="activeTab.set('artists')">
+    <button type="button" [attr.aria-current]="activeTab() === 'artists' ? 'page' : null" (click)="switchTab('artists')">
       <ng-container i18n="@@catalog.tabArtists">Artistes</ng-container>
       <span class="ac-tabs__count">{{ store.sortedArtists().length }}</span>
     </button>
@@ -29,317 +29,27 @@
 
   @switch (activeTab()) {
     @case ('sets') {
-      <div class="cr-catalog-layout">
-        <div class="ac-stack">
-          @if (canEdit()) {
-            <div class="ac-row ac-row--between">
-              <span class="ac-text-small ac-text-muted" i18n="@@catalog.setsHint">Sélectionnez une extension pour modifier ses textes ou téléverser son logo.</span>
-              <button type="button" class="ac-button ac-button--sm" (click)="openNewSet()">
-                <ac-icon name="plus" [size]="14" />
-                <ng-container i18n="@@catalog.newSet">Nouvelle extension</ng-container>
-              </button>
-            </div>
-          }
-
-          <div class="ac-table-wrap">
-            <table class="ac-table">
-              <thead>
-                <tr>
-                  <th scope="col" i18n="@@catalog.logo">Logo</th>
-                  <th scope="col" i18n="@@catalog.code">Code</th>
-                  <th scope="col" i18n="@@common.name">Nom</th>
-                  <th scope="col" i18n="@@catalog.origin">Origine</th>
-                  <th scope="col" i18n="@@catalog.org">Organisation</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (s of store.sortedSets(); track s.reference) {
-                  <tr>
-                    <td>
-                      @if (store.setLogoUrl(s); as url) {
-                        <img class="cr-logo-thumb" [src]="url" [alt]="s.reference" />
-                      } @else {
-                        <span class="ac-text-caption ac-text-muted">—</span>
-                      }
-                    </td>
-                    <td class="cr-code-cell">
-                      <button type="button" class="cr-link-btn" (click)="openEditSet(s)">
-                        <code>{{ s.reference }}</code>
-                      </button>
-                    </td>
-                    <td>{{ setDisplayName(s) }}</td>
-                    <td>
-                      <span class="ac-badge" [class.ac-badge--violet]="s.origin === 'FanContent'">
-                        {{ s.origin }}
-                      </span>
-                    </td>
-                    <td>{{ s.organizationReference }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <aside class="ac-stack">
-          @if (creatingSet() || editingSet()) {
-            <section class="ac-card ac-stack">
-              <h2 class="ac-section-title mb-0">
-                @if (creatingSet()) {
-                  <ng-container i18n="@@catalog.newSet">Nouvelle extension</ng-container>
-                } @else {
-                  <code>{{ setRef() }}</code>
-                }
-              </h2>
-
-              @if (creatingSet()) {
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-set-ref" i18n="@@catalog.setCodeLabel">Code (majuscules, sans _)</label>
-                  <input id="cr-set-ref" class="ac-input" maxlength="24" [value]="setRef()" (input)="setRef.set($any($event.target).value)" />
-                </div>
-              }
-
-              <div class="ac-grid cr-grid-2">
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-set-origin" i18n="@@catalog.origin">Origine</label>
-                  <select id="cr-set-origin" class="ac-select" [disabled]="!canEdit()" [value]="setOrigin()" (change)="setOrigin.set($any($event.target).value)">
-                    <option value="FanContent">FanContent (FAN_)</option>
-                    <option value="Official">Official (ALT_)</option>
-                  </select>
-                </div>
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-set-org" i18n="@@catalog.org">Organisation</label>
-                  <select id="cr-set-org" class="ac-select" [disabled]="!canEdit()" [value]="setOrg()" (change)="setOrg.set($any($event.target).value)">
-                    @for (o of store.sortedOrganizations(); track o.reference) {
-                      <option [value]="o.reference" [selected]="o.reference === setOrg()">{{ o.name }} ({{ o.reference }})</option>
-                    }
-                  </select>
-                </div>
-              </div>
-
-              <label class="ac-check">
-                <input type="checkbox" [disabled]="!canEdit()" [checked]="setIsBase()" (change)="setIsBase.set($any($event.target).checked)" />
-                <span i18n="@@catalog.isBaseSet">Extension de base (isBaseSet)</span>
-              </label>
-
-              @for (loc of locales; track loc) {
-                <div class="ac-field">
-                  <label class="ac-field__label" [for]="'cr-set-name-' + loc">{{ loc }}</label>
-                  <input [id]="'cr-set-name-' + loc" class="ac-input" [disabled]="!canEdit()" [value]="setNames()[loc] ?? ''" (input)="setSetNameLoc(loc, $any($event.target).value)" />
-                </div>
-              }
-
-              @if (editingSet(); as edSet) {
-                <div class="ac-stack ac-stack--sm cr-logo-box">
-                  <span class="ac-field__label" i18n="@@catalog.setLogoTitle">Logo de l’extension (SVG ou PNG)</span>
-                  @if (store.setLogoUrl(edSet); as logoUrl) {
-                    <div class="ac-row">
-                      <img class="cr-logo-preview" [src]="logoUrl" [alt]="edSet.reference" />
-                      <span class="ac-text-caption ac-text-muted">v{{ edSet.logoVersion ?? 1 }} ({{ edSet.logoExtension }})</span>
-                    </div>
-                  }
-                  @if (canEdit()) {
-                    <div class="ac-file-input">
-                      <span class="ac-file-input__control">
-                        <ac-icon [name]="logoUploading() ? 'loader-circle' : 'upload'" [spin]="logoUploading()" />
-                        <span class="ac-file-input__name ac-file-input__name--empty" i18n="@@catalog.uploadLogo">
-                          Téléverser un logo SVG ou PNG…
-                        </span>
-                        <input type="file" accept=".svg,.png,image/svg+xml,image/png" [disabled]="logoUploading()" (change)="onLogoSelected($event)" />
-                      </span>
-                    </div>
-                  }
-                </div>
-              }
-
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-set-reason" i18n="@@common.reason">Motif</label>
-                <input id="cr-set-reason" class="ac-input" maxlength="500" [disabled]="!canEdit()" [value]="setReason()" (input)="setReason.set($any($event.target).value)" />
-              </div>
-
-              @if (canEdit()) {
-                <div class="ac-row ac-row--between">
-                  <button type="button" class="ac-button ac-button--ghost" (click)="creatingSet.set(false); editingSet.set(null)" i18n="@@common.cancel">Annuler</button>
-                  <button type="button" class="ac-button" [disabled]="saving()" (click)="saveSet()">
-                    <ac-icon name="save" />
-                    <ng-container i18n="@@common.save">Enregistrer</ng-container>
-                  </button>
-                </div>
-              }
-            </section>
-          }
-        </aside>
-      </div>
+      <ac-catalog-sets-tab
+        [canEdit]="canEdit()"
+        [initialRef]="selectedItem()"
+        (selectedRefChange)="onSelectedItemChange($event)"
+      />
     }
-
-    @case ('organizations') {
-      <div class="cr-catalog-layout">
-        <div class="ac-stack">
-          @if (canEdit()) {
-            <div class="ac-row ac-row--between">
-              <span class="ac-text-small ac-text-muted" i18n="@@catalog.orgsHint">Éditeurs de cartes officiels ou communautaires.</span>
-              <button type="button" class="ac-button ac-button--sm" (click)="openNewOrg()">
-                <ac-icon name="plus" [size]="14" />
-                <ng-container i18n="@@catalog.newOrg">Nouvelle organisation</ng-container>
-              </button>
-            </div>
-          }
-          <div class="ac-table-wrap">
-            <table class="ac-table">
-              <thead>
-                <tr>
-                  <th scope="col" i18n="@@catalog.code">Code</th>
-                  <th scope="col" i18n="@@common.name">Nom</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (o of store.sortedOrganizations(); track o.reference) {
-                  <tr>
-                    <td>
-                      <button type="button" class="cr-link-btn" (click)="openEditOrg(o)"><code>{{ o.reference }}</code></button>
-                    </td>
-                    <td>{{ o.name }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <aside class="ac-stack">
-          @if (creatingOrg() || editingOrg()) {
-            <section class="ac-card ac-stack">
-              <h2 class="ac-section-title mb-0">{{ creatingOrg() ? 'Nouvelle organisation' : orgRef() }}</h2>
-              @if (creatingOrg()) {
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-org-ref" i18n="@@catalog.code">Code</label>
-                  <input id="cr-org-ref" class="ac-input" maxlength="32" [value]="orgRef()" (input)="orgRef.set($any($event.target).value)" />
-                </div>
-              }
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-org-name" i18n="@@common.name">Nom</label>
-                <input id="cr-org-name" class="ac-input" [disabled]="!canEdit()" [value]="orgName()" (input)="orgName.set($any($event.target).value)" />
-              </div>
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-org-reason" i18n="@@common.reason">Motif</label>
-                <input id="cr-org-reason" class="ac-input" maxlength="500" [disabled]="!canEdit()" [value]="orgReason()" (input)="orgReason.set($any($event.target).value)" />
-              </div>
-              @if (canEdit()) {
-                <div class="ac-row ac-row--between">
-                  <button type="button" class="ac-button ac-button--ghost" (click)="creatingOrg.set(false); editingOrg.set(null)" i18n="@@common.cancel">Annuler</button>
-                  <button type="button" class="ac-button" [disabled]="saving()" (click)="saveOrg()">
-                    <ac-icon name="save" />
-                    <ng-container i18n="@@common.save">Enregistrer</ng-container>
-                  </button>
-                </div>
-              }
-            </section>
-          }
-        </aside>
-      </div>
+    @case ('orgs') {
+      <ac-catalog-orgs-tab
+        [canEdit]="canEdit()"
+        [initialRef]="selectedItem()"
+        (selectedRefChange)="onSelectedItemChange($event)"
+      />
     }
-
     @case ('artists') {
-      <div class="cr-catalog-layout">
-        <div class="ac-stack">
-          <div class="ac-row ac-row--between">
-            <div class="ac-input-icon cr-artist-search">
-              <ac-icon name="search" />
-              <input
-                type="search"
-                class="ac-input"
-                [value]="artistQuery()"
-                (input)="artistQuery.set($any($event.target).value)"
-                i18n-placeholder="@@catalog.artistSearch"
-                placeholder="Filtrer les artistes…"
-              />
-            </div>
-            @if (canEdit()) {
-              <button type="button" class="ac-button ac-button--sm" (click)="openNewArtist()">
-                <ac-icon name="plus" [size]="14" />
-                <ng-container i18n="@@catalog.newArtist">Nouvel artiste</ng-container>
-              </button>
-            }
-          </div>
-
-          <div class="ac-table-wrap">
-            <table class="ac-table">
-              <thead>
-                <tr>
-                  <th scope="col" class="ac-table__num">#</th>
-                  <th scope="col" i18n="@@catalog.nickname">Pseudonyme</th>
-                  <th scope="col" i18n="@@catalog.members">Membres (collectif)</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (a of filteredArtists(); track a.id) {
-                  <tr>
-                    <td class="ac-table__num">{{ a.id }}</td>
-                    <td>
-                      <button type="button" class="cr-link-btn" (click)="openEditArtist(a)">{{ a.nickName }}</button>
-                    </td>
-                    <td>
-                      @if ((store.creditMembers()[a.id]?.length ?? 0) > 0) {
-                        @for (mid of store.creditMembers()[a.id]; track mid) {
-                          <span class="ac-badge">{{ store.artistName(mid) }}</span>
-                        }
-                      } @else {
-                        <span class="ac-text-muted">—</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <aside class="ac-stack">
-          @if (creatingArtist() || editingArtist()) {
-            <section class="ac-card ac-stack">
-              <h2 class="ac-section-title mb-0">{{ creatingArtist() ? 'Nouvel artiste' : artistNick() }}</h2>
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-art-nick" i18n="@@catalog.nickname">Pseudonyme</label>
-                <input id="cr-art-nick" class="ac-input" [disabled]="!canEdit()" [value]="artistNick()" (input)="artistNick.set($any($event.target).value)" />
-              </div>
-
-              <div class="ac-field">
-                <span class="ac-field__label" i18n="@@catalog.membersHint">Membres si crédit collectif (facultatif)</span>
-                <div class="cr-members-box ac-stack ac-stack--sm">
-                  @for (cand of store.sortedArtists(); track cand.id) {
-                    @if (cand.id !== editingArtist()?.id) {
-                      <label class="ac-check">
-                        <input
-                          type="checkbox"
-                          [disabled]="!canEdit()"
-                          [checked]="artistMembers().includes(cand.id)"
-                          (change)="toggleArtistMember(cand.id)"
-                        />
-                        <span>{{ cand.nickName }}</span>
-                      </label>
-                    }
-                  }
-                </div>
-              </div>
-
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-art-reason" i18n="@@common.reason">Motif</label>
-                <input id="cr-art-reason" class="ac-input" maxlength="500" [disabled]="!canEdit()" [value]="artistReason()" (input)="artistReason.set($any($event.target).value)" />
-              </div>
-
-              @if (canEdit()) {
-                <div class="ac-row ac-row--between">
-                  <button type="button" class="ac-button ac-button--ghost" (click)="creatingArtist.set(false); editingArtist.set(null)" i18n="@@common.cancel">Annuler</button>
-                  <button type="button" class="ac-button" [disabled]="saving()" (click)="saveArtist()">
-                    <ac-icon name="save" />
-                    <ng-container i18n="@@common.save">Enregistrer</ng-container>
-                  </button>
-                </div>
-              }
-            </section>
-          }
-        </aside>
-      </div>
+      <ac-catalog-artists-tab
+        [canEdit]="canEdit()"
+        [initialId]="selectedItem()"
+        [query]="artistQuery()"
+        (queryChange)="onArtistQueryChange($event)"
+        (selectedIdChange)="onSelectedItemChange($event)"
+      />
     }
     @default {
       <div class="ac-empty"></div>

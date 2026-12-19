@@ -64,7 +64,15 @@
             ],
             "outputHashing": "all",
             "extractLicenses": true
-          }
+          },
+          "configurations": {
+            "production": {},
+            "development": {
+              "optimization": false,
+              "sourceMap": true
+            }
+          },
+          "defaultConfiguration": "production"
         },
         "extract-i18n": {
           "builder": "@angular/build:extract-i18n",

@@ -37,7 +37,7 @@
         <span class="ac-skeleton ac-skeleton--title" style="--ac-skeleton-width: 30%"></span>
         <span class="ac-skeleton ac-skeleton--panel" style="height: 40vh"></span>
       </div>
-    } @else {
+    } @else if (!navState().id || current()) {
       <form class="ac-card ac-stack" (submit)="save($event)">
         @if (!canEdit()) {
           <div class="ac-notice ac-notice--neutral">
@@ -51,7 +51,7 @@
               inputId="cr-lore-family"
               [familyId]="cardFamilyId()"
               [familyName]="familyName()"
-              [disabled]="!canEdit()"
+              [disabled]="!canEdit() || saving() || deleting()"
               [unresolvedRef]="current()?.unresolvedCardReference ?? null"
               (picked)="onFamilyPicked($event)"
             />
@@ -62,10 +62,9 @@
                 id="cr-lore-card"
                 class="ac-select"
                 [disabled]="!canEdit() || !cardFamilyId()"
-                [value]="cardReference()"
                 (change)="cardReference.set($any($event.target).value)"
               >
-                <option value="" i18n="@@lore.cardFamily">Aucune : toute la famille</option>
+                <option value="" [selected]="cardReference() === ''" i18n="@@lore.cardFamily">Aucune : toute la famille</option>
                 @for (opt of cardOptions(); track opt.key) {
                   <option [value]="opt.key" [selected]="opt.key === cardReference()">{{ opt.label }}</option>
                 }
@@ -129,24 +128,24 @@
             </button>
             @if (navState().id) {
               <button type="button" class="ac-button ac-button--danger" [disabled]="deleting()" (click)="remove()">
-                <ac-icon name="trash-2" />
+                <ac-icon [name]="deleting() ? 'loader-circle' : 'trash-2'" [spin]="deleting()" />
                 <ng-container i18n="@@common.delete">Supprimer</ng-container>
               </button>
             }
           </div>
         </fieldset>
       </form>
+    }
 
-      @if (navState().id; as loreId) {
-        <ac-entity-history
-          [heading]="historyHeading"
-          domain="lore_rulings"
-          entityType="loreStory"
-          [entityKey]="loreId"
-          [refreshToken]="historyRefresh()"
-          (reverted)="onHistoryReverted()"
-        />
-      }
+    @if (!formLoading() && navState().id; as loreId) {
+      <ac-entity-history
+        [heading]="historyHeading"
+        domain="lore_rulings"
+        entityType="loreStory"
+        [entityKey]="loreId"
+        [refreshToken]="historyRefresh()"
+        (reverted)="onHistoryReverted()"
+      />
     }
   } @else {
     <form class="ac-card" (submit)="onSearchSubmit($event)">
@@ -221,7 +220,7 @@
                   <a
                     [href]="nav.phpSectionUrl('cardref-lore', { id: item.id })"
                     (click)="nav.openLoreFromLink($event, { id: item.id })"
-                  >{{ item.name || item.unresolvedCardReference || '(sans titre)' }}</a>
+                  >{{ displayTitle(item) }}</a>
                   @if (item.cardReference) {
                     <span class="ac-badge">{{ item.cardReference }}</span>
                   }
@@ -246,19 +245,7 @@
         </table>
       </div>
 
-      @if (totalPages() > 1) {
-        <nav class="ac-row ac-row--between" aria-label="Pagination">
-          <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="navState().page <= 1" (click)="goToPage(navState().page - 1)">
-            <ac-icon name="chevron-left" [size]="14" />
-            <ng-container i18n="@@common.prev">Précédent</ng-container>
-          </button>
-          <span class="ac-text-small ac-text-muted">{{ navState().page }} / {{ totalPages() }}</span>
-          <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="navState().page >= totalPages()" (click)="goToPage(navState().page + 1)">
-            <ng-container i18n="@@common.next">Suivant</ng-container>
-            <ac-icon name="chevron-right" [size]="14" />
-          </button>
-        </nav>
-      }
+      <ac-pagination [page]="navState().page" [totalPages]="totalPages()" (pageChange)="goToPage($event)" />
     }
   }
 </div>

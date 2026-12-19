@@ -51,7 +51,7 @@ export const AC_ICONS = {
   'tags': '<path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z"/><path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193"/><circle cx="10.5" cy="6.5" r=".5" fill="currentColor"/>',
   'trash-2': '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   'upload': '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
-  'wand-sparkles': '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>',
+  'wand-sparkles': '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.21 1.21 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>',
   'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   'zoom-in': '<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/>',
   'zoom-out': '<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="8" x2="14" y1="11" y2="11"/>',
@@ -61,6 +61,7 @@ export const AC_ICONS = {
 export type AcIconName = keyof typeof AC_ICONS;
 
 const cache = new Map<string, SafeHtml>();
+const EMPTY_SVG_GUARD = '';
 
 @Component({
   selector: 'ac-icon',
@@ -69,7 +70,8 @@ const cache = new Map<string, SafeHtml>();
     style: 'display: contents',
     '[innerHTML]': 'svg()',
   },
-  templateUrl: './icon.html',
+  // eslint-disable-next-line @angular-eslint/component-max-inline-declarations -- empty template; SVG rendered via host [innerHTML]
+  template: '',
 })
 export class AcIcon {
   private readonly sanitizer = inject(DomSanitizer);
@@ -78,16 +80,22 @@ export class AcIcon {
   readonly strokeWidth = input<number>(2);
   readonly spin = input<boolean>(false);
 
-  protected readonly svg = computed(() => {
+  protected readonly svg = computed<SafeHtml>(() => {
     const name = this.name();
-    const key = `${name}|${this.size()}|${this.strokeWidth()}|${this.spin()}`;
+    const path = AC_ICONS[name];
+    if (!path) return EMPTY_SVG_GUARD;
+    const rawSize = this.size();
+    const rawStroke = this.strokeWidth();
+    const safeSize = Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 16;
+    const safeStroke = Number.isFinite(rawStroke) && rawStroke > 0 ? rawStroke : 2;
+    const key = `${name}|${safeSize}|${safeStroke}|${this.spin()}`;
     let out = cache.get(key);
     if (!out) {
       const cls = this.spin() ? 'ac-icon cr-spin' : 'ac-icon';
       out = this.sanitizer.bypassSecurityTrustHtml(
         `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" ` +
           `fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" ` +
-          `style="--ac-icon-size: ${this.size()}px; --ac-icon-stroke: ${this.strokeWidth()}">${AC_ICONS[name]}</svg>`,
+          `style="--ac-icon-size: ${safeSize}px; --ac-icon-stroke: ${safeStroke}">${path}</svg>`,
       );
       cache.set(key, out);
     }

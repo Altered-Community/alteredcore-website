@@ -1,7 +1,7 @@
-import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { AdminNavService, type HistoryNavFilters } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
+import { entityLabel } from '../../../core/entity-labels';
 import type {
   BatchDetailResponse,
   ChangeDetailResponse,
@@ -13,15 +13,18 @@ import type {
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ReleaseStatusService } from '../../../core/release-status.service';
+import { errorMessage } from '../../../core/utils';
+import { ActionGroupCard } from '../../../ui/action-group-card/action-group-card';
 import { AcIcon } from '../../../ui/icon/icon';
+import { Pagination } from '../../../ui/pagination/pagination';
 import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { ChangeDetail } from '../change-detail/change-detail';
-import { categoryLabel, domainLabel, levelLabel } from '../history-labels';
+import { HISTORY_CATEGORIES, categoryLabel, domainLabel, levelLabel } from '../history-labels';
 
 @Component({
   selector: 'ac-history-section',
-  imports: [AcIcon, ChangeDetail, DatePipe, ReferentialHeaderActions],
+  imports: [AcIcon, ActionGroupCard, ChangeDetail, Pagination, ReferentialHeaderActions],
   templateUrl: './history-section.html',
   styleUrl: './history-section.scss',
 })
@@ -33,6 +36,7 @@ export class HistorySection {
   protected readonly releaseStatus = inject(ReleaseStatusService);
   private readonly toast = inject(ToastService);
 
+  protected readonly categories = HISTORY_CATEGORIES;
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly items = signal<HistoryActionGroupDto[]>([]);
@@ -53,6 +57,7 @@ export class HistorySection {
   private listSeq = 0;
   private detailSeq = 0;
   private listAbort: AbortController | null = null;
+  private detailAbort: AbortController | null = null;
 
   protected readonly filters = computed<HistoryNavFilters>(() => this.nav.state().history);
   protected readonly isDetailMode = computed(() => !!(this.filters().changeId || this.filters().batchId));
@@ -84,11 +89,13 @@ export class HistorySection {
   });
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.listAbort?.abort());
+    this.destroyRef.onDestroy(() => {
+      this.listAbort?.abort();
+      this.detailAbort?.abort();
+    });
     void this.releaseStatus.refresh();
     effect(() => {
       const f = this.filters();
-      const actorId = this.store.context()?.actorId || null;
       this.searchInput.set(f.q);
       if (f.changeId) {
         this.listSeq++;
@@ -103,13 +110,16 @@ export class HistorySection {
         this.expandedActionId.set(null);
         void this.loadBatchDetail(f.batchId);
       } else {
+        // Only track store.context() when filtering by "mine" so unrelated context updates do not refetch.
+        const actorId = f.mine ? (this.store.context()?.actorId || null) : null;
         this.detailSeq++;
+        this.detailAbort?.abort();
         this.detailLoading.set(false);
         this.detailError.set(null);
         this.changeDetail.set(null);
         this.batchDetail.set(null);
         this.expandedActionId.set(null);
-        void this.loadList(f, f.mine ? actorId : null);
+        void this.loadList(f, actorId);
       }
     });
   }
@@ -122,32 +132,35 @@ export class HistorySection {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const res = await this.api.getHistory({
-        domain: f.domain || null,
-        level: f.level,
-        familyId: f.familyId,
-        printReference: f.printRef,
-        entityType: f.entityType || null,
-        entityKey: f.entityKey || null,
-        status: f.status || null,
-        revertState: f.revertState || null,
-        releaseVersion: f.releaseVersion,
-        category: f.category || null,
-        actorId,
-        source: f.source || null,
-        q: f.q.trim() || null,
-        page: f.page,
-        pageSize: this.defaultPageSize,
-      }, controller.signal);
-      if (seq !== this.listSeq) return;
+      const res = await this.api.getHistory(
+        {
+          domain: f.domain || null,
+          level: f.level,
+          familyId: f.familyId,
+          printReference: f.printRef,
+          entityType: f.entityType || null,
+          entityKey: f.entityKey || null,
+          status: f.status || null,
+          revertState: f.revertState || null,
+          releaseVersion: f.releaseVersion,
+          category: f.category || null,
+          actorId,
+          source: f.source || null,
+          q: f.q.trim() || null,
+          page: f.page,
+          pageSize: this.defaultPageSize,
+        },
+        controller.signal,
+      );
+      if (seq !== this.listSeq || controller.signal.aborted) return;
       this.items.set(res.items ?? []);
       this.total.set(res.total ?? 0);
       this.pageSize.set(res.pageSize ?? this.defaultPageSize);
       this.draftCount.set(res.draftCount ?? 0);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      if (seq === this.listSeq) {
-        this.error.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.listSeq && !controller.signal.aborted) {
+        this.error.set(errorMessage(err));
       }
     } finally {
       if (seq === this.listSeq) this.loading.set(false);
@@ -156,17 +169,21 @@ export class HistorySection {
 
   private async loadChangeDetail(id: number): Promise<void> {
     const seq = ++this.detailSeq;
+    this.detailAbort?.abort();
+    const controller = new AbortController();
+    this.detailAbort = controller;
     this.detailLoading.set(true);
     this.detailError.set(null);
     this.batchDetail.set(null);
     try {
-      const res = await this.api.getHistoryChange(id);
-      if (seq !== this.detailSeq) return;
+      const res = await this.api.getHistoryChange(id, controller.signal);
+      if (seq !== this.detailSeq || controller.signal.aborted) return;
       this.changeDetail.set(res);
     } catch (err) {
-      if (seq === this.detailSeq) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (seq === this.detailSeq && !controller.signal.aborted) {
         this.changeDetail.set(null);
-        this.detailError.set(err instanceof Error ? err.message : String(err));
+        this.detailError.set(errorMessage(err));
       }
     } finally {
       if (seq === this.detailSeq) this.detailLoading.set(false);
@@ -175,17 +192,21 @@ export class HistorySection {
 
   private async loadBatchDetail(batchId: string): Promise<void> {
     const seq = ++this.detailSeq;
+    this.detailAbort?.abort();
+    const controller = new AbortController();
+    this.detailAbort = controller;
     this.detailLoading.set(true);
     this.detailError.set(null);
     this.changeDetail.set(null);
     try {
-      const res = await this.api.getHistoryBatch(batchId);
-      if (seq !== this.detailSeq) return;
+      const res = await this.api.getHistoryBatch(batchId, controller.signal);
+      if (seq !== this.detailSeq || controller.signal.aborted) return;
       this.batchDetail.set(res);
     } catch (err) {
-      if (seq === this.detailSeq) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (seq === this.detailSeq && !controller.signal.aborted) {
         this.batchDetail.set(null);
-        this.detailError.set(err instanceof Error ? err.message : String(err));
+        this.detailError.set(errorMessage(err));
       }
     } finally {
       if (seq === this.detailSeq) this.detailLoading.set(false);
@@ -228,7 +249,7 @@ export class HistorySection {
     const ver = raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
     this.nav.openHistory({
       releaseVersion: ver,
-      status: ver ? 'published' : this.filters().status,
+      status: ver ? 'published' : '',
       page: 1,
     });
   }
@@ -272,11 +293,36 @@ export class HistorySection {
   }
 
   protected async copyCurrentUrl(): Promise<void> {
+    const url = window.location.href;
     try {
-      await navigator.clipboard.writeText(window.location.href);
-      this.toast.show($localize`:@@history.linkCopied:Lien copié dans le presse-papiers.`);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        this.toast.show($localize`:@@history.linkCopied:Lien copié dans le presse-papiers.`);
+        return;
+      }
+      if (this.fallbackCopyText(url)) {
+        this.toast.show($localize`:@@history.linkCopied:Lien copié dans le presse-papiers.`);
+        return;
+      }
+      throw new Error('Clipboard API unavailable');
     } catch {
       this.toast.show($localize`:@@history.linkCopyFailed:Impossible de copier le lien.`, 'danger');
+    }
+  }
+
+  private fallbackCopyText(text: string): boolean {
+    if (typeof document.execCommand !== 'function') return false;
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    try {
+      area.select();
+      return document.execCommand('copy');
+    } finally {
+      area.remove();
     }
   }
 
@@ -284,7 +330,6 @@ export class HistorySection {
     void this.releaseStatus.refresh();
     const createdIds = outcome.createdChangeIds ?? [];
     if (outcome.mode === 'discard_draft') {
-      // Discarded draft no longer exists -> return to list view!
       this.nav.closeHistoryDetail();
     } else if (outcome.createdBatchId && createdIds.length > 1) {
       this.nav.openHistoryBatch(outcome.createdBatchId);
@@ -308,4 +353,5 @@ export class HistorySection {
   protected readonly domainLabel = domainLabel;
   protected readonly levelLabel = levelLabel;
   protected readonly categoryLabel = categoryLabel;
+  protected readonly entityLabel = entityLabel;
 }

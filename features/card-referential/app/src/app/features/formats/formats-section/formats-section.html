@@ -9,7 +9,18 @@
         Publication des règles de formats, banlists, saisons actives et tables Deckfmt dans le bucket public.
       </p>
     </div>
-    <ac-referential-header-actions [historyParams]="{ domain: 'formats_banlists' }" />
+    <ac-referential-header-actions [historyParams]="{ domain: 'formats_banlists' }">
+      @if (store.context()?.sections?.banlists?.access) {
+        <a
+          class="ac-button ac-button--ghost ac-button--sm"
+          [href]="nav.phpSectionUrl('cardref-banlists')"
+          (click)="nav.openBanlistsFromLink($event)"
+        >
+          <ac-icon name="ban" [size]="14" />
+          <ng-container i18n="@@banlists.title">Référentiel · Banlists</ng-container>
+        </a>
+      }
+    </ac-referential-header-actions>
   </header>
 
   @if (outcome(); as out) {
@@ -44,23 +55,25 @@
   <!-- Formats & banlists -->
   <section class="ac-card ac-stack ac-stack--sm">
     <div class="ac-row ac-row--between ac-row--wrap">
-      <h2 class="ac-section-title mb-0">
+      <h2 class="ac-section-title cr-no-margin">
         <ac-icon name="list-checks" [size]="18" />
         <ng-container i18n="@@formats.section">Formats et banlists</ng-container>
       </h2>
       @if (formatsPub(); as pub) {
-        <span [class]="pubBadgeClass(!!pub.upToDate, !!pub.published)">
-          <ac-icon [name]="pub.upToDate ? 'circle-check' : 'circle-alert'" [size]="14" />
-          {{ pubBadgeLabel(!!pub.upToDate, !!pub.published) }}
-        </span>
+        <ac-publication-badge [publication]="pub" />
       }
     </div>
 
-    @if (formatsPub(); as pub) {
+    @if (formatsPubError(); as fperr) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="circle-alert" />
+        <div><p class="cr-no-margin" i18n="@@formats.pubStatusError">Impossible de vérifier l'état de publication : {{ fperr }}</p></div>
+      </div>
+    } @else if (formatsPub(); as pub) {
       <p class="cr-no-margin">
         @if (pub.published) {
           <span i18n="@@formats.publishedLine">
-            Publié : version {{ pub.version ?? 0 }}, le {{ pub.publishedAt | date: 'dd/MM/yyyy HH:mm' }} par {{ pub.publishedBy ?? '' }}
+            Publié : version {{ pub.version ?? 0 }}, le {{ formatDate(pub.publishedAt) }} par {{ pub.publishedBy ?? '' }}
           </span>
           @if (safeUrl(pub.url); as url) {
             <span> · </span>
@@ -133,8 +146,10 @@
                   @if (f.hidden) {
                     <span class="ac-badge" i18n="@@formats.hidden">masqué</span>
                   }
-                  @if (f.aliases?.length) {
-                    <span class="ac-text-small ac-text-muted"> {{ f.aliases!.join(', ') }}</span>
+                  @if (f.aliases; as aliases) {
+                    @if (aliases.length > 0) {
+                      <span class="ac-text-small ac-text-muted"> {{ aliases.join(', ') }}</span>
+                    }
                   }
                   @if (f.banlistGroup) {
                     <br /><span class="ac-text-small ac-text-muted" i18n="@@formats.inGroup">Groupe : {{ groupLabel(f.banlistGroup) }}</span>
@@ -143,14 +158,16 @@
                     <br /><span class="ac-text-small ac-text-muted" i18n="@@formats.noBanlist">Sans banlist</span>
                   }
                 </td>
-                <td class="ac-table__num">{{ allowsAll || f.allowBanned ? '–' : (f.banned?.length ?? 0) }}</td>
-                <td class="ac-table__num">{{ allowsAll || f.allowSuspended ? '–' : (f.suspended?.length ?? 0) }}</td>
+                <td class="ac-table__num">{{ f.allowBanned ? '–' : (f.banned?.length ?? 0) }}</td>
+                <td class="ac-table__num">{{ f.allowSuspended ? '–' : (f.suspended?.length ?? 0) }}</td>
                 <td>
-                  @if (f.seasons?.length) {
-                    <span i18n="@@formats.seasonsCount">{{ f.seasons!.length }} saison(s)</span>
-                    @if (f.currentSeason) {
-                      <span> · </span>
-                      <span class="ac-badge ac-badge--green" i18n="@@formats.currentSeason">Active : {{ f.currentSeason }}</span>
+                  @if (f.seasons; as seasons) {
+                    @if (seasons.length > 0) {
+                      <span i18n="@@formats.seasonsCount">{{ seasons.length }} saison(s)</span>
+                      @if (f.currentSeason) {
+                        <span> · </span>
+                        <span class="ac-badge ac-badge--green" i18n="@@formats.currentSeason">Active : {{ f.currentSeason }}</span>
+                      }
                     }
                   }
                 </td>
@@ -170,6 +187,12 @@
           <ac-icon name="circle-alert" />
           <div><p i18n="@@formats.poolsUnpublished">Pools non publiés dans l'index : {{ missingPools().join(', ') }}</p></div>
         </div>
+        @if (!canEdit()) {
+          <div class="ac-notice ac-notice--neutral">
+            <ac-icon name="lock" />
+            <div><p i18n="@@common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
+          </div>
+        }
       } @else if (!canEdit()) {
         <div class="ac-notice ac-notice--neutral">
           <ac-icon name="lock" />
@@ -178,7 +201,7 @@
       } @else {
         <div>
           <button type="button" class="ac-button" [disabled]="busy()" (click)="publishFormats()">
-            <ac-icon name="upload" />
+            <ac-icon [name]="busyAction() === 'formats' ? 'loader-circle' : 'upload'" [spin]="busyAction() === 'formats'" />
             <ng-container i18n="@@formats.publishBtn">Publier les formats</ng-container>
           </button>
         </div>
@@ -189,7 +212,7 @@
   <!-- Seasons -->
   @if (seasonalFormats().length > 0 && allowlists()) {
     <section class="ac-card ac-stack ac-stack--sm">
-      <h2 class="ac-section-title mb-0">
+      <h2 class="ac-section-title cr-no-margin">
         <ac-icon name="calendar" [size]="18" />
         <ng-container i18n="@@formats.seasonsSection">Saisons</ng-container>
       </h2>
@@ -198,42 +221,48 @@
       </p>
 
       @for (f of seasonalFormats(); track f.code) {
-        @let cur = currentSeasonOption(f);
-        <div class="ac-stack ac-stack--sm">
-          <p class="cr-no-margin">
-            <strong>{{ f.label || f.code }}</strong> ·
-            @if (cur) {
-              <span i18n="@@formats.seasonNow">Active : {{ cur.label }} (pool {{ cur.pool }})</span>
-            } @else {
-              <span i18n="@@formats.seasonNone">Aucune saison active</span>
-            }
-          </p>
-          @if (canEdit()) {
-            <div class="ac-row ac-row--wrap cr-align-end">
-              <div class="ac-field">
-                <label class="ac-field__label" [for]="'cr-season-' + f.code" i18n="@@formats.seasonChoose">Saison</label>
-                <select
-                  [id]="'cr-season-' + f.code"
-                  class="ac-select"
-                  [value]="selectedSeason(f)"
-                  (change)="setSelectedSeason(f.code, $any($event.target).value)"
+        @if (seasonView(f.code); as vm) {
+          <div class="ac-stack ac-stack--sm">
+            <p class="cr-no-margin">
+              <strong>{{ f.label || f.code }}</strong> ·
+              @if (vm.current; as cur) {
+                <span i18n="@@formats.seasonNow">Active : {{ cur.label }} (pool {{ cur.pool }})</span>
+              } @else {
+                <span i18n="@@formats.seasonNone">Aucune saison active</span>
+              }
+            </p>
+            @if (canEdit()) {
+              <div class="ac-row ac-row--wrap cr-align-end">
+                <div class="ac-field">
+                  <label class="ac-field__label" [for]="'cr-season-' + f.code" i18n="@@formats.seasonChoose">Saison</label>
+                  <select
+                    [id]="'cr-season-' + f.code"
+                    class="ac-select"
+                    [disabled]="busy()"
+                    (change)="setSelectedSeason(f.code, $any($event.target).value)"
+                  >
+                    @for (opt of vm.reversed; track opt.code) {
+                      <option [value]="opt.code" [disabled]="!opt.published" [selected]="opt.code === vm.selected">
+                        {{ opt.label }} ({{ opt.code }}@if (opt.pool) {, {{ opt.pool }}})
+                        @if (opt.current) { — <ng-container i18n="@@formats.seasonOptActive">active</ng-container> }
+                        @if (!opt.published) { — <ng-container i18n="@@formats.seasonOptUnpublished">pool non publié</ng-container> }
+                      </option>
+                    }
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  class="ac-button"
+                  [disabled]="busy() || !vm.selectedOption?.published"
+                  (click)="activateSeason(f)"
                 >
-                  @for (opt of optionsFor(f).slice().reverse(); track opt.code) {
-                    <option [value]="opt.code" [disabled]="!opt.published" [selected]="opt.code === selectedSeason(f)">
-                      {{ opt.label }} ({{ opt.code }}@if (opt.pool) {, {{ opt.pool }}})
-                      @if (opt.current) { — active }
-                      @if (!opt.published) { — pool non publié }
-                    </option>
-                  }
-                </select>
+                  <ac-icon [name]="busyAction() === 'season:' + f.code ? 'loader-circle' : 'play'" [spin]="busyAction() === 'season:' + f.code" />
+                  <ng-container i18n="@@formats.seasonActivate">Activer la saison</ng-container>
+                </button>
               </div>
-              <button type="button" class="ac-button" [disabled]="busy() || !selectedSeason(f)" (click)="activateSeason(f)">
-                <ac-icon name="play" />
-                <ng-container i18n="@@formats.seasonActivate">Activer la saison</ng-container>
-              </button>
-            </div>
-          }
-        </div>
+            }
+          </div>
+        }
       }
     </section>
   }
@@ -241,22 +270,24 @@
   <!-- Deckfmt tables -->
   <section class="ac-card ac-stack ac-stack--sm">
     <div class="ac-row ac-row--between ac-row--wrap">
-      <h2 class="ac-section-title mb-0">
+      <h2 class="ac-section-title cr-no-margin">
         <ac-icon name="binary" [size]="18" />
         <ng-container i18n="@@deckfmt.section">Tables Deckfmt</ng-container>
       </h2>
       @if (deckfmtPub(); as dpub) {
-        <span [class]="pubBadgeClass(!!dpub.upToDate, !!dpub.publishedAt)">
-          <ac-icon [name]="dpub.upToDate ? 'circle-check' : 'circle-alert'" [size]="14" />
-          {{ pubBadgeLabel(!!dpub.upToDate, !!dpub.publishedAt) }}
-        </span>
+        <ac-publication-badge [publication]="dpub" />
       }
     </div>
 
-    @if (deckfmtPub(); as dpub) {
+    @if (deckfmtPubError(); as dperr) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="circle-alert" />
+        <div><p class="cr-no-margin" i18n="@@formats.pubStatusError">Impossible de vérifier l'état de publication : {{ dperr }}</p></div>
+      </div>
+    } @else if (deckfmtPub(); as dpub) {
       <p class="cr-no-margin">
         @if (dpub.publishedAt) {
-          <span i18n="@@deckfmt.publishedLine">Publié le {{ dpub.publishedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+          <span i18n="@@deckfmt.publishedLine">Publié le {{ formatDate(dpub.publishedAt) }}</span>
           @if (safeUrl(dpub.manifestUrl); as murl) {
             <span> · </span>
             <a [href]="murl" target="_blank" rel="noopener noreferrer">
@@ -267,8 +298,10 @@
         } @else {
           <ng-container i18n="@@formats.never">Jamais publié.</ng-container>
         }
-        @if (dpub.unpublished?.length) {
-          <br /><span class="ac-text-small" i18n="@@deckfmt.unpublished">Extensions absentes de la table : {{ dpub.unpublished!.join(', ') }}</span>
+        @if (dpub.unpublished; as unpub) {
+          @if (unpub.length > 0) {
+            <br /><span class="ac-text-small" i18n="@@deckfmt.unpublished">Extensions absentes de la table : {{ unpub.join(', ') }}</span>
+          }
         }
       </p>
     }
@@ -282,16 +315,21 @@
         <ac-icon name="circle-alert" />
         <div><p>{{ perr }}</p></div>
       </div>
+    } @else if (loading() && !plan()) {
+      <span class="ac-skeleton ac-skeleton--panel" style="height: 16vh"></span>
     } @else if (plan(); as p) {
-      @if (p.errors?.length) {
-        <div class="ac-notice ac-notice--danger" role="alert">
-          <ac-icon name="circle-alert" />
-          <div>
-            <p class="ac-notice__title" i18n="@@deckfmt.errors">Erreurs de planification</p>
-            <p class="cr-no-margin">{{ p.errors!.join(' ') }}</p>
+      @if (p.errors; as pErrors) {
+        @if (pErrors.length > 0) {
+          <div class="ac-notice ac-notice--danger" role="alert">
+            <ac-icon name="circle-alert" />
+            <div>
+              <p class="ac-notice__title" i18n="@@deckfmt.errors">Erreurs de planification</p>
+              <p class="cr-no-margin">{{ pErrors.join(' ') }}</p>
+            </div>
           </div>
-        </div>
-      } @else {
+        }
+      }
+      @if (!p.errors?.length) {
         @if (p.kind === 'version') {
           <div class="ac-notice ac-notice--warning" role="status">
             <ac-icon name="circle-alert" />
@@ -317,7 +355,7 @@
         @if (canEdit()) {
           <div>
             <button type="button" class="ac-button" [disabled]="busy()" (click)="publishDeckfmt()">
-              <ac-icon name="upload" />
+              <ac-icon [name]="busyAction() === 'deckfmt' ? 'loader-circle' : 'upload'" [spin]="busyAction() === 'deckfmt'" />
               <ng-container i18n="@@deckfmt.publishBtn">Publier Deckfmt</ng-container>
             </button>
           </div>

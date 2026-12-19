@@ -1,5 +1,5 @@
 <div class="ac-field">
-  <label class="ac-field__label" [for]="inputId()" i18n="@@lore.family">Famille de cartes</label>
+  <label class="ac-field__label" [for]="inputId()">{{ label() }}</label>
   <div class="cr-suggest">
     <div class="ac-input-icon">
       <ac-icon name="search" />
@@ -13,40 +13,50 @@
         role="combobox"
         aria-autocomplete="list"
         [attr.aria-expanded]="open()"
-        [attr.aria-controls]="inputId() + '-list'"
+        [attr.aria-controls]="open() ? inputId() + '-list' : null"
         [attr.aria-activedescendant]="activeDescendant()"
         [attr.aria-describedby]="inputId() + '-hint'"
-        i18n-placeholder="@@lore.familyPlaceholder"
-        placeholder="Nom de la carte…"
+        [placeholder]="placeholder()"
         (input)="onInput($any($event.target).value)"
         (keydown)="onKeydown($event)"
         (blur)="onBlur()"
       />
     </div>
+    <span class="ac-sr-only" aria-live="polite" aria-atomic="true">{{ liveAnnouncement() }}</span>
     @if (open()) {
       <div class="ac-listbox__panel ac-listbox__panel--suggestions">
-        <div class="ac-listbox__list" [id]="inputId() + '-list'" role="listbox" i18n-aria-label="@@lore.family" aria-label="Famille de cartes">
-          @for (item of items(); track item.id) {
-            <div
-              class="ac-listbox__option"
-              [class.is-active]="$index === activeIndex()"
-              role="option"
-              [id]="inputId() + '-opt-' + $index"
-              aria-selected="false"
-              (mousedown)="onOptionMouseDown($event, item)"
-            >
-              <span class="ac-listbox__label">{{ item.name }}</span>
-              <span class="ac-listbox__meta">{{ item.type ? item.type + ' · ' : '' }}#{{ item.id }}</span>
+        <div class="ac-listbox__list" [id]="inputId() + '-list'" role="listbox" [attr.aria-label]="label()">
+          @if (loading()) {
+            <div class="ac-listbox__empty ac-row">
+              <span class="ac-spinner" aria-hidden="true"></span>
+              <span i18n="@@common.loading">Chargement…</span>
             </div>
-          } @empty {
-            <div class="ac-listbox__empty" i18n="@@lore.familyNone">Aucune famille de cartes ne porte ce nom.</div>
+          } @else if (error(); as err) {
+            <div class="ac-listbox__empty ac-text-danger" role="alert">{{ err }}</div>
+          } @else {
+            @for (item of items(); track item.id) {
+              <div
+                #optEl
+                class="ac-listbox__option"
+                [class.is-active]="$index === activeIndex()"
+                role="option"
+                [id]="inputId() + '-opt-' + $index"
+                [attr.aria-selected]="$index === activeIndex()"
+                (mousedown)="onOptionMouseDown($event, item)"
+              >
+                <span class="ac-listbox__label">{{ item.name }}</span>
+                <span class="ac-listbox__meta">{{ item.type ? item.type + ' · ' : '' }}#{{ item.id }}</span>
+              </div>
+            } @empty {
+              <div class="ac-listbox__empty">{{ emptyText() }}</div>
+            }
           }
         </div>
       </div>
     }
   </div>
   <p class="ac-field__hint" [id]="inputId() + '-hint'">
-    <ng-container i18n="@@lore.familyHint">Cherchez-la par son nom. Modifiable, pas supprimable.</ng-container>
+    <span>{{ hint() }}</span>
     @if (familyId(); as fid) {
       <span> · </span>
       <a

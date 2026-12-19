@@ -47,4 +47,13 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
+
+  &.is-active {
+    background: var(--ac-color-bg-subtle);
+  }
+}
+
+.cr-fp__error {
+  margin: 0;
+  color: var(--ac-color-danger);
 }

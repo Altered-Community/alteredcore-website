@@ -58,28 +58,37 @@ export class CardApiService {
     return this.json<AdminContext>(`${this.apiBase}context`);
   }
 
-  getReferentials(): Promise<Referentials> {
-    return this.proxy<Referentials>('GET', '/api/referentials');
+  getReferentials(signal?: AbortSignal): Promise<Referentials> {
+    return this.proxy<Referentials>('GET', '/api/referentials', undefined, undefined, signal);
   }
 
-  getArtists(): Promise<ArtistsResponse> {
-    return this.proxy<ArtistsResponse>('GET', '/api/artists');
+  getArtists(signal?: AbortSignal): Promise<ArtistsResponse> {
+    return this.proxy<ArtistsResponse>('GET', '/api/artists', undefined, undefined, signal);
   }
 
-  searchFamilies(params: { q?: string; type?: string; page?: number; pageSize?: number }): Promise<PagedResponse<CardFamily>> {
-    return this.proxy<PagedResponse<CardFamily>>('GET', '/api/families', params);
+  searchFamilies(
+    params: { q?: string; type?: string; page?: number; pageSize?: number },
+    signal?: AbortSignal,
+  ): Promise<PagedResponse<CardFamily>> {
+    return this.proxy<PagedResponse<CardFamily>>('GET', '/api/families', params, undefined, signal);
   }
 
-  getFamily(id: number): Promise<FamilyDetailResponse> {
-    return this.proxy<FamilyDetailResponse>('GET', `/api/families/${id}`);
+  getFamily(id: number, signal?: AbortSignal): Promise<FamilyDetailResponse> {
+    return this.proxy<FamilyDetailResponse>('GET', `/api/families/${id}`, undefined, undefined, signal);
   }
 
-  getCard(reference: string): Promise<CardDetailResponse> {
-    return this.proxy<CardDetailResponse>('GET', `/api/cards/${encodeURIComponent(reference)}`);
+  getCard(reference: string, signal?: AbortSignal): Promise<CardDetailResponse> {
+    return this.proxy<CardDetailResponse>('GET', `/api/cards/${encodeURIComponent(reference)}`, undefined, undefined, signal);
   }
 
-  getNextNumber(setRef: string, factionRef: string): Promise<NextNumberResponse> {
-    return this.proxy<NextNumberResponse>('GET', `/api/admin/sets/${encodeURIComponent(setRef)}/next-number`, { faction: factionRef });
+  getNextNumber(setRef: string, factionRef: string, signal?: AbortSignal): Promise<NextNumberResponse> {
+    return this.proxy<NextNumberResponse>(
+      'GET',
+      `/api/admin/sets/${encodeURIComponent(setRef)}/next-number`,
+      { faction: factionRef },
+      undefined,
+      signal,
+    );
   }
 
   createFamily(body: Record<string, unknown>): Promise<{ family: CardFamily; print?: CardPrint }> {
@@ -121,6 +130,7 @@ export class CardApiService {
     return this.proxy<{ total: number; items: StalePrintItem[] }>('GET', '/api/admin/prints/stale');
   }
 
+  /** Appends `_t` timestamp to bypass browser/CDN caching after an artwork upload or crop change. */
   sourceArtProxyUrl(reference: string): string {
     return `${this.apiBase}source-art?reference=${encodeURIComponent(reference)}&_t=${Date.now()}`;
   }
@@ -140,18 +150,21 @@ export class CardApiService {
     return this.parseResponse<Record<string, unknown>>(res);
   }
 
-  searchEffectFragments(params: {
-    q?: string;
-    type?: string;
-    slot?: string;
-    page?: number;
-    pageSize?: number;
-  }): Promise<PagedResponse<EffectFragmentItem>> {
-    return this.proxy<PagedResponse<EffectFragmentItem>>('GET', '/api/admin/effect-fragments', params);
+  searchEffectFragments(
+    params: {
+      q?: string;
+      type?: string;
+      slot?: string;
+      page?: number;
+      pageSize?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<PagedResponse<EffectFragmentItem>> {
+    return this.proxy<PagedResponse<EffectFragmentItem>>('GET', '/api/admin/effect-fragments', params, undefined, signal);
   }
 
-  getEffectFragmentUsage(idGd: number): Promise<EffectFragmentUsage> {
-    return this.proxy<EffectFragmentUsage>('GET', `/api/admin/effect-fragments/${idGd}/usage`);
+  getEffectFragmentUsage(idGd: number, signal?: AbortSignal): Promise<EffectFragmentUsage> {
+    return this.proxy<EffectFragmentUsage>('GET', `/api/admin/effect-fragments/${idGd}/usage`, undefined, undefined, signal);
   }
 
   patchEffectFragment(idGd: number, body: Record<string, unknown>): Promise<EffectFragmentItem> {
@@ -202,17 +215,26 @@ export class CardApiService {
     return this.proxy<SearchIndexBuildSummary>('POST', '/api/admin/search-index', undefined, body);
   }
 
-  searchLore(params: { q?: string; unresolved?: boolean; page?: number; pageSize?: number }): Promise<PagedResponse<LoreStoryItem>> {
-    return this.proxy<PagedResponse<LoreStoryItem>>('GET', '/api/admin/lore', {
-      q: params.q,
-      unresolved: params.unresolved ? 'true' : undefined,
-      page: params.page,
-      pageSize: params.pageSize,
-    });
+  searchLore(
+    params: { q?: string; unresolved?: boolean; page?: number; pageSize?: number },
+    signal?: AbortSignal,
+  ): Promise<PagedResponse<LoreStoryItem>> {
+    return this.proxy<PagedResponse<LoreStoryItem>>(
+      'GET',
+      '/api/admin/lore',
+      {
+        q: params.q,
+        unresolved: params.unresolved ? 'true' : undefined,
+        page: params.page,
+        pageSize: params.pageSize,
+      },
+      undefined,
+      signal,
+    );
   }
 
-  getLore(id: string): Promise<LoreStoryItem> {
-    return this.proxy<LoreStoryItem>('GET', `/api/admin/lore/${encodeURIComponent(id)}`);
+  getLore(id: string, signal?: AbortSignal): Promise<LoreStoryItem> {
+    return this.proxy<LoreStoryItem>('GET', `/api/admin/lore/${encodeURIComponent(id)}`, undefined, undefined, signal);
   }
 
   createLore(body: Record<string, unknown>): Promise<LoreStoryItem> {
@@ -227,21 +249,30 @@ export class CardApiService {
     return this.proxy<void>('DELETE', `/api/admin/lore/${encodeURIComponent(id)}`, reason ? { reason } : undefined);
   }
 
-  searchRulings(params: { q?: string; familyId?: number | null; page?: number; pageSize?: number }): Promise<PagedResponse<RulingItem>> {
-    return this.proxy<PagedResponse<RulingItem>>('GET', '/api/admin/rulings', {
-      q: params.q,
-      familyId: params.familyId ?? undefined,
-      page: params.page,
-      pageSize: params.pageSize,
-    });
+  searchRulings(
+    params: { q?: string; familyId?: number | null; page?: number; pageSize?: number },
+    signal?: AbortSignal,
+  ): Promise<PagedResponse<RulingItem>> {
+    return this.proxy<PagedResponse<RulingItem>>(
+      'GET',
+      '/api/admin/rulings',
+      {
+        q: params.q,
+        familyId: params.familyId ?? undefined,
+        page: params.page,
+        pageSize: params.pageSize,
+      },
+      undefined,
+      signal,
+    );
   }
 
-  getRuling(id: string): Promise<RulingDetailResponse> {
-    return this.proxy<RulingDetailResponse>('GET', `/api/admin/rulings/${encodeURIComponent(id)}`);
+  getRuling(id: string, signal?: AbortSignal): Promise<RulingDetailResponse> {
+    return this.proxy<RulingDetailResponse>('GET', `/api/admin/rulings/${encodeURIComponent(id)}`, undefined, undefined, signal);
   }
 
-  getRulingScopeChoices(familyId: number): Promise<RulingScopeChoice[]> {
-    return this.proxy<RulingScopeChoice[]>('GET', '/api/admin/rulings/scope-choices', { familyId });
+  getRulingScopeChoices(familyId: number, signal?: AbortSignal): Promise<RulingScopeChoice[]> {
+    return this.proxy<RulingScopeChoice[]>('GET', '/api/admin/rulings/scope-choices', { familyId }, undefined, signal);
   }
 
   createRuling(body: Record<string, unknown>): Promise<RulingItem> {
@@ -293,9 +324,38 @@ export class CardApiService {
     );
   }
 
-  getBanlistEntries(entries: readonly string[]): Promise<BanlistEntryInfo[]> {
-    if (entries.length === 0) return Promise.resolve([]);
-    return this.proxy<BanlistEntryInfo[]>('GET', '/api/admin/formats/banlist-entries', { entries: entries.join(',') });
+  /**
+   * Resolves display metadata for banlist entries. Chunks large lists to keep query URLs
+   * well under proxy/server URL length limits (~2 KB per request).
+   */
+  async getBanlistEntries(entries: readonly string[], signal?: AbortSignal): Promise<BanlistEntryInfo[]> {
+    if (entries.length === 0) return [];
+    const CHUNK_SIZE = 50;
+    if (entries.length <= CHUNK_SIZE) {
+      return this.proxy<BanlistEntryInfo[]>(
+        'GET',
+        '/api/admin/formats/banlist-entries',
+        { entries: entries.join(',') },
+        undefined,
+        signal,
+      );
+    }
+    const chunks: string[][] = [];
+    for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
+      chunks.push(entries.slice(i, i + CHUNK_SIZE));
+    }
+    const results = await Promise.all(
+      chunks.map((chunk) =>
+        this.proxy<BanlistEntryInfo[]>(
+          'GET',
+          '/api/admin/formats/banlist-entries',
+          { entries: chunk.join(',') },
+          undefined,
+          signal,
+        ),
+      ),
+    );
+    return results.flat();
   }
 
   saveBanlist(
@@ -309,12 +369,18 @@ export class CardApiService {
     return this.proxy<HistoryListResponse>('GET', '/api/admin/history', params, undefined, signal);
   }
 
-  getHistoryChange(id: number): Promise<ChangeDetailResponse> {
-    return this.proxy<ChangeDetailResponse>('GET', `/api/admin/history/changes/${id}`);
+  getHistoryChange(id: number, signal?: AbortSignal): Promise<ChangeDetailResponse> {
+    return this.proxy<ChangeDetailResponse>('GET', `/api/admin/history/changes/${id}`, undefined, undefined, signal);
   }
 
-  getHistoryBatch(batchId: string): Promise<BatchDetailResponse> {
-    return this.proxy<BatchDetailResponse>('GET', `/api/admin/history/batches/${encodeURIComponent(batchId)}`);
+  getHistoryBatch(batchId: string, signal?: AbortSignal): Promise<BatchDetailResponse> {
+    return this.proxy<BatchDetailResponse>(
+      'GET',
+      `/api/admin/history/batches/${encodeURIComponent(batchId)}`,
+      undefined,
+      undefined,
+      signal,
+    );
   }
 
   async revertHistory(body: {
@@ -368,11 +434,13 @@ export class CardApiService {
   private async parseResponse<T>(res: Response, structuredErrorStatuses: readonly number[] = []): Promise<T> {
     const text = await res.text();
     let data: Record<string, unknown> | null = null;
-    if (text) {
+    let invalidJson = false;
+    if (text.trim() !== '') {
       try {
         data = JSON.parse(text) as Record<string, unknown>;
       } catch {
         data = null;
+        invalidJson = true;
       }
     }
     if (structuredErrorStatuses.includes(res.status) && data && typeof data['statusCode'] === 'number') {
@@ -386,6 +454,9 @@ export class CardApiService {
         `HTTP ${res.status}`;
       const code = data && typeof data['error'] === 'string' ? data['error'] : undefined;
       throw new ApiError(res.status, msg, code);
+    }
+    if (invalidJson) {
+      throw new ApiError(res.status, 'Invalid JSON response.', 'invalid_json');
     }
     return data as T;
   }

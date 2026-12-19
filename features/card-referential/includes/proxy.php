@@ -25,10 +25,16 @@ const CR_DOMAIN_TO_SECTION = [
 /** Maximum accepted JSON request body size on proxied CardApi write endpoints (1 MiB). */
 const CR_PROXY_MAX_WRITE_BODY_BYTES = 1048576;
 
+/** Maximum upstream response body size relayed by source-art.php (20 MiB). */
+const CR_SOURCE_ART_MAX_BYTES = 20971520;
+
 /** Strict 8-byte PNG file signature. */
 const CR_PNG_MAGIC = "\x89PNG\r\n\x1a\n";
 
-/** Allowed upstream media types relayed by source-art.php. */
+/** Strict 3-byte JPEG SOI + marker prefix. */
+const CR_JPEG_MAGIC = "\xFF\xD8\xFF";
+
+/** Allowed upstream media types relayed by source-art.php and accepted by upload-images.php. */
 const CR_SOURCE_ART_ALLOWED_MIMES = ['image/png', 'image/jpeg', 'image/webp'];
 
 /** Allowed upstream X-Source-Color-Space header values relayed by source-art.php. */
@@ -41,8 +47,28 @@ const CR_UPLOAD_IMAGE_FILE_KEYS = [
     'asset', 'hero', 'source',
 ];
 
+/** Strict lowercase/uppercase RFC-style UUID pattern (8-4-4-4-12 hex). */
+const CR_UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+
+/** Strict positive 64-bit decimal ID pattern (rejects 0 and overflow lengths). */
+const CR_POSITIVE_ID_PATTERN = '[1-9]\\d{0,18}';
+
+/** Shared print reference pattern matching CardApi card/print reference endpoints. */
+const CR_PRINT_REF_PATTERN = '[A-Za-z0-9_-]{3,80}';
+
+/** Shared set reference pattern matching CardApi CatalogAdminEndpoints SetReferenceRegex. */
+const CR_SET_REF_PATTERN = '[A-Z][A-Z0-9]{1,23}';
+
+/** Shared URL slug pattern for formats, seasons, and banlist groups. */
+const CR_SLUG_PATTERN = '[A-Za-z0-9_-]{1,40}';
+
 /**
  * Computes the actor's readable & editable CardApi business domains plus card publish capability.
+ *
+ * `cardref-releases` is not an editable CardApi domain (it cannot revert or edit domain records),
+ * but the Releases screen calls GET /api/admin/history?status=draft to inspect pending changes
+ * across all domains before exporting them to CardsData, so it receives read-only access to all
+ * seven CardApi business domains (never editable, never canPublishCards).
  *
  * @param array<string, mixed>|null $group
  * @return array{readable: list<string>, editable: list<string>, canPublishCards: bool}
@@ -57,7 +83,8 @@ function crProxyEvaluateActorCapabilities(?array $group, bool $isSuperAdmin): ar
         return ['readable' => [], 'editable' => [], 'canPublishCards' => false];
     }
     $sections = (array) ($group['sections'] ?? []);
-    $hasHistory = in_array('cardref-history', $sections, true);
+    $hasFullHistoryRead = in_array('cardref-history', $sections, true)
+        || in_array('cardref-releases', $sections, true);
     $hasReadonlyAll = !empty($group['can_readonly_all']);
     $canEdit = !empty($group['can_edit']);
     $canPublish = !empty($group['can_publish']);
@@ -66,7 +93,7 @@ function crProxyEvaluateActorCapabilities(?array $group, bool $isSuperAdmin): ar
     $editable = [];
     foreach (CR_DOMAIN_TO_SECTION as $domain => $section) {
         $hasSection = in_array($section, $sections, true);
-        if ($hasSection || $hasHistory || $hasReadonlyAll) {
+        if ($hasSection || $hasFullHistoryRead || $hasReadonlyAll) {
             $readable[] = $domain;
         }
         if ($canEdit && $hasSection) {
@@ -123,11 +150,12 @@ function crProxyGroupCanEditAnyDomain(?array $group, bool $isSuperAdmin): bool
 }
 
 /**
- * Reads actor capability headers from session (releases PHP session lock promptly if started here).
+ * Reads the current admin actor (super-admin flag + effective group) from the session.
+ * Releases PHP's session lock promptly if this call started the session.
  *
- * @return list<string>
+ * @return array{group: array<string, mixed>|null, isSuper: bool}
  */
-function crProxyCapabilityHeaders(bool $includeEditable = false): array
+function crProxyCurrentActor(bool $releaseSessionLock = true): array
 {
     $startedHere = false;
     if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
@@ -136,34 +164,28 @@ function crProxyCapabilityHeaders(bool $includeEditable = false): array
     }
     $isSuper = adminSessionIsValid() && !saIsPreviewingGroup();
     $group = $isSuper ? null : adminGetUserGroup();
-    if ($startedHere) {
+    if ($startedHere && $releaseSessionLock && session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }
-    $caps = crProxyEvaluateActorCapabilities($group, $isSuper);
-    return crProxyFormatCapabilityHeaders($caps, $includeEditable);
+    return ['group' => $group, 'isSuper' => $isSuper];
 }
 
-/** Strict lowercase/uppercase RFC-style UUID pattern (8-4-4-4-12 hex). */
-const CR_UUID_PATTERN = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-
-/** Strict positive 64-bit decimal ID pattern (rejects 0 and overflow lengths). */
-const CR_POSITIVE_ID_PATTERN = '[1-9]\\d{0,18}';
-
 /**
- * Resolves the public community CDN base URL, falling back to the primary official CDN URL.
+ * Reads actor capability headers from session (or from an already-resolved actor array).
+ *
+ * @param array{group: array<string, mixed>|null, isSuper: bool}|null $actor
+ * @return list<string>
  */
-function crCommunityCdnUrl(string $fallbackCdnUrl = ''): string
+function crProxyCapabilityHeaders(bool $includeEditable = false, ?array $actor = null): array
 {
-    foreach (['COMMUNITY_CDN_PUBLIC_URL', 'COMMUNITY_CDN_URL'] as $constName) {
-        if (defined($constName) && (string) constant($constName) !== '') {
-            return rtrim((string) constant($constName), '/');
-        }
-    }
-    return $fallbackCdnUrl;
+    $actor ??= crProxyCurrentActor();
+    $caps = crProxyEvaluateActorCapabilities($actor['group'], $actor['isSuper']);
+    return crProxyFormatCapabilityHeaders($caps, $includeEditable);
 }
 
 /**
  * Resolves a CardApi path + HTTP method into its authorization rule, or null when disallowed.
+ * All regexes use `\z` so trailing newlines cannot bypass exact path matching.
  *
  * @return array{section: string, write: bool, anyOfSections?: list<string>}|null
  */
@@ -176,37 +198,32 @@ function crProxyMatchRoute(string $method, string $path): ?array
 
     if ($method === 'GET') {
         $reads = [
-            '#^/api/referentials$#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-lore', 'cardref-rulings', 'cardref-history', 'cardref-releases', 'cardref-index', 'cardref-formats', 'cardref-banlists']],
-            '#^/api/artists$#'                                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history']],
-            '#^/api/families$#'                                              => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-lore', 'cardref-rulings', 'cardref-history']],
-            '#^/api/families/\d+$#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-lore', 'cardref-rulings', 'cardref-history', 'cardref-releases']],
-            '#^/api/families/\d+/uniques$#'                                  => ['section' => 'cardref-cards'],
-            '#^/api/families/\d+/history$#'                                  => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history']],
-            '#^/api/cards/[A-Za-z0-9_-]+$#'                                  => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
-            '#^/api/sets/[A-Za-z0-9]+/prints$#'                              => ['section' => 'cardref-cards'],
-            '#^/api/admin/sets/[A-Za-z0-9]+/next-number$#'                   => ['section' => 'cardref-cards'],
-            '#^/api/admin/prints/stale$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
-            '#^/api/admin/effect-fragments$#'                                => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
-            '#^/api/admin/effect-fragments/-?\d+/usage$#'                    => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
-            '#^/api/admin/lore$#'                                            => ['section' => 'cardref-lore'],
-            '#^/api/admin/lore/' . CR_UUID_PATTERN . '$#'                    => ['section' => 'cardref-lore'],
-            '#^/api/admin/rulings$#'                                         => ['section' => 'cardref-rulings'],
-            '#^/api/admin/rulings/scope-choices$#'                           => ['section' => 'cardref-rulings'],
-            '#^/api/admin/rulings/' . CR_UUID_PATTERN . '$#'                 => ['section' => 'cardref-rulings'],
-            '#^/api/formats$#'                                               => ['section' => 'cardref-formats', 'anyOfSections' => ['cardref-formats', 'cardref-banlists']],
-            '#^/api/admin/allowlists$#'                                      => ['section' => 'cardref-formats'],
-            '#^/api/admin/deckfmt/plan$#'                                    => ['section' => 'cardref-formats'],
-            '#^/api/admin/formats/publication$#'                             => ['section' => 'cardref-formats', 'anyOfSections' => ['cardref-formats', 'cardref-banlists']],
-            '#^/api/admin/deckfmt/publication$#'                             => ['section' => 'cardref-formats'],
-            '#^/api/admin/formats/banlist-entries$#'                         => ['section' => 'cardref-banlists'],
-            '#^/api/admin/history$#'                                         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-            '#^/api/admin/history/schema$#'                                  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-            '#^/api/admin/history/changes/' . CR_POSITIVE_ID_PATTERN . '$#'  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-            '#^/api/admin/history/batches/' . CR_UUID_PATTERN . '$#'         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-            '#^/api/admin/releases$#'                                        => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases', 'cardref-index']],
-            '#^/api/admin/releases/\d+$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
-            '#^/api/admin/search-index$#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index', 'cardref-releases']],
-            '#^/api/admin/search-index/\d+$#'                                => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index']],
+            '#^/api/referentials\z#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-lore', 'cardref-rulings', 'cardref-history', 'cardref-releases', 'cardref-index', 'cardref-formats', 'cardref-banlists']],
+            '#^/api/artists\z#'                                               => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-effects', 'cardref-catalog', 'cardref-history']],
+            '#^/api/families\z#'                                              => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-lore', 'cardref-rulings', 'cardref-history']],
+            '#^/api/families/\d+\z#'                                          => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-lore', 'cardref-rulings', 'cardref-history', 'cardref-releases']],
+            '#^/api/cards/' . CR_PRINT_REF_PATTERN . '\z#'                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases']],
+            '#^/api/admin/sets/' . CR_SET_REF_PATTERN . '/next-number\z#'     => ['section' => 'cardref-cards'],
+            '#^/api/admin/prints/stale\z#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-releases']],
+            '#^/api/admin/effect-fragments\z#'                                => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
+            '#^/api/admin/effect-fragments/-?\d+/usage\z#'                    => ['section' => 'cardref-effects', 'anyOfSections' => ['cardref-cards', 'cardref-effects']],
+            '#^/api/admin/lore\z#'                                            => ['section' => 'cardref-lore'],
+            '#^/api/admin/lore/' . CR_UUID_PATTERN . '\z#'                    => ['section' => 'cardref-lore'],
+            '#^/api/admin/rulings\z#'                                         => ['section' => 'cardref-rulings'],
+            '#^/api/admin/rulings/scope-choices\z#'                           => ['section' => 'cardref-rulings'],
+            '#^/api/admin/rulings/' . CR_UUID_PATTERN . '\z#'                 => ['section' => 'cardref-rulings'],
+            '#^/api/formats\z#'                                               => ['section' => 'cardref-formats', 'anyOfSections' => ['cardref-formats', 'cardref-banlists']],
+            '#^/api/admin/allowlists\z#'                                      => ['section' => 'cardref-formats'],
+            '#^/api/admin/deckfmt/plan\z#'                                    => ['section' => 'cardref-formats'],
+            '#^/api/admin/formats/publication\z#'                             => ['section' => 'cardref-formats', 'anyOfSections' => ['cardref-formats', 'cardref-banlists']],
+            '#^/api/admin/deckfmt/publication\z#'                             => ['section' => 'cardref-formats'],
+            '#^/api/admin/formats/banlist-entries\z#'                         => ['section' => 'cardref-banlists'],
+            '#^/api/admin/history\z#'                                         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+            '#^/api/admin/history/changes/' . CR_POSITIVE_ID_PATTERN . '\z#'  => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+            '#^/api/admin/history/batches/' . CR_UUID_PATTERN . '\z#'         => ['section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
+            '#^/api/admin/releases\z#'                                        => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-history', 'cardref-releases', 'cardref-index']],
+            '#^/api/admin/search-index\z#'                                    => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index', 'cardref-releases']],
+            '#^/api/admin/search-index/\d+\z#'                                => ['section' => 'cardref-cards', 'anyOfSections' => ['cardref-cards', 'cardref-index']],
         ];
         foreach ($reads as $pattern => $rule) {
             if (preg_match($pattern, $path) === 1) {
@@ -217,32 +234,32 @@ function crProxyMatchRoute(string $method, string $path): ?array
     }
 
     $writes = [
-        ['POST',   '#^/api/admin/families$#',                                                   'cardref-cards'],
-        ['PATCH',  '#^/api/admin/families/\d+$#',                                               'cardref-cards'],
-        ['POST',   '#^/api/admin/families/\d+/variants$#',                                      'cardref-cards'],
-        ['PUT',    '#^/api/admin/families/\d+/variants/[A-Za-z0-9]+$#',                         'cardref-cards'],
-        ['POST',   '#^/api/admin/prints$#',                                                     'cardref-cards'],
-        ['PATCH',  '#^/api/admin/prints/[A-Za-z0-9_-]+$#',                                      'cardref-cards'],
-        ['PATCH',  '#^/api/admin/effect-fragments/-?\d+$#',                                     'cardref-effects'],
-        ['POST',   '#^/api/admin/organizations$#',                                              'cardref-catalog'],
-        ['PATCH',  '#^/api/admin/organizations/[A-Za-z0-9_]+$#',                                'cardref-catalog'],
-        ['POST',   '#^/api/admin/sets$#',                                                       'cardref-catalog'],
-        ['PATCH',  '#^/api/admin/sets/[A-Za-z0-9]+$#',                                          'cardref-catalog'],
-        ['POST',   '#^/api/admin/artists$#',                                                    'cardref-catalog'],
-        ['PATCH',  '#^/api/admin/artists/\d+$#',                                                'cardref-catalog'],
-        ['POST',   '#^/api/admin/lore$#',                                                       'cardref-lore'],
-        ['PUT',    '#^/api/admin/lore/' . CR_UUID_PATTERN . '$#',                               'cardref-lore'],
-        ['DELETE', '#^/api/admin/lore/' . CR_UUID_PATTERN . '$#',                               'cardref-lore'],
-        ['POST',   '#^/api/admin/rulings$#',                                                    'cardref-rulings'],
-        ['PUT',    '#^/api/admin/rulings/' . CR_UUID_PATTERN . '$#',                            'cardref-rulings'],
-        ['DELETE', '#^/api/admin/rulings/' . CR_UUID_PATTERN . '$#',                            'cardref-rulings'],
-        ['POST',   '#^/api/admin/formats/publish$#',                                            'cardref-formats'],
-        ['POST',   '#^/api/admin/deckfmt/publish$#',                                            'cardref-formats'],
-        ['POST',   '#^/api/admin/formats/[A-Za-z0-9_-]{1,40}/seasons/[A-Za-z0-9_-]{1,40}/activate$#', 'cardref-formats'],
-        ['POST',   '#^/api/admin/banlist-groups/[A-Za-z0-9_-]{1,40}/banlist$#',                 'cardref-banlists'],
-        ['POST',   '#^/api/admin/formats/[A-Za-z0-9_-]{1,40}/banlist$#',                        'cardref-banlists'],
-        ['POST',   '#^/api/admin/releases$#',                                                   'cardref-releases'],
-        ['POST',   '#^/api/admin/search-index$#',                                               'cardref-index'],
+        ['POST',   '#^/api/admin/families\z#',                                                             'cardref-cards'],
+        ['PATCH',  '#^/api/admin/families/\d+\z#',                                                         'cardref-cards'],
+        ['POST',   '#^/api/admin/families/\d+/variants\z#',                                                'cardref-cards'],
+        ['PUT',    '#^/api/admin/families/\d+/variants/[A-Za-z0-9]+\z#',                                   'cardref-cards'],
+        ['POST',   '#^/api/admin/prints\z#',                                                               'cardref-cards'],
+        ['PATCH',  '#^/api/admin/prints/' . CR_PRINT_REF_PATTERN . '\z#',                                  'cardref-cards'],
+        ['PATCH',  '#^/api/admin/effect-fragments/-?\d+\z#',                                               'cardref-effects'],
+        ['POST',   '#^/api/admin/organizations\z#',                                                        'cardref-catalog'],
+        ['PATCH',  '#^/api/admin/organizations/[A-Za-z0-9_]+\z#',                                          'cardref-catalog'],
+        ['POST',   '#^/api/admin/sets\z#',                                                                 'cardref-catalog'],
+        ['PATCH',  '#^/api/admin/sets/' . CR_SET_REF_PATTERN . '\z#',                                      'cardref-catalog'],
+        ['POST',   '#^/api/admin/artists\z#',                                                              'cardref-catalog'],
+        ['PATCH',  '#^/api/admin/artists/\d+\z#',                                                          'cardref-catalog'],
+        ['POST',   '#^/api/admin/lore\z#',                                                                 'cardref-lore'],
+        ['PUT',    '#^/api/admin/lore/' . CR_UUID_PATTERN . '\z#',                                         'cardref-lore'],
+        ['DELETE', '#^/api/admin/lore/' . CR_UUID_PATTERN . '\z#',                                         'cardref-lore'],
+        ['POST',   '#^/api/admin/rulings\z#',                                                              'cardref-rulings'],
+        ['PUT',    '#^/api/admin/rulings/' . CR_UUID_PATTERN . '\z#',                                      'cardref-rulings'],
+        ['DELETE', '#^/api/admin/rulings/' . CR_UUID_PATTERN . '\z#',                                      'cardref-rulings'],
+        ['POST',   '#^/api/admin/formats/publish\z#',                                                      'cardref-formats'],
+        ['POST',   '#^/api/admin/deckfmt/publish\z#',                                                      'cardref-formats'],
+        ['POST',   '#^/api/admin/formats/' . CR_SLUG_PATTERN . '/seasons/' . CR_SLUG_PATTERN . '/activate\z#', 'cardref-formats'],
+        ['POST',   '#^/api/admin/banlist-groups/' . CR_SLUG_PATTERN . '/banlist\z#',                       'cardref-banlists'],
+        ['POST',   '#^/api/admin/formats/' . CR_SLUG_PATTERN . '/banlist\z#',                              'cardref-banlists'],
+        ['POST',   '#^/api/admin/releases\z#',                                                             'cardref-releases'],
+        ['POST',   '#^/api/admin/search-index\z#',                                                         'cardref-index'],
     ];
     foreach ($writes as [$m, $pattern, $section]) {
         if ($method === $m && preg_match($pattern, $path) === 1) {
@@ -299,7 +316,7 @@ function crProxyTouchesPublicFlag(array|object $payload): bool
  * @var list<array{0: string, 1: string}>
  */
 const CR_PUBLISH_FLAG_GUARDED_ROUTES = [
-    ['PATCH', '#^/api/admin/prints/[A-Za-z0-9_-]+$#'],
+    ['PATCH', '#^/api/admin/prints/' . CR_PRINT_REF_PATTERN . '\z#'],
 ];
 
 /**
@@ -325,18 +342,53 @@ function crProxyWriteRequiresPublish(string $method, string $path, bool $request
 }
 
 /**
+ * Validates size and decodes a JSON object/array request body once.
+ *
+ * @return array{ok: true, value: array<mixed>|object}|array{ok: false, status: int, error: string, detail: string}
+ */
+function crProxyDecodeWriteJson(string $rawBody, int $maxBytes = CR_PROXY_MAX_WRITE_BODY_BYTES): array
+{
+    if (strlen($rawBody) > $maxBytes) {
+        return [
+            'ok'     => false,
+            'status' => 413,
+            'error'  => 'payload_too_large',
+            'detail' => 'Request body exceeds the maximum allowed size.',
+        ];
+    }
+    $decodedObj = json_decode($rawBody, false, 64);
+    if (json_last_error() !== JSON_ERROR_NONE || (!is_object($decodedObj) && !is_array($decodedObj))) {
+        return [
+            'ok'     => false,
+            'status' => 400,
+            'error'  => 'invalid_json',
+            'detail' => 'Expected a valid JSON object or array body.',
+        ];
+    }
+    return ['ok' => true, 'value' => $decodedObj];
+}
+
+/**
  * Single shared authorization evaluator for proxied CardApi writes (used by api/cardapi.php and
  * tests/ProxyTest.php, so the tested gate IS the production gate). Pure: no session/curl globals.
  *
- * Checks section edit permission, validates + re-encodes the JSON body, then requires publish permission
- * when crProxyWriteRequiresPublish() says so.
+ * Checks section edit permission, validates + re-encodes the JSON body (reusing $preDecoded when
+ * supplied), then requires publish permission when crProxyWriteRequiresPublish() says so.
  *
  * @param array<string, mixed>|null $group
  * @param array{section: string, write: bool} $rule Result of crProxyMatchRoute($method, $path).
+ * @param array{ok: true, value: array<mixed>|object}|array{ok: false, status: int, error: string, detail: string}|null $preDecoded
  * @return array{ok: true, json: string, requiresPublish: bool}|array{ok: false, status: int, error: string, detail: string}
  */
-function crProxyAuthorizeWrite(?array $group, bool $isSuperAdmin, string $method, string $path, array $rule, string $rawInput): array
-{
+function crProxyAuthorizeWrite(
+    ?array $group,
+    bool $isSuperAdmin,
+    string $method,
+    string $path,
+    array $rule,
+    string $rawInput,
+    ?array $preDecoded = null
+): array {
     $section = (string) ($rule['section'] ?? '');
     if (!$isSuperAdmin && !crProxyEvaluateWritePerm($group, $section, false)) {
         return [
@@ -349,7 +401,7 @@ function crProxyAuthorizeWrite(?array $group, bool $isSuperAdmin, string $method
     if ($rawInput === '') {
         return ['ok' => true, 'json' => '', 'requiresPublish' => false];
     }
-    $parsed = crProxyParseAndReencodeWriteJson($rawInput);
+    $parsed = crProxyParseAndReencodeWriteJson($rawInput, CR_PROXY_MAX_WRITE_BODY_BYTES, $preDecoded);
     if (!$parsed['ok']) {
         return $parsed;
     }
@@ -372,27 +424,19 @@ function crProxyAuthorizeWrite(?array $group, bool $isSuperAdmin, string $method
  * in a single decode pass, and re-encodes it from the decoded AST to eliminate duplicate-key parser
  * differentials while preserving empty JSON objects `{}` vs arrays `[]` and float zero fractions.
  *
+ * @param array{ok: true, value: array<mixed>|object}|array{ok: false, status: int, error: string, detail: string}|null $preDecoded
  * @return array{ok: true, json: string, requestsPublish: bool, touchesPublicFlag: bool}|array{ok: false, status: int, error: string, detail: string}
  */
-function crProxyParseAndReencodeWriteJson(string $rawBody, int $maxBytes = CR_PROXY_MAX_WRITE_BODY_BYTES): array
-{
-    if (strlen($rawBody) > $maxBytes) {
-        return [
-            'ok'     => false,
-            'status' => 413,
-            'error'  => 'payload_too_large',
-            'detail' => 'Request body exceeds the maximum allowed size.',
-        ];
+function crProxyParseAndReencodeWriteJson(
+    string $rawBody,
+    int $maxBytes = CR_PROXY_MAX_WRITE_BODY_BYTES,
+    ?array $preDecoded = null
+): array {
+    $decoded = $preDecoded ?? crProxyDecodeWriteJson($rawBody, $maxBytes);
+    if (!$decoded['ok']) {
+        return $decoded;
     }
-    $decodedObj = json_decode($rawBody, false, 64);
-    if (json_last_error() !== JSON_ERROR_NONE || (!is_object($decodedObj) && !is_array($decodedObj))) {
-        return [
-            'ok'     => false,
-            'status' => 400,
-            'error'  => 'invalid_json',
-            'detail' => 'Expected a valid JSON object or array body.',
-        ];
-    }
+    $decodedObj = $decoded['value'];
     $reencoded = json_encode($decodedObj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
     if ($reencoded === false) {
         return [
@@ -413,12 +457,17 @@ function crProxyParseAndReencodeWriteJson(string $rawBody, int $maxBytes = CR_PR
 /**
  * Classifies and validates a set logo upload (SVG or PNG).
  * Never trusts filename extensions alone for PNG (requires 8-byte PNG magic + finfo image/png);
- * scans the full payload (case-insensitive) for '<svg' before running validateSvgUpload().
+ * checks SVG byte size separately from disallowed elements before running validateSvgUpload().
  *
  * @return array{ok: true, mime: 'image/svg+xml'|'image/png'}|array{ok: false, error: string, detail: string}
  */
-function crProxyValidateLogoUpload(string $content, string $finfoMime, string $filename = '', ?callable $svgValidator = null): array
-{
+function crProxyValidateLogoUpload(
+    string $content,
+    string $finfoMime,
+    string $filename = '',
+    ?callable $svgValidator = null,
+    ?int $maxSvgBytes = null
+): array {
     if ($content === '') {
         return ['ok' => false, 'error' => 'upload_error', 'detail' => 'Logo file is empty.'];
     }
@@ -428,6 +477,10 @@ function crProxyValidateLogoUpload(string $content, string $finfoMime, string $f
     $hasSvgTag = stripos($content, '<svg') !== false;
 
     if ($ext === 'svg' || $normalizedMime === 'image/svg+xml' || (!$isStrictPng && $hasSvgTag)) {
+        $svgLimit = $maxSvgBytes ?? (defined('UPLOAD_MAX_SIZE_SVG') ? (int) UPLOAD_MAX_SIZE_SVG : 2 * 1024 * 1024);
+        if ($svgLimit > 0 && strlen($content) > $svgLimit) {
+            return ['ok' => false, 'error' => 'svg_too_large', 'detail' => 'SVG logo exceeds the maximum allowed size.'];
+        }
         $validator = $svgValidator ?? (function_exists('validateSvgUpload') ? 'validateSvgUpload' : null);
         if ($validator === null || !$validator($content)) {
             return ['ok' => false, 'error' => 'unsafe_svg', 'detail' => 'SVG contains disallowed elements or attributes.'];
@@ -450,6 +503,32 @@ function crProxyNormalizeSourceArtMime(string $headerValue): ?string
 }
 
 /**
+ * Validates an uploaded image against BOTH finfo MIME detection and magic bytes (no client type fallback).
+ */
+function crProxyDetectAllowedImageMime(string $head, string $finfoMime): ?string
+{
+    $mime = crProxyNormalizeSourceArtMime($finfoMime);
+    if ($mime === null) {
+        return null;
+    }
+    return match ($mime) {
+        'image/png'  => str_starts_with($head, CR_PNG_MAGIC) ? 'image/png' : null,
+        'image/jpeg' => str_starts_with($head, CR_JPEG_MAGIC) ? 'image/jpeg' : null,
+        'image/webp' => (strlen($head) >= 12 && substr($head, 0, 4) === 'RIFF' && substr($head, 8, 4) === 'WEBP') ? 'image/webp' : null,
+        default      => null,
+    };
+}
+
+/**
+ * Checks whether a Content-Type header declares JSON (application/json or application/*+json).
+ */
+function crProxyIsJsonContentType(string $headerValue): bool
+{
+    $mime = strtolower(trim(explode(';', $headerValue, 2)[0]));
+    return $mime === 'application/json' || (str_starts_with($mime, 'application/') && str_ends_with($mime, '+json'));
+}
+
+/**
  * Validates and normalizes an upstream X-Source-Color-Space header against the allowlist.
  */
 function crProxyNormalizeSourceColorSpace(string $headerValue): ?string
@@ -459,9 +538,9 @@ function crProxyNormalizeSourceColorSpace(string $headerValue): ?string
 }
 
 /**
- * Validates RBAC and multipart structure for upload-images.php without touching globals.
- * Enforces cardref-cards edit permission for raw `source` uploads and non-empty `artConfig`,
- * and rejects array upload fields (e.g. `sd_en[]`) cleanly with HTTP 422 and no PHP warnings.
+ * Validates RBAC, multipart structure, upload origin (`is_uploaded_file`), max file size, and
+ * `finfo` + magic-byte MIME allowlist for upload-images.php without trusting client `$file['type']`.
+ * Rejects non-scalar `artConfig`/`reason` and array file fields cleanly with HTTP 422.
  *
  * @param array<string, mixed> $post
  * @param array<string, mixed> $files
@@ -471,8 +550,30 @@ function crProxyPrepareImageUploadFields(
     bool $canEditCards,
     array $post,
     array $files,
-    ?callable $fileBuilder = null
+    ?callable $fileBuilder = null,
+    ?callable $isUploadedFile = null,
+    ?callable $fileSizeReader = null,
+    ?callable $mimeDetector = null,
+    ?callable $magicReader = null,
+    ?int $maxFileSize = null
 ): array {
+    if (array_key_exists('artConfig', $post) && $post['artConfig'] !== null && !is_scalar($post['artConfig'])) {
+        return [
+            'ok'     => false,
+            'status' => 422,
+            'error'  => 'invalid_field',
+            'detail' => 'artConfig must be a scalar string.',
+        ];
+    }
+    if (array_key_exists('reason', $post) && $post['reason'] !== null && !is_scalar($post['reason'])) {
+        return [
+            'ok'     => false,
+            'status' => 422,
+            'error'  => 'invalid_field',
+            'detail' => 'reason must be a scalar string.',
+        ];
+    }
+
     if (!empty($files['source']) && is_array($files['source'])) {
         $sourceErr = $files['source']['error'] ?? UPLOAD_ERR_NO_FILE;
         if ((!is_int($sourceErr) || $sourceErr !== UPLOAD_ERR_NO_FILE) && !$canEditCards) {
@@ -486,9 +587,8 @@ function crProxyPrepareImageUploadFields(
     }
 
     if (array_key_exists('artConfig', $post) && $post['artConfig'] !== null) {
-        $artConfigRaw = $post['artConfig'];
-        $hasArtConfig = is_array($artConfigRaw) || (is_string($artConfigRaw) && trim($artConfigRaw) !== '') || (!is_string($artConfigRaw) && trim((string) $artConfigRaw) !== '');
-        if ($hasArtConfig && !$canEditCards) {
+        $artConfigStr = trim((string) $post['artConfig']);
+        if ($artConfigStr !== '' && !$canEditCards) {
             return [
                 'ok'     => false,
                 'status' => 403,
@@ -499,20 +599,42 @@ function crProxyPrepareImageUploadFields(
     }
 
     $postFields = [];
-    if (isset($post['artConfig']) && !is_array($post['artConfig'])) {
+    if (isset($post['artConfig'])) {
         $artConfigStr = trim((string) $post['artConfig']);
         if ($artConfigStr !== '') {
             $postFields['artConfig'] = $artConfigStr;
         }
     }
-    if (isset($post['reason']) && !is_array($post['reason'])) {
+    if (isset($post['reason'])) {
         $postFields['reason'] = (string) $post['reason'];
     }
 
-    $buildFile = $fileBuilder ?? static function (array $file): CURLFile {
-        $mime = mime_content_type($file['tmp_name']) ?: ($file['type'] ?: 'application/octet-stream');
-        return new CURLFile($file['tmp_name'], $mime, basename((string) $file['name']));
+    $checkUploaded = $isUploadedFile ?? 'is_uploaded_file';
+    $readSize = $fileSizeReader ?? static fn(string $path): int|false => @filesize($path);
+    $detectMime = $mimeDetector ?? static function (string $path): string {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if (!$finfo) {
+            return '';
+        }
+        $detected = finfo_file($finfo, $path);
+        unset($finfo);
+        return is_string($detected) ? $detected : '';
     };
+    $readMagic = $magicReader ?? static function (string $path): string {
+        $fh = @fopen($path, 'rb');
+        if ($fh === false) {
+            return '';
+        }
+        $head = (string) @fread($fh, 16);
+        fclose($fh);
+        return $head;
+    };
+    $sizeLimit = $maxFileSize ?? (defined('UPLOAD_MAX_SIZE') ? (int) UPLOAD_MAX_SIZE : 5 * 1024 * 1024);
+    $buildFile = $fileBuilder ?? static fn(array $file, string $verifiedMime): CURLFile => new CURLFile(
+        $file['tmp_name'],
+        $verifiedMime,
+        basename((string) $file['name'])
+    );
 
     foreach (CR_UPLOAD_IMAGE_FILE_KEYS as $key) {
         if (empty($files[$key]) || !is_array($files[$key])) {
@@ -547,7 +669,34 @@ function crProxyPrepareImageUploadFields(
                 'detail' => "Invalid upload payload for {$key}.",
             ];
         }
-        $postFields[$key] = $buildFile($file);
+        $tmp = $file['tmp_name'];
+        if (!$checkUploaded($tmp)) {
+            return [
+                'ok'     => false,
+                'status' => 422,
+                'error'  => 'upload_error',
+                'detail' => "Invalid uploaded file for {$key}.",
+            ];
+        }
+        $size = $readSize($tmp);
+        if (!is_int($size) || $size <= 0 || ($sizeLimit > 0 && $size > $sizeLimit)) {
+            return [
+                'ok'     => false,
+                'status' => 422,
+                'error'  => 'upload_error',
+                'detail' => "Uploaded file for {$key} must be non-empty and within the maximum allowed size.",
+            ];
+        }
+        $verifiedMime = crProxyDetectAllowedImageMime((string) $readMagic($tmp), (string) $detectMime($tmp));
+        if ($verifiedMime === null) {
+            return [
+                'ok'     => false,
+                'status' => 422,
+                'error'  => 'unsupported_media_type',
+                'detail' => "Unsupported image format for {$key}. Expected PNG, JPEG, or WebP.",
+            ];
+        }
+        $postFields[$key] = $buildFile($file, $verifiedMime);
     }
 
     if ($postFields === []) {
@@ -590,18 +739,6 @@ function crProxyHasWritePerm(string $section, bool $publish = false): bool
 }
 
 /**
- * Reads the current admin actor (super-admin flag + effective group) from the session.
- *
- * @return array{group: array<string, mixed>|null, isSuper: bool}
- */
-function crProxyCurrentActor(): array
-{
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    $isSuper = adminSessionIsValid() && !saIsPreviewingGroup();
-    return ['group' => $isSuper ? null : adminGetUserGroup(), 'isSuper' => $isSuper];
-}
-
-/**
  * Validates and normalizes a revert request payload.
  *
  * @param array<string, mixed> $body
@@ -611,7 +748,7 @@ function crProxyValidateRevertPayload(array $body): array
 {
     $kind       = isset($body['kind']) && is_string($body['kind']) ? $body['kind'] : '';
     $idRaw      = $body['id'] ?? '';
-    $id         = is_string($idRaw) || is_int($idRaw) ? trim((string) $idRaw) : '';
+    $id         = is_string($idRaw) || is_int($idRaw) ? trim((string) $idRaw, " \t") : '';
     $dryRun     = ($body['dryRun'] ?? false) === true;
 
     $expectedMode = null;
@@ -642,9 +779,9 @@ function crProxyValidateRevertPayload(array $body): array
         }
     }
 
-    if ($kind === 'change' && preg_match('#^' . CR_POSITIVE_ID_PATTERN . '$#', $id) === 1) {
+    if ($kind === 'change' && preg_match('#^' . CR_POSITIVE_ID_PATTERN . '\z#', $id) === 1) {
         $targetPath = '/api/admin/history/changes/' . $id . '/revert';
-    } elseif ($kind === 'batch' && preg_match('#^' . CR_UUID_PATTERN . '$#', $id) === 1) {
+    } elseif ($kind === 'batch' && preg_match('#^' . CR_UUID_PATTERN . '\z#', $id) === 1) {
         $targetPath = '/api/admin/history/batches/' . $id . '/revert';
     } else {
         return ['ok' => false, 'error' => 'invalid_target', 'detail' => 'Expected kind=change with positive numeric id or kind=batch with UUID id.'];
@@ -658,17 +795,8 @@ function crProxyValidateRevertPayload(array $body): array
  */
 function crProxyCanEditAnyCardrefSection(): bool
 {
-    $startedHere = false;
-    if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
-        session_start();
-        $startedHere = true;
-    }
-    $isSuper = adminSessionIsValid() && !saIsPreviewingGroup();
-    $group = $isSuper ? null : adminGetUserGroup();
-    if ($startedHere) {
-        session_write_close();
-    }
-    return crProxyGroupCanEditAnyDomain($group, $isSuper);
+    $actor = crProxyCurrentActor();
+    return crProxyGroupCanEditAnyDomain($actor['group'], $actor['isSuper']);
 }
 
 /**
@@ -689,47 +817,134 @@ function crProxySanitizeExtraHeaders(array $headers): array
 }
 
 /**
- * Executes a JSON HTTP request to CardApi and returns status + raw/decoded payload without exiting.
- * Uses crReadActorHeadersFromSession() so PHP's session lock is released BEFORE curl_exec().
+ * Builds common upstream CardApi authentication and actor headers (releasing PHP's session lock
+ * before any outbound cURL call).
  *
  * @param list<string> $extraHeaders
- * @return array{status: int, raw: string, data: array<string, mixed>|null, error: string}
+ * @return list<string>
  */
-function crProxyCallJson(string $method, string $path, array $query = [], ?string $rawBody = null, array $extraHeaders = []): array
+function crProxyBuildUpstreamHeaders(array $extraHeaders = [], bool $acceptJson = true): array
 {
-    crProxyRequireConfigured();
-    $headers = array_merge(
-        ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
+    $base = [];
+    if ($acceptJson) {
+        $base[] = 'Accept: application/json';
+    }
+    $base[] = 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY;
+    return array_merge(
+        $base,
         crReadActorHeadersFromSession(),
         crProxySanitizeExtraHeaders($extraHeaders)
     );
+}
+
+/**
+ * Executes an outbound cURL request to CardApi with redirects disabled, captured response headers,
+ * and an optional hard byte cap enforced during streaming.
+ *
+ * @param list<string> $headers
+ * @param array<int, mixed> $options
+ * @return array{status: int, body: string, contentType: string, headers: array<string, string>, error: string, tooLarge: bool}
+ */
+function crProxyCurlExec(
+    string $method,
+    string $url,
+    array $headers,
+    array $options = [],
+    ?int $maxResponseBytes = null
+): array {
     $ch = curl_init();
-    $options = [
-        CURLOPT_URL            => crUrl($path, $query),
+    $respHeaders = [];
+    $respContentType = '';
+    $bodyBuffer = '';
+    $tooLarge = false;
+
+    $curlOptions = [
+        CURLOPT_URL            => $url,
         CURLOPT_CUSTOMREQUEST  => $method,
-        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER     => $headers,
+        CURLOPT_RETURNTRANSFER => $maxResponseBytes === null,
+        CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT        => 30,
+        CURLOPT_HEADERFUNCTION => static function ($ch, string $headerLine) use (&$respHeaders, &$respContentType): int {
+            $len = strlen($headerLine);
+            if (stripos($headerLine, 'HTTP/') === 0) {
+                $respHeaders = [];
+                $respContentType = '';
+                return $len;
+            }
+            $colon = strpos($headerLine, ':');
+            if ($colon !== false) {
+                $name = strtolower(trim(substr($headerLine, 0, $colon)));
+                $value = trim(substr($headerLine, $colon + 1));
+                $respHeaders[$name] = $value;
+                if ($name === 'content-type') {
+                    $respContentType = $value;
+                }
+            }
+            return $len;
+        },
     ];
-    if ($rawBody !== null && $rawBody !== '') {
-        $headers[] = 'Content-Type: application/json';
-        $options[CURLOPT_POSTFIELDS] = $rawBody;
-    }
-    $options[CURLOPT_HTTPHEADER] = $headers;
-    curl_setopt_array($ch, $options);
 
+    foreach ($options as $opt => $val) {
+        $curlOptions[$opt] = $val;
+    }
+    // Never allow callers to re-enable redirect following on proxied admin calls.
+    $curlOptions[CURLOPT_FOLLOWLOCATION] = false;
+
+    if ($maxResponseBytes !== null) {
+        $curlOptions[CURLOPT_RETURNTRANSFER] = false;
+        $curlOptions[CURLOPT_WRITEFUNCTION] = static function ($ch, string $chunk) use (&$bodyBuffer, &$tooLarge, $maxResponseBytes): int {
+            $chunkLen = strlen($chunk);
+            if (strlen($bodyBuffer) + $chunkLen > $maxResponseBytes) {
+                $tooLarge = true;
+                return 0;
+            }
+            $bodyBuffer .= $chunk;
+            return $chunkLen;
+        };
+    }
+
+    curl_setopt_array($ch, $curlOptions);
     $response = curl_exec($ch);
     $status   = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $curlErr  = curl_error($ch);
     unset($ch);
 
-    $raw = is_string($response) ? $response : '';
-    $decoded = $raw !== '' ? json_decode($raw, true) : null;
     return [
-        'status' => $status,
-        'raw'    => $raw,
-        'data'   => is_array($decoded) ? $decoded : null,
-        'error'  => $curlErr,
+        'status'      => $status,
+        'body'        => $maxResponseBytes !== null ? $bodyBuffer : (is_string($response) ? $response : ''),
+        'contentType' => $respContentType,
+        'headers'     => $respHeaders,
+        'error'       => $curlErr,
+        'tooLarge'    => $tooLarge,
+    ];
+}
+
+/**
+ * Executes a JSON HTTP request to CardApi and returns status + raw/decoded payload without exiting.
+ *
+ * @param list<string> $extraHeaders
+ * @return array{status: int, raw: string, data: array<string, mixed>|null, contentType: string, error: string}
+ */
+function crProxyCallJson(string $method, string $path, array $query = [], ?string $rawBody = null, array $extraHeaders = []): array
+{
+    crProxyRequireConfigured();
+    $headers = crProxyBuildUpstreamHeaders($extraHeaders, acceptJson: true);
+    $options = [];
+    if ($rawBody !== null && $rawBody !== '') {
+        $headers[] = 'Content-Type: application/json';
+        $options[CURLOPT_POSTFIELDS] = $rawBody;
+    }
+    $res = crProxyCurlExec($method, crUrl($path, $query), $headers, $options);
+    $raw = $res['body'];
+    $decoded = ($raw !== '' && crProxyIsJsonContentType($res['contentType'])) ? json_decode($raw, true) : null;
+    return [
+        'status'      => $res['status'],
+        'raw'         => $raw,
+        'data'        => is_array($decoded) ? $decoded : null,
+        'contentType' => $res['contentType'],
+        'error'       => $res['error'],
     ];
 }
 
@@ -750,6 +965,33 @@ function crProxyJsonError(int $status, string $error, ?string $detail = null): n
         $body['detail'] = $detail;
     }
     echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+/**
+ * Relays an upstream JSON response after checking reachability, 204/empty body, and JSON Content-Type.
+ *
+ * @param array{status: int, raw?: string, body?: string, contentType?: string, error: string} $res
+ */
+function crProxyRelayUpstreamJson(array $res): never
+{
+    $status = (int) ($res['status'] ?? 0);
+    if ($status === 0) {
+        $err = (string) ($res['error'] ?? '');
+        crProxyJsonError(502, 'cardapi_unreachable', $err !== '' ? $err : 'Unable to reach CardApi.');
+    }
+    $raw = (string) ($res['raw'] ?? $res['body'] ?? '');
+    if ($status === 204 || $raw === '') {
+        crProxySendJsonHeaders();
+        http_response_code($status);
+        exit;
+    }
+    if (!crProxyIsJsonContentType((string) ($res['contentType'] ?? ''))) {
+        crProxyJsonError(502, 'invalid_upstream_content_type', 'Upstream CardApi returned a non-JSON response.');
+    }
+    crProxySendJsonHeaders();
+    http_response_code($status);
+    echo $raw;
     exit;
 }
 
@@ -791,24 +1033,12 @@ function crProxyRequireConfigured(): void
  */
 function crProxyForwardJson(string $method, string $path, array $query = [], ?string $rawBody = null, array $extraHeaders = []): never
 {
-    $res = crProxyCallJson($method, $path, $query, $rawBody, $extraHeaders);
-    if ($res['status'] === 0) {
-        crProxyJsonError(502, 'cardapi_unreachable', $res['error'] !== '' ? $res['error'] : 'Unable to reach CardApi.');
-    }
-    if ($res['status'] === 204 || $res['raw'] === '') {
-        crProxySendJsonHeaders();
-        http_response_code($res['status']);
-        exit;
-    }
-    crProxySendJsonHeaders();
-    http_response_code($res['status']);
-    echo $res['raw'];
-    exit;
+    crProxyRelayUpstreamJson(crProxyCallJson($method, $path, $query, $rawBody, $extraHeaders));
 }
 
 /**
  * Forwards a multipart/form-data POST request with uploaded files and scalar fields to CardApi.
- * Releases PHP's session lock before the upload starts.
+ * Releases PHP's session lock before the upload starts, disables redirects, and validates JSON relay.
  *
  * @param array<string, CURLFile|string> $postFields
  * @param list<string> $extraHeaders
@@ -816,34 +1046,11 @@ function crProxyForwardJson(string $method, string $path, array $query = [], ?st
 function crProxyForwardMultipart(string $path, array $postFields, array $extraHeaders = []): never
 {
     crProxyRequireConfigured();
-    $headers = array_merge(
-        ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
-        crReadActorHeadersFromSession(),
-        crProxySanitizeExtraHeaders($extraHeaders)
-    );
-    $ch = curl_init();
-    curl_setopt_array($ch, [
-        CURLOPT_URL            => crUrl($path),
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => $postFields,
-        CURLOPT_HTTPHEADER     => $headers,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 5,
-        CURLOPT_TIMEOUT        => 60,
+    $headers = crProxyBuildUpstreamHeaders($extraHeaders, acceptJson: true);
+    $res = crProxyCurlExec('POST', crUrl($path), $headers, [
+        CURLOPT_POST       => true,
+        CURLOPT_POSTFIELDS => $postFields,
+        CURLOPT_TIMEOUT    => 60,
     ]);
-
-    $response = curl_exec($ch);
-    $status   = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $curlErr  = curl_error($ch);
-    unset($ch);
-
-    if ($status === 0) {
-        crProxyJsonError(502, 'cardapi_unreachable', $curlErr !== '' ? $curlErr : 'Unable to reach CardApi.');
-    }
-    crProxySendJsonHeaders();
-    http_response_code($status);
-    if ($response !== '' && $response !== false) {
-        echo $response;
-    }
-    exit;
+    crProxyRelayUpstreamJson($res);
 }

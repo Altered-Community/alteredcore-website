@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { AdminNavService } from '../../core/admin-nav.service';
-import type { AdminSectionSlug } from '../../core/models';
+import type { AdminContext, AdminSectionSlug } from '../../core/models';
 import { ReferentialStore } from '../../core/referential.store';
 import { ConfirmDialog } from '../../ui/confirm-dialog/confirm-dialog';
 import { AcIcon } from '../../ui/icon/icon';
@@ -15,6 +15,32 @@ import { LoreSection } from '../lore/lore-section/lore-section';
 import { ReleasesSection } from '../releases/releases-section/releases-section';
 import { RulingsSection } from '../rulings/rulings-section/rulings-section';
 import { SearchIndexSection } from '../search-index/search-index-section/search-index-section';
+
+const SECTION_TO_PERM_KEY: Record<AdminSectionSlug, keyof AdminContext['sections']> = {
+  'cardref-cards': 'cards',
+  'cardref-effects': 'effects',
+  'cardref-catalog': 'catalog',
+  'cardref-lore': 'lore',
+  'cardref-rulings': 'rulings',
+  'cardref-history': 'history',
+  'cardref-releases': 'releases',
+  'cardref-index': 'index',
+  'cardref-formats': 'formats',
+  'cardref-banlists': 'banlists',
+};
+
+const SECTION_FALLBACK_ORDER: readonly AdminSectionSlug[] = [
+  'cardref-cards',
+  'cardref-history',
+  'cardref-releases',
+  'cardref-effects',
+  'cardref-catalog',
+  'cardref-lore',
+  'cardref-rulings',
+  'cardref-index',
+  'cardref-formats',
+  'cardref-banlists',
+];
 
 @Component({
   selector: 'ac-cardref-admin',
@@ -43,47 +69,10 @@ export class AdminShell {
   protected readonly resolvedSection = computed<AdminSectionSlug | null>(() => {
     const sections = this.store.context()?.sections;
     if (!sections) return null;
+    const canAccess = (slug: AdminSectionSlug): boolean => !!sections[SECTION_TO_PERM_KEY[slug]]?.access;
     const requested = this.nav.state().section;
-    const canAccess = (slug: AdminSectionSlug): boolean => {
-      switch (slug) {
-        case 'cardref-cards':
-          return !!sections.cards?.access;
-        case 'cardref-effects':
-          return !!sections.effects?.access;
-        case 'cardref-catalog':
-          return !!sections.catalog?.access;
-        case 'cardref-lore':
-          return !!sections.lore?.access;
-        case 'cardref-rulings':
-          return !!sections.rulings?.access;
-        case 'cardref-history':
-          return !!sections.history?.access;
-        case 'cardref-releases':
-          return !!sections.releases?.access;
-        case 'cardref-index':
-          return !!sections.index?.access;
-        case 'cardref-formats':
-          return !!sections.formats?.access;
-        case 'cardref-banlists':
-          return !!sections.banlists?.access;
-      }
-    };
     if (canAccess(requested)) return requested;
-    for (const candidate of [
-      'cardref-cards',
-      'cardref-history',
-      'cardref-releases',
-      'cardref-effects',
-      'cardref-catalog',
-      'cardref-lore',
-      'cardref-rulings',
-      'cardref-index',
-      'cardref-formats',
-      'cardref-banlists',
-    ] as const) {
-      if (canAccess(candidate)) return candidate;
-    }
-    return null;
+    return SECTION_FALLBACK_ORDER.find(canAccess) ?? null;
   });
 
   constructor() {

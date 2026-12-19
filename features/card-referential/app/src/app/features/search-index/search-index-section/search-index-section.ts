@@ -1,26 +1,27 @@
-import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { AdminNavService, type IndexNavState } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
-import { formatBytes, formatDuration, safeHttpUrl } from '../../../core/formats-helpers';
 import type { SearchIndexBuildSummary, SearchIndexListResponse } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { latestPublishedBuild, ReleaseStatusService } from '../../../core/release-status.service';
+import { errorMessage, formatBytes, formatDate, formatDuration, safeHttpUrl, statusBadgeTone, statusLabel } from '../../../core/utils';
+import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 
 @Component({
   selector: 'ac-search-index-section',
-  imports: [AcIcon, DatePipe, ReferentialHeaderActions],
+  imports: [AcIcon, ReferentialHeaderActions],
   templateUrl: './search-index-section.html',
 })
 export class SearchIndexSection {
   private readonly api = inject(CardApiService);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly store = inject(ReferentialStore);
+  private readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
   protected readonly releaseStatus = inject(ReleaseStatusService);
+  private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
 
   protected readonly navState = computed<IndexNavState>(() => this.nav.state().index);
@@ -32,6 +33,7 @@ export class SearchIndexSection {
   protected readonly buildDetail = signal<SearchIndexBuildSummary | null>(null);
   protected readonly selectedRelease = signal('');
   protected readonly submitting = signal(false);
+  protected readonly submittingMode = signal<'nonunique' | 'full' | null>(null);
 
   protected readonly builds = computed(() => this.listData()?.builds ?? []);
   protected readonly publishedReleases = this.releaseStatus.publishedReleases;
@@ -59,60 +61,61 @@ export class SearchIndexSection {
 
   protected readonly formatBytes = formatBytes;
   protected readonly formatDuration = formatDuration;
+  protected readonly statusLabel = statusLabel;
 
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
   private reqSeq = 0;
+  private lastBuildId: number | null = null;
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.stopPolling());
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.stopPolling();
+    });
+    void this.releaseStatus.ensureLoaded();
     effect(() => {
       const buildId = this.navState().buildId;
       if (buildId) {
-        void this.loadBuildDetail(buildId);
+        const isNewBuild = buildId !== this.lastBuildId;
+        this.lastBuildId = buildId;
+        void this.loadBuildDetail(buildId, { reset: isNewBuild });
       } else {
+        this.lastBuildId = null;
         void this.loadList();
       }
     });
     effect(() => {
       const shouldPoll = this.navState().buildId ? this.detailRunning() : !!this.runningBuild();
-      if (shouldPoll) this.startPolling();
+      if (shouldPoll) this.schedulePolling();
       else this.stopPolling();
     });
   }
 
-  protected statusBadgeTone(status: string): string {
-    switch (status) {
-      case 'Published':
-        return 'ac-badge ac-badge--green';
-      case 'Failed':
-        return 'ac-badge ac-badge--red';
-      case 'Queued':
-      case 'Publishing':
-      case 'Building':
-        return 'ac-badge ac-badge--orange';
-      default:
-        return 'ac-badge';
-    }
+  protected statusBadgeClass(status: string): string {
+    const tone = statusBadgeTone(status);
+    return tone === 'neutral' ? 'ac-badge' : `ac-badge ac-badge--${tone}`;
   }
 
-  protected statusLabel(status: string): string {
-    switch (status) {
-      case 'Published':
-        return $localize`:@@status.published:Publié`;
-      case 'Failed':
-        return $localize`:@@status.failed:Échec`;
-      case 'Queued':
-        return $localize`:@@status.queued:En file`;
-      case 'Building':
-        return $localize`:@@status.building:Construction…`;
-      default:
-        return status;
-    }
+  protected formatDate(iso: string | null | undefined): string {
+    return formatDate(iso, this.store.uiLang());
   }
 
   protected async triggerBuild(mode: 'nonunique' | 'full'): Promise<void> {
-    if (this.submitting() || !this.canEdit()) return;
+    if (this.submitting() || !this.canEdit() || this.runningBuild()) return;
+    if (mode === 'full') {
+      const rel = this.selectedRelease();
+      const ok = await this.confirm.ask({
+        title: $localize`:@@index.confirmFullTitle:Lancer une reconstruction complète ?`,
+        message: rel
+          ? $localize`:@@index.confirmFullTextVersion:La reconstruction complète depuis la release v${rel}:version: réindexe aussi toutes les Uniques et peut prendre plusieurs minutes.`
+          : $localize`:@@index.confirmFullText:La reconstruction complète réindexe aussi toutes les Uniques et peut prendre plusieurs minutes.`,
+        confirmLabel: $localize`:@@index.buildFull:Reconstruction complète`,
+      });
+      if (!ok || this.destroyed || !this.canEdit() || this.runningBuild()) return;
+    }
     this.submitting.set(true);
+    this.submittingMode.set(mode);
     this.error.set(null);
     try {
       const verNum = Number(this.selectedRelease());
@@ -122,64 +125,87 @@ export class SearchIndexSection {
       this.toast.show(
         $localize`:@@index.queued:Construction de l'index n°${created.id}:id: (release v${created.releaseVersion}:version:) en file.`,
       );
-      await this.loadList();
+      if (!this.destroyed && !this.navState().buildId) {
+        await this.loadList({ silent: true });
+      }
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : String(err));
+      if (!this.destroyed) {
+        this.error.set(errorMessage(err));
+      }
     } finally {
       this.submitting.set(false);
+      this.submittingMode.set(null);
     }
   }
 
-  private async loadList(): Promise<void> {
+  private async loadList(options?: { silent?: boolean }): Promise<void> {
+    const silent = options?.silent ?? false;
     const seq = ++this.reqSeq;
-    this.loading.set(true);
-    this.error.set(null);
+    if (!silent) {
+      this.loading.set(true);
+      this.error.set(null);
+    }
     this.buildDetail.set(null);
     try {
-      const [idxRes] = await Promise.all([this.api.getSearchIndex(), this.releaseStatus.refresh()]);
-      if (seq !== this.reqSeq) return;
+      const [idxRes] = await Promise.all([this.api.getSearchIndex(), this.releaseStatus.refresh({ force: true })]);
+      if (seq !== this.reqSeq || this.destroyed) return;
       this.listData.set(idxRes);
+      if (silent) this.error.set(null);
       if (!this.selectedRelease()) {
         const first = this.publishedReleases()[0];
         if (first) this.selectedRelease.set(String(first.version));
       }
     } catch (err) {
-      if (seq === this.reqSeq) this.error.set(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (seq === this.reqSeq) this.loading.set(false);
-    }
-  }
-
-  private async loadBuildDetail(id: number): Promise<void> {
-    const seq = ++this.reqSeq;
-    this.loading.set(true);
-    this.error.set(null);
-    try {
-      const detail = await this.api.getSearchIndexBuild(id);
-      if (seq !== this.reqSeq) return;
-      this.buildDetail.set(detail);
-    } catch (err) {
-      if (seq === this.reqSeq) {
-        this.buildDetail.set(null);
-        this.error.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.reqSeq && !this.destroyed) {
+        this.error.set(errorMessage(err));
       }
     } finally {
-      if (seq === this.reqSeq) this.loading.set(false);
+      if (seq === this.reqSeq && !this.destroyed && !silent) this.loading.set(false);
     }
   }
 
-  private startPolling(): void {
-    if (this.pollTimer) return;
-    this.pollTimer = setInterval(() => {
+  private async loadBuildDetail(id: number, options?: { silent?: boolean; reset?: boolean }): Promise<void> {
+    const silent = options?.silent ?? false;
+    const reset = options?.reset ?? false;
+    const seq = ++this.reqSeq;
+    if (reset) {
+      this.buildDetail.set(null);
+    }
+    if (!silent) {
+      this.loading.set(true);
+      this.error.set(null);
+    }
+    try {
+      const detail = await this.api.getSearchIndexBuild(id);
+      if (seq !== this.reqSeq || this.destroyed) return;
+      this.buildDetail.set(detail);
+      if (silent) this.error.set(null);
+    } catch (err) {
+      if (seq === this.reqSeq && !this.destroyed) {
+        this.error.set(errorMessage(err));
+      }
+    } finally {
+      if (seq === this.reqSeq && !this.destroyed && !silent) this.loading.set(false);
+    }
+  }
+
+  private schedulePolling(): void {
+    if (this.pollTimer || this.destroyed) return;
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
       const buildId = this.navState().buildId;
-      if (buildId) void this.loadBuildDetail(buildId);
-      else void this.loadList();
+      const task = buildId ? this.loadBuildDetail(buildId, { silent: true }) : this.loadList({ silent: true });
+      void task.finally(() => {
+        if (this.destroyed) return;
+        const stillRunning = this.navState().buildId ? this.detailRunning() : !!this.runningBuild();
+        if (stillRunning) this.schedulePolling();
+      });
     }, 5000);
   }
 
   private stopPolling(): void {
     if (this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = null;
     }
   }

@@ -21,7 +21,7 @@
 
   <section class="ac-card ac-stack ac-stack--sm">
     <div class="ac-row ac-row--between ac-row--wrap">
-      <h2 class="ac-section-title mb-0">
+      <h2 class="ac-section-title cr-no-margin">
         <ac-icon name="rocket" [size]="18" />
         <span i18n="@@releases.publishTitle">Release v{{ nextVersion() }}</span>
       </h2>
@@ -183,8 +183,8 @@
       <div class="ac-row ac-row--wrap cr-align-end">
         <div class="ac-field">
           <label class="ac-field__label" for="cr-rel-entity" i18n="@@releases.entityType">Nature</label>
-          <select id="cr-rel-entity" class="ac-select" [value]="navState().entityType" (change)="setEntityFilter($any($event.target).value)">
-            <option value="" i18n="@@releases.allEntities">Toutes</option>
+          <select id="cr-rel-entity" class="ac-select" (change)="setEntityFilter($any($event.target).value)">
+            <option value="" [selected]="navState().entityType === ''" i18n="@@releases.allEntities">Toutes</option>
             @for (t of entityTypes; track t) {
               <option [value]="t" [selected]="t === navState().entityType">{{ entityLabel(t) }}</option>
             }
@@ -215,49 +215,24 @@
     } @else {
       <div class="ac-stack ac-stack--sm">
         @for (item of pendingItems(); track item.actionId) {
-          <article class="ac-card ac-stack ac-stack--sm">
-            <div class="ac-row ac-row--between ac-row--wrap">
-              <button
-                type="button"
-                class="cr-link-btn"
-                [attr.aria-expanded]="expandedActionId() === item.actionId"
-                (click)="toggleExpand(item.actionId)"
-              >
-                <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">En attente de release</span>
-                <strong>{{ item.targetLabel }}</strong>
-                <span class="ac-text-muted">— {{ item.summary }}</span>
-              </button>
-              <span class="ac-text-caption ac-text-muted">
-                {{ item.actor }} · {{ item.createdAt | date: 'yyyy-MM-dd HH:mm' }}
-                @if (item.reason) { · « {{ item.reason }} » }
-              </span>
-            </div>
-            @if (expandedActionId() === item.actionId) {
-              <ac-change-detail
-                [batch]="item"
-                [compact]="true"
-                (reverted)="onPendingReverted()"
-                (openChange)="nav.openHistoryChange($event)"
-                (openBatch)="nav.openHistoryBatch($event)"
-              />
-            }
-          </article>
+          <ac-action-group-card
+            [item]="item"
+            [expanded]="expandedActionId() === item.actionId"
+            idPrefix="cr-rel-ag"
+            (toggleCard)="toggleExpand($event)"
+          >
+            <ac-change-detail
+              [batch]="item"
+              [compact]="true"
+              (reverted)="onPendingReverted()"
+              (openChange)="nav.openHistoryChange($event)"
+              (openBatch)="nav.openHistoryBatch($event)"
+            />
+          </ac-action-group-card>
         }
       </div>
 
-      @if (pendingTotalPages() > 1) {
-        <nav class="ac-row ac-row--between" aria-label="Pagination">
-          <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="navState().page <= 1" (click)="goToPendingPage(navState().page - 1)">
-            <ac-icon name="chevron-left" [size]="14" />
-            <ng-container i18n="@@common.prev">Précédent</ng-container>
-          </button>
-          <span class="ac-text-small ac-text-muted">{{ navState().page }} / {{ pendingTotalPages() }}</span>
-          <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="navState().page >= pendingTotalPages()" (click)="goToPendingPage(navState().page + 1)">
-            <ng-container i18n="@@common.next">Suivant</ng-container>
-            <ac-icon name="chevron-right" [size]="14" />
-          </button>
-        </nav>
-      }
+      <ac-pagination [page]="navState().page" [totalPages]="pendingTotalPages()" (pageChange)="goToPendingPage($event)" />
     }
   } @else {
     @if (releases().length === 0) {
@@ -283,7 +258,7 @@
               <tr>
                 <td><strong>v{{ r.version }}</strong></td>
                 <td>
-                  <span [class]="statusBadgeTone(r.status)">
+                  <span [class]="statusBadgeClass(r.status)">
                     @if (r.status === 'Queued' || r.status === 'Publishing' || r.status === 'Building') {
                       <ac-icon name="loader-circle" [size]="14" [spin]="true" />
                     }
@@ -300,7 +275,7 @@
                   }
                 </td>
                 <td>{{ r.actor }}</td>
-                <td>{{ (r.publishedAt || r.createdAt) | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ formatDate(r.publishedAt || r.createdAt) }}</td>
                 <td class="ac-table__num">
                   @if (r.status === 'Published') {
                     @if (store.context()?.sections?.history?.access) {
@@ -317,14 +292,22 @@
                 </td>
                 <td>
                   @if (r.status === 'Published') {
-                    <a [href]="repoUrl() + '/releases/tag/v' + r.version" target="_blank" rel="noopener noreferrer">
-                      <ac-icon name="tag" [size]="14" /> v{{ r.version }}
-                    </a>
+                    @if (safeTagUrl(r.version); as tagUrl) {
+                      <a [href]="tagUrl" target="_blank" rel="noopener noreferrer">
+                        <ac-icon name="tag" [size]="14" /> v{{ r.version }}
+                      </a>
+                    } @else {
+                      <span>v{{ r.version }}</span>
+                    }
                     @if (r.commitSha) {
                       <span> · </span>
-                      <a [href]="repoUrl() + '/commit/' + r.commitSha" target="_blank" rel="noopener noreferrer">
+                      @if (safeCommitUrl(r.commitSha); as commitUrl) {
+                        <a [href]="commitUrl" target="_blank" rel="noopener noreferrer">
+                          <code>{{ r.commitSha.slice(0, 7) }}</code>
+                        </a>
+                      } @else {
                         <code>{{ r.commitSha.slice(0, 7) }}</code>
-                      </a>
+                      }
                     } @else {
                       <span> · </span>
                       <span class="ac-text-caption ac-text-muted" i18n="@@releases.noDiff">aucun écart</span>

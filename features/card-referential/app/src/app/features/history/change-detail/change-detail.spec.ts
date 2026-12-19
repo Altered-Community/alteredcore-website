@@ -252,6 +252,104 @@ describe('ChangeDetail', () => {
     expect(blocks[1].textContent).toContain('"a": 2');
   });
 
+  it('fetches batch endpoint for truncated batches on toggleRawJson and displays load errors', async () => {
+    const batchId = '01950f00-1234-7000-8000-000000000099';
+    getHistoryBatch.mockRejectedValueOnce(new Error('Raw JSON failed'));
+
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput(
+      'batch',
+      makeBatch(66, { batchId, changeCount: 150 }),
+    );
+    fixture.detectChanges();
+
+    const checkboxes = fixture.nativeElement.querySelectorAll('input[type="checkbox"]') as NodeListOf<HTMLInputElement>;
+    checkboxes[1].checked = true;
+    checkboxes[1].dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(getHistoryBatch).toHaveBeenCalledWith(batchId);
+    expect(getHistoryChange).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Raw JSON failed');
+  });
+
+  it('prevents concurrent startRevert calls while checkingRevert is active and renders conflict details on confirm', async () => {
+    let resolveDryRun!: (val: RevertOutcomeDto) => void;
+    revertHistory.mockImplementationOnce(() => new Promise((r) => { resolveDryRun = r; }));
+
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput('batch', makeBatch(120));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      startRevert: (kind: 'change' | 'batch', id: number | string, label: string) => Promise<void>;
+    };
+    const p1 = comp.startRevert('change', 120, 'Card #120');
+    const p2 = comp.startRevert('change', 120, 'Card #120');
+    expect(revertHistory).toHaveBeenCalledTimes(1);
+
+    resolveDryRun(makeOutcome({ ok: true, mode: 'create_revert_draft' }));
+    await Promise.all([p1, p2]);
+    fixture.detectChanges();
+
+    // Confirm triggers conflict (e.g., concurrent modification between dryRun and confirm)
+    revertHistory.mockResolvedValueOnce(
+      makeOutcome({
+        ok: false,
+        statusCode: 409,
+        dryRun: false,
+        conflict: {
+          errorCode: 'field_conflict',
+          message: 'Row changed concurrently',
+          targetChangeId: 120,
+          entityType: 'print',
+          entityKey: 'ALT_CORE_B_AX_04_C',
+          conflictingFields: ['mainCost'],
+          blockingChanges: [],
+          dependencies: [
+            { entityType: 'print', entityKey: 'ALT_CORE_B_AX_04_C', detail: 'dep A' },
+            { entityType: 'print', entityKey: 'ALT_CORE_B_AX_04_C', detail: 'dep B' },
+          ],
+        },
+      }),
+    );
+
+    const form = fixture.nativeElement.querySelector('.cr-revert-panel form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const alertText = fixture.nativeElement.querySelector('.cr-revert-panel [role="alert"]')?.textContent ?? '';
+    expect(alertText).toContain('Row changed concurrently');
+    expect(alertText).toContain('dep A');
+    expect(alertText).toContain('dep B');
+  });
+
+  it('supports single-row revert inside a multi-change batch', async () => {
+    const base = makeBatch(300, {
+      batchId: '01950f00-1234-7000-8000-000000000033',
+      changeCount: 2,
+      changes: [makeBatch(300).changes[0], makeBatch(301).changes[0]],
+    });
+    revertHistory.mockResolvedValueOnce(makeOutcome({ revertedChangeIds: [301] }));
+
+    const fixture = TestBed.createComponent(ChangeDetail);
+    fixture.componentRef.setInput('batch', base);
+    fixture.detectChanges();
+
+    const lineBtns = [...fixture.nativeElement.querySelectorAll('.cr-change-card button')].filter(
+      (b: HTMLButtonElement) => b.textContent?.includes('Annuler cette ligne'),
+    ) as HTMLButtonElement[];
+    expect(lineBtns).toHaveLength(2);
+    lineBtns[1].click();
+    await Promise.resolve();
+    fixture.detectChanges();
+
+    expect(revertHistory).toHaveBeenCalledWith({ kind: 'change', id: 301, dryRun: true });
+    expect(fixture.nativeElement.querySelector('.cr-diff-table caption')).not.toBeNull();
+  });
+
   it('sends expectedMode on confirmRevert and shows visualsMarkedStale, truncation notice, and missingDomains', async () => {
     revertHistory
       .mockResolvedValueOnce(makeOutcome({ ok: true, mode: 'discard_draft', visualsMarkedStale: 3 }))

@@ -5,7 +5,7 @@
   </div>
 } @else if (loadError(); as err) {
   <div class="ac-stack">
-    <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="backToList.emit()">
+    <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="onBackToList()">
       <ac-icon name="arrow-left" [size]="15" />
       <ng-container i18n="@@forge.backToSearch">Retour à la recherche</ng-container>
     </button>
@@ -16,13 +16,13 @@
   </div>
 } @else if (family(); as fam) {
   <div class="ac-stack">
-    <div class="ac-row ac-row--between">
+    <div class="ac-row ac-row--between ac-row--wrap">
       <div class="ac-row">
-        <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="backToList.emit()">
+        <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="onBackToList()">
           <ac-icon name="arrow-left" [size]="15" />
           <ng-container i18n="@@forge.back">Recherche</ng-container>
         </button>
-        <h2 class="ac-section-title mb-0">{{ familyDisplayName() }} <span class="ac-text-muted">#{{ fam.id }}</span></h2>
+        <h2 class="ac-section-title cr-no-margin">{{ familyDisplayName() }} <span class="ac-text-muted">#{{ fam.id }}</span></h2>
       </div>
       <ac-referential-header-actions
         [historyParams]="{ domain: 'cards', familyId: fam.id, printRef: activePrint()?.reference ?? null }"
@@ -52,100 +52,35 @@
       </ac-referential-header-actions>
     </div>
 
-    <div class="ac-card cr-variant-bar ac-stack ac-stack--sm">
-      <div class="ac-row ac-row--between">
-        <div class="ac-row ac-row--wrap">
-          @for (p of prints(); track p.reference) {
-            @let chipTag = printChipTag(p);
-            <button
-              type="button"
-              class="ac-chip"
-              [disabled]="savingLevel() !== null"
-              [attr.aria-pressed]="activePrint()?.reference === p.reference"
-              (click)="selectPrint(p.reference)"
-            >
-              <span>{{ p.setReference }} · {{ p.productReference }} · {{ p.factionReference }} · {{ p.reference.split('_').at(5) ?? p.rarityReference }}</span>
-              @if (chipTag) {
-                <span class="ac-tag ac-tag--orange" [title]="chipTag.title">{{ chipTag.label }}</span>
-              }
-            </button>
-          }
-        </div>
-        @if (canEdit() && prints().length > 0) {
-          <div class="ac-row">
-            @if (!hasR1()) {
-              <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="creatingVariant()" (click)="quickAddVariant('R1')">
-                <ac-icon name="plus" [size]="14" /> R1
-              </button>
-            }
-            @if (!hasR2() && outOfFactionChoices().length > 0) {
-              <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="creatingVariant()" (click)="showR2Picker.set(!showR2Picker())">
-                <ac-icon name="plus" [size]="14" /> R2
-              </button>
-            }
-            @if (!hasE()) {
-              <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="creatingVariant()" (click)="quickAddVariant('E')">
-                <ac-icon name="plus" [size]="14" /> E
-              </button>
-            }
-            @if (activePrint()) {
-              <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="creatingVariant()" (click)="openAltArtDrawer()">
-                <ac-icon name="plus" [size]="14" />
-                <ng-container i18n="@@forge.addAltArt">Alt-Art (A/P)</ng-container>
-              </button>
-            }
-          </div>
-        }
+    @if (actionError(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ err }}</p></div>
       </div>
+    }
+    @if (actionWarning(); as warn) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ warn }}</p></div>
+      </div>
+    }
 
-      @if (showR2Picker()) {
-        <div class="cr-inline-drawer ac-row ac-row--wrap">
-          <span class="ac-text-small" i18n="@@forge.chooseR2Faction">Faction hors-faction pour R2 :</span>
-          @for (f of outOfFactionChoices(); track f.reference) {
-            <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="creatingVariant()" (click)="quickAddVariant('R2', f.reference)">
-              {{ refLabel(f) }} ({{ f.reference }})
-            </button>
-          }
-        </div>
-      }
-
-      @if (showAltArtForm()) {
-        <div class="cr-inline-drawer cr-alt-art-drawer">
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-alt-set" i18n="@@common.set">Extension</label>
-            <select id="cr-alt-set" class="ac-select" [value]="altSetRef()" (change)="altSetRef.set($any($event.target).value)">
-              @for (s of store.sortedSets(); track s.reference) {
-                <option [value]="s.reference" [selected]="s.reference === altSetRef()">{{ s.reference }}</option>
-              }
-            </select>
-          </div>
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-alt-prod" i18n="@@common.product">Produit</label>
-            <select id="cr-alt-prod" class="ac-select" [value]="altProductRef()" (change)="altProductRef.set($any($event.target).value)">
-              <option value="A">A (Alt Art)</option>
-              <option value="P">P (Promo)</option>
-            </select>
-          </div>
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-alt-artist" i18n="@@common.artist">Artiste</label>
-            <select id="cr-alt-artist" class="ac-select" [value]="altArtistId()" (change)="altArtistId.set($any($event.target).value)">
-              <option value="" [selected]="altArtistId() === ''">—</option>
-              @for (a of store.sortedArtists(); track a.id) {
-                <option [value]="a.id" [selected]="'' + a.id === altArtistId()">{{ a.nickName }}</option>
-              }
-            </select>
-          </div>
-          <div class="cr-alt-art-drawer__actions ac-row">
-            <button type="button" class="ac-button ac-button--sm" [disabled]="creatingVariant()" (click)="submitAltArt()" i18n="@@common.create">
-              Créer
-            </button>
-            <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="showAltArtForm.set(false)" i18n="@@common.cancel">
-              Annuler
-            </button>
-          </div>
-        </div>
-      }
-    </div>
+    <ac-card-forge-variant-bar
+      [prints]="prints()"
+      [activePrint]="activePrint()"
+      [canEdit]="canEdit()"
+      [disableSelect]="savingLevel() !== null"
+      [creatingVariant]="creatingVariant()"
+      [(showR2Picker)]="showR2Picker"
+      [(showAltArtForm)]="showAltArtForm"
+      [(altSetRef)]="altSetRef"
+      [(altProductRef)]="altProductRef"
+      [(altArtistId)]="altArtistId"
+      (selectPrint)="selectPrint($event)"
+      (quickAdd)="onQuickAddVariant($event)"
+      (openAltArt)="openAltArtDrawer()"
+      (submitAltArt)="submitAltArt()"
+    />
 
     <div class="cr-forge-layout">
       <div class="cr-levels-stack">
@@ -156,516 +91,93 @@
           </div>
         }
 
-        <!-- Level 3: Art / Print -->
         @if (activePrint(); as pr) {
-          <section class="ac-card cr-level cr-level--3">
-            <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
-              <h3 class="cr-level__title">
-                <ac-icon name="image" [size]="15" />
-                <span i18n="@@forge.level3Eyebrow">Illustration et édition</span>
-              </h3>
-              <div class="ac-row ac-row--wrap cr-level__right">
-                <span class="cr-level__meta"><code>{{ pr.reference }}</code></span>
-                @if (store.context()?.sections?.history?.access) {
-                  <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(3)" (click)="openHistoryLink($event, 3)">
-                    <ac-icon name="history" [size]="13" />
-                    <ng-container i18n="@@links.history">Historique</ng-container>
-                  </a>
-                }
-              </div>
-            </header>
-            <div class="cr-level__body ac-stack">
-              <details class="cr-impact-bar">
-                <summary class="cr-impact-summary">
-                  <span class="cr-impact-count">{{ level3ImpactedPrints().length }}</span>
-                  <span i18n="@@forge.impactLabel">carte(s) concernée(s)</span>
-                  <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
-                </summary>
-                <div class="cr-impact-list ac-row ac-row--wrap">
-                  @for (ip of level3ImpactedPrints(); track ip.reference) {
-                    <a
-                      class="cr-impact-link"
-                      [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
-                      [href]="adminPrintUrl(ip)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      i18n-title="@@forge.openAdminCard"
-                      title="Ouvrir la carte dans l’admin (nouvel onglet)"
-                    >
-                      <span>{{ printShortLabel(ip) }}</span>
-                      @if (ip.reprintOf === pr.reference) {
-                        <span class="ac-tag" i18n="@@forge.reprintTag">Reprint</span>
-                      }
-                      <ac-icon name="arrow-up-right-from-square" [size]="12" />
-                    </a>
-                  }
-                </div>
-              </details>
+          <ac-card-forge-level3
+            [activePrint]="pr"
+            [impactedPrints]="level3ImpactedPrints()"
+            [reprintCandidates]="reprintCandidates()"
+            [artConfig]="l3ArtConfig()"
+            [selectedFile]="l3SelectedFile()"
+            [canEdit]="canEdit()"
+            [canPublish]="canPublish()"
+            [canViewHistory]="canViewHistory()"
+            [historyHref]="historyUrl(3)"
+            [saving]="savingLevel() === 3"
+            [saveDisabled]="savingLevel() !== null"
+            [reprintOf]="l3ReprintOf()"
+            [(artistId)]="l3ArtistId"
+            [(collectorNum)]="l3CollectorNum"
+            [(isPublic)]="l3Public"
+            [(isOwnerless)]="l3Ownerless"
+            [(isErrated)]="l3Errated"
+            [(reason)]="l3Reason"
+            (openHistory)="openHistoryLink($event, 3)"
+            (reprintChange)="onReprintChange($event)"
+            (fileSelected)="onArtFileSelected($event)"
+            (zoomChange)="setZoom($event)"
+            (toggleFlipX)="toggleFlipX()"
+            (resetCrop)="resetCrop()"
+            (save)="saveLevel3()"
+          />
 
-            <div class="ac-grid cr-grid-2">
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-l3-reprint" i18n="@@forge.reprintOf">Réimpression de (reprintOf)</label>
-                <select id="cr-l3-reprint" class="ac-select" [disabled]="!canEdit()" [value]="l3ReprintOf()" (change)="onReprintChange($any($event.target).value)">
-                  <option value="" [selected]="l3ReprintOf() === ''" i18n="@@forge.ownArt">Illustration propre (pas un reprint)</option>
-                  @for (cand of reprintCandidates(); track cand.reference) {
-                    <option [value]="cand.reference" [selected]="cand.reference === l3ReprintOf()">{{ cand.reference }} ({{ cand.setReference }})</option>
-                  }
-                </select>
-              </div>
-
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-l3-artist" i18n="@@common.artist">Artiste</label>
-                <select id="cr-l3-artist" class="ac-select" [disabled]="!canEdit()" [value]="l3ArtistId()" (change)="l3ArtistId.set($any($event.target).value)">
-                  @if (!pr.artistId) {
-                    <option value="" [selected]="l3ArtistId() === ''">—</option>
-                  }
-                  @for (a of store.sortedArtists(); track a.id) {
-                    <option [value]="a.id" [selected]="'' + a.id === l3ArtistId()">{{ a.nickName }}</option>
-                  }
-                </select>
-              </div>
-
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-l3-colnum" i18n="@@common.collectorNumber">Numéro de collection</label>
-                <input id="cr-l3-colnum" class="ac-input" maxlength="50" [disabled]="!canEdit()" [value]="l3CollectorNum()" (input)="l3CollectorNum.set($any($event.target).value)" />
-              </div>
-
-              <div class="ac-field cr-align-bottom">
-                <div class="ac-row ac-row--wrap">
-                  <label class="ac-check">
-                    <input type="checkbox" [disabled]="!canPublish()" [checked]="l3Public()" (change)="l3Public.set($any($event.target).checked)" />
-                    <span i18n="@@flags.public">Publiée (visible publiquement)</span>
-                  </label>
-                  <label class="ac-check">
-                    <input type="checkbox" [disabled]="!canEdit()" [checked]="l3Ownerless()" (change)="l3Ownerless.set($any($event.target).checked)" />
-                    <span i18n="@@flags.ownerless">Sans propriété (Ownerless)</span>
-                  </label>
-                  <label class="ac-check">
-                    <input type="checkbox" [disabled]="!canEdit()" [checked]="l3Errated()" (change)="l3Errated.set($any($event.target).checked)" />
-                    <span i18n="@@flags.errated">Erratée</span>
-                  </label>
-                </div>
-                @if (!pr.isPublic) {
-                  <p class="ac-field__hint mb-0" i18n="@@forge.draftSearchHint">
-                    Brouillon : cette carte est visible uniquement dans l’administration tant que « Publiée » n’est pas cochée et enregistrée.
-                  </p>
-                }
-              </div>
-            </div>
-
-            @if (l3ReprintOf()) {
-              <div class="ac-notice" role="status">
-                <ac-icon name="copy" />
-                <div>
-                  <p i18n="@@forge.reprintHint">
-                    Hérite automatiquement de l’illustration et du recadrage de <code>{{ l3ReprintOf() }}</code>. L’enregistrement génère les visuels avec le logo d’extension et le numéro de cette édition.
-                  </p>
-                </div>
-              </div>
-            } @else {
-              <div class="ac-stack ac-stack--sm">
-                <div class="ac-file-input">
-                  <label class="ac-field__label" for="cr-l3-file" i18n="@@forge.uploadArt">Illustration brute (PNG / JPG / WebP)</label>
-                  <span class="ac-file-input__control">
-                    <ac-icon name="upload" [size]="18" />
-                    <span class="ac-file-input__name" [class.ac-file-input__name--empty]="!l3SelectedFile()">
-                      {{ l3SelectedFile()?.name ?? '' }}
-                      @if (!l3SelectedFile()) {
-                        <ng-container i18n="@@forge.chooseArt">Choisir une image ou glisser directement sur l’aperçu…</ng-container>
-                      }
-                    </span>
-                    <input id="cr-l3-file" type="file" accept="image/png,image/jpeg,image/webp" [disabled]="!canEdit()" (change)="onArtFileSelected($event)" />
-                  </span>
-                </div>
-
-                <div class="ac-row ac-row--between">
-                  <div class="ac-row cr-zoom-row">
-                    <label class="ac-field__label" for="cr-l3-zoom" i18n="@@forge.zoom">Zoom</label>
-                    <input
-                      id="cr-l3-zoom"
-                      type="range"
-                      class="ac-slider"
-                      min="100"
-                      max="300"
-                      step="2"
-                      [disabled]="!canEdit()"
-                      [value]="l3ArtConfig().zoom"
-                      (input)="setZoom($any($event.target).value)"
-                    />
-                    <span class="ac-text-caption ac-text-muted">{{ l3ArtConfig().zoom }} %</span>
-                  </div>
-                  <div class="ac-row">
-                    <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="!canEdit()" [attr.aria-pressed]="l3ArtConfig().flipX" (click)="toggleFlipX()">
-                      <ac-icon name="flip-horizontal-2" [size]="14" />
-                      <ng-container i18n="@@forge.flipX">Miroir H</ng-container>
-                    </button>
-                    <button type="button" class="ac-button ac-button--ghost ac-button--sm" [disabled]="!canEdit()" (click)="resetCrop()">
-                      <ac-icon name="rotate-ccw" [size]="14" />
-                      <ng-container i18n="@@forge.resetCrop">Réinitialiser</ng-container>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            }
-            </div>
-            @if (canEdit()) {
-              <footer class="cr-level__footer ac-row ac-row--between">
-                <input
-                  class="ac-input cr-reason-inline"
-                  maxlength="500"
-                  [value]="l3Reason()"
-                  (input)="l3Reason.set($any($event.target).value)"
-                  i18n-placeholder="@@common.reasonPlaceholder"
-                  placeholder="Motif (facultatif)"
-                />
-                <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel3()">
-                  <ac-icon [name]="savingLevel() === 3 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 3" />
-                  <ng-container i18n="@@forge.save">Enregistrer</ng-container>
-                </button>
-              </footer>
-            }
-          </section>
-
-          <!-- Level 2: Gameplay Variant -->
-          <section class="ac-card cr-level cr-level--2">
-            <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
-              <h3 class="cr-level__title">
-                <ac-icon name="sparkles" [size]="15" />
-                <span i18n="@@forge.level2Eyebrow">Variante de jeu</span>
-              </h3>
-              <div class="ac-row ac-row--wrap cr-level__right">
-                <span class="cr-level__meta">{{ pr.factionReference }} · {{ activeRaritySegment() }}</span>
-                @if (store.context()?.sections?.history?.access) {
-                  <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(2)" (click)="openHistoryLink($event, 2)">
-                    <ac-icon name="history" [size]="13" />
-                    <ng-container i18n="@@links.history">Historique</ng-container>
-                  </a>
-                }
-              </div>
-            </header>
-            <div class="cr-level__body ac-stack">
-              <details class="cr-impact-bar">
-                <summary class="cr-impact-summary">
-                  <span class="cr-impact-count">{{ level2ImpactedPrints().length }}</span>
-                  <span i18n="@@forge.impactLabel">carte(s) concernée(s)</span>
-                  <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
-                </summary>
-                <div class="cr-impact-list ac-row ac-row--wrap">
-                  @for (ip of level2ImpactedPrints(); track ip.reference) {
-                    <a
-                      class="cr-impact-link"
-                      [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
-                      [href]="adminPrintUrl(ip)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      i18n-title="@@forge.openAdminCard"
-                      title="Ouvrir la carte dans l’admin (nouvel onglet)"
-                    >
-                      <span>{{ printShortLabel(ip) }}</span>
-                      <ac-icon name="arrow-up-right-from-square" [size]="12" />
-                    </a>
-                  }
-                </div>
-              </details>
-
-            <div class="ac-grid cr-grid-stats">
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-l2-mc" i18n="@@stat.mainCost">Coût main</label>
-                <input id="cr-l2-mc" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="l2MainCost()" (input)="l2MainCost.set($any($event.target).value)" />
-              </div>
-              <div class="ac-field">
-                <label class="ac-field__label" for="cr-l2-rc" i18n="@@stat.recallCost">Coût réserve</label>
-                <input id="cr-l2-rc" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="l2RecallCost()" (input)="l2RecallCost.set($any($event.target).value)" />
-              </div>
-              @if (!isHero() && !isSpell()) {
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-l2-fp" i18n="@@stat.forest">Forêt</label>
-                  <input id="cr-l2-fp" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="l2Forest()" (input)="l2Forest.set($any($event.target).value)" />
-                </div>
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-l2-mp" i18n="@@stat.mountain">Montagne</label>
-                  <input id="cr-l2-mp" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="l2Mountain()" (input)="l2Mountain.set($any($event.target).value)" />
-                </div>
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-l2-op" i18n="@@stat.ocean">Océan</label>
-                  <input id="cr-l2-op" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="l2Ocean()" (input)="l2Ocean.set($any($event.target).value)" />
-                </div>
-              }
-              @if (isHero()) {
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-l2-res" i18n="@@stat.reserve">Réserve</label>
-                  <input id="cr-l2-res" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="l2Reserve()" (input)="l2Reserve.set($any($event.target).value)" />
-                </div>
-                <div class="ac-field">
-                  <label class="ac-field__label" for="cr-l2-perm" i18n="@@stat.permanent">Repères</label>
-                  <input id="cr-l2-perm" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="l2Permanent()" (input)="l2Permanent.set($any($event.target).value)" />
-                </div>
-              }
-            </div>
-
-            <div class="ac-stack ac-stack--sm">
-              <div class="ac-row ac-row--between">
-                <span class="ac-field__label" i18n="@@effects.linesLabel">Lignes de capacité (fragments existants uniquement)</span>
-                @if (canEdit()) {
-                  <div class="ac-row">
-                    <button type="button" class="ac-button ac-button--secondary ac-button--sm" (click)="addL2Line('MAIN_EFFECT')">
-                      <ac-icon name="plus" [size]="14" />
-                      <ng-container i18n="@@forge.addMain">Principal</ng-container>
-                    </button>
-                    <button
-                      type="button"
-                      class="ac-button ac-button--secondary ac-button--sm"
-                      [disabled]="hasEchoLine()"
-                      [title]="hasEchoLine() ? echoLimitTitle : ''"
-                      (click)="addL2Line('ECHO_EFFECT')"
-                    >
-                      <ac-icon name="plus" [size]="14" />
-                      <ng-container i18n="@@effects.addEcho">Soutien / Écho</ng-container>
-                    </button>
-                  </div>
-                }
-              </div>
-
-              @for (line of l2Lines(); track line.uid) {
-                <div class="cr-line-card ac-stack ac-stack--sm">
-                  <div class="ac-row ac-row--between">
-                    <span class="ac-badge" [class.ac-badge--violet]="line.slot === 'ECHO_EFFECT'">
-                      @if (line.slot === 'ECHO_EFFECT') {
-                        <ng-container i18n="@@effects.slotEcho">Écho</ng-container>
-                      } @else {
-                        <ng-container i18n="@@effects.slotMain">Principal</ng-container>
-                      }
-                      #{{ $index + 1 }}
-                    </span>
-                    @if (canEdit()) {
-                      <div class="ac-row">
-                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="$first" i18n-aria-label="@@forge.moveUp" aria-label="Monter" (click)="moveL2Line($index, -1)">
-                          <ac-icon name="arrow-up" [size]="14" />
-                        </button>
-                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="$last" i18n-aria-label="@@forge.moveDown" aria-label="Descendre" (click)="moveL2Line($index, 1)">
-                          <ac-icon name="arrow-down" [size]="14" />
-                        </button>
-                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" i18n-aria-label="@@forge.removeLine" aria-label="Supprimer" (click)="removeL2Line(line.uid)">
-                          <ac-icon name="trash-2" [size]="14" />
-                        </button>
-                      </div>
-                    }
-                  </div>
-                  <div class="ac-grid cr-grid-fragments">
-                    <ac-fragment-picker
-                      fragmentType="Trigger"
-                      [slotFilter]="line.slot"
-                      [selected]="line.trigger"
-                      [required]="line.slot === 'ECHO_EFFECT'"
-                      [disabled]="!canEdit()"
-                      i18n-label="@@effects.trigger"
-                      label="Déclencheur"
-                      (picked)="setL2Fragment(line.uid, 'trigger', $event)"
-                    />
-                    <ac-fragment-picker
-                      fragmentType="Condition"
-                      [slotFilter]="line.slot"
-                      [selected]="line.condition"
-                      [optional]="true"
-                      [disabled]="!canEdit()"
-                      i18n-label="@@effects.condition"
-                      label="Condition"
-                      (picked)="setL2Fragment(line.uid, 'condition', $event)"
-                    />
-                    <ac-fragment-picker
-                      fragmentType="Output"
-                      [slotFilter]="line.slot"
-                      [selected]="line.output"
-                      [disabled]="!canEdit()"
-                      i18n-label="@@effects.output"
-                      label="Effet"
-                      (picked)="setL2Fragment(line.uid, 'output', $event)"
-                    />
-                  </div>
-                  @if (line.reminders.length > 0 || (canEdit() && (store.referentials()?.reminders?.length ?? 0) > 0)) {
-                    <div class="cr-line-reminders ac-row ac-row--wrap">
-                      <span class="ac-text-caption ac-text-muted" i18n="@@forge.reminders">Rappels imprimés :</span>
-                      @for (remId of line.reminders; track remId) {
-                        <span class="ac-badge cr-reminder-chip" [title]="reminderLabel(remId)">
-                          <span class="cr-reminder-chip__text">{{ reminderLabel(remId) }}</span>
-                          @if (canEdit()) {
-                            <button
-                              type="button"
-                              class="cr-reminder-chip__remove"
-                              i18n-aria-label="@@forge.removeReminder"
-                              aria-label="Retirer ce rappel"
-                              (click)="removeL2Reminder(line.uid, remId)"
-                            >
-                              <ac-icon name="x" [size]="12" />
-                            </button>
-                          }
-                        </span>
-                      }
-                      @if (canEdit() && (store.referentials()?.reminders?.length ?? 0) > 0) {
-                        <select
-                          class="ac-select cr-reminder-add"
-                          i18n-aria-label="@@forge.addReminderAria"
-                          aria-label="Ajouter un rappel"
-                          (change)="addL2Reminder(line.uid, $any($event.target).value); $any($event.target).value = ''"
-                        >
-                          <option value="" i18n="@@forge.addReminder">+ Ajouter un rappel…</option>
-                          @for (rem of store.referentials()?.reminders ?? []; track rem.id) {
-                            <option [value]="rem.id" [disabled]="line.reminders.includes(rem.id)">{{ reminderLabel(rem.id) }}</option>
-                          }
-                        </select>
-                      }
-                    </div>
-                  }
-                </div>
-              } @empty {
-                <p class="ac-text-small ac-text-muted mb-0" i18n="@@effects.noneYet">Aucune capacité.</p>
-              }
-            </div>
-
-            @if (siblingVariantGroups().length > 0 && canEdit()) {
-              <div class="ac-stack ac-stack--sm">
-                <span class="ac-field__label" i18n="@@forge.alsoApply">Appliquer aussi aux variantes :</span>
-                <div class="ac-row ac-row--wrap">
-                  @for (sg of siblingVariantGroups(); track sg.key) {
-                    <label class="ac-check">
-                      <input type="checkbox" [checked]="!!l2SiblingChecked()[sg.key]" (change)="toggleSibling(sg.key, $any($event.target).checked)" />
-                      <span>{{ sg.label }}</span>
-                    </label>
-                  }
-                </div>
-              </div>
-            }
-            </div>
-            @if (canEdit()) {
-              <footer class="cr-level__footer ac-stack ac-stack--sm">
-                <ac-errata-controls idPrefix="cr-l2" [(category)]="l2Category" [(errataMode)]="l2ErrataMode" />
-                <div class="ac-row ac-row--between ac-row--wrap">
-                  <input
-                    class="ac-input cr-reason-inline"
-                    maxlength="500"
-                    [value]="l2Reason()"
-                    (input)="l2Reason.set($any($event.target).value)"
-                    i18n-placeholder="@@common.reasonPlaceholder"
-                    placeholder="Motif (facultatif)"
-                  />
-                  <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel2()">
-                    <ac-icon [name]="savingLevel() === 2 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 2" />
-                    <ng-container i18n="@@forge.save">Enregistrer</ng-container>
-                  </button>
-                </div>
-              </footer>
-            }
-          </section>
+          <ac-card-forge-level2
+            [activePrint]="pr"
+            [activeRaritySegment]="activeRaritySegment()"
+            [impactedPrints]="level2ImpactedPrints()"
+            [siblingGroups]="siblingVariantGroups()"
+            [siblingChecked]="l2SiblingChecked()"
+            [isHero]="isHero()"
+            [isSpell]="isSpell()"
+            [canEdit]="canEdit()"
+            [canViewHistory]="canViewHistory()"
+            [historyHref]="historyUrl(2)"
+            [saving]="savingLevel() === 2"
+            [saveDisabled]="savingLevel() !== null"
+            [(mainCost)]="l2MainCost"
+            [(recallCost)]="l2RecallCost"
+            [(forest)]="l2Forest"
+            [(mountain)]="l2Mountain"
+            [(ocean)]="l2Ocean"
+            [(reserve)]="l2Reserve"
+            [(permanent)]="l2Permanent"
+            [lines]="l2Lines()"
+            [(category)]="l2Category"
+            [(errataMode)]="l2ErrataMode"
+            [(reason)]="l2Reason"
+            (openHistory)="openHistoryLink($event, 2)"
+            (addLine)="addL2Line($event)"
+            (fragmentChange)="onL2FragmentChange($event)"
+            (moveLine)="onL2MoveLine($event)"
+            (removeLine)="removeL2Line($event)"
+            (addReminder)="onL2AddReminder($event)"
+            (removeReminder)="onL2RemoveReminder($event)"
+            (toggleSibling)="onToggleSibling($event)"
+            (save)="saveLevel2()"
+          />
         }
 
-        <!-- Level 1: Family -->
-        <section class="ac-card cr-level cr-level--1">
-          <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
-            <h3 class="cr-level__title">
-              <ac-icon name="layers" [size]="15" />
-              <span i18n="@@forge.level1Eyebrow">Famille</span>
-            </h3>
-            <div class="ac-row ac-row--wrap cr-level__right">
-              <span class="cr-level__meta" i18n="@@forge.level1Title">Noms, textes d’ambiance et type</span>
-              @if (store.context()?.sections?.history?.access) {
-                <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyUrl(1)" (click)="openHistoryLink($event, 1)">
-                  <ac-icon name="history" [size]="13" />
-                  <ng-container i18n="@@links.history">Historique</ng-container>
-                </a>
-              }
-            </div>
-          </header>
-          <div class="cr-level__body ac-stack">
-            <details class="cr-impact-bar">
-              <summary class="cr-impact-summary">
-                <span class="cr-impact-count">{{ level1ImpactedPrints().length }}</span>
-                <span i18n="@@forge.impactLabel">carte(s) concernée(s)</span>
-                <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
-              </summary>
-              <div class="cr-impact-list ac-row ac-row--wrap">
-                @for (ip of level1ImpactedPrints(); track ip.reference) {
-                  <a
-                    class="cr-impact-link"
-                    [class.cr-impact-link--current]="activePrint()?.reference === ip.reference"
-                    [href]="adminPrintUrl(ip)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    i18n-title="@@forge.openAdminCard"
-                    title="Ouvrir la carte dans l’admin (nouvel onglet)"
-                  >
-                    <span>{{ printShortLabel(ip) }}</span>
-                    <ac-icon name="arrow-up-right-from-square" [size]="12" />
-                  </a>
-                }
-              </div>
-            </details>
-
-          <div class="ac-tabs ac-tabs--pill" role="tablist">
-            @for (loc of locales; track loc) {
-              <button type="button" role="tab" [attr.aria-selected]="l1Locale() === loc" (click)="l1Locale.set(loc)">
-                {{ loc.slice(0, 2) | uppercase }}
-              </button>
-            }
-          </div>
-
-          @let loc = l1Locale();
-          <div class="ac-grid cr-grid-2">
-            <div class="ac-field">
-              <label class="ac-field__label" for="cr-l1-name"><ng-container i18n="@@common.name">Nom</ng-container> ({{ loc }})</label>
-              <input id="cr-l1-name" class="ac-input" [disabled]="!canEdit()" [value]="l1Names()[loc] ?? ''" (input)="setL1Name(loc, $any($event.target).value)" />
-            </div>
-            <div class="ac-field">
-              <label class="ac-field__label" for="cr-l1-type" i18n="@@common.cardType">Type de carte</label>
-              <select id="cr-l1-type" class="ac-select" [disabled]="!canEdit()" [value]="l1Type()" (change)="l1Type.set($any($event.target).value)">
-                @for (t of store.referentials()?.cardTypes ?? []; track t.reference) {
-                  <option [value]="t.reference" [selected]="t.reference === l1Type()">{{ refLabel(t) }}</option>
-                }
-              </select>
-            </div>
-          </div>
-
-          <div class="ac-field">
-            <label class="ac-field__label" for="cr-l1-flavor"><ng-container i18n="@@common.flavorText">Texte d’ambiance</ng-container> ({{ loc }})</label>
-            <textarea id="cr-l1-flavor" class="ac-textarea" rows="2" [disabled]="!canEdit()" [value]="l1Flavors()[loc] ?? ''" (input)="setL1Flavor(loc, $any($event.target).value)"></textarea>
-          </div>
-
-          <div class="ac-field">
-            <span class="ac-field__label" i18n="@@common.subTypes">Sous-types</span>
-            <div class="ac-row ac-row--wrap">
-              @for (st of store.referentials()?.cardSubTypes ?? []; track st.reference) {
-                <button
-                  type="button"
-                  class="ac-chip"
-                  [disabled]="!canEdit()"
-                  [attr.aria-pressed]="l1SubTypes().includes(st.reference)"
-                  (click)="toggleL1SubType(st.reference)"
-                >
-                  {{ refLabel(st) }}
-                </button>
-              }
-            </div>
-          </div>
-          </div>
-          @if (canEdit()) {
-            <footer class="cr-level__footer ac-stack ac-stack--sm">
-              <ac-errata-controls idPrefix="cr-l1" [(category)]="l1Category" [(errataMode)]="l1ErrataMode" />
-              <div class="ac-row ac-row--between ac-row--wrap">
-                <input
-                  class="ac-input cr-reason-inline"
-                  maxlength="500"
-                  [value]="l1Reason()"
-                  (input)="l1Reason.set($any($event.target).value)"
-                  i18n-placeholder="@@common.reasonPlaceholder"
-                  placeholder="Motif (facultatif)"
-                />
-                <button type="button" class="ac-button" [disabled]="savingLevel() !== null" (click)="saveLevel1()">
-                  <ac-icon [name]="savingLevel() === 1 ? 'loader-circle' : 'save'" [spin]="savingLevel() === 1" />
-                  <ng-container i18n="@@forge.save">Enregistrer</ng-container>
-                </button>
-              </div>
-            </footer>
-          }
-        </section>
+        <ac-card-forge-level1
+          [impactedPrints]="level1ImpactedPrints()"
+          [activePrintRef]="activePrint()?.reference ?? null"
+          [canEdit]="canEdit()"
+          [canViewHistory]="canViewHistory()"
+          [historyHref]="historyUrl(1)"
+          [saving]="savingLevel() === 1"
+          [saveDisabled]="savingLevel() !== null"
+          [(locale)]="l1Locale"
+          [names]="l1Names()"
+          [flavors]="l1Flavors()"
+          [(cardType)]="l1Type"
+          [subTypes]="l1SubTypes()"
+          [(category)]="l1Category"
+          [(errataMode)]="l1ErrataMode"
+          [(reason)]="l1Reason"
+          (openHistory)="openHistoryLink($event, 1)"
+          (nameChange)="setL1Name($event.loc, $event.value)"
+          (flavorChange)="setL1Flavor($event.loc, $event.value)"
+          (toggleSubType)="toggleL1SubType($event)"
+          (save)="saveLevel1()"
+        />
       </div>
 
       <aside class="cr-forge-aside">

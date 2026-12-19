@@ -18,18 +18,29 @@ if (!crProxyHasWritePerm('cardref-catalog', false)) {
 
 $refRaw = $_GET['reference'] ?? $_POST['reference'] ?? '';
 $reference = is_string($refRaw) ? strtoupper(trim($refRaw)) : '';
-if (!preg_match('/^[A-Z][A-Z0-9]{1,23}$/', $reference)) {
+if (preg_match('/^' . CR_SET_REF_PATTERN . '\z/', $reference) !== 1) {
     crProxyJsonError(422, 'invalid_reference', 'Invalid set reference.');
 }
 
-$file = $_FILES['logo'] ?? $_FILES['file'] ?? null;
-if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-    crProxyJsonError(422, 'upload_error', 'Logo file is required.');
+if (array_key_exists('reason', $_POST) && $_POST['reason'] !== null && !is_scalar($_POST['reason'])) {
+    crProxyJsonError(422, 'invalid_field', 'reason must be a scalar string.');
 }
 
-$tmp = (string) $file['tmp_name'];
+$file = $_FILES['logo'] ?? $_FILES['file'] ?? null;
+if (!is_array($file) || !is_int($file['error'] ?? null) || $file['error'] !== UPLOAD_ERR_OK) {
+    crProxyJsonError(422, 'upload_error', 'Logo file is required.');
+}
+if (!is_string($file['tmp_name'] ?? null) || $file['tmp_name'] === '' || !is_string($file['name'] ?? null)) {
+    crProxyJsonError(422, 'upload_error', 'Invalid logo upload payload.');
+}
+
+$tmp = $file['tmp_name'];
+if (!is_uploaded_file($tmp)) {
+    crProxyJsonError(422, 'upload_error', 'Invalid uploaded logo file.');
+}
+$maxSize = defined('UPLOAD_MAX_SIZE') ? (int) UPLOAD_MAX_SIZE : 5 * 1024 * 1024;
 $size = @filesize($tmp);
-if ($size === false || $size <= 0 || $size > 5 * 1024 * 1024) {
+if ($size === false || $size <= 0 || $size > $maxSize) {
     crProxyJsonError(422, 'upload_error', 'Logo file must be non-empty and under 5 MiB.');
 }
 $finfo = finfo_open(FILEINFO_MIME_TYPE);
@@ -37,16 +48,16 @@ $mime = $finfo ? (string) finfo_file($finfo, $tmp) : '';
 unset($finfo);
 
 $content = (string) file_get_contents($tmp);
-$validated = crProxyValidateLogoUpload($content, $mime, (string) ($file['name'] ?? ''));
+$validated = crProxyValidateLogoUpload($content, $mime, $file['name']);
 if (!$validated['ok']) {
     crProxyJsonError(422, $validated['error'], $validated['detail']);
 }
 $sendMime = $validated['mime'];
 
 $postFields = [
-    'file' => new CURLFile($tmp, $sendMime, basename((string) $file['name'])),
+    'file' => new CURLFile($tmp, $sendMime, basename($file['name'])),
 ];
-if (isset($_POST['reason']) && !is_array($_POST['reason']) && trim((string) $_POST['reason']) !== '') {
+if (isset($_POST['reason']) && trim((string) $_POST['reason']) !== '') {
     $postFields['reason'] = trim((string) $_POST['reason']);
 }
 

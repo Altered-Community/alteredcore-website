@@ -17,6 +17,7 @@ import {
   CARD_RENDERER_STYLES,
   injectCardRendererStyles,
   renderCardElement,
+  type CardRenderData,
   type RenderedCardHandle,
 } from '../../../../../../../../shared/card-renderer/dist/index';
 import { CardRendererService, DEFAULT_ART_CONFIG, type CardRenderInput } from '../../../core/card-renderer.service';
@@ -29,6 +30,103 @@ const SHADOW_STYLE_ID = 'ac-card-renderer-shadow-styles';
 
 function stripArtConfig(card: CardRenderInput): CardRenderInput {
   return { ...card, artConfig: DEFAULT_ART_CONFIG };
+}
+
+function shallowRecordEqual(
+  a: Readonly<Record<string, string>> | null | undefined,
+  b: Readonly<Record<string, string>> | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k]);
+}
+
+function stringArrayEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((v, i) => v === b[i]);
+}
+
+function setMetaEqual(a: CardRenderInput['setMeta'], b: CardRenderInput['setMeta']): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.reference === b.reference &&
+    a.isBaseSet === b.isBaseSet &&
+    a.origin === b.origin &&
+    a.organizationReference === b.organizationReference &&
+    a.hasLogo === b.hasLogo &&
+    a.logoVersion === b.logoVersion &&
+    a.logoExtension === b.logoExtension &&
+    shallowRecordEqual(a.name, b.name)
+  );
+}
+
+function localizedFieldEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  if (typeof a === 'string' || typeof b === 'string') return a === b;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((v, i) => localizedFieldEqual(v, b[i]));
+  }
+  if (typeof a === 'object' && typeof b === 'object') {
+    return shallowRecordEqual(a as Readonly<Record<string, string>>, b as Readonly<Record<string, string>>);
+  }
+  return false;
+}
+
+function commonCardEqual(a: CardRenderData | null | undefined, b: CardRenderData | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.reference === b.reference &&
+    a.mainCost === b.mainCost &&
+    a.recallCost === b.recallCost &&
+    a.forestPower === b.forestPower &&
+    a.mountainPower === b.mountainPower &&
+    a.oceanPower === b.oceanPower &&
+    a.reserve === b.reserve &&
+    a.permanent === b.permanent &&
+    a.cardType?.reference === b.cardType?.reference &&
+    a.cardRarity?.reference === b.cardRarity?.reference &&
+    localizedFieldEqual(a.name, b.name) &&
+    localizedFieldEqual(a.mainEffect, b.mainEffect) &&
+    localizedFieldEqual(a.echoEffect, b.echoEffect)
+  );
+}
+
+function areStructuralCardsEqual(a: CardRenderInput, b: CardRenderInput): boolean {
+  if (a === b) return true;
+  return (
+    a.reference === b.reference &&
+    a.cardTypeReference === b.cardTypeReference &&
+    a.factionReference === b.factionReference &&
+    a.rarityReference === b.rarityReference &&
+    a.setReference === b.setReference &&
+    a.collectorNumberFormatted === b.collectorNumberFormatted &&
+    a.artistName === b.artistName &&
+    a.mainCost === b.mainCost &&
+    a.recallCost === b.recallCost &&
+    a.forestPower === b.forestPower &&
+    a.mountainPower === b.mountainPower &&
+    a.oceanPower === b.oceanPower &&
+    a.reserve === b.reserve &&
+    a.permanent === b.permanent &&
+    a.setLogoUrl === b.setLogoUrl &&
+    a.hasCommunityImages === b.hasCommunityImages &&
+    a.imageVersion === b.imageVersion &&
+    stringArrayEqual(a.subTypes, b.subTypes) &&
+    shallowRecordEqual(a.name, b.name) &&
+    shallowRecordEqual(a.mainEffect, b.mainEffect) &&
+    shallowRecordEqual(a.echoEffect, b.echoEffect) &&
+    shallowRecordEqual(a.flavorText, b.flavorText) &&
+    setMetaEqual(a.setMeta, b.setMeta) &&
+    commonCardEqual(a.commonCard, b.commonCard)
+  );
 }
 
 @Component({
@@ -84,6 +182,7 @@ export class CardPreview implements OnDestroy {
       : this.reminderOptions,
   );
   protected readonly printedDisabledHint = $localize`:@@preview.reminders.printedDisabledHint:Disponible après création, une fois les rappels imprimés configurés`;
+  protected readonly cropStageAriaLabel = $localize`:@@preview.cropStageAria:Recadrage de l’illustration : flèches pour déplacer (Maj pour grand pas), plus et moins pour zoomer.`;
   protected readonly dragging = signal(false);
   protected readonly artState = signal<'loading' | 'loaded' | 'missing'>('loading');
   protected readonly canDragArt = computed(() => this.editableArt() && this.artState() === 'loaded');
@@ -93,12 +192,12 @@ export class CardPreview implements OnDestroy {
   private renderSeq = 0;
 
   /**
-   * Structural card data without `artConfig` (zoom/x/y/flipX), serialized for value equality
+   * Structural card data without `artConfig` (zoom/x/y/flipX), compared structurally
    * so panning or zooming the illustration never tears down and rebuilds the card DOM.
    */
   private readonly structuralCard = computed(
     () => stripArtConfig(this.card()),
-    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+    { equal: areStructuralCardsEqual },
   );
 
   private readonly artConfig = computed(
@@ -124,8 +223,8 @@ export class CardPreview implements OnDestroy {
       this.activeHandle = null;
       container.replaceChildren();
 
-      const ctx = this.store.context();
-      const assetsBaseUrl = this.renderer.assetsBaseUrl();
+      const ctx = untracked(() => this.store.context());
+      const assetsBaseUrl = untracked(() => this.renderer.assetsBaseUrl());
       injectCardRendererStyles(document, assetsBaseUrl);
 
       const initialArtConfig = untracked(() => this.artConfig());
@@ -162,6 +261,8 @@ export class CardPreview implements OnDestroy {
 
   ngOnDestroy(): void {
     this.renderSeq++;
+    this.dragStart = null;
+    this.dragging.set(false);
     this.activeHandle?.cleanup();
     this.activeHandle = null;
   }
@@ -180,7 +281,13 @@ export class CardPreview implements OnDestroy {
     event.preventDefault();
     const target = event.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
-    target.setPointerCapture(event.pointerId);
+    if (typeof target.setPointerCapture === 'function') {
+      try {
+        target.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore capture failure (e.g. synthetic or unsupported pointerId).
+      }
+    }
     const cfg = this.artConfig();
     this.dragStart = {
       x: event.clientX,
@@ -209,9 +316,21 @@ export class CardPreview implements OnDestroy {
 
   protected onPointerUp(event: PointerEvent): void {
     if (!this.dragStart) return;
-    (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
-    this.dragStart = null;
-    this.dragging.set(false);
+    const target = event.currentTarget as HTMLElement | null;
+    try {
+      if (target && typeof target.releasePointerCapture === 'function') {
+        const hasCapture =
+          typeof target.hasPointerCapture === 'function' ? target.hasPointerCapture(event.pointerId) : true;
+        if (hasCapture) {
+          target.releasePointerCapture(event.pointerId);
+        }
+      }
+    } catch {
+      // Ignore release failure when pointer capture was already dropped.
+    } finally {
+      this.dragStart = null;
+      this.dragging.set(false);
+    }
   }
 
   protected onWheel(event: WheelEvent): void {
@@ -222,6 +341,45 @@ export class CardPreview implements OnDestroy {
     const zoom = Math.min(300, Math.max(100, Math.round(cfg.zoom + delta)));
     if (zoom === cfg.zoom) return;
     const next = { ...cfg, zoom };
+    this.activeHandle?.updateBgTransform(next);
+    this.artConfigChange.emit(next);
+  }
+
+  protected onStageKeydown(event: KeyboardEvent): void {
+    if (!this.canDragArt()) return;
+    const cfg = this.artConfig();
+    const panStep = event.shiftKey ? 10 : 2;
+    const zoomStep = event.shiftKey ? 10 : 5;
+    const signX = cfg.flipX ? 1 : -1;
+    let next: ArtConfig;
+
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = { ...cfg, x: Math.min(100, Math.max(0, cfg.x - signX * panStep)) };
+        break;
+      case 'ArrowRight':
+        next = { ...cfg, x: Math.min(100, Math.max(0, cfg.x + signX * panStep)) };
+        break;
+      case 'ArrowUp':
+        next = { ...cfg, y: Math.min(100, Math.max(0, cfg.y + panStep)) };
+        break;
+      case 'ArrowDown':
+        next = { ...cfg, y: Math.min(100, Math.max(0, cfg.y - panStep)) };
+        break;
+      case '+':
+      case '=':
+        next = { ...cfg, zoom: Math.min(300, Math.max(100, cfg.zoom + zoomStep)) };
+        break;
+      case '-':
+      case '_':
+        next = { ...cfg, zoom: Math.min(300, Math.max(100, cfg.zoom - zoomStep)) };
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    if (next.x === cfg.x && next.y === cfg.y && next.zoom === cfg.zoom) return;
     this.activeHandle?.updateBgTransform(next);
     this.artConfigChange.emit(next);
   }

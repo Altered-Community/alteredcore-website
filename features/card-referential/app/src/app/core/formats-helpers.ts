@@ -8,71 +8,13 @@ import type {
   SeasonActivateResult,
 } from './models';
 
-export const CR_RELEASE_ENTITY_TYPES = [
-  'cardFamily',
-  'print',
-  'uniquePrint',
-  'printEffects',
-  'effectFragment',
-  'keyword',
-  'reminder',
-  'fragmentReminder',
-  'effectDecomposition',
-  'organization',
-  'set',
-  'artist',
-  'loreStory',
-  'ruling',
-  'format',
-  'banlist',
-  'banlistGroup',
-  'formatSeason',
-  'uniqueAllowlist',
-  'erratum',
-] as const;
-
-export function safeHttpUrl(url: string | null | undefined): string | null {
-  if (typeof url !== 'string') return null;
-  const trimmed = url.trim();
-  if (!trimmed || /[\s"'<>]/.test(trimmed)) return null;
-  for (let i = 0; i < trimmed.length; i++) {
-    const code = trimmed.charCodeAt(i);
-    if (code <= 0x1f) return null;
-  }
-  if (!/^https?:\/\//i.test(trimmed)) return null;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.hostname ? trimmed : null;
-  } catch {
-    return null;
-  }
-}
-
-export function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null) return '';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let i = 0;
-  let value = bytes;
-  while (value >= 1024 && i < units.length - 1) {
-    value /= 1024;
-    i++;
-  }
-  return i === 0 ? `${bytes} ${units[0]}` : `${value.toFixed(1)} ${units[i]}`;
-}
-
-export function formatDuration(from: string | null | undefined, to: string | null | undefined): string {
-  if (!from || !to) return '';
-  const start = Date.parse(from);
-  const end = Date.parse(to);
-  if (Number.isNaN(start) || Number.isNaN(end)) return '';
-  const seconds = Math.max(0, Math.floor((end - start) / 1000));
-  if (seconds >= 60) {
-    const mins = Math.floor(seconds / 60);
-    const secs = String(seconds % 60).padStart(2, '0');
-    return `${mins} min ${secs} s`;
-  }
-  return `${seconds} s`;
-}
+export {
+  CR_RELEASE_ENTITY_TYPES,
+  formatBytes,
+  formatDuration,
+  releaseConfirmTexts,
+  safeHttpUrl,
+} from './utils';
 
 export function buildBanlists(doc: FormatsDocument): BanlistView[] {
   const formats = (doc.formats ?? []).filter((f) => !!f.code);
@@ -258,18 +200,5 @@ export function seasonActivationOutcome(data: SeasonActivateResult): { tone: 'su
   return {
     tone: 'warning',
     text: $localize`:@@formats.seasonActivatedNotDeckApi:Saison ${season}:season: active (pool ${pool}:pool:), mais DeckApi n'a pas basculé : ${why}:why:.`,
-  };
-}
-
-export function releaseConfirmTexts(pending: number, staleCount: number, next: number): { visuals: string; skip: string } {
-  if (pending === 0 && staleCount > 0) {
-    return {
-      visuals: $localize`:@@releases.confirmVisualsOnly:Aucune modification de données en attente : ${staleCount}:stale: visuel(s) communautaire(s) seront régénérés (5 langues) et les nouvelles images exportées dans CardsData (tag v${next}:next:), puis l'index de recherche sera mis à jour automatiquement. C'est définitif.`,
-      skip: $localize`:@@releases.confirmStaleSkip:Aucune modification de données en attente et les ${staleCount}:stale: visuel(s) à régénérer sont conservés tels quels (ils restent signalés) : la release v${next}:next: est taguée dans CardsData sans nouvelle modification. C'est définitif.`,
-    };
-  }
-  return {
-    visuals: $localize`:@@releases.confirmVisuals:${staleCount}:stale: visuel(s) communautaire(s) seront régénérés (5 langues), les ${pending}:pending: modifications en attente seront exportées dans CardsData (tag v${next}:next:), puis l'index de recherche sera mis à jour automatiquement. C'est définitif.`,
-    skip: $localize`:@@releases.confirmDefault:Les ${pending}:pending: modifications en attente seront exportées dans le dépôt CardsData (tag v${next}:next:), puis l'index de recherche sera mis à jour automatiquement. C'est définitif : une correction ultérieure demandera une nouvelle release.`,
   };
 }

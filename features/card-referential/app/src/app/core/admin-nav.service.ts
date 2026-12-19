@@ -53,6 +53,23 @@ export interface BanlistsNavState {
   listKey: string;
 }
 
+export type CatalogTab = 'sets' | 'orgs' | 'artists';
+
+export interface CatalogNavState {
+  tab: CatalogTab;
+  ref: string | null;
+  creating: boolean;
+  q: string;
+}
+
+export interface EffectsNavState {
+  q: string;
+  type: string;
+  slot: string;
+  page: number;
+  id: number | null;
+}
+
 export interface AdminNavState {
   section: AdminSectionSlug;
   familyId: number | null;
@@ -67,7 +84,11 @@ export interface AdminNavState {
   releases: ReleasesNavState;
   index: IndexNavState;
   banlists: BanlistsNavState;
+  catalog: CatalogNavState;
+  effects: EffectsNavState;
 }
+
+export type UnsavedGuard = (next: AdminNavState, current: AdminNavState) => boolean | Promise<boolean>;
 
 const ALL_SECTIONS: readonly AdminSectionSlug[] = [
   'cardref-cards',
@@ -87,7 +108,9 @@ function parseSection(slug: string): AdminSectionSlug {
 }
 
 function parsePositiveInt(raw: string | null): number | null {
-  return raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
+  if (!raw || !/^[1-9]\d*$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 function parseUuid(raw: string | null): string | null {
@@ -116,6 +139,11 @@ function parseSource(raw: string | null): HistorySourceFilter {
   return '';
 }
 
+function parseCatalogTab(raw: string | null): CatalogTab {
+  if (raw === 'orgs' || raw === 'artists') return raw;
+  return 'sets';
+}
+
 function defaultHistoryFilters(): HistoryNavFilters {
   return {
     domain: '',
@@ -137,79 +165,154 @@ function defaultHistoryFilters(): HistoryNavFilters {
   };
 }
 
+function defaultLoreState(): LoreNavState {
+  return { q: '', unresolved: false, page: 1, id: null, creating: false, familyId: null };
+}
+
+function defaultRulingsState(): RulingsNavState {
+  return { q: '', familyId: null, page: 1, id: null, creating: false };
+}
+
+function defaultReleasesState(): ReleasesNavState {
+  return { tab: 'pending', page: 1, entityType: '', mine: false };
+}
+
+function defaultCatalogState(): CatalogNavState {
+  return { tab: 'sets', ref: null, creating: false, q: '' };
+}
+
+function defaultEffectsState(): EffectsNavState {
+  return { q: '', type: '', slot: '', page: 1, id: null };
+}
+
 function isPlainLeftClick(event: MouseEvent): boolean {
   return !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0);
 }
 
+/**
+ * Reads URL query parameters scoped strictly to the active section so parameters from one
+ * section (e.g. `?q=` or `?page=`) never leak into another section's initial state.
+ */
 function readUrlState(defaultSection: AdminSectionSlug): AdminNavState {
   const sp = new URLSearchParams(window.location.search);
   const sec = sp.get('section');
   const section = sec ? parseSection(sec) : defaultSection;
-  const familyId = parsePositiveInt(sp.get('family'));
-  const printRef = sp.get('print')?.trim() || null;
-  const creating = sp.get('new') === '1';
   const pageRaw = parsePositiveInt(sp.get('page'));
   const page = pageRaw ? Math.max(1, pageRaw) : 1;
-  const rawStatus = parseStatus(sp.get('status'));
-  const rawRevertState = parseRevertState(sp.get('revertState'));
-  const status: HistoryStatusFilter = rawStatus === 'reverted' ? '' : rawStatus;
-  const revertState: HistoryRevertStateFilter = rawRevertState || (rawStatus === 'reverted' ? 'reverted' : '');
-  const listKeyRaw = sp.get('list')?.trim() ?? '';
 
-  return {
+  const base: AdminNavState = {
     section,
-    familyId,
-    printRef,
-    creating,
-    q: sp.get('q') ?? '',
-    type: sp.get('type') ?? '',
-    page,
-    history: {
-      domain: sp.get('domain')?.trim() ?? '',
-      level: parseLevel(sp.get('level')),
-      familyId,
-      printRef,
-      entityType: sp.get('entityType')?.trim() ?? '',
-      entityKey: sp.get('entityKey')?.trim() ?? '',
-      status,
-      revertState,
-      releaseVersion: parsePositiveInt(sp.get('release')),
-      category: sp.get('category')?.trim() ?? '',
-      mine: sp.get('mine') === '1',
-      source: parseSource(sp.get('source')),
-      q: sp.get('q') ?? '',
-      page,
-      changeId: parsePositiveInt(sp.get('change')),
-      batchId: sp.get('batch')?.trim() || null,
-    },
-    lore: {
-      q: sp.get('q') ?? '',
-      unresolved: sp.get('unresolved') === '1',
-      page,
-      id: parseUuid(sp.get('id')),
-      creating,
-      familyId,
-    },
-    rulings: {
-      q: sp.get('q') ?? '',
-      familyId,
-      page,
-      id: parseUuid(sp.get('id')),
-      creating,
-    },
-    releases: {
-      tab: sp.get('tab') === 'releases' ? 'releases' : 'pending',
-      page,
-      entityType: sp.get('type')?.trim() ?? '',
-      mine: sp.get('mine') === '1',
-    },
-    index: {
-      buildId: parsePositiveInt(sp.get('build')),
-    },
-    banlists: {
-      listKey: listKeyRaw === 'shared' ? 'group:constructed' : listKeyRaw,
-    },
+    familyId: null,
+    printRef: null,
+    creating: false,
+    q: '',
+    type: '',
+    page: 1,
+    history: defaultHistoryFilters(),
+    lore: defaultLoreState(),
+    rulings: defaultRulingsState(),
+    releases: defaultReleasesState(),
+    index: { buildId: null },
+    banlists: { listKey: '' },
+    catalog: defaultCatalogState(),
+    effects: defaultEffectsState(),
   };
+
+  switch (section) {
+    case 'cardref-cards':
+      base.familyId = parsePositiveInt(sp.get('family'));
+      base.printRef = sp.get('print')?.trim() || null;
+      base.creating = sp.get('new') === '1';
+      base.q = sp.get('q') ?? '';
+      base.type = sp.get('type') ?? '';
+      base.page = page;
+      break;
+    case 'cardref-history': {
+      const rawStatus = parseStatus(sp.get('status'));
+      const rawRevertState = parseRevertState(sp.get('revertState'));
+      const status: HistoryStatusFilter = rawStatus === 'reverted' ? '' : rawStatus;
+      const revertState: HistoryRevertStateFilter = rawRevertState || (rawStatus === 'reverted' ? 'reverted' : '');
+      base.history = {
+        domain: sp.get('domain')?.trim() ?? '',
+        level: parseLevel(sp.get('level')),
+        familyId: parsePositiveInt(sp.get('family')),
+        printRef: sp.get('print')?.trim() || null,
+        entityType: sp.get('entityType')?.trim() ?? '',
+        entityKey: sp.get('entityKey')?.trim() ?? '',
+        status,
+        revertState,
+        releaseVersion: parsePositiveInt(sp.get('release')),
+        category: sp.get('category')?.trim() ?? '',
+        mine: sp.get('mine') === '1',
+        source: parseSource(sp.get('source')),
+        q: sp.get('q') ?? '',
+        page,
+        changeId: parsePositiveInt(sp.get('change')),
+        batchId: parseUuid(sp.get('batch')?.trim() || null),
+      };
+      break;
+    }
+    case 'cardref-lore':
+      base.lore = {
+        q: sp.get('q') ?? '',
+        unresolved: sp.get('unresolved') === '1',
+        page,
+        id: parseUuid(sp.get('id')),
+        creating: sp.get('new') === '1',
+        familyId: parsePositiveInt(sp.get('family')),
+      };
+      break;
+    case 'cardref-rulings':
+      base.rulings = {
+        q: sp.get('q') ?? '',
+        familyId: parsePositiveInt(sp.get('family')),
+        page,
+        id: parseUuid(sp.get('id')),
+        creating: sp.get('new') === '1',
+      };
+      break;
+    case 'cardref-releases':
+      base.releases = {
+        tab: sp.get('tab') === 'releases' ? 'releases' : 'pending',
+        page,
+        entityType: sp.get('type')?.trim() ?? '',
+        mine: sp.get('mine') === '1',
+      };
+      break;
+    case 'cardref-index':
+      base.index = {
+        buildId: parsePositiveInt(sp.get('build')),
+      };
+      break;
+    case 'cardref-banlists': {
+      const listKeyRaw = sp.get('list')?.trim() ?? '';
+      base.banlists = {
+        listKey: listKeyRaw === 'shared' ? 'group:constructed' : listKeyRaw,
+      };
+      break;
+    }
+    case 'cardref-catalog':
+      base.catalog = {
+        tab: parseCatalogTab(sp.get('tab')),
+        ref: sp.get('ref')?.trim() || null,
+        creating: sp.get('new') === '1',
+        q: sp.get('q') ?? '',
+      };
+      break;
+    case 'cardref-effects':
+      base.effects = {
+        q: sp.get('q') ?? '',
+        type: sp.get('type')?.trim() ?? '',
+        slot: sp.get('slot')?.trim() ?? '',
+        page,
+        id: parsePositiveInt(sp.get('id')),
+      };
+      break;
+    default:
+      break;
+  }
+
+  return base;
 }
 
 @Service()
@@ -219,12 +322,53 @@ export class AdminNavService {
   private readonly defaultSection = parseSection(this.host.page.slug);
   readonly state = signal<AdminNavState>(readUrlState(this.defaultSection));
 
+  private readonly unsavedGuards = new Set<UnsavedGuard>();
+  private bypassGuardDepth = 0;
+  private lastUrl = `${window.location.pathname}${window.location.search}`;
+
   constructor() {
     const onPopState = () => {
-      this.state.set(readUrlState(this.defaultSection));
+      const next = readUrlState(this.defaultSection);
+      const nextUrl = `${window.location.pathname}${window.location.search}`;
+      if (this.unsavedGuards.size === 0 || this.bypassGuardDepth > 0) {
+        this.lastUrl = nextUrl;
+        this.state.set(next);
+        return;
+      }
+      const prevUrl = this.lastUrl;
+      const current = this.state();
+      void this.checkGuards(next, current).then((allowed) => {
+        if (allowed) {
+          this.lastUrl = nextUrl;
+          this.state.set(next);
+        } else {
+          window.history.pushState(null, '', prevUrl);
+        }
+      });
     };
     window.addEventListener('popstate', onPopState);
     this.destroyRef.onDestroy(() => window.removeEventListener('popstate', onPopState));
+  }
+
+  /**
+   * Registers a guard evaluated before navigations (including browser back/forward).
+   * Return `false` (or resolve `false`) to cancel navigation. Call the returned callback on cleanup.
+   */
+  registerUnsavedGuard(guard: UnsavedGuard): () => void {
+    this.unsavedGuards.add(guard);
+    return () => {
+      this.unsavedGuards.delete(guard);
+    };
+  }
+
+  /** Runs a post-save programmatic redirect without triggering unsaved-changes prompts. */
+  runWithoutGuard<T>(fn: () => T): T {
+    this.bypassGuardDepth++;
+    try {
+      return fn();
+    } finally {
+      this.bypassGuardDepth--;
+    }
   }
 
   openFamily(familyId: number, printRef: string | null = null): void {
@@ -276,26 +420,19 @@ export class AdminNavService {
 
   openHistory(patch: Partial<HistoryNavFilters> = {}, replace = false): void {
     const cur = this.state();
+    const hasDetailKey = 'changeId' in patch || 'batchId' in patch;
     this.navigate(
       {
         ...cur,
         section: 'cardref-history',
-        history: { ...cur.history, ...patch },
+        history: {
+          ...cur.history,
+          ...(hasDetailKey ? {} : { changeId: null, batchId: null }),
+          ...patch,
+        },
       },
       replace,
     );
-  }
-
-  openHistoryFromLink(event: MouseEvent, patch: Partial<HistoryNavFilters>): void {
-    if (!isPlainLeftClick(event)) return;
-    event.preventDefault();
-    this.openHistory({ ...defaultHistoryFilters(), ...patch });
-  }
-
-  openFamilyFromLink(event: MouseEvent, familyId: number, printRef: string | null = null): void {
-    if (!isPlainLeftClick(event)) return;
-    event.preventDefault();
-    this.openFamily(familyId, printRef);
   }
 
   openLore(patch: Partial<LoreNavState> = {}, replace = false): void {
@@ -310,12 +447,6 @@ export class AdminNavService {
     );
   }
 
-  openLoreFromLink(event: MouseEvent, patch: Partial<LoreNavState> = {}): void {
-    if (!isPlainLeftClick(event)) return;
-    event.preventDefault();
-    this.openLore({ q: '', unresolved: false, page: 1, id: null, creating: false, familyId: null, ...patch });
-  }
-
   openRulings(patch: Partial<RulingsNavState> = {}, replace = false): void {
     const cur = this.state();
     this.navigate(
@@ -326,12 +457,6 @@ export class AdminNavService {
       },
       replace,
     );
-  }
-
-  openRulingsFromLink(event: MouseEvent, patch: Partial<RulingsNavState> = {}): void {
-    if (!isPlainLeftClick(event)) return;
-    event.preventDefault();
-    this.openRulings({ q: '', familyId: null, page: 1, id: null, creating: false, ...patch });
   }
 
   openReleases(patch: Partial<ReleasesNavState> = {}, replace = false): void {
@@ -346,12 +471,6 @@ export class AdminNavService {
     );
   }
 
-  openReleasesFromLink(event: MouseEvent, patch: Partial<ReleasesNavState> = {}): void {
-    if (!isPlainLeftClick(event)) return;
-    event.preventDefault();
-    this.openReleases({ tab: 'pending', page: 1, entityType: '', mine: false, ...patch });
-  }
-
   openIndex(buildId: number | null = null, replace = false): void {
     const cur = this.state();
     this.navigate(
@@ -364,20 +483,8 @@ export class AdminNavService {
     );
   }
 
-  openIndexFromLink(event: MouseEvent, buildId: number | null = null): void {
-    if (!isPlainLeftClick(event)) return;
-    event.preventDefault();
-    this.openIndex(buildId);
-  }
-
   openFormats(replace = false): void {
     this.navigate({ ...this.state(), section: 'cardref-formats' }, replace);
-  }
-
-  openFormatsFromLink(event: MouseEvent): void {
-    if (!isPlainLeftClick(event)) return;
-    event.preventDefault();
-    this.openFormats();
   }
 
   openBanlists(listKey = '', replace = false): void {
@@ -392,10 +499,68 @@ export class AdminNavService {
     );
   }
 
+  openCatalog(patch: Partial<CatalogNavState> = {}, replace = false): void {
+    const cur = this.state();
+    this.navigate(
+      {
+        ...cur,
+        section: 'cardref-catalog',
+        catalog: { ...cur.catalog, ...patch },
+      },
+      replace,
+    );
+  }
+
+  openEffects(patch: Partial<EffectsNavState> = {}, replace = false): void {
+    const cur = this.state();
+    this.navigate(
+      {
+        ...cur,
+        section: 'cardref-effects',
+        effects: { ...cur.effects, ...patch },
+      },
+      replace,
+    );
+  }
+
+  openHistoryFromLink(event: MouseEvent, patch: Partial<HistoryNavFilters>): void {
+    this.openFromLink(event, () => this.openHistory({ ...defaultHistoryFilters(), ...patch }));
+  }
+
+  openFamilyFromLink(event: MouseEvent, familyId: number, printRef: string | null = null): void {
+    this.openFromLink(event, () => this.openFamily(familyId, printRef));
+  }
+
+  openLoreFromLink(event: MouseEvent, patch: Partial<LoreNavState> = {}): void {
+    this.openFromLink(event, () => this.openLore({ ...defaultLoreState(), ...patch }));
+  }
+
+  openRulingsFromLink(event: MouseEvent, patch: Partial<RulingsNavState> = {}): void {
+    this.openFromLink(event, () => this.openRulings({ ...defaultRulingsState(), ...patch }));
+  }
+
+  openReleasesFromLink(event: MouseEvent, patch: Partial<ReleasesNavState> = {}): void {
+    this.openFromLink(event, () => this.openReleases({ ...defaultReleasesState(), ...patch }));
+  }
+
+  openIndexFromLink(event: MouseEvent, buildId: number | null = null): void {
+    this.openFromLink(event, () => this.openIndex(buildId));
+  }
+
+  openFormatsFromLink(event: MouseEvent): void {
+    this.openFromLink(event, () => this.openFormats());
+  }
+
   openBanlistsFromLink(event: MouseEvent, listKey = ''): void {
-    if (!isPlainLeftClick(event)) return;
-    event.preventDefault();
-    this.openBanlists(listKey);
+    this.openFromLink(event, () => this.openBanlists(listKey));
+  }
+
+  openCatalogFromLink(event: MouseEvent, patch: Partial<CatalogNavState> = {}): void {
+    this.openFromLink(event, () => this.openCatalog({ ...defaultCatalogState(), ...patch }));
+  }
+
+  openEffectsFromLink(event: MouseEvent, patch: Partial<EffectsNavState> = {}): void {
+    this.openFromLink(event, () => this.openEffects({ ...defaultEffectsState(), ...patch }));
   }
 
   resetHistoryFilters(): void {
@@ -424,11 +589,9 @@ export class AdminNavService {
     usp.set('section', 'cardref-cards');
     usp.set('family', String(familyId));
     usp.set('print', printRef);
-    window.history.replaceState(null, '', `${window.location.pathname}?${usp.toString()}`);
-  }
-
-  publicBaseUrl(): string {
-    return this.host.baseUrl;
+    const url = `${window.location.pathname}?${usp.toString()}`;
+    this.lastUrl = url;
+    window.history.replaceState(null, '', url);
   }
 
   phpSectionUrl(section: string, params: Record<string, string | number | null | undefined> = {}): string {
@@ -440,7 +603,34 @@ export class AdminNavService {
     return `${this.host.baseUrl}/admin/feature?${usp.toString()}`;
   }
 
+  private openFromLink(event: MouseEvent, action: () => void): void {
+    if (!isPlainLeftClick(event)) return;
+    event.preventDefault();
+    action();
+  }
+
+  private async checkGuards(next: AdminNavState, current: AdminNavState): Promise<boolean> {
+    for (const guard of this.unsavedGuards) {
+      const ok = await guard(next, current);
+      if (!ok) return false;
+    }
+    return true;
+  }
+
   private navigate(next: AdminNavState, replace = false): void {
+    const cur = this.state();
+    const shouldGuard =
+      this.unsavedGuards.size > 0 && this.bypassGuardDepth === 0 && (!replace || next.section !== cur.section);
+    if (!shouldGuard) {
+      this.commitNavigate(next, replace);
+      return;
+    }
+    void this.checkGuards(next, cur).then((allowed) => {
+      if (allowed) this.commitNavigate(next, replace);
+    });
+  }
+
+  private commitNavigate(next: AdminNavState, replace: boolean): void {
     this.state.set(next);
     const usp = new URLSearchParams();
     usp.set('section', next.section);
@@ -515,6 +705,23 @@ export class AdminNavService {
         if (next.banlists.listKey) usp.set('list', next.banlists.listKey);
         break;
       }
+      case 'cardref-catalog': {
+        const c = next.catalog;
+        if (c.tab !== 'sets') usp.set('tab', c.tab);
+        if (c.creating) usp.set('new', '1');
+        else if (c.ref) usp.set('ref', c.ref);
+        if (c.q) usp.set('q', c.q);
+        break;
+      }
+      case 'cardref-effects': {
+        const e = next.effects;
+        if (e.q) usp.set('q', e.q);
+        if (e.type) usp.set('type', e.type);
+        if (e.slot) usp.set('slot', e.slot);
+        if (e.page > 1) usp.set('page', String(e.page));
+        if (e.id) usp.set('id', String(e.id));
+        break;
+      }
       case 'cardref-cards': {
         if (next.creating) usp.set('new', '1');
         if (next.familyId) usp.set('family', String(next.familyId));
@@ -531,6 +738,7 @@ export class AdminNavService {
     }
 
     const url = `${window.location.pathname}?${usp.toString()}`;
+    this.lastUrl = url;
     if (replace) window.history.replaceState(null, '', url);
     else window.history.pushState(null, '', url);
   }

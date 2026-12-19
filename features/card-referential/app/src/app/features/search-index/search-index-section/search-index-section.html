@@ -28,12 +28,14 @@
         <ac-icon name="circle-alert" />
         <div><p>{{ err }}</p></div>
       </div>
-    } @else if (buildDetail(); as b) {
+    }
+
+    @if (buildDetail(); as b) {
       <section class="ac-card">
         <dl class="cr-facts">
           <dt i18n="@@releases.status">Statut</dt>
           <dd>
-            <span [class]="statusBadgeTone(b.status)">
+            <span [class]="statusBadgeClass(b.status)">
               @if (b.status === 'Queued' || b.status === 'Building') {
                 <ac-icon name="loader-circle" [size]="14" [spin]="true" />
               }
@@ -48,7 +50,7 @@
           }
           @if (b.createdAt) {
             <dt i18n="@@index.createdAt">Créé le</dt>
-            <dd>{{ b.createdAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+            <dd>{{ formatDate(b.createdAt) }}</dd>
           }
           @if (formatDuration(b.startedAt, b.finishedAt); as dur) {
             <dt i18n="@@index.duration">Durée</dt>
@@ -62,9 +64,11 @@
             <dt i18n="@@index.indexVersion">Version d'index</dt>
             <dd>{{ b.indexVersion }}</dd>
           }
-          @if (b.uniqueSets?.length) {
-            <dt i18n="@@index.uniqueSets">Sets uniques</dt>
-            <dd>{{ b.uniqueSets!.join(', ') }}</dd>
+          @if (b.uniqueSets; as uniqueSets) {
+            @if (uniqueSets.length > 0) {
+              <dt i18n="@@index.uniqueSets">Sets uniques</dt>
+              <dd>{{ uniqueSets.join(', ') }}</dd>
+            }
           }
           @if (b.sha256) {
             <dt>SHA-256</dt>
@@ -87,7 +91,7 @@
       }
 
       <section class="ac-stack ac-stack--sm">
-        <h2 class="ac-section-title mb-0">
+        <h2 class="ac-section-title cr-no-margin">
           <ac-icon name="file-text" [size]="18" />
           <ng-container i18n="@@index.buildLog">Journal de construction</ng-container>
         </h2>
@@ -111,15 +115,21 @@
     }
 
     <section class="ac-card ac-stack ac-stack--sm">
-      <h2 class="ac-section-title mb-0">
+      <h2 class="ac-section-title cr-no-margin">
         <ac-icon name="database" [size]="18" />
         <ng-container i18n="@@index.current">Index actuel</ng-container>
       </h2>
 
+      @if (loading() && !listData()) {
+        <div class="ac-stack" aria-busy="true">
+          <span class="ac-skeleton ac-skeleton--panel" style="height: 20vh"></span>
+        </div>
+      } @else {
+
       @if (lastOk(); as ok) {
         <p class="cr-no-margin">
           <span i18n="@@index.lastBuild">
-            Construction n°{{ ok.id }}, à partir de la release v{{ ok.releaseVersion }}, publiée le {{ ok.finishedAt | date: 'dd/MM/yyyy HH:mm' }}
+            Construction n°{{ ok.id }}, à partir de la release v{{ ok.releaseVersion }}, publiée le {{ formatDate(ok.finishedAt) }}
           </span>
           <span> </span>
           <span class="ac-badge" [class.ac-badge--green]="lastOkIsFast()">
@@ -165,7 +175,15 @@
         </div>
       </div>
 
-      @if (runningBuild()) {
+      @if (runningBuild(); as run) {
+        <div class="ac-notice" role="status">
+          <ac-icon name="loader-circle" [spin]="true" />
+          <div>
+            <p class="cr-no-margin" i18n="@@index.runningBanner">
+              Construction de l'index n°{{ run.id }} (release v{{ run.releaseVersion }}) : {{ statusLabel(run.status) }}
+            </p>
+          </div>
+        </div>
         <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@common.autoRefresh">Actualisation automatique…</p>
       } @else if (publishedReleases().length === 0) {
         <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@index.noRelease">
@@ -183,7 +201,6 @@
             <select
               id="cr-idx-release"
               class="ac-select"
-              [value]="selectedRelease()"
               (change)="selectedRelease.set($any($event.target).value)"
             >
               @for (r of publishedReleases(); track r.version) {
@@ -195,19 +212,24 @@
           </div>
           <div class="ac-row ac-row--wrap">
             <button type="button" class="ac-button" [disabled]="submitting()" (click)="triggerBuild('nonunique')">
-              <ac-icon name="zap" />
+              <ac-icon [name]="submittingMode() === 'nonunique' ? 'loader-circle' : 'zap'" [spin]="submittingMode() === 'nonunique'" />
               <ng-container i18n="@@index.buildFast">Mise à jour rapide (non-uniques)</ng-container>
             </button>
             <button type="button" class="ac-button ac-button--secondary" [disabled]="submitting()" (click)="triggerBuild('full')">
-              <ac-icon name="refresh-cw" />
+              <ac-icon [name]="submittingMode() === 'full' ? 'loader-circle' : 'refresh-cw'" [spin]="submittingMode() === 'full'" />
               <ng-container i18n="@@index.buildFull">Reconstruction complète</ng-container>
             </button>
           </div>
         </div>
       }
+      }
     </section>
 
-    @if (builds().length === 0 && !loading()) {
+    @if (loading() && !listData()) {
+      <div class="ac-stack" aria-busy="true">
+        <span class="ac-skeleton ac-skeleton--panel" style="height: 28vh"></span>
+      </div>
+    } @else if (builds().length === 0) {
       <div class="ac-empty">
         <p class="ac-empty__title" i18n="@@index.buildsNone">Aucune construction pour l'instant.</p>
       </div>
@@ -224,7 +246,7 @@
               <th scope="col" i18n="@@index.createdAt">Créé le</th>
               <th scope="col" i18n="@@index.duration">Durée</th>
               <th scope="col" class="ac-table__num" i18n="@@index.archiveSize">Taille</th>
-              <th scope="col"></th>
+              <th scope="col"><span class="ac-sr-only" i18n="@@index.actions">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -243,7 +265,7 @@
                   </span>
                 </td>
                 <td>
-                  <span [class]="statusBadgeTone(b.status)">
+                  <span [class]="statusBadgeClass(b.status)">
                     @if (b.status === 'Queued' || b.status === 'Building') {
                       <ac-icon name="loader-circle" [size]="14" [spin]="true" />
                     }
@@ -254,7 +276,7 @@
                   }
                 </td>
                 <td>{{ b.actor }}</td>
-                <td>{{ b.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ formatDate(b.createdAt) }}</td>
                 <td>{{ formatDuration(b.startedAt, b.finishedAt) }}</td>
                 <td class="ac-table__num">{{ formatBytes(b.archiveBytes) }}</td>
                 <td>

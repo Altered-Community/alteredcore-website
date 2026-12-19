@@ -1,7 +1,7 @@
 import { UpperCasePipe } from '@angular/common';
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { AdminNavService, type RulingsNavState } from '../../../core/admin-nav.service';
-import { CardApiService } from '../../../core/card-api.service';
+import { ApiError, CardApiService } from '../../../core/card-api.service';
 import {
   CARD_LOCALES,
   localizedValue,
@@ -11,10 +11,12 @@ import {
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ReleaseStatusService } from '../../../core/release-status.service';
+import { diffLocaleMap, errorMessage } from '../../../core/utils';
 import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { EntityHistory } from '../../../ui/entity-history/entity-history';
 import { FamilyAutocomplete, type FamilySuggestion } from '../../../ui/family-autocomplete/family-autocomplete';
 import { AcIcon } from '../../../ui/icon/icon';
+import { Pagination } from '../../../ui/pagination/pagination';
 import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 
@@ -25,24 +27,15 @@ function todayIso(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-function diffLocaleMap(current: Record<string, string> | null | undefined, draft: Record<string, string>): Record<string, string> {
-  const changes: Record<string, string> = {};
-  for (const loc of CARD_LOCALES) {
-    const next = (draft[loc] ?? '').replaceAll('\r\n', '\n').trim();
-    const prev = current?.[loc] ?? '';
-    if (next !== prev) changes[loc] = next;
-  }
-  return changes;
-}
-
 @Component({
   selector: 'ac-rulings-section',
-  imports: [AcIcon, EntityHistory, FamilyAutocomplete, ReferentialHeaderActions, UpperCasePipe],
+  imports: [AcIcon, EntityHistory, FamilyAutocomplete, Pagination, ReferentialHeaderActions, UpperCasePipe],
   templateUrl: './rulings-section.html',
   styleUrl: './rulings-section.scss',
 })
 export class RulingsSection {
   private readonly api = inject(CardApiService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
   private readonly releaseStatus = inject(ReleaseStatusService);
@@ -87,6 +80,7 @@ export class RulingsSection {
     answer: {},
   });
   protected readonly reason = signal('');
+  protected readonly openLocales = signal<ReadonlySet<CardLocale>>(new Set(['en_US', 'fr_FR']));
   protected readonly historyRefresh = signal(0);
 
   protected readonly extraScopeEntries = computed(() => {
@@ -100,21 +94,58 @@ export class RulingsSection {
   });
 
   protected readonly historyHeading = $localize`:@@links.history:Historique`;
+  protected readonly symbolTokens = '{J}, {H}, {R}, {T}, {D}';
+  protected readonly numberToken = '{1}';
 
   private listSeq = 0;
   private formSeq = 0;
   private scopeSeq = 0;
+  private listAbort: AbortController | null = null;
+  private detailAbort: AbortController | null = null;
+  private scopeAbort: AbortController | null = null;
+  private familyAbort: AbortController | null = null;
+  private lastModeKey: string | null = null;
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.listAbort?.abort();
+      this.detailAbort?.abort();
+      this.scopeAbort?.abort();
+      this.familyAbort?.abort();
+    });
     void this.store.ensureReferentialsLoaded();
     void this.releaseStatus.refresh();
     effect(() => {
       const s = this.navState();
       if (s.id) {
-        void this.loadDetail(s.id);
-      } else if (s.creating && this.canEdit()) {
-        this.initCreate(s.familyId);
-      } else {
+        const key = `edit:${s.id}`;
+        if (key !== this.lastModeKey) {
+          this.lastModeKey = key;
+          this.listAbort?.abort();
+          void this.loadDetail(s.id);
+        }
+        return;
+      }
+      if (s.creating && this.canEdit()) {
+        const key = `create:${s.familyId ?? ''}`;
+        if (key !== this.lastModeKey) {
+          this.lastModeKey = key;
+          this.listAbort?.abort();
+          this.initCreate(s.familyId);
+        }
+        return;
+      }
+      const key = `list:${s.q}\0${s.familyId ?? ''}\0${s.page}`;
+      if (key !== this.lastModeKey) {
+        this.lastModeKey = key;
+        this.formSeq++;
+        this.scopeSeq++;
+        this.detailAbort?.abort();
+        this.scopeAbort?.abort();
+        this.familyAbort?.abort();
+        this.formLoading.set(false);
+        this.formError.set(null);
+        this.current.set(null);
         this.qInput.set(s.q);
         void this.loadList(s.q, s.familyId, s.page);
       }
@@ -144,8 +175,9 @@ export class RulingsSection {
   }
 
   protected langsSummary(item: RulingItem): string {
-    return Object.keys(item.question ?? {})
-      .map((l) => l.slice(0, 2).toUpperCase())
+    return Object.entries(item.question ?? {})
+      .filter(([, text]) => typeof text === 'string' && text.trim().length > 0)
+      .map(([l]) => l.slice(0, 2).toUpperCase())
       .join(' ');
   }
 
@@ -160,7 +192,17 @@ export class RulingsSection {
   }
 
   protected isLocaleOpen(loc: CardLocale): boolean {
-    return loc === 'en_US' || loc === 'fr_FR' || !!(this.texts().question[loc] ?? '').trim();
+    return this.openLocales().has(loc);
+  }
+
+  protected onLocaleToggle(loc: CardLocale, open: boolean): void {
+    this.openLocales.update((cur) => {
+      if (cur.has(loc) === open) return cur;
+      const next = new Set(cur);
+      if (open) next.add(loc);
+      else next.delete(loc);
+      return next;
+    });
   }
 
   protected setText(field: TextField, loc: CardLocale, value: string): void {
@@ -185,14 +227,16 @@ export class RulingsSection {
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
     if (this.saving() || !this.canEdit()) return;
+    const startId = this.navState().id;
+    const startCreating = this.navState().creating;
+    if (startId && !this.current()) return;
     const dateVal = this.date().trim();
     if (dateVal && !/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) {
       this.formError.set($localize`:@@rulings.errDate:La date s'écrit AAAA-MM-JJ.`);
       return;
     }
     const famId = this.cardFamilyId();
-    const id = this.navState().id;
-    if (!id && !famId) {
+    if (!startId && !famId) {
       this.formError.set($localize`:@@rulings.errFamily:La famille de cartes est obligatoire.`);
       return;
     }
@@ -206,25 +250,29 @@ export class RulingsSection {
         scope: this.scope(),
         date: dateVal,
         source: this.source().trim(),
-        title: diffLocaleMap(cur?.title, draft.title),
-        question: diffLocaleMap(cur?.question, draft.question),
-        answer: diffLocaleMap(cur?.answer, draft.answer),
+        title: diffLocaleMap(cur?.title, draft.title) ?? {},
+        question: diffLocaleMap(cur?.question, draft.question) ?? {},
+        answer: diffLocaleMap(cur?.answer, draft.answer) ?? {},
         reason: this.reason().trim() || null,
       };
       if (famId) body['cardFamilyId'] = famId;
 
-      const saved = id ? await this.api.updateRuling(id, body) : await this.api.createRuling(body);
+      const saved = startId ? await this.api.updateRuling(startId, body) : await this.api.createRuling(body);
       this.toast.show($localize`:@@rulings.saved:Q&R enregistrée.`);
       void this.releaseStatus.refresh();
+      if (this.navState().id !== startId || this.navState().creating !== startCreating) return;
       this.reason.set('');
-      if (id) {
+      if (startId) {
+        this.applyRuling(saved, false);
         this.historyRefresh.update((v) => v + 1);
-        await this.loadDetail(id);
+        await this.loadDetail(startId, { silent: true });
       } else {
         this.nav.openRulings({ id: saved.id, creating: false, familyId: null });
       }
     } catch (err) {
-      this.formError.set(err instanceof Error ? err.message : String(err));
+      if (this.navState().id === startId && this.navState().creating === startCreating) {
+        this.formError.set(errorMessage(err));
+      }
     } finally {
       this.saving.set(false);
     }
@@ -232,23 +280,26 @@ export class RulingsSection {
 
   protected async remove(): Promise<void> {
     const id = this.navState().id;
-    if (!id || this.deleting() || !this.canEdit()) return;
+    if (!id || this.deleting() || !this.canEdit() || !this.current()) return;
     const ok = await this.confirm.ask({
       title: $localize`:@@rulings.deleteTitle:Supprimer cette Q&R ?`,
       message: $localize`:@@rulings.deleteText:Elle disparaît immédiatement des pages des cartes (données CardApi en direct) ; l'export CardsData enregistre la suppression avec la prochaine release.`,
       confirmLabel: $localize`:@@common.delete:Supprimer`,
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || this.navState().id !== id || !this.canEdit()) return;
     this.deleting.set(true);
     this.formError.set(null);
     try {
       await this.api.deleteRuling(id, this.reason().trim() || null);
       this.toast.show($localize`:@@rulings.deleted:Q&R supprimée.`);
       void this.releaseStatus.refresh();
+      if (this.navState().id !== id) return;
       this.nav.openRulings({ id: null, creating: false, familyId: null });
     } catch (err) {
-      this.formError.set(err instanceof Error ? err.message : String(err));
+      if (this.navState().id === id) {
+        this.formError.set(errorMessage(err));
+      }
     } finally {
       this.deleting.set(false);
     }
@@ -257,28 +308,35 @@ export class RulingsSection {
   protected onHistoryReverted(): void {
     void this.releaseStatus.refresh();
     const id = this.navState().id;
-    if (id) void this.loadDetail(id);
+    if (id) void this.loadDetail(id, { silent: true });
   }
 
   private async loadList(q: string, familyId: number | null, page: number): Promise<void> {
+    this.listAbort?.abort();
+    const controller = new AbortController();
+    this.listAbort = controller;
     const seq = ++this.listSeq;
     this.loading.set(true);
     this.error.set(null);
     try {
-      const res = await this.api.searchRulings({ q: q.trim(), familyId, page, pageSize: 50 });
-      if (seq !== this.listSeq) return;
+      const res = await this.api.searchRulings({ q: q.trim(), familyId, page, pageSize: 50 }, controller.signal);
+      if (seq !== this.listSeq || controller.signal.aborted) return;
       this.items.set(res.items ?? []);
       this.total.set(res.total ?? 0);
       this.pageSize.set(res.pageSize ?? 50);
     } catch (err) {
-      if (seq === this.listSeq) this.error.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.listSeq && !controller.signal.aborted) this.error.set(errorMessage(err));
     } finally {
       if (seq === this.listSeq) this.loading.set(false);
     }
   }
 
   private initCreate(familyId: number | null): void {
-    this.formSeq++;
+    const seq = ++this.formSeq;
+    this.scopeSeq++;
+    this.detailAbort?.abort();
+    this.scopeAbort?.abort();
+    this.familyAbort?.abort();
     this.formLoading.set(false);
     this.formError.set(null);
     this.current.set(null);
@@ -289,54 +347,98 @@ export class RulingsSection {
     this.scope.set([]);
     this.scopeChoices.set([]);
     this.texts.set({ title: {}, question: {}, answer: {} });
+    this.openLocales.set(new Set(['en_US', 'fr_FR']));
     this.reason.set('');
     if (familyId) {
       void this.loadScopeChoices(familyId);
+      const controller = new AbortController();
+      this.familyAbort = controller;
       void this.api
-        .getFamily(familyId)
-        .then((res) => this.familyName.set(localizedValue(res.family.name, this.store.uiLang())))
+        .getFamily(familyId, controller.signal)
+        .then((res) => {
+          if (seq !== this.formSeq || controller.signal.aborted) return;
+          this.familyName.set(localizedValue(res.family.name, this.store.uiLang()));
+        })
         .catch(() => undefined);
     }
   }
 
-  private async loadDetail(id: string): Promise<void> {
+  private applyRuling(r: RulingItem, resetOpenLocales: boolean): void {
+    this.current.set(r);
+    this.cardFamilyId.set(r.cardFamilyId);
+    this.familyName.set(localizedValue(r.familyName, this.store.uiLang()));
+    this.date.set(r.date ?? '');
+    this.source.set(r.source ?? '');
+    this.scope.set([...(r.scope ?? [])]);
+    this.texts.set({
+      title: { ...(r.title ?? {}) },
+      question: { ...(r.question ?? {}) },
+      answer: { ...(r.answer ?? {}) },
+    });
+    if (resetOpenLocales) {
+      const open = new Set<CardLocale>(['en_US', 'fr_FR']);
+      for (const loc of CARD_LOCALES) {
+        if ((r.title?.[loc] ?? '').trim() || (r.question?.[loc] ?? '').trim() || (r.answer?.[loc] ?? '').trim()) {
+          open.add(loc);
+        }
+      }
+      this.openLocales.set(open);
+    }
+    this.reason.set('');
+  }
+
+  private resetFormSignals(): void {
+    this.current.set(null);
+    this.cardFamilyId.set(null);
+    this.familyName.set('');
+    this.date.set(todayIso());
+    this.source.set('');
+    this.scope.set([]);
+    this.scopeChoices.set([]);
+    this.texts.set({ title: {}, question: {}, answer: {} });
+    this.openLocales.set(new Set(['en_US', 'fr_FR']));
+    this.reason.set('');
+  }
+
+  private async loadDetail(id: string, options?: { silent?: boolean }): Promise<void> {
+    const silent = options?.silent ?? false;
+    this.detailAbort?.abort();
+    const controller = new AbortController();
+    this.detailAbort = controller;
     const seq = ++this.formSeq;
-    this.formLoading.set(true);
+    if (!silent) {
+      this.scopeSeq++;
+      this.scopeAbort?.abort();
+      this.familyAbort?.abort();
+      this.resetFormSignals();
+      this.formLoading.set(true);
+    }
     this.formError.set(null);
     try {
-      const res = await this.api.getRuling(id);
-      if (seq !== this.formSeq) return;
-      const r = res.ruling;
-      this.current.set(r);
-      this.cardFamilyId.set(r.cardFamilyId);
-      this.familyName.set(localizedValue(r.familyName, this.store.uiLang()));
-      this.date.set(r.date ?? '');
-      this.source.set(r.source ?? '');
-      this.scope.set([...(r.scope ?? [])]);
+      const res = await this.api.getRuling(id, controller.signal);
+      if (seq !== this.formSeq || controller.signal.aborted || this.navState().id !== id) return;
       this.scopeChoices.set(res.scopeChoices ?? []);
-      this.texts.set({
-        title: { ...(r.title ?? {}) },
-        question: { ...(r.question ?? {}) },
-        answer: { ...(r.answer ?? {}) },
-      });
-      this.reason.set('');
+      this.applyRuling(res.ruling, !silent);
     } catch (err) {
-      if (seq === this.formSeq) {
-        this.current.set(null);
-        this.formError.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.formSeq && !controller.signal.aborted) {
+        if (!silent || (err instanceof ApiError && err.status === 404)) this.current.set(null);
+        this.formError.set(errorMessage(err));
       }
     } finally {
-      if (seq === this.formSeq) this.formLoading.set(false);
+      if (seq === this.formSeq && !silent) this.formLoading.set(false);
     }
   }
 
   private async loadScopeChoices(familyId: number): Promise<void> {
+    this.scopeAbort?.abort();
+    const controller = new AbortController();
+    this.scopeAbort = controller;
     const seq = ++this.scopeSeq;
     try {
-      const choices = await this.api.getRulingScopeChoices(familyId);
-      if (seq === this.scopeSeq) this.scopeChoices.set(choices ?? []);
+      const choices = await this.api.getRulingScopeChoices(familyId, controller.signal);
+      if (seq === this.scopeSeq && !controller.signal.aborted) this.scopeChoices.set(choices ?? []);
     } catch {
-      if (seq === this.scopeSeq) this.scopeChoices.set([]);
+      if (seq === this.scopeSeq && !controller.signal.aborted) this.scopeChoices.set([]);
     }
   }
 }

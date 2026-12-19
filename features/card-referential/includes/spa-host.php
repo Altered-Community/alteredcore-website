@@ -122,7 +122,7 @@ function crRenderSpaAdminSection(string $section): void
         'version'      => 1,
         'baseUrl'      => rtrim($baseUrl, '/'),
         'siteName'     => function_exists('getSetting') ? (string) (getSetting('site_name') ?: 'AlteredCore') : 'AlteredCore',
-        'lang'         => function_exists('getUiLang') ? getUiLang() : 'fr',
+        'lang'         => function_exists('getUiLang') ? getUiLang() : 'en',
         'csrf'         => function_exists('csrfToken') ? csrfToken() : '',
         'services'     => [
             'cards'        => function_exists('spaPublicServiceUrl') ? spaPublicServiceUrl('CARDS_API') : '',

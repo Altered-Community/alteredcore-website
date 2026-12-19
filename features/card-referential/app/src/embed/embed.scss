@@ -1,6 +1,6 @@
 /*
  * Embedded build (AlteredCore admin, plugin `card-referential`): loaded inside the plugin's shadow root,
- * after the design system's base.css and ac-* component styles injected by js/altered-core-host.js.
+ * after the design system's base.css and ac-* component styles injected by assets/spa-host.js.
  */
 
 :host {
@@ -37,8 +37,7 @@
   gap: var(--ac-space-2);
 }
 
-.ac-plugin-root a:has(> ac-icon),
-.ac-plugin-root .cr-link-btn:has(> .ac-badge) {
+.ac-plugin-root a:has(> ac-icon) {
   display: inline-flex;
   align-items: center;
   gap: var(--ac-space-1);
@@ -108,8 +107,16 @@
 }
 
 /* Shared referential admin layout helpers (used across migrated PHP -> Angular views). */
-.cr-no-margin {
+.cr-no-margin,
+.cr-mb-0 {
   margin: 0;
+}
+
+fieldset.ac-stack {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
 }
 
 .cr-wrap {
@@ -131,6 +138,59 @@
   gap: var(--ac-space-4);
 }
 
+.cr-forge-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--ac-space-6);
+  align-items: start;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 1199.98px) {
+  .cr-forge-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cr-forge-aside {
+  position: sticky;
+  top: var(--ac-space-4);
+}
+
+@media (max-width: 1199.98px) {
+  .cr-forge-aside {
+    position: static;
+  }
+}
+
+.cr-grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+
+.cr-grid-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+}
+
+.cr-grid-fragments {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+
+.cr-grid-2 > *,
+.cr-grid-stats > *,
+.cr-grid-fragments > * {
+  min-width: 0;
+}
+
+.cr-line-card {
+  padding: var(--ac-space-3);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-md);
+  background: var(--ac-color-bg-subtle);
+}
+
 .cr-search-text {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -149,6 +209,10 @@
 }
 
 .cr-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  flex-wrap: wrap;
   border: 0;
   padding: 0;
   background: transparent;
@@ -190,4 +254,11 @@
   background: var(--ac-color-bg-subtle);
   font-size: var(--ac-font-size-small);
   white-space: pre-wrap;
+}
+
+.cr-inline-icon-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  flex-wrap: wrap;
 }

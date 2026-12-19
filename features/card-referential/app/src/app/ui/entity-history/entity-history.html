@@ -1,6 +1,6 @@
 <section class="ac-card ac-stack ac-stack--sm">
   <div class="ac-row ac-row--between ac-row--wrap">
-    <h2 class="ac-section-title mb-0">
+    <h2 class="ac-section-title cr-no-margin">
       <ac-icon name="history" [size]="18" />
       {{ heading() }}
     </h2>
@@ -31,37 +31,26 @@
   } @else {
     <div class="ac-stack ac-stack--sm">
       @for (item of items(); track item.actionId) {
-        <article class="ac-card ac-stack ac-stack--sm">
-          <div class="ac-row ac-row--between ac-row--wrap">
-            <button
-              type="button"
-              class="cr-link-btn"
-              [attr.aria-expanded]="expandedId() === item.actionId"
-              (click)="toggle(item.actionId)"
-            >
-              @if (item.isDraft) {
-                <span class="ac-badge ac-badge--orange" i18n="@@history.statusDraftShort">En attente de release</span>
-              } @else if (item.releaseVersion) {
-                <span class="ac-badge ac-badge--green">v{{ item.releaseVersion }}</span>
-              }
-              <span>{{ item.summary }}</span>
-            </button>
-            <span class="ac-text-caption ac-text-muted">
-              {{ item.actor }} · {{ item.createdAt | date: 'yyyy-MM-dd HH:mm' }}
-              @if (item.reason) { · « {{ item.reason }} » }
-            </span>
-          </div>
-          @if (expandedId() === item.actionId) {
-            <ac-change-detail
-              [batch]="item"
-              [compact]="true"
-              (reverted)="onReverted()"
-              (openChange)="nav.openHistoryChange($event)"
-              (openBatch)="nav.openHistoryBatch($event)"
-            />
-          }
-        </article>
+        <ac-action-group-card
+          [item]="item"
+          [expanded]="expandedId() === item.actionId"
+          idPrefix="cr-eh"
+          (toggleCard)="toggle($event)"
+        >
+          <ac-change-detail
+            [batch]="item"
+            [compact]="true"
+            (reverted)="onReverted()"
+            (openChange)="nav.openHistoryChange($event)"
+            (openBatch)="nav.openHistoryBatch($event)"
+          />
+        </ac-action-group-card>
       }
     </div>
+    @if (total() > items().length) {
+      <p class="ac-text-caption ac-text-muted cr-no-margin" i18n="@@history.entityTruncated">
+        Affichage des {{ items().length }} dernières actions sur {{ total() }}. Ouvrez l’historique complet pour tout voir.
+      </p>
+    }
   }
 </section>

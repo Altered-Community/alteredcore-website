@@ -13,8 +13,6 @@ assertSame(null, crProxyMatchRoute('PUT', '/api/admin/prints/ALT_CORE_B_AX_01_C/
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history'), 'proxy: GET /api/admin/history');
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
-    crProxyMatchRoute('GET', '/api/admin/history/schema'), 'proxy: GET /api/admin/history/schema');
-assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history/changes/42'), 'proxy: GET history change detail');
 assertSame(['write' => false, 'section' => 'cardref-history', 'anyOfSections' => CR_HISTORY_READ_SECTIONS],
     crProxyMatchRoute('GET', '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001'), 'proxy: GET history batch detail');
@@ -58,11 +56,32 @@ assertSame(['section' => 'cardref-effects', 'write' => true],
 assertSame(['section' => 'cardref-catalog', 'write' => true],
     crProxyMatchRoute('POST', '/api/admin/sets'), 'proxy: POST sets');
 
+// Removed unused GET routes stay blocked.
+assertSame(null, crProxyMatchRoute('GET', '/api/families/42/uniques'), 'proxy: removed GET families/{id}/uniques blocked');
+assertSame(null, crProxyMatchRoute('GET', '/api/families/42/history'), 'proxy: removed GET families/{id}/history blocked');
+assertSame(null, crProxyMatchRoute('GET', '/api/sets/CORE/prints'), 'proxy: removed GET sets/{ref}/prints blocked');
+assertSame(null, crProxyMatchRoute('GET', '/api/admin/history/schema'), 'proxy: removed GET admin/history/schema blocked');
+assertSame(null, crProxyMatchRoute('GET', '/api/admin/releases/7'), 'proxy: removed GET admin/releases/{id} blocked');
+
 // Disallowed routes (no fragment creation, no traversal, no arbitrary paths)
 assertSame(null, crProxyMatchRoute('POST', '/api/admin/effect-fragments'), 'proxy: creating effect fragments is blocked');
 assertSame(null, crProxyMatchRoute('DELETE', '/api/admin/families/42'), 'proxy: DELETE family blocked');
 assertSame(null, crProxyMatchRoute('GET', '/api/families/../admin/releases'), 'proxy: path traversal blocked');
 assertSame(null, crProxyMatchRoute('GET', 'api/families'), 'proxy: relative path blocked');
+
+// Regex hardening: \z anchors reject trailing newlines on routing, publish-flag, and ref patterns.
+assertSame(null, crProxyMatchRoute('GET', "/api/referentials\n"), 'regex: GET trailing newline rejected');
+assertSame(null, crProxyMatchRoute('GET', "/api/cards/ALT_CORE_B_AX_01_C\n"), 'regex: GET card trailing newline rejected');
+assertSame(null, crProxyMatchRoute('GET', "/api/admin/history/changes/42\n"), 'regex: GET change id trailing newline rejected');
+assertSame(null, crProxyMatchRoute('GET', "/api/admin/history/batches/01950f00-1234-7000-8000-000000000001\n"), 'regex: GET batch UUID trailing newline rejected');
+assertSame(null, crProxyMatchRoute('PATCH', "/api/admin/prints/ALT_CORE_B_AX_01_C\n"), 'regex: PATCH print trailing newline rejected');
+assertSame(null, crProxyMatchRoute('PATCH', "/api/admin/sets/CORE\n"), 'regex: PATCH set trailing newline rejected');
+assertSame(null, crProxyMatchRoute('PATCH', '/api/admin/sets/core'), 'regex: PATCH lowercase set rejected');
+assertSame(null, crProxyMatchRoute('POST', "/api/admin/formats/frontier/seasons/S6/activate\n"), 'regex: POST activate season trailing newline rejected');
+assertSame(false, crProxyWriteRequiresPublish('PATCH', "/api/admin/prints/ALT_CORE_B_AX_01_C\n", false, true), 'regex: publish guard rejects trailing newline');
+assertSame(false, preg_match('/^' . CR_PRINT_REF_PATTERN . '\z/', "ALT_CORE_B_AX_01_C\n") === 1, 'regex: print ref rejects trailing newline');
+assertSame(false, preg_match('/^' . CR_SET_REF_PATTERN . '\z/', "CORE\n") === 1, 'regex: set ref rejects trailing newline');
+assertSame(false, preg_match('/^' . CR_PRINT_REF_PATTERN . '\z/', 'AB') === 1, 'regex: print ref requires >= 3 chars');
 
 // Publish gate detection (C7: recursive & case-insensitive)
 assertSame(false, crProxyRequestsPublish(['isPublic' => false]), 'publish check: draft print');
@@ -76,7 +95,7 @@ assertSame(true, crProxyRequestsPublish(['InitialPrint' => ['Flags' => ['isPUBLI
 assertSame(false, crProxyRequestsPublish(['initialPrint' => ['isPublic' => false]]), 'publish check: initialPrint draft');
 assertSame(false, crProxyRequestsPublish(['isPublic' => 'true']), 'publish check: non-bool string ignored');
 
-// Write JSON validation, size cap, duplicate-key re-encoding, and {} vs [] preservation (C7)
+// Write JSON validation, single-decode reuse, size cap, duplicate-key re-encoding, and {} vs [] preservation (C7)
 $dupPub = crProxyParseAndReencodeWriteJson('{"isPublic":false,"isPublic":true}');
 assertSame(true, $dupPub['ok'], 'json re-encode: valid duplicate-key JSON accepted');
 assertSame(true, $dupPub['requestsPublish'], 'json re-encode: last-wins duplicate isPublic=true caught');
@@ -103,7 +122,20 @@ $badJson = crProxyParseAndReencodeWriteJson('{not-json');
 assertSame(false, $badJson['ok'], 'json re-encode: malformed JSON rejected');
 assertSame(400, $badJson['status'], 'json re-encode: malformed JSON returns 400');
 
-// Logo upload classification & SVG XSS bypass defense (C9)
+$preDecoded = crProxyDecodeWriteJson('{"stats":{"mainCost":2}}');
+assertSame(true, $preDecoded['ok'], 'decode once: valid JSON object accepted');
+$reusedAuth = crProxyAuthorizeWrite(
+    ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => false, 'sections' => ['cardref-cards']],
+    false,
+    'PATCH',
+    '/api/admin/prints/ALT_CORE_B_AX_01_C',
+    ['section' => 'cardref-cards', 'write' => true],
+    '{"stats":{"mainCost":2}}',
+    $preDecoded
+);
+assertSame(['ok' => true, 'json' => '{"stats":{"mainCost":2}}', 'requiresPublish' => false], $reusedAuth, 'decode once: authorizeWrite reuses preDecoded AST');
+
+// Logo upload classification, SVG size limit vs unsafe_svg, & XSS bypass defense (C9)
 $svgCalled = 0;
 $strictSvgStub = static function (string $s) use (&$svgCalled): bool {
     $svgCalled++;
@@ -122,6 +154,13 @@ assertSame(false, $resFakePng['ok'], 'logo upload: SVG disguised as .png with >5
 assertSame('unsafe_svg', $resFakePng['error'], 'logo upload: disguised SVG routed through validateSvgUpload');
 assertSame($svgCalledBefore + 1, $svgCalled, 'logo upload: validator invoked on full-file <svg match');
 
+$oversizedSvg = '<svg xmlns="http://www.w3.org/2000/svg">' . str_repeat(' ', 200) . '</svg>';
+$svgCalledBeforeSize = $svgCalled;
+$resOversizedSvg = crProxyValidateLogoUpload($oversizedSvg, 'image/svg+xml', 'big.svg', $strictSvgStub, 50);
+assertSame(false, $resOversizedSvg['ok'], 'logo upload: oversized SVG rejected');
+assertSame('svg_too_large', $resOversizedSvg['error'], 'logo upload: oversized SVG returns svg_too_large distinct from unsafe_svg');
+assertSame($svgCalledBeforeSize, $svgCalled, 'logo upload: oversized SVG fails before DOM validator');
+
 $resHtmlPng = crProxyValidateLogoUpload('<html><body>xss</body></html>', 'text/html', 'evil.png', $strictSvgStub);
 assertSame(false, $resHtmlPng['ok'], 'logo upload: HTML disguised as .png rejected (never trust ext alone)');
 assertSame('unsupported_format', $resHtmlPng['error'], 'logo upload: non-PNG non-SVG rejected as unsupported_format');
@@ -136,7 +175,7 @@ assertSame(
     'logo upload: clean SVG past 512 bytes validated and accepted'
 );
 
-// Source-art MIME & color-space allowlists (I6, A2)
+// Source-art MIME, JSON Content-Type, image magic bytes, & color-space allowlists (I6, A2)
 assertSame('image/png', crProxyNormalizeSourceArtMime('image/png'), 'source-art mime: png allowed');
 assertSame('image/jpeg', crProxyNormalizeSourceArtMime('IMAGE/JPEG; charset=binary'), 'source-art mime: jpeg normalized');
 assertSame('image/webp', crProxyNormalizeSourceArtMime('image/webp'), 'source-art mime: webp allowed');
@@ -144,13 +183,33 @@ assertSame(null, crProxyNormalizeSourceArtMime('image/svg+xml'), 'source-art mim
 assertSame(null, crProxyNormalizeSourceArtMime('text/html; charset=utf-8'), 'source-art mime: html rejected');
 assertSame(null, crProxyNormalizeSourceArtMime(''), 'source-art mime: empty rejected');
 
+assertSame('image/png', crProxyDetectAllowedImageMime(CR_PNG_MAGIC . 'IHDR', 'image/png'), 'image magic: valid PNG');
+assertSame('image/jpeg', crProxyDetectAllowedImageMime(CR_JPEG_MAGIC . "\xE0test", 'image/jpeg'), 'image magic: valid JPEG');
+assertSame('image/webp', crProxyDetectAllowedImageMime("RIFF\x00\x00\x00\x00WEBP", 'image/webp'), 'image magic: valid WEBP');
+assertSame(null, crProxyDetectAllowedImageMime('<html>fake', 'image/png'), 'image magic: mismatched magic rejected');
+assertSame(null, crProxyDetectAllowedImageMime(CR_PNG_MAGIC . 'IHDR', 'image/webp'), 'image magic: mismatched finfo rejected');
+assertSame(null, crProxyDetectAllowedImageMime('<svg></svg>', 'image/svg+xml'), 'image magic: SVG rejected for card image upload');
+
+assertSame(true, crProxyIsJsonContentType('application/json'), 'json ct: application/json accepted');
+assertSame(true, crProxyIsJsonContentType('application/problem+json; charset=utf-8'), 'json ct: problem+json accepted');
+assertSame(true, crProxyIsJsonContentType('application/vnd.altered+json'), 'json ct: structured +json accepted');
+assertSame(false, crProxyIsJsonContentType('text/html; charset=utf-8'), 'json ct: text/html rejected');
+assertSame(false, crProxyIsJsonContentType('text/plain'), 'json ct: text/plain rejected');
+assertSame(false, crProxyIsJsonContentType(''), 'json ct: empty rejected');
+
 assertSame('adobe-rgb', crProxyNormalizeSourceColorSpace('Adobe-RGB '), 'source-art color space: adobe-rgb allowed');
 assertSame('srgb', crProxyNormalizeSourceColorSpace('sRGB'), 'source-art color space: srgb allowed');
 assertSame(null, crProxyNormalizeSourceColorSpace('cmyk'), 'source-art color space: unknown value rejected');
 assertSame(null, crProxyNormalizeSourceColorSpace(''), 'source-art color space: empty rejected');
 
-// upload-images.php RBAC & malformed array upload validation (I1, Mineur #2)
-$stubFileBuilder = static fn(array $f): string => 'FILE:' . $f['name'];
+// upload-images.php RBAC, origin, size, magic+finfo MIME, & malformed field validation
+$webpMagic = "RIFF\x10\x00\x00\x00WEBP";
+$stubFileBuilder = static fn(array $f, string $mime): string => "FILE:{$f['name']}:{$mime}";
+$alwaysUploaded = static fn(string $p): bool => true;
+$smallSize = static fn(string $p): int => 1024;
+$webpMime = static fn(string $p): string => 'image/webp';
+$webpHead = static fn(string $p): string => $webpMagic;
+
 $artCfgDenied = crProxyPrepareImageUploadFields(false, ['artConfig' => '{"zoom":120}'], [], $stubFileBuilder);
 assertSame(false, $artCfgDenied['ok'], 'upload-images: artConfig denied without cardref-cards edit perm');
 assertSame(403, $artCfgDenied['status'], 'upload-images: artConfig without cardref-cards returns 403');
@@ -159,15 +218,71 @@ $artCfgAllowed = crProxyPrepareImageUploadFields(true, ['artConfig' => '{"zoom":
 assertSame(true, $artCfgAllowed['ok'], 'upload-images: artConfig allowed with cardref-cards edit perm');
 assertSame('{"zoom":120}', $artCfgAllowed['fields']['artConfig'] ?? null, 'upload-images: artConfig forwarded');
 
+$nonScalarArtConfig = crProxyPrepareImageUploadFields(true, ['artConfig' => ['zoom' => 120]], [], $stubFileBuilder);
+assertSame(false, $nonScalarArtConfig['ok'], 'upload-images: non-scalar artConfig rejected');
+assertSame(422, $nonScalarArtConfig['status'], 'upload-images: non-scalar artConfig returns 422');
+
+$nonScalarReason = crProxyPrepareImageUploadFields(true, ['artConfig' => '{}', 'reason' => ['bad']], [], $stubFileBuilder);
+assertSame(false, $nonScalarReason['ok'], 'upload-images: non-scalar reason rejected');
+assertSame(422, $nonScalarReason['status'], 'upload-images: non-scalar reason returns 422');
+
 $emptyArtCfgRelease = crProxyPrepareImageUploadFields(
     false,
     ['artConfig' => '   ', 'reason' => 'regen'],
-    ['sd_en' => ['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/en.webp', 'name' => 'en.webp', 'type' => 'image/webp']],
-    $stubFileBuilder
+    ['sd_en' => ['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/en.webp', 'name' => 'en.webp', 'type' => 'image/fake']],
+    $stubFileBuilder,
+    $alwaysUploaded,
+    $smallSize,
+    $webpMime,
+    $webpHead,
+    2048
 );
 assertSame(true, $emptyArtCfgRelease['ok'], 'upload-images: blank artConfig with release editor allowed');
 assertSame(false, isset($emptyArtCfgRelease['fields']['artConfig']), 'upload-images: blank artConfig omitted from forwarded fields');
-assertSame('FILE:en.webp', $emptyArtCfgRelease['fields']['sd_en'] ?? null, 'upload-images: sd_en file included');
+assertSame('FILE:en.webp:image/webp', $emptyArtCfgRelease['fields']['sd_en'] ?? null, 'upload-images: verified finfo+magic MIME used instead of client type');
+
+$notUploaded = crProxyPrepareImageUploadFields(
+    true,
+    [],
+    ['sd_en' => ['error' => UPLOAD_ERR_OK, 'tmp_name' => '/etc/passwd', 'name' => 'en.webp', 'type' => 'image/webp']],
+    $stubFileBuilder,
+    static fn(string $p): bool => false,
+    $smallSize,
+    $webpMime,
+    $webpHead,
+    2048
+);
+assertSame(false, $notUploaded['ok'], 'upload-images: non-uploaded tmp_name rejected');
+assertSame(422, $notUploaded['status'], 'upload-images: non-uploaded tmp_name returns 422');
+
+$oversizedImg = crProxyPrepareImageUploadFields(
+    true,
+    [],
+    ['sd_en' => ['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/big.webp', 'name' => 'big.webp', 'type' => 'image/webp']],
+    $stubFileBuilder,
+    $alwaysUploaded,
+    static fn(string $p): int => 4096,
+    $webpMime,
+    $webpHead,
+    2048
+);
+assertSame(false, $oversizedImg['ok'], 'upload-images: oversized image rejected');
+assertSame(422, $oversizedImg['status'], 'upload-images: oversized image returns 422');
+
+$badMimeImg = crProxyPrepareImageUploadFields(
+    true,
+    [],
+    ['sd_en' => ['error' => UPLOAD_ERR_OK, 'tmp_name' => '/tmp/bad.webp', 'name' => 'bad.webp', 'type' => 'image/webp']],
+    $stubFileBuilder,
+    $alwaysUploaded,
+    $smallSize,
+    static fn(string $p): string => 'text/html',
+    static fn(string $p): string => '<html>evil</html>',
+    2048
+);
+assertSame(false, $badMimeImg['ok'], 'upload-images: spoofed MIME rejected');
+assertSame(422, $badMimeImg['status'], 'upload-images: spoofed MIME returns 422');
+assertSame('unsupported_media_type', $badMimeImg['error'], 'upload-images: spoofed MIME reports unsupported_media_type');
 
 $sourceDenied = crProxyPrepareImageUploadFields(
     false,
@@ -200,28 +315,45 @@ assertSame(false, crProxyEvaluateWritePerm($pubNoEdit, 'cardref-cards', true),  
 assertSame(false, crProxyEvaluateWritePerm($roGroup, 'cardref-catalog', false),  'write perm: readonly-all cannot edit unowned section');
 assertSame(false, crProxyEvaluateWritePerm(null, 'cardref-cards', false),        'write perm: null group denied');
 
-// Strict revert payload validation
+// Strict revert payload validation (incl. dryRun: 1, multibyte 500 vs 501, >int64, trailing newline)
 assertSame(['ok' => true, 'path' => '/api/admin/history/changes/42/revert', 'dryRun' => false, 'reason' => null, 'expectedMode' => null],
     crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'dryRun' => 'false', 'reason' => '   ']), 'revert payload: string "false" dryRun stays false, blank reason becomes null');
+assertSame(false,
+    crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'dryRun' => 1])['dryRun'], 'revert payload: int 1 dryRun stays false (strict bool)');
+assertSame(true,
+    crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'reason' => str_repeat('é', 500)])['ok'], 'revert payload: 500 multibyte UTF-8 chars allowed');
+assertSame(false,
+    crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'reason' => str_repeat('é', 501)])['ok'], 'revert payload: 501 multibyte UTF-8 chars rejected');
 assertSame(['ok' => true, 'path' => '/api/admin/history/batches/01950f00-1234-7000-8000-000000000001/revert', 'dryRun' => true, 'reason' => 'undo', 'expectedMode' => 'discard_draft'],
     crProxyValidateRevertPayload(['kind' => 'batch', 'id' => '01950f00-1234-7000-8000-000000000001', 'dryRun' => true, 'reason' => ' undo ', 'expectedMode' => 'discard_draft']), 'revert payload: valid batch UUID + expectedMode');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'expectedMode' => 'unknown'])['ok'], 'revert payload: invalid expectedMode rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'expectedMode' => ['bad']])['ok'], 'revert payload: non-string expectedMode rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '0'])['ok'], 'revert payload: id 0 rejected');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '10000000000000000000'])['ok'], 'revert payload: >int64 20-digit id rejected');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => "42\n"])['ok'], 'revert payload: trailing newline id rejected');
+assertSame(false, crProxyValidateRevertPayload(['kind' => 'batch', 'id' => "01950f00-1234-7000-8000-000000000001\n"])['ok'], 'revert payload: trailing newline batch UUID rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'reason' => str_repeat('a', 501)])['ok'], 'revert payload: reason > 500 chars rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'batch', 'id' => 'not-a-uuid'])['ok'], 'revert payload: malformed UUID rejected');
 assertSame(false, crProxyValidateRevertPayload(['kind' => 'change', 'id' => '42', 'reason' => ['bad']])['ok'], 'revert payload: non-string reason rejected');
 
-// Actor capability headers
+// Actor capability headers (incl. cardref-releases read-only pending-change inspection)
+$allDomains = ['cards', 'effects', 'catalog', 'lore', 'rulings', 'banlists', 'formats'];
 $catalogOnlyPub = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'sections' => ['cardref-catalog']];
-assertSame(['cards', 'effects', 'catalog', 'lore', 'rulings', 'banlists', 'formats'], crProxyEvaluateActorCapabilities(null, true)['editable'], 'caps: super admin editable all domains');
+assertSame($allDomains, crProxyEvaluateActorCapabilities(null, true)['editable'], 'caps: super admin editable all domains');
 assertSame(true, crProxyEvaluateActorCapabilities(null, true)['canPublishCards'], 'caps: super admin canPublishCards');
 assertSame([], crProxyEvaluateActorCapabilities(null, false)['readable'], 'caps: null non-super denied');
 $cardsOnly = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-cards']];
 assertSame(['readable' => ['cards'], 'editable' => ['cards'], 'canPublishCards' => false], crProxyEvaluateActorCapabilities($cardsOnly, false), 'caps: cards-only editor isolated');
 $histReader = ['can_access_admin' => true, 'can_edit' => false, 'can_publish' => false, 'can_readonly_all' => false, 'sections' => ['cardref-history']];
-assertSame(7, count(crProxyEvaluateActorCapabilities($histReader, false)['readable']), 'caps: history viewer reads all domains');
+assertSame($allDomains, crProxyEvaluateActorCapabilities($histReader, false)['readable'], 'caps: history viewer reads all domains');
 assertSame([], crProxyEvaluateActorCapabilities($histReader, false)['editable'], 'caps: history viewer cannot edit');
+$releasesOnly = ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => false, 'sections' => ['cardref-releases']];
+assertSame(
+    ['readable' => $allDomains, 'editable' => [], 'canPublishCards' => false],
+    crProxyEvaluateActorCapabilities($releasesOnly, false),
+    'caps: cardref-releases reads all domains for pending changes without domain edit or card publish escalation'
+);
+assertSame(false, crProxyGroupCanEditAnyDomain($releasesOnly, false), 'domain edit gate: cardref-releases alone cannot revert domain changes');
 assertSame(false, crProxyEvaluateActorCapabilities($catalogOnlyPub, false)['canPublishCards'], 'caps: publish on wrong section does not grant canPublishCards');
 
 // Regression: non-domain sections (cardref-history, cardref-releases, cardref-index) must NOT satisfy domain edit gate,
@@ -242,7 +374,7 @@ assertSame(
     'sanitize headers: strips CRLF and empty lines'
 );
 
-// SPA admin manifest resolution
+// SPA admin manifest resolution (valid, malformed JSON, missing)
 $tmpDir = sys_get_temp_dir() . '/ac-cardref-admin-spa-' . getmypid();
 @mkdir($tmpDir . '/dist', 0777, true);
 file_put_contents($tmpDir . '/dist/embed-manifest.json', json_encode([
@@ -258,6 +390,10 @@ assertSame(null, $resolved['error'], 'spa admin: valid manifest has no error');
 assertSame('/features/card-referential/dist/browser/document.css?v=def', $resolved['document_css'][0] ?? null, 'spa admin: documentCss resolved');
 assertSame('/admin/feature?section=cardref-cards', $resolved['base_path'], 'spa admin: base_path uses admin/feature');
 assertSame('/api/card-referential/', $resolved['api_url'], 'spa admin: api_url uses /api/card-referential/');
+
+file_put_contents($tmpDir . '/dist/embed-manifest.json', '{malformed-json');
+$malformed = crResolveSpaManifest($tmpDir, 'cardref-cards', '');
+assertSame(true, is_string($malformed['error']) && str_contains($malformed['error'], 'Invalid'), 'spa admin: malformed manifest JSON reports error');
 
 @unlink($tmpDir . '/dist/embed-manifest.json');
 $broken = crResolveSpaManifest($tmpDir, 'cardref-cards', '');
@@ -283,8 +419,6 @@ assertSame(false, crProxyWriteRequiresPublish('PATCH', '/api/admin/prints/ALT_CO
 assertSame(true, crProxyWriteRequiresPublish('POST', '/api/admin/families', true, true), 'requires publish: public creation');
 
 // Full role x action RBAC matrix, evaluated through the SAME crProxyAuthorizeWrite() gate as api/cardapi.php.
-// Expectations are literal per-role / per-action facts, never a re-implementation of the gate expression.
-$allDomains = ['cards', 'effects', 'catalog', 'lore', 'rulings', 'banlists', 'formats'];
 $roleMatrix = [
     'null_group' => [
         'group' => null, 'super' => false,
@@ -317,6 +451,12 @@ $roleMatrix = [
     ],
     'history_only' => [
         'group' => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => false, 'sections' => ['cardref-history']],
+        'super' => false,
+        'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => false,
+        'expectReadable' => $allDomains, 'expectEditable' => [],
+    ],
+    'releases_only' => [
+        'group' => ['can_access_admin' => true, 'can_edit' => true, 'can_publish' => true, 'can_readonly_all' => false, 'sections' => ['cardref-releases']],
         'super' => false,
         'canEditCards' => false, 'canPublishCards' => false, 'canEditAny' => false,
         'expectReadable' => $allDomains, 'expectEditable' => [],
@@ -414,5 +554,42 @@ assertSame(
     crProxyAuthorizeWrite($roleMatrix['cards_editor']['group'], false, 'PATCH', $printPath, ['section' => 'cardref-cards', 'write' => true], '{"flags":'),
     'gate: malformed JSON rejected after edit check'
 );
-$proxySrc = (string) file_get_contents(__DIR__ . '/../api/cardapi.php');
-assertSame(true, str_contains($proxySrc, 'crProxyAuthorizeWrite('), 'api/cardapi.php delegates to the shared crProxyAuthorizeWrite() gate');
+
+// Endpoint contract checks across api/*.php and includes/proxy.php
+$cardApiSrc = (string) file_get_contents(__DIR__ . '/../api/cardapi.php');
+assertSame(true, str_contains($cardApiSrc, 'crProxyAuthorizeWrite('), 'api/cardapi.php delegates to crProxyAuthorizeWrite()');
+assertSame(true, str_contains($cardApiSrc, 'crProxyDecodeWriteJson('), 'api/cardapi.php decodes write JSON once via crProxyDecodeWriteJson()');
+assertSame(true, str_contains($cardApiSrc, 'crProxyRelayUpstreamJson('), 'api/cardapi.php relays responses via crProxyRelayUpstreamJson()');
+assertSame(true, str_contains($cardApiSrc, 'try {') && str_contains($cardApiSrc, "saveSetting('uniques_frontier_format'") && str_contains($cardApiSrc, 'error_log('),
+    'api/cardapi.php wraps saveSetting(uniques_frontier_format) in try/catch + error_log');
+assertSame(true, str_contains($cardApiSrc, 'CR_SLUG_PATTERN') && str_contains($cardApiSrc, '\\z'),
+    'api/cardapi.php uses CR_SLUG_PATTERN and \\z anchor');
+
+$sourceArtSrc = (string) file_get_contents(__DIR__ . '/../api/source-art.php');
+assertSame(true, str_contains($sourceArtSrc, 'CR_PRINT_REF_PATTERN') && str_contains($sourceArtSrc, '\\z'),
+    'api/source-art.php uses CR_PRINT_REF_PATTERN and \\z anchor');
+assertSame(true, str_contains($sourceArtSrc, 'crProxyCurlExec(') && str_contains($sourceArtSrc, 'CR_SOURCE_ART_MAX_BYTES'),
+    'api/source-art.php uses shared crProxyCurlExec() with response byte cap');
+assertSame(true, str_contains($sourceArtSrc, 'crProxyIsJsonContentType('),
+    'api/source-art.php checks Content-Type before relaying error bodies');
+
+$uploadImgSrc = (string) file_get_contents(__DIR__ . '/../api/upload-images.php');
+assertSame(true, str_contains($uploadImgSrc, 'CR_PRINT_REF_PATTERN') && str_contains($uploadImgSrc, '\\z'),
+    'api/upload-images.php uses CR_PRINT_REF_PATTERN and \\z anchor');
+
+$uploadLogoSrc = (string) file_get_contents(__DIR__ . '/../api/upload-logo.php');
+assertSame(true, str_contains($uploadLogoSrc, 'CR_SET_REF_PATTERN') && str_contains($uploadLogoSrc, '\\z') && str_contains($uploadLogoSrc, 'is_uploaded_file('),
+    'api/upload-logo.php uses CR_SET_REF_PATTERN, \\z anchor, and is_uploaded_file()');
+
+$contextSrc = (string) file_get_contents(__DIR__ . '/../api/context.php');
+assertSame(false, str_contains($contextSrc, 'ui.php'), 'api/context.php no longer requires deleted ui.php');
+assertSame(false, str_contains($contextSrc, "'csrf'"), 'api/context.php drops unused csrf field');
+assertSame(true, str_contains($contextSrc, "spaPublicServiceUrl('COMMUNITY_CDN')"), 'api/context.php reuses spaPublicServiceUrl(COMMUNITY_CDN)');
+assertSame(true, str_contains($contextSrc, 'crCardsDataRepoUrl()'), 'api/context.php uses crCardsDataRepoUrl()');
+assertSame(1, substr_count($contextSrc, 'crProxyCurrentActor('), 'api/context.php resolves actor once instead of per section');
+assertSame(true, str_contains($contextSrc, "\$key === 'cards'"), 'api/context.php exposes canPublish on cards only');
+
+$proxyPhpSrc = (string) file_get_contents(__DIR__ . '/../includes/proxy.php');
+assertSame(false, str_contains($proxyPhpSrc, 'function crCommunityCdnUrl('), 'includes/proxy.php removed duplicate crCommunityCdnUrl()');
+assertSame(true, str_contains($proxyPhpSrc, '$curlOptions[CURLOPT_FOLLOWLOCATION] = false;'), 'includes/proxy.php enforces CURLOPT_FOLLOWLOCATION => false unconditionally');
+assertSame(true, str_contains($proxyPhpSrc, 'crProxyRelayUpstreamJson($res);'), 'includes/proxy.php multipart relay validates JSON/204 via crProxyRelayUpstreamJson()');

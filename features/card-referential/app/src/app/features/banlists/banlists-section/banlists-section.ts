@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import {
@@ -15,19 +15,22 @@ import {
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ReleaseStatusService } from '../../../core/release-status.service';
+import { errorMessage } from '../../../core/utils';
 import { EntityHistory } from '../../../ui/entity-history/entity-history';
 import { AcIcon } from '../../../ui/icon/icon';
+import { PublicationBadge } from '../../../ui/publication-badge/publication-badge';
 import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 
 @Component({
   selector: 'ac-banlists-section',
-  imports: [AcIcon, EntityHistory, ReferentialHeaderActions],
+  imports: [AcIcon, EntityHistory, PublicationBadge, ReferentialHeaderActions],
   templateUrl: './banlists-section.html',
   styleUrl: './banlists-section.scss',
 })
 export class BanlistsSection {
   private readonly api = inject(CardApiService);
+  private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
   private readonly releaseStatus = inject(ReleaseStatusService);
@@ -39,7 +42,9 @@ export class BanlistsSection {
   protected readonly error = signal<string | null>(null);
   protected readonly lists = signal<BanlistView[]>([]);
   protected readonly publication = signal<FormatsPublication | null>(null);
+  protected readonly publicationError = signal<string | null>(null);
   protected readonly entriesInfo = signal<Record<string, BanlistEntryInfo>>({});
+  protected readonly entriesLoading = signal(false);
   protected readonly entriesError = signal<string | null>(null);
 
   protected readonly addText = signal<Record<'Banned' | 'Suspended', string>>({ Banned: '', Suspended: '' });
@@ -71,16 +76,38 @@ export class BanlistsSection {
   protected readonly historyHeading = $localize`:@@banlists.historyTitle:Historique de cette liste`;
 
   private entrySeq = 0;
+  private entriesAbort: AbortController | null = null;
+  private loadSeq = 0;
+  private lastActiveKey: string | null = null;
+  private lastEntriesKey: string | null = null;
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.entriesAbort?.abort();
+    });
     void this.releaseStatus.refresh();
     void this.loadFormats();
     effect(() => {
       const active = this.activeList();
-      if (active) {
+      if (!active) {
+        this.lastActiveKey = null;
+        this.lastEntriesKey = null;
+        this.entrySeq++;
+        this.entriesAbort?.abort();
+        this.entriesLoading.set(false);
+        this.entriesInfo.set({});
+        this.entriesError.set(null);
+        return;
+      }
+      if (active.key !== this.lastActiveKey) {
+        this.lastActiveKey = active.key;
         this.addText.set({ Banned: '', Suspended: '' });
         this.reasonText.set({ Banned: '', Suspended: '' });
         this.removeTicked.set({ Banned: [], Suspended: [] });
+      }
+      const entriesKey = `${active.key}\0${active.banned.join(',')}\0${active.suspended.join(',')}`;
+      if (entriesKey !== this.lastEntriesKey) {
+        this.lastEntriesKey = entriesKey;
         void this.loadEntries(active);
       }
     });
@@ -88,6 +115,9 @@ export class BanlistsSection {
 
   protected scopeDescription(list: BanlistView): string {
     if (list.members.length > 0 || list.formatLabel === null) {
+      if (list.members.length === 0) {
+        return $localize`:@@banlists.scopeGroupEmpty:Groupe sans format associé.`;
+      }
       const members = list.members.join(', ');
       return $localize`:@@banlists.scopeGroup:S'applique aux formats : ${members}:members:.`;
     }
@@ -99,6 +129,11 @@ export class BanlistsSection {
       return $localize`:@@banlists.scopeFormat:Liste propre au format ${list.label}:label:.`;
     }
     return $localize`:@@banlists.scopeSeason:Liste de la saison ${list.label}:season: (${list.formatLabel}:format:).`;
+  }
+
+  protected removeEntryAriaLabel(kind: 'Banned' | 'Suspended', entry: string): string {
+    const label = this.kindLabel(kind);
+    return $localize`:@@banlists.removeAria:Retirer ${entry}:entry: de la liste ${label}:kind:`;
   }
 
   protected kindLabel(kind: 'Banned' | 'Suspended'): string {
@@ -181,11 +216,16 @@ export class BanlistsSection {
       this.toast.show(
         $localize`:@@banlists.saved:${title}:title: (${label}:kind:) : +${added}:added: / -${removed}:removed:.`,
       );
+      if (this.activeList()?.key === active.key) {
+        this.addText.update((cur) => ({ ...cur, [kind]: '' }));
+        this.reasonText.update((cur) => ({ ...cur, [kind]: '' }));
+        this.removeTicked.update((cur) => ({ ...cur, [kind]: [] }));
+      }
       void this.releaseStatus.refresh();
       this.historyRefresh.update((v) => v + 1);
       await this.loadFormats();
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : String(err));
+      this.error.set(errorMessage(err));
     } finally {
       this.savingKind.set(null);
     }
@@ -196,57 +236,60 @@ export class BanlistsSection {
     void this.loadFormats();
   }
 
-  protected pubBadgeClass(upToDate: boolean, everPublished: boolean): string {
-    if (upToDate) return 'ac-badge ac-badge--green';
-    return everPublished ? 'ac-badge ac-badge--orange' : 'ac-badge ac-badge--red';
-  }
-
-  protected pubBadgeLabel(upToDate: boolean, everPublished: boolean): string {
-    if (upToDate) return $localize`:@@formats.pubUpToDate:À jour`;
-    return everPublished
-      ? $localize`:@@formats.pubPending:Modifications non publiées`
-      : $localize`:@@formats.pubNever:Jamais publié`;
-  }
-
   private async loadFormats(): Promise<void> {
+    const seq = ++this.loadSeq;
     this.loading.set(true);
     this.error.set(null);
+    this.publicationError.set(null);
     try {
+      let pubErr: string | null = null;
       const [doc, pub] = await Promise.all([
         this.api.getFormats(),
-        this.api.getFormatsPublication().catch(() => null),
+        this.api.getFormatsPublication().catch((err: unknown) => {
+          pubErr = errorMessage(err);
+          return null;
+        }),
       ]);
+      if (seq !== this.loadSeq) return;
       this.lists.set(buildBanlists(doc));
       this.publication.set(pub);
+      this.publicationError.set(pubErr);
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.loadSeq) this.error.set(errorMessage(err));
     } finally {
-      this.loading.set(false);
+      if (seq === this.loadSeq) this.loading.set(false);
     }
   }
 
   private async loadEntries(list: BanlistView): Promise<void> {
+    this.entriesAbort?.abort();
+    const controller = new AbortController();
+    this.entriesAbort = controller;
     const seq = ++this.entrySeq;
     const allEntries = [...list.banned, ...list.suspended];
     if (allEntries.length === 0) {
+      this.entriesLoading.set(false);
       this.entriesInfo.set({});
       this.entriesError.set(null);
       return;
     }
+    this.entriesLoading.set(true);
     this.entriesError.set(null);
     try {
-      const infos = await this.api.getBanlistEntries(allEntries);
-      if (seq !== this.entrySeq) return;
+      const infos = await this.api.getBanlistEntries(allEntries, controller.signal);
+      if (seq !== this.entrySeq || controller.signal.aborted) return;
       const map: Record<string, BanlistEntryInfo> = {};
       for (const info of infos ?? []) {
         map[info.entry] = info;
       }
       this.entriesInfo.set(map);
     } catch (err) {
-      if (seq === this.entrySeq) {
+      if (seq === this.entrySeq && !controller.signal.aborted) {
         this.entriesInfo.set({});
-        this.entriesError.set(err instanceof Error ? err.message : String(err));
+        this.entriesError.set(errorMessage(err));
       }
+    } finally {
+      if (seq === this.entrySeq) this.entriesLoading.set(false);
     }
   }
 }

@@ -77,7 +77,6 @@ export function pickCanonicalCommon<T extends ApiPrintSummary>(
 
 /**
  * Converts a CardApi `/api/cards/{ref}` detail response into `CardRenderData` for the shared renderer.
- * Single shared implementation replacing duplicated Vanilla JS conversion in `releases-publish.js`.
  */
 export function toCardRenderDataFromApi(
   card: ApiCardDetail | undefined | null,

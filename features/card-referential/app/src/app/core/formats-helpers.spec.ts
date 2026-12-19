@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { entityLabel } from './entity-labels';
 import {
   banEntryKind,
   banlistGroupLabel,
   buildBanlists,
   formatBytes,
   formatDuration,
+  formatsPublishOutcome,
   parseBanEntries,
+  releaseConfirmTexts,
   safeHttpUrl,
+  seasonActivationOutcome,
   seasonOptions,
   unpublishedPools,
 } from './formats-helpers';
 import { computeIndexBehind, latestPublishedBuild } from './release-status.service';
+import { cleanDict, diffLocaleMap, errorMessage, formatDate, normalizeText, parseNum, publicationBadge, statusBadgeTone } from './utils';
 
 describe('formats-helpers', () => {
   it('validates safe HTTP URLs', () => {
@@ -91,5 +96,45 @@ describe('formats-helpers', () => {
     expect(computeIndexBehind([{ status: 'Published', version: 12 }], builds)).toBe(true);
     expect(computeIndexBehind([{ status: 'Published', version: 11 }], builds)).toBe(false);
     expect(computeIndexBehind([{ status: 'Published', version: 12 }], [...builds, { id: 10, status: 'Building', releaseVersion: 12 }])).toBe(false);
+  });
+
+  it('produces localized outcomes and release confirm texts', () => {
+    expect(formatsPublishOutcome({ version: 3, changed: false }).tone).toBe('neutral');
+    expect(formatsPublishOutcome({ version: 4, changed: true, deckApi: { sent: true, status: 204 } }).tone).toBe('success');
+    const fail = formatsPublishOutcome({ version: 5, changed: true, deckApi: { sent: false, status: 502, message: 'down.' } });
+    expect(fail.tone).toBe('warning');
+    expect(fail.text).toContain('HTTP 502');
+
+    expect(seasonActivationOutcome({ season: 'S6', allowlistId: 'pool', deckApi: { sent: true, status: 200 } }).tone).toBe('success');
+    expect(seasonActivationOutcome({ season: 'S6', allowlistId: 'pool', deckApi: { sent: false, status: 500 } }).tone).toBe('warning');
+
+    const visualsOnly = releaseConfirmTexts(0, 3, 12);
+    expect(visualsOnly.visuals).toContain('3');
+    expect(visualsOnly.visuals).toContain('v12');
+    const mixed = releaseConfirmTexts(4, 2, 13);
+    expect(mixed.skip).toContain('4');
+  });
+
+  it('covers shared utils and entity labels', () => {
+    expect(errorMessage(new Error('oops'))).toBe('oops');
+    expect(errorMessage('raw')).toBe('raw');
+    expect(parseNum('')).toBeNull();
+    expect(parseNum(' 42 ')).toBe(42);
+    expect(parseNum('abc')).toBeNull();
+    expect(normalizeText('  a\r\nb  ')).toBe('a\nb');
+    expect(cleanDict({ en_US: ' hi ', fr_FR: '   ' })).toEqual({ en_US: 'hi' });
+    expect(diffLocaleMap({ en_US: 'a\r\nb', fr_FR: 'old' }, { en_US: ' a\nb ' })).toEqual({ fr_FR: '' });
+    expect(diffLocaleMap({ en_US: 'x' }, { en_US: 'x' })).toBeNull();
+    expect(formatDate('2026-12-01T10:30:00Z', 'fr')).toContain('2026');
+    expect(formatDate('invalid')).toBe('');
+    expect(statusBadgeTone('Published')).toBe('green');
+    expect(statusBadgeTone('Failed')).toBe('red');
+    expect(statusBadgeTone('Queued')).toBe('orange');
+    expect(statusBadgeTone('Building')).toBe('blue');
+    expect(publicationBadge(null).tone).toBe('neutral');
+    expect(publicationBadge({ published: true, upToDate: false }).tone).toBe('orange');
+    expect(publicationBadge({ published: true, upToDate: true }).tone).toBe('green');
+    expect(entityLabel('cardFamily')).toBeTruthy();
+    expect(entityLabel('customUnknown')).toBe('customUnknown');
   });
 });

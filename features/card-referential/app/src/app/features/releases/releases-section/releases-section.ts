@@ -1,32 +1,40 @@
-import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { AdminNavService, type ReleasesNavState } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
-import { CardRendererService, pickCanonicalCommon } from '../../../core/card-renderer.service';
-import { CR_RELEASE_ENTITY_TYPES, releaseConfirmTexts, safeHttpUrl } from '../../../core/formats-helpers';
+import { CardVisualExportService } from '../../../core/card-visual-export.service';
+import { entityLabel } from '../../../core/entity-labels';
 import type {
   CardDetailResponse,
   FamilyDetailResponse,
   HistoryActionGroupDto,
-  StalePrintItem,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
-import { ReleaseStatusService } from '../../../core/release-status.service';
+import { ReleaseStatusService, computeIndexBehind, latestPublishedBuild } from '../../../core/release-status.service';
+import {
+  CR_RELEASE_ENTITY_TYPES,
+  errorMessage,
+  formatDate,
+  releaseConfirmTexts,
+  safeHttpUrl,
+  statusBadgeTone,
+  statusLabel,
+} from '../../../core/utils';
+import { ActionGroupCard } from '../../../ui/action-group-card/action-group-card';
 import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
+import { Pagination } from '../../../ui/pagination/pagination';
 import { ReferentialHeaderActions } from '../../../ui/referential-header-actions/referential-header-actions';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { ChangeDetail } from '../../history/change-detail/change-detail';
 
 @Component({
   selector: 'ac-releases-section',
-  imports: [AcIcon, ChangeDetail, DatePipe, ReferentialHeaderActions],
+  imports: [AcIcon, ActionGroupCard, ChangeDetail, Pagination, ReferentialHeaderActions],
   templateUrl: './releases-section.html',
-  styleUrl: './releases-section.scss',
 })
 export class ReleasesSection {
   private readonly api = inject(CardApiService);
-  private readonly renderer = inject(CardRendererService);
+  private readonly visualExport = inject(CardVisualExportService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ReferentialStore);
   protected readonly nav = inject(AdminNavService);
@@ -35,16 +43,17 @@ export class ReleasesSection {
   private readonly toast = inject(ToastService);
 
   protected readonly entityTypes = CR_RELEASE_ENTITY_TYPES;
+  protected readonly entityLabel = entityLabel;
+  protected readonly statusLabel = statusLabel;
   protected readonly navState = computed<ReleasesNavState>(() => this.nav.state().releases);
-  protected readonly canEdit = computed(() => !!this.store.context()?.sections.releases.canEdit);
-  protected readonly canEditIndex = computed(() => !!this.store.context()?.sections.index?.canEdit);
+  protected readonly canEdit = computed(() => !!this.store.context()?.sections?.releases?.canEdit);
+  protected readonly canEditIndex = computed(() => !!this.store.context()?.sections?.index?.canEdit);
   protected readonly repoUrl = computed(() =>
     (this.store.context()?.cardsDataRepoUrl || 'https://github.com/Altered-Re-Union/CardsData').replace(/\/+$/, ''),
   );
 
   protected readonly loadingOverview = signal(false);
   protected readonly overviewError = signal<string | null>(null);
-  protected readonly staleItems = signal<StalePrintItem[]>([]);
   protected readonly notes = signal('');
   protected readonly allowStaleVisuals = signal(false);
   protected readonly publishing = signal(false);
@@ -65,7 +74,8 @@ export class ReleasesSection {
 
   protected readonly releases = this.releaseStatus.releases;
   protected readonly pendingCount = this.releaseStatus.pendingChanges;
-  protected readonly staleCount = computed(() => this.staleItems().length || this.releaseStatus.staleCount());
+  protected readonly staleItems = this.releaseStatus.staleItems;
+  protected readonly staleCount = computed(() => this.releaseStatus.staleCount() || this.staleItems().length);
   protected readonly runningRelease = computed(
     () => this.releases().find((r) => r.status === 'Queued' || r.status === 'Publishing') ?? null,
   );
@@ -76,16 +86,21 @@ export class ReleasesSection {
     Math.max(0, ...this.releases().filter((r) => r.status === 'Published').map((r) => r.version)),
   );
   protected readonly nextVersion = computed(() => 1 + this.latestRel());
-  protected readonly latestIdx = computed(() =>
-    Math.max(0, ...this.releaseStatus.indexBuilds().filter((b) => b.status === 'Published').map((b) => b.releaseVersion)),
-  );
-  protected readonly indexBehind = computed(() => this.latestRel() > 0 && this.latestIdx() < this.latestRel());
+  protected readonly latestIdx = computed(() => latestPublishedBuild(this.releaseStatus.indexBuilds())?.releaseVersion ?? 0);
+  protected readonly indexBehind = computed(() => computeIndexBehind(this.releases(), this.releaseStatus.indexBuilds()));
 
-  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
+  private refreshInFlight = false;
   private pendingSeq = 0;
+  private pendingAbort: AbortController | null = null;
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.stopPolling());
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.pendingAbort?.abort();
+      this.stopPolling();
+    });
     void this.store.ensureReferentialsLoaded();
     void this.refreshOverview();
     effect(() => {
@@ -96,94 +111,28 @@ export class ReleasesSection {
     });
     effect(() => {
       if (this.runningRelease() || this.runningIndex()) {
-        this.startPolling();
+        this.schedulePolling();
       } else {
         this.stopPolling();
       }
     });
   }
 
-  protected safeUrl(url: string | null | undefined): string | null {
-    return safeHttpUrl(url);
+  protected safeTagUrl(version: number): string | null {
+    return safeHttpUrl(`${this.repoUrl()}/releases/tag/v${encodeURIComponent(String(version))}`);
   }
 
-  protected statusBadgeTone(status: string): string {
-    switch (status) {
-      case 'Published':
-        return 'ac-badge ac-badge--green';
-      case 'Failed':
-        return 'ac-badge ac-badge--red';
-      case 'Queued':
-      case 'Publishing':
-      case 'Building':
-        return 'ac-badge ac-badge--orange';
-      default:
-        return 'ac-badge';
-    }
+  protected safeCommitUrl(commitSha: string): string | null {
+    return safeHttpUrl(`${this.repoUrl()}/commit/${encodeURIComponent(commitSha)}`);
   }
 
-  protected statusLabel(status: string): string {
-    switch (status) {
-      case 'Published':
-        return $localize`:@@status.published:Publié`;
-      case 'Failed':
-        return $localize`:@@status.failed:Échec`;
-      case 'Queued':
-        return $localize`:@@status.queued:En file`;
-      case 'Publishing':
-        return $localize`:@@status.publishing:Publication…`;
-      case 'Building':
-        return $localize`:@@status.building:Construction…`;
-      default:
-        return status;
-    }
+  protected statusBadgeClass(status: string): string {
+    const tone = statusBadgeTone(status);
+    return tone === 'neutral' ? 'ac-badge' : `ac-badge ac-badge--${tone}`;
   }
 
-  protected entityLabel(entityType: string): string {
-    switch (entityType) {
-      case 'cardFamily':
-        return $localize`:@@entity.cardFamily:Famille`;
-      case 'print':
-        return $localize`:@@entity.print:Carte`;
-      case 'uniquePrint':
-        return $localize`:@@entity.uniquePrint:Unique`;
-      case 'printEffects':
-        return $localize`:@@entity.printEffects:Capacités`;
-      case 'effectFragment':
-        return $localize`:@@entity.effectFragment:Fragment d'effet`;
-      case 'keyword':
-        return $localize`:@@entity.keyword:Mot-clé`;
-      case 'reminder':
-        return $localize`:@@entity.reminder:Rappel`;
-      case 'fragmentReminder':
-        return $localize`:@@entity.fragmentReminder:Lien rappel/fragment`;
-      case 'effectDecomposition':
-        return $localize`:@@entity.effectDecomposition:Décomposition d'effet`;
-      case 'organization':
-        return $localize`:@@entity.organization:Organisation`;
-      case 'set':
-        return $localize`:@@entity.set:Extension`;
-      case 'artist':
-        return $localize`:@@entity.artist:Artiste`;
-      case 'loreStory':
-        return $localize`:@@entity.loreStory:Histoire de lore`;
-      case 'ruling':
-        return $localize`:@@entity.ruling:Q&R de règle`;
-      case 'format':
-        return $localize`:@@entity.format:Format`;
-      case 'banlist':
-        return $localize`:@@entity.banlist:Banlist`;
-      case 'banlistGroup':
-        return $localize`:@@entity.banlistGroup:Groupe de banlist`;
-      case 'formatSeason':
-        return $localize`:@@entity.formatSeason:Saison`;
-      case 'uniqueAllowlist':
-        return $localize`:@@entity.uniqueAllowlist:Pool d'uniques`;
-      case 'erratum':
-        return $localize`:@@entity.erratum:Erratum`;
-      default:
-        return entityType;
-    }
+  protected formatDate(iso: string | null | undefined): string {
+    return formatDate(iso, this.store.uiLang());
   }
 
   protected setEntityFilter(entityType: string): void {
@@ -210,7 +159,7 @@ export class ReleasesSection {
   }
 
   protected async publishRelease(): Promise<void> {
-    if (this.publishing() || !this.canEdit()) return;
+    if (this.publishing() || !this.canEdit() || this.runningRelease()) return;
     const next = this.nextVersion();
     const texts = releaseConfirmTexts(this.pendingCount(), this.staleCount(), next);
     const skipVisuals = this.allowStaleVisuals();
@@ -219,15 +168,18 @@ export class ReleasesSection {
       message: !skipVisuals && this.staleCount() > 0 ? texts.visuals : texts.skip,
       confirmLabel: $localize`:@@releases.publishBtnConfirm:Publier la v${next}:next:`,
     });
-    if (!ok) return;
+    if (!ok || this.destroyed || !this.canEdit() || this.runningRelease()) return;
 
+    const startSection = this.nav.state().section;
     this.publishing.set(true);
     this.progressTone.set('');
     this.progressMessage.set(null);
+    let step: 'regen' | 'create' | 'refresh' = skipVisuals ? 'create' : 'regen';
     try {
       if (!skipVisuals) {
         await this.regenerateLiveStaleQueue();
       }
+      step = 'create';
       this.progressMessage.set($localize`:@@releases.jsSubmitting:Lancement de la release…`);
       const created = await this.api.createRelease({
         notes: this.notes().trim() || null,
@@ -238,12 +190,23 @@ export class ReleasesSection {
       this.notes.set('');
       this.allowStaleVisuals.set(false);
       this.progressMessage.set(null);
-      await this.refreshOverview();
-      this.nav.openReleases({ tab: 'releases', page: 1 });
+      step = 'refresh';
+      try {
+        await this.refreshOverview({ silent: true });
+      } catch (refreshErr) {
+        this.overviewError.set(errorMessage(refreshErr));
+      }
+      if (!this.destroyed && this.nav.state().section === startSection) {
+        this.nav.openReleases({ tab: 'releases', page: 1 });
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = errorMessage(err);
       this.progressTone.set('danger');
-      this.progressMessage.set($localize`:@@releases.jsRegenError:Échec de la régénération des visuels : ${msg}:error:`);
+      if (step === 'regen') {
+        this.progressMessage.set($localize`:@@releases.jsRegenError:Échec de la régénération des visuels : ${msg}:error:`);
+      } else if (step === 'create') {
+        this.progressMessage.set($localize`:@@releases.createError:Échec de la création de la release : ${msg}:error:`);
+      }
     } finally {
       this.publishing.set(false);
     }
@@ -251,16 +214,19 @@ export class ReleasesSection {
 
   protected async syncSearchIndex(): Promise<void> {
     if (this.reindexing() || !this.canEditIndex()) return;
+    const startSection = this.nav.state().section;
     this.reindexing.set(true);
     try {
       const created = await this.api.createSearchIndexBuild({ mode: 'nonunique' });
       this.toast.show(
         $localize`:@@index.queued:Construction de l'index n°${created.id}:id: (release v${created.releaseVersion}:version:) en file.`,
       );
-      await this.refreshOverview();
-      this.nav.openReleases({ tab: 'releases', page: 1 });
+      await this.refreshOverview({ silent: true });
+      if (!this.destroyed && this.nav.state().section === startSection) {
+        this.nav.openReleases({ tab: 'releases', page: 1 });
+      }
     } catch (err) {
-      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+      this.toast.show(errorMessage(err), 'danger');
     } finally {
       this.reindexing.set(false);
     }
@@ -268,12 +234,9 @@ export class ReleasesSection {
 
   private async regenerateLiveStaleQueue(): Promise<void> {
     this.progressMessage.set($localize`:@@releases.jsLoadingRefs:Chargement des référentiels…`);
-    const staleRes = await this.api.getStalePrints();
-    const pendingItems = (staleRes.items ?? []).filter((item) => !!item.reference);
+    await this.releaseStatus.refresh({ force: true });
+    const pendingItems = this.releaseStatus.staleItems().filter((item) => !!item.reference);
     if (pendingItems.length === 0) return;
-    if (!this.renderer.hasUniversalRenderer()) {
-      throw new Error($localize`:@@releases.jsRendererMissing:Le moteur de rendu universel n'est pas chargé.`);
-    }
 
     await this.store.ensureReferentialsLoaded();
     const familyCache = new Map<number, FamilyDetailResponse | null>();
@@ -288,131 +251,93 @@ export class ReleasesSection {
         $localize`:@@releases.jsRegenStep:Régénération des visuels ${done}:done:/${total}:total: (${ref}:ref:)…`,
       );
       try {
-        await this.regenerateOne(item, familyCache, commonCache);
+        await this.visualExport.renderAndUploadPrint(ref, {
+          reason: 'Auto-regenerate stale visuals on release',
+          requireSourceArt: true,
+          printHint: item,
+          setMetaHint: item.set ?? null,
+          familyCache,
+          commonCache,
+        });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`${ref}: ${msg}`, { cause: err });
+        const msg = errorMessage(err);
+        throw new Error(
+          $localize`:@@releases.jsRegenPartialError:${i}:done:/${total}:total: régénéré(s) avant l'échec sur ${ref}:ref: : ${msg}:error:`,
+          { cause: err },
+        );
       }
     }
   }
 
-  private async regenerateOne(
-    item: StalePrintItem,
-    familyCache: Map<number, FamilyDetailResponse | null>,
-    commonCache: Map<string, CardDetailResponse | null>,
-  ): Promise<void> {
-    const ref = item.reference;
-    const card = await this.api.getCard(ref);
-    let commonCardData = null;
-
-    if (card.print.rarityReference === 'R' && card.print.cardFamilyId) {
-      let fam = familyCache.get(card.print.cardFamilyId);
-      if (fam === undefined) {
-        fam = await this.api.getFamily(card.print.cardFamilyId).catch(() => null);
-        familyCache.set(card.print.cardFamilyId, fam);
-      }
-      const commonPrint = fam ? pickCanonicalCommon(fam.prints, card.print) : null;
-      if (commonPrint) {
-        let commonDetail = commonCache.get(commonPrint.reference);
-        if (commonDetail === undefined) {
-          commonDetail = await this.api.getCard(commonPrint.reference).catch(() => null);
-          commonCache.set(commonPrint.reference, commonDetail);
-        }
-        if (commonDetail) {
-          const cSet = this.store.setByRef(commonDetail.print.setReference);
-          commonCardData = this.renderer.toCardRenderData(
-            CardRendererService.toRenderInput(commonDetail.family, commonDetail.print, {
-              artistName: commonDetail.artist?.nickName ?? '',
-              mainEffect: commonDetail.mainEffect ?? {},
-              echoEffect: commonDetail.echoEffect ?? {},
-              setLogoUrl: this.store.setLogoUrl(cSet),
-              setMeta: cSet,
-            }),
-          );
-        }
-      }
+  private async refreshOverview(options?: { silent?: boolean }): Promise<void> {
+    if (this.refreshInFlight) return;
+    const silent = options?.silent ?? false;
+    this.refreshInFlight = true;
+    if (!silent) {
+      this.loadingOverview.set(true);
+      this.overviewError.set(null);
     }
-
-    const artRes = await fetch(this.api.sourceArtProxyUrl(ref), { credentials: 'same-origin' });
-    if (!artRes.ok) {
-      throw new Error(`Source art HTTP ${artRes.status}`);
-    }
-    const colorSpace = (artRes.headers.get('X-Source-Color-Space') ?? '').trim().toLowerCase();
-    const sourceBlob = await artRes.blob();
-
-    const setMeta = this.store.setByRef(card.print.setReference) ?? item.set ?? null;
-    const renderInput = CardRendererService.toRenderInput(card.family, card.print, {
-      artistName: card.artist?.nickName ?? '',
-      mainEffect: card.mainEffect ?? {},
-      echoEffect: card.echoEffect ?? {},
-      setLogoUrl: this.store.setLogoUrl(setMeta),
-      setMeta,
-    });
-    if (commonCardData) {
-      renderInput.commonCard = commonCardData;
-    }
-
-    const bundle = await this.renderer.exportAllLocales(
-      renderInput,
-      sourceBlob,
-      colorSpace === 'adobe-rgb' || colorSpace === 'srgb' ? { adobeRgbSource: colorSpace === 'adobe-rgb' } : undefined,
-    );
-    const fd = this.renderer.buildUploadFormData(bundle, {
-      reason: 'Auto-regenerate stale visuals on release',
-    });
-    await this.api.uploadPrintImages(ref, fd);
-  }
-
-  private async refreshOverview(): Promise<void> {
-    this.loadingOverview.set(true);
-    this.overviewError.set(null);
     try {
-      await this.releaseStatus.refresh();
-      if (this.store.context()?.sections?.releases?.access || this.store.context()?.sections?.cards?.access) {
-        const stale = await this.api.getStalePrints().catch(() => null);
-        if (stale) this.staleItems.set(stale.items ?? []);
-      }
+      await this.releaseStatus.refresh({ force: true });
+      if (this.destroyed) return;
+      const err = this.releaseStatus.error();
+      if (err) this.overviewError.set(err);
+      else if (silent) this.overviewError.set(null);
     } catch (err) {
-      this.overviewError.set(err instanceof Error ? err.message : String(err));
+      if (!this.destroyed) {
+        this.overviewError.set(errorMessage(err));
+      }
     } finally {
-      this.loadingOverview.set(false);
+      this.refreshInFlight = false;
+      if (!this.destroyed && !silent) this.loadingOverview.set(false);
     }
   }
 
   private async loadPending(entityType: string, mine: boolean, page: number): Promise<void> {
+    this.pendingAbort?.abort();
+    const controller = new AbortController();
+    this.pendingAbort = controller;
     const seq = ++this.pendingSeq;
     this.pendingLoading.set(true);
     this.pendingError.set(null);
     const actorId = mine ? this.store.context()?.actorId || null : null;
     try {
-      const res = await this.api.getHistory({
-        status: 'draft',
-        entityType: entityType || null,
-        actorId,
-        page,
-        pageSize: 30,
-      });
-      if (seq !== this.pendingSeq) return;
+      const res = await this.api.getHistory(
+        {
+          status: 'draft',
+          entityType: entityType || null,
+          actorId,
+          page,
+          pageSize: 30,
+        },
+        controller.signal,
+      );
+      if (seq !== this.pendingSeq || controller.signal.aborted) return;
       this.pendingItems.set(res.items ?? []);
       this.pendingTotal.set(res.total ?? 0);
       this.pendingPageSize.set(res.pageSize ?? 30);
     } catch (err) {
-      if (seq === this.pendingSeq) this.pendingError.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.pendingSeq && !controller.signal.aborted) this.pendingError.set(errorMessage(err));
     } finally {
       if (seq === this.pendingSeq) this.pendingLoading.set(false);
     }
   }
 
-  private startPolling(): void {
-    if (this.pollTimer) return;
-    this.pollTimer = setInterval(() => {
-      void this.refreshOverview();
+  private schedulePolling(): void {
+    if (this.pollTimer || this.destroyed) return;
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      void this.refreshOverview({ silent: true }).finally(() => {
+        if (!this.destroyed && (this.runningRelease() || this.runningIndex())) {
+          this.schedulePolling();
+        }
+      });
     }, 3000);
   }
 
   private stopPolling(): void {
     if (this.pollTimer) {
-      clearInterval(this.pollTimer);
+      clearTimeout(this.pollTimer);
       this.pollTimer = null;
     }
   }
