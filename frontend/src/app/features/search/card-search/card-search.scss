@@ -129,6 +129,7 @@
   border-radius: 50%;
   box-shadow: var(--ac-shadow-e2);
   color: var(--ac-color-text);
+  overflow-anchor: none;
 }
 
 /* Sticks to the bottom of the viewport inside the results column; takes no room below the list. */

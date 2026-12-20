@@ -39,6 +39,10 @@ export const CARD_SOURCES: CardSourceTab[] = [
 
 /** Compact screens: tabs in the row, the others under « Plus ». */
 const COMPACT_SOURCE_TABS = 4;
+/** Scroll thresholds (px) for the compact sticky search head and back-to-top button;
+ *  hysteresis prevents threshold oscillation when `.summary-line` (+~33 px) mounts/unmounts. */
+const CONDENSED_ENTER_Y = 190;
+const CONDENSED_EXIT_Y = 120;
 
 /** Cards narrower than this are no longer readable: the most columns the width allows. */
 const MIN_CARD_WIDTH = 140;
@@ -416,9 +420,14 @@ export class CardSearch {
       const below = drawer.getBoundingClientRect().top - (parseFloat(getComputedStyle(drawer).top) || 0);
       host.style.setProperty('--app-filters-offset', `${Math.max(0, Math.round(below))}px`);
     };
+    const syncCondensed = () => {
+      const y = window.scrollY;
+      const cur = this.condensed();
+      if (!cur && y > CONDENSED_ENTER_Y) this.condensed.set(true);
+      else if (cur && y < CONDENSED_EXIT_Y) this.condensed.set(false);
+    };
     const onScroll = () => {
-      const next = window.scrollY > 170;
-      if (next !== this.condensed()) this.condensed.set(next);
+      syncCondensed();
       // The desktop filters panel ends at the bottom of the window: its height leaves out how far it still sits below
       // its sticky position (whatever is above it on the page), set on the host, no change detection.
       // Read once a frame at most, and only where the panel exists (from 1200 px).
@@ -428,8 +437,7 @@ export class CardSearch {
         measureDrawer();
       });
     };
-    const nextCondensed = window.scrollY > 170;
-    if (nextCondensed !== this.condensed()) this.condensed.set(nextCondensed);
+    syncCondensed();
     // Measure synchronously before the first paint (avoids shifting `.filters-foot` on frame 2 — XRP-013),
     // and enable height transitions only after the initial settled layout has painted.
     effect(() => {

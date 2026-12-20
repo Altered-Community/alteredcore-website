@@ -1,3 +1,8 @@
+:host {
+  /* Never anchor window scroll to the page footer when infinite-scroll lists grow above it. */
+  overflow-anchor: none;
+}
+
 .az-footer {
   margin-top: var(--ac-space-12);
   background: var(--ac-footer-bg);

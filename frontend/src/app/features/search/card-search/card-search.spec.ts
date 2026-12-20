@@ -467,4 +467,35 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
     localStorage.removeItem('rebuilder.search.filtersOpen');
     cleanup();
   });
+
+  it('applies hysteresis to condensed scroll state so compact header height changes cannot oscillate', async () => {
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    const { fixture, cleanup } = await setup({ loggedIn: false, browse: true });
+    const comp = fixture.componentInstance as unknown as { condensed: () => boolean };
+
+    expect(comp.condensed()).toBe(false);
+
+    // Still below enter threshold (190 px) -> stays uncondensed.
+    Object.defineProperty(window, 'scrollY', { value: 180, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    expect(comp.condensed()).toBe(false);
+
+    // Past enter threshold -> condenses.
+    Object.defineProperty(window, 'scrollY', { value: 200, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    expect(comp.condensed()).toBe(true);
+
+    // Drops into the deadband (120..190 px, e.g. after .summary-line layout delta) -> stays condensed.
+    Object.defineProperty(window, 'scrollY', { value: 150, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    expect(comp.condensed()).toBe(true);
+
+    // Below exit threshold (120 px) -> uncondenses.
+    Object.defineProperty(window, 'scrollY', { value: 110, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    expect(comp.condensed()).toBe(false);
+
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    cleanup();
+  });
 });
