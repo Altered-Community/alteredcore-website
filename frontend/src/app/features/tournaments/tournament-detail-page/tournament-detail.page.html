@@ -323,21 +323,7 @@
                       [attr.aria-label]="zoomAriaLabel(entry.name)"
                       (click)="openZoom(entry.card)"
                     >
-                      @if (entry.isUnique) {
-                        <ac-unique-card [card]="entry.card" />
-                      } @else if (renderedCardFor(entry.card); as rc) {
-                        <ac-rendered-card [card]="rc" [locale]="locale()" [decorative]="true" />
-                      } @else {
-                        <ac-card-art
-                          [reference]="entry.reference"
-                          [faction]="pl.faction"
-                          [hasCommunityImages]="!!entry.card.hasCommunityImages"
-                          [imageVersion]="entry.card.imageVersion ?? 0"
-                          [neutral]="true"
-                          (imageLoaded)="onCardArtLoaded(entry.card)"
-                          (imageMissing)="onCardArtMissing(entry.card)"
-                        />
-                      }
+                      <ac-card-face [card]="entry.card" [locale]="locale" [neutral]="true" [decorative]="true" />
                       <span class="tr-card-qty">×{{ entry.quantity }}</span>
                     </button>
                   }

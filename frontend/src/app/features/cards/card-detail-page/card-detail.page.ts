@@ -64,32 +64,9 @@ import {
   toCardRenderData,
 } from '../../../ui/metier';
 import { rarityOf } from '../../../ui/metier/card-models';
-import { canCopyImageToClipboard, copyPngBlobToClipboard } from '../../../ui/metier/unique-card/unique-snapshot';
+import { canCopyImageToClipboard, copyPngBlobToClipboard } from '../../../ui/metier/rendered-card/card-snapshot.service';
 import { AcTabs, type AcTab } from '../../../ui/nav';
-
-const REMINDER_STORAGE_KEY = 'acCardReminders';
-const REMINDER_MODES: readonly ReminderMode[] = ['printed', 'beginner', 'expert'];
-
-function parseReminderMode(raw: string | null | undefined): ReminderMode | null {
-  const norm = (raw ?? '').trim().toLowerCase();
-  return REMINDER_MODES.includes(norm as ReminderMode) ? (norm as ReminderMode) : null;
-}
-
-function readStoredReminderMode(storage: Storage | undefined): ReminderMode {
-  try {
-    return parseReminderMode(storage?.getItem(REMINDER_STORAGE_KEY)) ?? 'printed';
-  } catch {
-    return 'printed';
-  }
-}
-
-function writeStoredReminderMode(storage: Storage | undefined, mode: ReminderMode): void {
-  try {
-    storage?.setItem(REMINDER_STORAGE_KEY, mode);
-  } catch {
-    /* ignore private-mode or quota errors */
-  }
-}
+import { parseReminderMode, readStoredReminderMode, writeStoredReminderMode } from './card-detail-format';
 
 @Component({
   selector: 'app-card-detail-page',
@@ -150,7 +127,7 @@ export class CardDetailPage {
   protected readonly lore = signal<CardGroupLore[]>([]);
   protected readonly prints = signal<CardGroupPrint[]>([]);
   private readonly siblingMissing = signal<ReadonlySet<string>>(new Set());
-  private readonly siblingExpertCards = signal<ReadonlyMap<string, Card>>(new Map());
+  private readonly siblingExpertCards = signal<ReadonlyMap<string, Card | null>>(new Map());
   private readonly siblingExpertInFlight = new Set<string>();
   protected readonly frontierSeasons = signal<FrontierSeason[] | null>(null);
 
@@ -236,28 +213,34 @@ export class CardDetailPage {
     return this.locField(c.name) || this.ref();
   });
 
-  /** Projects the Unique card with strings pre-localized to `cardLang()` so `<ac-unique-card>` reacts live to language switches. */
-  protected readonly uniqueRenderCard = computed<Card | null>(() => {
-    const c = this.card();
-    if (!c) return null;
-    const pick = (v: Localized | string | null | undefined): string => this.locField(v ?? undefined);
-    const pickEcho = (v: Card['echoEffect']): string | null => {
-      if (!v) return null;
-      const list = Array.isArray(v) ? v : [v];
-      const joined = list.map((item) => pick(item)).filter(Boolean).join('  ');
-      return joined || null;
-    };
-    return {
-      ...c,
-      name: pick(c.name) || c.reference,
-      mainEffect: pick(c.mainEffect) || null,
-      echoEffect: pickEcho(c.echoEffect),
-      cardType: c.cardType ? { ...c.cardType, name: pick(c.cardType.name) || c.cardType.reference } : undefined,
-      cardSubTypes: (c.cardSubTypes ?? []).map((st) => ({
-        ...st,
-        name: pick(st.name) || st.reference || '',
-      })),
-    };
+  /** Memoized live-render payloads for sibling prints whose scanned artwork is unavailable. */
+  protected readonly siblingRenderedCards = computed<ReadonlyMap<string, CardRenderData>>(() => {
+    const out = new Map<string, CardRenderData>();
+    const current = this.card();
+    const currentRef = current?.reference.trim().toUpperCase() ?? '';
+    const lang = this.cardLang();
+    const missingSet = this.siblingMissing();
+    const loadedMap = this.siblingExpertCards();
+    const fallbackLocale = uiLocale();
+    const flavorText = this.cardFlavorText();
+    for (const pr of this.prints()) {
+      const ref = pr.reference.trim().toUpperCase();
+      if (current && ref === currentRef && this.printedUnavailable()) {
+        const currentRender = this.renderedCard();
+        if (currentRender) out.set(ref, currentRender);
+        continue;
+      }
+      const status = this.printedImages.status(ref, lang, {
+        hasCommunityImages: pr.hasCommunityImages,
+        imageVersion: pr.imageVersion,
+      });
+      if (status !== 'missing' && !missingSet.has(`${lang}|${ref}`)) continue;
+      const loaded = loadedMap.get(`${lang}|${ref}`);
+      if (loaded) {
+        out.set(ref, toCardRenderData(loaded, lang, { fallbackLocale, flavorText }));
+      }
+    }
+    return out;
   });
 
   /** First non-empty localized flavor text from card group lore entries, rendered on the card when space allows. */
@@ -383,8 +366,30 @@ export class CardDetailPage {
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.loadToken++;
+      this.groupDetailsToken++;
       this.decksToken++;
       clearTimeout(this.toastTimer);
+    });
+
+    effect(() => {
+      const prints = this.prints();
+      const lang = this.cardLang();
+      const missingSet = this.siblingMissing();
+      const current = this.card();
+      const currentRef = current?.reference.trim().toUpperCase() ?? '';
+      untracked(() => {
+        for (const pr of prints) {
+          const ref = pr.reference.trim().toUpperCase();
+          if (current && ref === currentRef && this.printedUnavailable()) continue;
+          const status = this.printedImages.status(ref, lang, {
+            hasCommunityImages: pr.hasCommunityImages,
+            imageVersion: pr.imageVersion,
+          });
+          if (status === 'missing' || missingSet.has(`${lang}|${ref}`)) {
+            this.loadSiblingExpertCard(pr.reference, lang);
+          }
+        }
+      });
     });
 
     effect(() => {
@@ -465,6 +470,7 @@ export class CardDetailPage {
           void this.loadCard(r, chosen, true);
         } else {
           this.loadToken++;
+          this.groupDetailsToken++;
           this.card.set(null);
           this.loading.set(false);
           this.loadError.set(false);
@@ -478,6 +484,7 @@ export class CardDetailPage {
         }
       } else {
         this.loadToken++;
+        this.groupDetailsToken++;
         this.card.set(null);
         this.loading.set(false);
         this.loadError.set(false);
@@ -487,6 +494,7 @@ export class CardDetailPage {
   }
 
   private loadToken = 0;
+  private groupDetailsToken = 0;
   private decksToken = 0;
 
   private isUniqueRef(reference: string): boolean {
@@ -555,7 +563,8 @@ export class CardDetailPage {
       }
       this.pageTitle.set(this.locField(c.name) || reference);
       if (refreshGroupDetails) {
-        void this.loadGroupDetails(reference, c, lang, token);
+        const groupToken = ++this.groupDetailsToken;
+        void this.loadGroupDetails(reference, c, lang, groupToken);
       }
       if (
         this.isDeckable(c) &&
@@ -578,20 +587,30 @@ export class CardDetailPage {
         return false;
       }
       if (!isNewRef && this.card()) {
+        const queryParams: Record<string, string> = {};
         if (this.lastLoadedLang) {
           this.cardLang.set(this.lastLoadedLang);
           if ((this.route.snapshot?.queryParamMap?.get('card_lang') ?? '') !== this.lastLoadedLang) {
-            void this.router.navigate([], {
-              relativeTo: this.route,
-              queryParams: { card_lang: this.lastLoadedLang },
-              queryParamsHandling: 'merge',
-              replaceUrl: true,
-            });
+            queryParams['card_lang'] = this.lastLoadedLang;
           }
         }
         if (this.preferredReminderMode() !== this.lastLoadedPreferredReminders) {
           this.preferredReminderMode.set(this.lastLoadedPreferredReminders);
           writeStoredReminderMode(this.doc.defaultView?.localStorage, this.lastLoadedPreferredReminders);
+        }
+        if (
+          this.route.snapshot?.queryParamMap?.has('reminders') &&
+          this.route.snapshot.queryParamMap.get('reminders') !== this.lastLoadedPreferredReminders
+        ) {
+          queryParams['reminders'] = this.lastLoadedPreferredReminders;
+        }
+        if (Object.keys(queryParams).length > 0) {
+          void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams,
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+          });
         }
         this.showToast($localize`:@@common.error:Une erreur est survenue.`);
         return false;
@@ -625,7 +644,7 @@ export class CardDetailPage {
     }, 5000);
   }
 
-  private async loadGroupDetails(reference: string, card: Card, lang: string, token: number): Promise<void> {
+  private async loadGroupDetails(reference: string, card: Card, lang: string, groupToken: number): Promise<void> {
     const name = this.locField(card.name);
     const factionCode = card.faction?.code ?? factionOfReference(reference);
     const detailsP = firstValueFrom(this.catalog.groupDetails(reference, lang)).catch(() => ({
@@ -643,7 +662,7 @@ export class CardDetailPage {
         : Promise.resolve(null);
 
     const [details, siblings, fSeasons] = await Promise.all([detailsP, siblingsP, frontierSeasonsP]);
-    if (token !== this.loadToken) return;
+    if (groupToken !== this.groupDetailsToken || this.destroyRef.destroyed) return;
     this.rulings.set(Array.isArray(details.rulings) ? details.rulings : []);
     this.lore.set(Array.isArray(details.lore) ? details.lore : []);
     this.prints.set(siblings.length ? siblings : Array.isArray(details.prints) ? details.prints : []);
@@ -683,24 +702,7 @@ export class CardDetailPage {
   }
 
   protected siblingRenderedCard(pr: CardGroupPrint): CardRenderData | null {
-    const current = this.card();
-    const ref = pr.reference.trim().toUpperCase();
-    const lang = this.cardLang();
-    if (current && ref === current.reference.trim().toUpperCase() && this.printedUnavailable()) {
-      return this.renderedCard();
-    }
-    const status = this.printedImages.status(ref, lang, {
-      hasCommunityImages: pr.hasCommunityImages,
-      imageVersion: pr.imageVersion,
-    });
-    const missing = status === 'missing' || this.siblingMissing().has(`${lang}|${ref}`);
-    if (!missing) return null;
-    const loaded = this.siblingExpertCards().get(`${lang}|${ref}`);
-    if (loaded) {
-      return toCardRenderData(loaded, lang, { fallbackLocale: uiLocale(), flavorText: this.cardFlavorText() });
-    }
-    this.loadSiblingExpertCard(pr.reference, lang);
-    return null;
+    return this.siblingRenderedCards().get(pr.reference.trim().toUpperCase()) ?? null;
   }
 
   protected onSiblingArtLoaded(pr: CardGroupPrint): void {
@@ -726,17 +728,24 @@ export class CardDetailPage {
     const key = `${lang}|${reference.trim().toUpperCase()}`;
     if (this.siblingExpertCards().has(key) || this.siblingExpertInFlight.has(key)) return;
     this.siblingExpertInFlight.add(key);
-    const token = this.loadToken;
+    const groupToken = this.groupDetailsToken;
     void firstValueFrom(this.catalog.byReference(reference, lang, 'expert'))
       .then((card) => {
-        if (token !== this.loadToken || this.destroyRef.destroyed) return;
+        if (groupToken !== this.groupDetailsToken || this.destroyRef.destroyed) return;
         this.siblingExpertCards.update((prev) => {
           const next = new Map(prev);
           next.set(key, card);
           return next;
         });
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (groupToken !== this.groupDetailsToken || this.destroyRef.destroyed) return;
+        this.siblingExpertCards.update((prev) => {
+          const next = new Map(prev);
+          next.set(key, null);
+          return next;
+        });
+      })
       .finally(() => {
         this.siblingExpertInFlight.delete(key);
       });
@@ -760,13 +769,9 @@ export class CardDetailPage {
       hasCommunityImages: c.hasCommunityImages,
       imageVersion: c.imageVersion,
     });
-    const wasUnavailable = this.printedUnavailable();
     this.printedUnavailable.set(true);
     if (this.loadedReminderMode() === 'printed') {
-      void this.loadCard(c.reference, this.cardLang(), false, false).then((ok) => {
-        // The expert refetch failed: keep the previously loaded (printed) card consistent with the UI state.
-        if (!ok && !wasUnavailable && this.card()) this.printedUnavailable.set(false);
-      });
+      void this.loadCard(c.reference, this.cardLang(), false, false);
     }
   }
 

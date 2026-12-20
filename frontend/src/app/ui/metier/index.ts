@@ -1,5 +1,6 @@
 export * from './card-art/card-art';
 export * from './card-art/printed-image-availability';
+export * from './card-face/card-face';
 export * from './card-tile/card-tile';
 export * from './cost-chart/cost-chart';
 export * from './deck-card/deck-card';
@@ -20,6 +21,7 @@ export * from './scroll';
 export * from './unique-card/unique-card';
 export * from './rendered-card/rendered-card';
 export * from './rendered-card/card-render-data';
+export * from './rendered-card/card-snapshot.service';
 export * from './card-pile/card-pile';
 export * from './cost-curve/cost-curve';
 export * from './rarity-limits/rarity-limits';

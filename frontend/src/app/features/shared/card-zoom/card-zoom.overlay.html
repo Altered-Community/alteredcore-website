@@ -7,14 +7,8 @@
       @for (card of [data().card]; track card.reference) {
         <div
           class="own-tilt-card"
+          acTiltCard
           [class.own-tilt-holo]="isUnique()"
-          [style.--own-tilt-x]="tilt().x"
-          [style.--own-tilt-y]="tilt().y"
-          [style.--own-tilt-px]="tilt().px"
-          [style.--own-tilt-py]="tilt().py"
-          [style.--own-tilt-opacity]="tilt().opacity"
-          (pointermove)="onStagePointerMove($event)"
-          (pointerleave)="onStagePointerLeave()"
         >
           <ac-card-tile class="card" [card]="displayedCard()" [plain]="true" [eager]="true" />
           @if (isUnique()) {

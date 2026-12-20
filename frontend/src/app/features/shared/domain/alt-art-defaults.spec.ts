@@ -1,5 +1,5 @@
 import { printKey } from './deck-prints';
-import { canRank, defaultPrints, familyPrints, linesWithPins, preferenceSlots, rankPrints, sameCopies, slotChoices, slotDefaults, withFamilyPrints, withRanks } from './alt-art-defaults';
+import { canRank, defaultPrints, familyPrints, isFoilerCard, linesWithPins, preferenceSlots, sameCopies, slotChoices, slotDefaults, withFamilyPrints, withRanks } from './alt-art-defaults';
 import type { HydratedLine } from './models';
 import type { AltArtChoice } from './ownership-api.service';
 
@@ -46,30 +46,36 @@ describe('defaultPrints', () => {
 });
 
 describe('choices (brush)', () => {
-  it('gives three choices from the slots, the last one repeated, the plain print without any', () => {
-    expect(rankPrints(fee([MUSUBI, ALT, BASE]))).toEqual([MUSUBI, ALT, BASE]);
-    expect(rankPrints(fee([ALT]))).toEqual([ALT, ALT, ALT]);
-    expect(rankPrints(fee([]))).toEqual([BASE, BASE, BASE]);
-  });
-
   it('preserves the API slot count in preferenceSlots (1 for heroes/tokens, 3 for regular cards)', () => {
     expect(preferenceSlots(fee([MUSUBI, ALT, BASE]))).toEqual([MUSUBI, ALT, BASE]);
     expect(preferenceSlots(fee([ALT]))).toEqual([ALT]);
-    expect(preferenceSlots(fee([]))).toEqual([BASE]);
+    expect(preferenceSlots(fee([]))).toEqual([BASE, BASE, BASE]);
+    const heroEmpty = fee([]);
+    heroEmpty.family.cardType = 'HERO';
+    expect(preferenceSlots(heroEmpty)).toEqual([BASE]);
+    const tokenEmpty = fee([]);
+    tokenEmpty.family.cardType = 'TOKEN';
+    expect(preferenceSlots(tokenEmpty)).toEqual([BASE]);
   });
 
   it('turns the choices into the slots of the defaults', () => {
     const choice = withRanks(fee([]), [ALT, MUSUBI, ALT]);
-    expect(rankPrints(choice)).toEqual([ALT, MUSUBI, ALT]);
+    expect(preferenceSlots(choice)).toEqual([ALT, MUSUBI, ALT]);
     expect(defaultPrints(choice, 2)).toEqual([ALT, MUSUBI]);
   });
 
   it('lets a choice take an alt art while the other choices hold fewer than the copies owned', () => {
     const choice = fee([ALT, BASE, BASE], 1);
-    expect(canRank(choice, rankPrints(choice), 1, ALT)).toBe(false);
-    expect(canRank(choice, rankPrints(choice), 0, ALT)).toBe(true);
-    expect(canRank(choice, rankPrints(choice), 1, MUSUBI)).toBe(true);
+    expect(canRank(choice, preferenceSlots(choice), 1, ALT)).toBe(false);
+    expect(canRank(choice, preferenceSlots(choice), 0, ALT)).toBe(true);
+    expect(canRank(choice, preferenceSlots(choice), 1, MUSUBI)).toBe(true);
     expect(canRank(fee([], 0), [BASE, BASE, BASE], 0, ALT)).toBe(false);
+  });
+
+  it('detects foilers by cardType or reference pattern', () => {
+    expect(isFoilerCard({ reference: 'ALT_CORE_B_AX_01_C', cardType: { reference: 'FOILER' } })).toBe(true);
+    expect(isFoilerCard({ reference: 'ALT_CORE_B_AX_01_FOILER', cardType: { reference: 'CHARACTER' } })).toBe(true);
+    expect(isFoilerCard({ reference: 'ALT_CORE_B_AX_01_C', cardType: { reference: 'CHARACTER' } })).toBe(false);
   });
 });
 

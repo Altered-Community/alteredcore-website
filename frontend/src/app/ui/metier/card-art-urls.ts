@@ -6,6 +6,7 @@ import {
   heroPortraitUrl as cdnHeroPortraitUrl,
   isFanReference,
   isUniqueReference,
+  safeSegment,
   setOfReference as cdnSetOfReference,
   uniqueArtUrls as cdnUniqueArtUrls,
   uniqueCardId,
@@ -53,12 +54,6 @@ export function rarityOfReference(ref: string): string {
 
 export function isOutOfFactionReference(ref: string): boolean {
   return rarityOfReference(ref).toUpperCase() === 'R2';
-}
-
-function safeSegment(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed === '.' || trimmed === '..') return null;
-  return encodeURIComponent(trimmed);
 }
 
 /** CDN card image, delegating to `@ac/card-renderer` (`community/` for `FAN_` or `hasCommunityImages`, else official CDN). */

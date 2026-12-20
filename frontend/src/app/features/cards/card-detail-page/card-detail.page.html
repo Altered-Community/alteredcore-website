@@ -40,9 +40,7 @@
             [attr.aria-pressed]="showArt()"
           >
             @if (isUnique() && !showArt()) {
-              @if (uniqueRenderCard(); as uc) {
-                <ac-unique-card [card]="uc" [locale]="cardLang()" [flavorText]="cardFlavorText()" [eager]="true" [decorative]="true" />
-              }
+              <ac-unique-card [card]="c" [locale]="cardLang()" [flavorText]="cardFlavorText()" [eager]="true" [decorative]="true" />
             } @else if (useLiveRenderer()) {
               @if (renderedCard(); as rc) {
                 <ac-rendered-card [card]="rc" [locale]="cardLang()" [eager]="true" [decorative]="true" />
@@ -446,7 +444,7 @@
                               [class.card-effect-gold]="part.gold"
                               role="img"
                               [attr.aria-label]="part.title"
-                              [style.font-size.em]="part.reminder ? part.scale * 0.9 : part.scale"
+                              [style.font-size.em]="part.reminder ? part.scale * 0.87 : part.scale"
                               [title]="part.title"
                             >{{ part.glyph }}</span>
                           }

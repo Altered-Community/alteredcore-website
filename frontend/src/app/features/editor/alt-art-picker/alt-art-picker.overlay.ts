@@ -10,7 +10,7 @@ import { formatAltArtConflict, type AltArtChoice } from '../../shared/domain/own
 import { AcButton } from '../../../ui/buttons';
 import { AcSegmented, type AcSegment } from '../../../ui/fields';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
-import { notEnoughCopies, printLabel, saveFailed } from '../alt-art-labels';
+import { notEnoughCopies, printLabel, saveFailed } from '../../shared/domain/alt-art-labels';
 
 /** Where a choice of the brush applies: this deck only (its overrides) or every deck (the player's preferences). */
 export type AltArtScope = 'deck' | 'global';
@@ -126,9 +126,10 @@ export class AltArtPickerOverlay {
 
   /** Card `rank` takes illustration `reference` in this deck, its copies too. */
   protected choose(reference: string, rank: number): void {
+    const choice = this.choice();
     const ranks = this.ranks();
     if (this.scope() === 'deck' && rank >= this.copies()) return;
-    if (rank < 0 || rank >= ranks.length || ranks[rank] === reference || this.saving()) return;
+    if (rank < 0 || rank >= ranks.length || ranks[rank] === reference || !canRank(choice, ranks, rank, reference) || this.saving()) return;
     this.error.set(null);
     this.saving.set(true);
     this.data

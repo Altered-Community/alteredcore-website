@@ -1,12 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { AcUniqueSnapshot } from '../../../ui/metier/unique-card/unique-snapshot';
+import { AcCardSnapshot } from './card-snapshot.service';
 
-describe('AcUniqueSnapshot', () => {
+describe('AcCardSnapshot', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('defers URL.revokeObjectURL() for evicted entries while refCount > 0 and revokes once released', async () => {
-    const service = TestBed.inject(AcUniqueSnapshot);
+    const service = TestBed.inject(AcCardSnapshot);
     let seq = 0;
     const drawSpy = vi
       .spyOn(service as unknown as { draw: (node: HTMLElement) => Promise<string | null> }, 'draw')

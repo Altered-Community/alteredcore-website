@@ -1,3 +1,4 @@
+import { untracked } from '@angular/core';
 import type { CardRenderData, CardRenderOptions } from '@ac/card-renderer';
 import {
   ensureCardFontsLoaded,
@@ -10,11 +11,12 @@ export interface MountCardStageOptions {
   locale: string;
   eager: boolean;
   footerCredit?: string;
+  onArtStatus?: (status: 'loaded' | 'fallback') => void;
 }
 
 /**
  * Mounts a live `@ac/card-renderer` face into an Angular host stage container using
- * bootstrap CDN/asset origins and uniform full-bleed positioning.
+ * bootstrap CDN/asset origins (read untracked so unrelated bootstrap state updates never remount cards).
  */
 export function mountRenderedCardStage(
   container: HTMLElement,
@@ -23,9 +25,12 @@ export function mountRenderedCardStage(
   cardData: CardRenderData,
   options: MountCardStageOptions,
 ): RenderedCardHandle {
-  const assetsBaseUrl = bootstrap.siteUrl('/assets/card-renderer');
-  const cdnUrl = bootstrap.cdnUrl() || undefined;
-  const communityCdnUrl = bootstrap.services().communityCdn?.replace(/\/+$/, '') || cdnUrl;
+  const { assetsBaseUrl, cdnUrl, communityCdnUrl } = untracked(() => {
+    const assetsBase = bootstrap.siteUrl('/assets/card-renderer');
+    const cdn = bootstrap.cdnUrl() || undefined;
+    const community = bootstrap.services().communityCdn?.replace(/\/+$/, '') || cdn;
+    return { assetsBaseUrl: assetsBase, cdnUrl: cdn, communityCdnUrl: community };
+  });
 
   const renderOpts: CardRenderOptions = {
     locale: options.locale,
@@ -34,6 +39,7 @@ export function mountRenderedCardStage(
     communityCdnUrl,
     eager: options.eager,
     qrNonce: false,
+    ...(options.onArtStatus ? { onArtStatus: options.onArtStatus } : {}),
   };
   if (options.footerCredit !== undefined) {
     renderOpts.footerCredit = options.footerCredit;
@@ -58,8 +64,8 @@ export async function waitForRenderedCardReady(
   bootstrap: SiteBootstrapService,
   isAlive: () => boolean,
 ): Promise<boolean> {
-  const assetsBaseUrl = bootstrap.siteUrl('/assets/card-renderer');
-  await ensureCardFontsLoaded(assetsBaseUrl);
+  const assetsBaseUrl = untracked(() => bootstrap.siteUrl('/assets/card-renderer'));
+  await ensureCardFontsLoaded(assetsBaseUrl, doc);
   if (handle) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([

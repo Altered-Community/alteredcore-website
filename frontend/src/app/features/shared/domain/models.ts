@@ -30,12 +30,7 @@ export type {
   RarityRef,
 };
 
-export interface Card extends BaseCard {
-  /** Hero Reserve zone slot capacity (usually 2; emitted by unified search & CardApi). */
-  reserve?: number | null;
-  /** Hero Landmark zone slot capacity (2 or 3 for 3-landmark heroes; emitted by unified search & CardApi). */
-  permanent?: number | null;
-}
+export type Card = BaseCard;
 
 export interface HeroGroup {
   slug: string;

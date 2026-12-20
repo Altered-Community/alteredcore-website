@@ -211,4 +211,42 @@ describe('OwnershipApiService', () => {
     await expect(lastValueFrom(unconfigured.setAltArtPreference({ familyId: 1, faction: 'AX', rarity: 'C' }, []))).rejects.toThrow();
     await expect(lastValueFrom(unconfigured.historyDetail(1))).rejects.toThrow();
   });
+
+  it('invalidates alt-art cache after openBooster() and skips negative-caching failed fallback chunks', async () => {
+    const firstP = lastValueFrom(api.altArtChoices(['ALT_EOLE_B_AX_02_C']));
+    http.expectOne('/api/v1/services/ownership/api/alt-arts/resolve-references').flush([]);
+    http
+      .expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/resolve-references' && (r.body as string[]).includes('ALT_CORE_B_AX_02_C'))
+      .flush('err', { status: 503, statusText: 'Unavailable' });
+    expect(await firstP).toEqual({});
+
+    // Retry must hit the network again because fallback failed.
+    const secondP = lastValueFrom(api.altArtChoices(['ALT_EOLE_B_AX_02_C']));
+    http.expectOne('/api/v1/services/ownership/api/alt-arts/resolve-references').flush([]);
+    http
+      .expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/resolve-references' && (r.body as string[]).includes('ALT_CORE_B_AX_02_C'))
+      .flush([{ reference: 'ALT_CORE_B_AX_02_C', familyId: 22, faction: 'AX', rarity: 'C' }]);
+    http.expectOne('/api/v1/services/ownership/api/alt-arts/options').flush([
+      {
+        familyId: 22,
+        faction: 'AX',
+        rarity: 'C',
+        options: [{ reference: 'ALT_CORE_B_AX_02_C', ownedQuantity: null }],
+        slots: [{ slotIndex: 1, reference: 'ALT_CORE_B_AX_02_C' }],
+      },
+    ]);
+    expect((await secondP)['ALT_EOLE_B_AX_02_C']?.family.familyId).toBe(22);
+
+    // openBooster() must invalidate cached choices.
+    const openP = lastValueFrom(api.openBooster('core', 1));
+    http.expectOne('/api/v1/services/ownership/api/boosters/core/open?locale=fr').flush([]);
+    await openP;
+
+    const afterOpenP = lastValueFrom(api.altArtChoices(['ALT_EOLE_B_AX_02_C']));
+    http.expectOne('/api/v1/services/ownership/api/alt-arts/resolve-references').flush([]);
+    http
+      .expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/resolve-references' && (r.body as string[]).includes('ALT_CORE_B_AX_02_C'))
+      .flush([]);
+    expect(await afterOpenP).toEqual({});
+  });
 });

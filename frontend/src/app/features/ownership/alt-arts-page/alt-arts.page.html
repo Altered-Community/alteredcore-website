@@ -158,7 +158,7 @@
                                 class="ac-key ac-key--sm"
                                 [attr.aria-pressed]="slot.reference === opt.reference"
                                 [attr.aria-label]="slot.reference === opt.reference ? tokenSelectedLabel : tokenSelectLabel"
-                                [disabled]="isSlotDisabled(f, optData, opt, slot)"
+                                [disabled]="isSlotDisabled(f, opt, slot)"
                                 (click)="pickSlot(f, slot.slotIndex, opt.reference)"
                               >
                                 <span class="ac-key__label">{{ slot.reference === opt.reference ? tokenSelectedLabel : tokenSelectLabel }}</span>
@@ -169,7 +169,7 @@
                                 class="ac-key ac-key--sm"
                                 [attr.aria-pressed]="slot.reference === opt.reference"
                                 [attr.aria-label]="cardSlotLabel(slot.slotIndex)"
-                                [disabled]="isSlotDisabled(f, optData, opt, slot)"
+                                [disabled]="isSlotDisabled(f, opt, slot)"
                                 (click)="pickSlot(f, slot.slotIndex, opt.reference)"
                               >
                                 <span class="ac-key__num">{{ slot.slotIndex }}</span>

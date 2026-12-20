@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import type { Card } from '../card-models';
-import { AcUniqueSnapshot } from './unique-snapshot';
+import { AcCardSnapshot } from '../rendered-card/card-snapshot.service';
 import { AcCardTile } from '../card-tile/card-tile';
 import { AcUniqueCard } from './unique-card';
 
@@ -86,7 +86,7 @@ describe('AcUniqueCard', () => {
       release: (key: string) => released.push(key),
       snapshot: async (key: string) => `blob:${key.slice(0, 8)}`,
     };
-    TestBed.configureTestingModule({ providers: [{ provide: AcUniqueSnapshot, useValue: stub }] });
+    TestBed.configureTestingModule({ providers: [{ provide: AcCardSnapshot, useValue: stub }] });
     const fixture = TestBed.createComponent(AcUniqueCard);
     fixture.componentRef.setInput('card', unique);
     fixture.componentRef.setInput('eager', true);
@@ -176,7 +176,7 @@ describe('AcCardTile with a unique', () => {
       snapshot: async (key: string) => `blob:${key.slice(0, 8)}`,
       snapshotBlob: async () => new Blob(['png'], { type: 'image/png' }),
     };
-    TestBed.configureTestingModule({ providers: [{ provide: AcUniqueSnapshot, useValue: stub }] });
+    TestBed.configureTestingModule({ providers: [{ provide: AcCardSnapshot, useValue: stub }] });
     const fixture = TestBed.createComponent(AcUniqueCard);
     fixture.componentRef.setInput('card', unique);
     fixture.componentRef.setInput('decorative', true);
@@ -204,6 +204,68 @@ describe('AcCardTile with a unique', () => {
 
       const blob = await fixture.componentInstance.captureBlob();
       expect(blob).toBeInstanceOf(Blob);
+    } finally {
+      (fixture.nativeElement as HTMLElement).remove();
+    }
+  });
+
+  it('suppresses snapshotting when snapshotEnabled is false', async () => {
+    const acquired: string[] = [];
+    const stub = {
+      preload: () => undefined,
+      acquire: (key: string) => acquired.push(key),
+      release: () => undefined,
+      snapshot: async (key: string) => `blob:${key.slice(0, 8)}`,
+      snapshotBlob: async () => null,
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: AcCardSnapshot, useValue: stub }] });
+    const fixture = TestBed.createComponent(AcUniqueCard);
+    fixture.componentRef.setInput('card', unique);
+    fixture.componentRef.setInput('eager', true);
+    fixture.componentRef.setInput('snapshotEnabled', false);
+    document.body.appendChild(fixture.nativeElement as HTMLElement);
+    try {
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const img = host.querySelector<HTMLImageElement>('.ac-card-art-img')!;
+      Object.defineProperty(img, 'complete', { value: true, configurable: true });
+      Object.defineProperty(img, 'naturalWidth', { value: 100, configurable: true });
+      img.dispatchEvent(new Event('load'));
+      host.dispatchEvent(new Event('pointerenter'));
+      host.dispatchEvent(new Event('pointerdown'));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(acquired).toEqual([]);
+    } finally {
+      (fixture.nativeElement as HTMLElement).remove();
+    }
+  });
+
+  it('refuses to snapshot when art fell back to the placeholder logo', async () => {
+    const acquired: string[] = [];
+    const stub = {
+      preload: () => undefined,
+      acquire: (key: string) => acquired.push(key),
+      release: () => undefined,
+      snapshot: async (key: string) => `blob:${key.slice(0, 8)}`,
+      snapshotBlob: async () => null,
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: AcCardSnapshot, useValue: stub }] });
+    const fixture = TestBed.createComponent(AcUniqueCard);
+    fixture.componentRef.setInput('card', unique);
+    document.body.appendChild(fixture.nativeElement as HTMLElement);
+    try {
+      fixture.detectChanges();
+      const host = fixture.nativeElement as HTMLElement;
+      const img = host.querySelector<HTMLImageElement>('.ac-card-art-img')!;
+      // Exhaust all fallback URLs so onArtStatus('fallback') fires.
+      for (let i = 0; i < 10; i++) {
+        img.dispatchEvent(new Event('error'));
+      }
+      Object.defineProperty(img, 'complete', { value: true, configurable: true });
+      Object.defineProperty(img, 'naturalWidth', { value: 100, configurable: true });
+      host.dispatchEvent(new Event('pointerdown'));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(acquired).toEqual([]);
     } finally {
       (fixture.nativeElement as HTMLElement).remove();
     }

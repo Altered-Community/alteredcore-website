@@ -42,20 +42,7 @@
             [attr.aria-label]="zoomLabel(c.name || c.ref)"
             (click)="openZoom(c)"
           >
-            @if (isUnique(c.ref)) {
-              <ac-unique-card [card]="resolveCard(c)" />
-            } @else if (renderedCardFor(c); as rc) {
-              <ac-rendered-card [card]="rc" [locale]="locale" [decorative]="true" />
-            } @else {
-              <ac-card-art
-                [reference]="c.ref"
-                [hasCommunityImages]="!!resolveCard(c).hasCommunityImages"
-                [imageVersion]="resolveCard(c).imageVersion ?? 0"
-                [neutral]="true"
-                (imageLoaded)="onArtLoaded(c)"
-                (imageMissing)="onArtMissing(c)"
-              />
-            }
+            <ac-card-face [card]="resolveCard(c)" [locale]="locale" [neutral]="true" [decorative]="true" />
           </button>
           @if (c.qty > 1) {
             <figcaption class="vote-card-qty">×{{ c.qty }}</figcaption>

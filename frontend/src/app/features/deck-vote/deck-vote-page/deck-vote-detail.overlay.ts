@@ -2,17 +2,12 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
-import { AcCardArt } from '../../../ui/metier/card-art/card-art';
-import { PrintedImageAvailability } from '../../../ui/metier/card-art/printed-image-availability';
-import { canLiveRenderCard, toCardRenderData } from '../../../ui/metier/rendered-card/card-render-data';
-import { AcRenderedCard } from '../../../ui/metier/rendered-card/rendered-card';
-import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
+import { AcCardFace } from '../../../ui/metier/card-face/card-face';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
-import { isUniqueReference } from '../../shared/domain/card-art';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import type { Card } from '../../shared/domain/models';
 
@@ -90,7 +85,7 @@ export function cardTypeLabel(raw: string): string {
 
 @Component({
   selector: 'app-deck-vote-detail-overlay',
-  imports: [AcButton, AcIcon, AcCardArt, AcRenderedCard, AcUniqueCard],
+  imports: [AcButton, AcIcon, AcCardFace],
   host: { class: 'ac-overlay-content' },
   templateUrl: './deck-vote-detail.overlay.html',
   styleUrl: './deck-vote-detail.overlay.scss',
@@ -99,7 +94,6 @@ export class DeckVoteDetailOverlay {
   private readonly ref = inject<AcOverlayRef<void, DeckVoteDetailData>>(AcOverlayRef);
   private readonly overlay = inject(AcOverlayService);
   private readonly catalog = inject(CardCatalogService);
-  private readonly printedImages = inject(PrintedImageAvailability);
   private readonly destroyRef = inject(DestroyRef);
   private readonly features = inject(FeatureAccess, { optional: true });
 
@@ -110,10 +104,9 @@ export class DeckVoteDetailOverlay {
   );
   protected readonly difficultyText = difficultyLabel(this.data.deck.difficulty);
   protected readonly cardGroups = groupCardsByType(this.data.deck.cards);
-  private readonly hydratedUniques = signal<ReadonlyMap<string, Card>>(new Map());
-  private readonly missingPrinted = signal<ReadonlySet<string>>(new Set());
+  private readonly hydratedCards = signal<ReadonlyMap<string, Card>>(new Map());
   private readonly resolvedCards = computed<ReadonlyMap<string, Card>>(() => {
-    const hydrated = this.hydratedUniques();
+    const hydrated = this.hydratedCards();
     const out = new Map<string, Card>();
     for (const entry of this.data.deck.cards) {
       const key = entry.ref.trim().toUpperCase();
@@ -142,45 +135,9 @@ export class DeckVoteDetailOverlay {
         )
         .subscribe((cards) => {
           if (!cards.length) return;
-          this.hydratedUniques.set(new Map(cards.map((c) => [c.reference.trim().toUpperCase(), c])));
+          this.hydratedCards.set(new Map(cards.map((c) => [c.reference.trim().toUpperCase(), c])));
         });
     }
-  }
-
-  protected renderedCardFor(entry: VoteDeckCardEntry) {
-    if (isUniqueReference(entry.ref)) return null;
-    const card = this.resolveCard(entry);
-    if (!canLiveRenderCard(card)) return null;
-    const key = entry.ref.trim().toUpperCase();
-    const missing =
-      this.missingPrinted().has(key) ||
-      this.printedImages.status(card.reference, this.locale, {
-        hasCommunityImages: card.hasCommunityImages,
-        imageVersion: card.imageVersion,
-      }) === 'missing';
-    return missing ? toCardRenderData(card, this.locale, { fallbackLocale: uiLocale() }) : null;
-  }
-
-  protected onArtLoaded(entry: VoteDeckCardEntry): void {
-    const card = this.resolveCard(entry);
-    this.printedImages.markAvailable(card.reference, this.locale, {
-      hasCommunityImages: card.hasCommunityImages,
-      imageVersion: card.imageVersion,
-    });
-  }
-
-  protected onArtMissing(entry: VoteDeckCardEntry): void {
-    const card = this.resolveCard(entry);
-    const key = entry.ref.trim().toUpperCase();
-    this.missingPrinted.update((prev) => new Set([...prev, key]));
-    this.printedImages.markMissing(card.reference, this.locale, {
-      hasCommunityImages: card.hasCommunityImages,
-      imageVersion: card.imageVersion,
-    });
-  }
-
-  protected isUnique(ref: string): boolean {
-    return isUniqueReference(ref);
   }
 
   protected resolveCard(entry: VoteDeckCardEntry): Card {

@@ -1,5 +1,6 @@
-import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, effect, inject, input, linkedSignal, output, signal, viewChild, type OnDestroy } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, inject, input, linkedSignal, output, signal, viewChild, type OnDestroy, type OnInit } from '@angular/core';
 import { cardBackUrl, cardImageSources } from '../card-art-urls';
+import type { Locale } from '../card-models';
 import { factionColor } from '../factions';
 import { cardLocale } from '../../../core/i18n/locale.service';
 
@@ -21,13 +22,15 @@ import { cardLocale } from '../../../core/i18n/locale.service';
   templateUrl: './card-art.html',
   styleUrl: './card-art.scss',
 })
-export class AcCardArt implements OnDestroy {
+export class AcCardArt implements OnInit, OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly viewport = inject(AcViewportLoader);
+  private readonly inputsReady = signal(false);
   /** Art starts downloading once the tile is ~1.5 screens from the viewport (or immediately when eager). */
   private readonly inView = signal(false);
   private observing = false;
   readonly reference = input.required<string>();
+  readonly locale = input<Locale | string | null>(null);
   readonly faction = input<string | null | undefined>(null);
   readonly placeholder = input($localize`:@@ui.cardArt.placeholder:Visuel de la carte`);
   readonly eager = input(false);
@@ -49,7 +52,7 @@ export class AcCardArt implements OnDestroy {
   private readonly chain = computed(
     () =>
       this.sources() ??
-      cardImageSources(this.reference(), cardLocale(), {
+      cardImageSources(this.reference(), (this.locale() as Locale | null) ?? cardLocale(), {
         hasCommunityImages: this.hasCommunityImages(),
         imageVersion: this.imageVersion(),
       }),
@@ -65,9 +68,9 @@ export class AcCardArt implements OnDestroy {
    * its src never fires `load` again (a unique whose card object is replaced once its effect arrives).
    */
   protected readonly loaded = linkedSignal({ source: this.src, computation: () => false });
-  private readonly _hasImage = signal(false);
-  /** True once a card/artwork image has successfully loaded and is ready to display or copy. */
-  readonly hasImage = this._hasImage.asReadonly();
+  private readonly loadedEmitted = linkedSignal({ source: this.src, computation: () => false });
+  /** True once a real card/artwork image (not `cardBackUrl()`) has successfully loaded. */
+  readonly hasImage = computed(() => this.inputsReady() && this.loaded() && !this.isFallbackUrl(this.src()));
   protected readonly tint = computed(() => factionColor(this.faction()));
   /** Eager art is in the first render: no frame of placeholder before it. */
   protected readonly visible = computed(() => this.eager() || this.inView());
@@ -83,8 +86,12 @@ export class AcCardArt implements OnDestroy {
   }
 
   constructor() {
-    effect(() => {
-      this._hasImage.set(this.loaded() && !this.isFallbackUrl(this.src()));
+    afterRenderEffect(() => {
+      const cur = this.src();
+      if (this.isFallbackUrl(cur) && !this.missingEmitted()) {
+        this.missingEmitted.set(true);
+        this.imageMissing.emit();
+      }
     });
     afterRenderEffect(() => {
       if (this.eager() || this.inView()) {
@@ -109,11 +116,15 @@ export class AcCardArt implements OnDestroy {
       if (!img || this.loaded() || !img.complete || !img.naturalWidth) return;
       this.instant.set(true);
       this.loaded.set(true);
-      if (!this.isFallbackUrl(this.src())) {
-        this._hasImage.set(true);
+      if (!this.isFallbackUrl(this.src()) && !this.loadedEmitted()) {
+        this.loadedEmitted.set(true);
         this.imageLoaded.emit();
       }
     });
+  }
+
+  ngOnInit(): void {
+    this.inputsReady.set(true);
   }
 
   ngOnDestroy(): void {
@@ -123,16 +134,13 @@ export class AcCardArt implements OnDestroy {
 
   protected onImgLoad(): void {
     this.loaded.set(true);
-    if (!this.isFallbackUrl(this.src())) {
-      this._hasImage.set(true);
+    if (!this.isFallbackUrl(this.src()) && !this.loadedEmitted()) {
+      this.loadedEmitted.set(true);
       this.imageLoaded.emit();
-    } else {
-      this._hasImage.set(false);
     }
   }
 
   next(): void {
-    this._hasImage.set(false);
     const nextIdx = this.attempt() + 1;
     this.attempt.set(nextIdx);
     const nextUrl = this.chain()[nextIdx] ?? null;
@@ -146,7 +154,7 @@ export class AcCardArt implements OnDestroy {
   async captureBlob(): Promise<Blob | null> {
     const img = this.img()?.nativeElement;
     const url = img?.currentSrc || this.src();
-    if (!url || !this.loaded()) return null;
+    if (!url || !this.hasImage()) return null;
 
     if (typeof fetch === 'function') {
       for (const init of [{ mode: 'cors' as const }, { mode: 'cors' as const, cache: 'reload' as const }]) {

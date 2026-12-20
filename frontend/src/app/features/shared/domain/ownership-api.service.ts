@@ -3,6 +3,7 @@ import { Service, effect, inject, untracked } from '@angular/core';
 import { EMPTY, Observable, Subject, catchError, expand, forkJoin, map, of, reduce, switchMap, tap, throwError } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { LruCache } from '../../../core/lru-cache';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { ALL_CARDS_SETS } from './card-filters';
 import { PROMO_SETS } from './card-vocabulary';
@@ -175,7 +176,7 @@ export class OwnershipApiService {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly auth = inject(AuthSession);
-  private readonly choiceCache = new Map<string, AltArtChoice | null>();
+  private readonly choiceCache = new LruCache<string, AltArtChoice | null>(ALT_ART_CACHE_MAX);
   private readonly preferenceSavedSubject = new Subject<AltArtPreferenceSaved>();
   /** Emits after a family's default alt-art preference is saved so open views stay synchronized. */
   readonly preferenceSaved$ = this.preferenceSavedSubject.asObservable();
@@ -204,12 +205,7 @@ export class OwnershipApiService {
   }
 
   private setCacheEntry(ref: string, choice: AltArtChoice | null): void {
-    this.choiceCache.delete(ref);
     this.choiceCache.set(ref, choice);
-    if (this.choiceCache.size > ALT_ART_CACHE_MAX) {
-      const oldest = this.choiceCache.keys().next().value;
-      if (oldest !== undefined) this.choiceCache.delete(oldest);
-    }
   }
 
   /**
@@ -270,12 +266,22 @@ export class OwnershipApiService {
           chunks.push(candidateKeys.slice(i, i + FALLBACK_CHUNK_SIZE));
         }
 
+        const failedOriginals = new Set<string>();
         const resolveFallback$: Observable<Map<string, AltArtFamily>> = chunks.length
           ? forkJoin(
               chunks.map((chunk) =>
                 this.http
                   .post<RawResolvedReference[]>(`${base}/api/alt-arts/resolve-references`, chunk)
-                  .pipe(catchError(() => of<RawResolvedReference[]>([]))),
+                  .pipe(
+                    catchError(() => {
+                      for (const candidate of chunk) {
+                        for (const origRef of candidateToOriginal.get(candidate) ?? []) {
+                          failedOriginals.add(origRef);
+                        }
+                      }
+                      return of<RawResolvedReference[]>([]);
+                    }),
+                  ),
               ),
             ).pipe(
               map((batches) => {
@@ -307,7 +313,9 @@ export class OwnershipApiService {
             }
             if (!groupKeys.length) {
               if (reqGen === this.cacheGen) {
-                for (const ref of toFetch) this.setCacheEntry(ref, null);
+                for (const ref of toFetch) {
+                  if (!failedOriginals.has(ref)) this.setCacheEntry(ref, null);
+                }
               }
               return of(cachedOut);
             }
@@ -321,7 +329,13 @@ export class OwnershipApiService {
                   if (options?.options?.length) fetched[ref] = { family, options };
                 }
                 if (reqGen === this.cacheGen) {
-                  for (const ref of toFetch) this.setCacheEntry(ref, fetched[ref] ?? null);
+                  for (const ref of toFetch) {
+                    if (fetched[ref]) {
+                      this.setCacheEntry(ref, fetched[ref]);
+                    } else if (!failedOriginals.has(ref)) {
+                      this.setCacheEntry(ref, null);
+                    }
+                  }
                   for (const choice of Object.values(fetched)) {
                     for (const o of choice.options.options) this.setCacheEntry(o.reference, choice);
                   }
@@ -444,6 +458,7 @@ export class OwnershipApiService {
     return this.http
       .post<RawOpenedCard[]>(`${this.baseUrl}/api/boosters/${encodeURIComponent(boosterTypeKey)}/open`, { quantity }, { params })
       .pipe(
+        tap(() => this.invalidateAltArtCache()),
         map((cards) =>
           (Array.isArray(cards) ? cards : []).map((c) => ({
             ...c,

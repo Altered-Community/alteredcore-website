@@ -3,6 +3,7 @@ import { Service, inject } from '@angular/core';
 import { Observable, catchError, finalize, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, throwError, toArray } from 'rxjs';
 import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { LruCache } from '../../../core/lru-cache';
 import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeCollectorNumber, looksLikeReference, toSuggestions } from './card-suggestions';
 import { ICONS, richText } from './card-text';
@@ -47,53 +48,6 @@ const BATCH_CONCURRENCY = 4;
 const MAX_HERO_PAGES = 20;
 /** Unified search pages are replayed for at most this long, so a (un)publication shows up within a minute. */
 const UNIFIED_CACHE_TTL_MS = 60_000;
-
-/**
- * Bounded LRU cache shared across search, legacy fallback, subtype facets, and hydrated unique faces.
- * With `ttlMs > 0`, entries expire that long after being set (reads past the TTL miss and evict).
- */
-class LruCache<K, V> {
-  private readonly entries = new Map<K, { value: V; at: number }>();
-  constructor(
-    private readonly capacity: number,
-    private readonly ttlMs = 0,
-  ) {}
-
-  has(key: K): boolean {
-    return this.fresh(key) !== undefined;
-  }
-
-  get(key: K): V | undefined {
-    const hit = this.fresh(key);
-    if (hit === undefined) return undefined;
-    this.entries.delete(key);
-    this.entries.set(key, hit);
-    return hit.value;
-  }
-
-  set(key: K, value: V): void {
-    this.entries.delete(key);
-    this.entries.set(key, { value, at: Date.now() });
-    if (this.entries.size > this.capacity) {
-      const oldest = this.entries.keys().next().value;
-      if (oldest !== undefined) this.entries.delete(oldest);
-    }
-  }
-
-  private fresh(key: K): { value: V; at: number } | undefined {
-    const hit = this.entries.get(key);
-    if (hit === undefined) return undefined;
-    if (this.ttlMs > 0 && Date.now() - hit.at >= this.ttlMs) {
-      this.entries.delete(key);
-      return undefined;
-    }
-    return hit;
-  }
-
-  delete(key: K): void {
-    this.entries.delete(key);
-  }
-}
 
 /** CardV2 of `/api/v2/search` and `/api/v2/card/{reference}`: locale maps keyed `fr_FR`, `en_US`… */
 interface CardV2 {
@@ -332,6 +286,9 @@ export class CardCatalogService {
   }
 
   private fetchByReference(norm: string, locale: string, reminders: ReminderMode): Observable<Card> {
+    if (!this.cardApiBaseUrl && !this.baseUrl) {
+      return throwError(() => new Error('No card API configured'));
+    }
     const unified$ = (): Observable<Card> =>
       this.http.get<CardV2>(`${this.baseUrl}/api/v2/card/${encodeURIComponent(norm)}`).pipe(map(toCard));
     if (!this.cardApiBaseUrl && this.baseUrl) return unified$();
@@ -1075,7 +1032,7 @@ function normalizeSiblingPrint(c: CardGroupPrint, groupRarity?: { reference?: st
     rarity,
     variation: c.variation || inferPrintVariation(c.reference),
     ...(c.collectorNumberFormatedId ? { collectorNumberFormatedId: c.collectorNumberFormatedId } : {}),
-    ...(c.hasCommunityImages ? { hasCommunityImages: true } : {}),
+    ...(typeof c.hasCommunityImages === 'boolean' ? { hasCommunityImages: c.hasCommunityImages } : {}),
     ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
   };
 }
@@ -1188,7 +1145,7 @@ export function toCard(c: CardV2): Card {
     isBanned: c.isBanned,
     isErrated: c.isErrated,
     isSuspended: c.isSuspended,
-    ...(c.hasCommunityImages ? { hasCommunityImages: true } : {}),
+    ...(typeof c.hasCommunityImages === 'boolean' ? { hasCommunityImages: c.hasCommunityImages } : {}),
     ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
     gameplayFormat: c.legalFormats?.map((f) => f.toUpperCase()),
   };

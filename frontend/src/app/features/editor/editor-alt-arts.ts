@@ -2,7 +2,7 @@ import { DestroyRef, Service, computed, effect, inject, signal, untracked } from
 import { EMPTY, Subject, type Observable, filter, map, merge, of, switchMap, take, tap } from 'rxjs';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../core/auth/auth.service';
-import { basePrint, familyCopies, familyPrints, preferenceSlots, withRanks } from '../shared/domain/alt-art-defaults';
+import { basePrint, familyCopies, familyPrints, isFoilerCard, preferenceSlots, withRanks } from '../shared/domain/alt-art-defaults';
 import { DeckStore, displayName } from '../shared/domain/deck-store';
 import { isUniqueReference } from '../shared/domain/card-art';
 import { storedFlag } from '../../core/stored-flag';
@@ -130,20 +130,22 @@ export class EditorAltArts implements DeckAltArts {
     });
   }
 
-  /** Asks the families of `refs` not asked yet (search results, deck lines). Uniques never have alt arts. */
+  /** Asks the families of `refs` not asked yet (search results, deck lines). Uniques and Foilers never have alt arts. */
   request(refs: readonly string[]): void {
     if (!this.enabled()) return;
+    const foilerRefs = new Set(this.deck.lines().filter((l) => isFoilerCard(l.card)).map((l) => l.card.reference));
+    const isExcluded = (r: string) => isUniqueReference(r) || foilerRefs.has(r) || isFoilerCard({ reference: r });
     const unasked = [...new Set(refs)].filter((r) => !this.asked.has(r));
-    const uniqueRefs = unasked.filter(isUniqueReference);
-    if (uniqueRefs.length) {
-      uniqueRefs.forEach((r) => this.asked.add(r));
+    const skippedRefs = unasked.filter(isExcluded);
+    if (skippedRefs.length) {
+      skippedRefs.forEach((r) => this.asked.add(r));
       this.known.update((m) => {
         const next = new Map(m);
-        for (const r of uniqueRefs) next.set(r, null);
+        for (const r of skippedRefs) next.set(r, null);
         return next;
       });
     }
-    const missing = unasked.filter((r) => !isUniqueReference(r));
+    const missing = unasked.filter((r) => !isExcluded(r));
     for (let i = 0; i < missing.length; i += CHUNK) {
       const chunk = missing.slice(i, i + CHUNK);
       const requestDeckId = this.deck.deckId();
@@ -330,7 +332,12 @@ export class EditorAltArts implements DeckAltArts {
     const targetDeckId = this.deck.deckId();
     return this.ownership.setAltArtPreference(choice.family, [...cards]).pipe(
       tap(() => {
-        this.setPreferences(choice, withRanks(choice, cards));
+        // `preferenceSaved$` already updates `known` synchronously when emitted; only update if not subscribed / unchanged.
+        const cur = this.choiceFor(card.reference);
+        const curSlots = cur ? preferenceSlots(cur) : [];
+        if (curSlots.length !== cards.length || !curSlots.every((r, i) => r === cards[i])) {
+          this.setPreferences(choice, withRanks(choice, cards));
+        }
         if (this.deck.deckId() === targetDeckId) {
           this.deck.pinPrints(card, this.choiceFor(card.reference), this.members(choice), []);
         }

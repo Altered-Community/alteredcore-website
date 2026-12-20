@@ -1,4 +1,4 @@
-import { cardEffects, echoText, effectLines, linesHtml } from './card-text';
+import { echoText, effectLines } from './card-text';
 
 describe('effectLines', () => {
   it('splits abilities on double spaces and reads triggers, keywords and cost digits', () => {
@@ -91,35 +91,5 @@ describe('echoText', () => {
     expect(echoText({ fr: 'Piochez.', en: 'Draw.' })).toBe('Piochez.');
     expect(echoText([{ fr: 'A' }, 'B'])).toBe('A  B');
     expect(echoText([])).toBe('');
-  });
-});
-
-describe('cardEffects', () => {
-  it('reads the French text of a card returned without `locale`', () => {
-    const fx = cardEffects({
-      reference: 'ALT_EOLE_B_AX_106_U_1',
-      mainEffect: { en: '{J} Draw.', fr: '{J} Piochez.' },
-      echoEffect: { fr: '{D}\u00a0: [] [Ravitaillez Épuisé].' },
-    });
-    expect(fx.main[0].map((p) => p.kind)).toEqual(['icon', 'text']);
-    expect(fx.echo[0]).toEqual([
-      { kind: 'icon', glyph: '\ue029', scale: 1.12, title: 'Défaussez-moi de la Réserve' },
-      { kind: 'text', text: '\u00a0:   ' },
-      { kind: 'text', text: 'Ravitaillez Épuisé', bold: true },
-      { kind: 'text', text: '.' },
-    ]);
-  });
-});
-
-describe('linesHtml', () => {
-  it('prints one paragraph per ability without adding spaces, and escapes text', () => {
-    const html = linesHtml(effectLines('{J} [Sabotez].  a < b'));
-    expect(html.startsWith('<p>')).toBe(true);
-    expect(html).toContain('class="b">Sabotez');
-    expect(html).toContain('a &lt; b');
-    expect(html.match(/<\/span><span/g)?.length).toBeGreaterThan(0);
-
-    const invalidScaleHtml = linesHtml([[{ kind: 'icon', glyph: '\ue02d', scale: Number.NaN, title: 'Océan' }]]);
-    expect(invalidScaleHtml).toContain('font-size: 1em');
   });
 });

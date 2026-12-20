@@ -8,19 +8,15 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { extractApiError } from '../../../core/http/api-error';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { matchesSearch } from '../../../core/text-search';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcSelect, AcTextValue, type AcOption } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
-import { AcCardArt } from '../../../ui/metier/card-art/card-art';
-import { PrintedImageAvailability } from '../../../ui/metier/card-art/printed-image-availability';
+import { AcCardFace } from '../../../ui/metier/card-face/card-face';
 import { factionColor, factionName } from '../../../ui/metier/factions';
-import { canLiveRenderCard, toCardRenderData } from '../../../ui/metier/rendered-card/card-render-data';
-import { AcRenderedCard } from '../../../ui/metier/rendered-card/rendered-card';
-import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { heroPortraitUrl, isUniqueReference } from '../../shared/domain/card-art';
@@ -84,7 +80,7 @@ const HERO_TOP_COUNT = 6;
 
 @Component({
   selector: 'app-tournament-detail-page',
-  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardArt, AcRenderedCard, AcUniqueCard, AcSelect, AcTextValue],
+  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardFace, AcSelect, AcTextValue],
   templateUrl: './tournament-detail.page.html',
   styleUrl: './tournament-detail.page.scss',
 })
@@ -93,7 +89,6 @@ export class TournamentDetailPage {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
   private readonly catalog = inject(CardCatalogService);
-  private readonly printedImages = inject(PrintedImageAvailability);
   private readonly decksApi = inject(DecksApiService);
   private readonly overlay = inject(AcOverlayService);
   protected readonly features = inject(FeatureAccess);
@@ -117,8 +112,7 @@ export class TournamentDetailPage {
 
   /** Hydrated cards from `CardCatalogService.batch()`, keyed by uppercase card reference. */
   protected readonly cardMap = signal<ReadonlyMap<string, Card>>(new Map());
-  protected readonly locale = computed(() => cardLocale());
-  private readonly missingPrinted = signal<ReadonlySet<string>>(new Set());
+  protected readonly locale = cardLocale();
   private readonly requestedRefs = new Set<string>();
 
   protected readonly searchPh = $localize`:@@tournament.searchPh:Rechercher un joueur…`;
@@ -378,36 +372,6 @@ export class TournamentDetailPage {
 
   protected zoomAriaLabel(name: string): string {
     return $localize`:@@ui.cardTile.zoom:Agrandir ${name}:name:`;
-  }
-
-  protected renderedCardFor(card: Card) {
-    if (isUniqueReference(card.reference)) return null;
-    if (!canLiveRenderCard(card)) return null;
-    const key = card.reference.trim().toUpperCase();
-    const loc = this.locale();
-    const missing =
-      this.missingPrinted().has(key) ||
-      this.printedImages.status(card.reference, loc, {
-        hasCommunityImages: card.hasCommunityImages,
-        imageVersion: card.imageVersion,
-      }) === 'missing';
-    return missing ? toCardRenderData(card, loc, { fallbackLocale: uiLocale() }) : null;
-  }
-
-  protected onCardArtLoaded(card: Card): void {
-    this.printedImages.markAvailable(card.reference, this.locale(), {
-      hasCommunityImages: card.hasCommunityImages,
-      imageVersion: card.imageVersion,
-    });
-  }
-
-  protected onCardArtMissing(card: Card): void {
-    const key = card.reference.trim().toUpperCase();
-    this.missingPrinted.update((prev) => new Set([...prev, key]));
-    this.printedImages.markMissing(card.reference, this.locale(), {
-      hasCommunityImages: card.hasCommunityImages,
-      imageVersion: card.imageVersion,
-    });
   }
 
   protected onFactionChange(value: string): void {

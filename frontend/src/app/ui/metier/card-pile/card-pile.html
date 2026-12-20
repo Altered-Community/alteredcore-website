@@ -1,18 +1,5 @@
 <ng-template #face let-reference>
-  @if (unique()) {
-    <ac-unique-card [card]="card()" />
-  } @else if (renderedCardFor(reference); as rc) {
-    <ac-rendered-card [card]="rc" [locale]="locale()" [decorative]="true" />
-  } @else {
-    <ac-card-art
-      [reference]="reference"
-      [hasCommunityImages]="!!card().hasCommunityImages && reference === card().reference"
-      [imageVersion]="reference === card().reference ? (card().imageVersion ?? 0) : 0"
-      [neutral]="true"
-      (imageLoaded)="onArtLoaded(reference)"
-      (imageMissing)="onArtMissing(reference)"
-    />
-  }
+  <ac-card-face [card]="card()" [reference]="reference" [locale]="locale" [neutral]="true" [decorative]="true" />
 </ng-template>
 <button type="button" class="stack" aria-haspopup="dialog" [attr.aria-label]="zoomLabel()" [style.--copies]="behind().length" (click)="zoom.emit()">
   @for (l of layers(); track l.i) {

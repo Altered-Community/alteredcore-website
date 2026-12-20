@@ -3,12 +3,12 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { AuthService } from '../../../core/auth/auth.service';
 import { initRuntimeBootstrap, resetRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
-import { CardCatalogService } from '../../shared/domain/card-catalog.service';
+import { CardCatalogService, type CardGroupLore, type CardGroupPrint, type CardGroupRuling } from '../../shared/domain/card-catalog.service';
 import { defaultFilters } from '../../shared/domain/card-filters';
 import { CollectionService } from '../../shared/domain/collection.service';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
@@ -1521,8 +1521,9 @@ describe('CardDetailPage', () => {
     vi.stubGlobal('ClipboardItem', FakeClipboardItem);
     const prevClipboard = navigator.clipboard;
     Object.defineProperty(navigator, 'clipboard', { value: { write }, configurable: true });
-    const pngBlob = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(pngBlob, { status: 200, headers: { 'Content-Type': 'image/png' } }));
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(new Uint8Array([137, 80, 78, 71]), { status: 200, headers: { 'Content-Type': 'image/png' } }),
+    );
 
     try {
       TestBed.configureTestingModule({
@@ -1910,7 +1911,7 @@ describe('CardDetailPage', () => {
     expect(el.querySelector('ac-rendered-card')).toBeNull();
   });
 
-  it('rolls printedUnavailable back when the Expert refetch after a missing hero image fails', async () => {
+  it('keeps printedUnavailable true when the Expert refetch after a missing hero image fails (no ping-pong loop)', async () => {
     const card: Card = {
       reference: 'ALT_CORE_B_AX_04_C',
       name: { fr: 'Élémentaire de Kelon' },
@@ -1932,7 +1933,7 @@ describe('CardDetailPage', () => {
     await settle(fixture);
 
     expect(byReference).toHaveBeenLastCalledWith(card.reference, 'fr', 'expert');
-    expect(comp.printedUnavailable()).toBe(false);
+    expect(comp.printedUnavailable()).toBe(true);
     expect(comp.card()?.reference).toBe(card.reference);
     expect(comp.toast()).toBe('Une erreur est survenue.');
   });
@@ -2228,5 +2229,238 @@ describe('CardDetailPage', () => {
     expect(tiles).toHaveLength(2);
     expect(tiles.some((t) => t.includes('Au-delà des Portes QA'))).toBe(true);
     expect(tiles.some((t) => t.includes('Au-delà des portes'))).toBe(true);
+  });
+
+  it('tombstones failed sibling expert fetches so CD never retries infinitely', async () => {
+    const byRefCalls: string[] = [];
+    const baseCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Automate', en: 'Automaton' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainCost: 2,
+      recallCost: 2,
+      forestPower: 2,
+      mountainPower: 1,
+      oceanPower: 1,
+      mainEffect: { fr: '{H} Piochez.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const siblingRef = 'ALT_CORE_A_AX_04_R2';
+    const siblingPrint: CardGroupPrint = {
+      reference: siblingRef,
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+      rarity: { reference: 'RARE' },
+      variation: 'alt-art',
+    };
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: (ref: string, _lang: string, reminders?: string) => {
+              byRefCalls.push(`${ref}:${reminders ?? 'printed'}`);
+              if (ref === siblingRef) return throwError(() => ({ status: 500 }));
+              return of(baseCard);
+            },
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([siblingPrint]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: baseCard.reference, card_lang: 'fr' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardDetailPage);
+    const comp = fixture.componentInstance as unknown as {
+      activeTab: { set: (v: string) => void };
+      onSiblingArtMissing: (pr: CardGroupPrint) => void;
+      siblingRenderedCard: (pr: CardGroupPrint) => unknown;
+    };
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 10));
+    comp.activeTab.set('prints');
+    fixture.detectChanges();
+    comp.onSiblingArtMissing(siblingPrint);
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+    expect(comp.siblingRenderedCard(siblingPrint)).toBeNull();
+    fixture.detectChanges();
+    expect(byRefCalls.filter((c) => c.startsWith(siblingRef))).toHaveLength(1);
+    fixture.destroy();
+  });
+
+  it('keeps printedUnavailable true when expert refetch fails after onHeroArtMissing (no ping-pong loop)', async () => {
+    const baseCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Automate', en: 'Automaton' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainCost: 2,
+      recallCost: 2,
+      forestPower: 2,
+      mountainPower: 1,
+      oceanPower: 1,
+      mainEffect: { fr: '{H} Piochez.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: (_ref: string, _lang: string, reminders?: string) =>
+              reminders === 'expert' ? throwError(() => ({ status: 500 })) : of(baseCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: baseCard.reference, card_lang: 'fr' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardDetailPage);
+    const comp = fixture.componentInstance as unknown as {
+      printedUnavailable: () => boolean;
+      onHeroArtMissing: () => void;
+    };
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 10));
+    comp.onHeroArtMissing();
+    await new Promise((r) => setTimeout(r, 20));
+    fixture.detectChanges();
+    expect(comp.printedUnavailable()).toBe(true);
+    fixture.destroy();
+  });
+
+  it('does not drop in-flight groupDetails when a reminder switch runs concurrently', async () => {
+    const baseCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Automate', en: 'Automaton' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainCost: 2,
+      recallCost: 2,
+      forestPower: 2,
+      mountainPower: 1,
+      oceanPower: 1,
+      mainEffect: { fr: '{H} Piochez.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const details$ = new Subject<{ rulings: CardGroupRuling[]; lore: CardGroupLore[]; prints: CardGroupPrint[] }>();
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: () => of(baseCard),
+            groupDetails: () => details$.asObservable(),
+            siblingPrints: () => of([]),
+          },
+        },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ ref: baseCard.reference, card_lang: 'fr' })) } },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardDetailPage);
+    const comp = fixture.componentInstance as unknown as {
+      rulings: () => CardGroupRuling[];
+      switchReminderMode: (mode: 'printed' | 'beginner' | 'expert') => void;
+    };
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 10));
+    comp.switchReminderMode('expert');
+    await new Promise((r) => setTimeout(r, 10));
+    details$.next({
+      rulings: [{ id: '1', question: { fr: 'Q?' }, answer: { fr: 'R.' } }],
+      lore: [],
+      prints: [],
+    });
+    details$.complete();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(comp.rulings()).toHaveLength(1);
+    fixture.destroy();
+  });
+
+  it('rolls back ?reminders= URL query param when switching reminder mode fails', async () => {
+    const baseCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Automate', en: 'Automaton' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'C' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainCost: 2,
+      recallCost: 2,
+      forestPower: 2,
+      mountainPower: 1,
+      oceanPower: 1,
+      mainEffect: { fr: '{H} Piochez.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const qpm$ = new BehaviorSubject(convertToParamMap({ ref: baseCard.reference, card_lang: 'fr', reminders: 'printed' }));
+    const navigate = vi.fn().mockResolvedValue(true);
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        { provide: Router, useValue: { navigate, createUrlTree: vi.fn(), serializeUrl: vi.fn(() => ''), events: of() } },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference: (_ref: string, _lang: string, reminders?: string) =>
+              reminders === 'beginner' ? throwError(() => ({ status: 500 })) : of(baseCard),
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: qpm$.asObservable(),
+            get snapshot() {
+              return { queryParamMap: qpm$.value };
+            },
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 15));
+    qpm$.next(convertToParamMap({ ref: baseCard.reference, card_lang: 'fr', reminders: 'beginner' }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: expect.objectContaining({ reminders: 'printed' }),
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      }),
+    );
+    fixture.destroy();
   });
 });

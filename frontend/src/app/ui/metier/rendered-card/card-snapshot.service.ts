@@ -9,14 +9,13 @@ export const SNAPSHOT_HEIGHT = 1039;
 const CACHE_SIZE = 40;
 
 /**
- * PNG of a drawn unique card (`ac-unique-card`), so that "Copy image" / "Save image" give the whole card and not
- * its illustration alone: the face is a stack of the illustration, the frame and text, not one image.
- * The node is drawn with html-to-image (SVG foreignObject on a canvas), loaded on first use. The CDN sends
- * `Access-Control-Allow-Origin: *`, so the illustration does not taint the canvas. Only the printed-card fonts are
- * embedded, not every `@font-face` of the page.
+ * PNG of any live-rendered card (`ac-unique-card` / `ac-rendered-card`), so that "Copy image" / "Save image"
+ * give the whole card face and not its illustration alone.
+ * The node is drawn with html-to-image (SVG foreignObject on a canvas), loaded on first use.
+ * Only the active printed-card fonts are embedded, not every `@font-face` of the page.
  */
 @Service()
-export class AcUniqueSnapshot {
+export class AcCardSnapshot {
   private readonly doc = inject(DOCUMENT);
   private readonly bootstrap = inject(SiteBootstrapService);
   private fontCss?: Promise<string>;
@@ -76,7 +75,7 @@ export class AcUniqueSnapshot {
     void this.fonts().catch(() => undefined);
   }
 
-  /** Returns the PNG `Blob` for a unique card node, reusing the cached snapshot when available. */
+  /** Returns the PNG `Blob` for a rendered card node, reusing the cached snapshot when available. */
   async snapshotBlob(key: string, node: HTMLElement): Promise<Blob | null> {
     this.acquire(key);
     try {
@@ -137,9 +136,6 @@ export class AcUniqueSnapshot {
       }
     }
     box.append(copy);
-    // Attach to document.body (or the enclosing ShadowRoot if any), never inside a card tile whose
-    // CSS transform / containment turns `position: fixed` into a local containing block and flashes
-    // the full-size 744x1039 clone on the left side of the viewport.
     const root = node.getRootNode();
     const mount = root instanceof ShadowRoot ? root : this.doc.body;
     mount.appendChild(box);
@@ -168,6 +164,9 @@ export class AcUniqueSnapshot {
   }
 }
 
+/** Alias kept for backwards compatibility with existing specs/imports. */
+export { AcCardSnapshot as AcUniqueSnapshot };
+
 /** Whether the current browser / context supports writing PNG images to the system clipboard. */
 export function canCopyImageToClipboard(): boolean {
   return (
@@ -179,11 +178,9 @@ export function canCopyImageToClipboard(): boolean {
 
 /** Copies a PNG blob to the system clipboard; returns `false` when ClipboardItem is unavailable or rejected. */
 export async function copyPngBlobToClipboard(blob: Blob): Promise<boolean> {
-  if (!canCopyImageToClipboard()) {
-    return false;
-  }
+  if (!canCopyImageToClipboard()) return false;
   try {
-    await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
     return true;
   } catch {
     return false;

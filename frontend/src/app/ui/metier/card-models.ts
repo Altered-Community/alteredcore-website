@@ -1,3 +1,9 @@
+import {
+  collectorNumberOf,
+  parseCardReference,
+  rarityFromReference as cdnRarityFromReference,
+  resolveLocalizedText,
+} from '@ac/card-renderer';
 import type { Locale } from '../../core/i18n/locale.service';
 import type { RarityCounts } from '../chips/rarity';
 import type { RichPart } from '../fields/types';
@@ -243,12 +249,17 @@ export interface PrintParts {
   serial: string | null;
 }
 
-const REFERENCE = /^(?:ALT|FAN)_([A-Z0-9]+)_([A-Z]+)_([A-Z]{2})_(\d+)_([A-Z]\d*)(?:_(\d+))?$/;
-
 export function printParts(reference: string): PrintParts | null {
-  const m = REFERENCE.exec(reference);
-  if (!m) return null;
-  return { set: m[1], product: m[2], faction: m[3], number: m[4].padStart(2, '0'), rarity: m[5], serial: m[6] ?? null };
+  const parsed = parseCardReference(reference);
+  if (!parsed) return null;
+  return {
+    set: parsed.set,
+    product: parsed.product,
+    faction: parsed.faction,
+    number: parsed.number,
+    rarity: parsed.rarity,
+    serial: parsed.serial,
+  };
 }
 
 export function localizedText(
@@ -258,30 +269,14 @@ export function localizedText(
 ): string {
   if (value == null) return '';
   if (typeof value === 'string') return value;
-  return (
-    value[locale] ||
-    (fallbackLocale ? value[fallbackLocale] : undefined) ||
-    value['en'] ||
-    Object.values(value).find(Boolean) ||
-    ''
-  );
+  if (fallbackLocale) {
+    return value[locale] || value[fallbackLocale] || resolveLocalizedText(value, locale);
+  }
+  return resolveLocalizedText(value, locale);
 }
 
 export function rarityFromReference(ref: string): RarityRef {
-  const m = /_([CRUE])\d*(?:_\d+)?$/.exec(ref);
-  if (!m) return 'COMMON';
-  switch (m[1]) {
-    case 'C':
-      return 'COMMON';
-    case 'R':
-      return 'RARE';
-    case 'U':
-      return 'UNIQUE';
-    case 'E':
-      return 'EXALTED';
-    default:
-      return 'COMMON';
-  }
+  return cdnRarityFromReference(ref);
 }
 
 export function rarityOf(card: Card): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED' {
@@ -328,8 +323,5 @@ export function formatPrecisePercent(p: number, locale: string): string {
 
 /** Collector number, or one derived from the reference like the renderer does. */
 export function collectorNumber(card: Card): string {
-  if (card.collectorNumberFormatedId) return card.collectorNumberFormatedId;
-  const parts = card.reference.split('_');
-  const collector = parts.length >= 6 ? parts.slice(3).join('-') : card.reference;
-  return card.set?.code ? `${card.set.code}-${collector}` : collector;
+  return collectorNumberOf(card);
 }
