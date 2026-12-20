@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 
-# Production immutable OCI image for ghcr.io/altered-re-union/alteredcore-website
+# Production immutable OCI image for ghcr.io/altered-community/alteredcore-website
 # Unified Rust (Axum 0.8 + SQLx MySQL 8.0 + embedded SearchApi) + Angular 22 Full-SPA.
 # Zero PHP, zero Apache.
 #
 # Local build (requires sibling SearchApi checkout passed via named build context `searchapi`):
 #   docker build --build-context searchapi=../SearchApi \
-#     -t ghcr.io/altered-re-union/alteredcore-website:local .
+#     -t ghcr.io/altered-community/alteredcore-website:local .
 #
 # CI build (GitHub Actions docker/build-push-action):
 #   build-contexts: searchapi=SearchApi
