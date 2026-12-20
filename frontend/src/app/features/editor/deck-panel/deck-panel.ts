@@ -4,8 +4,8 @@ import { Component, DestroyRef, TemplateRef, ViewContainerRef, computed, effect,
 import { DeckStore } from '../../shared/domain/deck-store';
 import type { Card } from '../../shared/domain/models';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
-import { AcCardArt, AcDeckRow, AcUniqueCard } from '../../../ui/metier';
-import { isUniqueReference } from '../../../ui/metier/card-art-urls';
+import { AcDeckRow } from '../../../ui/metier';
+import { AcCardFace } from '../../../ui/metier/card-face/card-face';
 import { AcOverlayService } from '../../../ui/overlay';
 import { EditorAltArts } from '../editor-alt-arts';
 import { lineIssues } from '../../deck/deck-legality';
@@ -21,7 +21,11 @@ const PREVIEW_POSITIONS: ConnectedPosition[] = [
 /** Desktop right-hand panel of the editor: the deck's cards grouped by type, with steppers (the deck bar holds the rest). */
 @Component({
   selector: 'app-deck-panel',
-  imports: [AcCardArt, AcDeckRow, AcSkeleton, AcUniqueCard],
+  imports: [AcCardFace, AcDeckRow, AcSkeleton],
+  host: {
+    '(document:keydown.escape)': 'hidePreview()',
+    '(window:blur)': 'hidePreview()',
+  },
   templateUrl: './deck-panel.html',
   styleUrl: './deck-panel.scss',
 })
@@ -38,8 +42,13 @@ export class DeckPanel {
   readonly readonly = input(false);
   protected readonly issues = computed(() => lineIssues(this.deck));
   protected readonly noIssues: readonly string[] = [];
-  protected readonly hoveredCard = signal<Card | null>(null);
-  protected readonly isUnique = (card: Card) => isUniqueReference(card.reference);
+  private readonly hoveredRef = signal<string | null>(null);
+  private pendingHoverRef: string | null = null;
+  protected readonly hoveredCard = computed<Card | null>(() => {
+    const ref = this.hoveredRef();
+    if (!ref) return null;
+    return this.deck.lines().find((l) => l.quantity > 0 && l.card.reference === ref)?.card ?? null;
+  });
 
   private overlayRef: OverlayRef | null = null;
   private positionStrategy: FlexibleConnectedPositionStrategy | null = null;
@@ -48,18 +57,22 @@ export class DeckPanel {
 
   constructor() {
     effect(() => {
+      const opening = this.deck.opening();
       const quantities = this.deck.quantities();
-      const cur = this.hoveredCard();
-      if (cur && !quantities.has(cur.reference)) {
+      const activeRef = this.hoveredRef();
+      if (opening) {
         untracked(() => this.hidePreview());
+        return;
+      }
+      if (activeRef && !quantities.has(activeRef)) {
+        untracked(() => this.hidePreview());
+      } else if (this.pendingHoverRef && !quantities.has(this.pendingHoverRef)) {
+        clearTimeout(this.openTimer);
+        this.pendingHoverRef = null;
       }
     });
     this.destroyRef.onDestroy(() => {
-      clearTimeout(this.openTimer);
-      clearTimeout(this.closeTimer);
-      this.overlayRef?.dispose();
-      this.overlayRef = null;
-      this.positionStrategy = null;
+      this.hidePreview();
     });
   }
 
@@ -72,18 +85,24 @@ export class DeckPanel {
     clearTimeout(this.closeTimer);
     const origin = event.currentTarget as HTMLElement | null;
     if (!origin) return;
-    if (this.hoveredCard() !== null) {
+    if (this.hoveredRef() !== null) {
       clearTimeout(this.openTimer);
-      this.showPreview(card, origin);
+      this.pendingHoverRef = null;
+      this.showPreview(card.reference, origin);
       return;
     }
     clearTimeout(this.openTimer);
-    this.openTimer = setTimeout(() => this.showPreview(card, origin), OPEN_DELAY_MS);
+    this.pendingHoverRef = card.reference;
+    this.openTimer = setTimeout(() => {
+      this.pendingHoverRef = null;
+      this.showPreview(card.reference, origin);
+    }, OPEN_DELAY_MS);
   }
 
   protected onRowPointerLeave(event: PointerEvent): void {
     if (event.pointerType === 'touch') return;
     clearTimeout(this.openTimer);
+    this.pendingHoverRef = null;
     clearTimeout(this.closeTimer);
     this.closeTimer = setTimeout(() => this.hidePreview(), CLOSE_DELAY_MS);
   }
@@ -91,15 +110,18 @@ export class DeckPanel {
   protected hidePreview(): void {
     clearTimeout(this.openTimer);
     clearTimeout(this.closeTimer);
-    this.hoveredCard.set(null);
-    if (this.overlayRef?.hasAttached()) {
-      this.overlayRef.detach();
-    }
+    this.pendingHoverRef = null;
+    this.hoveredRef.set(null);
+    this.overlayRef?.dispose();
+    this.overlayRef = null;
+    this.positionStrategy = null;
   }
 
-  private showPreview(card: Card, origin: HTMLElement): void {
+  private showPreview(ref: string, origin: HTMLElement): void {
     const tpl = this.hoverPreviewTpl();
-    if (!tpl) return;
+    if (!tpl || !origin.isConnected || this.deck.opening() || !this.deck.quantities().has(ref)) {
+      return;
+    }
     if (!this.overlayRef || !this.positionStrategy) {
       this.positionStrategy = this.cdkOverlay
         .position()
@@ -109,14 +131,14 @@ export class DeckPanel {
         .withViewportMargin(12);
       this.overlayRef = this.cdkOverlay.create({
         hasBackdrop: false,
-        panelClass: 'ac-card-hover-preview-pane',
+        panelClass: 'ac-overlay-pane--passthrough',
         scrollStrategy: this.cdkOverlay.scrollStrategies.reposition(),
         positionStrategy: this.positionStrategy,
       });
     } else {
       this.positionStrategy.setOrigin(origin);
     }
-    this.hoveredCard.set(card);
+    this.hoveredRef.set(ref);
     if (!this.overlayRef.hasAttached()) {
       this.overlayRef.attach(new TemplatePortal(tpl, this.vcr));
     } else {

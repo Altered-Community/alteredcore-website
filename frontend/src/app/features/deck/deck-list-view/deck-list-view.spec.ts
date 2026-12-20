@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UNKNOWN_LEGALITY } from '../../shared/domain/deck-legality';
-import type { FormatRules } from '../../shared/domain/format-rules';
+import { rarityLimits as computeRarityLimits, type FormatRules } from '../../shared/domain/format-rules';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { deckStats } from '../../shared/domain/deck-view';
 import type { Card, DeckFormat, DeckHero, HydratedLine } from '../../shared/domain/models';
@@ -38,6 +38,7 @@ describe('DeckListView', () => {
             lines,
             groups: computed(() => [{ id: 'characters', label: 'Personnages', count: 1, distinct: 1, lines: lines() }]),
             stats: computed(() => deckStats(lines())),
+            rarityLimits: computed(() => computeRarityLimits(deckStats(lines()).rarity, null, 'Sierra')),
             total: computed(() => lines().reduce((sum, l) => sum + l.quantity, 0)),
             quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
             rules: signal<FormatRules | null>(null),
@@ -89,6 +90,7 @@ describe('DeckListView', () => {
             lines,
             groups: computed(() => [{ id: 'characters', label: 'Personnages', count: 6, distinct: 3, lines: lines() }]),
             stats: computed(() => deckStats(lines())),
+            rarityLimits: computed(() => computeRarityLimits(deckStats(lines()).rarity, rules(), 'Sierra')),
             total: computed(() => lines().reduce((sum, l) => sum + l.quantity, 0)),
             quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
             rules,

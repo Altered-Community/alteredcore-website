@@ -269,6 +269,13 @@
 :host(.reduced) .name.long {
   font: var(--ac-font-body-strong);
 }
+:host(.reduced) .rename {
+  height: var(--ac-control-sm);
+  font: var(--ac-font-heading);
+}
+:host(.reduced) .rename.long {
+  font: var(--ac-font-body-strong);
+}
 
 /* Narrower bars (window width, deck panel open): the curve goes first, then the terrain totals and the rarities, so that
    the name keeps at least 210 px (its column is 1017 px narrower than the bar with everything, 795 px without the curve).

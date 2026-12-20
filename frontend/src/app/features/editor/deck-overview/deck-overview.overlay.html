@@ -29,9 +29,9 @@
     }
   </section>
 
-  @if (limits().length) {
-    <section>
-      <h3>{{ rarityTitle() }}</h3>
+  <section>
+    <h3>{{ rarityTitle() }}</h3>
+    @if (limits().length) {
       <ul class="limits">
         @for (r of limits(); track r.key) {
           <li [class]="r.state">
@@ -42,8 +42,10 @@
           </li>
         }
       </ul>
-    </section>
-  }
+    } @else {
+      <ac-rarity-limits [limits]="deck.rarityLimits()" [counts]="deck.stats().rarity" />
+    }
+  </section>
 
   <section>
     <h3 i18n="@@editor.overview.composition">Composition</h3>

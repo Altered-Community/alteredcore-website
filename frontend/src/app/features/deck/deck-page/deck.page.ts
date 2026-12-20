@@ -9,7 +9,6 @@ import { factionSrc } from '../../../core/assets';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { groupByCost } from '../../shared/domain/deck-view';
 import { formatInfo } from '../../shared/domain/formats';
-import { rarityLimits } from '../../shared/domain/format-rules';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcBadge, AcRaritySummary } from '../../../ui/chips';
@@ -25,7 +24,8 @@ import { DeckPreview } from '../deck-preview/deck-preview';
 import { DecklistTable } from '../decklist-table/decklist-table';
 import { DeckActionsSheet, type DeckActionsData, type DeckActionsResult } from '../deck-actions-sheet/deck-actions-sheet';
 import { deckImageBusyMessage } from '../deck-image-actions';
-import { confirmDeleteDeck, copyDecklist, deckImageSourceFor } from '../deck-actions';
+import { confirmDeleteDeck, copyDecklist, deckImageSourceFor, toggleDeckArchived } from '../deck-actions';
+import { ArchivedDeckBanner } from '../archived-deck-banner/archived-deck-banner';
 import { DeckImageExport } from '../deck-image-export/deck-image-export';
 import { DeckBar } from '../deck-bar/deck-bar';
 import { DeckBoard } from '../deck-board/deck-board';
@@ -76,6 +76,7 @@ const TAB_TITLES: Record<DeckTab, () => string> = {
     DeckListView,
     DecklistTable,
     DeckImageExport,
+    ArchivedDeckBanner,
     DeckBar,
     DeckBoard,
     TestHand,
@@ -105,7 +106,8 @@ export class DeckPage {
   });
   protected readonly grouping = signal<'type' | 'cost'>('type');
   protected readonly statsOpen = signal(true);
-  protected readonly archiving = signal(false);
+  private readonly archivingDeckId = signal<string | null>(null);
+  protected readonly archiving = computed(() => this.archivingDeckId() === this.deck.deckId());
   protected readonly toast = signal<string | null>(null);
   private toastTimer?: ReturnType<typeof setTimeout>;
   private sharing = false;
@@ -132,7 +134,6 @@ export class DeckPage {
     return $localize`:@@deck.page.more:Plus d’actions (copier en image, copier la liste, dupliquer)`;
   });
   protected readonly info = computed(() => formatInfo(this.deck.format()));
-  protected readonly rarityLimits = computed(() => rarityLimits(this.deck.stats().rarity, this.deck.rules(), this.deck.hero()?.name));
   protected readonly legality = this.deck.legality;
   protected readonly legal = computed(() => this.legality().state === 'legal');
   protected readonly groups = computed(() => (this.grouping() === 'type' ? this.deck.groups() : groupByCost(this.deck.lines())));
@@ -235,24 +236,26 @@ export class DeckPage {
 
   /** An archived deck (isDraft) is hidden in BGA only: it stays in « Mes decks » and stays shared. */
   protected toggleArchived(): void {
-    if (!this.canArchive() || this.archiving()) return;
-    const archive = !this.deck.isDraft();
-    this.archiving.set(true);
-    this.deck
-      .setArchived(archive)
+    const targetId = this.deck.deckId();
+    if (!targetId || !this.canArchive() || this.archiving()) return;
+    const focusWasInBanner = Boolean(document.activeElement?.closest('app-archived-deck-banner'));
+    this.archivingDeckId.set(targetId);
+    toggleDeckArchived(this.deck)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.archiving.set(false)),
+        finalize(() => {
+          if (this.archivingDeckId() === targetId) this.archivingDeckId.set(null);
+        }),
       )
-      .subscribe((ok) => {
-        if (ok) {
-          this.flash(
-            archive
-              ? $localize`:@@deck.page.archived:Deck archivé : il n’apparaît plus dans BGA.`
-              : $localize`:@@deck.page.unarchived:Deck désarchivé.`,
-          );
-        } else {
-          this.flash(this.deck.actionError() || $localize`:@@deck.page.archiveFailed:Impossible de modifier le statut d’archive.`);
+      .subscribe(({ ok, archived, message }) => {
+        if (this.deck.deckId() !== targetId) return;
+        this.flash(message);
+        if (ok && !archived && focusWasInBanner) {
+          const fallback = document.querySelector<HTMLElement>('app-deck-page h1, app-deck-page .main');
+          if (fallback) {
+            if (!fallback.hasAttribute('tabindex')) fallback.setAttribute('tabindex', '-1');
+            fallback.focus();
+          }
         }
       });
   }

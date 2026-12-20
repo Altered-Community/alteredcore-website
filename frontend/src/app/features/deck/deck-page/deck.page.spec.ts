@@ -6,6 +6,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter, type Data, type Param
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { rarityLimits as computeRarityLimits } from '../../shared/domain/format-rules';
 import { UNKNOWN_LEGALITY, type DeckLegality } from '../../shared/domain/deck-legality';
 import { DeckStore, type DeckLoadError } from '../../shared/domain/deck-store';
 import { deckStats, groupLines } from '../../shared/domain/deck-view';
@@ -108,6 +109,7 @@ describe('DeckPage', () => {
             lines,
             groups: computed(() => groupLines(lines())),
             stats: computed(() => deckStats(lines())),
+            rarityLimits: computed(() => computeRarityLimits(deckStats(lines()).rarity, null, hero()?.name)),
             total: computed(() => lines().reduce((n, l) => n + l.quantity, 0)),
             distinct: computed(() => lines().length),
             quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
@@ -240,16 +242,24 @@ describe('DeckPage', () => {
     const subject = new Subject<boolean>();
     const { fixture, setArchived } = setup({ owned: true, isGuest: false, isDraft: true, compact: true, format: 'standard', setArchived$: subject });
     const el = fixture.nativeElement as HTMLElement;
-    const banner = el.querySelector('.m-summary .archived-banner');
+    const banner = el.querySelector('.m-summary app-archived-deck-banner');
     expect(banner).not.toBeNull();
     expect(banner!.textContent).toContain('Deck archivé');
     const btn = banner!.querySelector<HTMLButtonElement>('button');
     expect(btn).not.toBeNull();
     expect(btn!.textContent).toContain('Désarchiver');
-    btn!.click();
-    expect(setArchived).toHaveBeenCalledWith(false);
-    subject.next(true);
-    subject.complete();
+    document.body.appendChild(el);
+    try {
+      btn!.focus();
+      btn!.click();
+      expect(setArchived).toHaveBeenCalledWith(false);
+      subject.next(true);
+      subject.complete();
+      fixture.detectChanges();
+    } finally {
+      el.remove();
+      fixture.destroy();
+    }
   });
 
   it('shows archived banner with Unarchive button for owned archived sealed decks on mobile (preprod/main parity)', () => {

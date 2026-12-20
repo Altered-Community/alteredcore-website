@@ -185,27 +185,6 @@
   border-radius: var(--ac-radius-card);
 }
 
-.archived-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--ac-space-2);
-  padding: var(--ac-space-2) var(--ac-space-3);
-  border-radius: var(--ac-radius-control);
-  background: var(--ac-color-warning-soft);
-  color: var(--ac-color-warning);
-  font-size: var(--ac-font-size-small);
-  font-weight: 600;
-}
-
-.archived-banner__text {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ac-space-1-5);
-  flex: 1 1 12rem;
-}
-
 .empty {
   color: var(--ac-color-text-muted);
 }

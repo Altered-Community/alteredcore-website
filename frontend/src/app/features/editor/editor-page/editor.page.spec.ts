@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter, type Data, ty
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { rarityLimits as computeRarityLimits } from '../../shared/domain/format-rules';
 import { UNKNOWN_LEGALITY, type DeckLegality } from '../../shared/domain/deck-legality';
 import { printKey } from '../../shared/domain/deck-prints';
 import { DeckStore, type DeckLoadError, type DeckSaveState } from '../../shared/domain/deck-store';
@@ -157,6 +158,7 @@ describe('EditorPage', () => {
             pinsOf: (c: Pick<Card, 'reference'>) => pins().get(printKey(c.reference)) ?? [],
             groups: computed(() => groupLines(lines())),
             stats: computed(() => deckStats(lines())),
+            rarityLimits: computed(() => computeRarityLimits(deckStats(lines()).rarity, null, hero()?.name)),
             total: computed(() => lines().reduce((n, l) => n + l.quantity, 0)),
             distinct: computed(() => lines().length),
             quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
@@ -400,7 +402,7 @@ describe('EditorPage', () => {
     for (const compact of [false, true]) {
       TestBed.resetTestingModule();
       const { fixture, setArchived } = setup({ owned: true, isGuest: false, isDraft: true, format: 'standard', compact });
-      const banner = (fixture.nativeElement as HTMLElement).querySelector('.main .banner');
+      const banner = (fixture.nativeElement as HTMLElement).querySelector('.main app-archived-deck-banner');
       expect(banner).not.toBeNull();
       expect(banner!.textContent).toContain('Deck archivé');
       const btn = banner!.querySelector<HTMLButtonElement>('button');
@@ -408,18 +410,24 @@ describe('EditorPage', () => {
       expect(btn!.textContent).toContain('Désarchiver');
       btn!.click();
       expect(setArchived).toHaveBeenCalledWith(false);
+      fixture.destroy();
     }
   });
 
-  it('shows archived banner with Unarchive button for sealed decks in editor (preprod/main parity)', () => {
-    const { fixture } = setup({ owned: true, isGuest: false, isDraft: true, format: 'sealed' });
+  it('shows archived banner with Unarchive button for sealed decks in editor (preprod/main parity) and disables it while migrating', () => {
+    const { fixture, cmp } = setup({ owned: true, isGuest: false, isDraft: true, format: 'sealed' });
     const el = fixture.nativeElement as HTMLElement;
-    const banner = el.querySelector('.main .banner');
+    const banner = el.querySelector('.main app-archived-deck-banner');
     expect(banner).not.toBeNull();
     expect(banner!.textContent).toContain('Deck archivé');
     const btn = banner!.querySelector<HTMLButtonElement>('button');
     expect(btn).not.toBeNull();
     expect(btn!.textContent).toContain('Désarchiver');
+    expect(btn!.disabled).toBe(false);
+    cmp.waiting.set('share');
+    fixture.detectChanges();
+    expect(btn!.disabled).toBe(true);
+    fixture.destroy();
   });
 
   it('keeps the reduced deck bar across search, apercu, and main views', () => {

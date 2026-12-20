@@ -24,12 +24,12 @@ set -e
         exit 1
     fi
 
-    if command -v mysql >/dev/null 2>&1; then
-        DB_CLI="mysql"
-    elif command -v mariadb >/dev/null 2>&1; then
+    if command -v mariadb >/dev/null 2>&1; then
         DB_CLI="mariadb"
+    elif command -v mysql >/dev/null 2>&1; then
+        DB_CLI="mysql"
     else
-        echo "[init-db] ERROR: neither 'mysql' nor 'mariadb' CLI client found in PATH." >&2
+        echo "[init-db] ERROR: neither 'mariadb' nor 'mysql' CLI client found in PATH." >&2
         exit 1
     fi
 

@@ -2,7 +2,7 @@ import { crc32, deflateRawSync } from 'node:zlib';
 import type { Locator } from '@playwright/test';
 import { E2E_TEST_PASSWORD, evidence, expect, login, test, type Page } from '../../../tests/e2e/fixtures';
 import { emptyCache } from '../../../tests/e2e/loading';
-import { createServerDeck } from './decks';
+import { createServerDeck, patchServerDeck } from './decks';
 
 /**
  * Re:Builder's decks section (feature `rebuilder`): the shell serves it directly as the Angular Full-SPA
@@ -1876,6 +1876,7 @@ test.describe('ReBuilder in the shell · recent UX feedback', () => {
     const id = await createServerDeck(page, `E2E hover preview ${Date.now()}`, ['ALT_ALIZE_B_AX_32_U_2']);
     await page.goto(EDITOR(id));
     const panel = page.locator('app-deck-panel');
+    const uniqueRow = panel.locator('ac-deck-row').filter({ hasText: /U/ }).first();
     const firstRow = panel.locator('ac-deck-row').first();
     await expect(firstRow).toBeVisible();
     await firstRow.hover();
@@ -1887,38 +1888,46 @@ test.describe('ReBuilder in the shell · recent UX feedback', () => {
     expect(panelBox).not.toBeNull();
     expect(previewBox!.x + previewBox!.width).toBeLessThanOrEqual(panelBox!.x + 1);
     await evidence(page, testInfo, '70-deck-panel-hover-preview');
-    await page.mouse.move(10, 10);
+
+    // Escape dismisses the preview.
+    await page.keyboard.press('Escape');
     await expect(preview).toBeHidden();
+
+    // Hovering a Unique row shows <ac-unique-card> inside the preview.
+    if ((await uniqueRow.count()) > 0) {
+      await uniqueRow.hover();
+      await expect(preview.locator('ac-unique-card')).toBeVisible();
+      await page.mouse.move(10, 10);
+      await expect(preview).toBeHidden();
+    } else {
+      await page.mouse.move(10, 10);
+    }
   });
 
   test('shows Unarchive banner at the top of DeckPage and EditorPage and persists unarchiving', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
     await login(page, 'alice', `${DECKS}?lang=fr`);
     const id = await createServerDeck(page, `E2E unarchive ${testInfo.project.name} ${Date.now()}`);
     // Archive the owned deck via the site's decks API relay (matching preprod/main behavior).
-    await page.evaluate(async (deckId) => {
-      const bootRaw = document.getElementById('ac-bootstrap')?.textContent ?? '';
-      const boot = bootRaw ? (JSON.parse(bootRaw) as { csrf?: string; services?: { decks?: string } }) : {};
-      const csrf = boot.csrf ?? (await (await fetch('/api/v1/site/bootstrap', { credentials: 'same-origin' })).json() as { csrf?: string }).csrf ?? '';
-      const base = boot.services?.decks ?? '/api/v1/services/decks';
-      const res = await fetch(`${base}/api/decks/${encodeURIComponent(deckId)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/merge-patch+json', Accept: 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify({ isDraft: true }),
-      });
-      if (!res.ok) throw new Error(`archive patch failed: HTTP ${res.status}`);
-    }, id);
+    await patchServerDeck(page, id, { isDraft: true });
 
-    // EditorPage shows the archived banner + Désarchiver button.
+    // EditorPage shows the archived banner + Désarchiver button, and clicking it unarchives persistently.
     await page.goto(EDITOR(id));
-    const editorBanner = page.locator('app-editor-page .main .banner').filter({ hasText: 'Deck archivé' });
+    const editorBanner = page.locator('app-editor-page .main app-archived-deck-banner').filter({ hasText: 'Deck archivé' });
     await expect(editorBanner).toBeVisible();
     await expect(editorBanner.getByRole('button', { name: 'Désarchiver' })).toBeVisible();
     await evidence(page, testInfo, '71-editor-archived-banner');
+    await editorBanner.getByRole('button', { name: 'Désarchiver' }).click();
+    await expect(editorBanner).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Désarchiver' })).toHaveCount(0);
+
+    // Re-archive so DeckPage unarchive path is verified too.
+    await patchServerDeck(page, id, { isDraft: true });
 
     // DeckPage shows the archived banner + Désarchiver button prominently on mobile (and Désarchiver button on desktop).
     await page.goto(DECK(id));
     if (compact) {
-      const mobileBanner = page.locator('app-deck-page .m-summary .archived-banner');
+      const mobileBanner = page.locator('app-deck-page .m-summary app-archived-deck-banner');
       await expect(mobileBanner).toBeVisible();
       await evidence(page, testInfo, '72-deck-mobile-archived-banner');
       await mobileBanner.getByRole('button', { name: 'Désarchiver' }).click();

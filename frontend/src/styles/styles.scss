@@ -575,7 +575,7 @@ ac-rich-content .lead { font-size: var(--ac-font-size-title); font-weight: 300; 
   align-self: flex-end;
 }
 
-.cdk-overlay-pane.ac-card-hover-preview-pane {
+.cdk-overlay-pane.ac-overlay-pane--passthrough {
   pointer-events: none;
 }
 

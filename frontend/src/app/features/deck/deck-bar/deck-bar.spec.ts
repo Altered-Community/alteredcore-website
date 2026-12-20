@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { DeckLegality } from '../../shared/domain/deck-legality';
-import type { FormatRules } from '../../shared/domain/format-rules';
+import { rarityLimits as computeRarityLimits, type FormatRules } from '../../shared/domain/format-rules';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { deckStats, groupLines } from '../../shared/domain/deck-view';
 import type { DeckFormat, DeckHero, HydratedLine } from '../../shared/domain/models';
@@ -24,6 +24,8 @@ function makeDeckMock(overrides: {
   const lines = signal<HydratedLine[]>(overrides.lines ?? []);
   const hero = signal<DeckHero | null>(overrides.hero === undefined ? { reference: 'ALT_CORE_B_YZ_01_C', name: 'Akesha', faction: 'YZ' } : overrides.hero);
   const name = signal(overrides.name ?? 'Mon deck');
+  const rules = signal<FormatRules | null>(overrides.rules ?? null);
+  const stats = computed(() => deckStats(lines()));
   return {
     opening: signal(false),
     hero,
@@ -37,9 +39,10 @@ function makeDeckMock(overrides: {
     owner: signal<string | null>(overrides.owner ?? null),
     lines,
     groups: computed(() => groupLines(lines())),
-    stats: computed(() => deckStats(lines())),
+    stats,
+    rarityLimits: computed(() => computeRarityLimits(stats().rarity, rules(), hero()?.name)),
     total: computed(() => lines().reduce((n, l) => n + l.quantity, 0)),
-    rules: signal<FormatRules | null>(overrides.rules ?? null),
+    rules,
     rename: vi.fn((next: string) => name.set(next)),
   };
 }
@@ -202,5 +205,30 @@ describe('DeckBar', () => {
       expect(badges.map((b) => b.textContent?.trim())).toEqual(expected);
       fixture.destroy();
     }
+  });
+
+  it('allows inline rename in reduced mode when editable', () => {
+    const deck = makeDeckMock();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: DeckStore, useValue: deck }],
+    });
+    const fixture = TestBed.createComponent(DeckBar);
+    fixture.componentRef.setInput('legality', LEGAL);
+    fixture.componentRef.setInput('editable', true);
+    fixture.componentRef.setInput('reduced', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const renameBtn = el.querySelector<HTMLButtonElement>('.rename-button');
+    expect(renameBtn).not.toBeNull();
+    renameBtn!.click();
+    fixture.detectChanges();
+    const input = el.querySelector<HTMLInputElement>('input.rename');
+    expect(input).not.toBeNull();
+    input!.value = 'Nouveau nom';
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect(deck.rename).toHaveBeenCalledWith('Nouveau nom');
+    fixture.destroy();
   });
 });

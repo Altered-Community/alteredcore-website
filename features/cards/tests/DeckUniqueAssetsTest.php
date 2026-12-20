@@ -68,3 +68,11 @@ assertSame(4, count($fourMed), '4-line unique parses into 4 lines');
 assertSame(28, deckUniqueMainFontPx($fourMed), '4-line unique (168 chars) steps down from 31px to 28px');
 assertSame(31, deckUniqueMainFontPx(deckUniqueLines($threeShort)), 'short 3-line unique keeps 31px');
 assertSame(15, deckUniqueMainFontPx(deckUniqueLines(str_repeat('a', 150) . '  ' . str_repeat('b', 150) . '  ' . str_repeat('c', 150) . '  ' . str_repeat('d', 150))), 'extreme 4-line unique steps down to 15px');
+
+// Underlined status keywords (including NFC-normalized NFD decomposed accents such as "Ancre\u{0301}" and "Verga\u{0308}nglich").
+assertTrue(deckUniqueIsUnderlinedKeyword('Fleeting'), 'Fleeting is underlined');
+assertTrue(deckUniqueIsUnderlinedKeyword('Ancré'), 'Ancré (NFC) is underlined');
+assertTrue(deckUniqueIsUnderlinedKeyword("Ancre\u{0301}"), 'Ancré (NFD) is underlined after NFC normalization');
+assertTrue(deckUniqueIsUnderlinedKeyword("Verga\u{0308}nglich"), 'Vergänglich (NFD) is underlined after NFC normalization');
+assertTrue(deckUniqueIsUnderlinedKeyword("Suen\u{0303}o"), 'Sueño (NFD) is underlined after NFC normalization');
+assertTrue(!deckUniqueIsUnderlinedKeyword('Sabotez'), 'Non-status keyword Sabotez is not underlined');

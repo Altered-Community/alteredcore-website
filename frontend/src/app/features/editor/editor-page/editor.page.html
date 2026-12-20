@@ -45,7 +45,7 @@
       <button titles type="button" class="bar-deck" aria-haspopup="dialog" [attr.aria-label]="overviewLabel()" (click)="openOverview()">
         <span class="bar-deck-name">{{ deck.name() || labels.deck }}</span>
         <span class="bar-deck-sub">
-          <ac-rarity-limits [limits]="rarityLimits()" [counts]="deck.stats().rarity" [dense]="true" />
+          <ac-rarity-limits [limits]="deck.rarityLimits()" [counts]="deck.stats().rarity" [dense]="true" />
         </span>
       </button>
     }
@@ -205,13 +205,7 @@
       }
 
       @if (!deck.opening() && deck.isDraft() && canArchive()) {
-        <div class="banner" role="status">
-          <span class="banner-text">
-            <ac-icon name="archive" [size]="16" />
-            <span i18n="@@deck.page.archivedBanner">Deck archivé : il n’apparaît pas dans BGA.</span>
-          </span>
-          <button type="button" acButton variant="secondary" size="sm" icon="archive-restore" [disabled]="archiving() || migrating()" (click)="toggleArchived()" i18n="@@deck.page.unarchive">Désarchiver</button>
-        </div>
+        <app-archived-deck-banner class="banner" [busy]="archiving()" [disabled]="migrating()" (unarchive)="toggleArchived()" />
       }
 
       @let view = effectiveView();

@@ -44,7 +44,7 @@
         />
       } @else {
         <h1 class="name" [class.long]="long()" [title]="deck.name()">{{ deck.name() }}</h1>
-        @if (editable() && !reduced()) {
+        @if (editable()) {
           <button class="rename-button" acIconButton="pencil" variant="ghost" size="sm" [iconSize]="15" [ariaLabel]="labels.rename" (click)="startRename()"></button>
         }
       }
@@ -103,7 +103,7 @@
         <ng-container i18n="@@deck.bar.totalBadge">{deck.total(), plural, =1 {1 carte} other {{{ deck.total() }} cartes}}</ng-container>
       }
     </ac-badge>
-    <ac-rarity-limits [limits]="rarityLimits()" [counts]="deck.stats().rarity" />
+    <ac-rarity-limits [limits]="deck.rarityLimits()" [counts]="deck.stats().rarity" />
   </span>
 }
 <span class="sep" aria-hidden="true"></span>
@@ -114,7 +114,7 @@
   <ac-terrain-totals [totals]="deck.stats().terrain" />
   @if (!reduced()) {
     <span class="ac-text-overline" i18n="@@deck.bar.rarities">Raretés</span>
-    <ac-rarity-limits [limits]="rarityLimits()" [counts]="deck.stats().rarity" />
+    <ac-rarity-limits [limits]="deck.rarityLimits()" [counts]="deck.stats().rarity" />
   }
 </div>
 @if (reduced()) {

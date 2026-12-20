@@ -1,5 +1,5 @@
 import { expect, test } from '../../../tests/e2e/fixtures';
-import { MOCK_CARDS, setupCardsMocks } from './mocks';
+import { CORS_HEADERS, MOCK_CARDS, setupCardsMocks } from './mocks';
 
 test.describe('Card detail (/pages/card) · unified cards & uniques', () => {
   test('renders non-Unique detail with stats, legality verdicts, and Prints/Deck tabs vs Unique detail with decorative card, links, and Copy Image', { tag: '@mobile' }, async ({ page, compact }) => {
@@ -196,23 +196,22 @@ test.describe('Card detail (/pages/card) · unified cards & uniques', () => {
 
   test('switches non-Unique card detail to live rendered card when toggling reminders (Imprimé / Débutant / Expert)', async ({ page }) => {
     await setupCardsMocks(page);
-    await page.route('**/api/cards/**', async (route) => {
+    await page.route('**/api/cards/reference/**', async (route) => {
       const url = new URL(route.request().url());
       const reminders = url.searchParams.get('reminders');
       if (reminders === 'beginner' || reminders === 'expert') {
         const text = reminders === 'beginner' ? '{J} Piochez une carte. (Rappel débutant)' : '{J} Piochez une carte.';
-        const response = await route.fetch();
-        const json = (await response.json()) as Record<string, unknown>;
         await route.fulfill({
-          response,
+          status: 200,
+          headers: CORS_HEADERS,
           json: {
-            ...json,
+            ...MOCK_CARDS.commonChar,
             mainEffect: { fr_FR: text, en_US: text, fr: text, en: text },
           },
         });
         return;
       }
-      await route.continue();
+      await route.fallback();
     });
 
     await page.goto(`/pages/card?ref=${MOCK_CARDS.commonChar.reference}&card_lang=fr&lang=fr`);

@@ -37,11 +37,7 @@
   @if (hoveredCard(); as card) {
     <div class="hover-preview" aria-hidden="true">
       <div class="hover-preview__face">
-        @if (isUnique(card)) {
-          <ac-unique-card [card]="card" [eager]="true" [decorative]="true" />
-        } @else {
-          <ac-card-art [reference]="card.reference" [eager]="true" [neutral]="true" />
-        }
+        <ac-card-face [card]="card" [eager]="true" [neutral]="true" [decorative]="true" [snapshotEnabled]="false" />
       </div>
     </div>
   }

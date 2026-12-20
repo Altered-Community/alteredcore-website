@@ -14,8 +14,8 @@ export interface RarityCounts {
 export const RARITY_ICONS = [
   { key: 'C', label: $localize`:@@ui.rarity.common:Commune`, src: assetUrl('assets/icons/rarete-commune.png'), width: 40, height: 23 },
   { key: 'R', label: $localize`:@@ui.rarity.rare:Rare`, src: assetUrl('assets/icons/rarete-rare.png'), width: 40, height: 23 },
-  { key: 'U', label: $localize`:@@ui.rarity.unique:Unique`, src: assetUrl('assets/icons/rarete-unique.png'), width: 40, height: 23 },
   { key: 'E', label: $localize`:@@ui.rarity.exalted:Exaltée`, src: assetUrl('assets/icons/rarete-exaltee.png'), width: 200, height: 100 },
+  { key: 'U', label: $localize`:@@ui.rarity.unique:Unique`, src: assetUrl('assets/icons/rarete-unique.png'), width: 40, height: 23 },
 ] as const;
 
 export function rarityIcon(rarity: string): { src: string; label: string; width: number; height: number } {

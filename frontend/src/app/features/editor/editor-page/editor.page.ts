@@ -11,7 +11,7 @@ import { printKey } from '../../shared/domain/deck-prints';
 import { DeckStore, displayName } from '../../shared/domain/deck-store';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import { formatInfo } from '../../shared/domain/formats';
-import { cardCount, rarityLimits } from '../../shared/domain/format-rules';
+import { cardCount } from '../../shared/domain/format-rules';
 import { AcButton, AcIconButton, MENU_POSITIONS } from '../../../ui/buttons';
 import { AcSegmented, AcSwitch } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
@@ -42,7 +42,8 @@ import { editorLegality, openEditorLegality } from '../../deck/deck-legality';
 import { DeckBar } from '../../deck/deck-bar/deck-bar';
 import { DeckBoard } from '../../deck/deck-board/deck-board';
 import { deckImageBusyMessage, runDeckImageAction, type DeckImageAction } from '../../deck/deck-image-actions';
-import { confirmDeleteDeck, copyDecklist, deckImageSourceFor } from '../../deck/deck-actions';
+import { confirmDeleteDeck, copyDecklist, deckImageSourceFor, toggleDeckArchived } from '../../deck/deck-actions';
+import { ArchivedDeckBanner } from '../../deck/archived-deck-banner/archived-deck-banner';
 import { openDuplicateDeck } from '../../deck/duplicate-deck/duplicate-deck.overlay';
 import { openTokenArts } from '../token-arts/token-arts.overlay';
 import { openShareDeck } from '../../deck/share-deck/share-deck.overlay';
@@ -86,6 +87,7 @@ let pendingEditorNotice: { deckId: string; message: string } | null = null;
     AcAppBar,
     AcBackButton,
     AcBottomNav,
+    ArchivedDeckBanner,
     CdkMenu,
     CdkMenuItem,
     CdkMenuTrigger,
@@ -211,7 +213,6 @@ export class EditorPage {
    * name over the rarities against the format's caps (« Résumé du deck »), what the deck bar shows from 768 px.
    */
   protected readonly deckAppBar = computed(() => this.deckTitleView() && this.deck.editable() && !this.deck.loadError());
-  protected readonly rarityLimits = computed(() => rarityLimits(this.deck.stats().rarity, this.deck.rules(), this.deck.hero()?.name));
   protected readonly heroButtonLabel = computed(() => {
     const name = this.deck.hero()?.name;
     return name ? $localize`:@@editor.changeHeroOf:Changer de héros (${name}:name:)` : $localize`:@@ui.deckSummary.changeHero:Changer de héros`;
@@ -240,7 +241,7 @@ export class EditorPage {
   protected readonly overviewLabel = computed(() =>
     [
       $localize`:@@editor.overviewOf:Résumé du deck ${this.deck.name()}:name:`,
-      ...rarityBadgeItems(this.rarityLimits(), this.deck.stats().rarity).map((r) => r.label),
+      ...rarityBadgeItems(this.deck.rarityLimits(), this.deck.stats().rarity).map((r) => r.label),
     ].join(', '),
   );
   protected readonly effectiveView = computed<EditorView>(() => (this.view() === 'deck' && !this.bp.compact() ? 'search' : this.view()));
@@ -271,7 +272,8 @@ export class EditorPage {
   /** The action a failed save stopped: the error banner says « Réessayer » carries it on. */
   protected readonly stopped = signal<EditorAction | null>(null);
   protected readonly readonlyServerDeck = computed(() => !this.deck.loading() && !this.deck.loadError() && this.deck.owned() === false);
-  protected readonly archiving = signal(false);
+  private readonly archivingDeckId = signal<string | null>(null);
+  protected readonly archiving = computed(() => this.archivingDeckId() === this.deck.deckId());
   protected readonly canArchive = computed(() => this.deck.owned() === true && !this.deck.isGuest());
 
   /** « Nom ×n » after a copy is added or removed, with « Annuler » restoring the previous count and pin state. */
@@ -638,24 +640,26 @@ export class EditorPage {
 
   /** An archived deck (isDraft) is hidden in BGA only: it stays in « Mes decks » and stays shared. */
   protected toggleArchived(): void {
-    if (!this.canArchive() || this.archiving()) return;
-    const archive = !this.deck.isDraft();
-    this.archiving.set(true);
-    this.deck
-      .setArchived(archive)
+    const targetId = this.deck.deckId();
+    if (!targetId || !this.canArchive() || this.archiving() || this.migrating()) return;
+    const focusWasInBanner = Boolean(document.activeElement?.closest('app-archived-deck-banner'));
+    this.archivingDeckId.set(targetId);
+    toggleDeckArchived(this.deck)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => this.archiving.set(false)),
+        finalize(() => {
+          if (this.archivingDeckId() === targetId) this.archivingDeckId.set(null);
+        }),
       )
-      .subscribe((ok) => {
-        if (ok) {
-          this.flash(
-            archive
-              ? $localize`:@@deck.page.archived:Deck archivé : il n’apparaît plus dans BGA.`
-              : $localize`:@@deck.page.unarchived:Deck désarchivé.`,
-          );
-        } else {
-          this.flash(this.deck.actionError() || $localize`:@@deck.page.archiveFailed:Impossible de modifier le statut d’archive.`);
+      .subscribe(({ ok, archived, message }) => {
+        if (this.deck.deckId() !== targetId) return;
+        this.flash(message);
+        if (ok && !archived && focusWasInBanner) {
+          const fallback = document.querySelector<HTMLElement>('app-editor-page h1, app-editor-page .main');
+          if (fallback) {
+            if (!fallback.hasAttribute('tabindex')) fallback.setAttribute('tabindex', '-1');
+            fallback.focus();
+          }
         }
       });
   }

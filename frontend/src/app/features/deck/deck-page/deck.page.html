@@ -137,13 +137,7 @@
             <ac-rarity-summary [counts]="deck.stats().rarity" [gap]="12" />
           </div>
           @if (deck.isDraft() && canArchive()) {
-            <div class="archived-banner" role="status">
-              <span class="archived-banner__text">
-                <ac-icon name="archive" [size]="16" />
-                <span i18n="@@deck.page.archivedBanner">Deck archivé : il n’apparaît pas dans BGA.</span>
-              </span>
-              <button type="button" acButton variant="secondary" size="sm" icon="archive-restore" [disabled]="archiving()" (click)="toggleArchived()" i18n="@@deck.page.unarchive">Désarchiver</button>
-            </div>
+            <app-archived-deck-banner class="archived-banner" [busy]="archiving()" (unarchive)="toggleArchived()" />
           }
           }
         </section>
@@ -202,7 +196,7 @@
               <span acSkeleton="panel" class="stats-skeleton"></span>
             } @else {
               <ac-collapsible title="Stats" i18n-title="@@panel.stats" class="m-stats" [(open)]="statsOpen">
-                <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" [rarity]="deck.stats().rarity" [rarityLimits]="rarityLimits()" />
+                <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" [rarity]="deck.stats().rarity" [rarityLimits]="deck.rarityLimits()" />
               </ac-collapsible>
             }
             <app-deck-preview [readonly]="true" [dense]="true" />

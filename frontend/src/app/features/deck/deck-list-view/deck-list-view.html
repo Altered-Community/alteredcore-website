@@ -35,7 +35,7 @@
   />
 }
 <ac-collapsible class="stats" title="Stats" i18n-title="@@panel.stats" [(open)]="statsOpen">
-  <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" [rarity]="deck.stats().rarity" [rarityLimits]="rarityLimits()" />
+  <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" [rarity]="deck.stats().rarity" [rarityLimits]="deck.rarityLimits()" />
 </ac-collapsible>
 @if (!readonly() && altArts?.canChoose()) {
   <div class="alt-arts">

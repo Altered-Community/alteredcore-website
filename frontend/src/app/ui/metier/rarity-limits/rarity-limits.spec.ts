@@ -44,23 +44,26 @@ describe('AcRarityLimits', () => {
     expect(badges[3].getAttribute('aria-label')).toBe('Unique : 4 sur 5 maximum');
   });
 
-  it('renders all 4 uncapped rarity badges without /limit for Sealed/Sandbox', () => {
+  it('renders all 4 uncapped rarity badges without /limit for Sealed/Sandbox and uses summary aria-label', () => {
     const fixture = TestBed.createComponent(AcRarityLimits);
-    fixture.componentRef.setInput('limits', []);
     fixture.componentRef.setInput('counts', COUNTS);
     fixture.detectChanges();
-    const badges = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('ac-badge'));
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.getAttribute('aria-label')).toBe('Répartition par rareté');
+    const badges = Array.from(host.querySelectorAll('ac-badge'));
     expect(badges.map((b) => b.textContent?.trim())).toEqual(['20', '12', '3', '4']);
     expect(badges.every((b) => !b.textContent?.includes('/'))).toBe(true);
   });
 
-  it('preserves legacy commons + limits behavior when counts is omitted', () => {
-    const limits: RarityLimit[] = [{ key: 'R', count: 2, limit: 15 }];
-    const fixture = TestBed.createComponent(AcRarityLimits);
-    fixture.componentRef.setInput('limits', limits);
-    fixture.componentRef.setInput('commons', 7);
-    fixture.detectChanges();
-    const badges = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('ac-badge'));
-    expect(badges.map((b) => b.textContent?.trim())).toEqual(['7', '2/15']);
+  it('treats limit === 0 as under when count === 0 and over when count > 0', () => {
+    const items = rarityBadgeItems(
+      [
+        { key: 'U', count: 0, limit: 0 },
+        { key: 'E', count: 1, limit: 0 },
+      ],
+      { C: 10, R: 2, E: 1, U: 0 },
+    );
+    expect(items.find((i) => i.key === 'U')?.tone).toBe('neutral');
+    expect(items.find((i) => i.key === 'E')?.tone).toBe('red');
   });
 });

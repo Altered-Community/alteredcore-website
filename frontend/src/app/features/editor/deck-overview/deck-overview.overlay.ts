@@ -1,13 +1,12 @@
 import { Component, computed, inject } from '@angular/core';
 import { illegalLabel, legalityRuleLabel, problemCount } from '../../shared/domain/deck-legality';
-import { rarityLimits } from '../../shared/domain/format-rules';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { formatInfo } from '../../shared/domain/formats';
 import { AcButton } from '../../../ui/buttons';
 import { AcBadge } from '../../../ui/chips';
 import { AcProgressBar } from '../../../ui/containers';
 import { AcIcon } from '../../../ui/icon';
-import { AcCardArt, factionName, rarityLimitItems } from '../../../ui/metier';
+import { AcCardArt, AcRarityLimits, factionName, rarityLimitItems } from '../../../ui/metier';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { editorLegality } from '../../deck/deck-legality';
 
@@ -23,7 +22,7 @@ const BAR_TONES = { under: 'primary', at: 'success', over: 'danger' } as const;
  */
 @Component({
   selector: 'app-deck-overview',
-  imports: [AcButton, AcBadge, AcCardArt, AcIcon, AcProgressBar],
+  imports: [AcButton, AcBadge, AcCardArt, AcIcon, AcProgressBar, AcRarityLimits],
   host: { class: 'ac-overlay-content' },
   templateUrl: './deck-overview.overlay.html',
   styleUrl: './deck-overview.overlay.scss',
@@ -55,7 +54,7 @@ export class DeckOverviewOverlay {
   });
   /** Rares, Exalteds and Uniques against the format's caps: a bar each, green at the cap, red above it. */
   protected readonly limits = computed(() =>
-    rarityLimitItems(rarityLimits(this.deck.stats().rarity, this.deck.rules(), this.deck.hero()?.name)).map((r) => ({
+    rarityLimitItems(this.deck.rarityLimits()).map((r) => ({
       ...r,
       tone: BAR_TONES[r.state],
       value: r.limit > 0 ? Math.min(100, (r.count / r.limit) * 100) : r.count > 0 ? 100 : 0,

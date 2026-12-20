@@ -48,3 +48,36 @@ export async function createServerDeck(
     return ((await res.json()) as { id: string }).id;
   }, [name, extra, copies, format] as const);
 }
+
+/** Patches an owned deck through the site's relay using the active page session/CSRF. */
+export async function patchServerDeck(page: Page, deckId: string, body: Record<string, unknown>): Promise<void> {
+  await page.evaluate(
+    async ([id, payload]) => {
+      let csrf = '';
+      let base = '/api/v1/services/decks';
+      try {
+        const raw = document.getElementById('ac-bootstrap')?.textContent ?? '';
+        const boot = JSON.parse(raw) as { csrf?: string; services?: { decks?: string } };
+        csrf = boot.csrf ?? '';
+        if (boot.services?.decks) base = boot.services.decks;
+      } catch {
+        // Fallback to bootstrap endpoint below.
+      }
+      if (!csrf) {
+        const b = (await (await fetch('/api/v1/site/bootstrap', { credentials: 'same-origin' })).json()) as {
+          csrf?: string;
+          services?: { decks?: string };
+        };
+        csrf = b.csrf ?? '';
+        if (b.services?.decks) base = b.services.decks;
+      }
+      const res = await fetch(`${base}/api/decks/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/merge-patch+json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`deck patch failed: HTTP ${res.status}`);
+    },
+    [deckId, body] as const,
+  );
+}

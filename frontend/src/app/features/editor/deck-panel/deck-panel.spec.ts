@@ -98,12 +98,12 @@ describe('DeckPanel', () => {
     vi.advanceTimersByTime(1);
     fixture.detectChanges();
     expect(overlayEl.querySelector('.hover-preview__face ac-unique-card')).not.toBeNull();
-    expect(overlayEl.querySelector('.hover-preview__face > ac-card-art')).toBeNull();
+    expect(overlayEl.querySelector('.hover-preview__face ac-card-art')).toBeNull();
 
     dispatchPointer(rows[0], 'pointerleave', 'mouse');
     dispatchPointer(rows[1], 'pointerenter', 'mouse');
     fixture.detectChanges();
-    expect(overlayEl.querySelector('.hover-preview__face > ac-card-art')).not.toBeNull();
+    expect(overlayEl.querySelector('.hover-preview__face ac-card-art')).not.toBeNull();
     expect(overlayEl.querySelector('.hover-preview__face ac-unique-card')).toBeNull();
   });
 
@@ -159,5 +159,67 @@ describe('DeckPanel', () => {
     expect(overlayEl.querySelector('.hover-preview__face')).not.toBeNull();
     fixture.destroy();
     expect(overlayEl.querySelector('.hover-preview__face')).toBeNull();
+  });
+
+  it('cancels pending 100ms preview when card is removed, keeps 60ms grace across rows, dismisses on Escape/blur, hydrates Unique live, and falls back for unprinted FAN', () => {
+    vi.useFakeTimers();
+    const { fixture, lines, overlayEl, el } = setup([
+      { card: UNIQUE, quantity: 1 },
+      { card: { ...COMMON, reference: 'FAN_NEW_B_AX_01_C', hasCommunityImages: false }, quantity: 1 },
+    ]);
+    const getRows = () => el.querySelectorAll('ac-deck-row');
+
+    // Removing the card before 100ms timer fires cancels the preview.
+    dispatchPointer(getRows()[0], 'pointerenter', 'mouse');
+    vi.advanceTimersByTime(50);
+    lines.set([{ card: { ...COMMON, reference: 'FAN_NEW_B_AX_01_C', hasCommunityImages: false }, quantity: 1 }]);
+    fixture.detectChanges();
+    vi.advanceTimersByTime(60);
+    fixture.detectChanges();
+    expect(overlayEl.querySelector('.hover-preview__face')).toBeNull();
+
+    // Unprinted FAN card falls back to <ac-rendered-card>.
+    dispatchPointer(getRows()[0], 'pointerenter', 'mouse');
+    vi.advanceTimersByTime(100);
+    fixture.detectChanges();
+    expect(overlayEl.querySelector('.hover-preview__face ac-rendered-card')).not.toBeNull();
+
+    // Escape dismisses preview.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(overlayEl.querySelector('.hover-preview__face')).toBeNull();
+
+    // Restore both rows to verify 60ms grace period & live Unique hydration & window blur.
+    lines.set([
+      { card: UNIQUE, quantity: 1 },
+      { card: COMMON, quantity: 1 },
+    ]);
+    fixture.detectChanges();
+    dispatchPointer(getRows()[0], 'pointerenter', 'mouse');
+    vi.advanceTimersByTime(100);
+    fixture.detectChanges();
+    expect(overlayEl.querySelector('.hover-preview__face ac-unique-card')).not.toBeNull();
+
+    // Late Unique hydration updates the preview live.
+    lines.set([
+      { card: { ...UNIQUE, mainCost: 5, mainEffect: { fr: '{J} Piochez.' } }, quantity: 1 },
+      { card: COMMON, quantity: 1 },
+    ]);
+    fixture.detectChanges();
+    expect(overlayEl.querySelector('.hover-preview__face .ac-card-cost--main')?.textContent?.trim()).toBe('5');
+
+    // 60ms grace period keeps preview open while switching rows.
+    dispatchPointer(getRows()[0], 'pointerleave', 'mouse');
+    vi.advanceTimersByTime(40);
+    dispatchPointer(getRows()[1], 'pointerenter', 'mouse');
+    vi.advanceTimersByTime(30);
+    fixture.detectChanges();
+    expect(overlayEl.querySelector('.hover-preview__face ac-card-art')).not.toBeNull();
+
+    // window:blur dismisses preview.
+    window.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(overlayEl.querySelector('.hover-preview__face')).toBeNull();
+    fixture.destroy();
   });
 });

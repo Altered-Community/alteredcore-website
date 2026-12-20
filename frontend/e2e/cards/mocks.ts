@@ -10,7 +10,7 @@ const TINY_PNG = Buffer.from(
   'base64',
 );
 
-const CORS_HEADERS = { 'Access-Control-Allow-Origin': '*' };
+export const CORS_HEADERS = { 'Access-Control-Allow-Origin': '*' };
 
 export interface MockLocalized {
   fr_FR: string;

@@ -96,7 +96,20 @@ function deckUniqueIsUnderlinedKeyword(string $keyword): bool {
         'vergänglich' => true, 'vergängliche' => true, 'verankert' => true, 'schlafend' => true,
         'fugaci' => true, 'ancorato' => true, 'dormiente' => true,
     ];
-    return isset($set[mb_strtolower(trim($keyword), 'UTF-8')]);
+    $trimmed = trim($keyword);
+    if (class_exists('Normalizer')) {
+        $norm = Normalizer::normalize($trimmed, Normalizer::FORM_C);
+        if ($norm !== false) {
+            $trimmed = $norm;
+        }
+    } else {
+        $trimmed = strtr($trimmed, [
+            "e\u{0301}" => 'é', "E\u{0301}" => 'É',
+            "a\u{0308}" => 'ä', "A\u{0308}" => 'Ä',
+            "n\u{0303}" => 'ñ', "N\u{0303}" => 'Ñ',
+        ]);
+    }
+    return isset($set[mb_strtolower($trimmed, 'UTF-8')]);
 }
 
 /**

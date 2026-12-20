@@ -175,27 +175,30 @@ test.describe('Admin · tabs, internal links & Referential', () => {
 
   test.beforeAll(async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ baseURL });
-    await ctx.addCookies([{ name: 'alteredcore_consent', value: '1', url: baseURL! }]);
-    // Start the session and fetch CSRF via JSON API directly so no background SPA request races session_regenerate_id(true) under session.use_strict_mode=1.
-    const bootRes = await ctx.request.get('/api/v1/site/bootstrap', {
-      headers: { Accept: 'application/json' },
-    });
-    expect(bootRes.status(), 'Bootstrap CSRF fetch failed').toBe(200);
-    const { csrf } = (await bootRes.json()) as { csrf?: string };
-    expect(csrf, 'Bootstrap response missing CSRF token').toBeTruthy();
-    const res = await ctx.request.post('/auth/local-login', {
-      headers: { Accept: 'application/json', 'X-CSRF-Token': csrf! },
-      data: { identifier: 'admin', password: 'admin' },
-    });
-    expect(res.status(), 'Seeded local super-admin login failed').toBe(200);
-    const p = await ctx.newPage();
-    await p.goto('/admin/');
-    await expect(p.locator('.admin-sidebar nav')).toBeVisible();
-    await p.goto('/admin/feature?section=cardref-cards');
-    const cardrefHtml = await p.content();
-    cardApiConfigured = !cardrefHtml.includes('CARDAPI_URL');
-    authCookies = await ctx.cookies();
-    await ctx.close();
+    try {
+      await ctx.addCookies([{ name: 'alteredcore_consent', value: '1', url: baseURL! }]);
+      // Start the session and fetch CSRF via JSON API directly so no background SPA request races session_regenerate_id(true) under session.use_strict_mode=1.
+      const bootRes = await ctx.request.get('/api/v1/site/bootstrap', {
+        headers: { Accept: 'application/json' },
+      });
+      expect(bootRes.status(), 'Bootstrap CSRF fetch failed').toBe(200);
+      const { csrf } = (await bootRes.json()) as { csrf?: string };
+      expect(csrf, 'Bootstrap response missing CSRF token').toBeTruthy();
+      const res = await ctx.request.post('/auth/local-login', {
+        headers: { Accept: 'application/json', 'X-CSRF-Token': csrf! },
+        data: { identifier: 'admin', password: 'admin' },
+      });
+      expect(res.status(), 'Seeded local super-admin login failed').toBe(200);
+      const p = await ctx.newPage();
+      await p.goto('/admin/');
+      await expect(p.locator('.admin-sidebar nav')).toBeVisible();
+      await p.goto('/admin/feature?section=cardref-cards');
+      const cardrefHtml = await p.content();
+      cardApiConfigured = !cardrefHtml.includes('CARDAPI_URL');
+      authCookies = await ctx.cookies();
+    } finally {
+      await ctx.close();
+    }
   });
 
   test.beforeEach(async ({ page }) => {
