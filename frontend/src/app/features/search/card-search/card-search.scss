@@ -207,13 +207,17 @@
     --app-filters-top: calc(var(--ac-sticky-top) + var(--app-tabs-height, 0px) + var(--ac-space-4));
   }
 
-  .toolbar:not(:has(.q-inline)) {
-    flex-wrap: nowrap;
-  }
+  /* Keep chips inline between count and tools only when the results column itself is wide enough
+     (e.g. full card browser, not the narrower 3-column deckbuilder middle column). */
+  @container results (min-width: 820px) {
+    .toolbar:not(:has(.q-inline)) {
+      flex-wrap: nowrap;
+    }
 
-  .toolbar:not(:has(.q-inline)) .chips {
-    order: 0;
-    flex-basis: auto;
+    .toolbar:not(:has(.q-inline)) .chips {
+      order: 0;
+      flex-basis: auto;
+    }
   }
 
   /* The panel and its « Masquer » handle, which sits on the panel's right edge (not clipped). */
@@ -276,19 +280,6 @@
     flex: 1 1 auto;
     min-width: max-content;
     max-width: 100%;
-  }
-}
-
-/* A narrow results column (e.g. embedded in a site layout narrower than the window): the active
-   filters go to their own row instead of being squeezed between the count and the tools. */
-@container results (max-width: 640px) {
-  .toolbar {
-    flex-wrap: wrap;
-  }
-
-  .toolbar .chips {
-    order: 10;
-    flex-basis: 100%;
   }
 }
 

@@ -5,11 +5,13 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { canRank, rankPrints, withRanks } from '../domain/alt-art-defaults';
+import { canRank, preferenceSlots, withRanks } from '../domain/alt-art-defaults';
 import { cardImageUrl, isUniqueReference } from '../domain/card-art';
+import { CardCatalogService } from '../domain/card-catalog.service';
+import { cardNeedsHydration, mergeCardFace } from '../domain/deck-view';
 import type { Card } from '../domain/models';
-import { localizedText, type DeckHero } from '../domain/models';
-import { OwnershipApiService, familyKey, type AltArtChoice } from '../domain/ownership-api.service';
+import { isFoilerReference, localizedText, type DeckHero } from '../domain/models';
+import { OwnershipApiService, familyKey, formatAltArtConflict, type AltArtChoice } from '../domain/ownership-api.service';
 import { ALT_ART_PICKER_OPENER, type AltArtPickerData } from '../domain/alt-art-picker.token';
 import { AcButton, AcIconButton, AcStepper } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
@@ -75,6 +77,7 @@ export class CardZoomOverlay {
   private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(AuthService, { optional: true });
   private readonly ownershipApi = inject(OwnershipApiService, { optional: true });
+  private readonly catalog = inject(CardCatalogService, { optional: true });
   private readonly openAltArtPicker = inject(ALT_ART_PICKER_OPENER, { optional: true });
   private readonly features = inject(FeatureAccess, { optional: true });
   protected readonly cardDetailAvailable = computed(() => this.features?.isPageVisible('card') ?? true);
@@ -96,6 +99,12 @@ export class CardZoomOverlay {
   });
   protected readonly quantity = linkedSignal(() => this.data().quantity?.value ?? 0);
   private readonly currentCardRef = computed(() => this.data().card.reference);
+  private readonly hydratedCards = signal<ReadonlyMap<string, Card>>(new Map());
+  protected readonly displayedCard = computed<Card>(() => {
+    const raw = this.data().card;
+    const full = this.hydratedCards().get(raw.reference.trim().toUpperCase());
+    return full && cardNeedsHydration(raw) ? mergeCardFace(raw, full) : raw;
+  });
   private readonly hasEditorBrush = computed(() => !!this.data().illustrations);
   private readonly cardTile = viewChild(AcCardTile);
   private readonly altArtsList = viewChild<ElementRef<HTMLUListElement>>('altArtsList');
@@ -104,7 +113,7 @@ export class CardZoomOverlay {
   protected readonly copyImageBusy = signal(false);
   protected readonly copyImageStatus = signal<'idle' | 'copied' | 'error'>('idle');
   private copyStatusTimer?: ReturnType<typeof setTimeout>;
-  protected readonly name = computed(() => localizedText(this.data().card.name, cardLocale()) || this.data().card.reference);
+  protected readonly name = computed(() => localizedText(this.displayedCard().name, cardLocale()) || this.displayedCard().reference);
   protected readonly isUnique = computed(() => isUniqueReference(this.data().card.reference));
   protected readonly tilt = signal<TiltState>(REST_TILT);
 
@@ -119,10 +128,16 @@ export class CardZoomOverlay {
   private altArtGeneration = 0;
   protected readonly altArtError = signal<string | null>(null);
 
+  protected readonly altArtSingleSlot = computed(() => {
+    const choice = this.altArtChoice();
+    return !!choice && this.currentSlots(choice).length === 1;
+  });
+
   protected readonly altArtItems = computed(() => {
     const choice = this.altArtChoice();
     if (!choice || choice.options.options.length < 2) return [];
     const activeRanks = this.currentSlots(choice);
+    const singleSlot = activeRanks.length === 1;
     return choice.options.options.map((o, i) => {
       const label = printLabel(i + 1);
       return {
@@ -131,14 +146,19 @@ export class CardZoomOverlay {
         label,
         note: o.ownedQuantity === null ? unlimitedLabel() : o.ownedQuantity === 0 ? notOwnedLabel() : ownedCountLabel(o.ownedQuantity),
         unowned: o.ownedQuantity === 0,
-        keysLabel: keysGroupLabel(label),
-        keys: activeRanks.map((r, k) => ({
-          rank: k,
-          num: k + 1,
-          label: slotAriaLabel(k + 1),
-          pressed: r === o.reference,
-          disabled: r !== o.reference && !canRank(choice, activeRanks, k, o.reference),
-        })),
+        keysLabel: singleSlot ? label : keysGroupLabel(label),
+        keys: activeRanks.map((r, k) => {
+          const pressed = r === o.reference;
+          return {
+            rank: k,
+            num: k + 1,
+            single: singleSlot,
+            text: singleSlot ? (pressed ? selectedLabel() : selectLabel()) : String(k + 1),
+            label: singleSlot ? (pressed ? selectedLabel() : selectLabel()) : slotAriaLabel(k + 1),
+            pressed,
+            disabled: !pressed && !canRank(choice, activeRanks, k, o.reference),
+          };
+        }),
       };
     });
   });
@@ -202,6 +222,25 @@ export class CardZoomOverlay {
       this.ref.title.set(this.name());
     });
 
+    // Hydrate incomplete card payloads (e.g. non-uniques missing effects/metadata when opened from ownership, deck vote, or stale decks).
+    effect((onCleanup) => {
+      const card = this.data().card;
+      const api = this.catalog;
+      if (!api || (!api.baseUrl && !api.cardApiBaseUrl) || !card.reference || !cardNeedsHydration(card)) return;
+      const key = card.reference.trim().toUpperCase();
+      if (untracked(() => this.hydratedCards().has(key))) return;
+      const sub = api.hydrateCards([card]).subscribe((map) => {
+        const hit = map.get(card.reference) ?? map.get(key);
+        if (!hit) return;
+        this.hydratedCards.update((prev) => {
+          const next = new Map(prev);
+          next.set(key, hit);
+          return next;
+        });
+      });
+      onCleanup(() => sub.unsubscribe());
+    });
+
     // Load single-family Ownership default alt arts for browse lightboxes when signed in.
     // Track primitive `currentCardRef` and `hasEditorBrush` so quantity +/- clicks do not reload the strip.
     effect((onCleanup) => {
@@ -221,7 +260,7 @@ export class CardZoomOverlay {
         this.copyImageStatus.set('idle');
       });
 
-      if (hasEditorBrush || !loggedIn || !ownActive || !api?.baseUrl || !cardRef || isUniqueReference(cardRef)) return;
+      if (hasEditorBrush || !loggedIn || !ownActive || !api?.baseUrl || !cardRef || isUniqueReference(cardRef) || isFoilerReference(cardRef)) return;
 
       const gen = this.altArtGeneration;
       const sub = api.altArtChoices([cardRef]).subscribe({
@@ -251,7 +290,7 @@ export class CardZoomOverlay {
         this.lastAltArtCardRef = cardRef;
         el.scrollLeft = 0;
       }
-      this.syncAltArtsScroll();
+      untracked(() => this.syncAltArtsScroll());
       const frameId = win ? win.requestAnimationFrame(() => this.syncAltArtsScroll()) : null;
       const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.syncAltArtsScroll()) : null;
       ro?.observe(el);
@@ -331,7 +370,7 @@ export class CardZoomOverlay {
   }
 
   private currentSlots(choice: AltArtChoice): string[] {
-    return rankPrints(choice);
+    return preferenceSlots(choice);
   }
 
   private async enqueueAltArtSave(family: AltArtChoice['family'], refs: readonly string[], gen: number): Promise<void> {
@@ -345,7 +384,7 @@ export class CardZoomOverlay {
     this.altArtSaves.set(key, state);
     if (state.saving) return;
     state.saving = true;
-    let failed = false;
+    let lastErr: unknown = null;
 
     try {
       while (state.pendingRefs) {
@@ -354,9 +393,9 @@ export class CardZoomOverlay {
         try {
           await firstValueFrom(api.setAltArtPreference(state.family, toSend));
           if (gen === this.altArtGeneration) this.savedAltArtRanks = toSend;
-          failed = false;
-        } catch {
-          failed = true;
+          lastErr = null;
+        } catch (err: unknown) {
+          lastErr = err;
         }
       }
     } finally {
@@ -364,12 +403,13 @@ export class CardZoomOverlay {
       if (!state.pendingRefs) this.altArtSaves.delete(key);
     }
 
-    if (failed && gen === this.altArtGeneration) {
+    if (lastErr !== null && gen === this.altArtGeneration) {
       const choice = this.altArtChoice();
       if (choice && this.savedAltArtRanks.length) {
         this.altArtChoice.set(withRanks(choice, this.savedAltArtRanks));
       }
-      this.altArtError.set(saveFailed());
+      const conflict = formatAltArtConflict(lastErr);
+      this.altArtError.set(conflict ? `${saveFailed()} ${conflict}` : saveFailed());
     }
   }
 
@@ -417,11 +457,15 @@ export class CardZoomOverlay {
     clearTimeout(this.copyStatusTimer);
     try {
       const blob = await this.cardTile()?.captureUniqueBlob();
+      if (this.destroyRef.destroyed) return;
       const ok = blob ? await copyPngBlobToClipboard(blob) : false;
+      if (this.destroyRef.destroyed) return;
       this.copyImageStatus.set(ok ? 'copied' : 'error');
-      this.copyStatusTimer = setTimeout(() => this.copyImageStatus.set('idle'), 3000);
+      this.copyStatusTimer = setTimeout(() => {
+        if (!this.destroyRef.destroyed) this.copyImageStatus.set('idle');
+      }, 3000);
     } finally {
-      this.copyImageBusy.set(false);
+      if (!this.destroyRef.destroyed) this.copyImageBusy.set(false);
     }
   }
 }
@@ -436,6 +480,8 @@ const ownedCountLabel = (n: number) =>
     : $localize`:@@cardZoom.altArts.ownedOne:1 possédée`;
 const keysGroupLabel = (label: string) => $localize`:@@cardZoom.altArts.keysGroup:Exemplaires pour ${label}:label:`;
 const slotAriaLabel = (n: number) => $localize`:@@cardZoom.altArts.slot:Exemplaire ${n}:n:`;
+const selectedLabel = () => $localize`:@@cardZoom.altArts.selected:Choisie`;
+const selectLabel = () => $localize`:@@cardZoom.altArts.select:Choisir`;
 
 export function openCardZoom(overlay: AcOverlayService, data: CardZoomData): AcOverlayRef<void, CardZoomData> {
   const hasNav =

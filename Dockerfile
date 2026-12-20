@@ -21,6 +21,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
+COPY docker/php-runtime.ini /usr/local/etc/php/conf.d/99-alteredcore-runtime.ini
 
 # Entrypoint applies pending DB migrations (sql/migrate.php) then runs Apache.
 # Lives outside /var/www/html so the dev/compose source bind-mount doesn't shadow it.

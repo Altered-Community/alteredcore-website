@@ -9,12 +9,12 @@
 #   3. Optionally seed the initial local `admin` super-admin (ADM-007 contract) if
 #      AC_INIT_ADMIN_PASSWORD_HASH or AC_INIT_ADMIN_PASSWORD (when php/htpasswd is
 #      available) is provided and no `is_admin = 1` row exists yet. In the standard
-#      MariaDB image without php/htpasswd, docker/entrypoint.sh (web container) or
-#      sql/bootstrap.php performs the bcrypt hashing and insert.
+#      MySQL/MariaDB image without php/htpasswd, docker/entrypoint.sh (web container)
+#      or sql/bootstrap.php performs the bcrypt hashing and insert.
 set -e
 
 # Run in a subshell so strict options, shopt, locale, and env vars stay isolated
-# even when MariaDB's entrypoint sources this file instead of executing it.
+# even when MySQL/MariaDB's entrypoint sources this file instead of executing it.
 (
     set -euo pipefail
 
@@ -24,14 +24,33 @@ set -e
         exit 1
     fi
 
-    export MYSQL_PWD="${MARIADB_PASSWORD}"
-    DB_ARGS=("-u${MARIADB_USER}" "${MARIADB_DATABASE}")
+    if command -v mysql >/dev/null 2>&1; then
+        DB_CLI="mysql"
+    elif command -v mariadb >/dev/null 2>&1; then
+        DB_CLI="mariadb"
+    else
+        echo "[init-db] ERROR: neither 'mysql' nor 'mariadb' CLI client found in PATH." >&2
+        exit 1
+    fi
 
-    echo "[init-db] Importing schema.sql (prefix: ${PREFIX})..."
-    sed "s/{prefix}/${PREFIX}/g" /tmp/sql/schema.sql | mariadb "${DB_ARGS[@]}"
+    DB_USER="${MYSQL_USER:-${MARIADB_USER:-}}"
+    DB_PASS="${MYSQL_PASSWORD:-${MARIADB_PASSWORD:-}}"
+    DB_NAME="${MYSQL_DATABASE:-${MARIADB_DATABASE:-}}"
+    if [ -z "${DB_USER}" ] || [ -z "${DB_NAME}" ]; then
+        echo "[init-db] ERROR: MYSQL_USER/MARIADB_USER and MYSQL_DATABASE/MARIADB_DATABASE must be set." >&2
+        exit 1
+    fi
+
+    if [ -n "${DB_PASS}" ]; then
+        export MYSQL_PWD="${DB_PASS}"
+    fi
+    DB_ARGS=("-u${DB_USER}" "${DB_NAME}")
+
+    echo "[init-db] Importing schema.sql (prefix: ${PREFIX}, client: ${DB_CLI})..."
+    sed "s/{prefix}/${PREFIX}/g" /tmp/sql/schema.sql | "${DB_CLI}" "${DB_ARGS[@]}"
 
     echo "[init-db] Creating ${PREFIX}schema_migrations and baselining existing migrations..."
-    mariadb "${DB_ARGS[@]}" <<SQL
+    "${DB_CLI}" "${DB_ARGS[@]}" <<SQL
 CREATE TABLE IF NOT EXISTS \`${PREFIX}schema_migrations\` (
   filename VARCHAR(255) NOT NULL PRIMARY KEY,
   applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -48,7 +67,7 @@ SQL
             exit 1
         fi
         echo "[init-db] Baselining migration: ${name}"
-        mariadb "${DB_ARGS[@]}" -e "INSERT IGNORE INTO \`${PREFIX}schema_migrations\` (filename) VALUES ('${name}');"
+        "${DB_CLI}" "${DB_ARGS[@]}" -e "INSERT IGNORE INTO \`${PREFIX}schema_migrations\` (filename) VALUES ('${name}');"
     done
 
     ADMIN_HASH=""
@@ -69,12 +88,12 @@ SQL
     fi
 
     if [ -n "${ADMIN_HASH}" ]; then
-        admin_count="$(mariadb -N -s "${DB_ARGS[@]}" -e "SELECT COUNT(*) FROM \`${PREFIX}users\` WHERE is_admin = 1;")"
+        admin_count="$("${DB_CLI}" -N -s "${DB_ARGS[@]}" -e "SELECT COUNT(*) FROM \`${PREFIX}users\` WHERE is_admin = 1;")"
         if [ "${admin_count}" = "0" ]; then
             esc_hash="${ADMIN_HASH//\\/\\\\}"
             esc_hash="${esc_hash//\'/\'\'}"
             echo "[init-db] Seeding initial local super-admin account 'admin'..."
-            mariadb "${DB_ARGS[@]}" <<SQL
+            "${DB_CLI}" "${DB_ARGS[@]}" <<SQL
 INSERT INTO \`${PREFIX}users\` (is_admin, group_id, admin_username, admin_password_hash, lang_pref, kc_token_expiry, created_at, updated_at)
 VALUES (1, (SELECT id FROM \`${PREFIX}user_groups\` WHERE id = 1 LIMIT 1), 'admin', '${esc_hash}', 'en', 0, NOW(), NOW());
 SQL

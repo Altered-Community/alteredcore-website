@@ -1,5 +1,5 @@
 import { printKey } from './deck-prints';
-import { canRank, defaultPrints, familyPrints, linesWithPins, rankPrints, sameCopies, slotChoices, slotDefaults, withFamilyPrints, withRanks } from './alt-art-defaults';
+import { canRank, defaultPrints, familyPrints, linesWithPins, preferenceSlots, rankPrints, sameCopies, slotChoices, slotDefaults, withFamilyPrints, withRanks } from './alt-art-defaults';
 import type { HydratedLine } from './models';
 import type { AltArtChoice } from './ownership-api.service';
 
@@ -50,6 +50,12 @@ describe('choices (brush)', () => {
     expect(rankPrints(fee([MUSUBI, ALT, BASE]))).toEqual([MUSUBI, ALT, BASE]);
     expect(rankPrints(fee([ALT]))).toEqual([ALT, ALT, ALT]);
     expect(rankPrints(fee([]))).toEqual([BASE, BASE, BASE]);
+  });
+
+  it('preserves the API slot count in preferenceSlots (1 for heroes/tokens, 3 for regular cards)', () => {
+    expect(preferenceSlots(fee([MUSUBI, ALT, BASE]))).toEqual([MUSUBI, ALT, BASE]);
+    expect(preferenceSlots(fee([ALT]))).toEqual([ALT]);
+    expect(preferenceSlots(fee([]))).toEqual([BASE]);
   });
 
   it('turns the choices into the slots of the defaults', () => {

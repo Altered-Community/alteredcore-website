@@ -83,9 +83,25 @@ function deckUniqueArtUrls(string $ref, string $frame): array {
     return $urls;
 }
 
+/** True for status keywords (`Fleeting`, `Anchored`, `Asleep`) printed bold and underlined on official cards. */
+function deckUniqueIsUnderlinedKeyword(string $keyword): bool {
+    static $set = [
+        'fleeting' => true, 'fleeting_char' => true, 'fleeting_cha_p' => true,
+        'anchored' => true, 'anchored_fs' => true, 'anchored_cha_p' => true,
+        'asleep' => true, 'asleep_cha_p' => true,
+        'fugace' => true, 'fugaces' => true,
+        'ancré' => true, 'ancrée' => true, 'ancrés' => true, 'ancrées' => true,
+        'endormi' => true, 'endormie' => true, 'endormis' => true, 'endormies' => true,
+        'fugacidad' => true, 'anclaje' => true, 'sueño' => true,
+        'vergänglich' => true, 'vergängliche' => true, 'verankert' => true, 'schlafend' => true,
+        'fugaci' => true, 'ancorato' => true, 'dormiente' => true,
+    ];
+    return isset($set[mb_strtolower(trim($keyword), 'UTF-8')]);
+}
+
 /**
  * Card text markup, as Re:Builder reads it (core/card-text.ts): `{J}` icons, `{2}` circled digits, `[keyword]`
- * bold, `[[link]]` bold underlined, `#text#` gold, `(reminder)` italic, `[]` a space, a double space or newline
+ * bold (bold underlined for Fleeting/Anchored/Asleep), `[[link]]` bold underlined, `#text#` gold, `(reminder)` italic, `[]` a space, a double space or newline
  * between two abilities. Returns lines of parts: ['text', string, style] | ['icon', glyph, scale] | ['number', glyph].
  */
 function deckUniqueLines(string $text): array {
@@ -110,7 +126,7 @@ function deckUniqueLines(string $text): array {
             $tok = $m[0][0];
             if (isset($m[1]) && $m[1][1] >= 0 && strpos($tok, '[[') === 0) $push($m[1][0], ['bold' => true, 'underline' => true]);
             elseif ($tok === '[]') $push(' ');
-            elseif (isset($m[2]) && $m[2][1] >= 0) $push($m[2][0], ['bold' => true]);
+            elseif (isset($m[2]) && $m[2][1] >= 0) $push($m[2][0], deckUniqueIsUnderlinedKeyword($m[2][0]) ? ['bold' => true, 'underline' => true] : ['bold' => true]);
             elseif (isset($m[3]) && $m[3][1] >= 0) $push($m[3][0], ['gold' => true]);
             elseif (isset($m[4]) && $m[4][1] >= 0) {
                 $code = strtoupper($m[4][0]);

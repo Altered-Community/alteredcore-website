@@ -1,7 +1,7 @@
 -- AlteredCore — Complete schema (all tables, fresh install)
--- Target: MariaDB (not MySQL — some syntax such as ADD COLUMN IF NOT EXISTS is MariaDB-specific)
+-- Target: MySQL 8.0 / MariaDB 10.11+ (keep DDL portable — avoid MariaDB-only syntax such as ADD COLUMN IF NOT EXISTS)
 -- Run via `php sql/bootstrap.php` — it handles the prefix, seeds the initial admin, and baselines migrations.
--- Manual import (no prefix): sed 's/{prefix}//g' sql/schema.sql | mariadb -u root -p dbname
+-- Manual import (no prefix): sed 's/{prefix}//g' sql/schema.sql | mysql -u root -p dbname
 -- ============================================================
 -- TABLE PREFIX — must match DB_PREFIX in config.local.php.
 -- Leave empty for the default instance.

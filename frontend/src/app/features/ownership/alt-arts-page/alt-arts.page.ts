@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { gemSrc } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -127,6 +128,21 @@ export class AltArtsPage {
       });
     });
 
+    this.ownership.preferenceSaved$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ family, slotReferences }) => {
+      const k = familyKey(family);
+      if (this.savingFamilies.has(k) || this.pendingFamilies.has(k)) return;
+      const cur = this.optionsMap()[k];
+      if (!cur) return;
+      const base = cur.options[0]?.reference ?? '';
+      const nextSlots = slotReferences.map((reference, i) => ({
+        slotIndex: i + 1,
+        reference,
+        isExplicitChoice: reference !== base,
+      }));
+      this.savedRefs.set(k, [...slotReferences]);
+      this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: nextSlots } }));
+    });
+
     this.destroyRef.onDestroy(() => {
       this.searchToken++;
       this.resetToken++;
@@ -174,7 +190,7 @@ export class AltArtsPage {
   protected async search(append: boolean): Promise<void> {
     if (this.destroyRef.destroyed) return;
     if (append) {
-      if (this.loadingMore()) return;
+      if (this.loading() || this.loadingMore()) return;
       this.loadingMore.set(true);
       this.error.set(null);
     } else {
@@ -280,6 +296,27 @@ export class AltArtsPage {
     return cardImageUrl(ref, cardLocale());
   }
 
+  protected readonly disabledSlotKeys = computed<ReadonlySet<string>>(() => {
+    const out = new Set<string>();
+    const map = this.optionsMap();
+    for (const f of this.families()) {
+      const fk = familyKey(f);
+      const optData = map[fk];
+      if (!optData) continue;
+      const slotRefs = optData.slots.map((s) => s.reference);
+      for (const opt of optData.options) {
+        for (let rank = 0; rank < optData.slots.length; rank++) {
+          const slot = optData.slots[rank];
+          if (slot.reference === opt.reference) continue;
+          if (!canRank({ family: f, options: optData }, slotRefs, rank, opt.reference)) {
+            out.add(`${fk}|${opt.reference}|${slot.slotIndex}`);
+          }
+        }
+      }
+    }
+    return out;
+  });
+
   protected isSlotDisabled(
     f: AltArtFamily,
     optData: AltArtOptions,
@@ -287,17 +324,11 @@ export class AltArtsPage {
     slot: AltArtOptions['slots'][number],
   ): boolean {
     if (slot.reference === opt.reference) return false;
-    const rank = optData.slots.indexOf(slot);
-    if (rank < 0) return false;
-    return !canRank(
-      { family: f, options: optData },
-      optData.slots.map((s) => s.reference),
-      rank,
-      opt.reference,
-    );
+    return this.disabledSlotKeys().has(`${familyKey(f)}|${opt.reference}|${slot.slotIndex}`);
   }
 
-  protected groupLabel(illustrationNum: number): string {
+  protected groupLabel(illustrationNum: number, single = false): string {
+    if (single) return $localize`:@@altArt.tile:Illustration ${illustrationNum}:n:`;
     return $localize`:@@altArts.illusGroup:Cartes de Illustration ${illustrationNum}:n:`;
   }
 

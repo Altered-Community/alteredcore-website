@@ -2,7 +2,7 @@ import { DestroyRef, Service, computed, effect, inject, signal, untracked } from
 import { EMPTY, Subject, type Observable, filter, map, merge, of, switchMap, take, tap } from 'rxjs';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../core/auth/auth.service';
-import { basePrint, familyCopies, familyPrints, rankPrints, withRanks } from '../shared/domain/alt-art-defaults';
+import { basePrint, familyCopies, familyPrints, preferenceSlots, withRanks } from '../shared/domain/alt-art-defaults';
 import { DeckStore, displayName } from '../shared/domain/deck-store';
 import { isUniqueReference } from '../shared/domain/card-art';
 import { storedFlag } from '../../core/stored-flag';
@@ -93,6 +93,14 @@ export class EditorAltArts implements DeckAltArts {
   readonly canChoose = computed(() => this.controlsVisible() && !this.locked());
 
   constructor() {
+    this.ownership.preferenceSaved$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ family, slotReferences }) => {
+      const key = familyKey(family);
+      const existing = [...this.known().values()].find((c) => !!c && familyKey(c.family) === key);
+      if (!existing) return;
+      const curSlots = preferenceSlots(existing);
+      if (curSlots.length === slotReferences.length && curSlots.every((r, i) => r === slotReferences[i])) return;
+      this.setPreferences(existing, withRanks(existing, slotReferences));
+    });
     this.destroyRef.onDestroy(() => {
       this.waiting.clear();
       this.requestFailed$.complete();
@@ -255,7 +263,7 @@ export class EditorAltArts implements DeckAltArts {
    */
   cardsFor(choice: AltArtChoice): string[] {
     const pinned = this.pinsFor(choice);
-    return rankPrints(choice).map((rank, i) => pinned[i] ?? rank);
+    return preferenceSlots(choice).map((rank, i) => pinned[i] ?? rank);
   }
 
   /** Copies of `card`'s whole family (a pile of its prints): the pinned copies stay, the others take the preferences. */
