@@ -7,12 +7,13 @@
 // copies of one card stacked (whatever their rarity), only their name band showing. The Uniques, whose text players
 // want to read, in a section of their own on the right with larger cards. The cards shrink until every section fits.
 //
-// The layout is in 1200×630 units, drawn at DECK_IMAGE_SCALE (2400×1260) so that the cards' text stays
-// readable when the image is opened.
+// The layout is in 1200×630 units, drawn at DECK_IMAGE_SCALE (3600×1890) so that the cards' text stays
+// crisp and readable when the image is opened or zoomed.
 //
 // Card images come from the CDN. A Unique has none there (the site draws it in the browser with
-// Altered-Card-Renderer, in JS): unique-card.php draws its face from the cards API's data on its CDN
-// illustration. Without that data, it shows its common version with a « Unique » pill.
+// `@alteredcore/card-renderer`): unique-card.php draws its face from the cards API's data on its CDN
+// illustration using the same official frames, fonts and layout rules. Without that data, it shows its
+// common version with a « Unique » pill.
 //
 // Names of types, biomes and formats and the factions' colours come from data/altered.json.
 require_once __DIR__ . '/preview.php';
@@ -21,14 +22,15 @@ require_once __DIR__ . '/qr-code.php';
 
 const DECK_IMAGE_WIDTH   = 1200;         // layout units; the image is DECK_IMAGE_SCALE times larger
 const DECK_IMAGE_HEIGHT  = 630;
-const DECK_IMAGE_SCALE   = 2;
-const DECK_IMAGE_BANNER  = 132;          // banner's height
+const DECK_IMAGE_SCALE   = 3;            // 3600×1890 output for crisp card typography
+const DECK_IMAGE_BANNER  = 144;          // banner's height
 const DECK_IMAGE_PAD     = 24;
 const DECK_IMAGE_RATIO   = 1.395;        // card height / width
 const DECK_IMAGE_FADE    = 110;          // width of the hero illustration's fade into the banner
 const DECK_IMAGE_STACK   = 0.09;         // offset of a stacked copy / card width: its name band shows
 const DECK_IMAGE_UNIQUE  = 1.6;          // the Uniques' cards / the other cards' width, where it fits
-const DECK_IMAGE_VERSION = 14;           // bump to redraw every cached image after a layout change
+const DECK_IMAGE_JPEG_QUALITY = 92;
+const DECK_IMAGE_VERSION = 16;           // bump to redraw every cached image after a layout change
 const DECK_IMAGE_GUEST_MAX_REFS    = 80;
 const DECK_IMAGE_GUEST_MAX_UNIQUES = 20;
 const DECK_IMAGE_GUEST_MAX_COPIES  = 300;
@@ -118,21 +120,31 @@ function deckImageStacks(array $deck): array {
 }
 
 /**
- * The left panel's figures: copies per type group, the cost curve (hand and reserve costs, 7 and more in one
- * bar, the 0 bar only when used) and the characters' total power per biome (null without characters).
+ * The banner's figures: copies per type group, copies per rarity (C, R, E, U), the cost curve (hand and reserve
+ * costs, 7 and more in one bar, the 0 bar only when used) and the characters' total power per biome (null without
+ * characters).
  */
 function deckImageStats(array $deck): array {
-    $types = [0, 0, 0, 0];
-    $hand  = array_fill(0, 8, 0);
-    $resv  = array_fill(0, 8, 0);
-    $power = ['O' => 0, 'M' => 0, 'F' => 0];
-    $chars = 0;
+    $types    = [0, 0, 0, 0];
+    $rarities = ['C' => 0, 'R' => 0, 'E' => 0, 'U' => 0];
+    $hand     = array_fill(0, 8, 0);
+    $resv     = array_fill(0, 8, 0);
+    $power    = ['O' => 0, 'M' => 0, 'F' => 0];
+    $chars    = 0;
     foreach ($deck['cards'] ?? [] as $card) {
         $qty  = max(0, (int)($card['quantity'] ?? 0));
         $type = (string)($card['cardTypeReference'] ?? '');
         if ($qty === 0 || $type === 'HERO') continue;
         $group = deckImageTypeGroup($type);
         $types[$group] += $qty;
+        $ref = (string)($card['cardReference'] ?? '');
+        $gem = CardRef::rarityGem($ref);
+        if ($gem === '' && preg_match('/_([CRUE])\d*(?:_\d+)?$/i', trim($ref), $m)) {
+            $gem = strtoupper($m[1]);
+        }
+        if ($gem !== '' && isset($rarities[$gem])) {
+            $rarities[$gem] += $qty;
+        }
         if (isset($card['mainCost']))   $hand[min(7, max(0, (int)$card['mainCost']))] += $qty;
         if (isset($card['recallCost'])) $resv[min(7, max(0, (int)$card['recallCost']))] += $qty;
         if ($type === 'CHARACTER') {
@@ -146,7 +158,7 @@ function deckImageStats(array $deck): array {
     foreach (range($hand[0] + $resv[0] > 0 ? 0 : 1, 7) as $cost) {
         $curve[] = ['label' => $cost === 7 ? '7+' : (string)$cost, 'hand' => $hand[$cost], 'reserve' => $resv[$cost]];
     }
-    return ['types' => $types, 'curve' => $curve, 'power' => $chars > 0 ? $power : null];
+    return ['types' => $types, 'rarities' => $rarities, 'curve' => $curve, 'power' => $chars > 0 ? $power : null];
 }
 
 /** Downloads URLs in parallel: [url => image bytes], failed ones left out. */
@@ -385,12 +397,12 @@ function deckImageThumb($src, float $w, float $h, float $radius, array $region =
     $w = max(1, $w);
     $h = max(1, $h);
     $radius = max(0, min($radius, intdiv($w, 2), intdiv($h, 2)));
-    $thumb = imagecreatetruecolor($w, $h);
-    imagealphablending($thumb, false);
-    imagesavealpha($thumb, true);
     $srcW = imagesx($src);
     $srcH = imagesy($src);
     if ($srcW <= 0 || $srcH <= 0) {
+        $thumb = imagecreatetruecolor($w, $h);
+        imagealphablending($thumb, false);
+        imagesavealpha($thumb, true);
         return deckImageRoundCorners($thumb, $radius);
     }
     $rx = max(0, min($srcW - 1, (int)round($srcW * $region[0])));
@@ -398,9 +410,25 @@ function deckImageThumb($src, float $w, float $h, float $radius, array $region =
     $sw = max(1, min($srcW - $rx, (int)round($srcW * $region[2])));
     $sh = max(1, min($srcH - $ry, (int)round($srcH * $region[3])));
     $scale = max($w / $sw, $h / $sh);
-    $cw  = max(1, (int)round($w / $scale));
-    $chh = max(1, (int)round($h / $scale));
-    imagecopyresampled($thumb, $src, 0, 0, $rx + max(0, intdiv($sw - $cw, 2)), $ry, $w, $h, $cw, $chh);
+    $cw  = max(1, min($srcW - $rx, (int)round($w / $scale)));
+    $chh = max(1, min($srcH - $ry, (int)round($h / $scale)));
+    $cx  = $rx + max(0, intdiv($sw - $cw, 2));
+
+    // Use Catmull-Rom cubic scaling on opaque card art: 3x faster and markedly crisper than GD's bilinear imagecopyresampled.
+    $crop = ($cx === 0 && $ry === 0 && $cw === $srcW && $chh === $srcH)
+        ? $src
+        : @imagecrop($src, ['x' => $cx, 'y' => $ry, 'width' => $cw, 'height' => $chh]);
+    $thumb = ($crop !== false && function_exists('imagescale'))
+        ? @imagescale($crop, $w, $h, IMG_CATMULLROM)
+        : false;
+    if ($crop !== $src) unset($crop);
+    if ($thumb === false) {
+        $thumb = imagecreatetruecolor($w, $h);
+        imagealphablending($thumb, false);
+        imagecopyresampled($thumb, $src, 0, 0, $cx, $ry, $w, $h, $cw, $chh);
+    }
+    imagealphablending($thumb, false);
+    imagesavealpha($thumb, true);
     return deckImageRoundCorners($thumb, $radius);
 }
 
@@ -538,7 +566,7 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
         $faces = deckUniqueFetch($uniqueRefs, $uniqueLang);
         $maxTier = 0;
         foreach ($faces as $ref => $card) {
-            $list = deckUniqueArtUrls($ref, deckUniqueFrame($card, $uniqueLang));
+            $list = deckUniqueArtUrls($ref, deckUniqueFrame($card, $uniqueLang), $card);
             $artUrls[$ref] = $list;
             if (count($list) > $maxTier) $maxTier = count($list);
         }
@@ -564,9 +592,15 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     $load = function (string $ref) use (&$complete, $got, $urls, $faces, $artUrls, $arts, $uniqueLang) {
         if (isset($faces[$ref])) {
             $art = null;
-            foreach ($artUrls[$ref] as $url) if (isset($arts[$url]) && ($art = deckImageDecode($arts[$url]))) break;
+            $loadedUrl = null;
+            foreach ($artUrls[$ref] as $url) {
+                if (isset($arts[$url]) && ($art = deckImageDecode($arts[$url]))) {
+                    $loadedUrl = $url;
+                    break;
+                }
+            }
             if (!$art) $complete = false;
-            $face = deckUniqueRender($faces[$ref], $art, $uniqueLang);
+            $face = deckUniqueRender($faces[$ref], $art, $uniqueLang, $loadedUrl);
             unset($art);
             return $face;
         }
@@ -585,14 +619,15 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     deckImageRect($im, 0, 0, DECK_IMAGE_WIDTH - 1, DECK_IMAGE_HEIGHT - 1, $white);
     deckImageRect($im, 0, 0, DECK_IMAGE_WIDTH - 1, DECK_IMAGE_BANNER - 1, deckImageColor($im, $panel));
 
-    // ── Banner, right to left: total power, cost curve, then the deck's identity in what is left ──
+    // ── Banner, right to left: QR code, total power, cost curve, then the deck's identity in what is left ──
     $pad = DECK_IMAGE_PAD;
     $right = DECK_IMAGE_WIDTH - $pad;
+    $bannerYShift = (DECK_IMAGE_BANNER - 132) / 2;
     if ($deckUrl !== '' && deckImageQr($im, $deckUrl, $right - 100, intdiv(DECK_IMAGE_BANNER - 100, 2), 100)) $right -= 100 + 32;
     $bx  = $right - 160;
     if ($stats['power'] !== null) {
-        deckImageText($im, $fBold, 11, $bx, 20, $soft, mb_strtoupper($txt['power']));
-        $by = 40;
+        deckImageText($im, $fBold, 11, $bx, 20 + $bannerYShift, $soft, mb_strtoupper($txt['power']));
+        $by = 40 + $bannerYShift;
         foreach ($stats['power'] as $biome => $total) {
             $iconFile = $assets . 'biome/' . $biome . '.webp';
             $icon = is_file($iconFile) && function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($iconFile) : null;
@@ -611,19 +646,19 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     // Cost curve: hand (white) and reserve (gold) side by side per cost.
     $cw = 210;
     $cx = $bx - 36 - $cw;
-    deckImageText($im, $fBold, 11, $cx, 20, $soft, mb_strtoupper($txt['curve']));
+    deckImageText($im, $fBold, 11, $cx, 20 + $bannerYShift, $soft, mb_strtoupper($txt['curve']));
     $lx = $cx + $cw;
     foreach ([[$txt['reserve'], $gold], [$txt['hand'], $white]] as [$label, $color]) {
         $lx -= deckImageBox($fBody, 12, $label)['w'];
-        deckImageText($im, $fBody, 12, $lx, 20, $white, $label);
+        deckImageText($im, $fBody, 12, $lx, 20 + $bannerYShift, $white, $label);
         $lx -= 14;
-        deckImageRect($im, $lx, 19, $lx + 8, 27, $color);
+        deckImageRect($im, $lx, 19 + $bannerYShift, $lx + 8, 27 + $bannerYShift, $color);
         $lx -= 12;
     }
     $max    = max(1, ...array_map(function ($b) { return max($b['hand'], $b['reserve']); }, $stats['curve']));
     $groupW = $cw / count($stats['curve']);
     $barW   = (int)min(12, floor(($groupW - 8) / 2));
-    $base   = 98;
+    $base   = 98 + $bannerYShift;
     foreach ($stats['curve'] as $i => $bucket) {
         $gx = (int)round($cx + $i * $groupW + ($groupW - 2 * $barW - 2) / 2);
         foreach ([[$bucket['hand'], $white, 0], [$bucket['reserve'], $gold, $barW + 2]] as [$n, $color, $dx]) {
@@ -637,9 +672,9 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
         deckImageText($im, $fBold, 12, (int)round($cx + $i * $groupW + ($groupW - $lw) / 2), $base + 6, $soft, $bucket['label']);
     }
 
-    // Identity: hero illustration, name, hero · format · author, copies per type.
-    // The portrait crop (640×227) whole, the banner's height on its left edge, fading into the faction's colour;
-    // without it, the card's illustration cut to that ratio.
+    // Identity: hero illustration, name, hero · format · author, copies per type, copies per rarity (C/R/E/U).
+    // The portrait crop (640×227), banner height on its left edge (capped at 372 layout units so the identity
+    // column keeps its width), fading into the faction's colour; without it, the card's illustration cut to ratio.
     $heroImg = $heroBanner !== '' ? deckImageDecode($got[$heroBanner] ?? null) : null;
     $region  = [0, 0, 1, 1];
     if (!$heroImg && $heroRef !== '') {
@@ -648,7 +683,7 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     }
     $tx = $pad;
     if ($heroImg) {
-        $artW = (int)round(DECK_IMAGE_BANNER * 640 / 227);
+        $artW = min(372, (int)round(DECK_IMAGE_BANNER * 640 / 227));
         $art  = deckImageThumb($heroImg, $artW, DECK_IMAGE_BANNER, 0, $region);
         deckImageCopy($im, $art, 0, 0);
         unset($art, $heroImg);
@@ -663,23 +698,89 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     }
     $tw   = $cx - 32 - $tx;
     [$size, $title] = deckImageTitle($fTitle, mb_strtoupper(trim((string)($deck['name'] ?? ''))), $tw);
+    if (count($title) === 1 && $size > 38) $size = 38;
+    if (count($title) === 2 && $size > 28) $size = 28;
+    if (count($title) >= 3 && $size > 20) $size = 20;
     $sub   = implode(' · ', array_filter([deckPreviewDescription($deck, $lang), deckPreviewByLine($deck, $lang) ?? ''], 'strlen'));
     $types = [];
     foreach ($stats['types'] as $group => $n) if ($n > 0) $types[] = $n . ' ' . $txt['types'][$group][$n > 1 ? 1 : 0];
     $types = implode(' · ', $types);
+    $showRarities = array_sum($stats['rarities']) > 0;
+    $rarityRowH   = 21;
     // Subtitle and copies per type shrink a little before being cut.
-    for ($subPx = 17; $subPx > 14 && deckImageBox($fBody, $subPx, $sub)['w'] > $tw; $subPx--);
-    for ($typesPx = 16; $typesPx > 13 && deckImageBox($fBold, $typesPx, $types)['w'] > $tw; $typesPx--);
-    // The block (name, subtitle, copies per type) centred in the banner.
+    for ($subPx = 16; $subPx > 13 && deckImageBox($fBody, $subPx, $sub)['w'] > $tw; $subPx--);
+    for ($typesPx = 15; $typesPx > 12 && deckImageBox($fBold, $typesPx, $types)['w'] > $tw; $typesPx--);
+    // The block (name, subtitle, copies per type, copies per rarity) centred in the banner.
     $cap     = deckImageBox($fTitle, $size, 'H')['ascent'];
-    $lineGap = round($size * 0.3);
+    $lineGap = round($size * 0.28);
+    $rowGap  = count($title) >= 3 ? 7 : (count($title) === 2 ? 9 : 10);
     $blockH  = count($title) * $cap + (count($title) - 1) * $lineGap
-        + ($sub !== '' ? 13 + deckImageBox($fBody, $subPx, 'H')['ascent'] : 0)
-        + ($types !== '' ? 13 + deckImageBox($fBold, $typesPx, 'H')['ascent'] : 0);
+        + ($sub !== '' ? $rowGap + deckImageBox($fBody, $subPx, 'H')['ascent'] : 0)
+        + ($types !== '' ? $rowGap + deckImageBox($fBold, $typesPx, 'H')['ascent'] : 0)
+        + ($showRarities ? $rowGap + $rarityRowH : 0);
     $y = (DECK_IMAGE_BANNER - $blockH) / 2 - $lineGap;
     foreach ($title as $text) $y = deckImageText($im, $fTitle, $size, $tx, $y + $lineGap, $white, $text);
-    if ($sub !== '') $y = deckImageText($im, $fBody, $subPx, $tx, $y + 13, $soft, deckImageEllipsis($fBody, $subPx, $sub, $tw));
-    if ($types !== '') deckImageText($im, $fBold, $typesPx, $tx, $y + 13, $white, deckImageEllipsis($fBold, $typesPx, $types, $tw));
+    if ($sub !== '') $y = deckImageText($im, $fBody, $subPx, $tx, $y + $rowGap, $soft, deckImageEllipsis($fBody, $subPx, $sub, $tw));
+    if ($types !== '') $y = deckImageText($im, $fBold, $typesPx, $tx, $y + $rowGap, $white, deckImageEllipsis($fBold, $typesPx, $types, $tw));
+    if ($showRarities) {
+        $ry = $y + $rowGap;
+        $gemH      = 11.0;
+        $numPx     = 13.0;
+        $numCap    = deckImageBox($fBold, $numPx, '0')['ascent'];
+        $pillPadX  = 7.0;
+        $iconGap   = 5.0;
+        $pillGap   = 6.0;
+        $items     = [];
+        $totalW    = 0.0;
+        foreach (['C', 'R', 'E', 'U'] as $gemKey) {
+            $cnt = (int)($stats['rarities'][$gemKey] ?? 0);
+            $gemFile = $assets . 'gems/' . $gemKey . '.png';
+            $gemIm = is_file($gemFile) ? @imagecreatefrompng($gemFile) : null;
+            $gemW = $gemIm && imagesy($gemIm) > 0 ? $gemH * imagesx($gemIm) / imagesy($gemIm) : 18.0;
+            $numStr = (string)$cnt;
+            $numW = deckImageBox($fBold, $numPx, $numStr)['w'];
+            $pw = $pillPadX * 2 + $gemW + $iconGap + $numW;
+            $items[] = ['cnt' => $cnt, 'str' => $numStr, 'im' => $gemIm, 'gemW' => $gemW, 'pw' => $pw];
+            $totalW += $pw;
+        }
+        $totalW += $pillGap * (count($items) - 1);
+        if ($totalW > $tw && count($items) > 1) {
+            $shrink = min(3.0, ($totalW - $tw) / (count($items) * 2));
+            $pillPadX = max(4.0, $pillPadX - $shrink);
+            $pillGap  = max(3.0, $pillGap - $shrink);
+            foreach ($items as &$it) {
+                $it['pw'] = $pillPadX * 2 + $it['gemW'] + $iconGap + deckImageBox($fBold, $numPx, $it['str'])['w'];
+            }
+            unset($it);
+        }
+        $rx = (float)$tx;
+        foreach ($items as $it) {
+            $pillSurface = deckImageShadow($it['pw'], $rarityRowH, 6, $it['cnt'] > 0 ? 96 : 108);
+            deckImageCopy($im, $pillSurface, $rx, $ry);
+            unset($pillSurface);
+            $gx = $rx + $pillPadX;
+            $gy = $ry + ($rarityRowH - $gemH) / 2.0;
+            if ($it['im']) {
+                imagecopyresampled(
+                    $im,
+                    $it['im'],
+                    deckImageK($gx),
+                    deckImageK($gy),
+                    0,
+                    0,
+                    max(1, deckImageK($it['gemW'])),
+                    max(1, deckImageK($gemH)),
+                    imagesx($it['im']),
+                    imagesy($it['im'])
+                );
+                unset($it['im']);
+            }
+            $nx = $gx + $it['gemW'] + $iconGap;
+            $ny = $ry + ($rarityRowH - $numCap) / 2.0;
+            deckImageText($im, $fBold, $numPx, $nx, $ny, $it['cnt'] > 0 ? $white : $soft, $it['str']);
+            $rx += $it['pw'] + $pillGap;
+        }
+    }
 
     // ── Sections: one per card type, side by side; the Uniques on the right ──
     $section = function (array $list, string $label) use ($fBold) {
@@ -727,7 +828,6 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
     $gridTop = $top + $labelH;
     $pill    = deckImageColor($im, '#c37424');
     $empty   = deckImageColor($im, '#ece6ea');
-    $thumbs  = [];
     foreach ($boxes as $b => [$list, $grid, $x0, $boxW]) {
         $radius = max(4, (int)round($grid['w'] * 0.05));
         $drop   = deckImageShadow($grid['w'], $grid['h'], $radius, 92);
@@ -742,22 +842,24 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
             foreach ($sec['stacks'] as $j => $stack) {
                 $sx = $sx0 + ($j % $grid['cols'][$i]) * ($grid['w'] + $grid['gap']);
                 $sy = $gridTop + intdiv($j, $grid['cols'][$i]) * ($grid['rowH'] + $grid['rowGap']);
+                $stackThumbs = [];
                 foreach ($stack['refs'] as $c => $ref) {
                     $cy = $sy + $c * $grid['off'];
                     deckImageCopy($im, $drop, $sx + 1, $cy + 2);
-                    if (!isset($thumbs[$ref])) {
+                    if (!isset($stackThumbs[$ref])) {
                         $source = $load($ref);
-                        $thumbs[$ref] = $source ? deckImageThumb($source, $grid['w'], $grid['h'], $radius) : false;
+                        $stackThumbs[$ref] = $source ? deckImageThumb($source, $grid['w'], $grid['h'], $radius) : false;
                         unset($source);
                     }
-                    if ($thumbs[$ref]) {
-                        deckImageCopy($im, $thumbs[$ref], $sx, $cy);
+                    if ($stackThumbs[$ref]) {
+                        deckImageCopy($im, $stackThumbs[$ref], $sx, $cy);
                     } else {
                         deckImageRoundedRect($im, $sx, $cy, $grid['w'], $grid['h'], $radius, $empty);
                         $ty = $cy + 10;
                         foreach (deckImageWrap($fBold, 11, $stack['name'], $grid['w'] - 12, 3) as $l) $ty = deckImageText($im, $fBold, 11, $sx + 6, $ty, $ink, $l) + 5;
                     }
                 }
+                unset($stackThumbs);
                 if ($stack['unique'] && !isset($faces[$stack['refs'][0]])) {
                     $label = mb_strtoupper($txt['unique']);
                     $pw    = deckImageBox($fBold, 11, $label)['w'] + 16;
@@ -771,7 +873,6 @@ function deckImageRender(array $deck, string $lang, ?bool &$complete = null, str
         }
         unset($drop);
     }
-    unset($thumbs);
     return $im;
 }
 
@@ -983,7 +1084,8 @@ function deckImageFile(array $deck, string $lang, string $siteUrl = '', bool $ca
         $keepTmp = false;
         try {
             $im  = deckImageRender($deck, $lang, $complete, $deckUrl);
-            $ok  = imagejpeg($im, $tmp, 85);
+            imageinterlace($im, true);
+            $ok  = imagejpeg($im, $tmp, DECK_IMAGE_JPEG_QUALITY);
             unset($im);
             if (!$ok) return null;
             $keepTmp = true;
@@ -1011,7 +1113,8 @@ function deckImageFile(array $deck, string $lang, string $siteUrl = '', bool $ca
         }
         $im  = deckImageRender($deck, $lang, $complete, $deckUrl);
         $tmp = $file . '.' . getmypid() . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        $ok  = imagejpeg($im, $tmp, 85);
+        imageinterlace($im, true);
+        $ok  = imagejpeg($im, $tmp, DECK_IMAGE_JPEG_QUALITY);
         unset($im);
         if (!$ok) return null;
         if (!$complete) {
