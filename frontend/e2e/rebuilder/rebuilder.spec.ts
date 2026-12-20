@@ -234,7 +234,7 @@ test.describe('ReBuilder in the shell · signed in', () => {
 
   for (const { tab, short, endpoint, shot } of [
     { tab: 'Collection physique', short: 'Collection', endpoint: 'collection-search', shot: '15-collection-search' },
-    { tab: 'Propriété numérique', short: null, endpoint: 'ownership-search', shot: '15-owned-search' },
+    { tab: 'Propriété numérique', short: 'Numérique', endpoint: 'ownership-search', shot: '15-owned-search' },
   ]) {
     test(`lists « ${tab} » with every rarity (Uniques included), type and set of the default filters`, async ({ page, compact }, testInfo) => {
       await login(page, 'alice', `${NEW_DECK}?lang=fr`);
@@ -260,8 +260,8 @@ test.describe('ReBuilder in the shell · signed in', () => {
       // The APIs give the Unique's costs only: its stats and effects come from the cards API (ALT_ALIZE_B_AX_32_U_2).
       // `<ac-unique-card>` inside `<ac-card-tile>` is `[decorative]="true"` (`aria-hidden="true"`), so query its DOM listitems directly.
       const unique = tiles.locator('ac-unique-card');
-      await expect(unique.locator('.main-text')).toContainText('Au Crépuscule');
-      await expect(unique.locator('.powers [role="listitem"]')).toHaveText(['3', '2', '2']);
+      await expect(unique.locator('.ac-card-effects')).toContainText('Au Crépuscule');
+      await expect(unique.locator('.ac-card-biomes [role="listitem"]')).toHaveText(['3', '2', '2']);
       await unique.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await evidence(page, testInfo, shot);
     });
@@ -922,9 +922,10 @@ test.describe('ReBuilder in the shell · hero portrait', () => {
     await expect(picker).toBeHidden();
     if (compact) await expect(page.locator('ac-deck-summary')).toContainText(name);
     else {
-      // The reduced bar of « Recherche » has no hero name: « Aperçu » shows it.
+      // The reduced bar stays across « Recherche » and « Aperçu »: verify the hero portrait updated in both.
+      await expect(page.locator('app-deck-bar .portrait')).toHaveAttribute('aria-label', new RegExp(escape(name)));
       await page.locator('ac-segmented').getByText(FR.viewDeck, { exact: true }).click();
-      await expect(page.locator('app-deck-bar .meta')).toContainText(name);
+      await expect(page.locator('app-deck-bar .portrait')).toHaveAttribute('aria-label', new RegExp(escape(name)));
     }
   });
 });
@@ -1215,13 +1216,14 @@ test.describe('ReBuilder in the shell · deck page', () => {
     const tile = page.locator('ac-card-tile, ac-card-pile').filter({ has: page.locator('ac-unique-card') });
     // The cards API answers once the illustration is shown: the deck then replaces the unique's card object.
     await page.route('**/api/cards/batch**', async (route) => {
-      await expect(tile.locator('ac-card-art')).toHaveClass(/\bloaded\b/);
+      await expect(tile.locator('.ac-card-face')).toHaveAttribute('data-art-status', 'loaded');
       await route.continue();
     });
     await page.goto(DECK(id));
-    await expect(tile.locator('.main-text')).not.toBeEmpty();
-    await expect(tile.locator('ac-card-art')).toHaveClass(/\bloaded\b/);
-    await expect(tile.locator('ac-card-art img')).toHaveCSS('opacity', '1');
+    await expect(tile.locator('.ac-card-effects')).not.toBeEmpty();
+    await expect(tile.locator('.ac-card-face')).toHaveAttribute('data-art-status', 'loaded');
+    await expect(tile.locator('.ac-card-art-img')).not.toHaveClass(/\bis-loading\b/);
+    await expect(tile.locator('.ac-card-art-img')).toHaveCSS('opacity', '1');
     await evidence(page, testInfo, '26-unique-art');
   });
 
@@ -1852,7 +1854,7 @@ test.describe('ReBuilder in the shell · unique card image', () => {
     test.skip(compact, 'Hover: pointer screens');
     await page.goto('/pages/cards?lang=fr&rarity[]=UNIQUE&faction[]=LY');
     const unique = page.locator('ac-unique-card').first();
-    await expect(unique.locator('ac-card-art')).toHaveClass(/\bloaded\b/);
+    await expect(unique.locator('.ac-card-face')).toHaveAttribute('data-art-status', 'loaded');
     await unique.hover();
     const snapshot = unique.locator('img.snapshot');
     await expect(snapshot).toHaveJSProperty('naturalWidth', 744);
@@ -1860,9 +1862,111 @@ test.describe('ReBuilder in the shell · unique card image', () => {
     // What a right-click lands on: the image, not the illustration under the frame.
     const hit = await unique.evaluate((el) => {
       const r = el.getBoundingClientRect();
-      return (el.getRootNode() as ShadowRoot).elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.className;
+      return (el.getRootNode() as Document | ShadowRoot).elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.className;
     });
     expect(hit).toBe('snapshot');
     await evidence(page, testInfo, '47-unique-snapshot');
+  });
+});
+
+test.describe('ReBuilder in the shell · recent UX feedback', () => {
+  test('shows card preview on the left when hovering a row in the editor deck panel', async ({ page, compact }, testInfo) => {
+    test.skip(compact, 'Hover preview is desktop-only');
+    await login(page, 'alice', `${DECKS}?lang=fr`);
+    const id = await createServerDeck(page, `E2E hover preview ${Date.now()}`, ['ALT_ALIZE_B_AX_32_U_2']);
+    await page.goto(EDITOR(id));
+    const panel = page.locator('app-deck-panel');
+    const firstRow = panel.locator('ac-deck-row').first();
+    await expect(firstRow).toBeVisible();
+    await firstRow.hover();
+    const preview = page.locator('.hover-preview');
+    await expect(preview).toBeVisible();
+    const previewBox = await preview.boundingBox();
+    const panelBox = await panel.boundingBox();
+    expect(previewBox).not.toBeNull();
+    expect(panelBox).not.toBeNull();
+    expect(previewBox!.x + previewBox!.width).toBeLessThanOrEqual(panelBox!.x + 1);
+    await evidence(page, testInfo, '70-deck-panel-hover-preview');
+    await page.mouse.move(10, 10);
+    await expect(preview).toBeHidden();
+  });
+
+  test('shows Unarchive banner at the top of DeckPage and EditorPage and persists unarchiving', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
+    await login(page, 'alice', `${DECKS}?lang=fr`);
+    const id = await createServerDeck(page, `E2E unarchive ${testInfo.project.name} ${Date.now()}`);
+    // Archive the owned deck via the site's decks API relay (matching preprod/main behavior).
+    await page.evaluate(async (deckId) => {
+      const bootRaw = document.getElementById('ac-bootstrap')?.textContent ?? '';
+      const boot = bootRaw ? (JSON.parse(bootRaw) as { csrf?: string; services?: { decks?: string } }) : {};
+      const csrf = boot.csrf ?? (await (await fetch('/api/v1/site/bootstrap', { credentials: 'same-origin' })).json() as { csrf?: string }).csrf ?? '';
+      const base = boot.services?.decks ?? '/api/v1/services/decks';
+      const res = await fetch(`${base}/api/decks/${encodeURIComponent(deckId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/merge-patch+json', Accept: 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({ isDraft: true }),
+      });
+      if (!res.ok) throw new Error(`archive patch failed: HTTP ${res.status}`);
+    }, id);
+
+    // EditorPage shows the archived banner + Désarchiver button.
+    await page.goto(EDITOR(id));
+    const editorBanner = page.locator('app-editor-page .main .banner').filter({ hasText: 'Deck archivé' });
+    await expect(editorBanner).toBeVisible();
+    await expect(editorBanner.getByRole('button', { name: 'Désarchiver' })).toBeVisible();
+    await evidence(page, testInfo, '71-editor-archived-banner');
+
+    // DeckPage shows the archived banner + Désarchiver button prominently on mobile (and Désarchiver button on desktop).
+    await page.goto(DECK(id));
+    if (compact) {
+      const mobileBanner = page.locator('app-deck-page .m-summary .archived-banner');
+      await expect(mobileBanner).toBeVisible();
+      await evidence(page, testInfo, '72-deck-mobile-archived-banner');
+      await mobileBanner.getByRole('button', { name: 'Désarchiver' }).click();
+      await expect(mobileBanner).toBeHidden();
+    } else {
+      const unarchiveBtn = page.locator('app-deck-bar').getByRole('button', { name: 'Désarchiver' });
+      await expect(unarchiveBtn).toBeVisible();
+      await unarchiveBtn.click();
+      await expect(unarchiveBtn).toBeHidden();
+    }
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Désarchiver' })).toHaveCount(0);
+  });
+
+  test('shows all 4 rarity counts below stats on DeckPage (including uncapped Sandbox) and mobile DeckListView', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
+    await login(page, 'alice', `${DECKS}?lang=fr`);
+    const sandboxId = await createServerDeck(page, `E2E rarities sandbox ${testInfo.project.name} ${Date.now()}`, [], 1, 'sandbox');
+    const standardId = await createServerDeck(page, `E2E rarities standard ${testInfo.project.name} ${Date.now()}`, [], 1, 'standard');
+
+    // Sandbox (no rarity limits): all 4 rarities still appear below stats!
+    await page.goto(DECK(sandboxId));
+    if (!compact) {
+      const terrain = page.locator('app-deck-bar .terrain');
+      await expect(terrain).toContainText('Puissance totale');
+      await expect(terrain).toContainText('Raretés');
+      await expect(terrain.locator('ac-rarity-limits ac-badge')).toHaveCount(4);
+      await evidence(page, testInfo, '73-deck-page-rarities-sandbox');
+    } else {
+      const stats = page.locator('app-deck-page ac-deck-stats');
+      await expect(stats).toBeVisible();
+      await expect(stats.locator('ac-rarity-limits ac-badge')).toHaveCount(4);
+      await evidence(page, testInfo, '73-deck-page-mobile-stats-rarities');
+    }
+
+    // Standard (capped rarities): capped badges + Commons appear below stats on both DeckPage and mobile DeckListView.
+    await page.goto(DECK(standardId));
+    if (!compact) {
+      const terrain = page.locator('app-deck-bar .terrain');
+      await expect(terrain.locator('ac-rarity-limits ac-badge')).toHaveCount(4);
+      await expect(terrain.locator('ac-rarity-limits')).toContainText('/15');
+      await evidence(page, testInfo, '74-deck-page-rarities-standard');
+    } else {
+      await page.goto(`${EDITOR(standardId)}&view=deck`);
+      const stats = page.locator('app-deck-list-view ac-deck-stats');
+      await expect(stats).toBeVisible();
+      await expect(stats.locator('ac-rarity-limits ac-badge')).toHaveCount(4);
+      await expect(stats.locator('ac-rarity-limits')).toContainText('/15');
+      await evidence(page, testInfo, '74-editor-mobile-deck-stats-rarities');
+    }
   });
 });

@@ -4,8 +4,14 @@ import type { Page } from '@playwright/test';
 
 /** Creates a deck of the signed-in account through the site's relay, from an SPA page (9 cards: not legal, the API says
  * why), plus `extra` references, `copies` of each. */
-export async function createServerDeck(page: Page, name: string, extra: string[] = [], copies = 1): Promise<string> {
-  return page.evaluate(async ([deckName, more, n]) => {
+export async function createServerDeck(
+  page: Page,
+  name: string,
+  extra: string[] = [],
+  copies = 1,
+  format = 'standard',
+): Promise<string> {
+  return page.evaluate(async ([deckName, more, n, deckFormat]) => {
     let csrf = '';
     let decksBase = '/api/v1/services/decks';
     try {
@@ -27,7 +33,7 @@ export async function createServerDeck(page: Page, name: string, extra: string[]
       body: JSON.stringify({
         name: deckName,
         description: 'Première ligne\nDeuxième ligne',
-        format: 'standard',
+        format: deckFormat,
         isPublic: false,
         deckCards: [
           { cardReference: 'ALT_CORE_B_AX_01_C', quantity: 1 },
@@ -40,5 +46,5 @@ export async function createServerDeck(page: Page, name: string, extra: string[]
     });
     if (res.status !== 201) throw new Error(`deck creation: HTTP ${res.status}`);
     return ((await res.json()) as { id: string }).id;
-  }, [name, extra, copies] as const);
+  }, [name, extra, copies, format] as const);
 }

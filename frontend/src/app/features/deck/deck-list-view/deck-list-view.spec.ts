@@ -1,6 +1,7 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UNKNOWN_LEGALITY } from '../../shared/domain/deck-legality';
+import type { FormatRules } from '../../shared/domain/format-rules';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { deckStats } from '../../shared/domain/deck-view';
 import type { Card, DeckFormat, DeckHero, HydratedLine } from '../../shared/domain/models';
@@ -39,6 +40,7 @@ describe('DeckListView', () => {
             stats: computed(() => deckStats(lines())),
             total: computed(() => lines().reduce((sum, l) => sum + l.quantity, 0)),
             quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
+            rules: signal<FormatRules | null>(null),
             maxFor: () => 1,
             setQuantity: vi.fn(),
           },
@@ -53,5 +55,55 @@ describe('DeckListView', () => {
     expect(nameBtn).not.toBeNull();
     nameBtn!.click();
     expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders rarity counts below terrain totals inside ac-deck-stats', () => {
+    const lines = signal<HydratedLine[]>([
+      { card: UNIQUE, quantity: 1 },
+      { card: { reference: 'ALT_CORE_B_AX_05_C', name: 'C', cardType: { reference: 'CHARACTER' }, rarity: { reference: 'COMMON' }, mainCost: 1 }, quantity: 2 },
+      { card: { reference: 'ALT_CORE_B_AX_06_R1', name: 'R', cardType: { reference: 'CHARACTER' }, rarity: { reference: 'RARE' }, mainCost: 2 }, quantity: 3 },
+    ]);
+    const rules = signal<FormatRules | null>({
+      code: 'singleton',
+      label: 'Singleton',
+      minCards: 59,
+      maxCards: 79,
+      allowBanned: false,
+      allowSuspended: false,
+      limits: { unique: 3, rare: null, exalted: null, maxCopiesPerName: 3, maxCopiesPerRarity: 1 },
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AcOverlayService, useValue: { open: vi.fn() } },
+        {
+          provide: DeckStore,
+          useValue: {
+            opening: signal(false),
+            name: signal('Mon deck'),
+            hero: signal<DeckHero | null>({ reference: 'ALT_CORE_B_AX_01_C', name: 'Sierra', faction: 'AX' }),
+            format: signal<DeckFormat>('singleton'),
+            isPublic: signal(false),
+            editable: signal(true),
+            steppersShown: signal(true),
+            legality: signal(UNKNOWN_LEGALITY),
+            lines,
+            groups: computed(() => [{ id: 'characters', label: 'Personnages', count: 6, distinct: 3, lines: lines() }]),
+            stats: computed(() => deckStats(lines())),
+            total: computed(() => lines().reduce((sum, l) => sum + l.quantity, 0)),
+            quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
+            rules,
+            maxFor: () => 1,
+            setQuantity: vi.fn(),
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(DeckListView);
+    fixture.detectChanges();
+    const stats = (fixture.nativeElement as HTMLElement).querySelector('ac-deck-stats')!;
+    expect(stats).not.toBeNull();
+    const badges = Array.from(stats.querySelectorAll('ac-rarity-limits ac-badge'));
+    expect(badges.map((b) => b.textContent?.trim())).toEqual(['2', '3', '0', '1/3']);
   });
 });

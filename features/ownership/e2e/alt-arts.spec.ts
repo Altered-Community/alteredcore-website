@@ -80,7 +80,7 @@ test('chooses the default alt arts with the keys above each illustration', { tag
   // A token has one key an illustration.
   const scarabot = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Scarabot' }) });
   await expect(scarabot.getByText('Tous vos decks utilisent')).toBeVisible();
-  const token = scarabot.getByRole('group', { name: 'Cartes de Illustration 2' }).getByRole('button');
+  const token = scarabot.getByRole('group', { name: 'Illustration 2' }).getByRole('button');
   await token.click();
   await expect.poll(() => saved.at(-1)).toEqual([SCARABOT.alt]);
   await expect(token).toHaveAccessibleName('Choisie');

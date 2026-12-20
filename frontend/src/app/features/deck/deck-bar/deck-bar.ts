@@ -19,7 +19,7 @@ const LONG_NAME = 40;
 /**
  * The deck bar from 768 px, above the deck page and the editor: hero art, faction border, name (two lines at most),
  * format and badges, counts per type, cost curve, terrain totals, then the page's actions (`[barActions]`).
- * `reduced` (editor search and starting hand): one row, smaller art, a mini curve with the `highlight` bucket outlined.
+ * `reduced` (editor): one row, smaller art, a mini curve with the `highlight` bucket outlined.
  */
 @Component({
   selector: 'app-deck-bar',

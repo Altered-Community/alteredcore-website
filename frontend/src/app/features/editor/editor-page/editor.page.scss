@@ -98,6 +98,13 @@
   white-space: pre-line;
 }
 
+.banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+  flex: 1 1 12rem;
+}
+
 /* « Partager » while the deck is being saved first. */
 .waiting {
   --ac-icon-animation: ac-icon-spin 1s linear infinite;
@@ -132,21 +139,16 @@
     gap: var(--ac-space-4);
   }
 
-  /* Deck bar actions: two columns of small buttons in « Aperçu », one row in the reduced bar. */
+  /* Deck bar actions: one row in the reduced bar across all editor views. */
   .bar-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(var(--deck-bar-action-width), max-content));
-    gap: var(--ac-space-1-5);
-  }
-
-  .bar-actions.bar-actions--row {
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    gap: var(--ac-space-1-5);
     min-width: 294px;
   }
 
-  .bar-actions.bar-actions--row > .ac-skeleton {
+  .bar-actions > .ac-skeleton {
     flex-shrink: 0;
   }
 

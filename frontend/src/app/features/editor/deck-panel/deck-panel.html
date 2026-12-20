@@ -1,4 +1,4 @@
-<div class="rows">
+<div class="rows" (scroll)="hidePreview()" (pointerleave)="hidePreview()">
   @if (deck.opening()) {
     <div class="group" aria-busy="true">
       <div class="group-head"><span acSkeleton="text" width="35%"></span></div>
@@ -20,6 +20,8 @@
           [issues]="issues().get(l.card.reference) ?? noIssues"
           [warning]="altArts?.warnings()?.get(l.card.reference) ?? null"
           [readonly]="readonly() || !deck.steppersShown()"
+          (pointerenter)="onRowPointerEnter(l.card, $event)"
+          (pointerleave)="onRowPointerLeave($event)"
           (quantityChange)="setQuantity(l.card, $event)"
           (zoom)="zoom(l.card)"
         />
@@ -30,3 +32,17 @@
   }
   }
 </div>
+
+<ng-template #hoverPreview>
+  @if (hoveredCard(); as card) {
+    <div class="hover-preview" aria-hidden="true">
+      <div class="hover-preview__face">
+        @if (isUnique(card)) {
+          <ac-unique-card [card]="card" [eager]="true" [decorative]="true" />
+        } @else {
+          <ac-card-art [reference]="card.reference" [eager]="true" [neutral]="true" />
+        }
+      </div>
+    </div>
+  }
+</ng-template>

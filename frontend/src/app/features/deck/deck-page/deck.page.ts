@@ -9,6 +9,7 @@ import { factionSrc } from '../../../core/assets';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { groupByCost } from '../../shared/domain/deck-view';
 import { formatInfo } from '../../shared/domain/formats';
+import { rarityLimits } from '../../shared/domain/format-rules';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcBadge, AcRaritySummary } from '../../../ui/chips';
@@ -131,6 +132,7 @@ export class DeckPage {
     return $localize`:@@deck.page.more:Plus d’actions (copier en image, copier la liste, dupliquer)`;
   });
   protected readonly info = computed(() => formatInfo(this.deck.format()));
+  protected readonly rarityLimits = computed(() => rarityLimits(this.deck.stats().rarity, this.deck.rules(), this.deck.hero()?.name));
   protected readonly legality = this.deck.legality;
   protected readonly legal = computed(() => this.legality().state === 'legal');
   protected readonly groups = computed(() => (this.grouping() === 'type' ? this.deck.groups() : groupByCost(this.deck.lines())));
@@ -268,7 +270,7 @@ export class DeckPage {
     const owned = this.deck.owned() === true;
     const data: DeckActionsData = {
       canDelete: owned,
-      archived: owned && !this.deck.isGuest() ? this.deck.isDraft() === true : null,
+      archived: this.canArchive() ? this.deck.isDraft() === true : null,
       image: this.imageSource(),
       name: this.deck.name(),
     };

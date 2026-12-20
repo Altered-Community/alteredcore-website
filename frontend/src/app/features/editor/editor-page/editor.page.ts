@@ -3,7 +3,7 @@ import { LocationStrategy } from '@angular/common';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type RouterStateSnapshot } from '@angular/router';
-import { firstValueFrom, map } from 'rxjs';
+import { finalize, firstValueFrom, map } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import type { DeckImageSource } from '../../shared/domain/deck-image';
@@ -18,7 +18,7 @@ import { AcIcon } from '../../../ui/icon';
 import { AcDrawerHandle, AcDrawerState, AcDrawerTab, AcSkeleton, AcToast } from '../../../ui/containers';
 import { storedFlag } from '../../../core/stored-flag';
 import type { Card } from '../../shared/domain/models';
-import { AcCardArt, AcRarityLimits, AcSaveStatus, commonItem, rarityLimitItems } from '../../../ui/metier';
+import { AcCardArt, AcRarityLimits, AcSaveStatus, rarityBadgeItems } from '../../../ui/metier';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcAppBar, AcBackButton, AcBottomNav, type AcBottomNavItem } from '../../../ui/nav';
 import { AcOverlayService } from '../../../ui/overlay';
@@ -41,7 +41,6 @@ import { HandCalculators } from '../../deck/hand-calculators/hand-calculators';
 import { editorLegality, openEditorLegality } from '../../deck/deck-legality';
 import { DeckBar } from '../../deck/deck-bar/deck-bar';
 import { DeckBoard } from '../../deck/deck-board/deck-board';
-import { DeckImageExport } from '../../deck/deck-image-export/deck-image-export';
 import { deckImageBusyMessage, runDeckImageAction, type DeckImageAction } from '../../deck/deck-image-actions';
 import { confirmDeleteDeck, copyDecklist, deckImageSourceFor } from '../../deck/deck-actions';
 import { openDuplicateDeck } from '../../deck/duplicate-deck/duplicate-deck.overlay';
@@ -92,7 +91,6 @@ let pendingEditorNotice: { deckId: string; message: string } | null = null;
     CdkMenuTrigger,
     DeckBar,
     DeckBoard,
-    DeckImageExport,
     AcSegmented,
     AcButton,
     AcIconButton,
@@ -242,8 +240,7 @@ export class EditorPage {
   protected readonly overviewLabel = computed(() =>
     [
       $localize`:@@editor.overviewOf:Résumé du deck ${this.deck.name()}:name:`,
-      commonItem(this.deck.stats().rarity.C).label,
-      ...rarityLimitItems(this.rarityLimits()).map((r) => r.label),
+      ...rarityBadgeItems(this.rarityLimits(), this.deck.stats().rarity).map((r) => r.label),
     ].join(', '),
   );
   protected readonly effectiveView = computed<EditorView>(() => (this.view() === 'deck' && !this.bp.compact() ? 'search' : this.view()));
@@ -274,6 +271,8 @@ export class EditorPage {
   /** The action a failed save stopped: the error banner says « Réessayer » carries it on. */
   protected readonly stopped = signal<EditorAction | null>(null);
   protected readonly readonlyServerDeck = computed(() => !this.deck.loading() && !this.deck.loadError() && this.deck.owned() === false);
+  protected readonly archiving = signal(false);
+  protected readonly canArchive = computed(() => this.deck.owned() === true && !this.deck.isGuest());
 
   /** « Nom ×n » after a copy is added or removed, with « Annuler » restoring the previous count and pin state. */
   protected readonly toast = signal<{
@@ -634,6 +633,30 @@ export class EditorPage {
             if (pendingEditorNotice?.deckId === id) pendingEditorNotice = null;
           },
         );
+      });
+  }
+
+  /** An archived deck (isDraft) is hidden in BGA only: it stays in « Mes decks » and stays shared. */
+  protected toggleArchived(): void {
+    if (!this.canArchive() || this.archiving()) return;
+    const archive = !this.deck.isDraft();
+    this.archiving.set(true);
+    this.deck
+      .setArchived(archive)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.archiving.set(false)),
+      )
+      .subscribe((ok) => {
+        if (ok) {
+          this.flash(
+            archive
+              ? $localize`:@@deck.page.archived:Deck archivé : il n’apparaît plus dans BGA.`
+              : $localize`:@@deck.page.unarchived:Deck désarchivé.`,
+          );
+        } else {
+          this.flash(this.deck.actionError() || $localize`:@@deck.page.archiveFailed:Impossible de modifier le statut d’archive.`);
+        }
       });
   }
 

@@ -575,6 +575,10 @@ ac-rich-content .lead { font-size: var(--ac-font-size-title); font-weight: 300; 
   align-self: flex-end;
 }
 
+.cdk-overlay-pane.ac-card-hover-preview-pane {
+  pointer-events: none;
+}
+
 /*
  * On-screen keyboard (KeyboardInsetTracker, ui/overlay/keyboard-inset.ts): the browser draws it over the page and
  * `100dvh` doesn't shrink, so the sheet or the full-screen page rises above it, at the height it leaves.

@@ -50,12 +50,16 @@ describe('EditorPage', () => {
     owned?: boolean | null;
     isPublic?: boolean;
     isGuest?: boolean;
+    isDraft?: boolean | null;
+    format?: DeckFormat;
+    compact?: boolean;
     dirty?: boolean;
     migrating?: boolean;
     saveError?: string | null;
     hero?: DeckHero | null;
     saveNow$?: Subject<boolean>;
     moveToAccount$?: Subject<string | null>;
+    setArchived$?: Subject<boolean>;
   } = {}) {
     const paramMap$ = new BehaviorSubject<ParamMap>(convertToParamMap({ id: opts.id ?? 'deck-a' }));
     const data$ = new BehaviorSubject<Data>({ view: opts.view ?? 'apercu' });
@@ -103,6 +107,7 @@ describe('EditorPage', () => {
       if (isGuest()) dirty.set(false);
     });
     const saveNow = vi.fn(() => (opts.saveNow$ ? opts.saveNow$.asObservable() : of(true)));
+    const setArchived = vi.fn(() => (opts.setArchived$ ? opts.setArchived$.asObservable() : of(true)));
     const moveToAccount = vi.fn(() => (opts.moveToAccount$ ? opts.moveToAccount$.asObservable() : of('server-99')));
     const load = vi.fn((id: string) => deckId.set(id));
 
@@ -112,7 +117,7 @@ describe('EditorPage', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable(), data: data$.asObservable() } },
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable(), queryParamMap: of(convertToParamMap({})), data: data$.asObservable() } },
         { provide: PageTitle, useValue: { set: pageTitleSet } },
         { provide: AcOverlayService, useValue: { open: overlayOpen } },
         { provide: AuthSession, useValue: { isLoggedIn: isLoggedIn.asReadonly(), username: signal('alice').asReadonly(), login } },
@@ -126,9 +131,9 @@ describe('EditorPage', () => {
             deckId,
             name,
             description: signal(''),
-            format: signal<DeckFormat>('standard'),
+            format: signal<DeckFormat>(opts.format ?? 'standard'),
             isPublic: signal(opts.isPublic ?? true),
-            isDraft: signal(false),
+            isDraft: signal<boolean | null>(opts.isDraft ?? false),
             isGuest,
             migrating: signal(opts.migrating ?? false),
             owned,
@@ -176,12 +181,13 @@ describe('EditorPage', () => {
             updateSettings: vi.fn(),
             rename: vi.fn(),
             duplicateToGuest: vi.fn(() => 'guest-copy'),
+            setArchived,
             delete: vi.fn(() => of(true)),
           },
         },
       ],
     });
-    TestBed.inject(AcBreakpointService).setWidth(1280);
+    TestBed.inject(AcBreakpointService).setWidth(opts.compact ? 390 : 1280);
     const fixture = TestBed.createComponent(EditorPage);
     fixture.detectChanges();
     return {
@@ -198,6 +204,7 @@ describe('EditorPage', () => {
       setQuantity,
       pinPrints,
       saveNow,
+      setArchived,
       overlayOpen,
       overlayClosed$,
       pageTitleSet,
@@ -387,5 +394,50 @@ describe('EditorPage', () => {
     const ro = setup({ owned: false, isPublic: false });
     ro.cmp.act('share');
     expect((ro.overlayOpen.mock.calls[0][1] as { data: ShareDeckData }).data.privateOwned).toBe(false);
+  });
+
+  it('shows archived banner with Unarchive button in editor (desktop and mobile) and calls setArchived(false)', () => {
+    for (const compact of [false, true]) {
+      TestBed.resetTestingModule();
+      const { fixture, setArchived } = setup({ owned: true, isGuest: false, isDraft: true, format: 'standard', compact });
+      const banner = (fixture.nativeElement as HTMLElement).querySelector('.main .banner');
+      expect(banner).not.toBeNull();
+      expect(banner!.textContent).toContain('Deck archivé');
+      const btn = banner!.querySelector<HTMLButtonElement>('button');
+      expect(btn).not.toBeNull();
+      expect(btn!.textContent).toContain('Désarchiver');
+      btn!.click();
+      expect(setArchived).toHaveBeenCalledWith(false);
+    }
+  });
+
+  it('shows archived banner with Unarchive button for sealed decks in editor (preprod/main parity)', () => {
+    const { fixture } = setup({ owned: true, isGuest: false, isDraft: true, format: 'sealed' });
+    const el = fixture.nativeElement as HTMLElement;
+    const banner = el.querySelector('.main .banner');
+    expect(banner).not.toBeNull();
+    expect(banner!.textContent).toContain('Deck archivé');
+    const btn = banner!.querySelector<HTMLButtonElement>('button');
+    expect(btn).not.toBeNull();
+    expect(btn!.textContent).toContain('Désarchiver');
+  });
+
+  it('keeps the reduced deck bar across search, apercu, and main views', () => {
+    for (const view of ['search', 'apercu', 'main'] as const) {
+      TestBed.resetTestingModule();
+      const { fixture } = setup({ view });
+      const bar = (fixture.nativeElement as HTMLElement).querySelector('app-deck-bar');
+      expect(bar, `expected app-deck-bar in ${view}`).not.toBeNull();
+      expect(bar!.classList.contains('reduced'), `expected reduced bar in ${view}`).toBe(true);
+      fixture.destroy();
+    }
+  });
+
+  it('renders ac-rarity-limits with all 4 counts in mobile app bar even without format rarity caps', () => {
+    const { fixture } = setup({ view: 'search', compact: true, format: 'sealed' });
+    const sub = (fixture.nativeElement as HTMLElement).querySelector('ac-app-bar .bar-deck-sub')!;
+    expect(sub).not.toBeNull();
+    const badges = Array.from(sub.querySelectorAll('ac-rarity-limits ac-badge'));
+    expect(badges.map((b) => b.textContent?.trim())).toEqual(['0', '0', '0', '0']);
   });
 });

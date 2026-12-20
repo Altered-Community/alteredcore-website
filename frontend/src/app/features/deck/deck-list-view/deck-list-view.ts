@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DeckStore } from '../../shared/domain/deck-store';
 import type { Card } from '../../shared/domain/models';
 import { formatInfo } from '../../shared/domain/formats';
+import { rarityLimits } from '../../shared/domain/format-rules';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { AcCollapsible, AcSkeleton } from '../../../ui/containers';
 import { AcDeckRow, AcDeckSection, AcDeckStats, AcDeckSummary } from '../../../ui/metier';
@@ -34,6 +35,7 @@ export class DeckListView {
   readonly notice = output<string>();
   protected readonly statsOpen = signal(true);
   protected readonly formatLabel = computed(() => formatInfo(this.deck.format()).label);
+  protected readonly rarityLimits = computed(() => rarityLimits(this.deck.stats().rarity, this.deck.rules(), this.deck.hero()?.name));
   protected readonly legality = computed(() => editorLegality(this.deck));
   protected readonly issues = computed(() => lineIssues(this.deck));
   protected readonly noIssues: readonly string[] = [];
