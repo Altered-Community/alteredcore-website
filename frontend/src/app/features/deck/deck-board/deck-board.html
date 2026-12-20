@@ -21,6 +21,7 @@
           [max]="maxOf(l.card)"
           [readonly]="!editable()"
           [issues]="stack?.issues ?? issues().get(l.card.reference) ?? noIssues"
+          [warning]="warningOf(l.card)"
           (quantityChange)="setQuantity(l.card, $event)"
           (zoom)="zoom(l.card)"
           [illustrations]="canIllustrate(l.card)"

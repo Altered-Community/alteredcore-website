@@ -19,10 +19,12 @@
           [max]="altArts?.maxFor(l.card, false) ?? deck.maxFor(l.card)"
           [issues]="issues().get(l.card.reference) ?? noIssues"
           [warning]="altArts?.warnings()?.get(l.card.reference) ?? null"
+          [warningAction]="canIllustrate(l.card)"
           [readonly]="readonly() || !deck.steppersShown()"
           (pointerenter)="onRowPointerEnter(l.card, $event)"
           (pointerleave)="onRowPointerLeave($event)"
           (quantityChange)="setQuantity(l.card, $event)"
+          (warningClick)="illustrate(l.card)"
           (zoom)="zoom(l.card)"
         />
       }

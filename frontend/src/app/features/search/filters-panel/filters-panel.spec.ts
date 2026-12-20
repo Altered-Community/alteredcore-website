@@ -101,7 +101,14 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     expect(builderTypes).not.toContain('Héros');
     expect(builderTypes).not.toContain('Jeton et mana');
     expect(builder.el.textContent).toContain('Changer de faction');
+    // Alt-art filter is hidden on the builder's « Toutes les cartes » tab (only shown in card browser & digital ownership).
+    expect(builder.el.querySelector('[aria-label="Illustrations"]')).toBeNull();
     builder.done();
+
+    TestBed.resetTestingModule();
+    const builderOwned = setup(defaultFilters('owned'), false, 'owned');
+    expect(builderOwned.el.querySelector('[aria-label="Illustrations"]')).not.toBeNull();
+    builderOwned.done();
   });
 
   it('hides unified effects & Frontier environment section when catalog.supportsUnified is false', () => {

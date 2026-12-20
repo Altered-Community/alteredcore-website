@@ -68,6 +68,12 @@
           </div>
         }
         <p class="summary">{{ summary() }}</p>
+        @if (stockShortfall(); as shortfall) {
+          <p class="shortfall" role="status">
+            <ac-icon name="brush" [size]="15" />
+            <span>{{ shortfall }}</span>
+          </p>
+        }
       </div>
     </aside>
   </div>

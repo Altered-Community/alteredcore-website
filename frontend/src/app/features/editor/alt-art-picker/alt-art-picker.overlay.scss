@@ -171,6 +171,21 @@ ul {
   font: var(--ac-font-body-strong);
   color: var(--ac-color-text);
 }
+.shortfall {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-2-5) var(--ac-space-3);
+  border-radius: var(--ac-radius-md);
+  border: 1px solid var(--ac-color-warning);
+  background: var(--ac-color-warning-soft);
+  color: var(--ac-color-warning);
+  font: var(--ac-font-small);
+}
+.shortfall ac-icon {
+  flex: none;
+  margin-top: 2px;
+}
 .settings {
   margin-right: auto;
   align-self: center;

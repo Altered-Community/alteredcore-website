@@ -30,12 +30,13 @@ interface Harness {
 }
 
 describe('DeckBoard', () => {
-  function setup(opts: { editable: boolean; steppersShown: boolean; lines: HydratedLine[] }) {
+  function setup(opts: { editable: boolean; steppersShown: boolean; lines: HydratedLine[]; warnings?: ReadonlyMap<string, string> }) {
     const lines = signal<HydratedLine[]>(opts.lines);
     const setQuantity = vi.fn();
     const setFamilyQuantity = vi.fn();
     const overlayOpen = vi.fn();
     const stackPrints = signal(true);
+    const warnings = signal<ReadonlyMap<string, string>>(opts.warnings ?? new Map());
 
     TestBed.configureTestingModule({
       providers: [
@@ -58,6 +59,7 @@ describe('DeckBoard', () => {
           provide: DECK_ALT_ARTS,
           useValue: {
             stackPrints,
+            warnings,
             choiceFor: (ref: string) => (ref === BASE || ref === ALT ? choice : null),
             members: () => new Set(lines().map((l) => l.card.reference)),
             copyPrints: () => lines().flatMap((l) => Array<string>(l.quantity).fill(l.card.reference)),
@@ -127,5 +129,21 @@ describe('DeckBoard', () => {
     cmp.setQuantity(altCard, 2);
     expect(setFamilyQuantity).not.toHaveBeenCalled();
     expect(setQuantity).not.toHaveBeenCalled();
+  });
+
+  it('propagates ownership warnings from any print in a grouped stack onto the pile brush button', () => {
+    const { fixture } = setup({
+      editable: true,
+      steppersShown: true,
+      lines: [
+        { card: baseCard, quantity: 1 },
+        { card: altCard, quantity: 1 },
+      ],
+      warnings: new Map([[ALT, 'Illustration non possédée']]),
+    });
+    const el = fixture.nativeElement as HTMLElement;
+    const brush = el.querySelector<HTMLButtonElement>('ac-card-pile button.illustrate');
+    expect(brush?.classList).toContain('warn');
+    expect(brush?.getAttribute('aria-description')).toBe('Illustration non possédée');
   });
 });

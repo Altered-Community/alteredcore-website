@@ -80,6 +80,16 @@ export class DeckPanel {
     if (!this.readonly()) this.deck.setQuantity(card, quantity);
   }
 
+  protected canIllustrate(card: Card): boolean {
+    return !this.readonly() && this.deck.steppersShown() && !!this.altArts?.canIllustrate(card);
+  }
+
+  protected illustrate(card: Card): void {
+    if (this.readonly()) return;
+    this.hidePreview();
+    this.altArts?.openPicker(this.overlay, card);
+  }
+
   protected onRowPointerEnter(card: Card, event: PointerEvent): void {
     if (event.pointerType === 'touch') return;
     clearTimeout(this.closeTimer);

@@ -84,4 +84,22 @@ describe('AcCardPile (NUM-003)', () => {
     expect(el.querySelector('.face.front ac-rendered-card')).not.toBeNull();
     expect(el.querySelector('.face.front ac-card-art')).toBeNull();
   });
+
+  it('highlights the brush button when an ownership warning is present without marking the pile as a legality issue', () => {
+    const fixture = TestBed.createComponent(AcCardPile);
+    fixture.componentRef.setInput('card', SAMPLE_CARD);
+    fixture.componentRef.setInput('quantity', 2);
+    fixture.componentRef.setInput('illustrations', true);
+    fixture.componentRef.setInput('warning', 'Seulement 0 exemplaire possédé');
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.classList).not.toContain('issue');
+    expect(el.querySelector('.marker')).toBeNull();
+    const brush = el.querySelector<HTMLButtonElement>('button.illustrate');
+    expect(brush?.classList).toContain('warn');
+    expect(brush?.getAttribute('aria-label')).toBe('Choisir les illustrations de Kelon Cylinder');
+    expect(brush?.getAttribute('aria-description')).toBe('Seulement 0 exemplaire possédé');
+    expect(brush?.getAttribute('title')).toContain('Seulement 0 exemplaire possédé');
+  });
 });

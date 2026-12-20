@@ -42,6 +42,8 @@ export class AcCardTile {
   readonly zoom = output<void>();
   /** Brush over the visual (a card with several illustrations, in an editable deck): emits `illustrate`. */
   readonly illustrations = input(false);
+  /** Non-blocking ownership warning (an alt art used more times than owned): highlights the brush button. */
+  readonly warning = input<string | null>(null);
   readonly illustrate = output<void>();
 
   protected readonly blockedShort = $localize`:@@ui.deckRow.blocked:Interdite`;
@@ -51,6 +53,10 @@ export class AcCardTile {
   );
   protected readonly zoomLabel = computed(() => $localize`:@@ui.cardTile.zoom:Agrandir ${this.name()}:name:`);
   protected readonly illustrateLabel = computed(() => $localize`:@@ui.cardTile.illustrate:Choisir les illustrations de ${this.name()}:name:`);
+  protected readonly illustrateTitle = computed(() => {
+    const warn = this.warning();
+    return warn ? `${this.illustrateLabel()} — ${warn}` : this.illustrateLabel();
+  });
   protected readonly addLabel = computed(() =>
     this.target() === 'collection'
       ? $localize`:@@ui.cardTile.addToCollection:Ajouter ${this.name()}:name: à la collection physique`

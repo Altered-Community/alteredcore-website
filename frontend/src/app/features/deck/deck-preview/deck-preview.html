@@ -38,6 +38,7 @@
           (quantityChange)="setQuantity(l.card, $event)"
           (zoom)="zoom(l.card)"
           [illustrations]="canIllustrate(l.card)"
+          [warning]="altArts?.warnings?.().get(l.card.reference) ?? null"
           (illustrate)="illustrate(l.card)"
           [favorite]="favorites.enabled() ? favorites.has(l.card.reference) : null"
           (favoriteToggle)="favorites.toggle(l.card)"

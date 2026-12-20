@@ -306,4 +306,37 @@ describe('EditorAltArts', () => {
     expect(alt.cardsFor(alt.choiceFor(heroBase)!)).toEqual([heroAlt]);
     expect(alt.cardsFor(alt.choiceFor(heroAlt)!)).toEqual([heroAlt]);
   });
+
+  it('blocks adding unowned non-base alt arts, caps owned alt arts, and still lets existing unowned copies be reduced', () => {
+    const alt = setup();
+    ready(alt, 0);
+
+    // Unowned alt art at 0 copies: max is 0, blockedReason is set, setQuantity refuses to add.
+    expect(alt.ownedQuantityOf(card(NONE))).toBe(0);
+    expect(alt.maxFor(card(NONE), true)).toBe(0);
+    expect(alt.blockedReason(card(NONE))).toBe('Illustration non possédée');
+    alt.setQuantity(card(NONE), 1);
+    expect(directAdds).toEqual([]);
+
+    // Base print is never blocked by ownership.
+    expect(alt.ownedQuantityOf(card(BASE))).toBeNull();
+    expect(alt.blockedReason(card(BASE))).toBeNull();
+    expect(alt.maxFor(card(BASE), true)).toBe(3);
+
+    // Owned alt art (2 copies): blockedReason is null, setQuantity above owned is clamped to owned (2).
+    expect(alt.ownedQuantityOf(card(ALT))).toBe(2);
+    expect(alt.blockedReason(card(ALT))).toBeNull();
+    alt.setQuantity(card(ALT), 3);
+    expect(directAdds).toEqual([[ALT, 2]]);
+
+    // Existing unowned alt art already in deck (1 copy, e.g. from import): cannot increase, can decrease to 0.
+    directAdds = [];
+    lines.set([{ card: card(NONE), quantity: 1 }]);
+    expect(alt.blockedReason(card(NONE))).toBeNull();
+    expect(alt.maxFor(card(NONE), false)).toBe(1);
+    alt.setQuantity(card(NONE), 2);
+    expect(directAdds).toEqual([]);
+    alt.setQuantity(card(NONE), 0);
+    expect(directAdds).toEqual([[NONE, 0]]);
+  });
 });

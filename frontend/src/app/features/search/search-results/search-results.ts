@@ -101,10 +101,14 @@ export class SearchResults {
     else this.deck.setQuantity(card, quantity);
   }
 
-  /** Why a card cannot be added in the deck's format (a Unique in a No Unique format). */
+  /** Why a card cannot be added in the deck's format or ownership (e.g. Unique in NUC, unowned alt art). */
   protected blockedReason(card: Card): string | null {
     if (this.browse()) return null;
-    return addBlockedReason(card, this.deck.rules(), formatInfo(this.deck.format()).label);
+    return (
+      addBlockedReason(card, this.deck.rules(), formatInfo(this.deck.format()).label) ??
+      this.altArts?.blockedReason(card) ??
+      null
+    );
   }
 
   protected cardLabel(card: Card): string {

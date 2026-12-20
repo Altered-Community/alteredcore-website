@@ -52,6 +52,15 @@ export class DeckListView {
     this.deck.setQuantity(card, quantity);
   }
 
+  protected canIllustrate(card: Card): boolean {
+    return !this.readonly() && !this.locked() && this.deck.steppersShown() && !!this.altArts?.canIllustrate(card);
+  }
+
+  protected illustrate(card: Card): void {
+    if (this.readonly() || this.locked()) return;
+    this.altArts?.openPicker(this.overlay, card);
+  }
+
   protected zoom(card: Card): void {
     const editable = !this.readonly() && !this.locked() && this.deck.editable();
     const controls = (c: Card) => ({

@@ -33,6 +33,8 @@ export class AcCardPile {
   readonly readonly = input(true);
   /** Why the line is not legal (the deck panel's tooltips). */
   readonly issues = input<readonly string[]>([]);
+  /** Non-blocking ownership warning (an alt art used more times than owned): highlights the brush button. */
+  readonly warning = input<string | null>(null);
   readonly quantityChange = output<number>();
   /** The card was clicked: the page opens it large. */
   readonly zoom = output<void>();
@@ -63,4 +65,8 @@ export class AcCardPile {
   protected readonly copiesLabel = computed(() => $localize`:@@ui.cardTile.copiesInDeck:Exemplaires de ${this.name()}:name: dans le deck`);
   protected readonly issueLabel = computed(() => this.issues().join(' · '));
   protected readonly illustrateLabel = computed(() => $localize`:@@ui.cardTile.illustrate:Choisir les illustrations de ${this.name()}:name:`);
+  protected readonly illustrateTitle = computed(() => {
+    const warn = this.warning();
+    return warn ? `${this.illustrateLabel()} — ${warn}` : this.illustrateLabel();
+  });
 }

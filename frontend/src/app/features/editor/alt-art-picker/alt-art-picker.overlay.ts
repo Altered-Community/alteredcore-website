@@ -4,11 +4,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { canRank, preferenceSlots } from '../../shared/domain/alt-art-defaults';
+import { canRank, counts, preferenceSlots } from '../../shared/domain/alt-art-defaults';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import { formatAltArtConflict, type AltArtChoice } from '../../shared/domain/ownership-api.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcSegmented, type AcSegment } from '../../../ui/fields';
+import { AcIcon } from '../../../ui/icon';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { notEnoughCopies, printLabel, saveFailed } from '../../shared/domain/alt-art-labels';
 
@@ -41,7 +42,7 @@ export interface AltArtPickerData {
  */
 @Component({
   selector: 'app-alt-art-picker',
-  imports: [RouterLink, AcButton, AcSegmented],
+  imports: [RouterLink, AcButton, AcSegmented, AcIcon],
   host: { class: 'ac-overlay-content' },
   templateUrl: './alt-art-picker.overlay.html',
   styleUrl: './alt-art-picker.overlay.scss',
@@ -117,6 +118,20 @@ export class AltArtPickerOverlay {
     if (n === 0) return summaryNone();
     if (this.singleSlot()) return summarySingle();
     return n === 1 ? summaryOne() : n === 2 ? summaryTwo() : summaryAll(n);
+  });
+
+  /** Non-blocking notice when at least one copy currently in this deck uses an illustration beyond owned copies. */
+  protected readonly stockShortfall = computed<string | null>(() => {
+    const prints = this.data.prints();
+    if (!prints.length) return null;
+    const used = counts(prints);
+    const options = this.choice().options.options;
+    const hasShortfall = [...used].some(([ref, qty]) => {
+      const owned = options.find((o) => o.reference === ref)?.ownedQuantity;
+      return owned != null && owned < qty;
+    });
+    if (!hasShortfall) return null;
+    return $localize`:@@editor.altArtPicker.stockShortfall:Au moins un exemplaire dans ce deck utilise une illustration non possédée : sur Board Game Arena, il affichera l’illustration de base.`;
   });
 
   protected setScope(next: AltArtScope | undefined): void {

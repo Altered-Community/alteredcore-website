@@ -44,12 +44,15 @@ export class AcDeckRow {
   readonly zoomable = input(false);
   /** Rules this line breaks (off-faction, too many copies, banned…): alert marker with the reasons. */
   readonly issues = input<readonly string[]>([]);
-  /** A warning that does not break a rule (an illustration used more times than owned): amber marker. */
+  /** A warning that does not break a rule (an illustration used more times than owned): amber brush marker. */
   readonly warning = input<string | null>(null);
+  /** Makes the warning marker a button emitting `warningClick` (e.g. to open the card's alt-art brush). */
+  readonly warningAction = input(false);
   /** Why the card cannot be added (`max` is 0), shown in place of the stepper. */
   readonly blockedReason = input<string | null>(null);
   readonly quantityChange = output<number>();
   readonly zoom = output<void>();
+  readonly warningClick = output<void>();
 
   protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
   protected readonly zoomLabel = computed(() => $localize`:@@ui.cardTile.zoom:Agrandir ${this.name()}:name:`);

@@ -25,11 +25,12 @@ const DEFAULT_COLUMNS = 8;
  * pile's stepper adds and removes copies of the card as the search does.
  */
 
-/** A pile of a card's prints: its copies (copy 1 first), its family, its legality issues. */
+/** A pile of a card's prints: its copies (copy 1 first), its family, its legality issues and ownership warning. */
 interface Stack {
   key: string;
   prints: string[];
   issues: readonly string[];
+  warning: string | null;
 }
 @Component({
   selector: 'app-deck-board',
@@ -57,6 +58,7 @@ export class DeckBoard {
     const alt = this.altArts;
     if (!alt || !this.editable() || !alt.stackPrints()) return { lines, stacks };
     const issues = this.issues();
+    const warnings = alt.warnings?.();
     const out: HydratedLine[] = [];
     const done = new Set<string>();
     for (const line of lines) {
@@ -71,8 +73,14 @@ export class DeckBoard {
       done.add(key);
       const prints = alt.copyPrints(line.card) ?? [];
       const front = lines.find((l) => l.card.reference === prints[0])?.card ?? line.card;
+      const memberWarnings = [...new Set([...members].map((r) => warnings?.get(r)).filter((w): w is string => !!w))];
       out.push({ card: front, quantity: prints.length || line.quantity });
-      stacks.set(front.reference, { key, prints: prints.length ? prints : Array<string>(line.quantity).fill(line.card.reference), issues: [...new Set([...members].flatMap((r) => issues.get(r) ?? []))] });
+      stacks.set(front.reference, {
+        key,
+        prints: prints.length ? prints : Array<string>(line.quantity).fill(line.card.reference),
+        issues: [...new Set([...members].flatMap((r) => issues.get(r) ?? []))],
+        warning: memberWarnings.length ? memberWarnings.join(' · ') : null,
+      });
     }
     return { lines: out, stacks };
   });
@@ -123,6 +131,13 @@ export class DeckBoard {
   /** `card` has a brush (several illustrations, the deck editable). */
   protected canIllustrate(card: Card): boolean {
     return this.editable() && !!this.altArts?.canIllustrate(card);
+  }
+
+  /** Ownership alt-art warning for `card` (across all prints of a grouped stack). */
+  protected warningOf(card: Card): string | null {
+    const stack = this.stacks().get(card.reference);
+    if (stack) return stack.warning;
+    return this.altArts?.warnings?.().get(card.reference) ?? null;
   }
 
   /** The brush of a card: its illustrations in this deck. */

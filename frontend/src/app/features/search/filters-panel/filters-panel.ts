@@ -96,7 +96,12 @@ export class FiltersPanel {
   /** Favoris: the site filters them by faction, set and rarity only (« légales », another faction in the editor); no other field. */
   protected readonly limited = computed(() => this.source() === 'favorites');
   protected readonly supportsCostAndEffect = computed(() => !isAccountSource(this.source()));
-  protected readonly supportsAltArts = computed(() => this.source() === 'all' || this.source() === 'owned');
+  /**
+   * Alt-art / promo print filter: card browser (`/pages/cards`) and digital ownership (`owned`, where every card is
+   * owned). In the deckbuilder's `all` tab, a card's standard print stands for its family and alt arts are chosen via
+   * the brush.
+   */
+  protected readonly supportsAltArts = computed(() => (this.source() === 'all' && this.factionFilter()) || this.source() === 'owned');
   /** Search in the card's text, under the name field. */
   protected readonly textSearch = computed(() => supportsTextSearch(this.source()));
   protected readonly altArtsModes: { value: AltArtsMode; label: string }[] = [

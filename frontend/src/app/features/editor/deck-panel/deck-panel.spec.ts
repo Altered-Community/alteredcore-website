@@ -5,6 +5,7 @@ import { UNKNOWN_LEGALITY } from '../../shared/domain/deck-legality';
 import { DeckStore } from '../../shared/domain/deck-store';
 import type { Card, HydratedLine } from '../../shared/domain/models';
 import { AcOverlayService } from '../../../ui/overlay';
+import { EditorAltArts } from '../editor-alt-arts';
 import { DeckPanel } from './deck-panel';
 
 const UNIQUE: Card = {
@@ -220,6 +221,49 @@ describe('DeckPanel', () => {
     window.dispatchEvent(new Event('blur'));
     fixture.detectChanges();
     expect(overlayEl.querySelector('.hover-preview__face')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('opens the card alt-art picker when clicking the ownership warning brush on a deck row', () => {
+    const openPicker = vi.fn();
+    const lines = signal<HydratedLine[]>([{ card: COMMON, quantity: 1 }]);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AcOverlayService, useValue: { open: vi.fn() } },
+        {
+          provide: DeckStore,
+          useValue: {
+            opening: signal(false),
+            editable: signal(true),
+            steppersShown: signal(true),
+            legality: signal(UNKNOWN_LEGALITY),
+            lines,
+            groups: computed(() => [{ id: 'characters', label: 'Personnages', count: 1, distinct: 1, lines: lines() }]),
+            quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
+            maxFor: () => 3,
+            setQuantity: vi.fn(),
+          },
+        },
+        {
+          provide: EditorAltArts,
+          useValue: {
+            warnings: signal(new Map([[COMMON.reference, 'Illustration non possédée']])),
+            maxFor: () => 1,
+            canIllustrate: () => true,
+            openPicker,
+            pickerFor: () => null,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(DeckPanel);
+    fixture.detectChanges();
+
+    const warnBtn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('ac-deck-row button.warning--btn');
+    expect(warnBtn).not.toBeNull();
+    warnBtn!.click();
+    expect(openPicker).toHaveBeenCalledTimes(1);
+    expect(openPicker).toHaveBeenCalledWith(expect.anything(), COMMON);
     fixture.destroy();
   });
 });

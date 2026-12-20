@@ -223,12 +223,34 @@ export class EditorAltArts implements DeckAltArts {
   }
 
   /**
+   * Owned quantity of a specific non-base print when Ownership is active (`null`: unlimited, base print, or unknown).
+   */
+  ownedQuantityOf(card: Card): number | null {
+    if (!this.canChoose() || this.isFamilyCard(card)) return null;
+    const choice = this.choiceFor(card.reference);
+    if (!choice) return null;
+    const option = choice.options.options.find((o) => o.reference === card.reference);
+    return option ? option.ownedQuantity : null;
+  }
+
+  /** Reason a non-base alt-art print cannot be added from search when not owned (`null` when allowed). */
+  blockedReason(card: Card): string | null {
+    const owned = this.ownedQuantityOf(card);
+    if (owned !== 0 || this.deck.quantityOf(card.reference) > 0) return null;
+    return $localize`:@@editor.altArt.notOwnedBlocked:Illustration non possédée`;
+  }
+
+  /**
    * Copies `card` can have: a print shares its card's limit with the other prints in the deck (never under the copies
-   * it has); a family card (`asFamily`, its plain print) has the whole limit.
+   * it has, and capped to owned copies for non-base alt arts); a family card (`asFamily`, its plain print) has the
+   * whole limit.
    */
   maxFor(card: Card, asFamily: boolean): number {
     if (asFamily && this.isFamilyCard(card)) return this.deck.familyCap(card);
-    return this.deck.maxFor(card);
+    const baseMax = this.deck.maxFor(card);
+    const owned = this.ownedQuantityOf(card);
+    if (owned === null) return baseMax;
+    return Math.max(this.deck.quantityOf(card.reference), Math.min(baseMax, owned));
   }
 
   /** Copies of `card`'s family in the deck, or of `card` alone. */
@@ -290,8 +312,19 @@ export class EditorAltArts implements DeckAltArts {
       this.waiting.set(card.reference, [...(this.waiting.get(card.reference) ?? []), () => this.setQuantity(card, quantity)]);
       return;
     }
-    if (this.isFamilyCard(card)) this.setFamilyQuantity(card, quantity);
-    else this.deck.setQuantity(card, quantity);
+    if (this.isFamilyCard(card)) {
+      this.setFamilyQuantity(card, quantity);
+      return;
+    }
+    const owned = this.ownedQuantityOf(card);
+    const current = this.deck.quantityOf(card.reference);
+    if (owned !== null && quantity > current && quantity > owned) {
+      const clamped = Math.max(current, owned);
+      if (clamped === current) return;
+      this.deck.setQuantity(card, clamped);
+      return;
+    }
+    this.deck.setQuantity(card, quantity);
   }
 
   /** `card` has a brush: several illustrations, in an editable deck. */

@@ -88,4 +88,22 @@ describe('AcDeckRow', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.oof')).not.toBeNull();
   });
+
+  it('renders an ownership warning as a brush indicator and emits warningClick when actionable', () => {
+    const fixture = TestBed.createComponent(AcDeckRow);
+    fixture.componentRef.setInput('card', card);
+    fixture.componentRef.setInput('warning', 'Seulement 0 exemplaire possédé');
+    fixture.componentRef.setInput('warningAction', true);
+    const clicked = vi.fn();
+    fixture.componentInstance.warningClick.subscribe(clicked);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.classList).not.toContain('invalid');
+    const warnBtn = el.querySelector<HTMLButtonElement>('button.warning--btn');
+    expect(warnBtn).not.toBeNull();
+    expect(warnBtn!.getAttribute('aria-label')).toBe('Seulement 0 exemplaire possédé');
+    warnBtn!.click();
+    expect(clicked).toHaveBeenCalledTimes(1);
+  });
 });
