@@ -1,4 +1,5 @@
-import type { BgTransform, CardRenderData, ExportCardBlobs, ExportCardLocalesBlobs, ExportCardLocalesOptions, ExportCardOptions } from './types';
+import { type BgTransform, type CardRenderData, type ExportCardBlobs, type ExportCardLocalesBlobs, type ExportCardLocalesOptions, type ExportCardOptions } from './types';
+export declare function clearEmbeddedFontCssCache(): void;
 export declare function buildEmbeddedFontCss(assetsBaseUrl?: string): Promise<string>;
 /**
  * Determines whether a fetched `Blob` (e.g. from CardApi `/source-art` fallback) originates from
@@ -19,7 +20,7 @@ export declare function canvasToBlob(canvas: HTMLCanvasElement, type: string, qu
  */
 export declare function exportCardImages(card: CardRenderData, options?: ExportCardOptions): Promise<ExportCardBlobs>;
 /**
- * Exports all requested locales (default `en`, `fr`, `es`, `de`, `it`) for a card while decoding,
- * color-correcting, and encoding `assetWebp` and `heroWebp` ONCE instead of once per locale.
+ * Exports all requested locales (default `en`, `fr`, `es`, `de`, `it`) for a card while caching
+ * decoded, color-corrected artwork per resolved `(variant, artKey)`.
  */
 export declare function exportCardLocales(card: CardRenderData, options?: ExportCardLocalesOptions): Promise<ExportCardLocalesBlobs>;

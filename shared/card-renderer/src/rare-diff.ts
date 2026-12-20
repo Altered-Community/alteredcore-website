@@ -1,9 +1,10 @@
 import { resolveRarityRef } from './frames';
+import { splitEffectRawLines } from './internal-utils';
+import { findReminderRanges } from './text';
 import type { CardRenderData } from './types';
 
 const MIN_FUZZY_LINE_RATIO = 0.35;
 const HASH_WRAPPED_RE = /^#.+#$/;
-const REMINDER_PAREN_RE = /\((?!\{[A-Za-z]\}\))[^)]*\)/g;
 const TOKEN_RE = /\[\[.*?\]\]|\[.*?\]|\{[A-Za-z0-9]\}|[^\s\[\]\{\}.,;:!?—•()]+|[.,;:!?—•()]+|\s+/g;
 const LEADING_PREFIX_RE = /^\s*(\{[A-Za-z]\}|•|\[{1,2}(?:Completed|Accomplie|Completada|Vollbracht|Eseguita)\]{1,2})/i;
 const PUNCT_ONLY_RE = /^[.,;:!?—]+$/;
@@ -56,11 +57,14 @@ export function resolveRareStatDiffs(
     marked: boolean,
     rareVal: number | null,
     commonVal: number | null,
+    nullMeansZero = false,
   ): boolean => {
     if (marked) return true;
     if (!commonCard || rareVal === null) return false;
-    return rareVal !== commonVal;
+    const baseline = commonVal === null && nullMeansZero ? 0 : commonVal;
+    return rareVal !== baseline;
   };
+  const isCharacter = (card.cardType?.reference ?? '').trim().toUpperCase() === 'CHARACTER';
 
   return {
     mainCost: statDiffs(
@@ -77,41 +81,49 @@ export function resolveRareStatDiffs(
       isRareDiffMarked(card.displayPowers?.forest),
       numericStat(card.displayPowers?.forest, card.forestPower),
       commonCard ? numericStat(commonCard.displayPowers?.forest, commonCard.forestPower) : null,
+      isCharacter,
     ),
     mountain: statDiffs(
       isRareDiffMarked(card.displayPowers?.mountain),
       numericStat(card.displayPowers?.mountain, card.mountainPower),
       commonCard ? numericStat(commonCard.displayPowers?.mountain, commonCard.mountainPower) : null,
+      isCharacter,
     ),
     ocean: statDiffs(
       isRareDiffMarked(card.displayPowers?.ocean),
       numericStat(card.displayPowers?.ocean, card.oceanPower),
       commonCard ? numericStat(commonCard.displayPowers?.ocean, commonCard.oceanPower) : null,
+      isCharacter,
     ),
   };
 }
 
 function splitSlotLines(text: string | null | undefined): string[] {
   if (!text?.trim()) return [];
-  return text
-    .split(/  |\r?\n/)
+  return splitEffectRawLines(text)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 }
 
 function stripReminders(text: string): string {
   if (!text.trim()) return '';
-  return text.replace(REMINDER_PAREN_RE, '').trim();
+  return splitReminderSegments(text)
+    .filter((seg) => !seg.isReminder)
+    .map((seg) => seg.text)
+    .join('')
+    .trim();
 }
 
 function splitReminderSegments(line: string): Array<{ isReminder: boolean; text: string }> {
+  const ranges = findReminderRanges(line);
+  if (ranges.size === 0) return line ? [{ isReminder: false, text: line }] : [];
   const out: Array<{ isReminder: boolean; text: string }> = [];
   let pos = 0;
-  for (const m of line.matchAll(REMINDER_PAREN_RE)) {
-    const idx = m.index ?? 0;
-    if (idx > pos) out.push({ isReminder: false, text: line.slice(pos, idx) });
-    out.push({ isReminder: true, text: m[0] });
-    pos = idx + m[0].length;
+  for (const [openIdx, closeIdx] of [...ranges.entries()].sort((a, b) => a[0] - b[0])) {
+    if (openIdx < pos) continue;
+    if (openIdx > pos) out.push({ isReminder: false, text: line.slice(pos, openIdx) });
+    out.push({ isReminder: true, text: line.slice(openIdx, closeIdx + 1) });
+    pos = closeIdx + 1;
   }
   if (pos < line.length) out.push({ isReminder: false, text: line.slice(pos) });
   return out;

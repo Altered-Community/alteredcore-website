@@ -3,6 +3,7 @@ import { cardImageUrl, communitySetLogoUrl, DEFAULT_CDN_URL, isAdobeRgbCdnSet, n
 import {
   ADOBE_RGB_FILTER_ID,
   buildFontFaceCss,
+  buildQrSvg,
   CARD_RENDERER_STYLES,
   createAdobeRgbFilterSvg,
   injectCardRendererStyles,
@@ -11,7 +12,14 @@ import {
 } from './dom';
 import { exportCardImages, exportCardLocales } from './export';
 import { resolveRarityRef } from './frames';
-import { buildQrPayload, qrModules } from './qr';
+import {
+  cleanBase,
+  DEFAULT_ASSETS_BASE,
+  DEFAULT_CARDS_API,
+  LruMap,
+  sanitizeCssUrl,
+} from './internal-utils';
+import { buildQrPayload } from './qr';
 import type {
   CardLocale,
   CardRenderData,
@@ -39,20 +47,25 @@ declare global {
   }
 }
 
-const DEFAULT_CARDS_API = 'https://cards.alteredcore.org';
-const DEFAULT_ASSETS_BASE = '/assets/card-renderer';
 const BATCH_DELAY_MS = 16;
 const CARD_CACHE_MAX = 500;
+const SINGLE_FALLBACK_CONCURRENCY = 6;
 
 interface PendingBatchRequest {
   ref: string;
   resolve: (card: CardRenderData | null) => void;
-  reject: (err: unknown) => void;
 }
 
-const cardCache = new Map<string, Promise<CardRenderData | null>>();
+const cardCache = new LruMap<string, Promise<CardRenderData | null>>(CARD_CACHE_MAX);
 const batchQueues = new Map<string, PendingBatchRequest[]>();
 const batchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const shadowSheetCache = new Map<string, CSSStyleSheet>();
+const mountHandles = new WeakMap<Element, RenderedCardHandle>();
+const mountSeqs = new WeakMap<Element, number>();
+
+function normalizeRef(ref: string): string {
+  return ref.trim().toUpperCase();
+}
 
 function readGlobalConfig(): AlteredRendererGlobalConfig {
   if (typeof window === 'undefined') return {};
@@ -64,10 +77,6 @@ function readGlobalConfig(): AlteredRendererGlobalConfig {
     ...(ac?.cardsApiUrl ? { cardsApiUrl: ac.cardsApiUrl } : {}),
     ...rc,
   };
-}
-
-function cleanBase(url: string | undefined, fallback: string): string {
-  return (url && url.trim() ? url : fallback).replace(/\/+$/, '');
 }
 
 function extractBatchItems(payload: unknown): CardRenderData[] {
@@ -100,13 +109,25 @@ async function fetchSingleCard(apiBase: string, ref: string, locale: CardLocale)
         return json as CardRenderData;
       }
       const list = extractBatchItems(json);
-      const exact = list.find((c) => c.reference === ref) ?? list[0];
+      const normRef = normalizeRef(ref);
+      const exact = list.find((c) => normalizeRef(c.reference) === normRef) ?? list[0];
       if (exact) return exact;
     } catch {
       // try next fallback endpoint
     }
   }
   return null;
+}
+
+async function runWithConcurrency<T>(items: readonly T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      await fn(items[idx]);
+    }
+  });
+  await Promise.all(workers);
 }
 
 async function flushBatchQueue(queueKey: string, apiBase: string, locale: CardLocale): Promise<void> {
@@ -119,35 +140,35 @@ async function flushBatchQueue(queueKey: string, apiBase: string, locale: CardLo
   const resolvedMap = new Map<string, CardRenderData | null>();
 
   try {
-    const res = await fetch(`${apiBase}/api/cards/batch?locale=${locale}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({ references: uniqueRefs }),
-    });
-    if (res.ok) {
-      const json = (await res.json()) as unknown;
-      for (const card of extractBatchItems(json)) {
-        if (card?.reference) resolvedMap.set(card.reference, card);
+    try {
+      const res = await fetch(`${apiBase}/api/cards/batch?locale=${locale}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ references: uniqueRefs }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as unknown;
+        for (const card of extractBatchItems(json)) {
+          if (card?.reference) resolvedMap.set(normalizeRef(card.reference), card);
+        }
       }
+    } catch {
+      // fall through to single fallback for unresolved references
     }
-  } catch {
-    // fall through to single fallback for unresolved references
-  }
 
-  const missingRefs = uniqueRefs.filter((r) => !resolvedMap.has(r));
-  if (missingRefs.length > 0) {
-    await Promise.all(
-      missingRefs.map(async (ref) => {
+    const missingRefs = uniqueRefs.filter((r) => !resolvedMap.has(r));
+    if (missingRefs.length > 0) {
+      await runWithConcurrency(missingRefs, SINGLE_FALLBACK_CONCURRENCY, async (ref) => {
         resolvedMap.set(ref, await fetchSingleCard(apiBase, ref, locale));
-      }),
-    );
-  }
-
-  for (const item of items) {
-    item.resolve(resolvedMap.get(item.ref) ?? null);
+      });
+    }
+  } finally {
+    for (const item of items) {
+      item.resolve(resolvedMap.get(item.ref) ?? null);
+    }
   }
 }
 
@@ -158,24 +179,20 @@ export function fetchCardBatched(
   const cfg = readGlobalConfig();
   const apiBase = cleanBase(options.apiUrl ?? cfg.cardsApiUrl, DEFAULT_CARDS_API);
   const locale = normalizeLocale(options.locale ?? cfg.locale);
-  const cacheKey = `${apiBase}|${locale}|${ref}`;
+  const normRef = normalizeRef(ref);
+  const cacheKey = `${apiBase}|${locale}|${normRef}`;
 
   const cached = cardCache.get(cacheKey);
-  if (cached) {
-    // True LRU touch-on-hit
-    cardCache.delete(cacheKey);
-    cardCache.set(cacheKey, cached);
-    return cached;
-  }
+  if (cached) return cached;
 
   const fetchMode = options.fetchMode ?? cfg.fetchMode ?? 'batch';
   const promise =
     fetchMode === 'single'
-      ? fetchSingleCard(apiBase, ref, locale)
-      : new Promise<CardRenderData | null>((resolve, reject) => {
+      ? fetchSingleCard(apiBase, normRef, locale)
+      : new Promise<CardRenderData | null>((resolve) => {
           const queueKey = `${apiBase}|${locale}`;
           const list = batchQueues.get(queueKey) ?? [];
-          list.push({ ref, resolve, reject });
+          list.push({ ref: normRef, resolve });
           batchQueues.set(queueKey, list);
           if (!batchTimers.has(queueKey)) {
             batchTimers.set(
@@ -199,15 +216,17 @@ export function fetchCardBatched(
       throw err;
     });
 
-  if (cardCache.size >= CARD_CACHE_MAX) {
-    const oldest = cardCache.keys().next().value;
-    if (oldest !== undefined) cardCache.delete(oldest);
-  }
   cardCache.set(cacheKey, wrapped);
   return wrapped;
 }
 
 export function clearCardFetchCache(): void {
+  for (const timer of batchTimers.values()) clearTimeout(timer);
+  batchTimers.clear();
+  for (const items of batchQueues.values()) {
+    for (const item of items) item.resolve(null);
+  }
+  batchQueues.clear();
   cardCache.clear();
 }
 
@@ -245,12 +264,14 @@ const SHADOW_EXTRA_CSS = `
 }
 `;
 
-export class AlteredCardElement extends HTMLElement {
+const BaseElement: typeof HTMLElement =
+  typeof HTMLElement !== 'undefined' ? HTMLElement : (class {} as unknown as typeof HTMLElement);
+
+export class AlteredCardElement extends BaseElement {
   static get observedAttributes(): string[] {
     return [
       'ref',
       'locale',
-      'collection',
       'mode',
       'api-url',
       'cdn-url',
@@ -263,6 +284,8 @@ export class AlteredCardElement extends HTMLElement {
 
   private _card: CardRenderData | null = null;
   private _handle: RenderedCardHandle | null = null;
+  private _qrCleanup: (() => void) | null = null;
+  private _shadowBase = '';
   private _renderSeq = 0;
   private _shadow: ShadowRoot;
 
@@ -312,11 +335,16 @@ export class AlteredCardElement extends HTMLElement {
     this.disposeHandle();
   }
 
-  attributeChangedCallback(): void {
+  attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void {
+    if (oldValue === newValue) return;
     if (this.isConnected) void this.render();
   }
 
   private disposeHandle(): void {
+    if (this._qrCleanup) {
+      this._qrCleanup();
+      this._qrCleanup = null;
+    }
     if (this._handle) {
       this._handle.cleanup();
       this._handle = null;
@@ -324,13 +352,34 @@ export class AlteredCardElement extends HTMLElement {
   }
 
   private ensureShadowStyles(assetsBase: string): void {
-    injectCardRendererStyles(document, assetsBase);
-    if (!this._shadow.querySelector('style[data-ac-wc]')) {
-      const style = document.createElement('style');
-      style.setAttribute('data-ac-wc', 'true');
-      style.textContent = `${buildFontFaceCss(assetsBase)}\n${CARD_RENDERER_STYLES}\n${SHADOW_EXTRA_CSS}`;
-      this._shadow.appendChild(style);
+    const safeBase = sanitizeCssUrl(assetsBase, DEFAULT_ASSETS_BASE);
+    injectCardRendererStyles(document, safeBase);
+    if (this._shadowBase === safeBase) return;
+    this._shadowBase = safeBase;
+
+    const cssText = `${buildFontFaceCss(safeBase)}\n${CARD_RENDERER_STYLES}\n${SHADOW_EXTRA_CSS}`;
+    if (
+      'adoptedStyleSheets' in this._shadow &&
+      typeof CSSStyleSheet !== 'undefined' &&
+      typeof CSSStyleSheet.prototype.replaceSync === 'function'
+    ) {
+      let sheet = shadowSheetCache.get(safeBase);
+      if (!sheet) {
+        sheet = new CSSStyleSheet();
+        sheet.replaceSync(cssText);
+        shadowSheetCache.set(safeBase, sheet);
+      }
+      this._shadow.adoptedStyleSheets = [sheet];
+    } else {
+      let style = this._shadow.querySelector<HTMLStyleElement>('style[data-ac-wc]');
+      if (!style) {
+        style = document.createElement('style');
+        style.setAttribute('data-ac-wc', 'true');
+        this._shadow.appendChild(style);
+      }
+      style.textContent = cssText;
     }
+
     if (!this._shadow.querySelector(`#${ADOBE_RGB_FILTER_ID}`)) {
       const filterSvg = createAdobeRgbFilterSvg(document, ADOBE_RGB_FILTER_ID);
       filterSvg.setAttribute('data-ac-wc', 'true');
@@ -345,7 +394,7 @@ export class AlteredCardElement extends HTMLElement {
     }
   }
 
-  private markReady(frameType = ''): void {
+  private markReady(frameType = '', reference?: string): void {
     this.dataset['ready'] = 'true';
     if (!this.querySelector('canvas[data-ac-ready]')) {
       const marker = document.createElement('canvas');
@@ -358,13 +407,19 @@ export class AlteredCardElement extends HTMLElement {
     }
     this.dispatchEvent(
       new CustomEvent('card-rendered', {
-        detail: { reference: this.ref, frameType },
+        detail: { reference: reference || this.ref, frameType },
         bubbles: true,
       }),
     );
   }
 
-  private renderQrCodeOnly(card: CardRenderData, locale: CardLocale, cdnUrl: string, communityCdnUrl?: string): void {
+  private renderQrCodeOnly(
+    seq: number,
+    card: CardRenderData,
+    locale: CardLocale,
+    cdnUrl: string,
+    communityCdnUrl?: string,
+  ): void {
     const wrap = document.createElement('div');
     wrap.className = 'ac-wc-prebuilt';
 
@@ -394,15 +449,22 @@ export class AlteredCardElement extends HTMLElement {
 
     const rarity = resolveRarityRef(card);
     const qrPayload = buildQrPayload(card.reference, rarity, false);
-    const { size, path } = qrModules(qrPayload);
 
     const qr = document.createElement('div');
     qr.className = 'ac-card-qr';
-    qr.innerHTML = `<svg viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg"><path d="${path}" fill="#000000"/></svg>`;
+    qr.innerHTML = buildQrSvg(qrPayload);
 
-    const done = () => this.markReady('qrcode');
+    const done = () => {
+      if (seq !== this._renderSeq || !this.isConnected) return;
+      this.markReady('qrcode', card.reference);
+    };
+    const cleanup = () => {
+      img.removeEventListener('load', done);
+      img.removeEventListener('error', done);
+    };
     img.addEventListener('load', done, { once: true });
     img.addEventListener('error', done, { once: true });
+    this._qrCleanup = cleanup;
     img.src = imgSrc;
 
     wrap.appendChild(img);
@@ -426,7 +488,7 @@ export class AlteredCardElement extends HTMLElement {
 
     let card = this._card;
     const ref = this.ref.trim();
-    if (!card || (ref && card.reference !== ref)) {
+    if (!card || (ref && normalizeRef(card.reference) !== normalizeRef(ref))) {
       if (!ref) {
         this.clearShadowContent();
         return;
@@ -448,7 +510,7 @@ export class AlteredCardElement extends HTMLElement {
     }
 
     if (this.mode === 'qrcode') {
-      this.renderQrCodeOnly(card, locale, cdnUrl, communityCdnUrl);
+      this.renderQrCodeOnly(seq, card, locale, cdnUrl, communityCdnUrl);
       return;
     }
 
@@ -470,7 +532,7 @@ export class AlteredCardElement extends HTMLElement {
 
     await handle.ready;
     if (seq !== this._renderSeq || !this.isConnected) return;
-    this.markReady(handle.element.dataset['frameType'] ?? '');
+    this.markReady(handle.element.dataset['frameType'] ?? '', card.reference);
   }
 }
 
@@ -491,11 +553,27 @@ export const AlteredRenderApi = {
   },
 
   render(card: CardRenderData, options: CardRenderOptions = {}): RenderedCardHandle {
-    return renderCardElement(card, options);
+    const cfg = readGlobalConfig();
+    return renderCardElement(card, {
+      assetsBaseUrl: cfg.assetsBaseUrl,
+      cdnUrl: cfg.cdnUrl,
+      communityCdnUrl: cfg.communityCdnUrl,
+      locale: cfg.locale,
+      ...options,
+    });
   },
 
   mount(target: Element, card: CardRenderData, options: CardRenderOptions = {}): RenderedCardHandle {
-    const handle = renderCardElement(card, options);
+    mountHandles.get(target)?.cleanup();
+    const cfg = readGlobalConfig();
+    const handle = renderCardElement(card, {
+      assetsBaseUrl: cfg.assetsBaseUrl,
+      cdnUrl: cfg.cdnUrl,
+      communityCdnUrl: cfg.communityCdnUrl,
+      locale: cfg.locale,
+      ...options,
+    });
+    mountHandles.set(target, handle);
     target.replaceChildren(handle.element);
     return handle;
   },
@@ -504,11 +582,25 @@ export const AlteredRenderApi = {
     target: Element,
     ref: string,
     options: CardRenderOptions & { apiUrl?: string } = {},
-  ): Promise<RenderedCardHandle> {
-    const card = (await fetchCardBatched(ref, { apiUrl: options.apiUrl, locale: options.locale })) ?? {
+  ): Promise<RenderedCardHandle | null> {
+    const seq = (mountSeqs.get(target) ?? 0) + 1;
+    mountSeqs.set(target, seq);
+    const cfg = readGlobalConfig();
+    const merged: CardRenderOptions & { apiUrl?: string } = {
+      assetsBaseUrl: cfg.assetsBaseUrl,
+      cdnUrl: cfg.cdnUrl,
+      communityCdnUrl: cfg.communityCdnUrl,
+      locale: cfg.locale,
+      apiUrl: cfg.cardsApiUrl,
+      ...options,
+    };
+    const card = (await fetchCardBatched(ref, { apiUrl: merged.apiUrl, locale: merged.locale })) ?? {
       reference: ref,
     };
-    const handle = renderCardElement(card, options);
+    if (mountSeqs.get(target) !== seq) return null;
+    mountHandles.get(target)?.cleanup();
+    const handle = renderCardElement(card, merged);
+    mountHandles.set(target, handle);
     target.replaceChildren(handle.element);
     return handle;
   },

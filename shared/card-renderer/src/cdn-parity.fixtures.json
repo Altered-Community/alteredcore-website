@@ -1,5 +1,5 @@
 {
-  "description": "Canonical CDN URL parity vectors verified identically in Vitest (shared/card-renderer/src/cdn.ts) and PHP (features/cards/includes/deck-preview/image.php & unique-card.php).",
+  "description": "Canonical CDN URL parity vectors verified in Vitest (shared/card-renderer/src/cdn.ts) and SPA card-art-urls.ts (legacy PHP GD unique-card.php does not yet cover FAN_/community assets).",
   "cardImage": [
     {
       "label": "official ALT print",

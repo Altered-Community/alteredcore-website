@@ -320,7 +320,10 @@ for (const filePath of files) {
 console.log(
   `Calibrated ${processed} OFFICIAL frame PNGs (${skipped} already sRGB skipped, ${failed.length} skipped due to corrupt/truncated source). Size: ${(beforeBytes / 1048576).toFixed(2)} MB -> ${(afterBytes / 1048576).toFixed(2)} MB`,
 );
-if (failed.length) console.log('Truncated source PNGs:', failed);
+if (failed.length) {
+  console.error('Corrupt/truncated source PNGs:', failed);
+  process.exitCode = 1;
+}
 
 // 4. Recalibrate flat chalky-grey boxes on Exalted Permanent frames (AX/OR T1..T4) -> sleek translucent dark smoke
 function recalibrateExaltedPermanents() {

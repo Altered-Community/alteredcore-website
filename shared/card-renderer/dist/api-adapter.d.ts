@@ -1,5 +1,5 @@
 import { type BgTransform, type CardRenderData } from './types';
-export declare const DEFAULT_ART_CONFIG: BgTransform;
+export declare const DEFAULT_ART_CONFIG: Readonly<BgTransform>;
 export interface ApiRefEntry {
     reference: string;
     name?: Record<string, string>;

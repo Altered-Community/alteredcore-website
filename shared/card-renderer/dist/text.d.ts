@@ -48,9 +48,23 @@ export declare function splitFeatCompletedEffect(text: string | null | undefined
     main: string;
     completed: string;
 };
+export interface EffectLinesOptions {
+    icons?: Record<string, {
+        glyph: string;
+        scale: number;
+        title: string;
+    }>;
+    normalizeEmDash?: boolean;
+}
+export interface LinesHtmlOptions {
+    lineTag?: 'span' | 'p';
+    lineClass?: string;
+}
 /** Parse Altered card effect markup into styled runs per ability line. */
-export declare function effectLines(text: string | null | undefined): EffectLine[];
-export declare function linesHtml(lines: EffectLine[]): string;
+export declare function effectLines(text: string | null | undefined, opts?: EffectLinesOptions): EffectLine[];
+/** Identify top-level parenthesized ranges that carry genuine reminder text (clauses/sentences, not single-token shorthands like `({T})` or `(#gold#)`). */
+export declare function findReminderRanges(line: string): Map<number, number>;
+export declare function linesHtml(lines: EffectLine[], opts?: LinesHtmlOptions): string;
 export declare function printedLength(lines: EffectLine[]): number;
 export declare function echoText(value: CardRenderData['echoEffect'], locale?: string): string;
 export declare function cardEffects(card: CardRenderData, locale?: string): {

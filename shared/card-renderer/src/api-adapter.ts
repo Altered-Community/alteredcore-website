@@ -1,6 +1,6 @@
 import { DEFAULT_BG_TRANSFORM, type BgTransform, type CardRenderData } from './types';
 
-export const DEFAULT_ART_CONFIG: BgTransform = DEFAULT_BG_TRANSFORM;
+export const DEFAULT_ART_CONFIG: Readonly<BgTransform> = DEFAULT_BG_TRANSFORM;
 
 export interface ApiRefEntry {
   reference: string;
@@ -63,7 +63,10 @@ export function pickCanonicalCommon<T extends ApiPrintSummary>(
   prints: readonly T[] | undefined | null,
   targetPrint: Pick<ApiPrintSummary, 'setReference'> | undefined | null,
 ): T | null {
-  const commons = (prints ?? []).filter((p) => p && p.rarityReference === 'C');
+  const commons = (prints ?? []).filter((p) => {
+    const r = p?.rarityReference?.trim().toUpperCase();
+    return r === 'C' || r === 'COMMON';
+  });
   if (commons.length === 0) return null;
   const targetSet = targetPrint?.setReference ?? '';
   if (targetSet) {

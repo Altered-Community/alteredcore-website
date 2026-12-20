@@ -183,9 +183,11 @@ function cleanCommunityBase(opts: CdnResolveOptions = {}): string {
   return (opts.communityCdnUrl?.trim() || opts.cdnUrl?.trim() || DEFAULT_CDN_URL).replace(/\/+$/, '');
 }
 
-function safeSegment(value: string): string | null {
+export function safeSegment(value: string): string | null {
   const trimmed = value.trim();
-  if (!trimmed || trimmed === '.' || trimmed === '..') return null;
+  if (!trimmed || trimmed === '.' || trimmed === '..' || trimmed.includes('..') || /[\\/]/.test(trimmed)) {
+    return null;
+  }
   return encodeURIComponent(trimmed);
 }
 
@@ -336,18 +338,18 @@ export function cardIllustrationSources(
 
   if (!isFan) {
     if (isUniqueReference(ref)) {
-      const rawId = uniqueCardId(ref);
-      if (rawId && set) {
-        const id = rawId.toUpperCase();
-        const setUpper = set.toUpperCase();
-        out.push(`${cdnBase}/illustrations/${setUpper}/${id}_U_FRAMELESS_${frameVariant}.webp`);
-        if (setUpper === 'COREKS') {
-          out.push(`${cdnBase}/illustrations/CORE/${id.replace('_COREKS_', '_CORE_')}_U_FRAMELESS_${frameVariant}.webp`);
+      const variants: FrameVariant[] = frameVariant === 'T1' ? ['T1'] : [frameVariant, 'T1'];
+      for (const v of variants) {
+        const urls = uniqueArtUrls(ref, v, {
+          cdnUrl: opts.cdnUrl,
+          communityCdnUrl: opts.communityCdnUrl,
+          hasCommunityImages: false,
+        });
+        // Skip trailing cards/assets duplicate until after T1 frameless fallback
+        for (const u of urls) {
+          if (v !== variants[variants.length - 1] && u.includes('/cards/assets/')) continue;
+          if (!out.includes(u)) out.push(u);
         }
-        if (frameVariant !== 'T1') {
-          out.push(`${cdnBase}/illustrations/${setUpper}/${id}_U_FRAMELESS_T1.webp`);
-        }
-        out.push(`${cdnBase}/cards/assets/${setUpper}/${id}_U.webp`);
       }
     } else if (ref && set) {
       // Non-unique frameless illustration (matches Altered-Card-Renderer backgroundUrl) + T1/T3 & cards/assets backup
@@ -355,20 +357,25 @@ export function cardIllustrationSources(
       const setUpper = set.toUpperCase();
       const parts = refUpper.split('_');
       const bgref = parts.length >= 6 ? `${parts.slice(0, 5).join('_')}_${parts[5].charAt(0)}` : refUpper;
-      out.push(`${cdnBase}/illustrations/${setUpper}/${bgref}_FRAMELESS_${frameVariant}.webp`);
-      if (setUpper === 'COREKS') {
-        const coreBgref = bgref.replace('_COREKS_', '_CORE_');
-        out.push(`${cdnBase}/illustrations/CORE/${coreBgref}_FRAMELESS_${frameVariant}.webp`);
-      }
-      // Heroes, tokens, and prints whose reminder mode expands their frame tier often only publish T1 frameless art
-      if (frameVariant !== 'T1') {
-        out.push(`${cdnBase}/illustrations/${setUpper}/${bgref}_FRAMELESS_T1.webp`);
+      const segSet = safeSegment(setUpper);
+      const segRef = safeSegment(refUpper);
+      const segBg = safeSegment(bgref);
+      if (segSet && segRef && segBg) {
+        out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_${frameVariant}.webp`);
         if (setUpper === 'COREKS') {
-          const coreBgref = bgref.replace('_COREKS_', '_CORE_');
-          out.push(`${cdnBase}/illustrations/CORE/${coreBgref}_FRAMELESS_T1.webp`);
+          const coreBg = safeSegment(bgref.replace('_COREKS_', '_CORE_'));
+          if (coreBg) out.push(`${cdnBase}/illustrations/CORE/${coreBg}_FRAMELESS_${frameVariant}.webp`);
         }
+        // Heroes, tokens, and prints whose reminder mode expands their frame tier often only publish T1 frameless art
+        if (frameVariant !== 'T1') {
+          out.push(`${cdnBase}/illustrations/${segSet}/${segBg}_FRAMELESS_T1.webp`);
+          if (setUpper === 'COREKS') {
+            const coreBg = safeSegment(bgref.replace('_COREKS_', '_CORE_'));
+            if (coreBg) out.push(`${cdnBase}/illustrations/CORE/${coreBg}_FRAMELESS_T1.webp`);
+          }
+        }
+        out.push(`${cdnBase}/cards/assets/${segSet}/${segRef}.webp`);
       }
-      out.push(`${cdnBase}/cards/assets/${setUpper}/${refUpper}.webp`);
     }
   }
 
@@ -395,7 +402,7 @@ export function communitySetLogoUrl(
   const segRef = safeSegment(ref);
   if (!segRef) return null;
   const rawExt = (opts.setLogoExtension?.trim() || set?.logoExtension?.trim() || 'svg').replace(/^\./, '').toLowerCase();
-  const ext = rawExt || 'svg';
+  const ext = /^[a-z0-9]{1,8}$/.test(rawExt) ? rawExt : 'svg';
   const ver = opts.setLogoVersion ?? set?.logoVersion ?? 0;
   const base = cleanCommunityBase(opts);
   return appendVersion(`${base}/community/assets/logos/${segRef}.${ext}`, ver);

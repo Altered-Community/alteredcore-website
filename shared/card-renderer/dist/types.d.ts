@@ -9,7 +9,7 @@ export interface BgTransform {
     y: number;
     flipX: boolean;
 }
-export declare const DEFAULT_BG_TRANSFORM: BgTransform;
+export declare const DEFAULT_BG_TRANSFORM: Readonly<BgTransform>;
 export interface CardRenderFaction {
     code?: string;
     name?: string;

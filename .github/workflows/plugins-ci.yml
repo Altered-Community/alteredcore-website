@@ -194,7 +194,7 @@ jobs:
         working-directory: shared/card-renderer
         run: npm ci && npm run typecheck && npm test && npm run build
       - name: Verify committed bundle is up to date
-        run: git diff --exit-code -- shared/card-renderer/dist assets/js/card-renderer/altered-card.js
+        run: test -z "$(git status --porcelain -- shared/card-renderer/dist assets/js/card-renderer/altered-card.js)"
 
   frontend:
     name: Front-end (Angular 22 SPA)

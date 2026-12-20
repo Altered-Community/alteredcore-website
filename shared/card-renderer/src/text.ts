@@ -1,5 +1,6 @@
 import type { CardRenderData } from './types';
 import { resolveLocalizedText } from './cdn';
+import { escapeHtml, FEAT_COMPLETED_LINE_RE, splitEffectRawLines } from './internal-utils';
 
 export interface TextStyle {
   bold?: boolean;
@@ -25,7 +26,7 @@ export const ICONS: Record<string, { glyph: string; scale: number; title: string
   O: { glyph: '\ue02d', scale: 0.96, title: 'Ocean' },
   M: { glyph: '\ue025', scale: 0.96, title: 'Mountain' },
   V: { glyph: '\ue037', scale: 0.96, title: 'Forest' },
-  I: { glyph: '\ue02f', scale: 0.96, title: 'Initiative' },
+  I: { glyph: '\ue02f', scale: 0.96, title: 'Support ability' },
 };
 
 export const PEN_GLYPH = '\ue02e';
@@ -100,8 +101,6 @@ export const EXTRA_MAIN_LINE_CHARS = 36;
 /** Equivalent character budget added per support/echo ability line beyond 2. */
 export const EXTRA_SUPPORT_LINE_CHARS = 55;
 
-const FEAT_COMPLETED_LINE_RE = /^\s*#?\[{1,2}(?:Completed|Accomplie|Completada|Vollbracht|Eseguita)\]{1,2}/i;
-
 /** Visible length of main effect as Altered-Card-Renderer measures it for frame selection. */
 export function rawEffectLength(text: string): number {
   return text
@@ -118,7 +117,7 @@ export function rawEffectLength(text: string): number {
  */
 export function splitFeatCompletedEffect(text: string | null | undefined): { main: string; completed: string } {
   if (!text?.trim()) return { main: '', completed: '' };
-  const rawLines = text.split(/  |\r?\n/);
+  const rawLines = splitEffectRawLines(text);
   const idx = rawLines.findIndex((line) => FEAT_COMPLETED_LINE_RE.test(line));
   if (idx === -1) return { main: text, completed: '' };
   return {
@@ -127,16 +126,27 @@ export function splitFeatCompletedEffect(text: string | null | undefined): { mai
   };
 }
 
+export interface EffectLinesOptions {
+  icons?: Record<string, { glyph: string; scale: number; title: string }>;
+  normalizeEmDash?: boolean;
+}
+
+export interface LinesHtmlOptions {
+  lineTag?: 'span' | 'p';
+  lineClass?: string;
+}
+
 /** Parse Altered card effect markup into styled runs per ability line. */
-export function effectLines(text: string | null | undefined): EffectLine[] {
+export function effectLines(text: string | null | undefined, opts?: EffectLinesOptions): EffectLine[] {
   if (!text?.trim()) return [];
-  const totalHashes = (text.match(/#/g) ?? []).length;
+  const normalized = opts?.normalizeEmDash ? text.replace(/—/g, '-') : text;
+  const totalHashes = (normalized.match(/#/g) ?? []).length;
   const allowCrossLineGold = totalHashes >= 2 && totalHashes % 2 === 0;
+  const icons = opts?.icons ?? ICONS;
   let gold = false;
-  return text
-    .split(/  |\r?\n/)
+  return splitEffectRawLines(normalized)
     .map((raw) => {
-      const parsed = parseLine(raw, gold, allowCrossLineGold);
+      const parsed = parseLine(raw, gold, allowCrossLineGold, icons);
       gold = parsed.gold;
       return parsed.parts;
     })
@@ -144,7 +154,7 @@ export function effectLines(text: string | null | undefined): EffectLine[] {
 }
 
 /** Identify top-level parenthesized ranges that carry genuine reminder text (clauses/sentences, not single-token shorthands like `({T})` or `(#gold#)`). */
-function findReminderRanges(line: string): Map<number, number> {
+export function findReminderRanges(line: string): Map<number, number> {
   const ranges = new Map<number, number>();
   let depth = 0;
   let openIdx = -1;
@@ -177,6 +187,7 @@ function parseLine(
   line: string,
   initialGold = false,
   allowCrossLineGold = false,
+  icons: Record<string, { glyph: string; scale: number; title: string }> = ICONS,
 ): { parts: EffectLine; gold: boolean } {
   const parts: EffectLine = [];
   const reminderRanges = findReminderRanges(line);
@@ -224,7 +235,7 @@ function parseLine(
       }
     } else if (code !== undefined) {
       const upper = code.toUpperCase();
-      const icon = ICONS[upper];
+      const icon = icons[upper];
       if (icon) {
         parts.push({
           kind: 'icon',
@@ -278,41 +289,43 @@ function sameStyle(a: TextStyle, b: TextStyle): boolean {
   );
 }
 
-const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-
-function esc(text: string): string {
-  return text.replace(/[&<>"']/g, (ch) => ESC[ch]);
-}
-
 function isBulletLine(line: EffectLine): boolean {
   const first = line[0];
   return first?.kind === 'text' && /^\s*•/.test(first.text);
 }
 
-export function linesHtml(lines: EffectLine[]): string {
+export function linesHtml(lines: EffectLine[], opts?: LinesHtmlOptions): string {
+  const tag = opts?.lineTag ?? 'span';
+  const baseClass = opts?.lineClass ?? (tag === 'span' ? 'ac-card-line' : '');
   return lines
     .map((line) => {
-      const cls = isBulletLine(line) ? 'ac-card-line is-bullet' : 'ac-card-line';
-      return `<span class="${cls}">${line.map(partHtml).join('')}</span>`;
+      const cls = baseClass
+        ? (isBulletLine(line) ? `${baseClass} is-bullet` : baseClass)
+        : '';
+      const attr = cls ? ` class="${cls}"` : '';
+      return `<${tag}${attr}>${line.map(partHtml).join('')}</${tag}>`;
     })
     .join('');
 }
 
 function partHtml(part: EffectPart): string {
   if (part.kind === 'icon') {
-    const label = esc(part.title);
+    const label = escapeHtml(part.title);
     const cls = ['glyph', part.reminder && 'rem', part.gold && 'gold'].filter(Boolean).join(' ');
-    const scale = part.reminder ? +(part.scale * REMINDER_SCALE).toFixed(3) : part.scale;
-    return `<span class="${cls}" role="img" style="font-size:${scale}em" aria-label="${label}" title="${label}">${esc(part.glyph)}</span>`;
+    const baseScale = Number(part.scale);
+    const scale = Number.isFinite(baseScale)
+      ? (part.reminder ? +(baseScale * REMINDER_SCALE).toFixed(3) : baseScale)
+      : 1;
+    return `<span class="${cls}" role="img" style="font-size:${scale}em" aria-label="${label}" title="${label}">${escapeHtml(part.glyph)}</span>`;
   }
   if (part.kind === 'number') {
     const cls = ['num', part.reminder && 'rem', part.gold && 'gold'].filter(Boolean).join(' ');
-    return `<span class="${cls}" role="img" aria-label="${esc(part.text)}">${esc(part.glyph)}</span>`;
+    return `<span class="${cls}" role="img" aria-label="${escapeHtml(part.text)}">${escapeHtml(part.glyph)}</span>`;
   }
   const cls = [part.bold && 'b', part.italic && 'i', part.reminder && 'rem', part.underline && 'u', part.gold && 'gold']
     .filter(Boolean)
     .join(' ');
-  return `<span${cls ? ` class="${cls}"` : ''}>${esc(part.text)}</span>`;
+  return `<span${cls ? ` class="${cls}"` : ''}>${escapeHtml(part.text)}</span>`;
 }
 
 export function printedLength(lines: EffectLine[]): number {

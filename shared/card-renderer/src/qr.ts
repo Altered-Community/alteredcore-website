@@ -1,4 +1,5 @@
 import qrcode from 'qrcode-generator';
+import { LruMap } from './internal-utils';
 
 export type QrVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
@@ -18,17 +19,12 @@ export interface QrModules {
   path: string;
 }
 
-const qrCache = new Map<string, QrModules>();
+const qrCache = new LruMap<string, QrModules>(QR_CACHE_MAX);
 
 /** Generate cached SVG path runs for a QR code payload (error correction M, no quiet zone). */
 export function qrModules(payload: string): QrModules {
   const hit = qrCache.get(payload);
-  if (hit) {
-    // True LRU touch-on-hit
-    qrCache.delete(payload);
-    qrCache.set(payload, hit);
-    return hit;
-  }
+  if (hit) return hit;
 
   let code: ReturnType<typeof qrcode>;
   try {
@@ -54,10 +50,6 @@ export function qrModules(payload: string): QrModules {
     }
   }
   const value = { size: n, path };
-  if (qrCache.size >= QR_CACHE_MAX) {
-    const oldest = qrCache.keys().next().value;
-    if (oldest !== undefined) qrCache.delete(oldest);
-  }
   qrCache.set(payload, value);
   return value;
 }

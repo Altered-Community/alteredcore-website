@@ -47,6 +47,7 @@ export declare function assetRefOf(ref: string): string;
  */
 export declare function heroPortraitRef(ref: string, preserveVariant?: boolean): string;
 export declare function rarityFromReference(ref: string): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED';
+export declare function safeSegment(value: string): string | null;
 /**
  * Full rendered card image URL (`cards/{lang}/{SET}/{REF}.webp`), routing `FAN_` references and
  * prints with `hasCommunityImages` to `{communityBase}/community/` (with `?v={N}` when `imageVersion > 0`).

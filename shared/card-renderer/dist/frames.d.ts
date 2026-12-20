@@ -54,17 +54,14 @@ export declare const BIOME_SPECS: readonly [{
     readonly key: "forest";
     readonly file: "FOREST";
     readonly row: "f";
-    readonly label: "Forest";
 }, {
     readonly key: "mountain";
     readonly file: "MOUNTAIN";
     readonly row: "m";
-    readonly label: "Mountain";
 }, {
     readonly key: "ocean";
     readonly file: "OCEAN";
     readonly row: "o";
-    readonly label: "Ocean";
 }];
 export declare function collectorNumberOf(card: CardRenderData, locale?: string): string;
 export declare function typeLineOf(card: CardRenderData, locale?: string): string;

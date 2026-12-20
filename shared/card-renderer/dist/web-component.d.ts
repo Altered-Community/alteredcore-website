@@ -27,10 +27,13 @@ export declare function fetchCardBatched(ref: string, options?: {
     fetchMode?: 'batch' | 'single';
 }): Promise<CardRenderData | null>;
 export declare function clearCardFetchCache(): void;
-export declare class AlteredCardElement extends HTMLElement {
+declare const BaseElement: typeof HTMLElement;
+export declare class AlteredCardElement extends BaseElement {
     static get observedAttributes(): string[];
     private _card;
     private _handle;
+    private _qrCleanup;
+    private _shadowBase;
     private _renderSeq;
     private _shadow;
     constructor();
@@ -44,7 +47,7 @@ export declare class AlteredCardElement extends HTMLElement {
     set card(value: CardRenderData | null);
     connectedCallback(): void;
     disconnectedCallback(): void;
-    attributeChangedCallback(): void;
+    attributeChangedCallback(_name: string, oldValue: string | null, newValue: string | null): void;
     private disposeHandle;
     private ensureShadowStyles;
     private clearShadowContent;
@@ -60,12 +63,13 @@ export declare const AlteredRenderApi: {
     mount(target: Element, card: CardRenderData, options?: CardRenderOptions): RenderedCardHandle;
     mountFromApi(target: Element, ref: string, options?: CardRenderOptions & {
         apiUrl?: string;
-    }): Promise<RenderedCardHandle>;
+    }): Promise<RenderedCardHandle | null>;
     exportImages(card: CardRenderData, options?: ExportCardOptions): Promise<ExportCardBlobs>;
     exportLocales(card: CardRenderData, options?: ExportCardLocalesOptions): Promise<ExportCardLocalesBlobs>;
-    DEFAULT_ART_CONFIG: import("./types").BgTransform;
+    DEFAULT_ART_CONFIG: Readonly<import("./types").BgTransform>;
     communitySetLogoUrl: typeof communitySetLogoUrl;
     isAdobeRgbCdnSet: typeof isAdobeRgbCdnSet;
     pickCanonicalCommon: typeof pickCanonicalCommon;
     toCardRenderDataFromApi: typeof toCardRenderDataFromApi;
 };
+export {};

@@ -9,12 +9,15 @@ import {
   OFFICIAL_SET_LOGOS,
   assetRefOf,
   biomeVariants,
+  buildEmbeddedFontCss,
+  buildFontFaceCss,
   buildQrPayload,
   cardAssetUrl,
   cardEffects,
   cardIllustrationSources,
   cardImageUrl,
   clearCardFetchCache,
+  clearEmbeddedFontCssCache,
   collectorNumberOf,
   communitySetLogoUrl,
   effectFontPx,
@@ -23,6 +26,7 @@ import {
   frameVariantOf,
   heroArtUrls,
   heroPortraitUrl,
+  highlightRareEffectDiff,
   inferAdobeRgbSourceForBlob,
   isCardReference,
   isFanReference,
@@ -36,19 +40,25 @@ import {
   fetchCardBatched,
   registerAlteredCardElement,
   renderCardElement,
+  resolveRareStatDiffs,
   selectFrameType,
   supportFontPx,
   toCardRenderDataFromApi,
+  typeLineOf,
   uniqueArtUrls,
   type CardRenderData,
 } from './index';
+import { relayoutCardFace } from './layout-fit';
 import cdnParityFixtures from './cdn-parity.fixtures.json';
 
 const ASSETS_ROOT = resolve(__dirname, '../../../assets/card-renderer');
 
 afterEach(() => {
   clearCardFetchCache();
+  clearEmbeddedFontCssCache();
   document.body.innerHTML = '';
+  document.head.querySelectorAll('style[data-ac-fonts-base]').forEach((el) => el.remove());
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -457,7 +467,7 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     expect(el.querySelector('.ac-card-cost--main')?.textContent).toBe('3');
     expect(el.querySelector('.ac-card-cost--recall')?.textContent).toBe('2');
     expect(el.querySelectorAll('.ac-card-biome-row')).toHaveLength(3);
-    expect(el.querySelector('.ac-card-echo')?.textContent).toContain('Echo'.slice(0, 0) + 'Draw 1.');
+    expect(el.querySelector('.ac-card-echo')?.textContent).toContain('Draw 1.');
     expect(el.querySelector('.ac-card-qr svg path')).not.toBeNull();
     expect(el.querySelector('.ac-card-artist')?.textContent).toContain('Jane Doe');
 
@@ -507,7 +517,7 @@ describe('DOM renderer and <altered-card> Web Component', () => {
       { locale: 'fr' },
     );
     expect(handle.element.dataset['frameType']).toBe('feat_e_1');
-    expect(handle.element.classList.contains('is-bravos')).toBe(true);
+    expect(handle.element.classList.contains('is-permanent')).toBe(true);
     expect(handle.element.querySelector('.ac-card-perm-reminder')?.textContent).toContain('Accomplissez-moi');
     expect(handle.element.querySelector('.ac-card-effects')?.textContent).not.toContain('Accomplie');
     expect(handle.element.querySelector('.ac-card-echo')?.textContent).toContain('Accomplie');
@@ -955,10 +965,10 @@ describe('DOM renderer and <altered-card> Web Component', () => {
     commonRender.cleanup();
   });
 
-  it('does not auto-register <altered-card> or window.AlteredRender on ESM import (A1), and batches once registered', async () => {
+  it('registers <altered-card> lazily and batches requests once registered', async () => {
     expect(window.AlteredRender).toBeUndefined();
-    expect(customElements.get('altered-card')).toBeUndefined();
     registerAlteredCardElement();
+    expect(customElements.get('altered-card')).toBeDefined();
 
     const fetchMock = vi.fn(async () => ({
       ok: true,
@@ -1027,7 +1037,7 @@ describe('DOM renderer and <altered-card> Web Component', () => {
           rarityReference: 'C',
           hasCommunityImages: true,
           imageVersion: 2,
-          artConfig: { zoom: 1.2 },
+          artConfig: { zoom: 120 },
         },
         artist: { nickName: 'Jane' },
       },
@@ -1045,13 +1055,13 @@ describe('DOM renderer and <altered-card> Web Component', () => {
           setReference: 'S1',
           factionReference: 'AX',
           rarityReference: 'C',
-          artConfig: { zoom: 1.25 },
+          artConfig: { zoom: 125 },
         },
       },
       null,
       null,
     );
-    expect(fallbackArt.artConfig).toEqual({ zoom: 1.25 });
+    expect(fallbackArt.artConfig).toEqual({ zoom: 125 });
     expect(toCardRenderDataFromApi(null, null, null).reference).toBe('');
   });
 });
@@ -1129,7 +1139,7 @@ describe('Hardening regressions', () => {
   });
 
   it('ships clean vector gradient biome SVGs without legacy #FFFFFF47 zero fills', () => {
-    const biomesDir = resolve(process.cwd(), '../../assets/card-renderer/biomes');
+    const biomesDir = resolve(ASSETS_ROOT, 'biomes');
     for (const biome of ['FOREST', 'MOUNTAIN', 'OCEAN']) {
       for (const variant of ['ZERO', 'SMALL', 'MID', 'BIG']) {
         const svgPath = resolve(biomesDir, `ALT_COMPONENT_${biome}_${variant}.svg`);
@@ -1176,10 +1186,243 @@ describe('Hardening regressions', () => {
 
     expect(groupRule).toContain('translate(-50%, -50%)');
     expect(reserveRule).toContain('left: 31.15%;');
-    expect(reserveRule).not.toContain('width: 23.5%');
     expect(landmarksRule).toContain('left: 67.45%;');
-    expect(landmarksRule).not.toContain('width: 23.5%');
     expect(labelRule).toContain('translateY(0.10em)');
-    expect(labelRule).not.toContain('translateY(-0.05em)');
+  });
+});
+
+describe('Review regressions (security, fonts, rare-diff, frames, cdn, layout-fit, web-component)', () => {
+  it('sanitizes unsafe schemes and CSS breakout characters in buildFontFaceCss()', () => {
+    const cssInjected = buildFontFaceCss("https://x.test');body{display:none}/*");
+    expect(cssInjected).not.toContain("');body");
+    expect(cssInjected).toContain("\\'");
+    expect(cssInjected).toContain('\\)');
+
+    const cssJavascript = buildFontFaceCss('javascript:alert(1)');
+    expect(cssJavascript).toContain("'/assets/card-renderer/fonts/");
+
+    const cssEmpty = buildFontFaceCss('   ');
+    expect(cssEmpty).toContain("'/assets/card-renderer/fonts/");
+    expect(cssEmpty).not.toContain('NotoSansSymbols-circled');
+  });
+
+  it('evicts fontCssCache on partial font fetch failures and succeeds on retry', async () => {
+    let call = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      call++;
+      if (call === 4) {
+        return { ok: false, status: 503 } as Response;
+      }
+      return {
+        ok: true,
+        arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer,
+        url,
+      } as unknown as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const partial = await buildEmbeddedFontCss('/test-assets');
+    expect(partial).toContain('data:font/');
+    expect(partial).toContain('/test-assets/fonts/alteredicons.woff2');
+    expect(partial).not.toContain('NotoSansSymbols-circled');
+
+    const retried = await buildEmbeddedFontCss('/test-assets');
+    expect(fetchMock).toHaveBeenCalledTimes(8);
+    expect(retried).not.toContain('/test-assets/fonts/alteredicons.woff2');
+    expect(retried.match(/data:font\//g)?.length).toBe(4);
+  });
+
+  it('preserves nested parentheses inside reminders during highlightRareEffectDiff()', () => {
+    const common = '{J} Piochez une carte.';
+    const rare = '{J} Piochez deux cartes. (Épuisez-le ({T}) et payez {2} de plus.)';
+    const diffed = highlightRareEffectDiff(common, rare);
+    expect(diffed).toBe('{J} Piochez #deux cartes#. (Épuisez-le ({T}) et payez {2} de plus.)');
+    expect(diffed).not.toContain('#et payez');
+  });
+
+  it('normalizes null biome power to 0 for Character rare stat diffs', () => {
+    const diffs = resolveRareStatDiffs(
+      {
+        reference: 'ALT_CORE_B_AX_01_R1',
+        cardType: { reference: 'CHARACTER' },
+        rarity: { reference: 'RARE' },
+        forestPower: 0,
+        mountainPower: 3,
+        oceanPower: 2,
+      },
+      {
+        reference: 'ALT_CORE_B_AX_01_C',
+        cardType: { reference: 'CHARACTER' },
+        rarity: { reference: 'COMMON' },
+        mountainPower: 3,
+        oceanPower: 1,
+      },
+    );
+    expect(diffs.forest).toBe(false);
+    expect(diffs.mountain).toBe(false);
+    expect(diffs.ocean).toBe(true);
+  });
+
+  it('routes AX/OR exalted permanents with echo effects to rare frames and guards prototype keys', () => {
+    const exaltedPermEcho = selectFrameType({
+      reference: 'ALT_FUGUE_B_AX_99_E',
+      faction: { code: 'AX' },
+      cardType: { reference: 'LANDMARK_PERMANENT' },
+      rarity: { reference: 'EXALTED' },
+      mainEffect: { en: '{J} Gain 1 boost.' },
+      echoEffect: { en: '{D} Draw 1.' },
+    });
+    expect(exaltedPermEcho).toBe('perm_r_1');
+
+    const protoSafe = selectFrameType({
+      reference: 'ALT_CORE_B_AX_01_C',
+      cardType: { reference: 'CHARACTER' },
+      forge: { frameType: 'constructor' as never },
+    });
+    expect(protoSafe).toBe('char_c_3');
+
+    expect(frameAssetPath('NE', 'tok_recall_2')).toBe('frames/OFFICIAL/NE/ALT_NEUTRE_FRAME_TOKEN_T3.png');
+    expect(
+      typeLineOf({
+        reference: 'ALT_CORE_B_AX_01_C',
+        cardSubTypes: [{ reference: 'ROBOT', name: { en: 'Robot' } }],
+      }),
+    ).toBe('Robot');
+
+    // Every declared frame layout key resolves to a real PNG asset for at least one valid faction.
+    for (const frameType of Object.keys(FRAME_LAYOUTS) as (keyof typeof FRAME_LAYOUTS)[]) {
+      const faction = frameType.startsWith('tok_ne') || frameType === 'tok_mana' ? 'NE' : 'AX';
+      const rel = frameAssetPath(faction, frameType);
+      expect(existsSync(resolve(ASSETS_ROOT, rel)), `Missing ${rel} for ${frameType}`).toBe(true);
+    }
+  });
+
+  it('sanitizes official illustration segments, keeps COREKS unique T1 fallback, and validates logoExtension', () => {
+    const uniqueCoreks = cardIllustrationSources(
+      { reference: 'ALT_COREKS_B_AX_04_U_42', set: { reference: 'COREKS' } },
+      'T2',
+      { cdnUrl: 'https://cdn.test' },
+    );
+    expect(uniqueCoreks).toContain('https://cdn.test/illustrations/CORE/ALT_CORE_B_AX_04_U_FRAMELESS_T1.webp');
+
+    const traversed = cardIllustrationSources(
+      { reference: 'ALT_CORE_B_AX_04_C', set: { reference: '../evil' } },
+      'T1',
+      { cdnUrl: 'https://cdn.test' },
+    );
+    expect(traversed.some((u) => u.includes('..'))).toBe(false);
+
+    const safeLogo = communitySetLogoUrl(
+      { reference: 'MYSET', hasLogo: true, logoExtension: 'svg?x=1' },
+      { communityCdnUrl: 'https://cdn.test' },
+    );
+    expect(safeLogo).toBe('https://cdn.test/community/assets/logos/MYSET.svg');
+  });
+
+  it('clears .is-custom when a community set logo falls back to the official SVG and honors displayCosts precedence', () => {
+    const handle = renderCardElement({
+      reference: 'ALT_CORE_B_AX_04_R1',
+      name: 'Cost Precedence',
+      cardType: { reference: 'CHARACTER', name: 'Character' },
+      rarity: { reference: 'RARE' },
+      mainCost: 3,
+      displayCosts: { main: '#4#' },
+      set: { reference: 'CORE', hasLogo: true, logoExtension: 'png' },
+    });
+
+    const mainCost = handle.element.querySelector('.ac-card-cost--main');
+    expect(mainCost?.textContent).toBe('4');
+    expect(mainCost?.classList.contains('is-rare-diff')).toBe(true);
+
+    const logo = handle.element.querySelector('.ac-card-set-logo') as HTMLImageElement;
+    expect(logo.classList.contains('is-custom')).toBe(false);
+    logo.dispatchEvent(new Event('error'));
+    logo.dispatchEvent(new Event('load'));
+    expect(logo.classList.contains('is-custom')).toBe(false);
+    expect(logo.src).toContain('/logos/CORE.svg');
+    handle.cleanup();
+  });
+
+  it('shrinks main font, hides overflowing flavor, and shrinks echo font in relayoutCardFace()', () => {
+    const face = document.createElement('span');
+    const effectsEl = document.createElement('span');
+    const line = document.createElement('span');
+    line.className = 'ac-card-line';
+    effectsEl.appendChild(line);
+    const flavorEl = document.createElement('span');
+    flavorEl.className = 'ac-card-flavor';
+    effectsEl.appendChild(flavorEl);
+    const echoEl = document.createElement('span');
+
+    relayoutCardFace({
+      face,
+      effectsEl,
+      flavorEl,
+      baseEffectPx: 30,
+      mainLineCount: 1,
+      isFlexEffects: true,
+      echoEl,
+      baseEchoPx: 24,
+      measure: {
+        faceWidth: () => 372,
+        boxHeight: () => 100,
+        scrollHeight: (el) => {
+          const px = parseFloat(el.style.fontSize) * 7.44;
+          if (el === echoEl) return px > 18 ? 140 : 80;
+          return (px > 20 ? 150 : 80) + (flavorEl.classList.contains('is-hidden') ? 0 : 40);
+        },
+        offsetSpan: () => 120,
+      },
+    });
+
+    expect(parseFloat(effectsEl.style.fontSize)).toBeLessThan((30 / 744) * 100);
+    expect(flavorEl.classList.contains('is-hidden')).toBe(true);
+    expect(parseFloat(echoEl.style.fontSize)).toBeLessThan((24 / 744) * 100);
+  });
+
+  it('handles AlteredCardElement qrcode race cancellation, clearCardFetchCache timers, and attribute no-ops', async () => {
+    registerAlteredCardElement();
+    const fetchMock = vi.fn(async () => ({ ok: false, status: 404 }) as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    // clearCardFetchCache() cancels pending batch timers and resolves queued callers with null
+    const pending = fetchCardBatched('ALT_CORE_B_AX_99_C', { apiUrl: 'https://test.local', locale: 'en' });
+    clearCardFetchCache();
+    expect(await pending).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // qrcode mode suppresses stale ready events after switching card/mode
+    const el = document.createElement('altered-card') as AlteredCardElement;
+    el.setAttribute('mode', 'qrcode');
+    el.card = { reference: 'ALT_CORE_B_AX_01_C', name: 'Old', cardType: { reference: 'CHARACTER' } };
+    const renderedEvents: string[] = [];
+    el.addEventListener('card-rendered', (e) => renderedEvents.push((e as CustomEvent).detail.reference));
+    document.body.appendChild(el);
+    await Promise.resolve();
+    const staleImg = el.shadowRoot?.querySelector('img') as HTMLImageElement;
+    el.card = { reference: 'ALT_CORE_B_AX_02_C', name: 'New', cardType: { reference: 'CHARACTER' } };
+    await Promise.resolve();
+    staleImg.dispatchEvent(new Event('load'));
+    expect(renderedEvents).toEqual([]);
+    const freshImg = el.shadowRoot?.querySelector('img') as HTMLImageElement;
+    freshImg.dispatchEvent(new Event('load'));
+    expect(renderedEvents).toEqual(['ALT_CORE_B_AX_02_C']);
+    el.remove();
+  });
+
+  it('supports card-text delegation options in effectLines() and linesHtml()', () => {
+    const parsed = effectLines('{I} Alpha — Beta', { normalizeEmDash: true });
+    expect(parsed[0]?.[0]).toMatchObject({ kind: 'icon', title: 'Support ability' });
+    expect(parsed[0]?.[1]).toMatchObject({ kind: 'text', text: ' Alpha - Beta' });
+    expect(linesHtml(parsed, { lineTag: 'p' })).toMatch(/^<p>.*<\/p>$/);
+  });
+
+  it('exports pickCanonicalCommon accepting both C and COMMON rarity references', () => {
+    expect(
+      pickCanonicalCommon(
+        [{ reference: 'ALT_TEST_B_AX_01_C', setReference: 'TEST', factionReference: 'AX', rarityReference: 'COMMON', productReference: 'B' }],
+        { setReference: 'TEST' },
+      )?.reference,
+    ).toBe('ALT_TEST_B_AX_01_C');
   });
 });

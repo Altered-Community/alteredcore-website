@@ -9,27 +9,38 @@ import {
 } from './cdn';
 import {
   buildFontFaceCss,
-  CARD_RENDERER_STYLES,
   ensureCardFontsLoaded,
   normalizeBgTransform,
   renderCardElement,
 } from './dom';
-import { CARD_HEIGHT, CARD_WIDTH, FRAME_LAYOUTS, frameVariantOf, selectFrameType } from './frames';
-import type {
-  BgTransform,
-  CardLocale,
-  CardRenderData,
-  ExportCardBlobs,
-  ExportCardLocalesBlobs,
-  ExportCardLocalesOptions,
-  ExportCardOptions,
+import { CARD_WIDTH, CARD_HEIGHT, FRAME_LAYOUTS, frameVariantOf, selectFrameType } from './frames';
+import {
+  ALL_CARD_LOCALES,
+  CARD_FONT_MANIFEST,
+  cleanBase,
+  DEFAULT_ASSETS_BASE,
+  sanitizeCssUrl,
+} from './internal-utils';
+import {
+  DEFAULT_BG_TRANSFORM,
+  type BgTransform,
+  type CardLocale,
+  type CardRenderData,
+  type ExportCardBlobs,
+  type ExportCardLocalesBlobs,
+  type ExportCardLocalesOptions,
+  type ExportCardOptions,
 } from './types';
 
 const HERO_PORTRAIT_WIDTH = 640;
 const HERO_PORTRAIT_HEIGHT = 227;
-const ALL_EXPORT_LOCALES: readonly CardLocale[] = ['en', 'fr', 'es', 'de', 'it'];
+const EXPORT_READY_TIMEOUT_MS = 5000;
 
 const fontCssCache = new Map<string, Promise<string>>();
+
+export function clearEmbeddedFontCssCache(): void {
+  fontCssCache.clear();
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -51,43 +62,46 @@ async function inlineFontDataUrl(url: string, mime = 'font/woff2'): Promise<stri
   }
 }
 
-export function buildEmbeddedFontCss(assetsBaseUrl = '/assets/card-renderer'): Promise<string> {
-  const base = assetsBaseUrl.replace(/\/+$/, '');
+export function buildEmbeddedFontCss(assetsBaseUrl?: string): Promise<string> {
+  const base = cleanBase(assetsBaseUrl, DEFAULT_ASSETS_BASE);
+  const safeBase = sanitizeCssUrl(base, DEFAULT_ASSETS_BASE);
   const existing = fontCssCache.get(base);
   if (existing) return existing;
 
   let promise!: Promise<string>;
   promise = (async () => {
-    const [reg, bold, italic, icons, sym] = await Promise.all([
-      inlineFontDataUrl(`${base}/fonts/HapticPro-Regular.woff2`, 'font/woff2'),
-      inlineFontDataUrl(`${base}/fonts/HapticPro-Extrabold.woff2`, 'font/woff2'),
-      inlineFontDataUrl(`${base}/fonts/Jali_Greek_Variable_Italic.otf`, 'font/otf'),
-      inlineFontDataUrl(`${base}/fonts/alteredicons.woff2`, 'font/woff2'),
-      inlineFontDataUrl(`${base}/fonts/NotoSansSymbols-circled.woff2`, 'font/woff2'),
-    ]);
-    if (!reg && !bold && !italic && !icons && !sym) {
+    const results = await Promise.all(
+      CARD_FONT_MANIFEST.map(async (font) => ({
+        font,
+        dataUrl: await inlineFontDataUrl(`${base}/fonts/${font.woff2}`, font.mime),
+      })),
+    );
+    const allLoaded = results.every((r) => Boolean(r.dataUrl));
+    if (!allLoaded) {
+      // Never permanently cache partial font failures: fall back to URL @font-face for missing faces.
       if (fontCssCache.get(base) === promise) {
         fontCssCache.delete(base);
       }
-      return buildFontFaceCss(base);
+      if (!results.some((r) => Boolean(r.dataUrl))) {
+        return buildFontFaceCss(base);
+      }
+      return results
+        .map(({ font, dataUrl }) => {
+          if (dataUrl) {
+            return `@font-face{font-family:'${font.family}';src:url('${dataUrl}') format('${font.format}');font-weight:${font.weight};font-style:${font.style};}`;
+          }
+          const srcs = [`url('${safeBase}/fonts/${font.woff2}') format('${font.format}')`];
+          if (font.ttf) srcs.push(`url('${safeBase}/fonts/${font.ttf}') format('truetype')`);
+          return `@font-face{font-family:'${font.family}';src:${srcs.join(',')};font-weight:${font.weight};font-style:${font.style};font-display:swap;}`;
+        })
+        .join('\n');
     }
-    const rules: string[] = [];
-    if (reg) {
-      rules.push(`@font-face{font-family:'HapticPro';src:url('${reg}') format('woff2');font-weight:400;font-style:normal;}`);
-    }
-    if (bold) {
-      rules.push(`@font-face{font-family:'HapticPro';src:url('${bold}') format('woff2');font-weight:800;font-style:normal;}`);
-    }
-    if (italic) {
-      rules.push(`@font-face{font-family:'HapticPro';src:url('${italic}') format('opentype');font-weight:400;font-style:italic;}`);
-    }
-    if (icons) {
-      rules.push(`@font-face{font-family:'alteredicons';src:url('${icons}') format('woff2');font-weight:normal;font-style:normal;}`);
-    }
-    if (sym) {
-      rules.push(`@font-face{font-family:'NotoSansSymbols-circled';src:url('${sym}') format('woff2');font-weight:normal;font-style:normal;}`);
-    }
-    return rules.join('\n');
+    return results
+      .map(
+        ({ font, dataUrl }) =>
+          `@font-face{font-family:'${font.family}';src:url('${dataUrl}') format('${font.format}');font-weight:${font.weight};font-style:${font.style};}`,
+      )
+      .join('\n');
   })();
 
   fontCssCache.set(base, promise);
@@ -166,7 +180,7 @@ async function resolveArtworkImage(
   card: CardRenderData,
   options: ExportCardOptions,
   assetsBase: string,
-): Promise<{ img: HTMLImageElement; cleanup: () => void; adobeRgbSource: boolean }> {
+): Promise<{ img: HTMLImageElement; cleanup: () => void; adobeRgbSource: boolean; isFallback: boolean }> {
   const source = options.illustrationSource;
   if (source) {
     if (typeof source === 'string') {
@@ -178,6 +192,7 @@ async function resolveArtworkImage(
         img: await loadImage(source),
         cleanup: () => {},
         adobeRgbSource,
+        isFallback: false,
       };
     }
     const blobUrl = URL.createObjectURL(source);
@@ -187,7 +202,7 @@ async function resolveArtworkImage(
         typeof options.adobeRgbSource === 'boolean'
           ? options.adobeRgbSource
           : inferAdobeRgbSourceForBlob(card, source);
-      return { img, cleanup: () => URL.revokeObjectURL(blobUrl), adobeRgbSource };
+      return { img, cleanup: () => URL.revokeObjectURL(blobUrl), adobeRgbSource, isFallback: false };
     } catch (err) {
       URL.revokeObjectURL(blobUrl);
       throw err;
@@ -196,13 +211,14 @@ async function resolveArtworkImage(
 
   const locale = normalizeLocale(options.locale ?? card.forge?.lang);
   const variant = frameVariantOf(selectFrameType(card, locale));
+  const fallbackUrl = `${assetsBase}/img/ALT_OFFICIAL_CARDBACK.png`;
   const sources = [
     ...cardIllustrationSources(card, variant, {
       cdnUrl: options.cdnUrl,
       communityCdnUrl: options.communityCdnUrl,
       locale,
     }),
-    `${assetsBase}/img/ALT_OFFICIAL_CARDBACK.png`,
+    fallbackUrl,
   ];
 
   for (const url of sources) {
@@ -216,6 +232,7 @@ async function resolveArtworkImage(
         img,
         cleanup: () => {},
         adobeRgbSource,
+        isFallback: url === fallbackUrl,
       };
     } catch {
       // try next fallback source
@@ -307,11 +324,11 @@ async function prepareExportArtwork(
   const bg = normalizeBgTransform(options.bgTransform ?? card.artConfig ?? card.forge?.bgTransform);
   const assetQuality = options.assetWebpQuality ?? 0.92;
 
-  const { img, cleanup: cleanupArt, adobeRgbSource } = await resolveArtworkImage(card, options, assetsBase);
+  const { img, cleanup: cleanupArt, adobeRgbSource, isFallback } = await resolveArtworkImage(card, options, assetsBase);
   let assetCanvas: HTMLCanvasElement | null = null;
   let heroCanvas: HTMLCanvasElement | null = null;
   try {
-    assetCanvas = drawTransformedArtwork(img, bg, CARD_WIDTH, CARD_HEIGHT);
+    assetCanvas = drawTransformedArtwork(img, isFallback ? DEFAULT_BG_TRANSFORM : bg, CARD_WIDTH, CARD_HEIGHT);
     if (adobeRgbSource) {
       convertCanvasAdobeRgbToSrgb(assetCanvas);
     }
@@ -353,16 +370,14 @@ async function renderLocaleCardBlobs(
   host.style.cssText =
     `position:fixed;left:-99999px;top:0;width:${CARD_WIDTH}px;height:${CARD_HEIGHT}px;` +
     'overflow:hidden;pointer-events:none;z-index:-1;';
-  const inlineStyle = document.createElement('style');
-  inlineStyle.textContent = CARD_RENDERER_STYLES;
-  host.appendChild(inlineStyle);
 
+  const { onReady: _ignoredReady, onArtStatus: _ignoredArtStatus, ...baseRenderOpts } = options;
   const handle = renderCardElement(card, {
-    ...options,
+    ...baseRenderOpts,
     locale,
     assetsBaseUrl: assetsBase,
     illustrationSource: assetDataUrl,
-    bgTransform: { zoom: 100, x: 50, y: 50, flipX: false },
+    bgTransform: DEFAULT_BG_TRANSFORM,
     qrNonce: options.qrNonce ?? false,
   });
   handle.element.style.width = `${CARD_WIDTH}px`;
@@ -372,8 +387,18 @@ async function renderLocaleCardBlobs(
 
   let renderedCanvas: HTMLCanvasElement | null = null;
   let jpgCanvas: HTMLCanvasElement | null = null;
+  let readyTimer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await handle.ready;
+    await Promise.race([
+      handle.ready,
+      new Promise<void>((resolve) => {
+        readyTimer = setTimeout(resolve, EXPORT_READY_TIMEOUT_MS);
+      }),
+    ]);
+    if (readyTimer !== undefined) {
+      clearTimeout(readyTimer);
+      readyTimer = undefined;
+    }
     if ('fonts' in document && document.fonts?.ready) {
       await document.fonts.ready;
     }
@@ -404,6 +429,7 @@ async function renderLocaleCardBlobs(
 
     return { sdWebp, hdJpg };
   } finally {
+    if (readyTimer !== undefined) clearTimeout(readyTimer);
     if (jpgCanvas) {
       jpgCanvas.width = 0;
       jpgCanvas.height = 0;
@@ -428,7 +454,7 @@ export async function exportCardImages(
   card: CardRenderData,
   options: ExportCardOptions = {},
 ): Promise<ExportCardBlobs> {
-  const assetsBase = (options.assetsBaseUrl ?? '/assets/card-renderer').replace(/\/+$/, '');
+  const assetsBase = cleanBase(options.assetsBaseUrl, DEFAULT_ASSETS_BASE);
   const locale = normalizeLocale(options.locale ?? card.forge?.lang);
 
   await ensureCardFontsLoaded(assetsBase);
@@ -446,29 +472,38 @@ export async function exportCardImages(
 }
 
 /**
- * Exports all requested locales (default `en`, `fr`, `es`, `de`, `it`) for a card while decoding,
- * color-correcting, and encoding `assetWebp` and `heroWebp` ONCE instead of once per locale.
+ * Exports all requested locales (default `en`, `fr`, `es`, `de`, `it`) for a card while caching
+ * decoded, color-corrected artwork per resolved `(variant, artKey)`.
  */
 export async function exportCardLocales(
   card: CardRenderData,
   options: ExportCardLocalesOptions = {},
 ): Promise<ExportCardLocalesBlobs> {
-  const assetsBase = (options.assetsBaseUrl ?? '/assets/card-renderer').replace(/\/+$/, '');
-  const locales = options.locales?.length ? options.locales : ALL_EXPORT_LOCALES;
+  const assetsBase = cleanBase(options.assetsBaseUrl, DEFAULT_ASSETS_BASE);
+  const locales = options.locales?.length ? options.locales : ALL_CARD_LOCALES;
 
   await ensureCardFontsLoaded(assetsBase);
   const fontEmbedCSS = await buildEmbeddedFontCss(assetsBase);
 
-  const { assetDataUrl, assetWebp, heroWebp } = await prepareExportArtwork(
-    card,
-    { ...options, locale: locales[0] },
-    assetsBase,
-  );
+  const artworkByKey = new Map<string, { assetDataUrl: string; assetWebp: Blob; heroWebp?: Blob }>();
+  let primaryArtwork: { assetDataUrl: string; assetWebp: Blob; heroWebp?: Blob } | undefined;
 
   const sd = {} as Record<CardLocale, Blob>;
   const hd = {} as Record<CardLocale, Blob>;
   for (const locale of locales) {
-    const { sdWebp, hdJpg } = await renderLocaleCardBlobs(card, locale, assetDataUrl, fontEmbedCSS, assetsBase, options);
+    const variant = frameVariantOf(selectFrameType(card, locale));
+    const artKey = typeof options.illustrationSource === 'string'
+      ? `src:${options.illustrationSource}`
+      : options.illustrationSource
+        ? 'blob'
+        : `variant:${variant}|${card.imagePath ? locale : 'shared'}`;
+    let artwork = artworkByKey.get(artKey);
+    if (!artwork) {
+      artwork = await prepareExportArtwork(card, { ...options, locale }, assetsBase);
+      artworkByKey.set(artKey, artwork);
+    }
+    if (!primaryArtwork) primaryArtwork = artwork;
+    const { sdWebp, hdJpg } = await renderLocaleCardBlobs(card, locale, artwork.assetDataUrl, fontEmbedCSS, assetsBase, options);
     sd[locale] = sdWebp;
     hd[locale] = hdJpg;
   }
@@ -476,7 +511,7 @@ export async function exportCardLocales(
   return {
     sd,
     hd,
-    assetWebp,
-    ...(heroWebp ? { heroWebp } : {}),
+    assetWebp: primaryArtwork!.assetWebp,
+    ...(primaryArtwork!.heroWebp ? { heroWebp: primaryArtwork!.heroWebp } : {}),
   };
 }

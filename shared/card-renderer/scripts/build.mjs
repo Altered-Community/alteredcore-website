@@ -12,21 +12,31 @@ rmSync(distDir, { recursive: true, force: true });
 mkdirSync(distDir, { recursive: true });
 mkdirSync(assetsJsDir, { recursive: true });
 
-// 1. Generate TypeScript declaration files (`dist/*.d.ts`)
-const tscBin = resolve(rootDir, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
-execFileSync(tscBin, ['-p', resolve(rootDir, 'tsconfig.json')], {
+// 1. Generate TypeScript declaration files (`dist/*.d.ts`) portably without shell spawning
+const tscEntry = resolve(rootDir, 'node_modules', 'typescript', 'bin', 'tsc');
+execFileSync(process.execPath, [tscEntry, '-p', resolve(rootDir, 'tsconfig.json')], {
   cwd: rootDir,
   stdio: 'inherit',
-  shell: process.platform === 'win32',
+  shell: false,
 });
 
 const externalDeps = ['html-to-image', 'qrcode-generator'];
 
-// 2. Bundle shared library ESM (`dist/index.js`) with workspace deps externalized
+// 2. Single multi-entry ESM build with code-splitting so shared singletons & modules are never duplicated
 await esbuild.build({
-  entryPoints: [resolve(rootDir, 'src/index.ts')],
-  outfile: resolve(distDir, 'index.js'),
+  entryPoints: {
+    index: resolve(rootDir, 'src/index.ts'),
+    cdn: resolve(rootDir, 'src/cdn.ts'),
+    dom: resolve(rootDir, 'src/dom.ts'),
+    text: resolve(rootDir, 'src/text.ts'),
+    export: resolve(rootDir, 'src/export.ts'),
+    'web-component': resolve(rootDir, 'src/web-component.ts'),
+  },
+  outdir: distDir,
+  entryNames: '[name]',
+  chunkNames: 'chunks/[name]-[hash]',
   bundle: true,
+  splitting: true,
   format: 'esm',
   platform: 'browser',
   target: ['es2022'],
@@ -35,25 +45,7 @@ await esbuild.build({
   external: externalDeps,
 });
 
-// 3. Bundle granular subpath ESM entries (`dist/{cdn,dom,text,export,web-component}.js`)
-const subpaths = ['cdn', 'dom', 'text', 'export', 'web-component'];
-await Promise.all(
-  subpaths.map((name) =>
-    esbuild.build({
-      entryPoints: [resolve(rootDir, `src/${name}.ts`)],
-      outfile: resolve(distDir, `${name}.js`),
-      bundle: true,
-      format: 'esm',
-      platform: 'browser',
-      target: ['es2022'],
-      sourcemap: true,
-      sourcesContent: false,
-      external: externalDeps,
-    }),
-  ),
-);
-
-// 4. Bundle standalone <altered-card> Web Component (`assets/js/card-renderer/altered-card.js`) — fully self-contained IIFE
+// 3. Bundle standalone <altered-card> Web Component (`assets/js/card-renderer/altered-card.js`) — fully self-contained IIFE
 await esbuild.build({
   entryPoints: [resolve(rootDir, 'src/browser-entry.ts')],
   outfile: resolve(assetsJsDir, 'altered-card.js'),
@@ -65,4 +57,4 @@ await esbuild.build({
   sourcemap: false,
 });
 
-console.log('Built @alteredcore/card-renderer -> dist/{index,cdn,dom,text,export,web-component}.js + assets/js/card-renderer/altered-card.js');
+console.log('Built @alteredcore/card-renderer -> dist/{index,cdn,dom,text,export,web-component}.js (split) + assets/js/card-renderer/altered-card.js');

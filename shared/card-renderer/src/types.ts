@@ -25,12 +25,12 @@ export interface BgTransform {
   flipX: boolean;
 }
 
-export const DEFAULT_BG_TRANSFORM: BgTransform = {
+export const DEFAULT_BG_TRANSFORM: Readonly<BgTransform> = Object.freeze({
   zoom: 100,
   x: 50,
   y: 50,
   flipX: false,
-};
+});
 
 export interface CardRenderFaction {
   code?: string;
