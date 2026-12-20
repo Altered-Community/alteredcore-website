@@ -14,6 +14,12 @@
     "module": "preserve",
     "resolveJsonModule": true,
     "paths": {
+      "@ac/card-renderer": ["../shared/card-renderer/dist/index"],
+      "@ac/card-renderer/cdn": ["../shared/card-renderer/dist/cdn"],
+      "@ac/card-renderer/dom": ["../shared/card-renderer/dist/dom"],
+      "@ac/card-renderer/text": ["../shared/card-renderer/dist/text"],
+      "@ac/card-renderer/export": ["../shared/card-renderer/dist/export"],
+      "@ac/card-renderer/web-component": ["../shared/card-renderer/dist/web-component"],
       "@ac/features-manifest": ["../includes/features-manifest.json"],
       "@ac/core/*": ["./src/app/core/*"],
       "@ac/ui": ["./src/app/ui/index.ts"],

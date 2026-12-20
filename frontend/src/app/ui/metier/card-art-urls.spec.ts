@@ -1,4 +1,4 @@
-import { heroPortraitUrl, isUniqueReference, uniqueCardId } from './card-art-urls';
+import { cardImageSources, cardImageUrl, heroArtSources, heroPortraitUrl, isUniqueReference, uniqueArtSources, uniqueCardId } from './card-art-urls';
 
 describe('heroPortraitUrl (NUM-002)', () => {
   it('uppercases input, strips TOP/CB/OP before mapping BISE to CORE, and maps A/P to B', () => {
@@ -27,9 +27,50 @@ describe('heroPortraitUrl (NUM-002)', () => {
     expect(heroPortraitUrl('ALT_____')).toBe('');
   });
 
-  it('accepts FAN_ fan-content references in heroPortraitUrl, isUniqueReference, and uniqueCardId', () => {
-    expect(heroPortraitUrl('FAN_RUA1_A_LY_102_C')).toBe('https://cdn.alteredcore.org/cards/hero/FAN_RUA1_B_LY_102_C_1.webp');
+  it('routes FAN_ and community heroes to community/ preserving _A_/_P_ without official Equinox fallbacks on FAN_', () => {
+    expect(heroPortraitUrl('FAN_RUA1_A_LY_102_C')).toBe('https://cdn.alteredcore.org/community/cards/hero/FAN_RUA1_A_LY_102_C_1.webp');
+    expect(heroPortraitUrl('FAN_S1_P_AX_01_C', { imageVersion: 2 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/hero/FAN_S1_P_AX_01_C_1.webp?v=2',
+    );
+    expect(heroPortraitUrl('ALT_CORE_A_AX_01_C', { hasCommunityImages: true, imageVersion: 3 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/hero/ALT_CORE_A_AX_01_C_1.webp?v=3',
+    );
+    expect(heroPortraitUrl('ALT_DUSTERCB_A_AX_01_C_42', { hasCommunityImages: true, imageVersion: 1 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=1',
+    );
+    expect(heroArtSources('FAN_RUA1_A_LY_102_C', 'fr', { imageVersion: 2 })).toEqual([
+      'https://cdn.alteredcore.org/community/cards/assets/RUA1/FAN_RUA1_A_LY_102_C.webp?v=2',
+      'https://cdn.alteredcore.org/community/cards/fr/RUA1/FAN_RUA1_A_LY_102_C.webp?v=2',
+      expect.stringContaining('cardback.webp'),
+    ]);
+    expect(heroArtSources('ALT_CORE_A_AX_01_C', 'fr', { hasCommunityImages: true, imageVersion: 4 })[0]).toBe(
+      'https://cdn.alteredcore.org/community/cards/assets/CORE/ALT_CORE_A_AX_01_C.webp?v=4',
+    );
     expect(isUniqueReference('FAN_RUA1_B_LY_102_U_7')).toBe(true);
     expect(uniqueCardId('FAN_RUA1_B_LY_102_U_7')).toBe('FAN_RUA1_B_LY_102');
+    expect(uniqueArtSources('FAN_RUA1_B_LY_102_U_7', 'T1', { imageVersion: 5 })).toEqual([
+      'https://cdn.alteredcore.org/community/cards/assets/RUA1/FAN_RUA1_B_LY_102_U.webp?v=5',
+      expect.stringContaining('cardback.webp'),
+    ]);
+    expect(uniqueArtSources('ALT_EOLE_B_OR_109_U_374', 'T2', { hasCommunityImages: true, imageVersion: 4 })).toEqual([
+      'https://cdn.alteredcore.org/community/cards/assets/EOLE/ALT_EOLE_B_OR_109_U.webp?v=4',
+      'https://cdn.alteredcore.org/illustrations/EOLE/ALT_EOLE_B_OR_109_U_FRAMELESS_T2.webp',
+      'https://cdn.alteredcore.org/cards/assets/EOLE/ALT_EOLE_B_OR_109_U.webp',
+      expect.stringContaining('cardback.webp'),
+    ]);
+  });
+
+  it('prefers community CDN with stable filename and ?v={N} when hasCommunityImages is true or for FAN_ cards', () => {
+    expect(cardImageUrl('ALT_ALIZE_B_LY_39_C', 'fr', { hasCommunityImages: true, imageVersion: 3 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/fr/ALIZE/ALT_ALIZE_B_LY_39_C.webp?v=3',
+    );
+    expect(cardImageSources('ALT_ALIZE_B_LY_39_C', 'fr', { hasCommunityImages: true, imageVersion: 3 })).toEqual([
+      'https://cdn.alteredcore.org/community/cards/fr/ALIZE/ALT_ALIZE_B_LY_39_C.webp?v=3',
+      'https://cdn.alteredcore.org/cards/fr/ALIZE/ALT_ALIZE_B_LY_39_C.webp',
+      expect.stringContaining('cardback.webp'),
+    ]);
+    expect(cardImageUrl('FAN_RUA1_B_LY_01_C', 'en', { imageVersion: 2 })).toBe(
+      'https://cdn.alteredcore.org/community/cards/en/RUA1/FAN_RUA1_B_LY_01_C.webp?v=2',
+    );
   });
 });

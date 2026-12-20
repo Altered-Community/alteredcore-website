@@ -1,12 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { _getFocusedElementPierceShadowDom } from '@angular/cdk/platform';
-import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, output, viewChild } from '@angular/core';
 import { isUniqueReference } from '../card-art-urls';
 import { localizedText, type Card } from '../card-models';
 import { AcCardAdd, AcStepper } from '../../buttons';
 import { AcBadge } from '../../chips';
 import { AcIcon } from '../../icon';
 import { AcCardArt } from '../card-art/card-art';
+import { PrintedImageAvailability } from '../card-art/printed-image-availability';
+import { canLiveRenderCard, toCardRenderData } from '../rendered-card/card-render-data';
+import { AcRenderedCard } from '../rendered-card/rendered-card';
 import { AcUniqueCard, uniqueAccessibleSummary } from '../unique-card/unique-card';
 import { nextId } from '../../fields/value-accessor';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
@@ -14,7 +17,7 @@ import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 /** Search / preview / consultation tile — ac-card-tile (DS-Metier). */
 @Component({
   selector: 'ac-card-tile',
-  imports: [NgTemplateOutlet, AcCardArt, AcCardAdd, AcStepper, AcUniqueCard, AcBadge, AcIcon],
+  imports: [NgTemplateOutlet, AcCardArt, AcCardAdd, AcStepper, AcRenderedCard, AcUniqueCard, AcBadge, AcIcon],
   host: { role: 'article', '[attr.aria-label]': 'name()', '[class.has-copies]': 'quantity() > 0' },
   templateUrl: './card-tile.html',
   styleUrl: './card-tile.scss',
@@ -22,6 +25,7 @@ import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 export class AcCardTile {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly printedImages = inject(PrintedImageAvailability);
   readonly card = input.required<Card>();
   readonly quantity = input(0);
   readonly max = input(3);
@@ -69,13 +73,48 @@ export class AcCardTile {
       : $localize`:@@ui.cardTile.quantity:${n}:count: exemplaires`;
   });
   private readonly uniqueCard = viewChild(AcUniqueCard);
+  private readonly renderedCardView = viewChild(AcRenderedCard);
+  protected readonly locale = computed(() => cardLocale());
   protected readonly unique = computed(() => isUniqueReference(this.card().reference));
+  private readonly localMissing = linkedSignal({
+    source: () =>
+      `${this.card().reference}|${this.locale()}|${this.card().hasCommunityImages ? 1 : 0}|${this.card().imageVersion ?? 0}`,
+    computation: () => false,
+  });
+  protected readonly renderedCard = computed(() => {
+    const c = this.card();
+    if (this.unique() || !canLiveRenderCard(c)) return null;
+    const missing =
+      this.localMissing() ||
+      this.printedImages.status(c.reference, this.locale(), {
+        hasCommunityImages: c.hasCommunityImages,
+        imageVersion: c.imageVersion,
+      }) === 'missing';
+    return missing ? toCardRenderData(c, this.locale(), { fallbackLocale: uiLocale() }) : null;
+  });
   protected readonly summaryId = nextId('ac-tile-desc');
   protected readonly uniqueSummary = computed(() => (this.unique() && this.zoomable() ? uniqueAccessibleSummary(this.card()) : ''));
 
-  /** Captures the rendered Unique card face as a PNG blob (returns null for non-uniques or render failure). */
+  protected onArtLoaded(): void {
+    const c = this.card();
+    this.printedImages.markAvailable(c.reference, this.locale(), {
+      hasCommunityImages: c.hasCommunityImages,
+      imageVersion: c.imageVersion,
+    });
+  }
+
+  protected onArtMissing(): void {
+    const c = this.card();
+    this.localMissing.set(true);
+    this.printedImages.markMissing(c.reference, this.locale(), {
+      hasCommunityImages: c.hasCommunityImages,
+      imageVersion: c.imageVersion,
+    });
+  }
+
+  /** Captures the rendered Unique or live fallback card face as a PNG blob (returns null on render failure). */
   captureUniqueBlob(): Promise<Blob | null> {
-    return this.uniqueCard()?.captureBlob() ?? Promise.resolve(null);
+    return this.uniqueCard()?.captureBlob() ?? this.renderedCardView()?.captureBlob() ?? Promise.resolve(null);
   }
 
   /**

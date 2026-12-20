@@ -1,13 +1,13 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { Observable, catchError, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, throwError, toArray } from 'rxjs';
+import { Observable, catchError, finalize, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, throwError, toArray } from 'rxjs';
 import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeCollectorNumber, looksLikeReference, toSuggestions } from './card-suggestions';
 import { ICONS, richText } from './card-text';
 import { printKeywordCodes } from './card-vocabulary';
-import { uniqueNeedsPrintedEffect } from './deck-view';
+import { cardNeedsHydration, uniqueNeedsPrintedEffect } from './deck-view';
 import { cardLocale, siteLocale } from '../../../core/i18n/locale.service';
 import type {
   Card,
@@ -21,12 +21,16 @@ import type {
   Localized,
 } from './models';
 import { localizedText, rarityFromReference } from './models';
+import { isUniqueInstanceReference } from '@ac/card-renderer/cdn';
 import { factionOfReference, isOutOfFactionReference, setOfReference } from './card-art';
 import { encodeLegacyStat, encodeUnifiedStat } from './numeric-filter';
 
 export type { HeroGroup } from './models';
 
 export type AbilityKind = 'triggers' | 'conditions' | 'effects';
+
+/** Level of inline rules reminders requested from CardApi (`printed` = physical card default). */
+export type ReminderMode = 'printed' | 'beginner' | 'expert';
 
 /** Where an effect block is matched: a main-effect slot (its index in `effects`) or the support line. */
 export type EffectSlot = number | 'support';
@@ -41,32 +45,49 @@ const BATCH_CHUNK_SIZE = 200;
 const BATCH_CONCURRENCY = 4;
 /** Defensive page cap for hero listing pagination. */
 const MAX_HERO_PAGES = 20;
+/** Unified search pages are replayed for at most this long, so a (un)publication shows up within a minute. */
+const UNIFIED_CACHE_TTL_MS = 60_000;
 
-/** Bounded LRU cache shared across search, legacy fallback, subtype facets, and hydrated unique faces. */
+/**
+ * Bounded LRU cache shared across search, legacy fallback, subtype facets, and hydrated unique faces.
+ * With `ttlMs > 0`, entries expire that long after being set (reads past the TTL miss and evict).
+ */
 class LruCache<K, V> {
-  private readonly entries = new Map<K, V>();
-  constructor(private readonly capacity: number) {}
+  private readonly entries = new Map<K, { value: V; at: number }>();
+  constructor(
+    private readonly capacity: number,
+    private readonly ttlMs = 0,
+  ) {}
 
   has(key: K): boolean {
-    return this.entries.has(key);
+    return this.fresh(key) !== undefined;
   }
 
   get(key: K): V | undefined {
-    const hit = this.entries.get(key);
-    if (hit !== undefined) {
-      this.entries.delete(key);
-      this.entries.set(key, hit);
-    }
-    return hit;
+    const hit = this.fresh(key);
+    if (hit === undefined) return undefined;
+    this.entries.delete(key);
+    this.entries.set(key, hit);
+    return hit.value;
   }
 
   set(key: K, value: V): void {
     this.entries.delete(key);
-    this.entries.set(key, value);
+    this.entries.set(key, { value, at: Date.now() });
     if (this.entries.size > this.capacity) {
       const oldest = this.entries.keys().next().value;
       if (oldest !== undefined) this.entries.delete(oldest);
     }
+  }
+
+  private fresh(key: K): { value: V; at: number } | undefined {
+    const hit = this.entries.get(key);
+    if (hit === undefined) return undefined;
+    if (this.ttlMs > 0 && Date.now() - hit.at >= this.ttlMs) {
+      this.entries.delete(key);
+      return undefined;
+    }
+    return hit;
   }
 
   delete(key: K): void {
@@ -98,6 +119,8 @@ interface CardV2 {
   isBanned?: boolean;
   isErrated?: boolean;
   isSuspended?: boolean;
+  hasCommunityImages?: boolean;
+  imageVersion?: number;
   permanent?: number | null;
   reserve?: number | null;
   legalFormats?: string[];
@@ -156,11 +179,13 @@ export interface CardGroupLore {
 
 export interface CardGroupPrint {
   reference: string;
-  cardSet?: { reference?: string; name?: string };
-  set?: { reference?: string; name?: string };
+  cardSet?: { reference?: string; name?: string; names?: Localized };
+  set?: { reference?: string; name?: string; names?: Localized };
   rarity?: { reference?: string };
   variation?: string;
   collectorNumberFormatedId?: string;
+  hasCommunityImages?: boolean;
+  imageVersion?: number;
 }
 
 export interface CardGroupDetails {
@@ -226,7 +251,9 @@ export class CardCatalogService {
     return this.bootstrap.cardApiUrl();
   }
 
-  private readonly unifiedCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE);
+  private readonly unifiedCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE, UNIFIED_CACHE_TTL_MS);
+  /** In-flight `byReference()` requests keyed by `norm|locale|reminders`, shared between concurrent callers. */
+  private readonly byReferenceInFlight = new Map<string, Observable<Card>>();
   private readonly legacyCache = new LruCache<string, Observable<CardCollection>>(SEARCH_CACHE_SIZE);
   private readonly facetsCache = new LruCache<string, Observable<Record<string, number> | null>>(SEARCH_CACHE_SIZE);
   private effects$?: Observable<EffectsResponse>;
@@ -234,6 +261,8 @@ export class CardCatalogService {
   private heroes$?: Observable<HeroGroup[]>;
   /** Unique faces fetched this session, by `locale|reference` (bounded LRU). */
   private readonly faces = new LruCache<string, Card>(FACES_CACHE_SIZE);
+  /** In-flight `uniqueFaces()` batch requests keyed by `locale|sortedRefs`. */
+  private readonly facesInFlight = new Map<string, Observable<Map<string, Card>>>();
 
   /** True when the unified search API (`uniquesApiUrl`) is configured. */
   get supportsUnified(): boolean {
@@ -283,17 +312,45 @@ export class CardCatalogService {
     return page$;
   }
 
-  /** Fetch a single Unique or non-Unique card by reference (CardApi first per PR #218, `/api/v2/card/{ref}` fallback). */
-  byReference(reference: string, locale = 'en'): Observable<Card> {
-    const cardApi$ = this.http.get<Card>(
-      `${this.cardApiBaseUrl}/api/cards/reference/${encodeURIComponent(reference)}`,
-      { params: { locale } },
+  /**
+   * Fetch a single Unique or non-Unique card by reference (CardApi first per PR #218, `/api/v2/card/{ref}` fallback).
+   * Non-Unique `404` and `400` from CardApi are authoritative and propagate (no SearchApi retry);
+   * any other failure, or any failure on a Unique instance (`_U_<serial>`), falls back to SearchApi.
+   * Concurrent identical calls share a single request.
+   */
+  byReference(reference: string, locale = 'en', reminders: ReminderMode = 'printed'): Observable<Card> {
+    const norm = reference.trim().toUpperCase();
+    const key = `${norm}|${locale}|${reminders}`;
+    const inFlight = this.byReferenceInFlight.get(key);
+    if (inFlight) return inFlight;
+    const request$ = this.fetchByReference(norm, locale, reminders).pipe(
+      finalize(() => this.byReferenceInFlight.delete(key)),
+      shareReplay({ bufferSize: 1, refCount: true }),
     );
+    this.byReferenceInFlight.set(key, request$);
+    return request$;
+  }
+
+  private fetchByReference(norm: string, locale: string, reminders: ReminderMode): Observable<Card> {
+    const unified$ = (): Observable<Card> =>
+      this.http.get<CardV2>(`${this.baseUrl}/api/v2/card/${encodeURIComponent(norm)}`).pipe(map(toCard));
+    if (!this.cardApiBaseUrl && this.baseUrl) return unified$();
+    const params: Record<string, string> = { locale };
+    if (reminders !== 'printed') params['reminders'] = reminders;
+    const cardApi$ = this.http.get<Card>(`${this.cardApiBaseUrl}/api/cards/reference/${encodeURIComponent(norm)}`, { params });
     if (!this.baseUrl) return cardApi$;
-    const unified$ = this.http
-      .get<CardV2>(`${this.baseUrl}/api/v2/card/${encodeURIComponent(reference.trim().toUpperCase())}`)
-      .pipe(map(toCard));
-    return cardApi$.pipe(catchError(() => unified$));
+    return cardApi$.pipe(
+      catchError((err: unknown) => {
+        if (
+          !isUniqueInstanceReference(norm) &&
+          err instanceof HttpErrorResponse &&
+          (err.status === 404 || err.status === 400)
+        ) {
+          return throwError(() => err);
+        }
+        return unified$();
+      }),
+    );
   }
 
   /**
@@ -324,8 +381,21 @@ export class CardCatalogService {
    * cached for the session by `locale|reference`.
    */
   uniqueFaces(cards: Card[]): Observable<Map<string, Card>> {
+    return this.fetchFaces(cards.filter(uniqueNeedsPrintedEffect));
+  }
+
+  /**
+   * Metadata and Expert/printed faces for any cards (unique or non-unique) missing type, name,
+   * or effect text (`cardNeedsHydration`), cached for the session by `locale|reference`.
+   */
+  hydrateCards(cards: Card[]): Observable<Map<string, Card>> {
+    if (!this.baseUrl && !this.cardApiBaseUrl) return of(new Map());
+    return this.fetchFaces(cards.filter(cardNeedsHydration));
+  }
+
+  private fetchFaces(targets: readonly Card[]): Observable<Map<string, Card>> {
     const locale = cardLocale();
-    const rawRefs = [...new Set(cards.filter(uniqueNeedsPrintedEffect).map((c) => c.reference).filter(Boolean))];
+    const rawRefs = [...new Set(targets.map((c) => c.reference).filter(Boolean))];
     const normalized = rawRefs.map((raw) => ({ raw, norm: raw.trim().toUpperCase() }));
     const known = () => {
       const out = new Map<string, Card>();
@@ -337,13 +407,26 @@ export class CardCatalogService {
     };
     const missing = [...new Set(normalized.filter(({ norm }) => !this.faces.has(`${locale}|${norm}`)).map(({ norm }) => norm))];
     if (!missing.length) return of(known());
-    return this.batch(missing, locale).pipe(
-      map((full) => {
-        full.forEach((c) => this.faces.set(`${locale}|${c.reference.trim().toUpperCase()}`, c));
-        return known();
-      }),
-      catchError(() => of(known())),
-    );
+    const flightKey = `${locale}|${missing.slice().sort().join(',')}`;
+    let batch$ = this.facesInFlight.get(flightKey);
+    if (!batch$) {
+      batch$ = this.batch(missing, locale).pipe(
+        map((full) => {
+          const fetched = new Map<string, Card>();
+          for (const c of full) {
+            const norm = c.reference.trim().toUpperCase();
+            this.faces.set(`${locale}|${norm}`, c);
+            fetched.set(norm, c);
+          }
+          return fetched;
+        }),
+        catchError(() => of(new Map<string, Card>())),
+        finalize(() => this.facesInFlight.delete(flightKey)),
+        shareReplay({ bufferSize: 1, refCount: true }),
+      );
+      this.facesInFlight.set(flightKey, batch$);
+    }
+    return batch$.pipe(map(() => known()));
   }
 
   /** All heroes (36 groups), cached for the session (primary `/api/v2/search?cardType[]=HERO`, CardApi fallback). */
@@ -569,6 +652,15 @@ export class CardCatalogService {
         map((res) => (res.cards ?? []).map(toCard)),
       );
     }
+    if (!isUniqueInstanceReference(reference) && this.cardApiBaseUrl) {
+      // CardApi is authoritative for non-Uniques: a just-(un)published card must not contradict `/pages/card`.
+      return this.byReference(reference, cardLocale()).pipe(
+        map((card) => [card]),
+        catchError((err: unknown) =>
+          err instanceof HttpErrorResponse && (err.status === 400 || err.status === 404) ? of([] as Card[]) : throwError(() => err),
+        ),
+      );
+    }
     return this.http.get<CardV2>(`${this.baseUrl}/api/v2/card/${encodeURIComponent(reference.toUpperCase())}`).pipe(
       map((card) => [toCard(card)]),
       catchError((err: unknown) =>
@@ -641,7 +733,7 @@ export class CardCatalogService {
     const fetchChunk = (chunk: string[]) =>
       this.http
         .post<Card[] | { member: Card[] }>(`${this.cardApiBaseUrl}/api/cards/batch`, { references: chunk }, {
-          params: { locale },
+          params: { locale, reminders: 'expert' },
         })
         .pipe(map((body) => (Array.isArray(body) ? body : body.member ?? [])));
     if (chunks.length === 1) return fetchChunk(chunks[0]);
@@ -983,6 +1075,8 @@ function normalizeSiblingPrint(c: CardGroupPrint, groupRarity?: { reference?: st
     rarity,
     variation: c.variation || inferPrintVariation(c.reference),
     ...(c.collectorNumberFormatedId ? { collectorNumberFormatedId: c.collectorNumberFormatedId } : {}),
+    ...(c.hasCommunityImages ? { hasCommunityImages: true } : {}),
+    ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
   };
 }
 
@@ -1074,7 +1168,7 @@ export function toCard(c: CardV2): Card {
   return {
     reference: c.reference,
     name: fromV2Locales(c.name),
-    rarity: { reference: c.rarity?.reference ?? 'UNIQUE' },
+    rarity: { reference: c.rarity?.reference ?? 'UNIQUE', ...(c.rarity?.name ? { name: c.rarity.name } : {}) },
     faction: c.faction,
     cardType,
     cardSubTypes: (c.cardSubTypes ?? []).map((s) => ({ reference: s.reference, name: fromV2Locales(s.name) })),
@@ -1090,10 +1184,12 @@ export function toCard(c: CardV2): Card {
     ...(c.reserve !== undefined ? { reserve: c.reserve } : {}),
     ...(c.permanent !== undefined ? { permanent: c.permanent } : {}),
     artists: c.artist ? [{ name: c.artist }] : [],
-    set: c.set ? { reference: c.set.reference, name: c.set.name, code: c.set.code } : undefined,
+    set: c.set ? { reference: c.set.reference, name: c.set.name, code: c.set.code, englishOnly: true } : undefined,
     isBanned: c.isBanned,
     isErrated: c.isErrated,
     isSuspended: c.isSuspended,
+    ...(c.hasCommunityImages ? { hasCommunityImages: true } : {}),
+    ...(c.imageVersion && c.imageVersion > 0 ? { imageVersion: c.imageVersion } : {}),
     gameplayFormat: c.legalFormats?.map((f) => f.toUpperCase()),
   };
 }

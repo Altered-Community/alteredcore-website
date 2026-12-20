@@ -1,5 +1,5 @@
-import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, inject, input, linkedSignal, signal, viewChild, type OnDestroy } from '@angular/core';
-import { cardImageSources } from '../card-art-urls';
+import { Component, DestroyRef, ElementRef, Service, afterRenderEffect, computed, effect, inject, input, linkedSignal, output, signal, viewChild, type OnDestroy } from '@angular/core';
+import { cardBackUrl, cardImageSources } from '../card-art-urls';
 import { factionColor } from '../factions';
 import { cardLocale } from '../../../core/i18n/locale.service';
 
@@ -34,20 +34,40 @@ export class AcCardArt implements OnDestroy {
   /** Light grey placeholder, no hatch, no faction colour, no text. */
   readonly neutral = input(false);
   readonly position = input('center');
+  /** When true, prefer community CDN renders over the official Equinox CDN. */
+  readonly hasCommunityImages = input(false);
+  /** Cache-buster version for community renders. */
+  readonly imageVersion = input(0);
   /** Replaces the fallback chain derived from `reference`. */
   readonly sources = input<string[] | null>(null);
+  /** Emits when a real card/artwork URL (not `cardBackUrl()`) loads. */
+  readonly imageLoaded = output<void>();
+  /** Emits once per source chain when every real URL fails and only `cardBackUrl()` (or nothing) remains. */
+  readonly imageMissing = output<void>();
 
   /** Compared by value: a parent that rebuilds the same list must not retry sources that already failed. */
-  private readonly chain = computed(() => this.sources() ?? cardImageSources(this.reference(), cardLocale()), {
-    equal: (a, b) => a.length === b.length && a.every((src, i) => src === b[i]),
-  });
+  private readonly chain = computed(
+    () =>
+      this.sources() ??
+      cardImageSources(this.reference(), cardLocale(), {
+        hasCommunityImages: this.hasCommunityImages(),
+        imageVersion: this.imageVersion(),
+      }),
+    {
+      equal: (a, b) => a.length === b.length && a.every((src, i) => src === b[i]),
+    },
+  );
   private readonly attempt = linkedSignal({ source: this.chain, computation: () => 0 });
+  private readonly missingEmitted = linkedSignal({ source: this.chain, computation: () => false });
   protected readonly src = computed(() => this.chain()[this.attempt()] ?? null);
   /**
    * Reset with the displayed src only: a new image shows the placeholder until it loads, while an <img> that keeps
    * its src never fires `load` again (a unique whose card object is replaced once its effect arrives).
    */
   protected readonly loaded = linkedSignal({ source: this.src, computation: () => false });
+  private readonly _hasImage = signal(false);
+  /** True once a card/artwork image has successfully loaded and is ready to display or copy. */
+  readonly hasImage = this._hasImage.asReadonly();
   protected readonly tint = computed(() => factionColor(this.faction()));
   /** Eager art is in the first render: no frame of placeholder before it. */
   protected readonly visible = computed(() => this.eager() || this.inView());
@@ -58,7 +78,14 @@ export class AcCardArt implements OnDestroy {
    */
   protected readonly instant = linkedSignal({ source: this.src, computation: () => false });
 
+  private isFallbackUrl(url: string | null): boolean {
+    return !url || url === cardBackUrl();
+  }
+
   constructor() {
+    effect(() => {
+      this._hasImage.set(this.loaded() && !this.isFallbackUrl(this.src()));
+    });
     afterRenderEffect(() => {
       if (this.eager() || this.inView()) {
         if (this.observing) {
@@ -82,6 +109,10 @@ export class AcCardArt implements OnDestroy {
       if (!img || this.loaded() || !img.complete || !img.naturalWidth) return;
       this.instant.set(true);
       this.loaded.set(true);
+      if (!this.isFallbackUrl(this.src())) {
+        this._hasImage.set(true);
+        this.imageLoaded.emit();
+      }
     });
   }
 
@@ -90,9 +121,98 @@ export class AcCardArt implements OnDestroy {
     this.viewport.unobserve(this.host.nativeElement);
   }
 
-  next(): void {
-    this.attempt.update((n) => n + 1);
+  protected onImgLoad(): void {
+    this.loaded.set(true);
+    if (!this.isFallbackUrl(this.src())) {
+      this._hasImage.set(true);
+      this.imageLoaded.emit();
+    } else {
+      this._hasImage.set(false);
+    }
   }
+
+  next(): void {
+    this._hasImage.set(false);
+    const nextIdx = this.attempt() + 1;
+    this.attempt.set(nextIdx);
+    const nextUrl = this.chain()[nextIdx] ?? null;
+    if (this.isFallbackUrl(nextUrl) && !this.missingEmitted()) {
+      this.missingEmitted.set(true);
+      this.imageMissing.emit();
+    }
+  }
+
+  /** Captures the currently displayed card or artwork image as a PNG Blob (for clipboard copy). */
+  async captureBlob(): Promise<Blob | null> {
+    const img = this.img()?.nativeElement;
+    const url = img?.currentSrc || this.src();
+    if (!url || !this.loaded()) return null;
+
+    if (typeof fetch === 'function') {
+      for (const init of [{ mode: 'cors' as const }, { mode: 'cors' as const, cache: 'reload' as const }]) {
+        try {
+          const res = await fetch(url, init);
+          if (res.ok) {
+            const raw = await res.blob();
+            if (raw.type === 'image/png') return raw;
+            const converted = await blobToPng(raw);
+            if (converted) return converted;
+          }
+        } catch {
+          // Retry with cache reload on no-CORS disk cache hit, then fall back to direct canvas
+        }
+      }
+    }
+
+    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      return imageToPng(img);
+    }
+    return null;
+  }
+}
+
+function imageToPng(img: HTMLImageElement): Promise<Blob | null> {
+  if (typeof document === 'undefined' || !img.naturalWidth || !img.naturalHeight) {
+    return Promise.resolve(null);
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return Promise.resolve(null);
+  try {
+    ctx.drawImage(img, 0, 0);
+    return new Promise<Blob | null>((resolve) => {
+      try {
+        canvas.toBlob((b) => resolve(b), 'image/png');
+      } catch {
+        resolve(null);
+      }
+    });
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
+function blobToPng(blob: Blob): Promise<Blob | null> {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function' || typeof Image === 'undefined') {
+    return Promise.resolve(null);
+  }
+  const objectUrl = URL.createObjectURL(blob);
+  return new Promise<Blob | null>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      void imageToPng(img).then((png) => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(png);
+      });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(null);
+    };
+    img.src = objectUrl;
+  });
 }
 
 /**

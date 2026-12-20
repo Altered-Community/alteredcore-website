@@ -32,6 +32,10 @@ export interface CardType {
 
 export interface CardSet {
   name?: string;
+  /** Optional per-locale display names (`en`, `fr`, …) from CardApi (`set.names`). */
+  names?: Localized;
+  /** True when `name` comes from an English-only source (e.g. SearchApi `/api/v2/card`). */
+  englishOnly?: boolean;
   code?: string;
   reference?: string;
 }
@@ -39,6 +43,7 @@ export interface CardSet {
 export interface CardRarity {
   id?: number;
   reference: RarityRef;
+  name?: Localized | string;
 }
 
 export interface Card {
@@ -50,14 +55,23 @@ export interface Card {
   cardSubTypes?: { reference?: string; name?: Localized | string }[];
   mainCost?: number | null;
   recallCost?: number | null;
+  /** Formatted costs (`"#5#"` marks a Rare divergence from the family's Common print). */
+  displayCosts?: {
+    main?: number | string | null;
+    recall?: number | string | null;
+  };
   displayPowers?: {
-    forest?: number | null;
-    mountain?: number | null;
-    ocean?: number | null;
+    forest?: number | string | null;
+    mountain?: number | string | null;
+    ocean?: number | string | null;
   };
   forestPower?: number | null;
   mountainPower?: number | null;
   oceanPower?: number | null;
+  /** Hero Reserve zone slot capacity (usually 2; emitted by unified search & CardApi). */
+  reserve?: number | null;
+  /** Hero Landmark zone slot capacity (2 or 3 for 3-landmark heroes; emitted by unified search & CardApi). */
+  permanent?: number | null;
   mainEffect?: Localized | string | null;
   echoEffect?: Localized | string | (Localized | string)[] | null;
   /** Printed collector number, e.g. `ROC-002-U-1`: tells two uniques of the same card apart. */
@@ -71,6 +85,10 @@ export interface Card {
   isBanned?: boolean;
   isErrated?: boolean;
   isSuspended?: boolean;
+  /** True when community-rendered images exist on the community CDN (takes priority over official CDN). */
+  hasCommunityImages?: boolean;
+  /** Monotonically increasing cache-buster for community-rendered card images. */
+  imageVersion?: number;
   /** Formats a Unique is played in (`['FRONTIER']` when it is on the Frontier list), from the cards API. */
   gameplayFormat?: string[];
 }
@@ -306,4 +324,12 @@ export function formatPercent(p: number, locale: string): string {
 export function formatPrecisePercent(p: number, locale: string): string {
   const safe = Number.isFinite(p) ? p : 0;
   return getPrecisePercentFormatter(locale).format(safe);
+}
+
+/** Collector number, or one derived from the reference like the renderer does. */
+export function collectorNumber(card: Card): string {
+  if (card.collectorNumberFormatedId) return card.collectorNumberFormatedId;
+  const parts = card.reference.split('_');
+  const collector = parts.length >= 6 ? parts.slice(3).join('-') : card.reference;
+  return card.set?.code ? `${card.set.code}-${collector}` : collector;
 }

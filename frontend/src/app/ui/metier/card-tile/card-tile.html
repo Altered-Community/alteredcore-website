@@ -1,8 +1,18 @@
 <ng-template #face>
   @if (unique()) {
     <ac-unique-card [card]="card()" [eager]="eager()" [decorative]="zoomable()" />
+  } @else if (renderedCard(); as rc) {
+    <ac-rendered-card [card]="rc" [locale]="locale()" [eager]="eager()" [decorative]="zoomable()" />
   } @else {
-    <ac-card-art [reference]="card().reference" [eager]="eager()" [neutral]="true" />
+    <ac-card-art
+      [reference]="card().reference"
+      [hasCommunityImages]="!!card().hasCommunityImages"
+      [imageVersion]="card().imageVersion ?? 0"
+      [eager]="eager()"
+      [neutral]="true"
+      (imageLoaded)="onArtLoaded()"
+      (imageMissing)="onArtMissing()"
+    />
   }
 </ng-template>
 @if (zoomable()) {

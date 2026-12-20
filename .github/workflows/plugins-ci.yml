@@ -179,6 +179,23 @@ jobs:
             node --test "${tests[@]}"
           fi
 
+  card-renderer:
+    name: Shared card renderer
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: shared/card-renderer/package-lock.json
+      - name: Install, check, test, and build
+        working-directory: shared/card-renderer
+        run: npm ci && npm run typecheck && npm test && npm run build
+      - name: Verify committed bundle is up to date
+        run: git diff --exit-code -- shared/card-renderer/dist assets/js/card-renderer/altered-card.js
+
   frontend:
     name: Front-end (Angular 22 SPA)
     needs: plan
@@ -190,7 +207,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            shared/card-renderer/package-lock.json
+            frontend/package-lock.json
+      - name: Install shared card renderer deps
+        working-directory: shared/card-renderer
+        run: npm ci
       - name: Install
         working-directory: frontend
         run: npm ci
@@ -229,6 +251,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: |
+            shared/card-renderer/package-lock.json
             frontend/package-lock.json
             tests/e2e/package-lock.json
       - name: Build SPA front-end (background)
@@ -236,6 +259,7 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/frontends.sh" <<'EOF'
           set -euo pipefail
+          (cd shared/card-renderer && npm ci)
           (cd frontend && npm ci && npm run build)
           EOF
           # shellcheck disable=SC2016 # expanded by the inner bash
@@ -388,7 +412,7 @@ jobs:
   result:
     # Single check to require in branch protection.
     name: Plugins CI
-    needs: [plan, php, node, frontend, e2e]
+    needs: [plan, php, node, card-renderer, frontend, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:

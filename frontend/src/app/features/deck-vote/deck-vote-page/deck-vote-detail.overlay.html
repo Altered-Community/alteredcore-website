@@ -44,8 +44,17 @@
           >
             @if (isUnique(c.ref)) {
               <ac-unique-card [card]="resolveCard(c)" />
+            } @else if (renderedCardFor(c); as rc) {
+              <ac-rendered-card [card]="rc" [locale]="locale" [decorative]="true" />
             } @else {
-              <ac-card-art [reference]="c.ref" [neutral]="true" />
+              <ac-card-art
+                [reference]="c.ref"
+                [hasCommunityImages]="!!resolveCard(c).hasCommunityImages"
+                [imageVersion]="resolveCard(c).imageVersion ?? 0"
+                [neutral]="true"
+                (imageLoaded)="onArtLoaded(c)"
+                (imageMissing)="onArtMissing(c)"
+              />
             }
           </button>
           @if (c.qty > 1) {

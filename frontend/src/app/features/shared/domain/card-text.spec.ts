@@ -6,7 +6,7 @@ describe('effectLines', () => {
       '{J} Vous pouvez mettre une carte de votre main en Réserve. Si vous le faites\u00a0: [Sabotez].  {R} [] Coût de Base {3} ou moins.',
     );
     expect(lines).toHaveLength(2);
-    expect(lines[0][0]).toEqual({ kind: 'icon', glyph: '\ue026', scale: 0.8, title: 'Quand j’entre en jeu' });
+    expect(lines[0][0]).toEqual({ kind: 'icon', glyph: '\ue026', scale: 0.88, title: 'Quand j’entre en jeu' });
     expect(lines[0][1]).toEqual({ kind: 'text', text: ' Vous pouvez mettre une carte de votre main en Réserve. Si vous le faites\u00a0: ' });
     expect(lines[0][2]).toEqual({ kind: 'text', text: 'Sabotez', bold: true });
     expect(lines[0][3]).toEqual({ kind: 'text', text: '.' });
@@ -41,10 +41,47 @@ describe('effectLines', () => {
 
     const nested = effectLines('Texte (rappel (détail) suite) fin')[0];
     expect(nested).toEqual([
-      { kind: 'text', text: 'Texte (' },
-      { kind: 'text', text: 'rappel (détail) suite', italic: true },
-      { kind: 'text', text: ') fin' },
+      { kind: 'text', text: 'Texte ' },
+      { kind: 'text', text: '(rappel (détail) suite)', italic: true, reminder: true },
+      { kind: 'text', text: ' fin' },
     ]);
+
+    const circled = effectLines('Payez {0} ou {X}')[0];
+    expect(circled.filter((p) => p.kind === 'number')).toEqual([
+      { kind: 'number', glyph: '\ue022', text: '0' },
+      { kind: 'number', glyph: '\ue02c', text: 'X' },
+    ]);
+  });
+
+  it('carries even #...# gold highlights across double-space and newline separators without leaking literal #', () => {
+    const lines = effectLines('#Première ligne  • Deuxième puce\n• Troisième#  Quatrième');
+    expect(lines).toHaveLength(4);
+    expect(lines[0].some((p) => p.kind === 'text' && p.text.includes('Première ligne') && p.gold)).toBe(true);
+    expect(lines[1].some((p) => p.kind === 'text' && p.text.includes('Deuxième puce') && p.gold)).toBe(true);
+    expect(lines[2].some((p) => p.kind === 'text' && p.text.includes('Troisième') && p.gold)).toBe(true);
+    expect(lines[3].every((p) => !p.gold)).toBe(true);
+    expect(lines.flat().every((p) => p.kind !== 'text' || !p.text.includes('#'))).toBe(true);
+
+    // Odd stray '#' stays literal
+    const stray = effectLines('Carte #1 gagne [Ancré].');
+    expect(stray[0].some((p) => p.kind === 'text' && p.text.includes('#1') && !p.gold)).toBe(true);
+    expect(stray[0].some((p) => p.kind === 'text' && p.text === 'Ancré' && p.bold && p.underline)).toBe(true);
+  });
+
+  it('underlines Fleeting, Anchored, and Asleep status keywords without underlining other keywords', () => {
+    const line = effectLines('[Fleeting] [Anchored] [Asleep] [Fugace] [Endormi] [Sabotez]')[0];
+    expect(line.filter((p) => p.kind === 'text' && p.bold && p.underline).map((p) => (p.kind === 'text' ? p.text : ''))).toEqual([
+      'Fleeting',
+      'Anchored',
+      'Asleep',
+      'Fugace',
+      'Endormi',
+    ]);
+    expect(line.find((p) => p.kind === 'text' && p.text === 'Sabotez')).toEqual({
+      kind: 'text',
+      text: 'Sabotez',
+      bold: true,
+    });
   });
 });
 
@@ -66,7 +103,7 @@ describe('cardEffects', () => {
     });
     expect(fx.main[0].map((p) => p.kind)).toEqual(['icon', 'text']);
     expect(fx.echo[0]).toEqual([
-      { kind: 'icon', glyph: '\ue029', scale: 1.2, title: 'Défaussez-moi de la Réserve' },
+      { kind: 'icon', glyph: '\ue029', scale: 1.12, title: 'Défaussez-moi de la Réserve' },
       { kind: 'text', text: '\u00a0:   ' },
       { kind: 'text', text: 'Ravitaillez Épuisé', bold: true },
       { kind: 'text', text: '.' },

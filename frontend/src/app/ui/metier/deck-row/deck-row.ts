@@ -5,10 +5,9 @@ import { AcStepper } from '../../buttons';
 import { AcBadge, rarityIcon } from '../../chips';
 import { AcIcon } from '../../icon';
 import { factionOfReference, isOutOfFactionReference, isUniqueReference } from '../card-art-urls';
-import { localizedText, rarityOf, type Card } from '../card-models';
+import { collectorNumber, localizedText, rarityOf, type Card } from '../card-models';
 import { echoText, richText } from '../card-text';
 import { factionName } from '../factions';
-import { collectorNumber } from '../unique-card/unique-layout';
 
 const BIOMES = [
   { key: 'forest', icon: biomeIconSrc('F'), label: $localize`:@@ui.terrain.forest:Forêt` },

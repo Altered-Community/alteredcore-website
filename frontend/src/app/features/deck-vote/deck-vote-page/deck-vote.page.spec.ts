@@ -177,7 +177,10 @@ describe('DeckVotePage & DeckVoteDetailOverlay', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     const text = el.textContent ?? '';
-    expect(batchSpy).toHaveBeenCalledWith(['ALT_CORE_B_AX_10_U_42'], expect.any(String));
+    expect(batchSpy).toHaveBeenCalledWith(
+      ['ALT_CORE_B_AX_10_U_42', 'ALT_CORE_B_AX_12_C', 'ALT_CORE_B_AX_30_C'],
+      expect.any(String),
+    );
     expect(el.querySelector('ac-unique-card')).not.toBeNull();
     // Human-readable localized labels, never raw enum strings
     const diffBadge = el.querySelector('.vote-modal-meta .ac-badge') as HTMLElement;
@@ -193,6 +196,58 @@ describe('DeckVotePage & DeckVoteDetailOverlay', () => {
     expect(cardBtn).not.toBeNull();
     cardBtn.click();
     expect(overlayOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to live <ac-rendered-card> for non-unique cards when printed image is missing', () => {
+    const batchSpy = vi.fn(() =>
+      of([
+        {
+          reference: 'ALT_ALIZE_B_LY_39_E',
+          name: { fr: 'Tour de Passe-Passe', en: 'Sleight of Hand' },
+          cardType: { reference: 'CHARACTER', name: 'Personnage' },
+          faction: { code: 'LY', name: 'Lyra' },
+          mainCost: 1,
+          recallCost: 1,
+          mainEffect: { fr: 'Effet expert' },
+        },
+      ]),
+    );
+    const data: DeckVoteDetailData = {
+      deck: {
+        id: 'd2',
+        faction: 'Lyra',
+        author: 'Bob',
+        difficulty: 'Easy',
+        archetypes: [],
+        url: '/pages/deck?id=2',
+        explanation: '',
+        hero: 'Fen & Crowbar',
+        heroRef: 'ALT_CORE_B_LY_03_C',
+        cards: [{ ref: 'ALT_ALIZE_B_LY_39_E', name: 'Tour de Passe-Passe', qty: 1, type: 'CHARACTER', rarity: 'EXALTED' }],
+      },
+      canVote: false,
+      isFrustrating: () => false,
+      toggleFrustrating: async () => undefined,
+    };
+    const ref = new AcOverlayRef<void, DeckVoteDetailData>(data);
+    TestBed.configureTestingModule({
+      imports: [DeckVoteDetailOverlay],
+      providers: [
+        { provide: AcOverlayRef, useValue: ref },
+        { provide: AcOverlayService, useValue: { open: vi.fn() } },
+        { provide: CardCatalogService, useValue: { batch: batchSpy } },
+        { provide: FeatureAccess, useValue: { isUrlVisible: () => true } },
+      ],
+    });
+    const fixture = TestBed.createComponent(DeckVoteDetailOverlay);
+    fixture.detectChanges();
+    const img = (fixture.nativeElement as HTMLElement).querySelector('ac-card-art img');
+    img?.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    const rendered = (fixture.nativeElement as HTMLElement).querySelector('ac-rendered-card');
+    expect(rendered).not.toBeNull();
+    expect(rendered?.textContent).toContain('Tour de Passe-Passe');
+    expect(rendered?.textContent).toContain('Effet expert');
   });
 
   it('shows error banner with retry when /api/deck-vote/state fails', async () => {
