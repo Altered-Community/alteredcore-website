@@ -13,3 +13,9 @@ design-system/icons/node_modules/
 # User uploads (server data; the local stack copies production ones with docker/stack/mirror-prod.php)
 /uploads/*
 !/uploads/.htaccess
+
+# Runtime lock files created by PHP timezone cache updates
+features/events/data/*.lock
+
+# Rust build artifacts left over when switching away from the backend branch
+backend/**/target/
