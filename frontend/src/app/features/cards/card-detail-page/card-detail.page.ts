@@ -56,6 +56,7 @@ import { AcBreakpointService } from '../../../ui/layout.services';
 import {
   highlightRareEffectDiff,
   resolveRareStatDiffs,
+  splitFeatCompletedEffect,
   type CardRenderData,
   type RareStatDiffs,
 } from '@ac/card-renderer';
@@ -71,8 +72,7 @@ import {
   isRareCard,
   toCardRenderData,
 } from '../../../ui/metier';
-import { echoText } from '../../../ui/metier/card-text';
-import { rarityOf } from '../../../ui/metier/card-models';
+import { normalizeRarityRef, rarityOf } from '../../../ui/metier/card-models';
 import { canCopyImageToClipboard, copyPngBlobToClipboard } from '../../../ui/metier/rendered-card/card-snapshot.service';
 import { AcTabs, type AcTab } from '../../../ui/nav';
 import { parseReminderMode, readStoredReminderMode, writeStoredReminderMode } from './card-detail-format';
@@ -275,14 +275,21 @@ export class CardDetailPage {
   });
 
   protected readonly commonRenderedCard = computed<CardRenderData | null>(() => {
+    const c = this.card();
+    if (c && isCommonCard(c)) return this.renderedCard();
     const base = this.commonBaselineCard();
     return base ? toCardRenderData(base, this.cardLang(), { fallbackLocale: uiLocale() }) : null;
+  });
+
+  protected readonly heroCommonRenderedCard = computed<CardRenderData | null>(() => {
+    const c = this.card();
+    return c && isRareCard(c) ? this.commonRenderedCard() : null;
   });
 
   protected readonly rareStatDiffs = computed<RareStatDiffs>(() => {
     const rc = this.renderedCard();
     return rc
-      ? resolveRareStatDiffs(rc, this.commonRenderedCard())
+      ? resolveRareStatDiffs(rc, this.heroCommonRenderedCard())
       : { mainCost: false, recallCost: false, forest: false, mountain: false, ocean: false };
   });
 
@@ -312,6 +319,15 @@ export class CardDetailPage {
     });
   }
 
+  private echoRawText(rawVal: Card['echoEffect']): string {
+    if (!rawVal) return '';
+    const items = Array.isArray(rawVal) ? rawVal : [rawVal];
+    return items
+      .map((item) => this.locField(item ?? undefined))
+      .filter(Boolean)
+      .join('\n');
+  }
+
   protected readonly mainEffectLines = computed(() => {
     const c = this.card();
     const raw = this.locField(c?.mainEffect ?? undefined);
@@ -319,6 +335,15 @@ export class CardDetailPage {
     const common = isRareCard(c) ? this.commonBaselineCard() : null;
     if (common) {
       const commonRaw = this.locField(common.mainEffect ?? undefined);
+      if (c.cardType?.reference?.toUpperCase() === 'FEAT' && !this.echoRawText(c.echoEffect)) {
+        const rareSplit = splitFeatCompletedEffect(raw);
+        if (rareSplit.completed) {
+          const commonSplit = splitFeatCompletedEffect(commonRaw);
+          const diffMain = highlightRareEffectDiff(commonSplit.main, rareSplit.main);
+          const diffCompleted = highlightRareEffectDiff(commonSplit.completed, rareSplit.completed);
+          return effectLines([diffMain, diffCompleted].filter(Boolean).join('\n'));
+        }
+      }
       return effectLines(highlightRareEffectDiff(commonRaw, raw));
     }
     return effectLines(raw);
@@ -326,25 +351,13 @@ export class CardDetailPage {
 
   protected readonly echoEffectLines = computed(() => {
     const c = this.card();
-    const rawVal = c?.echoEffect;
-    if (!c || !rawVal) return [];
+    const raw = this.echoRawText(c?.echoEffect);
+    if (!c || !raw) return [];
     const common = isRareCard(c) ? this.commonBaselineCard() : null;
     if (common) {
-      const lang = this.cardLang();
-      const items = Array.isArray(rawVal) ? rawVal : [rawVal];
-      const fallbackJoined = items
-        .map((item) => this.locField(item ?? undefined))
-        .filter(Boolean)
-        .join('\n');
-      const rareRaw = echoText(c.echoEffect, lang) || fallbackJoined;
-      const commonRaw = echoText(common.echoEffect, lang);
-      return rareRaw ? effectLines(highlightRareEffectDiff(commonRaw, rareRaw)) : [];
+      return effectLines(highlightRareEffectDiff(this.echoRawText(common.echoEffect), raw));
     }
-    const items = Array.isArray(rawVal) ? rawVal : [rawVal];
-    return items.flatMap((item) => {
-      const raw = this.locField(item ?? undefined);
-      return raw ? effectLines(raw) : [];
-    });
+    return effectLines(raw);
   });
 
   protected readonly hasEffects = computed(
@@ -762,6 +775,10 @@ export class CardDetailPage {
     });
   }
 
+  protected siblingCommonCard(pr: CardGroupPrint): CardRenderData | null {
+    return isRareCard(pr) ? this.commonRenderedCard() : null;
+  }
+
   protected siblingRenderedCard(pr: CardGroupPrint): CardRenderData | null {
     return this.siblingRenderedCards().get(pr.reference.trim().toUpperCase()) ?? null;
   }
@@ -870,11 +887,9 @@ export class CardDetailPage {
   }
 
   protected rarityQueryValue(rarityRef: string): string {
+    const normalized = normalizeRarityRef(rarityRef);
+    if (normalized) return normalized;
     const up = rarityRef.trim().toUpperCase();
-    if (up === 'C' || up === 'COMMON') return 'COMMON';
-    if (up === 'R' || up === 'R1' || up === 'R2' || up === 'RARE') return 'RARE';
-    if (up === 'E' || up === 'EXALTED') return 'EXALTED';
-    if (up === 'U' || up === 'UNIQUE') return 'UNIQUE';
     return rarityOptionsFor().find((r) => r.value === up || r.short === up)?.value ?? rarityFromReference(this.ref()) ?? up;
   }
 

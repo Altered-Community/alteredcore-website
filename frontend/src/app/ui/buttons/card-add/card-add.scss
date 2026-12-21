@@ -4,7 +4,7 @@ button {
   border-radius: 50%;
   border: none;
   background: var(--ac-color-primary);
-  color: var(--ac-color-on-primary);
+  color: var(--ac-card-add-color, var(--ac-color-on-primary));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -16,7 +16,7 @@ button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-/* The host can set the size (--ac-card-add-size) and the background (--ac-card-add-bg): a card tile matches its faction flag. */
+/* The host can set the size (--ac-card-add-size), background (--ac-card-add-bg) and icon color (--ac-card-add-color): a card tile uses the dark translucent overlay chip. */
 button.sm {
   position: relative;
   width: var(--ac-card-add-size, 28px);

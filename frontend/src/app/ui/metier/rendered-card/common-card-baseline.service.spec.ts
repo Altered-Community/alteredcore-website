@@ -1,7 +1,8 @@
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, throwError, type Observable } from 'rxjs';
 import { vi } from 'vitest';
-import type { Card } from '../card-models';
+import { normalizeRarityRef, type Card } from '../card-models';
 import { RICH_CARD_LOADER } from '../../rich-content/rich-card-loader';
 import {
   CommonCardBaselineService,
@@ -33,12 +34,19 @@ const baseRare: Card = {
 
 describe('CommonCardBaselineService', () => {
   afterEach(() => {
+    vi.useRealTimers();
     TestBed.resetTestingModule();
   });
 
-  it('classifies Rare and Common cards accurately from rarity ref or card reference suffix', () => {
+  it('classifies Rare and Common cards accurately from rarity/cardRarity ref or card reference suffix', () => {
+    expect(normalizeRarityRef('r2')).toBe('RARE');
+    expect(normalizeRarityRef('c')).toBe('COMMON');
+    expect(normalizeRarityRef('e')).toBe('EXALTED');
+    expect(normalizeRarityRef('u')).toBe('UNIQUE');
+    expect(normalizeRarityRef('unknown')).toBeNull();
     expect(isRareCard(baseRare)).toBe(true);
     expect(isRareCard({ reference: 'ALT_CORE_B_AX_04_R2' })).toBe(true);
+    expect(isRareCard({ reference: 'ALT_CORE_B_AX_04_C', cardRarity: { reference: 'RARE' } })).toBe(true);
     expect(isRareCard({ reference: 'ALT_CORE_B_AX_04_R2', rarity: { reference: 'UNIQUE' } })).toBe(false);
     expect(isRareCard(baseCommon)).toBe(false);
     expect(isCommonCard(baseCommon)).toBe(true);
@@ -120,5 +128,77 @@ describe('CommonCardBaselineService', () => {
     expect(await svc.ensure('ALT_WRONG_B_AX_01_R1', 'fr')).toBeNull();
     expect(svc.get('ALT_WRONG_B_AX_01_R1', 'fr')).toBeNull();
     expect(loader).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps vanilla/single-locale Commons scoped to their locale while honoring unscoped multilingual seeds', () => {
+    TestBed.configureTestingModule({});
+    const svc = TestBed.inject(CommonCardBaselineService);
+    svc.clear();
+
+    // Vanilla card fetched under 'fr' with FR-only echoEffect must not leak into 'en'.
+    const vanillaFrCommon: Card = {
+      ...baseCommon,
+      reference: 'ALT_ALIZE_B_AX_12_C',
+      mainEffect: null,
+      echoEffect: '{D} Effet FR uniquement.',
+    };
+    svc.seed(vanillaFrCommon, 'fr');
+    expect(svc.get('ALT_ALIZE_B_AX_12_R1', 'fr')?.reference).toBe('ALT_ALIZE_B_AX_12_C');
+    expect(svc.get('ALT_ALIZE_B_AX_12_R1', 'en')).toBeNull();
+
+    // Unscoped seedMany (SearchApi v2) still registers cards even when only one locale is populated.
+    const v2SingleLang: Card = {
+      ...baseCommon,
+      reference: 'ALT_ALIZE_B_AX_13_C',
+      mainEffect: { en: 'English-only preview text.' },
+    };
+    svc.seedMany([v2SingleLang]);
+    expect(svc.get('ALT_ALIZE_B_AX_13_R1', 'fr')?.reference).toBe('ALT_ALIZE_B_AX_13_C');
+  });
+
+  it('notifies only reactive readers subscribed to the updated Common reference', () => {
+    TestBed.configureTestingModule({});
+    const svc = TestBed.inject(CommonCardBaselineService);
+    svc.clear();
+
+    let evalCount = 0;
+    const watched = computed(() => {
+      evalCount++;
+      return svc.get('ALT_CORE_B_AX_04_R1', 'fr');
+    });
+
+    expect(watched()).toBeNull();
+    expect(evalCount).toBe(1);
+
+    // Seeding an unrelated Common must not invalidate `watched`.
+    svc.seed({ ...baseCommon, reference: 'ALT_CORE_B_MU_99_C' }, 'fr');
+    expect(watched()).toBeNull();
+    expect(evalCount).toBe(1);
+
+    // Seeding the matching Common invalidates `watched`.
+    svc.seed(baseCommon, 'fr');
+    expect(watched()?.reference).toBe('ALT_CORE_B_AX_04_C');
+    expect(evalCount).toBe(2);
+  });
+
+  it('expires negative cache entries after TTL so transient API errors self-heal', async () => {
+    vi.useFakeTimers();
+    const loader = vi.fn<() => Observable<Card>>(() => throwError(() => ({ status: 503 })));
+    TestBed.configureTestingModule({
+      providers: [{ provide: RICH_CARD_LOADER, useValue: loader }],
+    });
+    const svc = TestBed.inject(CommonCardBaselineService);
+    svc.clear();
+
+    expect(await svc.ensure('ALT_CORE_B_AX_04_R1', 'fr')).toBeNull();
+    expect(await svc.ensure('ALT_CORE_B_AX_04_R1', 'fr')).toBeNull();
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    // Advance past the 60s negative TTL and verify the service retries and succeeds.
+    vi.advanceTimersByTime(61_000);
+    loader.mockReturnValueOnce(of(baseCommon));
+    const recovered = await svc.ensure('ALT_CORE_B_AX_04_R1', 'fr');
+    expect(recovered?.reference).toBe('ALT_CORE_B_AX_04_C');
+    expect(loader).toHaveBeenCalledTimes(2);
   });
 });

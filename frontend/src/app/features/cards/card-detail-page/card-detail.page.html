@@ -43,7 +43,7 @@
               <ac-unique-card [card]="c" [locale]="cardLang()" [flavorText]="cardFlavorText()" [eager]="true" [decorative]="true" />
             } @else if (useLiveRenderer()) {
               @if (renderedCard(); as rc) {
-                <ac-rendered-card [card]="rc" [commonCard]="commonRenderedCard()" [locale]="cardLang()" [eager]="true" [decorative]="true" />
+                <ac-rendered-card [card]="rc" [commonCard]="heroCommonRenderedCard()" [locale]="cardLang()" [eager]="true" [decorative]="true" />
               }
             } @else {
               <ac-card-art #heroCardArt [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" (imageLoaded)="onHeroArtLoaded()" (imageMissing)="onHeroArtMissing()" />
@@ -227,7 +227,7 @@
                     >
                       <span class="card-print-art">
                         @if (siblingRenderedCard(item.print); as rc) {
-                          <ac-rendered-card [card]="rc" [commonCard]="commonRenderedCard()" [locale]="cardLang()" [decorative]="true" />
+                          <ac-rendered-card [card]="rc" [commonCard]="siblingCommonCard(item.print)" [locale]="cardLang()" [decorative]="true" />
                         } @else {
                           <ac-card-art
                             [reference]="item.print.reference"
