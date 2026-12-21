@@ -130,6 +130,12 @@
   color: var(--ac-header-control-caret);
 }
 
+/* Card search, left of the account button (desktop): opens /pages/cards?q=.
+   Below 768px it is in the burger menu instead (.az-mm-search). */
+.az-search {
+  display: none;
+}
+
 .az-navband {
   border-top: 1px solid var(--ac-header-divider);
   display: none;
@@ -339,6 +345,42 @@
 
   .az-account-btn {
     order: 2;
+  }
+
+  .az-site-header .az-search {
+    display: block;
+    order: 2;
+    flex: 0 1 260px;
+    min-width: 160px;
+    margin-left: auto;
+    margin-right: calc(var(--ac-space-3) - var(--ac-space-6));
+    --ac-input-icon-color: var(--ac-header-control-caret);
+  }
+
+  .az-site-header.az-nav-tight .az-search {
+    margin-right: calc(var(--ac-space-3) - var(--ac-space-4));
+  }
+
+  .az-site-header .az-search + .az-account-btn {
+    margin-left: 0;
+  }
+
+  .az-site-header .az-search > .ac-input {
+    height: var(--ac-control-sm);
+    border-color: var(--ac-header-control-border);
+    border-radius: var(--ac-radius-pill);
+    background: var(--ac-header-control-bg);
+    color: var(--ac-header-control-text);
+
+    &::placeholder {
+      color: var(--ac-header-control-text);
+      opacity: 0.7;
+    }
+
+    &:focus {
+      border-color: var(--ac-header-control-border);
+      box-shadow: 0 0 0 2px var(--ac-header-focus);
+    }
   }
 
   .az-brand,
@@ -599,6 +641,10 @@
   flex-direction: column;
   gap: var(--ac-space-4);
   padding-top: var(--ac-space-1-5);
+}
+
+.az-mm-search > .ac-input {
+  height: var(--ac-control-lg);
 }
 
 .az-mm-links {

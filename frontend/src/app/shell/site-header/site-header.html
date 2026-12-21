@@ -25,6 +25,26 @@
         <span class="az-brand-name">{{ siteName() }}</span>
       </a>
 
+      @if (showCardSearch()) {
+        <form
+          #desktopSearch
+          class="az-search ac-input-icon"
+          role="search"
+          (submit)="submitCardSearch($event, desktopSearchInput)"
+        >
+          <ac-icon name="search" [size]="18" />
+          <input
+            #desktopSearchInput
+            class="ac-input"
+            type="search"
+            name="q"
+            enterkeyhint="search"
+            [placeholder]="labels.searchCards"
+            [attr.aria-label]="labels.searchCards"
+          />
+        </form>
+      }
+
       <button
         #accountBtn
         type="button"
@@ -200,6 +220,24 @@
       ></button>
     </div>
     <nav class="az-mm-nav" [attr.aria-label]="labels.menu">
+      @if (showCardSearch()) {
+        <form
+          class="az-mm-search ac-input-icon"
+          role="search"
+          (submit)="submitCardSearch($event, mobileSearchInput)"
+        >
+          <ac-icon name="search" [size]="18" />
+          <input
+            #mobileSearchInput
+            class="ac-input"
+            type="search"
+            name="q"
+            enterkeyhint="search"
+            [placeholder]="labels.searchCards"
+            [attr.aria-label]="labels.searchCards"
+          />
+        </form>
+      }
       @if (mobileLinks().length) {
         <div class="az-mm-links">
           @for (item of mobileLinks(); track item.id) {
