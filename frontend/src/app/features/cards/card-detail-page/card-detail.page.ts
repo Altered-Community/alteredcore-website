@@ -46,7 +46,7 @@ import {
   type Localized,
 } from '../../shared/domain/models';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
-import { matchesSearch } from '../../../core/text-search';
+import { parseSearchFilter } from '../../../core/text-search';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcToast } from '../../../ui/containers';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
@@ -345,7 +345,7 @@ export class CardDetailPage {
   });
 
   protected readonly filteredDecks = computed(() => {
-    const q = this.deckFilter().trim();
+    const nameFilter = parseSearchFilter(this.deckFilter());
     const fCode = this.deckFaction();
     return this.myDecks()
       .filter((d) => {
@@ -353,7 +353,7 @@ export class CardDetailPage {
         const df = this.deckFactionCode(d);
         return !df || df === fCode;
       })
-      .filter((d) => !q || matchesSearch(d.name ?? '', q));
+      .filter((d) => nameFilter.isEmpty || nameFilter.matches(d.name ?? ''));
   });
 
   private lastFavErrorSeq = untracked(() => this.fav.lastError?.() ?? 0);

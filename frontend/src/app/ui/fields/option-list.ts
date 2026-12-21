@@ -1,6 +1,6 @@
 import { normalizeSearch } from '../../core/text-search';
 
-const SINGLE_COMBINING_MARK = /^[\u0300-\u036f]$/;
+const SINGLE_COMBINING_MARK = /^\p{Mn}$/u;
 
 export { normalizeSearch };
 

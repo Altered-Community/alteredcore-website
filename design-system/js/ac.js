@@ -176,15 +176,49 @@
         return fr ? 'Aucune option' : 'No options';
     }
     function fold(s) {
-        return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        return String(s)
+            .toLowerCase()
+            .replace(/[’‘]/g, "'")
+            .replace(/æ/g, 'ae')
+            .replace(/œ/g, 'oe')
+            .replace(/ß/g, 'ss')
+            .replace(/þ/g, 'th')
+            .replace(/ø/g, 'o')
+            .replace(/[łŀ]/g, 'l')
+            .replace(/[đð]/g, 'd')
+            .replace(/ħ/g, 'h')
+            .replace(/ı/g, 'i')
+            .replace(/ŧ/g, 't')
+            .normalize('NFD')
+            .replace(/\p{Mn}/gu, '');
     }
     function escapeHtml(s) {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
     function highlight(label, q) {
-        var i = q ? fold(label).indexOf(q) : -1;
-        if (i < 0) return escapeHtml(label);
-        return escapeHtml(label.slice(0, i)) + '<mark>' + escapeHtml(label.slice(i, i + q.length)) + '</mark>' + escapeHtml(label.slice(i + q.length));
+        if (!q) return escapeHtml(label);
+        var norm = '';
+        var startMap = [];
+        var endMap = [];
+        var pos = 0;
+        var chars = Array.from(String(label));
+        for (var ci = 0; ci < chars.length; ci++) {
+            var ch = chars[ci];
+            var nextPos = pos + ch.length;
+            var piece = fold(ch);
+            for (var k = 0; k < piece.length; k++) {
+                startMap.push(pos);
+                endMap.push(nextPos);
+            }
+            norm += piece;
+            pos = nextPos;
+        }
+        var at = norm.indexOf(q);
+        if (at < 0) return escapeHtml(label);
+        var origStart = startMap[at];
+        var origEnd = endMap[at + q.length - 1];
+        while (origEnd < label.length && /^\p{Mn}$/u.test(label[origEnd])) origEnd++;
+        return escapeHtml(label.slice(0, origStart)) + '<mark>' + escapeHtml(label.slice(origStart, origEnd)) + '</mark>' + escapeHtml(label.slice(origEnd));
     }
     var HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
     var VAR_COLOR_RE = /^var\(--ac-[a-z0-9-]+\)$/i;
