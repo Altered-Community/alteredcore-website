@@ -548,4 +548,112 @@ describe('AcSiteHeader navigation links', () => {
       Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: origMatchMedia });
     }
   });
+
+  it('keeps card search visible for admins when cards is only hidden by slug, and hides it when disabled', () => {
+    const elAdminHidden = mountNav([], {
+      flags: { hiddenFeatureSlugs: ['cards'] },
+      user: { id: 2, username: 'boss', email: 'boss@example.test', sub: 's2', isAdmin: true },
+    });
+    expect(elAdminHidden.querySelector('form.az-search')).not.toBeNull();
+    elAdminHidden.querySelector<HTMLButtonElement>('.az-burger')!.click();
+    TestBed.flushEffects();
+    expect(elAdminHidden.querySelector('#ac-mobile-menu form.az-mm-search')).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    resetRuntimeConfigForTests();
+    document.getElementById('ac-bootstrap')?.remove();
+
+    const elAdminDisabled = mountNav([], {
+      flags: { disabledFeatures: ['cards'] },
+      user: { id: 2, username: 'boss', email: 'boss@example.test', sub: 's2', isAdmin: true },
+    });
+    expect(elAdminDisabled.querySelector('form.az-search')).toBeNull();
+  });
+
+  it('closes open account/mega panels, blurs input, and preserves special characters on submit', () => {
+    const el = mountNav([
+      {
+        id: 10,
+        label: 'Cartes',
+        description: '',
+        url: '/pages/cards',
+        icon: 'layers',
+        hideLabel: false,
+        isBlank: false,
+        isIframe: false,
+        isFullwidth: false,
+        isSidebarToggle: false,
+        isSectionHeader: false,
+        isSeparator: false,
+        children: [
+          { id: 12, label: 'Rechercher', description: '', url: '/pages/cards', icon: 'search', hideLabel: false, isBlank: false, isIframe: false, isFullwidth: false, isSidebarToggle: false, isSectionHeader: false, isSeparator: false },
+        ],
+      },
+    ]);
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    el.querySelector<HTMLButtonElement>('.az-nav-list button.az-dropdown-toggle')!.click();
+    TestBed.flushEffects();
+    expect(el.querySelector('.az-mega')).not.toBeNull();
+
+    const form = el.querySelector<HTMLFormElement>('header form.az-search')!;
+    const input = form.querySelector<HTMLInputElement>('input[name="q"]')!;
+    const blurSpy = vi.spyOn(input, 'blur');
+    input.value = '  Gretel & Rust  ';
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    TestBed.flushEffects();
+
+    expect(navSpy).toHaveBeenCalledWith(['/pages/cards'], { queryParams: { q: 'Gretel & Rust' } });
+    expect(el.querySelector('.az-mega')).toBeNull();
+    expect(input.value).toBe('');
+    expect(blurSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to .az-account-btn in fitHeader when card search is disabled', () => {
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      })),
+    });
+    try {
+      const el = mountNav([], { flags: { disabledFeatures: ['cards'] } });
+      const header = el.querySelector<HTMLElement>('header.az-site-header')!;
+      const nav = el.querySelector<HTMLElement>('nav.az-nav-list')!;
+      const account = el.querySelector<HTMLElement>('button.az-account-btn')!;
+
+      const rect = (left: number, right: number): DOMRect => ({
+        x: left,
+        y: 0,
+        width: right - left,
+        height: 40,
+        top: 0,
+        right,
+        bottom: 40,
+        left,
+        toJSON: () => ({}),
+      });
+
+      vi.spyOn(nav, 'getBoundingClientRect').mockReturnValue(rect(100, 600));
+      vi.spyOn(account, 'getBoundingClientRect').mockReturnValue(rect(900, 1020));
+      window.dispatchEvent(new Event('resize'));
+      expect(header.classList.contains('az-nav-tight')).toBe(false);
+
+      vi.spyOn(account, 'getBoundingClientRect').mockReturnValue(rect(600, 720));
+      window.dispatchEvent(new Event('resize'));
+      expect(header.classList.contains('az-nav-tight')).toBe(true);
+    } finally {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: origMatchMedia });
+    }
+  });
 });

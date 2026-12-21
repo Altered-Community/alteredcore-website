@@ -234,5 +234,16 @@ test.describe('Cards browser (/pages/cards) · unified cards & uniques', () => {
     }
     await expect(tiles).toHaveCount(1);
     await expect(tiles.first().getByRole('button', { name: /Gretel & Rust/ })).toBeVisible();
+
+    const thirdInput = await headerSearchInput();
+    await thirdInput.fill('   ');
+    await thirdInput.press('Enter');
+
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBeNull();
+    await expect(page).toHaveURL(/\/pages\/cards/);
+    if (compact) {
+      await expect(page.locator('#ac-mobile-menu')).toBeHidden();
+    }
+    await expect(tiles).toHaveCount(6);
   });
 });

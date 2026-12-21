@@ -371,6 +371,7 @@
     border-radius: var(--ac-radius-pill);
     background: var(--ac-header-control-bg);
     color: var(--ac-header-control-text);
+    text-overflow: ellipsis;
 
     &::placeholder {
       color: var(--ac-header-control-text);
@@ -379,7 +380,12 @@
 
     &:focus {
       border-color: var(--ac-header-control-border);
-      box-shadow: 0 0 0 2px var(--ac-header-focus);
+      box-shadow: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ac-header-focus);
+      outline-offset: 2px;
     }
   }
 
@@ -645,6 +651,7 @@
 
 .az-mm-search > .ac-input {
   height: var(--ac-control-lg);
+  text-overflow: ellipsis;
 }
 
 .az-mm-links {
