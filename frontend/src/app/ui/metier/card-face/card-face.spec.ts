@@ -1,8 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { effect, signal } from '@angular/core';
+import { of } from 'rxjs';
 import { vi } from 'vitest';
 import type { Card } from '../card-models';
 import { PrintedImageAvailability } from '../card-art/printed-image-availability';
+import { RICH_CARD_LOADER } from '../../rich-content/rich-card-loader';
+import { CommonCardBaselineService } from '../rendered-card/common-card-baseline.service';
 import { AcCardFace } from './card-face';
 
 const printedCard: Card = {
@@ -87,6 +90,42 @@ describe('AcCardFace', () => {
     fixture.componentRef.setInput('card', printedCard);
     fixture.detectChanges();
     await expect(fixture.componentInstance.captureBlob()).resolves.toBeNull();
+  });
+
+  it('resolves and passes the Common baseline to <ac-rendered-card> for an unprinted Rare', async () => {
+    const fanRare: Card = {
+      ...printedCard,
+      reference: 'FAN_SET_B_AX_01_R1',
+      rarity: { reference: 'RARE' },
+      mainCost: 3,
+      hasCommunityImages: false,
+    };
+    const fanCommon: Card = {
+      ...printedCard,
+      reference: 'FAN_SET_B_AX_01_C',
+      rarity: { reference: 'COMMON' },
+      mainCost: 2,
+    };
+    const loader = vi.fn(() => of(fanCommon));
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: RICH_CARD_LOADER, useValue: loader }],
+    });
+    TestBed.inject(CommonCardBaselineService).clear();
+
+    const fixture = TestBed.createComponent(AcCardFace);
+    fixture.componentRef.setInput('card', fanRare);
+    fixture.componentRef.setInput('locale', 'fr');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(loader).toHaveBeenCalledWith('FAN_SET_B_AX_01_C', 'fr');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('ac-rendered-card .ac-card-cost--main.is-rare-diff')).not.toBeNull();
+    expect(el.querySelector('ac-rendered-card .ac-card-cost--recall.is-rare-diff')).toBeNull();
+    fixture.destroy();
   });
 });
 

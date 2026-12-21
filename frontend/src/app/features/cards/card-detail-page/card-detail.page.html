@@ -43,7 +43,7 @@
               <ac-unique-card [card]="c" [locale]="cardLang()" [flavorText]="cardFlavorText()" [eager]="true" [decorative]="true" />
             } @else if (useLiveRenderer()) {
               @if (renderedCard(); as rc) {
-                <ac-rendered-card [card]="rc" [locale]="cardLang()" [eager]="true" [decorative]="true" />
+                <ac-rendered-card [card]="rc" [commonCard]="commonRenderedCard()" [locale]="cardLang()" [eager]="true" [decorative]="true" />
               }
             } @else {
               <ac-card-art #heroCardArt [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" (imageLoaded)="onHeroArtLoaded()" (imageMissing)="onHeroArtMissing()" />
@@ -227,7 +227,7 @@
                     >
                       <span class="card-print-art">
                         @if (siblingRenderedCard(item.print); as rc) {
-                          <ac-rendered-card [card]="rc" [locale]="cardLang()" [decorative]="true" />
+                          <ac-rendered-card [card]="rc" [commonCard]="commonRenderedCard()" [locale]="cardLang()" [decorative]="true" />
                         } @else {
                           <ac-card-art
                             [reference]="item.print.reference"
@@ -401,13 +401,13 @@
                     <span class="ac-badge"><ac-icon name="castle" [size]="14" /> <span i18n="@@cardDetail.landmarkSize">Repères</span> {{ heroLandmarkLimit(c) }}</span>
                   } @else if (isDeckable(c)) {
                     @if (c.mainCost !== null && c.mainCost !== undefined) {
-                      <span class="ac-badge" [attr.title]="mainCostLabel" [attr.aria-label]="mainCostLabel + ' ' + c.mainCost">
+                      <span class="ac-badge" [class.card-stat-gold]="rareStatDiffs().mainCost" [attr.title]="mainCostLabel" [attr.aria-label]="mainCostLabel + ' ' + c.mainCost">
                         <ac-icon name="fak fa-altered-h" [size]="14" />
                         <span>{{ c.mainCost }}</span>
                       </span>
                     }
                     @if (c.recallCost !== null && c.recallCost !== undefined) {
-                      <span class="ac-badge" [attr.title]="recallCostLabel" [attr.aria-label]="recallCostLabel + ' ' + c.recallCost">
+                      <span class="ac-badge" [class.card-stat-gold]="rareStatDiffs().recallCost" [attr.title]="recallCostLabel" [attr.aria-label]="recallCostLabel + ' ' + c.recallCost">
                         <ac-icon name="fak fa-altered-r" [size]="14" />
                         <span>{{ c.recallCost }}</span>
                       </span>
@@ -420,15 +420,15 @@
                   }
                   @let fPow = biomeStat(c, 'forest');
                   @if (fPow !== null) {
-                    <span class="ac-badge"><img [src]="biomeIcons.forest" i18n-alt="@@ui.terrain.forest" alt="Forêt" class="card-detail-badge-img" /> {{ fPow }}</span>
+                    <span class="ac-badge" [class.card-stat-gold]="rareStatDiffs().forest"><img [src]="biomeIcons.forest" i18n-alt="@@ui.terrain.forest" alt="Forêt" class="card-detail-badge-img" /> {{ fPow }}</span>
                   }
                   @let mPow = biomeStat(c, 'mountain');
                   @if (mPow !== null) {
-                    <span class="ac-badge"><img [src]="biomeIcons.mountain" i18n-alt="@@ui.terrain.mountain" alt="Montagne" class="card-detail-badge-img" /> {{ mPow }}</span>
+                    <span class="ac-badge" [class.card-stat-gold]="rareStatDiffs().mountain"><img [src]="biomeIcons.mountain" i18n-alt="@@ui.terrain.mountain" alt="Montagne" class="card-detail-badge-img" /> {{ mPow }}</span>
                   }
                   @let oPow = biomeStat(c, 'ocean');
                   @if (oPow !== null) {
-                    <span class="ac-badge"><img [src]="biomeIcons.ocean" i18n-alt="@@ui.terrain.ocean" alt="Océan" class="card-detail-badge-img" /> {{ oPow }}</span>
+                    <span class="ac-badge" [class.card-stat-gold]="rareStatDiffs().ocean"><img [src]="biomeIcons.ocean" i18n-alt="@@ui.terrain.ocean" alt="Océan" class="card-detail-badge-img" /> {{ oPow }}</span>
                   }
                 </div>
 

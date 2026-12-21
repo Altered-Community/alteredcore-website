@@ -2463,4 +2463,155 @@ describe('CardDetailPage', () => {
     );
     fixture.destroy();
   });
+
+  it('highlights Rare-vs-Common stat and effect divergences on live render and detail panel without #...# markers', async () => {
+    const commonCard: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Élémentaire de Kélon' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainCost: 2,
+      recallCost: 2,
+      forestPower: 1,
+      mountainPower: 3,
+      oceanPower: 3,
+      mainEffect: { fr: '{H} Mettez une carte de votre main en Réserve.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const rareCard: Card = {
+      ...commonCard,
+      reference: 'ALT_CORE_B_AX_04_R1',
+      rarity: { reference: 'RARE' },
+      mainCost: 3,
+      forestPower: 2,
+      mainEffect: { fr: '{H} Vous pouvez mettre une carte de votre main en Réserve.' },
+    };
+
+    const byReference = vi.fn((ref: string) => of(ref === rareCard.reference ? rareCard : commonCard));
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference,
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () => of([]),
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: of(convertToParamMap({ ref: rareCard.reference, card_lang: 'fr', reminders: 'expert' })),
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 10));
+    fixture.detectChanges();
+
+    expect(byReference).toHaveBeenCalledWith('ALT_CORE_B_AX_04_C', 'fr');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('ac-rendered-card .ac-card-cost--main.is-rare-diff')).not.toBeNull();
+    expect(el.querySelector('ac-rendered-card .ac-card-cost--recall.is-rare-diff')).toBeNull();
+    expect(el.querySelector('ac-rendered-card .ac-card-biome-row--f.is-rare-diff')).not.toBeNull();
+    expect(el.querySelector('ac-rendered-card .ac-card-effects .gold')?.textContent).toContain('Vous pouvez mettre');
+    expect(el.querySelector('.card-stats-row [title="Main"]')?.classList.contains('card-stat-gold')).toBe(true);
+    expect(el.querySelector('.card-stats-row [title="Réserve"]')?.classList.contains('card-stat-gold')).toBe(false);
+    expect(el.querySelector('.card-effect-gold')?.textContent).toContain('Vous pouvez mettre');
+    fixture.destroy();
+  });
+
+  it('uses the hero Common card directly for unprinted Rare sibling live renders without extra baseline fetch', async () => {
+    const commonHero: Card = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: { fr: 'Élémentaire de Kélon' },
+      faction: { code: 'AX', name: 'Axiom' },
+      rarity: { reference: 'COMMON' },
+      cardType: { reference: 'CHARACTER', name: { fr: 'Personnage' } },
+      mainCost: 2,
+      recallCost: 2,
+      forestPower: 1,
+      mountainPower: 3,
+      oceanPower: 3,
+      mainEffect: { fr: '{H} Mettez une carte en Réserve.' },
+      set: { reference: 'CORE', name: 'Beyond the Gates' },
+    };
+    const rareSibling: Card = {
+      ...commonHero,
+      reference: 'ALT_CORE_B_AX_04_R1',
+      rarity: { reference: 'RARE' },
+      mainCost: 3,
+    };
+    const byReference = vi.fn((ref: string) => of(ref === rareSibling.reference ? rareSibling : commonHero));
+
+    TestBed.configureTestingModule({
+      imports: [CardDetailPage],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: FormatsService, useValue: emptyFormatsStub },
+        { provide: DOCUMENT, useValue: document },
+        {
+          provide: CardCatalogService,
+          useValue: {
+            byReference,
+            groupDetails: () => of({ rulings: [], lore: [], prints: [] }),
+            siblingPrints: () =>
+              of([
+                { reference: commonHero.reference, rarity: { reference: 'COMMON' }, set: { reference: 'CORE' } },
+                { reference: rareSibling.reference, rarity: { reference: 'RARE' }, set: { reference: 'CORE' } },
+              ]),
+          },
+        },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            queryParamMap: of(convertToParamMap({ ref: commonHero.reference, card_lang: 'fr' })),
+          },
+        },
+      ],
+    });
+
+    const fixture = TestBed.createComponent(CardDetailPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 10));
+    fixture.detectChanges();
+
+    // Open Éditions & Variantes tab and trigger missing art on Rare sibling.
+    const tabs = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    tabs.find((t) => t.textContent?.includes('Éditions'))?.click();
+    fixture.detectChanges();
+    const sibImgs = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLImageElement>('.card-prints-grid img'));
+    const rareImg = sibImgs.find((img) => img.getAttribute('src')?.includes('ALT_CORE_B_AX_04_R1'));
+    if (rareImg) {
+      for (let i = 0; i < 4; i++) {
+        rareImg.dispatchEvent(new Event('error'));
+        fixture.detectChanges();
+      }
+    }
+    await fixture.whenStable();
+    await new Promise((r) => setTimeout(r, 10));
+    fixture.detectChanges();
+
+    expect(byReference).toHaveBeenCalledTimes(2);
+    expect(byReference).toHaveBeenCalledWith('ALT_CORE_B_AX_04_C', 'fr');
+    expect(byReference).toHaveBeenCalledWith('ALT_CORE_B_AX_04_R1', 'fr', 'expert');
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.card-prints-grid ac-rendered-card .ac-card-cost--main.is-rare-diff'),
+    ).not.toBeNull();
+    fixture.destroy();
+  });
 });

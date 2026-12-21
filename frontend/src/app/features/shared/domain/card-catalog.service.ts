@@ -1,8 +1,9 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { Observable, catchError, finalize, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, throwError, toArray } from 'rxjs';
+import { Observable, catchError, finalize, forkJoin, from, map, mergeMap, of, shareReplay, switchMap, tap, throwError, toArray } from 'rxjs';
 import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { CommonCardBaselineService } from '../../../ui/metier/rendered-card/common-card-baseline.service';
 import { LruCache } from '../../../core/lru-cache';
 import type { AbilityRef } from './card-filters';
 import { type CardSuggestion, looksLikeCollectorNumber, looksLikeReference, toSuggestions } from './card-suggestions';
@@ -192,6 +193,7 @@ interface CardGroupsDetailsResponse {
 export class CardCatalogService {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly commonBaseline = inject(CommonCardBaselineService);
 
   get baseUrl(): string {
     return this.bootstrap.uniquesApiUrl();
@@ -252,6 +254,7 @@ export class CardCatalogService {
     const page$ = this.http.get<SearchResponse>(`${this.baseUrl}/api/v2/search`, { params: hp }).pipe(
       map((body): CardCollection => {
         const member = (body.cards ?? []).map(toCard);
+        this.commonBaseline.seedMany(member);
         const totalItems = body.iter?.total ?? member.length;
         const lastPage = Math.max(1, Math.ceil(totalItems / Math.max(1, limit)));
         return { member, totalItems, currentPage: page, itemsPerPage: limit, lastPage };
@@ -278,6 +281,7 @@ export class CardCatalogService {
     const inFlight = this.byReferenceInFlight.get(key);
     if (inFlight) return inFlight;
     const request$ = this.fetchByReference(norm, locale, reminders).pipe(
+      tap((card) => this.commonBaseline.seed(card, locale)),
       finalize(() => this.byReferenceInFlight.delete(key)),
       shareReplay({ bufferSize: 1, refCount: true }),
     );
@@ -330,6 +334,7 @@ export class CardCatalogService {
         );
       }),
       catchError(() => this.batchFromLegacy(refs, locale)),
+      tap((cards) => this.commonBaseline.seedMany(cards, locale)),
     );
   }
 
@@ -673,6 +678,7 @@ export class CardCatalogService {
 
     const page$ = this.http.get<CardCollection | Card[]>(`${this.legacyBaseUrl}/api/cards`, { params: hp }).pipe(
       map(normalizeCollection),
+      tap((col) => this.commonBaseline.seedMany(col.member, params.locale)),
       catchError((err: unknown) => {
         this.legacyCache.delete(key);
         return throwError(() => err);

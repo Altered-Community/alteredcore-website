@@ -68,6 +68,55 @@ describe('AcRenderedCard', () => {
     fixture.destroy();
   });
 
+  it('highlights Rare-vs-Common stat and effect divergences in gold when commonCard is provided', () => {
+    TestBed.configureTestingModule({
+      imports: [AcRenderedCard],
+      providers: [{ provide: DOCUMENT, useValue: document }],
+    });
+
+    const fixture = TestBed.createComponent(AcRenderedCard);
+    const commonCard: CardRenderData = {
+      reference: 'ALT_CORE_B_AX_04_C',
+      name: 'Élémentaire de Kélon',
+      faction: { code: 'AX', name: 'Axiom' },
+      cardType: { reference: 'CHARACTER', name: 'Personnage' },
+      rarity: { reference: 'COMMON' },
+      mainCost: 2,
+      recallCost: 2,
+      forestPower: 1,
+      mountainPower: 3,
+      oceanPower: 3,
+      mainEffect: '{H} Mettez une carte de votre main en Réserve.',
+    };
+    const rareCard: CardRenderData = {
+      ...commonCard,
+      reference: 'ALT_CORE_B_AX_04_R1',
+      rarity: { reference: 'RARE' },
+      mainCost: 3,
+      forestPower: 2,
+      mainEffect: '{H} Vous pouvez mettre une carte de votre main en Réserve.',
+    };
+
+    fixture.componentRef.setInput('card', rareCard);
+    fixture.componentRef.setInput('locale', 'fr');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.is-rare-diff')).toBeNull();
+    expect(host.querySelector('.ac-card-effects .gold')).toBeNull();
+
+    fixture.componentRef.setInput('commonCard', commonCard);
+    fixture.detectChanges();
+
+    expect(host.querySelector('.ac-card-cost--main')?.classList.contains('is-rare-diff')).toBe(true);
+    expect(host.querySelector('.ac-card-cost--recall')?.classList.contains('is-rare-diff')).toBe(false);
+    expect(host.querySelector('.ac-card-biome-row--f')?.classList.contains('is-rare-diff')).toBe(true);
+    expect(host.querySelector('.ac-card-biome-row--m')?.classList.contains('is-rare-diff')).toBe(false);
+    expect(host.querySelector('.ac-card-effects .gold')?.textContent).toContain('Vous pouvez mettre');
+
+    fixture.destroy();
+  });
+
   it('rejects reference-only placeholders in canLiveRenderCard', () => {
     expect(canLiveRenderCard({ reference: 'ALT_ALIZE_B_LY_39_E', name: 'ALT_ALIZE_B_LY_39_E' })).toBe(false);
     expect(

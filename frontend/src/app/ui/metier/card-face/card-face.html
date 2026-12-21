@@ -10,6 +10,7 @@
 } @else if (renderedCard(); as renderData) {
   <ac-rendered-card
     [card]="renderData"
+    [commonCard]="resolvedCommonCard()"
     [locale]="effectiveLocale()"
     [eager]="eager()"
     [decorative]="decorative()"
