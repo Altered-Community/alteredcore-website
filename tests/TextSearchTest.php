@@ -9,6 +9,8 @@ assertSame('aether', acNormalizeSearchText('Æther'), 'folds ae ligature');
 assertSame('grosser bwa', acNormalizeSearchText('Großer Bwa'), 'folds lowercase eszett');
 assertSame('grosser bwa', acNormalizeSearchText('GROẞER BWA'), 'folds uppercase sharp S (ẞ)');
 assertSame('soren lodz dorde thor stefan', acNormalizeSearchText('Søren Łódź Đorđe Þór Ștefan'), 'folds non-NFD Latin letters and Romanian comma-below');
+assertSame('cafe final', acNormalizeSearchText('café ﬁnal'), 'folds fi ligature and accent');
+assertSame('петр αλφα', acNormalizeSearchText('Пётр άλφα'), 'strips Greek/Cyrillic diacritics like PostgreSQL unaccent');
 assertSame('', acNormalizeSearchText("\u{0301}"), 'strips lone combining mark to empty');
 
 assertSame(['elementaire'], acParseSearchTerms("Élémentaire ELEMENTAIRE elementaire \u{0301}"), 'deduplicates terms and drops empty combining tokens');

@@ -1,3 +1,5 @@
+import asciiFolder from 'fold-to-ascii';
+
 const COMBINING_MARKS = /\p{Mn}/gu;
 
 export const MAX_SEARCH_TERMS = 10;
@@ -9,26 +11,12 @@ export interface TextFilter {
 }
 
 /**
- * Folds case, Unicode diacritics, common ligatures (`œ`/`æ`/`ß`/`ẞ`), non-NFD Latin letters
- * (`ø`/`ł`/`đ`/`ð`/`ħ`/`ı`/`ŧ`/`þ`), and curly apostrophes into a comparable search string
- * (`Élémentaire de Kélon` → `elementaire de kelon`, `GROẞER` → `grosser`, `Cœur` → `coeur`).
+ * Folds case, Unicode diacritics (NFC and NFD), ligatures (`œ`/`æ`/`ß`/`ẞ`), non-NFD Latin
+ * letters (`ø`/`ł`/`đ`/`ð`/`ħ`/`ı`/`ŧ`/`þ`/`ș`), and curly apostrophes using Apache Lucene's
+ * ASCIIFoldingFilter (`fold-to-ascii`).
  */
 export function normalizeSearch(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/[’‘]/g, "'")
-    .replace(/æ/g, 'ae')
-    .replace(/œ/g, 'oe')
-    .replace(/ß/g, 'ss')
-    .replace(/þ/g, 'th')
-    .replace(/ø/g, 'o')
-    .replace(/[łŀ]/g, 'l')
-    .replace(/[đð]/g, 'd')
-    .replace(/ħ/g, 'h')
-    .replace(/ı/g, 'i')
-    .replace(/ŧ/g, 't')
-    .normalize('NFD')
-    .replace(COMBINING_MARKS, '');
+  return asciiFolder.foldMaintaining(s.normalize('NFD').replace(COMBINING_MARKS, '')).toLowerCase();
 }
 
 const EMPTY_FILTER: TextFilter = {

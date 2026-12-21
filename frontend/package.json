@@ -25,6 +25,7 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "fold-to-ascii": "5.0.1",
     "html-to-image": "^1.11.13",
     "jsqr": "^1.4.0",
     "qrcode-generator": "^2.0.4",

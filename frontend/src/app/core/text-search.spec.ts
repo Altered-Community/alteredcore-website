@@ -11,6 +11,8 @@ describe('text-search', () => {
     expect(normalizeSearch('Großer Bwa')).toBe('grosser bwa');
     expect(normalizeSearch('GROẞER BWA')).toBe('grosser bwa');
     expect(normalizeSearch('Søren Łódź Đorđe Þór Ștefan')).toBe('soren lodz dorde thor stefan');
+    expect(normalizeSearch('café ﬁnal')).toBe('cafe final');
+    expect(normalizeSearch('Пётр άλφα')).toBe('петр αλφα');
   });
 
   it('matches case-insensitively, accent-insensitively, and across multiple terms', () => {

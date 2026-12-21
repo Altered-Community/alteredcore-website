@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y \
         libjpeg62-turbo-dev \
         libwebp-dev \
         libfreetype6-dev \
+        libicu-dev \
         libonig-dev \
         libzip-dev \
     && docker-php-ext-configure gd \
@@ -14,6 +15,7 @@ RUN apt-get update && apt-get install -y \
     && docker-php-ext-install \
         pdo_mysql \
         gd \
+        intl \
         mbstring \
         opcache \
         zip \
