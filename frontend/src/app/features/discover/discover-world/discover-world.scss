@@ -1,0 +1,82 @@
+@use '../discover-shared' as shared;
+
+:host { display: block; }
+
+@include shared.lead;
+@include shared.chips-and-panel('.discover-world');
+
+[data-faction='intro']  { --discover-faction: var(--ac-color-primary); }
+[data-faction='axiom']  { --discover-faction: var(--ac-faction-axiom); }
+[data-faction='bravos'] { --discover-faction: var(--ac-faction-bravos); }
+[data-faction='lyra']   { --discover-faction: var(--ac-faction-lyra); }
+[data-faction='muna']   { --discover-faction: var(--ac-faction-muna); }
+[data-faction='ordis']  { --discover-faction: var(--ac-faction-ordis); }
+[data-faction='yzmir']  { --discover-faction: var(--ac-faction-yzmir); }
+
+.discover-chips { grid-template-columns: repeat(4, 1fr); }
+.discover-chip__icon, .discover-chip__logo { width: var(--ac-space-8); height: var(--ac-space-8); }
+.discover-chip__icon { display: grid; place-items: center; font-size: var(--ac-space-6); line-height: 1; color: var(--discover-faction); }
+.discover-chip__logo { object-fit: contain; }
+
+.discover-world ::ng-deep .discover-world__link,
+.discover-world__link {
+  @include shared.inline-link;
+  margin-top: var(--ac-space-6);
+}
+
+.discover-set { flex: 1 1 24rem; max-width: 50rem; align-self: center; margin: 0; }
+.discover-set__img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--ac-radius-lg);
+  background: var(--ac-color-track);
+  transition: opacity var(--ac-duration-base);
+}
+.discover-set__caption, .discover-art__credit {
+  @include shared.muted-small;
+  margin-top: var(--ac-space-1-5);
+  text-align: center;
+}
+.discover-art__credit:empty { display: none; }
+
+.discover-faction__art {
+  --discover-art-max: 18.75rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(7rem, 1fr));
+  gap: var(--ac-space-3);
+  align-items: start;
+  align-self: center;
+  flex: 1 1 18rem;
+  max-width: calc(2 * var(--discover-art-max) + var(--ac-space-3));
+}
+.discover-art { min-width: 0; margin: 0; }
+.discover-art__frame { aspect-ratio: 63 / 88; border-radius: var(--ac-radius-md); background: var(--ac-color-track); overflow: hidden; }
+.discover-art__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity var(--ac-duration-base);
+}
+.ac-skeleton .discover-art__img,
+.discover-art__img.is-changing,
+.discover-set__img.is-changing { opacity: 0; }
+.discover-world__human { font: var(--ac-font-prose); margin: var(--ac-space-5) 0 0; }
+.discover-world__links { display: flex; flex-wrap: wrap; gap: var(--ac-space-1) var(--ac-space-5); margin: 0; }
+
+@media (hover: hover) {
+  .discover-world ::ng-deep .discover-faction__link:hover,
+  .discover-world ::ng-deep .discover-world__link:hover,
+  .discover-world__link:hover { text-decoration: underline; }
+  .discover-chip:hover { background: color-mix(in srgb, var(--discover-faction) 10%, var(--ac-color-surface)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discover-art__img, .discover-set__img { transition: none; }
+}
+
+@media (min-width: 1200px) {
+  .discover-chips { grid-template-columns: repeat(7, 1fr); }
+}

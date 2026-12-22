@@ -1,0 +1,35 @@
+.content-page {
+  min-width: 0;
+}
+
+.content-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--ac-space-4);
+}
+
+.content-header__title {
+  margin-bottom: 0;
+}
+
+.content-title {
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.content-body {
+  font: var(--ac-font-prose);
+  line-height: 1.75;
+  color: var(--ac-color-text-2);
+  min-width: 0;
+}
+
+.content-body :where(ac-rich-content > .container, ac-rich-content > .container-fluid) {
+  padding-inline: 0;
+}
+
+.content-skeleton {
+  height: 260px;
+}

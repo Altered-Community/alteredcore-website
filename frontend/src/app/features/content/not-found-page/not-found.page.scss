@@ -1,0 +1,12 @@
+.not-found-page {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--ac-space-4);
+  padding-block: var(--ac-space-12);
+}
+
+.not-found-code {
+  font: var(--ac-font-display);
+  color: var(--ac-color-text-disabled);
+}
