@@ -338,9 +338,19 @@ final class AuthSessionManager
 
         $db = ($this->dbProvider)();
         if ($db) {
+            // The epoch starts anew when nobody was signed in (logout, expiry, forced logout) and
+            // otherwise stays, so signing in on a second device keeps the first one remembered.
+            // It is assigned first: MySQL reads kc_refresh_token as it was before this UPDATE.
             $db->prepare(($this->sqlRewriter)(
-                "UPDATE {users} SET kc_refresh_token = :rt, kc_token_expiry = :exp WHERE id = :id"
-            ))->execute([':rt' => $encrypted, ':exp' => $rtExp, ':id' => $userId]);
+                "UPDATE {users} SET kc_remember_epoch = IF(kc_refresh_token IS NULL OR kc_remember_epoch IS NULL, :epoch, kc_remember_epoch),
+                        kc_refresh_token = :rt, kc_token_expiry = :exp
+                 WHERE id = :id"
+            ))->execute([
+                ':epoch' => bin2hex(random_bytes(16)),
+                ':rt'    => $encrypted,
+                ':exp'   => $rtExp,
+                ':id'    => $userId,
+            ]);
         }
         $this->userTokenRowCache[$userId] = [
             'kc_refresh_token' => $encrypted,
@@ -427,13 +437,10 @@ final class AuthSessionManager
             $this->clearKcSession();
             return ['ok' => false];
         }
-        if ($expectedRtf !== null) {
-            $actualRtf = $this->rememberTokenFingerprint((string)$user['kc_refresh_token']);
-            if ($expectedRtf === '' || $actualRtf === '' || !hash_equals($actualRtf, $expectedRtf)) {
-                // Only clear the caller's stale/replayed cookie; never drop the user's active DB token.
-                $this->clearKcSession();
-                return ['ok' => false];
-            }
+        if ($expectedRtf !== null && !$this->rememberFingerprintIsCurrent($userId, $expectedRtf)) {
+            // Only clear the caller's stale/replayed cookie; never drop the user's active DB token.
+            $this->clearKcSession();
+            return ['ok' => false];
         }
 
         $rtExp = (int)($user['kc_token_expiry'] ?? 0);
@@ -498,46 +505,56 @@ final class AuthSessionManager
     // ── Remember Cookie & Session Restoration ───────────────────────────────
 
     /**
-     * Keyed HMAC-SHA256 fingerprint of a persisted encrypted `kc_refresh_token` value.
-     * Because AES-256-GCM uses a fresh random 12-byte nonce on every `saveTokens()` write,
-     * logout + relogin always produces a distinct fingerprint and invalidates prior cookies.
+     * Keyed HMAC-SHA256 fingerprint of the user's `kc_remember_epoch`, or '' when nobody is
+     * signed in. Every device signed in since the last logout shares the epoch; logout + relogin
+     * draws a new one (see `saveTokens()`) and thereby invalidates all earlier cookies.
      */
-    public function rememberTokenFingerprint(string $storedRefreshToken): string
+    private function currentRememberFingerprint(int $userId): string
     {
         $keyMaterial = (string)$this->cfg('ENCRYPTION_KEY', '');
-        if ($storedRefreshToken === '' || $keyMaterial === '') {
+        if ($keyMaterial === '') {
+            return '';
+        }
+        try {
+            $db = ($this->dbProvider)();
+            if (!$db) {
+                return '';
+            }
+            $stmt = $db->prepare(($this->sqlRewriter)(
+                "SELECT kc_remember_epoch FROM {users} WHERE id = :id AND kc_refresh_token IS NOT NULL LIMIT 1"
+            ));
+            $stmt->execute([':id' => $userId]);
+            $row = $stmt->fetch();
+        } catch (Throwable $e) {
+            error_log('[auth-session] could not read the remember epoch: ' . $e->getMessage());
+            return '';
+        }
+        $epoch = is_array($row) ? (string)($row['kc_remember_epoch'] ?? '') : '';
+        if ($epoch === '') {
             return '';
         }
         $macKey = hash('sha256', 'kc-remember-fp:' . $keyMaterial, true);
-        return hash_hmac('sha256', $storedRefreshToken, $macKey);
+        return hash_hmac('sha256', $epoch, $macKey);
     }
 
-    public function setRememberCookie(int $userId, ?string $storedRefreshToken = null): void
+    /** Whether a `kc_remember` cookie carrying this fingerprint was issued since the last logout. */
+    public function rememberFingerprintIsCurrent(int $userId, string $fingerprint): bool
+    {
+        $current = $this->currentRememberFingerprint($userId);
+        return $current !== '' && hash_equals($current, $fingerprint);
+    }
+
+    public function setRememberCookie(int $userId): void
     {
         $cookies        = &$this->cookies();
         $globalLogoutAt = is_scalar($cookies['ac_global_logout'] ?? null) ? (int)$cookies['ac_global_logout'] : 0;
         $issuedAt       = max($this->now(), $globalLogoutAt + 1);
         $expires        = $issuedAt + self::REMEMBER_TTL_SECS;
 
-        $storedRt = $storedRefreshToken;
-        if ($storedRt === null) {
-            $cached = $this->userTokenRowCache[$userId] ?? null;
-            if (is_array($cached) && is_string($cached['kc_refresh_token'] ?? null)) {
-                $storedRt = $cached['kc_refresh_token'];
-            } else {
-                $row = $this->loadUserTokenRow($userId, false);
-                $storedRt = is_array($row) && is_string($row['kc_refresh_token'] ?? null)
-                    ? $row['kc_refresh_token']
-                    : '';
-            }
-        }
-
         $payload = ['uid' => $userId, 'exp' => $expires, 'iat' => $issuedAt];
-        if ($storedRt !== '') {
-            $fp = $this->rememberTokenFingerprint($storedRt);
-            if ($fp !== '') {
-                $payload['rtf'] = $fp;
-            }
+        $fp      = $this->currentRememberFingerprint($userId);
+        if ($fp !== '') {
+            $payload['rtf'] = $fp;
         }
 
         $value = $this->encrypt((string)json_encode($payload));
