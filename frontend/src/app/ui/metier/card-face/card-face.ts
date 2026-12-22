@@ -1,10 +1,12 @@
-import { Component, computed, inject, input, linkedSignal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, untracked, viewChild } from '@angular/core';
+import type { CardRenderData } from '@ac/card-renderer';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { isUniqueReference } from '../card-art-urls';
 import { AcCardArt } from '../card-art/card-art';
 import { PrintedImageAvailability } from '../card-art/printed-image-availability';
 import type { Card } from '../card-models';
 import { canLiveRenderCard, toCardRenderData } from '../rendered-card/card-render-data';
+import { CommonCardBaselineService, isRareCard } from '../rendered-card/common-card-baseline.service';
 import { AcRenderedCard } from '../rendered-card/rendered-card';
 import { AcUniqueCard } from '../unique-card/unique-card';
 
@@ -22,6 +24,7 @@ import { AcUniqueCard } from '../unique-card/unique-card';
 })
 export class AcCardFace {
   private readonly printedImages = inject(PrintedImageAvailability);
+  private readonly commonBaseline = inject(CommonCardBaselineService);
   private readonly uniqueCard = viewChild(AcUniqueCard);
   private readonly renderedCardView = viewChild(AcRenderedCard);
   private readonly artView = viewChild(AcCardArt);
@@ -36,6 +39,8 @@ export class AcCardFace {
   readonly position = input('center');
   readonly sources = input<string[] | null>(null);
   readonly decorative = input<boolean | undefined>(undefined);
+  /** Optional explicit Common baseline for Rare-vs-Common gold diff highlighting. */
+  readonly commonCard = input<CardRenderData | null>(null);
   /** Enables background PNG snapshotting for Unique right-click copy (disable inside hover previews). */
   readonly snapshotEnabled = input(true);
 
@@ -68,6 +73,29 @@ export class AcCardFace {
       ? toCardRenderData(c, this.effectiveLocale(), { fallbackLocale: uiLocale(), flavorText: this.flavorText() })
       : null;
   });
+
+  protected readonly resolvedCommonCard = computed<CardRenderData | null>(() => {
+    const explicit = this.commonCard();
+    if (explicit) return explicit;
+    const rc = this.renderedCard();
+    if (!rc || !isRareCard(rc)) return null;
+    const locale = this.effectiveLocale();
+    const baseline = this.commonBaseline.get(rc.reference, locale);
+    return baseline ? toCardRenderData(baseline, locale, { fallbackLocale: uiLocale() }) : null;
+  });
+
+  constructor() {
+    effect(() => {
+      const rc = this.renderedCard();
+      const explicit = this.commonCard();
+      const locale = this.effectiveLocale();
+      if (rc && !explicit && isRareCard(rc)) {
+        untracked(() => {
+          void this.commonBaseline.ensure(rc.reference, locale);
+        });
+      }
+    });
+  }
 
   protected onArtLoaded(): void {
     this.printedImages.markAvailable(this.effectiveRef(), this.effectiveLocale(), this.imageOpts());

@@ -9,7 +9,7 @@ import {
   normalizeBgTransform,
   renderCardElement,
   selectFrameType
-} from "./chunk-O7Q3CI47.js";
+} from "./chunk-X2W6OCV6.js";
 import {
   ALL_CARD_LOCALES,
   CARD_FONT_MANIFEST,
@@ -417,4 +417,4 @@ export {
   exportCardImages,
   exportCardLocales
 };
-//# sourceMappingURL=chunk-KRCMQBZC.js.map
+//# sourceMappingURL=chunk-LJCUAE4G.js.map

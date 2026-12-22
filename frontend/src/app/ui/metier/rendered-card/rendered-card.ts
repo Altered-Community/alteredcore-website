@@ -31,6 +31,7 @@ export class AcRenderedCard implements OnDestroy {
   /** True when nested inside an interactive `<button>` so inner roles stay hidden from a11y trees. Auto-detected when unset. */
   readonly decorative = input<boolean | undefined>(undefined);
   readonly footerCredit = input<string>('Altered Fan Content');
+  readonly commonCard = input<CardRenderData | null>(null);
 
   protected readonly isDecorative = computed(() => {
     const explicit = this.decorative();
@@ -39,7 +40,7 @@ export class AcRenderedCard implements OnDestroy {
   });
 
   private readonly renderKey = computed(() =>
-    JSON.stringify([this.locale(), this.eager(), this.footerCredit(), this.card()]),
+    JSON.stringify([this.locale(), this.eager(), this.footerCredit(), this.card(), this.commonCard()]),
   );
 
   private activeHandle: RenderedCardHandle | null = null;
@@ -55,6 +56,7 @@ export class AcRenderedCard implements OnDestroy {
       const locale = this.locale();
       const eager = this.eager();
       const footerCredit = this.footerCredit();
+      const commonCard = this.commonCard();
 
       if (!container) return;
       if (this.activeHandle && this.activeRenderKey === key && this.activeStageEl === container) {
@@ -68,6 +70,7 @@ export class AcRenderedCard implements OnDestroy {
         locale,
         eager,
         footerCredit,
+        commonCard,
       });
       this.activeRenderKey = key;
       this.activeStageEl = container;

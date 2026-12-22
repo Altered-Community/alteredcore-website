@@ -3,6 +3,7 @@ git-manager.py
 .claude/
 docs/superpowers/
 logs/
+.deploy-maintenance
 data/tinymce_shortcodes.json.dist
 .idea/
 # Angular build cache (SPA front-ends built from the repo root)

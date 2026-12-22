@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS `{prefix}users` (
     `lang_pref`           VARCHAR(5)   DEFAULT NULL COMMENT 'en/fr/es/it/de, NULL = browser auto-detect',
     `kc_refresh_token`    TEXT         DEFAULT NULL COMMENT 'AES-256-GCM encrypted (v2: prefix, legacy CBC fallback)',
     `kc_token_expiry`     INT          NOT NULL DEFAULT 0 COMMENT '0 = offline token',
+    `kc_remember_epoch`   CHAR(32)     DEFAULT NULL COMMENT 'Random, renewed at the first sign-in after a logout; kc_remember cookies are bound to it',
     `created_at`          DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at`          DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     KEY `idx_users_local_remember` (`local_remember_token`),

@@ -132,11 +132,16 @@ if ($adminCount === 0) {
             ? AC_INIT_ADMIN_PASSWORD
             : '');
     $generated = false;
-    if ($initPw === '') {
+    if ($initPw === '' && !stream_isatty(STDERR)) {
+        // Unattended run (deploy job): its output lands in CI logs, where a password must not appear.
+        boot_log("WARNING: no super-admin exists and none was created. Set AC_INIT_ADMIN_PASSWORD in config.local.php and run sql/bootstrap.php again.");
+    } elseif ($initPw === '') {
         // 20 URL-safe random characters from 15 cryptographically secure random bytes.
         $initPw    = rtrim(strtr(base64_encode(random_bytes(15)), '+/', '-_'), '=');
         $generated = true;
     }
+}
+if ($adminCount === 0 && $initPw !== '') {
     $hash = password_hash($initPw, PASSWORD_DEFAULT);
     if (strlen($initPw) > 72 && (password_get_info($hash)['algoName'] ?? '') === 'bcrypt') {
         boot_log('WARNING: AC_INIT_ADMIN_PASSWORD exceeds bcrypt 72-byte limit and was truncated.');

@@ -33,6 +33,9 @@ final class FakeAuthDb
                 $db->userRow['kc_refresh_token'] = null;
                 $db->userRow['kc_token_expiry']  = 0;
             } elseif (isset($params[':rt'])) {
+                if (empty($db->userRow['kc_refresh_token']) || empty($db->userRow['kc_remember_epoch'])) {
+                    $db->userRow['kc_remember_epoch'] = $params[':epoch'];
+                }
                 $db->userRow['kc_refresh_token'] = $params[':rt'];
                 $db->userRow['kc_token_expiry']  = $params[':exp'] ?? 0;
             }

@@ -57,11 +57,11 @@ cd frontend && npm ci && npm run build
 AC_INIT_ADMIN_PASSWORD='your-strong-password' php sql/bootstrap.php
 ```
 
-`sql/schema.sql` no longer ships a default password hash. If `AC_INIT_ADMIN_PASSWORD` is omitted (neither set as an environment variable nor defined as a constant in `config.local.php`), `sql/bootstrap.php` generates a random 20-character URL-safe password and prints it once to `STDERR`.
+`sql/schema.sql` no longer ships a default password hash. If `AC_INIT_ADMIN_PASSWORD` is omitted (neither set as an environment variable nor defined as a constant in `config.local.php`), `sql/bootstrap.php` generates a random 20-character URL-safe password and prints it once to the terminal. Without a terminal (the deploy job, a redirected output) it never prints a password: it creates no account and asks for `AC_INIT_ADMIN_PASSWORD`.
 
 *(Without SSH/CLI access, substitute `{prefix}` in `sql/schema.sql` and import it manually — e.g. `sed 's/{prefix}//g' sql/schema.sql | mariadb -u alteredcore -p alteredcore` — then generate a bcrypt hash locally with `php -r "echo password_hash('your-strong-password', PASSWORD_BCRYPT);"` and insert the initial Super Admin row manually into `{prefix}users` with `is_admin = 1`, `group_id = 1`, `admin_username = 'admin'`, and `admin_password_hash = '<hash>'`.)*
 
-**4. Log in** — sign in as `admin` with the password supplied via `AC_INIT_ADMIN_PASSWORD`, printed once to `STDERR` by `sql/bootstrap.php`, or hashed manually above. Remove any temporary `AC_INIT_ADMIN_PASSWORD` constant from `config.local.php` and store or rotate the password after first login.
+**4. Log in** — sign in as `admin` with the password supplied via `AC_INIT_ADMIN_PASSWORD`, printed once by `sql/bootstrap.php`, or hashed manually above. Remove any temporary `AC_INIT_ADMIN_PASSWORD` constant from `config.local.php` and store or rotate the password after first login.
 
 **5. Apache** — `mod_rewrite` must be enabled and `AllowOverride All` set. If the site runs in a subdirectory, set `BASE_URL` in `config.local.php`:
 

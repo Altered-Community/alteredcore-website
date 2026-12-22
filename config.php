@@ -2,6 +2,25 @@
 // Shared constants tracked in git — no secrets here.
 // Instance-specific settings and secrets live in config.local.php (gitignored).
 // Copy config.local.php.example to config.local.php and fill in real values.
+
+// The deploy workflow puts this file on the server before it changes anything and removes it once the
+// migrations are done, so that no visitor runs new code on the old database or half of each version.
+// Command-line scripts (sql/bootstrap.php, sql/migrate.php) go on.
+if (PHP_SAPI !== 'cli' && is_file(__DIR__ . '/.deploy-maintenance')) {
+    http_response_code(503);
+    header('Retry-After: 120');
+    header('Cache-Control: no-store');
+    if (str_contains((string)($_SERVER['REQUEST_URI'] ?? ''), '/api/')) {
+        header('Content-Type: application/json; charset=utf-8');
+        exit('{"ok":false,"error":"The site is being updated."}');
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    exit('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        . '<meta http-equiv="refresh" content="60"><title>Altered Core</title></head><body>'
+        . '<p>The site is being updated and will be back in a few minutes.</p>'
+        . '<p lang="fr">Le site est en cours de mise à jour et revient dans quelques minutes.</p></body></html>');
+}
+
 require_once __DIR__ . '/config.local.php';
 
 // Fallback: reproduces the path every deployment already logged to before

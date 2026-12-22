@@ -1,5 +1,7 @@
+// After changing the comparison, run scripts/generate-official-gold.mjs again (see CONTRIBUTING.md).
 import { resolveRarityRef } from './frames';
 import { splitEffectRawLines } from './internal-utils';
+import { OFFICIAL_GOLD } from './official-gold';
 import { findReminderRanges } from './text';
 import type { CardRenderData } from './types';
 
@@ -8,7 +10,26 @@ const HASH_WRAPPED_RE = /^#.+#$/;
 const TOKEN_RE = /\[\[.*?\]\]|\[.*?\]|\{[A-Za-z0-9]\}|[^\s\[\]\{\}.,;:!?—•()]+|[.,;:!?—•()]+|\s+/g;
 const LEADING_PREFIX_RE = /^\s*(\{[A-Za-z]\}|•|\[{1,2}(?:Completed|Accomplie|Completada|Vollbracht|Eseguita)\]{1,2})/i;
 const PUNCT_ONLY_RE = /^[.,;:!?—]+$/;
-const SENTENCE_END_PUNCT_RE = /^[.!?]+$/;
+const CLOSING_PUNCT_RE = /^[.!?,]+$/;
+const KEYWORD_RE = /^\[.+\]$/;
+const WORD_RE = /^\p{L}{4,}$/u;
+/** `mettez` → `[vous pouvez] mettre` is a new wording, not an agreement. */
+const INFINITIVE_RE = /(?:er|ir|re)$/;
+const IMPERATIVE_RE = /ez$/;
+/**
+ * Verbs that move a card. When only the destination changes (`Return … to hand` → `Send … to Reserve`), the verb
+ * follows from it and is not printed in gold.
+ */
+const MOVE_VERB_RE = /^(?:returns?|sends?|r?envoyez|r?envoyer|r?envoie|devuelve|envía|tornare|manda)$/;
+/** A place a card can go to, and the short words that open it: `to Reserve`, `a la reserva`, `in die Reserve`. */
+const PLACE_RE = /^(?:reserve|réserve|reserva|riserva|hand|main|mano|deck|mazo|mazzo|mana)$/i;
+const PLACE_LINK_RE = /^(?:to|en|dans|votre|a|la|in|die|nella)$/i;
+/** A quantity: digits, `{4}`, `5+`, or a number word in one of the 5 print locales. */
+const QUANTITY_RE =
+  /^(?:\{[0-9x]\}|\d+\+?|one|two|three|four|five|six|seven|eight|nine|ten|un|une|deux|trois|quatre|cinq|sept|huit|neuf|dix|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|due|tre|quattro|cinque|sei|sette|otto|nove)$/i;
+/** Words that complete a quantity: `{4} or less`, `{2} de moins`, `{3} o más`. */
+const QUANTITY_LINK_RE = /^(?:or|ou|o|oder|de|di|en|in)$/i;
+const QUANTITY_BOUND_RE = /^(?:less|more|moins|plus|menos|más|weniger|mehr|meno|più)$/i;
 
 export interface RareStatDiffs {
   mainCost: boolean;
@@ -141,6 +162,20 @@ function normalizePrefix(prefix: string): string {
   return prefix.trim().replace(/^\[+|\]+$/g, '').toUpperCase();
 }
 
+/**
+ * Same word up to agreement or conjugation (`ciblé`/`ciblés`, `sacrifiez`/`sacrifie`, `return`/`send`).
+ * Equinox does not print these in gold: they only follow from the actual change.
+ */
+function isSameWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (!WORD_RE.test(a) || !WORD_RE.test(b)) return false;
+  if ((IMPERATIVE_RE.test(a) && INFINITIVE_RE.test(b)) || (INFINITIVE_RE.test(a) && IMPERATIVE_RE.test(b))) return false;
+  if (MOVE_VERB_RE.test(a) && MOVE_VERB_RE.test(b)) return true;
+  let k = 0;
+  while (k < a.length && k < b.length && a[k] === b[k]) k++;
+  return k >= 4 && a.length - k <= 2 && b.length - k <= 2;
+}
+
 function nonSpaceNormTokens(body: string): string[] {
   if (!body.trim()) return [];
   const out: string[] = [];
@@ -172,8 +207,95 @@ function wrapNonSpace(text: string): string {
   return `${text.slice(0, start)}#${text.slice(start, end)}#${text.slice(end)}`;
 }
 
-function highlightSingleLine(commonLine: string | null, rareLine: string): string {
+/**
+ * A changed quantity is printed in gold with what it counts: the whole `[Scout] {4}`, `{4} or less`, `3 boosts`.
+ * `words` are the non-space tokens of the line, `indices` their positions in `isDiff`.
+ */
+function extendQuantities(words: string[], indices: number[], isDiff: boolean[]): void {
+  for (let pos = 0; pos < words.length; pos++) {
+    if (!isDiff[indices[pos]] || !QUANTITY_RE.test(words[pos])) continue;
+    if (pos > 0 && KEYWORD_RE.test(words[pos - 1])) isDiff[indices[pos - 1]] = true;
+    const next = words[pos + 1];
+    if (next === undefined) continue;
+    if (QUANTITY_BOUND_RE.test(next)) {
+      isDiff[indices[pos + 1]] = true;
+    } else if (QUANTITY_LINK_RE.test(next) && QUANTITY_BOUND_RE.test(words[pos + 2] ?? '')) {
+      isDiff[indices[pos + 1]] = true;
+      isDiff[indices[pos + 2]] = true;
+    } else if (WORD_RE.test(next)) {
+      isDiff[indices[pos + 1]] = true;
+    }
+  }
+}
+
+/** Characters that carry gold offsets: the line without reminders nor spaces. */
+export function goldBody(line: string): string {
+  return stripReminders(line).replace(/\s+/g, '');
+}
+
+/**
+ * Key of a Rare line in `OFFICIAL_GOLD`: FNV-1a (32 bits) of its {@link goldBody}. The Common slot is part of the key of
+ * a line that is not marked the same way on every card.
+ */
+export function goldKey(body: string, commonSlot?: string): string {
+  let h = 0x811c9dc5;
+  for (const ch of normalizeToken(commonSlot === undefined ? body : `${body}|${goldBody(commonSlot)}`)) {
+    h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+let officialGold: Map<string, number[]> | null = null;
+
+function officialGoldOffsets(body: string, commonSlot: string): number[] | undefined {
+  officialGold ??= new Map(
+    OFFICIAL_GOLD.split(' ')
+      .filter(Boolean)
+      .map((entry) => {
+        const [key, offsets] = entry.split(':');
+        return [key, offsets ? offsets.split(',').map((n) => parseInt(n, 36)) : []];
+      }),
+  );
+  const offsets = officialGold.get(goldKey(body, commonSlot)) ?? officialGold.get(goldKey(body));
+  return offsets && (offsets.at(-1) ?? 0) <= body.length ? offsets : undefined;
+}
+
+/** Wraps the `[start, end, start, end, …]` ranges (offsets in {@link goldBody}) of a line with `#`. */
+function wrapGoldOffsets(line: string, offsets: number[]): string {
+  let out = '';
+  let pos = 0;
+  let next = 0;
+  for (const seg of splitReminderSegments(line)) {
+    if (seg.isReminder) {
+      // A reminder is never gold: close the run before it, reopen it after.
+      out += next % 2 ? `#${seg.text}#` : seg.text;
+      continue;
+    }
+    for (const ch of seg.text) {
+      if (/\s/.test(ch)) {
+        out += ch;
+        continue;
+      }
+      if (next % 2 === 0 && pos === offsets[next]) {
+        out += '#';
+        next++;
+      }
+      out += ch;
+      pos += ch.length;
+      if (next % 2 === 1 && pos === offsets[next]) {
+        out += '#';
+        next++;
+      }
+    }
+  }
+  return out;
+}
+
+function highlightSingleLine(commonLine: string | null, rareLine: string, commonSlot: string): string {
   if (!rareLine.trim() || rareLine.includes('#')) return rareLine;
+
+  const official = officialGoldOffsets(goldBody(rareLine), commonSlot);
+  if (official) return wrapGoldOffsets(rareLine, official);
 
   const segments = splitReminderSegments(rareLine);
   if (commonLine === null) {
@@ -205,7 +327,7 @@ function highlightSingleLine(commonLine: string | null, rareLine: string): strin
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(mCount + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) {
     for (let j = mCount - 1; j >= 0; j--) {
-      dp[i][j] = commonTokens[i] === rareNorm[j]
+      dp[i][j] = isSameWord(commonTokens[i], rareNorm[j])
         ? dp[i + 1][j + 1] + 1
         : Math.max(dp[i + 1][j], dp[i][j + 1]);
     }
@@ -215,7 +337,7 @@ function highlightSingleLine(commonLine: string | null, rareLine: string): strin
   let i = 0;
   let j = 0;
   while (i < n && j < mCount) {
-    if (commonTokens[i] === rareNorm[j]) {
+    if (isSameWord(commonTokens[i], rareNorm[j])) {
       matchedRare[wordIndices[j]] = true;
       i++;
       j++;
@@ -250,34 +372,29 @@ function highlightSingleLine(commonLine: string | null, rareLine: string): strin
     }
   }
 
-  // Absorb trailing sentence-ending punctuation when everything before it (except optional leading trigger) is highlighted.
-  if (wordIndices.length > 1) {
-    const lastIdx = wordIndices[wordIndices.length - 1];
-    const prevIdx = wordIndices[wordIndices.length - 2];
+  extendQuantities(wordIndices.map((idx) => bodyTokens[idx].text), wordIndices, isDiff);
+
+  // The preposition is part of a changed destination: `to Reserve`, `a la reserva`.
+  for (let pos = 1; pos < wordIndices.length; pos++) {
+    const idx = wordIndices[pos];
+    if (!isDiff[idx] || !PLACE_RE.test(bodyTokens[idx].text)) continue;
+    for (let k = pos - 1; k >= 0 && PLACE_LINK_RE.test(bodyTokens[wordIndices[k]].text); k--) {
+      if (bodyTokens[wordIndices[k]].segIndex !== bodyTokens[idx].segIndex) break;
+      isDiff[wordIndices[k]] = true;
+    }
+  }
+
+  // Punctuation closing a highlighted phrase is printed in the same colour.
+  for (let pos = 1; pos < wordIndices.length; pos++) {
+    const idx = wordIndices[pos];
+    const prevIdx = wordIndices[pos - 1];
     if (
-      !isDiff[lastIdx] &&
+      !isDiff[idx] &&
       isDiff[prevIdx] &&
-      bodyTokens[lastIdx].segIndex === bodyTokens[prevIdx].segIndex &&
-      SENTENCE_END_PUNCT_RE.test(bodyTokens[lastIdx].text)
+      bodyTokens[idx].segIndex === bodyTokens[prevIdx].segIndex &&
+      CLOSING_PUNCT_RE.test(bodyTokens[idx].text)
     ) {
-      let firstUnchanged = -1;
-      let allAfterLeadDiff = true;
-      for (let pos = 0; pos < wordIndices.length - 1; pos++) {
-        if (!isDiff[wordIndices[pos]]) {
-          if (pos === 0 && LEADING_PREFIX_RE.test(bodyTokens[wordIndices[pos]].text)) {
-            firstUnchanged = pos;
-            continue;
-          }
-          if (pos === 1 && firstUnchanged === 0 && PUNCT_ONLY_RE.test(bodyTokens[wordIndices[pos]].text)) {
-            continue;
-          }
-          allAfterLeadDiff = false;
-          break;
-        }
-      }
-      if (allAfterLeadDiff) {
-        isDiff[lastIdx] = true;
-      }
+      isDiff[idx] = true;
     }
   }
 
@@ -322,6 +439,8 @@ function highlightSingleLine(commonLine: string | null, rareLine: string): strin
  * Highlights divergences in a Rare card's effect slot relative to the family's Common card slot
  * using Equinox's `#...#` markup. Already-marked inputs (`#`) are returned unchanged, and
  * parenthetical rules reminders `(…)` are never highlighted.
+ *
+ * Lines known to be printed otherwise than this comparison guesses take their zones from `OFFICIAL_GOLD`.
  */
 export function highlightRareEffectDiff(
   commonSlot: string | null | undefined,
@@ -399,7 +518,7 @@ export function highlightRareEffectDiff(
   return rareLines
     .map((rl, ri) => {
       const ci = matched.get(ri);
-      return highlightSingleLine(ci !== undefined ? commonLines[ci] : null, rl);
+      return highlightSingleLine(ci !== undefined ? commonLines[ci] : null, rl, commonLines.join('\n'));
     })
     .join('\n');
 }

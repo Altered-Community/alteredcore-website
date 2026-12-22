@@ -64,7 +64,7 @@ $extractFnDef = static function (string $src, string $fnName): string {
 
 $functionsSrc = (string)file_get_contents($rootDir . '/includes/functions.php');
 
-// ── 1. RAA-001: kc_remember bound to revocable kc_refresh_token fingerprint ──
+// ── 1. RAA-001: kc_remember bound to a per-user epoch that logout revokes ──
 
 $secKey = str_repeat('k', 32);
 $secNow = 1750000000;
@@ -89,6 +89,9 @@ $makeDb = static function (?string $encRt) use ($secNow): object {
                         $this->self->row['kc_refresh_token'] = null;
                         $this->self->row['kc_token_expiry'] = 0;
                     } elseif (isset($params[':rt'])) {
+                        if (empty($this->self->row['kc_refresh_token']) || empty($this->self->row['kc_remember_epoch'])) {
+                            $this->self->row['kc_remember_epoch'] = $params[':epoch'];
+                        }
                         $this->self->row['kc_refresh_token'] = $params[':rt'];
                         $this->self->row['kc_token_expiry'] = $params[':exp'] ?? 0;
                     }
@@ -120,7 +123,7 @@ $mgrInit->saveTokens(10, ['access_token' => 'at-1', 'expires_in' => 300, 'refres
 $mgrInit->setRememberCookie(10);
 $stolenCookie = $cInit['kc_remember'];
 
-// Victim logs out (DB token nulled) and logs back in (even with the same plaintext RT, new GCM nonce => new ciphertext & fingerprint).
+// Victim logs out (DB token nulled) and logs back in (even with the same plaintext RT, a new epoch is drawn).
 $replayDb->row['kc_refresh_token'] = null;
 $mgrInit->saveTokens(10, ['access_token' => 'at-2', 'expires_in' => 300, 'refresh_token' => 'same-rt-value']);
 $victimCurrentRt = $replayDb->row['kc_refresh_token'];
@@ -197,6 +200,13 @@ assertSame(false, isset($sVictim['csrf_token']), 'RAA-029: restoreKcSession clea
 assertSame(false, isset($sVictim['admin_logged_in']), 'RAA-029: restoreKcSession clears stale admin_logged_in');
 $afterRestoreCookie = $cVictim['kc_remember'];
 assertTrue($afterRestoreCookie !== $victimFreshCookie, 'RAA-001: restoreKcSession re-issues kc_remember');
+
+// A sign-in on a second device (no logout in between) replaces the shared refresh token but keeps the first device remembered.
+$epochBefore = $replayDb->row['kc_remember_epoch'];
+$mgrInit->saveTokens(10, ['access_token' => 'at-phone', 'expires_in' => 300, 'refresh_token' => 'rt-phone']);
+assertSame($epochBefore, $replayDb->row['kc_remember_epoch'], 'second-device sign-in keeps the remember epoch');
+assertSame(true, $mgrInit->rememberFingerprintIsCurrent(10, json_decode((string)$mgrInit->decryptAuthenticated($afterRestoreCookie), true)['rtf']), 'first device cookie stays valid after a second-device sign-in');
+assertSame(false, $mgrInit->rememberFingerprintIsCurrent(10, json_decode((string)$mgrInit->decryptAuthenticated($stolenCookie), true)['rtf']), 'cookie from before the logout stays refused');
 
 // Access-token refresh with refresh-token rotation updates kc_remember so subsequent restore stays valid.
 $sVictim['kc_access_token_exp'] = $secNow; // expired relative to clock ($secNow + 10)

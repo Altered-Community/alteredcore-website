@@ -1,7 +1,7 @@
 import {
   exportCardImages,
   exportCardLocales
-} from "./chunk-KRCMQBZC.js";
+} from "./chunk-LJCUAE4G.js";
 import {
   ADOBE_RGB_FILTER_ID,
   CARD_RENDERER_STYLES,
@@ -13,7 +13,7 @@ import {
   injectCardRendererStyles,
   renderCardElement,
   resolveRarityRef
-} from "./chunk-O7Q3CI47.js";
+} from "./chunk-X2W6OCV6.js";
 import {
   DEFAULT_ASSETS_BASE,
   DEFAULT_CARDS_API,
@@ -580,4 +580,4 @@ export {
   registerAlteredCardElement,
   AlteredRenderApi
 };
-//# sourceMappingURL=chunk-VMWFZRZL.js.map
+//# sourceMappingURL=chunk-5UMQYIAE.js.map

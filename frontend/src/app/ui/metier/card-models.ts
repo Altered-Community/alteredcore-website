@@ -275,13 +275,25 @@ export function localizedText(
   return resolveLocalizedText(value, locale);
 }
 
-export function rarityFromReference(ref: string): RarityRef {
+export type KnownRarity = 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED';
+
+export function rarityFromReference(ref: string): KnownRarity {
   return cdnRarityFromReference(ref);
 }
 
-export function rarityOf(card: Card): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED' {
-  const r = (card.rarity?.reference || rarityFromReference(card.reference)).toUpperCase();
-  return r === 'RARE' || r === 'UNIQUE' || r === 'EXALTED' ? r : 'COMMON';
+/** Normalizes full or short API rarity codes (`C`/`COMMON`, `R`/`R1`/`R2`/`RARE`, `E`/`EXALTED`, `U`/`UNIQUE`). */
+export function normalizeRarityRef(raw: string | null | undefined): KnownRarity | null {
+  const up = raw?.trim().toUpperCase() ?? '';
+  if (!up) return null;
+  if (up === 'C' || up === 'COMMON') return 'COMMON';
+  if (up === 'R' || up === 'R1' || up === 'R2' || up === 'RARE') return 'RARE';
+  if (up === 'E' || up === 'EXALTED') return 'EXALTED';
+  if (up === 'U' || up === 'UNIQUE') return 'UNIQUE';
+  return null;
+}
+
+export function rarityOf(card: Card): KnownRarity {
+  return normalizeRarityRef(card.rarity?.reference) ?? rarityFromReference(card.reference);
 }
 
 const percentFormatters = new Map<string, Intl.NumberFormat>();

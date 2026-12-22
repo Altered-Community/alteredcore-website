@@ -46,7 +46,7 @@ $userId  = (int)($_SESSION['user_id'] ?? 0);
 $recoveredRtf = null;
 
 // If the PHP session was GC'd, recover userId from an authenticated v2 remember cookie
-// so the DB refresh token can still be nulled below (only if its fingerprint still matches).
+// so the DB refresh token can still be nulled below (only if the cookie is still valid).
 if ($userId === 0 && !empty($_COOKIE['kc_remember']) && is_string($_COOKIE['kc_remember'])) {
     $decoded = kc_decrypt($_COOKIE['kc_remember'], false);
     if ($decoded) {
@@ -90,17 +90,7 @@ foreach (array_unique(['/', $_rememberBasePath]) as $_p) {
 if ($userId > 0) {
     try {
         $db = getDB();
-        $allowDrop = true;
-        if ($recoveredRtf !== null) {
-            $rtStmt = $db->prepare(q("SELECT kc_refresh_token FROM {users} WHERE id = :id LIMIT 1"));
-            $rtStmt->execute([':id' => $userId]);
-            $storedRt = $rtStmt->fetchColumn();
-            $actualRtf = is_string($storedRt) && $storedRt !== ''
-                ? AuthSessionManager::default()->rememberTokenFingerprint($storedRt)
-                : '';
-            $allowDrop = $actualRtf !== '' && hash_equals($actualRtf, $recoveredRtf);
-        }
-        if ($allowDrop) {
+        if ($recoveredRtf === null || AuthSessionManager::default()->rememberFingerprintIsCurrent($userId, $recoveredRtf)) {
             $db->prepare(q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0 WHERE id = :id"))
                ->execute([':id' => $userId]);
         }

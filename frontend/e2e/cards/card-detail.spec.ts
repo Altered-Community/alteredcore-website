@@ -231,4 +231,20 @@ test.describe('Card detail (/pages/card) · unified cards & uniques', () => {
     await remindersGroup.getByRole('button', { name: 'Imprimé' }).click();
     await expect(page.locator('.card-detail-media ac-card-art')).toBeVisible();
   });
+
+  test('highlights Rare-vs-Common stat divergences in gold on live render and detail panel', async ({ page }) => {
+    await setupCardsMocks(page);
+
+    await page.goto(`/pages/card?ref=${MOCK_CARDS.rareOofChar.reference}&card_lang=fr&lang=fr&reminders=expert`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Élémentaire de Kélon' })).toBeVisible();
+
+    const liveCard = page.locator('.card-detail-media ac-rendered-card');
+    await expect(liveCard.locator('.ac-card-cost--main')).toHaveClass(/is-rare-diff/);
+    await expect(liveCard.locator('.ac-card-cost--recall')).not.toHaveClass(/is-rare-diff/);
+    await expect(liveCard.locator('.ac-card-biome-row--f')).toHaveClass(/is-rare-diff/);
+    await expect(liveCard.locator('.ac-card-biome-row--m')).not.toHaveClass(/is-rare-diff/);
+
+    await expect(page.locator('.card-stats-row [title="Main"]')).toHaveClass(/card-stat-gold/);
+    await expect(page.locator('.card-stats-row [title="Réserve"]')).not.toHaveClass(/card-stat-gold/);
+  });
 });

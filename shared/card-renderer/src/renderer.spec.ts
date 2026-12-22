@@ -1236,8 +1236,60 @@ describe('Review regressions (security, fonts, rare-diff, frames, cdn, layout-fi
     const common = '{J} Piochez une carte.';
     const rare = '{J} Piochez deux cartes. (Épuisez-le ({T}) et payez {2} de plus.)';
     const diffed = highlightRareEffectDiff(common, rare);
-    expect(diffed).toBe('{J} Piochez #deux cartes#. (Épuisez-le ({T}) et payez {2} de plus.)');
+    expect(diffed).toBe('{J} Piochez #deux cartes.# (Épuisez-le ({T}) et payez {2} de plus.)');
     expect(diffed).not.toContain('#et payez');
+  });
+
+  it('highlights changed effects like the printed card in highlightRareEffectDiff()', () => {
+    // ALT_BISE_B_BR_58_R1, gold zones read on the printed card.
+    expect(
+      highlightRareEffectDiff(
+        '[Repérage] {3}.\n{J} Renvoyez un Personnage ciblé dans la main de son propriétaire.\n{R} Je gagne 2 boosts.',
+        '[Repérage] {4}.\n{J} Envoyez un Personnage ciblé en Réserve.\n{R} Je gagne 3 boosts.',
+      ),
+    ).toBe('#[Repérage] {4}.#\n{J} Envoyez un Personnage ciblé #en Réserve.#\n{R} Je gagne #3 boosts.#');
+  });
+
+  it('uses the official gold zones where comparing with the Common guesses wrong', () => {
+    // ALT_DUSTER_B_BR_101_R1, ALT_EOLE_B_YZ_112_R1 (printed cards); reminders and spaces do not matter.
+    const sinon = "{J} S'il y a au moins six cartes dans votre défausse, je gagne 1 boost. Sinon, défaussez la première carte de votre deck.";
+    expect(
+      highlightRareEffectDiff(
+        '{R} Vous pouvez payer {1} pour piocher une carte.',
+        'Lorsque vous passez en premier — Vous pouvez payer {1} pour piocher une carte.',
+      ),
+    ).toBe('#Lorsque vous passez en premier —# Vous pouvez payer {1} pour piocher une carte.');
+    const marked = `#${sinon.replace('boost.', 'boost.#')}`;
+    expect(highlightRareEffectDiff('{H} Défaussez la première carte de votre deck.', sinon)).toBe(marked);
+    expect(
+      highlightRareEffectDiff('{H} Défaussez la première carte de votre deck.', `${sinon.replaceAll(' ', '\u00a0')} (Un rappel.)`),
+    ).toBe(`${marked.replaceAll(' ', '\u00a0')} (Un rappel.)`);
+  });
+
+  it.each([
+    ["Return target Character to its owner's hand.", 'Send target Character to Reserve.', 'Send target Character #to Reserve.#'],
+    [
+      'Devuelve a la mano de su propietario un personaje objetivo.',
+      'Envía a la reserva un personaje objetivo.',
+      'Envía #a la reserva# un personaje objetivo.',
+    ],
+    [
+      'Schicke einen Charakter deiner Wahl in die Hand seines Besitzers zurück.',
+      'Schicke einen Charakter deiner Wahl in die Reserve.',
+      'Schicke einen Charakter deiner Wahl #in die Reserve.#',
+    ],
+    [
+      'Fai tornare un personaggio bersaglio in mano al suo proprietario.',
+      'Manda un personaggio bersaglio nella Riserva.',
+      'Manda un personaggio bersaglio #nella Riserva.#',
+    ],
+    ['Send target Character to Reserve.', 'Discard target Character.', '#Discard# target Character.'],
+    ['Coût de Base {2} ou moins.', 'Coût de Base {3} ou moins.', 'Coût de Base #{3} ou moins.#'],
+    ['Je coûte {1} de moins.', 'Je coûte {2} de moins.', 'Je coûte #{2} de moins.#'],
+    ['Base Cost {2} or less.', 'Base Cost {3} or less.', 'Base Cost #{3} or less.#'],
+    ['Un Personnage ciblé gagne 1 boost.', 'Deux Personnages ciblés gagnent 1 boost.', '#Deux Personnages# ciblés gagnent 1 boost.'],
+  ])('follows the printed gold zones: %s -> %s', (common, rare, expected) => {
+    expect(highlightRareEffectDiff(common, rare)).toBe(expected);
   });
 
   it('normalizes null biome power to 0 for Character rare stat diffs', () => {

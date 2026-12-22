@@ -149,6 +149,12 @@
   color: var(--ac-cards-unique);
 }
 
+.card-stat-gold {
+  color: var(--ac-cards-unique);
+  border-color: color-mix(in srgb, var(--ac-cards-unique) 45%, var(--ac-color-border));
+  font-weight: 700;
+}
+
 .card-detail-set-val {
   display: inline-flex;
   align-items: center;

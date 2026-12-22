@@ -11,6 +11,7 @@ export interface MountCardStageOptions {
   locale: string;
   eager: boolean;
   footerCredit?: string;
+  commonCard?: CardRenderData | null;
   onArtStatus?: (status: 'loaded' | 'fallback') => void;
 }
 
@@ -39,6 +40,7 @@ export function mountRenderedCardStage(
     communityCdnUrl,
     eager: options.eager,
     qrNonce: false,
+    ...(options.commonCard ? { commonCard: options.commonCard } : {}),
     ...(options.onArtStatus ? { onArtStatus: options.onArtStatus } : {}),
   };
   if (options.footerCredit !== undefined) {

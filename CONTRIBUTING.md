@@ -88,6 +88,7 @@ Pushing to `main` automatically triggers the production deployment workflow.
 - **Interface: the design system.** Every screen uses `design-system/` (`--ac-*` tokens, `ac-*` classes, Angular `frontend/src/app/ui/` primitives, Lucide icons) — read [design-system/README.md](design-system/README.md) before writing UI code. `php tests/run.php` enforces token and component rules.
 - **Keep domain code in `features/` and `frontend/src/app/features/`.** Only put genuinely site-wide infrastructure (auth, routing, BFF site endpoints, admin) in core (`includes/`, `admin/`, `api/v1/site/`). Domain API endpoints and feature business logic belong in `features/<domain>/`, with their UI in `frontend/src/app/features/<domain>/`.
 - **Keep it simple.** The PHP backend runs on standard PHP hosting (or shared hosting) with MariaDB/MySQL — no root access needed.
+- **Card renderer (`shared/card-renderer/`).** After a change, run `npm run typecheck && npm test && npm run build` there and commit the rebuilt `dist/` and `assets/js/card-renderer/`. If you change how gold zones are guessed (`src/rare-diff.ts`), first run `node scripts/generate-official-gold.mjs <CardsData repository> <CardApi URL>`, which updates `src/official-gold.ts`.
 
 ---
 
@@ -102,8 +103,23 @@ This project is licensed under **GPL-3.0** with an attribution requirement. If y
 Deployments to **preprod** (on push to `preprod`) and **production** (on push to `main`) are fully automated by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (also runnable manually via `workflow_dispatch`):
 
 1. **Build**: compiles the unified Angular 22 SPA on Node 22 (`cd frontend && npm ci && npm run build`) into `frontend/dist/`.
-2. **Allowlist sync (`lftp`)**: transfers only allowlisted directories, root files, and `frontend/dist/` over FTPS/SFTP — plaintext `ftp` is rejected, and `DEPLOY_VERIFY_CERT` (`VERIFY_CERT`) must remain `'yes'` (hash-gated per directory; server-only files such as `config.local.php`, `uploads/`, and admin-edited feature `.json` files — shipped as `.json.dist` — are preserved).
-3. **Bootstrap & DB migrations (SSH)**: runs `php sql/bootstrap.php` on the server to seed missing `.json` files from `.json.dist`, initialize a fresh schema, or apply pending SQL migrations. On a brand-new empty DB (`COUNT(is_admin = 1) = 0`), `sql/bootstrap.php` provisions an initial `admin` Super Admin from `AC_INIT_ADMIN_PASSWORD` (env var or `config.local.php` constant), or prints a random 20-character password once to `STDERR`.
+2. **Backup (SSH)**: before anything changes, copies the deployed files and the `{DB_PREFIX}*` tables to `.deploy-backups/` on the server (denied to the web, last 5 kept). The job stops if this fails.
+3. **Allowlist sync (`lftp`)**: transfers only allowlisted directories, root files, and `frontend/dist/` over FTPS/SFTP — plaintext `ftp` is rejected, and `DEPLOY_VERIFY_CERT` (`VERIFY_CERT`) must remain `'yes'` (hash-gated per directory; server-only files such as `config.local.php`, `uploads/`, and admin-edited feature `.json` files — shipped as `.json.dist` — are preserved).
+4. **Maintenance**: that transfer starts with `.deploy-maintenance`, which makes `config.php` answer `503` until step 5 is done. If the job fails after that point the site **stays** in maintenance: run the job again, or roll back.
+5. **Bootstrap & DB migrations (SSH)**: runs `php sql/bootstrap.php` on the server to seed missing `.json` files from `.json.dist`, initialize a fresh schema, or apply pending SQL migrations. On a brand-new empty DB (`COUNT(is_admin = 1) = 0`), `sql/bootstrap.php` provisions an initial `admin` Super Admin from `AC_INIT_ADMIN_PASSWORD` (env var or `config.local.php` constant); without it no account is created, since a generated password would end up in the public job logs.
+
+### Rolling back
+
+Reverting the commit and letting the job run again is enough when no migration was applied. Otherwise, over SSH in the site directory:
+
+```bash
+ls .deploy-backups/                                  # pick the <stamp> of the failed deployment
+tar xzf .deploy-backups/<stamp>-files.tar.gz         # previous files
+gunzip -c .deploy-backups/<stamp>-db.sql.gz | mysql -u <DB_USER> -p <DB_NAME>
+rm -f .deploy-maintenance                            # reopen the site
+```
+
+Restoring the database discards what visitors saved since the backup. Files that only exist in the newer version stay on disk; the next deployment removes them.
 
 ### Required environment secrets & host verification
 
@@ -119,7 +135,7 @@ Configure these per GitHub environment (`preprod` and `prod`). Both SFTP and SSH
 | `SSH_HOST_FINGERPRINT` | Secret | Yes | SHA-256 host key fingerprint (`SHA256:<base64>`) verified by `appleboy/ssh-action` (`fingerprint`) before running `sql/bootstrap.php`. |
 | `DEPLOY_VERIFY_CERT` | Variable | Optional (default `'yes'`) | Mapped to `VERIFY_CERT` for `lftp`; must remain `'yes'` (any other value fails the job — TLS certificate verification cannot be disabled). |
 
-Optional environment variables: `DEPLOY_PORT` (default `22` for SFTP / `21` for FTPS), `DEPLOY_SSH_PORT` (default `22`), `DEPLOY_SERVER_DIR` (default `.` for `lftp` / `$HOME` for SSH), `DEPLOY_PARALLEL` (default `8`), and `PHP_BIN` (default `php`).
+Optional environment variables: `DEPLOY_PORT` (default `22` for SFTP / `21` for FTPS), `DEPLOY_SSH_PORT` (default `22`), `DEPLOY_SERVER_DIR` (default `.` for `lftp` / `$HOME` for SSH), `DEPLOY_PARALLEL` (default `8`), `DEPLOY_SKIP_DB_BACKUP` (`yes` on a host without `mysqldump`, when the database is backed up another way), and `PHP_BIN` (default `php`).
 
 Obtain the host verification values and cross-check them against your hosting provider before saving them:
 
