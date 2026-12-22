@@ -1,6 +1,11 @@
 .playset-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--ac-space-5);
+}
+
+.playset-page > * {
+  min-width: 0;
 }
 
 .playset-guest {
@@ -22,7 +27,7 @@
 .playset-kpis {
   display: grid;
   gap: var(--ac-space-3);
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
 }
 
 .playset-kpi {

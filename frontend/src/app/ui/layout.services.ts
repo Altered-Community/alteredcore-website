@@ -1,26 +1,61 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
-import { windowSizeFor, type WindowSize } from '../core/breakpoints';
+import { BREAKPOINTS, minWidthQuery, windowSizeFor, type WindowSize } from '../core/breakpoints';
 
 function readWidth(): number {
-  return typeof window === 'undefined' ? 1440 : window.innerWidth;
+  if (typeof window === 'undefined') return 1440;
+  return window.document?.documentElement?.clientWidth || window.innerWidth;
 }
 
-/** Logical window size: compact < 768, medium 768–1199, expanded ≥ 1200. */
+/** Logical window size aligned with CSS media queries: compact < 768, medium 768–1199, expanded ≥ 1200. */
 @Service()
 export class AcBreakpointService {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly forcedWidth = signal<number | null>(null);
+  private readonly mqSize = signal<WindowSize | null>(null);
   readonly width = signal(readWidth());
-  readonly size = computed<WindowSize>(() => windowSizeFor(this.width()));
+  readonly size = computed<WindowSize>(() => {
+    const forced = this.forcedWidth();
+    if (forced !== null) return windowSizeFor(forced);
+    return this.mqSize() ?? windowSizeFor(this.width());
+  });
   readonly compact = computed(() => this.size() === 'compact');
   readonly expanded = computed(() => this.size() === 'expanded');
 
   constructor() {
     if (typeof window === 'undefined') return;
+    let syncMedia: (() => void) | null = null;
+    if (typeof window.matchMedia === 'function') {
+      const mediumMq = window.matchMedia(minWidthQuery(BREAKPOINTS.medium));
+      const expandedMq = window.matchMedia(minWidthQuery(BREAKPOINTS.expanded));
+      syncMedia = () => {
+        this.mqSize.set(expandedMq.matches ? 'expanded' : mediumMq.matches ? 'medium' : 'compact');
+      };
+      syncMedia();
+      if (typeof mediumMq.addEventListener === 'function') {
+        mediumMq.addEventListener('change', syncMedia);
+        expandedMq.addEventListener('change', syncMedia);
+      } else {
+        mediumMq.addListener?.(syncMedia);
+        expandedMq.addListener?.(syncMedia);
+      }
+      this.destroyRef.onDestroy(() => {
+        if (typeof mediumMq.removeEventListener === 'function') {
+          mediumMq.removeEventListener('change', syncMedia!);
+          expandedMq.removeEventListener('change', syncMedia!);
+        } else {
+          mediumMq.removeListener?.(syncMedia!);
+          expandedMq.removeListener?.(syncMedia!);
+        }
+      });
+    }
     let frame = 0;
     const onResize = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => this.width.set(readWidth()));
+      frame = requestAnimationFrame(() => {
+        this.width.set(readWidth());
+        syncMedia?.();
+      });
     };
     window.addEventListener('resize', onResize, { passive: true });
     this.destroyRef.onDestroy(() => {
@@ -31,6 +66,7 @@ export class AcBreakpointService {
 
   /** Test hook. */
   setWidth(width: number): void {
+    this.forcedWidth.set(width);
     this.width.set(width);
   }
 }

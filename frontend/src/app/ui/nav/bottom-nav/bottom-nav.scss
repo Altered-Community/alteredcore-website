@@ -13,6 +13,7 @@ nav {
   border-top: 1px solid var(--ac-color-border);
   display: grid;
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  overflow: clip;
 }
 a {
   display: flex;
@@ -21,7 +22,6 @@ a {
   justify-content: center;
   gap: 3px;
   min-width: 0;
-  overflow: hidden;
   color: var(--ac-color-text-2);
   font-size: var(--ac-font-size-small);
   font-weight: 600;
@@ -43,6 +43,13 @@ a.active {
 .badge {
   position: absolute;
   top: -6px;
-  left: 14px;
+  left: 11px;
   display: flex;
+  pointer-events: none;
+}
+.badge ac-count {
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  white-space: nowrap;
 }

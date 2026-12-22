@@ -656,4 +656,60 @@ describe('AcSiteHeader navigation links', () => {
       Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: origMatchMedia });
     }
   });
+
+  it('inserts word-break opportunities (<wbr>) in camelCase mobile menu tile labels without altering textContent', () => {
+    const el = mountNav([
+      {
+        id: 70,
+        label: 'Communauté',
+        url: '#',
+        icon: 'users',
+        hideLabel: false,
+        isBlank: false,
+        isIframe: false,
+        isFullwidth: false,
+        isSidebarToggle: false,
+        isSectionHeader: false,
+        isSeparator: false,
+        children: [
+          {
+            id: 71,
+            label: 'GuessTheAlteredCard',
+            url: 'https://guessthealteredcard.example',
+            icon: 'scan',
+            hideLabel: false,
+            isBlank: true,
+            isIframe: false,
+            isFullwidth: false,
+            isSidebarToggle: false,
+            isSectionHeader: false,
+            isSeparator: false,
+          },
+          {
+            id: 72,
+            label: 'QuickRules',
+            url: '/pages/rules',
+            icon: 'book-open',
+            hideLabel: false,
+            isBlank: false,
+            isIframe: false,
+            isFullwidth: false,
+            isSidebarToggle: false,
+            isSectionHeader: false,
+            isSeparator: false,
+          },
+        ],
+      },
+    ]);
+
+    el.querySelector<HTMLButtonElement>('.az-burger')!.click();
+    TestBed.flushEffects();
+
+    const tiles = Array.from(el.querySelectorAll<HTMLAnchorElement>('.az-mm-tile'));
+    expect(tiles).toHaveLength(2);
+    expect(tiles[0].querySelector('span')?.textContent).toBe('GuessTheAlteredCard');
+    expect(tiles[0].querySelectorAll('span wbr')).toHaveLength(3);
+    expect(tiles[1].querySelector('span')?.textContent).toBe('QuickRules');
+    expect(tiles[1].querySelectorAll('span wbr')).toHaveLength(1);
+  });
 });

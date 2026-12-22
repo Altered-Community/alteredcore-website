@@ -336,31 +336,58 @@ describe('CardZoomOverlay', () => {
     expect(setAltArtPreference).toHaveBeenCalledTimes(3);
   });
 
-  it('swaps deviceorientation tilt axes (beta -> x, gamma -> y) and coalesces via rAF', () => {
-    const rafCallbacks: FrameRequestCallback[] = [];
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
-      rafCallbacks.push(cb);
-      return rafCallbacks.length;
-    });
-    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
-
+  it('ignores deviceorientation events so cards stay flat without touching the screen', () => {
     const { fixture } = setup({ data: { card: SAMPLE_CARD } });
     const cardEl = (fixture.nativeElement as HTMLElement).querySelector('.own-tilt-card') as HTMLElement;
-    rafCallbacks.length = 0;
 
-    const ev1 = new Event('deviceorientation') as DeviceOrientationEvent;
-    Object.defineProperties(ev1, { beta: { value: 55 }, gamma: { value: -10 } });
-    window.dispatchEvent(ev1);
-    const ev2 = new Event('deviceorientation') as DeviceOrientationEvent;
-    Object.defineProperties(ev2, { beta: { value: 60 }, gamma: { value: 12 } });
-    window.dispatchEvent(ev2);
-
-    // Coalesced into a single rAF frame.
-    expect(rafCallbacks).toHaveLength(1);
-    rafCallbacks[0](16);
+    const ev = new Event('deviceorientation') as DeviceOrientationEvent;
+    Object.defineProperties(ev, { beta: { value: 60 }, gamma: { value: 12 } });
+    window.dispatchEvent(ev);
     fixture.detectChanges();
-    expect(cardEl.style.getPropertyValue('--own-tilt-x')).toBe('15deg');
-    expect(cardEl.style.getPropertyValue('--own-tilt-y')).toBe('-12deg');
+
+    expect(cardEl.style.getPropertyValue('--own-tilt-x')).toBe('0deg');
+    expect(cardEl.style.getPropertyValue('--own-tilt-y')).toBe('0deg');
+    expect(cardEl.style.getPropertyValue('--own-tilt-opacity')).toBe('0');
+  });
+
+  it('ignores idle touch pointermove, tilts during active touch drag, and resets on pointerup/pointercancel', () => {
+    const { fixture } = setup({ data: { card: SAMPLE_CARD } });
+    const cardEl = (fixture.nativeElement as HTMLElement).querySelector('.own-tilt-card') as HTMLElement;
+    vi.spyOn(cardEl, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 280,
+      right: 200,
+      bottom: 280,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const mkPointer = (type: string, init: Record<string, unknown>) => {
+      const ev = new MouseEvent(type, { clientX: 200, clientY: 0, buttons: (init['buttons'] as number) ?? 0 });
+      Object.defineProperty(ev, 'pointerType', { value: init['pointerType'] });
+      return ev;
+    };
+
+    cardEl.dispatchEvent(mkPointer('pointermove', { pointerType: 'touch', buttons: 0 }));
+    expect(cardEl.style.getPropertyValue('--own-tilt-opacity')).toBe('0');
+
+    cardEl.dispatchEvent(mkPointer('pointermove', { pointerType: 'touch', buttons: 1 }));
+    expect(cardEl.style.getPropertyValue('--own-tilt-opacity')).toBe('1');
+    expect(cardEl.style.getPropertyValue('--own-tilt-px')).toBe('100%');
+
+    cardEl.dispatchEvent(mkPointer('pointerup', { pointerType: 'touch', buttons: 0 }));
+    expect(cardEl.style.getPropertyValue('--own-tilt-x')).toBe('0deg');
+    expect(cardEl.style.getPropertyValue('--own-tilt-y')).toBe('0deg');
+    expect(cardEl.style.getPropertyValue('--own-tilt-opacity')).toBe('0');
+
+    cardEl.dispatchEvent(mkPointer('pointermove', { pointerType: 'touch', buttons: 1 }));
+    expect(cardEl.style.getPropertyValue('--own-tilt-opacity')).toBe('1');
+
+    cardEl.dispatchEvent(mkPointer('pointercancel', { pointerType: 'touch', buttons: 0 }));
+    expect(cardEl.style.getPropertyValue('--own-tilt-opacity')).toBe('0');
   });
 
   it('widens openCardZoom() for arrows only when data.card is inside siblings.cards', () => {
