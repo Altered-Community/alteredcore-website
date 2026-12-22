@@ -8,7 +8,6 @@ import type {
   CardFamily,
   CardPrint,
   FamilyDetailResponse,
-  HistoryActionGroupDto,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ALTERED_CORE, EMBED_MOUNT } from '../../../embed/host';
@@ -480,132 +479,193 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
     ]);
   });
 
-  it('shows the draft search visibility hint only when the active print is not public', async () => {
-    const draftFixture = await mountForge();
-    draftFixture.detectChanges();
-    expect(draftFixture.nativeElement.textContent).toContain('n’apparaîtra pas dans la recherche publique');
-    draftFixture.destroy();
+  const matrixCases: {
+    isPublic: boolean;
+    visualsStale: boolean;
+    familyDraftCount: number;
+    role: 'readonly' | 'editor' | 'publisher';
+    canEdit: boolean;
+    canPublish: boolean;
+  }[] = [];
+  for (const isPublic of [false, true]) {
+    for (const visualsStale of [false, true]) {
+      for (const familyDraftCount of [0, 2]) {
+        for (const [role, canEdit, canPublish] of [
+          ['readonly', false, false],
+          ['editor', true, false],
+          ['publisher', true, true],
+        ] as const) {
+          matrixCases.push({ isPublic, visualsStale, familyDraftCount, role, canEdit, canPublish });
+        }
+      }
+    }
+  }
 
+  it.each(matrixCases)(
+    'visibility matrix: isPublic=$isPublic visualsStale=$visualsStale drafts=$familyDraftCount role=$role',
+    async ({ isPublic, visualsStale, familyDraftCount, canEdit, canPublish }) => {
+      const store = TestBed.inject(ReferentialStore);
+      const ctx = store.context()!;
+      store.context.set({
+        ...ctx,
+        sections: {
+          ...ctx.sections,
+          cards: { access: true, canEdit, canPublish },
+        },
+      });
+
+      const fam = makeFamily();
+      const pr = makePrint({ isPublic, visualsStale });
+      getFamily.mockResolvedValue({
+        family: fam,
+        prints: [pr],
+        statuses: { [pr.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
+        uniqueCount: 0,
+      });
+      getCard.mockResolvedValue(makeDetail(pr, fam));
+      getHistory.mockResolvedValue({ total: familyDraftCount, page: 1, pageSize: 1, draftCount: familyDraftCount, items: [] });
+
+      const fixture = await mountForge();
+      fixture.detectChanges();
+
+      const root: HTMLElement = fixture.nativeElement;
+
+      // Chip tag: Brouillon iff !isPublic (never leaks Draft on published prints, even with pending release history)
+      const chip = root.querySelector('.cr-variant-bar .ac-chip');
+      expect(chip).not.toBeNull();
+      if (!isPublic) {
+        expect(chip!.textContent).toContain('Brouillon');
+      } else {
+        expect(chip!.textContent).not.toContain('Brouillon');
+        expect(chip!.textContent).not.toContain('Draft');
+      }
+      expect(root.textContent).not.toContain('En attente de release');
+
+      // Rendered <ac-card-preview> badge DOM: compound badge when both !isPublic and visualsStale
+      const previewBadge = root.querySelector('ac-card-preview .ac-badge');
+      expect(previewBadge).not.toBeNull();
+      const expectedLabel =
+        !isPublic && visualsStale
+          ? 'Brouillon · Visuel à régénérer'
+          : visualsStale
+            ? 'Visuel à régénérer'
+            : isPublic
+              ? 'Publiée'
+              : 'Brouillon';
+      expect(previewBadge!.textContent?.trim()).toBe(expectedLabel);
+      expect(previewBadge!.classList.contains('ac-badge--orange')).toBe(visualsStale);
+      expect(previewBadge!.classList.contains('ac-badge--green')).toBe(isPublic && !visualsStale);
+
+      // Admin-only draft hint iff !isPublic
+      if (!isPublic) {
+        expect(root.textContent).toContain('visible uniquement dans l’administration');
+      } else {
+        expect(root.textContent).not.toContain('visible uniquement dans l’administration');
+      }
+
+      // Read-only notice iff !canEdit
+      if (!canEdit) {
+        expect(root.textContent).toContain('Lecture seule');
+      } else {
+        expect(root.textContent).not.toContain('Lecture seule');
+      }
+
+      // Publiée checkbox checked === isPublic, disabled === !canPublish
+      const publicCheckbox = root.querySelector<HTMLInputElement>('.cr-level--3 .ac-check input[type="checkbox"]');
+      expect(publicCheckbox).not.toBeNull();
+      expect(publicCheckbox!.checked).toBe(isPublic);
+      expect(publicCheckbox!.disabled).toBe(!canPublish);
+
+      // Quick-add variant buttons iff canEdit
+      const quickAddButtons = root.querySelectorAll('.cr-variant-bar .ac-button');
+      expect(quickAddButtons.length > 0).toBe(canEdit);
+
+      // Historique badge count iff familyDraftCount > 0
+      const historyBadge = root.querySelector('a[href*="cardref-history"] .ac-badge--orange');
+      if (familyDraftCount > 0) {
+        expect(historyBadge?.textContent?.trim()).toBe(String(familyDraftCount));
+      } else {
+        expect(historyBadge).toBeNull();
+      }
+
+      fixture.destroy();
+    },
+  );
+
+  it('switches preview badge DOM, pressed state, checkbox, and draft hint when clicking variant chips', async () => {
     const fam = makeFamily();
-    const pub = makePrint({ isPublic: true });
+    const draftC = makePrint({ id: 100, reference: 'ALT_CORE_B_AX_04_C', rarityReference: 'C', isPublic: false, visualsStale: false });
+    const pubR1 = makePrint({ id: 101, reference: 'ALT_CORE_B_AX_04_R1', rarityReference: 'R', isPublic: true, visualsStale: false });
+    const staleE = makePrint({ id: 102, reference: 'ALT_CORE_B_AX_04_E', rarityReference: 'E', isPublic: true, visualsStale: true });
+
     getFamily.mockResolvedValue({
       family: fam,
-      prints: [pub],
-      statuses: { [pub.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
-      uniqueCount: 0,
-    });
-    getCard.mockResolvedValue(makeDetail(pub, fam));
-
-    const pubFixture = await mountForge();
-    pubFixture.detectChanges();
-    expect(pubFixture.nativeElement.textContent).not.toContain('n’apparaîtra pas dans la recherche publique');
-  });
-
-  it('shows Draft indicators on variant chip, preview badge, history button, and hint when isPublic false -> true is still pending release', async () => {
-    const fam = makeFamily();
-    const releasedPub = makePrint({ id: 100, reference: 'ALT_CORE_B_AX_04_C', isPublic: true });
-    const pendingPub = makePrint({ id: 101, reference: 'ALT_CORE_B_AX_04_E', rarityReference: 'E', isPublic: true });
-    getFamily.mockResolvedValue({
-      family: fam,
-      prints: [releasedPub, pendingPub],
+      prints: [draftC, pubR1, staleE],
       statuses: {
-        [releasedPub.reference]: { banned: false, suspended: false, errated: false, serialized: false },
-        [pendingPub.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+        [draftC.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+        [pubR1.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+        [staleE.reference]: { banned: false, suspended: false, errated: false, serialized: false },
       },
       uniqueCount: 0,
     });
-    getCard.mockImplementation(async (ref) => makeDetail(ref === pendingPub.reference ? pendingPub : releasedPub, fam));
-    const draftGroup: HistoryActionGroupDto = {
-      actionId: 'change:99625',
-      batchId: null,
-      primaryChangeId: 99625,
-      createdAt: '2026-12-19T09:36:00Z',
-      actor: 'alice',
-      actorId: 'u1',
-      reason: null,
-      category: 'form',
-      releaseId: null,
-      releaseVersion: null,
-      domain: 'cards',
-      cardLevel: 3,
-      owningDomains: ['cards'],
-      isDraft: true,
-      isReverted: false,
-      isRevertAction: false,
-      reversible: true,
-      revertDisabledReason: null,
-      cardFamilyId: fam.id,
-      cardFamilyName: fam.name,
-      printReference: pendingPub.reference,
-      targetLabel: pendingPub.reference,
-      summary: 'isPublic',
-      changeCount: 1,
-      changes: [
-        {
-          id: 99625,
-          createdAt: '2026-12-19T09:36:00Z',
-          actor: 'alice',
-          actorId: 'u1',
-          reason: null,
-          entityType: 'print',
-          entityKey: pendingPub.reference,
-          operation: 'update',
-          category: 'form',
-          batchId: null,
-          revertedChangeId: null,
-          revertedByChangeId: null,
-          isReverted: false,
-          releaseId: null,
-          releaseVersion: null,
-          domain: 'cards',
-          cardLevel: 3,
-          owningDomain: 'cards',
-          reversible: true,
-          revertDisabledReason: null,
-          cardFamilyId: fam.id,
-          cardFamilyName: fam.name,
-          printReference: pendingPub.reference,
-          targetLabel: pendingPub.reference,
-          summary: 'isPublic',
-          diffs: [{ field: 'isPublic', before: 'False', after: 'True', isTechnical: false }],
-          before: null,
-          after: null,
-        },
-      ],
-    };
-    getHistory.mockResolvedValue({
-      total: 1,
-      page: 1,
-      pageSize: 100,
-      draftCount: 1,
-      items: [draftGroup],
+    getCard.mockImplementation(async (ref) => {
+      if (ref === pubR1.reference) return makeDetail(pubR1, fam);
+      if (ref === staleE.reference) return makeDetail(staleE, fam);
+      return makeDetail(draftC, fam);
     });
+    getHistory.mockResolvedValue({ total: 1, page: 1, pageSize: 1, draftCount: 1, items: [] });
 
     const fixture = TestBed.createComponent(CardForge);
     fixture.componentRef.setInput('familyId', fam.id);
-    fixture.componentRef.setInput('initialPrintRef', pendingPub.reference);
+    fixture.componentRef.setInput('initialPrintRef', draftC.reference);
     fixture.detectChanges();
     await new Promise((r) => setTimeout(r, 0));
     fixture.detectChanges();
 
-    const comp = fixture.componentInstance as unknown as {
-      previewStatusLabel: () => string;
-      previewStatusTone: () => 'green' | 'orange' | 'neutral';
-      familyDraftCount: () => number;
-    };
     const root: HTMLElement = fixture.nativeElement;
-    const chips = Array.from(root.querySelectorAll('.cr-variant-bar .ac-chip'));
-    expect(chips).toHaveLength(2);
-    expect(chips[0].textContent).not.toContain('Draft');
-    expect(chips[0].textContent).not.toContain('Brouillon');
-    expect(chips[1].textContent).toContain('Draft');
-    expect(comp.previewStatusLabel()).toBe('Draft · À publier');
-    expect(comp.previewStatusTone()).toBe('orange');
-    expect(comp.familyDraftCount()).toBe(1);
-    expect(root.textContent).toContain('En attente de release (Draft)');
+    const chips = () => Array.from(root.querySelectorAll<HTMLButtonElement>('.cr-variant-bar .ac-chip'));
+    const previewBadge = () => root.querySelector('ac-card-preview .ac-badge');
+    const publicCheckbox = () => root.querySelector<HTMLInputElement>('.cr-level--3 .ac-check input[type="checkbox"]');
+    const flush = async () => {
+      await new Promise((r) => setTimeout(r, 0));
+      fixture.detectChanges();
+    };
+
+    // Initially draft C
+    expect(chips()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(chips()[1].getAttribute('aria-pressed')).toBe('false');
+    expect(chips()[2].getAttribute('aria-pressed')).toBe('false');
+    expect(chips()[0].textContent).toContain('Brouillon');
+    expect(chips()[1].textContent).not.toContain('Brouillon');
+    expect(previewBadge()?.textContent?.trim()).toBe('Brouillon');
+    expect(previewBadge()?.classList.contains('ac-badge--green')).toBe(false);
+    expect(previewBadge()?.classList.contains('ac-badge--orange')).toBe(false);
+    expect(publicCheckbox()?.checked).toBe(false);
+    expect(root.textContent).toContain('visible uniquement dans l’administration');
+
+    // Click chip for published R1
+    chips()[1].click();
+    await flush();
+    expect(chips()[0].getAttribute('aria-pressed')).toBe('false');
+    expect(chips()[1].getAttribute('aria-pressed')).toBe('true');
+    expect(previewBadge()?.textContent?.trim()).toBe('Publiée');
+    expect(previewBadge()?.classList.contains('ac-badge--green')).toBe(true);
+    expect(previewBadge()?.classList.contains('ac-badge--orange')).toBe(false);
+    expect(publicCheckbox()?.checked).toBe(true);
+    expect(root.textContent).not.toContain('visible uniquement dans l’administration');
+
+    // Click chip for stale published E
+    chips()[2].click();
+    await flush();
+    expect(chips()[2].getAttribute('aria-pressed')).toBe('true');
+    expect(previewBadge()?.textContent?.trim()).toBe('Visuel à régénérer');
+    expect(previewBadge()?.classList.contains('ac-badge--orange')).toBe(true);
+    expect(previewBadge()?.classList.contains('ac-badge--green')).toBe(false);
+    expect(publicCheckbox()?.checked).toBe(true);
+    expect(root.textContent).not.toContain('visible uniquement dans l’administration');
   });
 
-  it('distinguishes already-published prints with non-visibility drafts from pending first publication', async () => {
+  it('sends flags.isPublic=false when a publisher unpublishes a live print in saveLevel3', async () => {
     const fam = makeFamily();
     const pub = makePrint({ isPublic: true });
     getFamily.mockResolvedValue({
@@ -615,147 +675,45 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
       uniqueCount: 0,
     });
     getCard.mockResolvedValue(makeDetail(pub, fam));
-    getHistory.mockResolvedValue({
-      total: 2,
-      page: 1,
-      pageSize: 100,
-      draftCount: 2,
-      items: [
-        {
-          actionId: 'change:202',
-          batchId: null,
-          primaryChangeId: 202,
-          createdAt: '2026-12-19T09:40:00Z',
-          actor: 'alice',
-          actorId: 'u1',
-          reason: null,
-          category: 'form',
-          releaseId: null,
-          releaseVersion: null,
-          domain: 'cards',
-          cardLevel: 3,
-          owningDomains: ['cards'],
-          isDraft: true,
-          isReverted: false,
-          isRevertAction: false,
-          reversible: true,
-          revertDisabledReason: null,
-          cardFamilyId: fam.id,
-          cardFamilyName: fam.name,
-          printReference: pub.reference,
-          targetLabel: pub.reference,
-          summary: 'isPublic',
-          changeCount: 1,
-          changes: [
-            {
-              id: 202,
-              createdAt: '2026-12-19T09:40:00Z',
-              actor: 'alice',
-              actorId: 'u1',
-              reason: null,
-              entityType: 'print',
-              entityKey: pub.reference,
-              operation: 'update',
-              category: 'form',
-              batchId: null,
-              revertedChangeId: null,
-              revertedByChangeId: null,
-              isReverted: false,
-              releaseId: null,
-              releaseVersion: null,
-              domain: 'cards',
-              cardLevel: 3,
-              owningDomain: 'cards',
-              reversible: true,
-              revertDisabledReason: null,
-              cardFamilyId: fam.id,
-              cardFamilyName: fam.name,
-              printReference: pub.reference,
-              targetLabel: pub.reference,
-              summary: 'isPublic',
-              diffs: [{ field: 'isPublic', before: 'false', after: 'true', isTechnical: false }],
-              before: null,
-              after: null,
-            },
-          ],
-        },
-        {
-          actionId: 'change:201',
-          batchId: null,
-          primaryChangeId: 201,
-          createdAt: '2026-12-19T09:35:00Z',
-          actor: 'alice',
-          actorId: 'u1',
-          reason: null,
-          category: 'form',
-          releaseId: null,
-          releaseVersion: null,
-          domain: 'cards',
-          cardLevel: 3,
-          owningDomains: ['cards'],
-          isDraft: true,
-          isReverted: false,
-          isRevertAction: false,
-          reversible: true,
-          revertDisabledReason: null,
-          cardFamilyId: fam.id,
-          cardFamilyName: fam.name,
-          printReference: pub.reference,
-          targetLabel: pub.reference,
-          summary: 'isPublic',
-          changeCount: 1,
-          changes: [
-            {
-              id: 201,
-              createdAt: '2026-12-19T09:35:00Z',
-              actor: 'alice',
-              actorId: 'u1',
-              reason: null,
-              entityType: 'print',
-              entityKey: pub.reference,
-              operation: 'update',
-              category: 'form',
-              batchId: null,
-              revertedChangeId: null,
-              revertedByChangeId: null,
-              isReverted: false,
-              releaseId: null,
-              releaseVersion: null,
-              domain: 'cards',
-              cardLevel: 3,
-              owningDomain: 'cards',
-              reversible: true,
-              revertDisabledReason: null,
-              cardFamilyId: fam.id,
-              cardFamilyName: fam.name,
-              printReference: pub.reference,
-              targetLabel: pub.reference,
-              summary: 'isPublic',
-              diffs: [{ field: 'isPublic', before: 'true', after: 'false', isTechnical: false }],
-              before: null,
-              after: null,
-            },
-          ],
-        },
-      ],
-    });
+    patchPrint.mockResolvedValue(pub);
 
     const fixture = await mountForge();
     fixture.detectChanges();
-    const comp = fixture.componentInstance as unknown as {
-      previewStatusLabel: () => string;
-      previewStatusTone: () => 'green' | 'orange' | 'neutral';
-    };
-    // Earliest draft isPublic.before was 'true' -> already published before; only has draft edits.
-    expect(comp.previewStatusLabel()).toBe('Publiée · Draft');
-    expect(comp.previewStatusTone()).toBe('orange');
-    expect(fixture.nativeElement.textContent).not.toContain('En attente de release (Draft)');
-    expect(fixture.nativeElement.querySelector('.cr-variant-bar .ac-chip')?.textContent).toContain('Draft');
+    const root: HTMLElement = fixture.nativeElement;
+
+    const publicCheckbox = root.querySelector<HTMLInputElement>('.cr-level--3 .ac-check input[type="checkbox"]')!;
+    expect(publicCheckbox.checked).toBe(true);
+    expect(publicCheckbox.disabled).toBe(false);
+
+    publicCheckbox.checked = false;
+    publicCheckbox.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const saveBtn = root.querySelector<HTMLButtonElement>('.cr-level--3 .cr-level__footer .ac-button')!;
+    saveBtn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    expect(patchPrint).toHaveBeenCalledTimes(1);
+    expect(patchPrint).toHaveBeenCalledWith(
+      pub.reference,
+      expect.objectContaining({ flags: { isPublic: false } }),
+    );
   });
 
-  it('ignores revert actions for pending publish and skips reverted/released sibling changes in a batch', async () => {
+  it('blocks toggling isPublic in saveLevel3 when the actor lacks canPublish', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    const ctx = store.context()!;
+    store.context.set({
+      ...ctx,
+      sections: {
+        ...ctx.sections,
+        cards: { access: true, canEdit: true, canPublish: false },
+      },
+    });
+
     const fam = makeFamily();
-    const pub = makePrint({ id: 100, reference: 'ALT_CORE_B_AX_04_C', isPublic: true });
+    const pub = makePrint({ isPublic: true });
     getFamily.mockResolvedValue({
       family: fam,
       prints: [pub],
@@ -763,170 +721,153 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
       uniqueCount: 0,
     });
     getCard.mockResolvedValue(makeDetail(pub, fam));
-    getHistory.mockResolvedValue({
-      total: 2,
-      page: 1,
-      pageSize: 100,
-      draftCount: 2,
-      items: [
-        {
-          actionId: 'change:302',
-          batchId: null,
-          primaryChangeId: 302,
-          createdAt: '2026-12-19T09:42:00Z',
-          actor: 'alice',
-          actorId: 'u1',
-          reason: null,
-          category: 'form',
-          releaseId: null,
-          releaseVersion: null,
-          domain: 'cards',
-          cardLevel: 3,
-          owningDomains: ['cards'],
-          isDraft: true,
-          isReverted: false,
-          isRevertAction: true,
-          reversible: true,
-          revertDisabledReason: null,
-          cardFamilyId: fam.id,
-          cardFamilyName: fam.name,
-          printReference: pub.reference,
-          targetLabel: pub.reference,
-          summary: 'isPublic revert',
-          changeCount: 1,
-          changes: [
-            {
-              id: 302,
-              createdAt: '2026-12-19T09:42:00Z',
-              actor: 'alice',
-              actorId: 'u1',
-              reason: null,
-              entityType: 'print',
-              entityKey: pub.reference,
-              operation: 'update',
-              category: 'form',
-              batchId: null,
-              revertedChangeId: 301,
-              revertedByChangeId: null,
-              isReverted: false,
-              releaseId: null,
-              releaseVersion: null,
-              domain: 'cards',
-              cardLevel: 3,
-              owningDomain: 'cards',
-              reversible: true,
-              revertDisabledReason: null,
-              cardFamilyId: fam.id,
-              cardFamilyName: fam.name,
-              printReference: pub.reference,
-              targetLabel: pub.reference,
-              summary: 'isPublic revert',
-              diffs: [{ field: 'isPublic', before: 'false', after: 'true', isTechnical: false }],
-              before: null,
-              after: null,
-            },
-          ],
-        },
-        {
-          actionId: 'batch:b-mixed',
-          batchId: 'b-mixed',
-          primaryChangeId: 303,
-          createdAt: '2026-12-19T09:43:00Z',
-          actor: 'alice',
-          actorId: 'u1',
-          reason: null,
-          category: 'form',
-          releaseId: null,
-          releaseVersion: null,
-          domain: 'cards',
-          cardLevel: 3,
-          owningDomains: ['cards'],
-          isDraft: true,
-          isReverted: false,
-          isRevertAction: false,
-          reversible: true,
-          revertDisabledReason: null,
-          cardFamilyId: fam.id,
-          cardFamilyName: fam.name,
-          printReference: pub.reference,
-          targetLabel: pub.reference,
-          summary: 'mixed batch',
-          changeCount: 2,
-          changes: [
-            {
-              id: 303,
-              createdAt: '2026-12-19T09:43:00Z',
-              actor: 'alice',
-              actorId: 'u1',
-              reason: null,
-              entityType: 'print',
-              entityKey: pub.reference,
-              operation: 'create',
-              category: 'form',
-              batchId: 'b-mixed',
-              revertedChangeId: null,
-              revertedByChangeId: 305,
-              isReverted: true,
-              releaseId: null,
-              releaseVersion: null,
-              domain: 'cards',
-              cardLevel: 3,
-              owningDomain: 'cards',
-              reversible: false,
-              revertDisabledReason: null,
-              cardFamilyId: fam.id,
-              cardFamilyName: fam.name,
-              printReference: pub.reference,
-              targetLabel: pub.reference,
-              summary: 'reverted create',
-              diffs: [],
-              before: null,
-              after: null,
-            },
-            {
-              id: 304,
-              createdAt: '2026-12-19T09:43:01Z',
-              actor: 'alice',
-              actorId: 'u1',
-              reason: null,
-              entityType: 'print',
-              entityKey: pub.reference,
-              operation: 'update',
-              category: 'form',
-              batchId: 'b-mixed',
-              revertedChangeId: null,
-              revertedByChangeId: null,
-              isReverted: false,
-              releaseId: 12,
-              releaseVersion: 12,
-              domain: 'cards',
-              cardLevel: 3,
-              owningDomain: 'cards',
-              reversible: false,
-              revertDisabledReason: null,
-              cardFamilyId: fam.id,
-              cardFamilyName: fam.name,
-              printReference: pub.reference,
-              targetLabel: pub.reference,
-              summary: 'released isPublic',
-              diffs: [{ field: 'isPublic', before: 'false', after: 'true', isTechnical: false }],
-              before: null,
-              after: null,
-            },
-          ],
-        },
-      ],
-    });
+    patchPrint.mockResolvedValue(pub);
 
     const fixture = await mountForge();
     fixture.detectChanges();
+
     const comp = fixture.componentInstance as unknown as {
-      previewStatusLabel: () => string;
-      previewStatusTone: () => 'green' | 'orange' | 'neutral';
+      l3Public: { set: (v: boolean) => void };
+      saveLevel3: () => Promise<void>;
     };
-    expect(comp.previewStatusLabel()).toBe('Publiée · Draft');
-    expect(comp.previewStatusTone()).toBe('orange');
-    expect(fixture.nativeElement.textContent).not.toContain('En attente de release (Draft)');
-    expect(fixture.nativeElement.querySelector('.cr-variant-bar .ac-chip')?.textContent).toContain('Draft');
+    comp.l3Public.set(false);
+    await comp.saveLevel3();
+    fixture.detectChanges();
+
+    expect(patchPrint).not.toHaveBeenCalled();
+  });
+
+  it('hides Imprimé and falls back to Expert for official prints without a CDN scan, restoring it on prints that have one', async () => {
+    const origImage = globalThis.Image;
+    class FakeImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(url: string) {
+        queueMicrotask(() => {
+          if (url.includes('ALT_ALIZE_B_LY_39_E')) this.onerror?.();
+          else this.onload?.();
+        });
+      }
+    }
+    globalThis.Image = FakeImage as unknown as typeof Image;
+
+    try {
+      const fam: CardFamily = { ...makeFamily(), id: 1 };
+      const exalted = makePrint({
+        id: 3475,
+        reference: 'ALT_ALIZE_B_LY_39_E',
+        cardFamilyId: 1,
+        setReference: 'ALIZE',
+        factionReference: 'LY',
+        rarityReference: 'E',
+        hasCommunityImages: false,
+      });
+      const common = makePrint({
+        id: 1,
+        reference: 'ALT_ALIZE_B_LY_39_C',
+        cardFamilyId: 1,
+        setReference: 'ALIZE',
+        factionReference: 'LY',
+        rarityReference: 'C',
+        hasCommunityImages: false,
+      });
+      getFamily.mockResolvedValue({
+        family: fam,
+        prints: [common, exalted],
+        statuses: {
+          [common.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+          [exalted.reference]: { banned: false, suspended: false, errated: false, serialized: false },
+        },
+        uniqueCount: 0,
+      });
+      getCard.mockImplementation(async (ref: string) => makeDetail(ref === exalted.reference ? exalted : common, fam));
+
+      const fixture = TestBed.createComponent(CardForge);
+      fixture.componentRef.setInput('familyId', 1);
+      fixture.componentRef.setInput('initialPrintRef', exalted.reference);
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 15));
+      fixture.detectChanges();
+
+      const root: HTMLElement = fixture.nativeElement;
+      const reminderButtons = () =>
+        Array.from(root.querySelectorAll<HTMLButtonElement>('.cr-preview-reminders .ac-segmented button'));
+
+      expect(reminderButtons().map((b) => b.textContent?.trim())).toEqual(['Débutant', 'Expert']);
+      expect(reminderButtons()[1].getAttribute('aria-pressed')).toBe('true');
+
+      // Switch to common sibling whose CDN image exists: Imprimé returns and is selected again.
+      const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.cr-variant-bar .ac-chip'));
+      chips[0].click();
+      await new Promise((r) => setTimeout(r, 15));
+      fixture.detectChanges();
+
+      expect(reminderButtons().map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
+      expect(reminderButtons()[0].getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      globalThis.Image = origImage;
+    }
+  });
+
+  it('keeps Imprimé visible for editable unrendered FAN_ prints, hides it for read-only ones, and shows it when community images exist', async () => {
+    const fam: CardFamily = { ...makeFamily(), id: 500 };
+    const fan = makePrint({
+      id: 500,
+      reference: 'FAN_RUA1_B_LY_01_C',
+      cardFamilyId: 500,
+      setReference: 'RUA1',
+      factionReference: 'LY',
+      rarityReference: 'C',
+      hasCommunityImages: false,
+    });
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [fan],
+      statuses: { [fan.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
+      uniqueCount: 0,
+    });
+    getCard.mockResolvedValue(makeDetail(fan, fam));
+
+    // Editable FAN_ without community images: keeps all 3 buttons so reminders can be configured.
+    const editFixture = TestBed.createComponent(CardForge);
+    editFixture.componentRef.setInput('familyId', 500);
+    editFixture.componentRef.setInput('initialPrintRef', fan.reference);
+    editFixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    editFixture.detectChanges();
+    const editButtons = () =>
+      Array.from(editFixture.nativeElement.querySelectorAll('.cr-preview-reminders .ac-segmented button')) as HTMLButtonElement[];
+    expect(editButtons().map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
+
+    // Read-only FAN_ without community images: hides Imprimé and falls back to Expert.
+    const store = TestBed.inject(ReferentialStore);
+    const ctx = store.context()!;
+    store.context.set({
+      ...ctx,
+      sections: { ...ctx.sections, cards: { access: true, canEdit: false, canPublish: false } },
+    });
+    editFixture.detectChanges();
+    expect(editButtons().map((b) => b.textContent?.trim())).toEqual(['Débutant', 'Expert']);
+    expect(editButtons()[1].getAttribute('aria-pressed')).toBe('true');
+
+    // Read-only FAN_ with community images: keeps all 3 buttons visible.
+    const fanWithImg = makePrint({ ...fan, hasCommunityImages: true });
+    getFamily.mockResolvedValue({
+      family: fam,
+      prints: [fanWithImg],
+      statuses: { [fanWithImg.reference]: { banned: false, suspended: false, errated: false, serialized: false } },
+      uniqueCount: 0,
+    });
+    getCard.mockResolvedValue(makeDetail(fanWithImg, fam));
+    const imgFixture = TestBed.createComponent(CardForge);
+    imgFixture.componentRef.setInput('familyId', 500);
+    imgFixture.componentRef.setInput('initialPrintRef', fanWithImg.reference);
+    imgFixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    imgFixture.detectChanges();
+    const imgButtons = Array.from(
+      imgFixture.nativeElement.querySelectorAll('.cr-preview-reminders .ac-segmented button'),
+    ) as HTMLButtonElement[];
+    expect(imgButtons.map((b) => b.textContent?.trim())).toEqual(['Imprimé', 'Débutant', 'Expert']);
   });
 });

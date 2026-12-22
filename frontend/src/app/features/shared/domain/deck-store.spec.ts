@@ -34,7 +34,7 @@ describe('DeckStore (guest mode)', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     store = TestBed.inject(DeckStore);
     http = TestBed.inject(HttpTestingController);
@@ -136,7 +136,9 @@ describe('DeckStore (guest mode)', () => {
 
   it('fills the printed effect of a unique already in a loaded deck', async () => {
     const calls: { refs: string[]; locale: string }[] = [];
-    TestBed.inject(CardCatalogService).batch = (refs, locale = 'en') => {
+    const cardsApi = TestBed.inject(CardCatalogService);
+    Object.defineProperty(cardsApi, 'cardApiBaseUrl', { get: () => '/api/v1/services/cards' });
+    cardsApi.batch = (refs, locale = 'en') => {
       calls.push({ refs, locale });
       return of([
         {
@@ -177,6 +179,48 @@ describe('DeckStore (guest mode)', () => {
     expect(localizedText(store.lines()[0].card.mainEffect, 'fr')).toContain('Piochez une carte');
     expect(store.lines()[0].card.mainCost).toBe(2);
     expect(store.lines()[0].card.cardSubTypes?.[0]).toEqual({ name: 'Gredin' });
+  });
+
+  it('hydrates a reference-only non-unique card missing metadata and groups it under Personnages with Expert text', async () => {
+    const calls: { refs: string[]; locale: string }[] = [];
+    const cardsApi = TestBed.inject(CardCatalogService);
+    Object.defineProperty(cardsApi, 'cardApiBaseUrl', { get: () => '/api/v1/services/cards' });
+    cardsApi.batch = (refs, locale = 'en') => {
+      calls.push({ refs, locale });
+      return of([
+        {
+          reference: 'ALT_ALIZE_B_LY_39_E',
+          name: 'Tour de Passe-Passe',
+          faction: { code: 'LY', name: 'Lyra' },
+          cardType: { reference: 'CHARACTER', name: 'Personnage' },
+          cardSubTypes: [{ reference: 'CONJURATION', name: 'Conjuration' }],
+          mainCost: 1,
+          recallCost: 1,
+          mainEffect: '{R} [] Effet expert.',
+          hasCommunityImages: false,
+        },
+      ]);
+    };
+    store.load('01a23da0-93cb-73ee-aabc-182deaaeda2b');
+    TestBed.tick();
+    http.expectOne((r) => r.url.endsWith('/api/decks/01a23da0-93cb-73ee-aabc-182deaaeda2b')).flush({
+      id: '01a23da0-93cb-73ee-aabc-182deaaeda2b',
+      name: 'test-nonunique',
+      format: 'standard',
+      isPublic: true,
+      cards: [
+        { cardReference: 'ALT_CORE_B_LY_03_C', quantity: 1, name: 'Fen & Crowbar', factionCode: 'LY', cardTypeReference: 'HERO' },
+        { cardReference: 'ALT_ALIZE_B_LY_39_E', quantity: 2, name: null, factionCode: null, cardTypeReference: null },
+      ],
+    });
+    await settle();
+    expect(calls).toEqual([{ refs: ['ALT_ALIZE_B_LY_39_E'], locale: 'fr' }]);
+    const line = store.lines()[0].card;
+    expect(line.name).toBe('Tour de Passe-Passe');
+    expect(line.cardType?.reference).toBe('CHARACTER');
+    expect(line.mainCost).toBe(1);
+    expect(localizedText(line.mainEffect, 'fr')).toContain('Effet expert');
+    expect(store.groups().map((g) => g.id)).toEqual(['characters']);
   });
 
   it('reports unknown guest decks', () => {
@@ -321,7 +365,7 @@ describe('DeckStore (signed in)', () => {
 
   beforeEach(async () => {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
     session = new SignedIn();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: session }] });
     store = TestBed.inject(DeckStore);
@@ -663,7 +707,7 @@ describe('DeckStore.createDeck (signed in)', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
     asked = [];
     choices = [];
     const prompt: DeckCreateFailurePrompt = {
@@ -742,7 +786,7 @@ describe('DeckStore.moveToAccount (signed in)', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
     session = new SignedIn();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: session }] });
     store = TestBed.inject(DeckStore);
@@ -904,7 +948,7 @@ describe('DeckStore (signed in, deck prints)', () => {
 
   function setup() {
     localStorage.clear();
-    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks' } });
+    setRuntimeConfigForTests({ services: { decks: '/api/v1/services/decks', cards: '', uniques: '' } });
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AuthSession, useValue: new SignedIn() }] });
     const store = TestBed.inject(DeckStore);
     const http = TestBed.inject(HttpTestingController);
