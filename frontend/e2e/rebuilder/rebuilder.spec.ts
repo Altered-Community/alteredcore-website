@@ -1764,7 +1764,7 @@ test.describe('ReBuilder in the shell · loading', () => {
 });
 
 test.describe('ReBuilder in the shell · card browser filters', () => {
-  test('heroes and tokens with mana, cost relation selector visible, filters kept in the URL through a reload', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
+  test('heroes and tokens with mana, no cost relation selector, filters kept in the URL through a reload', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
     const search = (check: (q: URLSearchParams) => boolean) =>
       page.waitForRequest((r) => new URL(r.url()).pathname === '/api/v2/search' && check(new URL(r.url()).searchParams));
     await page.goto('/pages/cards?lang=fr');
@@ -1777,9 +1777,10 @@ test.describe('ReBuilder in the shell · card browser filters', () => {
     if (compact) await page.getByRole('button', { name: /^Filtres/ }).first().click();
     const filters = compact ? page.getByRole('dialog', { name: 'Filtres' }) : page.getByRole('complementary', { name: 'Filtres' });
     if (compact) await filters.getByRole('button', { name: 'Recherche avancée' }).click();
-    await expect(filters.getByRole('combobox', { name: 'Gestion des coûts' })).toBeVisible();
-    await expect(filters.getByText('#Bureaucrate#')).toHaveCount(0);
     const types = filters.getByRole('group', { name: 'Type de carte' });
+    await expect(types).toBeVisible();
+    await expect(filters.getByRole('combobox', { name: 'Gestion des coûts' })).toHaveCount(0);
+    await expect(filters.getByText('#Bureaucrate#')).toHaveCount(0);
     await expect(types.getByRole('button', { name: 'Mana', exact: true })).toHaveCount(0);
 
     const heroes = search((q) => q.getAll('cardType[]').includes('HERO') && q.getAll('cardType[]').includes('TOKEN_MANA'));
