@@ -13,7 +13,7 @@ Options -Indexes
     RewriteEngine On
 
     # Block direct external access to internal routers, auth helpers, runtime logs, and deploy metadata
-    RewriteRule ^(?:logs|\.deploy-hashes)(?:/|$) - [F,L]
+    RewriteRule ^(?:logs|\.deploy-hashes|\.deploy-backups)(?:/|$) - [F,L]
     RewriteCond %{THE_REQUEST} \s/+[^\s?]*(?:includes/_api_router|api/v1/site/_router|api/v1/services/proxy|auth/_local-helpers)(?:\.php)?(?:[\s?/]|$) [NC]
     RewriteRule ^ - [F,L]
 

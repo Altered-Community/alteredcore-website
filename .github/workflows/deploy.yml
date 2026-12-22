@@ -3,6 +3,8 @@ name: Deploy
 # Déploie les fichiers suivis par git vers le serveur, puis joue les migrations DB.
 #  • Transfert : lftp (même logique liste blanche pour ftps et sftp ; ftp en clair interdit).
 #  • Migrations : php sql/bootstrap.php exécuté en SSH (preprod et prod ont SSH).
+#  • Sauvegarde (SSH) avant tout changement, puis maintenance (503) jusqu'à la fin des migrations.
+#    Retour arrière : voir « Rolling back » dans CONTRIBUTING.md.
 # Déclenché à chaque push (ou merge) sur preprod → environnement preprod
 #                                          sur main  → environnement prod
 on:
@@ -49,6 +51,70 @@ jobs:
       - name: Build unified Angular SPA
         working-directory: frontend
         run: npm ci && npm run build
+
+      - name: Verify SSH host fingerprint is configured
+        env:
+          SSH_HOST_FINGERPRINT: ${{ secrets.SSH_HOST_FINGERPRINT }}
+        run: |
+          if [ -z "$SSH_HOST_FINGERPRINT" ]; then
+            echo "::error::Le secret SSH_HOST_FINGERPRINT est obligatoire pour vérifier la clé d'hôte SSH avant d'envoyer DEPLOY_PASSWORD."
+            exit 1
+          fi
+
+      # ─── Sauvegarde (avant tout changement) ─────────────────────────────────
+      # Copie les fichiers gérés par le déploiement et les tables {DB_PREFIX}* dans
+      # .deploy-backups/ (interdit d'accès web) et garde les 5 dernières. Le job
+      # s'arrête ici si la sauvegarde échoue : rien n'a encore été modifié.
+      # DEPLOY_SKIP_DB_BACKUP=yes : hébergement sans mysqldump, sauvegarde faite autrement.
+      - name: Back up files and database (SSH)
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ vars.DEPLOY_HOST || secrets.DEPLOY_HOST }}
+          username: ${{ vars.DEPLOY_USER || secrets.DEPLOY_USER }}
+          password: ${{ secrets.DEPLOY_PASSWORD }}
+          port: ${{ vars.DEPLOY_SSH_PORT || '22' }}
+          fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
+          script: |
+            set -eu
+            TARGET_DIR="${{ vars.DEPLOY_SERVER_DIR }}"
+            PHP="${{ vars.PHP_BIN || 'php' }}"
+            SKIP_DB="${{ vars.DEPLOY_SKIP_DB_BACKUP }}"
+            cd "${TARGET_DIR:-$HOME}"
+            if [ ! -f config.php ]; then echo "Première installation : rien à sauvegarder."; exit 0; fi
+            umask 077
+            mkdir -p .deploy-backups
+            echo 'Require all denied' > .deploy-backups/.htaccess
+            STAMP="$(date -u +%Y%m%d-%H%M%S)"
+            FILES=""
+            for p in admin api assets auth bin css data design-system features frontend includes js pages plugins sql themes \
+                     .deploy-hashes .htaccess config.php index.php offline.php spa-entry.php sw.php; do
+              if [ -e "$p" ]; then FILES="$FILES $p"; fi
+            done
+            tar czf ".deploy-backups/$STAMP-files.tar.gz" $FILES
+            if [ "$SKIP_DB" = "yes" ]; then
+              echo "Base non sauvegardée (DEPLOY_SKIP_DB_BACKUP=yes)."
+            else
+              DUMP="$(command -v mariadb-dump || command -v mysqldump || true)"
+              if [ -z "$DUMP" ]; then echo "mysqldump introuvable : installez-le ou posez DEPLOY_SKIP_DB_BACKUP=yes." >&2; exit 1; fi
+              CNF="$PWD/.deploy-backups/.my.cnf"
+              trap 'rm -f "$CNF" ".deploy-backups/$STAMP-db.sql"' EXIT
+              # Identifiants dans un fichier 0600 (jamais sur la ligne de commande) ; affiche la base puis ses tables.
+              TABLES="$("$PHP" -r '
+                require "config.php";
+                $e = static fn($v) => "\"" . addcslashes((string)$v, "\\\"") . "\"";
+                file_put_contents($argv[1], "[client]\nhost=" . $e(DB_HOST) . "\nuser=" . $e(DB_USER) . "\npassword=" . $e(DB_PASS)
+                  . "\nloose-ssl-verify-server-cert=0\n"); // same connection as PDO: a self-signed certificate is accepted
+                $db = new PDO("mysql:host=" . DB_HOST . ";dbname=" . DB_NAME, DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+                $t = array_filter($db->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN), static fn($n) => str_starts_with($n, DB_PREFIX));
+                echo implode(" ", array_merge([DB_NAME], $t));
+              ' "$CNF")"
+              "$DUMP" --defaults-extra-file="$CNF" --single-transaction --no-tablespaces $TABLES > ".deploy-backups/$STAMP-db.sql"
+              gzip ".deploy-backups/$STAMP-db.sql"
+            fi
+            for kind in files.tar.gz db.sql.gz; do
+              ls -1 .deploy-backups/*-"$kind" 2>/dev/null | sort -r | tail -n +6 | while read -r old; do rm -f "$old"; done
+            done
+            echo "Sauvegarde : .deploy-backups/$STAMP-*"
 
       # ─── Transfert (lftp : ftps / sftp uniquement) ──────────────────────────
       # APPROCHE LISTE BLANCHE : on ne synchronise QUE les dossiers/fichiers
@@ -121,6 +187,7 @@ jobs:
           ROOT_FILES=(index.php spa-entry.php .htaccess config.php config.php.example config.local.php.example sw.php offline.php)
           FEATURE_TOP_FILES=(features/.htaccess)
           FRONTEND_TOP_FILES=(frontend/.htaccess)
+          date -u > .deploy-maintenance
           cp data/tinymce_shortcodes.json data/tinymce_shortcodes.json.dist
           FEATURE_DATA_DIST=()
           for jf in features/cards/data/*.json features/events/data/*.json; do
@@ -213,6 +280,9 @@ jobs:
           {
             conn
             echo "set cmd:fail-exit yes"
+            # Maintenance d'abord : config.php répond 503 tant que ce fichier existe
+            # (retiré après les migrations, dernière étape SSH).
+            echo "mput -O $RP .deploy-maintenance config.php"
             for line in "${MIRROR_LINES[@]}"; do echo "$line"; done
             # uploads/ : on pousse seulement le(s) fichier(s) suivi(s) (pas de --delete,
             # pas de scan distant) → les images uploadées par les users sont préservées.
@@ -256,15 +326,6 @@ jobs:
       #   DEPLOY_SSH_PORT   port SSH (défaut: 22)
       #   DEPLOY_SERVER_DIR chemin du site (où se trouve sql/ ; défaut: ~/)
       #   PHP_BIN           binaire PHP, ex: php8.2 (défaut: php)
-      - name: Verify SSH host fingerprint is configured
-        env:
-          SSH_HOST_FINGERPRINT: ${{ secrets.SSH_HOST_FINGERPRINT }}
-        run: |
-          if [ -z "$SSH_HOST_FINGERPRINT" ]; then
-            echo "::error::Le secret SSH_HOST_FINGERPRINT est obligatoire pour vérifier la clé d'hôte SSH avant d'envoyer DEPLOY_PASSWORD."
-            exit 1
-          fi
-
       - name: Bootstrap & migrate DB (SSH)
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
@@ -273,8 +334,8 @@ jobs:
           password: ${{ secrets.DEPLOY_PASSWORD }}
           port: ${{ vars.DEPLOY_SSH_PORT || '22' }}
           fingerprint: ${{ secrets.SSH_HOST_FINGERPRINT }}
-          script_stop: true # échoue le job si une commande échoue
           script: |
+            set -e # une commande en échec arrête tout et laisse le site en maintenance
             TARGET_DIR="${{ vars.DEPLOY_SERVER_DIR }}"
             cd "${TARGET_DIR:-$HOME}"
             # Migre une fois les fichiers JSON édités en admin depuis l'ancien dossier plugins/ avant bootstrap.php (ne jamais écraser)
@@ -302,3 +363,9 @@ jobs:
                    plugins/rebuilder plugins/reunion-events plugins/tournament-reports \
                    frontend/rebuilder frontend/hero-tier-list
             ${{ vars.PHP_BIN || 'php' }} sql/bootstrap.php
+            rm -f .deploy-maintenance
+
+      - name: Explain how to recover
+        if: failure()
+        run: |
+          echo "::error::Déploiement interrompu. Si le transfert avait commencé, le site répond 503 tant que .deploy-maintenance existe sur le serveur. Relancez ce job, ou suivez « Rolling back » dans CONTRIBUTING.md."
