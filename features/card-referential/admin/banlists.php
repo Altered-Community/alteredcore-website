@@ -62,8 +62,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && crConfigured() && ($_POST['action']
 }
 
 $formatsUrl = crAdminUrl('cardref-formats');
-if (!crPageStart(crT('banlists_title'), 'ban', crT('banlists_subtitle'),
-    '<a class="ac-button ac-button--ghost" href="' . h($formatsUrl) . '">' . ac_icon('list-checks') . ' ' . h(crT('formats_title')) . '</a>')) return;
+$banlistActions = '<a class="ac-button ac-button--ghost ac-button--sm" href="' . h($formatsUrl) . '">' . ac_icon('list-checks', 'ac-icon--14') . ' ' . h(crT('formats_title')) . '</a>';
+if (adminHasSection('cardref-history')) {
+    $blHistParams = $list !== null
+        ? ['domain' => 'formats_banlists', 'entityType' => 'banlist', 'entityKey' => $list['key']]
+        : ['domain' => 'formats_banlists', 'entityType' => 'banlist'];
+    $banlistActions = '<a class="ac-button ac-button--secondary ac-button--sm" href="' . h(crAdminUrl('cardref-history', $blHistParams)) . '">' . ac_icon('history', 'ac-icon--14') . ' ' . h(crT('tab_history')) . '</a> ' . $banlistActions;
+}
+if (!crPageStart(crT('banlists_title'), 'ban', crT('banlists_subtitle'), $banlistActions)) return;
 
 if (!$document['ok']) {
     echo crNotice('danger', (string) $document['error'], null, 'circle-alert');

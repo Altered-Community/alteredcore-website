@@ -90,7 +90,13 @@ if (in_array($suggest, ['families', 'cards'], true) && crConfigured()) {
     exit;
 }
 
-if (!crPageStart(crT('lore_title'), 'book-open', $loreId === '' && !$isNew ? crT('lore_subtitle') : null)) return;
+$loreHistParams = $loreId !== ''
+    ? ['domain' => 'lore_rulings', 'entityType' => 'loreStory', 'entityKey' => $loreId]
+    : ['domain' => 'lore_rulings', 'entityType' => 'loreStory'];
+$loreActions = adminHasSection('cardref-history')
+    ? '<a class="ac-button ac-button--secondary ac-button--sm" href="' . h(crAdminUrl('cardref-history', $loreHistParams)) . '">' . ac_icon('history', 'ac-icon--14') . ' ' . h(crT('tab_history')) . '</a>'
+    : '';
+if (!crPageStart(crT('lore_title'), 'book-open', $loreId === '' && !$isNew ? crT('lore_subtitle') : null, $loreActions)) return;
 $refs = crGet('/api/referentials')['data'] ?? [];
 $sets = $refs['sets'] ?? [];
 

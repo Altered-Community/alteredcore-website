@@ -169,6 +169,7 @@
         { "section": "cardref-catalog", "file": "admin/catalog.php", "label_en": "Referential · Catalog", "label_fr": "Référentiel · Catalogue", "icon": "library" },
         { "section": "cardref-lore", "file": "admin/lore.php", "label_en": "Referential · Lore", "label_fr": "Référentiel · Lore", "icon": "book-open" },
         { "section": "cardref-rulings", "file": "admin/rulings.php", "label_en": "Referential · Rulings", "label_fr": "Référentiel · Q&R de règles", "icon": "message-circle-question" },
+        { "section": "cardref-history", "file": "admin/history.php", "label_en": "Referential · History", "label_fr": "Référentiel · Historique", "icon": "history" },
         { "section": "cardref-releases", "file": "admin/releases.php", "label_en": "Referential · Releases", "label_fr": "Référentiel · Releases", "icon": "git-branch" },
         { "section": "cardref-index", "file": "admin/search-index.php", "label_en": "Referential · Search index", "label_fr": "Référentiel · Index de recherche", "icon": "search" },
         { "section": "cardref-formats", "file": "admin/formats.php", "label_en": "Referential · Formats", "label_fr": "Référentiel · Formats", "icon": "list-checks" },

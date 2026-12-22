@@ -15,10 +15,9 @@ if (!preg_match('/^[A-Za-z0-9_-]{3,80}$/', $reference)) {
     crProxyJsonError(422, 'invalid_reference', 'Invalid print reference.');
 }
 
-if (session_status() === PHP_SESSION_NONE) session_start();
 $headers = array_merge(
     ['X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
-    crActorHeaders($_SESSION)
+    crReadActorHeadersFromSession()
 );
 
 $ch = curl_init();
