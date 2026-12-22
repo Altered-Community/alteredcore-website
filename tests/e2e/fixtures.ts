@@ -1,14 +1,15 @@
 import { test as base, expect, type Page, type TestInfo } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { E2E_TEST_PASSWORD } from './credentials.mjs';
 
-export { expect };
+export { E2E_TEST_PASSWORD, expect };
 export type { Page };
 
 /** Keycloak users of docker/stack/players-realm.json. */
 export const USERS = {
-  alice: { username: 'alice', password: 'TestPassword1234', pseudo: 'Alice' },
-  bob: { username: 'bob', password: 'TestPassword1234', pseudo: 'Bob' },
+  alice: { username: 'alice', password: E2E_TEST_PASSWORD, pseudo: 'Alice' },
+  bob: { username: 'bob', password: E2E_TEST_PASSWORD, pseudo: 'Bob' },
 } as const;
 
 
@@ -29,25 +30,26 @@ export async function login(page: Page, user: keyof typeof USERS = 'alice', retu
   await page.goto(`/auth/keycloak-login?return=${encodeURIComponent(returnTo)}`);
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(password);
-  await page.locator('#kc-login').click();
+  await page.locator('#kc-login, form button[type="submit"]').first().click();
   await page.waitForURL((url) => !url.pathname.includes('/realms/') && !url.pathname.includes('/auth/'));
 }
 
-/**
- * Cookie of « Beta Deckbuilder » (AC_BETA_COOKIE, includes/plugins.php): on by default (the decks pages are
- * Re:Builder's), '0' when turned off.
- */
-export const BETA_COOKIE = 'ac_beta';
-
-/** Turns « Beta Deckbuilder » on (the default: no cookie) or off (cookie '0') in this browser, as the account menu does. */
-export async function setBeta(page: Page, on: boolean): Promise<void> {
-  if (on) await page.context().clearCookies({ name: BETA_COOKIE });
-  else await page.context().addCookies([{ name: BETA_COOKIE, value: '0', url: test.info().project.use.baseURL! }]);
-}
-
-/** CSRF token of the current page (window.AlteredCore on SPA pages). */
+/** CSRF token of the current page (`#ac-bootstrap` JSON payload or `/api/v1/site/bootstrap`). */
 export async function csrfOf(page: Page): Promise<string> {
-  return page.evaluate(() => (window as unknown as { AlteredCore: { csrf: string } }).AlteredCore.csrf);
+  return page.evaluate(async () => {
+    try {
+      const raw = document.getElementById('ac-bootstrap')?.textContent ?? '';
+      if (raw) {
+        const parsed = JSON.parse(raw) as { csrf?: string };
+        if (parsed.csrf) return parsed.csrf;
+      }
+    } catch {
+      // Fallback to bootstrap API when DOM payload is unavailable.
+    }
+    const r = await fetch('/api/v1/site/bootstrap', { credentials: 'same-origin' });
+    const data = (await r.json()) as { csrf?: string };
+    return data.csrf ?? '';
+  });
 }
 
 /**
@@ -58,12 +60,27 @@ export async function evidence(page: Page, testInfo: TestInfo, name: string): Pr
   // Card art loads lazily and fades in: capture the settled page. Bounded: a page that keeps fetching (infinite scroll,
   // polling) never goes idle, and the test's own timeout would end it here.
   await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
-  await page.waitForTimeout(400);
+  await page
+    .evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 400);
+          const finiteAnims = document
+            .getAnimations()
+            .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+            .map((a) => a.finished);
+          void Promise.allSettled([document.fonts?.ready, ...finiteAnims]).finally(() => {
+            clearTimeout(timer);
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          });
+        }),
+    )
+    .catch(() => undefined);
   const body = await page.screenshot({ fullPage: false });
   await testInfo.attach(name, { body, contentType: 'image/png' });
   const dir = process.env['E2E_EVIDENCE_DIR'];
   if (dir) {
     mkdirSync(dir, { recursive: true });
-    await page.screenshot({ path: join(dir, `${testInfo.project.name}-${name}.png`), fullPage: false });
+    writeFileSync(join(dir, `${testInfo.project.name}-${name}.png`), body);
   }
 }
