@@ -1,18 +1,22 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import {
   CARD_LOCALES,
   localizedValue,
   resolveEffectText,
   type CardLocale,
+  type ChangeCategory,
   type EffectFragmentItem,
   type EffectFragmentUsage,
+  type ErrataMode,
   type KeywordEntry,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
+import { ErrataControls } from '../../history/errata-controls/errata-controls';
 
 const ALTERED_MARKUP_TOKENS = [
   { code: '{R}', label: 'Réserve' },
@@ -33,13 +37,14 @@ const ALTERED_MARKUP_TOKENS = [
 
 @Component({
   selector: 'ac-effects-section',
-  imports: [AcIcon],
+  imports: [AcIcon, ErrataControls],
   templateUrl: './effects-section.html',
   styleUrl: './effects-section.scss',
 })
 export class EffectsSection {
   private readonly api = inject(CardApiService);
   protected readonly store = inject(ReferentialStore);
+  protected readonly nav = inject(AdminNavService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
 
@@ -62,6 +67,8 @@ export class EffectsSection {
   protected readonly draftText = signal<Record<string, string>>({});
   protected readonly draftSlot = signal<'MAIN_EFFECT' | 'ECHO_EFFECT' | ''>('');
   protected readonly draftKeyword = signal('');
+  protected readonly category = signal<ChangeCategory>('rewording');
+  protected readonly errataMode = signal<ErrataMode>('auto');
   protected readonly reason = signal('');
   protected readonly saving = signal(false);
   protected readonly focusedLocale = signal<CardLocale>('en_US');
@@ -73,6 +80,7 @@ export class EffectsSection {
   );
 
   constructor() {
+    void this.store.ensureReferentialsLoaded();
     void this.loadList();
   }
 
@@ -113,6 +121,8 @@ export class EffectsSection {
     this.draftText.set({ ...(item.text ?? {}) });
     this.draftSlot.set(item.slot ?? '');
     this.draftKeyword.set(item.keywordReference ?? '');
+    this.category.set('rewording');
+    this.errataMode.set('auto');
     this.reason.set('');
     this.usage.set(null);
     this.loadingUsage.set(true);
@@ -170,6 +180,8 @@ export class EffectsSection {
     try {
       const body: Record<string, unknown> = {
         reason: this.reason().trim() || null,
+        category: this.category(),
+        errataMode: this.errataMode(),
       };
       if (Object.keys(textPatch).length) body['text'] = textPatch;
       if (this.draftKeyword().trim() !== (sel.keywordReference ?? '')) {
@@ -180,6 +192,9 @@ export class EffectsSection {
       }
       const updated = await this.api.patchEffectFragment(sel.idGd, body);
       this.selected.set(updated);
+      this.category.set('rewording');
+      this.errataMode.set('auto');
+      this.reason.set('');
       this.toast.show($localize`:@@effects.saved:Fragment #${sel.idGd}:id: mis à jour.`);
       await this.loadList();
     } catch (err) {

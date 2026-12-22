@@ -19,6 +19,8 @@ export class ReferentialStore {
   readonly referentials = signal<Referentials | null>(null);
   readonly artists = signal<ArtistEntry[]>([]);
   readonly creditMembers = signal<Record<number, number[]>>({});
+  readonly referentialsLoaded = signal(false);
+  private referentialsInFlight: Promise<void> | null = null;
 
   readonly uiLang = computed<'en' | 'fr'>(() => this.context()?.lang ?? 'en');
   readonly configured = computed(() => this.context()?.configured ?? false);
@@ -45,18 +47,27 @@ export class ReferentialStore {
     try {
       const ctx = await this.api.getContext();
       this.context.set(ctx);
-      if (!ctx.configured) {
-        this.status.set('ready');
-        return;
-      }
-      const [refs, arts] = await Promise.all([this.api.getReferentials(), this.api.getArtists()]);
-      this.referentials.set(refs);
-      this.artists.set(arts.artists ?? []);
-      this.mapCreditMembers(arts.creditMembers ?? []);
       this.status.set('ready');
     } catch (err) {
       this.error.set(err instanceof Error ? err.message : String(err));
       this.status.set('error');
+    }
+  }
+
+  async ensureReferentialsLoaded(): Promise<void> {
+    if (!this.configured() || this.referentialsLoaded()) return;
+    if (this.referentialsInFlight) return this.referentialsInFlight;
+    this.referentialsInFlight = (async () => {
+      const [refs, arts] = await Promise.all([this.api.getReferentials(), this.api.getArtists()]);
+      this.referentials.set(refs);
+      this.artists.set(arts.artists ?? []);
+      this.mapCreditMembers(arts.creditMembers ?? []);
+      this.referentialsLoaded.set(true);
+    })();
+    try {
+      await this.referentialsInFlight;
+    } finally {
+      this.referentialsInFlight = null;
     }
   }
 
