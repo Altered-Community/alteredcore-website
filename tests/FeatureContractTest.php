@@ -301,6 +301,7 @@ $dirToFeature = [
     'tournaments'      => 'tournaments',
     'equinox-import'   => 'equinox-import',
     'deck-vote'        => 'deck-vote',
+    'rules'            => 'rules',
 ];
 $ngFeaturesDir = $rootDir . '/frontend/src/app/features';
 $violations    = [];

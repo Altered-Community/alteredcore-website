@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, computed, inject, input, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { AcIcon } from '../../../ui/icon';
 import {
   GAMEPLAY_PHASES,
@@ -18,6 +19,7 @@ import {
 })
 export class DiscoverGameplay implements AfterViewInit, OnDestroy {
   private readonly bootstrap = inject(SiteBootstrapService);
+  protected readonly features = inject(FeatureAccess);
   private readonly doc = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 

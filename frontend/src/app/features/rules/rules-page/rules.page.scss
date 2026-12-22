@@ -1,0 +1,136 @@
+.rules {
+  padding-bottom: var(--ac-space-10);
+}
+
+.rules-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ac-space-1) var(--ac-space-5);
+  padding: var(--ac-space-6) 0 var(--ac-space-5);
+  border-bottom: 1px solid var(--ac-color-border);
+}
+
+.rules-header__title {
+  font: var(--ac-font-display);
+  letter-spacing: var(--ac-letter-spacing-display);
+  margin: 0;
+}
+
+.rules-body {
+  display: flex;
+  flex-flow: column;
+  gap: var(--ac-space-4);
+  padding: var(--ac-space-6) 0 var(--ac-space-8);
+}
+
+.rules-content {
+  display: flex;
+  flex-flow: column;
+  gap: var(--ac-space-4);
+  min-width: 0;
+  flex: 1;
+}
+
+.rules-toc__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--ac-control-md);
+  padding: 0 var(--ac-space-4);
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+  background: var(--ac-color-surface);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-card);
+  cursor: pointer;
+}
+
+.rules-toc__chevron {
+  display: inline-flex;
+  transition: transform var(--ac-duration-base) ease;
+}
+
+.rules-toc__toggle[aria-expanded='true'] .rules-toc__chevron {
+  transform: rotate(180deg);
+}
+
+.rules-toc__panel {
+  display: none;
+  margin-top: var(--ac-space-2);
+}
+
+.rules-toc__toggle[aria-expanded='true'] + .rules-toc__panel {
+  display: block;
+}
+
+.rules-toc__symbol {
+  height: 26px;
+  width: auto;
+}
+
+.rules-toc__phase-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.rules-fallback {
+  margin-bottom: var(--ac-space-2);
+}
+
+.rules-skeleton__panel {
+  min-height: 260px;
+}
+
+.rules-back-top {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--ac-space-6);
+}
+
+@media (min-width: 768px) {
+  .rules-toc {
+    position: sticky;
+    top: var(--ac-sticky-top);
+    z-index: var(--ac-z-sticky);
+    background: var(--ac-color-bg-app);
+    padding: var(--ac-space-2) 0;
+  }
+
+  .rules-toc__panel {
+    position: absolute;
+    inset-inline: 0;
+    max-height: calc(100dvh - var(--ac-sticky-top) - var(--ac-space-12));
+    overflow-y: auto;
+    box-shadow: var(--ac-shadow-e2);
+  }
+}
+
+@media (min-width: 1200px) {
+  .rules-body {
+    flex-flow: row;
+    align-items: flex-start;
+    gap: var(--ac-space-8);
+  }
+
+  .rules-toc {
+    flex: 0 0 264px;
+    padding: 0;
+    background: none;
+    top: calc(var(--ac-sticky-top) + var(--ac-space-4));
+  }
+
+  .rules-toc__toggle {
+    display: none;
+  }
+
+  .rules-toc__panel {
+    display: block;
+    position: static;
+    margin: 0;
+    max-height: calc(100dvh - var(--ac-sticky-top) - var(--ac-space-8));
+    box-shadow: none;
+  }
+}

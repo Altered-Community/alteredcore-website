@@ -304,6 +304,15 @@
   --ac-tier-violet: #c7a4ff;
   --ac-tier-grey: #c4cad6;
   --ac-tier-on: #14171f;
+  /* features/rules: diagram annotations (step badges, zone pins, highlight frames, SVG arrows) */
+  --ac-rules-callout: #f5c542;
+  --ac-rules-callout-hover: #ffd966;
+  --ac-rules-on-callout: #1a1306;
+  --ac-rules-rest-bg: #ffe680;
+  --ac-rules-rest-text: #5c4400;
+  --ac-rules-cleanup: #2196f3;
+  --ac-rules-cleanup-bg: #cfe6ff;
+  --ac-rules-cleanup-text: #0b3d6e;
   /* rebuilder */
   /* rich-content: legacy dark-palette CMS dashboards adapted to the site theme */
   --ac-cms-bg1: var(--ac-color-bg-app);
@@ -455,6 +464,11 @@
   --ac-tier-violet: #ab8ae6;
   --ac-tier-grey: #a9b0bd;
   --ac-tier-on: #14171f;
+  /* features/rules */
+  --ac-rules-rest-bg: #f5c542;
+  --ac-rules-rest-text: #1a1306;
+  --ac-rules-cleanup-bg: #1565c0;
+  --ac-rules-cleanup-text: #ffffff;
   /* rebuilder */
   /* rich-content: legacy dark-palette CMS dashboards */
   --ac-cms-bg1: #0d1b2a;

@@ -1,0 +1,433 @@
+/* Quick Rules turn diagrams: dusk example, cleanup illustration, and play-a-character illustration. */
+
+.rule-figure .placed-marker,
+.rule-figure .placed-first-player,
+.rule-figure .setup-markers-scatter img,
+.rule-figure .zone-pin img,
+.rule-figure .cleanup-card,
+.rule-figure .cleanup-marker {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.dusk-composition {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding: var(--ac-space-5) var(--ac-space-5) var(--ac-space-5) var(--ac-space-12);
+  max-width: 100%;
+}
+
+.dusk-adventures {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: 560px;
+  height: 220px;
+  justify-content: center;
+  margin-top: calc(-1 * var(--ac-space-5));
+  margin-bottom: var(--ac-space-5);
+}
+
+.dusk-adventures img.adv-card-dusk {
+  width: 190px;
+  height: auto;
+  display: block;
+  transform: rotate(-90deg);
+  box-shadow: var(--ac-shadow-card);
+  border-radius: var(--ac-radius-xs);
+  background: var(--ac-card-paper);
+}
+
+.dusk-adventures .adv-slot {
+  width: 280px;
+  height: 220px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  overflow: visible;
+}
+
+.dusk-adventures .dusk-marker {
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  z-index: 3;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  filter: drop-shadow(0 2px 3px var(--ac-color-scrim));
+}
+
+.dusk-adventures .dusk-marker.center {
+  top: 44%;
+  left: 68%;
+  transform: translate(-50%, -50%);
+}
+
+.dusk-adventures .dusk-marker.first-quarter {
+  top: 70%;
+  left: 25%;
+  transform: translate(-50%, -50%);
+}
+
+.dusk-character-row {
+  display: flex;
+  justify-content: center;
+  width: 360px;
+}
+
+.dusk-character-row .dusk-character-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.dusk-character-row .dusk-character {
+  width: 200px;
+  height: auto;
+  display: block;
+  border-radius: var(--ac-radius-xs);
+  box-shadow: var(--ac-shadow-card);
+}
+
+.dusk-row-with-text {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-5);
+  width: 100%;
+}
+
+.dusk-row-with-text > .dusk-character-row,
+.dusk-row-with-text > .dusk-bottom-row {
+  flex: 0 0 auto;
+}
+
+.dusk-side-text {
+  flex: 1 1 0;
+  min-width: 0;
+  font: var(--ac-font-prose);
+  font-size: var(--ac-font-size-body-strong);
+  line-height: 1.45;
+}
+
+.dusk-side-text p {
+  margin: 0 0 var(--ac-space-2-5);
+}
+
+.dusk-side-text p:last-child {
+  margin-bottom: 0;
+}
+
+.dusk-bottom-row {
+  position: relative;
+  width: 360px;
+  height: 290px;
+}
+
+.dusk-bottom-row .dusk-character {
+  position: absolute;
+  width: 200px;
+  height: auto;
+  border-radius: var(--ac-radius-xs);
+  box-shadow: var(--ac-shadow-card);
+}
+
+.dusk-bottom-row .dusk-character.back {
+  top: 0;
+  left: 90px;
+  z-index: 1;
+}
+
+.dusk-bottom-row .dusk-character.front {
+  top: 0;
+  left: 130px;
+  z-index: 2;
+}
+
+.dusk-highlight {
+  position: absolute;
+  height: 24%;
+  border: 3px solid var(--ac-rules-callout);
+  border-radius: var(--ac-radius-xs);
+  pointer-events: none;
+  z-index: 4;
+  box-shadow: 0 0 0 1px var(--ac-color-scrim);
+}
+
+.dusk-highlight.pierre {
+  top: 18%;
+  left: 2%;
+  width: 22%;
+  height: 24%;
+}
+
+.dusk-highlight.noemie {
+  top: 21%;
+  left: 29%;
+  width: 20%;
+  height: 28%;
+}
+
+.dusk-player-label {
+  position: absolute;
+  left: 90px;
+  font: var(--ac-font-title);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  transform: rotate(-90deg);
+  transform-origin: left center;
+  white-space: nowrap;
+}
+
+.dusk-player-label.pierre {
+  top: 180px;
+  color: var(--ac-color-success);
+}
+
+.dusk-player-label.noemie {
+  top: 690px;
+  color: var(--ac-color-warning);
+}
+
+.cleanup-illus {
+  position: relative;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-start;
+}
+
+.cleanup-playmat {
+  position: relative;
+  width: 86%;
+  flex: 0 0 86%;
+}
+
+.cleanup-playmat > .playmat-bg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--ac-radius-md);
+}
+
+.cleanup-outside {
+  position: relative;
+  width: 14%;
+  flex: 0 0 14%;
+  align-self: stretch;
+}
+
+.cleanup-card {
+  position: absolute;
+  height: auto;
+  border-radius: var(--ac-radius-xs);
+  box-shadow: var(--ac-shadow-card);
+}
+
+.cleanup-card.cleanup-grayed {
+  filter: grayscale(100%) brightness(0.55);
+}
+
+.cl-hero { top: 7%; left: 45%; width: 10%; }
+
+.cl-deck { top: 67%; left: 76%; width: 10%; }
+
+.cl-exp-l1 { top: 8%; left: 3%; width: 10%; }
+
+.cl-exp-l2 { top: 8%; left: 14%; width: 10%; }
+
+.cl-exp-r { top: 8%; left: 77%; width: 10%; }
+
+.cl-exp-r2 { top: 8%; left: 88%; width: 10%; }
+
+.cl-res-1 { top: 37%; left: 1%; width: 10%; }
+
+.cl-res-2 { top: 37%; left: 12%; width: 10%; }
+
+.cl-res-3 { top: 37%; left: 23%; width: 10%; }
+
+.cl-lm-1 { top: 37%; left: 67%; width: 10%; }
+
+.cl-lm-2 { top: 37%; left: 78%; width: 10%; }
+
+.cl-lm-3 { top: 37%; left: 89%; width: 10%; }
+
+.cl-outside-card { top: 11%; left: 18%; width: 64%; }
+
+.cleanup-marker {
+  position: absolute;
+  height: auto;
+  z-index: 5;
+  filter: drop-shadow(0 2px 3px var(--ac-color-scrim));
+}
+
+.cl-fugace {
+  top: 25%;
+  left: 83%;
+  width: 3.5%;
+}
+
+.cleanup-arrows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 10;
+  overflow: visible;
+}
+
+.cleanup-label {
+  position: absolute;
+  z-index: 11;
+  font: var(--ac-font-overline);
+  padding: 3px var(--ac-space-2-5);
+  border-radius: var(--ac-radius-pill);
+  text-transform: uppercase;
+  letter-spacing: var(--ac-letter-spacing-overline);
+  white-space: nowrap;
+  box-shadow: var(--ac-shadow-e1);
+  border: 2px solid;
+}
+
+.cleanup-label--repos {
+  color: var(--ac-rules-rest-text);
+  background: var(--ac-rules-rest-bg);
+  border-color: var(--ac-rules-callout);
+  top: 30%;
+  left: 22%;
+}
+
+.cleanup-label--nettoyage {
+  color: var(--ac-rules-cleanup-text);
+  background: var(--ac-rules-cleanup-bg);
+  border-color: var(--ac-rules-cleanup);
+  top: 62%;
+  left: 56%;
+}
+
+.play-character-illus {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 256 / 147;
+  overflow: hidden;
+  border-radius: var(--ac-radius-md);
+}
+
+.play-character-illus > .playmat-bg {
+  position: absolute;
+  top: 0;
+  left: -16.6667%;
+  width: 133.3333%;
+  max-width: none;
+  height: auto;
+  display: block;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.play-character-illus .pc-card {
+  position: absolute;
+  height: auto;
+  max-width: none;
+  border-radius: var(--ac-radius-xs);
+  box-shadow: var(--ac-shadow-card);
+  background: var(--ac-card-paper);
+  z-index: 2;
+}
+
+.play-character-illus .pc-hero {
+  top: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14%;
+}
+
+.play-character-illus .pc-played {
+  bottom: 2%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20%;
+  box-shadow: var(--ac-shadow-e2);
+}
+
+.play-character-illus .pc-arrows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+@media (max-width: 767.98px) {
+  .dusk-composition {
+      padding: var(--ac-space-3) var(--ac-space-3) var(--ac-space-3) var(--ac-space-10);
+    }
+
+  .dusk-adventures {
+      width: 280px;
+      height: 170px;
+    }
+
+  .dusk-adventures img.adv-card-dusk {
+      width: 170px;
+    }
+
+  .dusk-adventures .adv-slot {
+      width: 85px;
+      height: 170px;
+    }
+
+  .dusk-adventures .dusk-marker {
+      width: 32px;
+      height: 32px;
+    }
+
+  .dusk-character-row {
+      width: 280px;
+    }
+
+  .dusk-character-row .dusk-character,
+    .dusk-bottom-row .dusk-character {
+      width: 115px;
+    }
+
+  .dusk-bottom-row {
+      width: 280px;
+      height: 170px;
+    }
+
+  .dusk-bottom-row .dusk-character.front {
+      left: 40px;
+    }
+
+  .dusk-player-label {
+      font-size: var(--ac-font-size-prose);
+      left: 18px;
+    }
+
+  .dusk-row-with-text {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--ac-space-2-5);
+    }
+
+  .dusk-side-text {
+      font-size: var(--ac-font-size-body);
+    }
+
+  .cleanup-label {
+      font-size: var(--ac-font-size-micro);
+      padding: var(--ac-space-0-5) var(--ac-space-1-5);
+    }
+}

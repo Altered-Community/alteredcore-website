@@ -33,11 +33,13 @@
         </ul>
         <hr class="ac-divider" />
         <ul class="discover-toc__outs">
-          <li>
-            <a class="discover-toc__out" routerLink="/pages/rules">
-              {{ t('toc.rules') }} <ac-icon name="arrow-right" [size]="14" />
-            </a>
-          </li>
+          @if (features.isPageVisible('rules')) {
+            <li>
+              <a class="discover-toc__out" routerLink="/pages/rules">
+                {{ t('toc.rules') }} <ac-icon name="arrow-right" [size]="14" />
+              </a>
+            </li>
+          }
           <li>
             <a class="discover-toc__out" routerLink="/pages/faq">
               {{ t('toc.faq') }} <ac-icon name="arrow-right" [size]="14" />

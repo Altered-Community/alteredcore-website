@@ -223,6 +223,14 @@ export const appRoutes: Routes = [
     },
   ]),
 
+  ...featureRouteGroup('rules', [
+    {
+      path: 'pages/rules',
+      title: $localize`:@@title.rules:Règles rapides`,
+      loadComponent: () => import('./features/rules/rules-page/rules.page').then((m) => m.RulesPage),
+    },
+  ]),
+
   ...featureRouteGroup('ownership', [
     {
       path: 'pages/ownership',
