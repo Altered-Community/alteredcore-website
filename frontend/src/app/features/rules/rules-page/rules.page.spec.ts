@@ -5,11 +5,15 @@ import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../c
 import { RULES_OBSERVED_IDS, getRulesTocSections } from '../rules-toc';
 import { RulesPage } from './rules.page';
 
+// The rules content is a lazy-loaded component (~1,800 lines of template): on a loaded CI runner
+// it can take well over a few hundred ms to mount, so wait generously and fail loudly on timeout.
 async function waitForContent(el: HTMLElement): Promise<void> {
-  for (let i = 0; i < 40; i++) {
-    if (el.querySelector('section#mots-cles')) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  await vi.waitFor(
+    () => {
+      if (!el.querySelector('section#mots-cles')) throw new Error('rules content not mounted yet');
+    },
+    { timeout: 5000, interval: 10 },
+  );
 }
 
 describe('RulesPage', () => {
@@ -122,21 +126,24 @@ describe('RulesPage', () => {
     const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     window.history.replaceState(null, '', '#anchored');
 
+    setup('en');
+    const fixture = TestBed.createComponent(RulesPage);
     try {
-      setup('en');
-      const fixture = TestBed.createComponent(RulesPage);
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
 
       await waitForContent(el);
       fixture.detectChanges();
 
-      expect(scrollIntoViewSpy).toHaveBeenCalled();
+      // The initial-hash scroll runs in an afterRenderEffect once the content has mounted.
+      await vi.waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalled(), { timeout: 5000, interval: 10 });
 
       el.querySelector<HTMLButtonElement>('.rules-back-top button')?.click();
       expect(scrollToSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
-      fixture.destroy();
     } finally {
+      // Destroy before restoring scrollIntoView, even when an assertion failed: otherwise the
+      // component's hashchange listener outlives the test and calls jsdom's missing scrollIntoView.
+      fixture.destroy();
       Element.prototype.scrollIntoView = origScrollIntoView;
     }
   });
