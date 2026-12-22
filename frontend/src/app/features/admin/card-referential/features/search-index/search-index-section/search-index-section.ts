@@ -53,6 +53,7 @@ export class SearchIndexSection {
   protected readonly submittingMode = signal<'nonunique' | 'full' | null>(null);
 
   protected readonly builds = computed(() => this.listData()?.builds ?? []);
+  protected readonly liveSync = computed(() => this.listData()?.liveSync ?? null);
   protected readonly publishedReleases = this.releaseStatus.publishedReleases;
   protected readonly latestReleaseVersion = computed(() => this.publishedReleases()[0]?.version ?? null);
   protected readonly runningBuild = computed(
@@ -67,6 +68,12 @@ export class SearchIndexSection {
     const data = this.listData();
     if (!ok || !data) return null;
     return safeHttpUrl(this.lastOkIsFast() ? data.nonUniqueArchiveUrl : data.archiveUrl);
+  });
+  protected readonly safeFullArchiveUrl = computed(() => {
+    const full = this.lastFullOk();
+    const data = this.listData();
+    if (!full || !data) return null;
+    return safeHttpUrl(data.archiveUrl);
   });
   protected readonly indexBehind = computed(() => computeIndexBehind(this.publishedReleases(), this.builds()));
   protected readonly detailRunning = computed(() => {

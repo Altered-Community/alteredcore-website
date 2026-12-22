@@ -12,9 +12,9 @@ export function isFullIndexBuild(build: { mode?: string } | null | undefined): b
 }
 
 /**
- * Whether the newest Published full search-index build is older than the newest Published CardsData release.
- * Uses max(version) on both sides (a manual rebuild of an older release must not pin the badge forever),
- * ignores NonUnique-only builds (which do not update Uniques), and stays false while any build is Queued/Building.
+ * Whether the newest Published search-index build (fast NonUnique or Full) is older than the newest Published
+ * CardsData release. Uses max(version) on both sides (a manual rebuild of an older release must not pin the badge
+ * forever) and stays false while any build is Queued/Building.
  */
 export function computeIndexBehind(
   releases: readonly { status: string; version: number }[],
@@ -24,9 +24,7 @@ export function computeIndexBehind(
   const latestRel = Math.max(0, ...releases.filter((r) => r.status === 'Published').map((r) => r.version));
   const latestIdx = Math.max(
     0,
-    ...builds
-      .filter((b) => b.status === 'Published' && isFullIndexBuild(b))
-      .map((b) => b.releaseVersion),
+    ...builds.filter((b) => b.status === 'Published').map((b) => b.releaseVersion),
   );
   return latestRel > 0 && latestIdx < latestRel;
 }
@@ -107,7 +105,7 @@ export class ReleaseStatusService {
       return $localize`:@@cardref.cards.releasesTitleVisuals:${stale}:stale: visuel(s) à régénérer lors de la release.`;
     }
     if (this.indexBehind()) {
-      return $localize`:@@cardref.cards.releasesTitleIndex:Instantané complet de l'index de recherche (Uniques comprises) en retard sur la dernière release CardsData. Les éditions publiées des cartes non-uniques restent synchronisées en direct.`;
+      return $localize`:@@cardref.cards.releasesTitleIndex:L'index de recherche est en retard sur la dernière release CardsData (mise à jour rapide requise).`;
     }
     return $localize`:@@cardref.cards.releasesTitleUpToDate:Aucune modification en attente.`;
   });

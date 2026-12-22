@@ -80,4 +80,19 @@ describe('ReleaseStatusService', () => {
     expect(svc.indexBehind()).toBe(true);
     expect(svc.error()).toBe('stale down');
   });
+
+  it('treats a published NonUnique build for the latest release as up to date', async () => {
+    apiMock.getReleases.mockResolvedValue({
+      pendingChanges: 0,
+      releases: [{ id: 1, version: 5, status: 'Published' }],
+    });
+    apiMock.getStalePrints.mockResolvedValue({ total: 0, items: [] });
+    apiMock.getSearchIndex.mockResolvedValue({
+      builds: [{ id: 2, releaseVersion: 5, mode: 'NonUnique', status: 'Published' }],
+    });
+
+    const svc = TestBed.inject(ReleaseStatusService);
+    await svc.refresh({ force: true });
+    expect(svc.indexBehind()).toBe(false);
+  });
 });

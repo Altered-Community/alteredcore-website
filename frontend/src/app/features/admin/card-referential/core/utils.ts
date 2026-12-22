@@ -191,8 +191,8 @@ export function fullIndexConfirmOptions(
   return {
     title: $localize`:@@cardref.index.confirmFullTitle:Lancer une reconstruction complète ?`,
     message: version
-      ? $localize`:@@cardref.index.confirmFullTextVersion:La reconstruction complète depuis la release v${version}:version: réindexe aussi toutes les Uniques et peut prendre plusieurs minutes.`
-      : $localize`:@@cardref.index.confirmFullText:La reconstruction complète réindexe aussi toutes les Uniques et peut prendre plusieurs minutes.`,
+      ? $localize`:@@cardref.index.confirmFullTextVersion:La reconstruction complète depuis la release v${version}:version: réindexe aussi les ~5,45 M d'Uniques et peut prendre plusieurs minutes. Elle n'est nécessaire qu'en cas d'ajout/suppression d'Uniques, de changement de stats/faction/set/famille ou de liste des fragments d'effets (idGd) d'une Unique.`
+      : $localize`:@@cardref.index.confirmFullText:La reconstruction complète réindexe aussi les ~5,45 M d'Uniques et peut prendre plusieurs minutes. Elle n'est nécessaire qu'en cas d'ajout/suppression d'Uniques, de changement de stats/faction/set/famille ou de liste des fragments d'effets (idGd) d'une Unique.`,
     confirmLabel: $localize`:@@cardref.index.buildFull:Reconstruction complète`,
   };
 }
@@ -200,12 +200,12 @@ export function fullIndexConfirmOptions(
 export function releaseConfirmTexts(pending: number, staleCount: number, next: number): { visuals: string; skip: string } {
   if (pending === 0 && staleCount > 0) {
     return {
-      visuals: $localize`:@@cardref.releases.confirmVisualsOnly:Aucune modification de données en attente : ${staleCount}:stale: visuel(s) communautaire(s) seront régénérés (5 langues) et les nouvelles images exportées dans CardsData (tag v${next}:next:), puis une reconstruction complète de l'index de recherche (Uniques incluses, plusieurs minutes) sera lancée automatiquement. C'est définitif.`,
-      skip: $localize`:@@cardref.releases.confirmStaleSkip:Aucune modification de données en attente et les ${staleCount}:stale: visuel(s) à régénérer sont conservés tels quels (ils restent signalés) : la release v${next}:next: est taguée dans CardsData sans nouvelle modification, puis l'index complet (Uniques incluses) sera reconstruit automatiquement. C'est définitif.`,
+      visuals: $localize`:@@cardref.releases.confirmVisualsOnly:Aucune modification de données en attente : ${staleCount}:stale: visuel(s) communautaire(s) seront régénérés (5 langues) et les nouvelles images exportées dans CardsData (tag v${next}:next:), puis une mise à jour rapide de l'index de recherche (quelques secondes) sera lancée automatiquement. La reconstruction complète (Uniques) reste manuelle si nécessaire. C'est définitif.`,
+      skip: $localize`:@@cardref.releases.confirmStaleSkip:Aucune modification de données en attente et les ${staleCount}:stale: visuel(s) à régénérer sont conservés tels quels (ils restent signalés) : la release v${next}:next: est taguée dans CardsData sans nouvelle modification, puis une mise à jour rapide de l'index de recherche (quelques secondes) sera lancée automatiquement. La reconstruction complète (Uniques) reste manuelle si nécessaire. C'est définitif.`,
     };
   }
   return {
-    visuals: $localize`:@@cardref.releases.confirmVisuals:${staleCount}:stale: visuel(s) communautaire(s) seront régénérés (5 langues), les ${pending}:pending: modifications en attente seront exportées dans CardsData (tag v${next}:next:), puis une reconstruction complète de l'index de recherche (Uniques incluses, plusieurs minutes) sera lancée automatiquement. C'est définitif.`,
-    skip: $localize`:@@cardref.releases.confirmDefault:Les ${pending}:pending: modifications en attente seront exportées dans le dépôt CardsData (tag v${next}:next:), puis une reconstruction complète de l'index de recherche (Uniques incluses, plusieurs minutes) sera lancée automatiquement. C'est définitif : une correction ultérieure demandera une nouvelle release.`,
+    visuals: $localize`:@@cardref.releases.confirmVisuals:${staleCount}:stale: visuel(s) communautaire(s) seront régénérés (5 langues), les ${pending}:pending: modifications en attente seront exportées dans CardsData (tag v${next}:next:), puis une mise à jour rapide de l'index de recherche (quelques secondes) sera lancée automatiquement. La reconstruction complète (Uniques) reste manuelle si nécessaire. C'est définitif.`,
+    skip: $localize`:@@cardref.releases.confirmDefault:Les ${pending}:pending: modifications en attente seront exportées dans le dépôt CardsData (tag v${next}:next:), puis une mise à jour rapide de l'index de recherche (quelques secondes) sera lancée automatiquement. La reconstruction complète (Uniques) reste manuelle si nécessaire. C'est définitif : une correction ultérieure demandera une nouvelle release.`,
   };
 }

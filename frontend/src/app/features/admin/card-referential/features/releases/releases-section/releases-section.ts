@@ -15,7 +15,7 @@ import {
   ReleaseStatusService,
   computeIndexBehind,
   isFullIndexBuild,
-  latestPublishedFullBuild,
+  latestPublishedBuild,
 } from '../../../core/release-status.service';
 import {
   CR_RELEASE_ENTITY_TYPES,
@@ -74,6 +74,7 @@ export class ReleasesSection {
   protected readonly allowStaleVisuals = signal(false);
   protected readonly publishing = signal(false);
   protected readonly reindexing = signal(false);
+  protected readonly reindexingMode = signal<'nonunique' | 'full' | null>(null);
   protected readonly progressTone = signal<'' | 'danger'>('');
   protected readonly progressMessage = signal<string | null>(null);
 
@@ -98,11 +99,11 @@ export class ReleasesSection {
   protected readonly runningIndex = computed(
     () => this.releaseStatus.indexBuilds().find((b) => b.status === 'Queued' || b.status === 'Building') ?? null,
   );
+  protected readonly isFullIndexBuild = isFullIndexBuild;
   protected readonly runningIndexIsFull = computed(() => isFullIndexBuild(this.runningIndex()));
-  protected readonly fullBuildByRelease = computed(() => {
+  protected readonly latestBuildByRelease = computed(() => {
     const map = new Map<number, SearchIndexBuildSummary>();
     for (const b of this.releaseStatus.indexBuilds()) {
-      if (!isFullIndexBuild(b)) continue;
       const cur = map.get(b.releaseVersion);
       if (!cur || b.id > cur.id) map.set(b.releaseVersion, b);
     }
@@ -113,7 +114,7 @@ export class ReleasesSection {
   );
   protected readonly nextVersion = computed(() => 1 + this.latestRel());
   protected readonly latestIdx = computed(
-    () => latestPublishedFullBuild(this.releaseStatus.indexBuilds())?.releaseVersion ?? 0,
+    () => latestPublishedBuild(this.releaseStatus.indexBuilds())?.releaseVersion ?? 0,
   );
   protected readonly indexBehind = computed(() => computeIndexBehind(this.releases(), this.releaseStatus.indexBuilds()));
 
@@ -239,15 +240,18 @@ export class ReleasesSection {
     }
   }
 
-  protected async syncSearchIndex(): Promise<void> {
+  protected async syncSearchIndex(mode: 'nonunique' | 'full' = 'nonunique'): Promise<void> {
     if (this.reindexing() || !this.canEditIndex() || this.runningRelease() || this.runningIndex()) return;
     const rel = this.latestRel();
-    const ok = await this.confirm.ask(fullIndexConfirmOptions(rel > 0 ? rel : null));
-    if (!ok || this.destroyed || !this.canEditIndex() || this.runningRelease() || this.runningIndex()) return;
+    if (mode === 'full') {
+      const ok = await this.confirm.ask(fullIndexConfirmOptions(rel > 0 ? rel : null));
+      if (!ok || this.destroyed || !this.canEditIndex() || this.runningRelease() || this.runningIndex()) return;
+    }
     const startSection = this.nav.state().section;
     this.reindexing.set(true);
+    this.reindexingMode.set(mode);
     try {
-      const created = await this.api.createSearchIndexBuild({ mode: 'full', releaseVersion: rel > 0 ? rel : undefined });
+      const created = await this.api.createSearchIndexBuild({ mode, releaseVersion: rel > 0 ? rel : undefined });
       this.toast.show(
         $localize`:@@cardref.index.queued:Construction de l'index n°${created.id}:id: (release v${created.releaseVersion}:version:) en file.`,
       );
@@ -259,6 +263,7 @@ export class ReleasesSection {
       this.toast.show(errorMessage(err), 'danger');
     } finally {
       this.reindexing.set(false);
+      this.reindexingMode.set(null);
     }
   }
 
