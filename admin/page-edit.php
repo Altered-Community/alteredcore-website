@@ -89,6 +89,15 @@ if ($page['id'] > 0 && $origType === 'code' && !$isEditingCoreSpa && !$canCodeEd
     redirect(BASE_URL . '/admin/pages');
 }
 
+// Pages with raw HTML (styles, scripts, forms…) are edited as source by those allowed to: TinyMCE would drop that
+// markup as soon as it opens. Others can change everything but the content, which is kept as it is.
+$storedEn   = (string)($page['content_en'] ?? '');
+$storedFr   = (string)($page['content_fr'] ?? '');
+$hasRawHtml = $page['id'] > 0 && $origType === 'content'
+    && (!empty($page['allow_scripts']) || rawHtmlMarkup($storedEn . $storedFr) !== []);
+$contentLocked = $hasRawHtml && !$canCodeEditor;
+$lostMarkup    = [];
+
 // save
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (($page['id'] === 0 && !adminCanCreate()) || ($page['id'] > 0 && !adminCanEdit())) {
@@ -110,6 +119,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $code      = acScalarStr($_POST['code'] ?? '');
         $contentEn = acScalarStr($_POST['content_en'] ?? '');
         $contentFr = acScalarStr($_POST['content_fr'] ?? '');
+        if ($contentLocked) {
+            $contentEn    = $storedEn;
+            $contentFr    = $storedFr;
+            $allowScripts = $slug !== 'privacy' ? (int)($page['allow_scripts'] ?? 0) : 0;
+        }
 
         // Strictly restrict creating, editing, or converting PHP code pages (ADM-001).
         if (!$isEditingCoreSpa && ($type === 'code' || $origType === 'code') && !$canCodeEditor) {
@@ -155,13 +169,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!$errors) {
-            // Sanitize rich HTML content before storing (ADM-006).
-            if ($type === 'content') {
+            // Sanitize rich HTML content before storing (ADM-006). With "Allow raw HTML" the content is stored as typed:
+            // only a Super Admin who may also write PHP pages gets here, and their scripts are run anyway.
+            if ($type === 'content' && !$contentLocked) {
                 $allowScript = ($slug !== 'privacy' && $allowScripts === 1);
-                $contentEn   = sanitizeHtmlContent($contentEn, $allowScript);
-                $contentFr   = sanitizeHtmlContent($contentFr, $allowScript);
+                if (!$allowScript) {
+                    $cleanEn = sanitizeHtmlContent($contentEn, false);
+                    $cleanFr = sanitizeHtmlContent($contentFr, false);
+                    $lostMarkup = array_values(array_unique(array_merge(
+                        rawHtmlLost($contentEn, $cleanEn),
+                        rawHtmlLost($contentFr, $cleanFr)
+                    )));
+                    if ($lostMarkup !== [] && !isset($_POST['confirm_strip'])) {
+                        $errors[] = 'Nothing was saved: this content uses ' . implode(', ', $lostMarkup)
+                            . ', which would be removed. Turn on "Allow raw HTML" to keep it, or confirm the removal below.';
+                    } else {
+                        $contentEn = $cleanEn;
+                        $contentFr = $cleanFr;
+                    }
+                }
             }
+        }
 
+        if (!$errors) {
             $newFilePath = ($type === 'code' && !$isEditingCoreSpa) ? ('pages/' . $slug . '.php') : '';
             $fileWritten = false;
             $savedId     = (int)$page['id'];
@@ -240,6 +270,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $page['title_fr']   = $titleFr;
         $page['is_visible']    = $isVisible;
         $page['allow_scripts'] = $canCodeEditor ? $allowScripts : (int)($page['allow_scripts'] ?? 0);
+        $hasRawHtml = $hasRawHtml || $lostMarkup !== [];
         $page['sort_order']    = $sortOrder;
         $page['content_en'] = $contentEn;
         $page['content_fr'] = $contentFr;
@@ -357,33 +388,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="form-check form-switch mb-0">
             <input class="form-check-input" type="checkbox" name="allow_scripts" id="allowScripts"
                    <?= $hasAllowScripts ? 'checked' : '' ?> <?= $canCodeEditor ? '' : 'disabled' ?>>
-            <label class="form-check-label small" for="allowScripts">Allow embedded scripts</label>
+            <label class="form-check-label small" for="allowScripts">Allow raw HTML (scripts, styles, forms)</label>
             <?php if (!$canCodeEditor): ?>
-            <div class="form-text <?= $hasAllowScripts ? 'text-warning' : 'text-muted' ?>" style="font-size:.75rem">
-                <?php if ($id > 0 && $hasAllowScripts): ?>
-                <?= ac_icon('triangle-alert', 'me-1') ?>Currently enabled — saving without Super Admin + <code>ALLOW_ADMIN_PHP_EDITOR</code> disables scripts.
-                <?php else: ?>
+            <div class="form-text text-muted" style="font-size:.75rem">
                 Requires Super Admin + <code>ALLOW_ADMIN_PHP_EDITOR</code>
-                <?php endif; ?>
             </div>
+            <?php elseif (!$hasRawHtml): ?>
+            <div class="form-text text-muted" style="font-size:.75rem">Save once with this on to edit the page as HTML source.</div>
             <?php endif; ?>
         </div>
         <?php endif; ?>
     </div>
 
+    <?php if ($contentLocked): ?>
+    <div class="alert alert-info">
+        <?= ac_icon('info', 'me-1') ?>
+        This page is written in raw HTML (scripts, styles or forms). Only a Super Admin with
+        <code>ALLOW_ADMIN_PHP_EDITOR</code> can change its content; your other changes are saved.
+    </div>
+    <?php else: ?>
+    <?php if ($lostMarkup !== []): ?>
+    <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="confirm_strip" id="confirmStrip">
+        <label class="form-check-label" for="confirmStrip">Save anyway and remove <?= h(implode(', ', $lostMarkup)) ?></label>
+    </div>
+    <?php endif; ?>
+    <?php $contentFieldAttrs = $hasRawHtml ? 'class="form-control font-monospace small" rows="24" spellcheck="false" wrap="off"' : 'class="tinymce-editor"'; ?>
+
     <div class="card-altered p-3 mb-3">
         <label class="form-label fw-semibold mb-1">
             <span class="badge bg-primary me-1" style="font-size:.7rem">EN</span> English content
         </label>
-        <textarea name="content_en" class="tinymce-editor"><?= h($page['content_en'] ?? '') ?></textarea>
+        <textarea name="content_en" <?= $contentFieldAttrs ?>><?= h($page['content_en'] ?? '') ?></textarea>
     </div>
 
     <div class="card-altered p-3 mb-3">
         <label class="form-label fw-semibold mb-1">
             <span class="badge text-bg-primary me-1" style="font-size:.7rem">FR</span> French content
         </label>
-        <textarea name="content_fr" class="tinymce-editor"><?= h($page['content_fr'] ?? '') ?></textarea>
+        <textarea name="content_fr" <?= $contentFieldAttrs ?>><?= h($page['content_fr'] ?? '') ?></textarea>
     </div>
+    <?php endif; ?>
 
     <?php elseif (!$isEditingCoreSpa && $canCodeEditor): ?>
 
@@ -412,7 +457,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <?php
 if ($type === 'content') {
-    $__tinymce_editor = true;
+    if (!$hasRawHtml) $__tinymce_editor = true;
 } elseif (!$isEditingCoreSpa && $canCodeEditor) {
     $__codemirror_editor = true;
 }

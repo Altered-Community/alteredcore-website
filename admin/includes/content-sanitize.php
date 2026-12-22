@@ -242,6 +242,40 @@ function _acCanAllowScriptTags(?bool $allowScripts): bool {
         && ALLOW_ADMIN_PHP_EDITOR === true;
 }
 
+/**
+ * Markup that `sanitizeHtmlContent()` or TinyMCE removes from a page, with the number of times it occurs
+ * (e.g. `['<style>' => 1, '<canvas>' => 4]`). Only pages with "Allow raw HTML" can keep it.
+ *
+ * @return array<string, int>
+ */
+function rawHtmlMarkup(string $html): array {
+    $found = [];
+    preg_match_all('/<(style|script|canvas|svg|form|input|select|textarea|link|object|embed)\b/i', $html, $m);
+    foreach ($m[1] as $tag) {
+        $label = '<' . strtolower($tag) . '>';
+        $found[$label] = ($found[$label] ?? 0) + 1;
+    }
+    $handlers = preg_match_all('/<[a-z][^<>]*\son[a-z]+\s*=/i', $html);
+    if ($handlers > 0) {
+        $found['onclick, onchange…'] = $handlers;
+    }
+    return $found;
+}
+
+/**
+ * Raw markup present in `$before` and gone, in whole or in part, from `$after`.
+ *
+ * @return string[]
+ */
+function rawHtmlLost(string $before, string $after): array {
+    $kept = rawHtmlMarkup($after);
+    return array_keys(array_filter(
+        rawHtmlMarkup($before),
+        static fn(int $n, string $label): bool => ($kept[$label] ?? 0) < $n,
+        ARRAY_FILTER_USE_BOTH
+    ));
+}
+
 // engine
 
 /**
