@@ -1,0 +1,909 @@
+import { UpperCasePipe } from '@angular/common';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { AdminNavService } from '../../../core/admin-nav.service';
+import { CardApiService } from '../../../core/card-api.service';
+import {
+  CardRendererService,
+  DEFAULT_ART_CONFIG,
+  type CardRenderInput,
+} from '../../../core/card-renderer.service';
+import {
+  CARD_LOCALES,
+  composeEffectTexts,
+  familyNumberOf,
+  localizedValue,
+  raritySegmentOf,
+  type ArtConfig,
+  type CardDetailResponse,
+  type CardFamily,
+  type CardLocale,
+  type CardPrint,
+  type EffectLineInput,
+  type PreviewLang,
+  type ReminderMode,
+} from '../../../core/models';
+import { ReferentialStore } from '../../../core/referential.store';
+import { AcIcon } from '../../../ui/icon/icon';
+import { ToastService } from '../../../ui/toast/toast.service';
+import { CardPreview } from '../card-preview/card-preview';
+import { FragmentPicker, type PickedFragment } from '../fragment-picker/fragment-picker';
+
+interface VariantGroup {
+  key: string;
+  faction: string;
+  raritySegment: string;
+  label: string;
+  prints: CardPrint[];
+}
+
+interface EditableEffectLine {
+  uid: number;
+  slot: 'MAIN_EFFECT' | 'ECHO_EFFECT';
+  trigger: PickedFragment | null;
+  condition: PickedFragment | null;
+  output: PickedFragment | null;
+  reminders: string[];
+}
+
+@Component({
+  selector: 'ac-card-forge',
+  imports: [AcIcon, CardPreview, FragmentPicker, UpperCasePipe],
+  templateUrl: './card-forge.html',
+  styleUrl: './card-forge.scss',
+})
+export class CardForge {
+  private readonly api = inject(CardApiService);
+  private readonly renderer = inject(CardRendererService);
+  protected readonly store = inject(ReferentialStore);
+  protected readonly nav = inject(AdminNavService);
+  private readonly toast = inject(ToastService);
+
+  readonly familyId = input<number | null>(null);
+  readonly initialPrintRef = input<string | null>(null);
+  readonly releaseBadgeCount = input<number>(0);
+  readonly releasesButtonTitle = input<string>('');
+
+  readonly backToList = output<void>();
+  readonly staleChanged = output<void>();
+
+  protected readonly locales = CARD_LOCALES;
+  protected readonly loading = signal(true);
+  protected readonly loadError = signal<string | null>(null);
+  protected readonly family = signal<CardFamily | null>(null);
+  protected readonly prints = signal<CardPrint[]>([]);
+  protected readonly activePrintRef = signal<string | null>(null);
+  protected readonly cardDetail = signal<CardDetailResponse | null>(null);
+  private readonly commonCardDetail = signal<CardDetailResponse | null>(null);
+
+  // Level 1 (Family) form state
+  protected readonly l1Locale = signal<CardLocale>('en_US');
+  protected readonly l1Names = signal<Record<string, string>>({});
+  protected readonly l1Flavors = signal<Record<string, string>>({});
+  protected readonly l1Type = signal('CHARACTER');
+  protected readonly l1SubTypes = signal<string[]>([]);
+
+  // Level 2 (Gameplay Variant) form state
+  protected readonly l2MainCost = signal('');
+  protected readonly l2RecallCost = signal('');
+  protected readonly l2Forest = signal('');
+  protected readonly l2Mountain = signal('');
+  protected readonly l2Ocean = signal('');
+  protected readonly l2Reserve = signal('');
+  protected readonly l2Permanent = signal('');
+  protected readonly l2Lines = signal<EditableEffectLine[]>([]);
+  protected readonly l2SiblingChecked = signal<Record<string, boolean>>({});
+  private nextLineUid = 1;
+
+  // Level 3 (Art / Print) form state
+  protected readonly l3ReprintOf = signal('');
+  protected readonly l3ArtistId = signal('');
+  protected readonly l3CollectorNum = signal('');
+  protected readonly l3Public = signal(false);
+  protected readonly l3Ownerless = signal(false);
+  protected readonly l3ArtConfig = signal<ArtConfig>({ ...DEFAULT_ART_CONFIG });
+  protected readonly l3SelectedFile = signal<File | null>(null);
+  protected readonly l3PreviewArtUrl = signal<string | null>(null);
+  protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
+  protected readonly previewReminderMode = signal<ReminderMode>('printed');
+
+  // Per-level save state
+  protected readonly l1Reason = signal('');
+  protected readonly l2Reason = signal('');
+  protected readonly l3Reason = signal('');
+  protected readonly savingLevel = signal<1 | 2 | 3 | null>(null);
+
+  // Quick Variant / Alt-Art creation drawers
+  protected readonly showR2Picker = signal(false);
+  protected readonly r2Faction = signal('');
+  protected readonly showAltArtForm = signal(false);
+  protected readonly altSetRef = signal('');
+  protected readonly altProductRef = signal('A');
+  protected readonly altArtistId = signal('');
+  protected readonly creatingVariant = signal(false);
+
+  private loadedObjectUrl: string | null = null;
+  private loadSeq = 0;
+  private detailSeq = 0;
+
+  protected readonly canEdit = computed(() => !!this.store.context()?.sections.cards.canEdit);
+  protected readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
+  protected readonly isActivePrintUnrenderedFan = computed(() => {
+    const p = this.activePrint();
+    return (
+      !!p &&
+      p.reference.toUpperCase().startsWith('FAN_') &&
+      !p.hasCommunityImages &&
+      !this.l3ReprintOf().trim() &&
+      !this.l3SelectedFile()
+    );
+  });
+  protected readonly hasEchoLine = computed(() => this.l2Lines().some((l) => l.slot === 'ECHO_EFFECT'));
+  protected readonly echoLimitTitle = $localize`:@@effects.echoLimitHint:Une carte ne peut avoir qu’un seul effet de soutien.`;
+
+  protected readonly activePrint = computed<CardPrint | null>(() => {
+    const ref = this.activePrintRef();
+    const list = this.prints();
+    return list.find((p) => p.reference === ref) ?? list[0] ?? null;
+  });
+
+  protected readonly activeRaritySegment = computed(() => {
+    const p = this.activePrint();
+    return p ? raritySegmentOf(p.reference) || p.rarityReference : '';
+  });
+
+  protected readonly variantGroups = computed<VariantGroup[]>(() => {
+    const groups = new Map<string, VariantGroup>();
+    for (const p of this.prints()) {
+      const seg = raritySegmentOf(p.reference) || p.rarityReference;
+      const key = `${p.factionReference}:${seg}`;
+      let g = groups.get(key);
+      if (!g) {
+        g = {
+          key,
+          faction: p.factionReference,
+          raritySegment: seg,
+          label: `${p.factionReference} · ${seg}`,
+          prints: [],
+        };
+        groups.set(key, g);
+      }
+      g.prints.push(p);
+    }
+    return [...groups.values()];
+  });
+
+  protected readonly activeVariantGroup = computed<VariantGroup | null>(() => {
+    const p = this.activePrint();
+    if (!p) return null;
+    const seg = raritySegmentOf(p.reference) || p.rarityReference;
+    return this.variantGroups().find((g) => g.faction === p.factionReference && g.raritySegment === seg) ?? null;
+  });
+
+  protected readonly siblingVariantGroups = computed(() => {
+    const cur = this.activeVariantGroup();
+    if (!cur) return [];
+    return this.variantGroups().filter((g) => g.key !== cur.key);
+  });
+
+  protected readonly level3ImpactedPrints = computed<CardPrint[]>(() => {
+    const cur = this.activePrint();
+    if (!cur) return [];
+    const reprints = this.prints().filter((p) => p.reprintOf === cur.reference);
+    return [cur, ...reprints];
+  });
+
+  protected readonly level2ImpactedPrints = computed<CardPrint[]>(() => {
+    const cur = this.activeVariantGroup();
+    if (!cur) return [];
+    const out: CardPrint[] = [...cur.prints];
+    const checked = this.l2SiblingChecked();
+    for (const g of this.siblingVariantGroups()) {
+      if (checked[g.key]) out.push(...g.prints);
+    }
+    return out;
+  });
+
+  protected readonly level1ImpactedPrints = computed<CardPrint[]>(() => this.prints());
+
+  protected readonly hasR1 = computed(() => this.prints().some((p) => raritySegmentOf(p.reference) === 'R1'));
+  protected readonly hasR2 = computed(() => this.prints().some((p) => raritySegmentOf(p.reference) === 'R2'));
+  protected readonly hasE = computed(() => this.prints().some((p) => raritySegmentOf(p.reference) === 'E'));
+
+  protected readonly outOfFactionChoices = computed(() => {
+    const baseFaction = this.prints()[0]?.factionReference ?? '';
+    return (this.store.referentials()?.factions ?? []).filter((f) => f.reference !== baseFaction);
+  });
+
+  protected readonly reprintCandidates = computed(() => {
+    const cur = this.activePrint();
+    if (!cur) return [];
+    return this.prints().filter(
+      (p) =>
+        p.reference !== cur.reference &&
+        p.cardFamilyId === cur.cardFamilyId &&
+        p.factionReference === cur.factionReference &&
+        p.rarityReference === cur.rarityReference &&
+        !p.reprintOf,
+    );
+  });
+
+  protected readonly isHero = computed(() => this.l1Type() === 'HERO');
+  protected readonly isSpell = computed(() => this.l1Type() === 'SPELL');
+
+  /** Canonical Common (`C`) sibling rendered baseline used to highlight Rare (`R`) divergences in gold. */
+  private buildCommonBaseline(mode: ReminderMode) {
+    const active = this.activePrint();
+    if (!active || active.rarityReference !== 'R') return null;
+    const common = this.commonCardDetail();
+    if (!common || common.print.rarityReference !== 'C') return null;
+    const refs = this.store.referentials();
+    const hasStructuredLines = (common.effects?.length ?? 0) > 0;
+    const composed = hasStructuredLines
+      ? composeEffectTexts(common.effects, refs?.keywords, refs?.reminders, mode, refs?.fragmentReminders)
+      : null;
+    return this.renderer.toCardRenderData(
+      CardRendererService.toRenderInput(common.family, common.print, {
+        artistName: common.artist?.nickName ?? '',
+        mainEffect: composed ? composed.mainEffect : mode === 'printed' ? (common.mainEffect ?? {}) : {},
+        echoEffect: composed ? composed.echoEffect : mode === 'printed' ? (common.echoEffect ?? {}) : {},
+        setLogoUrl: null,
+      }),
+    );
+  }
+
+  private buildRenderInput(mode: ReminderMode): CardRenderInput {
+    const pr = this.activePrint();
+    const refs = this.store.referentials();
+    const { mainEffect, echoEffect } = composeEffectTexts(
+      this.l2Lines(),
+      refs?.keywords,
+      refs?.reminders,
+      mode,
+      refs?.fragmentReminders,
+    );
+    const artistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
+    const setRef = pr?.setReference ?? '';
+    return {
+      reference: pr?.reference ?? '',
+      cardTypeReference: this.l1Type(),
+      factionReference: pr?.factionReference ?? 'AX',
+      rarityReference: pr?.rarityReference ?? 'C',
+      setReference: setRef,
+      setMeta: this.store.setByRef(setRef),
+      collectorNumberFormatted: this.l3CollectorNum().trim() || null,
+      artistName: this.store.artistName(artistId),
+      name: this.l1Names(),
+      mainEffect,
+      echoEffect,
+      flavorText: this.l1Flavors(),
+      subTypes: this.l1SubTypes(),
+      mainCost: this.parseNum(this.l2MainCost()),
+      recallCost: this.parseNum(this.l2RecallCost()),
+      forestPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Forest()),
+      mountainPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Mountain()),
+      oceanPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Ocean()),
+      reserve: this.isHero() ? this.parseNum(this.l2Reserve()) : null,
+      permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
+      artConfig: this.l3ArtConfig(),
+      setLogoUrl: this.store.setLogoUrl(this.store.setByRef(setRef)),
+      commonCard: this.buildCommonBaseline(mode),
+    };
+  }
+
+  protected readonly previewInput = computed<CardRenderInput>(() => this.buildRenderInput(this.previewReminderMode()));
+  /** Visuals uploaded to the CDN always use the printed reminder mode regardless of preview toggle. */
+  private readonly printedExportInput = computed<CardRenderInput>(() => this.buildRenderInput('printed'));
+
+  protected readonly previewStatusLabel = computed(() => {
+    const p = this.activePrint();
+    if (!p) return '';
+    if (p.visualsStale) return $localize`:@@forge.statusStale:Visuel à régénérer`;
+    if (p.isPublic) return $localize`:@@forge.statusPublic:Publiée`;
+    return $localize`:@@forge.statusDraft:Brouillon`;
+  });
+
+  protected readonly previewStatusTone = computed<'green' | 'orange' | 'neutral'>(() => {
+    const p = this.activePrint();
+    if (!p) return 'neutral';
+    if (p.visualsStale) return 'orange';
+    if (p.isPublic) return 'green';
+    return 'neutral';
+  });
+
+  constructor() {
+    effect(() => {
+      const fid = this.familyId();
+      const pref = this.initialPrintRef();
+      void this.loadTarget(fid, pref);
+    });
+  }
+
+  protected familyDisplayName(): string {
+    return localizedValue(this.l1Names(), this.store.uiLang()) || `#${this.family()?.id ?? ''}`;
+  }
+
+  protected refLabel(entry: { reference: string; name?: Record<string, string> }): string {
+    return localizedValue(entry.name, this.store.uiLang()) || entry.reference;
+  }
+
+  protected async selectPrint(ref: string): Promise<void> {
+    const seq = ++this.detailSeq;
+    this.activePrintRef.set(ref);
+    const fam = this.family();
+    if (fam) this.nav.syncPrintUrl(fam.id, ref);
+    const canonicalCommon = this.pickCanonicalCommon(this.prints(), ref);
+    const needCommonRefresh =
+      !!canonicalCommon &&
+      canonicalCommon.reference !== ref &&
+      this.commonCardDetail()?.print.reference !== canonicalCommon.reference;
+    const [, commonRes] = await Promise.all([
+      this.loadPrintDetail(ref, seq),
+      needCommonRefresh ? this.api.getCard(canonicalCommon.reference).catch(() => null) : Promise.resolve(null),
+    ]);
+    if (seq !== this.detailSeq) return;
+    if (commonRes) {
+      this.commonCardDetail.set(commonRes);
+    }
+  }
+
+  protected printShortLabel(p: CardPrint): string {
+    return `${p.setReference} · ${p.productReference} · ${p.factionReference} · ${p.reference.split('_')[5] ?? p.rarityReference}`;
+  }
+
+  protected adminPrintUrl(p: CardPrint): string {
+    return this.nav.phpSectionUrl('cardref-cards', { family: p.cardFamilyId, print: p.reference });
+  }
+
+  protected setL1Name(loc: CardLocale, val: string): void {
+    this.l1Names.update((m) => ({ ...m, [loc]: val }));
+  }
+
+  protected setL1Flavor(loc: CardLocale, val: string): void {
+    this.l1Flavors.update((m) => ({ ...m, [loc]: val }));
+  }
+
+  protected toggleL1SubType(ref: string): void {
+    this.l1SubTypes.update((cur) => (cur.includes(ref) ? cur.filter((x) => x !== ref) : [...cur, ref]));
+  }
+
+  protected addL2Line(slot: 'MAIN_EFFECT' | 'ECHO_EFFECT'): void {
+    if (slot === 'ECHO_EFFECT' && this.hasEchoLine()) return;
+    this.l2Lines.update((cur) => [
+      ...cur,
+      { uid: this.nextLineUid++, slot, trigger: null, condition: null, output: null, reminders: [] },
+    ]);
+  }
+
+  protected setL2Fragment(uid: number, part: 'trigger' | 'condition' | 'output', val: PickedFragment | null): void {
+    this.l2Lines.update((cur) => cur.map((l) => (l.uid === uid ? { ...l, [part]: val } : l)));
+  }
+
+  protected addL2Reminder(uid: number, reminderId: string): void {
+    const clean = reminderId.trim();
+    if (!clean) return;
+    this.l2Lines.update((cur) =>
+      cur.map((l) => (l.uid === uid && !l.reminders.includes(clean) ? { ...l, reminders: [...l.reminders, clean] } : l)),
+    );
+  }
+
+  protected removeL2Reminder(uid: number, reminderId: string): void {
+    this.l2Lines.update((cur) =>
+      cur.map((l) => (l.uid === uid ? { ...l, reminders: l.reminders.filter((r) => r !== reminderId) } : l)),
+    );
+  }
+
+  protected reminderLabel(id: string): string {
+    const rem = this.store.referentials()?.reminders?.find((r) => r.id === id);
+    if (!rem) return id;
+    const text = localizedValue(rem.text, this.store.uiLang());
+    return text ? `${id} · ${text}` : id;
+  }
+
+  protected moveL2Line(idx: number, delta: -1 | 1): void {
+    this.l2Lines.update((cur) => {
+      const next = [...cur];
+      const target = idx + delta;
+      if (target < 0 || target >= next.length) return cur;
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return next;
+    });
+  }
+
+  protected removeL2Line(uid: number): void {
+    this.l2Lines.update((cur) => cur.filter((l) => l.uid !== uid));
+  }
+
+  protected toggleSibling(key: string, checked: boolean): void {
+    this.l2SiblingChecked.update((m) => ({ ...m, [key]: checked }));
+  }
+
+  protected onArtFileSelected(event: Event): void {
+    const inputEl = event.target as HTMLInputElement;
+    const file = inputEl.files?.[0] ?? null;
+    if (!file) return;
+    this.l3SelectedFile.set(file);
+    this.revokeObjectUrl();
+    this.loadedObjectUrl = URL.createObjectURL(file);
+    this.l3PreviewArtUrl.set(this.loadedObjectUrl);
+  }
+
+  protected onReprintChange(ref: string): void {
+    this.l3ReprintOf.set(ref);
+    if (ref) {
+      this.l3SelectedFile.set(null);
+      const orig = this.prints().find((p) => p.reference === ref);
+      if (orig?.artConfig) {
+        this.l3ArtConfig.set({ ...orig.artConfig });
+      }
+      this.l3PreviewArtUrl.set(this.api.sourceArtProxyUrl(ref));
+    } else if (this.activePrint()) {
+      const p = this.activePrint()!;
+      this.l3PreviewArtUrl.set(
+        p.hasCommunityImages || !p.reference.toUpperCase().startsWith('FAN_')
+          ? this.api.sourceArtProxyUrl(p.reference)
+          : null,
+      );
+    }
+  }
+
+  protected setZoom(raw: string): void {
+    const zoom = Math.min(300, Math.max(100, Math.round(Number(raw) || 100)));
+    this.l3ArtConfig.update((c) => ({ ...c, zoom }));
+  }
+
+  protected toggleFlipX(): void {
+    this.l3ArtConfig.update((c) => ({ ...c, flipX: !c.flipX }));
+  }
+
+  protected resetCrop(): void {
+    this.l3ArtConfig.set({ ...DEFAULT_ART_CONFIG });
+  }
+
+  protected async saveLevel1(): Promise<void> {
+    const fam = this.family();
+    if (!fam || this.savingLevel() !== null || !this.canEdit()) return;
+    if (!(this.l1Names()['en_US'] ?? '').trim()) {
+      this.toast.show($localize`:@@create.errEnName:Le nom anglais (en_US) est obligatoire.`, 'danger');
+      return;
+    }
+
+    const namePatch: Record<string, string> = {};
+    const flavorPatch: Record<string, string> = {};
+    for (const loc of CARD_LOCALES) {
+      const n = (this.l1Names()[loc] ?? '').trim();
+      if (n !== (fam.name?.[loc] ?? '')) namePatch[loc] = n;
+      const f = (this.l1Flavors()[loc] ?? '').trim();
+      if (f !== (fam.flavorText?.[loc] ?? '')) flavorPatch[loc] = f;
+    }
+    const prevSubs = [...(fam.subTypes ?? [])].sort().join('|');
+    const nextSubs = [...this.l1SubTypes()].sort().join('|');
+    const l1Dirty =
+      Object.keys(namePatch).length > 0 ||
+      Object.keys(flavorPatch).length > 0 ||
+      this.l1Type() !== fam.cardTypeReference ||
+      prevSubs !== nextSubs;
+
+    if (!l1Dirty) {
+      this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
+      return;
+    }
+
+    const reason = this.l1Reason().trim() || null;
+    this.savingLevel.set(1);
+    try {
+      await this.api.patchFamily(fam.id, {
+        ...(Object.keys(namePatch).length ? { name: namePatch } : {}),
+        ...(Object.keys(flavorPatch).length ? { flavorText: flavorPatch } : {}),
+        cardTypeReference: this.l1Type(),
+        subTypes: this.l1SubTypes(),
+        reason,
+      });
+
+      const pr = this.activePrint();
+      if (pr) {
+        await this.renderAndUploadActivePrint(pr, null, this.l3ReprintOf().trim(), reason);
+      }
+
+      this.l1Reason.set('');
+      this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
+      await this.reloadCurrent();
+      this.staleChanged.emit();
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.savingLevel.set(null);
+    }
+  }
+
+  protected async saveLevel2(): Promise<void> {
+    const fam = this.family();
+    const pr = this.activePrint();
+    const seg = this.activeRaritySegment();
+    if (!fam || !pr || !seg || this.savingLevel() !== null || !this.canEdit()) return;
+
+    const lines: EffectLineInput[] = [];
+    for (const l of this.l2Lines()) {
+      if (!l.trigger && !l.condition && !l.output) continue;
+      lines.push({
+        triggerId: l.trigger?.id ?? null,
+        conditionId: l.condition?.id ?? null,
+        effectId: l.output?.id ?? null,
+        reminders: l.reminders.length > 0 ? [...l.reminders] : null,
+      });
+    }
+    const alsoApplyTo: string[] = [];
+    const checked = this.l2SiblingChecked();
+    for (const g of this.siblingVariantGroups()) {
+      if (checked[g.key]) {
+        for (const sp of g.prints) alsoApplyTo.push(sp.reference);
+      }
+    }
+    const nextStats = {
+      mainCost: this.parseNum(this.l2MainCost()),
+      recallCost: this.parseNum(this.l2RecallCost()),
+      forestPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Forest()),
+      mountainPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Mountain()),
+      oceanPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.l2Ocean()),
+      reserve: this.isHero() ? this.parseNum(this.l2Reserve()) : null,
+      permanent: this.isHero() ? this.parseNum(this.l2Permanent()) : null,
+    };
+
+    const l2Dirty = this.isLevel2Dirty(pr, this.cardDetail(), nextStats, lines) || alsoApplyTo.length > 0;
+    if (!l2Dirty) {
+      this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
+      return;
+    }
+
+    const reason = this.l2Reason().trim() || null;
+    this.savingLevel.set(2);
+    try {
+      await this.api.updateVariant(fam.id, seg, {
+        stats: nextStats,
+        lines,
+        ...(alsoApplyTo.length ? { alsoApplyTo } : {}),
+        reason,
+      });
+
+      await this.renderAndUploadActivePrint(pr, null, this.l3ReprintOf().trim(), reason);
+
+      this.l2Reason.set('');
+      this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
+      await this.reloadCurrent();
+      this.staleChanged.emit();
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.savingLevel.set(null);
+    }
+  }
+
+  protected async saveLevel3(): Promise<void> {
+    const pr = this.activePrint();
+    if (!pr || this.savingLevel() !== null || !this.canEdit()) return;
+
+    const reprint = this.l3ReprintOf().trim();
+    const nextArtistId = this.l3ArtistId() ? Number(this.l3ArtistId()) : null;
+    const nextCollector = this.l3CollectorNum().trim();
+    const nextPublic = this.l3Public();
+    const publicChanged = this.canPublish() && nextPublic !== !!pr.isPublic;
+    const l3MetaDirty =
+      nextArtistId !== (pr.artistId ?? null) ||
+      nextCollector !== (pr.collectorNumberFormatted ?? '') ||
+      reprint !== (pr.reprintOf ?? '') ||
+      publicChanged ||
+      this.l3Ownerless() !== !!pr.isOwnerless;
+    const file = this.l3SelectedFile();
+    const l3ArtDirty = !!file || reprint !== (pr.reprintOf ?? '') || this.artConfigDirty(pr);
+
+    if (!l3MetaDirty && !l3ArtDirty) {
+      this.toast.show($localize`:@@forge.noChanges:Aucune modification à enregistrer.`);
+      return;
+    }
+
+    const reason = this.l3Reason().trim() || null;
+    this.savingLevel.set(3);
+    try {
+      if (l3MetaDirty) {
+        await this.api.patchPrint(pr.reference, {
+          artistId: nextArtistId,
+          collectorNumberFormatted: nextCollector,
+          reprintOf: reprint,
+          flags: {
+            ...(publicChanged ? { isPublic: nextPublic } : {}),
+            isOwnerless: this.l3Ownerless(),
+          },
+          reason,
+        });
+      }
+
+      if (l3ArtDirty || pr.hasCommunityImages || nextArtistId !== (pr.artistId ?? null) || nextCollector !== (pr.collectorNumberFormatted ?? '')) {
+        await this.renderAndUploadActivePrint(pr, file, reprint, reason);
+      }
+
+      this.l3SelectedFile.set(null);
+      this.l3Reason.set('');
+      this.toast.show($localize`:@@forge.saved:Modifications enregistrées.`);
+      await this.reloadCurrent();
+      this.staleChanged.emit();
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.savingLevel.set(null);
+    }
+  }
+
+  private async renderAndUploadActivePrint(
+    pr: CardPrint,
+    file: File | null,
+    reprint: string,
+    reason: string | null,
+  ): Promise<void> {
+    if (!this.renderer.hasUniversalRenderer()) return;
+    let artSource: Blob | null = file;
+    if (!artSource) {
+      if (!reprint && !pr.hasCommunityImages && pr.reference.toUpperCase().startsWith('FAN_')) {
+        return;
+      }
+      const artRes = await fetch(this.api.sourceArtProxyUrl(reprint || pr.reference), {
+        credentials: 'same-origin',
+      });
+      if (artRes.ok) {
+        artSource = await artRes.blob();
+      }
+    }
+    if (!artSource) return;
+    const bundle = await this.renderer.exportAllLocales(this.printedExportInput(), artSource);
+    const fd = this.renderer.buildUploadFormData(bundle, {
+      artConfig: this.l3ArtConfig(),
+      sourceFile: file,
+      reason,
+    });
+    await this.api.uploadPrintImages(pr.reference, fd);
+  }
+
+  private isLevel2Dirty(
+    pr: CardPrint,
+    detail: CardDetailResponse | null,
+    nextStats: {
+      mainCost: number | null;
+      recallCost: number | null;
+      forestPower: number | null;
+      mountainPower: number | null;
+      oceanPower: number | null;
+      reserve: number | null;
+      permanent: number | null;
+    },
+    nextLines: EffectLineInput[],
+  ): boolean {
+    if (
+      nextStats.mainCost !== (pr.mainCost ?? null) ||
+      nextStats.recallCost !== (pr.recallCost ?? null) ||
+      nextStats.forestPower !== (pr.forestPower ?? null) ||
+      nextStats.mountainPower !== (pr.mountainPower ?? null) ||
+      nextStats.oceanPower !== (pr.oceanPower ?? null) ||
+      nextStats.reserve !== (pr.reserve ?? null) ||
+      nextStats.permanent !== (pr.permanent ?? null)
+    ) {
+      return true;
+    }
+    const prevLines = (detail?.effects ?? []).map((e) => ({
+      triggerId: e.trigger?.id ?? null,
+      conditionId: e.condition?.id ?? null,
+      effectId: e.output?.id ?? null,
+      reminders: (e.reminders ?? []).join(';'),
+    }));
+    if (prevLines.length !== nextLines.length) return true;
+    return prevLines.some(
+      (p, i) =>
+        p.triggerId !== nextLines[i].triggerId ||
+        p.conditionId !== nextLines[i].conditionId ||
+        p.effectId !== nextLines[i].effectId ||
+        p.reminders !== (nextLines[i].reminders ?? []).join(';'),
+    );
+  }
+
+  protected async quickAddVariant(raritySegment: 'R1' | 'R2' | 'E', faction?: string): Promise<void> {
+    const fam = this.family();
+    const base = this.prints()[0];
+    if (!fam || !base || this.creatingVariant() || !this.canEdit()) return;
+    this.creatingVariant.set(true);
+    try {
+      const created = await this.api.createVariant(fam.id, {
+        setReference: base.setReference,
+        raritySegment,
+        factionReference: faction ?? base.factionReference,
+        productReference: 'B',
+        number: familyNumberOf(base.reference),
+        copyFromReference: base.reference,
+        isPublic: false,
+      });
+      this.showR2Picker.set(false);
+      this.toast.show($localize`:@@forge.variantCreated:Variante créée : ${created.reference}:ref:.`);
+      this.nav.syncPrintUrl(fam.id, created.reference);
+      await this.loadFamily(fam.id, created.reference);
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.creatingVariant.set(false);
+    }
+  }
+
+  protected openAltArtDrawer(): void {
+    const p = this.activePrint();
+    if (!p) return;
+    this.altSetRef.set(p.setReference);
+    this.altProductRef.set('A');
+    this.altArtistId.set(p.artistId ? String(p.artistId) : '');
+    this.showAltArtForm.set(true);
+  }
+
+  protected async submitAltArt(): Promise<void> {
+    const source = this.activePrint();
+    if (!source || this.creatingVariant() || !this.canEdit()) return;
+    this.creatingVariant.set(true);
+    try {
+      const created = await this.api.createAltArt({
+        sourceReference: source.reference,
+        setReference: this.altSetRef() || source.setReference,
+        productReference: this.altProductRef() || 'A',
+        artistId: this.altArtistId() ? Number(this.altArtistId()) : null,
+        isPublic: false,
+      });
+      this.showAltArtForm.set(false);
+      this.toast.show($localize`:@@forge.altArtCreated:Illustration alternative créée : ${created.reference}:ref:.`);
+      this.nav.syncPrintUrl(source.cardFamilyId, created.reference);
+      await this.loadFamily(source.cardFamilyId, created.reference);
+    } catch (err) {
+      this.toast.show(err instanceof Error ? err.message : String(err), 'danger');
+    } finally {
+      this.creatingVariant.set(false);
+    }
+  }
+
+  private async loadTarget(familyId: number | null, printRef: string | null): Promise<void> {
+    if (familyId) {
+      await this.loadFamily(familyId, printRef);
+      return;
+    }
+    if (printRef) {
+      this.loading.set(true);
+      this.loadError.set(null);
+      try {
+        const card = await this.api.getCard(printRef);
+        await this.loadFamily(card.family.id, card.print.reference);
+      } catch (err) {
+        this.loadError.set(err instanceof Error ? err.message : String(err));
+        this.loading.set(false);
+      }
+    }
+  }
+
+  private async reloadCurrent(): Promise<void> {
+    const fam = this.family();
+    if (!fam) return;
+    await this.loadFamily(fam.id, this.activePrintRef());
+  }
+
+  private async loadFamily(id: number, targetPrintRef: string | null): Promise<void> {
+    const seq = ++this.loadSeq;
+    this.loading.set(true);
+    this.loadError.set(null);
+    try {
+      const res = await this.api.getFamily(id);
+      if (seq !== this.loadSeq) return;
+      this.family.set(res.family);
+      this.prints.set(res.prints ?? []);
+
+      // Populate Level 1
+      this.l1Names.set({ ...(res.family.name ?? {}) });
+      this.l1Flavors.set({ ...(res.family.flavorText ?? {}) });
+      this.l1Type.set(res.family.cardTypeReference);
+      this.l1SubTypes.set([...(res.family.subTypes ?? [])]);
+
+      const chosenRef =
+        (targetPrintRef && res.prints.some((p) => p.reference === targetPrintRef) ? targetPrintRef : null) ??
+        res.prints[0]?.reference ??
+        null;
+      this.commonCardDetail.set(null);
+      this.activePrintRef.set(chosenRef);
+      const dSeq = ++this.detailSeq;
+      const commonPrint = this.pickCanonicalCommon(res.prints ?? [], chosenRef);
+      const commonPromise =
+        commonPrint && commonPrint.reference !== chosenRef
+          ? this.api.getCard(commonPrint.reference).catch(() => null)
+          : Promise.resolve(null);
+      const [, commonRes] = await Promise.all([
+        chosenRef ? this.loadPrintDetail(chosenRef, dSeq) : Promise.resolve(),
+        commonPromise,
+      ]);
+      if (seq !== this.loadSeq || dSeq !== this.detailSeq) return;
+      if (commonRes) {
+        this.commonCardDetail.set(commonRes);
+      } else if (commonPrint && commonPrint.reference === chosenRef) {
+        this.commonCardDetail.set(this.cardDetail());
+      }
+    } catch (err) {
+      if (seq === this.loadSeq) {
+        this.loadError.set(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (seq === this.loadSeq) this.loading.set(false);
+    }
+  }
+
+  private async loadPrintDetail(ref: string, seq = ++this.detailSeq): Promise<void> {
+    const card = await this.api.getCard(ref);
+    if (seq !== this.detailSeq) return;
+    this.cardDetail.set(card);
+    const canonicalCommon = this.pickCanonicalCommon(this.prints(), ref);
+    if (card.print.rarityReference === 'C' && (!canonicalCommon || canonicalCommon.reference === card.print.reference)) {
+      this.commonCardDetail.set(card);
+    }
+    const p = card.print;
+
+    // Level 2
+    this.l2MainCost.set(p.mainCost != null ? String(p.mainCost) : '');
+    this.l2RecallCost.set(p.recallCost != null ? String(p.recallCost) : '');
+    this.l2Forest.set(p.forestPower != null ? String(p.forestPower) : '');
+    this.l2Mountain.set(p.mountainPower != null ? String(p.mountainPower) : '');
+    this.l2Ocean.set(p.oceanPower != null ? String(p.oceanPower) : '');
+    this.l2Reserve.set(p.reserve != null ? String(p.reserve) : '');
+    this.l2Permanent.set(p.permanent != null ? String(p.permanent) : '');
+    this.l2SiblingChecked.set({});
+    this.l2Lines.set(
+      (card.effects ?? []).map((e) => ({
+        uid: this.nextLineUid++,
+        slot: e.slot === 'ECHO_EFFECT' ? 'ECHO_EFFECT' : 'MAIN_EFFECT',
+        trigger: e.trigger ? { ...e.trigger, slot: e.slot } : null,
+        condition: e.condition ? { ...e.condition } : null,
+        output: e.output ? { ...e.output } : null,
+        reminders: [...(e.reminders ?? [])],
+      })),
+    );
+
+    // Level 3
+    this.l3ReprintOf.set(p.reprintOf ?? '');
+    this.l3ArtistId.set(p.artistId ? String(p.artistId) : '');
+    this.l3CollectorNum.set(p.collectorNumberFormatted ?? '');
+    this.l3Public.set(!!p.isPublic);
+    this.l3Ownerless.set(!!p.isOwnerless);
+    this.l3ArtConfig.set(p.artConfig ? { ...DEFAULT_ART_CONFIG, ...p.artConfig } : { ...DEFAULT_ART_CONFIG });
+    this.l3SelectedFile.set(null);
+    this.revokeObjectUrl();
+    const shouldProbeArt = !!p.reprintOf || !!p.hasCommunityImages || !p.reference.toUpperCase().startsWith('FAN_');
+    this.l3PreviewArtUrl.set(shouldProbeArt ? this.api.sourceArtProxyUrl(p.reprintOf || p.reference) : null);
+  }
+
+  private pickCanonicalCommon(prints: CardPrint[], targetRef: string | null): CardPrint | null {
+    const commons = prints.filter((p) => p.rarityReference === 'C');
+    if (!commons.length) return null;
+    const target = targetRef ? prints.find((p) => p.reference === targetRef) : null;
+    if (target) {
+      const sameSet =
+        commons.find((c) => c.setReference === target.setReference && c.productReference === 'B' && !c.reprintOf) ??
+        commons.find((c) => c.setReference === target.setReference);
+      if (sameSet) return sameSet;
+    }
+    return commons.find((c) => c.productReference === 'B' && !c.reprintOf) ?? commons[0];
+  }
+
+  private artConfigDirty(p: CardPrint): boolean {
+    const a = p.artConfig ?? DEFAULT_ART_CONFIG;
+    const b = this.l3ArtConfig();
+    return a.zoom !== b.zoom || a.x !== b.x || a.y !== b.y || a.flipX !== b.flipX;
+  }
+
+  private parseNum(raw: string): number | null {
+    const t = raw.trim();
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isFinite(n) ? Math.trunc(n) : null;
+  }
+
+  private revokeObjectUrl(): void {
+    if (this.loadedObjectUrl) {
+      URL.revokeObjectURL(this.loadedObjectUrl);
+      this.loadedObjectUrl = null;
+    }
+  }
+}
