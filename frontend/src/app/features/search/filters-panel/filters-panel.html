@@ -198,22 +198,9 @@
             <ac-chip shape="square" [label]="zeroPowerLabel" [selected]="value().zeroPower" (selectedChange)="set({ zeroPower: $event })" />
           }
           <ac-chip shape="square" label="Sans effet" i18n-label="@@search.filters.chip.noEffect" [selected]="value().noEffect" (selectedChange)="toggleNoEffect($event)" />
-        </div>
-      }
-      @if (!limited()) {
-        <ac-select
-          ariaLabel="Gestion des coûts" i18n-ariaLabel="@@search.filters.costRelation.any"
-          [options]="costRelations"
-          [value]="value().costRelation"
-          (valueChange)="setCostRelation($event)"
-        />
-      }
-      @if (!limited() && supportsCostAndEffect()) {
-        <div class="adv-field">
-          <span class="adv-label" i18n="@@decks.page.status">Statut</span>
-          <div class="types" role="group" aria-label="Statut" i18n-aria-label="@@decks.page.status">
+          @if (!limited()) {
             <ac-chip shape="square" label="Erratum" i18n-label="@@cardDetail.errated" [selected]="value().isErrated" (selectedChange)="set({ isErrated: $event })" />
-          </div>
+          }
         </div>
       }
       <div class="adv-body">

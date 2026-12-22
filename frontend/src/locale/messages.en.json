@@ -1409,7 +1409,6 @@
     "tournaments.filterPlayers": "Players",
     "tournaments.empty": "No tournaments available.",
     "tournaments.untitled": "Tournament #{$id}",
-    "search.filters.costRelation.any": "Cost management",
     "search.filters.costRelation.eq": "Hand = Reserve",
     "search.filters.costRelation.mainGt": "Hand > Reserve",
     "search.filters.costRelation.recallGt": "Reserve > Hand",
