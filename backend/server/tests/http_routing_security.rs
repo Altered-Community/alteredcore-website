@@ -878,3 +878,34 @@ async fn cors_only_on_embedded_api_v2_and_respects_allowlist() {
         );
     }
 }
+
+#[tokio::test]
+async fn legacy_rules_assets_redirect_301_and_blocks_traversal() {
+    let state = make_state(HashMap::new(), HashMap::new(), SearchRuntime::warming_for_tests(None));
+    let app = build_router(state);
+
+    let ok_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/plugins/rules/assets/style.css")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::MOVED_PERMANENTLY);
+    assert_eq!(
+        ok_resp.headers().get(header::LOCATION).and_then(|v| v.to_str().ok()),
+        Some("/assets/rules/style.css")
+    );
+
+    let bad_resp = app
+        .oneshot(
+            Request::get("/plugins/rules/assets/..%2F..%2Fetc/passwd")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_resp.status(), StatusCode::NOT_FOUND);
+}

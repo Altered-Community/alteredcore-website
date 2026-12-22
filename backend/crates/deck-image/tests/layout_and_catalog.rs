@@ -198,6 +198,7 @@ fn stacks_grouping_sorting_and_stats_calculation() {
 
     let stats = compute_stats(&deck);
     assert_eq!([4, 2, 1, 0], stats.types);
+    assert_eq!([5, 1, 0, 1], stats.rarities);
     assert_eq!(
         Some(BiomePower {
             ocean: 11,

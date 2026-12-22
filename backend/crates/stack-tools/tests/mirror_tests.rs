@@ -486,7 +486,7 @@ async fn spawn_mock_prod_site() -> String {
                     "roadmap" => axum::Json(json!({
                         "type": "content",
                         "title": "Roadmap",
-                        "contentHtml": "<p>Q4</p>"
+                        "contentHtml": r#"<p>Q4</p><link rel="stylesheet" href="/plugins/rules/style.css">"#
                     }))
                     .into_response(),
                     "balance-notes" => axum::Json(json!({
@@ -583,10 +583,9 @@ async fn mirror_prod_end_to_end_loopback_pipeline_and_ssrf_enforcement() {
     assert!(data.categories.contains_key(&1));
     assert!(data.categories.get(&99).is_some_and(|c| c.is_hidden));
 
-    // Discovered content pages exclude SPA code slugs (`cards`, `news`, `privacy`).
+    // Discovered content pages exclude SPA/feature slugs (`cards`, `news`, `privacy`, `rules`).
     let page_keys: Vec<&str> = data.pages.keys().map(String::as_str).collect();
-    assert_eq!(page_keys, vec!["balance-notes", "faq", "roadmap", "rules"]);
-    assert_eq!(data.pages["rules"].allow_scripts, Some(true));
+    assert_eq!(page_keys, vec!["balance-notes", "faq", "roadmap"]);
     assert_eq!(data.pages["faq"].allow_scripts, Some(false));
 
     // Download plugin assets & verify CSS + HTML rewriting.
@@ -604,7 +603,7 @@ async fn mirror_prod_end_to_end_loopback_pipeline_and_ssrf_enforcement() {
             .is_file()
     );
     assert!(
-        data.pages["rules"]
+        data.pages["roadmap"]
             .content_en
             .contains("/uploads/_mirror/plugins/rules/style.css")
     );

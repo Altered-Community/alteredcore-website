@@ -8,6 +8,7 @@ pub mod static_files;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::{Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -52,6 +53,8 @@ pub fn web_router() -> Router<Arc<HostState>> {
         .route("/manifest.webmanifest", get(pwa::web_manifest))
         .route("/pages/rss", get(rss::rss_feed))
         .route("/pages/rss.php", get(rss::rss_feed))
+        // Legacy rules plugin asset path redirect (301 to /assets/rules/*)
+        .route("/plugins/rules/assets/{*rest}", get(legacy_rules_assets_redirect))
         // Static files
         .route("/uploads/{*path}", get(static_files::serve_uploads))
         .route("/assets/{*path}", get(static_files::serve_assets))
@@ -72,4 +75,20 @@ pub fn web_router() -> Router<Arc<HostState>> {
         .route("/admin", get(spa::handle_spa_entry))
         .route("/admin/", get(spa::handle_spa_entry))
         .route("/admin/{*rest}", get(spa::handle_spa_entry))
+}
+
+async fn legacy_rules_assets_redirect(
+    State(state): State<Arc<HostState>>,
+    Path(rest): Path<String>,
+) -> Response {
+    let trimmed = rest.trim_start_matches('/');
+    if trimmed.is_empty()
+        || trimmed.contains('\\')
+        || trimmed.contains('\0')
+        || trimmed.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let base = state.config.base_url.trim_end_matches('/');
+    redirect_301(&format!("{base}/assets/rules/{trimmed}"))
 }

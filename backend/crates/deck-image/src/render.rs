@@ -20,15 +20,17 @@ use image::imageops::{self, FilterType};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-/// Default JPEG output quality matching PHP `imagejpeg($im, $tmp, 85)`.
-pub const DECK_IMAGE_JPEG_QUALITY: u8 = 85;
+/// Default JPEG output quality matching PHP `DECK_IMAGE_JPEG_QUALITY = 92`.
+pub const DECK_IMAGE_JPEG_QUALITY: u8 = 92;
 
 /// Configurable filesystem paths for site fonts, card assets, and `altered.json`.
 #[derive(Debug, Clone)]
 pub struct AssetPaths {
     /// Directory containing site TTF fonts (`Tiller-Bold.ttf`, `HapticPro-*.ttf`, or Figtree fallback).
     pub site_fonts_dir: PathBuf,
-    /// Directory containing `features/cards/assets/` (`biome/{O,M,F}.webp` and `deck-image/...`).
+    /// Directory containing `assets/card-renderer/` (official frames & fonts).
+    pub renderer_assets_dir: Option<PathBuf>,
+    /// Directory containing `features/cards/assets/` (`biome/{O,M,F}.webp`, `gems/{C,R,E,U}.png`, and `deck-image/{biomes,logos}`).
     pub cards_assets_dir: Option<PathBuf>,
     /// Optional path to `altered.json` (defaults to built-in catalog when `None` or missing).
     pub altered_json_path: Option<PathBuf>,
@@ -40,6 +42,7 @@ impl AssetPaths {
         let root = site_root.as_ref();
         Self {
             site_fonts_dir: root.join("assets").join("font"),
+            renderer_assets_dir: Some(root.join("assets").join("card-renderer")),
             cards_assets_dir: Some(root.join("features").join("cards").join("assets")),
             altered_json_path: Some(
                 root.join("features")
@@ -60,6 +63,8 @@ pub struct RenderAssets {
     pub fonts: FontSet,
     /// Banner biome icons (`'O'`, `'M'`, `'F'`) from `features/cards/assets/biome/{O,M,F}.webp`.
     pub banner_biomes: HashMap<char, RgbaImage>,
+    /// Banner rarity gem icons (`'C'`, `'R'`, `'E'`, `'U'`) from `features/cards/assets/gems/{C,R,E,U}.png`.
+    pub rarity_gems: HashMap<char, RgbaImage>,
     /// Unique card frames, biome badges, and set logos.
     pub unique_assets: UniqueCardAssets,
 }
@@ -72,16 +77,24 @@ impl RenderAssets {
             cdn,
             fonts,
             banner_biomes: HashMap::new(),
+            rarity_gems: HashMap::new(),
             unique_assets: UniqueCardAssets::default(),
         }
     }
 
-    /// Loads fonts, `altered.json` catalog, banner biome icons, and Unique card assets from disk.
+    /// Loads fonts, `altered.json` catalog, banner biome/gem icons, and Unique card assets from disk.
     pub fn from_paths(paths: &AssetPaths, cdn: CdnConfig) -> Result<Self, DeckImageError> {
         let unique_fonts_dir = paths
-            .cards_assets_dir
+            .renderer_assets_dir
             .as_ref()
-            .map(|d| d.join("deck-image").join("fonts"));
+            .map(|d| d.join("fonts"))
+            .filter(|d| d.is_dir())
+            .or_else(|| {
+                paths
+                    .cards_assets_dir
+                    .as_ref()
+                    .map(|d| d.join("deck-image").join("fonts"))
+            });
         let fonts = FontSet::from_dirs(&paths.site_fonts_dir, unique_fonts_dir.as_deref())?;
 
         let catalog = match paths.altered_json_path.as_deref() {
@@ -90,6 +103,7 @@ impl RenderAssets {
         };
 
         let mut banner_biomes = HashMap::new();
+        let mut rarity_gems = HashMap::new();
         let mut unique_assets = UniqueCardAssets::default();
         if let Some(cards_dir) = paths.cards_assets_dir.as_deref() {
             for biome in ['O', 'M', 'F'] {
@@ -100,7 +114,18 @@ impl RenderAssets {
                     banner_biomes.insert(biome, img);
                 }
             }
-            unique_assets = UniqueCardAssets::load_from_dir(&cards_dir.join("deck-image"));
+            for gem in ['C', 'R', 'E', 'U'] {
+                let gem_path = cards_dir.join("gems").join(format!("{gem}.png"));
+                if let Ok(bytes) = std::fs::read(&gem_path)
+                    && let Some(img) = decode_image_bytes(&bytes)
+                {
+                    rarity_gems.insert(gem, img);
+                }
+            }
+            unique_assets = UniqueCardAssets::load_with_renderer_dir(
+                &cards_dir.join("deck-image"),
+                paths.renderer_assets_dir.as_deref(),
+            );
         }
 
         Ok(Self {
@@ -108,6 +133,7 @@ impl RenderAssets {
             cdn,
             fonts,
             banner_biomes,
+            rarity_gems,
             unique_assets,
         })
     }
@@ -118,7 +144,7 @@ impl RenderAssets {
     }
 }
 
-/// Converts logical layout units (`1200x630`) to output canvas pixels (`2400x1260`).
+/// Converts logical layout units (`1200x630`) to output canvas pixels (`3600x1890`).
 #[inline]
 fn k(v: f32) -> f32 {
     (v * DECK_IMAGE_SCALE as f32).round()
@@ -229,6 +255,7 @@ pub fn render_deck_canvas(
     // ── Banner right-to-left: QR code, total biome power, cost curve, deck identity ──
     let pad = DECK_IMAGE_PAD as f32;
     let mut right = DECK_IMAGE_WIDTH as f32 - pad;
+    let banner_y_shift = (DECK_IMAGE_BANNER - 132) as f32 / 2.0;
 
     if !deck_url.is_empty()
         && draw_banner_qr(
@@ -249,11 +276,11 @@ pub fn render_deck_canvas(
             f_bold,
             11.0,
             bx,
-            20.0,
+            20.0 + banner_y_shift,
             soft,
             &labels.power.to_uppercase(),
         );
-        let mut by = 40.0_f32;
+        let mut by = 40.0_f32 + banner_y_shift;
         for (biome_char, biome_label) in &labels.biomes {
             if let Some(icon) = assets.banner_biomes.get(biome_char) {
                 let icon_px = k(22.0) as u32;
@@ -292,16 +319,23 @@ pub fn render_deck_canvas(
         f_bold,
         11.0,
         cx,
-        20.0,
+        20.0 + banner_y_shift,
         soft,
         &labels.curve.to_uppercase(),
     );
     let mut lx = cx + cw;
     for (label, color) in [(&labels.reserve, gold), (&labels.hand, white)] {
         lx -= measure_layout_box(f_body, 12.0, scale_f, label).width;
-        draw_text(&mut canvas, f_body, 12.0, lx, 20.0, white, label);
+        draw_text(&mut canvas, f_body, 12.0, lx, 20.0 + banner_y_shift, white, label);
         lx -= 14.0;
-        draw_rect_inclusive(&mut canvas, lx, 19.0, lx + 8.0, 27.0, color);
+        draw_rect_inclusive(
+            &mut canvas,
+            lx,
+            19.0 + banner_y_shift,
+            lx + 8.0,
+            27.0 + banner_y_shift,
+            color,
+        );
         lx -= 12.0;
     }
 
@@ -314,7 +348,7 @@ pub fn render_deck_canvas(
         .max(1);
     let group_w = cw / (stats.curve.len().max(1) as f32);
     let bar_w = ((group_w - 8.0) / 2.0).floor().clamp(2.0, 12.0);
-    let base = 98.0_f32;
+    let base = 98.0_f32 + banner_y_shift;
 
     for (i, bucket) in stats.curve.iter().enumerate() {
         let gx = (cx + (i as f32) * group_w + (group_w - 2.0 * bar_w - 2.0) / 2.0).round();
@@ -378,7 +412,7 @@ pub fn render_deck_canvas(
 
     let mut tx = pad;
     if let Some(hero) = hero_img {
-        let art_w = ((DECK_IMAGE_BANNER as f32) * 640.0 / 227.0).round();
+        let art_w = ((DECK_IMAGE_BANNER as f32) * 640.0 / 227.0).round().min(372.0);
         let art = make_cover_thumb(
             &hero,
             k(art_w) as u32,
@@ -400,9 +434,16 @@ pub fn render_deck_canvas(
 
     let tw = (cx - 32.0 - tx).max(40.0);
     let title_upper = deck.name.trim().to_uppercase();
-    let (title_size, title_lines) = fit_title(&title_upper, f64::from(tw), |sz, s| {
+    let (mut title_size, title_lines) = fit_title(&title_upper, f64::from(tw), |sz, s| {
         f64::from(measure_layout_box(f_title, sz as f32, scale_f, s).width)
     });
+    if title_lines.len() == 1 && title_size > 38 {
+        title_size = 38;
+    } else if title_lines.len() == 2 && title_size > 28 {
+        title_size = 28;
+    } else if title_lines.len() >= 3 && title_size > 20 {
+        title_size = 20;
+    }
 
     let desc = deck_preview_description(deck, lang, &assets.catalog);
     let by_line = deck_preview_by_line(deck, lang).unwrap_or_default();
@@ -420,32 +461,47 @@ pub fn render_deck_canvas(
         }
     }
     let types_str = type_parts.join(" · ");
+    let show_rarities = stats.rarities.iter().copied().sum::<u32>() > 0;
+    let rarity_row_h = 21.0_f32;
 
-    let mut sub_px = 17.0_f32;
-    while sub_px > 14.0 && measure_layout_box(f_body, sub_px, scale_f, &sub).width > tw {
+    let mut sub_px = 16.0_f32;
+    while sub_px > 13.0 && measure_layout_box(f_body, sub_px, scale_f, &sub).width > tw {
         sub_px -= 1.0;
     }
-    let mut types_px = 16.0_f32;
-    while types_px > 13.0 && measure_layout_box(f_bold, types_px, scale_f, &types_str).width > tw {
+    let mut types_px = 15.0_f32;
+    while types_px > 12.0 && measure_layout_box(f_bold, types_px, scale_f, &types_str).width > tw {
         types_px -= 1.0;
     }
 
     let title_cap = measure_layout_box(f_title, title_size as f32, scale_f, "H").ascent;
-    let line_gap = (title_size as f32 * 0.3).round();
+    let line_gap = (title_size as f32 * 0.28).round();
+    let row_gap = if title_lines.len() >= 3 {
+        7.0_f32
+    } else if title_lines.len() == 2 {
+        9.0_f32
+    } else {
+        10.0_f32
+    };
     let sub_h = if !sub.is_empty() {
-        13.0 + measure_layout_box(f_body, sub_px, scale_f, "H").ascent
+        row_gap + measure_layout_box(f_body, sub_px, scale_f, "H").ascent
     } else {
         0.0
     };
     let types_h = if !types_str.is_empty() {
-        13.0 + measure_layout_box(f_bold, types_px, scale_f, "H").ascent
+        row_gap + measure_layout_box(f_bold, types_px, scale_f, "H").ascent
+    } else {
+        0.0
+    };
+    let rarities_h = if show_rarities {
+        row_gap + rarity_row_h
     } else {
         0.0
     };
     let block_h = (title_lines.len() as f32) * title_cap
         + (title_lines.len().saturating_sub(1) as f32) * line_gap
         + sub_h
-        + types_h;
+        + types_h
+        + rarities_h;
 
     let mut y = (DECK_IMAGE_BANNER as f32 - block_h) / 2.0 - line_gap;
     for line_text in &title_lines {
@@ -463,13 +519,80 @@ pub fn render_deck_canvas(
         let sub_fit = ellipsis_text(f64::from(sub_px), &sub, f64::from(tw), |sz, s| {
             f64::from(measure_layout_box(f_body, sz as f32, scale_f, s).width)
         });
-        y = draw_text(&mut canvas, f_body, sub_px, tx, y + 13.0, soft, &sub_fit);
+        y = draw_text(&mut canvas, f_body, sub_px, tx, y + row_gap, soft, &sub_fit);
     }
     if !types_str.is_empty() {
         let types_fit = ellipsis_text(f64::from(types_px), &types_str, f64::from(tw), |sz, s| {
             f64::from(measure_layout_box(f_bold, sz as f32, scale_f, s).width)
         });
-        draw_text(&mut canvas, f_bold, types_px, tx, y + 13.0, white, &types_fit);
+        y = draw_text(&mut canvas, f_bold, types_px, tx, y + row_gap, white, &types_fit);
+    }
+    if show_rarities {
+        let ry = y + row_gap;
+        let gem_h = 11.0_f32;
+        let num_px = 13.0_f32;
+        let num_cap = measure_layout_box(f_bold, num_px, scale_f, "0").ascent;
+        let mut pill_pad_x = 7.0_f32;
+        let icon_gap = 5.0_f32;
+        let mut pill_gap = 6.0_f32;
+        let mut items: Vec<(char, u32, String, f32, f32)> = Vec::with_capacity(4);
+        let mut total_w = 0.0_f32;
+        for (idx, gem_key) in ['C', 'R', 'E', 'U'].into_iter().enumerate() {
+            let cnt = stats.rarities[idx];
+            let gem_w = assets
+                .rarity_gems
+                .get(&gem_key)
+                .filter(|im| im.height() > 0)
+                .map(|im| gem_h * (im.width() as f32) / (im.height() as f32))
+                .unwrap_or(18.0);
+            let num_str = cnt.to_string();
+            let num_w = measure_layout_box(f_bold, num_px, scale_f, &num_str).width;
+            let pw = pill_pad_x * 2.0 + gem_w + icon_gap + num_w;
+            total_w += pw;
+            items.push((gem_key, cnt, num_str, gem_w, pw));
+        }
+        total_w += pill_gap * 3.0;
+        if total_w > tw {
+            let shrink = ((total_w - tw) / 8.0).min(3.0);
+            pill_pad_x = (pill_pad_x - shrink).max(4.0);
+            pill_gap = (pill_gap - shrink).max(3.0);
+            for item in &mut items {
+                let num_w = measure_layout_box(f_bold, num_px, scale_f, &item.2).width;
+                item.4 = pill_pad_x * 2.0 + item.3 + icon_gap + num_w;
+            }
+        }
+        let mut rx = tx;
+        for (gem_key, cnt, num_str, gem_w, pw) in items {
+            let alpha = gd_alpha_to_u8(if cnt > 0 { 96 } else { 108 });
+            canvas.fill_rounded_rect(
+                k(rx),
+                k(ry),
+                k(pw),
+                k(rarity_row_h),
+                k(6.0),
+                [0, 0, 0, alpha],
+            );
+            let gx = rx + pill_pad_x;
+            let gy = ry + (rarity_row_h - gem_h) / 2.0;
+            if let Some(gem_im) = assets.rarity_gems.get(&gem_key) {
+                let tw_px = (k(gem_w) as u32).max(1);
+                let th_px = (k(gem_h) as u32).max(1);
+                let resized = imageops::resize(gem_im, tw_px, th_px, FilterType::CatmullRom);
+                canvas.blend_rgba_image(&resized, k_i32(gx), k_i32(gy));
+            }
+            let nx = gx + gem_w + icon_gap;
+            let ny = ry + (rarity_row_h - num_cap) / 2.0;
+            draw_text(
+                &mut canvas,
+                f_bold,
+                num_px,
+                nx,
+                ny,
+                if cnt > 0 { white } else { soft },
+                &num_str,
+            );
+            rx += pw + pill_gap;
+        }
     }
 
     // ── Card sections below banner ──
@@ -735,7 +858,7 @@ pub fn render_deck_canvas(
     Ok((canvas, complete))
 }
 
-/// Renders a deck preview synchronously to JPEG bytes (`2400x1260`, quality 85).
+/// Renders a deck preview synchronously to JPEG bytes (`3600x1890`, quality 92).
 pub fn render_deck_jpeg(
     deck: &DeckInput,
     lang: &str,

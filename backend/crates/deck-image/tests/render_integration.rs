@@ -344,8 +344,8 @@ async fn full_2400x1260_deck_jpeg_render_with_mocks_and_uniques() {
     assert!(output.complete, "all mock images & unique data were supplied");
     let decoded = assert_valid_2400x1260_jpeg(&output.jpeg);
 
-    // Verify Lyra banner color (#782642) in top banner strip right of hero art (e.g. x=900, y=10)
-    let banner_px = decoded.get_pixel(900, 10).0;
+    // Verify Lyra banner color (#782642) in top banner strip right of hero art (3x scale: hero max 372*3=1116)
+    let banner_px = decoded.get_pixel(1350, 15).0;
     assert!(
         (banner_px[0] as i32 - 0x78).abs() <= 8
             && (banner_px[1] as i32 - 0x26).abs() <= 8
@@ -355,7 +355,7 @@ async fn full_2400x1260_deck_jpeg_render_with_mocks_and_uniques() {
     );
 
     // Verify hero art left edge is teal (~20, 180, 220), distinct from banner panel color
-    let hero_left = decoded.get_pixel(10, 120).0;
+    let hero_left = decoded.get_pixel(15, 180).0;
     assert!(
         hero_left[2] > 180 && hero_left[0] < 60,
         "expected hero art color on left edge, got {:?}",
@@ -363,15 +363,15 @@ async fn full_2400x1260_deck_jpeg_render_with_mocks_and_uniques() {
     );
 
     // Verify bottom-left card area margin is crisp white
-    let white_bg = decoded.get_pixel(10, 1240).0;
+    let white_bg = decoded.get_pixel(15, 1860).0;
     assert!(
         white_bg[0] > 245 && white_bg[1] > 245 && white_bg[2] > 245,
         "expected white card area background, got {:?}",
         white_bg
     );
 
-    // Verify QR white border sits at top-right of banner (layout x = 1176-100 = 1076 -> px 2152..2352, y = 16 -> px 32..232)
-    let qr_quiet = decoded.get_pixel(2156, 36).0;
+    // Verify QR white border sits at top-right of banner (layout x = 1176-100 = 1076 -> 3x px 3228..3528, y = 22 -> px 66..366)
+    let qr_quiet = decoded.get_pixel(3234, 72).0;
     assert!(
         qr_quiet[0] > 240 && qr_quiet[1] > 240 && qr_quiet[2] > 240,
         "expected white QR quiet zone at top-right banner, got {:?}",
@@ -675,7 +675,7 @@ fn assert_valid_2400x1260_jpeg(bytes: &[u8]) -> RgbaImage {
     let img = image::load_from_memory(bytes)
         .expect("JPEG must decode cleanly via image::load_from_memory")
         .to_rgba8();
-    assert_eq!(OUTPUT_WIDTH, img.width(), "expected width 2400");
-    assert_eq!(OUTPUT_HEIGHT, img.height(), "expected height 1260");
+    assert_eq!(OUTPUT_WIDTH, img.width(), "expected width 3600");
+    assert_eq!(OUTPUT_HEIGHT, img.height(), "expected height 1890");
     img
 }
