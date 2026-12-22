@@ -28,7 +28,7 @@ function seedHttp(string $method, string $url, array $headers, ?string $body = n
 [$code, $body] = seedHttp('POST', KC_URL . '/realms/' . KC_REALM . '/protocol/openid-connect/token',
     ['Content-Type: application/x-www-form-urlencoded'],
     http_build_query(['grant_type' => 'password', 'client_id' => KC_CLIENT_ID, 'client_secret' => KC_CLIENT_SECRET,
-                      'username' => 'bob', 'password' => 'TestPassword1234', 'scope' => 'openid']));
+                      'username' => 'bob', 'password' => 'TestPassword1234', 'scope' => 'openid read-decks write-deck']));
 $token = json_decode($body, true)['access_token'] ?? null;
 if ($code !== 200 || !$token) {
     fwrite(STDERR, "[seed-decks] no token for bob (HTTP {$code})\n");
