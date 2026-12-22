@@ -41,7 +41,7 @@ describe('format rules (GET /api/formats)', () => {
     const line = (reference: string, quantity: number) => ({ card: { reference, name: 'Yong-Su' }, quantity });
     const deck = [line('ALT_CORE_B_AX_04_C', 2), line('ALT_CORE_A_AX_04_C', 1), line('ALT_CORE_B_AX_04_U_3', 1), line('ALT_CORE_B_AX_05_C', 3)];
     expect(copyOverruns(deck, rules())).toEqual([
-      { name: 'Yong-Su', count: 4, max: 3, perRarity: false, keys: ['AX_04_C', 'ALT_CORE_B_AX_04_U_3'] },
+      { card: deck[0].card, count: 4, max: 3, rarity: null, keys: ['AX_04_C', 'ALT_CORE_B_AX_04_U_3'] },
     ]);
     expect(copyOverruns(deck, rules({}, { maxCopiesPerName: null, maxCopiesPerRarity: 1 })).map((o) => [o.keys, o.count])).toEqual([
       [['AX_04_C'], 3],

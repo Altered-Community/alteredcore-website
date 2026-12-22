@@ -8,7 +8,7 @@ import { AcDeckRow } from '../../../ui/metier';
 import { AcCardFace } from '../../../ui/metier/card-face/card-face';
 import { AcOverlayService } from '../../../ui/overlay';
 import { EditorAltArts } from '../editor-alt-arts';
-import { copyIssueOf, lineIssues } from '../../deck/deck-legality';
+import { cardIssueOf, lineIssues } from '../../deck/deck-legality';
 import { AcSkeleton } from '../../../ui/containers';
 
 const OPEN_DELAY_MS = 100;
@@ -165,7 +165,7 @@ export class DeckPanel {
             value: this.deck.quantities().get(c.reference) ?? 0,
             max: this.altArts?.maxFor(c, false) ?? this.deck.maxFor(c),
             change: (n: number) => this.deck.setQuantity(c, n),
-            issue: () => copyIssueOf(this.deck, c),
+            issue: () => cardIssueOf(this.deck, c),
           }
         : undefined,
       illustrations: editable ? (this.altArts?.pickerFor(c) ?? undefined) : undefined,

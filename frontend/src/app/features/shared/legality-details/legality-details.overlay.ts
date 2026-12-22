@@ -6,7 +6,7 @@ import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 export interface LegalityDetailsData {
   format: string;
   legality: DeckLegality;
-  /** A guest deck: only its copy limits are checked, the note says so. */
+  /** A guest deck: the editor checks what it can (`deck-problems.ts`), the note says the server checks the rest. */
   guest?: boolean;
 }
 

@@ -55,12 +55,11 @@ describe('DeckStore (guest mode)', () => {
     store.create({ name: 'D', hero, format: 'standard', isPublic: false });
     store.setQuantity(zou, 5);
     expect(store.quantityOf(zou.reference)).toBe(5);
-    expect(store.legality()).toMatchObject({ state: 'illegal', rules: ['copies'] });
-    expect(store.legality().errors).toHaveLength(1);
-    expect([...(store.copyIssues()?.values() ?? [])]).toEqual([store.legality().errors]);
+    expect(store.legality()).toMatchObject({ state: 'illegal', rules: ['deckSize', 'copies'] });
+    expect([...store.cardIssues().values()]).toEqual([[store.legality().errors[1]]]);
     store.setQuantity(zou, 3);
-    expect(store.copyIssues()?.size).toBe(0);
-    expect(store.legality().state).toBe('unknown');
+    expect(store.cardIssues().size).toBe(0);
+    expect(store.legality().rules).toEqual(['deckSize']);
   });
 
   it('keeps a Unique at one copy and autosaves on flush', () => {
@@ -78,8 +77,8 @@ describe('DeckStore (guest mode)', () => {
       [zou.reference, 2],
       [unique.reference, 1],
     ]);
-    // No legality computed here: a guest deck's is unknown.
-    expect(store.legality().state).toBe('unknown');
+    // A guest deck has the editor's legality: too few cards.
+    expect(store.legality()).toMatchObject({ state: 'illegal', rules: ['deckSize'] });
   });
 
   it('applies settings, renames, duplicates and deletes', () => {
@@ -89,7 +88,7 @@ describe('DeckStore (guest mode)', () => {
     store.rename('Nouveau nom');
     expect(store.quantityOf(zou.reference)).toBe(2);
     // Singleton: one copy of a card at most, the copies already in the deck stay and are marked.
-    expect(store.copyIssues()?.size).toBe(1);
+    expect(store.cardIssues().size).toBe(1);
     expect(store.legality().state).toBe('illegal');
     store.flush();
     expect(stored()[0]).toMatchObject({ name: 'Nouveau nom', format: 'singleton', isPublic: true });
@@ -1021,10 +1020,10 @@ describe('DeckStore (signed in, deck prints)', () => {
     const { store, http } = setup();
     await open(store, http, ['source']);
     const rare: Card = { reference: 'ALT_CORE_B_LY_04_R1', name: 'Martengale', cardType: { reference: 'CHARACTER' }, rarity: { reference: 'RARE' } };
-    expect(store.copyIssues()?.size).toBe(0);
+    expect(store.cardIssues().size).toBe(0);
     store.setQuantity(rare, 2);
     expect(store.quantityOf(rare.reference)).toBe(2);
-    expect([...(store.copyIssues()?.keys() ?? [])].sort()).toEqual(['LY_04_C', 'LY_04_R1']);
+    expect([...store.cardIssues().keys()].sort()).toEqual(['LY_04_C', 'LY_04_R1']);
     http.match(() => true);
   });
 

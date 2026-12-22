@@ -6,7 +6,7 @@ import { AcCardPile } from '../../../ui/metier';
 import { AcSkeleton } from '../../../ui/containers';
 import { AcOverlayService } from '../../../ui/overlay';
 import { DECK_ALT_ARTS } from '../deck-alt-arts';
-import { copyIssueOf, lineIssues } from '../deck-legality';
+import { cardIssueOf, lineIssues } from '../deck-legality';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { boardGroups, fitColumns, layoutBoard } from './board-layout';
 
@@ -155,7 +155,7 @@ export class DeckBoard {
             value: this.quantityOf(c),
             max: this.maxOf(c),
             change: (n: number) => this.setQuantity(c, n),
-            issue: () => copyIssueOf(this.deck, c),
+            issue: () => cardIssueOf(this.deck, c),
           }
         : undefined,
       illustrations: editable ? (this.altArts?.pickerFor(c) ?? undefined) : undefined,

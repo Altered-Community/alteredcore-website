@@ -25,7 +25,7 @@ describe('editor legality', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  it('computes nothing for a guest deck: its legality is unknown', () => {
+  it('computes nothing for a guest deck until the format’s rules are known', () => {
     store.create({ name: 'D', hero: moyo, format: 'standard', isPublic: false });
     for (let i = 0; i < 2; i++) store.setQuantity(yzmir(i), 4);
     expect(editorLegality(store).state).toBe('unknown');

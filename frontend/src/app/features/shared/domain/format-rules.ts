@@ -1,5 +1,4 @@
-import { localizedText, type RarityLimit } from '../../../ui/metier/card-models';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import type { RarityLimit } from '../../../ui/metier/card-models';
 import { setOfReference } from './card-art';
 
 export type { RarityLimit };
@@ -9,8 +8,8 @@ import { NON_DECKABLE_TYPES, isFoilerReference, type Card, type HydratedLine } f
 
 /**
  * A format's rules as the decks API describes them (`GET /api/formats`). The decks API validates every saved deck and is
- * the only judge of legality (`deck-legality.ts`); the editor only reads these to mark the cards with too many copies
- * (`copyOverruns`), to leave out of the search the cards the format refuses and to show the rarity caps.
+ * the only judge of legality (`deck-legality.ts`); the editor only reads these to mark the cards behind a problem
+ * (`deck-problems.ts`), to leave out of the search the cards the format refuses and to show the rarity caps.
  */
 export interface FormatRules {
   code: string;
@@ -94,7 +93,7 @@ export function maxCopiesFor(card: Card, rules: FormatRules | null | undefined):
 
 /**
  * Copies of one card the editor lets the player add. The copy limits do not stop the player, who may gather more cards
- * than the format allows before choosing which ones to remove (`copyOverruns` marks them). Still refused: a card the
+ * than the format allows before choosing which ones to remove (`deck-problems.ts` marks them). Still refused: a card the
  * format has no place for (`maxCopiesFor` 0) and a second copy of a Unique.
  */
 export function maxAddable(card: Card, rules: FormatRules | null | undefined): number {
@@ -102,12 +101,13 @@ export function maxAddable(card: Card, rules: FormatRules | null | undefined): n
   return allowed === 0 || rarityOf(card) === 'UNIQUE' ? allowed : NO_COPY_LIMIT;
 }
 
-/** A copy limit the deck exceeds: of a card family, or of one of its rarities (`perRarity`). */
+/** A copy limit the deck exceeds: of a card family, or of one of its rarities (`rarity`, else `null`). */
 export interface CopyOverrun {
-  name: string;
+  /** The first card of the family, or of the rarity, in the deck. */
+  card: Card;
   count: number;
   max: number;
-  perRarity: boolean;
+  rarity: string | null;
   /** The cards that share the limit (`printKey`). */
   keys: string[];
 }
@@ -122,8 +122,9 @@ export function copyOverruns(lines: readonly HydratedLine[], rules: FormatRules 
     for (const { card, quantity } of lines) {
       const family = familyOf(card.reference);
       if (!family || quantity <= 0 || isNonDeckableCard(card)) continue;
-      const id = perRarity ? `${family}_${printParts(card.reference)?.rarity ?? ''}` : family;
-      const group = groups.get(id) ?? { name: localizedText(card.name, cardLocale()) || card.reference, count: 0, max, perRarity, keys: [] };
+      const rarity = perRarity ? (printParts(card.reference)?.rarity ?? '') : null;
+      const id = rarity === null ? family : `${family}_${rarity}`;
+      const group = groups.get(id) ?? { card, count: 0, max, rarity, keys: [] };
       group.count += quantity;
       const key = printKey(card.reference);
       if (!group.keys.includes(key)) group.keys.push(key);
@@ -166,6 +167,15 @@ export function listed(entries: readonly string[] | null | undefined, reference:
     const eRarity = ep[2] === 'R' ? 'R1' : ep[2];
     return normRarity !== null && eRarity === normRarity;
   });
+}
+
+/** The format accepts this Unique: no list (`uniqueAllowlist`), or the Unique, or its booster print, is on it. */
+export function uniqueListed(rules: FormatRules, reference: string): boolean {
+  const list = rules.uniqueAllowlist;
+  if (!list) return true;
+  const full = reference.trim().toUpperCase();
+  const booster = boosterReference(full);
+  return list.includes(full) || (booster !== null && list.includes(booster));
 }
 
 /**

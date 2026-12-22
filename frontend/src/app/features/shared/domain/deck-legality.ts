@@ -1,6 +1,4 @@
 import type { DeckLegality } from '../../../ui/metier/card-models';
-import { printKey } from './deck-prints';
-import type { CopyOverrun } from './format-rules';
 import type { Deck } from './models';
 
 export type { DeckLegality };
@@ -78,52 +76,3 @@ export function legalityFromApi(deck: Pick<Deck, 'legal' | 'formatErrors' | 'leg
   return { state: rules.length || errors.length ? 'illegal' : 'unknown', rules, errors, issues, checks };
 }
 
-/** Codes of the API's copy limits, which `copyOverruns` finds without waiting for the save. */
-const COPY_CODES = new Set(['card.family.copies', 'card.family.rarityCopies']);
-
-export function overrunMessage({ name, count, max, perRarity }: CopyOverrun): string {
-  return perRarity
-    ? $localize`:@@core.legality.overRarity:${name}:name: : ${count}:count: exemplaires de la même rareté, ${max}:max: maximum`
-    : $localize`:@@core.legality.overName:${name}:name: : ${count}:count: exemplaires, toutes raretés confondues, ${max}:max: maximum`;
-}
-
-/**
- * What is known of a deck the API does not validate (guest): illegal when it exceeds a copy limit, else `unknown`, the
- * other rules not being checked here.
- */
-export function legalityFromOverruns(overruns: readonly CopyOverrun[]): DeckLegality {
-  if (!overruns.length) return UNKNOWN_LEGALITY;
-  return { state: 'illegal', rules: ['copies'], errors: overruns.map(overrunMessage), issues: [], checks: [] };
-}
-
-/** The exceeded copy limits of each card, by `printKey`. */
-export function overrunIssues(overruns: readonly CopyOverrun[]): ReadonlyMap<string, string[]> {
-  const out = new Map<string, string[]>();
-  for (const o of overruns) for (const key of o.keys) out.set(key, [...(out.get(key) ?? []), overrunMessage(o)]);
-  return out;
-}
-
-/**
- * The problems of each deck line, by the line's reference: an `errors` entry about a card is shown on every print of
- * that card (same family and rarity as its canonical reference, `printKey`). With `copyIssues` (`overrunIssues`, the
- * format's rules are known), the copy limits come from there: up to date before the save, on every card of the family.
- */
-export function lineIssuesOf(
-  legality: DeckLegality,
-  references: readonly string[],
-  copyIssues: ReadonlyMap<string, string[]> | null = null,
-): ReadonlyMap<string, string[]> {
-  const byKey = new Map<string, string[]>(copyIssues ?? []);
-  for (const issue of legality.issues) {
-    if (!issue.reference || (copyIssues && COPY_CODES.has(issue.code))) continue;
-    const key = printKey(issue.reference);
-    byKey.set(key, [...(byKey.get(key) ?? []), issue.message]);
-  }
-  const out = new Map<string, string[]>();
-  if (!byKey.size) return out;
-  for (const ref of references) {
-    const messages = byKey.get(printKey(ref));
-    if (messages) out.set(ref, messages);
-  }
-  return out;
-}

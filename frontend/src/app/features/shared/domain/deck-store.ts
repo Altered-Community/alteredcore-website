@@ -7,11 +7,12 @@ import { AuthSession } from '../../../core/auth/auth.service';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
 import { DeckCreateFailurePrompt } from './deck-create-failure';
-import { legalityFromApi, legalityFromOverruns, overrunIssues, UNKNOWN_LEGALITY, type DeckLegality } from './deck-legality';
+import { legalityFromApi, UNKNOWN_LEGALITY, type DeckLegality } from './deck-legality';
 import { DeckPrintModel, heroLine, heroPins, plainHero } from './deck-print-model';
 import { deckWriteCards, printKey } from './deck-prints';
+import { cardIssues, deckProblems, guestLegality } from './deck-problems';
 import { typeOf } from './deck-rules';
-import { copyOverruns, isNonDeckableCard, maxAddable, rarityLimits as computeRarityLimits } from './format-rules';
+import { isNonDeckableCard, maxAddable, rarityLimits as computeRarityLimits } from './format-rules';
 import { FormatsService } from './formats.service';
 import { authorOf, cardToLine, deckStats, groupLines, heroOf, isHeroLine, lineToCard, mergeUniqueFace, uniqueNeedsPrintedEffect } from './deck-view';
 import { DecksApiService } from './decks-api.service';
@@ -155,16 +156,17 @@ export class DeckStore {
   readonly rules = computed(() => this.formats.rulesFor(this.format()));
   /** `legal` / `errors` / `legalityDetail` of the decks API's last answer (GET, or the answer to the last save). */
   private readonly apiLegality = signal<DeckLegality | null>(null);
-  private readonly copyOverruns = computed(() => copyOverruns(this.lines(), this.rules()));
-  /** The exceeded copy limits of each card, by `printKey`; `null` until the format's rules are known. */
-  readonly copyIssues = computed(() => (this.rules() ? overrunIssues(this.copyOverruns()) : null));
+  /** What the editor can tell by itself of the deck's legality (`deck-problems.ts`). */
+  private readonly problems = computed(() => deckProblems(this.lines(), this.hero(), this.rules()));
   /**
-   * The decks API's verdict; `unknown` before the API has validated the deck. A guest deck, which it never validates, is
-   * illegal when it exceeds a copy limit, `unknown` otherwise.
+   * The decks API's verdict; `unknown` before the API has validated the deck. A guest deck, which it never validates,
+   * has the editor's.
    */
   readonly legality = computed<DeckLegality>(
-    () => this.apiLegality() ?? (this.isGuest() ? legalityFromOverruns(this.copyOverruns()) : UNKNOWN_LEGALITY),
+    () => this.apiLegality() ?? (this.isGuest() && this.rules() ? guestLegality(this.problems(), this.rules()) : UNKNOWN_LEGALITY),
   );
+  /** The legality problems of each card, by `printKey`: every card behind a problem has it, whatever the rule. */
+  readonly cardIssues = computed(() => cardIssues(this.problems(), this.apiLegality() ?? UNKNOWN_LEGALITY, !!this.rules()));
   readonly groups = computed(() => groupLines(this.lines()));
   readonly stats = computed(() => deckStats(this.lines()));
   /** Rares, Exalteds and Uniques against the active format's caps. */

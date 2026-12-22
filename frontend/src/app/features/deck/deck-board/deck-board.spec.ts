@@ -49,7 +49,7 @@ describe('DeckBoard', () => {
             steppersShown: signal(opts.steppersShown),
             editable: signal(opts.editable),
             legality: signal(UNKNOWN_LEGALITY),
-            copyIssues: () => null,
+            cardIssues: () => new Map(),
             quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
             familyCap: () => 3,
             maxFor: () => 3,

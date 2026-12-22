@@ -92,10 +92,10 @@ export class SearchResults {
     return this.altArts ? this.altArts.maxFor(card, true) : this.deck.maxFor(card);
   }
 
-  /** The copy limits the card exceeds in the deck, while it has copies there. */
+  /** The card's legality problems in the deck, while it has copies there. */
   protected issuesOf(card: Card): readonly string[] {
     if (this.browse() || this.quantityOf(card) === 0) return NO_ISSUES;
-    return this.deck.copyIssues()?.get(printKey(card.reference)) ?? NO_ISSUES;
+    return this.deck.cardIssues().get(printKey(card.reference)) ?? NO_ISSUES;
   }
 
   protected onReset(): void {
