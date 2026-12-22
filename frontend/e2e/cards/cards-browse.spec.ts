@@ -196,4 +196,54 @@ test.describe('Cards browser (/pages/cards) · unified cards & uniques', () => {
     await expect(page.locator('app-search-results ac-deck-row')).toHaveCount(6);
     expect(rec.v2Searches.length).toBe(searchesBeforeNav);
   });
+
+  test('header card search opens /pages/cards?q= from another page and updates query in-place', { tag: '@mobile' }, async ({ page, compact }) => {
+    await setupCardsMocks(page);
+    await page.goto('/?lang=fr');
+
+    const headerSearchInput = async (): Promise<Locator> => {
+      if (compact) {
+        await expect(page.locator('header form.az-search')).toBeHidden();
+        await page.locator('.az-burger').click();
+        const mobileMenu = page.locator('#ac-mobile-menu');
+        await expect(mobileMenu).toBeVisible();
+        return mobileMenu.locator('form.az-mm-search input[name="q"]');
+      }
+      return page.locator('header form.az-search input[name="q"]');
+    };
+
+    const firstInput = await headerSearchInput();
+    await firstInput.fill('Kélon');
+    await firstInput.press('Enter');
+
+    await expect(page).toHaveURL(/\/pages\/cards\?.*q=K%C3%A9lon/);
+    if (compact) {
+      await expect(page.locator('#ac-mobile-menu')).toBeHidden();
+    }
+    const tiles = page.locator('app-search-results ac-card-tile');
+    await expect(tiles).toHaveCount(2);
+    await expect(tiles.first().getByRole('button', { name: /Élémentaire de Kélon/ })).toBeVisible();
+
+    const secondInput = await headerSearchInput();
+    await secondInput.fill('Gretel');
+    await secondInput.press('Enter');
+
+    await expect(page).toHaveURL(/\/pages\/cards\?.*q=Gretel/);
+    if (compact) {
+      await expect(page.locator('#ac-mobile-menu')).toBeHidden();
+    }
+    await expect(tiles).toHaveCount(1);
+    await expect(tiles.first().getByRole('button', { name: /Gretel & Rust/ })).toBeVisible();
+
+    const thirdInput = await headerSearchInput();
+    await thirdInput.fill('   ');
+    await thirdInput.press('Enter');
+
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBeNull();
+    await expect(page).toHaveURL(/\/pages\/cards/);
+    if (compact) {
+      await expect(page.locator('#ac-mobile-menu')).toBeHidden();
+    }
+    await expect(tiles).toHaveCount(6);
+  });
 });

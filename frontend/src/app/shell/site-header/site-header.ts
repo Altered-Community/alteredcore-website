@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { BREAKPOINTS, minWidthQuery } from '../../core/breakpoints';
 import type { SiteNavItem, SiteUserMenuItem } from '../../core/bootstrap/site-bootstrap.models';
 import { SiteBootstrapService, pruneUserMenuSeparators } from '../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../core/features/feature-access.service';
 import { LocaleService, SITE_LANG_OPTIONS } from '../../core/i18n/locale.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { AcButton } from '../../ui/buttons/button/button';
@@ -65,6 +66,7 @@ function splitColumns(children: SiteNavItem[] = []): NavColumn[] {
 })
 export class AcSiteHeader {
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly features = inject(FeatureAccess);
   private readonly auth = inject(AuthService);
   private readonly theme = inject(ThemeService);
   private readonly locale = inject(LocaleService);
@@ -73,6 +75,7 @@ export class AcSiteHeader {
   private readonly destroyRef = inject(DestroyRef);
   private readonly headerEl = viewChild<ElementRef<HTMLElement>>('header');
   private readonly navListEl = viewChild<ElementRef<HTMLElement>>('navList');
+  private readonly desktopSearchEl = viewChild<ElementRef<HTMLElement>>('desktopSearch');
   private readonly accountBtnEl = viewChild<ElementRef<HTMLElement>>('accountBtn');
   private readonly accountMenuEl = viewChild<ElementRef<HTMLElement>>('accountMenu');
   private readonly burgerBtnEl = viewChild<AcIconButton, ElementRef<HTMLElement>>('burgerBtn', { read: ElementRef });
@@ -93,6 +96,7 @@ export class AcSiteHeader {
     return item ? splitColumns(item.children) : [];
   });
   protected readonly sidebarToggleItem = computed(() => this.navItems().find((n) => n.isSidebarToggle) ?? null);
+  protected readonly showCardSearch = computed(() => this.features.isPageVisible('cards'));
   protected readonly adminUrl = computed(() => this.bootstrap.siteUrl('/admin/'));
   protected readonly accountAriaLabel = computed(() => {
     const name = this.user()?.username;
@@ -198,6 +202,7 @@ export class AcSiteHeader {
   protected readonly labels = {
     account: $localize`:@@shell.header.account:Compte et réglages`,
     accountBtn: $localize`:@@shell.header.accountBtn:Compte`,
+    searchCards: $localize`:@@shell.header.searchCards:Rechercher une carte`,
     menu: $localize`:@@shell.header.menu:Menu`,
     closeMenu: $localize`:@@shell.header.closeMenu:Fermer le menu`,
     theme: $localize`:@@shell.theme.label:Thème`,
@@ -224,6 +229,7 @@ export class AcSiteHeader {
       this.logoPath();
       this.isLoggedIn();
       this.user();
+      this.showCardSearch();
       queueMicrotask(() => this.fitHeader());
     });
 
@@ -284,13 +290,13 @@ export class AcSiteHeader {
 
   /**
    * Mirrors themes/azure/nav.php desktop fit script: progressively tightens spacing, hides the site
-   * name next to the logo, then collapses trailing nav labels to icon-only so the account button
-   * never overflows offscreen.
+   * name next to the logo, then collapses trailing nav labels to icon-only so the card search field
+   * (when visible) and the account button never overflow offscreen.
    */
   private fitHeader(): void {
     const header = this.headerEl()?.nativeElement;
     const nav = this.navListEl()?.nativeElement;
-    const ctrls = this.accountBtnEl()?.nativeElement;
+    const ctrls = this.desktopSearchEl()?.nativeElement ?? this.accountBtnEl()?.nativeElement;
     const win = this.doc.defaultView;
     if (!header || !nav || !ctrls || !win?.matchMedia) return;
 
@@ -380,6 +386,17 @@ export class AcSiteHeader {
   protected openSidebarPanel(): void {
     this.closePanels();
     this.openSidebar.emit();
+  }
+
+  protected submitCardSearch(event: Event, input: HTMLInputElement): void {
+    event.preventDefault();
+    const q = input.value.trim();
+    input.value = '';
+    input.blur();
+    this.closePanels();
+    void this.router.navigate(['/pages/cards'], {
+      queryParams: q ? { q } : {},
+    });
   }
 
   protected toggleMobileMenu(): void {

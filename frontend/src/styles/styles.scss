@@ -697,7 +697,7 @@ ac-app-bar .actions > .ac-skeleton--circle {
   left: var(--ac-space-3);
   top: 50%;
   transform: translateY(-50%);
-  color: var(--ac-color-text-muted);
+  color: var(--ac-input-icon-color, var(--ac-color-text-muted));
   pointer-events: none;
 }
 
