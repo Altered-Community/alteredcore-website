@@ -78,30 +78,26 @@ test.describe('Cards browser (/pages/cards) · unified cards & uniques', () => {
     expect(uniqueReq!.getAll('set[]')).toContain('COREKS');
   });
 
-  test('applies costRelation from UI, syncs URL, and restores it on direct reload', { tag: '@mobile' }, async ({ page, compact }) => {
+  test('has no cost relation selector but still applies costRelation from a direct link', { tag: '@mobile' }, async ({ page, compact }) => {
     const rec = await setupCardsMocks(page);
     await page.goto('/pages/cards?lang=fr');
     await expect(page.locator('app-search-results ac-card-tile')).toHaveCount(6);
 
+    // The « Gestion des coûts » select was removed from the filters.
     const scope = await filtersScope(page, compact);
-    await scope.getByRole('combobox', { name: /^Gestion des coûts/ }).click();
-    await page.getByRole('option', { name: 'Main > Réserve' }).click();
-    if (compact) {
-      await scope.getByRole('button', { name: 'Rechercher' }).click();
-    }
+    await expect(scope.getByRole('group', { name: 'Type de carte' })).toBeVisible();
+    await expect(scope.getByRole('combobox', { name: /^Gestion des coûts/ })).toHaveCount(0);
 
-    await expect.poll(() => new URL(page.url()).searchParams.get('costRelation')).toBe('main_gt');
+    // Links that carry ?costRelation= keep working.
+    await page.goto('/pages/cards?lang=fr&costRelation=main_gt');
     await expect.poll(() => rec.v2Searches.at(-1)?.get('costRelation')).toBe('mainHigher');
     // Only default-set non-uniques with mainCost > recallCost remain: rareOofChar (3/2), exaltedChar (4/3).
     await expect(page.locator('app-search-results ac-card-tile')).toHaveCount(2);
 
-    // Reload directly with ?costRelation=recall_gt and verify combobox + API param restore cleanly.
     await page.goto('/pages/cards?lang=fr&costRelation=recall_gt');
     await expect.poll(() => rec.v2Searches.at(-1)?.get('costRelation')).toBe('recallHigher');
     // spellCard (2/3) matches recallCost > mainCost.
     await expect(page.locator('app-search-results ac-card-tile')).toHaveCount(1);
-    const restoredScope = await filtersScope(page, compact);
-    await expect(restoredScope.getByRole('combobox', { name: /^Gestion des coûts/ })).toContainText('Réserve > Main');
   });
 
   test('hides and ignores isErrated on account tabs while keeping it active on Toutes les cartes (Decision 3A)', async ({ page, compact }) => {

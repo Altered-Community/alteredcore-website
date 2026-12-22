@@ -124,43 +124,31 @@ describe('FiltersPanel (promo editions & builder/browse modes)', () => {
     unified.done();
   });
 
-  it('toggles Errated status chip and selects Cost Relation on unified search', () => {
+  it('toggles the Erratum chip right after « Sans effet » on unified search, with no cost-relation select', () => {
     const { fixture, el, done } = setup(defaultFilters('all'), true, 'all');
 
-    const statusBtns = () =>
-      [...el.querySelectorAll<HTMLButtonElement>('[aria-label="Statut"] button')];
-    expect(statusBtns().map((b) => b.textContent?.trim())).toEqual(['Erratum']);
+    const chips = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('.advanced [aria-label="Recherche avancée"] button')];
+    const labels = chips().map((b) => b.textContent?.trim());
+    expect(labels).toContain('Erratum');
+    expect(labels.indexOf('Erratum')).toBe(labels.indexOf('Sans effet') + 1);
 
-    statusBtns()[0].click();
+    chips().find((b) => b.textContent?.trim() === 'Erratum')!.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.value().isErrated).toBe(true);
-
-    const costRelTrigger = el.querySelector<HTMLButtonElement>('ac-select button[aria-label^="Gestion des coûts"]');
-    expect(costRelTrigger).not.toBeNull();
-    costRelTrigger!.click();
-    fixture.detectChanges();
-    const options = [...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="option"]')];
-    expect(options.map((o) => o.textContent?.trim())).toEqual(['Gestion des coûts', 'Main = Réserve', 'Main > Réserve', 'Réserve > Main']);
-    options[2].click();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.value().costRelation).toBe('main_gt');
+    expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
 
     done();
   });
 
-  it('hides Status on account tabs, keeps Cost Relation on owned/collection, and hides both on favorites (Decision 3A)', () => {
-    for (const src of ['owned', 'collection'] as const) {
+  it('hides the Erratum chip on account tabs (Decision 3A)', () => {
+    for (const src of ['owned', 'collection', 'favorites'] as const) {
       TestBed.resetTestingModule();
       const { el, done } = setup(defaultFilters(src), true, src);
-      expect(el.querySelector('[aria-label="Statut"]')).toBeNull();
-      expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).not.toBeNull();
+      const labels = [...el.querySelectorAll('.advanced button')].map((b) => b.textContent?.trim());
+      expect(labels).not.toContain('Erratum');
       done();
     }
-    TestBed.resetTestingModule();
-    const { el, done } = setup(defaultFilters('favorites'), true, 'favorites');
-    expect(el.querySelector('[aria-label="Statut"]')).toBeNull();
-    expect(el.querySelector('ac-select button[aria-label^="Gestion des coûts"]')).toBeNull();
-    done();
   });
 
   it('shows non-blocking format warning when UNIQUE is active in a No-Unique deck format (V-M7)', () => {
