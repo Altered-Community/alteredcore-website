@@ -25,7 +25,7 @@ foreach (glob($root . '/plugins/*/app/src/app/core/breakpoints.ts') ?: [] as $co
 }
 
 // ---- Stylesheets loaded by the shell exist ----
-foreach (array_unique(array_merge(dsDocumentStylesheets(), dsShadowStylesheets(), ['js/ac.js', 'icons/sprite.svg'])) as $rel) {
+foreach (array_unique(array_merge(dsDocumentStylesheets(), ['js/ac.js', 'icons/sprite.svg'])) as $rel) {
     assertSame(true, is_file($ds . '/' . $rel), "design-system/{$rel} exists");
 }
 
@@ -50,10 +50,22 @@ foreach (dsFaMap() as $fa => $target) {
 $shim = (string)file_get_contents($ds . '/icons/fa-shim.css');
 $modifiers = '/^(solid|regular|brands|kit|spin|pulse|fw|xs|sm|lg|[0-9]+x|beat|fade|flip|shake|bounce|inverse|border|pull-left|pull-right|stack|stack-1x|stack-2x|ul|li)$/';
 $missing = [];
-$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+$walkFiltered = static function (string $dir, array $skipDirs): RecursiveIteratorIterator {
+    $inner = new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS);
+    $filter = new RecursiveCallbackFilterIterator($inner, static function (SplFileInfo $current) use ($skipDirs): bool {
+        if ($current->isDir() && in_array($current->getFilename(), $skipDirs, true)) {
+            return false;
+        }
+        return true;
+    });
+    return new RecursiveIteratorIterator($filter);
+};
+
+$it = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git']);
 foreach ($it as $file) {
     $path = str_replace('\\', '/', substr($file->getPathname(), strlen($root) + 1));
-    if (preg_match('#(^|/)(node_modules|dist|\.angular|tinymce|uploads|vendor|\.git)(/|$)#', $path) || strpos($path, 'design-system/icons') === 0) continue;
+    if (preg_match('#(^|/)(node_modules|dist|\.angular|tinymce|uploads|vendor|\.git|tests)(/|$)#', $path) || strpos($path, 'design-system/icons') === 0) continue;
+    if (preg_match('/\.(spec|test)\.(ts|js|mjs)$/', $path)) continue;
     if (!preg_match('/\.(php|js|json|sql|html|ts)$/', $path)) continue;
     $text = (string)file_get_contents($file->getPathname());
     if (!preg_match_all('/\b(?:fa-solid|fa-regular|fa-brands|fas|far|fab)\b((?:\s+[\w-]+)+)|((?:[\w-]+\s+)+)(?:fa-solid|fa-regular)\b/', $text, $m, PREG_SET_ORDER)) continue;
@@ -212,7 +224,7 @@ assertSame([], $stray, ':hover styles of the design system and Re:Builder sit in
 // ---- The look has no admin setting: nothing reads a colour, background, font or layout setting ----
 $lookKeys = '/getSetting\(\s*[\'"](theme_color|bg_color|bg_image|bg_image_mode|footer_bg_image|footer_bg_mode|footer_deco_[a-z_]+|font_[a-z_]+|active_theme|navbar_width|sidebar_side|sidebar_btn_position)[\'"]/';
 $reads = [];
-$it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+$it = $walkFiltered($root, ['node_modules', 'dist', '.angular', 'tinymce', 'uploads', 'vendor', '.git']);
 foreach ($it as $file) {
     $path = str_replace('\\', '/', $file->getPathname());
     if (substr($path, -4) !== '.php' || preg_match('#/(node_modules|dist|\.angular|\.claude|tests)/#', $path)) continue;

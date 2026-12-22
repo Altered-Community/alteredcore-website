@@ -60,9 +60,9 @@ $_offTxt = [
     </main>
     <script>
     (function () {
-        var txt = <?= json_encode($_offTxt, JSON_UNESCAPED_UNICODE) ?>;
-        var siteName = <?= json_encode($_offSiteName, JSON_UNESCAPED_UNICODE) ?>;
-        // js/pwa.js stores the UI language of the last page seen; fall back to the browser language.
+        var txt = <?= json_encode($_offTxt, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        var siteName = <?= json_encode($_offSiteName, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        // The SPA stores the UI language of the last page seen; fall back to the browser language.
         var lang = null;
         try { lang = localStorage.getItem('acUiLang'); } catch (e) {}
         if (!txt[lang]) lang = (navigator.language || '').toLowerCase().indexOf('fr') === 0 ? 'fr' : 'en';

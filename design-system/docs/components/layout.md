@@ -8,7 +8,7 @@ actions, vertical stacks and horizontal rows with standard gaps, a responsive gr
 carry no colour except the text colours of the text styles.
 
 Do not use them for a component's internal layout (a card's footer, a toolbar inside a panel):
-that belongs to the component, or to a few lines of plugin CSS with `gap: var(--ac-space-*)`.
+that belongs to the component, or to a few lines of feature CSS with `gap: var(--ac-space-*)`.
 
 ## Page column — `ac-page`
 
@@ -28,7 +28,7 @@ top, 40 px bottom.
 </main>
 ```
 
-The site shell already puts most pages in a column; use `ac-page` in a PHP plugin page or a page
+The site shell already puts most pages in a column; use `ac-page` in a feature page or a page
 that opts out of the shell's column.
 
 ## Page header — `ac-page-header`
@@ -94,7 +94,7 @@ Heading style (17 px, 800) with a 12 px bottom margin. Put it on the `<h2>` of e
 | `ac-prose` | `--ac-font-prose` (16 px, 400, line height 1.6), max 72ch | Long text: news, rules, CMS pages. Headings, paragraphs, lists and images inside get spacing. |
 
 The document defaults (body background and text, link colours, heading colour) are set on `body`
-and on `.ac-plugin-root`, so they apply both in the page and inside a SPA shadow root.
+and `.ac-spa-root` in `css/base.css` at document level.
 
 ## Utilities
 
@@ -103,11 +103,12 @@ and on `.ac-plugin-root`, so they apply both in the page and inside a SPA shadow
 - `:focus-visible` draws a 2 px outline in `--ac-color-focus` on every focusable element. Do not
   remove it; a component that needs a different focus style (inputs) replaces it with a visible one.
 
-## SPA root — `ac-plugin-root`
+## SPA root — `ac-spa-root`
 
-The element the shell mounts a SPA plugin into (inside its shadow root). It gets the document
-defaults (background, text colour, font, `box-sizing: border-box`, inherited font on controls) and
-`min-height: calc(100dvh - var(--ac-page-top))`. Plugins do not add it themselves.
+`spa-entry.php` mounts the unified Angular SPA (`<ac-root>`) directly in `<body>` at document
+level. `css/base.css` also defines `.ac-spa-root` with the same document defaults (background, text
+colour, font, `box-sizing: border-box`, inherited font on controls) and
+`min-height: calc(100dvh - var(--ac-page-top))` for standalone SPA containers.
 
 ## Density
 
@@ -122,28 +123,12 @@ the density.
   equal to the reading order.
 - `<html>` has `scroll-padding-top: calc(var(--ac-page-top) + var(--ac-scroll-top-offset))`
   (`css/base.css`): an element the browser scrolls to the top (keyboard focus, `scrollIntoView`,
-  `#anchor`, find in page) stops under the sticky site header, not behind it. A plugin that adds
+  `#anchor`, find in page) stops under the sticky site header, not behind it. An SPA that adds
   its own sticky bar sets `--ac-scroll-top-offset` on `<html>` while the bar is stuck; do not put
   `scroll-margin-top` on content elements (nested scrollers would be misaligned).
 
 ## Frameworks
 
-- **Angular**: Re:Builder lays its screens out with its own shell (`ac-app-bar`,
-  `ac-bottom-nav`) and SCSS with tokens; the `ac-page*`, `ac-stack`, `ac-row` and `ac-grid`
-  classes can be used directly in templates.
-- **React**: use the classes directly (`<div className="ac-stack">`); a component is only worth
-  it for `PageHeader`:
-
-```tsx
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
-  return (
-    <header className="ac-page-header">
-      <div>
-        <h1 className="ac-page-header__title">{title}</h1>
-        {subtitle && <p className="ac-page-header__subtitle">{subtitle}</p>}
-      </div>
-      {actions && <div className="ac-page-header__actions">{actions}</div>}
-    </header>
-  );
-}
-```
+- **Angular SPA (`frontend/`)**: pages use `ac-page*`, `ac-page-header`, `ac-stack`, `ac-row`,
+  `ac-grid`, and `ac-prose` directly in templates; full-bleed tool screens (deck builder, deck
+  viewer) add `ac-app-bar` and `ac-bottom-nav` (`frontend/src/app/ui/nav/`) with token-based SCSS.

@@ -97,7 +97,7 @@ Disabled: `disabled` (45 % opacity).
 
 ## Frameworks
 
-- **Angular**: attribute components on native elements, so the element stays a real button or link.
+- **Angular SPA (`frontend/src/app/ui/`)**: attribute components on native elements, so the element stays a real button or link.
 
 ```html
 <button acButton (click)="save()">Enregistrer</button>
@@ -109,26 +109,3 @@ Disabled: `disabled` (45 % opacity).
 `acButton` inputs: `variant` (`primary` | `secondary` | `ghost` | `add` | `danger`), `size`
 (`sm` | `md` | `lg`), `icon`, `fullWidth`. `acIconButton` takes the icon name as its value, plus
 `ariaLabel` (required), `variant` (`secondary` | `ghost` | `primary`), `size`, `iconSize`.
-
-- **React**:
-
-```tsx
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'add';
-  size?: 'sm' | 'md' | 'lg';
-  icon?: LucideIcon;
-};
-
-export function Button({ variant = 'primary', size = 'md', icon: Icon, className, children, ...rest }: ButtonProps) {
-  return (
-    <button
-      type="button"
-      className={cx('ac-button', variant !== 'primary' && `ac-button--${variant}`, size !== 'md' && `ac-button--${size}`, className)}
-      {...rest}
-    >
-      {Icon && <Icon className="ac-icon" aria-hidden="true" />}
-      {children}
-    </button>
-  );
-}
-```

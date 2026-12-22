@@ -128,23 +128,27 @@ function spaPluginFile(array $plugin, $path): ?string {
  * Browser-reachable URL of a public service: `{NAME}_PUBLIC_URL` when set (the server may use
  * an internal host, e.g. a container name), else `{NAME}_URL`. spaPublicServiceUrl('CARDS_API').
  */
+if (!function_exists('spaPublicServiceUrl')) {
 function spaPublicServiceUrl(string $name): string {
     foreach ([$name . '_PUBLIC_URL', $name . '_URL'] as $const) {
         if (defined($const) && (string)constant($const) !== '') return rtrim((string)constant($const), '/');
     }
     return '';
 }
+}
 
 /**
  * Services relayed by /api/v1/services/{name}/… (api/v1/services/proxy.php): the ones that need
  * the user's Keycloak token. Server-side URLs, never sent to the browser.
  */
+if (!function_exists('spaProxyServices')) {
 function spaProxyServices(): array {
     $out = [];
     foreach (['decks' => 'DECKS_API_URL', 'collection' => 'COLLECTION_API_URL', 'ownership' => 'OWNERSHIP_API_URL'] as $name => $const) {
         if (defined($const) && (string)constant($const) !== '') $out[$name] = rtrim((string)constant($const), '/');
     }
     return $out;
+}
 }
 
 /**

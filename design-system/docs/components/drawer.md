@@ -78,9 +78,9 @@ only after the user opens or closes a panel.
   `aria-label` too when its summary is only a number or an icon (« Afficher les filtres, 3 actifs »).
 - Remember the choice per user (local storage) so the panel stays closed on the next visit.
 
-## Angular
+## Angular SPA
 
-`<button acDrawerHandle="end">` and `<button acDrawerTab="start">` (`ui/containers/drawer`),
+`<button acDrawerHandle="end">` and `<button acDrawerTab="start">` (`frontend/src/app/ui/containers/drawer/`),
 content projected into the tab. `AcDrawerState` runs the motion in sequence: it wraps the open flag,
 sets the leave class, waits for `animationend` (with a fallback timeout), then flips the flag; the
 entering element gets the enter class through `[animate.enter]`, only after a user toggle.
