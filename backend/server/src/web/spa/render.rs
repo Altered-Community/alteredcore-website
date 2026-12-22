@@ -127,7 +127,7 @@ pub async fn build_site_bootstrap_payload(
     );
     let uniques_pub = {
         let configured = state.config.services.public_uniques();
-        if configured.is_empty() && state.config.roles.search {
+        if configured.is_empty() {
             base.clone()
         } else {
             configured

@@ -9,7 +9,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode, header};
 use axum::response::IntoResponse;
-use axum::routing::{any, get, post};
+use axum::routing::{get, post};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -35,19 +35,7 @@ async fn cards_ownership_search_uses_embedded_searchapi_in_process_zero_http() {
     let search = SearchRuntime::start(search_settings).expect("init embedded SearchRuntime");
     wait_search_ready(&search).await;
 
-    // 2. Trap mock server for UNIQUES_API_URL: must receive ZERO requests!
-    let uniques_http_hits = Arc::new(AtomicUsize::new(0));
-    let uh = Arc::clone(&uniques_http_hits);
-    let trap_uniques = Router::new().fallback(any(move || {
-        let uh = Arc::clone(&uh);
-        async move {
-            uh.fetch_add(1, Ordering::SeqCst);
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-    }));
-    let trap_uniques_url = spawn_mock_server(trap_uniques).await;
-
-    // 3. Mock Ownership API returning a regular AX card on filtered queries AND the owned unique on unfiltered query
+    // 2. Mock Ownership API returning a regular AX card on filtered queries AND the owned unique on unfiltered query
     let mock_ownership = Router::new().route(
         "/api/collection",
         get(|Query(q): Query<HashMap<String, String>>| async move {
@@ -99,7 +87,6 @@ async fn cards_ownership_search_uses_embedded_searchapi_in_process_zero_http() {
             ("KC_REALM".into(), "players".into()),
             ("KC_CLIENT_ID".into(), "main-site".into()),
             ("OWNERSHIP_API_URL".into(), ownership_url),
-            ("UNIQUES_API_URL".into(), trap_uniques_url),
         ]),
         HashMap::new(),
         search,
@@ -146,11 +133,6 @@ async fn cards_ownership_search_uses_embedded_searchapi_in_process_zero_http() {
     assert_eq!(unique_item["name"], "Fixture Card");
     assert_eq!(unique_item["faction"], "AX");
     assert_eq!(unique_item["mainCost"], 2);
-    assert_eq!(
-        uniques_http_hits.load(Ordering::SeqCst),
-        0,
-        "embedded SearchApi mode MUST NOT make outbound HTTP calls to UNIQUES_API_URL"
-    );
 
     // 2. Query for rarity[]=COMMON must exclude owned Unique ALT_TEST_B_AX_04_U_1
     let resp_common = app
@@ -174,7 +156,6 @@ async fn cards_ownership_search_uses_embedded_searchapi_in_process_zero_http() {
         !common_refs.iter().any(|r| r == "ALT_TEST_B_AX_04_U_1"),
         "COMMON rarity filter must exclude owned Unique: {common_refs:?}"
     );
-    assert_eq!(uniques_http_hits.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -228,7 +209,7 @@ async fn cards_frontier_format_oembed_deck_image_and_rebuilder() {
             ("DECKS_API_URL".into(), decks_url),
         ]),
         HashMap::from([("uniques_frontier_format".into(), "frontier-s1".into())]),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(Arc::clone(&state));
 
@@ -426,7 +407,7 @@ async fn ownership_boosters_tournaments_deckfmt_events_and_deck_vote() {
             ("TOURNAMENTS_API_URL".into(), gameapi_url),
         ]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let (cookie, csrf) = seed_session(
         &state,
@@ -670,7 +651,7 @@ async fn card_referential_proxy_allowlist_frontier_sync_source_art_and_uploads()
             ("CARDAPI_ADMIN_KEY".into(), "secret-cardapi-key".into()),
         ]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let (admin_cookie, admin_csrf) = seed_session(&state, super_admin_session()).await;
     let app = build_router(Arc::clone(&state));

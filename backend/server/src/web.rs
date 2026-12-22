@@ -32,14 +32,14 @@ fn build_redirect(status: StatusCode, location: &str) -> Response {
     resp
 }
 
-/// Health endpoints mounted unconditionally regardless of `SERVER_ROLES`.
+/// Health endpoints mounted unconditionally.
 pub fn health_router() -> Router<Arc<HostState>> {
     Router::new()
         .route("/healthz/live", get(health::live))
         .route("/healthz/ready", get(health::ready))
 }
 
-/// Public web routes mounted when `SERVER_ROLES` enables `web`:
+/// Public web routes:
 /// PWA, RSS, static file dirs, and the Angular 22 SPA shell (`/` + `/pages/*` + `/admin/*`).
 pub fn web_router() -> Router<Arc<HostState>> {
     Router::new()

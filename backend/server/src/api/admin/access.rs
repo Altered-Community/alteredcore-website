@@ -1284,20 +1284,18 @@ fn feature_service_statuses(
     // Operational status hooks matching `features/*/spa-hooks.php`
     match feature_id {
         "cards" => {
-            let has_search = !state.config.services.uniques_api_url.trim().is_empty()
-                || state.config.roles.search;
             let has_legacy = !state.config.services.cards_api_url.trim().is_empty();
             out.push(json!({
                 "id": "search",
                 "label": "Search API",
-                "ok": has_search,
+                "ok": true,
                 "optional": false,
             }));
             out.push(json!({
                 "id": "cards",
                 "label": "Cards API",
                 "ok": has_legacy,
-                "optional": has_search,
+                "optional": true,
             }));
         }
         "events" => {

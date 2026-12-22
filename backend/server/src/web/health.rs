@@ -18,36 +18,23 @@ pub async fn live() -> Response {
     resp
 }
 
-/// `GET /healthz/ready` — readiness probe verifying MySQL (when `web` role active)
-/// and embedded SearchApi index readiness (when `search` role active).
+/// `GET /healthz/ready` — readiness probe verifying MySQL and embedded SearchApi index readiness.
 pub async fn ready(State(state): State<Arc<HostState>>) -> Response {
-    let roles = state.config.roles;
-
-    let db_status = if roles.web {
-        match state.db.as_ref() {
-            Some(db) => match db.ping().await {
-                Ok(()) => "ok",
-                Err(_) => "error",
-            },
-            None => "unconfigured",
-        }
-    } else {
-        "disabled"
+    let db_status = match state.db.as_ref() {
+        Some(db) => match db.ping().await {
+            Ok(()) => "ok",
+            Err(_) => "error",
+        },
+        None => "unconfigured",
     };
 
-    let search_status = if roles.search {
-        if state.search.is_ready() {
-            "ok"
-        } else {
-            "warming"
-        }
+    let search_status = if state.search.is_ready() {
+        "ok"
     } else {
-        "disabled"
+        "warming"
     };
 
-    let db_ok = !roles.web || db_status == "ok";
-    let search_ok = !roles.search || search_status == "ok";
-    let all_ready = db_ok && search_ok;
+    let all_ready = db_status == "ok" && search_status == "ok";
 
     let status_code = if all_ready {
         StatusCode::OK
@@ -58,7 +45,6 @@ pub async fn ready(State(state): State<Arc<HostState>>) -> Response {
         status_code,
         Json(json!({
             "status": if all_ready { "ready" } else { "not_ready" },
-            "roles": { "web": roles.web, "search": roles.search },
             "db": db_status,
             "search": search_status,
         })),

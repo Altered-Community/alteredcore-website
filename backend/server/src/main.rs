@@ -61,106 +61,85 @@ async fn async_main() -> anyhow::Result<()> {
     info!(
         bind = %config.bind_addr,
         port = config.port,
-        web = config.roles.web,
-        search = config.roles.search,
         "starting AlteredCore server"
     );
 
-    // Load FeatureRegistry and connect/migrate MySQL only when the `web` role is active.
-    let (features, db) = if config.roles.web {
-        let features = FeatureRegistry::load(&config.features_manifest_path)
-            .context("load features manifest")?;
-        let db = match Database::connect(&config.db).await {
-            Ok(db) => {
-                let migrate_opts = stack_tools::MigrateOptions::new(
-                    &config.db.name,
-                    &config.db.prefix,
-                    &config.sql_dir,
-                );
-                match stack_tools::run_migrations(db.pool(), &migrate_opts).await {
-                    Ok(report) => info!(
-                        applied = report.applied.len(),
-                        skipped = report.skipped.len(),
-                        "SQL migrations complete"
-                    ),
-                    Err(err) if config.db.migrate_strict => {
-                        return Err(
-                            anyhow::Error::from(err)
-                                .context("DB migrations failed with AC_MIGRATE_STRICT=1"),
-                        );
-                    }
-                    Err(err) => {
-                        warn!(error = %err, "DB migrations did not complete cleanly; continuing startup");
-                    }
-                }
-                if let Some(ref pw) = config.db.init_admin_password
-                    && let Err(err) = stack_tools::seed_initial_admin(
-                        db.pool(),
-                        &config.db.prefix,
-                        Some(pw.as_str()),
-                        false,
-                    )
-                    .await
-                {
-                    warn!(error = %err, "initial super-admin seed failed");
-                }
-                // Optional local-stack startup hooks (used by docker-compose.stack.yml / Aspire).
-                run_startup_stack_hooks(&db, &config).await;
-                Some(db)
-            }
-            Err(err) => {
-                error!(error = %err, "failed to connect to MySQL at startup");
-                return Err(err);
-            }
-        };
-        (Some(features), db)
-    } else {
-        (None, None)
-    };
+    let features = FeatureRegistry::load(&config.features_manifest_path)
+        .context("load features manifest")?;
+    let db = Database::connect(&config.db)
+        .await
+        .inspect_err(|err| error!(error = %err, "failed to connect to MySQL at startup"))?;
+    let migrate_opts = stack_tools::MigrateOptions::new(
+        &config.db.name,
+        &config.db.prefix,
+        &config.sql_dir,
+    );
+    match stack_tools::run_migrations(db.pool(), &migrate_opts).await {
+        Ok(report) => info!(
+            applied = report.applied.len(),
+            skipped = report.skipped.len(),
+            "SQL migrations complete"
+        ),
+        Err(err) if config.db.migrate_strict => {
+            return Err(
+                anyhow::Error::from(err).context("DB migrations failed with AC_MIGRATE_STRICT=1"),
+            );
+        }
+        Err(err) => {
+            warn!(error = %err, "DB migrations did not complete cleanly; continuing startup");
+        }
+    }
+    if let Some(ref pw) = config.db.init_admin_password
+        && let Err(err) = stack_tools::seed_initial_admin(
+            db.pool(),
+            &config.db.prefix,
+            Some(pw.as_str()),
+            false,
+        )
+        .await
+    {
+        warn!(error = %err, "initial super-admin seed failed");
+    }
+    // Optional local-stack startup hooks (used by docker-compose.stack.yml / Aspire).
+    run_startup_stack_hooks(&db, &config).await;
 
-    let search = if config.roles.search {
-        SearchRuntime::start_from_env().context("initialize embedded SearchApi")?
-    } else {
-        SearchRuntime::disabled()
-    };
+    let search = SearchRuntime::start_from_env().context("initialize embedded SearchApi")?;
 
-    let state = HostState::new(config.clone(), db, features, search.clone())?;
+    let state = HostState::new(config.clone(), Some(db), features, search.clone())?;
 
-    // Periodic expired-session cleanup task (every 15 minutes) when `web` role is active.
-    if state.config.roles.web {
-        let cleanup_state = Arc::clone(&state);
-        tokio::spawn(async move {
-            const MAX_PASSES_PER_TICK: usize = 10;
-            let pass_cap = SESSION_CLEANUP_BATCH_SIZE * (SESSION_CLEANUP_MAX_BATCHES as u64);
-            let mut interval = tokio::time::interval(Duration::from_secs(900));
+    // Periodic expired-session cleanup task (every 15 minutes).
+    let cleanup_state = Arc::clone(&state);
+    tokio::spawn(async move {
+        const MAX_PASSES_PER_TICK: usize = 10;
+        let pass_cap = SESSION_CLEANUP_BATCH_SIZE * (SESSION_CLEANUP_MAX_BATCHES as u64);
+        let mut interval = tokio::time::interval(Duration::from_secs(900));
+        interval.tick().await;
+        loop {
             interval.tick().await;
-            loop {
-                interval.tick().await;
-                let now = unix_now();
-                let mut total_removed = 0u64;
-                for pass in 0..MAX_PASSES_PER_TICK {
-                    match cleanup_state.sessions.cleanup_expired(now).await {
-                        Ok(removed) => {
-                            total_removed = total_removed.saturating_add(removed);
-                            if removed < pass_cap {
-                                break;
-                            }
-                            if pass + 1 < MAX_PASSES_PER_TICK {
-                                tokio::time::sleep(Duration::from_secs(1)).await;
-                            }
-                        }
-                        Err(err) => {
-                            warn!(error = %err, "expired session cleanup failed");
+            let now = unix_now();
+            let mut total_removed = 0u64;
+            for pass in 0..MAX_PASSES_PER_TICK {
+                match cleanup_state.sessions.cleanup_expired(now).await {
+                    Ok(removed) => {
+                        total_removed = total_removed.saturating_add(removed);
+                        if removed < pass_cap {
                             break;
                         }
+                        if pass + 1 < MAX_PASSES_PER_TICK {
+                            tokio::time::sleep(Duration::from_secs(1)).await;
+                        }
+                    }
+                    Err(err) => {
+                        warn!(error = %err, "expired session cleanup failed");
+                        break;
                     }
                 }
-                if total_removed > 0 {
-                    info!(removed = total_removed, "purged expired sessions");
-                }
             }
-        });
-    }
+            if total_removed > 0 {
+                info!(removed = total_removed, "purged expired sessions");
+            }
+        }
+    });
 
     let router = build_router(state);
     let addr: SocketAddr = format!("{}:{}", config.bind_addr, config.port)

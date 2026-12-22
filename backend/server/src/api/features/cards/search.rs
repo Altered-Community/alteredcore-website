@@ -5,7 +5,7 @@ use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use content_html::raw_url_encode;
 use serde_json::{Value, json};
-use uniques_http_api::{CardSearchFilter, KindFilter};
+use uniques_http_api::{CardSearchFilter, KindFilter, QuerySnapshot};
 
 use crate::api::features::{MultiQuery, authed_service_request};
 use crate::auth::extractors::SessionContext;
@@ -13,17 +13,41 @@ use crate::error::ApiError;
 use crate::state::HostState;
 
 use super::{
-    SearchLookupError, adapt_card_v2, adapt_v2_card, build_cost_predicate,
-    filter_items_by_cost_relation, filter_items_by_name, filter_items_by_numeric,
-    filter_items_by_out_of_faction, filter_items_by_subtypes, is_unique_reference,
-    looks_like_card_reference, looks_like_collector_number, normalize_account_item,
-    owned_uniques_wanted, paginate_account_items, parse_cost_relation, parse_out_of_faction,
-    plan_numeric_filter, unique_card_v2_as_ownership_item, unique_v2_as_ownership_item,
+    SearchLookupError, adapt_card_v2, build_cost_predicate, filter_items_by_cost_relation,
+    filter_items_by_name, filter_items_by_numeric, filter_items_by_out_of_faction,
+    filter_items_by_subtypes, is_unique_reference, looks_like_card_reference,
+    looks_like_collector_number, normalize_account_item, owned_uniques_wanted,
+    paginate_account_items, parse_cost_relation, parse_out_of_faction, plan_numeric_filter,
+    unique_card_v2_as_ownership_item,
 };
 
-/// Filter owned Uniques using embedded `state.search.snapshot()` directly in-process when enabled
-/// (returning `503 + Retry-After: 2` while warming and NEVER falling back to loopback HTTP),
-/// falling back to HTTP `UNIQUES_API_URL` only in web-only mode (`!state.search.is_enabled()`).
+async fn run_search_blocking<T, E, F>(
+    state: &HostState,
+    op_name: &'static str,
+    f: F,
+) -> Result<T, SearchLookupError>
+where
+    T: Send + 'static,
+    E: std::fmt::Display + Send + 'static,
+    F: FnOnce(Arc<QuerySnapshot>) -> Result<T, E> + Send + 'static,
+{
+    let Some(snapshot) = state.search.snapshot() else {
+        return Err(SearchLookupError::Warming);
+    };
+    tokio::task::spawn_blocking(move || f(snapshot))
+        .await
+        .map_err(|err| {
+            tracing::error!(error = %err, op = op_name, "embedded SearchApi task panicked");
+            SearchLookupError::Failed
+        })?
+        .map_err(|err| {
+            tracing::warn!(error = %err, op = op_name, "embedded SearchApi lookup failed");
+            SearchLookupError::Failed
+        })
+}
+
+/// Filter owned Uniques using embedded `state.search.snapshot()` directly in-process
+/// (returning `503 + Retry-After: 2` while warming).
 async fn fetch_owned_uniques(
     state: &HostState,
     owned: &HashMap<String, i64>,
@@ -43,148 +67,39 @@ async fn fetch_owned_uniques(
         }
     }
 
-    // Embedded SearchApi mode: strictly in-process, offloaded via spawn_blocking.
-    if state.search.is_enabled() {
-        let Some(snapshot) = state.search.snapshot() else {
-            return Err(SearchLookupError::Warming);
-        };
-        let mut filter = CardSearchFilter {
-            kind: KindFilter::UniqueOnly,
-            factions: query.values("faction"),
-            sub_types: query.values("subTypes"),
-            main_cost: build_cost_predicate(query, "mainCost"),
-            recall_cost: build_cost_predicate(query, "recallCost"),
-            forest_power: build_cost_predicate(query, "forestPower"),
-            mountain_power: build_cost_predicate(query, "mountainPower"),
-            ocean_power: build_cost_predicate(query, "oceanPower"),
-            ..CardSearchFilter::default()
-        };
-        if !raw_name.is_empty() && !looks_like_card_reference(raw_name) {
-            if looks_like_collector_number(raw_name) {
-                filter.collector_numbers = vec![raw_name.to_ascii_uppercase()];
-            } else {
-                filter.name = Some(raw_name.to_string());
-            }
+    let mut filter = CardSearchFilter {
+        kind: KindFilter::UniqueOnly,
+        factions: query.values("faction"),
+        sub_types: query.values("subTypes"),
+        main_cost: build_cost_predicate(query, "mainCost"),
+        recall_cost: build_cost_predicate(query, "recallCost"),
+        forest_power: build_cost_predicate(query, "forestPower"),
+        mountain_power: build_cost_predicate(query, "mountainPower"),
+        ocean_power: build_cost_predicate(query, "oceanPower"),
+        ..CardSearchFilter::default()
+    };
+    if !raw_name.is_empty() && !looks_like_card_reference(raw_name) {
+        if looks_like_collector_number(raw_name) {
+            filter.collector_numbers = vec![raw_name.to_ascii_uppercase()];
+        } else {
+            filter.name = Some(raw_name.to_string());
         }
-        let matches =
-            tokio::task::spawn_blocking(move || snapshot.filter_cards_by_refs(&refs, &filter))
-                .await
-                .map_err(|err| {
-                    tracing::error!(error = %err, "embedded SearchApi filter_cards_by_refs task panicked");
-                    SearchLookupError::Failed
-                })?
-                .map_err(|err| {
-                    tracing::warn!(error = %err, "embedded SearchApi filter_cards_by_refs failed");
-                    SearchLookupError::Failed
-                })?;
-        let mut items = Vec::with_capacity(matches.len());
-        for card in &matches {
-            if let Some(&qty) = owned.get(&card.reference) {
-                items.push(unique_card_v2_as_ownership_item(card, qty, locale));
-            }
-        }
-        return Ok(items);
     }
-
-    // Fallback strictly for `SERVER_ROLES=web` nodes without embedded SearchApi.
-    let base = state
-        .config
-        .services
-        .uniques_api_url
-        .trim()
-        .trim_end_matches('/');
-    if base.is_empty() {
-        return Ok(Vec::new());
-    }
-    let url = format!("{base}/api/v2/search");
-    let num_fields = [
-        ("mainCost", "mainCost"),
-        ("recallCost", "recallCost"),
-        ("forestPower", "forestPower"),
-        ("mountainPower", "mountainPower"),
-        ("oceanPower", "oceanPower"),
-    ];
-    let num_plan = plan_numeric_filter(query, &num_fields);
-
-    let mut items = Vec::new();
-    let mut cursor: Option<i64> = None;
-    for _ in 0..100 {
-        let mut parts = vec!["kind=unique".to_string(), "limit=200".to_string()];
-        if let Some(c) = cursor {
-            parts.push(format!("cursor={c}"));
+    let matches = run_search_blocking(state, "filter_cards_by_refs", move |snapshot| {
+        snapshot.filter_cards_by_refs(&refs, &filter)
+    })
+    .await?;
+    let mut items = Vec::with_capacity(matches.len());
+    for card in &matches {
+        if let Some(&qty) = owned.get(&card.reference) {
+            items.push(unique_card_v2_as_ownership_item(card, qty, locale));
         }
-        for r in &refs {
-            parts.push(format!("ref[]={}", raw_url_encode(r)));
-        }
-        for f in query.values("faction") {
-            parts.push(format!("faction[]={}", raw_url_encode(&f)));
-        }
-        for s in query.values("subTypes") {
-            parts.push(format!("subTypes[]={}", raw_url_encode(&s)));
-        }
-        parts.extend(num_plan.query_parts.iter().cloned());
-        if !raw_name.is_empty() && !looks_like_card_reference(raw_name) {
-            if looks_like_collector_number(raw_name) {
-                parts.push(format!(
-                    "collectorNumber[]={}",
-                    raw_url_encode(&raw_name.to_ascii_uppercase())
-                ));
-            } else {
-                parts.push(format!("name={}", raw_url_encode(raw_name)));
-            }
-        }
-        let body = parts.join("&");
-        let resp = match state
-            .http
-            .post(&url)
-            .header(header::ACCEPT, "application/json")
-            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .body(body)
-            .send()
-            .await
-        {
-            Ok(r) => r,
-            Err(err) => {
-                tracing::warn!(url = %url, error = %err, "UNIQUES_API_URL ownership search failed");
-                return Err(SearchLookupError::Failed);
-            }
-        };
-        if !resp.status().is_success() {
-            tracing::warn!(url = %url, status = %resp.status(), "UNIQUES_API_URL ownership search returned non-2xx");
-            return Err(SearchLookupError::Failed);
-        }
-        let data: Value = match resp.json().await {
-            Ok(v) => v,
-            Err(err) => {
-                tracing::warn!(url = %url, error = %err, "UNIQUES_API_URL ownership search returned invalid JSON");
-                return Err(SearchLookupError::Failed);
-            }
-        };
-        let cards_raw = data
-            .get("cards")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let has_cards = !cards_raw.is_empty();
-        let filtered = filter_items_by_numeric(cards_raw, &num_plan.local_filters);
-        for card in filtered {
-            if let Some(r) = card.get("reference").and_then(Value::as_str)
-                && let Some(&qty) = owned.get(r)
-            {
-                items.push(unique_v2_as_ownership_item(&card, qty, locale));
-            }
-        }
-        let next = data.pointer("/iter/cursor").and_then(Value::as_i64);
-        if next.is_none() || !has_cards {
-            break;
-        }
-        cursor = next;
     }
     Ok(items)
 }
 
-/// Hydrate card references for `favorites-search` (embedded SearchApi strictly when enabled,
-/// never falling back to HTTP loopback; HTTP `UNIQUES_API_URL` only in web-only mode).
+/// Hydrate card references for `favorites-search` and `deck-image` directly via embedded SearchApi
+/// in-process, falling back to CardApi / CardsApi only for still-missing refs.
 pub(super) async fn batch_hydrate_cards(
     state: &HostState,
     refs: &[String],
@@ -206,62 +121,14 @@ pub(super) async fn batch_hydrate_cards(
     let mut found_refs: HashSet<String> = HashSet::new();
 
     // 1. In-process embedded SearchApi lookup (handles both Uniques and non-Uniques).
-    if state.search.is_enabled() {
-        let Some(snapshot) = state.search.snapshot() else {
-            return Err(SearchLookupError::Warming);
-        };
-        let lookup_refs = deduped.clone();
-        let cards = tokio::task::spawn_blocking(move || snapshot.cards_by_references(&lookup_refs))
-            .await
-            .map_err(|err| {
-                tracing::error!(error = %err, "embedded SearchApi cards_by_references task panicked");
-                SearchLookupError::Failed
-            })?
-            .map_err(|err| {
-                tracing::warn!(error = %err, "embedded SearchApi cards_by_references failed");
-                SearchLookupError::Failed
-            })?;
-        for c in &cards {
-            found_refs.insert(c.reference.to_ascii_uppercase());
-            out.push(adapt_card_v2(c));
-        }
-    } else {
-        // Fallback HTTP UNIQUES_API_URL batch strictly for `SERVER_ROLES=web` nodes
-        let ubase = state
-            .config
-            .services
-            .uniques_api_url
-            .trim()
-            .trim_end_matches('/');
-        if !ubase.is_empty() {
-            let url = format!("{ubase}/api/v2/search");
-            for chunk in deduped.chunks(200) {
-                let mut parts: Vec<String> = chunk
-                    .iter()
-                    .map(|r| format!("ref[]={}", raw_url_encode(r)))
-                    .collect();
-                parts.push(format!("limit={}", chunk.len()));
-                if let Ok(resp) = state
-                    .http
-                    .post(&url)
-                    .header(header::ACCEPT, "application/json")
-                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-                    .body(parts.join("&"))
-                    .send()
-                    .await
-                    && resp.status().is_success()
-                    && let Ok(data) = resp.json::<Value>().await
-                    && let Some(arr) = data.get("cards").and_then(Value::as_array)
-                {
-                    for c in arr {
-                        if let Some(r) = c.get("reference").and_then(Value::as_str) {
-                            found_refs.insert(r.to_ascii_uppercase());
-                            out.push(adapt_v2_card(c));
-                        }
-                    }
-                }
-            }
-        }
+    let lookup_refs = deduped.clone();
+    let cards = run_search_blocking(state, "cards_by_references", move |snapshot| {
+        snapshot.cards_by_references(&lookup_refs)
+    })
+    .await?;
+    for c in &cards {
+        found_refs.insert(c.reference.to_ascii_uppercase());
+        out.push(adapt_card_v2(c));
     }
 
     // 2. Fallback to CardApi / CardsApi for any still-missing refs.
@@ -481,9 +348,7 @@ pub async fn handle_ownership_search(
     parts.extend(num_plan.query_parts);
 
     let upstream_filtered = parts.len() > 1;
-    let has_search = state.search.is_enabled()
-        || !state.config.services.uniques_api_url.trim().is_empty();
-    let need_unfiltered = has_search && upstream_filtered && owned_uniques_wanted(query);
+    let need_unfiltered = upstream_filtered && owned_uniques_wanted(query);
 
     let filtered_url = format!("{base}/api/collection?{}", parts.join("&"));
     let all_url = format!("{base}/api/collection?locale={}", raw_url_encode(loc));
