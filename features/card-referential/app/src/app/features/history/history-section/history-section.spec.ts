@@ -2,9 +2,16 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
-import type { AdminContext, HistoryActionGroupDto, RevertOutcomeDto } from '../../../core/models';
+import type {
+  AdminContext,
+  BatchDetailResponse,
+  ChangeDetailResponse,
+  HistoryActionGroupDto,
+  RevertOutcomeDto,
+} from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
 import { ALTERED_CORE } from '../../../embed/host';
+import { ToastService } from '../../../ui/toast/toast.service';
 import { HistorySection } from './history-section';
 
 function makeDraftAction(id: number, changeCount = 2): HistoryActionGroupDto {
@@ -67,12 +74,12 @@ function makeDraftAction(id: number, changeCount = 2): HistoryActionGroupDto {
   };
 }
 
-function buildContext(canEditCards: boolean): AdminContext {
+function buildContext(canEditCards: boolean, actorId = 'u1'): AdminContext {
   return {
     configured: true,
     lang: 'fr',
     actor: 'alice',
-    actorId: 'u1',
+    actorId,
     cdnUrl: '',
     communityCdnUrl: '',
     csrf: 'tok',
@@ -93,12 +100,17 @@ function buildContext(canEditCards: boolean): AdminContext {
 
 describe('HistorySection', () => {
   const getHistory = vi.fn<CardApiService['getHistory']>();
+  const getHistoryChange = vi.fn<CardApiService['getHistoryChange']>();
+  const getHistoryBatch = vi.fn<CardApiService['getHistoryBatch']>();
   const getReleases = vi.fn<CardApiService['getReleases']>();
 
   beforeEach(() => {
+    window.history.replaceState(null, '', '/admin/feature?section=cardref-history');
     getHistory.mockReset();
+    getHistoryChange.mockReset();
+    getHistoryBatch.mockReset();
     getReleases.mockReset();
-    getReleases.mockResolvedValue({ pendingChanges: 2, releases: [] });
+    getReleases.mockResolvedValue({ pendingChanges: 2, releases: [{ id: 1, version: 3, status: 'Published' }] });
     getHistory.mockResolvedValue({
       page: 1,
       pageSize: 30,
@@ -138,13 +150,20 @@ describe('HistorySection', () => {
         },
         {
           provide: CardApiService,
-          useValue: { getHistory, getReleases },
+          useValue: {
+            getHistory,
+            getHistoryChange,
+            getHistoryBatch,
+            getReleases,
+            getStalePrints: vi.fn().mockResolvedValue({ total: 0, items: [] }),
+            getSearchIndex: vi.fn().mockResolvedValue({ builds: [] }),
+          },
         },
       ],
     });
   });
 
-  it('renders draft actions without bulk checkboxes or bulk toolbar', async () => {
+  it('renders draft actions without bulk checkboxes or bulk toolbar and sets aria-pressed on draft toggle', async () => {
     const store = TestBed.inject(ReferentialStore);
     store.context.set(buildContext(true));
     const nav = TestBed.inject(AdminNavService);
@@ -158,6 +177,13 @@ describe('HistorySection', () => {
     expect(fixture.nativeElement.querySelectorAll('article.cr-action-card')).toHaveLength(1);
     expect(fixture.nativeElement.querySelectorAll('article.cr-action-card input[type="checkbox"]')).toHaveLength(0);
     expect(fixture.nativeElement.textContent).not.toContain('Tout annuler');
+    const draftBtn = fixture.nativeElement.querySelector('ac-referential-header-actions button');
+    expect(draftBtn?.getAttribute('aria-pressed')).toBe('true');
+    const detailsBtn = [...fixture.nativeElement.querySelectorAll('article.cr-action-card button')].find(
+      (b: HTMLButtonElement) => b.textContent?.includes('Détails'),
+    ) as HTMLButtonElement;
+    expect(detailsBtn.getAttribute('aria-label')).toContain('Kélon');
+    expect(detailsBtn.getAttribute('aria-label')).toContain('#50');
   });
 
   it('navigates cleanly on synchronous detail revert outcomes', async () => {
@@ -233,5 +259,145 @@ describe('HistorySection', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).not.toContain('Retour à la carte');
+  });
+
+  it('does not refetch list on store.context() change when mine filter is off', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    store.context.set(buildContext(true, 'u1'));
+
+    const fixture = TestBed.createComponent(HistorySection);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(getHistory).toHaveBeenCalledTimes(1);
+
+    store.context.set(buildContext(true, 'u2'));
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(getHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets status filter when clearing release filter', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    store.context.set(buildContext(true));
+    const nav = TestBed.inject(AdminNavService);
+    nav.openHistory({ releaseVersion: 3, status: 'published' });
+
+    const fixture = TestBed.createComponent(HistorySection);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const relSelect = fixture.nativeElement.querySelector('#cr-hist-rel') as HTMLSelectElement;
+    relSelect.value = '';
+    relSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(nav.state().history.releaseVersion).toBeNull();
+    expect(nav.state().history.status).toBe('');
+  });
+
+  it('loads change and batch detail modes, handles errors, and discards stale detail responses on rapid navigation', async () => {
+    const store = TestBed.inject(ReferentialStore);
+    store.context.set(buildContext(true));
+    const nav = TestBed.inject(AdminNavService);
+
+    let resolveChange1!: (res: ChangeDetailResponse) => void;
+    getHistoryChange.mockImplementationOnce(() => new Promise((r) => { resolveChange1 = r; }));
+
+    const batchId = '01950f00-1234-7000-8000-000000000010';
+    const batchRes: BatchDetailResponse = {
+      batch: makeDraftAction(50, 2),
+      revertedTargets: [],
+      revertedBy: [],
+    };
+    getHistoryBatch.mockResolvedValueOnce(batchRes);
+
+    nav.openHistoryChange(50);
+    const fixture = TestBed.createComponent(HistorySection);
+    fixture.detectChanges();
+
+    // Rapid switch to batch mode aborts previous detail request logically
+    nav.openHistoryBatch(batchId);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    // Resolve stale change detail AFTER batch loaded -> must not overwrite batchDetail
+    resolveChange1({
+      change: makeDraftAction(50, 1).changes[0],
+      batch: makeDraftAction(50, 1),
+      revertedTarget: null,
+      revertedBy: [],
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance as unknown as {
+      changeDetail: () => ChangeDetailResponse | null;
+      batchDetail: () => BatchDetailResponse | null;
+      detailError: () => string | null;
+      error: () => string | null;
+    };
+    expect(comp.changeDetail()).toBeNull();
+    expect(comp.batchDetail()?.batch.batchId).toBe(batchId);
+
+    // Detail error renders inline alert
+    getHistoryChange.mockRejectedValueOnce(new Error('Detail 404'));
+    nav.openHistoryChange(999);
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(comp.detailError()).toBe('Detail 404');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Detail 404');
+
+    // List error renders inline alert
+    getHistory.mockRejectedValueOnce(new Error('List 500'));
+    nav.closeHistoryDetail();
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(comp.error()).toBe('List 500');
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('List 500');
+  });
+
+  it('aborts in-flight list and detail fetch signals on destroy and falls back when clipboard API is unavailable', async () => {
+    let capturedSignal: AbortSignal | undefined;
+    getHistory.mockImplementationOnce((_params, signal) => {
+      capturedSignal = signal;
+      return new Promise(() => undefined);
+    });
+
+    const fixture = TestBed.createComponent(HistorySection);
+    fixture.detectChanges();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    let capturedDetailSignal: AbortSignal | undefined;
+    getHistoryChange.mockImplementationOnce((_id, signal) => {
+      capturedDetailSignal = signal;
+      return new Promise(() => undefined);
+    });
+    const nav = TestBed.inject(AdminNavService);
+    nav.openHistoryChange(42);
+    fixture.detectChanges();
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(capturedDetailSignal?.aborted).toBe(false);
+
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const toast = TestBed.inject(ToastService);
+    const comp = fixture.componentInstance as unknown as { copyCurrentUrl: () => Promise<void> };
+    const origExec = document.execCommand;
+    document.execCommand = vi.fn().mockReturnValue(true);
+    try {
+      await comp.copyCurrentUrl();
+      expect(document.execCommand).toHaveBeenCalledWith('copy');
+      expect(toast.current()?.text).toContain('copié');
+    } finally {
+      document.execCommand = origExec;
+      Object.defineProperty(navigator, 'clipboard', { value: originalClipboard, configurable: true });
+    }
+
+    fixture.destroy();
+    expect(capturedDetailSignal?.aborted).toBe(true);
   });
 });

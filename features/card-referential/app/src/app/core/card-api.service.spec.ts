@@ -102,4 +102,31 @@ describe('CardApiService', () => {
 
     await expect(api.patchPrint('BAD', { reason: 'x' })).rejects.toThrow(ApiError);
   });
+
+  it('throws ApiError with code invalid_json when an ok response has malformed JSON', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response('not-json{{{', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+    const api = setupApi(fetchMock);
+    await expect(api.getReferentials()).rejects.toMatchObject({ status: 200, code: 'invalid_json' });
+  });
+
+  it('forwards AbortSignal on GETs and chunks getBanlistEntries over 50 items', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () =>
+      new Response(JSON.stringify([{ entry: 'AX_01' }]), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    );
+    const api = setupApi(fetchMock);
+    const ctrl = new AbortController();
+    await api.searchFamilies({ q: 'lyra' }, ctrl.signal);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(encodeURIComponent('/api/families')),
+      expect.objectContaining({ method: 'GET', signal: ctrl.signal }),
+    );
+
+    fetchMock.mockClear();
+    const refs = Array.from({ length: 120 }, (_, i) => `AX_${i}`);
+    const entries = await api.getBanlistEntries(refs);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(entries.length).toBe(3);
+  });
 });

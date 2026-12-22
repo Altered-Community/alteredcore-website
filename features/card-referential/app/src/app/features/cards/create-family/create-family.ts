@@ -1,39 +1,43 @@
 import { UpperCasePipe } from '@angular/common';
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, output, signal, untracked } from '@angular/core';
+import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import { DEFAULT_ART_CONFIG, type CardRenderInput } from '../../../core/card-renderer.service';
+import { composeEffectTexts } from '../../../core/effect-text';
 import {
   CARD_LOCALES,
-  composeEffectTexts,
   isValidEchoLine,
   localizedValue,
   type CardLocale,
-  type EffectLineInput,
   type PreviewLang,
   type ReminderMode,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
+import { cleanDict, errorMessage } from '../../../core/utils';
+import { ConfirmService } from '../../../ui/confirm-dialog/confirm.service';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
+import { buildEffectLineInputs, moveArrayItem, parseIntOrNull } from '../card-forge/card-forge.models';
 import { CardPreview } from '../card-preview/card-preview';
-import { FragmentPicker, type PickedFragment } from '../fragment-picker/fragment-picker';
-
-interface DraftEffectLine {
-  uid: number;
-  slot: 'MAIN_EFFECT' | 'ECHO_EFFECT';
-  trigger: PickedFragment | null;
-  condition: PickedFragment | null;
-  output: PickedFragment | null;
-}
+import {
+  EffectLinesEditor,
+  type EditableEffectLine,
+  type FragmentChangeEvent,
+  type MoveLineEvent,
+} from '../effect-lines-editor/effect-lines-editor';
+import type { PickedFragment } from '../fragment-picker/fragment-picker';
 
 @Component({
   selector: 'ac-create-family',
-  imports: [AcIcon, CardPreview, FragmentPicker, UpperCasePipe],
+  imports: [AcIcon, CardPreview, EffectLinesEditor, UpperCasePipe],
   templateUrl: './create-family.html',
   styleUrl: './create-family.scss',
 })
 export class CreateFamily {
   private readonly api = inject(CardApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly confirm = inject(ConfirmService);
+  private readonly nav = inject(AdminNavService);
   protected readonly store = inject(ReferentialStore);
   private readonly toast = inject(ToastService);
 
@@ -43,6 +47,7 @@ export class CreateFamily {
   protected readonly locales = CARD_LOCALES;
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly nextNumberError = signal<string | null>(null);
   protected readonly activeLocaleTab = signal<CardLocale>('en_US');
   protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
   protected readonly previewReminderMode = signal<ReminderMode>('expert');
@@ -69,9 +74,14 @@ export class CreateFamily {
   protected readonly reserve = signal<string>('');
   protected readonly permanent = signal<string>('');
 
-  protected readonly lines = signal<DraftEffectLine[]>([]);
+  protected readonly lines = signal<EditableEffectLine[]>([]);
   protected readonly reason = signal('');
+  protected readonly conditionOptionalLabel = $localize`:@@create.conditionOptional:Condition (optionnel)`;
+  protected readonly addMainLabel = $localize`:@@effects.addMain:Capacité principale`;
+  protected readonly emptyEffectsLabel = $localize`:@@create.noEffectsYet:Aucune capacité ajoutée.`;
+
   private nextLineUid = 1;
+  private nextNumberSeq = 0;
   private defaultEchoTriggerPromise?: Promise<PickedFragment | null>;
 
   protected readonly setsOrdered = computed(() => {
@@ -97,6 +107,21 @@ export class CreateFamily {
   protected readonly isSpell = computed(() => this.cardTypeReference() === 'SPELL');
   protected readonly canPublish = computed(() => !!this.store.context()?.sections.cards.canPublish);
 
+  readonly hasUnsavedChanges = computed(() => {
+    const hasName = Object.values(this.names()).some((v) => v.trim().length > 0);
+    const hasFlavor = Object.values(this.flavorTexts()).some((v) => v.trim().length > 0);
+    return (
+      hasName ||
+      hasFlavor ||
+      this.selectedSubTypes().length > 0 ||
+      this.lines().length > 0 ||
+      this.collectorNumberFormatted().trim().length > 0 ||
+      this.artistId() !== '' ||
+      this.isOwnerless() ||
+      this.reason().trim().length > 0
+    );
+  });
+
   protected readonly previewInput = computed<CardRenderInput>(() => {
     const refs = this.store.referentials();
     const { mainEffect, echoEffect } = composeEffectTexts(
@@ -121,24 +146,60 @@ export class CreateFamily {
       echoEffect,
       flavorText: this.flavorTexts(),
       subTypes: this.selectedSubTypes(),
-      mainCost: this.parseNum(this.mainCost()),
-      recallCost: this.parseNum(this.recallCost()),
-      forestPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.forestPower()),
-      mountainPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.mountainPower()),
-      oceanPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.oceanPower()),
-      reserve: this.isHero() ? this.parseNum(this.reserve()) : null,
-      permanent: this.isHero() ? this.parseNum(this.permanent()) : null,
+      mainCost: parseIntOrNull(this.mainCost()),
+      recallCost: parseIntOrNull(this.recallCost()),
+      forestPower: this.isHero() || this.isSpell() ? null : parseIntOrNull(this.forestPower()),
+      mountainPower: this.isHero() || this.isSpell() ? null : parseIntOrNull(this.mountainPower()),
+      oceanPower: this.isHero() || this.isSpell() ? null : parseIntOrNull(this.oceanPower()),
+      reserve: this.isHero() ? parseIntOrNull(this.reserve()) : null,
+      permanent: this.isHero() ? parseIntOrNull(this.permanent()) : null,
       artConfig: { ...DEFAULT_ART_CONFIG },
       setLogoUrl: this.store.setLogoUrl(this.store.setByRef(this.setReference())),
     };
   });
 
   constructor() {
-    const firstSet = this.setsOrdered()[0]?.reference ?? '';
-    if (firstSet) {
-      this.setReference.set(firstSet);
-      void this.refreshNextNumber();
-    }
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (this.hasUnsavedChanges()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    const unregisterGuard = this.nav.registerUnsavedGuard(() =>
+      this.hasUnsavedChanges() ? this.askDiscardChanges() : true,
+    );
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      unregisterGuard();
+    });
+
+    // Deep-link `&new=1` can mount CreateFamily before referentials finish loading asynchronously.
+    effect(() => {
+      const firstSet = this.setsOrdered()[0]?.reference ?? '';
+      if (firstSet && this.setReference() === '') {
+        untracked(() => {
+          this.setReference.set(firstSet);
+          void this.refreshNextNumber();
+        });
+      }
+    });
+  }
+
+  protected async onCancel(): Promise<void> {
+    if (this.saving()) return;
+    if (this.hasUnsavedChanges() && !(await this.askDiscardChanges())) return;
+    this.nav.runWithoutGuard(() => this.cancelled.emit());
+  }
+
+  private askDiscardChanges(): Promise<boolean> {
+    return this.confirm.ask({
+      title: $localize`:@@common.unsavedTitle:Modifications non enregistrées`,
+      message: $localize`:@@common.unsavedMsg:Des modifications non enregistrées seront perdues. Continuer quand même ?`,
+      confirmLabel: $localize`:@@common.discard:Ignorer les modifications`,
+      cancelLabel: $localize`:@@common.cancel:Annuler`,
+      danger: true,
+    });
   }
 
   protected async onSetOrFactionChange(setRef?: string, factionRef?: string): Promise<void> {
@@ -160,47 +221,32 @@ export class CreateFamily {
     this.selectedSubTypes.update((cur) => (cur.includes(ref) ? cur.filter((x) => x !== ref) : [...cur, ref]));
   }
 
-  protected readonly hasEchoLine = computed(() => this.lines().some((l) => l.slot === 'ECHO_EFFECT'));
-  protected readonly echoLimitTitle = $localize`:@@effects.echoLimitHint:Une carte ne peut avoir qu’un seul effet de soutien.`;
+  protected onTabKeydown(event: KeyboardEvent, currentIndex: number): void {
+    const count = this.locales.length;
+    let nextIndex: number;
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % count;
+    else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + count) % count;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = count - 1;
+    else return;
 
-  private loadDefaultEchoTrigger(): Promise<PickedFragment | null> {
-    if (!this.defaultEchoTriggerPromise) {
-      this.defaultEchoTriggerPromise = (async () => {
-        try {
-          if (typeof this.api.searchEffectFragments !== 'function') return null;
-          const res = await this.api.searchEffectFragments({
-            type: 'Trigger',
-            slot: 'ECHO_EFFECT',
-            page: 1,
-            pageSize: 1,
-          });
-          const item = res.items?.[0];
-          if (!item) return null;
-          return {
-            id: item.idGd,
-            type: item.type,
-            slot: item.slot,
-            keywordReference: item.keywordReference,
-            text: item.text,
-          };
-        } catch {
-          return null;
-        }
-      })();
-    }
-    return this.defaultEchoTriggerPromise;
+    event.preventDefault();
+    const nextLoc = this.locales[nextIndex];
+    this.activeLocaleTab.set(nextLoc);
+    const list = (event.currentTarget as HTMLElement | null)?.parentElement;
+    list?.querySelector<HTMLButtonElement>(`#cr-new-tab-${nextLoc}`)?.focus();
   }
 
   protected addLine(slot: 'MAIN_EFFECT' | 'ECHO_EFFECT'): void {
-    if (slot === 'ECHO_EFFECT' && this.hasEchoLine()) return;
+    if (slot === 'ECHO_EFFECT' && this.lines().some((l) => l.slot === 'ECHO_EFFECT')) return;
     const uid = this.nextLineUid++;
     this.lines.update((cur) => [
       ...cur,
-      { uid, slot, trigger: null, condition: null, output: null },
+      { uid, slot, trigger: null, condition: null, output: null, reminders: [] },
     ]);
     if (slot === 'ECHO_EFFECT') {
       void this.loadDefaultEchoTrigger().then((trig) => {
-        if (!trig) return;
+        if (!trig || this.destroyRef.destroyed) return;
         this.lines.update((cur) =>
           cur.map((l) => (l.uid === uid && l.slot === 'ECHO_EFFECT' && !l.trigger ? { ...l, trigger: trig } : l)),
         );
@@ -208,18 +254,12 @@ export class CreateFamily {
     }
   }
 
-  protected setLineFragment(uid: number, part: 'trigger' | 'condition' | 'output', val: PickedFragment | null): void {
-    this.lines.update((cur) => cur.map((l) => (l.uid === uid ? { ...l, [part]: val } : l)));
+  protected onFragmentChange(event: FragmentChangeEvent): void {
+    this.lines.update((cur) => cur.map((l) => (l.uid === event.uid ? { ...l, [event.part]: event.value } : l)));
   }
 
-  protected moveLine(index: number, delta: -1 | 1): void {
-    this.lines.update((cur) => {
-      const next = [...cur];
-      const target = index + delta;
-      if (target < 0 || target >= next.length) return cur;
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
+  protected onMoveLine(event: MoveLineEvent): void {
+    this.lines.update((cur) => moveArrayItem(cur, event.index, event.delta));
   }
 
   protected removeLine(uid: number): void {
@@ -242,7 +282,6 @@ export class CreateFamily {
       return;
     }
 
-    const linesPayload: EffectLineInput[] = [];
     for (const l of this.lines()) {
       if (!l.trigger && !l.condition && !l.output) continue;
       if (l.slot === 'ECHO_EFFECT' && !isValidEchoLine(l)) {
@@ -251,22 +290,8 @@ export class CreateFamily {
         );
         return;
       }
-      linesPayload.push({
-        triggerId: l.trigger?.id ?? null,
-        conditionId: l.condition?.id ?? null,
-        effectId: l.output?.id ?? null,
-        slot: l.slot,
-      });
     }
-
-    const cleanDict = (src: Record<string, string>): Record<string, string> => {
-      const out: Record<string, string> = {};
-      for (const [k, v] of Object.entries(src)) {
-        const t = v.trim();
-        if (t) out[k] = t;
-      }
-      return out;
-    };
+    const linesPayload = buildEffectLineInputs(this.lines());
 
     this.saving.set(true);
     this.error.set(null);
@@ -286,43 +311,72 @@ export class CreateFamily {
           collectorNumberFormatted: this.collectorNumberFormatted().trim() || null,
           isPublic: publish && this.canPublish(),
           isOwnerless: this.isOwnerless(),
-          mainCost: this.parseNum(this.mainCost()),
-          recallCost: this.parseNum(this.recallCost()),
-          forestPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.forestPower()),
-          mountainPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.mountainPower()),
-          oceanPower: this.isHero() || this.isSpell() ? null : this.parseNum(this.oceanPower()),
-          reserve: this.isHero() ? this.parseNum(this.reserve()) : null,
-          permanent: this.isHero() ? this.parseNum(this.permanent()) : null,
+          mainCost: parseIntOrNull(this.mainCost()),
+          recallCost: parseIntOrNull(this.recallCost()),
+          forestPower: this.isHero() || this.isSpell() ? null : parseIntOrNull(this.forestPower()),
+          mountainPower: this.isHero() || this.isSpell() ? null : parseIntOrNull(this.mountainPower()),
+          oceanPower: this.isHero() || this.isSpell() ? null : parseIntOrNull(this.oceanPower()),
+          reserve: this.isHero() ? parseIntOrNull(this.reserve()) : null,
+          permanent: this.isHero() ? parseIntOrNull(this.permanent()) : null,
           lines: linesPayload,
         },
         reason: this.reason().trim() || null,
       });
       this.toast.show($localize`:@@create.success:Carte créée : ${res.print?.reference ?? res.family.id}:ref:.`);
-      this.created.emit({ familyId: res.family.id, printRef: res.print?.reference ?? null });
+      this.nav.runWithoutGuard(() => this.created.emit({ familyId: res.family.id, printRef: res.print?.reference ?? null }));
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : String(err));
+      this.error.set(errorMessage(err));
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private loadDefaultEchoTrigger(): Promise<PickedFragment | null> {
+    if (!this.defaultEchoTriggerPromise) {
+      this.defaultEchoTriggerPromise = (async () => {
+        try {
+          if (typeof this.api.searchEffectFragments !== 'function') return null;
+          const res = await this.api.searchEffectFragments({
+            type: 'Trigger',
+            slot: 'ECHO_EFFECT',
+            page: 1,
+            pageSize: 1,
+          });
+          const item = res.items?.[0];
+          if (!item) return null;
+          return {
+            id: item.idGd,
+            type: item.type,
+            slot: item.slot,
+            keywordReference: item.keywordReference,
+            text: item.text,
+          };
+        } catch {
+          this.defaultEchoTriggerPromise = undefined;
+          return null;
+        }
+      })();
+    }
+    return this.defaultEchoTriggerPromise;
   }
 
   private async refreshNextNumber(): Promise<void> {
     const s = this.setReference();
     const f = this.factionReference();
     if (!s || !f) return;
+    const seq = ++this.nextNumberSeq;
+    this.nextNumberError.set(null);
     try {
       const res = await this.api.getNextNumber(s, f);
+      if (seq !== this.nextNumberSeq || this.destroyRef.destroyed) return;
       this.numberFormatted.set(res.formatted);
       this.usedNumbers.set(res.usedNumbers ?? []);
-    } catch {
-      // keep manual number
+    } catch (err) {
+      if (seq !== this.nextNumberSeq || this.destroyRef.destroyed) return;
+      const msg = errorMessage(err);
+      this.nextNumberError.set(
+        $localize`:@@create.nextNumberFailed:Impossible de récupérer le prochain numéro : ${msg}:err:.`,
+      );
     }
-  }
-
-  private parseNum(raw: string): number | null {
-    const t = raw.trim();
-    if (!t) return null;
-    const n = Number(t);
-    return Number.isFinite(n) ? Math.trunc(n) : null;
   }
 }

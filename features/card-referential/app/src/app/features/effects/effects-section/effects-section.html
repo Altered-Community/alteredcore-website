@@ -9,16 +9,7 @@
         Parcourir et corriger les fragments d’effets existants (aucune création libre). Toute modification marque les cartes impactées à régénérer.
       </p>
     </div>
-    @if (store.context()?.sections?.history?.access) {
-      <a
-        class="ac-button ac-button--secondary ac-button--sm"
-        [href]="nav.phpSectionUrl('cardref-history', { domain: 'effects' })"
-        (click)="nav.openHistoryFromLink($event, { domain: 'effects' })"
-      >
-        <ac-icon name="history" [size]="14" />
-        <ng-container i18n="@@links.history">Historique</ng-container>
-      </a>
-    }
+    <ac-referential-header-actions [historyParams]="{ domain: 'effects' }" />
   </header>
 
   <div class="cr-effects-layout">
@@ -42,36 +33,43 @@
           </div>
           <div class="ac-field">
             <label class="ac-field__label" for="cr-eff-type" i18n="@@effects.type">Type</label>
-            <select id="cr-eff-type" class="ac-select" [value]="typeFilter()" (change)="typeFilter.set($any($event.target).value); page.set(1); loadList()">
-              <option value="" i18n="@@common.all">Tous</option>
-              <option value="Trigger" i18n="@@effects.trigger">Déclencheur</option>
-              <option value="Condition" i18n="@@effects.condition">Condition</option>
-              <option value="Output" i18n="@@effects.output">Effet</option>
+            <select id="cr-eff-type" class="ac-select" (change)="onTypeFilterChange($any($event.target).value)">
+              <option value="" [selected]="typeFilter() === ''" i18n="@@common.all">Tous</option>
+              <option value="Trigger" [selected]="typeFilter() === 'Trigger'" i18n="@@effects.trigger">Déclencheur</option>
+              <option value="Condition" [selected]="typeFilter() === 'Condition'" i18n="@@effects.condition">Condition</option>
+              <option value="Output" [selected]="typeFilter() === 'Output'" i18n="@@effects.output">Effet</option>
             </select>
           </div>
           <div class="ac-field">
             <label class="ac-field__label" for="cr-eff-slot" i18n="@@effects.slot">Emplacement</label>
-            <select id="cr-eff-slot" class="ac-select" [value]="slotFilter()" (change)="slotFilter.set($any($event.target).value); page.set(1); loadList()">
-              <option value="" i18n="@@common.all">Tous</option>
-              <option value="MAIN_EFFECT" i18n="@@effects.slotMain">Principal</option>
-              <option value="ECHO_EFFECT" i18n="@@effects.slotEcho">Écho</option>
+            <select id="cr-eff-slot" class="ac-select" (change)="onSlotFilterChange($any($event.target).value)">
+              <option value="" [selected]="slotFilter() === ''" i18n="@@common.all">Tous</option>
+              <option value="MAIN_EFFECT" [selected]="slotFilter() === 'MAIN_EFFECT'" i18n="@@effects.slotMain">Principal</option>
+              <option value="ECHO_EFFECT" [selected]="slotFilter() === 'ECHO_EFFECT'" i18n="@@effects.slotEcho">Écho</option>
             </select>
           </div>
           <button type="submit" class="ac-button" i18n="@@common.searchAction">Rechercher</button>
         </div>
       </form>
 
+      @if (reloadWarning(); as warn) {
+        <div class="ac-notice ac-notice--warning" role="status">
+          <ac-icon name="circle-alert" />
+          <div><p class="cr-no-margin">{{ warn }}</p></div>
+        </div>
+      }
+
       @if (error(); as err) {
         <div class="ac-notice ac-notice--danger" role="alert">
           <ac-icon name="circle-alert" />
-          <div><p>{{ err }}</p></div>
+          <div><p class="cr-no-margin">{{ err }}</p></div>
         </div>
       } @else if (loading()) {
         <div class="ac-stack" aria-busy="true">
           <span class="ac-skeleton ac-skeleton--panel" style="height: 36vh"></span>
         </div>
       } @else {
-        <p class="ac-text-small ac-text-muted mb-0" i18n="@@effects.count">{{ total() }} fragment(s)</p>
+        <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@effects.count">{{ total() }} fragment(s)</p>
         <div class="ac-card ac-card--flush">
           <ul class="ac-list">
             @for (item of items(); track item.idGd) {
@@ -80,10 +78,11 @@
                   type="button"
                   class="cr-frag-row"
                   [class.cr-frag-row--active]="selected()?.idGd === item.idGd"
+                  [disabled]="saving() || confirming()"
                   (click)="selectFragment(item)"
                 >
                   <div class="ac-row ac-row--between">
-                    <span class="ac-badge">{{ item.type }} #{{ item.idGd }}</span>
+                    <span class="ac-badge">{{ fragmentTypeLabel(item.type) }} #{{ item.idGd }}</span>
                     @if (item.slot) {
                       <span class="ac-tag" [class.ac-tag--violet]="item.slot === 'ECHO_EFFECT'">
                         @if (item.slot === 'ECHO_EFFECT') {
@@ -103,19 +102,7 @@
           </ul>
         </div>
 
-        @if (totalPages() > 1) {
-          <nav class="ac-row ac-row--between" i18n-aria-label="@@history.paginationAria" aria-label="Pagination">
-            <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
-              <ac-icon name="chevron-left" [size]="14" />
-              <ng-container i18n="@@common.prev">Précédent</ng-container>
-            </button>
-            <span class="ac-text-small ac-text-muted">{{ page() }} / {{ totalPages() }}</span>
-            <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="page() >= totalPages()" (click)="goToPage(page() + 1)">
-              <ng-container i18n="@@common.next">Suivant</ng-container>
-              <ac-icon name="chevron-right" [size]="14" />
-            </button>
-          </nav>
-        }
+        <ac-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="goToPage($event)" />
       }
     </div>
 
@@ -123,7 +110,9 @@
       @if (selected(); as sel) {
         <section class="ac-card ac-stack">
           <div class="ac-row ac-row--between ac-row--wrap">
-            <h2 class="ac-section-title mb-0">{{ sel.type }} #{{ sel.idGd }}</h2>
+            <h2 #panelHeading tabindex="-1" class="ac-section-title cr-no-margin cr-panel-title">
+              {{ fragmentTypeLabel(sel.type) }} #{{ sel.idGd }}
+            </h2>
             <div class="ac-row ac-row--wrap">
               @if (sel.keywordReference) {
                 <span class="ac-badge ac-badge--blue">{{ sel.keywordReference }}</span>
@@ -146,6 +135,11 @@
               <span class="ac-spinner" aria-hidden="true"></span>
               <span class="ac-text-small" i18n="@@effects.loadingUsage">Analyse de l’impact…</span>
             </div>
+          } @else if (usageError(); as uerr) {
+            <div class="ac-notice ac-notice--warning" role="status">
+              <ac-icon name="circle-alert" />
+              <div><p class="cr-no-margin">{{ uerr }}</p></div>
+            </div>
           } @else if (usage(); as u) {
             <div class="ac-notice ac-notice--warning" role="status">
               <ac-icon name="circle-alert" />
@@ -167,6 +161,13 @@
             </div>
           }
 
+          @if (saveError(); as serr) {
+            <div class="ac-notice ac-notice--danger" role="alert">
+              <ac-icon name="circle-alert" />
+              <div><p class="cr-no-margin">{{ serr }}</p></div>
+            </div>
+          }
+
           <div class="ac-stack ac-stack--sm">
             <span class="ac-field__label" i18n="@@effects.insertSymbol">Insérer un symbole Altered ({{ focusedLocale() }})</span>
             <div class="ac-row ac-row--wrap">
@@ -174,8 +175,9 @@
                 <button
                   type="button"
                   class="ac-chip ac-chip--square"
-                  [disabled]="!canEdit()"
+                  [disabled]="!canEdit() || saving() || confirming()"
                   [title]="tok.label"
+                  [attr.aria-label]="tokenAriaLabel(tok)"
                   (click)="insertToken(tok.code)"
                 >
                   {{ tok.code }}
@@ -188,10 +190,12 @@
             <div class="ac-field">
               <label class="ac-field__label" [for]="'cr-frag-' + loc">{{ loc }}</label>
               <textarea
+                #localeTextarea
+                [attr.data-locale]="loc"
                 [id]="'cr-frag-' + loc"
                 class="ac-textarea"
                 rows="2"
-                [disabled]="!canEdit()"
+                [disabled]="!canEdit() || saving() || confirming()"
                 [value]="draftText()[loc] ?? ''"
                 (focus)="focusedLocale.set(loc)"
                 (input)="setLocaleText(loc, $any($event.target).value)"
@@ -203,12 +207,12 @@
             idPrefix="cr-frag"
             [(category)]="category"
             [(errataMode)]="errataMode"
-            [disabled]="!canEdit()"
+            [disabled]="!canEdit() || saving() || confirming()"
           />
 
           <div class="ac-field">
             <label class="ac-field__label" for="cr-frag-reason" i18n="@@common.reason">Motif</label>
-            <input id="cr-frag-reason" class="ac-input" maxlength="500" [disabled]="!canEdit()" [value]="reason()" (input)="reason.set($any($event.target).value)" />
+            <input id="cr-frag-reason" class="ac-input" maxlength="500" [disabled]="!canEdit() || saving() || confirming()" [value]="reason()" (input)="reason.set($any($event.target).value)" />
           </div>
 
           @if (canEdit()) {
@@ -219,7 +223,7 @@
           } @else {
             <div class="ac-notice ac-notice--neutral">
               <ac-icon name="lock" />
-              <div><p i18n="@@common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
+              <div><p class="cr-no-margin" i18n="@@common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
             </div>
           }
         </section>

@@ -20,7 +20,7 @@ if (!$canEditCards && !$canEditReleases) {
 
 $refRaw = $_GET['reference'] ?? $_POST['reference'] ?? '';
 $reference = is_string($refRaw) ? trim($refRaw) : '';
-if (!preg_match('/^[A-Za-z0-9_-]{3,80}$/', $reference)) {
+if (preg_match('/^' . CR_PRINT_REF_PATTERN . '\z/', $reference) !== 1) {
     crProxyJsonError(422, 'invalid_reference', 'Invalid print reference.');
 }
 

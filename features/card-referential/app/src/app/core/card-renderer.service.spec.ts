@@ -117,4 +117,38 @@ describe('CardRendererService', () => {
     expect(data.hasCommunityImages).toBe(true);
     expect(data.imageVersion).toBe(4);
   });
+
+  it('builds render input defaults via CardRendererService.toRenderInput and detects universal renderer', () => {
+    const svc = TestBed.runInInjectionContext(() => new CardRendererService());
+    expect(typeof svc.hasUniversalRenderer()).toBe('boolean');
+    const input = CardRendererService.toRenderInput(
+      { id: 1, cardTypeReference: 'SPELL', name: { en_US: 'Spark' }, flavorText: {}, subTypes: [] },
+      {
+        id: 2,
+        reference: 'FAN_T_B_AX_01_C',
+        cardFamilyId: 1,
+        setReference: 'T',
+        factionReference: 'AX',
+        rarityReference: 'C',
+        productReference: 'B',
+        artistId: null,
+        collectorNumberFormatted: '01/10',
+        isPublic: false,
+        isOwnerless: false,
+        reprintOf: null,
+        mainCost: 1,
+        recallCost: 1,
+        forestPower: null,
+        mountainPower: null,
+        oceanPower: null,
+        reserve: null,
+        permanent: null,
+        artConfig: null,
+      },
+      { artistName: 'Yoshi', mainEffect: { en_US: 'Ping' }, echoEffect: {}, setLogoUrl: null },
+    );
+    expect(input.artConfig).toEqual(DEFAULT_ART_CONFIG);
+    expect(input.artistName).toBe('Yoshi');
+    expect(input.mainEffect).toEqual({ en_US: 'Ping' });
+  });
 });

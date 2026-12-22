@@ -34,8 +34,26 @@
       @case ('cardref-catalog') {
         <ac-catalog-section />
       }
+      @case ('cardref-lore') {
+        <ac-lore-section />
+      }
+      @case ('cardref-rulings') {
+        <ac-rulings-section />
+      }
       @case ('cardref-history') {
         <ac-history-section />
+      }
+      @case ('cardref-releases') {
+        <ac-releases-section />
+      }
+      @case ('cardref-index') {
+        <ac-search-index-section />
+      }
+      @case ('cardref-formats') {
+        <ac-formats-section />
+      }
+      @case ('cardref-banlists') {
+        <ac-banlists-section />
       }
       @default {
         <div class="ac-notice ac-notice--warning" role="alert">
@@ -54,12 +72,12 @@
   @if (toast.current(); as t) {
     <div
       class="ac-toast"
-      role="status"
-      aria-live="polite"
-      (pointerenter)="toast.pause()"
-      (pointerleave)="toast.resume()"
-      (focusin)="toast.pause()"
-      (focusout)="toast.resume()"
+      [attr.role]="t.tone === 'danger' ? 'alert' : 'status'"
+      [attr.aria-live]="t.tone === 'danger' ? 'assertive' : 'polite'"
+      (pointerenter)="toast.pause('hover')"
+      (pointerleave)="toast.resume('hover')"
+      (focusin)="toast.pause('focus')"
+      (focusout)="toast.resume('focus')"
     >
       <span class="ac-toast__message">
         <ac-icon [name]="t.tone === 'danger' ? 'circle-alert' : 'circle-check'" [size]="16" />

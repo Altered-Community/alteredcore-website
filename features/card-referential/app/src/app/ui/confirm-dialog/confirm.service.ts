@@ -1,4 +1,5 @@
 import { Service, signal } from '@angular/core';
+import type { AcIconName } from '../icon/icon';
 
 export interface ConfirmOptions {
   title: string;
@@ -6,6 +7,7 @@ export interface ConfirmOptions {
   confirmLabel: string;
   cancelLabel?: string;
   danger?: boolean;
+  icon?: AcIconName;
 }
 
 interface PendingConfirm extends ConfirmOptions {

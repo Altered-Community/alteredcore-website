@@ -1,0 +1,12 @@
+.cr-level__footer {
+  padding: var(--ac-space-3) var(--ac-space-5);
+  border-top: 1px solid var(--ac-color-divider);
+  background: var(--ac-color-bg-subtle);
+  gap: var(--ac-space-3);
+}
+
+.cr-reason-inline {
+  flex: 1 1 200px;
+  max-width: 44ch;
+  min-width: 0;
+}

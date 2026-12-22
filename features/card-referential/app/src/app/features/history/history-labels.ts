@@ -1,4 +1,11 @@
-import type { AdminContext } from '../../core/models';
+import type { AdminContext, ChangeCategory } from '../../core/models';
+
+export const HISTORY_CATEGORIES: readonly ChangeCategory[] = [
+  'form',
+  'rewording',
+  'correction',
+  'balancing',
+];
 
 export function domainLabel(domain: string): string {
   switch (domain) {
@@ -12,9 +19,21 @@ export function domainLabel(domain: string): string {
       return $localize`:@@history.domainLoreRulings:Lore & Q&R`;
     case 'formats_banlists':
       return $localize`:@@history.domainFormatsBanlists:Formats & Banlists`;
+    case 'lore':
+      return $localize`:@@history.domainLore:Lore`;
+    case 'rulings':
+      return $localize`:@@history.domainRulings:Q&R`;
+    case 'banlists':
+      return $localize`:@@history.domainBanlists:Banlists`;
+    case 'formats':
+      return $localize`:@@history.domainFormats:Formats`;
     default:
       return domain;
   }
+}
+
+export function domainSectionLabel(domain: string): string {
+  return domainLabel(domain);
 }
 
 export function levelLabel(level: 1 | 2 | 3 | null): string {
@@ -53,27 +72,6 @@ export function operationLabel(op: string): string {
       return $localize`:@@history.opDelete:Suppression`;
     default:
       return $localize`:@@history.opUpdate:Modification`;
-  }
-}
-
-export function domainSectionLabel(domain: string): string {
-  switch (domain) {
-    case 'cards':
-      return $localize`:@@history.domainCards:Cartes`;
-    case 'effects':
-      return $localize`:@@history.domainEffects:Effets & Rappels`;
-    case 'catalog':
-      return $localize`:@@history.domainCatalog:Catalogue`;
-    case 'lore':
-      return $localize`:@@history.domainLore:Lore`;
-    case 'rulings':
-      return $localize`:@@history.domainRulings:Q&R`;
-    case 'banlists':
-      return $localize`:@@history.domainBanlists:Banlists`;
-    case 'formats':
-      return $localize`:@@history.domainFormats:Formats`;
-    default:
-      return domain;
   }
 }
 

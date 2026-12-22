@@ -1,52 +1,21 @@
-.cr-forge-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: var(--ac-space-6);
-  align-items: start;
+@use '../card-forge/card-forge-level';
+@use '../card-forge/card-forge';
+@use '../card-forge/card-forge-save-footer/card-forge-save-footer';
 
-  > * {
-    min-width: 0;
-  }
+.cr-field-error {
+  color: var(--ac-color-danger);
 }
 
-@media (max-width: 1199.98px) {
-  .cr-forge-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.cr-align-bottom {
+  justify-content: flex-end;
+  align-self: end;
 }
 
-.cr-forge-aside {
-  position: sticky;
-  top: var(--ac-space-4);
+.cr-create-footer {
+  padding: 0;
+  overflow: hidden;
 }
 
-@media (max-width: 1199.98px) {
-  .cr-forge-aside {
-    position: static;
-  }
-}
-
-.cr-grid-2 {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-}
-
-.cr-grid-stats {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
-}
-
-.cr-grid-fragments {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-}
-
-.cr-grid-2 > *,
-.cr-grid-stats > *,
-.cr-grid-fragments > * {
-  min-width: 0;
-}
-
-.cr-line-card {
-  padding: var(--ac-space-3);
-  border: 1px solid var(--ac-color-border);
-  border-radius: var(--ac-radius-md);
-  background: var(--ac-color-bg-subtle);
+.cr-create-footer__bar {
+  border-top: 0;
 }

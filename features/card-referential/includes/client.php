@@ -1,10 +1,14 @@
 <?php
-// Server-side client of CardApi (the card referential, https://cardapi.altered.re). Every admin call sends
-// X-Api-Key (CARDAPI_ADMIN_KEY, never exposed to the browser) and names the acting admin: X-Actor-Id (their
-// Keycloak user id, stored with every change) and X-Actor (their pseudo, shown in the history).
+// Server-side client config & actor-header helpers for CardApi (the card referential, https://cardapi.altered.re).
+// Every admin call sends X-Api-Key (CARDAPI_ADMIN_KEY, never exposed to the browser) and names the acting admin:
+// X-Actor-Id (their Keycloak user id, stored with every change) and X-Actor (their pseudo, shown in the history).
 // CardApi runs in production only: without CARDAPI_URL the admin pages say so and do nothing.
 
+// Loads AcServiceClient and spaPublicServiceUrl() helpers shared with the rest of the website.
 require_once dirname(__DIR__, 3) . '/includes/service-client.php';
+
+/** Default CardsData GitHub repository URL when CARDAPI_CARDSDATA_REPO_URL is unset. */
+const CR_CARDSDATA_REPO_DEFAULT = 'https://github.com/Altered-Re-Union/CardsData';
 
 function crBaseUrl(): string {
     return defined('CARDAPI_URL') ? rtrim((string) CARDAPI_URL, '/') : '';
@@ -12,6 +16,11 @@ function crBaseUrl(): string {
 
 function crConfigured(): bool {
     return crBaseUrl() !== '' && defined('CARDAPI_ADMIN_KEY') && (string) CARDAPI_ADMIN_KEY !== '';
+}
+
+function crCardsDataRepoUrl(): string {
+    $configured = defined('CARDAPI_CARDSDATA_REPO_URL') ? trim((string) CARDAPI_CARDSDATA_REPO_URL) : '';
+    return rtrim($configured !== '' ? $configured : CR_CARDSDATA_REPO_DEFAULT, '/');
 }
 
 /** One header value: no line breaks (header injection), at most 100 characters (CardApi's limit). */
@@ -35,18 +44,10 @@ function crActorHeaders(array $session): array {
 
 /** The Keycloak id of the current admin (filters "my changes"), '' for the local admin. */
 function crActorId(): string {
-    if (session_status() === PHP_SESSION_NONE) session_start();
-    return crHeaderValue((string) ($_SESSION['kc_sub'] ?? ''));
-}
-
-/** Error text of a failed call: CardApi's problem detail when there is one. */
-function crProblem(int $status, mixed $data, string $curlError): string {
-    if (is_array($data)) {
-        $detail = (string) ($data['detail'] ?? $data['title'] ?? '');
-        if ($detail !== '') return $detail;
+    if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+        session_start();
     }
-    if ($status > 0) return 'HTTP ' . $status;
-    return $curlError !== '' ? $curlError : 'no response';
+    return crHeaderValue((string) ($_SESSION['kc_sub'] ?? ''));
 }
 
 function crUrl(string $path, array $query = []): string {
@@ -61,91 +62,4 @@ function crReadActorHeadersFromSession(): array {
         session_write_close();
     }
     return $headers;
-}
-
-function crBuildHttpRequest(string $method, string $path, array $query = [], mixed $body = null, ?array $actorHeaders = null): AcHttpRequest {
-    $headers = array_merge(
-        ['Accept: application/json', 'X-Api-Key: ' . (string) CARDAPI_ADMIN_KEY],
-        $actorHeaders ?? crReadActorHeadersFromSession()
-    );
-    $encodedBody = null;
-    if ($body !== null) {
-        $headers[]   = 'Content-Type: application/json';
-        $encodedBody = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if (!is_string($encodedBody)) {
-            $encodedBody = 'null';
-        }
-    }
-    // Session lock was already released by crReadActorHeadersFromSession().
-    return new AcHttpRequest(
-        method: $method,
-        url: crUrl($path, $query),
-        headers: $headers,
-        body: $encodedBody,
-        timeout: 20,
-        connectTimeout: 3,
-        followLocation: false,
-        userId: null,
-        bearerToken: null,
-        retryOn401: false,
-        releaseSessionLock: false
-    );
-}
-
-/** @return array{ok: bool, status: int, data: mixed, error: ?string} */
-function crFormatResponse(AcHttpResponse $res): array {
-    $status = $res->status;
-    $data   = is_string($res->body) && $res->body !== '' ? json_decode($res->body, true) : null;
-    $ok     = $status >= 200 && $status < 300;
-    return [
-        'ok'     => $ok,
-        'status' => $status,
-        'data'   => $data,
-        'error'  => $ok ? null : crProblem($status, $data, $res->curlError),
-    ];
-}
-
-/** @return array{ok: bool, status: int, data: mixed, error: ?string} */
-function crRequest(string $method, string $path, array $query = [], mixed $body = null): array {
-    if (!crConfigured()) {
-        return ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'];
-    }
-    $res    = AcServiceClient::default()->send(crBuildHttpRequest($method, $path, $query, $body));
-    $result = crFormatResponse($res);
-    if (!$result['ok'] && $result['status'] !== 404) {
-        error_log('[card-referential] ' . $method . ' ' . $path . ' failed: ' . $result['error']);
-    }
-    return $result;
-}
-
-function crGet(string $path, array $query = []): array {
-    return crRequest('GET', $path, $query);
-}
-
-/**
- * Several GETs in parallel via AcServiceClient::sendMulti().
- * $requests: key => [path, query]. Returns key => result (same shape as crRequest).
- */
-function crGetMany(array $requests): array {
-    if (!crConfigured()) {
-        return array_map(
-            static fn() => ['ok' => false, 'status' => 0, 'data' => null, 'error' => 'CARDAPI_URL / CARDAPI_ADMIN_KEY not configured'],
-            $requests
-        );
-    }
-    if ($requests === []) {
-        return [];
-    }
-    $actorHeaders = crReadActorHeadersFromSession();
-    $httpReqs     = [];
-    foreach ($requests as $key => [$path, $query]) {
-        $httpReqs[$key] = crBuildHttpRequest('GET', $path, $query ?? [], null, $actorHeaders);
-    }
-    $responses = AcServiceClient::default()->sendMulti($httpReqs, null);
-    $results   = [];
-    foreach ($httpReqs as $key => $_) {
-        $res = $responses[$key] ?? new AcHttpResponse(0, null, '', 'no response');
-        $results[$key] = crFormatResponse($res);
-    }
-    return $results;
 }

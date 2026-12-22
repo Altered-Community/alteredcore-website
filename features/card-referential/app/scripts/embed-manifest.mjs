@@ -2,10 +2,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'dist');
 const browser = join(dist, 'browser');
 const files = readdirSync(browser);
+
+const PRELOAD_WARN_RAW_BYTES = 750 * 1024;
+const PRELOAD_ERROR_RAW_BYTES = 1200 * 1024;
 
 function one(re) {
   const found = files.filter((f) => re.test(f));
@@ -51,13 +55,40 @@ function preloads() {
   return out;
 }
 
+function checkPreloadBudget(preloadList) {
+  let rawBytes = 0;
+  let gzipBytes = 0;
+  for (const file of preloadList) {
+    if (!file.endsWith('.js')) continue;
+    const buf = readFileSync(join(browser, file));
+    rawBytes += buf.length;
+    gzipBytes += gzipSync(buf).length;
+  }
+  const rawKb = (rawBytes / 1024).toFixed(1);
+  const gzipKb = (gzipBytes / 1024).toFixed(1);
+  console.log(`embed-manifest: preload["*"] JS = ${rawKb} kB raw / ${gzipKb} kB gzip (${preloadList.length} chunk(s))`);
+  if (rawBytes > PRELOAD_ERROR_RAW_BYTES) {
+    throw new Error(
+      `embed-manifest: preload["*"] raw JS size (${rawKb} kB) exceeds error budget (${(PRELOAD_ERROR_RAW_BYTES / 1024).toFixed(0)} kB)`,
+    );
+  }
+  if (rawBytes > PRELOAD_WARN_RAW_BYTES) {
+    console.warn(
+      `embed-manifest: WARNING preload["*"] raw JS size (${rawKb} kB) exceeds warning budget (${(PRELOAD_WARN_RAW_BYTES / 1024).toFixed(0)} kB)`,
+    );
+  }
+}
+
+const preloadMap = preloads();
+checkPreloadBudget(preloadMap['*'] ?? []);
+
 const manifest = {
   version: 1,
   base: 'browser/',
   js: [one(/^polyfills-[A-Za-z0-9_-]+\.js$/), one(/^main-[A-Za-z0-9_-]+\.js$/)],
   css: [versioned(one(/^embed\.css$/))],
   documentCss: [versioned(one(/^document\.css$/))],
-  preload: preloads(),
+  preload: preloadMap,
 };
 writeFileSync(join(dist, 'embed-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`embed-manifest: ${JSON.stringify(manifest)}`);

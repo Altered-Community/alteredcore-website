@@ -16,7 +16,7 @@ preg_match('/expanded:\s*(\d+)/', $ts, $te);
 assertSame('768', $sm[1] ?? null, 'breakpoints.scss: medium is 768px');
 assertSame('1200', $se[1] ?? null, 'breakpoints.scss: expanded is 1200px');
 assertSame([$sm[1] ?? null, $se[1] ?? null], [$tm[1] ?? null, $te[1] ?? null], 'breakpoints.ts matches breakpoints.scss');
-foreach (glob($root . '/frontend/src/app/core/breakpoints.ts') ?: [] as $copy) {
+foreach (array_merge(glob($root . '/frontend/src/app/core/breakpoints.ts') ?: [], glob($root . '/features/card-referential/app/src/app/core/breakpoints.ts') ?: []) as $copy) {
     $c = (string)file_get_contents($copy);
     if (strpos($c, "design-system/tokens/breakpoints'") !== false) { assertSame(true, true, substr($copy, strlen($root) + 1) . ' imports the design system breakpoints'); continue; }
     preg_match('/medium:\s*(\d+)/', $c, $cm);
@@ -147,8 +147,9 @@ $offScale = [
 ];
 $sizeFiles = array_merge(glob($ds . '/css/*.css') ?: [], glob($ds . '/css/components/*.css') ?: [], glob($ds . '/css/bridges/*.css') ?: []);
 $frontendSrc = $root . '/frontend/src';
-if (is_dir($frontendSrc)) {
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($frontendSrc, FilesystemIterator::SKIP_DOTS)) as $file) {
+foreach ([$frontendSrc, $root . '/features/card-referential/app/src'] as $styleSrc) {
+    if (!is_dir($styleSrc)) continue;
+    foreach ($walkFiltered($styleSrc, ['node_modules', 'dist', '.angular', 'tests']) as $file) {
         if (preg_match('/\.(css|scss)$/', $file->getFilename())) $sizeFiles[] = str_replace('\\', '/', $file->getPathname());
     }
 }
@@ -165,7 +166,7 @@ foreach ($sizeFiles as $f) {
         $found[] = $rel . ':' . ($n + 1) . ' ' . $v[0];
     }
 }
-assertSame([], $found, 'no raw font size in the design system or frontend CSS (use --ac-font-size-* or --ac-font-*)');
+assertSame([], $found, 'no raw font size in the design system, frontend, or card-referential CSS (use --ac-font-size-* or --ac-font-*)');
 
 // ---- Components are documented ----
 foreach (dsComponentFiles() as $rel) {
