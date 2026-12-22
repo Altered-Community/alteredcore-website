@@ -3,7 +3,7 @@ name = "deck-image"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "2400x1260 Altered TCG deck preview JPEG renderer, Unique card face renderer, QR generator, and disk cache"
+description = "3600x1890 Altered TCG deck preview JPEG renderer, Unique card face renderer, QR generator, and disk cache"
 
 [dependencies]
 ab_glyph = { workspace = true }

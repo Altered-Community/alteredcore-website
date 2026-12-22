@@ -67,16 +67,38 @@ pub struct UniqueCardAssets {
 }
 
 impl UniqueCardAssets {
-    /// Loads frames, biome badges, and set logos from `features/cards/assets/deck-image/`.
+    /// Loads frames, biome badges, and set logos from `features/cards/assets/deck-image/`
+    /// (legacy layout fallback).
     pub fn load_from_dir(deck_image_assets_dir: &Path) -> Self {
+        Self::load_with_renderer_dir(deck_image_assets_dir, None)
+    }
+
+    /// Loads official PNG frames from `assets/card-renderer/frames/OFFICIAL/` when provided
+    /// (falling back to `deck_image_assets_dir/frames/{FACTION}_{FRAME}.webp`), plus biome badges
+    /// and set logos from `features/cards/assets/deck-image/`.
+    pub fn load_with_renderer_dir(
+        deck_image_assets_dir: &Path,
+        renderer_assets_dir: Option<&Path>,
+    ) -> Self {
         let mut assets = Self::default();
 
-        // Frames: frames/{FACTION}_{FRAME}.webp
-        let frames_dir = deck_image_assets_dir.join("frames");
+        // Official PNG frames first (`assets/card-renderer/frames/OFFICIAL/{F}/ALT_{F}_U_FRAME_CHARACTER_{T}.png`),
+        // fallback to legacy `frames/{FACTION}_{FRAME}.webp`.
+        let legacy_frames_dir = deck_image_assets_dir.join("frames");
+        let official_frames_dir = renderer_assets_dir.map(|d| d.join("frames").join("OFFICIAL"));
         for faction in ["AX", "BR", "LY", "MU", "OR", "YZ"] {
             for frame in ["T1", "T2", "T3", "T4"] {
                 let key = format!("{faction}_{frame}");
-                if let Some(img) = load_image_optional(&frames_dir.join(format!("{key}.webp"))) {
+                let img = official_frames_dir
+                    .as_ref()
+                    .and_then(|dir| {
+                        load_image_optional(
+                            &dir.join(faction)
+                                .join(format!("ALT_{faction}_U_FRAME_CHARACTER_{frame}.png")),
+                        )
+                    })
+                    .or_else(|| load_image_optional(&legacy_frames_dir.join(format!("{key}.webp"))));
+                if let Some(img) = img {
                     assets.frames.insert(key, img);
                 }
             }

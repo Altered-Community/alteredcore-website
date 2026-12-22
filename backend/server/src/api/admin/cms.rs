@@ -363,6 +363,21 @@ struct PageWritePayload {
     is_visible: bool,
     #[serde(default)]
     sort_order: i32,
+    #[serde(default)]
+    confirm_strip: bool,
+}
+
+fn detect_stripped_raw_markup(raw: &str, sanitized: &str) -> Vec<&'static str> {
+    let raw_lower = raw.to_ascii_lowercase();
+    let san_lower = sanitized.to_ascii_lowercase();
+    let mut lost = Vec::new();
+    for tag in ["script", "style", "form"] {
+        let needle = format!("<{tag}");
+        if raw_lower.matches(&needle).count() > san_lower.matches(&needle).count() {
+            lost.push(tag);
+        }
+    }
+    lost
 }
 
 async fn save_page_impl(
@@ -389,8 +404,8 @@ async fn save_page_impl(
 
     let db = require_db(state)?;
 
-    let existing: Option<(String, String)> = if let Some(pid) = id {
-        let sql = db.q("SELECT slug, type FROM {pages} WHERE id = ? LIMIT 1");
+    let existing: Option<(String, String, bool)> = if let Some(pid) = id {
+        let sql = db.q("SELECT slug, type, allow_scripts FROM {pages} WHERE id = ? LIMIT 1");
         let Some(r) = sqlx::query(&sql)
             .bind(pid)
             .fetch_optional(db.pool())
@@ -402,6 +417,7 @@ async fn save_page_impl(
             r.try_get::<String, _>("slug").unwrap_or_default(),
             r.try_get::<String, _>("type")
                 .unwrap_or_else(|_| "content".into()),
+            row_bool(&r, "allow_scripts"),
         ))
     } else {
         None
@@ -409,12 +425,13 @@ async fn save_page_impl(
 
     let orig_slug = existing
         .as_ref()
-        .map(|(s, _)| s.to_ascii_lowercase())
+        .map(|(s, _, _)| s.to_ascii_lowercase())
         .unwrap_or_default();
     let orig_type = existing
         .as_ref()
-        .map(|(_, t)| t.clone())
+        .map(|(_, t, _)| t.clone())
         .unwrap_or_else(|| "content".to_string());
+    let orig_allow_scripts = existing.as_ref().is_some_and(|(_, _, a)| *a);
     let is_editing_core_spa = id.is_some() && is_core_spa_slug(&orig_slug);
 
     if id.is_some() && is_core_protected_slug(&orig_slug) && !is_true_super_admin(ctx) {
@@ -474,6 +491,8 @@ async fn save_page_impl(
     }
 
     // `allow_scripts` is ALWAYS false (0) and HTML is strictly sanitized via `content-html`.
+    // Legacy `allow_scripts = 1` pages require explicit `confirmStrip: true` before stripping
+    // `<script>`, `<style>`, or `<form>` markup so migrated prod pages are never silently wiped.
     let content_en = if final_type == "content" {
         sanitize_html_content(&payload.content_en)
     } else {
@@ -484,6 +503,23 @@ async fn save_page_impl(
     } else {
         String::new()
     };
+    if orig_allow_scripts && final_type == "content" && !payload.confirm_strip {
+        let mut lost = detect_stripped_raw_markup(&payload.content_en, &content_en);
+        for tag in detect_stripped_raw_markup(&payload.content_fr, &content_fr) {
+            if !lost.contains(&tag) {
+                lost.push(tag);
+            }
+        }
+        if !lost.is_empty() {
+            return Err(AppError::conflict(
+                format!(
+                    "Nothing was saved: this legacy raw-HTML page uses {}, which would be removed. Send confirmStrip: true to remove it.",
+                    lost.join(", ")
+                ),
+                "raw_html_strip_confirmation_required",
+            ));
+        }
+    }
 
     let saved_id = if let Some(pid) = id {
         let sql = db.q(
@@ -1050,4 +1086,21 @@ async fn editor_upload(
         &format!("uploads/editor/{saved_name}"),
     );
     Ok(Json(json!({ "location": location })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::detect_stripped_raw_markup;
+
+    #[test]
+    fn detect_stripped_raw_markup_reports_script_style_and_form() {
+        assert_eq!(
+            detect_stripped_raw_markup(
+                "<style>.a{}</style><script>x()</script><form></form><p>ok</p>",
+                "<p>ok</p>",
+            ),
+            vec!["script", "style", "form"]
+        );
+        assert!(detect_stripped_raw_markup("<p>Hello <b>world</b></p>", "<p>Hello <b>world</b></p>").is_empty());
+    }
 }

@@ -447,7 +447,8 @@ pub(crate) fn format_date_localized(raw: &str, lang: &str) -> String {
     }
 }
 
-/// Case- and accent-folded text search normalization matching `includes/text-search.php`.
+/// Case-, accent-, and ligature-folded text search normalization matching `includes/text-search.php`
+/// (ICU Transliterator) and Angular `fold-to-ascii`.
 pub fn normalize_search_text(text: &str) -> String {
     let s = text.trim();
     if s.is_empty() {
@@ -458,17 +459,35 @@ pub fn normalize_search_text(text: &str) -> String {
         match ch {
             'Æ' | 'æ' => out.push_str("ae"),
             'Œ' | 'œ' => out.push_str("oe"),
-            'ß' => out.push_str("ss"),
-            '’' | '‘' => out.push('\''),
-            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => out.push('a'),
-            'Ç' | 'ç' => out.push('c'),
-            'Ð' | 'ð' => out.push('d'),
-            'È' | 'É' | 'Ê' | 'Ë' | 'è' | 'é' | 'ê' | 'ë' => out.push('e'),
-            'Ì' | 'Í' | 'Î' | 'Ï' | 'ì' | 'í' | 'î' | 'ï' => out.push('i'),
-            'Ñ' | 'ñ' => out.push('n'),
-            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => out.push('o'),
-            'Ù' | 'Ú' | 'Û' | 'Ü' | 'ù' | 'ú' | 'û' | 'ü' => out.push('u'),
-            'Ý' | 'ý' | 'ÿ' | 'Ÿ' => out.push('y'),
+            'ß' | 'ẞ' => out.push_str("ss"),
+            'Þ' | 'þ' => out.push_str("th"),
+            'Ĳ' | 'ĳ' => out.push_str("ij"),
+            '’' | '‘' | 'ʼ' | '′' => out.push('\''),
+            '“' | '”' | '″' => out.push('"'),
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' | 'Ă' | 'Ą' | 'à' | 'á' | 'â' | 'ã' | 'ä'
+            | 'å' | 'ā' | 'ă' | 'ą' => out.push('a'),
+            'Ç' | 'Ć' | 'Ĉ' | 'Ċ' | 'Č' | 'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => out.push('c'),
+            'Ð' | 'Ď' | 'Đ' | 'ð' | 'ď' | 'đ' => out.push('d'),
+            'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ĕ' | 'Ė' | 'Ę' | 'Ě' | 'è' | 'é' | 'ê' | 'ë'
+            | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => out.push('e'),
+            'Ĝ' | 'Ğ' | 'Ġ' | 'Ģ' | 'ĝ' | 'ğ' | 'ġ' | 'ģ' => out.push('g'),
+            'Ĥ' | 'Ħ' | 'ĥ' | 'ħ' => out.push('h'),
+            'Ì' | 'Í' | 'Î' | 'Ï' | 'Ĩ' | 'Ī' | 'Ĭ' | 'Į' | 'İ' | 'ı' | 'ì' | 'í' | 'î' | 'ï'
+            | 'ĩ' | 'ī' | 'ĭ' | 'į' => out.push('i'),
+            'Ĵ' | 'ĵ' => out.push('j'),
+            'Ķ' | 'ķ' | 'ĸ' => out.push('k'),
+            'Ĺ' | 'Ļ' | 'Ľ' | 'Ŀ' | 'Ł' | 'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => out.push('l'),
+            'Ñ' | 'Ń' | 'Ņ' | 'Ň' | 'ŉ' | 'ñ' | 'ń' | 'ņ' | 'ň' => out.push('n'),
+            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' | 'Ŏ' | 'Ő' | 'ò' | 'ó' | 'ô' | 'õ' | 'ö'
+            | 'ø' | 'ō' | 'ŏ' | 'ő' => out.push('o'),
+            'Ŕ' | 'Ŗ' | 'Ř' | 'ŕ' | 'ŗ' | 'ř' => out.push('r'),
+            'Ś' | 'Ŝ' | 'Ş' | 'Š' | 'ś' | 'ŝ' | 'ş' | 'š' => out.push('s'),
+            'Ţ' | 'Ť' | 'Ŧ' | 'ţ' | 'ť' | 'ŧ' => out.push('t'),
+            'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ũ' | 'Ū' | 'Ŭ' | 'Ů' | 'Ű' | 'Ų' | 'ù' | 'ú' | 'û' | 'ü'
+            | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => out.push('u'),
+            'Ŵ' | 'ŵ' => out.push('w'),
+            'Ý' | 'Ŷ' | 'Ÿ' | 'ý' | 'ŷ' | 'ÿ' => out.push('y'),
+            'Ź' | 'Ż' | 'Ž' | 'ź' | 'ż' | 'ž' => out.push('z'),
             // Strip Unicode combining diacritical marks (Mn range 0x0300..=0x036F)
             '\u{0300}'..='\u{036F}' => {}
             other => {
@@ -763,4 +782,18 @@ pub(crate) async fn json_ok_with_session(
     );
     ctx.commit(state, resp.headers_mut()).await;
     resp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normalize_search_text, search_matches};
+
+    #[test]
+    fn normalize_search_text_folds_accents_ligatures_and_latin_ext_a() {
+        assert_eq!(normalize_search_text("  Œuvre Æther Straße  "), "oeuvre aether strasse");
+        assert_eq!(normalize_search_text("Łódź Čapek Şahin Őrök"), "lodz capek sahin orok");
+        assert_eq!(normalize_search_text("Été\u{0301} d’Altered"), "ete d'altered");
+        assert!(search_matches("L’Œuvre d’Ésmeralda — Łódź", "oeuvre esmeralda lodz"));
+        assert!(!search_matches("L’Œuvre d’Ésmeralda", "bravos"));
+    }
 }

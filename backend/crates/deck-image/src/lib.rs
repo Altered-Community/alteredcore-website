@@ -1,4 +1,4 @@
-//! Altered TCG 2400×1260 deck preview JPEG renderer, Unique card face renderer, QR code matrix
+//! Altered TCG 3600×1890 deck preview JPEG renderer, Unique card face renderer, QR code matrix
 //! generator, pluggable art loader, and atomic on-disk cache.
 //!
 //! Faithful pure-Rust port of `features/cards/includes/deck-preview/{image,unique-card,qr-code,preview}.php`.

@@ -177,6 +177,8 @@ fn save_tokens_on_session_only(
 
 /// Persist tokens reusing caller's already-acquired MySQL connection so we never re-acquire
 /// from the pool while holding a connection or advisory lock.
+/// Also maintains the multi-device `kc_remember_epoch` (renewed only when `kc_refresh_token` or
+/// `kc_remember_epoch` was NULL, so signing in on a second device keeps the first remembered).
 pub async fn save_tokens_on_conn(
     state: &HostState,
     session: &mut SessionData,
@@ -207,8 +209,16 @@ pub async fn save_tokens_on_conn(
             return None;
         }
     };
-    let sql = db.q("UPDATE {users} SET kc_refresh_token = ?, kc_token_expiry = ? WHERE id = ?");
+    let new_epoch = random_hex(16);
+    // Assign kc_remember_epoch before kc_refresh_token: MySQL reads kc_refresh_token's pre-UPDATE value.
+    let sql = db.q(
+        "UPDATE {users} \
+         SET kc_remember_epoch = IF(kc_refresh_token IS NULL OR kc_remember_epoch IS NULL, ?, kc_remember_epoch), \
+             kc_refresh_token = ?, kc_token_expiry = ? \
+         WHERE id = ?",
+    );
     if let Err(err) = sqlx::query(&sql)
+        .bind(&new_epoch)
         .bind(&encrypted)
         .bind(rt_exp)
         .bind(user_id)
@@ -218,6 +228,33 @@ pub async fn save_tokens_on_conn(
         warn!(error = %err, user_id, "failed to persist kc_refresh_token");
     }
     Some(encrypted)
+}
+
+/// Read the user's current `kc_remember_epoch` (empty/None when nobody is signed in).
+pub async fn load_kc_remember_epoch_on_conn(
+    db: &Database,
+    conn: &mut sqlx::MySqlConnection,
+    user_id: i64,
+) -> Option<String> {
+    if user_id <= 0 {
+        return None;
+    }
+    let sql = db.q("SELECT kc_remember_epoch FROM {users} WHERE id = ? LIMIT 1");
+    sqlx::query_scalar::<_, Option<String>>(&sql)
+        .bind(user_id)
+        .fetch_optional(conn)
+        .await
+        .ok()
+        .flatten()
+        .flatten()
+        .filter(|s| !s.is_empty())
+}
+
+/// Read the user's current `kc_remember_epoch` from the pool.
+pub async fn load_kc_remember_epoch(state: &HostState, user_id: i64) -> Option<String> {
+    let db = state.db.as_ref()?;
+    let mut conn = db.pool().acquire().await.ok()?;
+    load_kc_remember_epoch_on_conn(db, &mut conn, user_id).await
 }
 
 /// Clear DB refresh token and session KC state (`AuthSessionManager::dropRefreshToken`).
@@ -256,7 +293,9 @@ pub async fn drop_refresh_token_on_conn(
     conn: &mut sqlx::MySqlConnection,
 ) {
     if user_id > 0 {
-        let sql = db.q("UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0 WHERE id = ?");
+        let sql = db.q(
+            "UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0, kc_remember_epoch = NULL WHERE id = ?",
+        );
         if let Err(err) = sqlx::query(&sql).bind(user_id).execute(conn).await {
             warn!(error = %err, user_id, "dropRefreshToken DB update failed");
         }
@@ -275,11 +314,12 @@ fn expire_kc_remember_cookies(
     }
 }
 
-/// Issue an encrypted `v2:` `kc_remember` cookie bound to the stored DB refresh token fingerprint.
+/// Issue an encrypted `v2:` `kc_remember` cookie bound to the user's shared `kc_remember_epoch`
+/// fingerprint (falling back to nothing if `remember_epoch` is empty so unbound cookies are rejected).
 pub fn build_kc_remember_cookie(
     state: &HostState,
     user_id: i64,
-    stored_encrypted_rt: &str,
+    remember_epoch: &str,
     global_logout_cookie: Option<&str>,
     is_https: bool,
     now: i64,
@@ -290,9 +330,7 @@ pub fn build_kc_remember_cookie(
     let issued_at = now.max(global_logout_at + 1);
     let expires = issued_at + REMEMBER_TTL_SECS;
 
-    let fp = state
-        .cipher
-        .remember_token_fingerprint(stored_encrypted_rt);
+    let fp = state.cipher.remember_token_fingerprint(remember_epoch);
     let payload = KcRememberPayload {
         uid: user_id,
         exp: expires,
@@ -389,12 +427,13 @@ pub async fn get_access_token(
 
     let new_stored_rt = save_tokens(state, session, user_id, &tokens, now).await;
     *dirty = true;
-    if let Some(ref new_enc) = new_stored_rt
+    if new_stored_rt.is_some()
         && has_remember_cookie
+        && let Some(epoch) = load_kc_remember_epoch(state, user_id).await
         && let Some(cookie) = build_kc_remember_cookie(
             state,
             user_id,
-            new_enc,
+            &epoch,
             global_logout_cookie,
             is_https,
             now,
@@ -550,7 +589,7 @@ async fn restore_kc_session(
     let _singleflight = state.kc_restore_locks.lock(data.uid).await;
 
     let read_sql = db.q(
-        "SELECT kc_refresh_token, kc_token_expiry, kc_sub, email, username \
+        "SELECT kc_refresh_token, kc_token_expiry, kc_remember_epoch, kc_sub, email, username \
          FROM {users} WHERE id = ? LIMIT 1",
     );
     let row = sqlx::query(&read_sql)
@@ -560,9 +599,10 @@ async fn restore_kc_session(
         .ok()??;
     let stored_rt: Option<String> = row.try_get(0).ok().flatten();
     let rt_exp: i64 = row.try_get::<i32, _>(1).map(i64::from).unwrap_or(0);
-    let kc_sub: Option<String> = row.try_get(2).ok().flatten();
-    let db_email: Option<String> = row.try_get(3).ok().flatten();
-    let db_username: Option<String> = row.try_get(4).ok().flatten();
+    let stored_epoch: Option<String> = row.try_get(2).ok().flatten();
+    let kc_sub: Option<String> = row.try_get(3).ok().flatten();
+    let db_email: Option<String> = row.try_get(4).ok().flatten();
+    let db_username: Option<String> = row.try_get(5).ok().flatten();
 
     let Some(stored_rt) = stored_rt.filter(|s| !s.is_empty()) else {
         session.clear_kc();
@@ -570,7 +610,11 @@ async fn restore_kc_session(
         *dirty = true;
         return None;
     };
-    let actual_rtf = state.cipher.remember_token_fingerprint(&stored_rt);
+    let actual_rtf = stored_epoch
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(|s| state.cipher.remember_token_fingerprint(s))
+        .unwrap_or_default();
     if actual_rtf.is_empty() || !constant_time_eq(&actual_rtf, expected_rtf) {
         // Only clear caller's replayed cookie; NEVER drop victim's active DB refresh token (RAA-001).
         session.clear_kc();
@@ -629,8 +673,8 @@ async fn restore_kc_session(
     };
 
     // Persist rotated refresh token under a short guarded advisory lock, reusing its connection.
-    let saved_enc = if let Ok(Some(mut guard)) = AdvisoryLockGuard::acquire(db.pool(), &lock_name, 5).await {
-        let enc = save_tokens_on_conn(
+    let epoch_for_cookie = if let Ok(Some(mut guard)) = AdvisoryLockGuard::acquire(db.pool(), &lock_name, 5).await {
+        let _ = save_tokens_on_conn(
             state,
             session,
             data.uid,
@@ -639,21 +683,24 @@ async fn restore_kc_session(
             db,
             guard.conn_mut(),
         )
-        .await
-        .unwrap_or(stored_rt);
+        .await;
+        let ep = load_kc_remember_epoch_on_conn(db, guard.conn_mut(), data.uid).await;
         guard.release().await;
-        enc
+        ep
     } else {
-        save_tokens_on_session_only(state, session, &tokens, now).unwrap_or(stored_rt)
+        let _ = save_tokens_on_session_only(state, session, &tokens, now);
+        stored_epoch.clone()
     };
-    if let Some(cookie) = build_kc_remember_cookie(
-        state,
-        data.uid,
-        &saved_enc,
-        meta.cookie("ac_global_logout"),
-        meta.is_https,
-        now,
-    ) {
+    if let Some(ref ep) = epoch_for_cookie
+        && let Some(cookie) = build_kc_remember_cookie(
+            state,
+            data.uid,
+            ep,
+            meta.cookie("ac_global_logout"),
+            meta.is_https,
+            now,
+        )
+    {
         pending_cookies.push(cookie);
     }
 
@@ -1050,17 +1097,17 @@ pub async fn handle_callback(
     ctx.regenerate_id(&state).await;
 
     let now = unix_now();
-    let stored_rt = save_tokens(&state, &mut ctx.data, local_user_id, &tokens, now)
-        .await
-        .unwrap_or_default();
-    if let Some(cookie) = build_kc_remember_cookie(
-        &state,
-        local_user_id,
-        &stored_rt,
-        ctx.meta.cookie("ac_global_logout"),
-        ctx.meta.is_https,
-        now,
-    ) {
+    let _ = save_tokens(&state, &mut ctx.data, local_user_id, &tokens, now).await;
+    if let Some(epoch) = load_kc_remember_epoch(&state, local_user_id).await
+        && let Some(cookie) = build_kc_remember_cookie(
+            &state,
+            local_user_id,
+            &epoch,
+            ctx.meta.cookie("ac_global_logout"),
+            ctx.meta.is_https,
+            now,
+        )
+    {
         ctx.pending_cookies.push(cookie);
     }
 
@@ -1162,7 +1209,7 @@ pub async fn handle_logout(
     {
         let mut allow_drop = true;
         if let Some(ref expected_rtf) = recovered_rtf {
-            let sql = db.q("SELECT kc_refresh_token FROM {users} WHERE id = ? LIMIT 1");
+            let sql = db.q("SELECT kc_remember_epoch FROM {users} WHERE id = ? LIMIT 1");
             let stored: Option<String> = sqlx::query_scalar::<_, Option<String>>(&sql)
                 .bind(user_id)
                 .fetch_optional(db.pool())
@@ -1172,13 +1219,14 @@ pub async fn handle_logout(
                 .flatten();
             let actual_rtf = stored
                 .as_deref()
+                .filter(|s| !s.is_empty())
                 .map(|s| state.cipher.remember_token_fingerprint(s))
                 .unwrap_or_default();
             allow_drop = !actual_rtf.is_empty() && constant_time_eq(&actual_rtf, expected_rtf);
         }
         if allow_drop {
             let sql = db.q(
-                "UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0 WHERE id = ?",
+                "UPDATE {users} SET kc_refresh_token = NULL, kc_token_expiry = 0, kc_remember_epoch = NULL WHERE id = ?",
             );
             if let Err(err) = sqlx::query(&sql).bind(user_id).execute(db.pool()).await {
                 tracing::warn!(user_id, error = %err, "clear kc remember token failed");
@@ -1287,5 +1335,38 @@ mod tests {
             "auth_failed"
         );
         assert_eq!(normalize_callback_error(None), "auth_failed");
+    }
+
+    #[test]
+    fn kc_remember_cookie_binds_to_shared_epoch() {
+        let cfg = crate::config::AppConfig::from_map(&std::collections::HashMap::from([(
+            "ENCRYPTION_KEY".into(),
+            "4f3c2a1b0d9e8f70615243342536271809a1b2c3d4e5f60718293a4b5c6d7e8f".into(),
+        )]))
+        .expect("valid test config");
+        let state = HostState::for_tests(
+            cfg,
+            crate::db::settings::SettingsCache::from_in_memory(std::collections::HashMap::new()),
+            crate::search::SearchRuntime::warming_for_tests(None),
+        );
+        let extract_val = |cookie_hdr: String| -> String {
+            cookie::Cookie::parse_encoded(cookie_hdr)
+                .expect("valid Set-Cookie header")
+                .value()
+                .to_string()
+        };
+        let c1 = build_kc_remember_cookie(&state, 42, "epoch_a", None, true, 1_700_000_000)
+            .expect("cookie 1");
+        let c2 = build_kc_remember_cookie(&state, 42, "epoch_a", None, true, 1_700_000_100)
+            .expect("cookie 2");
+        let c3 = build_kc_remember_cookie(&state, 42, "epoch_b", None, true, 1_700_000_200)
+            .expect("cookie 3");
+
+        let p1 = KcRememberPayload::decode(&state.cipher, &extract_val(c1)).expect("decode 1");
+        let p2 = KcRememberPayload::decode(&state.cipher, &extract_val(c2)).expect("decode 2");
+        let p3 = KcRememberPayload::decode(&state.cipher, &extract_val(c3)).expect("decode 3");
+
+        assert_eq!(p1.rtf, p2.rtf, "same epoch keeps first device cookie valid");
+        assert_ne!(p1.rtf, p3.rtf, "rotated epoch after logout invalidates prior cookie");
     }
 }

@@ -2,13 +2,13 @@ use crate::cdn::is_unique_ref;
 use crate::model::DeckInput;
 use std::collections::HashMap;
 
-/// Logical canvas dimensions (layout units). Drawn at `DECK_IMAGE_SCALE` => `2400x1260` px.
+/// Logical canvas dimensions (layout units). Drawn at `DECK_IMAGE_SCALE` => `3600x1890` px.
 pub const DECK_IMAGE_WIDTH: i32 = 1200;
 pub const DECK_IMAGE_HEIGHT: i32 = 630;
-pub const DECK_IMAGE_SCALE: i32 = 2;
+pub const DECK_IMAGE_SCALE: i32 = 3;
 pub const OUTPUT_WIDTH: u32 = (DECK_IMAGE_WIDTH * DECK_IMAGE_SCALE) as u32;
 pub const OUTPUT_HEIGHT: u32 = (DECK_IMAGE_HEIGHT * DECK_IMAGE_SCALE) as u32;
-pub const DECK_IMAGE_BANNER: i32 = 132;
+pub const DECK_IMAGE_BANNER: i32 = 144;
 pub const DECK_IMAGE_PAD: i32 = 24;
 pub const DECK_IMAGE_RATIO: f64 = 1.395;
 pub const DECK_IMAGE_FADE: i32 = 110;
@@ -137,15 +137,36 @@ impl BiomePower {
 pub struct DeckStats {
     /// Total copies per type group (0: Character, 1: Spell, 2: Permanent, 3: Other), Uniques included.
     pub types: [u32; 4],
+    /// Total copies per rarity (0: Common, 1: Rare, 2: Exalted, 3: Unique), Hero excluded.
+    pub rarities: [u32; 4],
     /// Cost curve buckets (starting at 0 only if any card has cost 0, else 1..=7+).
     pub curve: Vec<CostBucket>,
     /// Total character biome power (`None` when the deck has no characters).
     pub power: Option<BiomePower>,
 }
 
-/// Computes type counts, hand/reserve cost curve, and character biome power totals.
+fn rarity_index(reference: &str) -> Option<usize> {
+    let trimmed = reference.trim();
+    let tail = trimmed.rsplit('_').next()?;
+    let gem = if tail.bytes().all(|b| b.is_ascii_digit()) {
+        trimmed.rsplit('_').nth(1)?
+    } else {
+        tail
+    };
+    let first = gem.as_bytes().first()?.to_ascii_uppercase();
+    match first {
+        b'C' => Some(0),
+        b'R' => Some(1),
+        b'E' => Some(2),
+        b'U' => Some(3),
+        _ => None,
+    }
+}
+
+/// Computes type counts, rarity counts, hand/reserve cost curve, and character biome power totals.
 pub fn compute_stats(deck: &DeckInput) -> DeckStats {
     let mut types = [0u32; 4];
+    let mut rarities = [0u32; 4];
     let mut hand = [0u32; 8];
     let mut resv = [0u32; 8];
     let mut ocean: i64 = 0;
@@ -161,6 +182,9 @@ pub fn compute_stats(deck: &DeckInput) -> DeckStats {
         }
         let group = type_group(card_type);
         types[group] += qty;
+        if let Some(ri) = rarity_index(&card.card_reference) {
+            rarities[ri] += qty;
+        }
         if let Some(cost) = card.main_cost {
             let bucket = cost.clamp(0, 7) as usize;
             hand[bucket] += qty;
@@ -192,6 +216,7 @@ pub fn compute_stats(deck: &DeckInput) -> DeckStats {
 
     DeckStats {
         types,
+        rarities,
         curve,
         power: (chars > 0).then_some(BiomePower {
             ocean,
