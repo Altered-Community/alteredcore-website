@@ -212,4 +212,33 @@ describe('SearchIndexSection', () => {
     expect(fixture.nativeElement.textContent).toContain('v3');
     expect(fixture.nativeElement.querySelector('.ac-notice--warning')).not.toBeNull();
   });
+
+  it('documents full-build use cases, shows last full snapshot alongside fast build, and displays liveSync status', async () => {
+    getSearchIndex.mockResolvedValueOnce({
+      builds: [
+        { id: 12, releaseVersion: 3, mode: 'NonUnique', status: 'Published', finishedAt: '2026-12-22T01:00:00Z' } as SearchIndexBuildSummary,
+        { id: 5, releaseVersion: 1, mode: 'Full', status: 'Published', finishedAt: '2026-12-01T01:00:00Z' } as SearchIndexBuildSummary,
+      ],
+      archiveUrl: 'https://cdn.test/search/full_index.tar.zst',
+      nonUniqueArchiveUrl: 'https://cdn.test/search/nonunique.tar.zst',
+      liveSync: {
+        enabled: true,
+        pending: false,
+        lastSucceededAt: '2026-12-22T02:00:00Z',
+        lastError: null,
+      },
+    });
+    const fixture = TestBed.createComponent(SearchIndexSection);
+    fixture.detectChanges();
+    await flush(fixture);
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Quand lancer une reconstruction complète ?');
+    expect(text).toContain('Ajout ou suppression de cartes Uniques');
+    expect(text).toContain('idGd');
+    expect(text).toContain('n°5');
+    expect(text).toContain('v1');
+    expect(text).toContain('Synchro rapide en direct : active');
+    expect(fixture.nativeElement.querySelector('.ac-notice--warning')).toBeNull();
+  });
 });

@@ -9,7 +9,18 @@
         Modifications en attente et leur publication dans le dépôt CardsData (un commit et un tag vN par release).
       </p>
     </div>
-    <ac-referential-header-actions [historyParams]="{ status: 'draft' }" [showReleases]="false" />
+    <ac-referential-header-actions [historyParams]="{ status: 'draft' }" [showReleases]="false">
+      @if (canAccessIndex()) {
+        <a
+          class="ac-button ac-button--secondary ac-button--sm"
+          [href]="nav.sectionUrl('cardref-index')"
+          (click)="nav.openIndexFromLink($event)"
+        >
+          <ac-icon name="database" [size]="14" />
+          <ng-container i18n="@@cardref.links.index">Index de recherche</ng-container>
+        </a>
+      }
+    </ac-referential-header-actions>
   </header>
 
   @if (overviewError(); as err) {
@@ -50,8 +61,8 @@
           <p class="cr-no-margin" i18n="@@cardref.releases.running">
             Publication de la release v{{ runRel.version }} en cours (1/2 : export CardsData)…
           </p>
-          <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.releases.runningNextFull">
-            La reconstruction complète de l'index de recherche (Uniques incluses) suivra automatiquement.
+          <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.releases.runningNextFast">
+            La mise à jour rapide de l'index de recherche suivra automatiquement (la reconstruction complète avec les Uniques reste manuelle).
           </p>
         </div>
       </div>
@@ -62,11 +73,11 @@
         <div>
           @if (runningIndexIsFull()) {
             <p class="cr-no-margin" i18n="@@cardref.releases.indexRunningFull">
-              Reconstruction complète de l'index de recherche n°{{ runIdx.id }} (release v{{ runIdx.releaseVersion }}, Uniques incluses — 2/2) en cours…
+              Reconstruction complète de l'index de recherche n°{{ runIdx.id }} (release v{{ runIdx.releaseVersion }}, Uniques incluses) en cours…
             </p>
           } @else {
             <p class="cr-no-margin" i18n="@@cardref.releases.indexRunningFast">
-              Mise à jour rapide de l'index de recherche n°{{ runIdx.id }} (release v{{ runIdx.releaseVersion }}, non-uniques) en cours…
+              Mise à jour rapide de l'index de recherche n°{{ runIdx.id }} (release v{{ runIdx.releaseVersion }} — 2/2) en cours…
             </p>
           }
           @if (runningIndexIsFull() || canAccessIndex()) {
@@ -98,14 +109,18 @@
         <ac-icon name="circle-alert" />
         <div>
           <p class="cr-no-margin" i18n="@@cardref.index.behind">
-            Le dernier instantané complet de l'index vient de la release v{{ latestIdx() }} alors que la dernière release est la v{{ latestRel() }}. Les éditions publiées des non-uniques sont déjà synchronisées en direct ; lancez une reconstruction complète pour aligner les Uniques et l'instantané CardsData.
+            La dernière construction publiée de l'index vient de la release v{{ latestIdx() }} alors que la dernière release est la v{{ latestRel() }}. Lancez une mise à jour rapide pour resynchroniser (ou une reconstruction complète en cas de changement structurel sur des Uniques).
           </p>
         </div>
       </div>
       @if (canEditIndex()) {
-        <div class="ac-row">
-          <button type="button" class="ac-button" [disabled]="reindexing()" (click)="syncSearchIndex()">
-            <ac-icon [name]="reindexing() ? 'loader-circle' : 'refresh-cw'" [spin]="reindexing()" />
+        <div class="ac-row ac-row--wrap">
+          <button type="button" class="ac-button" [disabled]="reindexing()" (click)="syncSearchIndex('nonunique')">
+            <ac-icon [name]="reindexingMode() === 'nonunique' ? 'loader-circle' : 'zap'" [spin]="reindexingMode() === 'nonunique'" />
+            <span i18n="@@cardref.releases.syncIndexFastNow">Mettre à jour l'index rapide (v{{ latestRel() }})</span>
+          </button>
+          <button type="button" class="ac-button ac-button--secondary" [disabled]="reindexing()" (click)="syncSearchIndex('full')">
+            <ac-icon [name]="reindexingMode() === 'full' ? 'loader-circle' : 'refresh-cw'" [spin]="reindexingMode() === 'full'" />
             <span i18n="@@cardref.releases.syncIndexNow">Reconstruire l'index complet (v{{ latestRel() }})</span>
           </button>
         </div>
@@ -295,11 +310,16 @@
                     {{ statusLabel(r.status) }}
                   </span>
                   @if (r.status === 'Published') {
-                    @if (fullBuildByRelease().get(r.version); as idxBuild) {
+                    @if (latestBuildByRelease().get(r.version); as idxBuild) {
+                      @let isFull = isFullIndexBuild(idxBuild);
                       @if (idxBuild.status === 'Queued' || idxBuild.status === 'Building') {
                         <ng-template #runningBuildBadge>
                           <ac-icon name="loader-circle" [size]="14" [spin]="true" />
-                          <ng-container i18n="@@cardref.releases.indexBuildRunning">Index complet…</ng-container>
+                          @if (isFull) {
+                            <ng-container i18n="@@cardref.releases.indexBuildRunning">Index complet…</ng-container>
+                          } @else {
+                            <ng-container i18n="@@cardref.releases.indexBuildRunningFast">Index rapide…</ng-container>
+                          }
                         </ng-template>
                         <span> </span>
                         @if (canAccessIndex()) {
@@ -317,7 +337,11 @@
                         }
                       } @else if (idxBuild.status === 'Failed') {
                         <ng-template #failedBuildBadge>
-                          <ng-container i18n="@@cardref.releases.indexBuildFailed">Index complet en échec</ng-container>
+                          @if (isFull) {
+                            <ng-container i18n="@@cardref.releases.indexBuildFailed">Index complet en échec</ng-container>
+                          } @else {
+                            <ng-container i18n="@@cardref.releases.indexBuildFailedFast">Index rapide en échec</ng-container>
+                          }
                         </ng-template>
                         <span> </span>
                         @if (canAccessIndex()) {

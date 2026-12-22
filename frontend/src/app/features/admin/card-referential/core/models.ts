@@ -90,9 +90,23 @@ export interface SearchIndexBuildSummary {
   error?: string | null;
 }
 
+export interface SearchIndexLiveSync {
+  enabled: boolean;
+  requestedAt?: string | null;
+  completedAt?: string | null;
+  pendingSince?: string | null;
+  pending?: boolean;
+  attempts?: number;
+  maxAttempts?: number;
+  nextRetryAt?: string | null;
+  lastError?: string | null;
+  lastSucceededAt?: string | null;
+}
+
 export interface SearchIndexListResponse {
   archiveUrl?: string | null;
   nonUniqueArchiveUrl?: string | null;
+  liveSync?: SearchIndexLiveSync | null;
   builds: SearchIndexBuildSummary[];
 }
 

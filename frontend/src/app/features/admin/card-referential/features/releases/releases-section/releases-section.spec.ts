@@ -238,38 +238,46 @@ describe('ReleasesSection', () => {
     expect(comp.safeTagUrl(5)).toBeNull();
   });
 
-  it('shows 1/2 release step and 2/2 full index step with log link and failed table badge', async () => {
+  it('shows 1/2 release step and 2/2 fast index step with log link and failed table badge', async () => {
     releasesSig.set([{ version: 10, status: 'Publishing' } as ReleaseSummary]);
     const fixture = TestBed.createComponent(ReleasesSection);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('1/2');
-    expect(fixture.nativeElement.textContent).toContain('Uniques incluses');
+    expect(fixture.nativeElement.textContent).toContain('mise à jour rapide');
 
     releasesSig.set([
       { version: 10, status: 'Published', notes: '', actor: 'alice', createdAt: '2026-01-01T00:00:00Z', publishedAt: '2026-01-01T00:01:00Z', changeCount: 1, commitSha: 'abcdef123456' } as ReleaseSummary,
     ]);
-    indexBuildsSig.set([{ id: 42, status: 'Building', mode: 'Full', releaseVersion: 10 } as SearchIndexBuildSummary]);
+    indexBuildsSig.set([{ id: 42, status: 'Building', mode: 'NonUnique', releaseVersion: 10 } as SearchIndexBuildSummary]);
     fixture.detectChanges();
     const runningText = fixture.nativeElement.textContent as string;
     expect(runningText).toContain('2/2');
     expect(runningText).toContain('n°42');
+    expect(runningText).toContain('Index rapide…');
     const links = Array.from(fixture.nativeElement.querySelectorAll('a') as NodeListOf<HTMLAnchorElement>).map((a) => a.getAttribute('href'));
     expect(links.some((h) => h?.includes('/admin/cardref/index') && h.includes('build=42'))).toBe(true);
 
-    indexBuildsSig.set([{ id: 42, status: 'Failed', mode: 'Full', releaseVersion: 10, error: 'boom' } as SearchIndexBuildSummary]);
+    indexBuildsSig.set([{ id: 42, status: 'Failed', mode: 'NonUnique', releaseVersion: 10, error: 'boom' } as SearchIndexBuildSummary]);
     fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Index rapide en échec');
     expect(fixture.nativeElement.querySelector('.ac-badge--red[href*="build=42"]')).not.toBeNull();
   });
 
-  it('triggers a confirmed full rebuild from syncSearchIndex', async () => {
+  it('triggers a fast rebuild without confirm and a confirmed full rebuild from syncSearchIndex', async () => {
+    createSearchIndexBuild.mockResolvedValueOnce({ id: 76, releaseVersion: 1, mode: 'NonUnique', status: 'Queued' });
     createSearchIndexBuild.mockResolvedValueOnce({ id: 77, releaseVersion: 1, mode: 'Full', status: 'Queued' });
     const fixture = TestBed.createComponent(ReleasesSection);
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const comp = fixture.componentInstance as unknown as { syncSearchIndex: () => Promise<void> };
-    await comp.syncSearchIndex();
+    const comp = fixture.componentInstance as unknown as {
+      syncSearchIndex: (mode?: 'nonunique' | 'full') => Promise<void>;
+    };
+    await comp.syncSearchIndex('nonunique');
+    expect(confirmAsk).not.toHaveBeenCalled();
+    expect(createSearchIndexBuild).toHaveBeenCalledWith({ mode: 'nonunique', releaseVersion: 1 });
 
+    await comp.syncSearchIndex('full');
     expect(confirmAsk).toHaveBeenCalledTimes(1);
     expect(createSearchIndexBuild).toHaveBeenCalledWith({ mode: 'full', releaseVersion: 1 });
   });

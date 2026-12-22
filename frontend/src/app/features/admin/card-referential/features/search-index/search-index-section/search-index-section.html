@@ -6,7 +6,7 @@
         <ng-container i18n="@@cardref.index.title">Référentiel · Index de recherche</ng-container>
       </h1>
       <p class="ac-page-header__subtitle" i18n="@@cardref.index.subtitle">
-        Instantanés de l'index de recherche construits à partir d'une release CardsData publiée (rapide non-uniques ou complet avec toutes les Uniques) et déposés dans le bucket public.
+        Synchronisation rapide automatique (en direct et à chaque release CardsData) et reconstruction complète manuelle des ~5,45 M d'Uniques quand nécessaire.
       </p>
     </div>
     <ac-referential-header-actions [historyParams]="null" [showReleases]="true" />
@@ -151,15 +151,56 @@
             </a>
           }
         </p>
+        @if (lastOkIsFast()) {
+          @if (lastFullOk(); as fullOk) {
+            <p class="ac-text-small ac-text-muted cr-no-margin">
+              <span i18n="@@cardref.index.lastFullBuild">
+                Dernière reconstruction complète : n°{{ fullOk.id }} (release v{{ fullOk.releaseVersion }}, le {{ formatDate(fullOk.finishedAt) }})
+              </span>
+              @if (safeFullArchiveUrl(); as fullUrl) {
+                <span> · </span>
+                <a [href]="fullUrl" target="_blank" rel="noopener noreferrer">
+                  <ac-icon name="external-link" [size]="14" />
+                  <ng-container i18n="@@cardref.index.archiveFull">Archive complète (avec Uniques)</ng-container>
+                </a>
+              }
+            </p>
+          } @else {
+            <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.index.noFullBuildYet">
+              Aucune reconstruction complète effectuée par CardApi pour l'instant.
+            </p>
+          }
+        }
       } @else {
         <p class="ac-text-small ac-text-muted cr-no-margin" i18n="@@cardref.index.never">Aucun index construit par CardApi pour l'instant.</p>
+      }
+      @if (liveSync(); as live) {
+        @if (live.enabled) {
+          <p class="ac-text-small ac-text-muted cr-no-margin">
+            @if (live.pending) {
+              <ng-container i18n="@@cardref.index.liveSyncPending">Synchro rapide en direct : mise à jour en attente…</ng-container>
+            } @else if (live.lastSucceededAt) {
+              <ng-container i18n="@@cardref.index.liveSyncLastOk">Synchro rapide en direct : active (dernière réussite le {{ formatDate(live.lastSucceededAt) }}).</ng-container>
+            } @else {
+              <ng-container i18n="@@cardref.index.liveSyncActive">Synchro rapide en direct : active.</ng-container>
+            }
+          </p>
+          @if (live.lastError) {
+            <div class="ac-notice ac-notice--warning" role="status">
+              <ac-icon name="circle-alert" />
+              <div>
+                <p class="cr-no-margin" i18n="@@cardref.index.liveSyncError">Dernière erreur de synchro en direct : {{ live.lastError }}</p>
+              </div>
+            </div>
+          }
+        }
       }
       @if (indexBehind()) {
         <div class="ac-notice ac-notice--warning" role="status">
           <ac-icon name="circle-alert" />
           <div>
             <p class="cr-no-margin" i18n="@@cardref.index.behind">
-              Le dernier instantané complet de l'index vient de la release v{{ lastFullOk()?.releaseVersion ?? 0 }} alors que la dernière release est la v{{ latestReleaseVersion() }}. Les éditions publiées des non-uniques sont déjà synchronisées en direct ; lancez une reconstruction complète pour aligner les Uniques et l'instantané CardsData.
+              La dernière construction publiée de l'index vient de la release v{{ lastOk()?.releaseVersion ?? 0 }} alors que la dernière release est la v{{ latestReleaseVersion() }}. Lancez une mise à jour rapide pour resynchroniser (ou une reconstruction complète en cas de changement structurel sur des Uniques).
             </p>
           </div>
         </div>
@@ -167,11 +208,25 @@
 
       <div class="ac-notice" role="status">
         <ac-icon name="info" />
-        <div>
-          <p class="ac-notice__title" i18n="@@cardref.index.restartTitle">Synchro en direct, instantanés et reconstruction complète</p>
-          <p class="cr-no-margin" i18n="@@cardref.index.restartText">
-            Enregistrer ou publier une carte non-unique la synchronise en direct dans la recherche depuis CardApi (en quelques secondes, rechargée à chaud par uniques-search-api, sans release ni redémarrage). Les constructions ci-dessous sont des instantanés d'une release CardsData : la rapide réindexe seulement les non-uniques, la complète (plusieurs minutes) reconstruit aussi toutes les Uniques. Les changements d'Uniques n'atteignent la recherche que par une reconstruction complète.
-          </p>
+        <div class="ac-stack ac-stack--sm">
+          <div>
+            <p class="ac-notice__title" i18n="@@cardref.index.fastModeTitle">Synchro rapide (automatique)</p>
+            <p class="cr-no-margin" i18n="@@cardref.index.fastModeText">
+              Lancée automatiquement en quelques secondes à chaque édition publiée (synchro en direct) et à chaque release CardsData, sans redémarrage. Elle met à jour toutes les cartes non-uniques ainsi que les métadonnées et textes des Uniques (textes des fragments d'effets, noms et sous-types de familles, sets, artistes, statuts banni / suspendu / erraté).
+            </p>
+          </div>
+          <div>
+            <p class="ac-notice__title" i18n="@@cardref.index.fullCasesTitle">Quand lancer une reconstruction complète ?</p>
+            <p class="cr-no-margin" i18n="@@cardref.index.fullCasesIntro">
+              La reconstruction complète n'est jamais lancée automatiquement (plusieurs minutes : elle réindexe les ~5,45 M d'Uniques). Lancez-la manuellement uniquement dans les cas suivants :
+            </p>
+            <ul class="cr-index-cases">
+              <li i18n="@@cardref.index.fullCaseAddRemove">Ajout ou suppression de cartes Uniques (nouveau set d'Uniques ou import).</li>
+              <li i18n="@@cardref.index.fullCaseStructure">Modification des statistiques (coûts, puissances), de la faction, du set ou de la famille d'une carte Unique.</li>
+              <li i18n="@@cardref.index.fullCaseEffects">Modification de la liste des fragments d'effets (idGd) d'une carte Unique (ajout, suppression ou remplacement d'un fragment ; modifier uniquement le texte d'un fragment existant est couvert par la synchro rapide).</li>
+              <li i18n="@@cardref.index.fullCaseRecovery">Régénération complète après un incident ou un changement de format de l'index binaire.</li>
+            </ul>
+          </div>
         </div>
       </div>
 
@@ -213,7 +268,7 @@
           <div class="ac-row ac-row--wrap">
             <button type="button" class="ac-button" [disabled]="submitting()" (click)="triggerBuild('nonunique')">
               <ac-icon [name]="submittingMode() === 'nonunique' ? 'loader-circle' : 'zap'" [spin]="submittingMode() === 'nonunique'" />
-              <ng-container i18n="@@cardref.index.buildFast">Mise à jour rapide (non-uniques)</ng-container>
+              <ng-container i18n="@@cardref.index.buildFast">Mise à jour rapide (overlay)</ng-container>
             </button>
             <button type="button" class="ac-button ac-button--secondary" [disabled]="submitting()" (click)="triggerBuild('full')">
               <ac-icon [name]="submittingMode() === 'full' ? 'loader-circle' : 'refresh-cw'" [spin]="submittingMode() === 'full'" />

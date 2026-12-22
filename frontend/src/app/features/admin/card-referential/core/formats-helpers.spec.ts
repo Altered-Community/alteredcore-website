@@ -98,15 +98,17 @@ describe('formats-helpers', () => {
     expect(computeIndexBehind([{ status: 'Published', version: 11 }], builds)).toBe(false);
     expect(computeIndexBehind([{ status: 'Published', version: 12 }], [...builds, { id: 10, status: 'Building', releaseVersion: 12, mode: 'Full' }])).toBe(false);
 
-    // A NonUnique-only build does not satisfy the full index requirement.
+    // A NonUnique-only build satisfies the release freshness check while keeping latestPublishedFullBuild separate.
     const withFast12 = [...builds, { id: 11, status: 'Published', releaseVersion: 12, mode: 'NonUnique' }];
     expect(latestPublishedBuild(withFast12)?.id).toBe(11);
     expect(latestPublishedFullBuild(withFast12)?.id).toBe(7);
-    expect(computeIndexBehind([{ status: 'Published', version: 12 }], withFast12)).toBe(true);
+    expect(computeIndexBehind([{ status: 'Published', version: 12 }], withFast12)).toBe(false);
+    expect(computeIndexBehind([{ status: 'Published', version: 13 }], withFast12)).toBe(true);
     expect(isFullIndexBuild({ mode: 'Full' })).toBe(true);
     expect(isFullIndexBuild({})).toBe(true);
     expect(isFullIndexBuild({ mode: 'NonUnique' })).toBe(false);
     expect(fullIndexConfirmOptions(12).message).toContain('v12');
+    expect(fullIndexConfirmOptions(12).message).toContain('idGd');
     expect(fullIndexConfirmOptions(null).message).not.toContain('vnull');
   });
 
