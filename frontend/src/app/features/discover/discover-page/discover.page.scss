@@ -1,0 +1,175 @@
+/*
+ * Discover page shell & Play / Project / Join sections.
+ * Layout only: every value comes from the design system.
+ */
+@use '../discover-shared' as shared;
+
+.discover { padding-bottom: var(--ac-space-10); }
+
+@include shared.section-panel;
+@include shared.section-aside;
+@include shared.lead;
+
+.discover-toc__outs,
+.discover-track__steps,
+.discover-project__list { @include shared.list-reset; }
+
+.discover-track,
+.discover-project__list--shipped li { @include shared.surface-card; }
+
+.discover-track__title,
+.discover-project__title,
+.discover-join__title {
+  font: var(--ac-font-body-strong);
+  font-size: var(--ac-font-size-prose);
+  margin: 0;
+}
+
+/* Header strip */
+.discover-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ac-space-1) var(--ac-space-5);
+  padding: var(--ac-space-6) 0 var(--ac-space-5);
+  border-bottom: 1px solid var(--ac-color-border);
+}
+.discover-header__title {
+  @include shared.display-font;
+  margin: 0;
+}
+
+/* Body: contents + panels */
+.discover-body {
+  display: flex;
+  flex-flow: column;
+  gap: var(--ac-space-4);
+  padding: var(--ac-space-6) 0 var(--ac-space-8);
+}
+.discover-content {
+  display: flex;
+  flex-flow: column;
+  gap: var(--ac-space-6);
+  min-width: 0;
+  flex: 1;
+}
+
+/* Contents */
+.discover-toc__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--ac-control-md);
+  padding: 0 var(--ac-space-4);
+  font: var(--ac-font-body-strong);
+  color: var(--ac-color-text);
+  background: var(--ac-color-surface);
+  border: 1px solid var(--ac-color-border);
+  border-radius: var(--ac-radius-card);
+  cursor: pointer;
+}
+.discover-toc__toggle[aria-expanded='true'] ::ng-deep .ac-icon { transform: rotate(180deg); }
+.discover-toc__panel { display: none; margin-top: var(--ac-space-2); }
+.discover-toc__toggle[aria-expanded='true'] + .discover-toc__panel { display: block; }
+.discover-toc__outs { display: flex; flex-flow: column; gap: var(--ac-space-2); }
+.discover-toc__out {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  font: var(--ac-font-body);
+  font-weight: 700;
+  color: var(--ac-color-link);
+  text-decoration: none;
+}
+
+/* Ways to play */
+.discover-tracks { display: grid; gap: var(--ac-space-4); align-items: stretch; }
+.discover-track { position: relative; display: flex; flex-flow: column; gap: var(--ac-space-3); padding: var(--ac-space-5); }
+.discover-track__main { display: flex; flex-flow: column; gap: var(--ac-space-3); }
+.discover-track__steps { display: flex; flex-flow: column; gap: var(--ac-space-3); counter-reset: step; }
+.discover-track__steps li {
+  @include shared.body-copy;
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: var(--ac-space-6) 1fr;
+  gap: var(--ac-space-3);
+  align-items: start;
+}
+.discover-track__steps li::before {
+  @include shared.step-badge;
+  content: counter(step);
+  border: 1px solid var(--ac-color-primary);
+  background: var(--ac-color-surface);
+  color: var(--ac-color-primary);
+}
+.discover-track--primary .discover-track__steps li::before { background: var(--ac-color-primary); color: var(--ac-color-on-primary); }
+.discover-track__note { font: var(--ac-font-caption); font-weight: 500; color: var(--ac-color-text-muted); margin: 0; }
+.discover-track ::ng-deep .discover-track__cta { margin-top: auto; width: 100%; white-space: normal; text-align: center; }
+.discover-track__badge { margin-top: auto; align-self: center; line-height: 0; border-radius: var(--ac-radius-md); }
+.discover-track__badge img { display: block; max-width: 100%; height: auto; }
+
+/* Who runs Altered now */
+.discover-project { display: grid; gap: var(--ac-space-6); margin-bottom: var(--ac-space-5); }
+.discover-project__title { margin-bottom: var(--ac-space-3); }
+.discover-project__list { display: flex; flex-flow: column; gap: var(--ac-space-2); }
+.discover-project__list li {
+  display: grid;
+  grid-template-columns: var(--ac-space-5) 1fr;
+  gap: var(--ac-space-3);
+  align-items: start;
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border-radius: var(--ac-radius-lg);
+  font: var(--ac-font-body);
+  font-weight: 500;
+}
+.discover-project__list ::ng-deep .ac-icon { margin-top: var(--ac-space-0-5); }
+.discover-project__list--shipped ::ng-deep .ac-icon { color: var(--ac-color-success); }
+.discover-project__list--wip li { background: transparent; border: 1px dashed var(--ac-color-border-dashed); color: var(--ac-color-text-2); }
+.discover-project__list--wip ::ng-deep .ac-icon { color: var(--ac-color-text-muted); }
+.discover-project__updated {
+  @include shared.muted-small;
+  margin: var(--ac-space-3) 0 0;
+}
+.discover-project__horizon { margin: var(--ac-space-4) 0 0; font: var(--ac-font-body); font-weight: 500; line-height: 1.6; color: var(--ac-color-text-2); }
+
+/* Join */
+.discover-join { display: grid; gap: var(--ac-space-4); }
+.discover-join__card { display: flex; flex-flow: column; }
+.discover-join__art { aspect-ratio: 16 / 9; overflow: hidden; background: var(--ac-color-track); }
+.discover-join__art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+}
+.discover-join__body { display: flex; flex: 1; flex-flow: column; gap: var(--ac-space-2); padding: var(--ac-space-4); }
+.discover-join__text { font: var(--ac-font-body); line-height: 1.6; color: var(--ac-color-text-2); margin: 0; }
+.discover-join__actions { display: flex; flex-wrap: wrap; gap: var(--ac-space-2); margin-top: auto; padding-top: var(--ac-space-3); }
+
+@media (hover: hover) {
+  .discover-toc__out:hover { text-decoration: underline; }
+}
+
+@media (min-width: 768px) {
+  .discover-toc {
+    position: sticky;
+    top: var(--ac-sticky-top);
+    z-index: var(--ac-z-sticky);
+    background: var(--ac-color-bg-app);
+    padding: var(--ac-space-2) 0;
+  }
+  .discover-toc__panel { position: absolute; inset-inline: 0; box-shadow: var(--ac-shadow-e2); }
+  .discover-tracks { grid-template-columns: repeat(2, 1fr); }
+  @include shared.section-aside-md;
+  .discover-join { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media (min-width: 1200px) {
+  .discover-body { flex-flow: row; align-items: flex-start; gap: var(--ac-space-8); }
+  .discover-toc { flex: 0 0 236px; padding: 0; background: none; top: calc(var(--ac-sticky-top) + var(--ac-space-4)); }
+  .discover-toc__toggle { display: none; }
+  .discover-toc__panel { display: block; position: static; margin: 0; box-shadow: none; }
+  .discover-project { grid-template-columns: 1fr 1fr; gap: var(--ac-space-8); }
+}

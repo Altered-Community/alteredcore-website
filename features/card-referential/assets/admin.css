@@ -1,0 +1,99 @@
+/* Admin pages of the card referential: layout only, every value from the design system tokens. */
+
+.cr-admin { max-width: 1200px; }
+
+.cr-search {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto auto;
+    gap: var(--ac-space-3);
+    align-items: end;
+}
+@media (max-width: 767.98px) {
+    .cr-search { grid-template-columns: minmax(0, 1fr); }
+}
+.cr-search .ac-field { margin: 0; }
+/* A search without a second filter: text, checkbox, buttons. */
+.cr-search--text { grid-template-columns: minmax(0, 1fr) auto auto; }
+@media (max-width: 767.98px) {
+    .cr-search--text { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Suggestions under a text field (design-system listbox panel), over what follows. */
+.cr-suggest { position: relative; }
+.cr-suggest > .ac-listbox__panel {
+    position: absolute;
+    top: calc(100% + var(--ac-space-1));
+    left: 0;
+    width: max(100%, 280px);
+}
+
+.cr-align-end { align-items: flex-end; }
+.cr-align-end .ac-field { margin: 0; }
+
+.cr-two-cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: var(--ac-space-4);
+}
+
+.cr-locales td { vertical-align: top; min-width: 16ch; }
+.cr-locales .ac-textarea { min-height: auto; }
+
+.cr-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Changes: one <details> per change, the fields that changed in a table. */
+.cr-changes { display: flex; flex-direction: column; gap: var(--ac-space-2); }
+.cr-change {
+    border: 1px solid var(--ac-color-border);
+    border-radius: var(--ac-radius-md);
+    background: var(--ac-color-surface);
+    padding: var(--ac-space-2) var(--ac-space-3);
+}
+.cr-change > summary {
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ac-space-2);
+    min-height: var(--ac-control-sm);
+}
+.cr-change[open] > summary { margin-bottom: var(--ac-space-2); }
+.cr-change__reason { font-style: italic; color: var(--ac-color-text-2); }
+.cr-change__meta { margin-left: auto; font-size: var(--ac-font-size-small); color: var(--ac-color-text-muted); }
+.cr-diff { table-layout: fixed; width: 100%; }
+.cr-diff th:first-child { width: 28%; }
+.cr-diff td { vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cr-diff__before { color: var(--ac-color-danger); }
+.cr-diff__after { color: var(--ac-color-success); }
+
+.cr-effects { margin: 0 0 var(--ac-space-2); padding-left: var(--ac-space-5); }
+.cr-effects li { margin-bottom: var(--ac-space-1); }
+.cr-effects__part + .cr-effects__part::before { content: " · "; color: var(--ac-color-text-muted); }
+
+.cr-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--ac-space-1) var(--ac-space-4);
+    margin: 0 0 var(--ac-space-3);
+}
+.cr-facts dt { font-weight: 700; color: var(--ac-color-text-2); }
+.cr-facts dd { margin: 0; }
+
+.cr-log {
+    max-height: 60vh;
+    overflow: auto;
+    padding: var(--ac-space-3);
+    border-radius: var(--ac-radius-md);
+    background: var(--ac-color-bg-subtle);
+    font-size: var(--ac-font-size-small);
+    white-space: pre-wrap;
+}
+
+/* Ban lists: the "remove" checkbox column stays narrow. */
+.cr-banlist__remove { width: 1%; white-space: nowrap; text-align: center; }
+
+/* Rules Q&A: one fold per locale (English open). */
+.cr-locale { border: 1px solid var(--ac-color-border); border-radius: var(--ac-radius-sm); padding: var(--ac-space-2) var(--ac-space-3); }
+.cr-locale + .cr-locale { margin-top: var(--ac-space-2); }
+.cr-locale > summary { cursor: pointer; }
+.cr-locale[open] > summary { margin-bottom: var(--ac-space-2); }

@@ -1,0 +1,5 @@
+<span class="unique-card-stage" #stageHost></span>
+@if (snapshot(); as s) {
+  <!-- Transparent copy of the face above it: what the browser's image menu copies or saves. -->
+  <img class="snapshot" [src]="s" alt="" draggable="false" />
+}

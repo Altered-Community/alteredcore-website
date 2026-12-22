@@ -4,7 +4,16 @@ $adminSection   = 'rss';
 require_once __DIR__ . '/includes/header.php';
 
 $db = getDB();
-$id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$id = isset($_GET['id']) && is_scalar($_GET['id']) ? (int)$_GET['id'] : 0;
+
+if ($id === 0 && !adminCanCreate()) {
+    flash('You do not have permission to create RSS feeds.', 'error');
+    redirect(BASE_URL . '/admin/rss');
+}
+if ($id > 0 && !adminCanEdit()) {
+    flash('You do not have permission to edit RSS feeds.', 'error');
+    redirect(BASE_URL . '/admin/rss');
+}
 
 $entry = [
     'id'              => 0,
@@ -42,31 +51,43 @@ $categories = $db->query(q(
 ))->fetchAll();
 
 $errors = [];
+$canPub = adminCanPublish();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (($id === 0 && !adminCanCreate()) || ($id > 0 && !adminCanEdit())) {
+        flash('You do not have permission to save RSS feeds.', 'error');
+        redirect(BASE_URL . '/admin/rss');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
+        $rawCatId = trim(acScalarStr($_POST['category_id'] ?? ''));
         $data = [
-            'name'            => trim($_POST['name']            ?? ''),
-            'url'             => trim($_POST['url']             ?? ''),
-            'url_fr'          => trim($_POST['url_fr']          ?? '') ?: null,
-            'category_id'     => ($_POST['category_id'] ?? '') !== '' ? (int)$_POST['category_id'] : null,
-            'refresh_minutes' => max(5, min(1440, (int)($_POST['refresh_minutes'] ?? 60))),
-            'map_title'       => trim($_POST['map_title']       ?? '') ?: 'title',
-            'map_link'        => trim($_POST['map_link']        ?? '') ?: 'link',
-            'map_description' => trim($_POST['map_description'] ?? '') ?: 'description',
-            'map_image'       => trim($_POST['map_image']       ?? ''),
-            'map_date'        => trim($_POST['map_date']        ?? '') ?: 'pubDate',
-            'is_visible'      => isset($_POST['is_visible']) ? 1 : 0,
-            'sort_order'      => (int)($_POST['sort_order'] ?? 0),
+            'name'            => trim(acScalarStr($_POST['name']            ?? '')),
+            'url'             => trim(acScalarStr($_POST['url']             ?? '')),
+            'url_fr'          => trim(acScalarStr($_POST['url_fr']          ?? '')) ?: null,
+            'category_id'     => $rawCatId !== '' ? (int)$rawCatId : null,
+            'refresh_minutes' => max(5, min(1440, is_scalar($_POST['refresh_minutes'] ?? null) ? (int)$_POST['refresh_minutes'] : 60)),
+            'map_title'       => trim(acScalarStr($_POST['map_title']       ?? '')) ?: 'title',
+            'map_link'        => trim(acScalarStr($_POST['map_link']        ?? '')) ?: 'link',
+            'map_description' => trim(acScalarStr($_POST['map_description'] ?? '')) ?: 'description',
+            'map_image'       => trim(acScalarStr($_POST['map_image']       ?? '')),
+            'map_date'        => trim(acScalarStr($_POST['map_date']        ?? '')) ?: 'pubDate',
+            'is_visible'      => $canPub ? (isset($_POST['is_visible']) ? 1 : 0) : 0,
+            'sort_order'      => max(-32768, min(32767, is_scalar($_POST['sort_order'] ?? null) ? (int)$_POST['sort_order'] : 0)),
         ];
 
         if ($data['name'] === '') $errors[] = 'Name is required.';
-        if ($data['url']  === '' || !filter_var($data['url'], FILTER_VALIDATE_URL)) {
-            $errors[] = 'A valid URL is required.';
+        if ($data['url'] === '' || !adminIsSafeHttpUrl($data['url'])) {
+            $errors[] = 'A valid http(s) URL with a valid host is required.';
         }
-        if ($data['url_fr'] !== null && !filter_var($data['url_fr'], FILTER_VALIDATE_URL)) {
-            $errors[] = 'French feed URL is not a valid URL.';
+        if ($data['url_fr'] !== null && !adminIsSafeHttpUrl($data['url_fr'])) {
+            $errors[] = 'French feed URL must be a valid http(s) URL with a valid host.';
+        }
+        // Strict XML element/QName validation for map_* fields to prevent XPath injection (ADM-009).
+        foreach (['map_title' => 'Title field', 'map_link' => 'Link field', 'map_description' => 'Description field', 'map_image' => 'Image field', 'map_date' => 'Date field'] as $mk => $mlabel) {
+            if (!preg_match('/^[a-zA-Z0-9_:-]{0,64}$/', $data[$mk])) {
+                $errors[] = $mlabel . ' contains invalid characters (allowed: letters, digits, _, :, -, max 64 chars).';
+            }
         }
 
         if (empty($errors)) {
@@ -215,9 +236,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <h6 class="fw-bold mb-3">Settings</h6>
         <div class="form-check">
             <input class="form-check-input" type="checkbox" name="is_visible" id="is_visible"
-                   value="1" <?= $entry['is_visible'] ? 'checked' : '' ?>>
+                   value="1" <?= ($canPub && $entry['is_visible']) ? 'checked' : '' ?> <?= $canPub ? '' : 'disabled' ?>>
             <label class="form-check-label fw-semibold" for="is_visible">Visible</label>
-            <div class="form-text">Hidden feeds are not merged into public news listings.</div>
+            <div class="form-text">
+                <?= $canPub ? 'Hidden feeds are not merged into public news listings.' : 'Requires <em>Can publish</em> permission.' ?>
+            </div>
         </div>
     </div>
 

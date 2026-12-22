@@ -1,0 +1,32 @@
+@if (unique()) {
+  <ac-unique-card
+    [card]="card()"
+    [locale]="effectiveLocale()"
+    [flavorText]="flavorText()"
+    [eager]="eager()"
+    [decorative]="decorative()"
+    [snapshotEnabled]="snapshotEnabled()"
+  />
+} @else if (renderedCard(); as renderData) {
+  <ac-rendered-card
+    [card]="renderData"
+    [commonCard]="resolvedCommonCard()"
+    [locale]="effectiveLocale()"
+    [eager]="eager()"
+    [decorative]="decorative()"
+  />
+} @else {
+  <ac-card-art
+    [reference]="effectiveRef()"
+    [locale]="effectiveLocale()"
+    [faction]="card().faction?.code"
+    [sources]="sources()"
+    [position]="position()"
+    [hasCommunityImages]="isOwnPrint() ? !!card().hasCommunityImages : false"
+    [imageVersion]="isOwnPrint() ? (card().imageVersion ?? 0) : 0"
+    [eager]="eager()"
+    [neutral]="neutral()"
+    (imageLoaded)="onArtLoaded()"
+    (imageMissing)="onArtMissing()"
+  />
+}

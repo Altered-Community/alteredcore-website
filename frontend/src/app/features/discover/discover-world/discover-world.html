@@ -1,0 +1,137 @@
+<div class="discover-world" id="discover-world">
+  <p class="discover-lead">{{ t('world.lead') }}</p>
+
+  <div class="discover-chips" role="tablist" [attr.aria-label]="t('world.chips.label')">
+    <button
+      type="button"
+      class="discover-chip"
+      role="tab"
+      id="world-tab-intro"
+      aria-controls="world-panel-intro"
+      [attr.aria-selected]="selectedFaction() === 'intro' ? 'true' : 'false'"
+      [tabindex]="selectedFaction() === 'intro' ? 0 : -1"
+      data-faction="intro"
+      (click)="selectFaction('intro')"
+      (keydown)="onFactionTabKeydown($event, 0)"
+    >
+      <span class="discover-chip__icon" aria-hidden="true"><ac-icon name="fa-kit fa-ext-coreset" /></span>
+      <span class="discover-chip__name">{{ t('world.intro.name') }}</span>
+    </button>
+    @for (f of factions; track f.slug) {
+      <button
+        type="button"
+        class="discover-chip"
+        role="tab"
+        [id]="'world-tab-' + f.slug"
+        [attr.aria-controls]="'world-panel-' + f.slug"
+        [attr.aria-selected]="selectedFaction() === f.slug ? 'true' : 'false'"
+        [tabindex]="selectedFaction() === f.slug ? 0 : -1"
+        [attr.data-faction]="f.slug"
+        (click)="selectFaction(f.slug)"
+        (keydown)="onFactionTabKeydown($event, $index + 1)"
+      >
+        <img class="discover-chip__logo" [src]="factionLogoSrc(f.marker)" alt="" width="32" height="32" />
+        <span class="discover-chip__name">{{ t('world.faction.' + f.code + '.name') }}</span>
+      </button>
+    }
+  </div>
+
+  <div
+    class="discover-faction"
+    role="tabpanel"
+    id="world-panel-intro"
+    aria-labelledby="world-tab-intro"
+    data-faction="intro"
+    [hidden]="selectedFaction() !== 'intro'"
+  >
+    <div class="discover-faction__text">
+      @for (b of introBlocks; track b) {
+        <h3 class="discover-faction__label">{{ t('world.intro.' + b + '.title') }}</h3>
+        <p class="discover-faction__copy">{{ t('world.intro.' + b + '.body') }}</p>
+      }
+    </div>
+    <figure class="discover-set" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()" (focusin)="pauseCarousel()" (focusout)="onContainerFocusOut($event)">
+      <img
+        class="discover-set__img"
+        [class.is-changing]="setArtChanging()"
+        [src]="setArt().src"
+        [alt]="setArt().alt"
+        (load)="onSetArtLoad()"
+        (error)="onSetArtLoad()"
+      />
+      <figcaption class="discover-set__caption">{{ setArt().name }}</figcaption>
+    </figure>
+  </div>
+
+  @for (f of factions; track f.slug) {
+    <div
+      class="discover-faction"
+      role="tabpanel"
+      [id]="'world-panel-' + f.slug"
+      [attr.aria-labelledby]="'world-tab-' + f.slug"
+      [attr.data-faction]="f.slug"
+      [attr.data-code]="f.marker"
+      [hidden]="selectedFaction() !== f.slug"
+    >
+      <div class="discover-faction__text">
+        <h3 class="discover-faction__name">{{ t('world.faction.' + f.code + '.name') }}</h3>
+        <p class="discover-faction__label">{{ t('world.label.lore') }}</p>
+        <p class="discover-faction__copy">{{ t('world.faction.' + f.code + '.lore') }}</p>
+        <p class="discover-faction__label">{{ t('world.label.play') }}</p>
+        <p class="discover-faction__copy">{{ t('world.faction.' + f.code + '.play') }}</p>
+        <ac-feature-link
+          path="/pages/cards"
+          [queryParams]="{ 'faction[]': f.marker }"
+          linkClass="discover-faction__link"
+          fallbackTag="span"
+        >
+          {{ factionLinkLabel(f.code, f.slug) }} <ac-icon name="arrow-right" [size]="14" />
+        </ac-feature-link>
+      </div>
+      <div class="discover-faction__art" (mouseenter)="pauseCarousel()" (mouseleave)="resumeCarousel()" (focusin)="pauseCarousel()" (focusout)="onContainerFocusOut($event)">
+        @let pair = factionArt(f.marker);
+        <figure class="discover-art" data-slot="hero">
+          <div class="discover-art__frame" [class.ac-skeleton]="!pair.hero.loaded">
+            @if (pair.hero.art; as hero) {
+              <img
+                class="discover-art__img"
+                [class.is-changing]="pair.hero.changing"
+                [src]="hero.src"
+                [alt]="hero.alt"
+                (load)="onFactionImgLoad(f.marker, 'hero')"
+                (error)="onFactionImgLoad(f.marker, 'hero')"
+              />
+            }
+          </div>
+          <figcaption class="discover-art__credit">{{ pair.hero.art?.credit || '' }}</figcaption>
+        </figure>
+        <figure class="discover-art" data-slot="card">
+          <div class="discover-art__frame" [class.ac-skeleton]="!pair.card.loaded">
+            @if (pair.card.art; as card) {
+              <img
+                class="discover-art__img"
+                [class.is-changing]="pair.card.changing"
+                [src]="card.src"
+                [alt]="card.alt"
+                (load)="onFactionImgLoad(f.marker, 'card')"
+                (error)="onFactionImgLoad(f.marker, 'card')"
+              />
+            }
+          </div>
+          <figcaption class="discover-art__credit">{{ pair.card.art?.credit || '' }}</figcaption>
+        </figure>
+      </div>
+    </div>
+  }
+
+  <p class="discover-world__human">{{ t('world.human') }}</p>
+
+  <p class="discover-world__links">
+    <ac-feature-link path="/pages/cards" linkClass="discover-world__link" fallbackTag="span">
+      {{ t('world.links.browse') }} <ac-icon name="arrow-right" [size]="14" />
+    </ac-feature-link>
+    <a class="discover-world__link" href="https://alteredtcg.wiki.gg/" target="_blank" rel="noopener noreferrer">
+      {{ t('world.links.wiki') }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ t('toc.external') }})</span>
+    </a>
+  </p>
+</div>

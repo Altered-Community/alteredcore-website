@@ -19,17 +19,15 @@ define('ENCRYPTION_KEY',   'stack-dev-encryption-key-not-secret');
 
 define('SHOW_NEWSLETTER', true);   // as in production; without Listmonk it fills the local newsletter_sub table
 define('COLLECTION_MODE', true);
-define('API_RESPONSE_DEBUG', false);
 define('STORE_KC_USER_DATA', true);
 define('LOCAL_ALLOW_REGISTER', false);
-define('TINYMCE_API_KEY', '');
 define('GITHUB_APP_ID',              '');
 define('GITHUB_APP_INSTALLATION_ID', '');
 define('GITHUB_APP_PRIVATE_KEY', '');
-define('GITHUB_REPO', 'owner/community-feedback');
+define('GITHUB_REPO', 'Altered-Community/community-feedback');
 
-// Cards, Uniques search and CDN stay on production (read-only). Decks run locally; SPA plugins
-// reach them through the site's relay (/api/v1/services/decks), never directly.
+// Cards, Uniques search and CDN stay on production (read-only). Decks run locally; Re:Builder SPA
+// reaches them through the site's relay (/api/v1/services/decks), never directly.
 define('CARDS_API_URL',        'https://cards.alteredcore.org');
 define('UNIQUES_API_URL',      'https://search.altered.re');
 define('DECKS_API_URL',        'http://decks-api:80');
@@ -40,7 +38,6 @@ define('CDN_URL',              'https://cdn.alteredcore.org');
 if (!defined('OWNERSHIP_API_URL')) define('OWNERSHIP_API_URL', 'http://ownership:8080');
 define('OWNERSHIP_WEB_URL',    '');
 define('COLLECTION_API_URL',   'http://ownership:8080');
-define('COLLECTION_USE_API',   false);
 
 define('BASE_URL', '');
 define('SITE_NAME', 'AlteredCore');

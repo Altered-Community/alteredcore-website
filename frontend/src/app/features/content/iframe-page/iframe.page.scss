@@ -1,0 +1,84 @@
+:host {
+  display: block;
+}
+
+.iframe-skeleton {
+  height: 420px;
+}
+
+.iframe-shell {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: calc(100dvh - var(--ac-header-height, 64px));
+  min-height: 75dvh;
+}
+
+.iframe-shell--contained {
+  max-width: var(--ac-page-max-width-wide);
+  margin: 0 auto;
+  padding: var(--ac-space-4);
+}
+
+.iframe-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-1-5) var(--ac-space-4);
+  background: var(--ac-color-surface);
+  border-bottom: 1px solid var(--ac-color-border);
+  font: var(--ac-font-small);
+  color: var(--ac-color-text-muted);
+}
+
+.iframe-bar__url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ac-color-text-muted);
+}
+
+.iframe-bar__link {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+  min-height: var(--ac-hit-min);
+  padding-inline: var(--ac-space-2);
+  color: var(--ac-color-link);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .iframe-bar__link:hover {
+    text-decoration: underline;
+  }
+}
+
+.iframe-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.iframe-wrap iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.iframe-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ac-space-2);
+  background: var(--ac-color-bg-app);
+  color: var(--ac-color-text-muted);
+}

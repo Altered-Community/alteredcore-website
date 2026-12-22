@@ -1,0 +1,21 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+  flex-shrink: 0;
+}
+:host(.dense) {
+  gap: 3px;
+}
+:host(.dense) ac-badge {
+  padding: 0 4px;
+  font-size: var(--ac-font-size-micro);
+}
+img {
+  height: 13px;
+  width: auto;
+  display: block;
+}
+:host(.dense) img {
+  height: 9px;
+}

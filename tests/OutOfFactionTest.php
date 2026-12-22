@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../plugins/core-altered-cards/includes/out-of-faction.php';
+require_once __DIR__ . '/../features/cards/includes/out-of-faction.php';
 
 assertSame(true, cacIsOutOfFaction(['cardReference' => 'ALT_CORE_B_AX_04_R2', 'faction' => 'BR']), 'R2: the rare of another faction');
 assertSame(true, cacIsOutOfFaction(['reference' => 'ALT_EOLE_A_AX_104_R2']), 'an R2 without its faction');

@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../plugins/core-altered-cards/includes/collection-query.php';
+require_once __DIR__ . '/../features/cards/includes/collection-query.php';
 
 // Every value of a list filter reaches the collection API, in its array form; several card types stay with the proxy.
 assertSame(
@@ -10,7 +10,8 @@ assertSame(
     ]),
     'list filters keep every value'
 );
-assertSame('faction[]=AX&name=Red%20Axiom', cacCollectionQuery(['faction' => 'AX', 'name' => 'Red Axiom', 'rarity' => ['']]), 'a single value, empty values dropped');
+assertSame('faction[]=AX', cacCollectionQuery(['faction' => 'AX', 'name' => 'Red Axiom', 'rarity' => ['']]), 'name is kept local for case/accent-insensitive matching; empty values dropped');
+assertSame('Red Axiom', cacPlanCollectionQuery(['faction' => 'AX', 'name' => '  Red Axiom  '])['localName'], 'trimmed name is recorded in localName');
 assertSame('mainCost[gte]=1&mainCost[lte]=3', cacCollectionQuery(['mainCost' => ['gte' => '1', 'lte' => '3', 'eq' => '2']]), 'cost range');
 assertSame('', cacCollectionQuery([]), 'no filter');
 assertSame('cardType[]=SPELL', cacCollectionQuery(['cardType' => ['SPELL', '']]), 'one card type goes to the API');

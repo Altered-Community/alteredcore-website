@@ -23,7 +23,7 @@ test('the homepage newsletter field is empty, and the account address subscribes
   expect(await visibleText(page)).not.toContain(EMAIL);
 
   await page.locator('button[name="nl_use_account"]').click();
-  await expect(page.getByRole('alert')).toContainText(/Subscription confirmed|already subscribed|Inscription confirmée|déjà inscrite/);
+  await expect(page.locator('.home-newsletter [role="status"], .home-newsletter [role="alert"]')).toContainText(/Subscription confirmed|already subscribed|Inscription confirmée|déjà inscrite/);
 });
 
 test('the account menu and page show the address masked, in full in a tooltip', async ({ page }, testInfo) => {
@@ -39,10 +39,15 @@ test('the account menu and page show the address masked, in full in a tooltip', 
   await expect(tooltip).toHaveText(EMAIL);
   await evidence(page, testInfo, 'account-page');
 
-  await page.locator('#azAccountBtn').click();
-  const menuMasked = page.locator('#azAccountMenu .ac-masked');
+  await page.locator('.az-account-btn').click();
+  const menuMasked = page.locator('.az-account-menu .ac-masked');
   await expect(menuMasked).toContainText('a•••@example.test');
-  await menuMasked.focus();
+  await expect(menuMasked.locator('.ac-tooltip')).toBeHidden();
+  // Move focus with the keyboard so :focus-visible triggers (WCAG 1.4.13; programmatic .focus() after a click does not).
+  await expect(page.locator('.az-account-menu .az-am-close')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(menuMasked).toBeFocused();
   await expect(menuMasked.locator('.ac-tooltip')).toBeVisible();
+  await expect(menuMasked.locator('.ac-tooltip')).toHaveText(EMAIL);
   await evidence(page, testInfo, 'account-menu');
 });

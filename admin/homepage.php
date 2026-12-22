@@ -2,6 +2,7 @@
 $adminPageTitle = 'Homepage';
 $adminSection   = 'homepage';
 require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/includes/content-sanitize.php';
 
 if (!adminCanEdit()) {
     flash('You do not have permission to edit the homepage.', 'error');
@@ -13,11 +14,11 @@ $contentFr = getSetting('homepage_content_fr') ?: '';
 $errors    = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token. Please try again.';
     } else {
-        $contentEn = $_POST['content_en'] ?? '';
-        $contentFr = $_POST['content_fr'] ?? '';
+        $contentEn = sanitizeHtmlContent(acScalarStr($_POST['content_en'] ?? ''));
+        $contentFr = sanitizeHtmlContent(acScalarStr($_POST['content_fr'] ?? ''));
         saveSetting('homepage_content_en', $contentEn);
         saveSetting('homepage_content_fr', $contentFr);
         flash('Homepage saved.');

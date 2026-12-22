@@ -1,0 +1,165 @@
+<section class="discover-section discover-section--aside discover-section--aside-art" id="decks" aria-labelledby="decks-title">
+  <figure class="discover-aside">
+    <img [src]="deckAsideImg()" alt="" width="744" height="1039" loading="lazy" />
+    <figcaption>{{ deckAsideCredit() }}</figcaption>
+  </figure>
+  <div class="discover-section__main">
+    <h2 class="discover-section__title" id="decks-title">
+      <span>{{ t('nav.decks') }}</span>
+    </h2>
+    <div class="discover-section__body">
+      <div class="discover-decks">
+        <div class="discover-decks__top">
+          <div class="discover-decks__main">
+            <p class="discover-lead">{{ t('decks.lead') }}</p>
+
+            <ul class="discover-figures" [attr.aria-label]="t('decks.fig.label')">
+              @for (f of deckFigures; track f) {
+                <li class="discover-figures__item">
+                  <span class="discover-figures__value">{{ t('decks.fig.' + f + '.value') }}</span>
+                  <span class="discover-figures__label">{{ t('decks.fig.' + f + '.label') }}</span>
+                </li>
+              }
+            </ul>
+
+            <div class="discover-flow" role="group" [attr.aria-label]="t('decks.flow.label')">
+              <div class="discover-flow__group">
+                <p class="discover-flow__label">{{ t('decks.flow.once') }}</p>
+                <ol class="discover-flow__steps">
+                  <li class="discover-flow__step discover-flow__step--corner">
+                    <img class="discover-flow__corner" [src]="reunionLogoSrc()" alt="" width="42" height="42" />
+                    <h3 class="discover-flow__title">{{ t('decks.flow.1.title') }}</h3>
+                    <p class="discover-flow__text">{{ t('decks.flow.1.text') }}</p>
+                    <a class="ac-button ac-button--lg discover-flow__cta" routerLink="/pages/register">{{ t('decks.flow.1.cta') }}</a>
+                    <p class="discover-flow__aside">
+                      {{ t('decks.flow.1.signin') }} <a routerLink="/pages/login">{{ t('decks.flow.1.signin_link') }}</a>
+                    </p>
+                  </li>
+                  <li class="discover-flow__step discover-flow__step--corner">
+                    <img class="discover-flow__corner discover-flow__corner--bga" [src]="bgaShortLogoSrc()" alt="" width="56" height="56" />
+                    <h3 class="discover-flow__title">{{ t('decks.flow.2.title') }}</h3>
+                    <p class="discover-flow__text">{{ t('decks.flow.2.text') }}</p>
+                    <a
+                      class="ac-button ac-button--lg discover-flow__cta"
+                      href="https://boardgamearena.com/preferences?section=account"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {{ t('decks.flow.2.cta') }} <ac-icon name="external-link" [size]="14" /><span class="ac-sr-only">({{ t('play.external') }})</span>
+                    </a>
+                  </li>
+                </ol>
+              </div>
+
+              <div class="discover-flow__group">
+                <p class="discover-flow__label">{{ t('decks.flow.every') }}</p>
+                <ol class="discover-flow__steps" start="3">
+                  <li class="discover-flow__step">
+                    <div class="discover-flow__option">
+                      <p class="discover-flow__sub">{{ t('decks.flow.3.dup.title') }}</p>
+                      <ac-feature-link
+                        path="/pages/decks"
+                        [queryParams]="{ tab: 'public' }"
+                        linkClass="discover-flow__link"
+                        fallbackTag="span"
+                      >
+                        {{ t('decks.flow.3.dup.link') }} <ac-icon name="arrow-right" [size]="14" />
+                      </ac-feature-link>
+                    </div>
+                    <p class="discover-flow__or">
+                      <span>{{ t('decks.flow.3.or') }}</span>
+                    </p>
+                    <div class="discover-flow__option">
+                      <p class="discover-flow__sub">{{ t('decks.flow.3.own.title') }}</p>
+                      <p class="discover-flow__text">{{ t('decks.flow.3.text') }}</p>
+                      <ac-feature-link path="/pages/decks/new" linkClass="discover-flow__link" fallbackTag="span">
+                        {{ t('decks.flow.3.link') }} <ac-icon name="arrow-right" [size]="14" />
+                      </ac-feature-link>
+                    </div>
+                  </li>
+                  <li class="discover-flow__step">
+                    <h3 class="discover-flow__title">{{ t('decks.flow.4.title') }}</h3>
+                    <p class="discover-flow__text">{{ t('decks.flow.4.text') }}</p>
+                  </li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="discover-formats" id="discover-formats">
+    <div class="discover-chips" role="tablist" [attr.aria-label]="t('decks.fmt.label')">
+      @for (f of deckFormats; track f.slug) {
+        <button
+          type="button"
+          class="discover-chip"
+          role="tab"
+          [id]="'decks-tab-' + f.slug"
+          [attr.aria-controls]="'decks-panel-' + f.slug"
+          [attr.aria-selected]="selectedFormat() === f.slug ? 'true' : 'false'"
+          [tabindex]="selectedFormat() === f.slug ? 0 : -1"
+          [attr.data-format]="f.slug"
+          (click)="selectFormat(f.slug)"
+          (keydown)="onFormatTabKeydown($event, $index)"
+        >
+          <span class="discover-chip__name">{{ t('decks.fmt.' + f.slug + '.name') }}</span>
+          @if (f.slug === 'frontier') {
+            <span class="ac-badge ac-badge--blue ac-badge--dense discover-chip__flag">
+              <ac-icon name="star" [size]="14" /> {{ t('decks.fmt.recommended') }}
+            </span>
+          }
+        </button>
+      }
+    </div>
+
+    @for (f of deckFormats; track f.slug) {
+      <div
+        class="discover-faction discover-format"
+        role="tabpanel"
+        [id]="'decks-panel-' + f.slug"
+        [attr.aria-labelledby]="'decks-tab-' + f.slug"
+        [attr.data-format]="f.slug"
+        [hidden]="selectedFormat() !== f.slug"
+      >
+        <div class="discover-faction__text">
+          <h3 class="discover-faction__name">{{ t('decks.fmt.' + f.slug + '.name') }}</h3>
+          <p class="discover-faction__label">{{ t('decks.fmt.what') }}</p>
+          <p class="discover-faction__copy">{{ t('decks.fmt.' + f.slug + '.what') }}</p>
+          <p class="discover-faction__label">{{ t('decks.fmt.who') }}</p>
+          <p class="discover-faction__copy">{{ t('decks.fmt.' + f.slug + '.who') }}</p>
+          <p class="discover-format__links">
+            <ac-feature-link
+              path="/pages/decks"
+              [queryParams]="f.deck ? { format: f.deck } : {}"
+              linkClass="discover-faction__link"
+              fallbackTag="span"
+            >
+              {{ t('decks.fmt.browse') }} <ac-icon name="arrow-right" [size]="14" />
+            </ac-feature-link>
+          </p>
+        </div>
+        <table class="discover-table">
+          <caption class="ac-sr-only">{{ t('decks.fmt.table') }}</caption>
+          <tbody>
+            @for (r of deckFormatRows; track r) {
+              <tr>
+                <th scope="row">{{ t('decks.fmt.row.' + r) }}</th>
+                <td>{{ t('decks.fmt.' + f.slug + '.' + r) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    <p class="discover-formats__closing">
+      <span>{{ t('decks.fmt.closing') }}</span>
+      <a class="discover-world__link" routerLink="/pages/formats">
+        {{ t('decks.fmt.all') }} <ac-icon name="arrow-right" [size]="14" />
+      </a>
+    </p>
+  </div>
+</section>

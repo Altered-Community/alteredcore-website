@@ -9,12 +9,12 @@ their markup.
 
 **Rule: new code uses the `ac-*` classes.** The bridge exists for pages not migrated yet (and the
 admin panel). When you touch a page, you may keep its Bootstrap markup; when you write a new page,
-a new plugin screen or a new component, use `ac-*` components and `--ac-*` tokens. Bootstrap's
+a new feature screen or a new component, use `ac-*` components and `--ac-*` tokens. Bootstrap's
 grid (`row`, `col-*`), flex and spacing utilities (`d-flex`, `gap-2`, `mb-3`…) stay fine
 everywhere in PHP pages.
 
-The bridge is loaded by the shell after `bootstrap.min.css` (page and admin). It is **not**
-injected into SPA shadow roots: SPA plugins use the `ac-*` classes only.
+The bridge is loaded after `bootstrap.min.css` on `/admin/*` and legacy PHP code pages (`includes/header.php`). It is **not**
+loaded by `spa-entry.php`: the Angular SPA (`frontend/`) uses the `ac-*` classes and `--ac-*` tokens only.
 
 ## What is restyled
 
@@ -39,7 +39,7 @@ injected into SPA shadow roots: SPA plugins use the `ac-*` classes only.
 | `.list-group` | Surface, dividers, primary-soft active item | `ac-list` |
 | `.accordion` | Surface, bold buttons, chevron inverted in dark | — |
 | `.modal`, `.modal-backdrop`, `.offcanvas` | Surface, dialog radius and shadow, scrim | `ac-dialog`, `ac-scrim` |
-| `.toast`, `.popover`, `.tooltip` | Surface and border | — |
+| `.toast`, `.popover`, `.tooltip` | Surface and border (`.tooltip`: inverse background and text) | — |
 | `.dropdown-menu`, `.dropdown-item`, `.dropdown-header` | Same look as `ac-menu` | `ac-menu`, `ac-menu__item`, `ac-menu__label` |
 | `.nav-tabs`, `.nav-pills` | Underline tabs, pills | `ac-tabs--underline`, `ac-tabs--pill` |
 | `.pagination` | Inverse current page, `--ac-radius-md` | `ac-pagination` |
@@ -67,8 +67,7 @@ light | white | body | dark` (with a matching text colour), `.text-bg-*`, `.bord
 
 ## Migrating a page
 
-1. Replace inline colours and legacy variables (`--sand-*`, `--primary-*`, `--neutral-*`, see
-   `css/bridges/legacy.css`) with `--ac-*` tokens. Text on a primary background is
+1. Replace inline colours with `--ac-*` tokens. Text on a primary background is
    `var(--ac-color-on-primary)`.
 2. Replace components with their `ac-*` equivalent (table above), keeping Bootstrap's grid and
    spacing utilities if convenient.
@@ -84,5 +83,5 @@ attributes Bootstrap documents (`aria-labelledby` on modals, `aria-expanded` on 
 
 ## Frameworks
 
-SPA plugins never see the bridge (it is not injected into shadow roots): Angular and React code
-uses the `ac-*` components documented on the other pages.
+The Angular SPA (`frontend/`) never loads Bootstrap or this bridge: Angular components use the
+`ac-*` components documented on the other pages.

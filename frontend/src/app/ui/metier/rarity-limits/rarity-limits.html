@@ -1,0 +1,3 @@
+@for (e of entries(); track e.key) {
+  <ac-badge role="img" [tone]="e.tone" [dense]="dense()" [title]="e.label" [attr.aria-label]="e.label"><img [src]="e.icon" alt="" [width]="e.iconWidth" [height]="e.iconHeight" />{{ e.text }}</ac-badge>
+}

@@ -1,15 +1,17 @@
 # AlteredCore design system
 
-One look for the whole site: the shell (header, menu, footer), the PHP pages, the PHP plugins and
-the SPA plugins (Angular today, React or others later). The design comes from Altered Re:Builder;
-the site has a light and a dark theme and two densities, nothing else to choose.
+One look for the whole site: the shell (header, menu, footer), the unified Angular 22 SPA
+(`frontend/`), and server-rendered PHP pages (`/admin/*` and legacy code pages). The design comes
+from Altered Re:Builder; the site has a light and a dark theme and two densities, nothing else to
+choose.
 
 - **Source of truth**: this folder; `/design` in Claude Code reads it from the repo (see
   [WORKFLOW.md](WORKFLOW.md)).
-- **No build**: plain CSS files, served as they are. The site never runs Node. The only generated
-  files (icons) are committed.
+- **No build**: plain CSS files, served as they are. The site never runs Node in production. The
+  only generated files (icons) are committed.
 - **Reference page**: `/pages/design-system` shows every token and component, in both themes and
   both densities.
+- **Agent rules**: before modifying anything under `design-system/`, read [AGENTS.md](AGENTS.md).
 
 ## Contents
 
@@ -18,24 +20,23 @@ the site has a light and a dark theme and two densities, nothing else to choose.
 | `tokens/tokens.css` | **Every raw value**: colours (light and dark), typography, spacing, radii, shadows, control heights (pointer and touch), layout sizes. The only file with hex colours. |
 | `tokens/breakpoints.scss`, `tokens/breakpoints.ts` | The two breakpoints (768, 1200) for media queries and code. CSS cannot read variables in `@media`. |
 | `fonts/` | Figtree, self-hosted (OFL). The only site font: the admin has no font setting. |
-| `css/base.css` | Document defaults, text styles (`ac-text-*`, `ac-prose`), `ac-sr-only`, root of SPA plugins. |
+| `css/base.css` | Document defaults, text styles (`ac-text-*`, `ac-prose`), `ac-sr-only`, SPA root defaults. |
 | `css/components/*.css` | The `ac-*` components, one file per family. |
-| `css/bridges/bootstrap.css` | Bootstrap 5 components (`.btn`, `.form-control`, `.card`, `.dropdown-menu`…) drawn with the tokens, for existing pages. |
-| `css/bridges/legacy.css` | Deprecated variable names from before the design system (`--sand-*`, `--primary-*`, `--neutral-*`, `--notice-*`) mapped to tokens. |
+| `css/bridges/bootstrap.css` | Bootstrap 5 components (`.btn`, `.form-control`, `.card`, `.dropdown-menu`…) drawn with the tokens, for `/admin/*` and legacy code pages. |
 | `icons/` | Lucide icons and brand logos: `icons.php` (PHP), `sprite.svg` (site JS), `fa-shim.css` (legacy Font Awesome markup), generator `build.mjs`. |
 | `php/ui.php` | PHP helpers: `ac_icon()`, stylesheet lists used by the shell. |
-| `js/ac.js` | `acIcon()` for HTML built by the site's scripts. |
-| `docs/components/*.md` | One page per component family: markup, variants, states, accessibility. |
-| `WORKFLOW.md` | How to design and implement with Claude Code and its design mode (`/design`). |
-| `AGENTS.md` | Rules for coding agents when touching the design system (`CLAUDE.md` imports it for Claude Code). |
+| `js/ac.js` | `acIcon()`, listbox, toast and collapsible helpers for server-rendered PHP pages. |
+| `docs/tokens.md` | Token groups, theme and density rules, layout and z-index reference. |
+| `docs/components/*.md` | One page per component family: markup, variants, states, accessibility, Angular bindings. |
+| `WORKFLOW.md` | Designing screens and comparing variants (`/design`, `preview-variants.mjs`, `pr-screenshots.mjs`). |
+| `AGENTS.md` | Authoritative rules and update checklist when modifying the design system (`CLAUDE.md` imports it). |
 
 ## How it is loaded
 
 | Where | What | How |
 |---|---|---|
-| Every page of the site | fonts, tokens, base, components, fa-shim, bridges | `includes/header.php` (`dsDocumentStylesheets()`) |
-| Admin panel | same, light theme only | `admin/includes/header.php` |
-| SPA plugin shadow root | base + components (tokens inherit from `<html>`) | `js/altered-core-host.js` → `getMount()` injects them before the plugin's CSS |
+| Public Angular 22 Full-SPA (`frontend/`) | fonts, tokens, base, components, fa-shim | `spa-entry.php` (`spaShellDocumentStylesheets()`) |
+| Admin panel (`/admin/*`) & legacy PHP code pages | same + Bootstrap bridge (admin: light theme only) | `admin/includes/header.php`, `includes/header.php` (`dsDocumentStylesheets()`) |
 
 The shell sets two attributes on `<html>`:
 
@@ -43,34 +44,34 @@ The shell sets two attributes on `<html>`:
 - `data-density="pointer" | "touch"`: `touch` when the pointer is coarse or the window is under
   768 px. Control heights, field font sizes and page gutters follow.
 
-Components never read these attributes: every value that changes with a mode is a token, so the
-same CSS works in the page and inside a shadow root.
+Components never read these attributes: every value that changes with a mode is a token defined on
+`:root` in `tokens/tokens.css`.
 
-## Rules
+## Core rules
 
-1. **No raw values outside `tokens/`.** Colours, radii, shadows, spacing, font sizes and control
-   heights come from `var(--ac-*)`. Layout-only values (a grid template, a `max-width` in `ch`)
-   are fine.
-2. **No theme selectors in components.** Never write `[data-theme='dark'] .x`: add or reuse a
-   token that has a dark value.
-3. **Heights come from `--ac-control-sm | md | lg`**, never a pixel height: they change with the
-   density.
-4. **Use an `ac-*` component when one exists.** If a screen needs something new and reusable, add
-   it here first (CSS + doc + reference page), then use it. Plugin-specific pieces (a card tile, a
-   deck row) stay in the plugin but are built from tokens.
-5. **Icons are Lucide**, by name: `ac_icon('trash-2')`, `acIcon('trash-2')`, `<ac-icon name="trash-2" />`.
-   The Altered game glyphs (`fak fa-collection`, `assets/font/alteredicons.css`) stay as they are.
-6. **Accessibility**: real `<button>` / `<a>` / `<input>`, `aria-label` on icon-only buttons,
-   visible focus (global `:focus-visible`), clickable areas ≥ `--ac-hit-min`, WCAG AA contrast in
-   both themes.
-7. **Breakpoints**: `@media (min-width: 768px)` and `(min-width: 1200px)` (or `max-width: 767.98px`
-   / `1199.98px`), nothing else.
+Full rules and enforcement details live in [AGENTS.md](AGENTS.md) and [docs/tokens.md](docs/tokens.md):
+
+1. **Tokens only (`var(--ac-*)`)** for colours, radii, shadows, spacing, font sizes, and control heights (`--ac-control-sm | md | lg`). Never hard-code hex colours, pixel heights, or `[data-theme]` / `[data-density]` selectors outside `tokens/tokens.css`.
+2. **Components first**: reuse `ac-*` classes ([docs/components/README.md](docs/components/README.md)) and Angular primitives (`frontend/src/app/ui/`). Domain-specific pieces stay in their feature folder and consume `--ac-*` tokens.
+3. **Icons**: Lucide names via `ac_icon('trash-2')` (PHP), `acIcon('trash-2')` (site JS), or `<ac-icon name="trash-2" />` (`frontend/`). Altered game glyphs (`fak fa-collection`, `assets/font/alteredicons.css`) stay as they are.
+4. **Accessibility & breakpoints**: native `<button>` / `<a>` / `<input>`, `aria-label` on icon-only buttons, clickable targets ≥ `--ac-hit-min`, WCAG AA in both themes, and only the `768px` / `1200px` breakpoints (`@media (hover: hover)` for `:hover`).
 
 ## Using it
 
-### PHP page or PHP plugin
+### Angular SPA (`frontend/`)
 
-Nothing to load: the shell does it. Use the classes and `ac_icon()`:
+The unified Full-SPA shell (`spa-entry.php`) loads the design-system CSS globally at document level; Angular components set the `ac-*` classes directly. Use the shared UI primitives in `frontend/src/app/ui/` (`AcButton`, `AcIcon`, `AcSegmented`…):
+
+```html
+<button acButton variant="secondary" icon="copy" (click)="duplicate()">Dupliquer</button>
+<ac-segmented [options]="views" [(value)]="view" />
+```
+
+Component SCSS only holds layout or domain styling not covered by `ac-*` classes, using `var(--ac-*)` tokens. Breakpoints in code: `import { BREAKPOINTS } from '…/design-system/tokens/breakpoints'` (or `frontend/src/app/core/breakpoints.ts`, kept in lockstep by `tests/DesignSystemTest.php`).
+
+### Admin PHP pages (`/admin/*` and legacy code pages)
+
+Nothing to load: `admin/includes/header.php` (or `includes/header.php`) includes the stylesheets and `js/ac.js`. Use the `ac-*` classes and `ac_icon()`:
 
 ```php
 <div class="ac-page">
@@ -80,63 +81,18 @@ Nothing to load: the shell does it. Use the classes and `ac_icon()`:
       <p class="ac-page-header__subtitle"><?= h(t('decks.subtitle')) ?></p>
     </div>
     <div class="ac-page-header__actions">
-      <a class="ac-button" href="<?= BASE_URL ?>/pages/deckbuilder"><?= ac_icon('plus') ?> <?= h(t('decks.new')) ?></a>
+      <a class="ac-button" href="<?= BASE_URL ?>/admin/?section=…"><?= ac_icon('plus') ?> <?= h(t('common.add')) ?></a>
     </div>
   </header>
-
-  <div class="ac-segmented" role="group" aria-label="<?= h(t('decks.view')) ?>">
-    <a href="?view=grid" <?= $view === 'grid' ? 'aria-current="page"' : '' ?>><?= ac_icon('layout-grid') ?> Grid</a>
-    <a href="?view=list" <?= $view === 'list' ? 'aria-current="page"' : '' ?>><?= ac_icon('list') ?> List</a>
-  </div>
 </div>
 ```
 
-Plugin CSS (`plugins/<id>/assets/*.css`) only lays things out and uses `var(--ac-*)`.
-
-Scripts that build HTML use `acIcon()`:
+Inline scripts on PHP pages that build HTML use `acIcon()`:
 
 ```js
 button.innerHTML = acIcon('trash-2') + ' ' + label;   // label escaped beforehand
 ```
 
-### Angular plugin
-
-The shell injects the component CSS into the shadow root; the Angular components only set the
-classes. See `plugins/rebuilder/app/src/app/ui/` (`AcButton`, `AcIcon`, `AcSegmented`…):
-
-```html
-<button acButton variant="secondary" icon="copy" (click)="duplicate()">Dupliquer</button>
-<ac-segmented [options]="views" [(value)]="view" />
-```
-
-Component SCSS only holds what the `ac-*` classes do not cover, with tokens. Breakpoints in code:
-`import { BREAKPOINTS } from '…/design-system/tokens/breakpoints'` (or the plugin's copy, kept equal
-by tests).
-
-### React plugin (or any other framework)
-
-Declare the page as `"type": "spa"`, `"mount": "shadow"` in `plugin.json`: the shell injects the
-design system into the shadow root. Write thin components that render the documented markup:
-
-```tsx
-export function Button({ variant = 'primary', size = 'md', icon, className, children, ...rest }: ButtonProps) {
-  return (
-    <button className={cx('ac-button', variant !== 'primary' && `ac-button--${variant}`, size !== 'md' && `ac-button--${size}`, className)} {...rest}>
-      {icon && <Icon name={icon} />}
-      {children}
-    </button>
-  );
-}
-```
-
-Icons: `lucide-react` (same names as `ac_icon()`), with `className="ac-icon"`.
-
 ## Changing the design system
 
-See [WORKFLOW.md](WORKFLOW.md). In short: design with `/design` in Claude Code, then update
-`tokens/` and `css/components/`, the doc in `docs/components/`, the reference page
-(`pages/design-system.php`), and the framework components that render it. Run
-`php tests/run.php` (checks breakpoints, icons and hard-coded colours).
-
-Icons: to add a Font Awesome name used by legacy markup, add it to `icons/fa-map.json` if Lucide
-calls it differently, then `cd design-system/icons && npm ci && npm run build`.
+Follow [AGENTS.md](AGENTS.md) for the mandatory update order (`tokens/tokens.css`, `css/components/`, `docs/components/`, `frontend/src/app/features/design-system/`, `frontend/src/app/ui/`, `icons/build.mjs`, and `php tests/run.php`), and [WORKFLOW.md](WORKFLOW.md) for `/design` artboards and visual variant boards.

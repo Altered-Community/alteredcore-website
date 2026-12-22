@@ -3,22 +3,31 @@ $adminPageTitle = 'Groups';
 $adminSection   = 'groups';
 require_once __DIR__ . '/includes/header.php';
 
-$db = getDB();
+$db          = getDB();
+$isTrueSa    = adminIsTrueSuperAdmin();
+$callerGroup = $isTrueSa ? null : adminGetUserGroup();
 
 // actions POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         flash('Invalid token.', 'error');
         redirect(BASE_URL . '/admin/groups');
     }
 
-    $action = $_POST['action'] ?? '';
-    $gid    = (int)($_POST['group_id'] ?? 0);
+    $action = acScalarStr($_POST['action'] ?? '');
+    $gid    = is_scalar($_POST['group_id'] ?? null) ? (int)$_POST['group_id'] : 0;
 
     if ($action === 'delete' && $gid) {
         if (!adminCanDelete()) {
             flash('You do not have permission to delete.', 'error');
             redirect(BASE_URL . '/admin/groups');
+        }
+        if (!$isTrueSa) {
+            $targetGrp = adminFetchGroupWithSections($db, $gid);
+            if ($targetGrp !== null && adminGroupExceedsCaller($targetGrp, $targetGrp['sections'], $callerGroup) !== null) {
+                flash('You cannot delete a group with higher privileges than your own.', 'error');
+                redirect(BASE_URL . '/admin/groups');
+            }
         }
         $s = $db->prepare(q("SELECT COUNT(*) FROM {users} WHERE group_id = :id"));
         $s->execute([':id' => $gid]);
@@ -51,9 +60,11 @@ $groups = $db->query(q(
     <h1><i class="fa-solid fa-layer-group me-2"></i>Groups
         <span class="badge bg-secondary ms-1" style="font-size:.75rem"><?= count($groups) ?></span>
     </h1>
+    <?php if (adminCanCreate()): ?>
     <a href="<?= BASE_URL ?>/admin/group-edit" class="btn btn-primary-altered btn-sm">
         <i class="fa-solid fa-plus me-1"></i> New group
     </a>
+    <?php endif; ?>
 </div>
 
 <div class="card-altered p-3">
@@ -107,11 +118,20 @@ $groups = $db->query(q(
                 </td>
                 <td class="small text-muted"><?= (int)$g['user_count'] ?></td>
                 <td class="text-end">
-                    <a href="<?= BASE_URL ?>/admin/group-edit?id=<?= $g['id'] ?>"
+                    <?php
+                        $_canManageRow = $isTrueSa;
+                        if (!$_canManageRow && (adminCanEdit() || adminCanDelete())) {
+                            $_fullRow = adminFetchGroupWithSections($db, (int)$g['id']);
+                            $_canManageRow = $_fullRow !== null && adminGroupExceedsCaller($_fullRow, $_fullRow['sections'], $callerGroup) === null;
+                        }
+                    ?>
+                    <?php if (adminCanEdit() && $_canManageRow): ?>
+                    <a href="<?= BASE_URL ?>/admin/group-edit?id=<?= (int)$g['id'] ?>"
                        class="btn btn-outline-primary btn-sm me-1" title="Edit">
                         <i class="fa-solid fa-pen"></i>
                     </a>
-                    <?php if (adminCanDelete()): ?>
+                    <?php endif; ?>
+                    <?php if (adminCanDelete() && $_canManageRow): ?>
                     <form method="post" class="d-inline"
                           onsubmit="return confirm('Delete group «<?= h(addslashes($g['name'])) ?>»?\nUsers in this group will have no group assigned.')">
                         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">

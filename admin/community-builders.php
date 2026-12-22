@@ -36,9 +36,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '
             $row = $db->prepare(q("SELECT image FROM {community_builders} WHERE id = :id"));
             $row->execute([':id' => $aid]);
             $img = $row->fetchColumn();
-            if ($img && strpos($img, 'uploads/') === 0) {
-                $fp = dirname(__DIR__) . '/' . $img;
-                if (file_exists($fp)) unlink($fp);
+            if (is_string($img) && $img !== '') {
+                adminSafeUnlinkUpload($img, ['community-builders'], ADMIN_UPLOAD_IMAGE_EXTS);
             }
             $db->prepare(q("DELETE FROM {community_builders} WHERE id = :id"))->execute([':id' => $aid]);
             flash('Entry deleted.');
@@ -96,6 +95,15 @@ function cbPageUrl(int $p): string {
     <?php endif; ?>
 </div>
 
+<?php if (!FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')): ?>
+<div class="alert alert-warning d-flex align-items-center justify-content-between gap-2 mb-3" role="alert">
+    <span><?= ac_icon('triangle-alert', 'me-2') ?>Feature <strong>Re:Builder</strong> is currently inactive — its public pages, API endpoints, and overlays are disabled.</span>
+    <?php if (adminHasSection('features')): ?>
+    <a href="<?= h(BASE_URL . '/admin/features') ?>" class="btn btn-sm btn-outline-secondary flex-shrink-0">Manage features</a>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <form method="get" class="d-flex gap-2 mb-3 flex-wrap align-items-center">
     <input type="text" name="q" class="form-control" style="max-width:280px"
            placeholder="Title or URL…" value="<?= h($search) ?>">
@@ -139,7 +147,7 @@ function cbPageUrl(int $p): string {
                     </td>
                     <td><?= h($row['title']) ?></td>
                     <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem">
-                        <a href="<?= h($row['url']) ?>" target="_blank" rel="noopener" class="text-muted"><?= h($row['url']) ?></a>
+                        <a href="<?= h(adminSafeHref((string)$row['url'], false)) ?>" target="_blank" rel="noopener noreferrer" class="text-muted"><?= h($row['url']) ?></a>
                     </td>
                     <td>
                         <?php if ($row['is_visible']): ?>

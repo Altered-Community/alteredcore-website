@@ -1,0 +1,14 @@
+<span class="archived-banner__text">
+  <ac-icon name="archive" [size]="16" />
+  <span i18n="@@deck.page.archivedBanner">Deck archivé : il n’apparaît pas dans BGA.</span>
+</span>
+<button
+  type="button"
+  acButton
+  variant="secondary"
+  size="sm"
+  icon="archive-restore"
+  [disabled]="busy() || disabled()"
+  (click)="unarchive.emit()"
+  i18n="@@deck.page.unarchive"
+>Désarchiver</button>

@@ -2,6 +2,25 @@
 // Shared constants tracked in git — no secrets here.
 // Instance-specific settings and secrets live in config.local.php (gitignored).
 // Copy config.local.php.example to config.local.php and fill in real values.
+
+// The deploy workflow puts this file on the server before it changes anything and removes it once the
+// migrations are done, so that no visitor runs new code on the old database or half of each version.
+// Command-line scripts (sql/bootstrap.php, sql/migrate.php) go on.
+if (PHP_SAPI !== 'cli' && is_file(__DIR__ . '/.deploy-maintenance')) {
+    http_response_code(503);
+    header('Retry-After: 120');
+    header('Cache-Control: no-store');
+    if (str_contains((string)($_SERVER['REQUEST_URI'] ?? ''), '/api/')) {
+        header('Content-Type: application/json; charset=utf-8');
+        exit('{"ok":false,"error":"The site is being updated."}');
+    }
+    header('Content-Type: text/html; charset=utf-8');
+    exit('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
+        . '<meta http-equiv="refresh" content="60"><title>Altered Core</title></head><body>'
+        . '<p>The site is being updated and will be back in a few minutes.</p>'
+        . '<p lang="fr">Le site est en cours de mise à jour et revient dans quelques minutes.</p></body></html>');
+}
+
 require_once __DIR__ . '/config.local.php';
 
 // Fallback: reproduces the path every deployment already logged to before
@@ -30,15 +49,17 @@ define('DEFAULT_LANG',          'en'); // Default language when nothing else is 
 define('NEWS_PER_PAGE',         9);    // News articles per page on the news list
 define('NEWS_PER_ROW',          3);    // News cards per row on the homepage (1–4)
 define('CARDS_API_MAX_PER_PAGE',    100); // Max items per API call (used for "fetch all" loops)
-define('CARDS_DISPLAY_PER_PAGE',     36); // Cards shown per page in search results
 define('HOME_NEWS_COUNT',       3);    // News items displayed on the homepage (no pagination)
 define('SESSION_LIFETIME_DAYS', 30);   // Session lifetime in days (cookie + PHP gc)
-define('MOBILE_HEADER_MODE',    1);    // 0 = burger menu · 1 = compact icon bar (no title, no burger)
 
 // ─── SEO / Open Graph defaults ────────────────────────────────────────────────
 // Can be overridden via site_settings in the admin panel.
 define('SITE_DESCRIPTION_EN', 'Unofficial community website');
 define('SITE_DESCRIPTION_FR', 'Site communautaire non officiel');
+
+// ─── Security defaults ────────────────────────────────────────────────────────
+// Disable raw PHP code page editing in Admin > Pages by default (opt-in via config.local.php).
+if (!defined('ALLOW_ADMIN_PHP_EDITOR')) define('ALLOW_ADMIN_PHP_EDITOR', false);
 
 // ─── Uploads ─────────────────────────────────────────────────────────────────
 define('UPLOAD_MAX_SIZE',     5 * 1024 * 1024); // 5 MB — raster images

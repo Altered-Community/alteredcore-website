@@ -1,0 +1,6 @@
+:host {
+  display: grid;
+  /* Swapping off-screen rows for padding-top/bottom must not trigger browser CSS Scroll Anchoring,
+     which otherwise shifts window.scrollY on every slice update and enters an infinite up/down loop. */
+  overflow-anchor: none;
+}

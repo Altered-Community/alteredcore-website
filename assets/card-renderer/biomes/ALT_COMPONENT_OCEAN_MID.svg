@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="199" height="81" viewBox="0 0 199 81" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="bg-ocean-mid" x1="36" y1="0" x2="132.3" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3d5b88" stop-opacity="0.93"/>
+      <stop offset="42%" stop-color="#4e72a3" stop-opacity="0.94"/>
+      <stop offset="75%" stop-color="#5f85b4" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#6d96c3" stop-opacity="0.96"/>
+    </linearGradient>
+    <linearGradient id="sh-ocean-mid" x1="0" y1="7" x2="0" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="18%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="82%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.10"/>
+    </linearGradient>
+    <clipPath id="cp-ocean-mid">
+      <path d="M 49 7 L 127.3 7 Q 132.3 7, 132.3 12 L 132.3 50 A 24 24 0 0 1 108.3 74 L 63 74 C 49 74, 39 67, 33 56 C 45 52, 53 43, 55 33 C 56 24, 54 15, 49 7 Z"/>
+    </clipPath>
+  </defs>
+  <path d="M 49 7 L 127.3 7 Q 132.3 7, 132.3 12 L 132.3 50 A 24 24 0 0 1 108.3 74 L 63 74 C 49 74, 39 67, 33 56 C 45 52, 53 43, 55 33 C 56 24, 54 15, 49 7 Z" fill="url(#bg-ocean-mid)"/>
+  <path d="M 49 7 L 127.3 7 Q 132.3 7, 132.3 12 L 132.3 50 A 24 24 0 0 1 108.3 74 L 63 74 C 49 74, 39 67, 33 56 C 45 52, 53 43, 55 33 C 56 24, 54 15, 49 7 Z" fill="url(#sh-ocean-mid)"/>
+  <path d="M 49 7 L 127.3 7 Q 132.3 7, 132.3 12 L 132.3 50 A 24 24 0 0 1 108.3 74 L 63 74 C 49 74, 39 67, 33 56 C 45 52, 53 43, 55 33 C 56 24, 54 15, 49 7 Z" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.4" clip-path="url(#cp-ocean-mid)"/>
+</svg>

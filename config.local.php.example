@@ -24,7 +24,7 @@ define('KC_SCOPES',        '');
 define('KC_SILENT_SSO_TTL', 3600);
 
 // ─── KC token encryption ──────────────────────────────────────────────────────
-// AES-256 key used to encrypt Keycloak tokens stored in the session.
+// AES-256-GCM key used to encrypt Keycloak refresh tokens in the DB and kc_remember cookies.
 // Required in Keycloak mode. Not used when KC_URL is empty (local auth mode).
 // Generate with: php -r "echo bin2hex(random_bytes(32));"
 define('ENCRYPTION_KEY', ''); // 64-char hex string (32 bytes)
@@ -37,11 +37,6 @@ define('SHOW_NEWSLETTER', false);
 // filter card browsers to owned cards, and see owned quantities on card thumbnails.
 define('COLLECTION_MODE', true);
 
-// ─── Debug ────────────────────────────────────────────────────────────────────
-// Log external API responses to the browser console (cards, decks, deck detail).
-// Set to true for local development; always false on production.
-define('API_RESPONSE_DEBUG', false);
-
 // ─── Privacy ──────────────────────────────────────────────────────────────────
 // Keycloak mode only. Set to false to avoid storing email and username in the
 // local DB; they will be fetched from Keycloak on each session restore instead.
@@ -51,11 +46,11 @@ define('STORE_KC_USER_DATA', false);
 // ─── Local auth (used only when KC_URL is empty) ─────────────────────────────
 // Set to false to disable self-registration; admin can still create users manually.
 define('LOCAL_ALLOW_REGISTER', false);
-
-// ─── TinyMCE ─────────────────────────────────────────────────────────────────
-// Required for the rich-text editor in the admin news / page editor and plugins.
-// Get a free key at https://www.tiny.cloud/
-define('TINYMCE_API_KEY', '');
+// Initial local Super Admin provisioning (used by CLI `sql/bootstrap.php` / Docker init):
+// Set the `AC_INIT_ADMIN_PASSWORD` environment variable before bootstrapping a fresh DB.
+// If unset, `sql/bootstrap.php` generates a random one-time password and prints it to STDERR.
+// Raw PHP code-page editor in Admin > Pages (default false in config.php; enable only when needed):
+// define('ALLOW_ADMIN_PHP_EDITOR', false);
 
 // ─── GitHub App ───────────────────────────────────────────────────────────────
 // GitHub App credentials for the community feedback form (/pages/feedback).
@@ -67,13 +62,17 @@ define('GITHUB_APP_PRIVATE_KEY', '-----BEGIN RSA PRIVATE KEY-----
 <paste your private key content here>
 -----END RSA PRIVATE KEY-----
 ');
-define('GITHUB_REPO', 'owner/community-feedback'); // repo where the App opens issues
+define('GITHUB_REPO', 'Altered-Community/community-feedback'); // repo where the App opens issues
 
 // ─── External APIs ────────────────────────────────────────────────────────────
 define('CARDS_API_URL',     'https://cards.alteredcore.org');
-// Uniques search API (rust-cards-api / uniques-search-api), dev-local only for now.
-// Leave empty to keep the Uniques tab on CARDS_API_URL (old backend).
-define('UNIQUES_API_URL',   'http://localhost:8005');
+// Uniques/unified search API (uniques-search-api).
+//   UNIQUES_API_URL:        server-side base URL used by PHP (e.g. http://altered-uniques-api:8080 inside Docker).
+//   UNIQUES_API_PUBLIC_URL: optional browser-facing URL emitted in `#ac-bootstrap` (`services.uniques`) when
+//                           the server reaches the API over an internal container hostname (defaults to UNIQUES_API_URL).
+// Leave UNIQUES_API_URL empty to keep the legacy CARDS_API_URL fallback.
+define('UNIQUES_API_URL',        'http://localhost:8005');
+// define('UNIQUES_API_PUBLIC_URL', 'http://localhost:8005');
 // Public formats manifest (JSON array of {id, name, path, version}) listing the
 // uniques search API format ids. Only read by Admin > Uniques format to offer the
 // Frontier format id dropdown. Optional: defaults to the prod manifest below.
@@ -85,12 +84,18 @@ define('DECKS_API_URL',     'https://decks.alteredcore.org');
 // revalidates Frontier decks. DeckApi's Formats:ManifestUrl must point to the same
 // manifest as FORMATS_MANIFEST_URL. Leave empty to skip.
 define('DECKS_API_MAINTENANCE_KEY', '');
-// Card referential (CardApi, plugin card-referential: Admin > Referential · …). Production only: leave empty on
+// Card referential (CardApi, feature card-referential: Admin > Referential · …). Production only: leave empty on
 // preprod (the pages then say CardApi is not configured); to develop, point to a local CardApi.
-//   CARDAPI_URL:       server-side base, e.g. https://cardapi.altered.re
-//   CARDAPI_ADMIN_KEY: CardApi's ApiKeys:Admin (ADMIN_API_KEY of the cardapi-prod secrets). Never sent to browsers.
+//   CARDAPI_URL:        server-side base, e.g. https://cardapi.altered.re (or internal container alias in Docker).
+//   CARDAPI_PUBLIC_URL: optional browser-facing base emitted in `#ac-bootstrap` (`services.cardApi`) when
+//                       CARDAPI_URL is an internal container hostname. When both CARDAPI_PUBLIC_URL and
+//                       CARDAPI_URL are empty, `includes/spa-shell.php` intentionally falls back to
+//                       `https://cardapi.altered.re` for read-only public card data (admin referential pages
+//                       still treat empty CARDAPI_URL as unconfigured).
+//   CARDAPI_ADMIN_KEY:  CardApi's ApiKeys:Admin (ADMIN_API_KEY of the cardapi-prod secrets). Never sent to browsers.
 //   CARDAPI_CARDSDATA_REPO_URL: optional, the CardsData repository the release links point to.
 define('CARDAPI_URL',       '');
+// define('CARDAPI_PUBLIC_URL', '');
 define('CARDAPI_ADMIN_KEY', '');
 // define('CARDAPI_CARDSDATA_REPO_URL', 'https://github.com/Altered-Re-Union/CardsData');
 define('CDN_URL',           'https://cdn.alteredcore.org');
@@ -99,12 +104,14 @@ define('CDN_URL',           'https://cdn.alteredcore.org');
 //   OWNERSHIP_WEB_URL: browser-facing app root the "Digital ownership" link redirects to.
 // In production these are usually the same public host; in the local Aspire stack the
 // API is reached by the internal container alias and the link by the public *.local.gd URL.
-define('OWNERSHIP_API_URL', 'https://ownership.altered.re/');
-define('OWNERSHIP_WEB_URL', 'https://ownership.altered.re/');
+define('OWNERSHIP_API_URL', 'https://ownership.altered.re');
+define('OWNERSHIP_WEB_URL', 'https://ownership.altered.re');
 define('COLLECTION_API_URL', 'https://collection.alteredcore.org');
-// true: reads go through COLLECTION_API_URL; local DB is a write-through mirror.
-// false: local DB only (no external collection API calls).
-define('COLLECTION_USE_API', true);
+// Tournament Reports GameApi server-side base URL & adjustment key (features/tournaments).
+// Recommended to pin here rather than via the admin DB setting so bearer tokens and API keys
+// are only ever sent to the trusted upstream host. Leave empty to disable or configure in admin.
+// define('TOURNAMENTS_API_URL', 'https://gameapi.alteredcore.org');
+// define('TOURNAMENTS_API_KEY', '');
 
 // ─── Translation service (optional) ───────────────────────────────────────────
 // Enables one-click translation buttons in the admin news/page editor.
@@ -116,7 +123,7 @@ define('COLLECTION_USE_API', true);
 // define('TRANSLATE_API_KEY', 'your-api-key-here');
 
 // ─── Logging ──────────────────────────────────────────────────────────────────
-// Destination for PHP's error_log() (used across the app and every plugin).
+// Destination for PHP's error_log() (used across the app and every feature).
 // Leave empty (default) to use the server's own error_log setting — e.g. the
 // shared-hosting Apache error log, unchanged.
 // In a Docker environment (local dev, preprod), set to 'php://stderr' so errors
@@ -127,9 +134,16 @@ define('ERROR_LOG_TARGET', 'php://stderr');
 
 // ─── Deployment ───────────────────────────────────────────────────────────────
 define('BASE_URL', '');   // '' if the website is at the root; '/subdir' for sub-directory installs
-// Site origin printed in the QR code of deck link previews (api/deck-image.php), e.g. 'https://altered.re'.
-// Optional: without it, the request's host is used (and the image cached per host).
+// Scope kc_remember / local_remember cookies to BASE_URL instead of '/' when running
+// multiple installs on the same domain (opt-in; default false keeps legacy '/' cookies valid).
+// define('AUTH_COOKIE_SCOPE_BASE_PATH', true);
+// Canonical site origin used for RSS feed links (`pages/rss.php`, avoiding `Vary: Host`) and
+// deck link preview QR codes (`features/cards/api/deck-image.php`), e.g. 'https://altered.re'.
+// Recommended in production; without it, a validated `HTTP_HOST` is used and `Vary: Host` is sent.
 // define('SITE_URL', 'https://altered.re');
+// Max on-disk cache TTL in seconds for public deck preview JPEGs before revalidating
+// against the Decks API (default 86400 = 24 hours; 0 disables disk caching).
+// define('DECK_IMAGE_CACHE_TTL', 86400);
 define('SITE_NAME',             'AlteredCore'); // Fallback site name (overridden by site_name setting in admin)
 
 // Behind a TLS-terminating reverse proxy, PHP may see the request as plain HTTP,
@@ -160,3 +174,8 @@ define('LISTMONK_TEMPLATE_ID', 0);
 // Absolute site URL used for the links and images of the e-mails. Empty: the
 // URL the admin is browsed from (wrong when generating from a local install).
 define('NEWSLETTER_SITE_URL', '');       // e.g. 'https://altered.re'
+// Opt-in double opt-in mode for Listmonk subscriptions (default false = single opt-in
+// with `preconfirm_subscriptions: true`). Set to true only after configuring both
+// LISTMONK_LIST_EN and LISTMONK_LIST_FR as Double opt-in lists in Listmonk; when true,
+// unauthenticated /api/v1/site/newsletter replies are also normalized to prevent email enumeration.
+define('LISTMONK_DOUBLE_OPT_IN', false);

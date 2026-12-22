@@ -3,9 +3,10 @@ git-manager.py
 .claude/
 docs/superpowers/
 logs/
+.deploy-maintenance
 data/tinymce_shortcodes.json.dist
 .idea/
-# Angular build cache (plugin front-ends built from the repo root)
+# Angular build cache (SPA front-ends built from the repo root)
 .angular/
 # Design system icon generator (dev only, outputs are committed)
 design-system/icons/node_modules/
@@ -13,3 +14,9 @@ design-system/icons/node_modules/
 # User uploads (server data; the local stack copies production ones with docker/stack/mirror-prod.php)
 /uploads/*
 !/uploads/.htaccess
+
+# Runtime lock files created by PHP timezone cache updates
+features/events/data/*.lock
+
+# Rust build artifacts left over when switching away from the backend branch
+backend/**/target/
