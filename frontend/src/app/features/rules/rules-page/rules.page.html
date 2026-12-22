@@ -1,0 +1,87 @@
+<div class="rules ac-page ac-page--wide">
+  <header class="rules-header">
+    <h1 class="rules-header__title" i18n="@@title.rules">Règles rapides</h1>
+  </header>
+
+  <div class="rules-body">
+    <nav class="rules-toc" [attr.aria-label]="tocLabel">
+      <button
+        type="button"
+        class="rules-toc__toggle"
+        [attr.aria-expanded]="tocOpen()"
+        aria-controls="rules-toc-panel"
+        (click)="toggleToc()"
+      >
+        <span i18n="@@rules.toc.toggle">Voir le sommaire</span>
+        <span class="rules-toc__chevron" aria-hidden="true">
+          <ac-icon name="chevron-down" [size]="14" />
+        </span>
+      </button>
+
+      <div class="rules-toc__panel ac-toc ac-toc--sticky ac-toc--numbered" id="rules-toc-panel">
+        <p class="ac-toc__title">
+          <img class="rules-toc__symbol" [src]="symbolUrl()" alt="" />
+          <span i18n="@@rules.toc.label">Sommaire</span>
+        </p>
+        <ol class="ac-toc__list">
+          @for (s of sections; track s.id) {
+            <li>
+              <a
+                [href]="'#' + s.id"
+                [attr.aria-current]="activeSection() === s.id ? 'true' : null"
+                (click)="onTocClick(s.id)"
+              >
+                {{ s.label }}
+              </a>
+              @if (s.children; as children) {
+                <ul class="ac-toc__sub">
+                  @for (sub of children; track sub.id) {
+                    <li>
+                      <a
+                        [href]="'#' + sub.id"
+                        [attr.aria-current]="activeSection() === sub.id ? 'true' : null"
+                        (click)="onTocClick(sub.id)"
+                      >
+                        <img class="rules-toc__phase-icon" [src]="phaseIconSrc(sub.icon)" alt="" loading="lazy" />
+                        <span>{{ sub.label }}</span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+              }
+            </li>
+          }
+        </ol>
+      </div>
+    </nav>
+
+    <div #contentRoot class="rules-content">
+      @if (showFallbackNotice()) {
+        <div class="ac-notice ac-notice--info rules-fallback" role="status">
+          <ac-icon name="info" />
+          <div>
+            Translation pending — showing the English version.
+            <em>Traduction en cours — version anglaise affichée.</em>
+          </div>
+        </div>
+      }
+
+      @if (loading()) {
+        <div class="ac-card ac-stack rules-skeleton">
+          <span class="ac-skeleton ac-skeleton--title" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--text" aria-hidden="true"></span>
+          <span class="ac-skeleton ac-skeleton--panel rules-skeleton__panel" aria-hidden="true"></span>
+        </div>
+      } @else if (contentComponent(); as cmp) {
+        <ng-container *ngComponentOutlet="cmp" />
+      }
+
+      <div class="rules-back-top">
+        <button type="button" acButton (click)="scrollToTop()">
+          <ac-icon name="arrow-up" />
+          <span i18n="@@rules.backToTop">Retour en haut</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

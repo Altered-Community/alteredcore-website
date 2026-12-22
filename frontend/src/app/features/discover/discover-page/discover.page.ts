@@ -3,6 +3,7 @@ import { AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, inje
 import { Meta } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcIcon } from '../../../ui/icon';
@@ -36,6 +37,7 @@ import { DiscoverWorld } from '../discover-world/discover-world';
 })
 export class DiscoverPage implements AfterViewInit, OnDestroy {
   private readonly bootstrap = inject(SiteBootstrapService);
+  protected readonly features = inject(FeatureAccess);
   private readonly pageTitle = inject(PageTitle);
   private readonly meta = inject(Meta);
   private readonly doc = inject(DOCUMENT);

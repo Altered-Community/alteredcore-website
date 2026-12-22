@@ -61,8 +61,10 @@
   </figure>
 </div>
 
-<p class="discover-more">
-  <a class="discover-more__link" routerLink="/pages/rules">
-    {{ t('gameplay.rules.link') }} <ac-icon name="arrow-right" [size]="14" />
-  </a>
-</p>
+@if (features.isPageVisible('rules')) {
+  <p class="discover-more">
+    <a class="discover-more__link" routerLink="/pages/rules">
+      {{ t('gameplay.rules.link') }} <ac-icon name="arrow-right" [size]="14" />
+    </a>
+  </p>
+}

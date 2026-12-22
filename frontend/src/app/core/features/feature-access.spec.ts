@@ -146,6 +146,7 @@ describe('FeatureAccess & feature-aware seams', () => {
     expect(FEATURE_BY_SLUG.get('deckbuilder')).toBe('rebuilder');
     expect(FEATURE_BY_SLUG.get('vote')).toBe('deck-vote');
     expect(FEATURE_BY_SLUG.get('equinox-import')).toBe('equinox-import');
+    expect(FEATURE_BY_SLUG.get('rules')).toBe('rules');
   });
 
   it('stripBaseUrlFromPath checks path boundaries and extractPageSlug handles relative baseUrl on absolute same-origin URLs', () => {

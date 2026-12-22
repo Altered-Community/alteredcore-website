@@ -25,6 +25,10 @@ Options -Indexes
     RewriteCond %{REQUEST_URI} ^(.*)/pages/tr-card(?:\.php)?/?$
     RewriteRule ^pages/tr-card(?:\.php)?/?$ %1/pages/card [R=301,QSA,L]
 
+    # Legacy rules plugin assets (e.g. complete rules PDF) -> built-in assets/rules/
+    RewriteCond %{REQUEST_URI} ^(.*)/plugins/rules/assets/(.+)$
+    RewriteRule ^plugins/rules/assets/(.+)$ %1/assets/rules/$1 [R=301,L]
+
     # Public SPA Site BFF API (/api/v1/site/{endpoint}) — route also exported via env var so QSA cannot override it
     RewriteRule ^api/v1/site/([a-z0-9_-]+)/?$ api/v1/site/_router.php?_endpoint=$1 [QSA,L,E=AC_SITE_ENDPOINT:$1]
 
@@ -46,8 +50,8 @@ Options -Indexes
     # even if obsolete pre-SPA pages/*.php files remain on disk on long-lived servers.
     # Capture any subdirectory prefix from REQUEST_URI so BASE_URL is never dropped on 301 redirects.
     RewriteCond %{REQUEST_URI} ^(.*)/pages/[a-z0-9_-]+\.php$
-    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|tr-card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)\.php$ %1/pages/$1 [R=301,QSA,L]
-    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|tr-card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan)(?:/.*)?$ spa-entry.php [QSA,L]
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|tr-card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan|rules)\.php$ %1/pages/$1 [R=301,QSA,L]
+    RewriteRule ^pages/(index|home|news|news-detail|projects|discover|login|register|account|feedback|privacy|iframe|design-system|maintenance|404|decks|deck|deckbuilder|rebuilder|cards|card|tr-card|collection|playset|bgatester|boosters|alt-arts|history|ownership|ownership-collection|ownership-boosters|ownership-history|ownership-alt-arts|tournaments|tournament|hero-tier-list|events|vote|deck-vote|equinox-import|equinox-deck-import|qrscan|rules)(?:/.*)?$ spa-entry.php [QSA,L]
 
     # Legacy /pages/{slug}.php links (when not an existing physical .php endpoint) -> extensionless SPA URL
     RewriteCond %{REQUEST_FILENAME} !-f

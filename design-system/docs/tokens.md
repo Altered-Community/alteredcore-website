@@ -234,6 +234,6 @@ Breakpoints are not tokens (CSS cannot read variables in `@media`): 768 px and 1
 ## Feature-specific tokens
 
 At the end of the `:root` block (and of the dark block for their dark values), grouped by feature
-(`cards`, `card-scan`, `ownership`, `tournaments`, `events`, `hero-tier-list`, `rebuilder`). They cover values that only make sense for
+(`cards`, `card-scan`, `ownership`, `tournaments`, `events`, `hero-tier-list`, `rules`, `rebuilder`). They cover values that only make sense for
 one feature: playset status colours, heatmap stops, holo glare stops, game-mode dots, event source colours, tier-list row labels
 (`--ac-tier-red`, `--ac-tier-orange`, `--ac-tier-yellow`, `--ac-tier-green`, `--ac-tier-blue`, `--ac-tier-violet`, `--ac-tier-grey`, with dark text `--ac-tier-on` in both themes), or the favourite star over artwork. Name: `--ac-<feature>-<role>` (or `--ac-tier-*` for tier labels), with a comment saying where it is drawn.

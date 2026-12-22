@@ -15,6 +15,8 @@ assertSame(true, isset($bySlug['rebuilder']), 'rebuilder page slug is registered
 assertSame('rebuilder', $bySlug['rebuilder']['feature_id'] ?? null, 'rebuilder page belongs to rebuilder feature');
 assertSame('rebuilder', $bySlug['decks']['feature_id'] ?? null, 'decks page belongs to rebuilder feature');
 assertSame(true, isset($bySlug['hero-tier-list']), 'hero-tier-list page slug is registered');
+assertSame(true, isset($bySlug['rules']), 'rules page slug is registered');
+assertSame('rules', $bySlug['rules']['feature_id'] ?? null, 'rules page belongs to rules feature');
 assertSame(false, array_key_exists('file', $bySlug['cards']), 'legacy file key is stripped from feature pages');
 assertSame(false, array_key_exists('type', $bySlug['hero-tier-list']), 'legacy embed type key is stripped');
 

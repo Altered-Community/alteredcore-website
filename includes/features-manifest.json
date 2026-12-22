@@ -172,6 +172,15 @@
         { "section": "cardref-formats", "file": "admin/formats.php", "label_en": "Referential · Formats", "label_fr": "Référentiel · Formats", "icon": "list-checks" },
         { "section": "cardref-banlists", "file": "admin/banlists.php", "label_en": "Referential · Ban lists", "label_fr": "Référentiel · Banlists", "icon": "ban" }
       ]
+    },
+    "rules": {
+      "name": "Altered Rules",
+      "description_en": "Illustrated Quick Rules guide for Altered TCG (EN/FR) with complete rules PDF download.",
+      "description_fr": "Guide illustré des règles rapides d'Altered TCG (FR/EN) avec téléchargement des règles complètes en PDF.",
+      "icon": "book-open",
+      "pages": [
+        { "slug": "rules", "title_en": "Quick rules", "title_fr": "Règles rapides" }
+      ]
     }
   }
 }

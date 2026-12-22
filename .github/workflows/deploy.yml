@@ -347,7 +347,7 @@ jobs:
               [ -f "$f" ] && cp -n "$f" features/events/data/ || true
             done
             # Supprime les anciens plugins intégrés et pages PHP cœur remplacés par features/ et la Full-SPA
-            # (préserve pages/rss.php, pages/template_code.php, les code pages, plugins/.htaccess et d'éventuels plugins externes comme plugins/rules)
+            # (préserve pages/rss.php, pages/template_code.php, les code pages, plugins/.htaccess et d'éventuels plugins externes)
             rm -f pages/index.php pages/home.php pages/news.php pages/news-detail.php pages/login.php \
                   pages/register.php pages/account.php pages/projects.php pages/discover.php \
                   pages/feedback.php pages/privacy.php pages/iframe.php pages/design-system.php \
@@ -360,7 +360,7 @@ jobs:
                    plugins/core-altered-cards plugins/card-referential plugins/card-scan \
                    plugins/deck-contest-vote plugins/equinox-deck-import plugins/hello-world \
                    plugins/hero-tier-list plugins/hidden-creatures plugins/ownership \
-                   plugins/rebuilder plugins/reunion-events plugins/tournament-reports \
+                   plugins/rebuilder plugins/reunion-events plugins/rules plugins/tournament-reports \
                    frontend/rebuilder frontend/hero-tier-list
             ${{ vars.PHP_BIN || 'php' }} sql/bootstrap.php
             rm -f .deploy-maintenance
