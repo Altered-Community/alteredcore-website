@@ -8,16 +8,24 @@ import { FiltersPanel } from './filters-panel';
 
 describe('FiltersPanel (promo editions & builder/browse modes)', () => {
   let http: HttpTestingController;
-  const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+  // Spec files share one jsdom per worker (Vitest `isolate: false`). Reassigning the captured value
+  // in afterEach left an own `scrollIntoView` (undefined in jsdom) on HTMLElement.prototype for every
+  // later spec of the worker: it shadowed their Element.prototype mocks. Restore the exact state.
+  let ownScrollIntoView: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    ownScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
     if (!HTMLElement.prototype.scrollIntoView) {
       HTMLElement.prototype.scrollIntoView = () => undefined;
     }
   });
 
   afterEach(() => {
-    HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    if (ownScrollIntoView) {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', ownScrollIntoView);
+    } else {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
     resetRuntimeConfigForTests();
   });
 
