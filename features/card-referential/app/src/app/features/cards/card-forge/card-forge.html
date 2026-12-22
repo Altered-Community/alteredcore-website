@@ -64,6 +64,7 @@
             <button
               type="button"
               class="ac-chip"
+              [disabled]="savingLevel() !== null"
               [attr.aria-pressed]="activePrint()?.reference === p.reference"
               (click)="selectPrint(p.reference)"
             >
@@ -219,7 +220,9 @@
               <div class="ac-field">
                 <label class="ac-field__label" for="cr-l3-artist" i18n="@@common.artist">Artiste</label>
                 <select id="cr-l3-artist" class="ac-select" [disabled]="!canEdit()" [value]="l3ArtistId()" (change)="l3ArtistId.set($any($event.target).value)">
-                  <option value="" [selected]="l3ArtistId() === ''">—</option>
+                  @if (!pr.artistId) {
+                    <option value="" [selected]="l3ArtistId() === ''">—</option>
+                  }
                   @for (a of store.sortedArtists(); track a.id) {
                     <option [value]="a.id" [selected]="'' + a.id === l3ArtistId()">{{ a.nickName }}</option>
                   }
@@ -426,17 +429,22 @@
                 <div class="cr-line-card ac-stack ac-stack--sm">
                   <div class="ac-row ac-row--between">
                     <span class="ac-badge" [class.ac-badge--violet]="line.slot === 'ECHO_EFFECT'">
-                      {{ line.slot === 'ECHO_EFFECT' ? 'Écho' : 'Principal' }} #{{ $index + 1 }}
+                      @if (line.slot === 'ECHO_EFFECT') {
+                        <ng-container i18n="@@effects.slotEcho">Écho</ng-container>
+                      } @else {
+                        <ng-container i18n="@@effects.slotMain">Principal</ng-container>
+                      }
+                      #{{ $index + 1 }}
                     </span>
                     @if (canEdit()) {
                       <div class="ac-row">
-                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="$first" aria-label="Monter" (click)="moveL2Line($index, -1)">
+                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="$first" i18n-aria-label="@@forge.moveUp" aria-label="Monter" (click)="moveL2Line($index, -1)">
                           <ac-icon name="arrow-up" [size]="14" />
                         </button>
-                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="$last" aria-label="Descendre" (click)="moveL2Line($index, 1)">
+                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" [disabled]="$last" i18n-aria-label="@@forge.moveDown" aria-label="Descendre" (click)="moveL2Line($index, 1)">
                           <ac-icon name="arrow-down" [size]="14" />
                         </button>
-                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" aria-label="Supprimer" (click)="removeL2Line(line.uid)">
+                        <button type="button" class="ac-icon-button ac-icon-button--ghost ac-icon-button--sm" i18n-aria-label="@@forge.removeLine" aria-label="Supprimer" (click)="removeL2Line(line.uid)">
                           <ac-icon name="trash-2" [size]="14" />
                         </button>
                       </div>

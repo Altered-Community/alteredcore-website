@@ -21,25 +21,42 @@ if (!empty($rule['anyOfSections'])) {
 }
 
 $rawBody = null;
+$extraHeaders = [];
 if ($rule['write']) {
-    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? apiJsonBody()['csrf_token'] ?? null;
+    $rawInput = (string) file_get_contents('php://input', false, null, 0, CR_PROXY_MAX_WRITE_BODY_BYTES + 1);
+    if (strlen($rawInput) > CR_PROXY_MAX_WRITE_BODY_BYTES) {
+        crProxyJsonError(413, 'payload_too_large', 'Request body exceeds the 1 MiB limit.');
+    }
+    $token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+    if (!is_string($token) && isset($_POST['csrf_token']) && is_string($_POST['csrf_token'])) {
+        $token = $_POST['csrf_token'];
+    }
+    if (!is_string($token) && $rawInput !== '') {
+        $decodedForCsrf = json_decode($rawInput, true, 64);
+        if (is_array($decodedForCsrf) && is_string($decodedForCsrf['csrf_token'] ?? null)) {
+            $token = $decodedForCsrf['csrf_token'];
+        }
+    }
     if (!csrfValid(is_string($token) ? $token : null)) {
         crProxyJsonError(403, 'csrf', 'Invalid CSRF token.');
     }
     if (!crProxyHasWritePerm($rule['section'], false)) {
         crProxyJsonError(403, 'forbidden', 'You do not have permission to edit this section.');
     }
-    $rawBody = (string) file_get_contents('php://input');
-    if ($rawBody !== '') {
-        $decoded = json_decode($rawBody, true);
-        if (is_array($decoded) && crProxyRequestsPublish($decoded) && !crProxyHasWritePerm($rule['section'], true)) {
+    if ($rawInput !== '') {
+        $parsed = crProxyParseAndReencodeWriteJson($rawInput);
+        if (!$parsed['ok']) {
+            crProxyJsonError($parsed['status'], $parsed['error'], $parsed['detail']);
+        }
+        if ($parsed['requestsPublish'] && !crProxyHasWritePerm($rule['section'], true)) {
             crProxyJsonError(403, 'publish_forbidden', 'Publishing (isPublic = true) requires publish permission.');
         }
+        $rawBody = $parsed['json'];
+    } else {
+        $rawBody = '';
     }
-}
-
-$extraHeaders = [];
-if ($method === 'GET' && str_starts_with($path, '/api/admin/history')) {
+    $extraHeaders = crProxyCapabilityHeaders(includeEditable: true);
+} elseif ($method === 'GET' && str_starts_with($path, '/api/admin/history')) {
     $extraHeaders = crProxyCapabilityHeaders(includeEditable: false);
 }
 

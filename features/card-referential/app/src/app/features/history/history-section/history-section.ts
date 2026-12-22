@@ -293,13 +293,14 @@ export class HistorySection {
   }
 
   protected onDetailReverted(outcome: RevertOutcomeDto): void {
+    const createdIds = outcome.createdChangeIds ?? [];
     if (outcome.mode === 'discard_draft') {
       // Discarded draft no longer exists -> return to list view!
       this.nav.closeHistoryDetail();
-    } else if (outcome.createdBatchId && outcome.createdChangeIds.length > 1) {
+    } else if (outcome.createdBatchId && createdIds.length > 1) {
       this.nav.openHistoryBatch(outcome.createdBatchId);
-    } else if (outcome.createdChangeIds.length > 0) {
-      this.nav.openHistoryChange(outcome.createdChangeIds[0]);
+    } else if (createdIds.length > 0) {
+      this.nav.openHistoryChange(createdIds[0]);
     } else {
       const f = this.filters();
       if (f.changeId) void this.loadChangeDetail(f.changeId);
