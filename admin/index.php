@@ -278,7 +278,9 @@ for ($i = 29; $i >= 0; $i--) {
     <div class="col-lg-8">
         <div class="card-altered p-3">
             <div class="fw-bold mb-3" style="font-size:.9rem;color:var(--ac-color-text-2)">Views per day — last 30 days</div>
-            <canvas id="visitsChart" height="100"></canvas>
+            <div class="visits-chart-wrap" style="position:relative;height:220px;">
+                <canvas id="visitsChart"></canvas>
+            </div>
         </div>
     </div>
     <div class="col-lg-4">
@@ -341,11 +343,13 @@ new Chart(document.getElementById('visitsChart'), {
         ]
     },
     options: {
+        responsive: true,
+        maintainAspectRatio: false,
         plugins: {
             legend: { display: true, position: 'top', labels: { font: { size: 11 } } }
         },
         scales: {
-            x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 10 } },
+            x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 8, autoSkip: true, maxRotation: 45, minRotation: 0 } },
             y: { beginAtZero: true, ticks: { precision: 0 } }
         }
     }
