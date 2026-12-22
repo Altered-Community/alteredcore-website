@@ -1,3 +1,4 @@
+// After changing the comparison, run scripts/generate-official-gold.mjs again (see CONTRIBUTING.md).
 import { resolveRarityRef } from './frames';
 import { splitEffectRawLines } from './internal-utils';
 import { OFFICIAL_GOLD } from './official-gold';

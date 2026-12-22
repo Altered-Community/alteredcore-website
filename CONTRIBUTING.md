@@ -88,6 +88,7 @@ Pushing to `main` automatically triggers the production deployment workflow.
 - **Interface: the design system.** Every screen uses `design-system/` (`--ac-*` tokens, `ac-*` classes, Angular `frontend/src/app/ui/` primitives, Lucide icons) — read [design-system/README.md](design-system/README.md) before writing UI code. `php tests/run.php` enforces token and component rules.
 - **Keep domain code in `features/` and `frontend/src/app/features/`.** Only put genuinely site-wide infrastructure (auth, routing, BFF site endpoints, admin) in core (`includes/`, `admin/`, `api/v1/site/`). Domain API endpoints and feature business logic belong in `features/<domain>/`, with their UI in `frontend/src/app/features/<domain>/`.
 - **Keep it simple.** The PHP backend runs on standard PHP hosting (or shared hosting) with MariaDB/MySQL — no root access needed.
+- **Card renderer (`shared/card-renderer/`).** After a change, run `npm run typecheck && npm test && npm run build` there and commit the rebuilt `dist/` and `assets/js/card-renderer/`. If you change how gold zones are guessed (`src/rare-diff.ts`), first run `node scripts/generate-official-gold.mjs <CardsData repository> <CardApi URL>`, which updates `src/official-gold.ts`.
 
 ---
 

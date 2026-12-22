@@ -2377,4 +2377,4 @@ export {
   buildQrSvg,
   renderCardElement
 };
-//# sourceMappingURL=chunk-6K5OYVVO.js.map
+//# sourceMappingURL=chunk-X2W6OCV6.js.map
