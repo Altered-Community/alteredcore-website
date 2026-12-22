@@ -19,8 +19,8 @@ use common::{
 };
 
 #[tokio::test]
-async fn healthz_and_server_roles_gating() {
-    // 1. All roles with Search warming up -> /live 200, /ready 503, /api/v2/* 503 + Retry-After: 2
+async fn healthz_and_search_readiness_gating() {
+    // 1. Search warming up -> /live 200, /ready 503, /api/v2/* 503 + Retry-After: 2
     let warming_state = make_state(
         HashMap::from([("INDEX__RELOAD__API_KEY".into(), "secret-reload-key".into())]),
         HashMap::new(),
@@ -93,10 +93,10 @@ async fn healthz_and_server_roles_gating() {
     assert_eq!(warm_reload.headers().get(header::RETRY_AFTER).unwrap(), "2");
 
     // 2. Real async background warmup via SearchRuntime::start (uniques_http_api::SearchRuntime)
-    let bg_cfg = AppConfig::from_map(&HashMap::from([
-        ("ENCRYPTION_KEY".into(), TEST_ENC_KEY.into()),
-        ("SERVER_ROLES".into(), "all".into()),
-    ]))
+    let bg_cfg = AppConfig::from_map(&HashMap::from([(
+        "ENCRYPTION_KEY".into(),
+        TEST_ENC_KEY.into(),
+    )]))
     .expect("valid bg search config");
     let bg_settings = uniques_http_api::Settings {
         index: uniques_http_api::IndexSettings {
@@ -122,7 +122,7 @@ async fn healthz_and_server_roles_gating() {
     // Wait up to 5s for background warmup task to finish installing minimal_index snapshot
     wait_search_ready(&bg_state.search).await;
 
-    // With roles.web=true and no MySQL pool configured, /healthz/ready must fail closed (503)
+    // With no MySQL pool configured, /healthz/ready must fail closed (503)
     // even once embedded SearchApi is ready.
     let ready2 = bg_app
         .clone()
@@ -181,66 +181,10 @@ async fn healthz_and_server_roles_gating() {
         .expect("direct lookup succeeds");
     assert_eq!(direct_card.reference, "ALT_TEST_B_AX_04_U_1");
 
-    // 3. SERVER_ROLES=web disables /api/v2/* and /internal/reload; without DB /ready is 503
-    let web_only = make_state(
-        HashMap::from([("SERVER_ROLES".into(), "web".into())]),
-        HashMap::new(),
-        SearchRuntime::disabled(),
-    );
-    let web_app = build_router(web_only);
-    let no_search = web_app
-        .clone()
-        .oneshot(Request::get("/api/v2/search").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(no_search.status(), StatusCode::NOT_FOUND);
-    let ready_web = web_app
-        .oneshot(Request::get("/healthz/ready").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(ready_web.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let ready_web_body: Value = serde_json::from_str(&body_string(ready_web).await).unwrap();
-    assert_eq!(ready_web_body["db"], "unconfigured");
-    assert_eq!(ready_web_body["search"], "disabled");
-
-    // 4. SERVER_ROLES=search serves /api/v2/*, disables web routes, and skips web-only subsystems
-    let search_only = make_state(
-        HashMap::from([("SERVER_ROLES".into(), "search".into())]),
-        HashMap::new(),
-        SearchRuntime::from_snapshot_for_tests((*snap).clone(), None),
-    );
-    assert!(search_only.features.is_none());
-    assert!(search_only.events.is_none());
-    assert!(search_only.deck_image_cache.is_none());
-    let search_app = build_router(search_only);
-    let ready_search = search_app
-        .clone()
-        .oneshot(Request::get("/healthz/ready").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(ready_search.status(), StatusCode::OK);
-    let search_only_card = search_app
-        .clone()
-        .oneshot(
-            Request::get("/api/v2/card/ALT_TEST_B_AX_04_U_1")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(search_only_card.status(), StatusCode::OK);
-    let no_web = search_app
-        .oneshot(Request::get("/pages/news").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(no_web.status(), StatusCode::NOT_FOUND);
-
-    // 5. BASE_URL nesting keeps /api/v2/* and /internal/reload mounted at root
-    let base_search_cfg = AppConfig::from_map(&HashMap::from([
-        ("SERVER_ROLES".into(), "search".into()),
-        ("BASE_URL".into(), "/altered".into()),
-    ]))
-    .expect("valid base_url search cfg");
+    // 3. BASE_URL nesting keeps /api/v2/* and /internal/reload mounted at root
+    let base_search_cfg =
+        AppConfig::from_map(&HashMap::from([("BASE_URL".into(), "/altered".into())]))
+            .expect("valid base_url search cfg");
     let base_search_state = HostState::for_tests(
         base_search_cfg,
         SettingsCache::from_in_memory(HashMap::new()),
@@ -273,7 +217,7 @@ async fn security_headers_and_hsts_behavior() {
     let state = make_state(
         HashMap::from([("TRUSTED_PROXIES".into(), "10.0.0.0/8".into())]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(state);
 
@@ -303,7 +247,7 @@ async fn security_headers_and_hsts_behavior() {
     let https_state = make_state(
         HashMap::from([("FORCE_HTTPS".into(), "1".into())]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let https_app = build_router(https_state);
     let https_resp = https_app
@@ -346,7 +290,7 @@ async fn spa_shell_seo_status_codes_redirects_and_maintenance() {
             ("CDN_URL".into(), "https://cdn.alteredcore.org".into()),
         ]),
         HashMap::from([("features_disabled".into(), r#"["events"]"#.into())]),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(Arc::clone(&state));
 
@@ -582,7 +526,7 @@ async fn pwa_endpoints_and_rss_feed() {
             dir.path().to_string_lossy().into_owned(),
         )]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(state_no_site);
 
@@ -681,7 +625,7 @@ async fn static_files_cache_control_and_security_denials() {
             dir.path().to_string_lossy().into_owned(),
         )]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(state);
 
@@ -788,7 +732,7 @@ async fn static_files_cache_control_and_security_denials() {
             ),
         ]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let split_app = build_router(split_state);
 
@@ -846,10 +790,10 @@ async fn static_files_cache_control_and_security_denials() {
 
 #[tokio::test]
 async fn cors_only_on_embedded_api_v2_and_respects_allowlist() {
-    let cfg = AppConfig::from_map(&HashMap::from([
-        ("ENCRYPTION_KEY".into(), TEST_ENC_KEY.into()),
-        ("SERVER_ROLES".into(), "all".into()),
-    ]))
+    let cfg = AppConfig::from_map(&HashMap::from([(
+        "ENCRYPTION_KEY".into(),
+        TEST_ENC_KEY.into(),
+    )]))
     .expect("valid cfg");
     let settings = uniques_http_api::Settings {
         http: uniques_http_api::HttpSettings {

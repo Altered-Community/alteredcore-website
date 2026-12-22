@@ -76,7 +76,7 @@ impl TestHarness {
     ) -> Self {
         let (tmp, cfg) = build_harness_config("AlteredCore Admin Test", "dev_", env_overrides);
         let settings = SettingsCache::from_in_memory(settings_map);
-        let state = HostState::for_tests(cfg, settings, SearchRuntime::disabled());
+        let state = HostState::for_tests(cfg, settings, SearchRuntime::warming_for_tests(None));
         let (session_cookie, csrf_token) = seed_admin_session(&state).await;
         let app = build_router(Arc::clone(&state));
 
@@ -97,8 +97,13 @@ impl TestHarness {
         let (tmp, cfg) = build_harness_config("AlteredCore MySQL Test", prefix, env_overrides);
         let features = FeatureRegistry::load(&cfg.features_manifest_path)
             .unwrap_or_else(|_| FeatureRegistry::embedded_default());
-        let state = HostState::new(cfg, Some(db), Some(features), SearchRuntime::disabled())
-            .expect("build DB-backed HostState");
+        let state = HostState::new(
+            cfg,
+            Some(db),
+            features,
+            SearchRuntime::warming_for_tests(None),
+        )
+        .expect("build DB-backed HostState");
         let (session_cookie, csrf_token) = seed_admin_session(&state).await;
         let app = build_router(Arc::clone(&state));
 

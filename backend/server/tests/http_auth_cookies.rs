@@ -15,7 +15,7 @@ use common::{body_string, extract_set_cookie, make_state};
 
 #[tokio::test]
 async fn site_bootstrap_csrf_lang_and_logout_flow() {
-    let state = make_state(HashMap::new(), HashMap::new(), SearchRuntime::disabled());
+    let state = make_state(HashMap::new(), HashMap::new(), SearchRuntime::warming_for_tests(None));
     let cookie_name = state.config.session_cookie_name();
     let app = build_router(state);
 
@@ -102,7 +102,7 @@ async fn keycloak_login_state_and_open_redirect_protection() {
             ("SITE_URL".into(), "https://website.altered.local.gd".into()),
         ]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let cookie_name = state.config.session_cookie_name();
     let app = build_router(state);
@@ -151,7 +151,7 @@ async fn admin_session_rbac_and_service_proxy_security() {
             ("DECKS_API_URL".into(), "http://decks.internal".into()),
         ]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let cookie_name = state.config.session_cookie_name();
 
@@ -267,7 +267,7 @@ async fn base_url_subdirectory_nesting_and_auth_guards() {
     let state = make_state(
         HashMap::from([("BASE_URL".into(), "/altered".into())]),
         HashMap::new(),
-        SearchRuntime::disabled(),
+        SearchRuntime::warming_for_tests(None),
     );
     let cookie_name = state.config.session_cookie_name();
     let app = build_router(Arc::clone(&state));
@@ -394,7 +394,7 @@ async fn base_url_subdirectory_nesting_and_auth_guards() {
 
 #[tokio::test]
 async fn anonymous_get_is_lazy_and_does_not_persist_session_or_cookie() {
-    let state = make_state(HashMap::new(), HashMap::new(), SearchRuntime::disabled());
+    let state = make_state(HashMap::new(), HashMap::new(), SearchRuntime::warming_for_tests(None));
     let app = build_router(Arc::clone(&state));
     let cookie_name = state.config.session_cookie_name();
 

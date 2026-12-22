@@ -4,57 +4,6 @@ use std::path::PathBuf;
 
 use anyhow::{Result, bail};
 
-/// Runtime roles activated in this server process (`SERVER_ROLES`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ServerRoles {
-    pub web: bool,
-    pub search: bool,
-}
-
-impl Default for ServerRoles {
-    fn default() -> Self {
-        Self {
-            web: true,
-            search: true,
-        }
-    }
-}
-
-impl ServerRoles {
-    /// Parse `SERVER_ROLES` (`all`, `web,search`, `web`, `search`).
-    pub fn parse(raw: &str) -> Result<Self> {
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("all") {
-            return Ok(Self {
-                web: true,
-                search: true,
-            });
-        }
-        let mut roles = Self {
-            web: false,
-            search: false,
-        };
-        for part in trimmed.split(',') {
-            match part.trim().to_ascii_lowercase().as_str() {
-                "" => continue,
-                "all" => {
-                    roles.web = true;
-                    roles.search = true;
-                }
-                "web" => roles.web = true,
-                "search" => roles.search = true,
-                other => bail!(
-                    "unsupported SERVER_ROLES token {other:?} (expected all, web, or search)"
-                ),
-            }
-        }
-        if !roles.web && !roles.search {
-            bail!("SERVER_ROLES must enable at least one of 'web' or 'search'");
-        }
-        Ok(roles)
-    }
-}
-
 #[derive(Clone)]
 pub struct DbConfig {
     pub database_url: Option<String>,
@@ -211,7 +160,6 @@ impl KeycloakConfig {
 pub struct ServiceUrls {
     pub cards_api_url: String,
     pub cards_api_public_url: Option<String>,
-    pub uniques_api_url: String,
     pub uniques_api_public_url: Option<String>,
     pub decks_api_url: String,
     pub decks_api_maintenance_key: String,
@@ -256,7 +204,6 @@ impl fmt::Debug for ServiceUrls {
         f.debug_struct("ServiceUrls")
             .field("cards_api_url", &self.cards_api_url)
             .field("cards_api_public_url", &self.cards_api_public_url)
-            .field("uniques_api_url", &self.uniques_api_url)
             .field("uniques_api_public_url", &self.uniques_api_public_url)
             .field("decks_api_url", &self.decks_api_url)
             .field("decks_api_maintenance_key", &"[REDACTED]")
@@ -326,7 +273,12 @@ impl ServiceUrls {
     }
 
     pub fn public_uniques(&self) -> String {
-        pick_public(&self.uniques_api_public_url, &self.uniques_api_url)
+        self.uniques_api_public_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.trim_end_matches('/').to_string())
+            .unwrap_or_default()
     }
 
     /// Proxied upstream services (`/api/v1/services/{service}/*`).
@@ -372,7 +324,6 @@ fn pick_public(public_url: &Option<String>, internal_url: &str) -> String {
 pub struct AppConfig {
     pub bind_addr: String,
     pub port: u16,
-    pub roles: ServerRoles,
     pub db: DbConfig,
     pub keycloak: KeycloakConfig,
     pub encryption_key: String,
@@ -403,7 +354,6 @@ impl fmt::Debug for AppConfig {
         f.debug_struct("AppConfig")
             .field("bind_addr", &self.bind_addr)
             .field("port", &self.port)
-            .field("roles", &self.roles)
             .field("db", &self.db)
             .field("keycloak", &self.keycloak)
             .field("encryption_key", &"[REDACTED]")
@@ -477,8 +427,6 @@ impl AppConfig {
                 .unwrap_or_default()
         };
 
-        let roles = ServerRoles::parse(&get_or(&["SERVER_ROLES", "AC_SERVER_ROLES"], "all"))?;
-
         let port = get(&["PORT", "AC_PORT"])
             .and_then(|v| v.parse::<u16>().ok())
             .unwrap_or(8080);
@@ -523,7 +471,7 @@ impl AppConfig {
         };
 
         let encryption_key = get_or(&["ENCRYPTION_KEY", "AC_ENCRYPTION_KEY"], "");
-        if roles.web && keycloak.is_enabled() && encryption_key.is_empty() {
+        if keycloak.is_enabled() && encryption_key.is_empty() {
             bail!("ENCRYPTION_KEY is required when KC_URL is configured");
         }
 
@@ -563,7 +511,6 @@ impl AppConfig {
         let services = ServiceUrls {
             cards_api_url: get_or(&["CARDS_API_URL", "AC_CARDS_API_URL"], "https://cards.alteredcore.org"),
             cards_api_public_url: get(&["CARDS_API_PUBLIC_URL", "AC_CARDS_API_PUBLIC_URL"]),
-            uniques_api_url: get_or(&["UNIQUES_API_URL", "AC_UNIQUES_API_URL"], ""),
             uniques_api_public_url: get(&[
                 "UNIQUES_API_PUBLIC_URL",
                 "AC_UNIQUES_PUBLIC_URL",
@@ -640,7 +587,6 @@ impl AppConfig {
         Ok(Self {
             bind_addr,
             port,
-            roles,
             db,
             keycloak,
             encryption_key,
@@ -762,47 +708,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn server_roles_parsing() {
-        assert_eq!(
-            ServerRoles::parse("all").unwrap(),
-            ServerRoles {
-                web: true,
-                search: true
-            }
-        );
-        assert_eq!(
-            ServerRoles::parse("").unwrap(),
-            ServerRoles {
-                web: true,
-                search: true
-            }
-        );
-        assert_eq!(
-            ServerRoles::parse("web,search").unwrap(),
-            ServerRoles {
-                web: true,
-                search: true
-            }
-        );
-        assert_eq!(
-            ServerRoles::parse("web").unwrap(),
-            ServerRoles {
-                web: true,
-                search: false
-            }
-        );
-        assert_eq!(
-            ServerRoles::parse("search").unwrap(),
-            ServerRoles {
-                web: false,
-                search: true
-            }
-        );
-        assert!(ServerRoles::parse("invalid").is_err());
-        assert!(ServerRoles::parse(",").is_err());
-    }
-
-    #[test]
     fn db_prefix_validation_matches_php() {
         assert!(DbConfig::validate_prefix("").is_ok());
         assert!(DbConfig::validate_prefix("dev_").is_ok());
@@ -827,19 +732,15 @@ mod tests {
     }
 
     #[test]
-    fn keycloak_requires_encryption_key_when_web_enabled() {
-        let map = HashMap::from([
-            ("KC_URL".into(), "https://auth.altered.local.gd".into()),
-            ("SERVER_ROLES".into(), "web".into()),
-        ]);
+    fn keycloak_requires_encryption_key() {
+        let map = HashMap::from([("KC_URL".into(), "https://auth.altered.local.gd".into())]);
         assert!(AppConfig::from_map(&map).is_err());
 
-        // Search-only role doesn't require ENCRYPTION_KEY even if KC_URL is inherited.
-        let search_only = HashMap::from([
+        let with_key = HashMap::from([
             ("KC_URL".into(), "https://auth.altered.local.gd".into()),
-            ("SERVER_ROLES".into(), "search".into()),
+            ("ENCRYPTION_KEY".into(), "test-key".into()),
         ]);
-        assert!(AppConfig::from_map(&search_only).is_ok());
+        assert!(AppConfig::from_map(&with_key).is_ok());
     }
 
     #[test]

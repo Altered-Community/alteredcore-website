@@ -11,19 +11,30 @@ use uniques_http_api::{
 
 use crate::state::HostState;
 
+enum SearchRuntimeInner {
+    Live(UpstreamSearchRuntime),
+    Test(Arc<ServerState>),
+}
+
+impl Clone for SearchRuntimeInner {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Live(rt) => Self::Live(rt.clone()),
+            Self::Test(srv) => Self::Test(Arc::clone(srv)),
+        }
+    }
+}
+
 /// Embedded `SearchApi` (`uniques-http-api`) runtime handle delegating settings loading,
 /// background warmup, non-unique overlay, and hot-reload tasks to `uniques_http_api`.
 #[derive(Clone)]
 pub struct SearchRuntime {
-    enabled: bool,
-    inner: Option<UpstreamSearchRuntime>,
-    test_server: Option<Arc<ServerState>>,
+    inner: SearchRuntimeInner,
 }
 
 impl fmt::Debug for SearchRuntime {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SearchRuntime")
-            .field("enabled", &self.enabled)
             .field("ready", &self.is_ready())
             .finish()
     }
@@ -155,15 +166,6 @@ pub unsafe fn normalize_search_env() {
 }
 
 impl SearchRuntime {
-    /// Disabled runtime for `SERVER_ROLES=web` nodes that do not serve SearchApi.
-    pub fn disabled() -> Self {
-        Self {
-            enabled: false,
-            inner: None,
-            test_server: None,
-        }
-    }
-
     /// Load validated settings via `uniques_http_api::Settings::from_env()` and immediately start
     /// the embedded `uniques_http_api::SearchRuntime` on the current Tokio runtime.
     pub fn start_from_env() -> Result<Self> {
@@ -183,25 +185,25 @@ impl SearchRuntime {
         let inner = UpstreamSearchRuntime::start(settings)
             .context("start embedded SearchApi runtime")?;
         Ok(Self {
-            enabled: true,
-            inner: Some(inner),
-            test_server: None,
+            inner: SearchRuntimeInner::Live(inner),
         })
     }
 
-    /// Construct a warming embedded `SearchRuntime` for tests without requiring an index on disk.
-    pub fn warming_for_tests(reload_api_key: Option<&str>) -> Self {
-        let mut server = ServerState::for_test(AppState::new_warming());
+    fn from_test_app_state(app: AppState, reload_api_key: Option<&str>) -> Self {
+        let mut server = ServerState::for_test(app);
         if let Some(key) = reload_api_key {
             let mut settings = (*server.settings).clone();
             settings.index.reload.api_key = Some(key.to_string());
             server.settings = Arc::new(settings);
         }
         Self {
-            enabled: true,
-            inner: None,
-            test_server: Some(Arc::new(server)),
+            inner: SearchRuntimeInner::Test(Arc::new(server)),
         }
+    }
+
+    /// Construct a warming embedded `SearchRuntime` for tests without requiring an index on disk.
+    pub fn warming_for_tests(reload_api_key: Option<&str>) -> Self {
+        Self::from_test_app_state(AppState::new_warming(), reload_api_key)
     }
 
     /// Construct a ready embedded `SearchRuntime` backed by an existing [`QuerySnapshot`].
@@ -209,67 +211,38 @@ impl SearchRuntime {
         snapshot: QuerySnapshot,
         reload_api_key: Option<&str>,
     ) -> Self {
-        let mut server = ServerState::for_test(AppState::new(snapshot));
-        if let Some(key) = reload_api_key {
-            let mut settings = (*server.settings).clone();
-            settings.index.reload.api_key = Some(key.to_string());
-            server.settings = Arc::new(settings);
-        }
-        Self {
-            enabled: true,
-            inner: None,
-            test_server: Some(Arc::new(server)),
+        Self::from_test_app_state(AppState::new(snapshot), reload_api_key)
+    }
+
+    fn server(&self) -> Arc<ServerState> {
+        match &self.inner {
+            SearchRuntimeInner::Live(rt) => rt.server(),
+            SearchRuntimeInner::Test(srv) => Arc::clone(srv),
         }
     }
 
-    fn server(&self) -> Option<Arc<ServerState>> {
-        self.inner
-            .as_ref()
-            .map(UpstreamSearchRuntime::server)
-            .or_else(|| self.test_server.clone())
-    }
-
-    pub fn is_enabled(&self) -> bool {
-        self.enabled
-    }
-
-    /// Returns `true` when SearchApi is disabled on this node OR its initial snapshot is loaded.
+    /// Returns `true` once the embedded SearchApi initial snapshot is loaded.
     pub fn is_ready(&self) -> bool {
-        !self.enabled || self.server().is_some_and(|s| s.app.is_ready())
+        self.server().app.is_ready()
     }
 
     /// Access the currently active in-process [`QuerySnapshot`] for direct zero-HTTP card lookups.
     pub fn snapshot(&self) -> Option<Arc<QuerySnapshot>> {
-        self.server().and_then(|s| s.app.snapshot())
-    }
-
-    /// Access the underlying `uniques_http_api::AppState` when enabled.
-    pub fn app_state(&self) -> Option<Arc<AppState>> {
-        self.server().map(|s| Arc::clone(&s.app))
-    }
-
-    /// Install an initial [`QuerySnapshot`] into a warming runtime.
-    pub fn install_initial_snapshot(&self, snapshot: QuerySnapshot) -> bool {
-        self.server()
-            .is_some_and(|s| s.app.install_initial_snapshot(snapshot))
+        self.server().app.snapshot()
     }
 
     /// Stop background warmup and abort all hot-reload tasks on graceful shutdown.
     pub fn shutdown(&self) {
-        if let Some(ref inner) = self.inner {
+        if let SearchRuntimeInner::Live(ref inner) = self.inner {
             inner.shutdown();
         }
     }
 }
 
 /// Mount embedded `uniques-http-api` `/api/v2/*` (with `CorsLayer` driven by
-/// `HTTP__CORS_ALLOWED_ORIGINS`) and `POST /internal/reload` (without CORS)
-/// when `SERVER_ROLES` enables `search`.
+/// `HTTP__CORS_ALLOWED_ORIGINS`) and `POST /internal/reload` (without CORS).
 pub fn router(state: &HostState) -> Router {
-    let Some(server) = state.search.server() else {
-        return Router::new();
-    };
-    let server_state = (*server).clone();
+    let server_state = (*state.search.server()).clone();
     let cors = uniques_http_api::http::cors_layer(&server_state.settings.http);
     Router::new()
         .merge(uniques_http_api::http::api_router(server_state.clone()).layer(cors))

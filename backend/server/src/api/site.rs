@@ -657,9 +657,7 @@ pub fn spawn_rss_background_refresh(state: &Arc<HostState>) {
     let Some(db) = state.db.clone() else {
         return;
     };
-    let Some(fetcher) = state.rss_fetcher.clone() else {
-        return;
-    };
+    let fetcher = Arc::clone(&state.rss_fetcher);
     let lock = Arc::clone(&state.rss_refresh_lock);
     tokio::spawn(async move {
         let Ok(_guard) = lock.try_lock() else {

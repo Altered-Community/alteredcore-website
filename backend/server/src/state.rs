@@ -64,8 +64,7 @@ pub struct HostState {
     pub db: Option<Database>,
     pub settings: SettingsCache,
     pub sessions: SessionStore,
-    /// Loaded only when `config.roles.web` is enabled.
-    pub features: Option<FeatureRegistry>,
+    pub features: FeatureRegistry,
     pub cipher: AuthTokenCipher,
     pub http: reqwest::Client,
     /// Reusable SSRF-safe client (public HTTP/HTTPS on ports 80/443, `Policy::none()`, `SafeDnsResolver`).
@@ -73,14 +72,14 @@ pub struct HostState {
     /// Reusable SSRF-safe client restricted to public HTTPS/443 without query or fragment.
     pub safe_http_https: reqwest::Client,
     pub search: SearchRuntime,
-    pub deckfmt: Option<Arc<DeckfmtDecoder>>,
+    pub deckfmt: Arc<DeckfmtDecoder>,
     pub deck_image: Option<Arc<DeckImageRenderer>>,
-    pub deck_image_cache: Option<Arc<DeckImageCache>>,
-    pub deck_image_loader: Option<Arc<HttpImageLoader>>,
-    pub events: Option<Arc<EventsSyncService>>,
+    pub deck_image_cache: Arc<DeckImageCache>,
+    pub deck_image_loader: Arc<HttpImageLoader>,
+    pub events: Arc<EventsSyncService>,
     pub listmonk: Option<Arc<ListmonkClient>>,
     pub github: Option<Arc<GitHubFeedbackClient>>,
-    pub rss_fetcher: Option<Arc<RssFetcher>>,
+    pub rss_fetcher: Arc<RssFetcher>,
     pub translate: Option<Arc<LibreTranslateClient>>,
     pub kc_restore_locks: UserSingleflight,
     // Process-scoped runtime state moved out of global statics:
@@ -102,10 +101,8 @@ impl fmt::Debug for HostState {
         f.debug_struct("HostState")
             .field("config", &self.config)
             .field("has_db", &self.db.is_some())
-            .field("has_features", &self.features.is_some())
             .field("search", &self.search)
             .field("has_deck_image", &self.deck_image.is_some())
-            .field("has_events", &self.events.is_some())
             .field("has_listmonk", &self.listmonk.is_some())
             .field("has_github", &self.github.is_some())
             .field("has_translate", &self.translate.is_some())
@@ -316,14 +313,89 @@ fn build_events(config: &AppConfig, use_disk_cache: bool) -> Arc<EventsSyncServi
     Arc::new(EventsSyncService::new(att, nom))
 }
 
+struct HostServices {
+    deckfmt: Arc<DeckfmtDecoder>,
+    deck_image: Option<Arc<DeckImageRenderer>>,
+    deck_image_cache: Arc<DeckImageCache>,
+    deck_image_loader: Arc<HttpImageLoader>,
+    events: Arc<EventsSyncService>,
+    listmonk: Option<Arc<ListmonkClient>>,
+    github: Option<Arc<GitHubFeedbackClient>>,
+    rss_fetcher: Arc<RssFetcher>,
+    translate: Option<Arc<LibreTranslateClient>>,
+}
+
+fn build_host_services(config: &AppConfig, is_test: bool) -> anyhow::Result<HostServices> {
+    Ok(HostServices {
+        deckfmt: build_deckfmt(config, is_test),
+        deck_image: build_deck_image(config),
+        deck_image_cache: Arc::new(DeckImageCache::new(
+            config.cache_dir.join("deck-images"),
+            Duration::from_secs(config.services.deck_image_cache_ttl_secs),
+        )),
+        deck_image_loader: Arc::new(HttpImageLoader::new(HttpImageLoaderConfig::default())?),
+        events: build_events(config, !is_test),
+        listmonk: build_listmonk(config),
+        github: build_github(config),
+        rss_fetcher: Arc::new(RssFetcher::new(RssFetcherConfig::default())),
+        translate: build_translate(config),
+    })
+}
+
 impl HostState {
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(
+        config: AppConfig,
+        db: Option<Database>,
+        settings: SettingsCache,
+        sessions: SessionStore,
+        features: FeatureRegistry,
+        http: reqwest::Client,
+        safe_http: reqwest::Client,
+        safe_http_https: reqwest::Client,
+        search: SearchRuntime,
+        services: HostServices,
+    ) -> Arc<Self> {
+        let cipher = AuthTokenCipher::new(config.encryption_key.clone());
+        Arc::new(Self {
+            config,
+            db,
+            settings,
+            sessions,
+            features,
+            cipher,
+            http,
+            safe_http,
+            safe_http_https,
+            search,
+            deckfmt: services.deckfmt,
+            deck_image: services.deck_image,
+            deck_image_cache: services.deck_image_cache,
+            deck_image_loader: services.deck_image_loader,
+            events: services.events,
+            listmonk: services.listmonk,
+            github: services.github,
+            rss_fetcher: services.rss_fetcher,
+            translate: services.translate,
+            kc_restore_locks: UserSingleflight::default(),
+            guest_deck_image_buckets: StdMutex::new(HashMap::new()),
+            dcv_vote_buckets: StdMutex::new(HashMap::new()),
+            dcv_hydrate_last_fail: StdMutex::new(0),
+            rss_refresh_lock: Arc::new(tokio::sync::Mutex::new(())),
+            shortcodes_lock: Arc::new(tokio::sync::Mutex::new(())),
+            spa_manifest_cache: StdMutex::new(None),
+            ds_component_files_cache: StdMutex::new(None),
+            tokens_css_cache: StdMutex::new(None),
+            sw_version_cache: StdMutex::new(None),
+            shortcode_registry_cache: StdMutex::new(None),
+        })
+    }
+
     /// Construct production `HostState` from loaded `AppConfig` and optional MySQL `Database`.
-    /// Web-only subsystems (`FeatureRegistry`, `DeckImageRenderer`, `EventsSyncService`, etc.)
-    /// are initialized only when `config.roles.web` is `true`.
     pub fn new(
         config: AppConfig,
         db: Option<Database>,
-        features: Option<FeatureRegistry>,
+        features: FeatureRegistry,
         search: SearchRuntime,
     ) -> anyhow::Result<Arc<Self>> {
         let http = reqwest::Client::builder()
@@ -337,77 +409,24 @@ impl HostState {
             Duration::from_secs(5),
             Duration::from_secs(15),
         )?;
-
         let settings = SettingsCache::new(db.clone());
         let sessions = match db.clone() {
             Some(d) => SessionStore::mysql(d),
             None => SessionStore::in_memory(),
         };
-        let cipher = AuthTokenCipher::new(config.encryption_key.clone());
-
-        let (
-            deckfmt,
-            deck_image,
-            deck_image_cache,
-            deck_image_loader,
-            events,
-            listmonk,
-            github,
-            rss_fetcher,
-            translate,
-        ) = if config.roles.web {
-            (
-                Some(build_deckfmt(&config, false)),
-                build_deck_image(&config),
-                Some(Arc::new(DeckImageCache::new(
-                    config.cache_dir.join("deck-images"),
-                    Duration::from_secs(config.services.deck_image_cache_ttl_secs),
-                ))),
-                Some(Arc::new(HttpImageLoader::new(
-                    HttpImageLoaderConfig::default(),
-                )?)),
-                Some(build_events(&config, true)),
-                build_listmonk(&config),
-                build_github(&config),
-                Some(Arc::new(RssFetcher::new(RssFetcherConfig::default()))),
-                build_translate(&config),
-            )
-        } else {
-            (None, None, None, None, None, None, None, None, None)
-        };
-
-        Ok(Arc::new(Self {
+        let services = build_host_services(&config, false)?;
+        Ok(Self::assemble(
             config,
             db,
             settings,
             sessions,
             features,
-            cipher,
             http,
             safe_http,
             safe_http_https,
             search,
-            deckfmt,
-            deck_image,
-            deck_image_cache,
-            deck_image_loader,
-            events,
-            listmonk,
-            github,
-            rss_fetcher,
-            translate,
-            kc_restore_locks: UserSingleflight::default(),
-            guest_deck_image_buckets: StdMutex::new(HashMap::new()),
-            dcv_vote_buckets: StdMutex::new(HashMap::new()),
-            dcv_hydrate_last_fail: StdMutex::new(0),
-            rss_refresh_lock: Arc::new(tokio::sync::Mutex::new(())),
-            shortcodes_lock: Arc::new(tokio::sync::Mutex::new(())),
-            spa_manifest_cache: StdMutex::new(None),
-            ds_component_files_cache: StdMutex::new(None),
-            tokens_css_cache: StdMutex::new(None),
-            sw_version_cache: StdMutex::new(None),
-            shortcode_registry_cache: StdMutex::new(None),
-        }))
+            services,
+        ))
     }
 
     /// Construct an isolated in-memory `HostState` for unit & Axum `oneshot` integration tests.
@@ -429,118 +448,45 @@ impl HostState {
             Duration::from_secs(5),
         )
         .expect("build test safe reqwest clients");
-        let cipher = AuthTokenCipher::new(config.encryption_key.clone());
-
-        let (
-            features,
-            deckfmt,
-            deck_image,
-            deck_image_cache,
-            deck_image_loader,
-            events,
-            listmonk,
-            github,
-            rss_fetcher,
-            translate,
-        ) = if config.roles.web {
-            let feat = FeatureRegistry::load(&config.features_manifest_path)
-                .unwrap_or_else(|_| FeatureRegistry::embedded_default());
-            (
-                Some(feat),
-                Some(build_deckfmt(&config, true)),
-                build_deck_image(&config),
-                Some(Arc::new(DeckImageCache::new(
-                    config.cache_dir.join("deck-images"),
-                    Duration::from_secs(config.services.deck_image_cache_ttl_secs),
-                ))),
-                Some(Arc::new(
-                    HttpImageLoader::new(HttpImageLoaderConfig::default())
-                        .expect("build test HttpImageLoader"),
-                )),
-                Some(build_events(&config, false)),
-                build_listmonk(&config),
-                build_github(&config),
-                Some(Arc::new(RssFetcher::new(RssFetcherConfig::default()))),
-                build_translate(&config),
-            )
-        } else {
-            (None, None, None, None, None, None, None, None, None, None)
-        };
-
-        Arc::new(Self {
+        let features = FeatureRegistry::load(&config.features_manifest_path)
+            .unwrap_or_else(|_| FeatureRegistry::embedded_default());
+        let services = build_host_services(&config, true).expect("build test host services");
+        Self::assemble(
             config,
-            db: None,
+            None,
             settings,
-            sessions: SessionStore::in_memory(),
+            SessionStore::in_memory(),
             features,
-            cipher,
             http,
             safe_http,
             safe_http_https,
             search,
-            deckfmt,
-            deck_image,
-            deck_image_cache,
-            deck_image_loader,
-            events,
-            listmonk,
-            github,
-            rss_fetcher,
-            translate,
-            kc_restore_locks: UserSingleflight::default(),
-            guest_deck_image_buckets: StdMutex::new(HashMap::new()),
-            dcv_vote_buckets: StdMutex::new(HashMap::new()),
-            dcv_hydrate_last_fail: StdMutex::new(0),
-            rss_refresh_lock: Arc::new(tokio::sync::Mutex::new(())),
-            shortcodes_lock: Arc::new(tokio::sync::Mutex::new(())),
-            spa_manifest_cache: StdMutex::new(None),
-            ds_component_files_cache: StdMutex::new(None),
-            tokens_css_cache: StdMutex::new(None),
-            sw_version_cache: StdMutex::new(None),
-            shortcode_registry_cache: StdMutex::new(None),
-        })
+            services,
+        )
     }
 
-    /// Access the loaded [`FeatureRegistry`] (only available when `roles.web` is enabled).
     pub fn features(&self) -> &FeatureRegistry {
-        self.features
-            .as_ref()
-            .expect("FeatureRegistry requires SERVER_ROLES with web enabled")
+        &self.features
     }
 
-    /// Access the [`DeckfmtDecoder`] (only available when `roles.web` is enabled).
     pub fn deckfmt(&self) -> &Arc<DeckfmtDecoder> {
-        self.deckfmt
-            .as_ref()
-            .expect("DeckfmtDecoder requires SERVER_ROLES with web enabled")
+        &self.deckfmt
     }
 
-    /// Access the [`DeckImageCache`] (only available when `roles.web` is enabled).
     pub fn deck_image_cache(&self) -> &Arc<DeckImageCache> {
-        self.deck_image_cache
-            .as_ref()
-            .expect("DeckImageCache requires SERVER_ROLES with web enabled")
+        &self.deck_image_cache
     }
 
-    /// Access the [`HttpImageLoader`] (only available when `roles.web` is enabled).
     pub fn deck_image_loader(&self) -> &Arc<HttpImageLoader> {
-        self.deck_image_loader
-            .as_ref()
-            .expect("HttpImageLoader requires SERVER_ROLES with web enabled")
+        &self.deck_image_loader
     }
 
-    /// Access the [`EventsSyncService`] (only available when `roles.web` is enabled).
     pub fn events(&self) -> &Arc<EventsSyncService> {
-        self.events
-            .as_ref()
-            .expect("EventsSyncService requires SERVER_ROLES with web enabled")
+        &self.events
     }
 
-    /// Access the [`RssFetcher`] (only available when `roles.web` is enabled).
     pub fn rss_fetcher(&self) -> &Arc<RssFetcher> {
-        self.rss_fetcher
-            .as_ref()
-            .expect("RssFetcher requires SERVER_ROLES with web enabled")
+        &self.rss_fetcher
     }
 
     /// Cached `frontend/dist/app-manifest.json` parsed once per `HostState`.
