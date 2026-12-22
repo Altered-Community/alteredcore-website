@@ -35,8 +35,13 @@
   text-align: left;
   cursor: pointer;
 
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+
   @media (hover: hover) {
-    &:hover {
+    &:hover:not(:disabled) {
       background: var(--ac-color-bg-subtle);
     }
   }
@@ -58,4 +63,14 @@
   max-height: 10rem;
   overflow-y: auto;
   margin-top: var(--ac-space-2);
+}
+
+.cr-panel-title:focus {
+  outline: none;
+}
+
+.cr-panel-title:focus-visible {
+  outline: 2px solid var(--ac-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--ac-radius-sm);
 }

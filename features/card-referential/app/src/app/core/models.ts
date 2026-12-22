@@ -4,15 +4,17 @@ export type CardLocale = (typeof CARD_LOCALES)[number];
 export const PREVIEW_LANGS = ['en', 'fr', 'es', 'de', 'it'] as const;
 export type PreviewLang = (typeof PREVIEW_LANGS)[number];
 
-export const LANG_TO_LOCALE: Record<PreviewLang, CardLocale> = {
-  en: 'en_US',
-  fr: 'fr_FR',
-  es: 'es_ES',
-  de: 'de_DE',
-  it: 'it_IT',
-};
-
-export type AdminSectionSlug = 'cardref-cards' | 'cardref-effects' | 'cardref-catalog' | 'cardref-history';
+export type AdminSectionSlug =
+  | 'cardref-cards'
+  | 'cardref-effects'
+  | 'cardref-catalog'
+  | 'cardref-lore'
+  | 'cardref-rulings'
+  | 'cardref-history'
+  | 'cardref-releases'
+  | 'cardref-index'
+  | 'cardref-formats'
+  | 'cardref-banlists';
 
 export type ChangeCategory = 'form' | 'rewording' | 'correction' | 'balancing';
 export type ErrataMode = 'auto' | 'forceTrue' | 'forceFalse';
@@ -35,7 +37,9 @@ export interface AdminContext {
   actorId: string;
   cdnUrl: string;
   communityCdnUrl: string;
-  csrf: string;
+  cardsDataRepoUrl?: string;
+  /** @deprecated Removed from `api/context.php`; use `window.AlteredCore.csrf` instead. */
+  csrf?: string;
   sections: {
     cards: SectionPerm;
     effects: SectionPerm;
@@ -54,6 +58,13 @@ export interface ReleaseSummary {
   id: number;
   version: number;
   status: string;
+  notes?: string | null;
+  actor?: string | null;
+  createdAt?: string | null;
+  publishedAt?: string | null;
+  changeCount?: number | null;
+  commitSha?: string | null;
+  attempts?: number | null;
   error?: string | null;
 }
 
@@ -67,6 +78,15 @@ export interface SearchIndexBuildSummary {
   releaseVersion: number;
   mode?: string;
   status: string;
+  actor?: string | null;
+  createdAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  archiveBytes?: number | null;
+  indexVersion?: string | null;
+  uniqueSets?: string[] | null;
+  sha256?: string | null;
+  log?: string | null;
   error?: string | null;
 }
 
@@ -74,6 +94,166 @@ export interface SearchIndexListResponse {
   archiveUrl?: string | null;
   nonUniqueArchiveUrl?: string | null;
   builds: SearchIndexBuildSummary[];
+}
+
+export interface LoreStoryItem {
+  id: string;
+  cardFamilyId: number | null;
+  familyName?: Record<string, string> | null;
+  name?: string | null;
+  type?: string | null;
+  cardReference?: string | null;
+  unresolvedCardReference?: string | null;
+  date?: string | null;
+  narrator?: string | null;
+  author?: string | null;
+  flavorTextEn?: string | null;
+  flavorTextFr?: string | null;
+  inspirationEn?: string | null;
+  inspirationFr?: string | null;
+  storyEn?: string | null;
+  storyFr?: string | null;
+}
+
+export interface RulingItem {
+  id: string;
+  cardFamilyId: number;
+  familyName?: Record<string, string> | null;
+  scope?: string[] | null;
+  date?: string | null;
+  source?: string | null;
+  title?: Record<string, string> | null;
+  question?: Record<string, string> | null;
+  answer?: Record<string, string> | null;
+}
+
+export interface RulingScopeChoice {
+  entry: string;
+  rarity: string;
+  faction: string | null;
+  prints?: string[];
+}
+
+export interface RulingDetailResponse {
+  ruling: RulingItem;
+  scopeChoices: RulingScopeChoice[];
+}
+
+export interface FormatSeasonEntry {
+  code: string;
+  label?: string | null;
+  allowlistId?: string | null;
+  banned?: string[];
+  suspended?: string[];
+}
+
+export interface FormatEntry {
+  code: string;
+  label?: string | null;
+  hidden?: boolean;
+  aliases?: string[];
+  banlistGroup?: string | null;
+  allowBanned?: boolean;
+  allowSuspended?: boolean;
+  banned?: string[];
+  suspended?: string[];
+  currentSeason?: string | null;
+  seasons?: FormatSeasonEntry[];
+}
+
+export interface BanlistGroupEntry {
+  code: string;
+  label?: string | null;
+  formats?: string[];
+  banned?: string[];
+  suspended?: string[];
+}
+
+export interface FormatsDocument {
+  formats?: FormatEntry[];
+  banlistGroups?: BanlistGroupEntry[];
+}
+
+export interface AllowlistEntry {
+  id: string;
+  publishedVersion?: number | null;
+}
+
+export interface FormatsPublication {
+  published?: boolean;
+  upToDate?: boolean;
+  version?: number;
+  publishedAt?: string | null;
+  publishedBy?: string | null;
+  url?: string | null;
+}
+
+export interface DeckfmtPublication {
+  publishedAt?: string | null;
+  upToDate?: boolean;
+  manifestUrl?: string | null;
+  unpublished?: string[];
+}
+
+export interface DeckfmtPlan {
+  kind?: 'none' | 'revision' | 'version' | string;
+  version?: number;
+  revision?: number;
+  addedSets?: string[];
+  widenedSets?: string[];
+  errors?: string[];
+}
+
+export interface DeckApiNotifyResult {
+  sent?: boolean;
+  status?: number | null;
+  message?: string | null;
+}
+
+export interface FormatsPublishResult {
+  version?: number;
+  changed?: boolean;
+  deckApi?: DeckApiNotifyResult;
+}
+
+export interface SeasonActivateResult {
+  season?: string;
+  allowlistId?: string;
+  deckApi?: DeckApiNotifyResult;
+}
+
+export interface DeckfmtPublishResult {
+  kind?: string;
+  created?: string | null;
+  manifestUrl?: string | null;
+  manifest?: { latest?: number; versions?: unknown[] };
+}
+
+export interface BanlistView {
+  key: string;
+  tab: string;
+  route: string;
+  season: string | null;
+  group: string | null;
+  label: string;
+  formatLabel: string | null;
+  members: string[];
+  banned: string[];
+  suspended: string[];
+  kinds: ('Banned' | 'Suspended')[];
+  allowBanned: boolean;
+  allowSuspended: boolean;
+}
+
+export interface BanlistEntryInfo {
+  entry: string;
+  familyId?: number | null;
+  name?: Record<string, string> | null;
+}
+
+export interface BanlistSaveResult {
+  banned?: string[];
+  suspended?: string[];
 }
 
 export interface RefEntry {
@@ -459,266 +639,47 @@ export function isValidEchoLine(line: {
   return false;
 }
 
+/**
+ * UI display lookup: prefers `fr_FR` for `fr` UI (or `en_US` for `en` UI), then `en_US`,
+ * then the first available value. Do NOT use for card effect composition — use
+ * `localizedDictValue()` from `./effect-text` instead.
+ */
 export function localizedValue(dict: Record<string, string> | undefined | null, uiLang: 'en' | 'fr'): string {
   if (!dict) return '';
   const primary = uiLang === 'fr' ? 'fr_FR' : 'en_US';
   return dict[primary] || dict['en_US'] || Object.values(dict)[0] || '';
 }
 
+export function isFanReference(reference: string | null | undefined): boolean {
+  return !!reference && reference.toUpperCase().startsWith('FAN_');
+}
+
+export function isAltReference(reference: string | null | undefined): boolean {
+  return !!reference && reference.toUpperCase().startsWith('ALT_');
+}
+
+function isKnownCardReference(parts: readonly string[]): boolean {
+  return parts.length > 0 && /^(?:ALT|FAN)$/i.test(parts[0]);
+}
+
 export function raritySegmentOf(reference: string): string {
   const parts = reference.split('_');
-  return parts.length >= 6 ? parts[5] : '';
-}
-
-export interface ComposableEffectLine {
-  slot: 'MAIN_EFFECT' | 'ECHO_EFFECT' | null;
-  trigger: { id?: number; text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
-  condition: { id?: number; text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
-  output: { id?: number; text: Record<string, string>; type?: 'Trigger' | 'Condition' | 'Output' } | null;
-  reminders?: readonly string[] | null;
-}
-
-const KEYWORD_TOKEN_RE = /(\$?)\[([A-Z0-9_]+)\]/g;
-const TOUGH_KEYWORD_VALUE_RE = /\[TOUGH(?:_[A-Z]+)*_(\d+)\]/;
-const BRACE_NUMBER_RE = /\{(\d+)\}/;
-
-function isEmptySentinel(text: string | undefined): boolean {
-  return text !== undefined && text.trim() === '[]';
-}
-
-function localizedDictValue(dict: Record<string, string> | undefined | null, locale: string): string {
-  if (!dict) return '';
-  const primary = dict[locale];
-  if (primary) return primary;
-  return dict['en_US'] || '';
-}
-
-function conceptMatchesKeyword(concept: string, keywordRef: string): boolean {
-  if (keywordRef === concept) return true;
-  if (keywordRef.startsWith(`${concept}_`)) return true;
-  if (concept === 'ASCEND' && keywordRef.includes('ASCEN')) return true;
-  return false;
-}
-
-function extractPlaceholderNumber(rawTexts: readonly string[]): string | null {
-  for (const raw of rawTexts) {
-    const m = TOUGH_KEYWORD_VALUE_RE.exec(raw);
-    if (m) return m[1];
-  }
-  for (const raw of rawTexts) {
-    const m = BRACE_NUMBER_RE.exec(raw);
-    if (m) return m[1];
-  }
-  return null;
-}
-
-function substitutePlaceholder(text: string, value: string | null): string {
-  return value !== null && text.includes('{X}') ? text.replaceAll('{X}', `{${value}}`) : text;
-}
-
-/**
- * Resolve `[KEYWORD]` / `$[KEYWORD]` placeholders in one fragment for a locale,
- * mirroring `CardApi/Cards/EffectText.cs`.
- */
-export function resolveEffectText(
-  text: string | undefined,
-  locale: string,
-  keywordsByRef: ReadonlyMap<string, KeywordEntry>,
-  includeLegacyDollarReminders = true,
-): string {
-  if (!text || !text.includes('[')) return text ?? '';
-  const reminders: string[] = [];
-  const rendered = text.replace(KEYWORD_TOKEN_RE, (match, dollar: string, code: string) => {
-    const keyword = keywordsByRef.get(code);
-    if (!keyword) return match;
-    if (includeLegacyDollarReminders && dollar) {
-      const reminder = localizedDictValue(keyword.description, locale);
-      if (reminder) reminders.push(reminder);
-    }
-    const label = localizedDictValue(keyword.displayWeb ?? keyword.name, locale);
-    return label ? `[${label}]` : '';
-  });
-  if (reminders.length === 0) return rendered;
-  return `${rendered.trimEnd()}${reminders.map((r) => ` (${r})`).join('')}`;
-}
-
-interface RenderedPart {
-  isTrigger: boolean;
-  raw: string;
-  rendered: string;
-}
-
-function tryInsertInline(
-  parts: readonly RenderedPart[],
-  mutableRendered: string[],
-  reminder: ReminderEntry,
-  resolvedText: string,
-  locale: string,
-  kwMap: ReadonlyMap<string, KeywordEntry>,
-): boolean {
-  const insertion = ` (${resolvedText.trim()})`;
-  if (reminder.concept) {
-    for (let i = 0; i < parts.length; i++) {
-      const raw = parts[i].raw;
-      KEYWORD_TOKEN_RE.lastIndex = 0;
-      let match: RegExpExecArray | null;
-      while ((match = KEYWORD_TOKEN_RE.exec(raw)) !== null) {
-        const tokenRef = match[2];
-        if (!conceptMatchesKeyword(reminder.concept, tokenRef)) continue;
-        const kw = kwMap.get(tokenRef);
-        if (!kw) continue;
-        const display = localizedDictValue(kw.displayWeb ?? kw.name, locale);
-        if (!display) continue;
-        const renderedToken = `[${display}]`;
-        const idx = mutableRendered[i].indexOf(renderedToken);
-        if (idx < 0) continue;
-        const afterToken = idx + renderedToken.length;
-        const remainder = mutableRendered[i].slice(afterToken).replace(/^[.,:;\s\u00a0]+/, '');
-        const hasMoreParts = i < parts.length - 1;
-        if (!parts[i].isTrigger && remainder.length === 0 && !hasMoreParts) continue;
-        mutableRendered[i] = `${mutableRendered[i].slice(0, afterToken)}${insertion}${mutableRendered[i].slice(afterToken)}`;
-        return true;
-      }
-    }
-  }
-  for (let i = 0; i < parts.length; i++) {
-    if (!parts[i].isTrigger) continue;
-    const dashIdx = mutableRendered[i].lastIndexOf('—');
-    if (dashIdx <= 0) continue;
-    let insertAt = dashIdx;
-    while (insertAt > 0 && /\s/.test(mutableRendered[i][insertAt - 1])) insertAt--;
-    mutableRendered[i] = `${mutableRendered[i].slice(0, insertAt)}${insertion}${mutableRendered[i].slice(insertAt)}`;
-    return true;
-  }
-  return false;
-}
-
-/**
- * Compose localized `mainEffect` and `echoEffect` maps from ability lines, mirroring
- * `CardApi/Cards/EffectText.cs` across `printed`, `beginner`, and `expert` reminder modes.
- */
-export function composeEffectTexts(
-  lines: readonly ComposableEffectLine[],
-  keywords: readonly KeywordEntry[] = [],
-  remindersCatalog: readonly ReminderEntry[] = [],
-  mode: ReminderMode = 'printed',
-  fragmentReminders: readonly FragmentReminderEntry[] = [],
-): { mainEffect: Record<string, string>; echoEffect: Record<string, string> } {
-  const kwMap = new Map(keywords.map((k) => [k.reference, k]));
-  const remMap = new Map(remindersCatalog.map((r) => [r.id, r]));
-  const fragRemMap = new Map<number, FragmentReminderEntry[]>();
-  if (mode === 'beginner' && fragmentReminders.length > 0) {
-    for (const link of fragmentReminders) {
-      const list = fragRemMap.get(link.fragmentId);
-      if (list) list.push(link);
-      else fragRemMap.set(link.fragmentId, [link]);
-    }
-    for (const list of fragRemMap.values()) {
-      list.sort((a, b) => a.order - b.order || a.reminderId.localeCompare(b.reminderId));
-    }
-  }
-
-  const seenCardReminderIds = new Set<string>();
-  const seenCardConcepts = new Set<string>();
-  const selectLineReminders = (line: ComposableEffectLine): ReminderEntry[] => {
-    if (mode === 'expert' || remMap.size === 0) return [];
-    if (mode === 'printed') {
-      return (line.reminders ?? [])
-        .map((id) => remMap.get(id))
-        .filter((r): r is ReminderEntry => !!r);
-    }
-    const partIds = [line.trigger?.id, line.condition?.id, line.output?.id].filter(
-      (id): id is number => typeof id === 'number',
-    );
-    const out: ReminderEntry[] = [];
-    for (const fid of partIds) {
-      for (const link of fragRemMap.get(fid) ?? []) {
-        const rem = remMap.get(link.reminderId);
-        if (!rem || seenCardReminderIds.has(rem.id)) continue;
-        seenCardReminderIds.add(rem.id);
-        const concept = rem.concept ?? '';
-        if (concept && concept !== 'TOUGH') {
-          if (seenCardConcepts.has(concept)) continue;
-          seenCardConcepts.add(concept);
-        }
-        out.push(rem);
-      }
-    }
-    return out;
-  };
-
-  const includeLegacyDollar = mode === 'printed';
-  const preparedLines = lines.map((line) => ({
-    line,
-    reminders: selectLineReminders(line),
-  }));
-
-  const joinLine = (line: ComposableEffectLine, lineReminders: readonly ReminderEntry[], loc: string): string => {
-    const rawEntries: { isTrigger: boolean; raw: string }[] = [];
-    const slots: { isTrigger: boolean; part: { text: Record<string, string> } | null }[] = [
-      { isTrigger: true, part: line.trigger },
-      { isTrigger: false, part: line.condition },
-      { isTrigger: false, part: line.output },
-    ];
-    for (const s of slots) {
-      if (!s.part) continue;
-      const raw = localizedDictValue(s.part.text, loc);
-      if (!isEmptySentinel(raw) && raw.trim().length > 0) {
-        rawEntries.push({ isTrigger: s.isTrigger, raw });
-      }
-    }
-
-    if (rawEntries.length === 0 && lineReminders.length === 0) return '';
-
-    const renderedParts: RenderedPart[] = [];
-    for (const entry of rawEntries) {
-      const rendered = resolveEffectText(entry.raw, loc, kwMap, includeLegacyDollar);
-      if (rendered.trim().length > 0) {
-        renderedParts.push({ isTrigger: entry.isTrigger, raw: entry.raw, rendered });
-      }
-    }
-    if (renderedParts.length === 0 && lineReminders.length === 0) return '';
-    if (lineReminders.length === 0) {
-      return renderedParts.map((p) => p.rendered).join(' ');
-    }
-
-    const placeholderVal = extractPlaceholderNumber(rawEntries.map((r) => r.raw));
-    const mutableRendered = renderedParts.map((p) => p.rendered);
-    const endTexts: string[] = [];
-
-    for (const reminder of lineReminders) {
-      const rawRem = localizedDictValue(reminder.text, loc);
-      if (!rawRem.trim()) continue;
-      const resolved = substitutePlaceholder(rawRem, placeholderVal);
-      if (reminder.position === 'inline' && tryInsertInline(renderedParts, mutableRendered, reminder, resolved, loc, kwMap)) {
-        continue;
-      }
-      endTexts.push(resolved.trim());
-    }
-
-    const lineText = mutableRendered.join(' ').trimEnd();
-    if (endTexts.length === 0) return lineText;
-    return lineText ? `${lineText} (${endTexts.join(' ')})` : `(${endTexts.join(' ')})`;
-  };
-
-  const mainEffect: Record<string, string> = {};
-  const echoEffect: Record<string, string> = {};
-  for (const loc of CARD_LOCALES) {
-    const mainLines = preparedLines
-      .filter((p) => p.line.slot === 'MAIN_EFFECT')
-      .map((p) => joinLine(p.line, p.reminders, loc))
-      .filter(Boolean);
-    const echoLines = preparedLines
-      .filter((p) => p.line.slot === 'ECHO_EFFECT')
-      .map((p) => joinLine(p.line, p.reminders, loc))
-      .filter(Boolean);
-    if (mainLines.length > 0) mainEffect[loc] = mainLines.join('\n');
-    if (echoLines.length > 0) echoEffect[loc] = echoLines.join('\n');
-  }
-  return { mainEffect, echoEffect };
+  return isKnownCardReference(parts) && parts.length >= 6 ? parts[5] : '';
 }
 
 export function familyNumberOf(reference: string): string {
   const parts = reference.split('_');
-  return parts.length >= 5 ? parts[4] : '';
+  return isKnownCardReference(parts) && parts.length >= 5 ? parts[4] : '';
 }
+
+export function printShortLabel(p: Pick<CardPrint, 'setReference' | 'productReference' | 'factionReference' | 'rarityReference' | 'reference'>): string {
+  const seg = raritySegmentOf(p.reference);
+  return `${p.setReference} · ${p.productReference} · ${p.factionReference} · ${seg || p.rarityReference}`;
+}
+
+export {
+  composeEffectTexts,
+  localizedDictValue,
+  resolveEffectText,
+  type ComposableEffectLine,
+} from './effect-text';

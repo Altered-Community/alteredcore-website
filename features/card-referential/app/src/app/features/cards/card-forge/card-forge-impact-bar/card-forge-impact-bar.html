@@ -1,0 +1,27 @@
+<details class="cr-impact-bar">
+  <summary class="cr-impact-summary">
+    <span class="cr-impact-count">{{ prints().length }}</span>
+    <span i18n="@@forge.impactLabel">carte(s) concernée(s)</span>
+    <ac-icon name="chevron-down" [size]="14" class="cr-impact-chevron" />
+  </summary>
+  <div class="cr-impact-list ac-row ac-row--wrap">
+    @for (ip of prints(); track ip.reference) {
+      <a
+        class="cr-impact-link"
+        [class.cr-impact-link--current]="activePrintRef() === ip.reference"
+        [href]="adminPrintUrl(ip)"
+        target="_blank"
+        rel="noopener noreferrer"
+        i18n-title="@@forge.openAdminCard"
+        title="Ouvrir la carte dans l’admin (nouvel onglet)"
+      >
+        <span>{{ shortLabel(ip) }}</span>
+        @if (reprintSourceRef() && ip.reprintOf === reprintSourceRef()) {
+          <span class="ac-tag" i18n="@@forge.reprintTag">Reprint</span>
+        }
+        <ac-icon name="arrow-up-right-from-square" [size]="12" />
+        <span class="ac-sr-only" i18n="@@common.opensInNewTab">(nouvel onglet)</span>
+      </a>
+    }
+  </div>
+</details>
