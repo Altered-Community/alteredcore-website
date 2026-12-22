@@ -40,21 +40,14 @@ if ($rule['write']) {
     if (!csrfValid(is_string($token) ? $token : null)) {
         crProxyJsonError(403, 'csrf', 'Invalid CSRF token.');
     }
-    if (!crProxyHasWritePerm($rule['section'], false)) {
-        crProxyJsonError(403, 'forbidden', 'You do not have permission to edit this section.');
+    // Shared, unit-tested gate (tests/ProxyTest.php): section edit permission + publish permission for
+    // isPublic = true anywhere and for ANY isPublic change (publish or unpublish) on PATCH /api/admin/prints/*.
+    $actor = crProxyCurrentActor();
+    $auth = crProxyAuthorizeWrite($actor['group'], $actor['isSuper'], $method, $path, $rule, $rawInput);
+    if (!$auth['ok']) {
+        crProxyJsonError($auth['status'], $auth['error'], $auth['detail']);
     }
-    if ($rawInput !== '') {
-        $parsed = crProxyParseAndReencodeWriteJson($rawInput);
-        if (!$parsed['ok']) {
-            crProxyJsonError($parsed['status'], $parsed['error'], $parsed['detail']);
-        }
-        if ($parsed['requestsPublish'] && !crProxyHasWritePerm($rule['section'], true)) {
-            crProxyJsonError(403, 'publish_forbidden', 'Publishing (isPublic = true) requires publish permission.');
-        }
-        $rawBody = $parsed['json'];
-    } else {
-        $rawBody = '';
-    }
+    $rawBody = $auth['json'];
     $extraHeaders = crProxyCapabilityHeaders(includeEditable: true);
 } elseif ($method === 'GET' && str_starts_with($path, '/api/admin/history')) {
     $extraHeaders = crProxyCapabilityHeaders(includeEditable: false);

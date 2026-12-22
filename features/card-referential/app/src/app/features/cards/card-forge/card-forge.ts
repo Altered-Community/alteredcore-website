@@ -1,5 +1,6 @@
 import { UpperCasePipe } from '@angular/common';
-import { Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { cardImageUrl, isFanReference } from '../../../../../../../../shared/card-renderer/dist/index';
 import { AdminNavService } from '../../../core/admin-nav.service';
 import { CardApiService } from '../../../core/card-api.service';
 import {
@@ -23,11 +24,11 @@ import {
   type ChangeCategory,
   type EffectLineInput,
   type ErrataMode,
-  type HistoryActionGroupDto,
   type PreviewLang,
   type ReminderMode,
 } from '../../../core/models';
 import { ReferentialStore } from '../../../core/referential.store';
+import { ALTERED_CORE } from '../../../embed/host';
 import { AcIcon } from '../../../ui/icon/icon';
 import { ToastService } from '../../../ui/toast/toast.service';
 import { CardPreview } from '../card-preview/card-preview';
@@ -51,75 +52,6 @@ interface EditableEffectLine {
   reminders: string[];
 }
 
-interface FamilyDraftState {
-  actionCount: number;
-  familyCreatePending: boolean;
-  familyDraftPending: boolean;
-  printDraftRefs: ReadonlySet<string>;
-  pendingPublishRefs: ReadonlySet<string>;
-}
-
-const EMPTY_FAMILY_DRAFTS: FamilyDraftState = {
-  actionCount: 0,
-  familyCreatePending: false,
-  familyDraftPending: false,
-  printDraftRefs: new Set<string>(),
-  pendingPublishRefs: new Set<string>(),
-};
-
-function computeFamilyDraftState(
-  familyId: number,
-  items: readonly HistoryActionGroupDto[],
-  total: number,
-): FamilyDraftState {
-  const familyKey = String(familyId);
-  const allChanges = items.flatMap((g) => g.changes ?? []).sort((a, b) => a.id - b.id);
-  let familyCreatePending = false;
-  let familyDraftPending = false;
-  const printDraftRefs = new Set<string>();
-  const pendingPublishRefs = new Set<string>();
-  const earliestIsPublicBefore = new Map<string, string | null>();
-
-  for (const c of allChanges) {
-    if (c.isReverted || c.releaseId != null) continue;
-    if (c.entityType === 'cardFamily' && c.entityKey === familyKey) {
-      familyDraftPending = true;
-      if (c.operation === 'create') familyCreatePending = true;
-      continue;
-    }
-    if (c.entityType === 'print' || c.entityType === 'printEffects') {
-      printDraftRefs.add(c.entityKey);
-      if (c.entityType === 'print' && c.operation === 'create') {
-        pendingPublishRefs.add(c.entityKey);
-      } else if (
-        c.entityType === 'print' &&
-        c.operation === 'update' &&
-        c.revertedChangeId == null &&
-        !earliestIsPublicBefore.has(c.entityKey)
-      ) {
-        const pubDiff = (c.diffs ?? []).find((d) => d.field === 'isPublic');
-        if (pubDiff) {
-          earliestIsPublicBefore.set(c.entityKey, pubDiff.before ?? null);
-        }
-      }
-    }
-  }
-
-  for (const [ref, before] of earliestIsPublicBefore) {
-    if (before !== null && before.trim().toLowerCase() === 'false') {
-      pendingPublishRefs.add(ref);
-    }
-  }
-
-  return {
-    actionCount: Math.max(total, items.length),
-    familyCreatePending,
-    familyDraftPending,
-    printDraftRefs,
-    pendingPublishRefs,
-  };
-}
-
 @Component({
   selector: 'ac-card-forge',
   imports: [AcIcon, CardPreview, ErrataControls, FragmentPicker, UpperCasePipe],
@@ -128,6 +60,7 @@ function computeFamilyDraftState(
 })
 export class CardForge {
   private readonly api = inject(CardApiService);
+  private readonly host = inject(ALTERED_CORE);
   private readonly renderer = inject(CardRendererService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly store = inject(ReferentialStore);
@@ -149,7 +82,7 @@ export class CardForge {
   protected readonly prints = signal<CardPrint[]>([]);
   protected readonly activePrintRef = signal<string | null>(null);
   protected readonly cardDetail = signal<CardDetailResponse | null>(null);
-  protected readonly familyDrafts = signal<FamilyDraftState>(EMPTY_FAMILY_DRAFTS);
+  protected readonly familyDraftCount = signal(0);
   private readonly commonCardDetail = signal<CardDetailResponse | null>(null);
 
   // Level 1 (Family) form state
@@ -183,7 +116,10 @@ export class CardForge {
   protected readonly l3SelectedFile = signal<File | null>(null);
   protected readonly l3PreviewArtUrl = signal<string | null>(null);
   protected readonly previewLang = signal<PreviewLang>(this.store.uiLang() === 'fr' ? 'fr' : 'en');
-  protected readonly previewReminderMode = signal<ReminderMode>('printed');
+  private readonly preferredReminderMode = signal<ReminderMode>('printed');
+  private readonly printedImgCache = new Map<string, boolean>();
+  private readonly printedImgInFlight = new Map<string, Promise<boolean>>();
+  private readonly printedImgRev = signal(0);
 
   // Per-level save state (category + errataMode + reason)
   protected readonly l1Category = signal<ChangeCategory>('correction');
@@ -378,46 +314,39 @@ export class CardForge {
     };
   }
 
-  protected readonly previewInput = computed<CardRenderInput>(() => this.buildPreviewRenderInput(this.previewReminderMode()));
+  protected readonly hidePrintedReminder = computed<boolean>(() => {
+    const p = this.activePrint();
+    if (!p) return false;
+    if (p.hasCommunityImages) return false;
+    // Keep "Imprimé" available to editors on FAN_ prints so printed reminders can be prepared before upload.
+    if (isFanReference(p.reference)) return !this.canEdit();
+    this.printedImgRev();
+    const url = this.printedImageUrlFor(p, this.previewLang());
+    if (!url) return true;
+    return this.printedImgCache.get(url) === false;
+  });
 
-  protected readonly familyDraftCount = computed(() => this.familyDrafts().actionCount);
+  protected readonly previewReminderMode = computed<ReminderMode>(() =>
+    this.hidePrintedReminder() && this.preferredReminderMode() === 'printed'
+      ? 'expert'
+      : this.preferredReminderMode(),
+  );
+
+  protected readonly previewInput = computed<CardRenderInput>(() => this.buildPreviewRenderInput(this.previewReminderMode()));
 
   protected readonly historyButtonTitle = computed(() => {
     const count = this.familyDraftCount();
     if (count > 0) {
-      return $localize`:@@forge.historyDraftTitle:${count}:count: brouillon(s) en attente de release sur cette famille.`;
+      return $localize`:@@forge.historyDraftTitle:${count}:count: modification(s) non encore exportée(s) dans une release CardsData sur cette famille.`;
     }
     return '';
   });
-
-  protected hasPrintPendingDraft(p: CardPrint): boolean {
-    const d = this.familyDrafts();
-    return d.familyDraftPending || d.printDraftRefs.has(p.reference);
-  }
-
-  protected isPrintPendingPublish(p: CardPrint): boolean {
-    if (!p.isPublic) return false;
-    const d = this.familyDrafts();
-    return d.familyCreatePending || d.pendingPublishRefs.has(p.reference);
-  }
 
   protected printChipTag(p: CardPrint): { label: string; title: string } | null {
     if (!p.isPublic) {
       return {
         label: $localize`:@@forge.draftTag:Brouillon`,
-        title: $localize`:@@forge.draftTagTitle:Non publiée : cette carte n’apparaît pas dans la recherche publique.`,
-      };
-    }
-    if (this.isPrintPendingPublish(p)) {
-      return {
-        label: $localize`:@@forge.pendingDraftTag:Draft`,
-        title: $localize`:@@forge.pendingPublishTitle:Publication en attente de release (toujours en draft).`,
-      };
-    }
-    if (this.hasPrintPendingDraft(p)) {
-      return {
-        label: $localize`:@@forge.pendingDraftTag:Draft`,
-        title: $localize`:@@forge.pendingEditTitle:Modification(s) en attente de release.`,
+        title: $localize`:@@forge.draftTagTitle:Non publiée : visible uniquement dans l’administration.`,
       };
     }
     return null;
@@ -426,10 +355,10 @@ export class CardForge {
   protected readonly previewStatusLabel = computed(() => {
     const p = this.activePrint();
     if (!p) return '';
+    // Never let "stale visuals" hide the Draft status: a draft with stale visuals gets a compound badge.
+    if (!p.isPublic && p.visualsStale) return $localize`:@@forge.statusDraftStale:Brouillon · Visuel à régénérer`;
     if (p.visualsStale) return $localize`:@@forge.statusStale:Visuel à régénérer`;
     if (!p.isPublic) return $localize`:@@forge.statusDraft:Brouillon`;
-    if (this.isPrintPendingPublish(p)) return $localize`:@@forge.statusPendingPublish:Draft · À publier`;
-    if (this.hasPrintPendingDraft(p)) return $localize`:@@forge.statusPublicDraft:Publiée · Draft`;
     return $localize`:@@forge.statusPublic:Publiée`;
   });
 
@@ -438,7 +367,6 @@ export class CardForge {
     if (!p) return 'neutral';
     if (p.visualsStale) return 'orange';
     if (!p.isPublic) return 'neutral';
-    if (this.isPrintPendingPublish(p) || this.hasPrintPendingDraft(p)) return 'orange';
     return 'green';
   });
 
@@ -449,6 +377,47 @@ export class CardForge {
       const pref = this.initialPrintRef();
       void this.loadTarget(fid, pref);
     });
+    effect(() => {
+      const p = this.activePrint();
+      const lang = this.previewLang();
+      if (!p || p.hasCommunityImages || isFanReference(p.reference)) return;
+      const url = this.printedImageUrlFor(p, lang);
+      if (!url || typeof Image === 'undefined') return;
+      untracked(() => this.probePrintedImage(url));
+    });
+  }
+
+  protected onPreviewReminderModeChange(mode: ReminderMode): void {
+    if (mode === 'printed' && this.hidePrintedReminder()) return;
+    this.preferredReminderMode.set(mode);
+  }
+
+  private printedImageUrlFor(p: CardPrint, lang: PreviewLang): string {
+    const ctx = this.store.context();
+    return cardImageUrl(p.reference, {
+      locale: lang,
+      cdnUrl: ctx?.cdnUrl || this.host.services.cdn || undefined,
+      communityCdnUrl: ctx?.communityCdnUrl || ctx?.cdnUrl || undefined,
+      hasCommunityImages: p.hasCommunityImages,
+      imageVersion: p.imageVersion,
+    });
+  }
+
+  private probePrintedImage(url: string): void {
+    if (this.printedImgCache.has(url) || this.printedImgInFlight.has(url)) return;
+    const probe = new Promise<boolean>((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(true);
+      img.onerror = () => resolve(false);
+      img.src = url;
+    }).then((ok) => {
+      this.printedImgInFlight.delete(url);
+      if (this.destroyRef.destroyed) return ok;
+      this.printedImgCache.set(url, ok);
+      this.printedImgRev.update((v) => v + 1);
+      return ok;
+    });
+    this.printedImgInFlight.set(url, probe);
   }
 
   protected familyDisplayName(): string {
@@ -1148,14 +1117,14 @@ export class CardForge {
     this.loading.set(true);
     this.loadError.set(null);
     try {
-      const [res, draftState] = await Promise.all([
+      const [res, draftCount] = await Promise.all([
         this.api.getFamily(id),
-        this.loadFamilyDrafts(id),
+        this.loadFamilyDraftCount(id),
       ]);
       if (seq !== this.loadSeq) return;
       this.family.set(res.family);
       this.prints.set(res.prints ?? []);
-      this.familyDrafts.set(draftState);
+      this.familyDraftCount.set(draftCount);
 
       // Populate Level 1 and reset sticky save controls
       this.l1Names.set({ ...(res.family.name ?? {}) });
@@ -1198,42 +1167,20 @@ export class CardForge {
     }
   }
 
-  private async loadFamilyDrafts(familyId: number): Promise<FamilyDraftState> {
-    if (typeof this.api.getHistory !== 'function') return EMPTY_FAMILY_DRAFTS;
+  private async loadFamilyDraftCount(familyId: number): Promise<number> {
+    if (typeof this.api.getHistory !== 'function') return 0;
     try {
-      const first = await this.api.getHistory({
+      const res = await this.api.getHistory({
         domain: 'cards',
         familyId,
         status: 'draft',
         revertState: 'active',
         page: 1,
-        pageSize: 100,
+        pageSize: 1,
       });
-      const items = [...(first.items ?? [])];
-      const total = first.total ?? items.length;
-      const maxPages = Math.min(5, Math.ceil(total / Math.max(1, first.pageSize || 100)));
-      if (maxPages > 1) {
-        const rest = await Promise.all(
-          Array.from({ length: maxPages - 1 }, (_, i) =>
-            this.api
-              .getHistory({
-                domain: 'cards',
-                familyId,
-                status: 'draft',
-                revertState: 'active',
-                page: i + 2,
-                pageSize: 100,
-              })
-              .catch(() => null),
-          ),
-        );
-        for (const page of rest) {
-          if (page?.items?.length) items.push(...page.items);
-        }
-      }
-      return computeFamilyDraftState(familyId, items, total);
+      return Math.max(res.total ?? 0, res.items?.length ?? 0);
     } catch {
-      return EMPTY_FAMILY_DRAFTS;
+      return 0;
     }
   }
 

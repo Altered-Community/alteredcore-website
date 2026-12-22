@@ -2,7 +2,7 @@ import { HttpResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { map } from 'rxjs';
 
 function setOfReference(reference: string): string {
-  const m = /^ALT_([^_]+)_/.exec(reference);
+  const m = /^(?:ALT|FAN)_([^_]+)_/.exec(reference);
   return m ? m[1] : '';
 }
 

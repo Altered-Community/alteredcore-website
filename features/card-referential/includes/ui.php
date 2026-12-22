@@ -518,3 +518,58 @@ function crBanEntryKind(string $entry): string {
     if (str_starts_with($entry, 'ALT_') || str_starts_with($entry, 'FAN_')) return preg_match('/_U_\d+$/', $entry) === 1 ? 'unique' : 'print';
     return preg_match('/^[A-Z]{2}_\d+_[A-Z0-9]+$/', $entry) === 1 ? 'familyRarity' : 'family';
 }
+
+/**
+ * JSON body of POST /api/admin/releases from the releases.php publish form.
+ * 'autoIndex' => true is kept for rolling deploys: an older CardApi still reads it (and would otherwise default to
+ * false, silently disabling the post-release index build), while the current CardApi ignores it. The UI checkbox
+ * stays removed: auto-indexing is always on.
+ *
+ * @param array<string, mixed> $post
+ * @return array{notes: ?string, autoIndex: true, allowStaleVisuals: bool}
+ */
+function crReleaseCreatePayload(array $post): array {
+    $notes = is_string($post['notes'] ?? null) ? trim($post['notes']) : '';
+    return [
+        'notes'             => $notes !== '' ? $notes : null,
+        'autoIndex'         => true,
+        'allowStaleVisuals' => !empty($post['allowStaleVisuals']),
+    ];
+}
+
+/**
+ * Release confirmation copy: 'visuals' when stale visuals get regenerated, 'skip' when the admin keeps them stale.
+ * A release with no pending data change but stale visuals gets dedicated copy instead of "0 pending changes".
+ *
+ * @return array{visuals: string, skip: string}
+ */
+function crReleaseConfirmTexts(int $pending, int $staleCount, int $next): array {
+    if ($pending === 0 && $staleCount > 0) {
+        return [
+            'visuals' => crT('publish_confirm_text_visuals_only', $staleCount, $next),
+            'skip'    => crT('publish_confirm_text_stale_skip', $staleCount, $next),
+        ];
+    }
+    return [
+        'visuals' => crT('publish_confirm_text_visuals', $staleCount, $pending, $next),
+        'skip'    => crT('publish_confirm_text', $pending, $next),
+    ];
+}
+
+/**
+ * The Published search-index build with the highest release version (newest build first on ties, as CardApi lists
+ * builds newest first). A manual rebuild of an older release therefore never hides a newer published index.
+ *
+ * @param list<array<string, mixed>> $builds
+ * @return array<string, mixed>|null
+ */
+function crLatestPublishedBuild(array $builds): ?array {
+    $best = null;
+    foreach ($builds as $b) {
+        if (!is_array($b) || ($b['status'] ?? '') !== 'Published') continue;
+        if ($best === null || (int) ($b['releaseVersion'] ?? 0) > (int) ($best['releaseVersion'] ?? 0)) {
+            $best = $b;
+        }
+    }
+    return $best;
+}
