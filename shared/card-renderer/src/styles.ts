@@ -458,17 +458,11 @@ export const CARD_RENDERER_STYLES = `
 .ac-card-effects .rem,
 .ac-card-echo .rem {
   font-size: 0.87em;
-  color: #544d46;
-}
-
-.ac-card-effects.is-dark-box .rem,
-.ac-card-echo .rem {
-  color: rgba(255, 255, 255, 0.72);
 }
 
 .ac-card-effects .gold,
 .ac-card-echo .gold {
-  color: #8c6314;
+  color: #895c0c;
 }
 
 .ac-card-effects.is-dark-box .gold,
