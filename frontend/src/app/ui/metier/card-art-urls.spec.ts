@@ -1,0 +1,35 @@
+import { heroPortraitUrl, isUniqueReference, uniqueCardId } from './card-art-urls';
+
+describe('heroPortraitUrl (NUM-002)', () => {
+  it('uppercases input, strips TOP/CB/OP before mapping BISE to CORE, and maps A/P to B', () => {
+    expect(heroPortraitUrl('alt_biseop_p_ax_01_c')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_CORE_B_AX_01_C_1.webp');
+    expect(heroPortraitUrl('ALT_BISECB_P_AX_01_C_001')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_CORE_B_AX_01_C_1.webp');
+    expect(heroPortraitUrl('ALT_BISETOP_A_BR_02_C')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_CORE_B_BR_02_C_1.webp');
+    expect(heroPortraitUrl('ALT_BISE_P_AX_01_C')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_CORE_B_AX_01_C_1.webp');
+    expect(heroPortraitUrl('ALT_EOLETOP_A_OR_10_C')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_EOLE_B_OR_10_C_1.webp');
+    expect(heroPortraitUrl('ALT_DUSTEROP_P_AX_01_C')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_B_AX_01_C_1.webp');
+    expect(heroPortraitUrl('ALT_DUSTERCB_P_AX_01_C')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_B_AX_01_C_1.webp');
+  });
+
+  it('maps 7-segment serialized DUSTERCB prints onto the DUSTER _A_ alt-art crop matching CardRef::heroPortraitRef()', () => {
+    expect(heroPortraitUrl('ALT_DUSTERCB_P_AX_01_C_042')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp');
+    expect(heroPortraitUrl('  alt_dustercb_p_or_03_c_007  ')).toBe('https://cdn.alteredcore.org/cards/hero/ALT_DUSTER_A_OR_03_C_1.webp');
+  });
+
+  it('rejects empty, traversal, and malformed non-CardRef strings', () => {
+    expect(heroPortraitUrl('')).toBe('');
+    expect(heroPortraitUrl('   ')).toBe('');
+    expect(heroPortraitUrl('.')).toBe('');
+    expect(heroPortraitUrl('..')).toBe('');
+    expect(heroPortraitUrl('foo')).toBe('');
+    expect(heroPortraitUrl('BAD_CORE_B_AX_01_C')).toBe('');
+    expect(heroPortraitUrl('ALT_CORE_B_AX_01')).toBe('');
+    expect(heroPortraitUrl('ALT_____')).toBe('');
+  });
+
+  it('accepts FAN_ fan-content references in heroPortraitUrl, isUniqueReference, and uniqueCardId', () => {
+    expect(heroPortraitUrl('FAN_RUA1_A_LY_102_C')).toBe('https://cdn.alteredcore.org/cards/hero/FAN_RUA1_B_LY_102_C_1.webp');
+    expect(isUniqueReference('FAN_RUA1_B_LY_102_U_7')).toBe(true);
+    expect(uniqueCardId('FAN_RUA1_B_LY_102_U_7')).toBe('FAN_RUA1_B_LY_102');
+  });
+});
