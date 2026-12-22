@@ -919,7 +919,6 @@ INSERT IGNORE INTO `{prefix}group_permissions` (`id`, `group_id`, `section`) VAL
 (15, 1, 'nav'),
 (16, 1, 'news'),
 (17, 1, 'pages'),
-(18, 1, 'plugins'),
 (19, 1, 'privacy'),
 (20, 1, 'project-categories'),
 (21, 1, 'projects'),

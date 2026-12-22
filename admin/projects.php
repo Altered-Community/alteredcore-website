@@ -6,15 +6,16 @@ require_once __DIR__ . '/includes/header.php';
 $db = getDB();
 
 // quick-action handlers (toggle visible / toggle approved / delete)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '')) {
-    $aid = (int)($_POST['id'] ?? 0);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
+    $aid = is_scalar($_POST['id'] ?? null) ? (int)$_POST['id'] : 0;
     if ($aid) {
         if (isset($_POST['toggle_visible'])) {
             if (!adminCanPublish()) { flash('You do not have permission.', 'error'); redirect(BASE_URL . '/admin/projects'); }
             $db->prepare(q("UPDATE {projects} SET is_visible = 1 - is_visible WHERE id = :id"))->execute([':id' => $aid]);
         } elseif (isset($_POST['toggle_approved'])) {
             if (!adminCanPublish()) { flash('You do not have permission.', 'error'); redirect(BASE_URL . '/admin/projects'); }
-            $db->prepare(q("UPDATE {projects} SET is_approved = 1 - is_approved, is_visible = CASE WHEN is_approved = 0 THEN 1 ELSE is_visible END WHERE id = :id"))->execute([':id' => $aid]);
+            // Evaluate is_visible BEFORE flipping is_approved (MySQL evaluates SET left-to-right, ADM-019).
+            $db->prepare(q("UPDATE {projects} SET is_visible = CASE WHEN is_approved = 0 THEN 1 ELSE is_visible END, is_approved = 1 - is_approved WHERE id = :id"))->execute([':id' => $aid]);
         } elseif (isset($_POST['move_up']) || isset($_POST['move_down'])) {
             if (!adminCanEdit()) { flash('You do not have permission.', 'error'); redirect(BASE_URL . '/admin/projects'); }
             $dir  = isset($_POST['move_up']) ? 'move_up' : 'move_down';
@@ -37,13 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrfValid($_POST['csrf_token'] ?? '
                 flash('You do not have permission to delete.', 'error');
                 redirect(BASE_URL . '/admin/projects');
             }
-            // Delete image file if stored locally
+            // Delete image file safely if stored locally under uploads/projects/ (ADM-004)
             $row = $db->prepare(q("SELECT image FROM {projects} WHERE id = :id"));
             $row->execute([':id' => $aid]);
             $img = $row->fetchColumn();
-            if ($img && strpos($img, 'uploads/') === 0) {
-                $fp = dirname(__DIR__) . '/' . $img;
-                if (file_exists($fp)) unlink($fp);
+            if (is_string($img) && $img !== '') {
+                adminSafeUnlinkUpload($img, ['projects'], ADMIN_UPLOAD_IMAGE_EXTS);
             }
             $db->prepare(q("DELETE FROM {projects} WHERE id = :id"))->execute([':id' => $aid]);
             flash('Project deleted.');
@@ -191,7 +191,7 @@ function projectsPageUrl(int $p): string {
                     <td style="width:44px;color:var(--ac-color-text-muted);font-size:.85rem"><?= $row['id'] ?></td>
                     <td><?= h($row['title']) ?></td>
                     <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem">
-                        <a href="<?= h($row['url']) ?>" target="_blank" rel="noopener noreferrer" class="text-muted">
+                        <a href="<?= h(adminSafeHref((string)$row['url'], false)) ?>" target="_blank" rel="noopener noreferrer" class="text-muted">
                             <?= h($row['url']) ?>
                         </a>
                     </td>

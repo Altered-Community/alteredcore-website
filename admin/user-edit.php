@@ -3,12 +3,39 @@ $adminPageTitle = 'Edit user';
 $adminSection   = 'users';
 require_once __DIR__ . '/includes/header.php';
 
-$db  = getDB();
-$id  = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$db          = getDB();
+$id          = isset($_GET['id']) && is_scalar($_GET['id']) ? (int)$_GET['id'] : 0;
+$isTrueSa    = adminIsTrueSuperAdmin();
+$callerGroup = $isTrueSa ? null : adminGetUserGroup();
+$selfAdminId = (int)($_SESSION['admin_id'] ?? 0);
+$selfKcId    = kcCurrentUserId();
 
-// Load groups for selector
+if ($id === 0) {
+    if (!adminCanCreate() || !$isTrueSa) {
+        flash('Only a Super Admin can create local admin accounts.', 'error');
+        redirect(BASE_URL . '/admin/users');
+    }
+} else {
+    if (!adminCanEdit()) {
+        flash('You do not have permission to edit users.', 'error');
+        redirect(BASE_URL . '/admin/users');
+    }
+}
+
+// Load groups for selector (non-SA only sees groups within their own privilege bounds)
 try {
-    $allGroups = $db->query(q("SELECT id, name, color FROM {user_groups} ORDER BY name ASC"))->fetchAll();
+    $rawGroups = $db->query(q("SELECT id, name, color FROM {user_groups} ORDER BY name ASC"))->fetchAll();
+    if ($isTrueSa) {
+        $allGroups = $rawGroups;
+    } else {
+        $allGroups = [];
+        foreach ($rawGroups as $_g) {
+            $_full = adminFetchGroupWithSections($db, (int)$_g['id']);
+            if ($_full !== null && adminGroupExceedsCaller($_full, $_full['sections'], $callerGroup) === null) {
+                $allGroups[] = $_g;
+            }
+        }
+    }
 } catch (\PDOException $e) {
     $allGroups = [];
 }
@@ -23,6 +50,10 @@ if ($id) {
     $stmt->execute([':id' => $id]);
     $found = $stmt->fetch();
     if ($found) {
+        if (!empty($found['is_admin']) && !$isTrueSa) {
+            flash('Only a Super Admin can edit an admin account.', 'error');
+            redirect(BASE_URL . '/admin/users');
+        }
         $row        = $found;
         $isNewAdmin = false;
     } else {
@@ -31,49 +62,123 @@ if ($id) {
     }
 }
 
+$isEditingSelf = $id > 0 && ($id === $selfAdminId || $id === $selfKcId);
+
 // Email/username fields are read-only for KC users when STORE_KC_USER_DATA is off
 $kcDataLocked = !STORE_KC_USER_DATA && !$isNewAdmin && !empty($row['kc_sub']);
 
-// Admin login credentials: visible only to the local admin, and only for new admins or users with existing admin credentials
-$showAdminCreds = !empty($_SESSION['admin_logged_in']) && ($isNewAdmin || !empty($row['admin_username']));
+// Admin login credentials: visible only to a true local Super Admin (never during group preview)
+$showAdminCreds = $isTrueSa && ($isNewAdmin || !empty($row['admin_username']));
 
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!csrfValid($_POST['csrf_token'] ?? '')) {
+    if ($isNewAdmin && (!adminCanCreate() || !$isTrueSa)) {
+        flash('Only a Super Admin can create local admin accounts.', 'error');
+        redirect(BASE_URL . '/admin/users');
+    }
+    if (!$isNewAdmin && !adminCanEdit()) {
+        flash('You do not have permission to edit users.', 'error');
+        redirect(BASE_URL . '/admin/users');
+    }
+    if (!csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
         $errors[] = 'Invalid form token.';
     } else {
-        $username      = trim($_POST['username']       ?? '');
-        $email         = trim($_POST['email']          ?? '');
-        $langPref      = in_array($_POST['lang_pref'] ?? '', ['en','fr','es','it','de',''], true) ? ($_POST['lang_pref'] ?? '') : '';
-        $isAdmin       = isset($_POST['is_admin']) ? 1 : 0;
-        $adminUsername = trim($_POST['admin_username'] ?? '');
-        $password      = $_POST['password']  ?? '';
-        $confirm       = $_POST['confirm']   ?? '';
-        $groupId       = ($_POST['group_id'] ?? '') !== '' ? (int)$_POST['group_id'] : null;
+        $username      = trim(acScalarStr($_POST['username'] ?? ''));
+        $email         = trim(acScalarStr($_POST['email'] ?? ''));
+        $rawLang       = acScalarStr($_POST['lang_pref'] ?? '');
+        $langPref      = in_array($rawLang, ['en','fr','es','it','de',''], true) ? $rawLang : '';
+        $isAdmin       = $isTrueSa ? (isset($_POST['is_admin']) ? 1 : 0) : (int)$row['is_admin'];
+        $adminUsername = $isTrueSa ? trim(acScalarStr($_POST['admin_username'] ?? '')) : (string)($row['admin_username'] ?? '');
+        $password      = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+        $confirm       = is_string($_POST['confirm'] ?? null) ? $_POST['confirm'] : '';
+        $rawGroupId    = trim(acScalarStr($_POST['group_id'] ?? ''));
+        $groupId       = $rawGroupId !== '' ? (int)$rawGroupId : null;
 
-        if (!$kcDataLocked && $username === '') $errors[] = 'Username is required.';
-        if (!$kcDataLocked && $email    === '') $errors[] = 'Email is required.';
+        // Enforce server-side self-demotion protection.
+        if ($isEditingSelf && !empty($row['is_admin'])) {
+            $isAdmin = 1;
+        }
 
-        // Admin credentials section — only validated when visible
-        $hasAdminLogin = $showAdminCreds && ($adminUsername !== '' || (!$isNewAdmin && $row['admin_username']));
-        if ($showAdminCreds) {
-            if ($adminUsername !== '' && strlen($adminUsername) < 3) {
-                $errors[] = 'Admin login must be at least 3 characters.';
+        // Prevent non-SA from tampering with admin credentials or existing is_admin accounts.
+        if (!$isTrueSa && (!empty($row['is_admin']) || $password !== '' || trim(acScalarStr($_POST['admin_username'] ?? '')) !== '')) {
+            $errors[] = 'Only a Super Admin can manage local admin credentials.';
+        }
+
+        if (!$kcDataLocked && $username === '') {
+            $errors[] = 'Username is required.';
+        }
+        if (!$kcDataLocked && $email === '') {
+            $errors[] = 'Email is required.';
+        } elseif (!$kcDataLocked && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $errors[] = 'Please enter a valid email address.';
+        }
+
+        // Validate group existence and privilege hierarchy.
+        if ($groupId !== null) {
+            $targetGroup = adminFetchGroupWithSections($db, $groupId);
+            if ($targetGroup === null) {
+                $errors[] = 'Selected group does not exist.';
+            } elseif (!$isTrueSa) {
+                $hierErr = adminGroupExceedsCaller($targetGroup, $targetGroup['sections'], $callerGroup);
+                if ($hierErr !== null) {
+                    $errors[] = $hierErr;
+                }
             }
-            if ($isNewAdmin) {
-                if ($adminUsername === '') $errors[] = 'Admin login is required for new accounts.';
-                if (strlen($password) < 8) $errors[] = 'Password must be at least 8 characters.';
-                if ($password !== $confirm) $errors[] = 'Passwords do not match.';
-            } elseif ($password !== '') {
-                if (strlen($password) < 8) $errors[] = 'Password must be at least 8 characters.';
-                if ($password !== $confirm) $errors[] = 'Passwords do not match.';
+        }
+        if (!$isTrueSa && !$isNewAdmin) {
+            $origGid = $row['group_id'] !== null ? (int)$row['group_id'] : null;
+            if ($isEditingSelf && $groupId !== $origGid) {
+                $errors[] = 'You cannot change your own group.';
+            } elseif ($origGid !== null && $groupId !== $origGid) {
+                $origGroup = adminFetchGroupWithSections($db, $origGid);
+                if ($origGroup !== null && adminGroupExceedsCaller($origGroup, $origGroup['sections'], $callerGroup) !== null) {
+                    $errors[] = 'You cannot modify the group of a higher-privileged user.';
+                }
             }
+        }
+
+        // Always validate admin credentials & password whenever creating a local admin or setting a password.
+        if ($isNewAdmin) {
+            if (!$isTrueSa) {
+                $errors[] = 'Only a Super Admin can create local admin accounts.';
+            }
+            if ($adminUsername === '') {
+                $errors[] = 'Admin login is required for new accounts.';
+            } elseif (strlen($adminUsername) < 3 || strlen($adminUsername) > 50) {
+                $errors[] = 'Admin login must be between 3 and 50 characters.';
+            }
+            $pwErr = adminValidatePassword($password);
+            if ($pwErr !== null) {
+                $errors[] = $pwErr;
+            }
+            if ($password !== $confirm) {
+                $errors[] = 'Passwords do not match.';
+            }
+        } elseif ($showAdminCreds) {
+            if ($adminUsername !== '' && (strlen($adminUsername) < 3 || strlen($adminUsername) > 50)) {
+                $errors[] = 'Admin login must be between 3 and 50 characters.';
+            }
+            if ($password !== '') {
+                $pwErr = adminValidatePassword($password);
+                if ($pwErr !== null) {
+                    $errors[] = $pwErr;
+                }
+                if ($password !== $confirm) {
+                    $errors[] = 'Passwords do not match.';
+                }
+            }
+        } elseif ($password !== '') {
+            $pwErr = adminValidatePassword($password);
+            if ($pwErr !== null) {
+                $errors[] = $pwErr;
+            }
+            $errors[] = 'Only a Super Admin can set an admin password.';
         }
 
         if (empty($errors)) {
             if ($isNewAdmin) {
-                $hash = password_hash($password, PASSWORD_BCRYPT);
+                $hash = password_hash($password, PASSWORD_DEFAULT);
                 try {
                     $db->prepare(q(
                         "INSERT INTO {users} (kc_sub, email, username, is_admin, admin_username, admin_password_hash, lang_pref, group_id)
@@ -105,20 +210,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $profileSql = 'username=:username, email=:email,';
                 }
 
-                // Admin login: update only when visible to current SA
+                // Admin login: update ONLY when caller is a true Super Admin
                 $adminLoginSql = '';
                 $passwordSql   = '';
-                if ($showAdminCreds) {
+                if ($isTrueSa && $showAdminCreds) {
                     if ($adminUsername !== '') {
                         $params[':admin_u'] = $adminUsername;
                         $adminLoginSql = ', admin_username = :admin_u';
                     } elseif ($row['admin_username'] !== '' && $row['admin_username'] !== null) {
-                        // Field was cleared — remove admin login
+                        // Field was cleared — remove admin login AND stored hash
                         $params[':admin_u'] = null;
-                        $adminLoginSql = ', admin_username = :admin_u';
+                        $adminLoginSql = ', admin_username = :admin_u, admin_password_hash = NULL';
                     }
-                    if ($password !== '') {
-                        $params[':hash'] = password_hash($password, PASSWORD_BCRYPT);
+                    if ($password !== '' && $adminUsername !== '') {
+                        $params[':hash'] = password_hash($password, PASSWORD_DEFAULT);
                         $passwordSql = ', admin_password_hash = :hash';
                     }
                 }
@@ -208,27 +313,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <option value="de" <?= ($row['lang_pref'] ?? '') === 'de' ? 'selected' : '' ?>>🇩🇪 Deutsch</option>
                     </select>
                 </div>
+                <?php if ($isTrueSa): ?>
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" name="is_admin" id="is_admin"
                            value="1" <?= $row['is_admin'] ? 'checked' : '' ?>
-                           <?= ($id && $id === (int)($_SESSION['admin_id'] ?? 0)) ? 'disabled' : '' ?>>
+                           <?= ($isEditingSelf && !empty($row['is_admin'])) ? 'disabled' : '' ?>>
                     <label class="form-check-label" for="is_admin">Admin</label>
-                    <?php if ($id && $id === (int)($_SESSION['admin_id'] ?? 0)): ?>
+                    <?php if ($isEditingSelf && !empty($row['is_admin'])): ?>
                         <input type="hidden" name="is_admin" value="1">
                         <div class="form-text">You cannot remove your own admin status.</div>
                     <?php endif; ?>
                 </div>
+                <?php endif; ?>
                 <div class="mt-3">
                     <label class="form-label">Group</label>
-                    <select name="group_id" class="form-select">
+                    <select name="group_id" class="form-select"<?= (!$isTrueSa && $isEditingSelf) ? ' disabled' : '' ?>>
                         <option value="">— none —</option>
                         <?php foreach ($allGroups as $grp): ?>
-                        <option value="<?= $grp['id'] ?>"
+                        <option value="<?= (int)$grp['id'] ?>"
                             <?= (int)($row['group_id'] ?? 0) === (int)$grp['id'] ? 'selected' : '' ?>>
                             <?= h($grp['name']) ?>
                         </option>
                         <?php endforeach; ?>
                     </select>
+                    <?php if (!$isTrueSa && $isEditingSelf && $row['group_id'] !== null): ?>
+                        <input type="hidden" name="group_id" value="<?= (int)$row['group_id'] ?>">
+                        <div class="form-text">You cannot change your own group.</div>
+                    <?php endif; ?>
                 </div>
                 <?php if ($row['kc_sub']): ?>
                     <div class="mt-3 p-2 rounded" style="background:var(--ac-color-track);font-size:.8rem">

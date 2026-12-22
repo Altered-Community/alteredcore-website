@@ -4,28 +4,37 @@ ob_start();
 // Expects $adminPageTitle (string) and optionally $adminSection (string) to be set by the including page
 require_once dirname(__DIR__, 2) . '/config.php';
 require_once dirname(__DIR__, 2) . '/includes/functions.php';
+require_once __DIR__ . '/security-helpers.php';
 requireAdmin();
 
 // SA group preview handler
 if (canPreviewGroups() && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['_sa_preview'])) {
-    if (csrfValid($_POST['csrf_token'] ?? '')) {
-        $_saGid = (int)($_POST['_sa_preview_gid'] ?? 0);
+    if (csrfValid(is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '')) {
+        $_saGid = is_scalar($_POST['_sa_preview_gid'] ?? null) ? (int)$_POST['_sa_preview_gid'] : 0;
         if ($_saGid > 0) {
-            $_SESSION['sa_preview_group_id'] = $_saGid;
+            $_saChk = getDB()->prepare(q("SELECT id FROM {user_groups} WHERE id = :gid"));
+            $_saChk->execute([':gid' => $_saGid]);
+            if ($_saChk->fetchColumn() !== false) {
+                $_SESSION['sa_preview_group_id'] = $_saGid;
+            } else {
+                unset($_SESSION['sa_preview_group_id']);
+            }
         } else {
             unset($_SESSION['sa_preview_group_id']);
         }
     }
-    $back = $_POST['_back'] ?? '';
-    // Only allow same-site redirects (must start with BASE_URL/)
-    if ($back === '' || strpos($back, BASE_URL . '/') !== 0 || preg_match('#^[a-z][a-z+\-.]*://#i', $back)) {
+    $back = safeReturnUrl(is_string($_POST['_back'] ?? null) ? $_POST['_back'] : '', BASE_URL);
+    if (strpos($back, BASE_URL . '/admin/') !== 0) {
         $back = BASE_URL . '/admin/';
     }
     redirect($back);
 }
 
-// Section-level access check
-if (isset($adminSection) && !adminHasSection($adminSection)) {
+$_adminScript = (string)($_SERVER['SCRIPT_NAME'] ?? $_SERVER['PHP_SELF'] ?? 'index.php');
+$currentAdmin = basename($_adminScript, '.php');
+
+// Section-level access check (avoid redirect loop on dashboard index itself; index.php handles non-dashboard view)
+if (isset($adminSection) && !adminHasSection($adminSection) && !($adminSection === 'dashboard' && $currentAdmin === 'index')) {
     flash('Access denied — you do not have permission to access this section.', 'error');
     header('Location: ' . BASE_URL . '/admin/');
     exit;
@@ -35,12 +44,12 @@ if (isset($adminSection) && $adminSection !== '') {
 }
 
 $adminUser    = $_SESSION['admin_username'] ?? ($_SESSION['kc_username'] ?? 'Admin');
-$currentAdmin = basename($_SERVER['PHP_SELF'], '.php');
 $flash        = getFlash();
-$_saBack      = BASE_URL . '/admin/' . basename($_SERVER['PHP_SELF']);
+$_saQs        = (string)($_SERVER['QUERY_STRING'] ?? '');
+$_saBack      = BASE_URL . '/admin/' . basename($_adminScript) . ($_saQs !== '' ? '?' . $_saQs : '');
 
 // Group badge for KC users in the topbar
-$_adminGroup = (!empty($_SESSION['admin_logged_in'])) ? null : adminGetUserGroup();
+$_adminGroup = (!empty($_SESSION['admin_logged_in'])) ? null : adminGetRealUserGroup();
 
 // SA preview — load groups for dropdown
 $_saGroups     = [];
@@ -120,7 +129,7 @@ if (canPreviewGroups()) {
                 <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
                 <input type="hidden" name="_sa_preview" value="1">
                 <input type="hidden" name="_back" value="<?= h($_saBack) ?>">
-                <select name="_sa_preview_gid" class="form-select form-select-sm" style="font-size:.68rem">
+                <select id="saPreviewSelect" name="_sa_preview_gid" class="form-select form-select-sm" style="font-size:.68rem">
                     <option value="">View as…</option>
                     <?php foreach ($_saGroups as $_sg): ?>
                     <option value="<?= (int)$_sg['id'] ?>"><?= h($_sg['name']) ?></option>
@@ -179,7 +188,7 @@ if (canPreviewGroups()) {
                 <i class="fa-solid fa-tags"></i> Categories
             </a>
             <?php endif; ?>
-            <?php if (adminHasSection('community-builders')): ?>
+            <?php if (adminHasSection('community-builders') && FeaturePolicy::current()->isCoreAdminSectionActive('community-builders')): ?>
             <a href="<?= BASE_URL ?>/admin/community-builders"
                class="nav-link <?= in_array($currentAdmin, ['community-builders','community-builders-edit']) ? 'active' : '' ?>">
                 <i class="fa-solid fa-screwdriver-wrench"></i> Community Builders
@@ -280,7 +289,7 @@ if (canPreviewGroups()) {
             <?php endif; ?>
             <?php endif; ?>
 
-            <?php if (adminHasSection('users') || adminHasSection('groups') || adminHasSection('maintenance') || adminHasSection('altered-json')): ?>
+            <?php if (adminHasSection('users') || adminHasSection('groups') || adminHasSection('maintenance')): ?>
             <hr class="admin-sidebar-divider">
             <?php endif; ?>
 
@@ -306,43 +315,44 @@ if (canPreviewGroups()) {
             <?php endif; ?>
 
             <?php
-            // Plugin admin sections
-            initPlugins();
-            $_pluginSections   = pluginsGetAdminSections();
-            $_hasPluginSection = false;
-            foreach ($_pluginSections as $_ps) {
-                if (adminHasSection($_ps['section'])) { $_hasPluginSection = true; break; }
+            // Feature management & active feature admin sections
+            $_featureSections   = featureAdminSections(true);
+            $_hasFeatureSection = false;
+            foreach ($_featureSections as $_fs) {
+                if (adminHasSection($_fs['section']) && empty($_fs['hide_in_nav'])) { $_hasFeatureSection = true; break; }
             }
-            if ($_hasPluginSection): ?>
+            $_showFeaturesMenu = adminHasSection('features') || $_hasFeatureSection;
+            if ($_showFeaturesMenu): ?>
             <hr class="admin-sidebar-divider">
-            <?php foreach ($_pluginSections as $_ps):
-                if (!adminHasSection($_ps['section'])) continue;
-                if (!empty($_ps['hide_in_nav'])) continue;
-                $_pluginUrl    = BASE_URL . '/admin/plugin-page?plugin=' . urlencode($_ps['plugin_id']) . '&section=' . urlencode($_ps['section']);
-                $_pluginActive = ($currentAdmin === 'plugin-page' && ($_GET['section'] ?? '') === $_ps['section'] && ($_GET['plugin'] ?? '') === $_ps['plugin_id']);
+            <?php if (adminHasSection('features')): ?>
+            <a href="<?= BASE_URL ?>/admin/features"
+               class="nav-link <?= $currentAdmin === 'features' ? 'active' : '' ?>">
+                <?= ac_icon('blocks') ?> Features
+            </a>
+            <?php endif; ?>
+            <?php foreach ($_featureSections as $_fs):
+                if (!adminHasSection($_fs['section'])) continue;
+                if (!empty($_fs['hide_in_nav'])) continue;
+                $_featureUrl    = BASE_URL . '/admin/feature?section=' . urlencode($_fs['section']);
+                $_featureActive = ($currentAdmin === 'feature' && ($_GET['section'] ?? '') === $_fs['section']);
             ?>
-            <a href="<?= h($_pluginUrl) ?>" class="nav-link <?= $_pluginActive ? 'active' : '' ?>">
-                <?= ac_icon((string)($_ps['icon'] ?? 'puzzle')) ?>
-                <?= h($_ps['label_en'] ?? $_ps['section']) ?>
+            <a href="<?= h($_featureUrl) ?>" class="nav-link<?= $_featureActive ? ' active' : '' ?><?= adminHasSection('features') ? ' nav-link--sub' : '' ?>">
+                <?= ac_icon((string)($_fs['icon'] ?? 'puzzle')) ?>
+                <?= h($_fs['label_en'] ?? $_fs['section']) ?>
             </a>
             <?php endforeach; ?>
-            <?php endif; ?>
-
-            <?php if (adminHasSection('plugins')): ?>
-            <hr class="admin-sidebar-divider">
-            <a href="<?= BASE_URL ?>/admin/plugins"
-               class="nav-link <?= $currentAdmin === 'plugins' ? 'active' : '' ?>">
-                <i class="fa-solid fa-puzzle-piece"></i> Plugins
-            </a>
             <?php endif; ?>
 
             <hr class="admin-sidebar-divider">
             <a href="<?= BASE_URL ?>/" target="_blank" class="nav-link">
                 <i class="fa-solid fa-arrow-up-right-from-square"></i> View site
             </a>
-            <a href="<?= BASE_URL ?>/admin/logout" class="nav-link admin-sidebar-logout">
-                <i class="fa-solid fa-right-from-bracket"></i> Log out
-            </a>
+            <form method="post" action="<?= BASE_URL ?>/admin/logout" class="m-0">
+                <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+                <button type="submit" class="nav-link admin-sidebar-logout text-start border-0 bg-transparent">
+                    <?= ac_icon('log-out') ?> Log out
+                </button>
+            </form>
         </nav>
     </aside>
     <div class="admin-sidebar-overlay" id="adminSidebarOverlay"></div>
