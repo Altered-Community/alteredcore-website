@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, NavigationEnd, NavigationStart, Router, RouterOutlet, type Route } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, NavigationError, NavigationStart, Router, RouterOutlet, type Route } from '@angular/router';
 import { SiteBootstrapService } from '../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../core/features/feature-access.service';
 import { PwaService } from '../../core/pwa/pwa.service';
@@ -67,6 +67,14 @@ export class AcSiteShell {
     return !/^\/(?:pages\/)?(?:login|register)(?:\/|$)/.test(path);
   });
 
+  /**
+   * The footer waits for the first page: while its lazy chunk loads, <main> is empty and the footer would sit at the
+   * bottom of the screen, then be pushed out of it when the page mounts (the CLS loading.spec measures on every screen).
+   * Later navigations keep the previous page mounted until the next one activates, so the footer never comes back up.
+   */
+  private readonly firstPageShown = signal(this.router.navigated);
+  protected readonly showFooter = computed(() => this.firstPageShown() || this.showMaintenance());
+
   protected readonly showCardScanFab = computed(
     () => !this.showMaintenance() && this.features.isActive('card-scan') && this.features.isPageVisible('qrscan'),
   );
@@ -79,8 +87,10 @@ export class AcSiteShell {
     let popstate = false;
     this.router.events.pipe(takeUntilDestroyed()).subscribe((e) => {
       if (e instanceof NavigationStart) popstate = e.navigationTrigger === 'popstate';
+      if (e instanceof NavigationError) this.firstPageShown.set(true);
       if (!(e instanceof NavigationEnd)) return;
       this.currentUrl.set(e.urlAfterRedirects);
+      this.firstPageShown.set(true);
       let r = this.route.snapshot;
       while (r.firstChild) r = r.firstChild;
       const next: ScrollPageKey = {

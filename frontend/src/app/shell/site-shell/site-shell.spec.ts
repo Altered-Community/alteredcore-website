@@ -117,3 +117,35 @@ describe('AcSiteShell maintenance mode', () => {
     expect(notice?.getAttribute('role')).toBe('alert');
   });
 });
+
+describe('AcSiteShell footer', () => {
+  afterEach(() => resetRuntimeConfigForTests());
+
+  function setUp(maintenanceEnabled = false) {
+    setRuntimeConfigForTests({ user: null, flags: { maintenanceEnabled } });
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Playthrough,
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: '', component: DummyRoute }])],
+    });
+  }
+
+  it('waits for the first page so it never sits on screen above an empty main', async () => {
+    setUp();
+    const fixture = TestBed.createComponent(AcSiteShell);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('ac-site-footer')).toBeNull();
+
+    await TestBed.inject(Router).navigateByUrl('/');
+    fixture.detectChanges();
+    expect(el.querySelector('.dummy-route')).not.toBeNull();
+    expect(el.querySelector('ac-site-footer')).not.toBeNull();
+  });
+
+  it('shows at once under the maintenance page, which needs no route', () => {
+    setUp(true);
+    const fixture = TestBed.createComponent(AcSiteShell);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('ac-site-footer')).not.toBeNull();
+  });
+});
