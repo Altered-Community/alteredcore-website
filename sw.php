@@ -2,17 +2,16 @@
 // Service worker for the whole site (scope BASE_URL/).
 //
 // Served from the site root so its default scope covers every page. It is the
-// only service worker of the site: plugins must not register their own (see
-// plugins/README.html → "Service worker").
+// only service worker of the site.
 //
 // Caching rules (see the fetch handler below):
 //   • HTML navigations  → network only; offline fallback page when the network fails.
 //                         Pages are never cached: they carry the session and CSRF token.
 //   • /auth, /admin, /api, /papi, non-GET → not handled at all (browser default).
-//   • Same-origin static assets (/css, /js, /assets, /themes, /design-system, /plugins/{id}/…):
+//   • Same-origin static assets (/css, /js, /assets, /design-system, /features/{id}/…, /frontend/{id}/…):
 //       – versioned (?v=…) or images/fonts → stale-while-revalidate
 //       – unversioned .js/.css            → network first, cache as fallback
-//         (avoids running stale plugin JS against freshly rendered HTML)
+//         (avoids running stale JS against freshly rendered HTML)
 //   • Pinned-version CDN files (jsDelivr npm/gh @x.y.z, cdnjs /x.y.z/) → cache first.
 //
 // CACHE_VERSION is a hash of the files the precache depends on, so a deploy that
@@ -29,10 +28,11 @@ $_swVersionFiles = array_merge([
     __FILE__,
     __DIR__ . '/offline.php',
     __DIR__ . '/assets/favicon/web-app-manifest-192x192.png',
+    __DIR__ . '/frontend/dist/app-manifest.json',
 ], array_map(function ($f) { return dsDir() . '/' . $f; }, offlineStylesheets()));
 $_swHash = '';
 foreach ($_swVersionFiles as $_swFile) {
-    $_swHash .= is_file($_swFile) ? md5_file($_swFile) : '-';
+    $_swHash .= is_file($_swFile) ? (filemtime($_swFile) . ':' . md5_file($_swFile)) : '-';
 }
 $_swVersion = substr(md5($_swHash), 0, 12);
 
@@ -58,9 +58,11 @@ const RUNTIME_MAX_ENTRIES = 200;
 const CDN_MAX_ENTRIES     = 60;
 
 // Paths below BASE_URL that the worker never touches.
-const BYPASS_RE = /^\/(?:auth|admin|api|papi)(?:\/|$)/;
+const BYPASS_RE = /^\/(?:auth|admin|api|papi)(?:\/|$)/i;
+// Content-hashed immutable Angular build artifacts under /frontend/dist/browser/.
+const ANGULAR_HASHED_RE = /^\/frontend\/dist\/browser\/.+-[A-Za-z0-9_-]{8,}\.(?:css|js|mjs|png|jpe?g|gif|webp|avif|svg|woff2?|ttf|otf)$/i;
 // Same-origin static asset locations and file types.
-const STATIC_DIR_RE = /^\/(?:css|js|assets|themes|design-system|plugins\/[a-z0-9_-]+)\//;
+const STATIC_DIR_RE = /^\/(?:css|js|assets|design-system|(?:features|frontend)\/[a-z0-9_-]+)\//;
 const STATIC_EXT_RE = /\.(?:css|js|mjs|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/i;
 const CODE_EXT_RE   = /\.(?:css|js|mjs)$/i;
 // CDN URLs with an exact x.y.z version in the path.
@@ -95,12 +97,12 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(req.url);
 
     if (url.origin !== self.location.origin) {
-        if (CDN_PINNED_RE.test(req.url)) event.respondWith(cacheFirst(req));
+        if (CDN_PINNED_RE.test(req.url)) event.respondWith(cacheFirst(event));
         return;
     }
 
-    if (url.pathname.indexOf(CONFIG.base + '/') !== 0) return;
-    const path = url.pathname.slice(CONFIG.base.length);
+    if (url.pathname !== CONFIG.base && url.pathname.indexOf(CONFIG.base + '/') !== 0) return;
+    const path = url.pathname === CONFIG.base ? '/' : url.pathname.slice(CONFIG.base.length);
     if (BYPASS_RE.test(path)) return;
 
     if (req.mode === 'navigate') {
@@ -109,19 +111,38 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (path === '/assets/favicon/manifest.php') {
-        event.respondWith(networkFirst(req));
+        event.respondWith(networkFirst(event));
+        return;
+    }
+
+    if (ANGULAR_HASHED_RE.test(path)) {
+        event.respondWith(cacheFirstImmutable(event));
         return;
     }
 
     if (STATIC_DIR_RE.test(path) && STATIC_EXT_RE.test(path)) {
         const versioned = url.searchParams.has('v');
         if (!versioned && CODE_EXT_RE.test(path)) {
-            event.respondWith(networkFirst(req));
+            event.respondWith(networkFirst(event));
         } else {
             event.respondWith(staleWhileRevalidate(event));
         }
     }
 });
+
+function isCacheableResponse(res, requireBasic) {
+    if (!res || !res.ok || res.status < 200 || res.status >= 300 || res.status === 206) {
+        return false;
+    }
+    if (requireBasic && res.type !== 'basic') {
+        return false;
+    }
+    const cc = (res.headers.get('Cache-Control') || '').toLowerCase();
+    if (cc.indexOf('no-store') !== -1 || cc.indexOf('private') !== -1) {
+        return false;
+    }
+    return true;
+}
 
 // Pages: always from the network; the precached offline page when that fails.
 async function networkOrOffline(req) {
@@ -134,17 +155,31 @@ async function networkOrOffline(req) {
     }
 }
 
-async function networkFirst(req) {
+async function cacheFirstImmutable(event) {
+    const req = event.request;
+    const cache = await caches.open(RUNTIME);
+    const cached = await cache.match(req);
+    if (cached) return cached;
+    const res = await fetch(req);
+    if (isCacheableResponse(res, true)) {
+        await cache.put(req, res.clone());
+        event.waitUntil(trimCache(RUNTIME, RUNTIME_MAX_ENTRIES));
+    }
+    return res;
+}
+
+async function networkFirst(event) {
+    const req = event.request;
     const cache = await caches.open(RUNTIME);
     try {
         const res = await fetch(req);
-        if (res.status === 200 && res.type === 'basic') {
+        if (isCacheableResponse(res, true)) {
             await cache.put(req, res.clone());
-            trimCache(RUNTIME, RUNTIME_MAX_ENTRIES);
+            event.waitUntil(trimCache(RUNTIME, RUNTIME_MAX_ENTRIES));
         }
         return res;
     } catch (err) {
-        const cached = await caches.match(req);
+        const cached = await cache.match(req);
         if (cached) return cached;
         throw err;
     }
@@ -152,12 +187,12 @@ async function networkFirst(req) {
 
 async function staleWhileRevalidate(event) {
     const req = event.request;
-    const cached = await caches.match(req);
+    const cache = await caches.open(RUNTIME);
+    const cached = await cache.match(req);
     const update = fetch(req).then(async (res) => {
-        if (res.status === 200 && res.type === 'basic') {
-            const cache = await caches.open(RUNTIME);
+        if (isCacheableResponse(res, true)) {
             await cache.put(req, res.clone());
-            trimCache(RUNTIME, RUNTIME_MAX_ENTRIES);
+            await trimCache(RUNTIME, RUNTIME_MAX_ENTRIES);
         }
         return res;
     });
@@ -170,7 +205,8 @@ async function staleWhileRevalidate(event) {
 
 // CDN files are refetched in CORS mode (jsDelivr and cdnjs allow it) so the
 // status is readable and error responses are never cached.
-async function cacheFirst(req) {
+async function cacheFirst(event) {
+    const req = event.request;
     const cache = await caches.open(CDN);
     const cached = await cache.match(req.url);
     if (cached) return cached;
@@ -180,9 +216,9 @@ async function cacheFirst(req) {
     } catch (err) {
         return fetch(req);
     }
-    if (res.status === 200) {
+    if (isCacheableResponse(res, false)) {
         await cache.put(req.url, res.clone());
-        trimCache(CDN, CDN_MAX_ENTRIES);
+        event.waitUntil(trimCache(CDN, CDN_MAX_ENTRIES));
     }
     return res;
 }
