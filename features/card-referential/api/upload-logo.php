@@ -8,7 +8,7 @@ require_once dirname(__DIR__) . '/includes/proxy.php';
 crProxyRequireAdminSession();
 crProxyRequireSection('cardref-catalog');
 
-$token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
+$token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? (is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : null);
 if (!csrfValid(is_string($token) ? $token : null)) {
     crProxyJsonError(403, 'csrf', 'Invalid CSRF token.');
 }
@@ -16,7 +16,8 @@ if (!crProxyHasWritePerm('cardref-catalog', false)) {
     crProxyJsonError(403, 'forbidden', 'You do not have permission to edit catalog sets.');
 }
 
-$reference = strtoupper(trim((string) ($_GET['reference'] ?? $_POST['reference'] ?? '')));
+$refRaw = $_GET['reference'] ?? $_POST['reference'] ?? '';
+$reference = is_string($refRaw) ? strtoupper(trim($refRaw)) : '';
 if (!preg_match('/^[A-Z][A-Z0-9]{1,23}$/', $reference)) {
     crProxyJsonError(422, 'invalid_reference', 'Invalid set reference.');
 }
@@ -27,25 +28,20 @@ if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
 }
 
 $tmp = (string) $file['tmp_name'];
-$ext = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+$size = @filesize($tmp);
+if ($size === false || $size <= 0 || $size > 5 * 1024 * 1024) {
+    crProxyJsonError(422, 'upload_error', 'Logo file must be non-empty and under 5 MiB.');
+}
 $finfo = finfo_open(FILEINFO_MIME_TYPE);
 $mime = $finfo ? (string) finfo_file($finfo, $tmp) : '';
 unset($finfo);
 
-$isSvg = $ext === 'svg' || $mime === 'image/svg+xml' || ($mime === 'text/plain' && str_contains((string) file_get_contents($tmp, false, null, 0, 512), '<svg'));
-$isPng = $ext === 'png' || $mime === 'image/png';
-
-if ($isSvg) {
-    $svgContent = (string) file_get_contents($tmp);
-    if (!validateSvgUpload($svgContent)) {
-        crProxyJsonError(422, 'unsafe_svg', 'SVG contains disallowed elements or attributes.');
-    }
-    $sendMime = 'image/svg+xml';
-} elseif ($isPng) {
-    $sendMime = 'image/png';
-} else {
-    crProxyJsonError(422, 'unsupported_format', 'Only SVG or PNG set logos are supported.');
+$content = (string) file_get_contents($tmp);
+$validated = crProxyValidateLogoUpload($content, $mime, (string) ($file['name'] ?? ''));
+if (!$validated['ok']) {
+    crProxyJsonError(422, $validated['error'], $validated['detail']);
 }
+$sendMime = $validated['mime'];
 
 $postFields = [
     'file' => new CURLFile($tmp, $sendMime, basename((string) $file['name'])),

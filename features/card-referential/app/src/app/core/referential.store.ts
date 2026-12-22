@@ -1,4 +1,5 @@
 import { Service, computed, inject, signal } from '@angular/core';
+import { communitySetLogoUrl } from '../../../../../../shared/card-renderer/dist/index';
 import { CardApiService } from './card-api.service';
 import {
   localizedValue,
@@ -58,7 +59,10 @@ export class ReferentialStore {
     if (!this.configured() || this.referentialsLoaded()) return;
     if (this.referentialsInFlight) return this.referentialsInFlight;
     this.referentialsInFlight = (async () => {
-      const [refs, arts] = await Promise.all([this.api.getReferentials(), this.api.getArtists()]);
+      const [refs, arts] = await Promise.all([
+        this.api.getReferentials(),
+        this.api.getArtists().catch(() => ({ artists: [], creditMembers: [] })),
+      ]);
       this.referentials.set(refs);
       this.artists.set(arts.artists ?? []);
       this.mapCreditMembers(arts.creditMembers ?? []);
@@ -123,12 +127,11 @@ export class ReferentialStore {
   }
 
   setLogoUrl(set: CardSet | null | undefined): string | null {
-    if (!set?.hasLogo) return null;
-    const base = this.context()?.communityCdnUrl || this.context()?.cdnUrl || '';
-    if (!base) return null;
-    const ext = set.logoExtension || 'svg';
-    const v = set.logoVersion ? `?v=${set.logoVersion}` : '';
-    return `${base}/community/assets/logos/${encodeURIComponent(set.reference)}.${ext}${v}`;
+    const ctx = this.context();
+    const cdnUrl = ctx?.cdnUrl?.trim();
+    const communityCdnUrl = ctx?.communityCdnUrl?.trim();
+    if (!cdnUrl && !communityCdnUrl) return null;
+    return communitySetLogoUrl(set, { cdnUrl, communityCdnUrl });
   }
 
   private mapCreditMembers(rows: { creditArtistId: number; memberArtistId: number }[]): void {

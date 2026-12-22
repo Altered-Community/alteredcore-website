@@ -55,9 +55,11 @@ $nonUniqueV2 = [
     'set'         => ['reference' => 'CORE', 'name' => 'Beyond the Gates', 'code' => 'BTG'],
     'mainEffect'  => ['fr_FR' => 'Les jetons sont [DEFENDER_TKN_P].'],
     'echoEffect'  => [],
-    'isBanned'    => false,
-    'isErrated'   => true,
-    'isSuspended' => false,
+    'isBanned'           => false,
+    'isErrated'          => true,
+    'isSuspended'        => false,
+    'hasCommunityImages' => true,
+    'imageVersion'       => 4,
 ];
 
 $nuCard = cacAdaptV2Card($nonUniqueV2);
@@ -67,3 +69,7 @@ assertSame('Héros', $nuCard['cardType']['name']['fr'], 'adapt V2 nonunique: car
 assertSame('Les jetons sont [Défenseurs].', $nuCard['mainEffect']['fr'], 'adapt V2 nonunique: suffixed keyword expanded');
 assertSame(true, $nuCard['isErrated'], 'adapt V2 nonunique: isErrated preserved');
 assertSame(false, $nuCard['isBanned'], 'adapt V2 nonunique: isBanned preserved');
+assertSame(true, $nuCard['hasCommunityImages'], 'adapt V2 nonunique: hasCommunityImages preserved');
+assertSame(4, $nuCard['imageVersion'], 'adapt V2 nonunique: imageVersion preserved');
+assertSame(false, $uCard['hasCommunityImages'], 'adapt V2 unique: hasCommunityImages defaults false');
+assertSame(0, $uCard['imageVersion'], 'adapt V2 unique: imageVersion defaults 0');

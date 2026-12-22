@@ -29,6 +29,8 @@ export class CardsSection {
   protected readonly pendingChanges = signal(0);
   protected readonly indexBehind = signal(false);
 
+  private listSeq = 0;
+
   protected readonly mode = computed<'search' | 'create' | 'forge'>(() => {
     const s = this.nav.state();
     if (s.creating) return 'create';
@@ -139,17 +141,21 @@ export class CardsSection {
   }
 
   private async fetchFamilies(q: string, type: string, page: number): Promise<void> {
+    const seq = ++this.listSeq;
     this.loading.set(true);
     this.error.set(null);
     try {
       const res = await this.api.searchFamilies({ q, type, page, pageSize: 50 });
+      if (seq !== this.listSeq) return;
       this.items.set(res.items ?? []);
       this.total.set(res.total ?? 0);
       this.pageSize.set(res.pageSize ?? 50);
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : String(err));
+      if (seq === this.listSeq) {
+        this.error.set(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      this.loading.set(false);
+      if (seq === this.listSeq) this.loading.set(false);
     }
   }
 }

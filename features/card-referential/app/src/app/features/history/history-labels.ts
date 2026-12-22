@@ -98,25 +98,3 @@ export function hasDomainEditPerm(sections: AdminContext['sections'] | undefined
       return false;
   }
 }
-
-export function hasSectionEditPerm(sections: AdminContext['sections'] | undefined, sectionSlug: string): boolean {
-  if (!sections) return false;
-  switch (sectionSlug) {
-    case 'cardref-cards':
-      return !!sections.cards?.canEdit;
-    case 'cardref-effects':
-      return !!sections.effects?.canEdit;
-    case 'cardref-catalog':
-      return !!sections.catalog?.canEdit;
-    case 'cardref-lore':
-      return !!sections.lore?.canEdit;
-    case 'cardref-rulings':
-      return !!sections.rulings?.canEdit;
-    case 'cardref-banlists':
-      return !!sections.banlists?.canEdit;
-    case 'cardref-formats':
-      return !!sections.formats?.canEdit;
-    default:
-      return false;
-  }
-}

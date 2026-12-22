@@ -1,0 +1,145 @@
+{
+  "keywords": [
+    {
+      "reference": "SEASONED",
+      "displayWeb": { "en_US": "Seasoned", "fr_FR": "Aguerris" },
+      "description": { "en_US": "Keep boosts in Reserve.", "fr_FR": "Conserve les boosts en Réserve." }
+    },
+    {
+      "reference": "TOUGH_1",
+      "displayWeb": { "en_US": "Tough 1", "fr_FR": "Robuste 1" },
+      "description": { "en_US": "Opponent pays {1} more.", "fr_FR": "L'adversaire paie {1} de plus." }
+    },
+    {
+      "reference": "TOUGH_2",
+      "displayWeb": { "en_US": "Tough 2", "fr_FR": "Robuste 2" },
+      "description": { "en_US": "Opponent pays {2} more.", "fr_FR": "L'adversaire paie {2} de plus." }
+    }
+  ],
+  "reminders": [
+    {
+      "id": "R_SEASONED",
+      "concept": "SEASONED",
+      "kind": "generic",
+      "position": "end",
+      "text": { "en_US": "Keep boosts in Reserve.", "fr_FR": "Conserve les boosts en Réserve." }
+    },
+    {
+      "id": "R_TOUGH",
+      "concept": "TOUGH",
+      "kind": "generic",
+      "position": "inline",
+      "text": { "en_US": "Opponent pays {X} more.", "fr_FR": "L'adversaire paie {X} de plus." }
+    }
+  ],
+  "cases": [
+    {
+      "name": "expert_strips_all_reminders",
+      "mode": "expert",
+      "lines": [
+        {
+          "slot": "MAIN_EFFECT",
+          "trigger": null,
+          "condition": null,
+          "output": { "id": 10, "text": { "en_US": "$[SEASONED].", "fr_FR": "$[SEASONED]." } },
+          "reminders": ["R_SEASONED"],
+          "fragmentReminders": ["R_SEASONED"]
+        }
+      ],
+      "expectedMain": { "en_US": "[Seasoned].", "fr_FR": "[Aguerris]." },
+      "expectedEcho": {}
+    },
+    {
+      "name": "beginner_expands_tough_placeholder_and_deduplicates_seasoned_across_lines",
+      "mode": "beginner",
+      "lines": [
+        {
+          "slot": "MAIN_EFFECT",
+          "trigger": { "id": 11, "text": { "en_US": "[TOUGH_2] —", "fr_FR": "[TOUGH_2] —" } },
+          "condition": null,
+          "output": { "id": 12, "text": { "en_US": "Draw 1.", "fr_FR": "Piochez 1." } },
+          "reminders": [],
+          "fragmentReminders": ["R_TOUGH"]
+        },
+        {
+          "slot": "MAIN_EFFECT",
+          "trigger": null,
+          "condition": null,
+          "output": { "id": 13, "text": { "en_US": "[SEASONED].", "fr_FR": "[SEASONED]." } },
+          "reminders": [],
+          "fragmentReminders": ["R_SEASONED"]
+        },
+        {
+          "slot": "MAIN_EFFECT",
+          "trigger": null,
+          "condition": null,
+          "output": { "id": 16, "text": { "en_US": "Gain [SEASONED].", "fr_FR": "Gagne [SEASONED]." } },
+          "reminders": [],
+          "fragmentReminders": ["R_SEASONED"]
+        }
+      ],
+      "expectedMain": {
+        "en_US": "[Tough 2] (Opponent pays {2} more.) — Draw 1.\n[Seasoned]. (Keep boosts in Reserve.)\nGain [Seasoned].",
+        "fr_FR": "[Robuste 2] (L'adversaire paie {2} de plus.) — Piochez 1.\n[Aguerris]. (Conserve les boosts en Réserve.)\nGagne [Aguerris]."
+      },
+      "expectedEcho": {}
+    },
+    {
+      "name": "printed_mode_uses_explicit_line_reminders",
+      "mode": "printed",
+      "lines": [
+        {
+          "slot": "ECHO_EFFECT",
+          "trigger": null,
+          "condition": null,
+          "output": { "id": 14, "text": { "en_US": "{D} [SEASONED].", "fr_FR": "{D} [SEASONED]." } },
+          "reminders": ["R_SEASONED"],
+          "fragmentReminders": []
+        }
+      ],
+      "expectedMain": {},
+      "expectedEcho": {
+        "en_US": "{D} [Seasoned]. (Keep boosts in Reserve.)",
+        "fr_FR": "{D} [Aguerris]. (Conserve les boosts en Réserve.)"
+      }
+    },
+    {
+      "name": "condition_and_empty_sentinel_skipped",
+      "mode": "expert",
+      "lines": [
+        {
+          "slot": "MAIN_EFFECT",
+          "trigger": { "id": 23, "text": { "en_US": "[]", "fr_FR": "[]" } },
+          "condition": { "id": 24, "text": { "en_US": "If you control a Robot,", "fr_FR": "Si vous contrôlez un Robot," } },
+          "output": { "id": 25, "text": { "en_US": "draw 1.", "fr_FR": "piochez 1." } },
+          "reminders": [],
+          "fragmentReminders": []
+        }
+      ],
+      "expectedMain": {
+        "en_US": "If you control a Robot, draw 1.",
+        "fr_FR": "Si vous contrôlez un Robot, piochez 1."
+      },
+      "expectedEcho": {}
+    },
+    {
+      "name": "printed_mode_expands_legacy_dollar_keyword_reminder",
+      "mode": "printed",
+      "lines": [
+        {
+          "slot": "MAIN_EFFECT",
+          "trigger": null,
+          "condition": null,
+          "output": { "id": 26, "text": { "en_US": "$[SEASONED].", "fr_FR": "$[SEASONED]." } },
+          "reminders": [],
+          "fragmentReminders": []
+        }
+      ],
+      "expectedMain": {
+        "en_US": "[Seasoned]. (Keep boosts in Reserve.)",
+        "fr_FR": "[Aguerris]. (Conserve les boosts en Réserve.)"
+      },
+      "expectedEcho": {}
+    }
+  ]
+}

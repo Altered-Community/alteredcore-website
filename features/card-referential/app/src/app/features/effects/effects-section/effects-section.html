@@ -86,7 +86,11 @@
                     <span class="ac-badge">{{ item.type }} #{{ item.idGd }}</span>
                     @if (item.slot) {
                       <span class="ac-tag" [class.ac-tag--violet]="item.slot === 'ECHO_EFFECT'">
-                        {{ item.slot === 'ECHO_EFFECT' ? 'Écho' : 'Principal' }}
+                        @if (item.slot === 'ECHO_EFFECT') {
+                          <ng-container i18n="@@effects.slotEcho">Écho</ng-container>
+                        } @else {
+                          <ng-container i18n="@@effects.slotMain">Principal</ng-container>
+                        }
                       </span>
                     }
                   </div>
@@ -100,7 +104,7 @@
         </div>
 
         @if (totalPages() > 1) {
-          <nav class="ac-row ac-row--between" aria-label="Pagination">
+          <nav class="ac-row ac-row--between" i18n-aria-label="@@history.paginationAria" aria-label="Pagination">
             <button type="button" class="ac-button ac-button--secondary ac-button--sm" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">
               <ac-icon name="chevron-left" [size]="14" />
               <ng-container i18n="@@common.prev">Précédent</ng-container>
@@ -208,7 +212,7 @@
           </div>
 
           @if (canEdit()) {
-            <button type="button" class="ac-button" [disabled]="saving()" (click)="saveFragment()">
+            <button type="button" class="ac-button" [disabled]="saving() || confirming() || loadingUsage()" (click)="saveFragment()">
               <ac-icon [name]="saving() ? 'loader-circle' : 'save'" [spin]="saving()" />
               <ng-container i18n="@@common.save">Enregistrer</ng-container>
             </button>

@@ -49,7 +49,6 @@ describe('CardRendererService', () => {
     };
     const fd = svc.buildUploadFormData(bundle, {
       artConfig: { ...DEFAULT_ART_CONFIG, zoom: 150, flipX: true },
-      isPublic: false,
       reason: 'Initial upload',
     });
 
@@ -60,8 +59,12 @@ describe('CardRendererService', () => {
     expect(fd.get('asset')).toBeTruthy();
     expect(fd.get('hero')).toBeTruthy();
     expect(fd.get('artConfig')).toBe(JSON.stringify({ zoom: 150, x: 50, y: 50, flipX: true }));
-    expect(fd.get('isPublic')).toBe('false');
+    expect(fd.get('isPublic')).toBeNull();
     expect(fd.get('reason')).toBe('Initial upload');
+
+    const fdWithoutArtConfig = svc.buildUploadFormData(bundle, { reason: 'Metadata update' });
+    expect(fdWithoutArtConfig.get('artConfig')).toBeNull();
+    expect(fdWithoutArtConfig.get('reason')).toBe('Metadata update');
   });
 
   it('populates localized cardType.name and cardSubTypes[].name from referentials', () => {
@@ -102,6 +105,8 @@ describe('CardRendererService', () => {
       permanent: null,
       artConfig: { ...DEFAULT_ART_CONFIG },
       setLogoUrl: null,
+      hasCommunityImages: true,
+      imageVersion: 4,
     });
 
     expect(data.cardType?.name).toEqual({ en_US: 'Character', fr_FR: 'Personnage' });
@@ -109,5 +114,7 @@ describe('CardRendererService', () => {
       { reference: 'MAGE', name: { en_US: 'Mage', fr_FR: 'Mage' } },
       { reference: 'SCHOLAR', name: { en_US: 'Scholar', fr_FR: 'Érudit' } },
     ]);
+    expect(data.hasCommunityImages).toBe(true);
+    expect(data.imageVersion).toBe(4);
   });
 });
