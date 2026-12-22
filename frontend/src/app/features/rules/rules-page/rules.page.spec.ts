@@ -6,13 +6,13 @@ import { RULES_OBSERVED_IDS, getRulesTocSections } from '../rules-toc';
 import { RulesPage } from './rules.page';
 
 // The rules content is a lazy-loaded component (~1,800 lines of template): on a loaded CI runner
-// it can take well over a few hundred ms to mount, so wait generously and fail loudly on timeout.
+// it can take more than a few hundred ms to mount, so wait for it and fail loudly on timeout.
 async function waitForContent(el: HTMLElement): Promise<void> {
   await vi.waitFor(
     () => {
       if (!el.querySelector('section#mots-cles')) throw new Error('rules content not mounted yet');
     },
-    { timeout: 5000, interval: 10 },
+    { timeout: 2000, interval: 10 },
   );
 }
 
@@ -136,7 +136,7 @@ describe('RulesPage', () => {
       fixture.detectChanges();
 
       // The initial-hash scroll runs in an afterRenderEffect once the content has mounted.
-      await vi.waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalled(), { timeout: 5000, interval: 10 });
+      await vi.waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalled(), { timeout: 2000, interval: 10 });
 
       el.querySelector<HTMLButtonElement>('.rules-back-top button')?.click();
       expect(scrollToSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
