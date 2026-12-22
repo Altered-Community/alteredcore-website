@@ -183,7 +183,7 @@ export class DeckPage {
 
   /** Illegal badge: failed rules and format errors. */
   protected showLegality(): void {
-    openLegalityDetails(this.overlay, { format: this.info().label, legality: this.legality() });
+    openLegalityDetails(this.overlay, { format: this.info().label, legality: this.legality(), guest: this.deck.isGuest() });
   }
 
   /** Only shown for the user's own decks; someone else's deck can be duplicated instead. */

@@ -1,15 +1,16 @@
-import type { RarityLimit } from '../../../ui/metier/card-models';
+import { localizedText, type RarityLimit } from '../../../ui/metier/card-models';
+import { cardLocale } from '../../../core/i18n/locale.service';
 import { setOfReference } from './card-art';
 
 export type { RarityLimit };
-import { familyOf, printParts } from './deck-prints';
+import { familyOf, printKey, printParts } from './deck-prints';
 import { rarityOf } from './deck-rules';
-import { NON_DECKABLE_TYPES, isFoilerReference, type Card } from './models';
+import { NON_DECKABLE_TYPES, isFoilerReference, type Card, type HydratedLine } from './models';
 
 /**
  * A format's rules as the decks API describes them (`GET /api/formats`). The decks API validates every saved deck and is
- * the only judge of legality (`deck-legality.ts`); the editor only reads these to cap the copies it lets the player add,
- * to leave out of the search the cards the format refuses and to show the rarity caps.
+ * the only judge of legality (`deck-legality.ts`); the editor only reads these to mark the cards with too many copies
+ * (`copyOverruns`), to leave out of the search the cards the format refuses and to show the rarity caps.
  */
 export interface FormatRules {
   code: string;
@@ -76,7 +77,7 @@ export function isNonDeckableCard(card: Pick<Card, 'reference' | 'cardType'>): b
 }
 
 /**
- * Copies of one card (family + rarity) the editor lets the player have, the other cards of its family aside: 0 for
+ * Copies of one card (family + rarity) the format allows, the other cards of its family aside: 0 for
  * non-deckables (Hero, Token, Mana, Foiler) or a Unique where the format has none, 1 for a Unique, else the family
  * and rarity caps. No rules (not loaded): no cap for deckable cards.
  */
@@ -89,6 +90,50 @@ export function maxCopiesFor(card: Card, rules: FormatRules | null | undefined):
     return perName === null ? NO_COPY_LIMIT : 1;
   }
   return Math.min(perName ?? NO_COPY_LIMIT, rules.limits.maxCopiesPerRarity ?? NO_COPY_LIMIT);
+}
+
+/**
+ * Copies of one card the editor lets the player add. The copy limits do not stop the player, who may gather more cards
+ * than the format allows before choosing which ones to remove (`copyOverruns` marks them). Still refused: a card the
+ * format has no place for (`maxCopiesFor` 0) and a second copy of a Unique.
+ */
+export function maxAddable(card: Card, rules: FormatRules | null | undefined): number {
+  const allowed = maxCopiesFor(card, rules);
+  return allowed === 0 || rarityOf(card) === 'UNIQUE' ? allowed : NO_COPY_LIMIT;
+}
+
+/** A copy limit the deck exceeds: of a card family, or of one of its rarities (`perRarity`). */
+export interface CopyOverrun {
+  name: string;
+  count: number;
+  max: number;
+  perRarity: boolean;
+  /** The cards that share the limit (`printKey`). */
+  keys: string[];
+}
+
+/** The copy limits (`maxCopiesPerName`, `maxCopiesPerRarity`) the deck exceeds, as the decks API counts them. */
+export function copyOverruns(lines: readonly HydratedLine[], rules: FormatRules | null | undefined): CopyOverrun[] {
+  if (!rules) return [];
+  const out: CopyOverrun[] = [];
+  const check = (max: number | null, perRarity: boolean) => {
+    if (max === null) return;
+    const groups = new Map<string, CopyOverrun>();
+    for (const { card, quantity } of lines) {
+      const family = familyOf(card.reference);
+      if (!family || quantity <= 0 || isNonDeckableCard(card)) continue;
+      const id = perRarity ? `${family}_${printParts(card.reference)?.rarity ?? ''}` : family;
+      const group = groups.get(id) ?? { name: localizedText(card.name, cardLocale()) || card.reference, count: 0, max, perRarity, keys: [] };
+      group.count += quantity;
+      const key = printKey(card.reference);
+      if (!group.keys.includes(key)) group.keys.push(key);
+      groups.set(id, group);
+    }
+    out.push(...[...groups.values()].filter((g) => g.count > max));
+  };
+  check(rules.limits.maxCopiesPerName, false);
+  check(rules.limits.maxCopiesPerRarity, true);
+  return out;
 }
 
 function boosterReference(fullUpperRef: string): string | null {

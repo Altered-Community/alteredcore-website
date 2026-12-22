@@ -150,6 +150,11 @@ button.visual:focus-visible {
     font-size: var(--ac-font-size-caption);
   }
 }
+/* Too many copies in the deck (`issues`). */
+.qty.over {
+  background: var(--ac-color-danger);
+  color: var(--ac-color-on-danger);
+}
 /* Brush: top left, always shown (the card has several illustrations). */
 .illustrate {
   position: absolute;

@@ -847,6 +847,8 @@
     "ui.cardTile.copiesInCollection": "Copies of {$name} in the physical collection",
     "core.legality.cards": "Unknown cards",
     "core.legality.pool": "Cards not in your sealed pool",
+    "core.legality.overName": "{$name}: {$count} copies across all rarities, {$max} maximum",
+    "core.legality.overRarity": "{$name}: {$count} copies of the same rarity, {$max} maximum",
     "core.check.cards": "Existing cards",
     "core.check.pool": "Cards from your sealed pool",
     "deck.page.owner": "by {$INTERPOLATION}",

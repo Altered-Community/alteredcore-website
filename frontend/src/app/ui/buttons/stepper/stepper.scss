@@ -135,3 +135,10 @@ button[aria-disabled="true"] {
   font-weight: 700;
   color: var(--ac-color-text);
 }
+/* Too many copies (`issue`). */
+.group .value.over {
+  min-width: 20px;
+  border-radius: var(--ac-radius-pill);
+  background: var(--ac-color-danger);
+  color: var(--ac-color-on-danger);
+}

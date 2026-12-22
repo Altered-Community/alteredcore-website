@@ -149,6 +149,11 @@
   font-size: var(--ac-font-size-small);
   font-weight: 700;
 }
+.qty-issue {
+  margin: 0;
+  color: var(--ac-color-danger);
+  font-size: var(--ac-font-size-small);
+}
 .alt-arts {
   gap: var(--ac-space-1-5);
 }

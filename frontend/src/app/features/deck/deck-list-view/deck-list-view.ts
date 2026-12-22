@@ -9,7 +9,7 @@ import { AcDeckRow, AcDeckSection, AcDeckStats, AcDeckSummary } from '../../../u
 import { AcOverlayService } from '../../../ui/overlay';
 import { DECK_ALT_ARTS } from '../deck-alt-arts';
 import { AcButton } from '../../../ui/buttons';
-import { editorLegality, lineIssues, openEditorLegality } from '../deck-legality';
+import { copyIssueOf, editorLegality, lineIssues, openEditorLegality } from '../deck-legality';
 
 /** Mobile « Mon deck »: summary card, Stats card, flat grouped lists (steppers or read-only). */
 @Component({
@@ -69,6 +69,7 @@ export class DeckListView {
             value: this.deck.quantities().get(c.reference) ?? 0,
             max: this.altArts?.maxFor(c, false) ?? this.deck.maxFor(c),
             change: (n: number) => this.deck.setQuantity(c, n),
+            issue: () => copyIssueOf(this.deck, c),
           }
         : undefined,
       illustrations: editable ? (this.altArts?.pickerFor(c) ?? undefined) : undefined,

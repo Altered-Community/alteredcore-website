@@ -106,6 +106,7 @@ describe('DeckPage', () => {
             hero,
             heroArt: signal(['/art/akesha.webp']),
             legality: signal<DeckLegality>(opts.legality ?? UNKNOWN_LEGALITY),
+            copyIssues: () => null,
             lines,
             groups: computed(() => groupLines(lines())),
             stats: computed(() => deckStats(lines())),

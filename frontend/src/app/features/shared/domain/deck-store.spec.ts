@@ -51,10 +51,21 @@ describe('DeckStore (guest mode)', () => {
     expect(saved.deckCards?.[0]).toMatchObject({ cardReference: hero.reference, cardTypeReference: 'HERO' });
   });
 
-  it('caps quantities per format and autosaves on flush', () => {
+  it('lets a card exceed the copy limit: the guest deck is illegal until the copies are removed', () => {
     store.create({ name: 'D', hero, format: 'standard', isPublic: false });
     store.setQuantity(zou, 5);
-    expect(store.quantityOf(zou.reference)).toBe(3);
+    expect(store.quantityOf(zou.reference)).toBe(5);
+    expect(store.legality()).toMatchObject({ state: 'illegal', rules: ['copies'] });
+    expect(store.legality().errors).toHaveLength(1);
+    expect([...(store.copyIssues()?.values() ?? [])]).toEqual([store.legality().errors]);
+    store.setQuantity(zou, 3);
+    expect(store.copyIssues()?.size).toBe(0);
+    expect(store.legality().state).toBe('unknown');
+  });
+
+  it('keeps a Unique at one copy and autosaves on flush', () => {
+    store.create({ name: 'D', hero, format: 'standard', isPublic: false });
+    store.setQuantity(zou, 3);
     store.addCard(unique);
     store.addCard(unique);
     expect(store.quantityOf(unique.reference)).toBe(1);
@@ -77,9 +88,9 @@ describe('DeckStore (guest mode)', () => {
     store.updateSettings({ format: 'singleton', isPublic: true });
     store.rename('Nouveau nom');
     expect(store.quantityOf(zou.reference)).toBe(2);
-    // Singleton: one copy of a card at most (the copies already in the deck stay).
-    expect(store.familyCap(zou)).toBe(1);
-    expect(store.maxFor(zou)).toBe(2);
+    // Singleton: one copy of a card at most, the copies already in the deck stay and are marked.
+    expect(store.copyIssues()?.size).toBe(1);
+    expect(store.legality().state).toBe('illegal');
     store.flush();
     expect(stored()[0]).toMatchObject({ name: 'Nouveau nom', format: 'singleton', isPublic: true });
 
@@ -1006,13 +1017,14 @@ describe('DeckStore (signed in, deck prints)', () => {
     expect(store.pins().get('LY_10_C')).toEqual(['ALT_WCS25_P_LY_10_C']);
   });
 
-  it('caps the copies of a card family across its rarities (`maxCopiesPerName`)', async () => {
+  it('adds a Rare when the family is at its limit, and marks all its rarities', async () => {
     const { store, http } = setup();
     await open(store, http, ['source']);
     const rare: Card = { reference: 'ALT_CORE_B_LY_04_R1', name: 'Martengale', cardType: { reference: 'CHARACTER' }, rarity: { reference: 'RARE' } };
-    expect(store.maxFor(rare)).toBe(0);
+    expect(store.copyIssues()?.size).toBe(0);
     store.setQuantity(rare, 2);
-    expect(store.quantityOf(rare.reference)).toBe(0);
+    expect(store.quantityOf(rare.reference)).toBe(2);
+    expect([...(store.copyIssues()?.keys() ?? [])].sort()).toEqual(['LY_04_C', 'LY_04_R1']);
     http.match(() => true);
   });
 

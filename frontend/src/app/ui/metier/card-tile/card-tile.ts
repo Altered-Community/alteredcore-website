@@ -45,7 +45,10 @@ export class AcCardTile {
   /** Non-blocking ownership warning (an alt art used more times than owned): highlights the brush button. */
   readonly warning = input<string | null>(null);
   readonly illustrate = output<void>();
+  /** Legality problems of the card in the deck (too many copies…): its count turns red. */
+  readonly issues = input<readonly string[]>([]);
 
+  protected readonly issueLabel = computed(() => this.issues().join(' · '));
   protected readonly blockedShort = $localize`:@@ui.deckRow.blocked:Interdite`;
   protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
   protected readonly favoriteLabel = computed(() =>

@@ -6,7 +6,7 @@ import { AcCardPile } from '../../../ui/metier';
 import { AcSkeleton } from '../../../ui/containers';
 import { AcOverlayService } from '../../../ui/overlay';
 import { DECK_ALT_ARTS } from '../deck-alt-arts';
-import { lineIssues } from '../deck-legality';
+import { copyIssueOf, lineIssues } from '../deck-legality';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { boardGroups, fitColumns, layoutBoard } from './board-layout';
 
@@ -150,7 +150,14 @@ export class DeckBoard {
   protected zoom(card: Card): void {
     const editable = !this.readonly() && this.deck.editable();
     const controls = (c: Card) => ({
-      quantity: editable ? { value: this.quantityOf(c), max: this.maxOf(c), change: (n: number) => this.setQuantity(c, n) } : undefined,
+      quantity: editable
+        ? {
+            value: this.quantityOf(c),
+            max: this.maxOf(c),
+            change: (n: number) => this.setQuantity(c, n),
+            issue: () => copyIssueOf(this.deck, c),
+          }
+        : undefined,
       illustrations: editable ? (this.altArts?.pickerFor(c) ?? undefined) : undefined,
     });
     // The board's piles, group by group, in the order they are shown.

@@ -1,4 +1,4 @@
-import { illegalLabel, legalityFromApi, legalityRuleLabel, lineIssuesOf, problemCount } from './deck-legality';
+import { illegalLabel, legalityFromApi, legalityFromOverruns, legalityRuleLabel, lineIssuesOf, overrunIssues, problemCount } from './deck-legality';
 
 describe('deck legality', () => {
   it('reads the decks API verdict, its rules and its translated problems', () => {
@@ -41,6 +41,28 @@ describe('deck legality', () => {
     const legality = legalityFromApi({ legal: false, errors: [{ code: 'card.suspended', reference: 'ALT_CORE_B_OR_27_R1', message: 'suspendue' }] })!;
     const issues = lineIssuesOf(legality, ['ALT_CORE_A_OR_27_R1', 'ALT_CORE_B_OR_27_R1', 'ALT_CORE_B_OR_27_R2']);
     expect([...issues.keys()]).toEqual(['ALT_CORE_A_OR_27_R1', 'ALT_CORE_B_OR_27_R1']);
+  });
+
+  it('marks every rarity over the copy limit, without repeating the API’s own copy problem', () => {
+    const overruns = [{ name: 'Yong-Su', count: 4, max: 3, perRarity: false, keys: ['OR_27_C', 'OR_27_R1'] }];
+    const message = 'Yong-Su : 4 exemplaires, toutes raretés confondues, 3 maximum';
+    const legality = legalityFromApi({
+      legal: false,
+      errors: [
+        { code: 'card.family.copies', reference: 'ALT_CORE_B_OR_27_C', message: 'API' },
+        { code: 'card.suspended', reference: 'ALT_CORE_B_OR_27_C', message: 'suspendue' },
+      ],
+    })!;
+    const refs = ['ALT_CORE_B_OR_27_C', 'ALT_CORE_A_OR_27_R1', 'ALT_CORE_B_OR_28_C'];
+    expect([...lineIssuesOf(legality, refs, overrunIssues(overruns))]).toEqual([
+      ['ALT_CORE_B_OR_27_C', [message, 'suspendue']],
+      ['ALT_CORE_A_OR_27_R1', [message]],
+    ]);
+    // The copies were removed since the last save: the API's copy problem is out of date.
+    expect([...lineIssuesOf(legality, refs, new Map())]).toEqual([['ALT_CORE_B_OR_27_C', ['suspendue']]]);
+
+    expect(legalityFromOverruns(overruns)).toMatchObject({ state: 'illegal', rules: ['copies'], errors: [message] });
+    expect(legalityFromOverruns([]).state).toBe('unknown');
   });
 
   it('labels the rules and the « Non légal » badge', () => {

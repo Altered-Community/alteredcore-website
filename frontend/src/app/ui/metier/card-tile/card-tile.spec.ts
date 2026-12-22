@@ -31,6 +31,15 @@ describe('AcCardTile', () => {
     expect(el.querySelector('.blocked .ac-sr-only')?.textContent).toBe('Cartes uniques interdites en Standard No Unique');
   });
 
+  it('marks the count of a card over the copy limit, and still lets it grow', () => {
+    const el = render({ quantity: 4, max: 99, issues: ['Le Kraken : 4 exemplaires, 3 maximum'] });
+    expect(el.querySelector('.qty.over')?.textContent).toBe('×4');
+    expect(el.querySelector('.value.over')?.getAttribute('title')).toBe('Le Kraken : 4 exemplaires, 3 maximum');
+    expect(el.querySelector('.value.over .ac-sr-only')?.textContent).toBe('Le Kraken : 4 exemplaires, 3 maximum');
+    expect([...el.querySelectorAll('button')].some((b) => b.disabled)).toBe(false);
+    expect(render({ quantity: 3, max: 99 }).querySelector('.over')).toBeNull();
+  });
+
   it('shows only the card in the card browser (plain)', () => {
     const el = render({ plain: true, quantity: 2 });
     expect(el.querySelector('button')).toBeNull();
