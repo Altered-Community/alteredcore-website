@@ -1,0 +1,32 @@
+.collection-page {
+  display: grid;
+  gap: var(--ac-space-4);
+  max-width: 720px;
+}
+
+.coll-skeleton {
+  height: 240px;
+}
+
+.coll-head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.coll-zip-picker {
+  max-width: 300px;
+}
+
+.coll-textarea {
+  font-variant-numeric: tabular-nums;
+  resize: vertical;
+}
+
+.coll-actions {
+  align-items: flex-end;
+}
+
+.coll-stats {
+  text-align: right;
+}
