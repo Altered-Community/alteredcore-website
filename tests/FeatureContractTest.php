@@ -200,6 +200,12 @@ preg_match('/RewriteRule \^pages\/\(([^)]+)\)\(\?:\/\.\*\)\?\$/', $htaccess, $ht
 $htPhpSlugs = isset($htPhpMatch[1]) ? explode('|', $htPhpMatch[1]) : [];
 $htSpaSlugs = isset($htSpaMatch[1]) ? explode('|', $htSpaMatch[1]) : [];
 
+// .htaccess needs the same slug list in two rules: neither may drift from the other nor keep a slug no page uses.
+assertTrue($htPhpSlugs !== [] && $htPhpSlugs === $htSpaSlugs, '.htaccess .php redirect and SPA rewrite list the same slugs');
+$knownSlugs = array_merge(array_keys(spaCoreSpaSlugSet()), array_keys(FeaturePolicy::knownPageSlugSet()));
+assertSame([], array_values(array_diff($htSpaSlugs, array_map('strval', $knownSlugs))), '.htaccess lists only core or feature page slugs');
+assertSame([], array_values(array_diff(array_map('strval', array_keys(spaCoreSpaSlugSet())), $htSpaSlugs)), '.htaccess lists every core page slug');
+
 foreach ($defs as $featureId => $def) {
     $rawPhp = [];
     $spaSlugs = [];
