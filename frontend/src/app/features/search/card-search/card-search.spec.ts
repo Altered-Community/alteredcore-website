@@ -4,6 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { AuthSession } from '../../../core/auth/auth.service';
+import { AcBreakpointService } from '../../../ui/layout.services';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import type { SiteBootstrapPayload } from '../../../core/bootstrap/site-bootstrap.models';
 import { flushFormats } from '../../shared/domain/formats.testing';
@@ -439,5 +440,62 @@ describe('CardSearch tabs parity (browse & builder modes)', () => {
       expect(erratumBtn).toBeUndefined();
       cleanup();
     }
+  });
+
+  it('keeps the card name search input accessible in the toolbar at medium breakpoints and when the desktop rail is collapsed', async () => {
+    const { fixture, el, cleanup } = await setup({ loggedIn: true, browse: true });
+    const bp = TestBed.inject(AcBreakpointService);
+    bp.setWidth(1024);
+    fixture.detectChanges();
+
+    const inlineInput = el.querySelector<HTMLInputElement>('.toolbar .q-inline input');
+    expect(inlineInput).not.toBeNull();
+    expect(inlineInput?.getAttribute('aria-label')).toBe('Rechercher par nom');
+
+    bp.setWidth(1440);
+    fixture.detectChanges();
+    expect(el.querySelector('.toolbar .q-inline input')).toBeNull();
+
+    // Collapsing the desktop filters drawer exposes the inline search input in the toolbar.
+    const drawer = el.querySelector<HTMLElement>('.filters-drawer');
+    const handle = drawer?.querySelector<HTMLButtonElement>('.ac-drawer-handle');
+    expect(handle).not.toBeNull();
+    handle!.click();
+    drawer!.dispatchEvent(new Event('animationend'));
+    fixture.detectChanges();
+    expect(el.querySelector('.toolbar .q-inline input')).not.toBeNull();
+    localStorage.removeItem('rebuilder.search.filtersOpen');
+    cleanup();
+  });
+
+  it('applies hysteresis to condensed scroll state so compact header height changes cannot oscillate', async () => {
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    const { fixture, cleanup } = await setup({ loggedIn: false, browse: true });
+    const comp = fixture.componentInstance as unknown as { condensed: () => boolean };
+
+    expect(comp.condensed()).toBe(false);
+
+    // Still below enter threshold (190 px) -> stays uncondensed.
+    Object.defineProperty(window, 'scrollY', { value: 180, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    expect(comp.condensed()).toBe(false);
+
+    // Past enter threshold -> condenses.
+    Object.defineProperty(window, 'scrollY', { value: 200, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    expect(comp.condensed()).toBe(true);
+
+    // Drops into the deadband (120..190 px, e.g. after .summary-line layout delta) -> stays condensed.
+    Object.defineProperty(window, 'scrollY', { value: 150, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    expect(comp.condensed()).toBe(true);
+
+    // Below exit threshold (120 px) -> uncondenses.
+    Object.defineProperty(window, 'scrollY', { value: 110, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    expect(comp.condensed()).toBe(false);
+
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    cleanup();
   });
 });

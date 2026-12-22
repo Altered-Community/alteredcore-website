@@ -12,7 +12,7 @@ export interface DeckImageSource {
 }
 
 /**
- * The deck's decklist image (its link preview's og:image, 2400×1260 JPEG), drawn by the site's cards API
+ * The deck's decklist image (its link preview's og:image, 3600×1890 JPEG), drawn by the site's cards API
  * (`/api/cards/deck-image`), the user's private decks included.
  *
  * A guest deck, kept on this device, is unknown to the decks API: its hero and cards are sent instead, and its image

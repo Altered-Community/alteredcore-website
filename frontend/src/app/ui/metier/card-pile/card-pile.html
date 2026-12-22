@@ -1,9 +1,5 @@
 <ng-template #face let-reference>
-  @if (unique()) {
-    <ac-unique-card [card]="card()" />
-  } @else {
-    <ac-card-art [reference]="reference" [neutral]="true" />
-  }
+  <ac-card-face [card]="card()" [reference]="reference" [locale]="locale" [neutral]="true" [decorative]="true" />
 </ng-template>
 <button type="button" class="stack" aria-haspopup="dialog" [attr.aria-label]="zoomLabel()" [style.--copies]="behind().length" (click)="zoom.emit()">
   @for (l of layers(); track l.i) {
@@ -15,7 +11,16 @@
   <span class="marker" role="img" [attr.aria-label]="issueLabel()" [title]="issueLabel()"><ac-icon name="circle-alert" [size]="16" [strokeWidth]="2.4" /></span>
 }
 @if (illustrations()) {
-  <button type="button" class="illustrate" aria-haspopup="dialog" [attr.aria-label]="illustrateLabel()" [title]="illustrateLabel()" (click)="illustrate.emit()">
+  <button
+    type="button"
+    class="illustrate"
+    [class.warn]="!!warning()"
+    aria-haspopup="dialog"
+    [attr.aria-label]="illustrateLabel()"
+    [attr.aria-description]="warning() || null"
+    [title]="illustrateTitle()"
+    (click)="illustrate.emit()"
+  >
     <ac-icon name="brush" [size]="18" />
   </button>
 }

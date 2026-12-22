@@ -10,7 +10,7 @@ const TINY_PNG = Buffer.from(
   'base64',
 );
 
-const CORS_HEADERS = { 'Access-Control-Allow-Origin': '*' };
+export const CORS_HEADERS = { 'Access-Control-Allow-Origin': '*' };
 
 export interface MockLocalized {
   fr_FR: string;
@@ -301,6 +301,7 @@ const MOCK_FORMATS = [
 export interface CardsMockRecorder {
   v2Searches: URLSearchParams[];
   v2CardLookups: string[];
+  cardApiLookups: string[];
   accountSearches: { endpoint: string; params: URLSearchParams }[];
 }
 
@@ -403,6 +404,7 @@ export async function setupCardsMocks(page: Page, options: CardsMockOptions = {}
   const recorder: CardsMockRecorder = {
     v2Searches: [],
     v2CardLookups: [],
+    cardApiLookups: [],
     accountSearches: [],
   };
 
@@ -471,6 +473,7 @@ export async function setupCardsMocks(page: Page, options: CardsMockOptions = {}
   await page.route('**/api/cards/reference/**', (route) => {
     const pathname = new URL(route.request().url()).pathname;
     const ref = decodeURIComponent(pathname.split('/').pop() ?? '').toUpperCase();
+    recorder.cardApiLookups.push(ref);
     const card = byRef(ref);
     if (!card) return route.fulfill({ status: 404, headers: CORS_HEADERS, json: { error: 'Not found' } });
     return route.fulfill({ status: 200, headers: CORS_HEADERS, json: card });

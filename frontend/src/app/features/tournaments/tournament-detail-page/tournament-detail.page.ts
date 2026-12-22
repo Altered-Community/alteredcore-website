@@ -9,15 +9,14 @@ import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.ser
 import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { extractApiError } from '../../../core/http/api-error';
 import { cardLocale } from '../../../core/i18n/locale.service';
-import { matchesSearch } from '../../../core/text-search';
+import { parseSearchFilter } from '../../../core/text-search';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import { AcButton, AcIconButton } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
-import { AcTextValue } from '../../../ui/fields';
+import { AcSelect, AcTextValue, type AcOption } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
-import { AcCardArt } from '../../../ui/metier/card-art/card-art';
-import { factionName } from '../../../ui/metier/factions';
-import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
+import { AcCardFace } from '../../../ui/metier/card-face/card-face';
+import { factionColor, factionName } from '../../../ui/metier/factions';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { heroPortraitUrl, isUniqueReference } from '../../shared/domain/card-art';
@@ -81,7 +80,7 @@ const HERO_TOP_COUNT = 6;
 
 @Component({
   selector: 'app-tournament-detail-page',
-  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardArt, AcUniqueCard, AcTextValue],
+  imports: [RouterLink, AcButton, AcIconButton, AcFeatureLink, AcIcon, AcCardFace, AcSelect, AcTextValue],
   templateUrl: './tournament-detail.page.html',
   styleUrl: './tournament-detail.page.scss',
 })
@@ -113,6 +112,7 @@ export class TournamentDetailPage {
 
   /** Hydrated cards from `CardCatalogService.batch()`, keyed by uppercase card reference. */
   protected readonly cardMap = signal<ReadonlyMap<string, Card>>(new Map());
+  protected readonly locale = cardLocale();
   private readonly requestedRefs = new Set<string>();
 
   protected readonly searchPh = $localize`:@@tournament.searchPh:Rechercher un joueur…`;
@@ -139,6 +139,16 @@ export class TournamentDetailPage {
       .sort((a, b) => a.name.localeCompare(b.name));
   });
 
+  protected readonly factionOptions = computed<AcOption[]>(() => [
+    { value: '', label: $localize`:@@tournament.allFactions:Toutes les factions` },
+    ...this.factions().map((f) => ({ value: f, label: this.factionLabel(f), color: factionColor(f) })),
+  ]);
+
+  protected readonly heroOptions = computed<AcOption[]>(() => [
+    { value: '', label: $localize`:@@tournament.allHeroes:Tous les héros` },
+    ...this.heroes().map((h) => ({ value: h.ref, label: h.name })),
+  ]);
+
   protected readonly factionDist = computed(() => computeFactionDistribution(this.detail()?.players ?? []));
   protected readonly factionDonutBg = computed(() => donutBackground(this.factionDist().segments));
 
@@ -154,11 +164,11 @@ export class TournamentDetailPage {
   protected readonly filteredPlayers = computed(() => {
     const f = this.factionFilter();
     const h = this.heroFilter();
-    const q = this.searchPlayer().trim();
+    const nameFilter = parseSearchFilter(this.searchPlayer());
     return (this.detail()?.players ?? [])
       .filter((p) => !f || p.faction === f)
       .filter((p) => !h || (p.hero ?? '').trim() === h)
-      .filter((p) => !q || matchesSearch(p.name, q));
+      .filter((p) => nameFilter.isEmpty || nameFilter.matches(p.name));
   });
 
   protected readonly activePlayer = computed(() => {
@@ -364,14 +374,12 @@ export class TournamentDetailPage {
     return $localize`:@@ui.cardTile.zoom:Agrandir ${name}:name:`;
   }
 
-  protected onFactionChange(event: Event): void {
-    const el = event.target;
-    if (el instanceof HTMLSelectElement) this.factionFilter.set(el.value);
+  protected onFactionChange(value: string): void {
+    this.factionFilter.set(value);
   }
 
-  protected onHeroChange(event: Event): void {
-    const el = event.target;
-    if (el instanceof HTMLSelectElement) this.heroFilter.set(el.value);
+  protected onHeroChange(value: string): void {
+    this.heroFilter.set(value);
   }
 
   protected onSearchInput(event: Event): void {
@@ -398,9 +406,6 @@ export class TournamentDetailPage {
       data: { segments },
       width: 640,
     });
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('ac-hidden-spot', { detail: 'tournament-heroes' }));
-    }
   }
 
   protected openZoom(card: Card): void {

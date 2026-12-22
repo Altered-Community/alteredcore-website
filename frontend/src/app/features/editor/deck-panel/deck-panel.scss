@@ -40,3 +40,26 @@
   height: 36px;
   padding: 0 var(--ac-space-1);
 }
+.hover-preview {
+  width: min(280px, calc((100dvh - 24px) * 5 / 7));
+  pointer-events: none;
+  animation: deck-panel-preview-in 100ms ease-out;
+}
+.hover-preview__face {
+  position: relative;
+  aspect-ratio: 5 / 7;
+  max-height: calc(100dvh - 24px);
+  border-radius: var(--ac-radius-lg);
+  overflow: hidden;
+  box-shadow: var(--ac-shadow-e2);
+  background: var(--ac-color-text-2);
+}
+@keyframes deck-panel-preview-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover-preview {
+    animation: none;
+  }
+}

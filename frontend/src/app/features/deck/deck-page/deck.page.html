@@ -136,6 +136,9 @@
             <span class="sep" aria-hidden="true"></span>
             <ac-rarity-summary [counts]="deck.stats().rarity" [gap]="12" />
           </div>
+          @if (deck.isDraft() && canArchive()) {
+            <app-archived-deck-banner class="archived-banner" [busy]="archiving()" (unarchive)="toggleArchived()" />
+          }
           }
         </section>
       }
@@ -193,7 +196,7 @@
               <span acSkeleton="panel" class="stats-skeleton"></span>
             } @else {
               <ac-collapsible title="Stats" i18n-title="@@panel.stats" class="m-stats" [(open)]="statsOpen">
-                <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" />
+                <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" [rarity]="deck.stats().rarity" [rarityLimits]="deck.rarityLimits()" />
               </ac-collapsible>
             }
             <app-deck-preview [readonly]="true" [dense]="true" />

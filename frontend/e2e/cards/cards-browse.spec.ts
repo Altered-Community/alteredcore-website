@@ -48,13 +48,13 @@ test.describe('Cards browser (/pages/cards) · unified cards & uniques', () => {
     await expect(page.locator('app-search-results ac-card-tile ac-unique-card')).toHaveCount(2);
     await expect(page.locator('app-search-results ac-card-tile:not(:has(ac-unique-card))')).toHaveCount(6);
 
-    // Exact Hero reference lookup hits /api/v2/card/{ref} without being dropped as non-deckable.
+    // Exact non-Unique Hero reference lookup hits CardApi /api/cards/reference/{ref} (authoritative, PR #218) without being dropped as non-deckable.
     const searchInput = compact
       ? page.locator('.search-head').getByRole('textbox', { name: 'Rechercher par nom' })
       : page.locator('aside#search-filters').getByRole('textbox', { name: 'Rechercher par nom' });
     await searchInput.fill(MOCK_CARDS.heroGretel.reference);
 
-    await expect.poll(() => rec.v2CardLookups).toContain(MOCK_CARDS.heroGretel.reference);
+    await expect.poll(() => rec.cardApiLookups).toContain(MOCK_CARDS.heroGretel.reference);
     await expect(tiles).toHaveCount(1);
     await expect(tiles.first().getByRole('button', { name: /Gretel & Rust/ })).toBeVisible();
   });

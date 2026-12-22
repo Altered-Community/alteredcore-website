@@ -5,11 +5,9 @@ import { FeatureAccess } from '../../../core/features/feature-access.service';
 import { cardLocale } from '../../../core/i18n/locale.service';
 import { AcButton } from '../../../ui/buttons';
 import { AcIcon } from '../../../ui/icon';
-import { AcCardArt } from '../../../ui/metier/card-art/card-art';
-import { AcUniqueCard } from '../../../ui/metier/unique-card/unique-card';
+import { AcCardFace } from '../../../ui/metier/card-face/card-face';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
-import { isUniqueReference } from '../../shared/domain/card-art';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import type { Card } from '../../shared/domain/models';
 
@@ -87,7 +85,7 @@ export function cardTypeLabel(raw: string): string {
 
 @Component({
   selector: 'app-deck-vote-detail-overlay',
-  imports: [AcButton, AcIcon, AcCardArt, AcUniqueCard],
+  imports: [AcButton, AcIcon, AcCardFace],
   host: { class: 'ac-overlay-content' },
   templateUrl: './deck-vote-detail.overlay.html',
   styleUrl: './deck-vote-detail.overlay.scss',
@@ -100,43 +98,58 @@ export class DeckVoteDetailOverlay {
   private readonly features = inject(FeatureAccess, { optional: true });
 
   protected readonly data = this.ref.data;
+  protected readonly locale = cardLocale();
   protected readonly showDeckLink = computed(
     () => !!this.data.deck.url && (this.features?.isUrlVisible(this.data.deck.url) ?? true),
   );
   protected readonly difficultyText = difficultyLabel(this.data.deck.difficulty);
   protected readonly cardGroups = groupCardsByType(this.data.deck.cards);
-  private readonly hydratedUniques = signal<ReadonlyMap<string, Card>>(new Map());
+  private readonly hydratedCards = signal<ReadonlyMap<string, Card>>(new Map());
+  private readonly resolvedCards = computed<ReadonlyMap<string, Card>>(() => {
+    const hydrated = this.hydratedCards();
+    const out = new Map<string, Card>();
+    for (const entry of this.data.deck.cards) {
+      const key = entry.ref.trim().toUpperCase();
+      if (out.has(key)) continue;
+      out.set(
+        key,
+        hydrated.get(key) ?? {
+          reference: entry.ref,
+          name: entry.name || entry.ref,
+          cardType: entry.type ? { reference: entry.type } : undefined,
+          rarity: entry.rarity ? { reference: entry.rarity } : undefined,
+        },
+      );
+    }
+    return out;
+  });
 
   constructor() {
-    const uniqueRefs = [...new Set(this.data.deck.cards.filter((c) => isUniqueReference(c.ref)).map((c) => c.ref))];
-    if (uniqueRefs.length) {
+    const allRefs = [...new Set(this.data.deck.cards.map((c) => c.ref).filter(Boolean))];
+    if (allRefs.length) {
       this.catalog
-        .batch(uniqueRefs, cardLocale())
+        .batch(allRefs, cardLocale())
         .pipe(
           catchError(() => of([] as Card[])),
           takeUntilDestroyed(this.destroyRef),
         )
         .subscribe((cards) => {
           if (!cards.length) return;
-          this.hydratedUniques.set(new Map(cards.map((c) => [c.reference.trim().toUpperCase(), c])));
+          this.hydratedCards.set(new Map(cards.map((c) => [c.reference.trim().toUpperCase(), c])));
         });
     }
   }
 
-  protected isUnique(ref: string): boolean {
-    return isUniqueReference(ref);
-  }
-
   protected resolveCard(entry: VoteDeckCardEntry): Card {
     const key = entry.ref.trim().toUpperCase();
-    const hit = this.hydratedUniques().get(key);
-    if (hit) return hit;
-    return {
-      reference: entry.ref,
-      name: entry.name || entry.ref,
-      cardType: entry.type ? { reference: entry.type } : undefined,
-      rarity: entry.rarity ? { reference: entry.rarity } : undefined,
-    };
+    return (
+      this.resolvedCards().get(key) ?? {
+        reference: entry.ref,
+        name: entry.name || entry.ref,
+        cardType: entry.type ? { reference: entry.type } : undefined,
+        rarity: entry.rarity ? { reference: entry.rarity } : undefined,
+      }
+    );
   }
 
   protected zoomLabel(name: string): string {

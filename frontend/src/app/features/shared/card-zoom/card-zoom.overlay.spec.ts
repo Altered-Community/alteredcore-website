@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,21 @@ const MULTI_CHOICE: AltArtChoice = {
 };
 
 describe('CardZoomOverlay', () => {
+  const fixtures: ComponentFixture<unknown>[] = [];
+
+  function track<T>(fixture: ComponentFixture<T>): ComponentFixture<T> {
+    fixtures.push(fixture);
+    return fixture;
+  }
+
+  function destroyFixtures(): void {
+    while (fixtures.length) {
+      fixtures.pop()?.destroy();
+    }
+  }
+
   afterEach(() => {
+    destroyFixtures();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
@@ -94,7 +108,7 @@ describe('CardZoomOverlay', () => {
       ],
     });
 
-    const fixture = TestBed.createComponent(CardZoomOverlay);
+    const fixture = track(TestBed.createComponent(CardZoomOverlay));
     fixture.detectChanges();
     return { fixture, ref, altArtChoices, setAltArtPreference };
   }
@@ -128,6 +142,7 @@ describe('CardZoomOverlay', () => {
     fixture.detectChanges();
     expect(cardEl.style.getPropertyValue('--own-tilt-opacity')).toBe('0');
 
+    destroyFixtures();
     TestBed.resetTestingModule();
     const { fixture: commonFixture } = setup({ data: { card: SAMPLE_CARD } });
     const commonEl = commonFixture.nativeElement as HTMLElement;
@@ -382,7 +397,7 @@ describe('CardZoomOverlay', () => {
         { provide: ALT_ART_PICKER_OPENER, useValue: opener },
       ],
     });
-    const fixture = TestBed.createComponent(CardZoomOverlay);
+    const fixture = track(TestBed.createComponent(CardZoomOverlay));
     fixture.detectChanges();
     (fixture.componentInstance as unknown as { chooseIllustrations(): void }).chooseIllustrations();
     expect(closeSpy).toHaveBeenCalledTimes(1);
@@ -416,20 +431,10 @@ describe('CardZoomOverlay', () => {
     expect(altArtChoices).toHaveBeenCalledTimes(1);
   });
 
-  it('flushes queued altArtPending choice even after navigating to another card and keeps all 3 slots when API returns < 3 (NSC-008)', async () => {
-    const partialChoice: AltArtChoice = {
-      family: { familyId: 7, faction: 'AX', rarity: 'C' },
-      options: {
-        options: [
-          { reference: 'ALT_CORE_B_AX_01_C', ownedQuantity: null },
-          { reference: 'ALT_COREKS_B_AX_01_C', ownedQuantity: 2 },
-        ],
-        slots: [{ slotIndex: 1, reference: 'ALT_CORE_B_AX_01_C', isExplicitChoice: false }],
-      },
-    };
+  it('flushes queued altArtPending choice even after navigating to another card (NSC-008)', async () => {
     const firstPut = new Subject<void>();
     const altArtChoices = vi.fn((refs: string[]) =>
-      of(refs[0] === SAMPLE_CARD.reference ? { [SAMPLE_CARD.reference]: partialChoice } : {}),
+      of(refs[0] === SAMPLE_CARD.reference ? { [SAMPLE_CARD.reference]: MULTI_CHOICE } : {}),
     );
     const setAltArtPreference = vi.fn().mockReturnValueOnce(firstPut).mockReturnValue(of(undefined));
 
@@ -456,12 +461,86 @@ describe('CardZoomOverlay', () => {
     firstPut.next();
     firstPut.complete();
     for (let i = 0; i < 4; i++) await Promise.resolve();
+    await fixture.whenStable();
     expect(setAltArtPreference).toHaveBeenCalledTimes(2);
-    expect(setAltArtPreference).toHaveBeenLastCalledWith(partialChoice.family, [
+    expect(setAltArtPreference).toHaveBeenLastCalledWith(MULTI_CHOICE.family, [
       'ALT_COREKS_B_AX_01_C',
       'ALT_COREKS_B_AX_01_C',
       'ALT_CORE_B_AX_01_C',
     ]);
+  });
+
+  it('renders a single Choose/Selected key and sends 1 slot for 1-slot cards (Hero/Token)', async () => {
+    const heroCard: Card = {
+      reference: 'ALT_WCS25_P_BR_02_C',
+      name: { fr: 'Atsadi & Surge', en: 'Atsadi & Surge' },
+      faction: { code: 'BR', name: 'Bravos' },
+      cardType: { reference: 'HERO' },
+    };
+    const heroChoice: AltArtChoice = {
+      family: { familyId: 133, faction: 'BR', rarity: 'C' },
+      options: {
+        options: [
+          { reference: 'ALT_BISE_B_BR_02_C', ownedQuantity: null },
+          { reference: 'ALT_CORE_P_BR_02_C', ownedQuantity: 0 },
+          { reference: 'ALT_WCS25_P_BR_02_C', ownedQuantity: 3 },
+        ],
+        slots: [{ slotIndex: 1, reference: 'ALT_BISE_B_BR_02_C', isExplicitChoice: false }],
+      },
+    };
+    const altArtChoices = vi.fn(() => of({ [heroCard.reference]: heroChoice }));
+    const setAltArtPreference = vi.fn(() => of(undefined));
+
+    const { fixture } = setup({
+      data: { card: heroCard },
+      loggedIn: true,
+      ownershipActive: true,
+      altArtChoices,
+      setAltArtPreference,
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#card-zoom-alt-arts-title')?.textContent?.trim()).toBe('Illustration par défaut');
+
+    const items = Array.from(el.querySelectorAll('.alt-arts__item'));
+    expect(items).toHaveLength(3);
+    const keyGroups = items.map((item) => item.querySelector<HTMLElement>('.alt-arts__keys')!);
+    expect(keyGroups.map((g) => g.style.getPropertyValue('--ac-keys-count'))).toEqual(['1', '1', '1']);
+
+    const buttons = items.map((item) => Array.from(item.querySelectorAll<HTMLButtonElement>('.ac-key')));
+    expect(buttons.map((b) => b.length)).toEqual([1, 1, 1]);
+    expect(buttons[0][0].textContent?.trim()).toBe('Choisie');
+    expect(buttons[0][0].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[1][0].textContent?.trim()).toBe('Choisir');
+    expect(buttons[1][0].disabled).toBe(true);
+    expect(buttons[2][0].textContent?.trim()).toBe('Choisir');
+    expect(buttons[2][0].disabled).toBe(false);
+
+    buttons[2][0].click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(setAltArtPreference).toHaveBeenCalledWith(heroChoice.family, ['ALT_WCS25_P_BR_02_C']);
+    expect(buttons[2][0].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[2][0].textContent?.trim()).toBe('Choisie');
+    expect(buttons[0][0].getAttribute('aria-pressed')).toBe('false');
+    expect(buttons[0][0].textContent?.trim()).toBe('Choisir');
+  });
+
+  it('skips ownershipApi.altArtChoices for Foiler cards', () => {
+    const foiler: Card = {
+      reference: 'ALT_CORE_B_NE_01_FOILER',
+      name: 'Foiler',
+      cardType: { reference: 'FOILER' },
+    };
+    const { altArtChoices } = setup({
+      data: { card: foiler },
+      loggedIn: true,
+      ownershipActive: true,
+    });
+    expect(altArtChoices).not.toHaveBeenCalled();
   });
 
   it('skips ownershipApi.altArtChoices for Unique cards and renders an explicit Copy image button (V-L7, V-M19)', () => {
@@ -474,6 +553,7 @@ describe('CardZoomOverlay', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('button.copy-image')).not.toBeNull();
 
+    destroyFixtures();
     TestBed.resetTestingModule();
     const common = setup({ data: { card: SAMPLE_CARD }, loggedIn: false });
     expect((common.fixture.nativeElement as HTMLElement).querySelector('button.copy-image')).toBeNull();

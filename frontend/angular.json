@@ -34,10 +34,8 @@
             "tsConfig": "tsconfig.app.json",
             "inlineStyleLanguage": "scss",
             "allowedCommonJsDependencies": [
+              "fold-to-ascii",
               "jsqr"
-            ],
-            "externalDependencies": [
-              "assets/unique-card/fonts/*"
             ],
             "outputPath": {
               "base": "dist",

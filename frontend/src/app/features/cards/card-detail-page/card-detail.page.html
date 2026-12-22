@@ -40,26 +40,27 @@
             [attr.aria-pressed]="showArt()"
           >
             @if (isUnique() && !showArt()) {
-              @if (uniqueRenderCard(); as uc) {
-                <ac-unique-card [card]="uc" [eager]="true" [decorative]="true" />
+              <ac-unique-card [card]="c" [locale]="cardLang()" [flavorText]="cardFlavorText()" [eager]="true" [decorative]="true" />
+            } @else if (useLiveRenderer()) {
+              @if (renderedCard(); as rc) {
+                <ac-rendered-card [card]="rc" [locale]="cardLang()" [eager]="true" [decorative]="true" />
               }
             } @else {
-              <ac-card-art [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" />
+              <ac-card-art #heroCardArt [reference]="c.reference" [faction]="c.faction?.code" [sources]="renderSources()" [eager]="true" (imageLoaded)="onHeroArtLoaded()" (imageMissing)="onHeroArtMissing()" />
             }
           </button>
 
-          @if (isUnique() && !showArt()) {
-            <button
-              type="button"
-              acButton
-              variant="secondary"
-              size="sm"
-              [icon]="copyImageBusy() ? 'loader-circle' : 'image'"
-              [disabled]="copyImageBusy()"
-              (click)="copyUniqueImage()"
-              i18n="@@cardZoom.copyImage"
-            >Copier l’image</button>
-          }
+          <button
+            type="button"
+            acButton
+            class="card-detail-copy-btn"
+            variant="secondary"
+            size="sm"
+            [icon]="copyImageBusy() ? 'loader-circle' : 'image'"
+            [disabled]="copyImageBusy() || !canCopyImage()"
+            (click)="copyCardImage()"
+            i18n="@@cardZoom.copyImage"
+          >Copier l’image</button>
 
           <div class="ac-segmented card-detail-langs" role="group" i18n-aria-label="@@cardDetail.langLabel" aria-label="Langue de la carte">
             @for (l of availableLangs(); track l) {
@@ -69,6 +70,27 @@
               </button>
             }
           </div>
+
+          @if (showReminderToggle()) {
+            <div class="card-reminders-block">
+              <span class="ac-text-overline" i18n="@@cardDetail.reminders.label">Aide de jeu</span>
+              <div
+                class="ac-segmented card-detail-reminders"
+                role="group"
+                i18n-aria-label="@@cardDetail.reminders.label"
+                aria-label="Aide de jeu"
+              >
+                @for (opt of visibleReminderOptions(); track opt.value) {
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="reminderMode() === opt.value"
+                    [attr.title]="opt.hint"
+                    (click)="switchReminderMode(opt.value)"
+                  >{{ opt.label }}</button>
+                }
+              </div>
+            </div>
+          }
 
           @if (isLoggedIn()) {
             <div class="card-detail-account-actions">
@@ -128,7 +150,7 @@
                 @if (rarityGemUrl(rRef); as gUrl) {
                   <img [src]="gUrl" alt="" class="card-detail-badge-img" />
                 }
-                <span>{{ rarityLabel(rRef) }}</span>
+                <span>{{ cardRarityLabel(c) }}</span>
               </a>
             }
             @if (c.cardType?.reference; as tRef) {
@@ -153,7 +175,7 @@
             </div>
           }
 
-          <ac-tabs [tabs]="tabs()" [(active)]="activeTab" appearance="underline" />
+          <ac-tabs class="card-detail-tabs" [tabs]="tabs()" [(active)]="activeTab" [appearance]="bp.compact() ? 'pill' : 'underline'" />
 
           @switch (activeTab()) {
             @case ('rules') {
@@ -195,24 +217,36 @@
                   </div>
                 }
                 <div class="card-prints-grid">
-                  @for (pr of prints(); track pr.reference) {
+                  @for (item of printItems(); track item.print.reference) {
                     <a
                       routerLink="/pages/card"
-                      [queryParams]="{ ref: pr.reference, card_lang: cardLang() }"
+                      [queryParams]="{ ref: item.print.reference, card_lang: cardLang() }"
                       class="ac-card ac-card--interactive ac-card--sm card-print-tile"
-                      [class.card-print-tile--current]="pr.reference === c.reference"
-                      [attr.aria-current]="pr.reference === c.reference ? 'page' : null"
+                      [class.card-print-tile--current]="item.print.reference === c.reference"
+                      [attr.aria-current]="item.print.reference === c.reference ? 'page' : null"
                     >
-                      <span class="card-print-art"><ac-card-art [reference]="pr.reference" [faction]="c.faction?.code" [sources]="printSources(pr.reference)" /></span>
+                      <span class="card-print-art">
+                        @if (siblingRenderedCard(item.print); as rc) {
+                          <ac-rendered-card [card]="rc" [locale]="cardLang()" [decorative]="true" />
+                        } @else {
+                          <ac-card-art
+                            [reference]="item.print.reference"
+                            [faction]="c.faction?.code"
+                            [sources]="item.sources"
+                            (imageLoaded)="onSiblingArtLoaded(item.print)"
+                            (imageMissing)="onSiblingArtMissing(item.print)"
+                          />
+                        }
+                      </span>
                       <span class="card-print-meta">
-                        <span class="ac-text-caption card-print-set">{{ printSetLabel(pr) }}</span>
+                        <span class="ac-text-caption card-print-set">{{ item.setLabel }}</span>
                         <span class="card-print-rarity">
-                          @if (rarityGemUrl(printRarityRef(pr)); as gUrl) {
+                          @if (item.gemUrl; as gUrl) {
                             <img [src]="gUrl" alt="" class="card-detail-badge-img" />
                           }
-                          <span class="ac-text-caption ac-text-muted">{{ printRarityLabel(pr) }}</span>
+                          <span class="ac-text-caption ac-text-muted">{{ item.rarityLabel }}</span>
                         </span>
-                        @if (printVariationLabel(pr); as vLabel) {
+                        @if (item.variationLabel; as vLabel) {
                           <span class="ac-tag">{{ vLabel }}</span>
                         }
                       </span>
@@ -404,15 +438,30 @@
                       @for (part of line; track $index) {
                         @switch (part.kind) {
                           @case ('icon') {
-                            <span class="alteredicons card-glyph" role="img" [attr.aria-label]="part.title" [style.font-size.em]="part.scale" [title]="part.title">{{ part.glyph }}</span>
+                            <span
+                              class="alteredicons card-glyph"
+                              [class.card-effect-reminder]="part.reminder"
+                              [class.card-effect-gold]="part.gold"
+                              role="img"
+                              [attr.aria-label]="part.title"
+                              [style.font-size.em]="part.reminder ? part.scale * 0.87 : part.scale"
+                              [title]="part.title"
+                            >{{ part.glyph }}</span>
                           }
                           @case ('number') {
-                            <span class="card-cost-digit" role="img" [attr.aria-label]="part.text">{{ part.glyph }}</span>
+                            <span
+                              class="card-cost-digit"
+                              [class.card-effect-reminder]="part.reminder"
+                              [class.card-effect-gold]="part.gold"
+                              role="img"
+                              [attr.aria-label]="part.text"
+                            >{{ part.glyph }}</span>
                           }
                           @default {
                             <span
                               [class.ac-text-strong]="part.bold"
                               [class.card-effect-italic]="part.italic"
+                              [class.card-effect-reminder]="part.reminder"
                               [class.card-effect-underline]="part.underline"
                               [class.card-effect-gold]="part.gold"
                             >{{ part.text }}</span>
@@ -454,8 +503,8 @@
                   <dt i18n="@@cardDetail.reference">Référence</dt>
                   <dd>
                     <code>{{ c.reference }}</code>
-                    @if (c.collectorNumberFormatedId) {
-                      <span class="ac-text-caption ac-text-muted"> · {{ c.collectorNumberFormatedId }}</span>
+                    @if (displayCollectorNumber(c); as collectorNum) {
+                      <span class="ac-text-caption ac-text-muted"> · {{ collectorNum }}</span>
                     }
                   </dd>
                   @if (artistNames(c); as artists) {

@@ -1,7 +1,7 @@
 -- AlteredCore — Complete schema (all tables, fresh install)
--- Target: MariaDB (not MySQL — some syntax such as ADD COLUMN IF NOT EXISTS is MariaDB-specific)
+-- Target: MySQL 8.0 / MariaDB 10.11+ (keep DDL portable — avoid MariaDB-only syntax such as ADD COLUMN IF NOT EXISTS)
 -- Run via `php sql/bootstrap.php` — it handles the prefix, seeds the initial admin, and baselines migrations.
--- Manual import (no prefix): sed 's/{prefix}//g' sql/schema.sql | mariadb -u root -p dbname
+-- Manual import (no prefix): sed 's/{prefix}//g' sql/schema.sql | mysql -u root -p dbname
 -- ============================================================
 -- TABLE PREFIX — must match DB_PREFIX in config.local.php.
 -- Leave empty for the default instance.
@@ -821,35 +821,6 @@ The 3 uniques showcase 3 different Sam''s playstyle hence are versatile: either 
 
 Swappable cards are legion: the weaker ones (stargazer, spycraft) and the good ones but quite universal (reka supporter, baba yaga), including questionnable rare slots (greater good is sufficient in common, rare stigma, skarabru).', 25);
 
--- ─── Hidden creatures (features/hidden-creatures) ──────────────────────────────
-
-CREATE TABLE IF NOT EXISTS `{prefix}plugin_hc_creatures` (
-    `id`           VARCHAR(64)  NOT NULL PRIMARY KEY,
-    `name_fr`      VARCHAR(100) NOT NULL DEFAULT '',
-    `name_en`      VARCHAR(100) NOT NULL DEFAULT '',
-    `image_normal` VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'uploads/… ; empty: the component''s cotton ball',
-    `image_click`  VARCHAR(255) NOT NULL DEFAULT '',
-    `updated_at`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS `{prefix}plugin_hc_spots` (
-    `id`          VARCHAR(64)  NOT NULL PRIMARY KEY,
-    `creature_id` VARCHAR(64)  NOT NULL,
-    `pages`       VARCHAR(500) NOT NULL DEFAULT '' COMMENT 'page slugs separated by spaces, * for all',
-    `rule`        VARCHAR(255) NOT NULL DEFAULT 'load' COMMENT 'load | scroll-end | event:<name> | link:<url>',
-    `code`        VARCHAR(100) NOT NULL DEFAULT '' COMMENT 'contest code shown on a find',
-    `updated_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    KEY `creature_id` (`creature_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS `{prefix}plugin_hc_finds` (
-    `user_id`  INT         NOT NULL,
-    `spot`     VARCHAR(64) NOT NULL,
-    `found_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (`user_id`, `spot`),
-    KEY `spot` (`spot`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 -- ─── Réunion Events (features/events) ─────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS `{prefix}plugin_re_settings` (
@@ -934,7 +905,6 @@ INSERT IGNORE INTO `{prefix}group_permissions` (`id`, `group_id`, `section`) VAL
 (32, 1, 'tournament-settings'),
 (33, 1, 'tournament-ranking'),
 (34, 1, 'deck-vote'),
-(35, 1, 'hidden-creatures'),
 (36, 1, 'features'),
 (37, 1, 'cardref-cards'),
 (38, 1, 'cardref-lore'),

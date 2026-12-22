@@ -6,6 +6,7 @@ import { ActivatedRoute, convertToParamMap, provideRouter, type Data, type Param
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { rarityLimits as computeRarityLimits } from '../../shared/domain/format-rules';
 import { UNKNOWN_LEGALITY, type DeckLegality } from '../../shared/domain/deck-legality';
 import { DeckStore, type DeckLoadError } from '../../shared/domain/deck-store';
 import { deckStats, groupLines } from '../../shared/domain/deck-view';
@@ -41,6 +42,7 @@ describe('DeckPage', () => {
     isPublic?: boolean;
     isGuest?: boolean;
     isDraft?: boolean | null;
+    format?: DeckFormat;
     dirty?: boolean;
     saveNow$?: Subject<boolean>;
     legality?: DeckLegality;
@@ -84,7 +86,7 @@ describe('DeckPage', () => {
             deckId,
             name,
             description: signal(''),
-            format: signal<DeckFormat>('standard'),
+            format: signal<DeckFormat>(opts.format ?? 'standard'),
             isPublic: signal(opts.isPublic ?? true),
             isDraft,
             isGuest,
@@ -107,6 +109,7 @@ describe('DeckPage', () => {
             lines,
             groups: computed(() => groupLines(lines())),
             stats: computed(() => deckStats(lines())),
+            rarityLimits: computed(() => computeRarityLimits(deckStats(lines()).rarity, null, hero()?.name)),
             total: computed(() => lines().reduce((n, l) => n + l.quantity, 0)),
             distinct: computed(() => lines().length),
             quantities: computed(() => new Map(lines().map((l) => [l.card.reference, l.quantity]))),
@@ -233,5 +236,54 @@ describe('DeckPage', () => {
     const ro = setup({ owned: false, isPublic: false });
     await ro.cmp.share();
     expect(ro.overlayOpen).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ data: expect.objectContaining({ privateOwned: false }) }));
+  });
+
+  it('shows archived banner with Unarchive button directly in mobile summary and calls setArchived(false)', () => {
+    const subject = new Subject<boolean>();
+    const { fixture, setArchived } = setup({ owned: true, isGuest: false, isDraft: true, compact: true, format: 'standard', setArchived$: subject });
+    const el = fixture.nativeElement as HTMLElement;
+    const banner = el.querySelector('.m-summary app-archived-deck-banner');
+    expect(banner).not.toBeNull();
+    expect(banner!.textContent).toContain('Deck archivé');
+    const btn = banner!.querySelector<HTMLButtonElement>('button');
+    expect(btn).not.toBeNull();
+    expect(btn!.textContent).toContain('Désarchiver');
+    document.body.appendChild(el);
+    try {
+      btn!.focus();
+      btn!.click();
+      expect(setArchived).toHaveBeenCalledWith(false);
+      subject.next(true);
+      subject.complete();
+      fixture.detectChanges();
+    } finally {
+      el.remove();
+      fixture.destroy();
+    }
+  });
+
+  it('shows archived banner with Unarchive button for owned archived sealed decks on mobile (preprod/main parity)', () => {
+    const { fixture, cmp, overlayOpen } = setup({ owned: true, isGuest: false, isDraft: true, compact: true, format: 'sealed' });
+    const el = fixture.nativeElement as HTMLElement;
+    const banner = el.querySelector('.m-summary .archived-banner');
+    expect(banner).not.toBeNull();
+    expect(banner!.textContent).toContain('Deck archivé');
+    const btn = banner!.querySelector<HTMLButtonElement>('button');
+    expect(btn).not.toBeNull();
+    expect(btn!.textContent).toContain('Désarchiver');
+
+    cmp.more();
+    const cfg = overlayOpen.mock.calls[0][1] as { data: DeckActionsData };
+    expect(cfg.data.archived).toBe(true);
+  });
+
+  it('shows all 4 rarity counts inside mobile ac-deck-stats below terrain totals', () => {
+    const { fixture } = setup({ compact: true, tab: 'cartes', format: 'sealed' });
+    const stats = (fixture.nativeElement as HTMLElement).querySelector('ac-deck-stats')!;
+    expect(stats).not.toBeNull();
+    const children = Array.from(stats.children).map((c) => c.tagName.toLowerCase());
+    expect(children.indexOf('ac-rarity-limits')).toBeGreaterThan(children.indexOf('ac-terrain-totals'));
+    const badges = Array.from(stats.querySelectorAll('ac-rarity-limits ac-badge'));
+    expect(badges.map((b) => b.textContent?.trim())).toEqual(['1', '0', '0', '0']);
   });
 });

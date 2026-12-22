@@ -2,7 +2,7 @@ import { Component, ElementRef, Injector, afterNextRender, computed, effect, inj
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { illegalLabel, problemCount, type DeckLegality } from '../../shared/domain/deck-legality';
-import { cardCount, rarityLimits } from '../../shared/domain/format-rules';
+import { cardCount } from '../../shared/domain/format-rules';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { formatInfo } from '../../shared/domain/formats';
 import { AcIconButton } from '../../../ui/buttons';
@@ -19,7 +19,7 @@ const LONG_NAME = 40;
 /**
  * The deck bar from 768 px, above the deck page and the editor: hero art, faction border, name (two lines at most),
  * format and badges, counts per type, cost curve, terrain totals, then the page's actions (`[barActions]`).
- * `reduced` (editor search and starting hand): one row, smaller art, a mini curve with the `highlight` bucket outlined.
+ * `reduced` (editor): one row, smaller art, a mini curve with the `highlight` bucket outlined.
  */
 @Component({
   selector: 'app-deck-bar',
@@ -49,8 +49,6 @@ export class DeckBar {
   protected readonly renaming = signal(false);
   protected readonly border = computed(() => factionColor(this.deck.hero()?.faction));
   protected readonly long = computed(() => this.deck.name().length > LONG_NAME);
-  /** Rares, Exalteds and Uniques against the format's caps. */
-  protected readonly rarityLimits = computed(() => rarityLimits(this.deck.stats().rarity, this.deck.rules(), this.deck.hero()?.name));
   /** The total against the format's minimum (its maximum once over it). */
   protected readonly cardCount = computed(() => cardCount(this.deck.total(), this.deck.rules()));
   /** Green from the format's minimum to its maximum, red outside. */

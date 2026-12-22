@@ -35,7 +35,7 @@
   />
 }
 <ac-collapsible class="stats" title="Stats" i18n-title="@@panel.stats" [(open)]="statsOpen">
-  <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" />
+  <ac-deck-stats [main]="deck.stats().main" [reserve]="deck.stats().reserve" [terrain]="deck.stats().terrain" [rarity]="deck.stats().rarity" [rarityLimits]="deck.rarityLimits()" />
 </ac-collapsible>
 @if (!readonly() && altArts?.canChoose()) {
   <div class="alt-arts">
@@ -58,8 +58,10 @@
         [max]="altArts?.maxFor(l.card, false) ?? deck.maxFor(l.card)"
         [issues]="issues().get(l.card.reference) ?? noIssues"
         [warning]="altArts?.warnings()?.get(l.card.reference) ?? null"
+        [warningAction]="canIllustrate(l.card)"
         [readonly]="readonly() || locked() || !deck.steppersShown()"
         (quantityChange)="setQuantity(l.card, $event)"
+        (warningClick)="illustrate(l.card)"
         (zoom)="zoom(l.card)"
       />
     }

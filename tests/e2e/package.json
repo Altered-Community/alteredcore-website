@@ -9,7 +9,7 @@
     "loading:matrix": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON loading-matrix.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "^22.0.0"
   }
 }

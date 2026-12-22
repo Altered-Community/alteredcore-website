@@ -157,16 +157,6 @@
         { "section": "deck-vote", "file": "admin/results.php", "label_en": "Deck contest vote", "label_fr": "Vote concours de decks", "icon": "vote" }
       ]
     },
-    "hidden-creatures": {
-      "name": "Hidden Creatures",
-      "description_en": "Site-wide treasure hunt overlay displaying hidden creatures and secret contest codes on configured pages.",
-      "description_fr": "Chasse au trésor globale affichant des créatures cachées et des codes concours sur les pages configurées.",
-      "icon": "sparkles",
-      "dir": "features/hidden-creatures",
-      "admin": [
-        { "section": "hidden-creatures", "file": "admin/hunt.php", "label_en": "Hidden creatures", "label_fr": "Créatures cachées", "icon": "sparkles" }
-      ]
-    },
     "card-referential": {
       "name": "Card referential",
       "description_en": "Admin of the card referential (CardApi): cards, lore, rules Q&A, releases to CardsData, search index, formats and Deckfmt publications.",

@@ -47,8 +47,8 @@ assertSame([401, 'unauthenticated', ['X-Ac-Auth-State: unauthenticated']], $res,
 
 // 7b. Deactivated feature domain or cross-feature dependency -> 404 feature_disabled
 $res = apiEvaluateGuard(
-    ['domain' => 'hidden-creatures', 'methods' => ['GET'], 'auth' => null],
-    array_merge($passAll, ['method' => 'GET', 'featureActive' => static fn(string $id): bool => $id !== 'hidden-creatures'])
+    ['domain' => 'deck-vote', 'methods' => ['GET'], 'auth' => null],
+    array_merge($passAll, ['method' => 'GET', 'featureActive' => static fn(string $id): bool => $id !== 'deck-vote'])
 );
 assertSame([404, 'feature_disabled', []], $res, 'apiEvaluateGuard rejects deactivated feature domain with 404');
 

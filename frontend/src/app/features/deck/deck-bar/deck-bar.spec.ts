@@ -2,6 +2,7 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { DeckLegality } from '../../shared/domain/deck-legality';
+import { rarityLimits as computeRarityLimits, type FormatRules } from '../../shared/domain/format-rules';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { deckStats, groupLines } from '../../shared/domain/deck-view';
 import type { DeckFormat, DeckHero, HydratedLine } from '../../shared/domain/models';
@@ -18,10 +19,13 @@ function makeDeckMock(overrides: {
   owned?: boolean | null;
   isGuest?: boolean;
   lines?: HydratedLine[];
+  rules?: FormatRules | null;
 } = {}) {
   const lines = signal<HydratedLine[]>(overrides.lines ?? []);
   const hero = signal<DeckHero | null>(overrides.hero === undefined ? { reference: 'ALT_CORE_B_YZ_01_C', name: 'Akesha', faction: 'YZ' } : overrides.hero);
   const name = signal(overrides.name ?? 'Mon deck');
+  const rules = signal<FormatRules | null>(overrides.rules ?? null);
+  const stats = computed(() => deckStats(lines()));
   return {
     opening: signal(false),
     hero,
@@ -35,9 +39,10 @@ function makeDeckMock(overrides: {
     owner: signal<string | null>(overrides.owner ?? null),
     lines,
     groups: computed(() => groupLines(lines())),
-    stats: computed(() => deckStats(lines())),
+    stats,
+    rarityLimits: computed(() => computeRarityLimits(stats().rarity, rules(), hero()?.name)),
     total: computed(() => lines().reduce((n, l) => n + l.quantity, 0)),
-    rules: signal(null),
+    rules,
     rename: vi.fn((next: string) => name.set(next)),
   };
 }
@@ -136,5 +141,94 @@ describe('DeckBar', () => {
     expect(el.querySelector('.meta')!.textContent).toContain('par alice');
     expect(el.textContent).not.toContain('Archivé');
     expect(el.querySelector('.legality')!.textContent).toContain('2');
+  });
+
+  it('shows archived badge when editable on an owned non-guest archived deck', () => {
+    const deck = makeDeckMock({ isDraft: true, isGuest: false, owned: true });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: DeckStore, useValue: deck }],
+    });
+    const fixture = TestBed.createComponent(DeckBar);
+    fixture.componentRef.setInput('legality', LEGAL);
+    fixture.componentRef.setInput('editable', true);
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Archivé');
+  });
+
+  it('always renders Raretés with all 4 rarity counts below Puissance totale for uncapped and partial-cap formats', () => {
+    const lines: HydratedLine[] = [
+      { quantity: 2, card: { reference: 'ALT_CORE_B_YZ_11_C', name: 'C1', rarity: { reference: 'COMMON' } } },
+      { quantity: 3, card: { reference: 'ALT_CORE_B_YZ_12_R1', name: 'R1', rarity: { reference: 'RARE' } } },
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_13_E', name: 'E1', rarity: { reference: 'EXALTED' } } },
+      { quantity: 1, card: { reference: 'ALT_CORE_B_YZ_14_U_1', name: 'U1', rarity: { reference: 'UNIQUE' } } },
+    ];
+    const uncappedRules: FormatRules = {
+      code: 'sandbox',
+      label: 'Sandbox',
+      minCards: 4,
+      maxCards: 100,
+      allowBanned: true,
+      allowSuspended: true,
+      limits: { unique: null, rare: null, exalted: null, maxCopiesPerName: null, maxCopiesPerRarity: null },
+    };
+    const singletonRules: FormatRules = {
+      ...uncappedRules,
+      code: 'singleton',
+      label: 'Singleton',
+      limits: { unique: 3, rare: null, exalted: null, maxCopiesPerName: 3, maxCopiesPerRarity: 1 },
+    };
+
+    for (const [rules, expected, reduced] of [
+      [uncappedRules, ['2', '3', '1', '1'], false],
+      [singletonRules, ['2', '3', '1', '1/3'], false],
+      [uncappedRules, ['2', '3', '1', '1'], true],
+      [singletonRules, ['2', '3', '1', '1/3'], true],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const deck = makeDeckMock({ lines, rules });
+      TestBed.configureTestingModule({
+        providers: [provideRouter([]), { provide: DeckStore, useValue: deck }],
+      });
+      const fixture = TestBed.createComponent(DeckBar);
+      fixture.componentRef.setInput('legality', LEGAL);
+      fixture.componentRef.setInput('reduced', reduced);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const scope = reduced ? el.querySelector('.cards')! : el.querySelector('.terrain')!;
+      expect(scope).not.toBeNull();
+      if (!reduced) {
+        expect(scope.textContent).toContain('Puissance totale');
+        expect(scope.textContent).toContain('Raretés');
+      }
+      const badges = Array.from(scope.querySelectorAll('ac-rarity-limits ac-badge'));
+      expect(badges.map((b) => b.textContent?.trim())).toEqual(expected);
+      fixture.destroy();
+    }
+  });
+
+  it('allows inline rename in reduced mode when editable', () => {
+    const deck = makeDeckMock();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: DeckStore, useValue: deck }],
+    });
+    const fixture = TestBed.createComponent(DeckBar);
+    fixture.componentRef.setInput('legality', LEGAL);
+    fixture.componentRef.setInput('editable', true);
+    fixture.componentRef.setInput('reduced', true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const renameBtn = el.querySelector<HTMLButtonElement>('.rename-button');
+    expect(renameBtn).not.toBeNull();
+    renameBtn!.click();
+    fixture.detectChanges();
+    const input = el.querySelector<HTMLInputElement>('input.rename');
+    expect(input).not.toBeNull();
+    input!.value = 'Nouveau nom';
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect(deck.rename).toHaveBeenCalledWith('Nouveau nom');
+    fixture.destroy();
   });
 });

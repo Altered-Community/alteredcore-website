@@ -33,6 +33,24 @@ export function confirmDeleteDeck(overlay: AcOverlayService, deck: DeckStore): O
   );
 }
 
+/**
+ * « Archiver » / « Désarchiver » (deck page, editor): flips `isDraft` (hidden in BGA only) and maps to a toast message.
+ */
+export function toggleDeckArchived(deck: DeckStore): Observable<{ ok: boolean; archived: boolean; message: string }> {
+  const archive = !deck.isDraft();
+  return deck.setArchived(archive).pipe(
+    map((ok) => ({
+      ok,
+      archived: archive,
+      message: ok
+        ? archive
+          ? $localize`:@@deck.page.archived:Deck archivé : il n’apparaît plus dans BGA.`
+          : $localize`:@@deck.page.unarchived:Deck désarchivé.`
+        : deck.actionError() || $localize`:@@deck.page.archiveFailed:Impossible de modifier le statut d’archive.`,
+    })),
+  );
+}
+
 /** The deck's image (« Copier en image »): a deck of the decks API by its id, a guest deck by its cards on this device. */
 export function deckImageSourceFor(id: string, guests: GuestDeckService): DeckImageSource | null {
   if (!GuestDeckService.isGuestId(id)) return deckImageSource(id);

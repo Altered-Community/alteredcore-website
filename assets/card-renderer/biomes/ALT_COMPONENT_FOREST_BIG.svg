@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="199" height="81" viewBox="0 0 199 81" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="bg-forest-big" x1="36" y1="0" x2="157.5" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6b8836" stop-opacity="0.93"/>
+      <stop offset="42%" stop-color="#84a243" stop-opacity="0.94"/>
+      <stop offset="75%" stop-color="#9fb852" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#b3c45d" stop-opacity="0.96"/>
+    </linearGradient>
+    <linearGradient id="sh-forest-big" x1="0" y1="7" x2="0" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="18%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="82%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.10"/>
+    </linearGradient>
+    <clipPath id="cp-forest-big">
+      <path d="M 33 25 C 39 14, 49 7, 63 7 L 133.5 7 A 24 24 0 0 1 157.5 31 L 157.5 69 Q 157.5 74, 152.5 74 L 49 74 C 54 66, 56 57, 55 48 C 53 38, 45 29, 33 25 Z"/>
+    </clipPath>
+  </defs>
+  <path d="M 33 25 C 39 14, 49 7, 63 7 L 133.5 7 A 24 24 0 0 1 157.5 31 L 157.5 69 Q 157.5 74, 152.5 74 L 49 74 C 54 66, 56 57, 55 48 C 53 38, 45 29, 33 25 Z" fill="url(#bg-forest-big)"/>
+  <path d="M 33 25 C 39 14, 49 7, 63 7 L 133.5 7 A 24 24 0 0 1 157.5 31 L 157.5 69 Q 157.5 74, 152.5 74 L 49 74 C 54 66, 56 57, 55 48 C 53 38, 45 29, 33 25 Z" fill="url(#sh-forest-big)"/>
+  <path d="M 33 25 C 39 14, 49 7, 63 7 L 133.5 7 A 24 24 0 0 1 157.5 31 L 157.5 69 Q 157.5 74, 152.5 74 L 49 74 C 54 66, 56 57, 55 48 C 53 38, 45 29, 33 25 Z" fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.4" clip-path="url(#cp-forest-big)"/>
+</svg>

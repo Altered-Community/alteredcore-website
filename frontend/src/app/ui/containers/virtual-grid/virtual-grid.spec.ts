@@ -119,4 +119,89 @@ describe('AcVirtualGrid', () => {
       hostEl.remove();
     }
   });
+
+  it('keeps rowHeight stable on height-only ResizeObserver ticks, and re-measures when width or columns change', () => {
+    let roCallback: ResizeObserverCallback | null = null;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          roCallback = cb;
+        }
+        observe(): void {
+          /* stub */
+        }
+        unobserve(): void {
+          /* stub */
+        }
+        disconnect(): void {
+          /* stub */
+        }
+      },
+    );
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const flushRaf = () => {
+      while (rafQueue.length) rafQueue.shift()!(0);
+    };
+
+    vi.stubGlobal('innerHeight', 400);
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.items.set(Array.from({ length: 100 }, (_, i) => i));
+    fixture.detectChanges();
+    const hostEl = fixture.nativeElement as HTMLElement;
+    const gridEl = hostEl.querySelector<HTMLElement>('ac-virtual-grid')!;
+    const firstCell = gridEl.querySelector<HTMLElement>('.cell')!;
+    let width = 800;
+    let colsStyle = '200px 200px 200px 200px';
+    let cellHeight = 100;
+
+    Object.defineProperty(gridEl, 'clientWidth', { get: () => width, configurable: true });
+    vi.spyOn(gridEl, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 3000 } as DOMRect);
+    vi.spyOn(firstCell, 'getBoundingClientRect').mockImplementation(() => ({ height: cellHeight }) as DOMRect);
+    const origGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
+      if (el === gridEl) {
+        return { gridTemplateColumns: colsStyle, rowGap: '20px' } as CSSStyleDeclaration;
+      }
+      return origGetComputedStyle(el);
+    });
+
+    document.body.appendChild(hostEl);
+    try {
+      // Initial measurement: 100 items / 4 cols = 25 rows, rowHeight = 120, end = ceil((400 + 600) / 120) = 9 -> padBottom = 16 * 120 = 1920.
+      (roCallback as ResizeObserverCallback | null)?.([], {} as ResizeObserver);
+      flushRaf();
+      fixture.detectChanges();
+      expect(parseFloat(gridEl.style.paddingBottom)).toBe(1920);
+
+      // Height-only ResizeObserver tick (same width & columns) with a differently-sized first cell must NOT overwrite rowHeight.
+      cellHeight = 250;
+      (roCallback as ResizeObserverCallback | null)?.([], {} as ResizeObserver);
+      flushRaf();
+      fixture.detectChanges();
+      expect(parseFloat(gridEl.style.paddingBottom)).toBe(1920);
+
+      // Column count change (e.g. card size slider) at same width DOES re-measure: 100 / 2 = 50 rows, rowHeight = 270, end = 4 -> 46 * 270 = 12420.
+      colsStyle = '400px 400px';
+      (roCallback as ResizeObserverCallback | null)?.([], {} as ResizeObserver);
+      flushRaf();
+      fixture.detectChanges();
+      expect(parseFloat(gridEl.style.paddingBottom)).toBe(12420);
+
+      // Width change DOES re-measure: 50 rows, rowHeight = 320, end = 4 -> 46 * 320 = 14720.
+      width = 900;
+      cellHeight = 300;
+      (roCallback as ResizeObserverCallback | null)?.([], {} as ResizeObserver);
+      flushRaf();
+      fixture.detectChanges();
+      expect(parseFloat(gridEl.style.paddingBottom)).toBe(14720);
+    } finally {
+      hostEl.remove();
+    }
+  });
 });

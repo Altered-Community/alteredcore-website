@@ -45,11 +45,7 @@
       <button titles type="button" class="bar-deck" aria-haspopup="dialog" [attr.aria-label]="overviewLabel()" (click)="openOverview()">
         <span class="bar-deck-name">{{ deck.name() || labels.deck }}</span>
         <span class="bar-deck-sub">
-          @if (rarityLimits().length) {
-            <ac-rarity-limits [limits]="rarityLimits()" [commons]="deck.stats().rarity.C" [dense]="true" />
-          } @else {
-            {{ subtitle() }}
-          }
+          <ac-rarity-limits [limits]="deck.rarityLimits()" [counts]="deck.stats().rarity" [dense]="true" />
         </span>
       </button>
     }
@@ -105,7 +101,7 @@
     @if (!bp.compact()) {
       <div class="top">
         <app-deck-bar
-          [reduced]="effectiveView() !== 'apercu'"
+          [reduced]="true"
           [editable]="canEdit()"
           [showProblems]="deck.steppersShown()"
           [legality]="legality()"
@@ -114,37 +110,21 @@
           (changeHero)="changeHero()"
           (showLegality)="showLegality()"
           >
-          <div barActions class="bar-actions" [class.row]="effectiveView() !== 'apercu'">
+          <div barActions class="bar-actions">
             <!-- Until the owner is known: the actions in skeleton, rather than « Supprimer » appearing once it is. -->
             @if (deck.owned() === null) {
-              @if (effectiveView() === 'apercu') {
-                @for (i of [0, 1, 2, 3, 4, 5]; track i) {
-                  <span acSkeleton="control-sm"></span>
+              <!-- « Partager », « Copier en image » (their settled width in French: 294 px total), « ⋯ ». -->
+              <span acSkeleton="control-sm" width="100px"></span>
+              <span acSkeleton="control-sm" width="150px"></span>
+              <span acSkeleton="control-sm" width="var(--ac-control-sm)"></span>
+            } @else {
+              <button acButton variant="secondary" size="sm" [icon]="waiting() === 'share' ? 'loader-circle' : 'share-2'" [class.waiting]="waiting() === 'share'" [disabled]="!!waiting() || deck.loading()" [attr.aria-busy]="waiting() === 'share'" (click)="act('share')">
+                @if (waiting() === 'share') {
+                  <ng-container i18n="@@editor.savingFirst">Enregistrement…</ng-container>
+                } @else {
+                  <ng-container i18n="@@editor.share">Partager</ng-container>
                 }
-              } @else {
-                <!-- « Partager », « Copier en image » (their settled width in French: 294 px total), « ⋯ ». -->
-                <span acSkeleton="control-sm" width="100px"></span>
-                <span acSkeleton="control-sm" width="150px"></span>
-                <span acSkeleton="control-sm" width="var(--ac-control-sm)"></span>
-              }
-            } @else {
-            <button acButton variant="secondary" size="sm" [icon]="waiting() === 'share' ? 'loader-circle' : 'share-2'" [class.waiting]="waiting() === 'share'" [disabled]="!!waiting() || deck.loading()" [attr.aria-busy]="waiting() === 'share'" (click)="act('share')">
-              @if (waiting() === 'share') {
-                <ng-container i18n="@@editor.savingFirst">Enregistrement…</ng-container>
-              } @else {
-                <ng-container i18n="@@editor.share">Partager</ng-container>
-              }
-            </button>
-            @if (effectiveView() === 'apercu') {
-              @if (imageSource(); as source) {
-                <app-deck-image-export size="sm" [source]="source" [resolveSource]="resolveImageSource" [prepare]="prepareImageSave" [name]="deck.name()" (notice)="flash($event)" />
-              }
-              <button acButton variant="secondary" size="sm" icon="copy" (click)="copyList()" i18n="@@deck.page.copyList">Copier la liste</button>
-              <button acButton variant="secondary" size="sm" icon="copy-plus" (click)="duplicate()" i18n="@@deck.page.duplicate">Dupliquer</button>
-              @if (deck.editable()) {
-                <button acButton variant="danger" size="sm" icon="trash-2" [disabled]="migrating()" (click)="remove()" i18n="@@deck.page.delete">Supprimer</button>
-              }
-            } @else {
+              </button>
               @if (imageSource()) {
                 <button acButton variant="secondary" size="sm" [icon]="imageBusy() ? 'loader-circle' : 'image'" [class.waiting]="imageBusy()" [disabled]="imageBusy()" (click)="image('copy')">
                   @if (imageBusy()) {
@@ -155,7 +135,6 @@
                 </button>
               }
               <button acIconButton="ellipsis" size="sm" [ariaLabel]="labels.more" [cdkMenuTriggerFor]="moreMenu" [cdkMenuPosition]="menuPositions"></button>
-            }
             }
           </div>
         </app-deck-bar>
@@ -223,6 +202,10 @@
             <button acButton variant="secondary" size="sm" icon="copy-plus" (click)="duplicateToGuest()" i18n="@@editor.duplicate">Dupliquer en local</button>
           }
         </div>
+      }
+
+      @if (!deck.opening() && deck.isDraft() && canArchive()) {
+        <app-archived-deck-banner class="banner" [busy]="archiving()" [disabled]="migrating()" (unarchive)="toggleArchived()" />
       }
 
       @let view = effectiveView();
@@ -310,6 +293,13 @@
     }
     <button type="button" class="ac-menu__item" cdkMenuItem (cdkMenuItemTriggered)="copyList()"><ac-icon name="copy" [size]="18" /><ng-container i18n="@@deck.page.copyList">Copier la liste</ng-container></button>
     <button type="button" class="ac-menu__item" cdkMenuItem (cdkMenuItemTriggered)="duplicate()"><ac-icon name="copy-plus" [size]="18" /><ng-container i18n="@@deck.page.duplicate">Dupliquer</ng-container></button>
+    @if (canArchive()) {
+      @if (deck.isDraft()) {
+        <button type="button" class="ac-menu__item" cdkMenuItem [disabled]="archiving() || migrating()" (cdkMenuItemTriggered)="toggleArchived()"><ac-icon name="archive-restore" [size]="18" /><ng-container i18n="@@deck.page.unarchive">Désarchiver</ng-container></button>
+      } @else {
+        <button type="button" class="ac-menu__item" cdkMenuItem [disabled]="archiving() || migrating()" (cdkMenuItemTriggered)="toggleArchived()"><ac-icon name="archive" [size]="18" /><ng-container i18n="@@deck.page.archive">Archiver</ng-container></button>
+      }
+    }
     @if (deck.editable()) {
       <hr class="ac-menu__divider" />
       <button type="button" class="ac-menu__item ac-menu__item--danger" cdkMenuItem [disabled]="migrating()" (cdkMenuItemTriggered)="remove()"><ac-icon name="trash-2" [size]="18" /><ng-container i18n="@@deck.page.delete">Supprimer</ng-container></button>

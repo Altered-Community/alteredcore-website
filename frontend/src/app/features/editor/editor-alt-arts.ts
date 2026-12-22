@@ -2,7 +2,7 @@ import { DestroyRef, Service, computed, effect, inject, signal, untracked } from
 import { EMPTY, Subject, type Observable, filter, map, merge, of, switchMap, take, tap } from 'rxjs';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { AuthSession } from '../../core/auth/auth.service';
-import { basePrint, familyCopies, familyPrints, rankPrints, withRanks } from '../shared/domain/alt-art-defaults';
+import { basePrint, familyCopies, familyPrints, isFoilerCard, preferenceSlots, withRanks } from '../shared/domain/alt-art-defaults';
 import { DeckStore, displayName } from '../shared/domain/deck-store';
 import { isUniqueReference } from '../shared/domain/card-art';
 import { storedFlag } from '../../core/stored-flag';
@@ -93,6 +93,14 @@ export class EditorAltArts implements DeckAltArts {
   readonly canChoose = computed(() => this.controlsVisible() && !this.locked());
 
   constructor() {
+    this.ownership.preferenceSaved$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ family, slotReferences }) => {
+      const key = familyKey(family);
+      const existing = [...this.known().values()].find((c) => !!c && familyKey(c.family) === key);
+      if (!existing) return;
+      const curSlots = preferenceSlots(existing);
+      if (curSlots.length === slotReferences.length && curSlots.every((r, i) => r === slotReferences[i])) return;
+      this.setPreferences(existing, withRanks(existing, slotReferences));
+    });
     this.destroyRef.onDestroy(() => {
       this.waiting.clear();
       this.requestFailed$.complete();
@@ -122,20 +130,22 @@ export class EditorAltArts implements DeckAltArts {
     });
   }
 
-  /** Asks the families of `refs` not asked yet (search results, deck lines). Uniques never have alt arts. */
+  /** Asks the families of `refs` not asked yet (search results, deck lines). Uniques and Foilers never have alt arts. */
   request(refs: readonly string[]): void {
     if (!this.enabled()) return;
+    const foilerRefs = new Set(this.deck.lines().filter((l) => isFoilerCard(l.card)).map((l) => l.card.reference));
+    const isExcluded = (r: string) => isUniqueReference(r) || foilerRefs.has(r) || isFoilerCard({ reference: r });
     const unasked = [...new Set(refs)].filter((r) => !this.asked.has(r));
-    const uniqueRefs = unasked.filter(isUniqueReference);
-    if (uniqueRefs.length) {
-      uniqueRefs.forEach((r) => this.asked.add(r));
+    const skippedRefs = unasked.filter(isExcluded);
+    if (skippedRefs.length) {
+      skippedRefs.forEach((r) => this.asked.add(r));
       this.known.update((m) => {
         const next = new Map(m);
-        for (const r of uniqueRefs) next.set(r, null);
+        for (const r of skippedRefs) next.set(r, null);
         return next;
       });
     }
-    const missing = unasked.filter((r) => !isUniqueReference(r));
+    const missing = unasked.filter((r) => !isExcluded(r));
     for (let i = 0; i < missing.length; i += CHUNK) {
       const chunk = missing.slice(i, i + CHUNK);
       const requestDeckId = this.deck.deckId();
@@ -213,12 +223,34 @@ export class EditorAltArts implements DeckAltArts {
   }
 
   /**
+   * Owned quantity of a specific non-base print when Ownership is active (`null`: unlimited, base print, or unknown).
+   */
+  ownedQuantityOf(card: Card): number | null {
+    if (!this.canChoose() || this.isFamilyCard(card)) return null;
+    const choice = this.choiceFor(card.reference);
+    if (!choice) return null;
+    const option = choice.options.options.find((o) => o.reference === card.reference);
+    return option ? option.ownedQuantity : null;
+  }
+
+  /** Reason a non-base alt-art print cannot be added from search when not owned (`null` when allowed). */
+  blockedReason(card: Card): string | null {
+    const owned = this.ownedQuantityOf(card);
+    if (owned !== 0 || this.deck.quantityOf(card.reference) > 0) return null;
+    return $localize`:@@editor.altArt.notOwnedBlocked:Illustration non possédée`;
+  }
+
+  /**
    * Copies `card` can have: a print shares its card's limit with the other prints in the deck (never under the copies
-   * it has); a family card (`asFamily`, its plain print) has the whole limit.
+   * it has, and capped to owned copies for non-base alt arts); a family card (`asFamily`, its plain print) has the
+   * whole limit.
    */
   maxFor(card: Card, asFamily: boolean): number {
     if (asFamily && this.isFamilyCard(card)) return this.deck.familyCap(card);
-    return this.deck.maxFor(card);
+    const baseMax = this.deck.maxFor(card);
+    const owned = this.ownedQuantityOf(card);
+    if (owned === null) return baseMax;
+    return Math.max(this.deck.quantityOf(card.reference), Math.min(baseMax, owned));
   }
 
   /** Copies of `card`'s family in the deck, or of `card` alone. */
@@ -255,7 +287,7 @@ export class EditorAltArts implements DeckAltArts {
    */
   cardsFor(choice: AltArtChoice): string[] {
     const pinned = this.pinsFor(choice);
-    return rankPrints(choice).map((rank, i) => pinned[i] ?? rank);
+    return preferenceSlots(choice).map((rank, i) => pinned[i] ?? rank);
   }
 
   /** Copies of `card`'s whole family (a pile of its prints): the pinned copies stay, the others take the preferences. */
@@ -280,8 +312,19 @@ export class EditorAltArts implements DeckAltArts {
       this.waiting.set(card.reference, [...(this.waiting.get(card.reference) ?? []), () => this.setQuantity(card, quantity)]);
       return;
     }
-    if (this.isFamilyCard(card)) this.setFamilyQuantity(card, quantity);
-    else this.deck.setQuantity(card, quantity);
+    if (this.isFamilyCard(card)) {
+      this.setFamilyQuantity(card, quantity);
+      return;
+    }
+    const owned = this.ownedQuantityOf(card);
+    const current = this.deck.quantityOf(card.reference);
+    if (owned !== null && quantity > current && quantity > owned) {
+      const clamped = Math.max(current, owned);
+      if (clamped === current) return;
+      this.deck.setQuantity(card, clamped);
+      return;
+    }
+    this.deck.setQuantity(card, quantity);
   }
 
   /** `card` has a brush: several illustrations, in an editable deck. */
@@ -322,7 +365,12 @@ export class EditorAltArts implements DeckAltArts {
     const targetDeckId = this.deck.deckId();
     return this.ownership.setAltArtPreference(choice.family, [...cards]).pipe(
       tap(() => {
-        this.setPreferences(choice, withRanks(choice, cards));
+        // `preferenceSaved$` already updates `known` synchronously when emitted; only update if not subscribed / unchanged.
+        const cur = this.choiceFor(card.reference);
+        const curSlots = cur ? preferenceSlots(cur) : [];
+        if (curSlots.length !== cards.length || !curSlots.every((r, i) => r === cards[i])) {
+          this.setPreferences(choice, withRanks(choice, cards));
+        }
         if (this.deck.deckId() === targetDeckId) {
           this.deck.pinPrints(card, this.choiceFor(card.reference), this.members(choice), []);
         }

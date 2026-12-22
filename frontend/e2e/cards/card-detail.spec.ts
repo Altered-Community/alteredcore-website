@@ -1,5 +1,5 @@
 import { expect, test } from '../../../tests/e2e/fixtures';
-import { MOCK_CARDS, setupCardsMocks } from './mocks';
+import { CORS_HEADERS, MOCK_CARDS, setupCardsMocks } from './mocks';
 
 test.describe('Card detail (/pages/card) · unified cards & uniques', () => {
   test('renders non-Unique detail with stats, legality verdicts, and Prints/Deck tabs vs Unique detail with decorative card, links, and Copy Image', { tag: '@mobile' }, async ({ page, compact }) => {
@@ -36,7 +36,7 @@ test.describe('Card detail (/pages/card) · unified cards & uniques', () => {
     await expect(page.locator('.card-info-dl')).toContainText('Autorisée en');
     await expect(page.getByRole('tab', { name: /Éditions/ })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Deck/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Copier l’image' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Copier l’image' })).toBeVisible();
 
     // Unique Character
     await page.goto(`/pages/card?ref=${MOCK_CARDS.uniqueChar.reference}&card_lang=fr&lang=fr`);
@@ -192,5 +192,43 @@ test.describe('Card detail (/pages/card) · unified cards & uniques', () => {
     await page.getByRole('link', { name: /Autres Uniques de Élémentaire de Kélon/ }).click();
     await expect(page).toHaveURL(/\/pages\/cards\?/);
     await expect.poll(() => new URL(page.url()).searchParams.getAll('rarity[]')).toEqual(['UNIQUE']);
+  });
+
+  test('switches non-Unique card detail to live rendered card when toggling reminders (Imprimé / Débutant / Expert)', async ({ page }) => {
+    await setupCardsMocks(page);
+    await page.route('**/api/cards/reference/**', async (route) => {
+      const url = new URL(route.request().url());
+      const reminders = url.searchParams.get('reminders');
+      if (reminders === 'beginner' || reminders === 'expert') {
+        const text = reminders === 'beginner' ? '{J} Piochez une carte. (Rappel débutant)' : '{J} Piochez une carte.';
+        await route.fulfill({
+          status: 200,
+          headers: CORS_HEADERS,
+          json: {
+            ...MOCK_CARDS.commonChar,
+            mainEffect: { fr_FR: text, en_US: text, fr: text, en: text },
+          },
+        });
+        return;
+      }
+      await route.fallback();
+    });
+
+    await page.goto(`/pages/card?ref=${MOCK_CARDS.commonChar.reference}&card_lang=fr&lang=fr`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Élémentaire de Kélon' })).toBeVisible();
+    await expect(page.locator('.card-detail-media ac-card-art')).toBeVisible();
+
+    const remindersGroup = page.locator('.card-detail-reminders');
+    await expect(remindersGroup).toBeVisible();
+    await remindersGroup.getByRole('button', { name: 'Débutant' }).click();
+    await expect(page.locator('.card-detail-media ac-rendered-card .ac-card-face')).toBeVisible();
+    await expect(page.locator('.card-detail-media ac-rendered-card .ac-card-effects')).toContainText('Rappel débutant');
+
+    await remindersGroup.getByRole('button', { name: 'Expert' }).click();
+    await expect(page.locator('.card-detail-media ac-rendered-card .ac-card-face')).toBeVisible();
+    await expect(page.locator('.card-detail-media ac-rendered-card .ac-card-effects')).not.toContainText('Rappel débutant');
+
+    await remindersGroup.getByRole('button', { name: 'Imprimé' }).click();
+    await expect(page.locator('.card-detail-media ac-card-art')).toBeVisible();
   });
 });

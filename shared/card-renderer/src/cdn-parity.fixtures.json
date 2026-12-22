@@ -1,0 +1,246 @@
+{
+  "description": "Canonical CDN URL parity vectors verified in Vitest (shared/card-renderer/src/cdn.ts) and SPA card-art-urls.ts (legacy PHP GD unique-card.php does not yet cover FAN_/community assets).",
+  "cardImage": [
+    {
+      "label": "official ALT print",
+      "ref": "ALT_CORE_B_AX_04_C",
+      "locale": "fr",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/fr/CORE/ALT_CORE_B_AX_04_C.webp"
+    },
+    {
+      "label": "community ALT print with version",
+      "ref": "ALT_ALIZE_B_LY_39_C",
+      "locale": "fr",
+      "hasCommunityImages": true,
+      "imageVersion": 3,
+      "expected": "{COMMUNITY_CDN}/community/cards/fr/ALIZE/ALT_ALIZE_B_LY_39_C.webp?v=3"
+    },
+    {
+      "label": "community ALT print without version",
+      "ref": "ALT_ALIZE_B_LY_39_C",
+      "locale": "en",
+      "hasCommunityImages": true,
+      "imageVersion": 0,
+      "expected": "{COMMUNITY_CDN}/community/cards/en/ALIZE/ALT_ALIZE_B_LY_39_C.webp"
+    },
+    {
+      "label": "FAN print routes to community even when hasCommunityImages=false",
+      "ref": "FAN_S1_P_AX_01_C",
+      "locale": "fr",
+      "hasCommunityImages": false,
+      "imageVersion": 2,
+      "expected": "{COMMUNITY_CDN}/community/cards/fr/S1/FAN_S1_P_AX_01_C.webp?v=2"
+    },
+    {
+      "label": "FAN print unversioned",
+      "ref": "FAN_S1_B_LY_05_R1",
+      "locale": "en",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{COMMUNITY_CDN}/community/cards/en/S1/FAN_S1_B_LY_05_R1.webp"
+    },
+    {
+      "label": "lowercase official ALT print uppercases set and ref",
+      "ref": "  alt_core_b_ax_04_c  ",
+      "locale": "en",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/en/CORE/ALT_CORE_B_AX_04_C.webp"
+    },
+    {
+      "label": "lowercase community FAN print uppercases set and ref with version",
+      "ref": "fan_s1_p_ax_01_c",
+      "locale": "fr",
+      "hasCommunityImages": false,
+      "imageVersion": 2,
+      "expected": "{COMMUNITY_CDN}/community/cards/fr/S1/FAN_S1_P_AX_01_C.webp?v=2"
+    }
+  ],
+  "heroPortrait": [
+    {
+      "label": "official standard hero",
+      "ref": "ALT_CORE_B_AX_01_C",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/hero/ALT_CORE_B_AX_01_C_1.webp"
+    },
+    {
+      "label": "official promo hero normalizes P to B",
+      "ref": "ALT_CORE_P_AX_01_C",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/hero/ALT_CORE_B_AX_01_C_1.webp"
+    },
+    {
+      "label": "official BISE promo hero normalizes BISE->CORE and P->B",
+      "ref": "ALT_BISE_P_AX_01_C",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/hero/ALT_CORE_B_AX_01_C_1.webp"
+    },
+    {
+      "label": "official lowercase BISEOP hero normalizes cleanly",
+      "ref": "alt_biseop_p_ax_01_c",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/hero/ALT_CORE_B_AX_01_C_1.webp"
+    },
+    {
+      "label": "official EOLETOP alt-art hero strips TOP and maps A->B",
+      "ref": "ALT_EOLETOP_A_OR_10_C",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/hero/ALT_EOLE_B_OR_10_C_1.webp"
+    },
+    {
+      "label": "official 7-segment DUSTERCB hero maps to DUSTER_A",
+      "ref": "ALT_DUSTERCB_P_AX_01_C_042",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/hero/ALT_DUSTER_A_AX_01_C_1.webp"
+    },
+    {
+      "label": "official lowercase 7-segment DUSTERCB hero maps to DUSTER_A",
+      "ref": "alt_dustercb_p_or_03_c_007",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/hero/ALT_DUSTER_A_OR_03_C_1.webp"
+    },
+    {
+      "label": "official 6-segment DUSTERCB hero strips CB and maps P->B",
+      "ref": "ALT_DUSTERCB_P_AX_01_C",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{CDN}/cards/hero/ALT_DUSTER_B_AX_01_C_1.webp"
+    },
+    {
+      "label": "community ALT alt-art hero preserves _A_ and ?v=3",
+      "ref": "ALT_CORE_A_AX_01_C",
+      "hasCommunityImages": true,
+      "imageVersion": 3,
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_CORE_A_AX_01_C_1.webp?v=3"
+    },
+    {
+      "label": "community ALT promo hero preserves _P_ without version",
+      "ref": "ALT_CORE_P_BR_02_C",
+      "hasCommunityImages": true,
+      "imageVersion": 0,
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_CORE_P_BR_02_C_1.webp"
+    },
+    {
+      "label": "community DUSTERCB 7-segment hero preserves exact ref with ?v=1",
+      "ref": "ALT_DUSTERCB_A_AX_01_C_42",
+      "hasCommunityImages": true,
+      "imageVersion": 1,
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=1"
+    },
+    {
+      "label": "community lowercase DUSTERCB 7-segment hero preserves exact uppercased ref with ?v=4",
+      "ref": "alt_dustercb_a_ax_01_c_42",
+      "hasCommunityImages": true,
+      "imageVersion": 4,
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/ALT_DUSTERCB_A_AX_01_C_42_1.webp?v=4"
+    },
+    {
+      "label": "FAN alt-art hero routes to community and keeps _A_",
+      "ref": "FAN_RUA1_A_LY_102_C",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/FAN_RUA1_A_LY_102_C_1.webp"
+    },
+    {
+      "label": "FAN promo hero routes to community and keeps _P_ with ?v=2",
+      "ref": "FAN_S1_P_AX_01_C",
+      "hasCommunityImages": false,
+      "imageVersion": 2,
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/FAN_S1_P_AX_01_C_1.webp?v=2"
+    },
+    {
+      "label": "lowercase fan_ hero routes to community and uppercases cleanly",
+      "ref": "fan_s1_a_yz_01_c",
+      "hasCommunityImages": false,
+      "imageVersion": 5,
+      "expected": "{COMMUNITY_CDN}/community/cards/hero/FAN_S1_A_YZ_01_C_1.webp?v=5"
+    },
+    {
+      "label": "invalid traversal hero ref rejected",
+      "ref": "..",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": ""
+    },
+    {
+      "label": "invalid unknown prefix hero ref rejected",
+      "ref": "BAD_CORE_B_AX_01_C",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": ""
+    },
+    {
+      "label": "invalid short hero ref rejected",
+      "ref": "ALT_CORE_B_AX_01",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": ""
+    }
+  ],
+  "uniqueArt": [
+    {
+      "label": "official unique art chain",
+      "ref": "ALT_EOLE_B_OR_109_U_374",
+      "frame": "T1",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": [
+        "{CDN}/illustrations/EOLE/ALT_EOLE_B_OR_109_U_FRAMELESS_T1.webp",
+        "{CDN}/cards/assets/EOLE/ALT_EOLE_B_OR_109_U.webp"
+      ]
+    },
+    {
+      "label": "official COREKS unique includes CORE fallback",
+      "ref": "ALT_COREKS_B_AX_06_U_12",
+      "frame": "T3",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": [
+        "{CDN}/illustrations/COREKS/ALT_COREKS_B_AX_06_U_FRAMELESS_T3.webp",
+        "{CDN}/illustrations/CORE/ALT_CORE_B_AX_06_U_FRAMELESS_T3.webp",
+        "{CDN}/cards/assets/COREKS/ALT_COREKS_B_AX_06_U.webp"
+      ]
+    },
+    {
+      "label": "community ALT unique checks community asset first then official fallback",
+      "ref": "ALT_EOLE_B_OR_109_U_374",
+      "frame": "T2",
+      "hasCommunityImages": true,
+      "imageVersion": 4,
+      "expected": [
+        "{COMMUNITY_CDN}/community/cards/assets/EOLE/ALT_EOLE_B_OR_109_U.webp?v=4",
+        "{CDN}/illustrations/EOLE/ALT_EOLE_B_OR_109_U_FRAMELESS_T2.webp",
+        "{CDN}/cards/assets/EOLE/ALT_EOLE_B_OR_109_U.webp"
+      ]
+    },
+    {
+      "label": "FAN unique checks community asset only with zero Equinox fallback",
+      "ref": "FAN_S1_B_OR_10_U_4",
+      "frame": "T1",
+      "hasCommunityImages": false,
+      "imageVersion": 7,
+      "expected": [
+        "{COMMUNITY_CDN}/community/cards/assets/S1/FAN_S1_B_OR_10_U.webp?v=7"
+      ]
+    },
+    {
+      "label": "lowercase fan_ unique routes to community with zero Equinox fallback",
+      "ref": "fan_s1_b_or_10_u_4",
+      "frame": "T4",
+      "hasCommunityImages": false,
+      "imageVersion": 0,
+      "expected": [
+        "{COMMUNITY_CDN}/community/cards/assets/S1/FAN_S1_B_OR_10_U.webp"
+      ]
+    }
+  ]
+}

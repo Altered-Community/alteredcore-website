@@ -168,6 +168,11 @@ button.visual:focus-visible {
   box-shadow: var(--ac-shadow-fab);
   cursor: pointer;
 }
+.illustrate.warn {
+  background: var(--ac-color-warning-soft);
+  color: var(--ac-color-warning);
+  border: 1.5px solid var(--ac-color-warning);
+}
 .illustrate::after {
   content: '';
   position: absolute;

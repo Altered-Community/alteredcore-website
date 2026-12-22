@@ -21,7 +21,12 @@ export class AcInfiniteSentinel implements OnDestroy {
         return;
       }
       this.observer = new IntersectionObserver(
-        (entries) => this.visible.emit(entries.some((e) => e.isIntersecting)),
+        (entries) => {
+          // A single sentinel can transition true -> false within one frame (e.g. virtual-grid mount + measure);
+          // always emit the latest entry rather than `entries.some(...)`, which would stick `visible` at true forever.
+          const latest = entries.at(-1);
+          if (latest) this.visible.emit(latest.isIntersecting);
+        },
         { rootMargin: `0px 0px ${lookahead * 100}% 0px` },
       );
       this.observer.observe(this.el.nativeElement);

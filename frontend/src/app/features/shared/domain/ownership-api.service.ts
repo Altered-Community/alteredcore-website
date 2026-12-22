@@ -1,7 +1,9 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Service, inject } from '@angular/core';
-import { EMPTY, Observable, catchError, expand, forkJoin, map, of, reduce, switchMap, throwError } from 'rxjs';
+import { Service, effect, inject, untracked } from '@angular/core';
+import { EMPTY, Observable, Subject, catchError, expand, forkJoin, map, of, reduce, switchMap, tap, throwError } from 'rxjs';
+import { AuthSession } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { LruCache } from '../../../core/lru-cache';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { ALL_CARDS_SETS } from './card-filters';
 import { PROMO_SETS } from './card-vocabulary';
@@ -86,6 +88,11 @@ export interface AltArtChoice {
   options: AltArtOptions;
 }
 
+export interface AltArtPreferenceSaved {
+  family: AltArtFamily;
+  slotReferences: readonly string[];
+}
+
 export interface AltArtSearchResult {
   families: AltArtFamily[];
   options: Record<string, AltArtOptions>;
@@ -157,6 +164,7 @@ const KNOWN_SET_CODES: readonly string[] = [...new Set([...ALL_CARDS_SETS, ...PR
 const FALLBACK_CHUNK_SIZE = 200;
 const TOKEN_PAGE_SIZE = 25;
 const MAX_TOKEN_PAGES = 20;
+const ALT_ART_CACHE_MAX = 500;
 
 /**
  * Digital ownership (`OWNERSHIP_API_URL`, through the site's relay `AlteredCore.services.ownership`): the families of
@@ -167,9 +175,37 @@ const MAX_TOKEN_PAGES = 20;
 export class OwnershipApiService {
   private readonly http = inject(HttpClient);
   private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly auth = inject(AuthSession);
+  private readonly choiceCache = new LruCache<string, AltArtChoice | null>(ALT_ART_CACHE_MAX);
+  private readonly preferenceSavedSubject = new Subject<AltArtPreferenceSaved>();
+  /** Emits after a family's default alt-art preference is saved so open views stay synchronized. */
+  readonly preferenceSaved$ = this.preferenceSavedSubject.asObservable();
+  private cacheGen = 0;
+  private lastAuthUser: string | null | undefined = undefined;
+
+  constructor() {
+    effect(() => {
+      const user = this.auth.isLoggedIn() ? this.auth.username() : null;
+      untracked(() => {
+        if (this.lastAuthUser !== undefined && this.lastAuthUser !== user) {
+          this.invalidateAltArtCache();
+        }
+        this.lastAuthUser = user;
+      });
+    });
+  }
 
   get baseUrl(): string {
     return this.bootstrap.ownershipApiUrl();
+  }
+
+  private invalidateAltArtCache(): void {
+    this.cacheGen++;
+    this.choiceCache.clear();
+  }
+
+  private setCacheEntry(ref: string, choice: AltArtChoice | null): void {
+    this.choiceCache.set(ref, choice);
   }
 
   /**
@@ -181,9 +217,21 @@ export class OwnershipApiService {
     const unique = [...new Set(references.filter((r): r is string => typeof r === 'string' && r !== ''))];
     if (!this.baseUrl || !unique.length) return of({});
     const base = this.baseUrl;
-    const requestedSet = new Set(unique);
+    const cachedOut: Record<string, AltArtChoice> = {};
+    const toFetch: string[] = [];
+    for (const ref of unique) {
+      if (this.choiceCache.has(ref)) {
+        const hit = this.choiceCache.get(ref);
+        if (hit) cachedOut[ref] = hit;
+      } else {
+        toFetch.push(ref);
+      }
+    }
+    if (!toFetch.length) return of(cachedOut);
+    const reqGen = this.cacheGen;
+    const requestedSet = new Set(toFetch);
 
-    return this.http.post<RawResolvedReference[]>(`${base}/api/alt-arts/resolve-references`, unique).pipe(
+    return this.http.post<RawResolvedReference[]>(`${base}/api/alt-arts/resolve-references`, toFetch).pipe(
       switchMap((resolved) => {
         const groups = new Map<string, AltArtFamily>();
         if (Array.isArray(resolved)) {
@@ -194,7 +242,7 @@ export class OwnershipApiService {
           }
         }
 
-        const unresolved = unique.filter((r) => !groups.has(r));
+        const unresolved = toFetch.filter((r) => !groups.has(r));
         const candidateToOriginal = new Map<string, string[]>();
         for (const ref of unresolved) {
           const parts = ref.split('_');
@@ -218,12 +266,22 @@ export class OwnershipApiService {
           chunks.push(candidateKeys.slice(i, i + FALLBACK_CHUNK_SIZE));
         }
 
+        const failedOriginals = new Set<string>();
         const resolveFallback$: Observable<Map<string, AltArtFamily>> = chunks.length
           ? forkJoin(
               chunks.map((chunk) =>
                 this.http
                   .post<RawResolvedReference[]>(`${base}/api/alt-arts/resolve-references`, chunk)
-                  .pipe(catchError(() => of<RawResolvedReference[]>([]))),
+                  .pipe(
+                    catchError(() => {
+                      for (const candidate of chunk) {
+                        for (const origRef of candidateToOriginal.get(candidate) ?? []) {
+                          failedOriginals.add(origRef);
+                        }
+                      }
+                      return of<RawResolvedReference[]>([]);
+                    }),
+                  ),
               ),
             ).pipe(
               map((batches) => {
@@ -253,17 +311,36 @@ export class OwnershipApiService {
                 groupKeys.push({ familyId: g.familyId, faction: g.faction, rarity: g.rarity });
               }
             }
-            if (!groupKeys.length) return of<Record<string, AltArtChoice>>({});
+            if (!groupKeys.length) {
+              if (reqGen === this.cacheGen) {
+                for (const ref of toFetch) {
+                  if (!failedOriginals.has(ref)) this.setCacheEntry(ref, null);
+                }
+              }
+              return of(cachedOut);
+            }
 
             return this.http.post<RawAltArtOptionsGroup[]>(`${base}/api/alt-arts/options`, groupKeys).pipe(
               map((optionGroups) => {
                 const optionsByKey = indexAltArtOptions(optionGroups);
-                const out: Record<string, AltArtChoice> = {};
+                const fetched: Record<string, AltArtChoice> = {};
                 for (const [ref, family] of allGroups.entries()) {
                   const options = optionsByKey[familyKey(family)];
-                  if (options?.options?.length) out[ref] = { family, options };
+                  if (options?.options?.length) fetched[ref] = { family, options };
                 }
-                return out;
+                if (reqGen === this.cacheGen) {
+                  for (const ref of toFetch) {
+                    if (fetched[ref]) {
+                      this.setCacheEntry(ref, fetched[ref]);
+                    } else if (!failedOriginals.has(ref)) {
+                      this.setCacheEntry(ref, null);
+                    }
+                  }
+                  for (const choice of Object.values(fetched)) {
+                    for (const o of choice.options.options) this.setCacheEntry(o.reference, choice);
+                  }
+                }
+                return { ...cachedOut, ...fetched };
               }),
             );
           }),
@@ -345,12 +422,20 @@ export class OwnershipApiService {
   /** Which illustration each copy slot of a family shows (`PUT /api/alt-arts/preferences`); errors reach the caller. */
   setAltArtPreference(family: AltArtFamily, slotReferences: string[]): Observable<void> {
     if (!this.baseUrl) return throwError(() => new Error('Ownership API not configured'));
-    return this.http.put<void>(`${this.baseUrl}/api/alt-arts/preferences`, {
-      familyId: family.familyId,
-      faction: family.faction,
-      rarity: family.rarity,
-      slotReferences,
-    });
+    const savedRefs = [...slotReferences];
+    return this.http
+      .put<void>(`${this.baseUrl}/api/alt-arts/preferences`, {
+        familyId: family.familyId,
+        faction: family.faction,
+        rarity: family.rarity,
+        slotReferences: savedRefs,
+      })
+      .pipe(
+        tap(() => {
+          this.invalidateAltArtCache();
+          this.preferenceSavedSubject.next({ family, slotReferences: savedRefs });
+        }),
+      );
   }
 
   /** Lists unopened boosters (`GET /api/boosters`) with local cover image mapping. */
@@ -373,6 +458,7 @@ export class OwnershipApiService {
     return this.http
       .post<RawOpenedCard[]>(`${this.baseUrl}/api/boosters/${encodeURIComponent(boosterTypeKey)}/open`, { quantity }, { params })
       .pipe(
+        tap(() => this.invalidateAltArtCache()),
         map((cards) =>
           (Array.isArray(cards) ? cards : []).map((c) => ({
             ...c,

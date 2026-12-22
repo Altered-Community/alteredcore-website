@@ -130,20 +130,24 @@
             <h2 class="ac-section-title" i18n="@@tournament.standings">Classement</h2>
             <div class="ac-row tr-filters">
               @if (factions().length) {
-                <select class="ac-select" [value]="factionFilter()" (change)="onFactionChange($event)" i18n-aria-label="@@tournament.filterFaction" aria-label="Faction">
-                  <option value="" i18n="@@tournament.allFactions">Toutes les factions</option>
-                  @for (f of factions(); track f) {
-                    <option [value]="f">{{ factionLabel(f) }}</option>
-                  }
-                </select>
+                <ac-select
+                  class="tr-filter-select"
+                  ariaLabel="Faction"
+                  i18n-ariaLabel="@@tournament.filterFaction"
+                  [options]="factionOptions()"
+                  [value]="factionFilter()"
+                  (valueChange)="onFactionChange($event)"
+                />
               }
               @if (heroes().length) {
-                <select class="ac-select" [value]="heroFilter()" (change)="onHeroChange($event)" i18n-aria-label="@@tournament.filterHero" aria-label="Héros">
-                  <option value="" i18n="@@tournament.allHeroes">Tous les héros</option>
-                  @for (h of heroes(); track h.ref) {
-                    <option [value]="h.ref">{{ h.name }}</option>
-                  }
-                </select>
+                <ac-select
+                  class="tr-filter-select"
+                  ariaLabel="Héros"
+                  i18n-ariaLabel="@@tournament.filterHero"
+                  [options]="heroOptions()"
+                  [value]="heroFilter()"
+                  (valueChange)="onHeroChange($event)"
+                />
               }
               <input
                 type="search"
@@ -319,11 +323,7 @@
                       [attr.aria-label]="zoomAriaLabel(entry.name)"
                       (click)="openZoom(entry.card)"
                     >
-                      @if (entry.isUnique) {
-                        <ac-unique-card [card]="entry.card" />
-                      } @else {
-                        <ac-card-art [reference]="entry.reference" [faction]="pl.faction" [neutral]="true" />
-                      }
+                      <ac-card-face [card]="entry.card" [locale]="locale" [neutral]="true" [decorative]="true" />
                       <span class="tr-card-qty">×{{ entry.quantity }}</span>
                     </button>
                   }

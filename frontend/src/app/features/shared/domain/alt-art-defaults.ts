@@ -1,5 +1,5 @@
 import { printKey } from './deck-prints';
-import type { HydratedLine } from './models';
+import { TOKEN_CARD_TYPES, isFoilerReference, type Card, type HydratedLine } from './models';
 import { familyKey, type AltArtChoice } from './ownership-api.service';
 
 /**
@@ -25,17 +25,27 @@ export function slotPrints(choice: AltArtChoice): string[] {
   return [...choice.options.slots].sort((a, b) => a.slotIndex - b.slotIndex).map((s) => s.reference);
 }
 
-/** Choices of the brush (1st, 2nd, 3rd): one a copy slot of the ownership service. */
-const RANK_COUNT = 3;
+/** True when a card represents a Foiler print (by `cardType.reference` or reference format). */
+export function isFoilerCard(card: Pick<Card, 'reference' | 'cardType'> | null | undefined): boolean {
+  if (!card) return false;
+  return card.cardType?.reference?.toUpperCase() === 'FOILER' || isFoilerReference(card.reference ?? '');
+}
 
 /**
- * The player's default alt arts of the family as choices, 1st first: its slots (the last one repeated), the base print
- * without any.
+ * The family's editable default slots, 1st first, preserving the ownership service's slot count
+ * (1 for Heroes and Tokens, 3 for regular deck cards). When `slots` is empty, defaults to `[base]`
+ * for Hero/Token families and `[base, base, base]` for regular cards.
  */
-export function rankPrints(choice: AltArtChoice): string[] {
+export function preferenceSlots(choice: AltArtChoice): string[] {
   const slots = slotPrints(choice);
+  if (slots.length) return slots;
   const base = basePrint(choice);
-  return Array.from({ length: RANK_COUNT }, (_, i) => (slots.length ? slots[Math.min(i, slots.length - 1)] : base));
+  if (!base) return [];
+  const type = choice.family.cardType?.toUpperCase() ?? '';
+  if (type === 'HERO' || (TOKEN_CARD_TYPES as readonly string[]).includes(type)) {
+    return [base];
+  }
+  return [base, base, base];
 }
 
 /** `choice` with the default alt arts `ranks` (1st choice first). */

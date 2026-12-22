@@ -11,7 +11,7 @@ import { UNKNOWN_LEGALITY, legalityFromApi, type DeckLegality } from './deck-leg
 import { DeckPrintModel, heroLine, heroPins, plainHero } from './deck-print-model';
 import { deckWriteCards, familyOf, printKey } from './deck-prints';
 import { typeOf } from './deck-rules';
-import { isNonDeckableCard, maxCopiesFor } from './format-rules';
+import { isNonDeckableCard, maxCopiesFor, rarityLimits as computeRarityLimits } from './format-rules';
 import { FormatsService } from './formats.service';
 import { authorOf, cardToLine, deckStats, groupLines, heroOf, isHeroLine, lineToCard, mergeUniqueFace, uniqueNeedsPrintedEffect } from './deck-view';
 import { DecksApiService } from './decks-api.service';
@@ -159,6 +159,8 @@ export class DeckStore {
   readonly legality = computed<DeckLegality>(() => this.apiLegality() ?? UNKNOWN_LEGALITY);
   readonly groups = computed(() => groupLines(this.lines()));
   readonly stats = computed(() => deckStats(this.lines()));
+  /** Rares, Exalteds and Uniques against the active format's caps. */
+  readonly rarityLimits = computed(() => computeRarityLimits(this.stats().rarity, this.rules(), this.hero()?.name));
   readonly total = computed(() => this.lines().reduce((n, l) => (l.quantity > 0 && typeOf(l.card) !== 'HERO' ? n + l.quantity : n), 0));
   readonly distinct = computed(() => this.lines().filter((l) => l.quantity > 0).length);
   readonly quantities = computed(() => new Map(this.lines().map((l) => [l.card.reference, l.quantity])));

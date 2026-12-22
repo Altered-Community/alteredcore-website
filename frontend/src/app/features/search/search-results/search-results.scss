@@ -1,5 +1,7 @@
 :host {
   display: block;
+  /* Exclude siblings below the virtual grid (.sentinel, .end, skeletons) from browser scroll anchoring. */
+  overflow-anchor: none;
 }
 .grid {
   display: grid;

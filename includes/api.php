@@ -69,10 +69,6 @@ function featureApiRoutes(): array
             'state' => ['file' => 'features/deck-vote/api/state.php', 'methods' => ['GET'],  'auth' => null, 'no_store' => true],
             'vote'  => ['file' => 'features/deck-vote/api/vote.php',  'methods' => ['POST'], 'auth' => 'user'],
         ],
-        'hidden-creatures' => [
-            'state' => ['file' => 'features/hidden-creatures/api/state.php', 'methods' => ['GET'],  'auth' => null, 'no_store' => true],
-            'find'  => ['file' => 'features/hidden-creatures/api/find.php',  'methods' => ['POST'], 'auth' => null],
-        ],
     ];
 }
 

@@ -3,3 +3,6 @@
   <ac-cost-chart [values]="reserve()" tone="reserve" label="Coût réserve" i18n-label="@@ui.deckStats.reserve" />
 </div>
 <ac-terrain-totals [totals]="terrain()" />
+@if (rarity(); as counts) {
+  <ac-rarity-limits [limits]="rarityLimits()" [counts]="counts" />
+}

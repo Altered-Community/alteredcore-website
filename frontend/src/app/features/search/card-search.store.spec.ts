@@ -1,3 +1,4 @@
+import { defaultFilters } from '../shared/domain/card-filters';
 import { flushFormats } from '../shared/domain/formats.testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, type TestRequest } from '@angular/common/http/testing';
@@ -387,5 +388,35 @@ describe('CardSearchStore (account sign-out reset, WND-043)', () => {
     expect(store.total()).toBe(0);
     expect(store.cards()).toEqual([]);
     http.verify();
+  });
+
+  it('sanitizes stale altArts and promoSets filters on the editor all-cards tab while preserving them in browse and owned modes', () => {
+    TestBed.configureTestingModule({
+      providers: [CardSearchStore, provideHttpClient(), provideHttpClientTesting()],
+    });
+    const store = TestBed.inject(CardSearchStore);
+    const http = TestBed.inject(HttpTestingController);
+    flushFormats(http);
+
+    const stale = { ...defaultFilters('all'), altArts: 'only' as const, promoSets: ['DUSTEROP'] };
+    store.configure('all', 'LY', 'frontier', stale, false);
+    expect(store.filters().altArts).toBe('off');
+    expect(store.filters().promoSets).toEqual([]);
+
+    store.apply(stale);
+    expect(store.filters().altArts).toBe('off');
+    expect(store.filters().promoSets).toEqual([]);
+
+    store.configure('all', null, null, stale, true);
+    expect(store.filters().altArts).toBe('only');
+    expect(store.filters().promoSets).toEqual(['DUSTEROP']);
+
+    store.configure('owned', 'LY', 'frontier', stale, false);
+    expect(store.filters().altArts).toBe('only');
+    expect(store.filters().promoSets).toEqual(['DUSTEROP']);
+
+    http.match(() => true).forEach((r) => {
+      if (!r.cancelled) r.flush({ iter: { total: 0 }, cards: [], member: [], totalItems: 0, lastPage: 1 });
+    });
   });
 });

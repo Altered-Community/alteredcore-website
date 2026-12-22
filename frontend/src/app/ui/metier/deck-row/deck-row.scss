@@ -178,10 +178,40 @@
   cursor: help;
 }
 .warning {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  width: var(--ac-space-6);
+  height: var(--ac-space-6);
+  border-radius: var(--ac-radius-sm);
+  background: var(--ac-color-warning-soft);
   color: var(--ac-color-warning);
   cursor: help;
+}
+.warning--btn {
+  position: relative;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.warning--btn::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--ac-hit-min));
+  height: max(100%, var(--ac-hit-min));
+  transform: translate(-50%, -50%);
+}
+@media (hover: hover) {
+  .warning--btn:hover {
+    outline: 1.5px solid var(--ac-color-warning);
+  }
+}
+.warning--btn:focus-visible {
+  outline: 2px solid var(--ac-color-primary);
+  outline-offset: 2px;
 }
 .blocked {
   display: flex;

@@ -10,7 +10,6 @@ import { AcIconButton } from '../../ui/buttons/icon-button/icon-button';
 import { AcNavigationHistory } from '../../ui/nav/navigation-history';
 import { CardScanFab } from '../../features/card-scan/card-scan-fab/card-scan-fab';
 import { MaintenancePage } from '../../features/content/maintenance-page/maintenance.page';
-import { HiddenCreaturesOverlay } from '../../features/hidden-creatures/hidden-creatures-overlay/hidden-creatures-overlay';
 import { AcCookieConsent } from '../cookie-consent/cookie-consent';
 import { AcSiteFooter } from '../site-footer/site-footer';
 import { AcSiteHeader } from '../site-header/site-header';
@@ -39,7 +38,6 @@ function sameScrollPage(a: ScrollPageKey, b: ScrollPageKey): boolean {
     AcButton,
     AcIconButton,
     CardScanFab,
-    HiddenCreaturesOverlay,
     MaintenancePage,
   ],
   templateUrl: './site-shell.html',
@@ -71,9 +69,6 @@ export class AcSiteShell {
 
   protected readonly showCardScanFab = computed(
     () => !this.showMaintenance() && this.features.isActive('card-scan') && this.features.isPageVisible('qrscan'),
-  );
-  protected readonly showHiddenCreatures = computed(
-    () => !this.showMaintenance() && this.features.isActive('hidden-creatures'),
   );
 
   constructor() {

@@ -3,7 +3,7 @@ import { LocationStrategy } from '@angular/common';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type RouterStateSnapshot } from '@angular/router';
-import { firstValueFrom, map } from 'rxjs';
+import { finalize, firstValueFrom, map } from 'rxjs';
 import { AuthSession } from '../../../core/auth/auth.service';
 import { PageTitle } from '../../../core/router/ac-title.strategy';
 import type { DeckImageSource } from '../../shared/domain/deck-image';
@@ -11,14 +11,14 @@ import { printKey } from '../../shared/domain/deck-prints';
 import { DeckStore, displayName } from '../../shared/domain/deck-store';
 import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import { formatInfo } from '../../shared/domain/formats';
-import { cardCount, rarityLimits } from '../../shared/domain/format-rules';
+import { cardCount } from '../../shared/domain/format-rules';
 import { AcButton, AcIconButton, MENU_POSITIONS } from '../../../ui/buttons';
 import { AcSegmented, AcSwitch } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';
 import { AcDrawerHandle, AcDrawerState, AcDrawerTab, AcSkeleton, AcToast } from '../../../ui/containers';
 import { storedFlag } from '../../../core/stored-flag';
 import type { Card } from '../../shared/domain/models';
-import { AcCardArt, AcRarityLimits, AcSaveStatus, commonItem, rarityLimitItems } from '../../../ui/metier';
+import { AcCardArt, AcRarityLimits, AcSaveStatus, rarityBadgeItems } from '../../../ui/metier';
 import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcAppBar, AcBackButton, AcBottomNav, type AcBottomNavItem } from '../../../ui/nav';
 import { AcOverlayService } from '../../../ui/overlay';
@@ -41,9 +41,9 @@ import { HandCalculators } from '../../deck/hand-calculators/hand-calculators';
 import { editorLegality, openEditorLegality } from '../../deck/deck-legality';
 import { DeckBar } from '../../deck/deck-bar/deck-bar';
 import { DeckBoard } from '../../deck/deck-board/deck-board';
-import { DeckImageExport } from '../../deck/deck-image-export/deck-image-export';
 import { deckImageBusyMessage, runDeckImageAction, type DeckImageAction } from '../../deck/deck-image-actions';
-import { confirmDeleteDeck, copyDecklist, deckImageSourceFor } from '../../deck/deck-actions';
+import { confirmDeleteDeck, copyDecklist, deckImageSourceFor, toggleDeckArchived } from '../../deck/deck-actions';
+import { ArchivedDeckBanner } from '../../deck/archived-deck-banner/archived-deck-banner';
 import { openDuplicateDeck } from '../../deck/duplicate-deck/duplicate-deck.overlay';
 import { openTokenArts } from '../token-arts/token-arts.overlay';
 import { openShareDeck } from '../../deck/share-deck/share-deck.overlay';
@@ -87,12 +87,12 @@ let pendingEditorNotice: { deckId: string; message: string } | null = null;
     AcAppBar,
     AcBackButton,
     AcBottomNav,
+    ArchivedDeckBanner,
     CdkMenu,
     CdkMenuItem,
     CdkMenuTrigger,
     DeckBar,
     DeckBoard,
-    DeckImageExport,
     AcSegmented,
     AcButton,
     AcIconButton,
@@ -213,7 +213,6 @@ export class EditorPage {
    * name over the rarities against the format's caps (« Résumé du deck »), what the deck bar shows from 768 px.
    */
   protected readonly deckAppBar = computed(() => this.deckTitleView() && this.deck.editable() && !this.deck.loadError());
-  protected readonly rarityLimits = computed(() => rarityLimits(this.deck.stats().rarity, this.deck.rules(), this.deck.hero()?.name));
   protected readonly heroButtonLabel = computed(() => {
     const name = this.deck.hero()?.name;
     return name ? $localize`:@@editor.changeHeroOf:Changer de héros (${name}:name:)` : $localize`:@@ui.deckSummary.changeHero:Changer de héros`;
@@ -242,8 +241,7 @@ export class EditorPage {
   protected readonly overviewLabel = computed(() =>
     [
       $localize`:@@editor.overviewOf:Résumé du deck ${this.deck.name()}:name:`,
-      commonItem(this.deck.stats().rarity.C).label,
-      ...rarityLimitItems(this.rarityLimits()).map((r) => r.label),
+      ...rarityBadgeItems(this.deck.rarityLimits(), this.deck.stats().rarity).map((r) => r.label),
     ].join(', '),
   );
   protected readonly effectiveView = computed<EditorView>(() => (this.view() === 'deck' && !this.bp.compact() ? 'search' : this.view()));
@@ -274,6 +272,9 @@ export class EditorPage {
   /** The action a failed save stopped: the error banner says « Réessayer » carries it on. */
   protected readonly stopped = signal<EditorAction | null>(null);
   protected readonly readonlyServerDeck = computed(() => !this.deck.loading() && !this.deck.loadError() && this.deck.owned() === false);
+  private readonly archivingDeckId = signal<string | null>(null);
+  protected readonly archiving = computed(() => this.archivingDeckId() === this.deck.deckId());
+  protected readonly canArchive = computed(() => this.deck.owned() === true && !this.deck.isGuest());
 
   /** « Nom ×n » after a copy is added or removed, with « Annuler » restoring the previous count and pin state. */
   protected readonly toast = signal<{
@@ -634,6 +635,32 @@ export class EditorPage {
             if (pendingEditorNotice?.deckId === id) pendingEditorNotice = null;
           },
         );
+      });
+  }
+
+  /** An archived deck (isDraft) is hidden in BGA only: it stays in « Mes decks » and stays shared. */
+  protected toggleArchived(): void {
+    const targetId = this.deck.deckId();
+    if (!targetId || !this.canArchive() || this.archiving() || this.migrating()) return;
+    const focusWasInBanner = Boolean(document.activeElement?.closest('app-archived-deck-banner'));
+    this.archivingDeckId.set(targetId);
+    toggleDeckArchived(this.deck)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          if (this.archivingDeckId() === targetId) this.archivingDeckId.set(null);
+        }),
+      )
+      .subscribe(({ ok, archived, message }) => {
+        if (this.deck.deckId() !== targetId) return;
+        this.flash(message);
+        if (ok && !archived && focusWasInBanner) {
+          const fallback = document.querySelector<HTMLElement>('app-editor-page h1, app-editor-page .main');
+          if (fallback) {
+            if (!fallback.hasAttribute('tabindex')) fallback.setAttribute('tabindex', '-1');
+            fallback.focus();
+          }
+        }
       });
   }
 

@@ -25,9 +25,15 @@
     </span>
   }
   @if (warning(); as w) {
-    <span class="warning" role="img" [attr.aria-label]="w" [title]="w">
-      <ac-icon name="circle-alert" [size]="16" [strokeWidth]="2.4" />
-    </span>
+    @if (warningAction()) {
+      <button type="button" class="warning warning--btn" aria-haspopup="dialog" [attr.aria-label]="w" [title]="w" (click)="warningClick.emit()">
+        <ac-icon name="brush" [size]="15" [strokeWidth]="2.2" />
+      </button>
+    } @else {
+      <span class="warning" role="img" [attr.aria-label]="w" [title]="w">
+        <ac-icon name="brush" [size]="15" [strokeWidth]="2.2" />
+      </span>
+    }
   }
   @if (powers().length) {
     <span class="powers">

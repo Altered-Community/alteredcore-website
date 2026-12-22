@@ -7,6 +7,7 @@ import {
   resetRuntimeConfigForTests,
   setRuntimeConfigForTests,
 } from '../../../core/bootstrap/site-bootstrap.service';
+import { OwnershipApiService } from '../../shared/domain/ownership-api.service';
 import { AltArtsPage } from './alt-arts.page';
 
 const BASE = 'ALT_CORE_B_AX_09_C';
@@ -318,5 +319,48 @@ describe('AltArtsPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el.querySelectorAll('article').length).toBe(1);
+  });
+
+  it('syncs displayed 1-slot hero selection when saved externally via OwnershipApiService (e.g. CardZoomOverlay)', async () => {
+    const heroBase = 'ALT_BISE_B_BR_02_C';
+    const heroAlt = 'ALT_WCS25_P_BR_02_C';
+    const fixture = TestBed.createComponent(AltArtsPage);
+    fixture.detectChanges();
+
+    http.expectOne((r) => r.url === '/api/v1/services/ownership/api/alt-arts/search').flush({
+      families: [{ familyId: 133, faction: 'BR', rarity: 'C', cardType: 'HERO', name: 'Atsadi & Surge', reference: heroBase }],
+      options: [
+        {
+          familyId: 133,
+          faction: 'BR',
+          rarity: 'C',
+          options: [
+            { reference: heroBase, ownedQuantity: null },
+            { reference: heroAlt, ownedQuantity: 3 },
+          ],
+          slots: [{ slotIndex: 1, reference: heroBase, isExplicitChoice: false }],
+        },
+      ],
+      hasMore: false,
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const illus1 = el.querySelector<HTMLElement>('[role="group"][aria-label="Illustration 1"]')!;
+    const illus2 = el.querySelector<HTMLElement>('[role="group"][aria-label="Illustration 2"]')!;
+    expect(illus1.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
+    expect(illus2.querySelector('button')?.getAttribute('aria-pressed')).toBe('false');
+
+    const ownership = TestBed.inject(OwnershipApiService);
+    const saveSub = ownership.setAltArtPreference({ familyId: 133, faction: 'BR', rarity: 'C' }, [heroAlt]).subscribe();
+    const putReq = http.expectOne('/api/v1/services/ownership/api/alt-arts/preferences');
+    expect(putReq.request.body.slotReferences).toEqual([heroAlt]);
+    putReq.flush(null);
+    saveSub.unsubscribe();
+    fixture.detectChanges();
+
+    expect(illus1.querySelector('button')?.getAttribute('aria-pressed')).toBe('false');
+    expect(illus2.querySelector('button')?.getAttribute('aria-pressed')).toBe('true');
   });
 });

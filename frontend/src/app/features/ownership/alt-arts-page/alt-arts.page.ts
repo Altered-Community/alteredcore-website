@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { gemSrc } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -11,7 +12,9 @@ import { AcIcon } from '../../../ui/icon';
 import { FACTIONS, factionName } from '../../../ui/metier/factions';
 import { AcOverlayService } from '../../../ui/overlay';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
-import { canRank } from '../../shared/domain/alt-art-defaults';
+import { canRank, withRanks } from '../../shared/domain/alt-art-defaults';
+import { altArtOwnedLabel, printLabel } from '../../shared/domain/alt-art-labels';
+import { AltArtSaveQueue } from '../../shared/domain/alt-art-save-queue';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import { RARITY_OPTIONS, TYPE_OPTIONS, cardTypeCodes, rarityLabel, typeOptionsFor } from '../../shared/domain/card-filters';
 import {
@@ -51,9 +54,37 @@ export class AltArtsPage {
   private rawOffset = 0;
   private submittedName = '';
   private readonly savedRefs = new Map<string, string[]>();
-  private readonly latestSlotsByFamily = new Map<string, string[]>();
-  private readonly savingFamilies = new Set<string>();
-  private readonly pendingFamilies = new Set<string>();
+  private readonly saveQueue = new AltArtSaveQueue(
+    (family, refs) => this.ownership.setAltArtPreference(family, refs),
+    {
+      isActive: () => !this.destroyRef.destroyed,
+      onSuccess: (k, refs) => {
+        this.savedRefs.set(k, refs);
+      },
+      onError: (k, lastErr) => {
+        if (lastErr instanceof HttpErrorResponse && lastErr.status === 401) {
+          this.authExpired.set(true);
+        }
+        const confirmed = this.savedRefs.get(k);
+        if (confirmed) {
+          this.optionsMap.update((m) => {
+            const cur = m[k];
+            if (!cur) return m;
+            return {
+              ...m,
+              [k]: {
+                ...cur,
+                slots: cur.slots.map((s, i) => ({ ...s, reference: confirmed[i] ?? s.reference })),
+              },
+            };
+          });
+        }
+        const baseMsg = $localize`:@@altArts.saveError:Impossible d'enregistrer votre choix.`;
+        const conflict = formatAltArtConflict(lastErr);
+        this.familyErrors.update((errs) => ({ ...errs, [k]: conflict ? `${baseMsg} ${conflict}` : baseMsg }));
+      },
+    },
+  );
 
   protected readonly isLoggedIn = this.auth.isLoggedIn;
   protected readonly ownedEnabled = computed(() => this.features.canUse('ownership', 'ownership'));
@@ -110,9 +141,7 @@ export class AltArtsPage {
           this.families.set([]);
           this.optionsMap.set({});
           this.savedRefs.clear();
-          this.latestSlotsByFamily.clear();
-          this.savingFamilies.clear();
-          this.pendingFamilies.clear();
+          this.saveQueue.clear();
         });
         return;
       }
@@ -120,19 +149,31 @@ export class AltArtsPage {
         this.resetToken++;
         this.authExpired.set(false);
         this.savedRefs.clear();
-        this.latestSlotsByFamily.clear();
-        this.savingFamilies.clear();
-        this.pendingFamilies.clear();
+        this.saveQueue.clear();
         void this.search(false);
       });
+    });
+
+    this.ownership.preferenceSaved$?.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ family, slotReferences }) => {
+      const k = familyKey(family);
+      this.familyErrors.update((errs) => {
+        if (!(k in errs)) return errs;
+        const next = { ...errs };
+        delete next[k];
+        return next;
+      });
+      if (this.saveQueue.isBusy(k)) return;
+      const cur = this.optionsMap()[k];
+      if (!cur) return;
+      const updated = withRanks({ family, options: cur }, slotReferences);
+      this.savedRefs.set(k, [...slotReferences]);
+      this.optionsMap.update((m) => ({ ...m, [k]: updated.options }));
     });
 
     this.destroyRef.onDestroy(() => {
       this.searchToken++;
       this.resetToken++;
-      this.pendingFamilies.clear();
-      this.savingFamilies.clear();
-      this.latestSlotsByFamily.clear();
+      this.saveQueue.clear();
     });
   }
 
@@ -174,7 +215,7 @@ export class AltArtsPage {
   protected async search(append: boolean): Promise<void> {
     if (this.destroyRef.destroyed) return;
     if (append) {
-      if (this.loadingMore()) return;
+      if (this.loading() || this.loadingMore()) return;
       this.loadingMore.set(true);
       this.error.set(null);
     } else {
@@ -214,7 +255,7 @@ export class AltArtsPage {
         });
         this.optionsMap.update((prev) => ({ ...res.options, ...prev }));
         for (const [k, optData] of Object.entries(res.options)) {
-          if (!this.savedRefs.has(k) && !this.savingFamilies.has(k)) {
+          if (!this.savedRefs.has(k) && !this.saveQueue.isBusy(k)) {
             this.savedRefs.set(k, optData.slots.map((s) => s.reference));
           }
         }
@@ -222,12 +263,12 @@ export class AltArtsPage {
         const prevOptions = this.optionsMap();
         const mergedOptions: Record<string, AltArtOptions> = { ...res.options };
         for (const key of Array.from(this.savedRefs.keys())) {
-          if (!this.savingFamilies.has(key) && !this.pendingFamilies.has(key)) {
+          if (!this.saveQueue.isBusy(key)) {
             this.savedRefs.delete(key);
           }
         }
         for (const [k, optData] of Object.entries(res.options)) {
-          if (this.savingFamilies.has(k) || this.pendingFamilies.has(k)) {
+          if (this.saveQueue.isBusy(k)) {
             const optimistic = prevOptions[k];
             if (optimistic) mergedOptions[k] = optimistic;
           } else {
@@ -270,34 +311,45 @@ export class AltArtsPage {
   }
 
   protected ownedLabel(qty: number | null): string {
-    if (qty === null) return $localize`:@@altArts.unlimited:Illimitée`;
-    if (qty === 0) return $localize`:@@editor.altArtPicker.notOwned:Non possédée`;
-    if (qty === 1) return $localize`:@@editor.altArtPicker.ownedOne:1 possédée`;
-    return $localize`:@@editor.altArtPicker.ownedMany:${qty}:n: possédées`;
+    return altArtOwnedLabel(qty, $localize`:@@altArts.unlimited:Illimitée`);
   }
 
   protected imgOf(ref: string): string {
     return cardImageUrl(ref, cardLocale());
   }
 
+  protected readonly disabledSlotKeys = computed<ReadonlySet<string>>(() => {
+    const out = new Set<string>();
+    const map = this.optionsMap();
+    for (const f of this.families()) {
+      const fk = familyKey(f);
+      const optData = map[fk];
+      if (!optData) continue;
+      const slotRefs = optData.slots.map((s) => s.reference);
+      for (const opt of optData.options) {
+        for (let rank = 0; rank < optData.slots.length; rank++) {
+          const slot = optData.slots[rank];
+          if (slot.reference === opt.reference) continue;
+          if (!canRank({ family: f, options: optData }, slotRefs, rank, opt.reference)) {
+            out.add(`${fk}|${opt.reference}|${slot.slotIndex}`);
+          }
+        }
+      }
+    }
+    return out;
+  });
+
   protected isSlotDisabled(
     f: AltArtFamily,
-    optData: AltArtOptions,
     opt: AltArtOptions['options'][number],
     slot: AltArtOptions['slots'][number],
   ): boolean {
     if (slot.reference === opt.reference) return false;
-    const rank = optData.slots.indexOf(slot);
-    if (rank < 0) return false;
-    return !canRank(
-      { family: f, options: optData },
-      optData.slots.map((s) => s.reference),
-      rank,
-      opt.reference,
-    );
+    return this.disabledSlotKeys().has(`${familyKey(f)}|${opt.reference}|${slot.slotIndex}`);
   }
 
-  protected groupLabel(illustrationNum: number): string {
+  protected groupLabel(illustrationNum: number, single = false): string {
+    if (single) return printLabel(illustrationNum);
     return $localize`:@@altArts.illusGroup:Cartes de Illustration ${illustrationNum}:n:`;
   }
 
@@ -330,16 +382,17 @@ export class AltArtsPage {
     const k = familyKey(f);
     const cur = this.optionsMap()[k];
     if (!cur) return;
-    const currentSlot = cur.slots.find((s) => s.slotIndex === slotIndex);
-    if (!currentSlot || currentSlot.reference === reference) return;
+    const rank = cur.slots.findIndex((s) => s.slotIndex === slotIndex);
+    if (rank === -1) return;
+    const slotRefs = cur.slots.map((s) => s.reference);
+    if (slotRefs[rank] === reference || !canRank({ family: f, options: cur }, slotRefs, rank, reference)) return;
 
     if (!this.savedRefs.has(k)) {
-      this.savedRefs.set(k, cur.slots.map((s) => s.reference));
+      this.savedRefs.set(k, slotRefs);
     }
 
-    const nextSlots = cur.slots
-      .map((s) => (s.slotIndex === slotIndex ? { ...s, reference } : s))
-      .sort((a, b) => a.slotIndex - b.slotIndex);
+    const nextRefs = slotRefs.map((r, i) => (i === rank ? reference : r));
+    const updated = withRanks({ family: f, options: cur }, nextRefs);
 
     this.familyErrors.update((errs) => {
       if (!(k in errs)) return errs;
@@ -347,70 +400,7 @@ export class AltArtsPage {
       delete next[k];
       return next;
     });
-    this.optionsMap.update((m) => ({ ...m, [k]: { ...cur, slots: nextSlots } }));
-    this.latestSlotsByFamily.set(
-      k,
-      nextSlots.map((s) => s.reference),
-    );
-
-    void this.enqueueSave(f, k);
-  }
-
-  private async enqueueSave(f: AltArtFamily, k: string): Promise<void> {
-    if (this.destroyRef.destroyed) return;
-    if (this.savingFamilies.has(k)) {
-      this.pendingFamilies.add(k);
-      return;
-    }
-    this.savingFamilies.add(k);
-    const gen = this.resetToken;
-    let lastErr: unknown;
-
-    try {
-      do {
-        this.pendingFamilies.delete(k);
-        if (gen !== this.resetToken || this.destroyRef.destroyed) return;
-        const currentData = this.optionsMap()[k];
-        const refs = currentData ? currentData.slots.map((s) => s.reference) : this.latestSlotsByFamily.get(k);
-        if (!refs) return;
-        try {
-          await firstValueFrom(this.ownership.setAltArtPreference(f, refs));
-          if (gen !== this.resetToken || this.destroyRef.destroyed) return;
-          this.savedRefs.set(k, refs);
-          lastErr = null;
-        } catch (err: unknown) {
-          if (gen !== this.resetToken || this.destroyRef.destroyed) return;
-          lastErr = err;
-        }
-      } while (this.pendingFamilies.has(k) && gen === this.resetToken && !this.destroyRef.destroyed);
-    } finally {
-      if (gen === this.resetToken && !this.destroyRef.destroyed) {
-        this.savingFamilies.delete(k);
-        this.latestSlotsByFamily.delete(k);
-      }
-    }
-
-    if (lastErr && gen === this.resetToken && !this.destroyRef.destroyed) {
-      if (lastErr instanceof HttpErrorResponse && lastErr.status === 401) {
-        this.authExpired.set(true);
-      }
-      const confirmed = this.savedRefs.get(k);
-      if (confirmed) {
-        this.optionsMap.update((m) => {
-          const cur = m[k];
-          if (!cur) return m;
-          return {
-            ...m,
-            [k]: {
-              ...cur,
-              slots: cur.slots.map((s, i) => ({ ...s, reference: confirmed[i] ?? s.reference })),
-            },
-          };
-        });
-      }
-      const baseMsg = $localize`:@@altArts.saveError:Impossible d'enregistrer votre choix.`;
-      const conflict = formatAltArtConflict(lastErr);
-      this.familyErrors.update((errs) => ({ ...errs, [k]: conflict ? `${baseMsg} ${conflict}` : baseMsg }));
-    }
+    this.optionsMap.update((m) => ({ ...m, [k]: updated.options }));
+    void this.saveQueue.enqueue(f, nextRefs);
   }
 }

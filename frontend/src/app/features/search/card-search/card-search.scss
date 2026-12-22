@@ -129,6 +129,7 @@
   border-radius: 50%;
   box-shadow: var(--ac-shadow-e2);
   color: var(--ac-color-text);
+  overflow-anchor: none;
 }
 
 /* Sticks to the bottom of the viewport inside the results column; takes no room below the list. */
@@ -152,6 +153,18 @@
     top: var(--ac-sticky-top);
     z-index: 16;
     background: var(--ac-color-bg-app);
+  }
+
+  /* When short fill-tabs activate inside a narrow desktop/editor column, keep them aligned with the column instead of bleeding into page gutters. */
+  ac-tabs.ac-tabs--fill {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  .toolbar .q-inline {
+    flex: 1 1 180px;
+    min-width: 150px;
+    max-width: 300px;
   }
 
   .chips {
@@ -195,13 +208,17 @@
     --app-filters-top: calc(var(--ac-sticky-top) + var(--app-tabs-height, 0px) + var(--ac-space-4));
   }
 
-  .toolbar {
-    flex-wrap: nowrap;
-  }
+  /* Keep chips inline between count and tools only when the results column itself is wide enough
+     (e.g. full card browser, not the narrower 3-column deckbuilder middle column). */
+  @container results (min-width: 820px) {
+    .toolbar:not(:has(.q-inline)) {
+      flex-wrap: nowrap;
+    }
 
-  .toolbar .chips {
-    order: 0;
-    flex-basis: auto;
+    .toolbar:not(:has(.q-inline)) .chips {
+      order: 0;
+      flex-basis: auto;
+    }
   }
 
   /* The panel and its « Masquer » handle, which sits on the panel's right edge (not clipped). */
@@ -264,19 +281,6 @@
     flex: 1 1 auto;
     min-width: max-content;
     max-width: 100%;
-  }
-}
-
-/* A narrow results column (e.g. embedded in a site layout narrower than the window): the active
-   filters go to their own row instead of being squeezed between the count and the tools. */
-@container results (max-width: 640px) {
-  .toolbar {
-    flex-wrap: wrap;
-  }
-
-  .toolbar .chips {
-    order: 10;
-    flex-basis: 100%;
   }
 }
 

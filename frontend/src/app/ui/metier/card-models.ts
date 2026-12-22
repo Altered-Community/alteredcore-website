@@ -1,3 +1,9 @@
+import {
+  collectorNumberOf,
+  parseCardReference,
+  rarityFromReference as cdnRarityFromReference,
+  resolveLocalizedText,
+} from '@ac/card-renderer';
 import type { Locale } from '../../core/i18n/locale.service';
 import type { RarityCounts } from '../chips/rarity';
 import type { RichPart } from '../fields/types';
@@ -32,6 +38,10 @@ export interface CardType {
 
 export interface CardSet {
   name?: string;
+  /** Optional per-locale display names (`en`, `fr`, …) from CardApi (`set.names`). */
+  names?: Localized;
+  /** True when `name` comes from an English-only source (e.g. SearchApi `/api/v2/card`). */
+  englishOnly?: boolean;
   code?: string;
   reference?: string;
 }
@@ -39,6 +49,7 @@ export interface CardSet {
 export interface CardRarity {
   id?: number;
   reference: RarityRef;
+  name?: Localized | string;
 }
 
 export interface Card {
@@ -50,14 +61,23 @@ export interface Card {
   cardSubTypes?: { reference?: string; name?: Localized | string }[];
   mainCost?: number | null;
   recallCost?: number | null;
+  /** Formatted costs (`"#5#"` marks a Rare divergence from the family's Common print). */
+  displayCosts?: {
+    main?: number | string | null;
+    recall?: number | string | null;
+  };
   displayPowers?: {
-    forest?: number | null;
-    mountain?: number | null;
-    ocean?: number | null;
+    forest?: number | string | null;
+    mountain?: number | string | null;
+    ocean?: number | string | null;
   };
   forestPower?: number | null;
   mountainPower?: number | null;
   oceanPower?: number | null;
+  /** Hero Reserve zone slot capacity (usually 2; emitted by unified search & CardApi). */
+  reserve?: number | null;
+  /** Hero Landmark zone slot capacity (2 or 3 for 3-landmark heroes; emitted by unified search & CardApi). */
+  permanent?: number | null;
   mainEffect?: Localized | string | null;
   echoEffect?: Localized | string | (Localized | string)[] | null;
   /** Printed collector number, e.g. `ROC-002-U-1`: tells two uniques of the same card apart. */
@@ -71,6 +91,10 @@ export interface Card {
   isBanned?: boolean;
   isErrated?: boolean;
   isSuspended?: boolean;
+  /** True when community-rendered images exist on the community CDN (takes priority over official CDN). */
+  hasCommunityImages?: boolean;
+  /** Monotonically increasing cache-buster for community-rendered card images. */
+  imageVersion?: number;
   /** Formats a Unique is played in (`['FRONTIER']` when it is on the Frontier list), from the cards API. */
   gameplayFormat?: string[];
 }
@@ -225,12 +249,17 @@ export interface PrintParts {
   serial: string | null;
 }
 
-const REFERENCE = /^(?:ALT|FAN)_([A-Z0-9]+)_([A-Z]+)_([A-Z]{2})_(\d+)_([A-Z]\d*)(?:_(\d+))?$/;
-
 export function printParts(reference: string): PrintParts | null {
-  const m = REFERENCE.exec(reference);
-  if (!m) return null;
-  return { set: m[1], product: m[2], faction: m[3], number: m[4].padStart(2, '0'), rarity: m[5], serial: m[6] ?? null };
+  const parsed = parseCardReference(reference);
+  if (!parsed) return null;
+  return {
+    set: parsed.set,
+    product: parsed.product,
+    faction: parsed.faction,
+    number: parsed.number,
+    rarity: parsed.rarity,
+    serial: parsed.serial,
+  };
 }
 
 export function localizedText(
@@ -240,30 +269,14 @@ export function localizedText(
 ): string {
   if (value == null) return '';
   if (typeof value === 'string') return value;
-  return (
-    value[locale] ||
-    (fallbackLocale ? value[fallbackLocale] : undefined) ||
-    value['en'] ||
-    Object.values(value).find(Boolean) ||
-    ''
-  );
+  if (fallbackLocale) {
+    return value[locale] || value[fallbackLocale] || resolveLocalizedText(value, locale);
+  }
+  return resolveLocalizedText(value, locale);
 }
 
 export function rarityFromReference(ref: string): RarityRef {
-  const m = /_([CRUE])\d*(?:_\d+)?$/.exec(ref);
-  if (!m) return 'COMMON';
-  switch (m[1]) {
-    case 'C':
-      return 'COMMON';
-    case 'R':
-      return 'RARE';
-    case 'U':
-      return 'UNIQUE';
-    case 'E':
-      return 'EXALTED';
-    default:
-      return 'COMMON';
-  }
+  return cdnRarityFromReference(ref);
 }
 
 export function rarityOf(card: Card): 'COMMON' | 'RARE' | 'UNIQUE' | 'EXALTED' {
@@ -306,4 +319,9 @@ export function formatPercent(p: number, locale: string): string {
 export function formatPrecisePercent(p: number, locale: string): string {
   const safe = Number.isFinite(p) ? p : 0;
   return getPrecisePercentFormatter(locale).format(safe);
+}
+
+/** Collector number, or one derived from the reference like the renderer does. */
+export function collectorNumber(card: Card): string {
+  return collectorNumberOf(card);
 }

@@ -233,7 +233,7 @@ export class CardSearchStore {
     this.faction.set(faction);
     this.format.set(format);
     this.browse.set(nextBrowse);
-    if (initial) this.filters.set(initial);
+    if (initial) this.filters.set(this.sanitizeFilters(initial, source, nextBrowse));
     else if (changedSource || changedBrowse) this.filters.set(defaultFilters(source, format, nextBrowse));
     // The deck's format changed on the unified search tab: Frontier on or off, other filters kept.
     else if (changedFormat && source === 'all') this.filters.update((f) => ({ ...f, environment: defaultEnvironment(source, format) }));
@@ -254,8 +254,16 @@ export class CardSearchStore {
   }
 
   apply(filters: SearchFilters): void {
-    this.filters.set(filters);
+    this.filters.set(this.sanitizeFilters(filters, this.source(), this.browse()));
     this.restart();
+  }
+
+  /** In the editor's « Toutes les cartes » tab, alt-art filtering is hidden so stale session state cannot keep it active. */
+  private sanitizeFilters(filters: SearchFilters, source: CardSource, browse: boolean): SearchFilters {
+    if (!browse && source === 'all' && (filters.altArts !== 'off' || filters.promoSets.length > 0)) {
+      return { ...filters, altArts: 'off', promoSets: [] };
+    }
+    return filters;
   }
 
   patch(partial: Partial<SearchFilters>): void {

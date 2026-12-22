@@ -207,9 +207,11 @@ function cacFilterItemsByCostRelation(array $items, ?string $costRelation): arra
  */
 function cacFilterItemsByName(array $items, ?string $name): array
 {
-    if ($name === null || trim($name) === '') return $items;
+    if ($name === null) return $items;
+    $terms = acParseSearchTerms($name);
+    if ($terms === []) return $items;
 
-    return array_values(array_filter($items, static function ($it) use ($name): bool {
+    return array_values(array_filter($items, static function ($it) use ($terms): bool {
         if (!is_array($it)) return false;
         $haystacks = [];
         $rawName = $it['name'] ?? null;
@@ -245,7 +247,7 @@ function cacFilterItemsByName(array $items, ?string $name): array
                 }
             }
         }
-        return $haystacks !== [] && acSearchMatches(implode(' ', $haystacks), $name);
+        return $haystacks !== [] && acMatchesSearchTerms(implode(' ', $haystacks), $terms);
     }));
 }
 

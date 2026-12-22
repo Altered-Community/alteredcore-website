@@ -21,10 +21,10 @@ describe('heroArtSources & heroPortraitUrl', () => {
     expect(setImageUrl('')).toBe('');
     expect(setImageUrl('.')).toBe('');
     expect(setImageUrl('..')).toBe('');
-    expect(setBackgroundUrl('a/b')).toBe('assets/set-bg/a%2Fb.webp');
+    expect(setBackgroundUrl('a/b')).toBe('');
     expect(cardImageUrl('..')).toBe(cardBackUrl());
     expect(cardImageUrl('ALT_CORE_B_AX_01_C?x=1#y', 'fr')).toBe(
-      'https://cdn.alteredcore.org/cards/fr/CORE/ALT_CORE_B_AX_01_C%3Fx%3D1%23y.webp',
+      'https://cdn.alteredcore.org/cards/fr/CORE/ALT_CORE_B_AX_01_C%3FX%3D1%23Y.webp',
     );
     expect(heroPortraitUrl('..')).toBe('');
   });

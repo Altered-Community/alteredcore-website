@@ -10,7 +10,7 @@ import { AcButton } from '../../../ui/buttons';
 import { AcSegmented, type AcSegment } from '../../../ui/fields';
 import type { AltArtScope } from '../alt-art-picker/alt-art-picker.overlay';
 import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
-import { notEnoughCopies, printLabel, saveFailed } from '../alt-art-labels';
+import { notEnoughCopies, printLabel, saveFailed } from '../../shared/domain/alt-art-labels';
 
 /**
  * « Illustrations des jetons »: one illustration a token, « pour ce deck » (the deck's `altArtOverrides.tokens`, saved

@@ -311,76 +311,85 @@ ac-icon > :is(.fak, .fa-kit) {
   max-width: var(--ac-site-max-width);
 }
 
-/* Lightweight Bootstrap-compatible 12-column grid & utility classes for admin-authored CMS HTML.
+/* Lightweight Bootstrap-compatible 12-column grid & utility classes scoped to admin-authored CMS HTML.
+   Scoping under `ac-rich-content` prevents Bootstrap `.row > * { width: 100%; }` from colliding with
+   Angular component classes (e.g. `.bar-actions.row` in the deck editor).
    Uses Bootstrap's negative-margin + column-padding gutter model (not flex column-gap) so CMS/plugin
    stylesheets that override column percentages summing to 100% (e.g. 22.5% + 77.5% on Quick Rules)
    stay side-by-side instead of wrapping onto a second line. */
-.row {
-  --ac-gutter-x: var(--ac-space-6);
-  --ac-gutter-y: 0px;
-  display: flex;
-  flex-wrap: wrap;
-  margin-inline: calc(-0.5 * var(--ac-gutter-x));
-  row-gap: var(--ac-gutter-y);
-}
+ac-rich-content {
+  .row {
+    --ac-gutter-x: var(--ac-space-6);
+    --ac-gutter-y: 0px;
+    display: flex;
+    flex-wrap: wrap;
+    margin-inline: calc(-0.5 * var(--ac-gutter-x));
+    row-gap: var(--ac-gutter-y);
+  }
 
-.row > * {
-  flex-shrink: 0;
-  width: 100%;
-  max-width: 100%;
-  padding-inline: calc(0.5 * var(--ac-gutter-x));
-  min-width: 0;
-}
+  .row > * {
+    flex-shrink: 0;
+    width: 100%;
+    max-width: 100%;
+    padding-inline: calc(0.5 * var(--ac-gutter-x));
+    min-width: 0;
+  }
 
-.row.g-0 { --ac-gutter-x: 0px; --ac-gutter-y: 0px; }
-.row.g-1 { --ac-gutter-x: var(--ac-space-1); --ac-gutter-y: var(--ac-space-1); }
-.row.g-2 { --ac-gutter-x: var(--ac-space-2); --ac-gutter-y: var(--ac-space-2); }
-.row.g-3 { --ac-gutter-x: var(--ac-space-4); --ac-gutter-y: var(--ac-space-4); }
-.row.g-4 { --ac-gutter-x: var(--ac-space-6); --ac-gutter-y: var(--ac-space-6); }
-.row.gx-0 { --ac-gutter-x: 0px; }
-.row.gx-2 { --ac-gutter-x: var(--ac-space-2); }
-.row.gx-3 { --ac-gutter-x: var(--ac-space-4); }
-.row.gx-4 { --ac-gutter-x: var(--ac-space-6); }
-.row.gy-2 { --ac-gutter-y: var(--ac-space-2); }
-.row.gy-3 { --ac-gutter-y: var(--ac-space-4); }
-.row.gy-4 { --ac-gutter-y: var(--ac-space-6); }
+  .row.g-0 { --ac-gutter-x: 0px; --ac-gutter-y: 0px; }
+  .row.g-1 { --ac-gutter-x: var(--ac-space-1); --ac-gutter-y: var(--ac-space-1); }
+  .row.g-2 { --ac-gutter-x: var(--ac-space-2); --ac-gutter-y: var(--ac-space-2); }
+  .row.g-3 { --ac-gutter-x: var(--ac-space-4); --ac-gutter-y: var(--ac-space-4); }
+  .row.g-4 { --ac-gutter-x: var(--ac-space-6); --ac-gutter-y: var(--ac-space-6); }
+  .row.gx-0 { --ac-gutter-x: 0px; }
+  .row.gx-2 { --ac-gutter-x: var(--ac-space-2); }
+  .row.gx-3 { --ac-gutter-x: var(--ac-space-4); }
+  .row.gx-4 { --ac-gutter-x: var(--ac-space-6); }
+  .row.gy-2 { --ac-gutter-y: var(--ac-space-2); }
+  .row.gy-3 { --ac-gutter-y: var(--ac-space-4); }
+  .row.gy-4 { --ac-gutter-y: var(--ac-space-6); }
 
-.row > .col { flex: 1 0 0%; width: auto; }
-.row > .col-auto { flex: 0 0 auto; width: auto; }
+  .row > .col { flex: 1 0 0%; width: auto; }
+  .row > .col-auto { flex: 0 0 auto; width: auto; }
 
-$grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+  $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 
-@mixin col-base-rules {
-  @each $n in $grid-cols {
-    .col-#{$n} {
-      flex: 0 0 auto;
-      width: calc(#{$n} * 100% / 12);
+  @mixin col-base-rules {
+    @each $n in $grid-cols {
+      .col-#{$n} {
+        flex: 0 0 auto;
+        width: calc(#{$n} * 100% / 12);
+      }
     }
   }
-}
 
-@mixin col-rules($prefix) {
-  .row > .col-#{$prefix} {
-    flex: 1 0 0%;
-    width: auto;
-  }
-  .row > .col-#{$prefix}-auto {
-    flex: 0 0 auto;
-    width: auto;
-  }
-  @each $n in $grid-cols {
-    .col-#{$prefix}-#{$n} {
+  @mixin col-rules($prefix) {
+    .row > .col-#{$prefix} {
+      flex: 1 0 0%;
+      width: auto;
+    }
+    .row > .col-#{$prefix}-auto {
       flex: 0 0 auto;
-      width: calc(#{$n} * 100% / 12);
+      width: auto;
+    }
+    @each $n in $grid-cols {
+      .col-#{$prefix}-#{$n} {
+        flex: 0 0 auto;
+        width: calc(#{$n} * 100% / 12);
+      }
     }
   }
-}
 
-@include col-base-rules;
-@media (min-width: 768px) { @include col-rules(sm); }
-@media (min-width: 768px) { @include col-rules(md); }
-@media (min-width: 1200px) { @include col-rules(lg); }
-@media (min-width: 1200px) { @include col-rules(xl); }
+  @include col-base-rules;
+  @media (min-width: 768px) { @include col-rules(sm); }
+  @media (min-width: 768px) { @include col-rules(md); }
+  @media (min-width: 1200px) { @include col-rules(lg); }
+  @media (min-width: 1200px) { @include col-rules(xl); }
+
+  /* Mirrored plugin stylesheets (e.g. Quick Rules `.rules-toc`) set `top: 1.5rem`, which clips under the fixed site header. */
+  .rules-toc {
+    top: calc(var(--ac-sticky-top) + var(--ac-space-4));
+  }
+}
 
 .d-none { display: none; }
 .d-flex { display: flex; }
@@ -470,7 +479,7 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 .fw-bold { font-weight: 700; }
 .fs-5 { font-size: var(--ac-font-size-title-sm); }
 .small { font-size: var(--ac-font-size-small); }
-.lead { font-size: var(--ac-font-size-title); font-weight: 300; line-height: 1.5; }
+ac-rich-content .lead { font-size: var(--ac-font-size-title); font-weight: 300; line-height: 1.5; }
 .h1 { font: var(--ac-font-display); letter-spacing: var(--ac-letter-spacing-display); }
 .h2 { font: var(--ac-font-title); letter-spacing: var(--ac-letter-spacing-display); }
 .h3 { font-size: var(--ac-font-size-title-sm); font-weight: 800; line-height: 1.25; }
@@ -564,6 +573,10 @@ $grid-cols: (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 
 .cdk-overlay-pane.ac-overlay-pane--sheet {
   align-self: flex-end;
+}
+
+.cdk-overlay-pane.ac-overlay-pane--passthrough {
+  pointer-events: none;
 }
 
 /*

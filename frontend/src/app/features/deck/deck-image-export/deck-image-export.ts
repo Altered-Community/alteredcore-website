@@ -33,7 +33,7 @@ export class DeckImageExport {
       hint: $localize`:@@deck.image.copyHint:Pour le coller dans Discord ou ailleurs`,
       badge: $localize`:@@deck.image.default:Par défaut`,
     },
-    { id: 'save', icon: 'download', label: $localize`:@@deck.image.save:Enregistrer l’image`, hint: `${deckImageFileName(this.name())} · 2400 × 1260` },
+    { id: 'save', icon: 'download', label: $localize`:@@deck.image.save:Enregistrer l’image`, hint: `${deckImageFileName(this.name())} · 3600 × 1890` },
     { id: 'open', icon: 'external-link', label: $localize`:@@deck.image.open:Ouvrir dans un nouvel onglet` },
   ]);
 

@@ -100,6 +100,51 @@ const DARK_TEXT_MARKERS: readonly RegExp[] = [/#e8edf2\b/i, /#8899aa\b/i];
 
 const STYLE_TAG_RE = /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi;
 const SCRIPT_SPLIT_RE = /(<script\b[^>]*>[\s\S]*?<\/script>)/gi;
+const STYLE_OR_SCRIPT_SPLIT_RE = /(<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>)/gi;
+const INLINE_STYLE_ATTR_RE = /\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+const DARK_MODE_HOSTILE_COLOR_RE =
+  /^(?:#0{3}|#0{6}|black|rgb\(\s*0\s*,\s*0\s*,\s*0\s*\)|rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*1(?:\.0+)?\s*\)|#1155cc|#0000ee|#00e|#1a0dab|rgb\(\s*17\s*,\s*85\s*,\s*204\s*\)|rgb\(\s*0\s*,\s*0\s*,\s*238\s*\)|rgb\(\s*26\s*,\s*13\s*,\s*171\s*\))(?:\s*!important)?$/i;
+
+/**
+ * Strips inline dark-mode-hostile `color` declarations (e.g. Google Docs pastes such as pure black
+ * `#000000` body text or hardcoded dark link blue `#1155cc`) from HTML `style` attributes outside
+ * `<script>`/`<style>` blocks so body text and links inherit the active light/dark theme tokens
+ * (`--ac-color-text-2` / `--ac-color-link`) instead of losing contrast in dark mode.
+ */
+function stripDarkModeHostileInlineColors(html: string): string {
+  if (!html || !/\bstyle\s*=/i.test(html)) {
+    return html;
+  }
+  return html
+    .split(STYLE_OR_SCRIPT_SPLIT_RE)
+    .map((chunk, idx) => {
+      if (idx % 2 === 1) return chunk;
+      return chunk.replace(INLINE_STYLE_ATTR_RE, (full, dbl: string | undefined, sgl: string | undefined) => {
+        const quote = dbl !== undefined ? '"' : "'";
+        const rawStyle = dbl ?? sgl ?? '';
+        if (!/\bcolor\s*:/i.test(rawStyle)) return full;
+        let changed = false;
+        const kept: string[] = [];
+        for (const decl of rawStyle.split(';')) {
+          const trimmed = decl.trim();
+          if (!trimmed) continue;
+          const colon = trimmed.indexOf(':');
+          if (colon > 0) {
+            const prop = trimmed.slice(0, colon).trim().toLowerCase();
+            const val = trimmed.slice(colon + 1).trim();
+            if (prop === 'color' && DARK_MODE_HOSTILE_COLOR_RE.test(val)) {
+              changed = true;
+              continue;
+            }
+          }
+          kept.push(trimmed);
+        }
+        if (!changed) return full;
+        return kept.length > 0 ? `style=${quote}${kept.join('; ')};${quote}` : '';
+      });
+    })
+    .join('');
+}
 
 const activeRichHosts = new Set<HTMLElement>();
 const chartBindings = new WeakMap<ChartLike, SlotBinding[]>();
@@ -152,17 +197,21 @@ function remapLegacyDarkCss(css: string): string {
  * to semantic `--ac-cms-*` variables that follow the site's light and dark themes.
  */
 export function adaptLegacyDarkCmsHtml(html: string): CmsHtmlAdaptResult {
-  if (!html || !/<style\b/i.test(html)) {
+  if (!html) {
     return { html, adapted: false };
   }
+  const normalized = stripDarkModeHostileInlineColors(html);
+  if (!/<style\b/i.test(normalized)) {
+    return { html: normalized, adapted: false };
+  }
   let adapted = false;
-  let out = html.replace(STYLE_TAG_RE, (full, open: string, css: string, close: string) => {
+  let out = normalized.replace(STYLE_TAG_RE, (full, open: string, css: string, close: string) => {
     if (!isLegacyDarkCmsStyle(css)) return full;
     adapted = true;
     return `${open}${remapLegacyDarkCss(css)}${close}`;
   });
   if (!adapted) {
-    return { html, adapted: false };
+    return { html: normalized, adapted: false };
   }
   // Adapt inline overview-tab gold custom properties outside <script> bodies.
   out = out

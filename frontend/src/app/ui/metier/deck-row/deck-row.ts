@@ -5,10 +5,9 @@ import { AcStepper } from '../../buttons';
 import { AcBadge, rarityIcon } from '../../chips';
 import { AcIcon } from '../../icon';
 import { factionOfReference, isOutOfFactionReference, isUniqueReference } from '../card-art-urls';
-import { localizedText, rarityOf, type Card } from '../card-models';
+import { collectorNumber, localizedText, rarityOf, type Card } from '../card-models';
 import { echoText, richText } from '../card-text';
 import { factionName } from '../factions';
-import { collectorNumber } from '../unique-card/unique-layout';
 
 const BIOMES = [
   { key: 'forest', icon: biomeIconSrc('F'), label: $localize`:@@ui.terrain.forest:Forêt` },
@@ -45,12 +44,15 @@ export class AcDeckRow {
   readonly zoomable = input(false);
   /** Rules this line breaks (off-faction, too many copies, banned…): alert marker with the reasons. */
   readonly issues = input<readonly string[]>([]);
-  /** A warning that does not break a rule (an illustration used more times than owned): amber marker. */
+  /** A warning that does not break a rule (an illustration used more times than owned): amber brush marker. */
   readonly warning = input<string | null>(null);
+  /** Makes the warning marker a button emitting `warningClick` (e.g. to open the card's alt-art brush). */
+  readonly warningAction = input(false);
   /** Why the card cannot be added (`max` is 0), shown in place of the stepper. */
   readonly blockedReason = input<string | null>(null);
   readonly quantityChange = output<number>();
   readonly zoom = output<void>();
+  readonly warningClick = output<void>();
 
   protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
   protected readonly zoomLabel = computed(() => $localize`:@@ui.cardTile.zoom:Agrandir ${this.name()}:name:`);

@@ -1,12 +1,10 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
-import { isUniqueReference } from '../card-art-urls';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 import { localizedText, type Card } from '../card-models';
 import { AcStepper } from '../../buttons';
 import { AcIcon } from '../../icon';
-import { AcCardArt } from '../card-art/card-art';
-import { AcUniqueCard } from '../unique-card/unique-card';
+import { AcCardFace } from '../card-face/card-face';
 
 /**
  * A card of the deck board (« Aperçu »): its copies stacked, each one a few pixels lower, « ×n » from 2 copies. Editable:
@@ -15,7 +13,7 @@ import { AcUniqueCard } from '../unique-card/unique-card';
  */
 @Component({
   selector: 'ac-card-pile',
-  imports: [NgTemplateOutlet, AcCardArt, AcUniqueCard, AcStepper, AcIcon],
+  imports: [NgTemplateOutlet, AcCardFace, AcStepper, AcIcon],
   host: {
     role: 'listitem',
     '[class.zero]': 'quantity() === 0',
@@ -35,6 +33,8 @@ export class AcCardPile {
   readonly readonly = input(true);
   /** Why the line is not legal (the deck panel's tooltips). */
   readonly issues = input<readonly string[]>([]);
+  /** Non-blocking ownership warning (an alt art used more times than owned): highlights the brush button. */
+  readonly warning = input<string | null>(null);
   readonly quantityChange = output<number>();
   /** The card was clicked: the page opens it large. */
   readonly zoom = output<void>();
@@ -42,8 +42,8 @@ export class AcCardPile {
   readonly illustrations = input(false);
   readonly illustrate = output<void>();
 
-  protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
-  protected readonly unique = computed(() => isUniqueReference(this.card().reference));
+  protected readonly locale = cardLocale();
+  protected readonly name = computed(() => localizedText(this.card().name, this.locale) || this.card().reference);
   /** Front card print (`prints[0]` when provided, otherwise `card().reference`). */
   protected readonly frontReference = computed(() => this.prints()?.[0] ?? this.card().reference);
   /** Copies behind the front one (a pile at 0 shows one card). */
@@ -65,4 +65,8 @@ export class AcCardPile {
   protected readonly copiesLabel = computed(() => $localize`:@@ui.cardTile.copiesInDeck:Exemplaires de ${this.name()}:name: dans le deck`);
   protected readonly issueLabel = computed(() => this.issues().join(' · '));
   protected readonly illustrateLabel = computed(() => $localize`:@@ui.cardTile.illustrate:Choisir les illustrations de ${this.name()}:name:`);
+  protected readonly illustrateTitle = computed(() => {
+    const warn = this.warning();
+    return warn ? `${this.illustrateLabel()} — ${warn}` : this.illustrateLabel();
+  });
 }

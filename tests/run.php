@@ -44,7 +44,7 @@ sort($suites);
 // Keep core `tests` first, then alphabetical feature/frontend suites.
 $suites = array_values(array_unique(array_merge(['tests'], $suites)));
 
-$requiredExtensions = ['openssl', 'mbstring'];
+$requiredExtensions = ['openssl', 'mbstring', 'intl'];
 $missingExtensions  = array_values(array_filter(
     $requiredExtensions,
     static fn(string $ext): bool => !extension_loaded($ext)
@@ -62,7 +62,7 @@ if ($missingExtensions !== []) {
         fwrite(STDERR, "  Fix (Windows): enable them in php.ini, or run:\n");
         fwrite(STDERR, "    php -d extension_dir=\"{$extArg}\" {$dFlags} tests/run.php\n");
     } else {
-        fwrite(STDERR, "  Fix: install/enable php-openssl and php-mbstring (e.g. via php.ini or -d extension=...).\n");
+        fwrite(STDERR, "  Fix: install/enable php-openssl, php-mbstring, and php-intl (e.g. via php.ini or -d extension=...).\n");
     }
     exit(1);
 }

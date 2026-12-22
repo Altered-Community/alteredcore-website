@@ -3,7 +3,7 @@ import { FACTIONS, FACTION_NAMES, FACTION_TOKENS, HERO_SET_NAMES, type Faction }
 import { TierListStore } from '../../core/tier-list.store';
 import { AcSelect, AcTextValue, type AcOption } from '../../../../ui/fields';
 import { AcIcon } from '../../../../ui/icon';
-import { matchesSearch } from '../../../../core/text-search';
+import { parseSearchFilter } from '../../../../core/text-search';
 import { dragItems } from '../drag/drag-items';
 import { HeroDrag, POOL_LIST } from '../drag/hero-drag';
 import { HeroTile } from '../hero-tile/hero-tile';
@@ -51,12 +51,12 @@ export class HeroPool {
   ]);
 
   protected readonly visible = computed(() => {
-    const q = this.query();
+    const nameFilter = parseSearchFilter(this.query());
     const factions = this.factionFilter();
     const set = this.setFilter();
     return this.store
       .pool()
-      .filter((h) => (!factions.size || factions.has(h.faction)) && (!set || h.set === set) && (!q.trim() || matchesSearch(h.name, q)));
+      .filter((h) => (!factions.size || factions.has(h.faction)) && (!set || h.set === set) && (nameFilter.isEmpty || nameFilter.matches(h.name)));
   });
 
   /** The pool never shows a landing slot: its order is the natural one. */

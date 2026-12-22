@@ -1,22 +1,32 @@
-import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, linkedSignal, type OnDestroy } from '@angular/core';
-import { factionOfReference, setOfReference, uniqueArtSources } from '../card-art-urls';
-import { PEN_GLYPH, cardEffects, echoText, printedLength, richText } from '../card-text';
-import { FACTION_OPTIONS, localizedText, type Card } from '../card-models';
-import { EFFECT_Y, biomeVariants, collectorNumber, cqw, effectFontPx, qrModules, supportFontPx, typeLine, uniqueFrame } from './unique-layout';
-import { AcCardArt } from '../card-art/card-art';
-import { assetUrl } from '../../../core/asset-url';
-import { cardLocale } from '../../../core/i18n/locale.service';
-import { AcUniqueSnapshot } from './unique-snapshot';
+import { DOCUMENT } from '@angular/common';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  viewChild,
+  type OnDestroy,
+} from '@angular/core';
+import type { RenderedCardHandle } from '@ac/card-renderer/dom';
+import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { AcViewportLoader } from '../card-art/card-art';
+import { localizedText, type Card } from '../card-models';
+import { echoText, richText } from '../card-text';
+import { toCardRenderData } from '../rendered-card/card-render-data';
+import { AcCardSnapshot } from '../rendered-card/card-snapshot.service';
+import { mountRenderedCardStage, waitForRenderedCardReady } from '../rendered-card/rendered-card-stage';
 
-const ASSETS = assetUrl('assets/unique-card');
-const FACTIONS: readonly string[] = FACTION_OPTIONS.map((f) => f.code);
-const SET_LOGOS = ['ALIZE', 'BISE', 'CORE', 'COREKS', 'CYCLONE', 'DUSTER', 'EOLE', 'FUGUE'];
 const BIOMES = [
-  { key: 'forest', file: 'FOREST', label: $localize`:@@ui.terrain.forest:Forêt`, row: 'f' },
-  { key: 'mountain', file: 'MOUNTAIN', label: $localize`:@@ui.terrain.mountain:Montagne`, row: 'm' },
-  { key: 'ocean', file: 'OCEAN', label: $localize`:@@ui.terrain.ocean:Océan`, row: 'o' },
+  { key: 'forest', label: $localize`:@@ui.terrain.forest:Forêt` },
+  { key: 'mountain', label: $localize`:@@ui.terrain.mountain:Montagne` },
+  { key: 'ocean', label: $localize`:@@ui.terrain.ocean:Océan` },
 ] as const;
-const BADGE_FILE = { zero: 'ZERO', small: 'SMALL', normal: 'MID', best: 'BIG' } as const;
 
 /** Plain screen-reader summary of a Unique's stats and abilities (used via `aria-describedby` outside zoom buttons). */
 export function uniqueAccessibleSummary(card: Card): string {
@@ -40,19 +50,14 @@ export function uniqueAccessibleSummary(card: Card): string {
 }
 
 /**
- * A unique card drawn from its own data, laid out like the Altered site (Altered-Card-Renderer) with
- * its official frames, biome badges and fonts. Nobody publishes a rendered image per unique, only
- * the illustration shared by every unique of a printed card: the stats and effects differ.
+ * Unique card face powered by the unified `@alteredcore/card-renderer` engine (`renderCardElement`),
+ * wrapped with lazy on-demand PNG snapshotting (`AcCardSnapshot`) so right-click "Copy / Save image"
+ * stays instant across grids of Uniques.
  */
 @Component({
   selector: 'ac-unique-card',
-  imports: [AcCardArt],
   host: {
-    '[class.bravos]': "faction() === 'BR'",
-    '[attr.aria-hidden]': "decorative() ? 'true' : null",
-    '[style.--main-fs]': 'mainSize()',
-    '[style.--support-fs]': 'supportSize()',
-    '[style.--effect-y]': 'effectY()',
+    '[attr.aria-hidden]': "isDecorative() ? 'true' : null",
     '(pointerenter)': 'prepareSnapshot()',
     '(pointerdown)': 'prepareSnapshot()',
     '(contextmenu)': 'prepareSnapshot()',
@@ -62,100 +67,99 @@ export function uniqueAccessibleSummary(card: Card): string {
   styleUrl: './unique-card.scss',
 })
 export class AcUniqueCard implements OnDestroy {
+  private readonly doc = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
-  private readonly snapshots = inject(AcUniqueSnapshot);
+  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly snapshots = inject(AcCardSnapshot);
+  private readonly viewport = inject(AcViewportLoader);
+  private readonly stageHost = viewChild<ElementRef<HTMLElement>>('stageHost');
+
   readonly card = input.required<Card>();
+  readonly locale = input<string | null>(null);
+  readonly flavorText = input<string | null>(null);
   readonly eager = input(false);
-  /** True when nested inside an interactive `<button>` so inner roles (`list`/`listitem`/`img`) stay hidden from a11y trees. */
-  readonly decorative = input(false);
+  /** Enables background PNG snapshot capture for right-click "Copy image" (disable in pointer-events:none previews). */
+  readonly snapshotEnabled = input(true);
+  /** True when nested inside an interactive `<button>` so inner roles (`list`/`listitem`/`img`) stay hidden from a11y trees. Auto-detected when unset. */
+  readonly decorative = input<boolean | undefined>(undefined);
 
-  protected readonly pen = PEN_GLYPH;
-  protected readonly frame = computed(() => uniqueFrame(this.card()));
-  protected readonly faction = computed(() => {
-    const code = this.card().faction?.code ?? factionOfReference(this.card().reference);
-    return FACTIONS.includes(code) ? code : 'AX';
-  });
-  protected readonly swirlSrc = `${ASSETS}/logos/Altered-Swirl.svg`;
-  protected readonly frameSrc = computed(() => `${ASSETS}/frames/${this.faction()}_${this.frame()}.webp`);
-  protected readonly sources = computed(() => uniqueArtSources(this.card().reference, this.frame()));
-  protected readonly setLogo = computed(() => {
-    const set = setOfReference(this.card().reference);
-    return `${ASSETS}/logos/${SET_LOGOS.includes(set) ? set : 'Altered-Swirl'}.svg`;
-  });
-  protected readonly name = computed(() => localizedText(this.card().name, cardLocale()) || this.card().reference);
-  protected readonly type = computed(() => typeLine(this.card()));
-  protected readonly mainCostLabel = computed(() => $localize`:@@ui.uniqueCard.mainCost:Coût de main ${this.card().mainCost}:cost:`);
-  protected readonly reserveCostLabel = computed(() => $localize`:@@ui.uniqueCard.reserveCost:Coût de réserve ${this.card().recallCost}:cost:`);
-  protected readonly hasStats = computed(() => this.card().mainCost != null);
-  protected readonly biomes = computed(() => {
-    const c = this.card();
-    const p = c.displayPowers;
-    const values = [c.forestPower ?? p?.forest, c.mountainPower ?? p?.mountain, c.oceanPower ?? p?.ocean].map((v) => Number(v ?? 0));
-    const variants = biomeVariants(values);
-    return BIOMES.map((b, i) => ({
-      ...b,
-      value: values[i],
-      badge: `${ASSETS}/biomes/ALT_COMPONENT_${b.file}_${BADGE_FILE[variants[i]]}.svg`,
-    }));
+  protected readonly isDecorative = computed(() => {
+    const explicit = this.decorative();
+    if (explicit !== undefined) return explicit;
+    return Boolean(this.host.nativeElement.closest('button, a[href], [role="button"]'));
   });
 
-  protected readonly effects = computed(() => cardEffects(this.card()));
-  /** T3 / T4 have no support box: their text runs beside the QR code after two lines. */
-  protected readonly narrow = computed(() => this.frame() === 'T3' || this.frame() === 'T4');
-  protected readonly showSupport = computed(() => !this.narrow() && this.effects().echo.length > 0);
-  protected readonly mainSize = computed(() => {
-    const main = this.effects().main;
-    return `${cqw(effectFontPx(printedLength(main), main.length))}cqw`;
-  });
-  protected readonly supportSize = computed(() => `${cqw(supportFontPx(printedLength(this.effects().echo)))}cqw`);
-  protected readonly effectY = computed(() => `${EFFECT_Y[this.frame()]}%`);
-  protected safeScale(scale: number): number {
-    return Number.isFinite(scale) ? scale : 1;
-  }
-
-  /** `{number} · ` + ` {pen} {artist} · ` + `Altered Fan Content`, spaces kept (`elements.json`, infoLine). */
-  protected readonly foot = computed(() => {
-    const artist = this.card().artists?.[0]?.name ?? '';
-    return artist
-      ? { before: `${collectorNumber(this.card())} ·  `, artist: ` ${artist}`, after: ' · Altered Fan Content' }
-      : { before: `${collectorNumber(this.card())} · `, artist: '', after: 'Altered Fan Content' };
-  });
-
-  /**
-   * Printed QR code: the unique's reference, error correction M, no quiet zone (as the site).
-   * Modules are cached per reference and drawn as horizontal runs, not one rect per module.
-   */
-  protected readonly qr = computed(() => qrModules(this.card().reference));
-
-  /**
-   * PNG of the whole face, laid transparent over it: right-click (long press on touch) "Copy image" / "Save image"
-   * then gives the card, not its illustration alone. Drawn on demand (pointer resting on the card, or a touch),
-   * since a grid shows dozens of uniques and most are never copied.
-   */
-  /** What the face prints: a card whose effect arrives later is drawn again. */
-  private readonly snapshotKey = computed(() =>
-    JSON.stringify([
-      cardLocale(),
-      this.card().reference,
-      this.faction(),
-      this.name(),
-      this.type(),
-      this.card().mainCost,
-      this.card().recallCost,
-      this.biomes().map((b) => b.value),
-      this.effects(),
-      this.frame(),
-      this.foot(),
-    ]),
+  private readonly effectiveLocale = computed(() => this.locale() ?? cardLocale());
+  private readonly renderData = computed(() =>
+    toCardRenderData(this.card(), this.effectiveLocale(), {
+      fallbackLocale: uiLocale(),
+      flavorText: this.flavorText(),
+      forceUnique: true,
+    }),
   );
+
+  /** Structural render key: avoids tearing down and remounting the stage for equivalent card payloads. */
+  private readonly renderKey = computed(() =>
+    JSON.stringify([this.effectiveLocale(), this.eager(), this.renderData()]),
+  );
+
+  /** Derived directly from `renderData()` so set/community/imageVersion updates invalidate cached snapshots. */
+  private readonly snapshotKey = computed(() => JSON.stringify(['unique', this.effectiveLocale(), this.renderData()]));
+
   protected readonly snapshot = linkedSignal<string, string | null>({ source: this.snapshotKey, computation: () => null });
+  private activeHandle: RenderedCardHandle | null = null;
+  private activeRenderKey: string | null = null;
+  private activeStageEl: HTMLElement | null = null;
+  private activeArtStatus: 'loaded' | 'fallback' | null = null;
+  private snapshotRequested = false;
   private acquiredKey: string | null = null;
   private drawingKey: string | null = null;
-  private observer?: IntersectionObserver;
+  private observing = false;
   private destroyed = false;
 
   constructor() {
+    effect(() => {
+      const container = this.stageHost()?.nativeElement;
+      const key = this.renderKey();
+      const data = this.renderData();
+      const locale = this.effectiveLocale();
+      const eager = this.eager();
+
+      if (!container) return;
+      if (this.activeHandle && this.activeRenderKey === key && this.activeStageEl === container) {
+        return;
+      }
+
+      this.activeHandle?.cleanup();
+      this.activeHandle = null;
+      this.activeArtStatus = null;
+      this.snapshotRequested = false;
+
+      const handle = mountRenderedCardStage(container, this.doc, this.bootstrap, data, {
+        locale,
+        eager,
+        onArtStatus: (status) => {
+          if (this.activeHandle !== handle) return;
+          this.activeArtStatus = status;
+          if (status === 'loaded' && this.snapshotRequested && !this.destroyed && this.snapshotEnabled()) {
+            this.prepareSnapshot();
+          }
+        },
+      });
+      this.activeHandle = handle;
+      this.activeRenderKey = key;
+      this.activeStageEl = container;
+
+      if (eager && this.snapshotEnabled()) {
+        void handle.ready.then(() => {
+          if (!this.destroyed && this.activeHandle === handle && this.eager() && this.snapshotEnabled()) {
+            this.prepareSnapshot();
+          }
+        });
+      }
+    });
+
     effect((onCleanup) => {
       const key = this.snapshotKey();
       onCleanup(() => {
@@ -168,33 +172,22 @@ export class AcUniqueCard implements OnDestroy {
 
     afterNextRender(
       () => {
-        const node = this.host.nativeElement;
-        if (typeof IntersectionObserver !== 'undefined') {
-          this.observer = new IntersectionObserver(
-            (entries) => {
-              if (!entries.some((e) => e.isIntersecting)) return;
-              this.snapshots.preload?.();
-              if (this.eager()) this.prepareSnapshot();
-              this.observer?.disconnect();
-              this.observer = undefined;
-            },
-            { rootMargin: '120px' },
-          );
-          this.observer.observe(node);
-        }
-        const art = node.querySelector<HTMLImageElement>('ac-card-art img');
-        if (art && this.eager()) {
-          const onLoad = () => {
-            if (!this.destroyed && this.eager()) this.prepareSnapshot();
-          };
-          art.addEventListener('load', onLoad, { once: true });
-        }
+        if (!this.snapshotEnabled()) return;
+        this.observing = true;
+        this.viewport.observe(this.host.nativeElement, () => {
+          this.observing = false;
+          if (!this.snapshotEnabled()) return;
+          this.snapshots.preload?.();
+          if (this.eager()) this.prepareSnapshot();
+        });
       },
       { injector: this.injector },
     );
   }
 
   protected prepareSnapshot(): void {
+    if (!this.snapshotEnabled()) return;
+    this.snapshotRequested = true;
     const key = this.snapshotKey();
     if (this.snapshot() || this.drawingKey === key) return;
     this.snapshots.preload?.();
@@ -203,42 +196,41 @@ export class AcUniqueCard implements OnDestroy {
 
   /** Renders the full card face to a PNG Blob (for explicit "Copy image" buttons). */
   async captureBlob(): Promise<Blob | null> {
-    if (this.destroyed) return null;
-    const node = this.host.nativeElement;
-    if (!node.isConnected) return null;
-    const art = node.querySelector<HTMLImageElement>('ac-card-art img');
-    if (art && !art.complete) {
-      await new Promise<void>((resolve) => {
-        const done = () => resolve();
-        art.addEventListener('load', done, { once: true });
-        art.addEventListener('error', done, { once: true });
-      });
-    }
-    if (this.destroyed || !node.isConnected) return null;
-    if (document.fonts?.ready) await document.fonts.ready;
-    if (this.destroyed || !node.isConnected) return null;
+    if (this.destroyed || !this.activeHandle) return null;
+    const handle = this.activeHandle;
+    const el = handle.element;
     const key = this.snapshotKey();
-    return this.snapshots.snapshotBlob(key, node);
+    const isAlive = () => !this.destroyed && this.activeHandle === handle && el.isConnected;
+    if (!isAlive()) return null;
+    if (!(await waitForRenderedCardReady(handle, this.doc, this.bootstrap, isAlive))) {
+      return null;
+    }
+    return this.snapshots.snapshotBlob(key, el);
   }
 
   private async drawSnapshot(): Promise<void> {
-    if (this.destroyed) return;
+    if (this.destroyed || !this.activeHandle || !this.snapshotEnabled()) return;
+    if (this.activeArtStatus === 'fallback') return;
+    const handle = this.activeHandle;
+    const el = handle.element;
     const key = this.snapshotKey();
     if (this.drawingKey === key) return;
     const node = this.host.nativeElement;
-    if (!node.isConnected) return;
-    const art = node.querySelector<HTMLImageElement>('ac-card-art img');
-    // The illustration must be there, or the image would be a frame on grey.
-    if (!art?.complete || !art.naturalWidth) return;
+    if (!node.isConnected || !el.isConnected) return;
+    // Wait until real illustration art has resolved (avoid baking a frame on grey or logo fallback).
+    const art = el.querySelector<HTMLImageElement>('.ac-card-art-img');
+    if (this.activeArtStatus !== 'loaded' && (!art?.complete || !art.naturalWidth)) return;
     this.drawingKey = key;
     try {
-      if (document.fonts?.ready) await document.fonts.ready;
-      if (this.destroyed || !node.isConnected || key !== this.snapshotKey()) return;
+      if (this.doc.fonts?.ready) await this.doc.fonts.ready;
+      const isAlive = () => !this.destroyed && this.activeHandle === handle && el.isConnected && key === this.snapshotKey();
+      if (!isAlive()) return;
+      handle.relayout();
       this.snapshots.acquire(key);
       let kept = false;
       try {
-        const url = await this.snapshots.snapshot(key, node);
-        if (!this.destroyed && node.isConnected && url && key === this.snapshotKey()) {
+        const url = await this.snapshots.snapshot(key, el);
+        if (isAlive() && url) {
           const prev = this.acquiredKey;
           this.acquiredKey = key;
           kept = true;
@@ -255,8 +247,12 @@ export class AcUniqueCard implements OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
-    this.observer?.disconnect();
-    this.observer = undefined;
+    if (this.observing) {
+      this.observing = false;
+      this.viewport.unobserve(this.host.nativeElement);
+    }
+    this.activeHandle?.cleanup();
+    this.activeHandle = null;
     if (this.acquiredKey) {
       const key = this.acquiredKey;
       this.acquiredKey = null;

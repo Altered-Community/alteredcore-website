@@ -1,20 +1,20 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { _getFocusedElementPierceShadowDom } from '@angular/cdk/platform';
 import { Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, viewChild } from '@angular/core';
+import { uniqueAccessibleSummary } from '../unique-card/unique-card';
 import { isUniqueReference } from '../card-art-urls';
 import { localizedText, type Card } from '../card-models';
 import { AcCardAdd, AcStepper } from '../../buttons';
 import { AcBadge } from '../../chips';
 import { AcIcon } from '../../icon';
-import { AcCardArt } from '../card-art/card-art';
-import { AcUniqueCard, uniqueAccessibleSummary } from '../unique-card/unique-card';
+import { AcCardFace } from '../card-face/card-face';
 import { nextId } from '../../fields/value-accessor';
 import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
 
 /** Search / preview / consultation tile — ac-card-tile (DS-Metier). */
 @Component({
   selector: 'ac-card-tile',
-  imports: [NgTemplateOutlet, AcCardArt, AcCardAdd, AcStepper, AcUniqueCard, AcBadge, AcIcon],
+  imports: [NgTemplateOutlet, AcCardFace, AcCardAdd, AcStepper, AcBadge, AcIcon],
   host: { role: 'article', '[attr.aria-label]': 'name()', '[class.has-copies]': 'quantity() > 0' },
   templateUrl: './card-tile.html',
   styleUrl: './card-tile.scss',
@@ -42,6 +42,8 @@ export class AcCardTile {
   readonly zoom = output<void>();
   /** Brush over the visual (a card with several illustrations, in an editable deck): emits `illustrate`. */
   readonly illustrations = input(false);
+  /** Non-blocking ownership warning (an alt art used more times than owned): highlights the brush button. */
+  readonly warning = input<string | null>(null);
   readonly illustrate = output<void>();
 
   protected readonly blockedShort = $localize`:@@ui.deckRow.blocked:Interdite`;
@@ -51,6 +53,10 @@ export class AcCardTile {
   );
   protected readonly zoomLabel = computed(() => $localize`:@@ui.cardTile.zoom:Agrandir ${this.name()}:name:`);
   protected readonly illustrateLabel = computed(() => $localize`:@@ui.cardTile.illustrate:Choisir les illustrations de ${this.name()}:name:`);
+  protected readonly illustrateTitle = computed(() => {
+    const warn = this.warning();
+    return warn ? `${this.illustrateLabel()} — ${warn}` : this.illustrateLabel();
+  });
   protected readonly addLabel = computed(() =>
     this.target() === 'collection'
       ? $localize`:@@ui.cardTile.addToCollection:Ajouter ${this.name()}:name: à la collection physique`
@@ -68,14 +74,15 @@ export class AcCardTile {
       ? $localize`:@@ui.cardTile.quantityOne:${n}:count: exemplaire`
       : $localize`:@@ui.cardTile.quantity:${n}:count: exemplaires`;
   });
-  private readonly uniqueCard = viewChild(AcUniqueCard);
+  private readonly cardFace = viewChild(AcCardFace);
+  protected readonly locale = cardLocale();
   protected readonly unique = computed(() => isUniqueReference(this.card().reference));
   protected readonly summaryId = nextId('ac-tile-desc');
   protected readonly uniqueSummary = computed(() => (this.unique() && this.zoomable() ? uniqueAccessibleSummary(this.card()) : ''));
 
-  /** Captures the rendered Unique card face as a PNG blob (returns null for non-uniques or render failure). */
+  /** Captures the rendered Unique, live fallback, or printed card face as a PNG blob (returns null on render failure). */
   captureUniqueBlob(): Promise<Blob | null> {
-    return this.uniqueCard()?.captureBlob() ?? Promise.resolve(null);
+    return this.cardFace()?.captureBlob() ?? Promise.resolve(null);
   }
 
   /**

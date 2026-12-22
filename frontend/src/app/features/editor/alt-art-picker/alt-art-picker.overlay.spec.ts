@@ -83,10 +83,53 @@ describe('AltArtPickerOverlay', () => {
     const alert = el.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain(`${ALT} (2/1)`);
 
-    // 1-slot family caps displayed keys to 1 (WND-027).
+    // 1-slot family caps displayed keys to 1, sets --ac-keys-count: 1, and renders Choose/Selected labels (WND-027).
     choiceSig.set(makeChoice(1));
     fixture.detectChanges();
-    const cappedKeys = el.querySelectorAll('li.print')[0].querySelectorAll('button.ac-key');
+    const firstPrint = el.querySelectorAll('li.print')[0];
+    const secondPrint = el.querySelectorAll('li.print')[1];
+    expect(firstPrint.querySelector<HTMLElement>('.ac-keys')?.style.getPropertyValue('--ac-keys-count')).toBe('1');
+    const cappedKeys = firstPrint.querySelectorAll('button.ac-key');
     expect(cappedKeys).toHaveLength(1);
+    expect(cappedKeys[0].textContent?.trim()).toBe('Choisie');
+    expect(secondPrint.querySelector('button.ac-key')?.textContent?.trim()).toBe('Choisir');
+    expect(el.querySelector('#alt-art-picker-hint')?.textContent?.trim()).toBe('Choisissez l’illustration de cette carte');
+    expect(el.querySelector('.summary')?.textContent?.trim()).toBe('Le deck utilise l’illustration choisie.');
+  });
+
+  it('shows a non-blocking shortfall notice when the deck currently uses an unowned illustration and clears it once fixed', () => {
+    const unownedChoice: AltArtChoice = {
+      family: { familyId: 521, faction: 'LY', rarity: 'R' },
+      options: {
+        options: [
+          { reference: BASE, ownedQuantity: null },
+          { reference: ALT, ownedQuantity: 0 },
+        ],
+        slots: [1, 2, 3].map((slotIndex) => ({ slotIndex, reference: BASE })),
+      },
+    };
+    const prints = signal<readonly string[]>([BASE, ALT]);
+    const data: AltArtPickerData = {
+      choice: () => unownedChoice,
+      prints,
+      cards: () => [BASE, ALT, BASE],
+      copies: () => prints(),
+      pinned: () => true,
+      setCards: () => new Subject<void>(),
+      reset: vi.fn(),
+    };
+    const ref = new AcOverlayRef<void, AltArtPickerData>(data);
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: AcOverlayRef, useValue: ref }],
+    });
+    const fixture = TestBed.createComponent(AltArtPickerOverlay);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.shortfall')?.textContent).toContain('Board Game Arena');
+
+    prints.set([BASE, BASE]);
+    fixture.detectChanges();
+    expect(el.querySelector('.shortfall')).toBeNull();
   });
 });

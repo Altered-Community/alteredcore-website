@@ -34,32 +34,66 @@ export function uniqueNeedsPrintedEffect(card: Card): boolean {
   return isUniqueReference(card.reference) && !localizedText(card.mainEffect, cardLocale()) && !echoText(card.echoEffect);
 }
 
+/** True when a card line lacks metadata or Expert/printed effect text needed for grouping or live rendering. */
+export function cardNeedsHydration(card: Card): boolean {
+  if (uniqueNeedsPrintedEffect(card)) return true;
+  if (isUniqueReference(card.reference)) return false;
+  const locale = cardLocale();
+  const name = localizedText(card.name, locale).trim();
+  const missingName = !name || name.toUpperCase() === card.reference.trim().toUpperCase();
+  const missingType = !card.cardType?.reference;
+  const missingEffects = !localizedText(card.mainEffect, locale) && !echoText(card.echoEffect);
+  return missingName || missingType || missingEffects;
+}
+
 /**
- * Fills the face `ac-unique-card` draws from a cards API payload, without replacing stats or text
- * the deck line already has.
+ * Fills a card's metadata and Expert/printed face from a catalog payload, replacing reference-only
+ * placeholder names and filling missing types, stats, community image flags, and effect texts.
  */
-export function mergeUniqueFace(current: Card, full: Card): Card {
+export function mergeCardFace(current: Card, full: Card): Card {
+  const locale = cardLocale();
+  const curName = localizedText(current.name, locale).trim();
+  const hasRealName = curName !== '' && curName.toUpperCase() !== current.reference.trim().toUpperCase();
   return {
     ...current,
-    name: localizedText(current.name, cardLocale()) ? current.name : full.name ?? current.name,
+    name: hasRealName ? current.name : full.name ?? current.name,
     faction: current.faction ?? full.faction,
     rarity: current.rarity ?? full.rarity,
-    cardType: localizedText(current.cardType?.name, cardLocale()) ? current.cardType : full.cardType ?? current.cardType,
+    cardType:
+      current.cardType?.reference && localizedText(current.cardType.name, locale)
+        ? current.cardType
+        : current.cardType?.reference
+          ? { ...full.cardType, ...current.cardType, name: full.cardType?.name ?? current.cardType.name }
+          : full.cardType ?? current.cardType,
     cardSubTypes: current.cardSubTypes?.length ? current.cardSubTypes : full.cardSubTypes,
     mainCost: current.mainCost ?? full.mainCost,
     recallCost: current.recallCost ?? full.recallCost,
+    displayCosts: current.displayCosts ?? full.displayCosts,
     forestPower: current.forestPower ?? full.forestPower,
     mountainPower: current.mountainPower ?? full.mountainPower,
     oceanPower: current.oceanPower ?? full.oceanPower,
-    mainEffect: localizedText(current.mainEffect, cardLocale()) ? current.mainEffect : full.mainEffect,
+    displayPowers: current.displayPowers ?? full.displayPowers,
+    reserve: current.reserve ?? full.reserve,
+    permanent: current.permanent ?? full.permanent,
+    mainEffect: localizedText(current.mainEffect, locale) ? current.mainEffect : full.mainEffect,
     echoEffect: echoText(current.echoEffect) ? current.echoEffect : full.echoEffect,
     collectorNumberFormatedId: current.collectorNumberFormatedId || full.collectorNumberFormatedId,
     artists: current.artists?.length ? current.artists : full.artists,
     set: current.set ?? full.set,
     transfuge: current.transfuge ?? full.transfuge,
+    hasCommunityImages: current.hasCommunityImages ?? full.hasCommunityImages,
+    imageVersion: current.imageVersion || full.imageVersion,
     isBanned: current.isBanned ?? full.isBanned,
     isSuspended: current.isSuspended ?? full.isSuspended,
   };
+}
+
+/**
+ * Fills the face `ac-unique-card` draws from a cards API payload, without replacing stats or text
+ * the deck line already has.
+ */
+export function mergeUniqueFace(current: Card, full: Card): Card {
+  return mergeCardFace(current, full);
 }
 
 export function cardToLine(card: Card, quantity: number): DeckCardLine {

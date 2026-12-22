@@ -44,7 +44,7 @@
         />
       } @else {
         <h1 class="name" [class.long]="long()" [title]="deck.name()">{{ deck.name() }}</h1>
-        @if (editable() && !reduced()) {
+        @if (editable()) {
           <button class="rename-button" acIconButton="pencil" variant="ghost" size="sm" [iconSize]="15" [ariaLabel]="labels.rename" (click)="startRename()"></button>
         }
       }
@@ -67,7 +67,7 @@
       </span>
       <span class="badges">
         <ng-container [ngTemplateOutlet]="legalityBadge" />
-        @if (deck.isDraft() && !editable() && deck.owned() && !deck.isGuest()) {
+        @if (deck.isDraft() && deck.owned() && !deck.isGuest()) {
           <ac-badge tone="neutral" i18n="@@ui.deckCard.draft">Archivé</ac-badge>
         }
         <ac-badge tone="neutral" [icon]="deck.isPublic() ? 'eye' : 'lock'">{{ deck.isPublic() ? labels.public : labels.private }}</ac-badge>
@@ -103,7 +103,7 @@
         <ng-container i18n="@@deck.bar.totalBadge">{deck.total(), plural, =1 {1 carte} other {{{ deck.total() }} cartes}}</ng-container>
       }
     </ac-badge>
-    <ac-rarity-limits [limits]="rarityLimits()" [commons]="deck.stats().rarity.C" />
+    <ac-rarity-limits [limits]="deck.rarityLimits()" [counts]="deck.stats().rarity" />
   </span>
 }
 <span class="sep" aria-hidden="true"></span>
@@ -112,9 +112,9 @@
     <span class="ac-text-overline power" i18n="@@deck.bar.power">Puissance totale</span>
   }
   <ac-terrain-totals [totals]="deck.stats().terrain" />
-  @if (!reduced() && rarityLimits().length) {
+  @if (!reduced()) {
     <span class="ac-text-overline" i18n="@@deck.bar.rarities">Raretés</span>
-    <ac-rarity-limits [limits]="rarityLimits()" [commons]="deck.stats().rarity.C" />
+    <ac-rarity-limits [limits]="deck.rarityLimits()" [counts]="deck.stats().rarity" />
   }
 </div>
 @if (reduced()) {
