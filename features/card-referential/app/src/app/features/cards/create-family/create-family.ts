@@ -5,6 +5,7 @@ import { DEFAULT_ART_CONFIG, type CardRenderInput } from '../../../core/card-ren
 import {
   CARD_LOCALES,
   composeEffectTexts,
+  isValidEchoLine,
   localizedValue,
   type CardLocale,
   type EffectLineInput,
@@ -71,6 +72,7 @@ export class CreateFamily {
   protected readonly lines = signal<DraftEffectLine[]>([]);
   protected readonly reason = signal('');
   private nextLineUid = 1;
+  private defaultEchoTriggerPromise?: Promise<PickedFragment | null>;
 
   protected readonly setsOrdered = computed(() => {
     const all = this.store.sortedSets();
@@ -161,12 +163,49 @@ export class CreateFamily {
   protected readonly hasEchoLine = computed(() => this.lines().some((l) => l.slot === 'ECHO_EFFECT'));
   protected readonly echoLimitTitle = $localize`:@@effects.echoLimitHint:Une carte ne peut avoir qu’un seul effet de soutien.`;
 
+  private loadDefaultEchoTrigger(): Promise<PickedFragment | null> {
+    if (!this.defaultEchoTriggerPromise) {
+      this.defaultEchoTriggerPromise = (async () => {
+        try {
+          if (typeof this.api.searchEffectFragments !== 'function') return null;
+          const res = await this.api.searchEffectFragments({
+            type: 'Trigger',
+            slot: 'ECHO_EFFECT',
+            page: 1,
+            pageSize: 1,
+          });
+          const item = res.items?.[0];
+          if (!item) return null;
+          return {
+            id: item.idGd,
+            type: item.type,
+            slot: item.slot,
+            keywordReference: item.keywordReference,
+            text: item.text,
+          };
+        } catch {
+          return null;
+        }
+      })();
+    }
+    return this.defaultEchoTriggerPromise;
+  }
+
   protected addLine(slot: 'MAIN_EFFECT' | 'ECHO_EFFECT'): void {
     if (slot === 'ECHO_EFFECT' && this.hasEchoLine()) return;
+    const uid = this.nextLineUid++;
     this.lines.update((cur) => [
       ...cur,
-      { uid: this.nextLineUid++, slot, trigger: null, condition: null, output: null },
+      { uid, slot, trigger: null, condition: null, output: null },
     ]);
+    if (slot === 'ECHO_EFFECT') {
+      void this.loadDefaultEchoTrigger().then((trig) => {
+        if (!trig) return;
+        this.lines.update((cur) =>
+          cur.map((l) => (l.uid === uid && l.slot === 'ECHO_EFFECT' && !l.trigger ? { ...l, trigger: trig } : l)),
+        );
+      });
+    }
   }
 
   protected setLineFragment(uid: number, part: 'trigger' | 'condition' | 'output', val: PickedFragment | null): void {
@@ -206,10 +245,17 @@ export class CreateFamily {
     const linesPayload: EffectLineInput[] = [];
     for (const l of this.lines()) {
       if (!l.trigger && !l.condition && !l.output) continue;
+      if (l.slot === 'ECHO_EFFECT' && !isValidEchoLine(l)) {
+        this.error.set(
+          $localize`:@@forge.echoTriggerRequired:Une capacité de Soutien / Écho nécessite un déclencheur Écho ({D} ou {I}).`,
+        );
+        return;
+      }
       linesPayload.push({
         triggerId: l.trigger?.id ?? null,
         conditionId: l.condition?.id ?? null,
         effectId: l.output?.id ?? null,
+        slot: l.slot,
       });
     }
 
