@@ -108,8 +108,11 @@
           } @else {
             <span i18n="@@cardZoom.inDeck">Dans le deck</span>
           }
-          <ac-stepper appearance="box" [label]="name()" [itemName]="name()" [value]="quantity()" [max]="q.max" (valueChange)="setQuantity($event)" />
+          <ac-stepper appearance="box" [label]="name()" [itemName]="name()" [value]="quantity()" [max]="q.max" [issue]="q.issue?.() ?? ''" (valueChange)="setQuantity($event)" />
         </div>
+        @if (q.issue?.(); as issue) {
+          <p class="qty-issue" aria-hidden="true">{{ issue }}</p>
+        }
       }
       @if (data().illustrations) {
         <button type="button" acButton variant="secondary" icon="brush" [fullWidth]="true" aria-haspopup="dialog" (click)="chooseIllustrations()" i18n="@@cardZoom.chooseIllustrations">Choisir les illustrations</button>

@@ -7,11 +7,12 @@ import { AuthSession } from '../../../core/auth/auth.service';
 import { CardCatalogService } from './card-catalog.service';
 import { DeckAutosaveQueue } from './deck-autosave-queue';
 import { DeckCreateFailurePrompt } from './deck-create-failure';
-import { UNKNOWN_LEGALITY, legalityFromApi, type DeckLegality } from './deck-legality';
+import { legalityFromApi, UNKNOWN_LEGALITY, type DeckLegality } from './deck-legality';
 import { DeckPrintModel, heroLine, heroPins, plainHero } from './deck-print-model';
-import { deckWriteCards, familyOf, printKey } from './deck-prints';
+import { deckWriteCards, printKey } from './deck-prints';
+import { cardIssues, deckProblems, guestLegality } from './deck-problems';
 import { typeOf } from './deck-rules';
-import { isNonDeckableCard, maxCopiesFor, rarityLimits as computeRarityLimits } from './format-rules';
+import { isNonDeckableCard, maxAddable, rarityLimits as computeRarityLimits } from './format-rules';
 import { FormatsService } from './formats.service';
 import { authorOf, cardToLine, deckStats, groupLines, heroOf, isHeroLine, lineToCard, mergeUniqueFace, uniqueNeedsPrintedEffect } from './deck-view';
 import { DecksApiService } from './decks-api.service';
@@ -155,8 +156,17 @@ export class DeckStore {
   readonly rules = computed(() => this.formats.rulesFor(this.format()));
   /** `legal` / `errors` / `legalityDetail` of the decks API's last answer (GET, or the answer to the last save). */
   private readonly apiLegality = signal<DeckLegality | null>(null);
-  /** The decks API's verdict; `unknown` for a guest deck or before the API has validated the deck. */
-  readonly legality = computed<DeckLegality>(() => this.apiLegality() ?? UNKNOWN_LEGALITY);
+  /** What the editor can tell by itself of the deck's legality (`deck-problems.ts`). */
+  private readonly problems = computed(() => deckProblems(this.lines(), this.hero(), this.rules()));
+  /**
+   * The decks API's verdict; `unknown` before the API has validated the deck. A guest deck, which it never validates,
+   * has the editor's.
+   */
+  readonly legality = computed<DeckLegality>(
+    () => this.apiLegality() ?? (this.isGuest() && this.rules() ? guestLegality(this.problems(), this.rules()) : UNKNOWN_LEGALITY),
+  );
+  /** The legality problems of each card, by `printKey`: every card behind a problem has it, whatever the rule. */
+  readonly cardIssues = computed(() => cardIssues(this.problems(), this.apiLegality() ?? UNKNOWN_LEGALITY, !!this.rules()));
   readonly groups = computed(() => groupLines(this.lines()));
   readonly stats = computed(() => deckStats(this.lines()));
   /** Rares, Exalteds and Uniques against the active format's caps. */
@@ -228,22 +238,9 @@ export class DeckStore {
     return this.lines().reduce((n, l) => (l.card.reference !== except && printKey(l.card.reference) === key ? n + l.quantity : n), 0);
   }
 
-  /**
-   * Copies `card`'s card (family + rarity, all its prints) can have: the format's caps (`GET /api/formats`), its family
-   * sharing `maxCopiesPerName` with its other rarities in the deck.
-   */
+  /** Copies `card`'s card (family + rarity, all its prints) can have: past the format's copy limits, the deck is marked illegal. */
   familyCap(card: Card): number {
-    const rules = this.rules();
-    const cap = maxCopiesFor(card, rules);
-    const perName = rules?.limits.maxCopiesPerName ?? null;
-    const family = familyOf(card.reference);
-    if (!cap || perName === null || !family || typeOf(card) === 'HERO') return cap;
-    const key = printKey(card.reference);
-    const otherRarities = this.lines().reduce(
-      (n, l) => (familyOf(l.card.reference) === family && printKey(l.card.reference) !== key ? n + l.quantity : n),
-      0,
-    );
-    return Math.max(0, Math.min(cap, perName - otherRarities));
+    return maxAddable(card, this.rules());
   }
 
   /** Copies of this print the editor lets the player have: its card's cap less its other prints, never under its copies. */

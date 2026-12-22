@@ -153,6 +153,7 @@ describe('EditorPage', () => {
             hero,
             heroArt: computed(() => (hero() ? ['/art/sierra.webp'] : null)),
             legality: signal<DeckLegality>(UNKNOWN_LEGALITY),
+            cardIssues: () => new Map(),
             lines,
             pins,
             pinsOf: (c: Pick<Card, 'reference'>) => pins().get(printKey(c.reference)) ?? [],

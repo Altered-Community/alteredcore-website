@@ -7,6 +7,7 @@ import { FavoritesService } from '../../shared/domain/favorites.service';
 import { DECK_ALT_ARTS } from '../deck-alt-arts';
 import type { Card } from '../../shared/domain/models';
 import { DeckStore } from '../../shared/domain/deck-store';
+import { cardIssueOf, lineIssues } from '../deck-legality';
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 
 /** « Aperçu » / « Cartes »: count line, « Tout replier », one section per type with tiles. */
@@ -30,6 +31,8 @@ export class DeckPreview {
     collapseAll: $localize`:@@editor.preview.collapseAll:Tout replier`,
   };
   protected readonly closed = signal(new Set<string>());
+  protected readonly issues = computed(() => lineIssues(this.deck));
+  protected readonly noIssues: readonly string[] = [];
   protected readonly allClosed = computed(() => this.deck.groups().length > 0 && this.deck.groups().every((g) => this.closed().has(g.id)));
 
   setOpen(id: string, open: boolean): void {
@@ -50,6 +53,7 @@ export class DeckPreview {
             value: this.deck.quantities().get(c.reference) ?? 0,
             max: this.altArts?.maxFor(c, false) ?? this.deck.maxFor(c),
             change: (n: number) => this.deck.setQuantity(c, n),
+            issue: () => cardIssueOf(this.deck, c),
           }
         : undefined,
       illustrations: editable ? (this.altArts?.pickerFor(c) ?? undefined) : undefined,

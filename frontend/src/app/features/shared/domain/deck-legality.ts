@@ -1,5 +1,4 @@
 import type { DeckLegality } from '../../../ui/metier/card-models';
-import { printKey } from './deck-prints';
 import type { Deck } from './models';
 
 export type { DeckLegality };
@@ -77,22 +76,3 @@ export function legalityFromApi(deck: Pick<Deck, 'legal' | 'formatErrors' | 'leg
   return { state: rules.length || errors.length ? 'illegal' : 'unknown', rules, errors, issues, checks };
 }
 
-/**
- * The problems of each deck line, by the line's reference: an `errors` entry about a card is shown on every print of
- * that card (same family and rarity as its canonical reference, `printKey`).
- */
-export function lineIssuesOf(legality: DeckLegality, references: readonly string[]): ReadonlyMap<string, string[]> {
-  const byKey = new Map<string, string[]>();
-  for (const issue of legality.issues) {
-    if (!issue.reference) continue;
-    const key = printKey(issue.reference);
-    byKey.set(key, [...(byKey.get(key) ?? []), issue.message]);
-  }
-  const out = new Map<string, string[]>();
-  if (!byKey.size) return out;
-  for (const ref of references) {
-    const messages = byKey.get(printKey(ref));
-    if (messages) out.set(ref, messages);
-  }
-  return out;
-}

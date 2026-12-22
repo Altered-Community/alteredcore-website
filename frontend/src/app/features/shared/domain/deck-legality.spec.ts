@@ -1,4 +1,4 @@
-import { illegalLabel, legalityFromApi, legalityRuleLabel, lineIssuesOf, problemCount } from './deck-legality';
+import { illegalLabel, legalityFromApi, legalityRuleLabel, problemCount } from './deck-legality';
 
 describe('deck legality', () => {
   it('reads the decks API verdict, its rules and its translated problems', () => {
@@ -35,12 +35,6 @@ describe('deck legality', () => {
   it('shows no verdict for a draft the API has not checked, nor without `legal`', () => {
     expect(legalityFromApi({ legal: false, errors: [], formatErrors: null, legalityDetail: null })?.state).toBe('unknown');
     expect(legalityFromApi({})).toBeNull();
-  });
-
-  it('puts a card’s problem on each of its prints (same family and rarity), not on its other rarities', () => {
-    const legality = legalityFromApi({ legal: false, errors: [{ code: 'card.suspended', reference: 'ALT_CORE_B_OR_27_R1', message: 'suspendue' }] })!;
-    const issues = lineIssuesOf(legality, ['ALT_CORE_A_OR_27_R1', 'ALT_CORE_B_OR_27_R1', 'ALT_CORE_B_OR_27_R2']);
-    expect([...issues.keys()]).toEqual(['ALT_CORE_A_OR_27_R1', 'ALT_CORE_B_OR_27_R1']);
   });
 
   it('labels the rules and the « Non légal » badge', () => {

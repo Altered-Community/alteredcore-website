@@ -48,7 +48,7 @@
         <ac-card-add class="action" size="sm" [label]="addLabel()" [disabled]="max() === 0" (add)="changeQuantity(1)" />
       } @else {
         <!-- Pointer screens, out of hover: the copies alone, at the top of the stepper's place. -->
-        <span class="qty idle" aria-hidden="true">×{{ quantity() }}</span>
+        <span class="qty idle" [class.over]="issues().length > 0" aria-hidden="true">×{{ quantity() }}</span>
         <ac-stepper
           class="action"
           appearance="overlay"
@@ -57,6 +57,7 @@
           [itemName]="name()"
           [value]="quantity()"
           [max]="max()"
+          [issue]="issueLabel()"
           (valueChange)="changeQuantity($event)"
         />
       }
@@ -66,7 +67,7 @@
 @if (plain()) {
   <!-- Card browser: no quantity control. -->
 } @else if (readonly()) {
-  <span class="qty" [attr.aria-label]="quantityLabel()">×{{ quantity() }}</span>
+  <span class="qty" [class.over]="issues().length > 0" [title]="issueLabel()" [attr.aria-label]="quantityLabel()" [attr.aria-description]="issueLabel() || null">×{{ quantity() }}</span>
 } @else if (quantity() === 0 && max() === 0 && blockedReason()) {
   <span class="blocked" [title]="blockedReason()">
     <ac-badge tone="neutral" icon="lock" aria-hidden="true">{{ blockedShort }}</ac-badge>

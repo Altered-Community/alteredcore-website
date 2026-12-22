@@ -129,7 +129,7 @@ export interface DeckIssue {
 }
 
 /**
- * A deck's legality, from the decks API only: it validates every save (not a deck saved as a draft) and answers with
+ * A deck's legality, from the decks API (a guest deck, which it never sees, has the editor's: `deck-problems.ts`): it validates every save (not a deck saved as a draft) and answers with
  * `legal`, `errors` (`{code, reference, message}`, translated with `?locale=`), `formatErrors` (their messages) and
  * `legalityDetail` (rule → passed).
  */

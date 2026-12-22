@@ -1,4 +1,4 @@
-import { addBlockedReason, allowedInFormat, cardCount, cardFormatVerdict, listed, maxCopiesFor, rarityLimits, uniqueLimit, type FormatRules } from './format-rules';
+import { addBlockedReason, allowedInFormat, cardCount, cardFormatVerdict, copyOverruns, listed, maxAddable, maxCopiesFor, rarityLimits, uniqueLimit, type FormatRules } from './format-rules';
 
 const rules = (patch: Partial<FormatRules> = {}, limits: Partial<FormatRules['limits']> = {}): FormatRules => ({
   code: 'standard',
@@ -27,6 +27,28 @@ describe('format rules (GET /api/formats)', () => {
     expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_31_C', cardType: { reference: 'TOKEN_LANDMARK_PERMANENT' } }, rules())).toBe(0);
     expect(maxCopiesFor({ reference: 'ALT_CORE_B_FOILER_01_C' }, rules())).toBe(0);
     expect(maxCopiesFor({ reference: 'ALT_CORE_B_AX_04_C' }, null)).toBe(99);
+  });
+
+  it('lets the player add past the copy limits, not what the format has no place for', () => {
+    expect(maxAddable({ reference: 'ALT_CORE_B_AX_04_C' }, rules())).toBe(99);
+    expect(maxAddable({ reference: 'ALT_CORE_B_AX_04_C' }, rules({}, { maxCopiesPerRarity: 1 }))).toBe(99);
+    expect(maxAddable({ reference: 'ALT_CORE_B_AX_04_U_3' }, rules())).toBe(1);
+    expect(maxAddable({ reference: 'ALT_CORE_B_AX_04_U_3' }, rules({}, { unique: 0 }))).toBe(0);
+    expect(maxAddable({ reference: 'ALT_CORE_B_AX_01_C', cardType: { reference: 'HERO' } }, rules())).toBe(0);
+  });
+
+  it('finds the exceeded copy limits, across rarities and prints', () => {
+    const line = (reference: string, quantity: number) => ({ card: { reference, name: 'Yong-Su' }, quantity });
+    const deck = [line('ALT_CORE_B_AX_04_C', 2), line('ALT_CORE_A_AX_04_C', 1), line('ALT_CORE_B_AX_04_U_3', 1), line('ALT_CORE_B_AX_05_C', 3)];
+    expect(copyOverruns(deck, rules())).toEqual([
+      { card: deck[0].card, count: 4, max: 3, rarity: null, keys: ['AX_04_C', 'ALT_CORE_B_AX_04_U_3'] },
+    ]);
+    expect(copyOverruns(deck, rules({}, { maxCopiesPerName: null, maxCopiesPerRarity: 1 })).map((o) => [o.keys, o.count])).toEqual([
+      [['AX_04_C'], 3],
+      [['AX_05_C'], 3],
+    ]);
+    expect(copyOverruns(deck, rules({}, { maxCopiesPerName: null }))).toEqual([]);
+    expect(copyOverruns(deck, null)).toEqual([]);
   });
 
   it('matches ban-list entries by reference, family or family + rarity', () => {

@@ -28,7 +28,8 @@ export interface CardZoomData {
    * Editor: copies in the deck, changed from the window (as the site's deck builder lightbox); card browser: copies in the
    * physical collection (`in: 'collection'`).
    */
-  quantity?: { value: number; max: number; change: (quantity: number) => void; in?: 'deck' | 'collection' };
+  /** `issue`: why the copies are a problem (too many), read again after each change. */
+  quantity?: { value: number; max: number; change: (quantity: number) => void; in?: 'deck' | 'collection'; issue?: () => string };
   /** Editor, a card with several illustrations: « Choisir les illustrations » opens its brush in place of this window. */
   illustrations?: AltArtPickerData;
   /** Editor, the deck's hero: « Changer de héros » opens the hero picker in place of this window. */

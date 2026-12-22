@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, effect, inject, input, output, untracked } from '@angular/core';
 import { isAccountSource, type CardSource } from '../../shared/domain/card-filters';
 import { isUniqueReference } from '../../shared/domain/card-art';
+import { printKey } from '../../shared/domain/deck-prints';
 import { addBlockedReason } from '../../shared/domain/format-rules';
 import { formatInfo } from '../../shared/domain/formats';
 import { DeckStore } from '../../shared/domain/deck-store';
@@ -17,6 +18,8 @@ import { COLLECTION_MAX, CollectionService } from '../../shared/domain/collectio
 import { openCardZoom } from '../../shared/card-zoom/card-zoom.overlay';
 import { CardSearchStore } from '../card-search.store';
 import { EditorAltArts } from '../../editor/editor-alt-arts';
+
+const NO_ISSUES: readonly string[] = [];
 
 @Component({
   selector: 'app-search-results',
@@ -89,6 +92,12 @@ export class SearchResults {
     return this.altArts ? this.altArts.maxFor(card, true) : this.deck.maxFor(card);
   }
 
+  /** The card's legality problems in the deck, while it has copies there. */
+  protected issuesOf(card: Card): readonly string[] {
+    if (this.browse() || this.quantityOf(card) === 0) return NO_ISSUES;
+    return this.deck.cardIssues().get(printKey(card.reference)) ?? NO_ISSUES;
+  }
+
   protected onReset(): void {
     this.search.reset();
     this.resetFilters.emit();
@@ -133,7 +142,13 @@ export class SearchResults {
       const editable = this.browse() ? this.collecting() : this.deck.editable() && !this.blockedReason(c);
       return {
         quantity: editable
-          ? { value: this.quantityOf(c), max: this.maxOf(c), change: (n: number) => this.setQuantity(c, n), in: this.browse() ? ('collection' as const) : ('deck' as const) }
+          ? {
+              value: this.quantityOf(c),
+              max: this.maxOf(c),
+              change: (n: number) => this.setQuantity(c, n),
+              in: this.browse() ? ('collection' as const) : ('deck' as const),
+              issue: () => this.issuesOf(c).join(' · '),
+            }
           : undefined,
       };
     };

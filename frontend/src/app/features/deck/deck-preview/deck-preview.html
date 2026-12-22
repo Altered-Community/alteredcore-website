@@ -33,6 +33,7 @@
           [card]="l.card"
           [quantity]="l.quantity"
           [max]="altArts?.maxFor(l.card, false) ?? deck.maxFor(l.card)"
+          [issues]="issues().get(l.card.reference) ?? noIssues"
           [readonly]="readonly() || !deck.steppersShown()"
           [zoomable]="true"
           (quantityChange)="setQuantity(l.card, $event)"

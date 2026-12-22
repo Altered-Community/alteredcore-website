@@ -20,6 +20,8 @@ export class AcStepper {
   readonly orientation = input<'horizontal' | 'vertical'>('horizontal');
   readonly label = input('');
   readonly itemName = input('');
+  /** Why the count is a problem (too many copies): the count turns red, the text is its tooltip and is read out. */
+  readonly issue = input('');
 
   protected readonly copiesLabel = $localize`:@@ui.stepper.copies:Exemplaires`;
   protected readonly decLabel = computed(() => {

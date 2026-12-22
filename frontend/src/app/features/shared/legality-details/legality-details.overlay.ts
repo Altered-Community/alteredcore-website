@@ -6,11 +6,13 @@ import { AcOverlayRef, AcOverlayService } from '../../../ui/overlay';
 export interface LegalityDetailsData {
   format: string;
   legality: DeckLegality;
+  /** A guest deck: the editor checks what it can (`deck-problems.ts`), the note says the server checks the rest. */
+  guest?: boolean;
 }
 
 /**
- * « Légalité du deck »: the decks API's verdict, never computed here: its rules passed or failed (`legalityDetail`),
- * else its failed rules, then its problems (`errors`, translated). Nothing known yet (guest deck, not validated): a note.
+ * « Légalité du deck »: the decks API's verdict: its rules passed or failed (`legalityDetail`),
+ * else its failed rules, then its problems (`errors`, translated). Not (fully) checked (guest deck, not validated): a note.
  */
 @Component({
   selector: 'app-legality-details',
@@ -27,7 +29,7 @@ export class LegalityDetailsOverlay {
     ok: c.ok,
     label: legalityCheckLabel(c.rule),
   }));
-  protected readonly unknown = this.ref.data.legality.state === 'unknown';
+  protected readonly unknown = this.ref.data.legality.state === 'unknown' || !!this.ref.data.guest;
   protected readonly rules = this.ref.data.legality.rules.map(legalityRuleLabel);
   protected readonly errors = this.ref.data.legality.errors;
   protected readonly passed = $localize`:@@deck.legality.passed:Respectée`;
