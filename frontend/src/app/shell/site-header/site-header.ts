@@ -347,6 +347,10 @@ export class AcSiteHeader {
     return isBlank || /^https?:\/\//i.test(url);
   }
 
+  protected labelBreakParts(label: string): string[] {
+    return label.split(/(?<=[a-z])(?=[A-Z])/);
+  }
+
   protected toggleMega(id: number): void {
     this.mobileMenuOpen.set(false);
     this.accountOpen.set(false);

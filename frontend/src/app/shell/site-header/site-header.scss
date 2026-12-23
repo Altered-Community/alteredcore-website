@@ -683,11 +683,17 @@
 
 .az-mm-pill {
   gap: var(--ac-space-2-5);
+  min-width: 0;
   min-height: var(--ac-control-lg);
   padding: 0 var(--ac-space-3);
   border-radius: var(--ac-radius-control);
   font: var(--ac-font-body-strong);
   color: var(--ac-color-text);
+}
+
+.az-mm-pill > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .az-mm-section {
@@ -714,14 +720,22 @@
   flex-direction: column;
   justify-content: center;
   gap: var(--ac-space-1-5);
+  min-width: 0;
+  overflow: hidden;
   min-height: calc(var(--ac-control-lg) + var(--ac-space-4));
-  padding: var(--ac-space-2) var(--ac-space-1);
+  padding: var(--ac-space-2) var(--ac-space-1-5);
   border-radius: var(--ac-radius-card);
   font: var(--ac-font-caption);
   font-weight: 600;
   line-height: 1.15;
   text-align: center;
   color: var(--ac-color-text-2);
+}
+
+.az-mm-tile > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 @media (max-width: 767.98px) {

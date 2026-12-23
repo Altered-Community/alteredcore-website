@@ -275,7 +275,7 @@
                   @if (child.icon) {
                     <ac-icon [name]="child.icon" [size]="20" />
                   }
-                  <span>{{ child.label }}</span>
+                  <span>@for (part of labelBreakParts(child.label); track $index) {@if (!$first) {<wbr />}{{ part }}}</span>
                 </a>
               } @else {
                 <a
@@ -288,7 +288,7 @@
                   @if (child.icon) {
                     <ac-icon [name]="child.icon" [size]="20" />
                   }
-                  <span>{{ child.label }}</span>
+                  <span>@for (part of labelBreakParts(child.label); track $index) {@if (!$first) {<wbr />}{{ part }}}</span>
                 </a>
               }
             }

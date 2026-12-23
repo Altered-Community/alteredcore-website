@@ -47,4 +47,13 @@ describe('AcProbabilityBars & cached Intl.NumberFormat (NUM-006)', () => {
     expect(values[3].textContent).toBe('');
     expect(values[3].getAttribute('title')).toBeNull();
   });
+
+  it('applies the wide host class when labelWidth is wide', () => {
+    const fixture = TestBed.createComponent(AcProbabilityBars);
+    fixture.componentRef.setInput('rows', [{ key: 'exp', label: 'Les 2 Expéditions', p: 0.55 }]);
+    fixture.componentRef.setInput('labelWidth', 'wide');
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).classList.contains('wide')).toBe(true);
+  });
 });

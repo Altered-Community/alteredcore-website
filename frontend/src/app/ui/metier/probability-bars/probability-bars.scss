@@ -44,3 +44,20 @@ li.warn {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+@media (max-width: 479.98px) {
+  :host(.wide) li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--ac-space-1);
+    column-gap: var(--ac-space-2);
+  }
+  :host(.wide) .label {
+    text-align: left;
+  }
+  :host(.wide) .track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  :host(.wide) .value {
+    text-align: right;
+  }
+}

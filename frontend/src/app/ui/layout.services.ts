@@ -1,59 +1,63 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
-import { BREAKPOINTS, windowSizeFor, type WindowSize } from '../core/breakpoints';
-
-function readWidth(): number {
-  return typeof window === 'undefined' ? 1440 : window.innerWidth;
-}
-
-function readHeight(): number {
-  return typeof window === 'undefined' ? 900 : window.innerHeight;
-}
+import { DestroyRef, Service, computed, inject, signal, type Signal } from '@angular/core';
+import { BREAKPOINTS, minWidthQuery, windowSizeFor, type WindowSize } from '../core/breakpoints';
 
 /**
  * Logical window size: compact < 768, medium 768–1199, expanded ≥ 1200. The pages take their mobile layout (`compact`)
  * on a phone held upright (`narrow`) or in landscape (`landscape`: a medium window under 540 px high). Windows
  * (AcOverlayService) follow the width alone: `narrow`.
+ *
+ * Read from media queries, so that it always agrees with the stylesheets: on a phone showing the desktop site,
+ * `window.innerWidth` may tell more than the width the media queries see.
  */
 @Service()
 export class AcBreakpointService {
   private readonly destroyRef = inject(DestroyRef);
-  readonly width = signal(readWidth());
-  readonly height = signal(readHeight());
-  readonly size = computed<WindowSize>(() => windowSizeFor(this.width()));
+  /** Sizes set by the tests, instead of the window's. */
+  private readonly forcedWidth = signal<number | null>(null);
+  private readonly forcedHeight = signal<number | null>(null);
+  private readonly mediumUp = this.media(minWidthQuery(BREAKPOINTS.medium), () => window.innerWidth >= BREAKPOINTS.medium);
+  private readonly expandedUp = this.media(minWidthQuery(BREAKPOINTS.expanded), () => window.innerWidth >= BREAKPOINTS.expanded);
+  private readonly shortWindow = this.media(`(max-height: ${BREAKPOINTS.short - 0.02}px)`, () => window.innerHeight < BREAKPOINTS.short);
+
+  readonly size = computed<WindowSize>(() => {
+    const forced = this.forcedWidth();
+    if (forced !== null) return windowSizeFor(forced);
+    return this.expandedUp() ? 'expanded' : this.mediumUp() ? 'medium' : 'compact';
+  });
+  private readonly short = computed(() => {
+    const forced = this.forcedHeight();
+    return forced === null ? this.shortWindow() : forced < BREAKPOINTS.short;
+  });
   /** Under 768 px wide: a phone held upright. */
   readonly narrow = computed(() => this.size() === 'compact');
   /** A phone in landscape. In CSS: `(min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px)`. */
-  readonly landscape = computed(() => this.size() === 'medium' && this.height() < BREAKPOINTS.short);
+  readonly landscape = computed(() => this.size() === 'medium' && this.short());
   /** Mobile layout of the pages. In CSS, its contrary: `(min-width: 768px) and (min-height: 540px), (min-width: 1200px)`. */
   readonly compact = computed(() => this.narrow() || this.landscape());
   readonly expanded = computed(() => this.size() === 'expanded');
 
-  constructor() {
-    if (typeof window === 'undefined') return;
-    let frame = 0;
-    const onResize = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        this.width.set(readWidth());
-        this.height.set(readHeight());
-      });
-    };
-    window.addEventListener('resize', onResize, { passive: true });
-    this.destroyRef.onDestroy(() => {
-      window.removeEventListener('resize', onResize);
-      cancelAnimationFrame(frame);
-    });
-  }
-
   /** Test hook. */
   setWidth(width: number): void {
-    this.width.set(width);
+    this.forcedWidth.set(width);
   }
 
   /** Test hook. */
   setHeight(height: number): void {
-    this.height.set(height);
+    this.forcedHeight.set(height);
+  }
+
+  /** Whether `query` matches, live; without `matchMedia`, `fallback` read again when the window is resized. */
+  private media(query: string, fallback: () => boolean): Signal<boolean> {
+    const list = typeof window.matchMedia === 'function' ? window.matchMedia(query) : null;
+    const read = () => (list ? list.matches : fallback());
+    const matches = signal(read());
+    const update = () => matches.set(read());
+    const target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> = list ?? window;
+    const event = list ? 'change' : 'resize';
+    target.addEventListener(event, update);
+    this.destroyRef.onDestroy(() => target.removeEventListener(event, update));
+    return matches;
   }
 }
 
