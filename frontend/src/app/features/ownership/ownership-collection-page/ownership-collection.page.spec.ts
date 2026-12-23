@@ -7,7 +7,8 @@ import {
   resetRuntimeConfigForTests,
   setRuntimeConfigForTests,
 } from '../../../core/bootstrap/site-bootstrap.service';
-import { AuthService, AuthSession } from '../../../core/auth/auth.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { AuthService } from '../../../core/auth/auth.service';
 import { OwnershipCollectionPage } from './ownership-collection.page';
 
 describe('OwnershipCollectionPage', () => {

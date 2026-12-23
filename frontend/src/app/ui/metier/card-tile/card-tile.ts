@@ -9,7 +9,7 @@ import { AcBadge } from '../../chips';
 import { AcIcon } from '../../icon';
 import { AcCardFace } from '../card-face/card-face';
 import { nextId } from '../../fields/value-accessor';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale-state';
 
 /** Search / preview / consultation tile — ac-card-tile (DS-Metier). */
 @Component({

@@ -1,5 +1,5 @@
 import { localizedText, type DeckLegality } from '../../../ui/metier/card-models';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { printKey } from './deck-prints';
 import { rarityOf, typeOf } from './deck-rules';
 import { cardCount, copyOverruns, isNonDeckableCard, listed, uniqueLimit, uniqueListed, uniquesForbidden, type FormatRules } from './format-rules';

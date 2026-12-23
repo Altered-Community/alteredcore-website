@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
-import { AuthSession } from '../../../core/auth/auth.service';
+import { AuthSession } from '../../../core/host/auth-session';
 import { DecksApiService } from '../../shared/domain/decks-api.service';
 import { crc32 } from '../../../core/zip';
 import type { Deck, DeckWrite } from '../../shared/domain/models';

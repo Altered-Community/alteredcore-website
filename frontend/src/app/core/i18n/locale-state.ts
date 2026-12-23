@@ -1,4 +1,5 @@
-import type { SiteLang, UiLang } from '../bootstrap/site-bootstrap.models';
+export type SiteLang = 'en' | 'fr' | 'es' | 'it' | 'de';
+export type UiLang = 'en' | 'fr';
 
 export type Locale = UiLang;
 

@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AuthSession } from '../../../core/auth/auth.service';
-import { FeatureAccess } from '../../../core/features/feature-access.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { HostService } from '../../../core/host/host.service';
 import { CardCatalogService } from '../../shared/domain/card-catalog.service';
 import { typeOf } from '../../shared/domain/deck-rules';
 import { cardToLine, factionFromReference } from '../../shared/domain/deck-view';
@@ -12,7 +12,7 @@ import { GuestDeckService } from '../../shared/domain/guest-deck.service';
 import type { DeckCardLine, DeckFormat, DeckHero } from '../../shared/domain/models';
 import { MAX_DECK_NAME_LENGTH, localizedText } from '../../shared/domain/models';
 import { AcButton } from '../../../ui/buttons';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { AcInput, AcSegmented, AcSelect, AcTextValue } from '../../../ui/fields';
 import { EquinoxImport } from '../equinox/equinox-import';
 import { AcBreakpointService } from '../../../ui/layout.services';
@@ -80,7 +80,7 @@ export class ImportDeckOverlay {
   private readonly guests = inject(GuestDeckService);
   private readonly decksApi = inject(DecksApiService);
   private readonly auth = inject(AuthSession);
-  private readonly features = inject(FeatureAccess, { optional: true });
+  private readonly host = inject(HostService);
   private readonly overlay = inject(AcOverlayService, { optional: true });
   protected readonly bp = inject(AcBreakpointService);
   protected readonly maxNameLength = MAX_DECK_NAME_LENGTH;
@@ -91,9 +91,9 @@ export class ImportDeckOverlay {
   protected readonly text = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly equinoxEnabled = computed(() => this.features?.isActive('equinox-import') ?? true);
+  protected readonly equinoxEnabled = this.host.equinoxImportEnabled;
   protected readonly mode = signal<ImportMode>(
-    this.ref.data.mode === 'equinox' && !(this.features?.isActive('equinox-import') ?? true) ? 'list' : this.ref.data.mode,
+    this.ref.data.mode === 'equinox' && !this.host.equinoxImportEnabled() ? 'list' : this.ref.data.mode,
   );
   protected readonly modes = computed(() => {
     const list = [{ value: 'list' as ImportMode, label: $localize`:@@decks.import.modeList:Liste de cartes` }];

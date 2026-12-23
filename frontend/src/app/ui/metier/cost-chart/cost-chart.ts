@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { uiLocale } from '../../../core/i18n/locale-state';
 
 const AXIS_7 = ['1', '2', '3', '4', '5', '6', '7+'] as const;
 const AXIS_8 = ['0', '1', '2', '3', '4', '5', '6', '7+'] as const;

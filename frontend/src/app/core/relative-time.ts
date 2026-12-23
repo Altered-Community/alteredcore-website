@@ -1,4 +1,4 @@
-import { uiLocale } from './i18n/locale.service';
+import { uiLocale } from './i18n/locale-state';
 
 let cachedLocale: string | null = null;
 let shortFmt: Intl.RelativeTimeFormat | null = null;

@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, inject } from '@angular/core';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { HostService } from '../../../core/host/host.service';
 
 /** Size of a printed card image (Altered-Card-Renderer, the CDN's card images). */
 export const SNAPSHOT_WIDTH = 744;
@@ -17,7 +17,7 @@ const CACHE_SIZE = 40;
 @Service()
 export class AcCardSnapshot {
   private readonly doc = inject(DOCUMENT);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly host = inject(HostService);
   private fontCss?: Promise<string>;
   private preloaded = false;
   private readonly cache = new Map<string, Promise<string | null>>();
@@ -155,7 +155,7 @@ export class AcCardSnapshot {
 
   private fonts(): Promise<string> {
     this.fontCss ??= import('@ac/card-renderer/export')
-      .then((m) => m.buildEmbeddedFontCss(this.bootstrap.siteUrl('/assets/card-renderer')))
+      .then((m) => m.buildEmbeddedFontCss(this.host.siteUrl('/assets/card-renderer')))
       .catch((e: unknown) => {
         this.fontCss = undefined;
         throw e;

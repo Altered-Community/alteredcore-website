@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
-import { PageTitle } from '../../../core/router/ac-title.strategy';
+import { PageTitle } from '../../../core/host/page-title';
 import { MaintenancePage } from './maintenance.page';
 
 describe('MaintenancePage', () => {

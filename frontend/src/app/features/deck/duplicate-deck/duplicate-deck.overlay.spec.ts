@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
-import { AuthSession } from '../../../core/auth/auth.service';
+import { AuthSession } from '../../../core/host/auth-session';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { AcOverlayRef } from '../../../ui/overlay';
 import { DuplicateDeckOverlay, MAX_DECK_NAME_LENGTH, clampDuplicateName } from './duplicate-deck.overlay';

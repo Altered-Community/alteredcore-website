@@ -2,6 +2,7 @@ import { stripBaseUrl } from '../bootstrap/site-bootstrap.service';
 import type { SiteBootstrapPayload } from '../bootstrap/site-bootstrap.models';
 import { isBootstrapRouteVisible } from '../features/feature-manifest';
 import { toRouteUrl } from '../router/site-url.serializer';
+import { deckApiUrl } from './deck-api-url';
 
 export interface PrefetchedAnswer {
   status: number;
@@ -52,10 +53,6 @@ export function clearPrefetched(): void {
     if (entry.timer !== null) clearTimeout(entry.timer);
   }
   pending.clear();
-}
-
-export function deckApiUrl(base: string, id: string, locale: string): string {
-  return `${base.replace(/\/+$/, '')}/api/decks/${encodeURIComponent(id)}?locale=${encodeURIComponent(locale)}`;
 }
 
 /**

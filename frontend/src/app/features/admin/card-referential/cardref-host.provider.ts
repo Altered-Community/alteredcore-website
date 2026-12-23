@@ -1,6 +1,6 @@
 import { type EnvironmentProviders, inject, makeEnvironmentProviders } from '@angular/core';
 import { SiteBootstrapService } from '@ac/core/bootstrap/site-bootstrap.service';
-import { PageTitle } from '@ac/core/router/ac-title.strategy';
+import { PageTitle } from '@ac/core/host/page-title';
 import { ThemeService } from '@ac/core/theme/theme.service';
 import { AdminNavService } from './core/admin-nav.service';
 import { CardApiService } from './core/card-api.service';

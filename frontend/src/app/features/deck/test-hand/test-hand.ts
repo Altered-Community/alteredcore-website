@@ -1,7 +1,7 @@
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { uiLocale } from '../../../core/i18n/locale-state';
 import { printKey } from '../../shared/domain/deck-prints';
 import { displayName } from '../../shared/domain/deck-store';
 import type { HydratedLine } from '../../shared/domain/models';

@@ -1,4 +1,4 @@
-import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
+import type { SiteLang } from '../../../core/i18n/locale-state';
 import type { NumericFilterInput } from './numeric-filter';
 import type {
   Card as BaseCard,

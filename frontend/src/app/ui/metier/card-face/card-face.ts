@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, linkedSignal, untracked, viewChild } from '@angular/core';
 import type { CardRenderData } from '@ac/card-renderer';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale-state';
 import { isUniqueReference } from '../card-art-urls';
 import { AcCardArt } from '../card-art/card-art';
 import { PrintedImageAvailability } from '../card-art/printed-image-availability';

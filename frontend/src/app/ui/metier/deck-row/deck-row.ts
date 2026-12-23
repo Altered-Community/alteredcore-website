@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { biomeIconSrc, factionIconSrc } from '../../../core/assets';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { AcStepper } from '../../buttons';
 import { AcBadge, rarityIcon } from '../../chips';
 import { AcIcon } from '../../icon';

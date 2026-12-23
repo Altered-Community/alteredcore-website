@@ -1,8 +1,8 @@
 // Vocabulary of the cards API filters, from the site's `features/cards/data/altered.json` (kept in step by
 // hand, as `formats.ts`): keywords, subtypes (`subTypes[]`), variations (`variation[]`) and the
 // promo editions (`set.reference[]`, sets of `subtype: sub` with their `parent`).
-import { uiLocale } from '../../../core/i18n/locale.service';
-import type { SiteLang } from '../../../core/bootstrap/site-bootstrap.models';
+import { uiLocale } from '../../../core/i18n/locale-state';
+import type { SiteLang } from '../../../core/i18n/locale-state';
 import { KEYWORD_CODES, type KeywordCodeLabels } from './keyword-codes';
 
 const KEYWORD_LOCALES = new Set<string>(['en', 'fr', 'de', 'es', 'it']);

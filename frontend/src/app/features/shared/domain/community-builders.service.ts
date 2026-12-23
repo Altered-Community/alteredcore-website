@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { uiLocale } from '../../../core/i18n/locale.service';
+import { HostService } from '../../../core/host/host.service';
+import { uiLocale } from '../../../core/i18n/locale-state';
 
 /** A community deckbuilder of the site (admin › Community builders). */
 export interface CommunityBuilder {
@@ -18,10 +18,10 @@ export interface CommunityBuilder {
 @Service()
 export class CommunityBuildersService {
   private readonly http = inject(HttpClient);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly host = inject(HostService);
 
   list(): Observable<CommunityBuilder[]> {
-    return this.http.get<CommunityBuilder[]>(this.bootstrap.siteUrl('/api/rebuilder/community-builders'), { params: { locale: uiLocale() } }).pipe(
+    return this.http.get<CommunityBuilder[]>(this.host.siteUrl('/api/rebuilder/community-builders'), { params: { locale: uiLocale() } }).pipe(
       map((list) => (Array.isArray(list) ? list : [])),
       catchError(() => of([])),
     );

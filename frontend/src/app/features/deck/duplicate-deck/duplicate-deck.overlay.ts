@@ -1,6 +1,6 @@
 import { Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { AuthSession } from '../../../core/auth/auth.service';
+import { AuthSession } from '../../../core/host/auth-session';
 import { DeckStore } from '../../shared/domain/deck-store';
 import { MAX_DECK_NAME_LENGTH } from '../../shared/domain/models';
 import { AcButton } from '../../../ui/buttons';

@@ -6,7 +6,7 @@ import { formatInfo } from './formats';
 import { UNKNOWN_LEGALITY, legalityFromApi } from './deck-legality';
 import type { Card, Deck, DeckCardLine, DeckHero, HydratedLine } from './models';
 import { deckLines, localizedText } from './models';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 
 export type { DeckListItem, TournamentRecord };
 
