@@ -1,11 +1,12 @@
 import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
-import { cardImageUrl } from '@ac/card-renderer';
+import { applyManualGold, cardImageUrl, goldBody, goldTextOf, goldTokens, markedEffectTexts } from '@ac/card-renderer';
 import { CardApiService } from '../../../core/card-api.service';
 import { DEFAULT_ART_CONFIG, pickCanonicalCommon, type CardRenderInput } from '../../../core/card-renderer.service';
 import { ALTERED_CORE } from '../../../core/cardref-host.token';
 import { CardVisualExportService } from '../../../core/card-visual-export.service';
 import { composeEffectTexts } from '../../../core/effect-text';
 import {
+  CARD_LOCALES,
   isFanReference,
   raritySegmentOf,
   type ArtConfig,
@@ -23,6 +24,8 @@ import { diffLocaleMap } from '../../../core/utils';
 import type {
   EditableEffectLine,
   FragmentChangeEvent,
+  GoldChangeEvent,
+  GoldLineView,
   MoveLineEvent,
   ReminderChangeEvent,
 } from '../effect-lines-editor/effect-lines-editor';
@@ -295,6 +298,53 @@ export class CardForgeState {
 
   readonly previewInput = computed<CardRenderInput>(() => this.buildPreviewRenderInput(this.previewReminderMode()));
 
+  private readonly goldLocale = computed<CardLocale>(
+    () => CARD_LOCALES.find((l) => l.startsWith(this.previewLang())) ?? 'en_US',
+  );
+
+  /** What each ability line of a Rare prints in gold in the preview's language, by line `uid`. */
+  readonly l2GoldViews = computed<ReadonlyMap<number, GoldLineView>>(() => {
+    const views = new Map<number, GoldLineView>();
+    const pr = this.activePrint();
+    if (pr?.rarityReference !== 'R') return views;
+    const refs = this.store.referentials();
+    const locale = this.goldLocale();
+    const lines = this.l2Lines();
+    const compose = (source: readonly EditableEffectLine[]) =>
+      composeEffectTexts(source, refs?.keywords, refs?.reminders, 'expert', refs?.fragmentReminders);
+    const subLines = (text: string) => text.split(/ {2}|\r?\n/).filter((l) => l.trim());
+    const bodyOf = (text: string) => goldBody(text.replaceAll('#', ''));
+
+    const automatic = markedEffectTexts(
+      {
+        reference: pr.reference,
+        cardType: { reference: this.l1Type() },
+        cardRarity: { reference: pr.rarityReference },
+        ...compose(lines),
+      },
+      this.previewLang(),
+      this.buildCommonBaseline('printed'),
+    );
+    const automaticByBody = new Map(
+      [automatic.main, automatic.echo].flatMap(subLines).map((l) => [bodyOf(l), l] as const),
+    );
+    for (const line of lines) {
+      const { mainEffect, echoEffect } = compose([line]);
+      const text = mainEffect[locale] ?? echoEffect[locale] ?? '';
+      if (!text.trim()) continue;
+      const marked = subLines(text)
+        .map((l) => automaticByBody.get(bodyOf(l)) ?? l)
+        .join('\n');
+      const manual = line.gold[locale];
+      views.set(line.uid, {
+        locale,
+        tokens: goldTokens(applyManualGold(marked, manual)),
+        manual: !!manual && bodyOf(manual) === bodyOf(text),
+      });
+    }
+    return views;
+  });
+
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.clearPreviewUrls();
@@ -380,7 +430,7 @@ export class CardForgeState {
     const uid = this.nextLineUid++;
     this.l2Lines.update((cur) => [
       ...cur,
-      { uid, slot, trigger: null, condition: null, output: null, reminders: [] },
+      { uid, slot, trigger: null, condition: null, output: null, reminders: [], gold: {} },
     ]);
     if (slot === 'ECHO_EFFECT') {
       void this.loadDefaultEchoTrigger().then((trig) => {
@@ -393,7 +443,25 @@ export class CardForgeState {
   }
 
   setL2Fragment(uid: number, part: 'trigger' | 'condition' | 'output', val: PickedFragment | null): void {
-    this.l2Lines.update((cur) => cur.map((l) => (l.uid === uid ? { ...l, [part]: val } : l)));
+    this.l2Lines.update((cur) =>
+      cur.map((l) =>
+        // The gold zones were set on the previous text.
+        l.uid === uid ? { ...l, [part]: val, gold: l[part]?.id === val?.id ? l.gold : {} } : l,
+      ),
+    );
+  }
+
+  /** Sets the gold zones of a line for one locale; `null` makes them automatic again. */
+  setL2Gold({ uid, locale, marked }: GoldChangeEvent): void {
+    this.l2Lines.update((cur) =>
+      cur.map((l) => {
+        if (l.uid !== uid) return l;
+        const gold = { ...l.gold };
+        if (marked === null) delete gold[locale];
+        else gold[locale] = marked;
+        return { ...l, gold };
+      }),
+    );
   }
 
   moveL2Line(event: MoveLineEvent): void {
@@ -560,6 +628,7 @@ export class CardForgeState {
         condition: e.condition ? { ...e.condition } : null,
         output: e.output ? { ...e.output } : null,
         reminders: [...(e.reminders ?? [])],
+        gold: { ...(e.gold ?? {}) },
       })),
     );
   }
@@ -761,6 +830,7 @@ export class CardForgeState {
       name: this.l1Names(),
       mainEffect,
       echoEffect,
+      goldText: goldTextOf(this.l2Lines()),
       flavorText: this.l1Flavors(),
       subTypes: this.l1SubTypes(),
       mainCost: parseIntOrNull(this.l2MainCost()),

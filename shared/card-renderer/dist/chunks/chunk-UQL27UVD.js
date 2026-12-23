@@ -1188,6 +1188,116 @@ function highlightRareEffectDiff(commonSlot, rareSlot) {
     return highlightSingleLine(ci !== void 0 ? commonLines[ci] : null, rl, commonLines.join("\n"));
   }).join("\n");
 }
+var GOLD_TOKEN_RE = /\[\[.*?\]\]|\[.*?\]|\{[A-Za-z0-9]\}|[^\s[\]{}.,;:!?—•()'’]+['’]?|\s+|[\s\S]/g;
+function readMarks(marked) {
+  let plain = "";
+  let on = false;
+  const gold = [];
+  for (let i = 0; i < marked.length; i++) {
+    if (marked[i] === "#") {
+      on = !on;
+      continue;
+    }
+    plain += marked[i];
+    gold.push(on);
+  }
+  return { plain, gold };
+}
+function writeMarks(pieces) {
+  let out = "";
+  let spaces = "";
+  let open = false;
+  for (const { text, gold } of pieces) {
+    if (isWhitespaceOnly(text)) {
+      spaces += text;
+      continue;
+    }
+    if (open && !gold) {
+      out += "#";
+      open = false;
+    }
+    out += spaces;
+    spaces = "";
+    if (!open && gold) {
+      out += "#";
+      open = true;
+    }
+    out += text;
+  }
+  return `${out}${open ? "#" : ""}${spaces}`;
+}
+function goldTokens(marked) {
+  const { plain, gold } = readMarks(marked);
+  const reminders = findReminderRanges(plain);
+  const out = [];
+  let reminderEnd = -1;
+  for (const m of plain.matchAll(GOLD_TOKEN_RE)) {
+    const space = isWhitespaceOnly(m[0]);
+    for (let from = 0, to = 1; to <= m[0].length; to++) {
+      if (to < m[0].length && (space || gold[m.index + to] === gold[m.index + from])) continue;
+      reminderEnd = Math.max(reminderEnd, reminders.get(m.index + from) ?? -1);
+      const markable = !space && m.index + from > reminderEnd;
+      out.push({ text: m[0].slice(from, to), gold: markable && gold[m.index + from], markable });
+      from = to;
+    }
+  }
+  return out;
+}
+function markGoldTokens(tokens) {
+  return writeMarks(tokens);
+}
+function manualGoldByBody(manual) {
+  const out = /* @__PURE__ */ new Map();
+  let open = false;
+  for (const raw of splitEffectRawLines(manual)) {
+    const { plain, gold } = readMarks(open ? `#${raw}` : raw);
+    if ((raw.split("#").length - 1) % 2 === 1) open = !open;
+    const flags = [];
+    let pos = 0;
+    for (const seg of splitReminderSegments(plain)) {
+      for (let i = 0; i < seg.text.length; i++, pos++) {
+        if (!seg.isReminder && !/\s/.test(seg.text[i])) flags.push(gold[pos]);
+      }
+    }
+    const body = goldBody(plain);
+    if (body && !out.has(body)) out.set(body, flags);
+  }
+  return out;
+}
+function applyManualGold(slot, manual) {
+  if (!slot.trim() || !manual?.trim()) return slot;
+  const marks = manualGoldByBody(manual);
+  return splitSlotLines(slot).map((line) => {
+    const plain = line.replaceAll("#", "");
+    const flags = marks.get(goldBody(plain));
+    if (!flags) return line;
+    let pos = 0;
+    return writeMarks(
+      splitReminderSegments(plain).flatMap(
+        (seg) => seg.isReminder ? [{ text: seg.text, gold: false }] : seg.text.split("").map((text) => ({ text, gold: !/\s/.test(text) && flags[pos++] }))
+      )
+    );
+  }).join("\n");
+}
+function markedEffectTexts(card, locale, commonCard) {
+  const isFeat = FRAME_LAYOUTS[selectFrameType(card, locale)].category === "feat";
+  const textsOf = (source) => {
+    const main = resolveLocalizedText(source.mainEffect, locale);
+    const echo = echoText(source.echoEffect, locale);
+    if (!isFeat || echo.trim()) return { main, echo };
+    const split = splitFeatCompletedEffect(main);
+    return split.completed ? { main: split.main, echo: split.completed } : { main, echo };
+  };
+  const texts = textsOf(card);
+  if (resolveRarityRef(card) !== "RARE") return texts;
+  if (commonCard) {
+    const common = textsOf(commonCard);
+    texts.main = highlightRareEffectDiff(common.main, texts.main);
+    texts.echo = highlightRareEffectDiff(common.echo, texts.echo);
+  }
+  const manual = resolveLocalizedText(card.goldText, locale);
+  return { main: applyManualGold(texts.main, manual), echo: applyManualGold(texts.echo, manual) };
+}
 
 // src/styles.ts
 var STYLE_ELEMENT_ID = "ac-card-renderer-styles";
@@ -2110,30 +2220,7 @@ function renderCardElement(card, options = {}, targetDocument) {
     remEl.textContent = remText;
     face.appendChild(remEl);
   }
-  let rawMainText = resolveLocalizedText(card.mainEffect, locale);
-  let rawEchoText = echoText(card.echoEffect, locale);
-  let commonMainText = options.commonCard ? resolveLocalizedText(options.commonCard.mainEffect, locale) : "";
-  let commonEchoText = options.commonCard ? echoText(options.commonCard.echoEffect, locale) : "";
-  if (layout.category === "feat") {
-    if (!rawEchoText.trim()) {
-      const split = splitFeatCompletedEffect(rawMainText);
-      if (split.completed) {
-        rawMainText = split.main;
-        rawEchoText = split.completed;
-      }
-    }
-    if (options.commonCard && !commonEchoText.trim()) {
-      const cSplit = splitFeatCompletedEffect(commonMainText);
-      if (cSplit.completed) {
-        commonMainText = cSplit.main;
-        commonEchoText = cSplit.completed;
-      }
-    }
-  }
-  if (rarity === "RARE" && options.commonCard) {
-    rawMainText = highlightRareEffectDiff(commonMainText, rawMainText);
-    rawEchoText = highlightRareEffectDiff(commonEchoText, rawEchoText);
-  }
+  const { main: rawMainText, echo: rawEchoText } = markedEffectTexts(card, locale, options.commonCard);
   const parsedMain = effectLines(rawMainText);
   const echo = effectLines(rawEchoText);
   const main = !layout.hasEchoBox && echo.length > 0 ? [...parsedMain, ...echo] : parsedMain;
@@ -2361,7 +2448,12 @@ export {
   isRareDiffMarked,
   stripRareDiffMarker,
   resolveRareStatDiffs,
+  goldBody,
   highlightRareEffectDiff,
+  goldTokens,
+  markGoldTokens,
+  applyManualGold,
+  markedEffectTexts,
   qrVersion,
   qrModules,
   makeQrNonce,
@@ -2377,4 +2469,4 @@ export {
   buildQrSvg,
   renderCardElement
 };
-//# sourceMappingURL=chunk-X2W6OCV6.js.map
+//# sourceMappingURL=chunk-UQL27UVD.js.map

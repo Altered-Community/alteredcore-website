@@ -6,6 +6,8 @@ import {
   EffectLinesEditor,
   type EditableEffectLine,
   type FragmentChangeEvent,
+  type GoldChangeEvent,
+  type GoldLineView,
   type MoveLineEvent,
   type ReminderChangeEvent,
 } from '../../effect-lines-editor/effect-lines-editor';
@@ -45,6 +47,7 @@ export class CardForgeLevel2 {
   readonly reserve = model('');
   readonly permanent = model('');
   readonly lines = input.required<readonly EditableEffectLine[]>();
+  readonly goldViews = input<ReadonlyMap<number, GoldLineView>>(new Map());
   readonly category = model<ChangeCategory>('correction');
   readonly errataMode = model<ErrataMode>('auto');
   readonly reason = model('');
@@ -56,6 +59,7 @@ export class CardForgeLevel2 {
   readonly removeLine = output<number>();
   readonly addReminder = output<ReminderChangeEvent>();
   readonly removeReminder = output<ReminderChangeEvent>();
+  readonly goldChange = output<GoldChangeEvent>();
   readonly toggleSibling = output<{ key: string; checked: boolean }>();
   readonly save = output<void>();
 

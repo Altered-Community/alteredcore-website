@@ -60,10 +60,15 @@ export function buildEffectLineInputs(lines: readonly EditableEffectLine[]): Eff
       conditionId: l.condition?.id ?? null,
       effectId: l.output?.id ?? null,
       reminders: l.reminders.length > 0 ? [...l.reminders] : null,
+      ...(Object.keys(l.gold).length > 0 ? { gold: { ...l.gold } } : {}),
       slot: l.slot,
     });
   }
   return out;
+}
+
+function goldKeyOf(gold: Record<string, string> | null | undefined): string {
+  return JSON.stringify(Object.entries(gold ?? {}).sort(([a], [b]) => a.localeCompare(b)));
 }
 
 export function isLevel2ContentDirty(
@@ -71,6 +76,7 @@ export function isLevel2ContentDirty(
   detail: CardDetailResponse | null,
   nextStats: LevelStats,
   nextLines: readonly EffectLineInput[],
+  opts: { ignoreGold?: boolean } = {},
 ): boolean {
   if (
     nextStats.mainCost !== (pr.mainCost ?? null) ||
@@ -89,6 +95,7 @@ export function isLevel2ContentDirty(
     conditionId: e.condition?.id ?? null,
     effectId: e.output?.id ?? null,
     reminders: (e.reminders ?? []).join(';'),
+    gold: goldKeyOf(e.gold),
   }));
   if (prevLines.length !== nextLines.length) return true;
   return prevLines.some((p, i) => {
@@ -99,7 +106,8 @@ export function isLevel2ContentDirty(
       p.triggerId !== n.triggerId ||
       p.conditionId !== n.conditionId ||
       p.effectId !== n.effectId ||
-      p.reminders !== (n.reminders ?? []).join(';')
+      p.reminders !== (n.reminders ?? []).join(';') ||
+      (!opts.ignoreGold && p.gold !== goldKeyOf(n.gold))
     );
   });
 }

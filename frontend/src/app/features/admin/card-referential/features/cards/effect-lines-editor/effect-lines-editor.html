@@ -129,6 +129,49 @@
           }
         </div>
       }
+      @if (goldViews().get(line.uid); as view) {
+        <div class="cr-line-gold ac-stack ac-stack--sm">
+          <div class="ac-row ac-row--between ac-row--wrap">
+            <span class="ac-text-caption ac-text-muted" [id]="'cr-gold-label-' + line.uid">
+              <ng-container i18n="@@cardref.forge.gold">Texte orange</ng-container>
+              ({{ view.locale.slice(0, 2) | uppercase }}) ·
+              @if (view.manual) {
+                <ng-container i18n="@@cardref.forge.goldManual">choisi à la main</ng-container>
+              } @else {
+                <ng-container i18n="@@cardref.forge.goldAuto">automatique</ng-container>
+              }
+            </span>
+            @if (view.manual && !disabled()) {
+              <button
+                type="button"
+                class="ac-button ac-button--ghost ac-button--sm"
+                (click)="goldChange.emit({ uid: line.uid, locale: view.locale, marked: null })"
+              >
+                <ac-icon name="rotate-ccw" [size]="14" />
+                <ng-container i18n="@@cardref.forge.goldReset">Revenir à l’automatique</ng-container>
+              </button>
+            }
+          </div>
+          <div class="cr-gold-text" role="group" [attr.aria-labelledby]="'cr-gold-label-' + line.uid">
+            @for (token of view.tokens; track $index) {
+              @if (token.markable) {
+                <button
+                  type="button"
+                  class="cr-gold-token"
+                  [disabled]="disabled()"
+                  [attr.aria-pressed]="token.gold"
+                  (click)="toggleGold(line.uid, view, $index, $event.shiftKey)"
+                >{{ token.text }}</button>
+              } @else if (token.text.trim()) {
+                <span class="ac-text-muted">{{ token.text }}</span>
+              }
+            }
+          </div>
+          @if ($first && !disabled()) {
+            <p class="ac-text-caption ac-text-muted cr-no-margin" i18n="@@cardref.forge.goldHint">Cliquez sur un mot pour le passer en orange ou l’enlever, Maj + clic pour étendre jusqu’à un autre mot. La langue est celle de l’aperçu.</p>
+          }
+        </div>
+      }
     </div>
   } @empty {
     <p class="ac-text-small ac-text-muted cr-no-margin">{{ emptyLabel() }}</p>

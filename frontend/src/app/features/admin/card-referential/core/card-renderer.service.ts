@@ -32,6 +32,8 @@ export interface CardRenderInput {
   name: Record<string, string>;
   mainEffect: Record<string, string>;
   echoEffect: Record<string, string>;
+  /** Gold zones set by hand on a Rare (`goldTextOf`). */
+  goldText?: Record<string, string> | null;
   flavorText?: Record<string, string>;
   subTypes: string[];
   mainCost: number | null;
@@ -97,6 +99,7 @@ export class CardRendererService {
       permanent: input.permanent,
       mainEffect: input.mainEffect,
       echoEffect: input.echoEffect,
+      ...(input.goldText ? { goldText: input.goldText } : {}),
       flavorText: input.flavorText ?? null,
       collectorNumberFormatted: input.collectorNumberFormatted,
       artists: input.artistName ? [{ name: input.artistName }] : [],
@@ -187,6 +190,7 @@ export class CardRendererService {
       artistName: string;
       mainEffect: Record<string, string>;
       echoEffect: Record<string, string>;
+      goldText?: Record<string, string> | null;
       setLogoUrl: string | null;
       setMeta?: CardSet | null;
     },
@@ -203,6 +207,7 @@ export class CardRendererService {
       name: family.name ?? {},
       mainEffect: extras.mainEffect,
       echoEffect: extras.echoEffect,
+      ...(extras.goldText ? { goldText: extras.goldText } : {}),
       flavorText: family.flavorText ?? {},
       subTypes: family.subTypes ?? [],
       mainCost: print.mainCost,

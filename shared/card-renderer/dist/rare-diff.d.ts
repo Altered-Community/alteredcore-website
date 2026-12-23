@@ -31,3 +31,27 @@ export declare function goldKey(body: string, commonSlot?: string): string;
  * Lines known to be printed otherwise than this comparison guesses take their zones from `OFFICIAL_GOLD`.
  */
 export declare function highlightRareEffectDiff(commonSlot: string | null | undefined, rareSlot: string | null | undefined): string;
+/** A piece of a `#…#`-marked line, as the admin marks it: a word, a keyword, an icon, a punctuation mark or spaces. */
+export interface GoldToken {
+    text: string;
+    gold: boolean;
+    /** Spaces and rules reminders are never gold on their own. */
+    markable: boolean;
+}
+/** Splits a `#…#`-marked text into the pieces an editor lets toggle; {@link markGoldTokens} puts them back together. */
+export declare function goldTokens(marked: string): GoldToken[];
+export declare function markGoldTokens(tokens: readonly GoldToken[]): string;
+/**
+ * Replaces the gold zones of the lines an admin marked by hand. `manual` holds these lines with their `#…#` marks, one
+ * per line; one without any mark has no gold. Spaces and reminders do not matter, and a line whose text has changed
+ * since it was marked keeps its automatic zones.
+ */
+export declare function applyManualGold(slot: string, manual: string | null | undefined): string;
+/**
+ * The main and echo texts a card prints, one ability per line, with `#…#` around the gold zones of a Rare: found by
+ * comparing with `commonCard`, then replaced by the ones set by hand (`goldText`).
+ */
+export declare function markedEffectTexts(card: CardRenderData, locale: string, commonCard?: CardRenderData | null): {
+    main: string;
+    echo: string;
+};

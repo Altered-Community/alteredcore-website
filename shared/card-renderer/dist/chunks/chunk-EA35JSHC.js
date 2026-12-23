@@ -1,7 +1,7 @@
 import {
   exportCardImages,
   exportCardLocales
-} from "./chunk-LJCUAE4G.js";
+} from "./chunk-6IU7MBLZ.js";
 import {
   ADOBE_RGB_FILTER_ID,
   CARD_RENDERER_STYLES,
@@ -13,7 +13,7 @@ import {
   injectCardRendererStyles,
   renderCardElement,
   resolveRarityRef
-} from "./chunk-X2W6OCV6.js";
+} from "./chunk-UQL27UVD.js";
 import {
   DEFAULT_ASSETS_BASE,
   DEFAULT_CARDS_API,
@@ -45,6 +45,16 @@ function pickCanonicalCommon(prints, targetPrint) {
   }
   return commons.find((c) => c.productReference === "B" && !c.reprintOf) ?? commons[0] ?? null;
 }
+function goldTextOf(lines) {
+  const byLocale = {};
+  for (const line of lines ?? []) {
+    for (const [locale, text] of Object.entries(line.gold ?? {})) {
+      if (text.trim()) (byLocale[locale] ??= []).push(text);
+    }
+  }
+  const entries = Object.entries(byLocale).map(([locale, texts]) => [locale, texts.join("\n")]);
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
+}
 function toCardRenderDataFromApi(card, refs, setObj, artConfig) {
   const family = card?.family ?? {};
   const print = card?.print;
@@ -73,6 +83,7 @@ function toCardRenderDataFromApi(card, refs, setObj, artConfig) {
     permanent: print?.permanent ?? null,
     mainEffect: card?.mainEffect ?? {},
     echoEffect: card?.echoEffect ?? {},
+    goldText: goldTextOf(card?.effects),
     flavorText: family.flavorText ?? {},
     collectorNumberFormatted: print?.collectorNumberFormatted ?? null,
     artists: artistName ? [{ name: artistName }] : [],
@@ -573,6 +584,7 @@ var AlteredRenderApi = {
 export {
   DEFAULT_ART_CONFIG,
   pickCanonicalCommon,
+  goldTextOf,
   toCardRenderDataFromApi,
   fetchCardBatched,
   clearCardFetchCache,
@@ -580,4 +592,4 @@ export {
   registerAlteredCardElement,
   AlteredRenderApi
 };
-//# sourceMappingURL=chunk-5UMQYIAE.js.map
+//# sourceMappingURL=chunk-EA35JSHC.js.map

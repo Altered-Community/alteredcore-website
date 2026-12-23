@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import type { CardRenderData } from '@ac/card-renderer';
+import { goldTextOf, type CardRenderData } from '@ac/card-renderer';
 import { ApiError, CardApiService, type SourceArtResponse } from './card-api.service';
 import { CardRendererService, DEFAULT_ART_CONFIG, pickCanonicalCommon } from './card-renderer.service';
 import { composeEffectTexts } from './effect-text';
@@ -190,6 +190,7 @@ export class CardVisualExportService {
       artistName: freshCard.artist?.nickName ?? this.store.artistName(freshCard.print.artistId),
       mainEffect: composed ? composed.mainEffect : (freshCard.mainEffect ?? {}),
       echoEffect: composed ? composed.echoEffect : (freshCard.echoEffect ?? {}),
+      goldText: goldTextOf(freshCard.effects),
       setLogoUrl: this.store.setLogoUrl(setMeta),
       setMeta,
     });
