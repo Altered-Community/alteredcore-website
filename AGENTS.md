@@ -1,10 +1,10 @@
 # AlteredCore website
 
-Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded `SearchApi`) backend and **Angular 22 Full-SPA** front-end (`CLAUDE.md` imports this file; zero PHP, zero Apache):
+Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0) backend and **Angular 22 Full-SPA** front-end (`CLAUDE.md` imports this file; zero PHP, zero Apache):
 
 - **Rust Backend (`backend/`)**:
-  - `backend/server/` (`alteredcore-server`): unified HTTP server & CLI (`serve`, `bootstrap`, `migrate`, `seed`, `seed-decks`, `mirror-prod`). Serves the Angular 22 SPA shell (`/` + `/pages/*` + `/admin/*` with `#ac-bootstrap`, `frontend/dist/app-manifest.json`, server-side SEO/OG), Site BFF (`/api/v1/site/*`), Admin REST API (`/api/v1/admin/*`), Feature APIs (`/api/{domain}/*` + `/papi/*`), Service Proxy (`/api/v1/services/{service}/*`), Auth (`/auth/*`), PWA/RSS/static assets, and embedded `SearchApi` (`/api/v2/*`, `POST /internal/reload`, in-process `QuerySnapshot`).
-  - `backend/crates/`: reusable domain & search crates (`cli-indexer`, `content-html`, `deck-image`, `deckfmt`, `events-sync`, `index-core`, `integrations`, `safe-http`, `stack-tools`, `uniques-http-api`).
+  - `backend/server/` (`alteredcore-server`): unified HTTP server & CLI (`serve`, `bootstrap`, `migrate`, `seed`, `seed-decks`, `mirror-prod`). Serves the Angular 22 SPA shell (`/` + `/pages/*` + `/admin/*` with `#ac-bootstrap`, `frontend/dist/app-manifest.json`, server-side SEO/OG), Site BFF (`/api/v1/site/*`), Admin REST API (`/api/v1/admin/*`), Feature APIs (`/api/{domain}/*` + `/papi/*`), Service Proxy (`/api/v1/services/{service}/*`), Auth (`/auth/*`), and PWA/RSS/static assets. Card search is a separate service, [`SearchApi`](https://github.com/Altered-Re-Union/SearchApi) (`UNIQUES_API_URL`): the SPA calls it directly, the server through `backend/server/src/search.rs`.
+  - `backend/crates/`: reusable domain crates (`content-html`, `deck-image`, `deckfmt`, `events-sync`, `integrations`, `safe-http`, `stack-tools`).
   - Follow Rust 2018+ module layout (`foo.rs` + `foo/`, never create `mod.rs`).
 - **Unified Angular 22 SPA (`frontend/`)**: standalone/signals SPA serving **both** public pages and `/admin/*` (including native Card Referential / Card Forge) with document-level design-system CSS, zero Shadow DOM, and zero Bootstrap.
 - **Domain vocabulary**: when naming models, endpoints, or concepts, consult `GLOSSARY.md`.

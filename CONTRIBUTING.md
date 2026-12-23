@@ -2,7 +2,7 @@
 
 ## Quick start
 
-Check out the **`preprod`** branch alongside a sibling [`SearchApi`](https://github.com/Altered-Re-Union/SearchApi) checkout (`../SearchApi`) and start the local Docker stack — see [README.md](README.md#quick-start-docker) (or [README.md § Full stack](README.md#full-stack-keycloak-deckapi-angular-spa-playwright-e2e) for Keycloak, DeckApi, and Playwright E2E).
+Check out the **`preprod`** branch and start the local Docker stack — see [README.md](README.md#quick-start-docker) (or [README.md § Full stack](README.md#full-stack-keycloak-deckapi-angular-spa-playwright-e2e) for Keycloak, DeckApi, and Playwright E2E).
 
 ---
 
@@ -32,10 +32,9 @@ Domain features span:
 ### Workflow
 
 1. **Fork** the repository on GitHub.
-2. **Clone your fork** (with sibling `SearchApi`) and check out `preprod`:
+2. **Clone your fork** and check out `preprod`:
    ```bash
    git clone https://github.com/YOUR_USERNAME/alteredcore-website.git
-   git clone https://github.com/Altered-Re-Union/SearchApi.git
    cd alteredcore-website
    git checkout preprod
    ```
@@ -91,12 +90,12 @@ This project is licensed under **GPL-3.0** with an attribution requirement. If y
 
 Builds and image publishing for **preprod** (push to `preprod`) and **production** (push to `main`) are automated by [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (also runnable via `workflow_dispatch`):
 
-1. **Verify**: checks out `alteredcore-website` alongside `Altered-Re-Union/SearchApi` and runs:
+1. **Verify**: checks out `alteredcore-website` and runs:
    - `cargo test` and `cargo clippy --all-targets -- -D warnings` across `backend/crates/*` and `backend/server`
    - `shared/card-renderer` (`typecheck`, `test`, `build`)
    - `frontend` (`lint` + `i18n:check`, `test`, `build`)
    - `node --test features/*/tests/*.test.mjs`
-2. **Build & Publish**: builds the multi-stage non-root `Dockerfile` with Docker Buildx (passing `SearchApi` via named build context `searchapi`) and pushes to `ghcr.io/altered-re-union/alteredcore-website`:
+2. **Build & Publish**: builds the multi-stage non-root `Dockerfile` with Docker Buildx and pushes to `ghcr.io/altered-re-union/alteredcore-website`:
    - `preprod` + `sha-<short>` on `preprod`
    - `latest` + `sha-<short>` on `main`
 3. **Host convergence**: `AlteredOps` reconcilers pull the updated image tag (`preprod` on `preprod-1`, `latest` on prod), inject runtime secrets from Scaleway Secret Manager, and `alteredcore-server` applies idempotent SQL migrations automatically on startup.

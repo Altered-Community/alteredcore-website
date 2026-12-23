@@ -18,13 +18,13 @@ use crate::auth::extractors::SessionContext;
 use crate::auth::session::unix_now;
 use crate::state::HostState;
 
-use super::search::batch_hydrate_cards;
+use super::search::hydrate_cards;
 
-struct EmbeddedUniqueProvider {
+struct SearchCardProvider {
     state: Arc<HostState>,
 }
 
-impl UniqueCardProvider for EmbeddedUniqueProvider {
+impl UniqueCardProvider for SearchCardProvider {
     fn fetch_uniques<'life0, 'life1, 'life2, 'async_trait>(
         &'life0 self,
         refs: &'life1 [String],
@@ -40,13 +40,7 @@ impl UniqueCardProvider for EmbeddedUniqueProvider {
         let lang_owned = lang.to_string();
         let state = Arc::clone(&self.state);
         Box::pin(async move {
-            let cards = match batch_hydrate_cards(&state, &refs_owned, &lang_owned).await {
-                Ok(c) => c,
-                Err(err) => {
-                    tracing::warn!(?err, "deck-image unique card hydration skipped");
-                    Vec::new()
-                }
-            };
+            let cards = hydrate_cards(&state, &refs_owned, &lang_owned).await.cards;
             let mut map = HashMap::new();
             for c in cards {
                 if let Some(r) = c.get("reference").and_then(Value::as_str)
@@ -74,13 +68,7 @@ impl UniqueCardProvider for EmbeddedUniqueProvider {
         let lang_owned = lang.to_string();
         let state = Arc::clone(&self.state);
         Box::pin(async move {
-            let cards = match batch_hydrate_cards(&state, &refs_owned, &lang_owned).await {
-                Ok(c) => c,
-                Err(err) => {
-                    tracing::warn!(?err, "deck-image unique card hydration skipped");
-                    Vec::new()
-                }
-            };
+            let cards = hydrate_cards(&state, &refs_owned, &lang_owned).await.cards;
             let mut map = HashMap::new();
             for c in cards {
                 if let Some(r) = c.get("reference").and_then(Value::as_str) {
@@ -248,7 +236,7 @@ pub async fn handle_deck_image(
         let Some(deck) = parse_guest_deck(&raw_json, lang, &renderer.assets().catalog) else {
             return deck_image_fail(StatusCode::BAD_REQUEST, "Invalid deck");
         };
-        let provider = EmbeddedUniqueProvider {
+        let provider = SearchCardProvider {
             state: Arc::clone(state),
         };
         return match renderer
@@ -350,7 +338,7 @@ pub async fn handle_deck_image(
     let Some(ref renderer) = state.deck_image else {
         return deck_image_fail(StatusCode::INTERNAL_SERVER_ERROR, "Image unavailable");
     };
-    let provider = EmbeddedUniqueProvider {
+    let provider = SearchCardProvider {
         state: Arc::clone(state),
     };
     let allow_cache = is_public && ttl_secs > 0;

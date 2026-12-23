@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Production immutable OCI image for ghcr.io/altered-community/alteredcore-website
-# Unified Rust (Axum 0.8 + SQLx MySQL 8.0 + embedded SearchApi crates) + Angular 22 Full-SPA.
+# Unified Rust (Axum 0.8 + SQLx MySQL 8.0) + Angular 22 Full-SPA.
 # Zero PHP, zero Apache.
 #
 # Local build:
@@ -35,53 +35,41 @@ RUN (cd shared/card-renderer && npm run build) \
  && (cd frontend && npm run build)
 
 # ==============================================================================
-# Stage 2: Build alteredcore-server (Rust 1.100, edition 2024, embedded SearchApi crates)
+# Stage 2: Build alteredcore-server (Rust 1.100, edition 2024)
 # ==============================================================================
 FROM rust:1.100-bookworm AS backend-builder
 
 WORKDIR /workspace/alteredcore-website/backend
 
 # 2a. Copy manifests and lockfile only to pre-build & cache third-party dependencies.
-# Keep `cli-indexer` as a manifest + dummy entrypoint so unrelated CLI edits do not invalidate cache.
 COPY backend/Cargo.toml backend/Cargo.lock ./
 COPY backend/server/Cargo.toml ./server/
-COPY backend/crates/cli-indexer/Cargo.toml ./crates/cli-indexer/
 COPY backend/crates/content-html/Cargo.toml ./crates/content-html/
 COPY backend/crates/deck-image/Cargo.toml ./crates/deck-image/
 COPY backend/crates/deckfmt/Cargo.toml ./crates/deckfmt/
 COPY backend/crates/events-sync/Cargo.toml ./crates/events-sync/
-COPY backend/crates/index-core/Cargo.toml ./crates/index-core/
 COPY backend/crates/integrations/Cargo.toml ./crates/integrations/
 COPY backend/crates/safe-http/Cargo.toml ./crates/safe-http/
 COPY backend/crates/stack-tools/Cargo.toml ./crates/stack-tools/
-COPY backend/crates/uniques-http-api/Cargo.toml ./crates/uniques-http-api/
 
 RUN mkdir -p \
         server/src \
-        crates/cli-indexer/src \
         crates/content-html/src \
         crates/deck-image/src \
         crates/deckfmt/src \
         crates/events-sync/src \
-        crates/index-core/src \
         crates/integrations/src \
         crates/safe-http/src \
         crates/stack-tools/src \
-        crates/uniques-http-api/src \
  && touch \
         server/src/lib.rs \
-        crates/cli-indexer/src/lib.rs \
         crates/content-html/src/lib.rs \
         crates/deck-image/src/lib.rs \
         crates/deckfmt/src/lib.rs \
         crates/events-sync/src/lib.rs \
-        crates/index-core/src/lib.rs \
         crates/integrations/src/lib.rs \
         crates/safe-http/src/lib.rs \
         crates/stack-tools/src/lib.rs \
-        crates/uniques-http-api/src/lib.rs \
- && printf 'fn main() {}\n' > crates/cli-indexer/src/main.rs \
- && printf 'fn main() {}\n' > crates/uniques-http-api/src/main.rs \
  && printf 'fn main() {}\n' > server/src/main.rs
 
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
@@ -106,12 +94,9 @@ RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharin
         crates/deck-image/src/lib.rs \
         crates/deckfmt/src/lib.rs \
         crates/events-sync/src/lib.rs \
-        crates/index-core/src/lib.rs \
         crates/integrations/src/lib.rs \
         crates/safe-http/src/lib.rs \
         crates/stack-tools/src/lib.rs \
-        crates/uniques-http-api/src/lib.rs \
-        crates/uniques-http-api/src/main.rs \
  && cargo build --release --locked -p alteredcore-server \
  && mkdir -p /out \
  && cp target/release/alteredcore-server /out/alteredcore-server
@@ -161,8 +146,8 @@ COPY docker/stack/community-decks.json /app/docker/stack/community-decks.json
 RUN find /app/static/design-system -type f \( -name 'build.mjs' -o -name 'package*.json' \) -delete \
  && ln -s /app/static/design-system /app/design-system \
  && ln -s /app/static/assets /app/assets \
- && mkdir -p /data/uploads /var/cache/search /app/features/tournaments/data \
- && chown -R app:app /data/uploads /var/cache/search /app/data /app/features/cards/data /app/features/events/data /app/features/tournaments/data \
+ && mkdir -p /data/uploads /app/features/tournaments/data \
+ && chown -R app:app /data/uploads /app/data /app/features/cards/data /app/features/events/data /app/features/tournaments/data \
  && chmod 0755 /app/alteredcore-server
 
 ENV BIND_ADDR=0.0.0.0 \
@@ -173,7 +158,6 @@ ENV BIND_ADDR=0.0.0.0 \
     AC_SQL_DIR=/app/sql \
     AC_DATA_DIR=/app/data \
     UPLOADS_DIR=/data/uploads \
-    INDEX__HTTP__CACHE_DIR=/var/cache/search \
     RUST_LOG=info,alteredcore_server=info,tower_http=info
 
 USER app

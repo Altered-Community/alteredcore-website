@@ -10,206 +10,37 @@ use tower::ServiceExt;
 
 use alteredcore_server::auth::session::{SessionData, SessionStore, unix_now};
 use alteredcore_server::build_router;
-use alteredcore_server::config::AppConfig;
-use alteredcore_server::db::settings::SettingsCache;
-use alteredcore_server::search::SearchRuntime;
-use alteredcore_server::state::HostState;
-use common::{
-    MINIMAL_INDEX_FIXTURE, TEST_ENC_KEY, body_string, make_state, wait_search_ready,
-};
+use common::{body_string, make_state};
 
 #[tokio::test]
-async fn healthz_and_search_readiness_gating() {
-    // 1. Search warming up -> /live 200, /ready 503, /api/v2/* 503 + Retry-After: 2
-    let warming_state = make_state(
-        HashMap::from([("INDEX__RELOAD__API_KEY".into(), "secret-reload-key".into())]),
-        HashMap::new(),
-        SearchRuntime::warming_for_tests(Some("secret-reload-key")),
-    );
-    let app = build_router(Arc::clone(&warming_state));
+async fn health_probes_depend_on_the_database_only() {
+    for base_url in ["", "/altered"] {
+        let state = make_state(
+            HashMap::from([("BASE_URL".into(), base_url.into())]),
+            HashMap::new(),
+        );
+        let app = build_router(state);
+        let get = |uri: &'static str| {
+            let app = app.clone();
+            async move {
+                app.oneshot(Request::get(uri).body(Body::empty()).unwrap())
+                    .await
+                    .unwrap()
+            }
+        };
 
-    let live = app
-        .clone()
-        .oneshot(Request::get("/healthz/live").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(live.status(), StatusCode::OK);
+        assert_eq!(get("/healthz/live").await.status(), StatusCode::OK);
 
-    let ready = app
-        .clone()
-        .oneshot(Request::get("/healthz/ready").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(ready.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(ready.headers().get(header::RETRY_AFTER).unwrap(), "2");
-
-    let search_warm = app
-        .clone()
-        .oneshot(
-            Request::get("/api/v2/search")
-                .header(header::ORIGIN, "https://example.com")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(search_warm.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(search_warm.headers().get(header::RETRY_AFTER).unwrap(), "2");
-    assert_eq!(
-        search_warm
-            .headers()
-            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-            .and_then(|v| v.to_str().ok()),
-        Some("*"),
-        "embedded SearchApi /api/v2/* must apply permissive CorsLayer when HTTP__CORS_ALLOWED_ORIGINS defaults to '*'"
-    );
-    let body: Value = serde_json::from_str(&body_string(search_warm).await).unwrap();
-    assert_eq!(body["error"], "index_warming_up");
-
-    // /internal/reload enforces auth before returning 503 while warming
-    let bad_reload = app
-        .clone()
-        .oneshot(
-            Request::post("/internal/reload")
-                .header("x-api-key", "wrong")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(bad_reload.status(), StatusCode::UNAUTHORIZED);
-
-    let warm_reload = app
-        .clone()
-        .oneshot(
-            Request::post("/internal/reload")
-                .header("x-api-key", "secret-reload-key")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(warm_reload.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(warm_reload.headers().get(header::RETRY_AFTER).unwrap(), "2");
-
-    // 2. Real async background warmup via SearchRuntime::start (uniques_http_api::SearchRuntime)
-    let bg_cfg = AppConfig::from_map(&HashMap::from([(
-        "ENCRYPTION_KEY".into(),
-        TEST_ENC_KEY.into(),
-    )]))
-    .expect("valid bg search config");
-    let bg_settings = uniques_http_api::Settings {
-        index: uniques_http_api::IndexSettings {
-            source: uniques_http_api::IndexSourceKind::Disk,
-            path: Some(MINIMAL_INDEX_FIXTURE.into()),
-            reload: uniques_http_api::ReloadSettings {
-                enabled: false,
-                interval_secs: None,
-                api_key: Some("secret-reload-key".into()),
-            },
-            ..uniques_http_api::IndexSettings::default()
-        },
-        ..uniques_http_api::Settings::default()
-    };
-    let bg_search = SearchRuntime::start(bg_settings).expect("init embedded SearchRuntime");
-    let bg_state = HostState::for_tests(
-        bg_cfg,
-        SettingsCache::from_in_memory(HashMap::new()),
-        bg_search,
-    );
-    let bg_app = build_router(Arc::clone(&bg_state));
-
-    // Wait up to 5s for background warmup task to finish installing minimal_index snapshot
-    wait_search_ready(&bg_state.search).await;
-
-    // With no MySQL pool configured, /healthz/ready must fail closed (503)
-    // even once embedded SearchApi is ready.
-    let ready2 = bg_app
-        .clone()
-        .oneshot(Request::get("/healthz/ready").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(ready2.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let ready2_body: Value = serde_json::from_str(&body_string(ready2).await).unwrap();
-    assert_eq!(ready2_body["db"], "unconfigured");
-    assert_eq!(ready2_body["search"], "ok");
-
-    // Real embedded /api/v2/card/:ref + /api/v2/search + /internal/reload
-    let card_resp = bg_app
-        .clone()
-        .oneshot(
-            Request::get("/api/v2/card/ALT_TEST_B_AX_04_U_1")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(card_resp.status(), StatusCode::OK);
-    // HTML-only security headers must be scoped away from /api/v2/* JSON responses.
-    assert_eq!(
-        card_resp.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
-        "nosniff"
-    );
-    assert!(!card_resp.headers().contains_key("content-security-policy-report-only"));
-    assert!(!card_resp.headers().contains_key(header::X_FRAME_OPTIONS));
-    assert!(!card_resp.headers().contains_key("permissions-policy"));
-    let card_json: Value = serde_json::from_str(&body_string(card_resp).await).unwrap();
-    assert_eq!(card_json["reference"], "ALT_TEST_B_AX_04_U_1");
-
-    let search_ok = bg_app
-        .clone()
-        .oneshot(Request::get("/api/v2/search").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    assert_eq!(search_ok.status(), StatusCode::OK);
-
-    let ok_reload = bg_app
-        .oneshot(
-            Request::post("/internal/reload")
-                .header("x-api-key", "secret-reload-key")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(ok_reload.status(), StatusCode::OK);
-
-    // Direct zero-HTTP in-process QuerySnapshot lookup works cleanly
-    let snap = bg_state.search.snapshot().expect("snapshot installed");
-    let direct_card = snap
-        .card_by_reference("ALT_TEST_B_AX_04_U_1", false)
-        .expect("direct lookup succeeds");
-    assert_eq!(direct_card.reference, "ALT_TEST_B_AX_04_U_1");
-
-    // 3. BASE_URL nesting keeps /api/v2/* and /internal/reload mounted at root
-    let base_search_cfg =
-        AppConfig::from_map(&HashMap::from([("BASE_URL".into(), "/altered".into())]))
-            .expect("valid base_url search cfg");
-    let base_search_state = HostState::for_tests(
-        base_search_cfg,
-        SettingsCache::from_in_memory(HashMap::new()),
-        SearchRuntime::from_snapshot_for_tests((*snap).clone(), Some("k")),
-    );
-    let base_app = build_router(base_search_state);
-    let root_v2 = base_app
-        .clone()
-        .oneshot(
-            Request::get("/api/v2/card/ALT_TEST_B_AX_04_U_1")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(root_v2.status(), StatusCode::OK);
-    let prefixed_v2 = base_app
-        .oneshot(
-            Request::get("/altered/api/v2/card/ALT_TEST_B_AX_04_U_1")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(prefixed_v2.status(), StatusCode::NOT_FOUND);
+        // No MySQL pool is configured.
+        let ready = get("/healthz/ready").await;
+        assert_eq!(ready.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(ready.headers().get(header::RETRY_AFTER).unwrap(), "2");
+        let body: Value = serde_json::from_str(&body_string(ready).await).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({ "status": "not_ready", "db": "unconfigured" })
+        );
+    }
 }
 
 #[tokio::test]
@@ -217,7 +48,6 @@ async fn security_headers_and_hsts_behavior() {
     let state = make_state(
         HashMap::from([("TRUSTED_PROXIES".into(), "10.0.0.0/8".into())]),
         HashMap::new(),
-        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(state);
 
@@ -247,7 +77,6 @@ async fn security_headers_and_hsts_behavior() {
     let https_state = make_state(
         HashMap::from([("FORCE_HTTPS".into(), "1".into())]),
         HashMap::new(),
-        SearchRuntime::warming_for_tests(None),
     );
     let https_app = build_router(https_state);
     let https_resp = https_app
@@ -290,7 +119,6 @@ async fn spa_shell_seo_status_codes_redirects_and_maintenance() {
             ("CDN_URL".into(), "https://cdn.alteredcore.org".into()),
         ]),
         HashMap::from([("features_disabled".into(), r#"["events"]"#.into())]),
-        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(Arc::clone(&state));
 
@@ -526,7 +354,6 @@ async fn pwa_endpoints_and_rss_feed() {
             dir.path().to_string_lossy().into_owned(),
         )]),
         HashMap::new(),
-        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(state_no_site);
 
@@ -625,7 +452,6 @@ async fn static_files_cache_control_and_security_denials() {
             dir.path().to_string_lossy().into_owned(),
         )]),
         HashMap::new(),
-        SearchRuntime::warming_for_tests(None),
     );
     let app = build_router(state);
 
@@ -732,7 +558,6 @@ async fn static_files_cache_control_and_security_denials() {
             ),
         ]),
         HashMap::new(),
-        SearchRuntime::warming_for_tests(None),
     );
     let split_app = build_router(split_state);
 
@@ -789,74 +614,11 @@ async fn static_files_cache_control_and_security_denials() {
 }
 
 #[tokio::test]
-async fn cors_only_on_embedded_api_v2_and_respects_allowlist() {
-    let cfg = AppConfig::from_map(&HashMap::from([(
-        "ENCRYPTION_KEY".into(),
-        TEST_ENC_KEY.into(),
-    )]))
-    .expect("valid cfg");
-    let settings = uniques_http_api::Settings {
-        http: uniques_http_api::HttpSettings {
-            cors_allowed_origins: vec!["https://allowed.example".into()],
-        },
-        index: uniques_http_api::IndexSettings {
-            source: uniques_http_api::IndexSourceKind::Disk,
-            path: Some(MINIMAL_INDEX_FIXTURE.into()),
-            reload: uniques_http_api::ReloadSettings {
-                enabled: false,
-                interval_secs: None,
-                api_key: Some("secret-reload-key".into()),
-            },
-            ..uniques_http_api::IndexSettings::default()
-        },
-        ..uniques_http_api::Settings::default()
-    };
-    let search = SearchRuntime::start(settings).expect("init search");
-    let state = HostState::for_tests(cfg, SettingsCache::from_in_memory(HashMap::new()), search);
-    let app = build_router(state);
-
-    // /api/v2/* allows configured origin
-    let v2_ok = app
-        .clone()
-        .oneshot(
-            Request::get("/api/v2/search")
-                .header(header::ORIGIN, "https://allowed.example")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        v2_ok
-            .headers()
-            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-            .and_then(|v| v.to_str().ok()),
-        Some("https://allowed.example")
-    );
-
-    // /api/v2/* omits ACAO for disallowed origin
-    let v2_deny = app
-        .clone()
-        .oneshot(
-            Request::get("/api/v2/search")
-                .header(header::ORIGIN, "https://evil.example")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert!(
-        v2_deny
-            .headers()
-            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
-            .is_none()
-    );
-
-    // /api/v1/*, /auth/*, and /internal/reload must NEVER emit CORS headers
+async fn site_api_and_auth_never_emit_cors_headers() {
+    let app = build_router(make_state(HashMap::new(), HashMap::new()));
     for (method, uri) in [
         (Method::GET, "/api/v1/site/home"),
         (Method::GET, "/auth/local-login"),
-        (Method::POST, "/internal/reload"),
     ] {
         let resp = app
             .clone()
@@ -881,7 +643,7 @@ async fn cors_only_on_embedded_api_v2_and_respects_allowlist() {
 
 #[tokio::test]
 async fn legacy_rules_assets_redirect_301_and_blocks_traversal() {
-    let state = make_state(HashMap::new(), HashMap::new(), SearchRuntime::warming_for_tests(None));
+    let state = make_state(HashMap::new(), HashMap::new());
     let app = build_router(state);
 
     let ok_resp = app

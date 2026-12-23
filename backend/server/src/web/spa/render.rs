@@ -125,15 +125,10 @@ pub async fn build_site_bootstrap_payload(
         "communityCdn".into(),
         Value::String(state.config.services.public_community_cdn()),
     );
-    let uniques_pub = {
-        let configured = state.config.services.public_uniques();
-        if configured.is_empty() {
-            base.clone()
-        } else {
-            configured
-        }
-    };
-    services_map.insert("uniques".into(), Value::String(uniques_pub));
+    services_map.insert(
+        "uniques".into(),
+        Value::String(state.config.services.public_uniques()),
+    );
 
     for name in state.config.services.proxy_targets().keys() {
         if policy.is_service_available(name) {

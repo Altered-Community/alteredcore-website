@@ -1348,7 +1348,6 @@ mod tests {
         let state = HostState::for_tests(
             cfg,
             crate::db::settings::SettingsCache::from_in_memory(std::collections::HashMap::new()),
-            crate::search::SearchRuntime::warming_for_tests(None),
         );
         let extract_val = |cookie_hdr: String| -> String {
             cookie::Cookie::parse_encoded(cookie_hdr)

@@ -2,7 +2,7 @@
 
 Unofficial community website for the [Altered TCG](https://www.altered.gg/) card game.
 
-Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded `SearchApi` crates) back-end and **Angular 22 Full-SPA** (`frontend/`, covering both public pages and `/admin/*`). Distributed as an immutable multi-stage OCI container (`ghcr.io/altered-community/alteredcore-website`) — zero PHP, zero Apache.
+Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0) back-end and **Angular 22 Full-SPA** (`frontend/`, covering both public pages and `/admin/*`). Distributed as an immutable multi-stage OCI container (`ghcr.io/altered-community/alteredcore-website`) — zero PHP, zero Apache.
 
 ---
 
@@ -11,11 +11,11 @@ Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded `SearchApi`
 - **`backend/server` (`alteredcore-server`)**: single Rust binary serving:
   - Angular 22 SPA shell (`/` + `/pages/*` + `/admin/*`) with server-side SEO/OG metadata and `#ac-bootstrap` initial state
   - Site BFF (`/api/v1/site/*`), Admin REST API (`/api/v1/admin/*`), Feature APIs (`/api/{domain}/*`), Service Proxy (`/api/v1/services/{service}/*`), Auth (`/auth/*`), PWA (`/sw.js`, `/manifest.webmanifest`), RSS (`/pages/rss`), and static assets
-  - Embedded `SearchApi` (`uniques-http-api`: `/api/v2/*`, `POST /internal/reload`, non-blocking warmup with local disk cache `INDEX__HTTP__CACHE_DIR`, and zero-HTTP in-process `QuerySnapshot` queries)
   - Built-in CLI subcommands: `serve`, `bootstrap`, `migrate`, `seed`, `seed-decks`, `mirror-prod`
-- **`backend/crates/*`**: domain & search libraries (`cli-indexer`, `content-html`, `deck-image`, `deckfmt`, `events-sync`, `index-core`, `integrations`, `safe-http`, `stack-tools`, `uniques-http-api`).
+- **`backend/crates/*`**: domain libraries (`content-html`, `deck-image`, `deckfmt`, `events-sync`, `integrations`, `safe-http`, `stack-tools`).
 - **`frontend/`**: unified Angular 22 standalone/signals SPA (public site + `/admin/*` back-office + Card Referential / Card Forge), compiled into `frontend/dist/`.
 - **`shared/card-renderer/`**: shared zero-Angular card renderer library and `<altered-card>` Web Component.
+- **[`SearchApi`](https://github.com/Altered-Re-Union/SearchApi)**: card search, a separate service set by `UNIQUES_API_URL` (default: production, `https://search.altered.re`). The SPA calls it directly; the server uses it for owned Uniques, favorites and deck images (`backend/server/src/search.rs`). The site stays up without it.
 - **`includes/features-manifest.json`**: declarative registry of feature modules, routes, and admin sections enforced by `backend/server/src/policy/features.rs`.
 
 ---
@@ -49,7 +49,7 @@ All runtime settings are driven by environment variables (see **[.env.example](.
 
 ```bash
 cp .env.example .env
-# Edit .env (DB_*, KC_*, ENCRYPTION_KEY, upstream URLs, INDEX__*, etc.)
+# Edit .env (DB_*, KC_*, ENCRYPTION_KEY, upstream URLs, etc.)
 
 # 1. Build front-end assets
 (cd shared/card-renderer && npm ci && npm run build)

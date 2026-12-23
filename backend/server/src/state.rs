@@ -23,7 +23,7 @@ use crate::config::AppConfig;
 use crate::db::Database;
 use crate::db::settings::SettingsCache;
 use crate::policy::features::FeatureRegistry;
-use crate::search::SearchRuntime;
+use crate::search::SearchClient;
 use crate::web::pwa::compute_sw_version;
 use crate::web::spa::{AppManifest, ds_component_files, read_app_manifest};
 
@@ -71,7 +71,7 @@ pub struct HostState {
     pub safe_http: reqwest::Client,
     /// Reusable SSRF-safe client restricted to public HTTPS/443 without query or fragment.
     pub safe_http_https: reqwest::Client,
-    pub search: SearchRuntime,
+    pub search: SearchClient,
     pub deckfmt: Arc<DeckfmtDecoder>,
     pub deck_image: Option<Arc<DeckImageRenderer>>,
     pub deck_image_cache: Arc<DeckImageCache>,
@@ -101,7 +101,6 @@ impl fmt::Debug for HostState {
         f.debug_struct("HostState")
             .field("config", &self.config)
             .field("has_db", &self.db.is_some())
-            .field("search", &self.search)
             .field("has_deck_image", &self.deck_image.is_some())
             .field("has_listmonk", &self.listmonk.is_some())
             .field("has_github", &self.github.is_some())
@@ -353,10 +352,10 @@ impl HostState {
         http: reqwest::Client,
         safe_http: reqwest::Client,
         safe_http_https: reqwest::Client,
-        search: SearchRuntime,
         services: HostServices,
     ) -> Arc<Self> {
         let cipher = AuthTokenCipher::new(config.encryption_key.clone());
+        let search = SearchClient::new(http.clone(), &config.services.uniques_api_url);
         Arc::new(Self {
             config,
             db,
@@ -396,7 +395,6 @@ impl HostState {
         config: AppConfig,
         db: Option<Database>,
         features: FeatureRegistry,
-        search: SearchRuntime,
     ) -> anyhow::Result<Arc<Self>> {
         let http = reqwest::Client::builder()
             .user_agent("alteredcore.org/2.0")
@@ -424,7 +422,6 @@ impl HostState {
             http,
             safe_http,
             safe_http_https,
-            search,
             services,
         ))
     }
@@ -433,7 +430,6 @@ impl HostState {
     pub fn for_tests(
         config: AppConfig,
         settings: SettingsCache,
-        search: SearchRuntime,
     ) -> Arc<Self> {
         let http = reqwest::Client::builder()
             .user_agent("alteredcore-test/1.0")
@@ -460,7 +456,6 @@ impl HostState {
             http,
             safe_http,
             safe_http_https,
-            search,
             services,
         )
     }

@@ -2,7 +2,7 @@
 # Dev container entrypoint for `altered-website` (altered-dev-environment Aspire stack).
 #
 # Responsibilities:
-#   1. Ensure writable runtime directories (`uploads/`, `/var/cache/search`).
+#   1. Ensure writable runtime directories (`uploads/`).
 #   2. Build `@alteredcore/card-renderer` & Angular 22 `frontend/` when
 #      `frontend/dist/app-manifest.json` is absent (or `AC_DEV_BUILD_FRONTEND=1`).
 #   3. Build `alteredcore-server` (caching the release binary in the persistent target volume).
@@ -14,7 +14,7 @@ SERVER_DIR="${WEBSITE_DIR}/backend/server"
 TARGET_DIR="${CARGO_TARGET_DIR:-${SERVER_DIR}/target}"
 PROFILE="${AC_DEV_CARGO_PROFILE:-release}"
 
-mkdir -p "${UPLOADS_DIR:-${WEBSITE_DIR}/uploads}" "${INDEX__HTTP__CACHE_DIR:-/var/cache/search}"
+mkdir -p "${UPLOADS_DIR:-${WEBSITE_DIR}/uploads}"
 
 # 1) Build Angular 22 SPA bundle if manifest is absent (or forced).
 manifest_file="${WEBSITE_DIR}/frontend/dist/app-manifest.json"

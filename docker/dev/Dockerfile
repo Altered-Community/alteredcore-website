@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Development image for the unified AlteredCore website + embedded SearchApi server,
+# Development image for the unified AlteredCore website server,
 # used by the `altered-dev-environment` (.NET Aspire) orchestrator (`altered-website`).
 #
 # Build context is THIS folder (`docker/dev/`), shipping no app source. At runtime
@@ -9,7 +9,6 @@
 # and attaches persistent volumes for:
 #   - /workspace/alteredcore-website/backend/server/target  (Cargo build cache)
 #   - /workspace/alteredcore-website/frontend/node_modules  (Linux npm packages)
-#   - /var/cache/search                                     (SearchApi HTTP index cache)
 
 FROM node:22-bookworm-slim AS node22
 
@@ -30,7 +29,7 @@ RUN apt-get update \
       pkg-config \
  && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /var/cache/search /workspace/alteredcore-website
+RUN mkdir -p /workspace/alteredcore-website
 
 COPY entrypoint.sh /usr/local/bin/dev-entrypoint.sh
 # Belt-and-suspenders: strip any CR if checked out with CRLF on Windows.

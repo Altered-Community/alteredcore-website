@@ -28,16 +28,12 @@ services:
       LOCAL_ALLOW_REGISTER: "true"
       CARDS_API_URL: "https://cards.alteredcore.org"
       CDN_URL: "https://cdn.alteredcore.org"
-      INDEX__SOURCE: "${INDEX__SOURCE:-http}"
-      INDEX__HTTP__URL: "${INDEX__HTTP__URL:-https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/search/full_index.tar.zst}"
-      INDEX__HTTP__CACHE_DIR: "${INDEX__HTTP__CACHE_DIR:-/var/cache/search}"
-      INDEX__RELOAD__ENABLED: "${INDEX__RELOAD__ENABLED:-false}"
+      UNIQUES_API_URL: "${UNIQUES_API_URL:-https://search.altered.re}"
       FORMATS_MANIFEST_URL: "${FORMATS_MANIFEST_URL:-https://altered-reunion-formats-prod.s3.fr-par.scw.cloud/manifest.json}"
       # Local dev only: seeds initial `admin` account when no is_admin=1 row exists (ADM-007).
       AC_INIT_ADMIN_PASSWORD: "${AC_INIT_ADMIN_PASSWORD:-admin}"
     volumes:
       - uploads_data:/data/uploads
-      - search_cache:/var/cache/search
     depends_on:
       db:
         condition: service_healthy
@@ -81,4 +77,3 @@ services:
 volumes:
   db_data:
   uploads_data:
-  search_cache:
