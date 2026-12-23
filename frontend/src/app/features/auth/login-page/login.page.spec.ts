@@ -73,18 +73,18 @@ describe('LoginPage post-login navigation and error banner', () => {
     await cmp.submitLocal(new Event('submit'));
   }
 
-  it('uses full-page location.assign when ?redirect points to /admin/', async () => {
+  it('uses Angular Router navigation when ?redirect points to /admin/', async () => {
     const { fixture, assignSpy, navSpy } = setup({ redirect: '/admin/' }, { ok: true, user: null });
     await submitLocalForm(fixture);
-    expect(assignSpy).toHaveBeenCalledWith('/admin/');
-    expect(navSpy).not.toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith('/admin/');
+    expect(assignSpy).not.toHaveBeenCalled();
   });
 
   it('falls back to backend returnUrl when no ?redirect query param is present', async () => {
-    const { fixture, assignSpy, navSpy } = setup({}, { ok: true, user: null, returnUrl: '/sub/admin/' });
+    const { fixture, assignSpy, navSpy } = setup({}, { ok: true, user: null, returnUrl: '/admin/news' });
     await submitLocalForm(fixture);
-    expect(assignSpy).toHaveBeenCalledWith('/sub/admin/');
-    expect(navSpy).not.toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith('/admin/news');
+    expect(assignSpy).not.toHaveBeenCalled();
   });
 
   it('uses Angular Router navigation for non-admin internal routes', async () => {
@@ -122,15 +122,15 @@ describe('LoginPage post-login navigation and error banner', () => {
     expect(assignSpy).not.toHaveBeenCalled();
   });
 
-  it('prefixes subdirectory baseUrl once when calling location.assign for /admin or .php', async () => {
+  it('routes /admin via Angular Router and prefixes subdirectory baseUrl once for legacy .php', async () => {
     const { fixture, assignSpy, navSpy } = setup(
-      { redirect: '/admin/' },
+      { redirect: '/sub/admin/news' },
       { ok: true, user: null },
       { baseUrl: '/sub' },
     );
     await submitLocalForm(fixture);
-    expect(assignSpy).toHaveBeenCalledWith('/sub/admin/');
-    expect(navSpy).not.toHaveBeenCalled();
+    expect(navSpy).toHaveBeenCalledWith('/admin/news');
+    expect(assignSpy).not.toHaveBeenCalled();
 
     TestBed.resetTestingModule();
     const { fixture: f2, assignSpy: assign2, navSpy: nav2 } = setup(

@@ -1,0 +1,334 @@
+<section class="ac-card ac-stack">
+  <h2 class="admin-card-title">
+    <ac-icon name="cloud-upload" [size]="18" />
+    <span i18n="@@admin.eventsSettings.bgaSectionTitle">Tournois BGA (JSON)</span>
+  </h2>
+
+  <p class="admin-muted events-section-desc" i18n="@@admin.eventsSettings.bgaHelp">
+    Importez bga-tournaments.json, ajoutez des tournois un par un ou téléchargez le fichier actuel.
+  </p>
+
+  <div class="events-bga-summary">
+    <span class="events-bga-summary__label" i18n="@@admin.eventsSettings.bgaCurrentLabel">Cache actuel :</span>
+    @if (bga().count > 0) {
+      <span class="ac-badge ac-badge--blue">{{ bga().count }}</span>
+      <span i18n="@@admin.eventsSettings.bgaCountUnit">tournoi(s)</span>
+      @if (bga().exportedAt) {
+        <span class="admin-muted">
+          (<span i18n="@@admin.eventsSettings.bgaExportedAt">données du</span> {{ bga().exportedAt }})
+        </span>
+      }
+      @if (bga().uploadedAt) {
+        <span class="admin-muted events-bga-summary__uploaded">
+          <span i18n="@@admin.eventsSettings.bgaUploadedAt">Dernier import :</span> {{ bga().uploadedAt }} UTC
+        </span>
+      }
+    } @else {
+      <span class="admin-muted" i18n="@@admin.eventsSettings.bgaNone">Aucun fichier importé pour le moment.</span>
+    }
+  </div>
+
+  <div class="events-upload-row">
+    <div class="events-upload-row__picker">
+      <ac-file-input
+        [file]="bgaJsonFile()"
+        (fileChange)="bgaJsonFile.set($event)"
+        accept=".json,application/json"
+        [disabled]="!canEdit() || bgaUploading()"
+        [ariaLabel]="bgaFileAriaLabel"
+      />
+    </div>
+    @if (canEdit()) {
+      <button
+        type="button"
+        acButton
+        variant="primary"
+        size="sm"
+        icon="upload"
+        [disabled]="bgaUploading() || !bgaJsonFile()"
+        (click)="uploadBgaJson()"
+        i18n="@@admin.eventsSettings.bgaBtnUpload"
+      >
+        Importer le JSON
+      </button>
+    }
+    <a
+      acButton
+      variant="secondary"
+      size="sm"
+      icon="download"
+      [href]="bgaDownloadUrl"
+      download="bga-tournaments.json"
+      i18n="@@admin.eventsSettings.bgaBtnDownload"
+    >
+      Télécharger le JSON
+    </a>
+  </div>
+
+  <hr class="ac-divider" />
+
+  <div class="ac-collapsible">
+    <button
+      type="button"
+      class="ac-collapsible__head"
+      [attr.aria-expanded]="bgaAddOpen()"
+      aria-controls="events-bga-add-panel"
+      (click)="toggleBgaAddForm()"
+    >
+      <span class="ac-collapsible__chevron" aria-hidden="true">
+        <ac-icon name="chevron-down" [size]="16" />
+      </span>
+      <ac-icon name="plus" [size]="16" />
+      <span class="ac-collapsible__title" i18n="@@admin.eventsSettings.bgaAddTitle">Ajouter un tournoi</span>
+    </button>
+
+    <div id="events-bga-add-panel" class="ac-collapsible__body" [hidden]="!bgaAddOpen()">
+      <p class="admin-muted events-section-desc" i18n="@@admin.eventsSettings.bgaAddHelp">
+        Obligatoire : ID tournoi BGA, nom, date/heure de début (Europe/Paris), URL, format de tournoi, format de deck, mode de jeu et rythme. Annulation optionnelle.
+      </p>
+
+      @if (bgaAddError(); as err) {
+        <div class="ac-notice ac-notice--danger" role="alert">
+          <ac-icon name="circle-alert" [size]="18" />
+          <div>{{ err }}</div>
+        </div>
+      }
+
+      <form class="ac-stack" (submit)="addBgaTournament($event)" novalidate>
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-id">
+              <span i18n="@@admin.eventsSettings.bgaLabelId">ID tournoi BGA</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="events-bga-id"
+              type="text"
+              inputmode="numeric"
+              class="ac-input admin-mono"
+              required
+              [attr.placeholder]="bgaIdPlaceholder"
+              [disabled]="!canCreate() || bgaAdding()"
+              [acTextValue]="bgaId()"
+              (input)="onBgaInput('id', $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-name">
+              <span i18n="@@admin.eventsSettings.bgaLabelName">Nom</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="events-bga-name"
+              type="text"
+              class="ac-input"
+              required
+              [disabled]="!canCreate() || bgaAdding()"
+              [acTextValue]="bgaName()"
+              (input)="onBgaInput('name', $event)"
+            />
+          </div>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="events-bga-series" i18n="@@admin.eventsSettings.bgaLabelSeries">
+            Série / championnat
+          </label>
+          <input
+            id="events-bga-series"
+            type="text"
+            class="ac-input"
+            [disabled]="!canCreate() || bgaAdding()"
+            [acTextValue]="bgaSeries()"
+            (input)="onBgaInput('series', $event)"
+          />
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--3">
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-start-date">
+              <span i18n="@@admin.eventsSettings.bgaLabelStartDate">Date de début</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="events-bga-start-date"
+              type="date"
+              class="ac-input"
+              required
+              [disabled]="!canCreate() || bgaAdding()"
+              [acTextValue]="bgaStartDate()"
+              (input)="onBgaInput('startDate', $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-start-time">
+              <span i18n="@@admin.eventsSettings.bgaLabelStartTime">Heure de début</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="events-bga-start-time"
+              type="time"
+              class="ac-input"
+              required
+              [disabled]="!canCreate() || bgaAdding()"
+              [acTextValue]="bgaStartTime()"
+              (input)="onBgaInput('startTime', $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-players-max" i18n="@@admin.eventsSettings.bgaLabelPlayersMax">
+              Joueurs max
+            </label>
+            <input
+              id="events-bga-players-max"
+              type="number"
+              min="1"
+              step="1"
+              class="ac-input"
+              [disabled]="!canCreate() || bgaAdding()"
+              [acTextValue]="bgaPlayersMax()"
+              (input)="onBgaInput('playersMax', $event)"
+            />
+          </div>
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-format">
+              <span i18n="@@admin.eventsSettings.bgaLabelFormat">Format de tournoi</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <select
+              id="events-bga-format"
+              class="ac-select"
+              required
+              [disabled]="!canCreate() || bgaAdding() || bga().formatOptions.length === 0"
+              [value]="bgaTournamentFormat()"
+              (change)="onBgaSelect('tournamentFormat', $event)"
+            >
+              <option value="" i18n="@@admin.eventsSettings.selectChoose">Choisir…</option>
+              @for (opt of bga().formatOptions; track opt) {
+                <option [value]="opt" [selected]="opt === bgaTournamentFormat()">{{ opt }}</option>
+              }
+            </select>
+            @if (bga().formatOptions.length === 0) {
+              <p class="ac-field__hint" i18n="@@admin.eventsSettings.bgaFormatEmptyHint">
+                Importez d’abord un fichier JSON — les formats disponibles proviennent de ce fichier.
+              </p>
+            }
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-deck-format">
+              <span i18n="@@admin.eventsSettings.bgaLabelDeckFormat">Format de deck</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <select
+              id="events-bga-deck-format"
+              class="ac-select"
+              required
+              [disabled]="!canCreate() || bgaAdding()"
+              [value]="bgaDeckFormat()"
+              (change)="onBgaSelect('deckFormat', $event)"
+            >
+              <option value="" i18n="@@admin.eventsSettings.selectChooseDeck">Choisir…</option>
+              @for (opt of bga().deckOptions; track opt) {
+                <option [value]="opt" [selected]="opt === bgaDeckFormat()">{{ opt }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-game-mode">
+              <span i18n="@@admin.eventsSettings.bgaLabelGameMode">Mode de jeu</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="events-bga-game-mode"
+              type="text"
+              class="ac-input"
+              required
+              [attr.placeholder]="bgaGameModePlaceholder"
+              [disabled]="!canCreate() || bgaAdding()"
+              [acTextValue]="bgaGameMode()"
+              (input)="onBgaInput('gameMode', $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-pace">
+              <span i18n="@@admin.eventsSettings.bgaLabelPace">Rythme</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <select
+              id="events-bga-pace"
+              class="ac-select"
+              required
+              [disabled]="!canCreate() || bgaAdding()"
+              [value]="bgaGamePace()"
+              (change)="onBgaSelect('gamePace', $event)"
+            >
+              <option value="" i18n="@@admin.eventsSettings.selectChoosePace">Choisir…</option>
+              @for (opt of bga().paceOptions; track opt) {
+                <option [value]="opt" [selected]="opt === bgaGamePace()">{{ opt }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="events-bga-allow-undo" i18n="@@admin.eventsSettings.bgaLabelAllowUndo">
+              Annulation autorisée
+            </label>
+            <select
+              id="events-bga-allow-undo"
+              class="ac-select"
+              [disabled]="!canCreate() || bgaAdding()"
+              [value]="bgaAllowUndo()"
+              (change)="onBgaSelect('allowUndo', $event)"
+            >
+              <option value="" [selected]="bgaAllowUndo() === ''" i18n="@@admin.eventsSettings.bgaUndoNone">— Non renseigné —</option>
+              <option value="1" [selected]="bgaAllowUndo() === '1'" i18n="@@admin.eventsSettings.bgaUndoTrue">TRUE</option>
+              <option value="0" [selected]="bgaAllowUndo() === '0'" i18n="@@admin.eventsSettings.bgaUndoFalse">FALSE</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="events-bga-url">
+            <span i18n="@@admin.eventsSettings.bgaLabelUrl">URL</span>
+            <span class="ac-field__required" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="events-bga-url"
+            type="url"
+            class="ac-input"
+            required
+            [attr.placeholder]="bgaUrlPlaceholder"
+            [disabled]="!canCreate() || bgaAdding()"
+            [acTextValue]="bgaUrl()"
+            (input)="onBgaInput('url', $event)"
+          />
+        </div>
+
+        @if (canCreate()) {
+          <div class="admin-actions">
+            <button
+              type="submit"
+              acButton
+              variant="primary"
+              size="sm"
+              icon="plus"
+              [disabled]="bgaAdding()"
+              i18n="@@admin.eventsSettings.bgaBtnAdd"
+            >
+              Ajouter le tournoi
+            </button>
+          </div>
+        }
+      </form>
+    </div>
+  </div>
+</section>

@@ -88,7 +88,7 @@ describe('RegisterPage', () => {
     expect(nav2).toHaveBeenCalledWith(['/pages/login'], { queryParams: undefined });
   });
 
-  it('redirects already-signed-in users to safe target via router or location.assign for /admin/', () => {
+  it('redirects already-signed-in users to safe target via router for SPA/admin routes and location.assign for .php', () => {
     const { navigateByUrlSpy, assignSpy } = setup({ isLoggedIn: true, query: { return: '/pages/events' } });
     expect(navigateByUrlSpy).toHaveBeenCalledWith('/pages/events');
     expect(assignSpy).not.toHaveBeenCalled();
@@ -97,10 +97,19 @@ describe('RegisterPage', () => {
     const { assignSpy: adminAssign, navigateByUrlSpy: adminNav } = setup({
       isLoggedIn: true,
       baseUrl: '/sub',
-      query: { redirect: '/admin/' },
+      query: { redirect: '/sub/admin/' },
     });
-    expect(adminAssign).toHaveBeenCalledWith('/sub/admin/');
-    expect(adminNav).not.toHaveBeenCalled();
+    expect(adminNav).toHaveBeenCalledWith('/admin/');
+    expect(adminAssign).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    const { assignSpy: phpAssign, navigateByUrlSpy: phpNav } = setup({
+      isLoggedIn: true,
+      baseUrl: '/sub',
+      query: { redirect: '/sub/pages/legacy.php' },
+    });
+    expect(phpAssign).toHaveBeenCalledWith('/sub/pages/legacy.php');
+    expect(phpNav).not.toHaveBeenCalled();
   });
 
   it('validates empty fields, username pattern, email format, password length, and confirmation', async () => {

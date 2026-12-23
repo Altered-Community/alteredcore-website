@@ -1,0 +1,325 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="file-text" [count]="customPages().length">
+    @if (canCreate()) {
+      <a acButton variant="primary" size="sm" icon="plus" routerLink="/admin/pages/new" i18n="@@admin.pages.newContentPage">
+        Nouvelle page de contenu
+      </a>
+    }
+  </app-admin-page-header>
+
+  <form class="admin-toolbar" (submit)="onSearch($event)">
+    <div class="ac-input-icon admin-toolbar__search">
+      <ac-icon name="search" [size]="16" />
+      <label class="pages-sr-only" for="pages-search-q" i18n="@@admin.pages.searchLabel">Rechercher une page</label>
+      <input
+        id="pages-search-q"
+        type="search"
+        class="ac-input"
+        [attr.placeholder]="searchPlaceholder"
+        [acTextValue]="query()"
+        (input)="onQueryInput($event)"
+      />
+    </div>
+
+    <div class="pages-status-filter">
+      <label class="pages-sr-only" for="pages-filter-status" i18n="@@admin.pages.statusFilterLabel">Filtrer par statut</label>
+      <select
+        id="pages-filter-status"
+        class="ac-select"
+        [value]="status()"
+        (change)="onStatusChange($event)"
+      >
+        <option value="" i18n="@@admin.pages.statusAll">Tous les statuts</option>
+        <option value="visible" i18n="@@admin.cms.visible">Visible</option>
+        <option value="hidden" i18n="@@admin.cms.hidden">Masquée</option>
+      </select>
+    </div>
+
+    <button type="submit" acButton variant="secondary" size="sm" icon="search" i18n="@@admin.cms.search">
+      Rechercher
+    </button>
+
+    @if (hasFilters()) {
+      <button type="button" acButton variant="ghost" size="sm" icon="x" (click)="resetFilters()" i18n="@@admin.cms.reset">
+        Réinitialiser
+      </button>
+    }
+  </form>
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.pages.loading">Chargement des pages…</span>
+    </div>
+  } @else if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    <section class="ac-stack ac-stack--sm">
+      <h2 class="ac-section-title pages-section-heading">
+        <ac-icon name="file-text" [size]="18" />
+        <span i18n="@@admin.pages.customPagesTitle">Pages de contenu</span>
+      </h2>
+
+      <div class="ac-table-wrap">
+        <table class="ac-table">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col" i18n="@@admin.cms.slug">Slug</th>
+              <th scope="col" i18n="@@admin.pages.colTitleEn">Titre (EN)</th>
+              <th scope="col" i18n="@@admin.pages.colTitleFr">Titre (FR)</th>
+              <th scope="col" i18n="@@admin.pages.colRoute">Chemin</th>
+              <th scope="col" i18n="@@admin.cms.status">Statut</th>
+              <th scope="col" class="admin-table-actions" i18n="@@admin.cms.actions">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of customPages(); track row.id) {
+              <tr>
+                <td class="admin-muted">{{ row.id }}</td>
+                <td>
+                  <span class="pages-slug-cell">
+                    <code class="admin-mono">{{ row.slug }}</code>
+                    <span class="ac-badge ac-badge--blue" i18n="@@admin.pages.badgeContent">Contenu</span>
+                  </span>
+                </td>
+                <td>{{ row.titleEn || '—' }}</td>
+                <td>{{ row.titleFr || '—' }}</td>
+                <td class="admin-muted admin-mono">/pages/{{ row.slug }}</td>
+                <td>
+                  @if (row.isVisible) {
+                    <span class="ac-badge ac-badge--green" i18n="@@admin.cms.visible">Visible</span>
+                  } @else {
+                    <span class="ac-badge" i18n="@@admin.cms.hidden">Masquée</span>
+                  }
+                </td>
+                <td class="admin-table-actions">
+                  <div class="admin-actions admin-actions--end">
+                    @if (canPublish()) {
+                      <button
+                        type="button"
+                        [acIconButton]="row.isVisible ? 'eye' : 'eye-off'"
+                        variant="ghost"
+                        size="sm"
+                        [ariaLabel]="row.isVisible ? hideLabel : showLabel"
+                        [attr.aria-pressed]="row.isVisible"
+                        [disabled]="busyKey() !== null"
+                        (click)="toggleCustomVisible(row)"
+                      ></button>
+                    }
+
+                    <a
+                      acIconButton="external-link"
+                      variant="ghost"
+                      size="sm"
+                      [href]="publicPageUrl(row.slug)"
+                      target="_blank"
+                      rel="noopener"
+                      [ariaLabel]="viewPageLabel"
+                    ></a>
+
+                    @if (canEdit()) {
+                      <a
+                        acIconButton="pencil"
+                        variant="ghost"
+                        size="sm"
+                        [routerLink]="['/admin/pages', row.id, 'edit']"
+                        [ariaLabel]="editLabel"
+                      ></a>
+                    }
+
+                    @if (canDelete()) {
+                      <button
+                        type="button"
+                        acIconButton="trash-2"
+                        variant="ghost"
+                        size="sm"
+                        [ariaLabel]="deleteLabel"
+                        [disabled]="busyKey() !== null"
+                        (click)="deleteCustomPage(row)"
+                      ></button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7">
+                  <div class="ac-empty">
+                    <ac-icon name="file-text" [size]="28" />
+                    <p class="ac-empty__title" i18n="@@admin.pages.emptyCustom">Aucune page de contenu trouvée.</p>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    @if (featurePages().length > 0) {
+      <section class="ac-stack ac-stack--sm">
+        <h2 class="ac-section-title pages-section-heading">
+          <ac-icon name="layers" [size]="18" />
+          <span i18n="@@admin.pages.featurePagesTitle">Pages de fonctionnalités</span>
+        </h2>
+
+        <div class="ac-table-wrap">
+          <table class="ac-table">
+            <thead>
+              <tr>
+                <th scope="col" i18n="@@admin.pages.colFeature">Fonctionnalité</th>
+                <th scope="col" i18n="@@admin.cms.slug">Slug</th>
+                <th scope="col" i18n="@@admin.pages.colTitleEn">Titre (EN)</th>
+                <th scope="col" i18n="@@admin.pages.colTitleFr">Titre (FR)</th>
+                <th scope="col" i18n="@@admin.cms.status">Statut</th>
+                <th scope="col" class="admin-table-actions" i18n="@@admin.cms.actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (fp of featurePages(); track fp.slug) {
+                <tr [class.pages-row--inactive]="!fp.featureActive">
+                  <td>
+                    <span class="pages-slug-cell">
+                      <ac-icon [name]="fp.featureIcon" [size]="16" />
+                      <span>{{ fp.featureName }}</span>
+                      @if (!fp.featureActive) {
+                        <span class="ac-badge ac-badge--orange" i18n="@@admin.pages.badgeInactive">Inactive</span>
+                      }
+                    </span>
+                  </td>
+                  <td>
+                    <span class="pages-slug-cell">
+                      <code class="admin-mono">{{ fp.slug }}</code>
+                      @if (fp.adminOnly) {
+                        <span class="ac-badge" i18n="@@admin.pages.badgeAdminOnly">Admin</span>
+                      }
+                    </span>
+                  </td>
+                  <td>{{ fp.titleEn || '—' }}</td>
+                  <td>{{ fp.titleFr || '—' }}</td>
+                  <td>
+                    @if (!fp.featureActive) {
+                      <span class="ac-badge ac-badge--orange" i18n="@@admin.pages.statusFeatureInactive">Module inactif</span>
+                    } @else if (fp.adminOnly) {
+                      <span class="ac-badge" i18n="@@admin.pages.badgeAdminOnly">Admin</span>
+                    } @else if (fp.hidden) {
+                      <span class="ac-badge" i18n="@@admin.cms.hidden">Masquée</span>
+                    } @else {
+                      <span class="ac-badge ac-badge--green" i18n="@@admin.cms.visible">Visible</span>
+                    }
+                  </td>
+                  <td class="admin-table-actions">
+                    <div class="admin-actions admin-actions--end">
+                      @if (fp.featureActive && !fp.adminOnly) {
+                        @if (canPublish()) {
+                          <button
+                            type="button"
+                            [acIconButton]="fp.hidden ? 'eye-off' : 'eye'"
+                            variant="ghost"
+                            size="sm"
+                            [ariaLabel]="fp.hidden ? showLabel : hideLabel"
+                            [attr.aria-pressed]="!fp.hidden"
+                            [disabled]="busyKey() !== null"
+                            (click)="toggleFeatureVisible(fp)"
+                          ></button>
+                        }
+                        <a
+                          acIconButton="external-link"
+                          variant="ghost"
+                          size="sm"
+                          [href]="publicPageUrl(fp.slug)"
+                          target="_blank"
+                          rel="noopener"
+                          [ariaLabel]="viewPageLabel"
+                        ></a>
+                      } @else if (!fp.featureActive && canManageFeatures()) {
+                        <a
+                          acIconButton="plug-zap"
+                          variant="ghost"
+                          size="sm"
+                          routerLink="/admin/features"
+                          [ariaLabel]="manageFeaturesLabel"
+                        ></a>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    @if (isTrueSuperAdmin() && corePages().length > 0) {
+      <section class="ac-stack ac-stack--sm">
+        <h2 class="ac-section-title pages-section-heading">
+          <ac-icon name="lock" [size]="18" />
+          <span i18n="@@admin.pages.corePagesTitle">Pages système SPA</span>
+        </h2>
+
+        <div class="ac-table-wrap">
+          <table class="ac-table">
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col" i18n="@@admin.cms.slug">Slug</th>
+                <th scope="col" i18n="@@admin.pages.colTitleEn">Titre (EN)</th>
+                <th scope="col" i18n="@@admin.pages.colTitleFr">Titre (FR)</th>
+                <th scope="col" i18n="@@admin.cms.status">Statut</th>
+                <th scope="col" class="admin-table-actions" i18n="@@admin.cms.actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of corePages(); track row.id) {
+                <tr>
+                  <td class="admin-muted">{{ row.id }}</td>
+                  <td>
+                    <span class="pages-slug-cell">
+                      <code class="admin-mono">{{ row.slug }}</code>
+                      <span class="ac-badge ac-badge--blue">SPA</span>
+                    </span>
+                  </td>
+                  <td>{{ row.titleEn || '—' }}</td>
+                  <td>{{ row.titleFr || '—' }}</td>
+                  <td>
+                    @if (row.isVisible) {
+                      <span class="ac-badge ac-badge--green" i18n="@@admin.cms.visible">Visible</span>
+                    } @else {
+                      <span class="ac-badge" i18n="@@admin.cms.hidden">Masquée</span>
+                    }
+                  </td>
+                  <td class="admin-table-actions">
+                    <div class="admin-actions admin-actions--end">
+                      <a
+                        acIconButton="external-link"
+                        variant="ghost"
+                        size="sm"
+                        [href]="publicPageUrl(row.slug)"
+                        target="_blank"
+                        rel="noopener"
+                        [ariaLabel]="viewPageLabel"
+                      ></a>
+
+                      <a
+                        acIconButton="pencil"
+                        variant="ghost"
+                        size="sm"
+                        [routerLink]="['/admin/pages', row.id, 'edit']"
+                        [ariaLabel]="editLabel"
+                      ></a>
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  }
+</div>

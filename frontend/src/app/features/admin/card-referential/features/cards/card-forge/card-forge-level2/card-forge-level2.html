@@ -1,0 +1,98 @@
+<section class="ac-card cr-level cr-level--2">
+  <header class="cr-level__header ac-row ac-row--between ac-row--wrap">
+    <h3 class="cr-level__title">
+      <ac-icon name="sparkles" [size]="15" />
+      <span i18n="@@cardref.forge.level2Eyebrow">Variante de jeu</span>
+    </h3>
+    <div class="ac-row ac-row--wrap cr-level__right">
+      <span class="cr-level__meta">{{ activePrint().factionReference }} · {{ activeRaritySegment() }}</span>
+      @if (canViewHistory()) {
+        <a class="ac-button ac-button--ghost ac-button--sm" [href]="historyHref()" (click)="openHistory.emit($event)">
+          <ac-icon name="history" [size]="13" />
+          <ng-container i18n="@@cardref.links.history">Historique</ng-container>
+        </a>
+      }
+    </div>
+  </header>
+  <div class="cr-level__body ac-stack">
+    <ac-card-forge-impact-bar [prints]="impactedPrints()" [activePrintRef]="activePrint().reference" />
+
+    <div class="ac-grid cr-grid-stats">
+      <div class="ac-field">
+        <label class="ac-field__label" for="cr-l2-mc" i18n="@@cardref.stat.mainCost">Coût main</label>
+        <input id="cr-l2-mc" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="mainCost()" (input)="mainCost.set(inputValue($event))" />
+      </div>
+      <div class="ac-field">
+        <label class="ac-field__label" for="cr-l2-rc" i18n="@@cardref.stat.recallCost">Coût réserve</label>
+        <input id="cr-l2-rc" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="recallCost()" (input)="recallCost.set(inputValue($event))" />
+      </div>
+      @if (!isHero() && !isSpell()) {
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-l2-fp" i18n="@@cardref.stat.forest">Forêt</label>
+          <input id="cr-l2-fp" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="forest()" (input)="forest.set(inputValue($event))" />
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-l2-mp" i18n="@@cardref.stat.mountain">Montagne</label>
+          <input id="cr-l2-mp" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="mountain()" (input)="mountain.set(inputValue($event))" />
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-l2-op" i18n="@@cardref.stat.ocean">Océan</label>
+          <input id="cr-l2-op" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="ocean()" (input)="ocean.set(inputValue($event))" />
+        </div>
+      }
+      @if (isHero()) {
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-l2-res" i18n="@@cardref.stat.reserve">Réserve</label>
+          <input id="cr-l2-res" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="reserve()" (input)="reserve.set(inputValue($event))" />
+        </div>
+        <div class="ac-field">
+          <label class="ac-field__label" for="cr-l2-perm" i18n="@@cardref.stat.permanent">Repères</label>
+          <input id="cr-l2-perm" class="ac-input" inputmode="numeric" [disabled]="!canEdit()" [value]="permanent()" (input)="permanent.set(inputValue($event))" />
+        </div>
+      }
+    </div>
+
+    <ac-effect-lines-editor
+      [lines]="lines()"
+      [disabled]="!canEdit()"
+      [showReminders]="true"
+      (addLine)="addLine.emit($event)"
+      (fragmentChange)="fragmentChange.emit($event)"
+      (moveLine)="moveLine.emit($event)"
+      (removeLine)="removeLine.emit($event)"
+      (addReminder)="addReminder.emit($event)"
+      (removeReminder)="removeReminder.emit($event)"
+    />
+
+    @if (siblingGroups().length > 0 && canEdit()) {
+      <div class="ac-stack ac-stack--sm">
+        <span class="ac-field__label" i18n="@@cardref.forge.alsoApply">Appliquer aussi aux variantes :</span>
+        <div class="ac-row ac-row--wrap">
+          @for (sg of siblingGroups(); track sg.key) {
+            <label class="ac-check">
+              <input
+                type="checkbox"
+                [checked]="!!siblingChecked()[sg.key]"
+                (change)="toggleSibling.emit({ key: sg.key, checked: checkboxChecked($event) })"
+              />
+              <span>{{ sg.label }}</span>
+            </label>
+          }
+        </div>
+      </div>
+    }
+  </div>
+  @if (canEdit()) {
+    <ac-card-forge-save-footer
+      [level]="2"
+      [showErrata]="true"
+      idPrefix="cr-l2"
+      [saving]="saving()"
+      [disabled]="saveDisabled()"
+      [(category)]="category"
+      [(errataMode)]="errataMode"
+      [(reason)]="reason"
+      (save)="save.emit()"
+    />
+  }
+</section>

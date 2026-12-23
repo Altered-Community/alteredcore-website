@@ -1,0 +1,15 @@
+[package]
+name = "safe-http"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Shared SSRF URL/IP validation, fail-closed DNS resolution, reusable DNS-pinning reqwest clients, and streaming byte-capped body reader."
+
+[dependencies]
+reqwest = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["net", "rt", "time"] }
+url = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }

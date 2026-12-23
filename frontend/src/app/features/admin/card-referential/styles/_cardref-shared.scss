@@ -1,0 +1,195 @@
+/*
+ * Shared non-shadow layout helpers for Card Referential admin views.
+ * Loaded once via `@use` in `cardref-host/cardref-host.scss` (ViewEncapsulation.None)
+ * and scoped under `.cr-admin-root` so rules cannot leak outside CardRef (zero raw hex colours).
+ */
+
+.cr-admin-root {
+  .ac-page-header__title,
+  .ac-section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ac-space-2);
+  }
+
+  a:has(> ac-icon) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ac-space-1);
+    flex-wrap: wrap;
+  }
+
+  .ac-stack {
+    min-width: 0;
+  }
+
+  .ac-table-wrap {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  code {
+    overflow-wrap: anywhere;
+  }
+
+  .cr-no-margin,
+  .cr-mb-0 {
+    margin: 0;
+  }
+
+  fieldset.ac-stack {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+
+  .cr-wrap {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+  }
+
+  .cr-align-end {
+    align-items: flex-end;
+
+    .ac-field {
+      margin: 0;
+    }
+  }
+
+  .cr-two-cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: var(--ac-space-4);
+  }
+
+  .cr-forge-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ac-space-6);
+    align-items: start;
+
+    > * {
+      min-width: 0;
+    }
+  }
+
+  .cr-forge-aside {
+    position: static;
+  }
+
+  @media (min-width: 1200px) {
+    .cr-forge-layout {
+      grid-template-columns: minmax(0, 1fr) 360px;
+    }
+
+    .cr-forge-aside {
+      position: sticky;
+      top: var(--ac-space-4);
+    }
+  }
+
+  .cr-grid-2 {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  }
+
+  .cr-grid-stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr));
+  }
+
+  .cr-grid-fragments {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  }
+
+  .cr-grid-2 > *,
+  .cr-grid-stats > *,
+  .cr-grid-fragments > * {
+    min-width: 0;
+  }
+
+  .cr-line-card {
+    padding: var(--ac-space-3);
+    border: 1px solid var(--ac-color-border);
+    border-radius: var(--ac-radius-md);
+    background: var(--ac-color-bg-subtle);
+  }
+
+  .cr-search-text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ac-space-3);
+    align-items: end;
+
+    .ac-field {
+      margin: 0;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .cr-search-text {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+  }
+
+  .cr-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ac-space-1);
+    flex-wrap: wrap;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--ac-color-link);
+    font: inherit;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--ac-color-focus);
+      outline-offset: 2px;
+      border-radius: var(--ac-radius-xs);
+    }
+
+    @media (hover: hover) {
+      &:hover {
+        color: var(--ac-color-link-hover);
+        text-decoration: underline;
+      }
+    }
+  }
+
+  .cr-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--ac-space-1) var(--ac-space-4);
+    margin: 0 0 var(--ac-space-3);
+
+    dt {
+      font-weight: 700;
+      color: var(--ac-color-text-2);
+    }
+
+    dd {
+      margin: 0;
+    }
+  }
+
+  .cr-log {
+    max-height: 60vh;
+    overflow: auto;
+    padding: var(--ac-space-3);
+    border-radius: var(--ac-radius-md);
+    background: var(--ac-color-bg-subtle);
+    font-size: var(--ac-font-size-small);
+    white-space: pre-wrap;
+  }
+
+  .cr-inline-icon-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ac-space-1);
+    flex-wrap: wrap;
+  }
+}

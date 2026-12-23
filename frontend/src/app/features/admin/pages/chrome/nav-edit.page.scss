@@ -1,0 +1,30 @@
+.nav-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.nav-type-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1-5);
+}
+
+.nav-type-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ac-space-4);
+}
+
+.nav-parent-field {
+  max-width: 360px;
+}
+
+.nav-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-2);
+}

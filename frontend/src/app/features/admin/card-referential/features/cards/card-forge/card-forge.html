@@ -1,0 +1,200 @@
+@if (loading()) {
+  <div class="ac-stack" aria-busy="true">
+    <span class="ac-skeleton ac-skeleton--title" style="--ac-skeleton-width: 35%"></span>
+    <span class="ac-skeleton ac-skeleton--panel" style="height: 50vh"></span>
+  </div>
+} @else if (loadError(); as err) {
+  <div class="ac-stack">
+    <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="onBackToList()">
+      <ac-icon name="arrow-left" [size]="15" />
+      <ng-container i18n="@@cardref.forge.backToSearch">Retour à la recherche</ng-container>
+    </button>
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" />
+      <div><p>{{ err }}</p></div>
+    </div>
+  </div>
+} @else if (family(); as fam) {
+  <div class="ac-stack">
+    <div class="ac-row ac-row--between ac-row--wrap">
+      <div class="ac-row">
+        <button type="button" class="ac-button ac-button--ghost ac-button--sm" (click)="onBackToList()">
+          <ac-icon name="arrow-left" [size]="15" />
+          <ng-container i18n="@@cardref.forge.back">Recherche</ng-container>
+        </button>
+        <h2 class="ac-section-title cr-no-margin">{{ familyDisplayName() }} <span class="ac-text-muted">#{{ fam.id }}</span></h2>
+      </div>
+      <ac-referential-header-actions
+        [historyParams]="{ domain: 'cards', familyId: fam.id, printRef: activePrint()?.reference ?? null }"
+        [historyBadgeCount]="familyDraftCount()"
+        [historyTitle]="historyButtonTitle()"
+      >
+        @if (store.context()?.sections?.lore?.access) {
+          <a
+            class="ac-button ac-button--secondary ac-button--sm"
+            [href]="nav.sectionUrl('cardref-lore', { new: store.context()?.sections?.lore?.canEdit ? 1 : null, family: fam.id })"
+            (click)="nav.openLoreFromLink($event, { familyId: fam.id, creating: !!store.context()?.sections?.lore?.canEdit })"
+          >
+            <ac-icon name="book-open" [size]="14" />
+            <ng-container i18n="@@cardref.links.lore">Lore</ng-container>
+          </a>
+        }
+        @if (store.context()?.sections?.rulings?.access) {
+          <a
+            class="ac-button ac-button--secondary ac-button--sm"
+            [href]="nav.sectionUrl('cardref-rulings', { family: fam.id })"
+            (click)="nav.openRulingsFromLink($event, { familyId: fam.id })"
+          >
+            <ac-icon name="scroll-text" [size]="14" />
+            <ng-container i18n="@@cardref.links.rulings">Q&amp;R</ng-container>
+          </a>
+        }
+      </ac-referential-header-actions>
+    </div>
+
+    @if (actionError(); as err) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ err }}</p></div>
+      </div>
+    }
+    @if (actionWarning(); as warn) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="circle-alert" />
+        <div><p>{{ warn }}</p></div>
+      </div>
+    }
+
+    <ac-card-forge-variant-bar
+      [prints]="prints()"
+      [activePrint]="activePrint()"
+      [canEdit]="canEdit()"
+      [disableSelect]="savingLevel() !== null"
+      [creatingVariant]="creatingVariant()"
+      [(showR2Picker)]="showR2Picker"
+      [(showAltArtForm)]="showAltArtForm"
+      [(altSetRef)]="altSetRef"
+      [(altProductRef)]="altProductRef"
+      [(altArtistId)]="altArtistId"
+      (selectPrint)="selectPrint($event)"
+      (quickAdd)="onQuickAddVariant($event)"
+      (openAltArt)="openAltArtDrawer()"
+      (submitAltArt)="submitAltArt()"
+    />
+
+    <div class="cr-forge-layout">
+      <div class="cr-levels-stack">
+        @if (!canEdit()) {
+          <div class="ac-notice ac-notice--neutral">
+            <ac-icon name="lock" />
+            <div><p i18n="@@cardref.common.readOnly">Lecture seule : votre groupe ne peut pas modifier cette section.</p></div>
+          </div>
+        }
+
+        @if (activePrint(); as pr) {
+          <ac-card-forge-level3
+            [activePrint]="pr"
+            [impactedPrints]="level3ImpactedPrints()"
+            [reprintCandidates]="reprintCandidates()"
+            [artConfig]="l3ArtConfig()"
+            [selectedFile]="l3SelectedFile()"
+            [canEdit]="canEdit()"
+            [canPublish]="canPublish()"
+            [canViewHistory]="canViewHistory()"
+            [historyHref]="historyUrl(3)"
+            [saving]="savingLevel() === 3"
+            [saveDisabled]="savingLevel() !== null"
+            [reprintOf]="l3ReprintOf()"
+            [(artistId)]="l3ArtistId"
+            [(collectorNum)]="l3CollectorNum"
+            [(isPublic)]="l3Public"
+            [(isOwnerless)]="l3Ownerless"
+            [(isErrated)]="l3Errated"
+            [(reason)]="l3Reason"
+            (openHistory)="openHistoryLink($event, 3)"
+            (reprintChange)="onReprintChange($event)"
+            (fileSelected)="onArtFileSelected($event)"
+            (zoomChange)="setZoom($event)"
+            (toggleFlipX)="toggleFlipX()"
+            (resetCrop)="resetCrop()"
+            (save)="saveLevel3()"
+          />
+
+          <ac-card-forge-level2
+            [activePrint]="pr"
+            [activeRaritySegment]="activeRaritySegment()"
+            [impactedPrints]="level2ImpactedPrints()"
+            [siblingGroups]="siblingVariantGroups()"
+            [siblingChecked]="l2SiblingChecked()"
+            [isHero]="isHero()"
+            [isSpell]="isSpell()"
+            [canEdit]="canEdit()"
+            [canViewHistory]="canViewHistory()"
+            [historyHref]="historyUrl(2)"
+            [saving]="savingLevel() === 2"
+            [saveDisabled]="savingLevel() !== null"
+            [(mainCost)]="l2MainCost"
+            [(recallCost)]="l2RecallCost"
+            [(forest)]="l2Forest"
+            [(mountain)]="l2Mountain"
+            [(ocean)]="l2Ocean"
+            [(reserve)]="l2Reserve"
+            [(permanent)]="l2Permanent"
+            [lines]="l2Lines()"
+            [(category)]="l2Category"
+            [(errataMode)]="l2ErrataMode"
+            [(reason)]="l2Reason"
+            (openHistory)="openHistoryLink($event, 2)"
+            (addLine)="addL2Line($event)"
+            (fragmentChange)="onL2FragmentChange($event)"
+            (moveLine)="onL2MoveLine($event)"
+            (removeLine)="removeL2Line($event)"
+            (addReminder)="onL2AddReminder($event)"
+            (removeReminder)="onL2RemoveReminder($event)"
+            (toggleSibling)="onToggleSibling($event)"
+            (save)="saveLevel2()"
+          />
+        }
+
+        <ac-card-forge-level1
+          [impactedPrints]="level1ImpactedPrints()"
+          [activePrintRef]="activePrint()?.reference ?? null"
+          [canEdit]="canEdit()"
+          [canViewHistory]="canViewHistory()"
+          [historyHref]="historyUrl(1)"
+          [saving]="savingLevel() === 1"
+          [saveDisabled]="savingLevel() !== null"
+          [(locale)]="l1Locale"
+          [names]="l1Names()"
+          [flavors]="l1Flavors()"
+          [(cardType)]="l1Type"
+          [subTypes]="l1SubTypes()"
+          [(category)]="l1Category"
+          [(errataMode)]="l1ErrataMode"
+          [(reason)]="l1Reason"
+          (openHistory)="openHistoryLink($event, 1)"
+          (nameChange)="setL1Name($event.loc, $event.value)"
+          (flavorChange)="setL1Flavor($event.loc, $event.value)"
+          (toggleSubType)="toggleL1SubType($event)"
+          (save)="saveLevel1()"
+        />
+      </div>
+
+      <aside class="cr-forge-aside">
+        <ac-card-preview
+          [card]="previewInput()"
+          [(activeLang)]="previewLang"
+          [reminderMode]="previewReminderMode()"
+          (reminderModeChange)="onPreviewReminderModeChange($event)"
+          [hidePrinted]="hidePrintedReminder()"
+          [artUrl]="l3PreviewArtUrl()"
+          [allowCdnFallback]="!isActivePrintUnrenderedFan()"
+          [editableArt]="canEdit() && !l3ReprintOf()"
+          [statusLabel]="previewStatusLabel()"
+          [statusTone]="previewStatusTone()"
+          (artConfigChange)="l3ArtConfig.set($event)"
+        />
+      </aside>
+    </div>
+  </div>
+}

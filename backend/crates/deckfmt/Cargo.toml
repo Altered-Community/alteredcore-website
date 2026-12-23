@@ -1,0 +1,22 @@
+[package]
+name = "deckfmt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Deckfmt binary bitstream decklist decoder and remote manifest table loader for AlteredCore."
+
+[dependencies]
+base64 = { workspace = true }
+hex = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs", "rt", "sync", "time"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread"] }

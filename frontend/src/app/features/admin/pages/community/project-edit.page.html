@@ -1,0 +1,213 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="puzzle" backLink="/admin/projects" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.projects.loadingDetail">Chargement du projet…</span>
+    </div>
+  } @else {
+    @if (!canSave()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.cms.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    @if (errors().length > 0) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <ul class="project-edit-errors">
+          @for (err of errors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    <form class="ac-stack" (submit)="onSubmit($event)" novalidate>
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.projects.sectionInfo">Informations du projet</h2>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="project-title">
+              <span i18n="@@admin.projects.colTitle">Titre</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="project-title"
+              type="text"
+              class="ac-input"
+              maxlength="255"
+              required
+              [disabled]="!canSave()"
+              [acTextValue]="title()"
+              (input)="onTextInput(title, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="project-sort-order" i18n="@@admin.cms.sortOrder">Ordre d’affichage</label>
+            <input
+              id="project-sort-order"
+              type="number"
+              class="ac-input"
+              [disabled]="!canSave()"
+              [value]="sortOrder()"
+              (input)="onSortOrderInput($event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.cms.sortOrderHint">Plus petit = affiché en premier.</p>
+          </div>
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="project-url">
+            <span i18n="@@admin.projects.colUrl">URL</span>
+            <span class="ac-field__required" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="project-url"
+            type="url"
+            class="ac-input"
+            maxlength="500"
+            required
+            [attr.placeholder]="urlPlaceholder"
+            [disabled]="!canSave()"
+            [acTextValue]="url()"
+            (input)="onTextInput(url, $event)"
+          />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="project-desc" i18n="@@admin.projects.fieldDesc">Description</label>
+          <textarea
+            id="project-desc"
+            class="ac-textarea"
+            rows="3"
+            maxlength="1000"
+            [disabled]="!canSave()"
+            [acTextValue]="description()"
+            (input)="onTextInput(description, $event)"
+          ></textarea>
+        </div>
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.projects.sectionImage">Image</h2>
+        <app-admin-media-picker
+          folder="projects"
+          [(value)]="image"
+          [originalValue]="originalImage()"
+          [canDelete]="canDelete()"
+          [canUpload]="canSave()"
+          [disabled]="!canSave()"
+        />
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.cms.settings">Paramètres</h2>
+
+        <div class="admin-form-grid admin-form-grid--3">
+          <div class="ac-field">
+            <label class="ac-field__label" for="project-category" i18n="@@admin.projects.colCategory">Catégorie</label>
+            <select
+              id="project-category"
+              class="ac-select"
+              [disabled]="!canSave()"
+              [value]="categoryId() ?? ''"
+              (change)="onCategoryChange($event)"
+            >
+              <option value="" [selected]="categoryId() === null" i18n="@@admin.cms.noneOption">— Aucune —</option>
+              @for (c of categories(); track c.id) {
+                <option [value]="c.id" [selected]="categoryId() === c.id">{{ c.nameEn }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="project-source" i18n="@@admin.projects.colSource">Source</label>
+            <select
+              id="project-source"
+              class="ac-select"
+              [disabled]="!canSave()"
+              [value]="source()"
+              (change)="onSourceChange($event)"
+            >
+              <option value="admin" i18n="@@admin.projects.sourceAdmin">Admin</option>
+              <option value="user" i18n="@@admin.projects.sourceUser">Soumission utilisateur</option>
+            </select>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="project-submitted-by" i18n="@@admin.projects.fieldSubmitter">
+              Auteur (nom / e-mail / Discord)
+            </label>
+            <input
+              id="project-submitted-by"
+              type="text"
+              class="ac-input"
+              maxlength="255"
+              [disabled]="!canSave()"
+              [acTextValue]="submittedBy()"
+              (input)="onTextInput(submittedBy, $event)"
+            />
+          </div>
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-switch" for="project-is-approved">
+              <input
+                id="project-is-approved"
+                type="checkbox"
+                role="switch"
+                [checked]="canPublish() && isApproved()"
+                [disabled]="!canPublish() || !canSave()"
+                (change)="onApprovedChange($event)"
+              />
+              <span i18n="@@admin.projects.fieldApproved">Approuvé</span>
+            </label>
+            @if (canPublish()) {
+              <p class="ac-field__hint" i18n="@@admin.projects.approvedHint">
+                Les projets non approuvés ne sont pas affichés sur la page publique.
+              </p>
+            } @else if (isEdit() && originallyApproved()) {
+              <p class="ac-field__hint" i18n="@@admin.projects.approveWarningRevert">
+                Ce projet est actuellement approuvé. L’enregistrer sans permission de publication le renverra en attente de validation.
+              </p>
+            } @else {
+              <p class="ac-field__hint" i18n="@@admin.projects.approveWarningReview">
+                Nécessite la permission de publication — la soumission sera mise en attente.
+              </p>
+            }
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-switch" for="project-is-visible">
+              <input
+                id="project-is-visible"
+                type="checkbox"
+                role="switch"
+                [checked]="isVisible()"
+                [disabled]="!canSave()"
+                (change)="onVisibleChange($event)"
+              />
+              <span i18n="@@admin.cms.visible">Visible</span>
+            </label>
+            <p class="ac-field__hint" i18n="@@admin.projects.visibleHint">
+              Les projets masqués restent approuvés mais ne sont pas affichés.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/projects" i18n="@@admin.common.cancel">Annuler</a>
+        @if (canSave()) {
+          <button type="submit" acButton variant="primary" icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

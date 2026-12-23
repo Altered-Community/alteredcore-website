@@ -1,0 +1,248 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="rss" backLink="/admin/rss" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.rss.loadingDetail">Chargement du flux RSS…</span>
+    </div>
+  } @else {
+    @if (!canSave()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.cms.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    @if (errors().length > 0) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <ul class="rss-errors-list">
+          @for (err of errors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    <form class="ac-stack" (submit)="onSubmit($event)" novalidate>
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.rss.sectionInfo">Informations du flux</h2>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-name">
+              <span i18n="@@admin.rss.fieldName">Nom</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="rss-name"
+              type="text"
+              class="ac-input"
+              maxlength="255"
+              required
+              [disabled]="!canSave()"
+              [acTextValue]="name()"
+              (input)="onTextInput(name, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.rss.nameHint">
+              Affiché sur les cartes d’actualités après la date (ex. « Altered Official Blog »).
+            </p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-sort-order" i18n="@@admin.cms.sortOrder">Ordre d’affichage</label>
+            <input
+              id="rss-sort-order"
+              type="number"
+              class="ac-input"
+              [disabled]="!canSave()"
+              [value]="sortOrder()"
+              (input)="onNumberInput(sortOrder, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.cms.sortOrderHint">Plus petit = affiché en premier.</p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-url">
+              <span i18n="@@admin.rss.fieldUrl">URL du flux</span>
+              <span class="ac-field__required" aria-hidden="true">*</span>
+            </label>
+            <input
+              id="rss-url"
+              type="url"
+              class="ac-input"
+              maxlength="1000"
+              required
+              [attr.placeholder]="urlPlaceholder"
+              [disabled]="!canSave()"
+              [acTextValue]="url()"
+              (input)="onTextInput(url, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.rss.urlHint">Flux par défaut / anglais.</p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-url-fr" i18n="@@admin.rss.fieldUrlFr">URL du flux (FR, optionnel)</label>
+            <input
+              id="rss-url-fr"
+              type="url"
+              class="ac-input"
+              maxlength="1000"
+              [attr.placeholder]="urlFrPlaceholder"
+              [disabled]="!canSave()"
+              [acTextValue]="urlFr()"
+              (input)="onTextInput(urlFr, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.rss.urlFrHint">
+              Si renseignée, les visiteurs francophones verront les articles de cette URL.
+            </p>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-category" i18n="@@admin.rss.fieldCategory">Catégorie d’actualités</label>
+            <select
+              id="rss-category"
+              class="ac-select"
+              [disabled]="!canSave()"
+              [value]="categoryId() ?? ''"
+              (change)="onCategoryChange($event)"
+            >
+              <option value="" [selected]="categoryId() === null" i18n="@@admin.cms.noneOption">— Aucune —</option>
+              @for (cat of categories(); track cat.id) {
+                <option [value]="cat.id" [selected]="categoryId() === cat.id">{{ cat.nameEn }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-refresh" i18n="@@admin.rss.fieldRefresh">
+              Intervalle d’actualisation (minutes)
+            </label>
+            <input
+              id="rss-refresh"
+              type="number"
+              class="ac-input"
+              min="5"
+              max="1440"
+              [disabled]="!canSave()"
+              [value]="refreshMinutes()"
+              (input)="onNumberInput(refreshMinutes, $event)"
+            />
+            <p class="ac-field__hint" i18n="@@admin.rss.refreshHint">Entre 5 et 1440 minutes.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.rss.sectionMapping">Correspondance des champs XML</h2>
+        <p class="ac-field__hint" i18n="@@admin.rss.mappingHint">
+          Indiquez le nom de l’élément XML du flux pour chaque champ. Pour les images : media:content, media:thumbnail, enclosure ou content:encoded (WordPress). Laissez le champ image vide si le flux n’a pas d’images.
+        </p>
+
+        <div class="admin-form-grid admin-form-grid--3">
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-map-title" i18n="@@admin.rss.fieldMapTitle">Champ titre</label>
+            <input
+              id="rss-map-title"
+              type="text"
+              class="ac-input admin-mono"
+              placeholder="title"
+              [disabled]="!canSave()"
+              [acTextValue]="mapTitle()"
+              (input)="onTextInput(mapTitle, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-map-link" i18n="@@admin.rss.fieldMapLink">Champ lien</label>
+            <input
+              id="rss-map-link"
+              type="text"
+              class="ac-input admin-mono"
+              placeholder="link"
+              [disabled]="!canSave()"
+              [acTextValue]="mapLink()"
+              (input)="onTextInput(mapLink, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-map-date" i18n="@@admin.rss.fieldMapDate">Champ date</label>
+            <input
+              id="rss-map-date"
+              type="text"
+              class="ac-input admin-mono"
+              placeholder="pubDate"
+              [disabled]="!canSave()"
+              [acTextValue]="mapDate()"
+              (input)="onTextInput(mapDate, $event)"
+            />
+          </div>
+        </div>
+
+        <div class="admin-form-grid admin-form-grid--2">
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-map-desc" i18n="@@admin.rss.fieldMapDesc">Champ description</label>
+            <input
+              id="rss-map-desc"
+              type="text"
+              class="ac-input admin-mono"
+              placeholder="description"
+              [disabled]="!canSave()"
+              [acTextValue]="mapDescription()"
+              (input)="onTextInput(mapDescription, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="rss-map-image" i18n="@@admin.rss.fieldMapImage">Champ image (optionnel)</label>
+            <input
+              id="rss-map-image"
+              type="text"
+              class="ac-input admin-mono"
+              placeholder="enclosure"
+              [disabled]="!canSave()"
+              [acTextValue]="mapImage()"
+              (input)="onTextInput(mapImage, $event)"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="ac-card ac-stack">
+        <h2 class="admin-card-title" i18n="@@admin.cms.settings">Paramètres</h2>
+
+        <div class="ac-field">
+          <label class="ac-switch" for="rss-is-visible">
+            <input
+              id="rss-is-visible"
+              type="checkbox"
+              role="switch"
+              [checked]="canPublish() && isVisible()"
+              [disabled]="!canPublish() || !canSave()"
+              (change)="onVisibleChange($event)"
+            />
+            <span i18n="@@admin.cms.visible">Visible</span>
+          </label>
+          @if (canPublish()) {
+            <p class="ac-field__hint" i18n="@@admin.rss.visibleHint">
+              Les flux masqués ne sont pas intégrés aux listes d’actualités publiques.
+            </p>
+          } @else {
+            <p class="ac-field__hint" i18n="@@admin.cms.needPublish">
+              Nécessite la permission de publication.
+            </p>
+          }
+        </div>
+      </section>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/rss" i18n="@@admin.common.cancel">Annuler</a>
+        @if (canSave()) {
+          <button type="submit" acButton variant="primary" icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

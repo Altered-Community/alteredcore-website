@@ -10,6 +10,19 @@ import { join, resolve } from 'node:path';
  * E2E_BASE_URL (default http://localhost:8080) · E2E_EVIDENCE_DIR: named screenshots for review.
  */
 const ROOT = resolve(__dirname, '../..');
+const BASE_URL = process.env['E2E_BASE_URL'] ?? 'http://localhost:8080';
+const IS_LOCAL_HTTPS = (() => {
+  try {
+    const u = new URL(BASE_URL);
+    const h = u.hostname.toLowerCase();
+    return (
+      u.protocol === 'https:' &&
+      (h === 'localhost' || h === '127.0.0.1' || h === 'altered.local.gd' || h.endsWith('.altered.local.gd'))
+    );
+  } catch {
+    return false;
+  }
+})();
 const escape = (path: string) => path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export default defineConfig({
@@ -29,7 +42,8 @@ export default defineConfig({
     ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }], ['github']]
     : [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
   use: {
-    baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:8080',
+    baseURL: BASE_URL,
+    ignoreHTTPSErrors: IS_LOCAL_HTTPS,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

@@ -144,12 +144,16 @@ describe('CardCatalogService', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    resetRuntimeConfigForTests();
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     catalog = TestBed.inject(CardCatalogService);
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    resetRuntimeConfigForTests();
+  });
 
   it('searches /api/v2/search, replays cached pages, and resolves exact ALT_ references via /api/v2/card/', () => {
     let first: CardCollection | undefined;

@@ -1,0 +1,179 @@
+<div class="admin-page">
+  <app-admin-feature-inactive-banner [active]="featureActive()" [featureName]="featureName" />
+
+  <app-admin-page-header
+    [title]="pageTitle()"
+    icon="medal"
+    [count]="standings().length"
+    backLink="/admin/features/tournaments"
+    [backLabel]="backLabel"
+  />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.tournamentRanking.loading">Chargement du classement…</span>
+    </div>
+  } @else if (loadError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  } @else {
+    @if (!canEdit()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.tournamentRanking.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    <div class="ac-table-wrap">
+      <table class="ac-table">
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@admin.tournamentRanking.colPlayer">Joueur</th>
+            <th scope="col" i18n="@@admin.tournamentRanking.colHero">Héros / Faction</th>
+            <th scope="col" class="admin-table-center" i18n="@@admin.tournamentRanking.colWL">V-D</th>
+            <th scope="col" class="ac-table__num" i18n="@@admin.tournamentRanking.colGames">Matchs</th>
+            <th scope="col" class="admin-table-actions" i18n="@@admin.tournamentRanking.colActions">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (player of standings(); track player.id) {
+            <tr>
+              <td>
+                <div class="ranking-player-cell">
+                  <strong>{{ player.name }}</strong>
+                  @if (player.adminAdjustmentNote) {
+                    <span class="ac-badge ac-badge--orange" i18n="@@admin.tournamentRanking.adjustedBadge">Corrigé</span>
+                  }
+                </div>
+              </td>
+              <td>{{ heroOrFaction(player) }}</td>
+              <td class="admin-table-center ranking-num">{{ player.wins }}-{{ player.losses }}</td>
+              <td class="ac-table__num">{{ player.gamesPlayed }}</td>
+              <td class="admin-table-actions">
+                <button
+                  type="button"
+                  acButton
+                  variant="secondary"
+                  size="sm"
+                  icon="pencil"
+                  [disabled]="!canEdit()"
+                  [attr.aria-expanded]="expandedPlayerId() === player.id"
+                  (click)="toggleCorrect(player)"
+                  i18n="@@admin.tournamentRanking.btnCorrect"
+                >
+                  Corriger
+                </button>
+              </td>
+            </tr>
+
+            @if (expandedPlayerId() === player.id) {
+              <tr class="ranking-adjust-row">
+                <td colspan="5">
+                  <div class="ranking-adjust-panel ac-stack ac-stack--sm">
+                    @if (player.adminAdjustmentNote) {
+                      <p class="admin-muted ranking-existing-note">
+                        {{ formatExistingCorrection(player) }}
+                      </p>
+                    }
+
+                    @if (adjustmentError(); as err) {
+                      <div class="ac-notice ac-notice--danger" role="alert">
+                        <ac-icon name="circle-alert" [size]="18" />
+                        <div>{{ err }}</div>
+                      </div>
+                    }
+
+                    <form class="ranking-adjust-form" (submit)="submitAdjustment($event, player)" novalidate>
+                      <div class="ac-field ranking-adjust-form__num">
+                        <label class="ac-field__label" [for]="'ranking-wins-' + player.id" i18n="@@admin.tournamentRanking.labelWinsAdj">
+                          Ajustement victoires
+                        </label>
+                        <input
+                          [id]="'ranking-wins-' + player.id"
+                          type="number"
+                          step="1"
+                          class="ac-input"
+                          [disabled]="savingAdjustment()"
+                          [acTextValue]="winsAdjustment()"
+                          (input)="onWinsInput($event)"
+                        />
+                      </div>
+
+                      <div class="ac-field ranking-adjust-form__num">
+                        <label class="ac-field__label" [for]="'ranking-losses-' + player.id" i18n="@@admin.tournamentRanking.labelLossesAdj">
+                          Ajustement défaites
+                        </label>
+                        <input
+                          [id]="'ranking-losses-' + player.id"
+                          type="number"
+                          step="1"
+                          class="ac-input"
+                          [disabled]="savingAdjustment()"
+                          [acTextValue]="lossesAdjustment()"
+                          (input)="onLossesInput($event)"
+                        />
+                      </div>
+
+                      <div class="ac-field ranking-adjust-form__note">
+                        <label class="ac-field__label" [for]="'ranking-note-' + player.id">
+                          <span i18n="@@admin.tournamentRanking.labelNote">Note</span>
+                          <span class="ac-field__required" aria-hidden="true">*</span>
+                        </label>
+                        <input
+                          [id]="'ranking-note-' + player.id"
+                          type="text"
+                          class="ac-input"
+                          required
+                          [attr.placeholder]="notePlaceholder"
+                          [disabled]="savingAdjustment()"
+                          [acTextValue]="adjustmentNote()"
+                          (input)="onNoteInput($event)"
+                        />
+                      </div>
+
+                      <div class="ranking-adjust-form__actions">
+                        <button
+                          type="submit"
+                          acButton
+                          variant="primary"
+                          size="sm"
+                          icon="save"
+                          [disabled]="savingAdjustment()"
+                          i18n="@@admin.common.save"
+                        >Enregistrer</button>
+                        <button
+                          type="button"
+                          acButton
+                          variant="secondary"
+                          size="sm"
+                          icon="x"
+                          [disabled]="savingAdjustment()"
+                          (click)="cancelCorrect()"
+                          i18n="@@admin.common.cancel"
+                        >Annuler</button>
+                      </div>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            }
+          } @empty {
+            <tr>
+              <td colspan="5">
+                <div class="ac-empty">
+                  <ac-icon name="medal" [size]="28" />
+                  <p class="ac-empty__title" i18n="@@admin.tournamentRanking.empty">
+                    Aucun joueur trouvé pour ce tournoi.
+                  </p>
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

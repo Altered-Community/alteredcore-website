@@ -1,0 +1,40 @@
+.altered-json-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.altered-json-files__label {
+  font: var(--ac-font-small);
+  font-weight: 700;
+  color: var(--ac-color-text-muted);
+}
+
+.altered-json-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ac-space-3);
+}
+
+.altered-json-head__info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-1);
+  min-width: 0;
+}
+
+.altered-json-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ac-space-1-5);
+}
+
+.altered-json-textarea {
+  min-height: 55vh;
+  white-space: pre;
+  overflow-x: auto;
+}

@@ -1,0 +1,50 @@
+<div class="admin-page">
+  <app-admin-page-header [title]="pageTitle" icon="columns-3" />
+
+  @if (error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.footerAdmin.loading">Chargement du pied de page…</span>
+    </div>
+  } @else if (loaded()) {
+    <ac-tabs [tabs]="tabs" [active]="activeTab()" (activeChange)="onTabChange($event)" [ariaLabel]="tabsAriaLabel" />
+
+    <div [hidden]="activeTab() !== 'text'">
+      <app-footer-general-tab
+        [tagline]="initialTagline()"
+        [legal]="initialLegal()"
+        [canEdit]="canEdit()"
+        (errorChange)="error.set($event)"
+      />
+    </div>
+
+    @if (columnsTabMounted()) {
+      <div [hidden]="activeTab() !== 'columns'">
+        <app-footer-columns-tab
+          [initialColumns]="initialColumns()"
+          [canEdit]="canEdit()"
+          (errorChange)="error.set($event)"
+          (titlesSaved)="onTitlesSaved($event)"
+        />
+      </div>
+    }
+
+    <div [hidden]="activeTab() !== 'links'">
+      <app-footer-links-tab
+        [initialColumns]="initialColumns()"
+        [columnTitles]="columnTitles()"
+        [canCreate]="canCreate()"
+        [canEdit]="canEdit()"
+        [canDelete]="canDelete()"
+        (errorChange)="error.set($event)"
+      />
+    </div>
+  }
+</div>

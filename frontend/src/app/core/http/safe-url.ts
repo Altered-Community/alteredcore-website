@@ -16,6 +16,30 @@ export function hasEncodedControlOrBackslash(value: string): boolean {
   return ENCODED_CONTROL_OR_BACKSLASH_RE.test(value);
 }
 
+/** Validates an absolute `http:` or `https:` URL, rejecting `javascript:`, `data:`, `//`, `\`, control chars, quotes, and credentials. */
+export function safeHttpUrl(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\s"'<>]/.test(trimmed) || hasControlOrBackslash(trimmed) || trimmed.startsWith('//')) {
+    return null;
+  }
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return null;
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+}
+
 /** Extracts an `http:` or `https:` origin without embedded credentials, or `null` if invalid. */
 export function parseHttpOrigin(raw: string | null | undefined): string | null {
   const trimmed = raw?.trim();

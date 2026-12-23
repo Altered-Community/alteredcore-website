@@ -1,7 +1,6 @@
-# Full local / CI stack: the site wired to a local Keycloak and a local DeckApi, with the SPAs
-# built and features ready. Used by the Playwright tests (tests/e2e) and CI workflow.
+# Full local / CI stack: the unified Rust + Angular 22 site wired to a local Keycloak and a local
+# DeckApi, with the SPA built into the immutable OCI image. Used by Playwright (tests/e2e) and CI.
 #
-#   (cd frontend && npm ci && npm run build)                     # SPA bundle is not committed
 #   docker compose -f docker-compose.yml -f docker-compose.stack.yml up -d --build --wait
 #
 # Site http://localhost:${WEB_PORT:-8080} · Keycloak http://auth.altered.local.gd:18080 (admin/admin,
@@ -9,18 +8,50 @@
 # Cards and CDN are production (read-only). Digital ownership is a mock (docker/stack/ownership-mock).
 services:
   web:
-    # Named images: the CI builds them first (docker buildx bake, with a cache), then starts the
-    # stack without building.
+    # Named image: CI builds it first via `docker buildx bake` (with GHA layer cache), then starts
+    # the stack without rebuilding.
     image: alteredcore-stack-web
-    volumes:
-      - .:/var/www/html
-      - ./docker/stack/config.stack.php:/var/www/html/config.local.php:ro
     environment:
+      SERVER_ROLES: "${SERVER_ROLES:-web}"
+      DB_HOST: "db"
+      DB_PORT: "3306"
+      DB_NAME: "alteredcore"
+      DB_USER: "alteredcore"
+      DB_PASS: "alteredcore"
+      DB_PREFIX: "dev_"
+      # Keycloak (container "keycloak", reachable as auth.altered.local.gd:18080 from the browser —
+      # *.local.gd resolves to 127.0.0.1 — and from the containers through a network alias).
+      KC_URL: "http://auth.altered.local.gd:18080"
+      KC_REALM: "players"
+      KC_CLIENT_ID: "main-site"
+      KC_CLIENT_SECRET: "dev-main-site-secret"
+      KC_SCOPES: "openid profile email"
+      ENCRYPTION_KEY: "stack-dev-encryption-key-not-secret"
+      SHOW_NEWSLETTER: "true"
+      COLLECTION_MODE: "true"
+      STORE_KC_USER_DATA: "true"
+      LOCAL_ALLOW_REGISTER: "false"
+      GITHUB_APP_ID: ""
+      GITHUB_APP_INSTALLATION_ID: ""
+      GITHUB_APP_PRIVATE_KEY: ""
+      GITHUB_REPO: "Altered-Community/community-feedback"
+      # Cards, Uniques search and CDN stay on production (read-only). Decks run locally; Re:Builder
+      # SPA reaches them through the site's relay (/api/v1/services/decks), never directly.
+      CARDS_API_URL: "https://cards.alteredcore.org"
+      UNIQUES_API_URL: "https://search.altered.re"
+      DECKS_API_URL: "http://decks-api:80"
+      CDN_URL: "https://cdn.alteredcore.org"
+      OWNERSHIP_API_URL: "${OWNERSHIP_API_URL:-http://ownership:8080}"
+      OWNERSHIP_WEB_URL: ""
+      COLLECTION_API_URL: "http://ownership:8080"
+      BASE_URL: ""
+      SITE_NAME: "AlteredCore"
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
       AC_STACK_SEED: "1"
       AC_MIGRATE_STRICT: "1"
       # Local / CI stack only: seeds initial `admin` account for Playwright admin E2E (ADM-007).
       AC_INIT_ADMIN_PASSWORD: "${AC_INIT_ADMIN_PASSWORD:-admin}"
-      # 1: copy production's public content once (docker/stack/mirror-prod.php).
+      # 1: copy production's public content once.
       AC_STACK_MIRROR: "${AC_STACK_MIRROR:-}"
     depends_on:
       db:
@@ -32,16 +63,16 @@ services:
       ownership:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/pages/index"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz/ready"]
       interval: 5s
       timeout: 5s
       retries: 30
 
   # Stand-in for AlteredOwnership (alt-art families, preferences, preference mode), reached by the
-  # site only (OWNERSHIP_API_URL); built on the production cards API.
+  # site only (OWNERSHIP_API_URL); built on the production cards API (zero-dependency Node 22).
   ownership:
-    image: php:8.4-cli-alpine
-    command: ["php", "-S", "0.0.0.0:8080", "/app/index.php"]
+    image: node:22-alpine
+    command: ["node", "/app/index.mjs"]
     volumes:
       - ./docker/stack/ownership-mock:/app:ro
     healthcheck:
@@ -114,7 +145,7 @@ services:
       - "127.0.0.1:8001:80"
     healthcheck:
       # The image has no curl: HTTP over bash (not sh: /dev/tcp); healthy once the card catalog is loaded.
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80 && printf 'GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q '\"cardCatalogLoaded\":true' <&3"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80 && printf 'GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"cardCatalogLoaded\":true' <&3"]
       interval: 3s
       timeout: 5s
       retries: 60

@@ -1,0 +1,98 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" [icon]="meta().icon" [backLink]="meta().basePath" />
+
+  @if (loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span>{{ copy().loadingDetail }}</span>
+    </div>
+  } @else {
+    @if (!canSave()) {
+      <div class="ac-notice ac-notice--warning" role="status">
+        <ac-icon name="triangle-alert" [size]="18" />
+        <div i18n="@@admin.cms.readonlyNotice">Vous disposez uniquement d’un accès en lecture seule sur cette section.</div>
+      </div>
+    }
+
+    @if (errors().length > 0) {
+      <div class="ac-notice ac-notice--danger" role="alert">
+        <ac-icon name="circle-alert" [size]="18" />
+        <ul class="category-errors-list">
+          @for (err of errors(); track err) {
+            <li>{{ err }}</li>
+          }
+        </ul>
+      </div>
+    }
+
+    <form class="ac-card ac-stack" (submit)="onSubmit($event)" novalidate>
+      <div class="ac-field">
+        <label class="ac-field__label" [attr.for]="nameEnId()">
+          <span>{{ copy().fieldNameEn }}</span>
+          <span class="ac-field__required" aria-hidden="true">*</span>
+        </label>
+        <input
+          [id]="nameEnId()"
+          type="text"
+          class="ac-input"
+          required
+          [disabled]="!canSave()"
+          [acTextValue]="nameEn()"
+          (input)="onNameEnInput($event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" [attr.for]="nameFrId()">
+          <span>{{ copy().fieldNameFr }}</span>
+          <span class="ac-field__required" aria-hidden="true">*</span>
+        </label>
+        <input
+          [id]="nameFrId()"
+          type="text"
+          class="ac-input"
+          required
+          [disabled]="!canSave()"
+          [acTextValue]="nameFr()"
+          (input)="onNameFrInput($event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" [attr.for]="slugId()">
+          {{ copy().fieldSlug }}
+        </label>
+        <input
+          [id]="slugId()"
+          type="text"
+          class="ac-input admin-mono"
+          [attr.placeholder]="copy().slugPlaceholder"
+          [disabled]="!canSave()"
+          [acTextValue]="slug()"
+          (input)="onSlugInput($event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-switch" [attr.for]="hiddenId()">
+          <input
+            [id]="hiddenId()"
+            type="checkbox"
+            role="switch"
+            [checked]="isHidden()"
+            [disabled]="!canSave()"
+            (change)="onHiddenChange($event)"
+          />
+          <span>{{ copy().fieldHidden }}</span>
+        </label>
+      </div>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" [routerLink]="meta().basePath" i18n="@@admin.common.cancel">Annuler</a>
+        @if (canSave()) {
+          <button type="submit" acButton variant="primary" icon="save" [disabled]="saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

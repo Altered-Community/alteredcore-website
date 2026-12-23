@@ -10,8 +10,8 @@ import { Component, ElementRef, effect, inject, input, output } from '@angular/c
   selector: 'ac-toast',
   host: {
     class: 'ac-toast',
-    role: 'status',
-    'aria-live': 'polite',
+    '[attr.role]': "tone() === 'danger' ? 'alert' : 'status'",
+    '[attr.aria-live]': "tone() === 'danger' ? 'assertive' : 'polite'",
     '(mouseenter)': 'onPointerEnter()',
     '(mouseleave)': 'onPointerLeave()',
     '(focusin)': 'onFocusIn()',
@@ -23,7 +23,12 @@ import { Component, ElementRef, effect, inject, input, output } from '@angular/c
 export class AcToast {
   private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
+  /** Unique identifier for the current message so replacing a toast resets the auto-dismiss timer. */
+  readonly toastId = input<number | string | null>(null);
+  readonly tone = input<'default' | 'danger'>('default');
   readonly actionLabel = input('');
+  /** Optional accessible close button label (WCAG 2.2.1, e.g. for persistent error toasts). */
+  readonly dismissLabel = input('');
   /** Optional auto-dismiss duration in milliseconds (`null` or `<= 0` disables built-in auto-dismiss). */
   readonly duration = input<number | null>(null);
   readonly action = output<void>();
@@ -40,6 +45,7 @@ export class AcToast {
 
   constructor() {
     effect((onCleanup) => {
+      this.toastId();
       const ms = this.duration();
       this.clearTimer();
       if (ms !== null && Number.isFinite(ms) && ms > 0) {

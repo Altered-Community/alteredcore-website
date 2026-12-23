@@ -1,0 +1,115 @@
+<div class="footer-stack">
+  <form class="ac-card footer-card-form" (submit)="saveColumnTitles($event)" novalidate>
+    <div class="admin-card-head">
+      <h2 class="admin-card-title" i18n="@@admin.footerAdmin.colTitlesTitle">Titres des colonnes</h2>
+    </div>
+    <p class="admin-muted footer-lead" i18n="@@admin.footerAdmin.colTitlesHint">
+      Titre optionnel affiché au-dessus de chaque colonne du pied de page.
+    </p>
+
+    @for (col of columns(); track col.num) {
+      <div class="footer-group">
+        <span class="footer-group__label">{{ columnHeading(col.num) }}</span>
+        <div class="admin-bilingual">
+          <div class="ac-field">
+            <label class="ac-field__label" [attr.for]="'footer-col-title-en-' + col.num" i18n="@@admin.footerAdmin.colTitleEn">
+              Titre (EN)
+            </label>
+            <input
+              [attr.id]="'footer-col-title-en-' + col.num"
+              type="text"
+              class="ac-input"
+              [acTextValue]="col.titleEn"
+              [placeholder]="noHeadingPlaceholder"
+              [disabled]="!canEdit() || busy()"
+              (input)="onColumnInput(col.num, 'titleEn', $event)"
+            />
+          </div>
+          <div class="ac-field">
+            <label class="ac-field__label" [attr.for]="'footer-col-title-fr-' + col.num" i18n="@@admin.footerAdmin.colTitleFr">
+              Titre (FR)
+            </label>
+            <input
+              [attr.id]="'footer-col-title-fr-' + col.num"
+              type="text"
+              class="ac-input"
+              [acTextValue]="col.titleFr"
+              [placeholder]="noHeadingPlaceholder"
+              [disabled]="!canEdit() || busy()"
+              (input)="onColumnInput(col.num, 'titleFr', $event)"
+            />
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (canEdit()) {
+      <div class="admin-form-footer">
+        <button
+          type="submit"
+          acButton
+          size="sm"
+          icon="save"
+          [disabled]="busy()"
+          i18n="@@admin.footerAdmin.saveTitles"
+        >
+          Enregistrer les titres
+        </button>
+      </div>
+    }
+  </form>
+
+  <form class="ac-card footer-card-form" (submit)="saveColumnContent($event)" novalidate>
+    <div class="admin-card-head">
+      <h2 class="admin-card-title" i18n="@@admin.footerAdmin.colContentTitle">Contenu riche des colonnes</h2>
+    </div>
+    <p class="admin-muted footer-lead" i18n="@@admin.footerAdmin.colContentHint">
+      Contenu HTML optionnel affiché sous le titre et au-dessus des liens de chaque colonne.
+    </p>
+
+    @for (col of columns(); track col.num) {
+      <div class="footer-col-editor-group" [class.footer-col-editor-group--bordered]="!$last">
+        <span class="footer-group__label">{{ columnHeading(col.num) }}</span>
+        <div class="admin-bilingual">
+          <div class="ac-field">
+            <span class="ac-field__label" i18n="@@admin.footerAdmin.colContentEn">Contenu (EN)</span>
+            <app-admin-tinymce-editor
+              [value]="col.contentEn"
+              (valueChange)="updateColumnField(col.num, 'contentEn', $event)"
+              [height]="220"
+              [disabled]="!canEdit() || busy()"
+              [ariaLabel]="editorAriaEn(col.num)"
+              mediaFolder="footer"
+            />
+          </div>
+          <div class="ac-field">
+            <span class="ac-field__label" i18n="@@admin.footerAdmin.colContentFr">Contenu (FR)</span>
+            <app-admin-tinymce-editor
+              [value]="col.contentFr"
+              (valueChange)="updateColumnField(col.num, 'contentFr', $event)"
+              [height]="220"
+              [disabled]="!canEdit() || busy()"
+              [ariaLabel]="editorAriaFr(col.num)"
+              mediaFolder="footer"
+            />
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (canEdit()) {
+      <div class="admin-form-footer">
+        <button
+          type="submit"
+          acButton
+          size="sm"
+          icon="save"
+          [disabled]="busy()"
+          i18n="@@admin.footerAdmin.saveContent"
+        >
+          Enregistrer les contenus
+        </button>
+      </div>
+    }
+  </form>
+</div>

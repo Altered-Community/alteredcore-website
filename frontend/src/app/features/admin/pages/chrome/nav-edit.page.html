@@ -1,0 +1,269 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="menu" backLink="/admin/nav" />
+
+  @if (edit.error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (edit.loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.navAdmin.loadingOne">Chargement de l’élément…</span>
+    </div>
+  } @else {
+    <form class="ac-card nav-edit-form" (submit)="save($event)" novalidate>
+      <fieldset class="nav-type-fieldset">
+        <legend class="ac-field__label" i18n="@@admin.navAdmin.itemTypeLabel">Type d’élément</legend>
+        <div class="nav-type-radios">
+          <label class="ac-check" for="nav-type-link">
+            <input
+              id="nav-type-link"
+              type="radio"
+              name="nav_item_type"
+              value="link"
+              [checked]="itemType() === 'link'"
+              [disabled]="!edit.canSave() || edit.saving() || isSidebarToggle()"
+              (change)="onTypeChange('link')"
+            />
+            <span i18n="@@admin.navAdmin.typeLink">Lien</span>
+          </label>
+          <label class="ac-check" for="nav-type-sep">
+            <input
+              id="nav-type-sep"
+              type="radio"
+              name="nav_item_type"
+              value="separator"
+              [checked]="itemType() === 'separator'"
+              [disabled]="!edit.canSave() || edit.saving() || isSidebarToggle()"
+              (change)="onTypeChange('separator')"
+            />
+            <span i18n="@@admin.navAdmin.typeSeparatorRadio">Séparateur</span>
+          </label>
+          <label class="ac-check" for="nav-type-hdr">
+            <input
+              id="nav-type-hdr"
+              type="radio"
+              name="nav_item_type"
+              value="section_header"
+              [checked]="itemType() === 'section_header'"
+              [disabled]="!edit.canSave() || edit.saving() || isSidebarToggle()"
+              (change)="onTypeChange('section_header')"
+            />
+            <span i18n="@@admin.navAdmin.typeSectionHeaderRadio">Titre de section</span>
+          </label>
+        </div>
+        <p class="ac-field__hint" i18n="@@admin.navAdmin.itemTypeHint">
+          Les séparateurs et titres de section s’appliquent uniquement aux menus déroulants (éléments enfants).
+        </p>
+      </fieldset>
+
+      <div class="ac-field nav-parent-field">
+        <label class="ac-field__label" for="nav-parent" i18n="@@admin.navAdmin.parentLabel">
+          Élément parent (menu déroulant)
+        </label>
+        <select
+          id="nav-parent"
+          class="ac-select"
+          [value]="parentId() ?? ''"
+          [disabled]="!edit.canSave() || edit.saving() || isSidebarToggle()"
+          (change)="onParentChange($event)"
+        >
+          <option value="" [selected]="parentId() === null" i18n="@@admin.navAdmin.parentNone">— Aucun (niveau principal) —</option>
+          @for (parent of topLevelParents(); track parent.id) {
+            <option [value]="parent.id" [selected]="parentId() === parent.id">{{ parent.labelFr || parent.labelEn }}</option>
+          }
+        </select>
+      </div>
+
+      @if (itemType() !== 'separator') {
+        <div class="admin-bilingual">
+          <div class="ac-field">
+            <label class="ac-field__label" for="nav-label-en">
+              <span i18n="@@admin.navAdmin.labelEn">Libellé (EN)</span>
+              <span class="ac-field__required" aria-hidden="true"> *</span>
+            </label>
+            <input
+              id="nav-label-en"
+              type="text"
+              class="ac-input"
+              required
+              [acTextValue]="labelEn()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (input)="edit.onTextInput(labelEn, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="nav-label-fr">
+              <span i18n="@@admin.navAdmin.labelFr">Libellé (FR)</span>
+              <span class="ac-field__required" aria-hidden="true"> *</span>
+            </label>
+            <input
+              id="nav-label-fr"
+              type="text"
+              class="ac-input"
+              required
+              [acTextValue]="labelFr()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (input)="edit.onTextInput(labelFr, $event)"
+            />
+          </div>
+        </div>
+      }
+
+      @if (itemType() === 'link') {
+        <div class="admin-bilingual">
+          <div class="ac-field">
+            <label class="ac-field__label" for="nav-desc-en" i18n="@@admin.navAdmin.descEn">
+              Description (EN, optionnel)
+            </label>
+            <input
+              id="nav-desc-en"
+              type="text"
+              class="ac-input"
+              maxlength="160"
+              [acTextValue]="descriptionEn()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (input)="edit.onTextInput(descriptionEn, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="nav-desc-fr" i18n="@@admin.navAdmin.descFr">
+              Description (FR, optionnel)
+            </label>
+            <input
+              id="nav-desc-fr"
+              type="text"
+              class="ac-input"
+              maxlength="160"
+              [acTextValue]="descriptionFr()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (input)="edit.onTextInput(descriptionFr, $event)"
+            />
+          </div>
+        </div>
+      }
+
+      <div class="admin-form-grid admin-form-grid--2">
+        @if (itemType() === 'link') {
+          <div class="ac-field">
+            <label class="ac-field__label" for="nav-url" i18n="@@admin.navAdmin.urlLabel">URL</label>
+            <input
+              id="nav-url"
+              type="text"
+              class="ac-input"
+              [acTextValue]="url()"
+              [placeholder]="urlPlaceholder"
+              [disabled]="!edit.canSave() || edit.saving() || isSidebarToggle()"
+              (input)="edit.onTextInput(url, $event)"
+            />
+            @if (isSidebarToggle()) {
+              <p class="ac-field__hint" i18n="@@admin.navAdmin.sidebarToggleUrlHint">
+                Fixé sur « # » — ce bouton ouvre la barre latérale.
+              </p>
+            }
+          </div>
+        }
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="nav-order" i18n="@@admin.navAdmin.orderLabel">Ordre</label>
+          <input
+            id="nav-order"
+            type="number"
+            class="ac-input"
+            [value]="sortOrder()"
+            [disabled]="!edit.canSave() || edit.saving()"
+            (input)="edit.onOrderInput(sortOrder, $event)"
+          />
+          <p class="ac-field__hint" i18n="@@admin.navAdmin.orderHint">Plus petit = affiché en premier.</p>
+        </div>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="nav-icon" i18n="@@admin.navAdmin.iconLabel">Icône</label>
+        <app-admin-icon-picker
+          [(value)]="icon"
+          inputId="nav-icon"
+          [disabled]="!edit.canSave() || edit.saving()"
+        />
+      </div>
+
+      <div class="nav-checks">
+        <div class="ac-field">
+          <label class="ac-check" for="nav-visible">
+            <input
+              id="nav-visible"
+              type="checkbox"
+              [checked]="isVisible()"
+              [disabled]="!edit.canSave() || !edit.canPublish() || edit.saving()"
+              (change)="edit.onCheckbox(isVisible, $event)"
+            />
+            <span i18n="@@admin.navAdmin.visibleLabel">Visible dans le menu</span>
+          </label>
+          @if (!edit.canPublish()) {
+            <p class="ac-field__hint" i18n="@@admin.navAdmin.publishRequired">
+              Requiert la permission « Publier ».
+            </p>
+          }
+        </div>
+
+        @if (itemType() === 'link') {
+          <label class="ac-check" for="nav-iframe">
+            <input
+              id="nav-iframe"
+              type="checkbox"
+              [checked]="isIframe()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (change)="edit.onCheckbox(isIframe, $event)"
+            />
+            <span i18n="@@admin.navAdmin.iframeLabel">Ouvrir en iframe dans la mise en page du site</span>
+          </label>
+
+          <label class="ac-check" for="nav-blank">
+            <input
+              id="nav-blank"
+              type="checkbox"
+              [checked]="isBlank()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (change)="edit.onCheckbox(isBlank, $event)"
+            />
+            <span i18n="@@admin.navAdmin.blankLabel">Ouvrir dans un nouvel onglet (ignoré si iframe activé)</span>
+          </label>
+
+          <label class="ac-check" for="nav-fullwidth">
+            <input
+              id="nav-fullwidth"
+              type="checkbox"
+              [checked]="isFullwidth()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (change)="edit.onCheckbox(isFullwidth, $event)"
+            />
+            <span i18n="@@admin.navAdmin.fullwidthLabel">Pleine largeur (supprime la largeur maximale)</span>
+          </label>
+
+          <label class="ac-check" for="nav-hide-label">
+            <input
+              id="nav-hide-label"
+              type="checkbox"
+              [checked]="hideLabel()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (change)="edit.onCheckbox(hideLabel, $event)"
+            />
+            <span i18n="@@admin.navAdmin.hideLabel">Masquer le libellé (icône seule, texte conservé pour l’accessibilité)</span>
+          </label>
+        }
+      </div>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/nav" i18n="@@admin.common.cancel">Annuler</a>
+        @if (edit.canSave()) {
+          <button type="submit" acButton icon="save" [disabled]="edit.saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>

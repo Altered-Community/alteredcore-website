@@ -167,7 +167,7 @@ describe('AcSiteHeader navigation links', () => {
     expect(el.querySelector('button.az-sidebar-btn')?.getAttribute('aria-label')).toBe('Sidebar');
   });
 
-  it('exposes the Admin link for Super Admin (user: null, flags.isAdmin: true) without double slashes', () => {
+  it('exposes the Admin SPA link for Super Admin (user: null, flags.isAdmin: true)', () => {
     const el = mountNav([], {
       baseUrl: '/sub/',
       user: null,
@@ -176,8 +176,8 @@ describe('AcSiteHeader navigation links', () => {
     const accountBtn = el.querySelector<HTMLButtonElement>('.az-account-btn');
     accountBtn?.click();
     TestBed.flushEffects();
-    const adminLink = el.querySelector<HTMLAnchorElement>('.az-account-menu a[href$="/admin/"]');
-    expect(adminLink?.getAttribute('href')).toBe('/sub/admin/');
+    const adminLink = el.querySelector<HTMLAnchorElement>('.az-account-menu a[href="/admin"]');
+    expect(adminLink).not.toBeNull();
     expect(el.querySelector('#ac-account-menu button.az-am-close[cdkFocusInitial]')).not.toBeNull();
   });
 
@@ -335,7 +335,7 @@ describe('AcSiteHeader navigation links', () => {
     elRegular.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
     TestBed.flushEffects();
     expect(elRegular.querySelector('.az-am-head .ac-masked')).not.toBeNull();
-    expect(elRegular.querySelector('.az-am-links a[href$="/admin/"]')).toBeNull();
+    expect(elRegular.querySelector('.az-am-links a[href="/admin"]')).toBeNull();
     expect(elRegular.querySelector('.az-am-links a[href="/pages/news"]')).toBeNull();
     // Consecutive separators around omitted admin block collapse into a single separator
     const regularClasses = Array.from(elRegular.querySelectorAll('.az-am-links > *')).map((node) => node.className);
@@ -356,7 +356,7 @@ describe('AcSiteHeader navigation links', () => {
     const elAdmin = mountNav([], { user: adminUser, userMenu: fullSchemaMenu });
     elAdmin.querySelector<HTMLButtonElement>('.az-account-btn')!.click();
     TestBed.flushEffects();
-    expect(elAdmin.querySelector('.az-am-links a[href$="/admin/"]')).not.toBeNull();
+    expect(elAdmin.querySelector('.az-am-links a[href="/admin"]')).not.toBeNull();
     expect(elAdmin.querySelector('.az-am-links a[href="/pages/news"]')?.textContent).toContain('Moderation');
     const adminClasses = Array.from(elAdmin.querySelectorAll('.az-am-links > *')).map((node) => node.className);
     expect(adminClasses).toEqual([

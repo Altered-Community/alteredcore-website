@@ -19,8 +19,10 @@ describe('site-route', () => {
     expect(resolveSiteRoute('/app/pages/cards.php?set=CORE', '/app', [])).toBe('/pages/cards?set=CORE');
     expect(resolveSiteRoute('/index.php', '', [])).toBe('/index.php');
     expect(resolveSiteRoute('/apple/pages/cards', '/app', [])).toBeNull();
-    expect(resolveSiteRoute('/admin', '', [])).toBeNull();
-    expect(resolveSiteRoute('/admin/users', '', [])).toBeNull();
+    expect(resolveSiteRoute('/admin', '', [])).toBe('/admin');
+    expect(resolveSiteRoute('/admin/users', '', [])).toBe('/admin/users');
+    expect(resolveSiteRoute('/app/admin/cardref/cards', '/app', [])).toBe('/admin/cardref/cards');
+    expect(resolveSiteRoute('/admin/legacy.php', '', [])).toBeNull();
     expect(resolveSiteRoute('/administrator-guide', '', [])).toBeNull();
     expect(resolveSiteRoute('/auth/keycloak-login', '', [])).toBeNull();
   });

@@ -1,0 +1,30 @@
+.footer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.footer-card-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.footer-links-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+  padding: var(--ac-space-3) var(--ac-space-4);
+  border-bottom: 1px solid var(--ac-color-divider);
+}
+
+.footer-links-empty {
+  margin: 0;
+  padding: var(--ac-space-4);
+}
+
+.footer-links-table-wrap {
+  overflow-x: auto;
+}

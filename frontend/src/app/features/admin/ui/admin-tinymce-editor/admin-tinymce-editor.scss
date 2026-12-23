@@ -1,0 +1,10 @@
+.admin-tinymce {
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-tinymce__textarea {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--ac-font-size-small);
+}

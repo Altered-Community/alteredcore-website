@@ -1,0 +1,25 @@
+.sc-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ac-space-4);
+}
+
+.sc-tag-group {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-1);
+}
+
+.sc-tag-bracket {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  color: var(--ac-color-text-muted);
+}
+
+.sc-params-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ac-space-2);
+}

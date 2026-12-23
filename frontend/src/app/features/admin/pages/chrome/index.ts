@@ -1,0 +1,15 @@
+export { AdminSiteSettingsPage } from './site-settings.page';
+export { AdminBannerPage } from './banner.page';
+export { AdminAnnouncementsListPage } from './announcements-list.page';
+export { AdminAnnouncementEditPage } from './announcement-edit.page';
+export { AdminLogoPage } from './logo.page';
+export { AdminNavListPage } from './nav-list.page';
+export { AdminNavEditPage } from './nav-edit.page';
+export { AdminSidebarListPage } from './sidebar-list.page';
+export { AdminSidebarEditPage } from './sidebar-edit.page';
+export { AdminUserMenuListPage } from './user-menu-list.page';
+export { AdminUserMenuEditPage } from './user-menu-edit.page';
+export { AdminFooterPage } from './footer.page';
+export { AdminShortcodesListPage } from './shortcodes-list.page';
+export { AdminShortcodeEditPage } from './shortcode-edit.page';
+export { AdminMaintenancePage } from './maintenance.page';

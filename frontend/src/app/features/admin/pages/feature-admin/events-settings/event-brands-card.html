@@ -1,0 +1,301 @@
+<section class="ac-card ac-stack">
+  <h2 class="admin-card-title">
+    <ac-icon name="image" [size]="18" />
+    <span i18n="@@admin.eventsSettings.logosSectionTitle">Logos d’événements</span>
+  </h2>
+
+  <p class="admin-muted events-section-desc" i18n="@@admin.eventsSettings.logosHelp">
+    Importez un logo pour Frontier ou pour une série d’événements. La correspondance ignore la casse : le nom et/ou la série doivent contenir le texte indiqué.
+  </p>
+
+  <!-- Frontier logo sub-block -->
+  <div class="ac-stack ac-stack--sm">
+    <h3 class="events-sub-title" i18n="@@admin.eventsSettings.frontierLogoTitle">Logo Frontier</h3>
+    <p class="admin-muted events-section-desc" i18n="@@admin.eventsSettings.frontierLogoHelp">
+      Affiché dans la légende du calendrier et le détail du jour. Un PNG transparent est recommandé.
+    </p>
+
+    <div class="events-frontier-preview">
+      @if (frontierLogoUrl()) {
+        <img
+          class="events-frontier-preview__img"
+          [src]="frontierLogoUrl()"
+          alt="Frontier"
+          width="56"
+          height="56"
+        />
+        <span class="ac-badge" i18n="@@admin.eventsSettings.frontierLogoCurrent">Logo actuel</span>
+      } @else {
+        <span class="admin-muted" i18n="@@admin.eventsSettings.frontierLogoNone">Aucun logo Frontier pour le moment.</span>
+      }
+    </div>
+
+    <div class="events-upload-row">
+      <div class="events-upload-row__picker">
+        <ac-file-input
+          [file]="frontierLogoFile()"
+          (fileChange)="frontierLogoFile.set($event)"
+          accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif"
+          [disabled]="!canEdit() || frontierLogoBusy()"
+          [ariaLabel]="frontierLogoAriaLabel"
+        />
+      </div>
+      @if (canEdit()) {
+        <button
+          type="button"
+          acButton
+          variant="primary"
+          size="sm"
+          icon="upload"
+          [disabled]="frontierLogoBusy() || !frontierLogoFile()"
+          (click)="uploadFrontierLogo()"
+          i18n="@@admin.eventsSettings.frontierLogoBtnUpload"
+        >
+          Importer le logo
+        </button>
+      }
+      @if (frontierLogoCustom() && canDelete()) {
+        <button
+          type="button"
+          acButton
+          variant="danger"
+          size="sm"
+          icon="trash-2"
+          [disabled]="frontierLogoBusy()"
+          (click)="deleteFrontierLogo()"
+          i18n="@@admin.eventsSettings.frontierLogoBtnRemove"
+        >
+          Supprimer le logo
+        </button>
+      }
+    </div>
+  </div>
+
+  <hr class="ac-divider" />
+
+  <!-- Event brands table -->
+  <div class="ac-table-wrap">
+    <table class="ac-table">
+      <thead>
+        <tr>
+          <th scope="col" i18n="@@admin.eventsSettings.brandsColLogo">Logo</th>
+          <th scope="col" i18n="@@admin.eventsSettings.brandsColName">Nom</th>
+          <th scope="col" i18n="@@admin.eventsSettings.brandsColMatch">Correspondance</th>
+          <th scope="col" i18n="@@admin.eventsSettings.brandsColSource">Source</th>
+          <th scope="col" class="admin-table-actions" i18n="@@admin.eventsSettings.brandsColActions">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (brand of eventBrands(); track brand.id) {
+          <tr>
+            <td>
+              @if (brand.logoUrl) {
+                <img
+                  class="events-brand-thumb"
+                  [src]="brand.logoUrl"
+                  [alt]="brand.name"
+                  width="44"
+                  height="44"
+                />
+              } @else {
+                <span class="admin-muted">—</span>
+              }
+            </td>
+            <td>{{ brand.name }}</td>
+            <td class="admin-muted">{{ formatBrandMatchSummary(brand) }}</td>
+            <td>
+              <span
+                class="ac-badge"
+                [class.ac-badge--blue]="brand.source === 'bga'"
+                [class.ac-badge--orange]="brand.source === 'physical'"
+              >
+                {{ formatBrandSource(brand.source) }}
+              </span>
+            </td>
+            <td class="admin-table-actions">
+              <div class="admin-actions admin-actions--end">
+                @if (canEdit()) {
+                  <button
+                    type="button"
+                    acIconButton="pencil"
+                    variant="ghost"
+                    size="sm"
+                    [ariaLabel]="editActionLabel"
+                    (click)="editEventBrand(brand)"
+                  ></button>
+                }
+                @if (canDelete()) {
+                  <button
+                    type="button"
+                    acIconButton="trash-2"
+                    variant="ghost"
+                    size="sm"
+                    [ariaLabel]="deleteActionLabel"
+                    [disabled]="brandDeletingId() === brand.id"
+                    (click)="deleteEventBrand(brand)"
+                  ></button>
+                }
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="5" class="admin-table-center admin-muted" i18n="@@admin.eventsSettings.brandsEmpty">
+              Aucun logo d’événement pour le moment.
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="events-sub-title">
+    <ac-icon [name]="editingBrandId() ? 'pencil' : 'plus'" [size]="16" />
+    @if (editingBrandId()) {
+      <span i18n="@@admin.eventsSettings.brandEditHeading">Modifier le logo d’événement</span>
+    } @else {
+      <span i18n="@@admin.eventsSettings.brandAddHeading">Ajouter un logo d’événement</span>
+    }
+  </h3>
+
+  @if (brandError(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <div>{{ err }}</div>
+    </div>
+  }
+
+  <form class="ac-stack" (submit)="saveEventBrand($event)" novalidate>
+    <div class="admin-form-grid admin-form-grid--2">
+      <div class="ac-field">
+        <label class="ac-field__label" for="events-brand-name">
+          <span i18n="@@admin.eventsSettings.brandLabelName">Libellé</span>
+          <span class="ac-field__required" aria-hidden="true">*</span>
+        </label>
+        <input
+          id="events-brand-name"
+          type="text"
+          class="ac-input"
+          maxlength="120"
+          required
+          [attr.placeholder]="brandNamePlaceholder"
+          [disabled]="!canSaveBrand() || brandSaving()"
+          [acTextValue]="brandName()"
+          (input)="onBrandInput('name', $event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="events-brand-source" i18n="@@admin.eventsSettings.brandLabelSource">
+          Appliquer à
+        </label>
+        <select
+          id="events-brand-source"
+          class="ac-select"
+          [disabled]="!canSaveBrand() || brandSaving()"
+          [value]="brandSource()"
+          (change)="onBrandSourceChange($event)"
+        >
+          <option value="all" [selected]="brandSource() === 'all'" i18n="@@admin.eventsSettings.brandOptAll">Tous les événements</option>
+          <option value="bga" [selected]="brandSource() === 'bga'" i18n="@@admin.eventsSettings.brandOptBga">En ligne uniquement</option>
+          <option value="physical" [selected]="brandSource() === 'physical'" i18n="@@admin.eventsSettings.brandOptPhysical">Physique uniquement</option>
+        </select>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="events-brand-match-name" i18n="@@admin.eventsSettings.brandLabelMatchName">
+          Le nom de l’événement contient
+        </label>
+        <input
+          id="events-brand-match-name"
+          type="text"
+          class="ac-input"
+          maxlength="120"
+          [attr.placeholder]="brandMatchNamePlaceholder"
+          [disabled]="!canSaveBrand() || brandSaving()"
+          [acTextValue]="brandMatchName()"
+          (input)="onBrandInput('matchName', $event)"
+        />
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-field__label" for="events-brand-match-series" i18n="@@admin.eventsSettings.brandLabelMatchSeries">
+          La série contient
+        </label>
+        <input
+          id="events-brand-match-series"
+          type="text"
+          class="ac-input"
+          maxlength="120"
+          [attr.placeholder]="brandMatchSeriesPlaceholder"
+          [disabled]="!canSaveBrand() || brandSaving()"
+          [acTextValue]="brandMatchSeries()"
+          (input)="onBrandInput('matchSeries', $event)"
+        />
+      </div>
+    </div>
+
+    <label class="ac-check" for="events-brand-weekday">
+      <input
+        id="events-brand-weekday"
+        type="checkbox"
+        [checked]="brandShowEveryWeekday()"
+        [disabled]="!canSaveBrand() || brandSaving()"
+        (change)="onBrandWeekdayChange($event)"
+      />
+      <span i18n="@@admin.eventsSettings.brandLabelWeekday">Afficher aussi chaque même jour de la semaine du mois</span>
+    </label>
+
+    <div class="ac-field">
+      <span class="ac-field__label">
+        <span i18n="@@admin.eventsSettings.brandLabelFile">Fichier logo</span>
+        @if (!editingBrandId()) {
+          <span class="ac-field__required" aria-hidden="true">*</span>
+        }
+      </span>
+      <ac-file-input
+        [file]="brandLogoFile()"
+        (fileChange)="brandLogoFile.set($event)"
+        accept="image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif"
+        [disabled]="!canSaveBrand() || brandSaving()"
+        [ariaLabel]="brandLogoAriaLabel"
+      />
+      <p class="ac-field__hint" i18n="@@admin.eventsSettings.brandFileHelp">
+        PNG, JPG, WebP ou GIF. Laissez vide lors d’une modification pour conserver le fichier actuel.
+      </p>
+    </div>
+
+    @if (canSaveBrand()) {
+      <div class="admin-actions">
+        <button
+          type="submit"
+          acButton
+          variant="primary"
+          size="sm"
+          icon="save"
+          [disabled]="brandSaving()"
+        >
+          @if (editingBrandId()) {
+            <span i18n="@@admin.eventsSettings.brandBtnUpdate">Mettre à jour le logo</span>
+          } @else {
+            <span i18n="@@admin.eventsSettings.brandBtnAdd">Ajouter le logo</span>
+          }
+        </button>
+        @if (editingBrandId()) {
+          <button
+            type="button"
+            acButton
+            variant="secondary"
+            size="sm"
+            icon="x"
+            [disabled]="brandSaving()"
+            (click)="cancelBrandEdit()"
+            i18n="@@admin.eventsSettings.brandBtnCancelEdit"
+          >
+            Annuler la modification
+          </button>
+        }
+      </div>
+    }
+  </form>
+</section>

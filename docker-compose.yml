@@ -1,36 +1,74 @@
+# Standalone local stack for AlteredCore (unified Rust Axum + Angular 22 + MySQL 8.0).
+# Zero PHP, zero Apache.
+#
+# Requires a sibling SearchApi checkout (default `../SearchApi`, override with SEARCHAPI_DIR):
+#   docker compose up -d --build --wait
+#
+# Optional DB inspector (phpMyAdmin on http://127.0.0.1:8081):
+#   docker compose --profile tools up -d
 services:
   web:
-    build: .
+    image: alteredcore-website:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+      additional_contexts:
+        searchapi: ${SEARCHAPI_DIR:-../SearchApi}
     ports:
-      - "${BIND_ADDR:-127.0.0.1}:${WEB_PORT:-8080}:80"
+      - "${BIND_ADDR:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     environment:
+      # Default to `web` for standalone local runs (uses UNIQUES_API_URL below);
+      # set SERVER_ROLES=all + INDEX__SOURCE/INDEX__HTTP__URL to enable embedded SearchApi.
+      SERVER_ROLES: "${SERVER_ROLES:-web}"
+      BIND_ADDR: "0.0.0.0"
+      PORT: "8080"
+      DB_HOST: "db"
+      DB_PORT: "3306"
+      DB_NAME: "alteredcore"
+      DB_USER: "alteredcore"
+      DB_PASS: "alteredcore"
+      DB_PREFIX: "dev_"
+      BASE_URL: ""
+      SITE_NAME: "AlteredCore"
+      TRUSTED_PROXIES: "${TRUSTED_PROXIES:-127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}"
+      LOCAL_ALLOW_REGISTER: "true"
+      CARDS_API_URL: "https://cards.alteredcore.org"
+      CDN_URL: "https://cdn.alteredcore.org"
+      UNIQUES_API_URL: "${UNIQUES_API_URL:-https://search.altered.re}"
       # Local dev only: seeds initial `admin` account when no is_admin=1 row exists (ADM-007).
       AC_INIT_ADMIN_PASSWORD: "${AC_INIT_ADMIN_PASSWORD:-admin}"
     volumes:
-      - .:/var/www/html
+      - uploads_data:/data/uploads
+      - search_cache:/var/cache/search
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   db:
-    image: mariadb:10.11
+    image: mysql:8.0
     environment:
-      MARIADB_ROOT_PASSWORD: root
-      MARIADB_DATABASE: alteredcore
-      MARIADB_USER: alteredcore
-      MARIADB_PASSWORD: alteredcore
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: alteredcore
+      MYSQL_USER: alteredcore
+      MYSQL_PASSWORD: alteredcore
       DB_PREFIX: "dev_"
     volumes:
       - db_data:/var/lib/mysql
       - ./sql:/tmp/sql:ro
       - ./docker/init-db.sh:/docker-entrypoint-initdb.d/01-schema.sh:ro
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
       interval: 5s
       timeout: 5s
       retries: 20
 
   pma:
+    profiles: ["tools"]
     image: phpmyadmin:5.2.2
     ports:
       - "127.0.0.1:${PMA_PORT:-8081}:80"
@@ -44,3 +82,5 @@ services:
 
 volumes:
   db_data:
+  uploads_data:
+  search_cache:

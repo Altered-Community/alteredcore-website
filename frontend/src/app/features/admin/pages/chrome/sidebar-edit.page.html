@@ -1,0 +1,170 @@
+<div class="admin-page admin-page--narrow">
+  <app-admin-page-header [title]="pageTitle()" icon="list" backLink="/admin/sidebar" />
+
+  @if (edit.error(); as err) {
+    <div class="ac-notice ac-notice--danger" role="alert">
+      <ac-icon name="circle-alert" [size]="18" />
+      <span>{{ err }}</span>
+    </div>
+  }
+
+  @if (edit.loading()) {
+    <div class="admin-loading">
+      <span class="ac-spinner" aria-hidden="true"></span>
+      <span i18n="@@admin.sidebarAdmin.loadingOne">Chargement de l’élément…</span>
+    </div>
+  } @else {
+    <form class="ac-card sidebar-edit-form" (submit)="save($event)" novalidate>
+      <fieldset class="sidebar-type-fieldset">
+        <legend class="ac-field__label" i18n="@@admin.sidebarAdmin.itemTypeLabel">Type d’élément</legend>
+        <div class="sidebar-type-radios">
+          <label class="ac-check" for="sb-type-link">
+            <input
+              id="sb-type-link"
+              type="radio"
+              name="sidebar_item_type"
+              value="link"
+              [checked]="itemType() === 'link'"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (change)="onTypeChange('link')"
+            />
+            <span i18n="@@admin.sidebarAdmin.typeLink">Lien</span>
+          </label>
+          <label class="ac-check" for="sb-type-sep">
+            <input
+              id="sb-type-sep"
+              type="radio"
+              name="sidebar_item_type"
+              value="separator"
+              [checked]="itemType() === 'separator'"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (change)="onTypeChange('separator')"
+            />
+            <span i18n="@@admin.sidebarAdmin.typeSeparatorRadio">Séparateur</span>
+          </label>
+          <label class="ac-check" for="sb-type-hdr">
+            <input
+              id="sb-type-hdr"
+              type="radio"
+              name="sidebar_item_type"
+              value="section_header"
+              [checked]="itemType() === 'section_header'"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (change)="onTypeChange('section_header')"
+            />
+            <span i18n="@@admin.sidebarAdmin.typeSectionHeaderRadio">Titre de section</span>
+          </label>
+        </div>
+      </fieldset>
+
+      @if (itemType() !== 'separator') {
+        <div class="admin-bilingual">
+          <div class="ac-field">
+            <label class="ac-field__label" for="sb-label-en">
+              <span i18n="@@admin.sidebarAdmin.labelEn">Libellé (EN)</span>
+              <span class="ac-field__required" aria-hidden="true"> *</span>
+            </label>
+            <input
+              id="sb-label-en"
+              type="text"
+              class="ac-input"
+              required
+              [acTextValue]="labelEn()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (input)="edit.onTextInput(labelEn, $event)"
+            />
+          </div>
+
+          <div class="ac-field">
+            <label class="ac-field__label" for="sb-label-fr">
+              <span i18n="@@admin.sidebarAdmin.labelFr">Libellé (FR)</span>
+              <span class="ac-field__required" aria-hidden="true"> *</span>
+            </label>
+            <input
+              id="sb-label-fr"
+              type="text"
+              class="ac-input"
+              required
+              [acTextValue]="labelFr()"
+              [disabled]="!edit.canSave() || edit.saving()"
+              (input)="edit.onTextInput(labelFr, $event)"
+            />
+          </div>
+        </div>
+      }
+
+      @if (itemType() === 'link') {
+        <div class="ac-field">
+          <label class="ac-field__label" for="sb-url" i18n="@@admin.sidebarAdmin.urlLabel">URL</label>
+          <input
+            id="sb-url"
+            type="text"
+            class="ac-input"
+            [acTextValue]="url()"
+            [placeholder]="urlPlaceholder"
+            [disabled]="!edit.canSave() || edit.saving()"
+            (input)="edit.onTextInput(url, $event)"
+          />
+        </div>
+
+        <div class="ac-field">
+          <label class="ac-field__label" for="sb-icon" i18n="@@admin.sidebarAdmin.iconLabel">Icône</label>
+          <app-admin-icon-picker
+            [(value)]="icon"
+            inputId="sb-icon"
+            [disabled]="!edit.canSave() || edit.saving()"
+          />
+        </div>
+
+        <label class="ac-check" for="sb-blank">
+          <input
+            id="sb-blank"
+            type="checkbox"
+            [checked]="isBlank()"
+            [disabled]="!edit.canSave() || edit.saving()"
+            (change)="edit.onCheckbox(isBlank, $event)"
+          />
+          <span i18n="@@admin.sidebarAdmin.blankLabel">Ouvrir dans un nouvel onglet</span>
+        </label>
+      }
+
+      <div class="ac-field sidebar-order-field">
+        <label class="ac-field__label" for="sb-order" i18n="@@admin.sidebarAdmin.orderLabel">Ordre</label>
+        <input
+          id="sb-order"
+          type="number"
+          class="ac-input"
+          [value]="sortOrder()"
+          [disabled]="!edit.canSave() || edit.saving()"
+          (input)="edit.onOrderInput(sortOrder, $event)"
+        />
+        <p class="ac-field__hint" i18n="@@admin.sidebarAdmin.orderHint">Plus petit = affiché en premier.</p>
+      </div>
+
+      <div class="ac-field">
+        <label class="ac-check" for="sb-visible">
+          <input
+            id="sb-visible"
+            type="checkbox"
+            [checked]="isVisible()"
+            [disabled]="!edit.canSave() || !edit.canPublish() || edit.saving()"
+            (change)="edit.onCheckbox(isVisible, $event)"
+          />
+          <span i18n="@@admin.sidebarAdmin.visibleLabel">Visible</span>
+        </label>
+        @if (!edit.canPublish()) {
+          <p class="ac-field__hint" i18n="@@admin.sidebarAdmin.publishRequired">
+            Requiert la permission « Publier ».
+          </p>
+        }
+      </div>
+
+      <div class="admin-form-footer">
+        <a acButton variant="secondary" routerLink="/admin/sidebar" i18n="@@admin.common.cancel">Annuler</a>
+        @if (edit.canSave()) {
+          <button type="submit" acButton icon="save" [disabled]="edit.saving()" i18n="@@admin.common.save">Enregistrer</button>
+        }
+      </div>
+    </form>
+  }
+</div>
