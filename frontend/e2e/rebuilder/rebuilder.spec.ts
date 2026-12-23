@@ -1393,6 +1393,33 @@ test.describe('ReBuilder in the shell · deck page', () => {
     await fits('29-card-zoom-short-screen');
   });
 
+  test('a phone in landscape shows a compact interface, with decks and cards on the first screen; turned upright, it stays', { tag: '@mobile' }, async ({ page, compact }, testInfo) => {
+    test.skip(!compact, 'touch density: mobile project');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await login(page, 'alice', `${DECKS}?lang=fr`);
+    const id = await createServerDeck(page, `E2E landscape ${Date.now()}`, ['ALT_CORE_B_AX_04_C']);
+    const noSideScroll = async () =>
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+
+    await page.goto(`${DECKS}?lang=fr`);
+    // The decks list has one bar there: its tabs, the search, the filters and the buttons.
+    await expect(decksTab(page, false, FR.community)).toBeVisible();
+    await expect(page.getByRole('list', { name: FR.myDecks }).locator('ac-deck-card').first()).toBeInViewport({ ratio: 0.5 });
+    await noSideScroll();
+    await evidence(page, testInfo, '30-landscape-decks');
+
+    await page.goto(EDITOR(id));
+    await expectEditorLabels(page, true, 'fr');
+    await expect(page.locator('app-search-results ac-card-tile').first()).toBeInViewport({ ratio: 0.5 });
+    await noSideScroll();
+    await evidence(page, testInfo, '31-landscape-editor');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectEditorLabels(page, true, 'fr');
+    await expect(page.locator('app-search-results ac-card-tile').first()).toBeInViewport({ ratio: 0.5 });
+    await noSideScroll();
+  });
+
   test('names a public deck in the page title and link preview, also from a site-style link', async ({ page }) => {
     const res = await page.request.get('/api/v1/services/decks/api/decks/public', { params: { itemsPerPage: 1 }, headers: { Accept: 'application/json' } });
     const deck = ((await res.json()) as { member: { id: string; name: string }[] }).member[0];
