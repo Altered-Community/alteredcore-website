@@ -82,10 +82,11 @@ async fn drop_prefixed_tables(pool: &MySqlPool, db_name: &str, prefix: &str) {
     validate_table_prefix(prefix).expect("valid test prefix");
     let rows = sqlx::query(
         "SELECT CAST(table_name AS CHAR) FROM information_schema.tables \
-         WHERE table_schema = ? AND table_name LIKE ?",
+         WHERE table_schema = ? AND LEFT(table_name, CHAR_LENGTH(?)) = ?",
     )
     .bind(db_name)
-    .bind(format!("{prefix}%"))
+    .bind(prefix)
+    .bind(prefix)
     .fetch_all(pool)
     .await
     .expect("list prefixed tables");
@@ -1201,7 +1202,7 @@ async fn mysql_concurrent_session_writes_preserve_both_updates_via_cas() {
     else {
         return;
     };
-    let prefix = "t_mi_sess_";
+    let prefix = "t_mi_cas_";
     let (db_name, db, _tmp_root) = setup_bootstrapped_db(&url, prefix).await;
     let store = SessionStore::mysql(db.clone());
     let tok = SessionStore::generate_token();
