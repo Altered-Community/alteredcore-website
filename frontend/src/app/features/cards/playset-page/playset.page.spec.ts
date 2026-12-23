@@ -3,14 +3,15 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { AuthService, AuthSession } from '../../../core/auth/auth.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { AuthService } from '../../../core/auth/auth.service';
 import {
   resetRuntimeConfigForTests,
   setRuntimeConfigForTests,
 } from '../../../core/bootstrap/site-bootstrap.service';
 import { cardBackUrl, cardImageUrl } from '../../shared/domain/card-art';
 import { CARD_SETS, NON_UNIQUE_RARITIES, defaultSetsFor } from '../../shared/domain/card-filters';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { PlaysetPage } from './playset.page';
 
 describe('PlaysetPage', () => {

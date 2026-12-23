@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { gemSrc } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { AcButton } from '../../../ui/buttons';
 import { AcCheckbox, AcTextValue } from '../../../ui/fields';
 import { AcIcon } from '../../../ui/icon';

@@ -2,7 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AuthService, AuthSession } from '../../../core/auth/auth.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { AuthService } from '../../../core/auth/auth.service';
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../../../core/bootstrap/site-bootstrap.service';
 import { CollectionService, parseCollectionText, summarizeCollectionEntries } from './collection.service';
 

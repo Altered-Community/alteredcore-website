@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { PrintedImageAvailability } from '../card-art/printed-image-availability';
 import type { Card } from '../card-models';
 import { AcCardTile } from './card-tile';

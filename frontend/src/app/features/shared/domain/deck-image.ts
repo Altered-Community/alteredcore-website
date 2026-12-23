@@ -1,6 +1,6 @@
-import { runtimeConfig } from '../../../core/bootstrap/site-bootstrap.service';
+import { hostConfig } from '../../../core/host/host-config';
 import { isSameSiteUrl } from '../../../core/http/safe-url';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import type { Deck } from './models';
 
 /** The image could not be had (deck not found, decks API down): not the browser's fault. */
@@ -22,7 +22,7 @@ export interface DeckImageSource {
 export function deckImageSource(id: string, guest?: Deck | null): DeckImageSource | null {
   if (!id) return null;
   const params = new URLSearchParams(guest ? { lang: cardLocale() } : { id, lang: cardLocale() });
-  const base = runtimeConfig().baseUrl.replace(/\/$/, '');
+  const base = hostConfig().baseUrl.replace(/\/$/, '');
   const url = `${base}/api/cards/deck-image?${params}`;
   if (!guest) return { url };
   const body = { name: guest.name, format: guest.format ?? '', hero: guest.hero ?? null, cards: guest.deckCards ?? guest.cards ?? [] };
@@ -52,8 +52,8 @@ export async function fetchImage({ url, body }: DeckImageSource): Promise<Blob> 
       init = { credentials: 'same-origin', cache: 'no-store' };
     } else {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (isSameSiteUrl(url, runtimeConfig().baseUrl)) {
-        headers['X-CSRF-Token'] = runtimeConfig().csrf;
+      if (isSameSiteUrl(url, hostConfig().baseUrl)) {
+        headers['X-CSRF-Token'] = hostConfig().csrf;
       }
       init = { method: 'POST', credentials: 'same-origin', cache: 'no-store', body, headers };
     }

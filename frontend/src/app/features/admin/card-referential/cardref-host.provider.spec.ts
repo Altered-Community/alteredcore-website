@@ -5,7 +5,7 @@ import {
   resetRuntimeConfigForTests,
   setRuntimeConfigForTests,
 } from '@ac/core/bootstrap/site-bootstrap.service';
-import { PageTitle } from '@ac/core/router/ac-title.strategy';
+import { PageTitle } from '@ac/core/host/page-title';
 import { ThemeService } from '@ac/core/theme/theme.service';
 import { ALTERED_CORE, provideCardReferentialHost } from './cardref-host.provider';
 import { EntityDeletionService } from './core/entity-deletion.service';

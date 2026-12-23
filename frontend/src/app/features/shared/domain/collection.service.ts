@@ -1,10 +1,9 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, Subscription, finalize, firstValueFrom, map, shareReplay } from 'rxjs';
-import { AuthSession } from '../../../core/auth/auth.service';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
-import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { AuthSession } from '../../../core/host/auth-session';
+import { HostService } from '../../../core/host/host.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import type { CollectionImportEntry } from './collection-csv';
 import {
   COLLECTION_MAX,
@@ -53,8 +52,7 @@ const MERGE_PATCH_HEADERS = new HttpHeaders({
 export class CollectionService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthSession);
-  private readonly bootstrap = inject(SiteBootstrapService);
-  private readonly features = inject(FeatureAccess);
+  private readonly host = inject(HostService);
   private readonly quantities = signal<ReadonlyMap<string, number>>(new Map());
   private readonly foilQuantities = signal<ReadonlyMap<string, number>>(new Map());
   private readonly entryIds = new Map<string, number>();
@@ -75,11 +73,7 @@ export class CollectionService {
   private bulkBusy = false;
   private bulkQueue: Promise<unknown> = Promise.resolve();
   private readonly configured = computed(
-    () =>
-      this.auth.isLoggedIn() &&
-      this.features.isActive('cards') &&
-      this.bootstrap.flags().collectionMode &&
-      !!this.bootstrap.collectionApiUrl(),
+    () => this.auth.isLoggedIn() && this.host.cardsEnabled() && !!this.host.collectionApiUrl(),
   );
   /** Copies can be read and changed. */
   readonly enabled = computed(() => this.on() && this.configured());
@@ -92,7 +86,7 @@ export class CollectionService {
 
   constructor() {
     effect((onCleanup) => {
-      const base = this.bootstrap.collectionApiUrl();
+      const base = this.host.collectionApiUrl();
       const user = this.configured() ? this.auth.username() : null;
       this.retryTick();
       const gen = ++this.sessionGen;
@@ -162,7 +156,7 @@ export class CollectionService {
 
   /** Shown at once; back to the site's quantity if the change fails. Changes made while one runs: the last one is sent next. */
   set(reference: string, quantity: number): void {
-    const base = this.bootstrap.collectionApiUrl();
+    const base = this.host.collectionApiUrl();
     if (!this.enabled() || !base || this.bulkBusy || !Number.isFinite(quantity)) return;
     const desiredTotal = Math.max(0, Math.min(COLLECTION_MAX, Math.round(quantity)));
     const beforeTotal = this.quantity(reference);
@@ -422,7 +416,7 @@ export class CollectionService {
   ): Promise<CollectionSummary & { ok: boolean }> {
     return this.runBulkLocked(async (gen) => {
       if (!this.configured()) throw new Error('Collection disabled');
-      const base = this.bootstrap.collectionApiUrl();
+      const base = this.host.collectionApiUrl();
       const existing = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
       if (gen !== this.sessionGen) throw new Error('Session changed');
 
@@ -475,7 +469,7 @@ export class CollectionService {
     if (!this.configured()) return emptyCollectionSummary(false);
     const gen = this.sessionGen;
     const startBulkGen = this.bulkGen;
-    const base = this.bootstrap.collectionApiUrl();
+    const base = this.host.collectionApiUrl();
     const entries = await firstValueFrom(this.fetchCollectionShared$(base, gen));
     if (gen === this.sessionGen && startBulkGen === this.bulkGen && !this.bulkBusy && this.inFlight.size === 0) {
       this.syncEntries(entries);
@@ -496,7 +490,7 @@ export class CollectionService {
   clearAll(): Promise<CollectionSummary & { ok: boolean }> {
     return this.runBulkLocked(async (gen) => {
       if (!this.configured()) throw new Error('Collection disabled');
-      const base = this.bootstrap.collectionApiUrl();
+      const base = this.host.collectionApiUrl();
       const existing = extractCollectionEntries(await firstValueFrom(this.http.get<unknown>(`${base}/api/collection`)));
       if (gen !== this.sessionGen) throw new Error('Session changed');
       const ids = existing.map((e) => Number(e.id ?? 0)).filter((id) => id > 0);
@@ -527,7 +521,7 @@ export class CollectionService {
 
   /** Playset progress buckets (`GET /api/collection/playset` via collection service relay). */
   async getPlaysetSummary(rarity: string | readonly string[] = ''): Promise<PlaysetSummaryBucket[]> {
-    const base = this.bootstrap.collectionApiUrl();
+    const base = this.host.collectionApiUrl();
     if (!base) return [];
     let hp = new HttpParams().set('locale', cardLocale());
     const rarities = Array.isArray(rarity) ? rarity : rarity ? [rarity] : [];
@@ -540,7 +534,7 @@ export class CollectionService {
 
   /** Paginated playset cards (`GET /api/collection/playset/cards` via collection service relay). */
   async getPlaysetCards(query: PlaysetCardsQuery): Promise<PlaysetCardsPage> {
-    const base = this.bootstrap.collectionApiUrl();
+    const base = this.host.collectionApiUrl();
     if (!base) return { cards: [], totalItems: 0, summary: null };
     const page = Math.max(1, query.page);
     const perPage = Math.min(100, Math.max(1, query.itemsPerPage ?? 30));

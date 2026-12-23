@@ -5,7 +5,7 @@ import { factionSrc, gemSrc, setIconClass } from '../../../core/assets';
 import { AuthService } from '../../../core/auth/auth.service';
 import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
 import { FeatureAccess } from '../../../core/features/feature-access.service';
-import { cardLocale } from '../../../core/i18n/locale.service';
+import { cardLocale } from '../../../core/i18n/locale-state';
 import { AcButton, AcStepper } from '../../../ui/buttons';
 import { AcFeatureLink } from '../../../ui/feature-link/feature-link';
 import { AcTextValue } from '../../../ui/fields';

@@ -3,7 +3,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import type { Observable } from 'rxjs';
-import { FeatureAccess } from '../../../core/features/feature-access.service';
+import { HostService } from '../../../core/host/host.service';
 import { canRank, counts, preferenceSlots } from '../../shared/domain/alt-art-defaults';
 import { cardImageUrl } from '../../shared/domain/card-art';
 import { formatAltArtConflict, type AltArtChoice } from '../../shared/domain/ownership-api.service';
@@ -49,9 +49,8 @@ export interface AltArtPickerData {
 })
 export class AltArtPickerOverlay {
   protected readonly ref = inject<AcOverlayRef<void, AltArtPickerData>>(AcOverlayRef);
-  private readonly features = inject(FeatureAccess, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly altArtsPageAvailable = computed(() => this.features?.isPageVisible('ownership-alt-arts') ?? true);
+  protected readonly altArtsPageAvailable = inject(HostService).altArtsPageAvailable;
   private readonly data = this.ref.data!;
   private readonly choice = this.data.choice;
   /** Where the next choice applies: this deck by default. */

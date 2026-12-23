@@ -13,8 +13,8 @@ import {
   type CdnResolveOptions,
 } from '@ac/card-renderer/cdn';
 import { assetUrl } from '../../core/asset-url';
-import { runtimeConfig } from '../../core/bootstrap/site-bootstrap.service';
-import { cardLocale } from '../../core/i18n/locale.service';
+import { hostConfig } from '../../core/host/host-config';
+import { cardLocale } from '../../core/i18n/locale-state';
 import { printParts, type Locale } from './card-models';
 
 export { isFanReference, isUniqueReference, uniqueCardId };
@@ -25,10 +25,10 @@ export interface CardImageOptions {
 }
 
 function cdnOpts(locale?: Locale, opts?: CardImageOptions): CdnResolveOptions {
-  const { cdn, communityCdn } = runtimeConfig().services;
+  const { cdn, communityCdn } = hostConfig().services;
   return {
     cdnUrl: cdn,
-    communityCdnUrl: communityCdn || cdn,
+    communityCdnUrl: communityCdn,
     ...(locale ? { locale } : {}),
     ...(opts?.hasCommunityImages !== undefined ? { hasCommunityImages: opts.hasCommunityImages } : {}),
     ...(opts?.imageVersion !== undefined ? { imageVersion: opts.imageVersion } : {}),

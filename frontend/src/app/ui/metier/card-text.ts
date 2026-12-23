@@ -5,7 +5,7 @@ import {
   type EffectPart,
   type TextStyle,
 } from '@ac/card-renderer/text';
-import { cardLocale } from '../../core/i18n/locale.service';
+import { cardLocale } from '../../core/i18n/locale-state';
 import type { RichPart } from '../fields/types';
 import type { Card } from './card-models';
 

@@ -1,13 +1,13 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { map, of, switchMap, type Observable } from 'rxjs';
-import { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import { HostService } from '../../../core/host/host.service';
 import { CardCatalogService } from './card-catalog.service';
 import { FACTION_OPTIONS, apiCostRelation, cardTypeCodes, filterSetsWithPromos, outOfFactionParam, rarityOptionsFor, typeOptionsFor, variationCodes, type SearchFilters } from './card-filters';
 import { encodeProxyStat } from './numeric-filter';
 import { uniquesForbidden, type FormatRules } from './format-rules';
 import { mergeUniqueFace } from './deck-view';
-import { siteLocale } from '../../../core/i18n/locale.service';
+import { siteLocale } from '../../../core/i18n/locale-state';
 import type { Card } from './models';
 
 /** The card lists of the site's account tabs, as the site's deck builder: favorites, physical collection, digital ownership. */
@@ -46,7 +46,7 @@ const ENDPOINT: Record<OwnedSource, string> = {
 export class OwnedCardsService {
   private readonly http = inject(HttpClient);
   private readonly catalog = inject(CardCatalogService);
-  private readonly bootstrap = inject(SiteBootstrapService);
+  private readonly host = inject(HostService);
 
   /** `rules`: the format the cards must be legal in (« légales »), `null` for every card. */
   search(
@@ -59,7 +59,7 @@ export class OwnedCardsService {
     browse = true,
   ): Observable<OwnedPage> {
     if (!listedRarities(filters, rules).length) return of({ member: [], totalItems: 0, lastPage: 1 });
-    const url = this.bootstrap.siteUrl(`/api/cards/${ENDPOINT[source]}`);
+    const url = this.host.siteUrl(`/api/cards/${ENDPOINT[source]}`);
     return this.http
       .get<{ member?: (Card & CollectionItem)[]; totalItems?: number; lastPage?: number }>(url, {
         params: ownedParams(source, filters, factions, page, itemsPerPage, rules, browse),

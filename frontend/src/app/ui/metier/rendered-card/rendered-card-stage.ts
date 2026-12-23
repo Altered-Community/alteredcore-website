@@ -5,7 +5,7 @@ import {
   renderCardElement,
   type RenderedCardHandle,
 } from '@ac/card-renderer/dom';
-import type { SiteBootstrapService } from '../../../core/bootstrap/site-bootstrap.service';
+import type { HostService } from '../../../core/host/host.service';
 
 export interface MountCardStageOptions {
   locale: string;
@@ -17,21 +17,20 @@ export interface MountCardStageOptions {
 
 /**
  * Mounts a live `@ac/card-renderer` face into an Angular host stage container using
- * bootstrap CDN/asset origins (read untracked so unrelated bootstrap state updates never remount cards).
+ * the page's CDN and asset origins (read untracked so a change of them never remounts cards).
  */
 export function mountRenderedCardStage(
   container: HTMLElement,
   doc: Document,
-  bootstrap: SiteBootstrapService,
+  host: HostService,
   cardData: CardRenderData,
   options: MountCardStageOptions,
 ): RenderedCardHandle {
-  const { assetsBaseUrl, cdnUrl, communityCdnUrl } = untracked(() => {
-    const assetsBase = bootstrap.siteUrl('/assets/card-renderer');
-    const cdn = bootstrap.cdnUrl() || undefined;
-    const community = bootstrap.services().communityCdn?.replace(/\/+$/, '') || cdn;
-    return { assetsBaseUrl: assetsBase, cdnUrl: cdn, communityCdnUrl: community };
-  });
+  const { assetsBaseUrl, cdnUrl, communityCdnUrl } = untracked(() => ({
+    assetsBaseUrl: host.siteUrl('/assets/card-renderer'),
+    cdnUrl: host.cdnUrl() || undefined,
+    communityCdnUrl: host.communityCdnUrl() || undefined,
+  }));
 
   const renderOpts: CardRenderOptions = {
     locale: options.locale,
@@ -63,10 +62,10 @@ export function mountRenderedCardStage(
 export async function waitForRenderedCardReady(
   handle: RenderedCardHandle | null,
   doc: Document,
-  bootstrap: SiteBootstrapService,
+  host: HostService,
   isAlive: () => boolean,
 ): Promise<boolean> {
-  const assetsBaseUrl = untracked(() => bootstrap.siteUrl('/assets/card-renderer'));
+  const assetsBaseUrl = untracked(() => host.siteUrl('/assets/card-renderer'));
   await ensureCardFontsLoaded(assetsBaseUrl, doc);
   if (handle) {
     let timer: ReturnType<typeof setTimeout> | undefined;

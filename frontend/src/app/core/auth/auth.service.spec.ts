@@ -6,7 +6,8 @@ import { provideRouter, Router, type ActivatedRouteSnapshot, type RouterStateSna
 import { resetRuntimeConfigForTests, setRuntimeConfigForTests } from '../bootstrap/site-bootstrap.service';
 import { siteCsrfInterceptor } from '../http/site-csrf.interceptor';
 import { authGuard } from './auth.guard';
-import { AuthService, AuthSession, safeInternalReturnPath } from './auth.service';
+import { AuthSession } from '../host/auth-session';
+import { AuthService, safeInternalReturnPath } from './auth.service';
 
 describe('AuthService & authGuard', () => {
   afterEach(() => resetRuntimeConfigForTests());

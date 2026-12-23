@@ -5,7 +5,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AuthSession } from '../auth/auth.service';
+import { AuthSession } from '../host/auth-session';
 import {
   initRuntimeBootstrap,
   resetRuntimeConfigForTests,

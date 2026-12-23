@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
-import { cardLocale, uiLocale } from '../../../core/i18n/locale.service';
+import { cardLocale, uiLocale } from '../../../core/i18n/locale-state';
 import { localizedText, type Card } from '../card-models';
 import { AcStepper } from '../../buttons';
 import { AcIcon } from '../../icon';
