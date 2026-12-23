@@ -248,7 +248,8 @@ export function composeEffectTexts(
   const echoEffect: Record<string, string> = {};
   for (const loc of CARD_LOCALES) {
     const mainLines = preparedLines
-      .filter((p) => p.line.slot === 'MAIN_EFFECT')
+      // CardApi has no slot for a line without a trigger: it is a main ability.
+      .filter((p) => p.line.slot !== 'ECHO_EFFECT')
       .map((p) => joinLine(p.line, p.reminders, loc))
       .filter(Boolean);
     const echoLines = preparedLines
