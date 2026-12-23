@@ -1,10 +1,30 @@
-@if (bp.compact()) {
+@if (bp.narrow()) {
   <ac-app-bar title="Decks" i18n-title="@@title.decks">
     <button actions class="new-compact" acIconButton="plus" variant="primary" ariaLabel="Nouveau deck" i18n-ariaLabel="@@decks.page.newDeck" [iconSize]="22" (click)="newDeck()"></button>
   </ac-app-bar>
 }
 
-<div class="page" [class.with-nav]="bp.compact()">
+<div class="page" [class.with-nav]="bp.narrow()">
+  <!-- A phone in landscape: one bar above the decks (tabs, search, filters, guest mode, import, new deck); the other
+       filters and the sort are in the filters' panel. -->
+  @if (bp.landscape()) {
+    <div class="one-bar">
+      <ac-tabs ariaLabel="Decks" i18n-ariaLabel="@@title.decks" [tabs]="shortTabs()" [active]="tab()" (activeChange)="setTab($event)" />
+      <ac-input class="q" icon="search" ariaLabel="Rechercher un deck" i18n-ariaLabel="@@decks.page.search" placeholder="Rechercher un deck…" i18n-placeholder="@@decks.page.searchPlaceholder" [clearable]="true" [value]="filters().q" (valueChange)="patch({ q: $event })" />
+      <button acButton variant="secondary" icon="sliders-horizontal" [attr.aria-label]="filtersLabel()" (click)="openFilters()">
+        <ng-container i18n="@@decks.page.filters">Filtres</ng-container>
+        @if (activeFilters()) {
+          <ac-count [value]="activeFilters()" />
+        }
+      </button>
+      @if (tab() === 'mine' && !auth.isLoggedIn()) {
+        <button acIconButton="lock" class="guest" ariaLabel="Mode invité : vos decks sont enregistrés sur cet appareil. Se connecter" i18n-ariaLabel="@@decks.page.guestButton" [iconSize]="18" (click)="auth.login()"></button>
+      }
+      <button acIconButton="upload" ariaLabel="Importer" i18n-ariaLabel="@@decks.page.import" [iconSize]="18" (click)="importDeck()"></button>
+      <button acButton icon="plus" (click)="newDeck()" i18n="@@decks.page.newDeckShort">Nouveau</button>
+    </div>
+  }
+
   @if (!bp.compact()) {
     <div class="head">
       <h1 i18n="@@title.decks">Decks</h1>
@@ -29,11 +49,11 @@
   @if (tab() === 'contest') {
     <div class="contest-head">
       <p class="contest-intro" i18n="@@decks.contest.intro">Les decks Standard No Unique du concours de deck de démarrage : les gagnants, ou toutes les decklists proposées.</p>
-      <ac-segmented ariaLabel="Decks du concours" i18n-ariaLabel="@@decks.contest.set" [fullWidth]="bp.compact()" [options]="contestSets" [value]="contestSet()" (valueChange)="setContestSet($event)" />
+      <ac-segmented ariaLabel="Decks du concours" i18n-ariaLabel="@@decks.contest.set" [fullWidth]="bp.narrow()" [options]="contestSets" [value]="contestSet()" (valueChange)="setContestSet($event)" />
     </div>
   }
 
-  @if (bp.compact()) {
+  @if (bp.narrow()) {
     <div class="search-row">
       <ac-input class="q" icon="search" ariaLabel="Rechercher un deck" i18n-ariaLabel="@@decks.page.search" placeholder="Rechercher un deck…" i18n-placeholder="@@decks.page.searchPlaceholder" [clearable]="true" [value]="filters().q" (valueChange)="patch({ q: $event })" />
       <button acIconButton="sliders-horizontal" [ariaLabel]="filtersLabel()" [iconSize]="20" class="filters-btn" (click)="openFilters()">
@@ -52,7 +72,7 @@
         <ac-select ariaLabel="Trier par" i18n-ariaLabel="@@decks.page.sortBy" [options]="sorts" [value]="filters().sort" (valueChange)="setSort($event)" />
       }
     </div>
-  } @else {
+  } @else if (!bp.landscape()) {
     <div class="filters">
       <div class="filter-row">
         <ac-input class="q" icon="search" ariaLabel="Rechercher un deck" i18n-ariaLabel="@@decks.page.search" placeholder="Rechercher un deck…" i18n-placeholder="@@decks.page.searchPlaceholder" [clearable]="true" [value]="filters().q" (valueChange)="patch({ q: $event })" />
@@ -120,16 +140,16 @@
       <button type="button" acButton variant="secondary" size="sm" (click)="retryMine()" i18n="@@common.retry">Réessayer</button>
     </div>
   }
-  @if (tab() === 'mine' && !auth.isLoggedIn()) {
+  @if (tab() === 'mine' && !auth.isLoggedIn() && !bp.landscape()) {
     <p class="notice guest" role="note" i18n="@@decks.page.guestNotice">
       <ac-icon name="lock" [size]="14" />
       Mode invité : vos decks sont enregistrés sur cet appareil. <a routerLink="/pages/login" (click)="auth.login(); $event.preventDefault()">Se connecter</a>
     </p>
   }
 
-  <div class="grid" [class.rows]="bp.compact()" role="list" [attr.aria-label]="listLabel()" [attr.aria-busy]="listLoading() || null">
+  <div class="grid" [class.rows]="bp.narrow()" role="list" [attr.aria-label]="listLabel()" [attr.aria-busy]="listLoading() || null">
     @for (d of list(); track d.id) {
-      <ac-deck-card role="listitem" [deck]="d" [layout]="bp.compact() ? 'row' : 'grid'" [variant]="tab()" [openInEditor]="openInEditor()" [eager]="$index < 8" (likeToggle)="toggleLike(d)" (legalityClick)="showLegality(d)" />
+      <ac-deck-card role="listitem" [deck]="d" [layout]="bp.narrow() ? 'row' : 'grid'" [variant]="tab()" [openInEditor]="openInEditor()" [eager]="$index < 8" (likeToggle)="toggleLike(d)" (duplicate)="duplicate(d)" (legalityClick)="showLegality(d)" />
     }
     <!-- Where the decks will be, at a deck card’s size. -->
     @if (listLoading()) {
@@ -138,7 +158,7 @@
       }
     }
     <!-- After the list once it has loaded: drawn after the skeletons, it would move as the decks replace them. -->
-    @if (tab() === 'mine' && !bp.compact() && !listLoading()) {
+    @if (tab() === 'mine' && !bp.narrow() && !listLoading()) {
       <button type="button" class="new-tile" (click)="newDeck()" i18n="@@decks.page.newDeckTile">
         <span class="plus"><ac-icon name="plus" [size]="22" [strokeWidth]="2.4" /></span>
         Nouveau deck
@@ -153,7 +173,7 @@
       } @else {
         <strong i18n="@@decks.page.noDecks">Aucun deck pour l’instant</strong>
         <p i18n="@@decks.page.noDecksHint">Créez votre premier deck : choisissez un héros, un nom et un format.</p>
-        @if (bp.compact()) {
+        @if (bp.narrow()) {
           <button acButton icon="plus" (click)="newDeck()" i18n="@@decks.page.newDeck">Nouveau deck</button>
         }
       }
@@ -183,11 +203,11 @@
     <div #listSentinel acInfiniteSentinel class="sentinel" (visible)="onSentinel($event)"></div>
   }
 
-  @if (bp.compact() && tab() === 'mine') {
+  @if (bp.narrow() && tab() === 'mine') {
     <button acButton variant="secondary" size="lg" icon="upload" [fullWidth]="true" (click)="importDeck()" i18n="@@decks.page.importDeck">Importer un deck</button>
   }
 </div>
 
-@if (bp.compact()) {
+@if (bp.narrow()) {
   <ac-bottom-nav ariaLabel="Decks" i18n-ariaLabel="@@title.decks" [items]="navItems()" />
 }

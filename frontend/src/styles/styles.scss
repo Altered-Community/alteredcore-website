@@ -587,13 +587,13 @@ ac-rich-content {
  * On-screen keyboard (KeyboardInsetTracker, ui/overlay/keyboard-inset.ts): the browser draws it over the page and
  * `100dvh` doesn't shrink, so the sheet or the full-screen page rises above it, at the height it leaves.
  */
-.cdk-global-overlay-wrapper:has(> .ac-overlay-pane--sheet, > .ac-overlay-pane--fullscreen) {
+.cdk-global-overlay-wrapper:has(> .ac-overlay-pane--sheet, > .ac-overlay-pane--fullscreen, > .ac-overlay-pane--drawer) {
   box-sizing: border-box;
   padding-bottom: var(--ac-keyboard-inset, 0px);
 }
 
 /* Its top: the visible area may start below the top of the page (iOS scrolls it to the focused field). */
-.cdk-overlay-container[data-ac-keyboard] .cdk-overlay-pane.ac-overlay-pane--fullscreen {
+.cdk-overlay-container[data-ac-keyboard] .cdk-overlay-pane:is(.ac-overlay-pane--fullscreen, .ac-overlay-pane--drawer) {
   align-self: flex-end;
 }
 
@@ -619,6 +619,10 @@ ac-rich-content {
 
 .ac-overlay-pane--sheet {
   max-height: calc(var(--ac-visible-height, 100dvh) - 48px);
+}
+
+.ac-overlay-pane--drawer {
+  max-height: var(--ac-visible-height, 100dvh);
 }
 
 .ac-overlay-pane ac-overlay-container {
@@ -674,6 +678,20 @@ ac-rich-content {
 .ac-overlay--fullscreen .ac-overlay-footer .secondary-action {
   order: 1;
   height: var(--ac-control-lg);
+}
+
+/* A phone in landscape (ui/layout.services.ts): the windows as high as the screen allows, thinner footers. */
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  .ac-overlay-pane--dialog:not(.ac-overlay-pane--bare, .ac-overlay-pane--fill) {
+    max-height: calc(100dvh - 2 * var(--ac-space-2));
+  }
+
+  .ac-overlay-footer,
+  .ac-overlay--fullscreen .ac-overlay-footer {
+    flex-direction: row;
+    align-items: center;
+    padding: var(--ac-space-2) var(--ac-space-4);
+  }
 }
 
 /* Legacy CMS shortcode card embed styling */
@@ -773,5 +791,229 @@ ac-rich-content.ac-cms-themed {
 
   :is(.sdc-faction-group, .sdc-faction-section, .sdc-hero-section, .fc-format-group, .fc-format-section) {
     scroll-margin-top: calc(var(--ac-header-height, 60px) + 72px);
+  }
+
+  /* Prevent fixed-minimum CMS grids & controls from overflowing narrow viewports. */
+  .sdu-panels {
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  }
+
+  .sdu-stats,
+  .nuc-kpi-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  }
+
+  .sdu-controls {
+    top: var(--topbar-h, var(--ac-header-height, 60px));
+  }
+
+  .sdu-bracket-flow {
+    flex-wrap: wrap;
+  }
+
+  :is(.sdu-panel, .sdu-stat, .sdu-bracket, .sdu-name, .nuc-card, .nuc-kpi) {
+    min-width: 0;
+  }
+
+  select {
+    max-width: 100%;
+  }
+
+  #nuc-matrix-wrap {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  @media (max-width: 767.98px) {
+    /* `.ac-page` already provides `--ac-page-padding`; strip redundant nested Bootstrap container gutters. */
+    .container,
+    .container-fluid {
+      padding-inline: 0;
+    }
+
+    /* Compact wrapping tabbars so no tab label is sliced mid-word or hidden offscreen. */
+    :is([class$='-tabbar'], [class*='-tabbar ']) {
+      flex-wrap: wrap;
+      overflow: hidden;
+
+      > button {
+        flex: 1 0 auto;
+        min-width: 0;
+        padding: var(--ac-space-2-5) var(--ac-space-2);
+        font-size: var(--ac-font-size-small);
+      }
+    }
+
+    .sdc-tab .tab-count {
+      font-size: var(--ac-font-size-micro);
+    }
+
+    /* Tighten mobile section/card padding to reclaim horizontal room. */
+    :is(
+      .sdu-wrap,
+      .sdu-panel,
+      .nuc-card,
+      .fc-chart-wrap,
+      .fc-pie-card,
+      .fc-format-section,
+      .sdc-chart-wrap,
+      .sdc-faction-section,
+      .sdc-hero-section
+    ) {
+      padding: var(--ac-space-3);
+    }
+
+    /* Overview KPI tiles (`fc-stat`, `sdc-stat`): keep values (`27/27`) and labels (`RÉPONDANTS`) inside 2-column cards. */
+    .fc-stat,
+    .sdc-stat {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: var(--ac-space-3) var(--ac-space-2-5);
+
+      .val {
+        font-size: var(--ac-font-size-display);
+        overflow-wrap: anywhere;
+      }
+
+      .lbl {
+        font-size: var(--ac-font-size-caption);
+        letter-spacing: var(--ac-letter-spacing-overline);
+        overflow-wrap: anywhere;
+      }
+    }
+
+    /* Format Contest per-format 4-stat strip: 2×2 grid instead of 4 squeezed columns. */
+    .row > .col:has(> .fc-fstat) {
+      flex: 0 0 auto;
+      width: 50%;
+    }
+
+    .fc-fstat {
+      height: 100%;
+      padding: var(--ac-space-2-5) var(--ac-space-2);
+
+      .fval {
+        font-size: var(--ac-font-size-title);
+        overflow-wrap: anywhere;
+      }
+
+      .flbl {
+        font-size: var(--ac-font-size-micro);
+        letter-spacing: var(--ac-letter-spacing-overline);
+        overflow-wrap: anywhere;
+      }
+    }
+
+    .fc-dist-label,
+    .fc-dist-count,
+    .fc-dist-pct {
+      font-size: var(--ac-font-size-small);
+    }
+
+    .fc-dist-pct {
+      width: auto;
+      min-width: 3rem;
+      text-align: right;
+    }
+
+    .fc-badge,
+    .fc-podium-sub {
+      font-size: var(--ac-font-size-caption);
+    }
+
+    .fc-format-sub,
+    .fc-warning,
+    .fc-quote,
+    .fc-concern {
+      font-size: var(--ac-font-size-body);
+    }
+
+    .fc-results-table {
+      font-size: var(--ac-font-size-small);
+
+      th {
+        font-size: var(--ac-font-size-micro);
+      }
+    }
+
+    /* NUC horizontal bar & hero rows: label + figures on row 1, full-width progress bar on row 2. */
+    .nuc-bar-row,
+    .nuc-hero-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: var(--ac-space-1) var(--ac-space-2);
+      font-size: var(--ac-font-size-small);
+    }
+
+    .nuc-bar-lbl,
+    .nuc-hero-nm {
+      min-width: 0;
+      font-size: var(--ac-font-size-small);
+      overflow-wrap: anywhere;
+    }
+
+    :is(.nuc-bar-row, .nuc-hero-row) > .nuc-bar-bg {
+      grid-column: 1 / -1;
+      order: 2;
+    }
+
+    .nuc-bar-cnt,
+    .nuc-hero-wr {
+      min-width: 0;
+      font-size: var(--ac-font-size-small);
+    }
+
+    .nuc-bar-pct,
+    .nuc-hero-games {
+      min-width: 0;
+      font-size: var(--ac-font-size-caption);
+    }
+
+    .nuc-tourn-row {
+      flex-wrap: wrap;
+    }
+
+    .nuc-tourn-bar {
+      width: 56px;
+    }
+
+    table.nuc-mx th.rh {
+      min-width: 96px;
+      font-size: var(--ac-font-size-caption);
+    }
+
+    table.nuc-mx th.ch {
+      height: 88px;
+      font-size: var(--ac-font-size-caption);
+    }
+
+    /* SDU bars, controls & rows on narrow phones. */
+    .sdu-bar-row {
+      grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) auto;
+      gap: var(--ac-space-2);
+    }
+
+    .sdu-row-head {
+      padding: var(--ac-space-2-5) var(--ac-space-3);
+      gap: var(--ac-space-2);
+    }
+
+    .sdu-name {
+      overflow-wrap: anywhere;
+    }
+
+    #sdu-search {
+      min-width: 0;
+      flex: 1 1 100%;
+    }
+
+    /* SDC podium fit on 320px–360px screens. */
+    .sdc-podium-step {
+      min-width: 0;
+      flex: 1;
+      padding: var(--ac-space-2-5) var(--ac-space-1-5);
+    }
   }
 }

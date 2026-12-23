@@ -1,4 +1,4 @@
-<div class="ac-overlay-body">
+<div class="ac-overlay-body" [class.panel]="ref.data.panel">
   @if (ref.data.showFormat) {
     <ac-select label="Format" i18n-label="@@search.filters.format" [options]="ref.data.formats" [value]="draft().format" (valueChange)="patch({ format: $event })" />
   }
@@ -30,22 +30,29 @@
       (queryChange)="onCardQuery($event)"
     />
   }
+  <div class="checks">
   @if (ref.data.showLegalOnly) {
     <ac-checkbox label="Légaux uniquement" i18n-label="@@decks.page.legalOnly" [checked]="draft().legalOnly" (checkedChange)="patch({ legalOnly: $event })" />
   }
   @if (ref.data.showCommunity) {
     <ac-checkbox label="Joués en tournoi" i18n-label="@@decks.page.tournamentOnly" [checked]="draft().tournament" (checkedChange)="patch({ tournament: $event })" />
   }
-  <div class="field">
+  </div>
+  @if (ref.data.sorts; as sorts) {
+    <ac-select label="Trier par" i18n-label="@@decks.page.sortBy" [options]="sorts" [value]="draft().sort" (valueChange)="setSort($event)" />
+  }
+  <div class="field factions">
     <span class="label" i18n="@@search.filters.faction">Faction</span>
     <div class="chips">
       @for (f of factions; track f.code) {
-        <ac-chip [label]="f.name" [image]="f.icon" [selected]="draft().factions.includes(f.code)" (selectedChange)="toggle(f.code, $event)" />
+        <ac-chip [label]="f.name" [image]="f.icon" [iconOnly]="!!ref.data.panel" [selected]="draft().factions.includes(f.code)" (selectedChange)="toggle(f.code, $event)" />
       }
     </div>
   </div>
 </div>
 <div class="ac-overlay-footer">
-  <button acButton variant="secondary" class="secondary-action" (click)="reset()" i18n="@@decks.filters.reset">Réinitialiser</button>
-  <button acButton size="lg" [fullWidth]="true" (click)="apply()" i18n="@@decks.filters.apply">Appliquer</button>
+  @if (!ref.data.panel) {
+    <button acButton variant="secondary" class="secondary-action" (click)="reset()" i18n="@@decks.filters.reset">Réinitialiser</button>
+  }
+  <button acButton [size]="ref.data.panel ? 'md' : 'lg'" [fullWidth]="true" (click)="apply()">{{ applyLabel() }}</button>
 </div>

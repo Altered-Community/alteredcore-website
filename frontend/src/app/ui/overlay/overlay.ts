@@ -11,7 +11,7 @@ import { AcBreakpointService } from '../layout.services';
 import { AcOverlayContainer } from './overlay-container/overlay-container';
 import { KeyboardInsetTracker } from './keyboard-inset';
 
-export type AcOverlayMode = 'dialog' | 'sheet' | 'fullscreen';
+export type AcOverlayMode = 'dialog' | 'sheet' | 'fullscreen' | 'drawer';
 
 export interface AcOverlayConfig<D = unknown> {
   title: string;
@@ -23,6 +23,11 @@ export interface AcOverlayConfig<D = unknown> {
   height?: 'auto' | 'fill';
   /** Compact presentation: bottom sheet (default) or full screen page. */
   compact?: 'sheet' | 'fullscreen';
+  /**
+   * On a phone in landscape, too low for a centered window with many fields: a panel against the right edge, the window's
+   * height and `width` wide (« side »), or the whole window (« fullscreen »). Default: the centered window.
+   */
+  landscape?: 'side' | 'fullscreen';
   /** Leading control in compact full-screen / nested views. */
   leading?: 'close' | 'back';
   /** Sheet height: fit content (default) or full (top at 48 px). */
@@ -126,7 +131,7 @@ export const AC_OVERLAY_CONTENT = new InjectionToken<{ ref: AcOverlayRef; mode: 
 
 /**
  * Responsive overlay: CDK Dialog as a centered window (≥ 768 px) or, below that, a bottom sheet,
- * or a full screen page. The same content component is used in every presentation.
+ * or a full screen page. A phone in landscape has the centered window too, unless `landscape` says otherwise. The same content component is used in every presentation.
  */
 @Service()
 export class AcOverlayService {
@@ -211,9 +216,8 @@ export class AcOverlayService {
   }
 
   open<C, R = unknown, D = unknown>(component: Type<C>, config: AcOverlayConfig<D>): AcOverlayRef<R, D> {
-    const compact = this.breakpoints.compact();
     const bare = !!config.bare;
-    const mode: AcOverlayMode = compact && !bare ? (config.compact ?? 'sheet') : 'dialog';
+    const mode = bare ? 'dialog' : this.modeFor(config);
     const fill = mode === 'dialog' && config.height === 'fill';
     const ref = new AcOverlayRef<R, D>(config.data as D);
     ref.title.set(config.title);
@@ -235,7 +239,9 @@ export class AcOverlayService {
         ? this.overlay.position().global().centerHorizontally().centerVertically()
         : mode === 'sheet'
           ? this.overlay.position().global().bottom('0').centerHorizontally()
-          : this.overlay.position().global().top('0').left('0');
+          : mode === 'drawer'
+            ? this.overlay.position().global().top('0').right('0')
+            : this.overlay.position().global().top('0').left('0');
 
     // Before the dialog: opening it fixes <html> (scroll lock), the page's scroll is then 0. The browser saves the scroll of
     // the entry being left on pushState and puts it back when the window closes: it has to be the page's real one.
@@ -245,11 +251,13 @@ export class AcOverlayService {
       width:
         mode === 'dialog'
           ? `min(${config.width ?? 520}px, calc(100vw - 32px))`
-          : '100vw',
+          : mode === 'drawer'
+            ? `min(${config.width ?? 520}px, 100vw)`
+            : '100vw',
       maxWidth: '100vw',
       // --ac-visible-height: what the on-screen keyboard leaves (KeyboardInsetTracker).
       height:
-        mode === 'fullscreen'
+        mode === 'fullscreen' || mode === 'drawer'
           ? 'var(--ac-visible-height, 100dvh)'
           : mode === 'sheet' && config.sheetHeight === 'full'
             ? 'calc(var(--ac-visible-height, 100dvh) - 48px)'
@@ -282,6 +290,12 @@ export class AcOverlayService {
       this.release(ref as AcOverlayRef, () => ref.notifyClosed(result as R | undefined));
     });
     return ref;
+  }
+
+  private modeFor(config: AcOverlayConfig): AcOverlayMode {
+    if (this.breakpoints.narrow()) return config.compact ?? 'sheet';
+    if (!config.landscape || !this.breakpoints.landscape()) return 'dialog';
+    return config.landscape === 'side' ? 'drawer' : 'fullscreen';
   }
 
   private openStep(

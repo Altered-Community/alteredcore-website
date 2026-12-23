@@ -3,5 +3,9 @@
 //   compact  < 768px      bottom sheets, touch density
 //   medium   768–1199px
 //   expanded ≥ 1200px
+// A phone in landscape is a medium window under 540px high; it takes the compact page layout:
+//   landscape   @media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px)
+//   not compact @media (min-width: 768px) and (min-height: 540px), (min-width: 1200px)
 $medium: 768px;
 $expanded: 1200px;
+$short: 540px;

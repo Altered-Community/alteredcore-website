@@ -100,6 +100,7 @@
   <div class="editor" [class.compact]="bp.compact()" [attr.data-view]="effectiveView()" [attr.aria-busy]="deck.opening() || null">
     @if (!bp.compact()) {
       <div class="top">
+        <a acButton variant="secondary" size="sm" icon="chevron-left" class="back" routerLink="/pages/decks" i18n="@@deck.page.myDecks">Mes decks</a>
         <app-deck-bar
           [reduced]="true"
           [editable]="canEdit()"

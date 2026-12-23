@@ -20,7 +20,6 @@
     }
   </div>
   <div class="text" [style.border-left-color]="border()">
-    <a class="back" routerLink="/pages/decks" i18n="@@deck.page.myDecks"><ac-icon name="chevron-left" [size]="14" />Mes decks</a>
     @if (deck.opening()) {
       <div class="name-row"><span acSkeleton="title" width="70%"></span></div>
       <span acSkeleton="text" width="60%"></span>

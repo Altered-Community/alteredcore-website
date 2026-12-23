@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { AcOverlayRef } from '../../../ui/overlay';
-import { EMPTY_DECK_FILTERS } from '../deck-filters';
+import { EMPTY_DECK_FILTERS, type DeckFilters } from '../deck-filters';
+import { SORTS } from '../decks-url-codec';
 import { DeckFiltersSheet, type DeckFiltersResult } from './deck-filters-sheet';
 
 describe('DeckFiltersSheet', () => {
@@ -49,5 +50,32 @@ describe('DeckFiltersSheet', () => {
       sort: 'likes',
       cardChoice: null,
     });
+  });
+
+  it('as the panel of a phone in landscape: the sort, « Réinitialiser » in the header, the number of decks on the button', () => {
+    const ref = new AcOverlayRef<DeckFiltersResult, Record<string, unknown>>({
+      filters: { ...EMPTY_DECK_FILTERS, sort: 'name', factions: ['YZ'] },
+      formats: [{ value: '', label: 'Tous' }],
+      heroes: [{ value: '', label: 'Tous les héros' }],
+      visibilities: [{ value: 'all', label: 'Tous' }],
+      showFormat: true,
+      showHero: true,
+      showVisibility: true,
+      panel: true,
+      sorts: SORTS,
+      countFor: (f: DeckFilters) => (f.factions.length ? 1 : 12),
+    });
+    TestBed.configureTestingModule({ imports: [DeckFiltersSheet], providers: [{ provide: AcOverlayRef, useValue: ref }] });
+    const fixture = TestBed.createComponent(DeckFiltersSheet);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const buttons = () => [...el.querySelectorAll('.ac-overlay-footer button')].map((b) => b.textContent?.trim());
+    expect(el.textContent).toContain('Trier par');
+    expect(buttons()).toEqual(['Voir le deck']);
+
+    ref.headerAction()!.run();
+    fixture.detectChanges();
+    expect(buttons()).toEqual(['Voir les 12 decks']);
   });
 });

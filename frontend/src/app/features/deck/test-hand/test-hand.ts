@@ -2,7 +2,7 @@ import { CdkDrag, CdkDragPlaceholder, CdkDropList, CdkDropListGroup, type CdkDra
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { uiLocale } from '../../../core/i18n/locale.service';
-import { typeOf } from '../../shared/domain/deck-rules';
+import { printKey } from '../../shared/domain/deck-prints';
 import { displayName } from '../../shared/domain/deck-store';
 import type { HydratedLine } from '../../shared/domain/models';
 import {
@@ -54,11 +54,13 @@ export class TestHand {
   protected readonly poolSize = computed(() => this.pool().length);
   /** Game mode setup commits `STARTING_MANA` cards; disable entering Game mode when fewer cards exist. */
   protected readonly canPlayGame = computed(() => this.poolSize() >= STARTING_MANA);
-  /** Changes with deck references/quantities (catches equal-size guest deck switch), not late unique faces. */
+  /**
+   * The cards of the pool, whatever their print: it changes with the deck's cards (catches an equal-size guest deck
+   * switch), not with late unique faces nor with the player's default alt arts, which arrive after the first hand.
+   */
   private readonly poolSignature = computed(() =>
-    this.lines()
-      .filter((l) => l.quantity > 0 && typeOf(l.card) !== 'HERO')
-      .map((l) => `${l.card.reference}:${l.quantity}`)
+    this.pool()
+      .map((c) => printKey(c.card.reference))
       .join('|'),
   );
   protected readonly hand = computed(() => {

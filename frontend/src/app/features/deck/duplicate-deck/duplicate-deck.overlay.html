@@ -5,7 +5,7 @@
     [maxlength]="maxNameLength"
     placeholder="Nom du deck…" i18n-placeholder="@@deck.duplicate.placeholder"
     enterkeyhint="done"
-    [invalid]="!!error()"
+    [invalid]="!!error() && !reading()"
     [value]="name()"
     (valueChange)="onNameChange($event)"
     (enter)="submit()"
@@ -17,13 +17,16 @@
       <ng-container i18n="@@deck.duplicate.guest">La copie est enregistrée sur cet appareil (mode invité).</ng-container>
     }
   </p>
+  @if (reading()) {
+    <p class="note" role="status" i18n="@@deck.duplicate.reading">Lecture du deck…</p>
+  }
   @if (error(); as e) {
     <p class="error" role="alert">{{ e }}</p>
   }
 </div>
 <div class="ac-overlay-footer">
   <button acButton variant="secondary" class="secondary-action" [disabled]="busy()" (click)="ref.close()" i18n="@@deck.duplicate.cancel">Annuler</button>
-  <button acButton icon="copy-plus" [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="busy()" (click)="submit()">
+  <button acButton icon="copy-plus" [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" [disabled]="busy() || reading() || unreadable()" (click)="submit()">
     @if (busy()) {
       <ng-container i18n="@@deck.duplicate.busy">Duplication…</ng-container>
     } @else {

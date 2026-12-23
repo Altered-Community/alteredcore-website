@@ -1,5 +1,6 @@
 <ng-content select="[summary]" />
 @if (deck.opening()) {
+  <div class="side">
   @if (!readonly()) {
     <span acSkeleton="panel" class="summary-skeleton"></span>
   }
@@ -10,6 +11,7 @@
       <span acSkeleton="control"></span>
     </div>
   }
+  </div>
   <div class="ac-card ac-card--sm section-skeleton" aria-hidden="true">
     <span acSkeleton="text" width="35%"></span>
     @for (r of [0, 1, 2, 3]; track r) {
@@ -17,6 +19,7 @@
     }
   </div>
 } @else {
+<div class="side">
 @if (!readonly()) {
   <ac-deck-summary
     [name]="deck.name()"
@@ -48,6 +51,8 @@
     <span acSkeleton="control"></span>
   </div>
 }
+</div>
+<div class="lists">
 @for (g of deck.groups(); track g.id) {
   <ac-deck-section appearance="flat" [title]="g.label" [count]="g.count">
     @for (l of g.lines; track l.card.reference) {
@@ -69,4 +74,5 @@
 } @empty {
   <p class="empty" i18n="@@editor.list.empty">Aucune carte pour l’instant.</p>
 }
+</div>
 }

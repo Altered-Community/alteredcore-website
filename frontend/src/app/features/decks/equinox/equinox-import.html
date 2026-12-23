@@ -72,10 +72,10 @@
   @if (isRunning()) {
     @if (confirmCancel()) {
       <button acButton variant="secondary" class="secondary-action" (click)="confirmCancel.set(false)" i18n="@@decks.equinox.keepGoing">Continuer</button>
-      <button acButton variant="danger" [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" (click)="cancel()" i18n="@@decks.equinox.cancelYes">Annuler l’import</button>
+      <button acButton variant="danger" [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" (click)="cancel()" i18n="@@decks.equinox.cancelYes">Annuler l’import</button>
     } @else {
       <button acButton variant="secondary" class="secondary-action" (click)="confirmCancel.set(true)" i18n="@@decks.equinox.cancel">Annuler</button>
-      <button acButton variant="secondary" [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" (click)="togglePause()">
+      <button acButton variant="secondary" [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" (click)="togglePause()">
         @if (phase() === 'paused') {
           <ng-container i18n="@@decks.equinox.resume">Reprendre</ng-container>
         } @else {
@@ -85,10 +85,10 @@
     }
   } @else if (phase() === 'done') {
     <button acButton variant="secondary" class="secondary-action" (click)="reset()" i18n="@@decks.equinox.another">Importer un autre fichier</button>
-    <button acButton [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" (click)="close()" i18n="@@decks.equinox.done">Terminer</button>
+    <button acButton [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" (click)="close()" i18n="@@decks.equinox.done">Terminer</button>
   } @else {
     <button acButton variant="secondary" class="secondary-action" (click)="close()" i18n="@@decks.import.cancel">Annuler</button>
-    <button acButton [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="!file() || phase() === 'reading' || !auth.isLoggedIn()" (click)="start()">
+    <button acButton [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" [disabled]="!file() || phase() === 'reading' || !auth.isLoggedIn()" (click)="start()">
       @if (phase() === 'reading') {
         <ng-container i18n="@@decks.equinox.reading">Lecture du fichier…</ng-container>
       } @else {

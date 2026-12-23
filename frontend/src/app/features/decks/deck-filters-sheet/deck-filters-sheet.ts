@@ -6,12 +6,16 @@ import { AcChip } from '../../../ui/chips';
 import { type AcOption, type AcSegment, type AcSuggestion, AcAutocomplete, AcCheckbox, AcSegmented, AcSelect } from '../../../ui/fields';
 import { FACTIONS } from '../../../ui/metier';
 import { AcOverlayRef } from '../../../ui/overlay';
+import { SORTS } from '../decks-url-codec';
 import { type Visibility, type DeckStatus, type DeckFilters, EMPTY_DECK_FILTERS } from '../deck-filters';
 
 /** What the sheet closes with: the filters, and the card picked for the card filter (its name and picture). */
 export type DeckFiltersResult = DeckFilters & { cardChoice: AcSuggestion | null };
 
-/** Mobile filter sheet of the decks page (format, hero, visibility, legality, tournament, card, faction: what the tab supports). */
+/**
+ * Mobile filter sheet of the decks page (format, hero, visibility, legality, tournament, card, faction: what the tab
+ * supports), a panel on the right with the sort on a phone in landscape.
+ */
 @Component({
   selector: 'app-deck-filters-sheet',
   imports: [AcSelect, AcSegmented, AcCheckbox, AcAutocomplete, AcChip, AcButton],
@@ -39,6 +43,12 @@ export class DeckFiltersSheet {
         showVisibility: boolean;
         /** « Légaux uniquement » (community tab). */
         showLegalOnly?: boolean;
+        /** The sort, when the page shows it nowhere else (a phone in landscape: one bar above the decks). */
+        sorts?: typeof SORTS;
+        /** The panel of a phone in landscape: the fields on two columns, « Réinitialiser » in the header. */
+        panel?: boolean;
+        /** How many decks the filters leave, when the page knows them all (« Mes decks »): said by the button. */
+        countFor?: (filters: DeckFilters) => number;
         /** « Joués en tournoi » and the card filter (community tab). */
         showCommunity?: boolean;
         cardChoice?: AcSuggestion | null;
@@ -61,6 +71,23 @@ export class DeckFiltersSheet {
     computation: (options, prev) => options ?? prev?.value ?? [],
   });
   protected readonly cardSuggesting = computed(() => this.cardSuggestRes.isLoading());
+
+  protected readonly applyLabel = computed(() => {
+    const n = this.ref.data.countFor?.(this.draft());
+    if (n === undefined) return $localize`:@@decks.filters.apply:Appliquer`;
+    if (n === 0) return $localize`:@@decks.filters.showNone:Aucun deck`;
+    return n === 1 ? $localize`:@@decks.filters.showOne:Voir le deck` : $localize`:@@decks.filters.showMany:Voir les ${n}:count: decks`;
+  });
+
+  constructor() {
+    // The panel keeps its height for the fields.
+    if (this.ref.data.panel) this.ref.headerAction.set({ label: $localize`:@@decks.filters.reset:Réinitialiser`, run: () => this.reset() });
+  }
+
+  protected setSort(value: string): void {
+    const sort = SORTS.find((s) => s.value === value)?.value;
+    if (sort) this.patch({ sort });
+  }
 
   protected onCardQuery(q: string): void {
     this.cardQuery.set(q);

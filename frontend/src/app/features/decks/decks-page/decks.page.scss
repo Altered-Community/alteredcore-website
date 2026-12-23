@@ -203,6 +203,27 @@
   height: 1px;
 }
 
+/* A phone in landscape: the tabs, the search and the actions on one row, the decks right under it. */
+.one-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ac-space-2);
+}
+
+.one-bar ac-tabs,
+.one-bar button {
+  flex: none;
+}
+
+.one-bar .q {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.one-bar .guest {
+  color: var(--ac-color-primary);
+}
+
 @media (min-width: 768px) {
   .page {
     padding: 28px 32px 48px;
@@ -294,4 +315,19 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+@media (min-width: 768px) and (max-width: 1199.98px) and (max-height: 539.98px) {
+  .page {
+    padding: var(--ac-space-2) var(--ac-page-padding) var(--ac-space-6);
+    gap: var(--ac-space-2-5);
+  }
+
+  .contest-intro {
+    display: none;
+  }
+
+  .grid {
+    gap: var(--ac-space-2-5);
+  }
 }

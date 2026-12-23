@@ -185,7 +185,7 @@ describe('AcOverlayRef close guard', () => {
 
   it('renders ref.description() and links aria-describedby on compact sheet and fullscreen modes (WNC-082)', () => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: AcBreakpointService, useValue: { compact: signal(true) } }],
+      providers: [provideRouter([]), { provide: AcBreakpointService, useValue: { narrow: signal(true), landscape: signal(false) } }],
     });
     const overlay = TestBed.inject(AcOverlayService);
     const ref = overlay.open(TestContent, { title: 'Héros', compact: 'sheet' });
@@ -205,6 +205,34 @@ describe('AcOverlayRef close guard', () => {
 
     vi.spyOn(history, 'go').mockImplementation(() => undefined);
     ref.close();
+  });
+
+  it.each([
+    ['a centered window by default', undefined, 'dialog', '100dvh', false],
+    ['a panel on the right edge', 'side', 'drawer', '100dvh', true],
+    ['the whole window', 'fullscreen', 'fullscreen', '100dvh', true],
+  ] as const)('opens, on a phone in landscape, %s', (_name, landscape, mode, height, full) => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const bp = TestBed.inject(AcBreakpointService);
+    bp.setWidth(844);
+    bp.setHeight(390);
+    TestBed.inject(AcOverlayService).open(TestContent, { title: 'Test', landscape });
+    TestBed.tick();
+
+    const pane = document.querySelector<HTMLElement>('.cdk-overlay-pane.ac-overlay-pane');
+    expect(pane?.classList).toContain(`ac-overlay-pane--${mode}`);
+    expect((pane?.style.height ?? '').includes(height)).toBe(full);
+    expect(document.querySelectorAll('ac-overlay-container .head .icon-btn')).toHaveLength(1);
+  });
+
+  it('keeps the centered window of a tablet when `landscape` is set', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const bp = TestBed.inject(AcBreakpointService);
+    bp.setWidth(1024);
+    bp.setHeight(768);
+    TestBed.inject(AcOverlayService).open(TestContent, { title: 'Test', landscape: 'side' });
+    TestBed.tick();
+    expect(document.querySelector('.ac-overlay-pane--dialog')).not.toBeNull();
   });
 
   it('closes stacked upper root dialogs when a lower root overlay is closed (NUB-006)', () => {

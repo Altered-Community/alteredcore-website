@@ -2,13 +2,13 @@
   <section #heroesCol class="heroes" [class.narrow]="narrow()" aria-labelledby="new-deck-hero-label">
     <div class="heroes-head">
       <span class="label" id="new-deck-hero-label" i18n="@@newDeck.hero">Héros <span class="req" aria-hidden="true">*</span></span>
-      @if (!bp.compact()) {
+      @if (!bp.narrow()) {
         <span class="hint" i18n="@@newDeck.heroHint">Détermine la faction et les cartes disponibles</span>
       }
     </div>
     <ac-faction-tabs
       size="sm"
-      [layout]="bp.compact() ? 'scroll' : 'grid'"
+      [layout]="bp.narrow() ? 'scroll' : 'grid'"
       [columns]="narrow() ? 3 : 6"
       controls="new-deck-heroes"
       [(active)]="faction"
@@ -21,7 +21,7 @@
     </div>
     <ac-hero-selector
       panelId="new-deck-heroes"
-      [layout]="bp.compact() ? 'carousel' : 'grid'"
+      [layout]="bp.narrow() ? 'carousel' : 'grid'"
       [columns]="narrow() ? 3 : 4"
       [heroes]="heroes()"
       [error]="error()"
@@ -69,7 +69,7 @@
   </div>
 </div>
 <div class="ac-overlay-footer new-deck-footer">
-  @if (!bp.compact()) {
+  @if (!bp.narrow()) {
     <span class="note" aria-live="polite">
       @if (form.hero(); as h) {
         <ng-container i18n="@@newDeck.selection">Sélection : <strong>{{ h.name }}</strong> · {{ factionLabel(h.faction) }}</ng-container>
@@ -79,5 +79,5 @@
     </span>
   }
   <button type="button" acButton variant="secondary" class="secondary-action" (click)="ref.close()" i18n="@@newDeck.cancel">Annuler</button>
-  <button type="button" acButton [size]="bp.compact() ? 'lg' : 'md'" [fullWidth]="bp.compact()" [disabled]="!form.ready()" (click)="create()" i18n="@@newDeck.create">Créer le deck</button>
+  <button type="button" acButton [size]="bp.narrow() ? 'lg' : 'md'" [fullWidth]="bp.narrow()" [disabled]="!form.ready()" (click)="create()" i18n="@@newDeck.create">Créer le deck</button>
 </div>
