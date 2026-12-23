@@ -18,6 +18,12 @@ The credit must link to the original repository and must not be removed, hidden,
 
 ---
 
+## Deck builder — MIT
+
+The deck builder is also available on its own under the MIT license: see [LICENSE-DECK-BUILDER.md](LICENSE-DECK-BUILDER.md).
+
+---
+
 ## GNU General Public License v3.0
 
     This program is free software: you can redistribute it and/or modify
