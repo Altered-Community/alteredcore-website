@@ -15,6 +15,10 @@
   min-width: 16px;
 }
 
+:host(.icon-only.ac-save-status--idle) {
+  min-width: 0;
+}
+
 :host(.ac-save-status--saved) {
   color: var(--ac-color-success);
 }

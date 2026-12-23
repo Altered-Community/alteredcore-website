@@ -301,7 +301,7 @@
   inset: -6px;
 }
 .bar-deck {
-  flex-grow: 1;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   min-height: var(--ac-hit-min);
@@ -310,7 +310,7 @@
   align-items: flex-start;
   justify-content: center;
   gap: 3px;
-  padding: 0 2px;
+  padding: 0;
   border: 0;
   border-radius: var(--ac-radius-md);
   background: none;
@@ -329,6 +329,7 @@
 }
 .bar-deck-sub {
   max-width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--ac-space-1);
