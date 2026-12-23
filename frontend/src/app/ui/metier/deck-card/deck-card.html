@@ -69,6 +69,8 @@
 </a>
 @if (variant() === 'community') {
   <button acLikeButton class="like" [count]="deck().likes" [liked]="deck().liked" [ariaLabel]="likeLabel()" (click)="likeToggle.emit()"></button>
+  <!-- On the card's last line (« Modifié il y a … »), away from the picture, which is the link. -->
+  <button type="button" class="duplicate" acIconButton="copy-plus" variant="ghost" size="sm" [iconSize]="18" [ariaLabel]="duplicateLabel()" (click)="duplicate.emit()"></button>
 }
 
 <ng-template #gridBadges>

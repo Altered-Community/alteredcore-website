@@ -52,4 +52,22 @@ describe('AcDeckCard (NUM-001)', () => {
     expect(heroImg).not.toBeNull();
     expect(heroImg?.getAttribute('src')).toContain('ALT_CORE_B_AX_01_C.webp');
   });
+
+  it('offers « Dupliquer » outside the link, on community decks only', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(AcDeckCard);
+    fixture.componentRef.setInput('deck', SAMPLE_DECK);
+    fixture.detectChanges();
+    const button = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.duplicate');
+    expect(button()).toBeNull();
+
+    fixture.componentRef.setInput('variant', 'community');
+    fixture.detectChanges();
+    const duplicate = vi.fn();
+    fixture.componentInstance.duplicate.subscribe(duplicate);
+    expect(button()?.getAttribute('aria-label')).toBe('Dupliquer Axiom Control');
+    expect(button()?.closest('a')).toBeNull();
+    button()!.click();
+    expect(duplicate).toHaveBeenCalledOnce();
+  });
 });
