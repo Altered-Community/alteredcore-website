@@ -42,4 +42,12 @@ describe('EffectText C# <-> TS parity', () => {
       }
     });
   }
+
+  it('keeps a line without a trigger, whose slot CardApi leaves null, in the main text', () => {
+    const res = composeEffectTexts([
+      { slot: null, trigger: null, condition: null, output: { text: { en_US: 'Draw two cards.' } } },
+    ]);
+    expect(res.mainEffect['en_US']).toBe('Draw two cards.');
+    expect(res.echoEffect).toEqual({});
+  });
 });
