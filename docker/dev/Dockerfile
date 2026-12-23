@@ -6,7 +6,6 @@
 # Build context is THIS folder (`docker/dev/`), shipping no app source. At runtime
 # `apphost.cs` bind-mounts:
 #   - alteredcore-website -> /workspace/alteredcore-website (rw)
-#   - SearchApi           -> /workspace/SearchApi           (ro)
 # and attaches persistent volumes for:
 #   - /workspace/alteredcore-website/backend/server/target  (Cargo build cache)
 #   - /workspace/alteredcore-website/frontend/node_modules  (Linux npm packages)
@@ -31,7 +30,7 @@ RUN apt-get update \
       pkg-config \
  && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /var/cache/search /workspace/alteredcore-website /workspace/SearchApi
+RUN mkdir -p /var/cache/search /workspace/alteredcore-website
 
 COPY entrypoint.sh /usr/local/bin/dev-entrypoint.sh
 # Belt-and-suspenders: strip any CR if checked out with CRLF on Windows.

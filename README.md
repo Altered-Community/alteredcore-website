@@ -2,7 +2,7 @@
 
 Unofficial community website for the [Altered TCG](https://www.altered.gg/) card game.
 
-Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded `SearchApi`) back-end and **Angular 22 Full-SPA** (`frontend/`, covering both public pages and `/admin/*`). Distributed as an immutable multi-stage OCI container (`ghcr.io/altered-re-union/alteredcore-website`) — zero PHP, zero Apache.
+Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded `SearchApi` crates) back-end and **Angular 22 Full-SPA** (`frontend/`, covering both public pages and `/admin/*`). Distributed as an immutable multi-stage OCI container (`ghcr.io/altered-community/alteredcore-website`) — zero PHP, zero Apache.
 
 ---
 
@@ -13,8 +13,7 @@ Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded `SearchApi`
   - Site BFF (`/api/v1/site/*`), Admin REST API (`/api/v1/admin/*`), Feature APIs (`/api/{domain}/*`), Service Proxy (`/api/v1/services/{service}/*`), Auth (`/auth/*`), PWA (`/sw.js`, `/manifest.webmanifest`), RSS (`/pages/rss`), and static assets
   - Embedded `SearchApi` (`uniques-http-api`: `/api/v2/*`, `POST /internal/reload`, non-blocking warmup with local disk cache `INDEX__HTTP__CACHE_DIR`, and zero-HTTP in-process `QuerySnapshot` queries)
   - Built-in CLI subcommands: `serve`, `bootstrap`, `migrate`, `seed`, `seed-decks`, `mirror-prod`
-  - Role selection via `SERVER_ROLES` (`all`, `web`, or `search`)
-- **`backend/crates/*`**: domain libraries (`content-html`, `deck-image`, `deckfmt`, `events-sync`, `integrations`, `stack-tools`).
+- **`backend/crates/*`**: domain & search libraries (`cli-indexer`, `content-html`, `deck-image`, `deckfmt`, `events-sync`, `index-core`, `integrations`, `safe-http`, `stack-tools`, `uniques-http-api`).
 - **`frontend/`**: unified Angular 22 standalone/signals SPA (public site + `/admin/*` back-office + Card Referential / Card Forge), compiled into `frontend/dist/`.
 - **`shared/card-renderer/`**: shared zero-Angular card renderer library and `<altered-card>` Web Component.
 - **`includes/features-manifest.json`**: declarative registry of feature modules, routes, and admin sections enforced by `backend/server/src/policy/features.rs`.
@@ -24,7 +23,7 @@ Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded `SearchApi`
 ## Requirements
 
 - **Docker** (with Buildx) for containerized runs, **or** for native local development:
-  - **Rust 1.100+** (edition 2024) and a sibling checkout of [`SearchApi`](https://github.com/Altered-Re-Union/SearchApi) at `../SearchApi`
+  - **Rust 1.100+** (edition 2024)
   - **Node.js 22.22+** (build-time only for `shared/card-renderer` and `frontend/` — never required in production)
   - **MySQL 8.0** (or MariaDB 10.11+)
 
@@ -32,16 +31,13 @@ Unified **Rust 1.100** (Axum 0.8 + Tokio + SQLx MySQL 8.0 + embedded `SearchApi`
 
 ## Quick start (Docker)
 
-Clone both `alteredcore-website` and its sibling `SearchApi` checkout side-by-side:
-
 ```bash
 git clone https://github.com/Altered-Community/alteredcore-website.git
-git clone https://github.com/Altered-Re-Union/SearchApi.git
 cd alteredcore-website
 docker compose up -d --build --wait
 ```
 
-Site available at **http://localhost:8080** (`WEB_PORT` to override; set `SEARCHAPI_DIR` if `SearchApi` is not at `../SearchApi`). Optional phpMyAdmin at **http://localhost:8081** via `docker compose --profile tools up -d`. Ports bind to `127.0.0.1` by default (override `BIND_ADDR` to expose). The demo admin account (`admin` / `admin`) comes from `AC_INIT_ADMIN_PASSWORD` in the local dev Compose files only — override or unset it before any public deployment.
+Site available at **http://localhost:8080** (`WEB_PORT` to override). Optional phpMyAdmin at **http://localhost:8081** via `docker compose --profile tools up -d`. Ports bind to `127.0.0.1` by default (override `BIND_ADDR` to expose). The demo admin account (`admin` / `admin`) comes from `AC_INIT_ADMIN_PASSWORD` in the local dev Compose files only — override or unset it before any public deployment.
 
 To reset the database: `docker compose down -v && docker compose up -d --wait`
 
@@ -53,20 +49,20 @@ All runtime settings are driven by environment variables (see **[.env.example](.
 
 ```bash
 cp .env.example .env
-# Edit .env (DB_*, KC_*, ENCRYPTION_KEY, upstream URLs, SERVER_ROLES, etc.)
+# Edit .env (DB_*, KC_*, ENCRYPTION_KEY, upstream URLs, INDEX__*, etc.)
 
 # 1. Build front-end assets
 (cd shared/card-renderer && npm ci && npm run build)
 (cd frontend && npm ci && npm run build)
 
 # 2. Build the unified Rust server
-(cd backend/server && cargo build --release)
+(cd backend && cargo build --release -p alteredcore-server)
 
 # 3. Bootstrap DB schema, migrations, and initial Super Admin (idempotent)
-AC_INIT_ADMIN_PASSWORD='your-strong-password' ./backend/server/target/release/alteredcore-server bootstrap
+AC_INIT_ADMIN_PASSWORD='your-strong-password' ./backend/target/release/alteredcore-server bootstrap
 
 # 4. Run the server (also applies idempotent pending SQL migrations on startup)
-./backend/server/target/release/alteredcore-server
+./backend/target/release/alteredcore-server
 ```
 
 If `AC_INIT_ADMIN_PASSWORD` is omitted during `bootstrap` on an empty DB (`COUNT(is_admin = 1) = 0`), a random URL-safe password is generated and printed once to `STDERR`.

@@ -24,25 +24,15 @@ jobs:
   cache:
     name: Build and cache the stack web image
     runs-on: ubuntu-latest
-    env:
-      SEARCHAPI_DIR: ../SearchApi
     steps:
       - name: Checkout alteredcore-website
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: alteredcore-website
-      - name: Checkout SearchApi (Docker build context `searchapi`)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: Altered-Re-Union/SearchApi
-          token: ${{ secrets.SEARCHAPI_TOKEN || github.token }}
-          path: SearchApi
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Build and cache the stack web image
         # Same targets and scopes as plugins-ci.yml (job e2e).
         uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6
         with:
-          workdir: alteredcore-website
+          workdir: .
           files: |
             docker-compose.yml
             docker-compose.stack.yml

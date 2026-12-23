@@ -35,15 +35,6 @@ jobs:
 
       - name: Checkout alteredcore-website
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: alteredcore-website
-
-      - name: Checkout SearchApi (sibling path dependency)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: Altered-Re-Union/SearchApi
-          token: ${{ secrets.SEARCHAPI_TOKEN || github.token }}
-          path: SearchApi
 
       - name: Setup Rust 1.100.1 + clippy
         uses: dtolnay/rust-toolchain@1.100.1
@@ -53,10 +44,10 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: alteredcore-website/backend
+          workspaces: backend
 
       - name: Rust tests & clippy (workspace)
-        working-directory: alteredcore-website/backend
+        working-directory: backend
         run: |
           set -euo pipefail
           cargo test --workspace --locked
@@ -68,19 +59,18 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: |
-            alteredcore-website/shared/card-renderer/package-lock.json
-            alteredcore-website/frontend/package-lock.json
+            shared/card-renderer/package-lock.json
+            frontend/package-lock.json
 
       - name: Build & test shared card renderer
-        working-directory: alteredcore-website/shared/card-renderer
+        working-directory: shared/card-renderer
         run: npm ci && npm run typecheck && npm test && npm run build
 
       - name: Lint, test, and build unified Angular 22 SPA
-        working-directory: alteredcore-website/frontend
+        working-directory: frontend
         run: npm ci && npm run lint && npm test && npm run build
 
       - name: Feature Node tests
-        working-directory: alteredcore-website
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -100,15 +90,6 @@ jobs:
     steps:
       - name: Checkout alteredcore-website
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: alteredcore-website
-
-      - name: Checkout SearchApi (Docker build context `searchapi`)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: Altered-Re-Union/SearchApi
-          token: ${{ secrets.SEARCHAPI_TOKEN || github.token }}
-          path: SearchApi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -133,10 +114,8 @@ jobs:
       - name: Build and push unified Rust + Angular OCI image
         uses: docker/build-push-action@v6
         with:
-          context: alteredcore-website
-          file: alteredcore-website/Dockerfile
-          build-contexts: |
-            searchapi=SearchApi
+          context: .
+          file: Dockerfile
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

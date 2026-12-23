@@ -29,7 +29,7 @@ pub const TEST_ENC_KEY: &str =
 
 pub const MINIMAL_INDEX_FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../../SearchApi/uniques-http-api/tests/fixtures/minimal_index"
+    "/../crates/uniques-http-api/tests/fixtures/minimal_index"
 );
 
 pub const SITE_ROOT_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");

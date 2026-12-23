@@ -1,15 +1,11 @@
 # syntax=docker/dockerfile:1
 
 # Production immutable OCI image for ghcr.io/altered-community/alteredcore-website
-# Unified Rust (Axum 0.8 + SQLx MySQL 8.0 + embedded SearchApi) + Angular 22 Full-SPA.
+# Unified Rust (Axum 0.8 + SQLx MySQL 8.0 + embedded SearchApi crates) + Angular 22 Full-SPA.
 # Zero PHP, zero Apache.
 #
-# Local build (requires sibling SearchApi checkout passed via named build context `searchapi`):
-#   docker build --build-context searchapi=../SearchApi \
-#     -t ghcr.io/altered-community/alteredcore-website:local .
-#
-# CI build (GitHub Actions docker/build-push-action):
-#   build-contexts: searchapi=SearchApi
+# Local build:
+#   docker build -t ghcr.io/altered-community/alteredcore-website:local .
 
 # ==============================================================================
 # Stage 1: Build @alteredcore/card-renderer + unified Angular 22 Full-SPA
@@ -39,93 +35,83 @@ RUN (cd shared/card-renderer && npm run build) \
  && (cd frontend && npm run build)
 
 # ==============================================================================
-# Stage 2: Build alteredcore-server (Rust 1.100, edition 2024, embedded SearchApi)
+# Stage 2: Build alteredcore-server (Rust 1.100, edition 2024, embedded SearchApi crates)
 # ==============================================================================
 FROM rust:1.100-bookworm AS backend-builder
 
-# Mirror the sibling workspace layout so `backend/server/Cargo.toml`'s path dependency
-# `uniques-http-api = { path = "../../../SearchApi/uniques-http-api", default-features = false }`
-# resolves identically in Docker, CI, and local development.
-WORKDIR /workspace
+WORKDIR /workspace/alteredcore-website/backend
 
-# 2a. Copy manifests and lockfiles only to pre-build & cache third-party dependencies.
+# 2a. Copy manifests and lockfile only to pre-build & cache third-party dependencies.
 # Keep `cli-indexer` as a manifest + dummy entrypoint so unrelated CLI edits do not invalidate cache.
-COPY --from=searchapi Cargo.toml Cargo.lock ./SearchApi/
-COPY --from=searchapi index-core/Cargo.toml ./SearchApi/index-core/
-COPY --from=searchapi cli-indexer/Cargo.toml ./SearchApi/cli-indexer/
-COPY --from=searchapi uniques-http-api/Cargo.toml ./SearchApi/uniques-http-api/
-
-COPY backend/Cargo.toml backend/Cargo.lock ./alteredcore-website/backend/
-COPY backend/server/Cargo.toml ./alteredcore-website/backend/server/
-COPY backend/crates/content-html/Cargo.toml ./alteredcore-website/backend/crates/content-html/
-COPY backend/crates/deck-image/Cargo.toml ./alteredcore-website/backend/crates/deck-image/
-COPY backend/crates/deckfmt/Cargo.toml ./alteredcore-website/backend/crates/deckfmt/
-COPY backend/crates/events-sync/Cargo.toml ./alteredcore-website/backend/crates/events-sync/
-COPY backend/crates/integrations/Cargo.toml ./alteredcore-website/backend/crates/integrations/
-COPY backend/crates/safe-http/Cargo.toml ./alteredcore-website/backend/crates/safe-http/
-COPY backend/crates/stack-tools/Cargo.toml ./alteredcore-website/backend/crates/stack-tools/
+COPY backend/Cargo.toml backend/Cargo.lock ./
+COPY backend/server/Cargo.toml ./server/
+COPY backend/crates/cli-indexer/Cargo.toml ./crates/cli-indexer/
+COPY backend/crates/content-html/Cargo.toml ./crates/content-html/
+COPY backend/crates/deck-image/Cargo.toml ./crates/deck-image/
+COPY backend/crates/deckfmt/Cargo.toml ./crates/deckfmt/
+COPY backend/crates/events-sync/Cargo.toml ./crates/events-sync/
+COPY backend/crates/index-core/Cargo.toml ./crates/index-core/
+COPY backend/crates/integrations/Cargo.toml ./crates/integrations/
+COPY backend/crates/safe-http/Cargo.toml ./crates/safe-http/
+COPY backend/crates/stack-tools/Cargo.toml ./crates/stack-tools/
+COPY backend/crates/uniques-http-api/Cargo.toml ./crates/uniques-http-api/
 
 RUN mkdir -p \
-        SearchApi/index-core/src \
-        SearchApi/cli-indexer/src \
-        SearchApi/uniques-http-api/src \
-        alteredcore-website/backend/server/src \
-        alteredcore-website/backend/crates/content-html/src \
-        alteredcore-website/backend/crates/deck-image/src \
-        alteredcore-website/backend/crates/deckfmt/src \
-        alteredcore-website/backend/crates/events-sync/src \
-        alteredcore-website/backend/crates/integrations/src \
-        alteredcore-website/backend/crates/safe-http/src \
-        alteredcore-website/backend/crates/stack-tools/src \
+        server/src \
+        crates/cli-indexer/src \
+        crates/content-html/src \
+        crates/deck-image/src \
+        crates/deckfmt/src \
+        crates/events-sync/src \
+        crates/index-core/src \
+        crates/integrations/src \
+        crates/safe-http/src \
+        crates/stack-tools/src \
+        crates/uniques-http-api/src \
  && touch \
-        SearchApi/index-core/src/lib.rs \
-        SearchApi/cli-indexer/src/lib.rs \
-        SearchApi/uniques-http-api/src/lib.rs \
-        alteredcore-website/backend/server/src/lib.rs \
-        alteredcore-website/backend/crates/content-html/src/lib.rs \
-        alteredcore-website/backend/crates/deck-image/src/lib.rs \
-        alteredcore-website/backend/crates/deckfmt/src/lib.rs \
-        alteredcore-website/backend/crates/events-sync/src/lib.rs \
-        alteredcore-website/backend/crates/integrations/src/lib.rs \
-        alteredcore-website/backend/crates/safe-http/src/lib.rs \
-        alteredcore-website/backend/crates/stack-tools/src/lib.rs \
- && printf 'fn main() {}\n' > SearchApi/cli-indexer/src/main.rs \
- && printf 'fn main() {}\n' > SearchApi/uniques-http-api/src/main.rs \
- && printf 'fn main() {}\n' > alteredcore-website/backend/server/src/main.rs
+        server/src/lib.rs \
+        crates/cli-indexer/src/lib.rs \
+        crates/content-html/src/lib.rs \
+        crates/deck-image/src/lib.rs \
+        crates/deckfmt/src/lib.rs \
+        crates/events-sync/src/lib.rs \
+        crates/index-core/src/lib.rs \
+        crates/integrations/src/lib.rs \
+        crates/safe-http/src/lib.rs \
+        crates/stack-tools/src/lib.rs \
+        crates/uniques-http-api/src/lib.rs \
+ && printf 'fn main() {}\n' > crates/cli-indexer/src/main.rs \
+ && printf 'fn main() {}\n' > crates/uniques-http-api/src/main.rs \
+ && printf 'fn main() {}\n' > server/src/main.rs
 
-WORKDIR /workspace/alteredcore-website/backend
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=cargo-target,target=/workspace/alteredcore-website/backend/target,sharing=locked \
     cargo build --release --locked -p alteredcore-server
 
-# 2b. Copy real sources (excluding SearchApi/cli-indexer) and compile-time embedded JSON assets
+# 2b. Copy real sources and compile-time embedded JSON assets
 # (`include_str!` in server/src/policy/features.rs and server/src/api/features/cards.rs).
-WORKDIR /workspace
-COPY --from=searchapi index-core ./SearchApi/index-core
-COPY --from=searchapi uniques-http-api ./SearchApi/uniques-http-api
-COPY backend/crates ./alteredcore-website/backend/crates
-COPY backend/server/src ./alteredcore-website/backend/server/src
-COPY includes/features-manifest.json ./alteredcore-website/includes/features-manifest.json
-COPY features/cards/data/keyword_codes.json ./alteredcore-website/features/cards/data/keyword_codes.json
+COPY backend/crates ./crates
+COPY backend/server/src ./server/src
+COPY includes/features-manifest.json /workspace/alteredcore-website/includes/features-manifest.json
+COPY features/cards/data/keyword_codes.json /workspace/alteredcore-website/features/cards/data/keyword_codes.json
 
-WORKDIR /workspace/alteredcore-website/backend
 RUN --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=cargo-target,target=/workspace/alteredcore-website/backend/target,sharing=locked \
     touch \
-        /workspace/SearchApi/index-core/src/lib.rs \
-        /workspace/SearchApi/uniques-http-api/src/lib.rs \
-        /workspace/SearchApi/uniques-http-api/src/main.rs \
         server/src/lib.rs \
         server/src/main.rs \
         crates/content-html/src/lib.rs \
         crates/deck-image/src/lib.rs \
         crates/deckfmt/src/lib.rs \
         crates/events-sync/src/lib.rs \
+        crates/index-core/src/lib.rs \
         crates/integrations/src/lib.rs \
         crates/safe-http/src/lib.rs \
         crates/stack-tools/src/lib.rs \
+        crates/uniques-http-api/src/lib.rs \
+        crates/uniques-http-api/src/main.rs \
  && cargo build --release --locked -p alteredcore-server \
  && mkdir -p /out \
  && cp target/release/alteredcore-server /out/alteredcore-server
