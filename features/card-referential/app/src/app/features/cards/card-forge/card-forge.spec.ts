@@ -247,7 +247,7 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
   it('prevents unsaved L1/L2 edits from bleeding into L3 exported CDN images (I10)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(new Blob(['webp'], { type: 'image/webp' }), { status: 200 }),
+      new Response('webp', { status: 200, headers: { 'Content-Type': 'image/webp' } }),
     );
     const fixture = await mountForge();
     const comp = fixture.componentInstance as unknown as {
@@ -345,9 +345,12 @@ describe('CardForge hardening (I4, I5, I10, DestroyRef)', () => {
 
   it('omits artConfig from upload on L1 metadata save (I1) and forwards X-Source-Color-Space header (A2)', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(new Blob(['webp'], { type: 'image/webp' }), {
+      new Response('webp', {
         status: 200,
-        headers: { 'X-Source-Color-Space': 'adobe-rgb' },
+        headers: {
+          'Content-Type': 'image/webp',
+          'X-Source-Color-Space': 'adobe-rgb',
+        },
       }),
     );
     const fixture = await mountForge();
