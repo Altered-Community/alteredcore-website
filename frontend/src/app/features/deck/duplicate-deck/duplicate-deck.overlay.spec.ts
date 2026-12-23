@@ -54,4 +54,41 @@ describe('DuplicateDeckOverlay', () => {
     subject.next('new-deck-id');
     expect(closed).toEqual(['new-deck-id']);
   });
+
+  function openFor(deck: Record<string, unknown>) {
+    const ref = new AcOverlayRef<string, { deckId: string }>({ deckId: 'other' });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AcOverlayRef, useValue: ref },
+        { provide: AuthSession, useValue: { isLoggedIn: signal(true).asReadonly(), username: signal('alice').asReadonly(), login: vi.fn() } },
+        { provide: DeckStore, useValue: deck },
+      ],
+    });
+    const fixture = TestBed.createComponent(DuplicateDeckOverlay);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    return { fixture, el, submit: () => el.querySelector<HTMLButtonElement>('.ac-overlay-footer button:last-child')! };
+  }
+
+  it('reads a deck of a list before it can be copied', () => {
+    const opening = signal(true);
+    const name = signal('');
+    const load = vi.fn();
+    const { fixture, el, submit } = openFor({ load, opening, name, deckId: signal('other'), loadError: signal(null), error: signal(null), duplicateName: () => `${name()} (copie)` });
+    expect(load).toHaveBeenCalledWith('other');
+    expect(submit().disabled).toBe(true);
+    expect(el.textContent).toContain('Lecture du deck');
+
+    name.set('Yzmir aggro');
+    opening.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('input')!.value).toBe('Yzmir aggro (copie)');
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('says why a deck of a list cannot be read, with nothing to copy', () => {
+    const { el, submit } = openFor({ load: vi.fn(), opening: signal(false), name: signal(''), deckId: signal('other'), loadError: signal('private'), error: signal('Ce deck est privé.'), duplicateName: () => '' });
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Ce deck est privé.');
+    expect(submit().disabled).toBe(true);
+  });
 });

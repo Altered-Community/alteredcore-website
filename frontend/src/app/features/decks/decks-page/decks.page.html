@@ -149,7 +149,7 @@
 
   <div class="grid" [class.rows]="bp.narrow()" role="list" [attr.aria-label]="listLabel()" [attr.aria-busy]="listLoading() || null">
     @for (d of list(); track d.id) {
-      <ac-deck-card role="listitem" [deck]="d" [layout]="bp.narrow() ? 'row' : 'grid'" [variant]="tab()" [openInEditor]="openInEditor()" [eager]="$index < 8" (likeToggle)="toggleLike(d)" (legalityClick)="showLegality(d)" />
+      <ac-deck-card role="listitem" [deck]="d" [layout]="bp.narrow() ? 'row' : 'grid'" [variant]="tab()" [openInEditor]="openInEditor()" [eager]="$index < 8" (likeToggle)="toggleLike(d)" (duplicate)="duplicate(d)" (legalityClick)="showLegality(d)" />
     }
     <!-- Where the decks will be, at a deck card’s size. -->
     @if (listLoading()) {

@@ -19,6 +19,7 @@ import { AcBreakpointService } from '../../../ui/layout.services';
 import { AcDeckCard, FACTIONS } from '../../../ui/metier';
 import { AcAppBar, AcBottomNav, AcTabs, attachScrollPreservation, type AcBottomNavItem } from '../../../ui/nav';
 import { AcOverlayService } from '../../../ui/overlay';
+import { openDuplicateDeck } from '../../deck/duplicate-deck/duplicate-deck.overlay';
 import { openConfirm } from '../../shared/confirm/confirm.overlay';
 import { openLegalityDetails } from '../../shared/legality-details/legality-details.overlay';
 import { openNewDeck } from '../../shared/new-deck/new-deck.overlay';
@@ -371,6 +372,15 @@ export class DecksPage {
         const { cardChoice, ...f } = res;
         this.catalog.pickedCard.set(cardChoice);
         this.filters.set(f);
+      });
+  }
+
+  /** A community deck copied to the account, or to this device for a guest: the copy opens in the editor. */
+  protected duplicate(deck: DeckListItem): void {
+    openDuplicateDeck(this.overlay, { deckId: deck.id })
+      .afterClosed.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((id) => {
+        if (id) void this.router.navigate(['/pages/decks', id, 'edit', 'apercu']);
       });
   }
 
