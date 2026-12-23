@@ -16,15 +16,100 @@ use std::sync::{Arc, OnceLock};
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use regex::Regex;
+use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sqlx::Row;
 
-use crate::api::features::{MultiQuery, authed_service_request};
+use crate::api::features::{MultiQuery, ServiceCallResult, authed_service_request};
 use crate::api::site::{asset_url, search_matches};
 use crate::auth::extractors::SessionContext;
 use crate::error::ApiError;
 use crate::search::{Localized, SearchCard};
 use crate::state::HostState;
+
+/// Shared paginated card-list response payload matching `member` / `totalItems` / `lastPage`
+/// (with optional `degraded: true` when SearchApi fallback could not hydrate Uniques).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PaginatedItems {
+    member: Vec<Value>,
+    total_items: usize,
+    last_page: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    degraded: Option<bool>,
+}
+
+/// Parse `(page, itemsPerPage)` from a query string with consistent defaults and clamping.
+fn parse_pagination(query: &MultiQuery, default_per_page: usize, max_per_page: usize) -> (usize, usize) {
+    let per_page = query
+        .scalar("itemsPerPage")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(default_per_page)
+        .clamp(1, max_per_page);
+    let page = query
+        .scalar("page")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(1)
+        .max(1);
+    (page, per_page)
+}
+
+/// Enforce Keycloak mode and look up the configured base URL for an authenticated upstream API.
+fn require_service_base(state: &HostState, service: &str, label: &str) -> Result<String, ApiError> {
+    if !state.config.keycloak.is_enabled() {
+        return Err(ApiError::unauthenticated(false));
+    }
+    state
+        .config
+        .services
+        .proxy_target(service)
+        .ok_or_else(|| ApiError::service_unavailable(format!("{label} not configured")))
+}
+
+/// Decode a `ServiceCallResult` expected to contain a JSON array, mapping 401/network/parse errors.
+fn parse_json_array_response(res: ServiceCallResult, error_label: &str) -> Result<Vec<Value>, ApiError> {
+    if res.status == 401 {
+        return Err(ApiError::unauthenticated(res.auth_expired));
+    }
+    let Some(raw) = res
+        .body
+        .filter(|_| !res.unreachable && (200..400).contains(&res.status))
+    else {
+        return Err(ApiError::bad_gateway(error_label));
+    };
+    match serde_json::from_str::<Value>(&raw) {
+        Ok(Value::Array(arr)) => Ok(arr),
+        _ => Err(ApiError::bad_gateway(error_label)),
+    }
+}
+
+fn parse_item_i64(obj: &Map<String, Value>, field: &str) -> Option<i64> {
+    obj.get(field).and_then(|v| {
+        v.as_i64()
+            .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+    })
+}
+
+/// Collapse full locale keys (`en_US`, `fr_FR`, ...) into 2-letter lowercase keys, optionally
+/// expanding `[KEYWORD_CODE]` placeholders for effect text.
+fn normalize_short_locale_pairs<'a>(
+    pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
+    expand_kw: bool,
+) -> Value {
+    let mut out = Map::new();
+    for (k, v) in pairs {
+        if !v.is_empty() && k.len() >= 2 {
+            let short = k[..2].to_ascii_lowercase();
+            let text = if expand_kw {
+                expand_keyword_codes(v, &short)
+            } else {
+                v.to_string()
+            };
+            out.insert(short, Value::String(text));
+        }
+    }
+    Value::Object(out)
+}
 
 /// Response to a failed SearchApi request.
 fn search_error(err: &reqwest::Error) -> ApiError {
@@ -227,11 +312,7 @@ fn filter_items_by_numeric(items: Vec<Value>, local: &HashMap<String, Vec<i64>>)
                 return false;
             };
             local.iter().all(|(field, allowed)| {
-                let n = obj.get(field).and_then(|v| {
-                    v.as_i64()
-                        .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
-                });
-                n.is_some_and(|val| allowed.contains(&val))
+                parse_item_i64(obj, field).is_some_and(|val| allowed.contains(&val))
             })
         })
         .collect()
@@ -247,14 +328,8 @@ fn filter_items_by_cost_relation(items: Vec<Value>, relation: Option<&str>) -> V
             let Some(obj) = it.as_object() else {
                 return false;
             };
-            let main = obj.get("mainCost").and_then(|v| {
-                v.as_i64()
-                    .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
-            });
-            let recall = obj.get("recallCost").and_then(|v| {
-                v.as_i64()
-                    .or_else(|| v.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
-            });
+            let main = parse_item_i64(obj, "mainCost");
+            let recall = parse_item_i64(obj, "recallCost");
             match (main, recall) {
                 (Some(m), Some(r)) => match rel {
                     "equal" => m == r,
@@ -377,7 +452,7 @@ fn filter_items_by_out_of_faction(items: Vec<Value>, wanted: Option<bool>) -> Ve
         .collect()
 }
 
-fn paginate_account_items(items: Vec<Value>, page: usize, per_page: usize) -> Value {
+fn paginate_account_items(items: Vec<Value>, page: usize, per_page: usize, degraded: bool) -> PaginatedItems {
     let total = items.len();
     let last_page = if total > 0 {
         total.div_ceil(per_page)
@@ -387,11 +462,12 @@ fn paginate_account_items(items: Vec<Value>, page: usize, per_page: usize) -> Va
     let clamped = page.clamp(1, last_page);
     let offset = (clamped - 1) * per_page;
     let slice: Vec<Value> = items.into_iter().skip(offset).take(per_page).collect();
-    json!({
-        "member": slice,
-        "totalItems": total,
-        "lastPage": last_page,
-    })
+    PaginatedItems {
+        member: slice,
+        total_items: total,
+        last_page,
+        degraded: degraded.then_some(true),
+    }
 }
 
 /// Convert a card from SearchApi into an ownership-search item (`cacUniqueAsOwnershipItem`).
@@ -533,19 +609,7 @@ fn expand_keyword_codes(text: &str, locale: &str) -> String {
 /// Convert a card from SearchApi into the legacy `card:read` format.
 fn adapt_card_v2(card: &SearchCard) -> Value {
     let to_short_map = |src: &Localized, expand_kw: bool| -> Value {
-        let mut out = Map::new();
-        for (k, v) in src {
-            if !v.is_empty() && k.len() >= 2 {
-                let short = k[..2].to_ascii_lowercase();
-                let val_str = if expand_kw {
-                    expand_keyword_codes(v, &short)
-                } else {
-                    v.clone()
-                };
-                out.insert(short, Value::String(val_str));
-            }
-        }
-        Value::Object(out)
+        normalize_short_locale_pairs(src.iter().map(|(k, v)| (k.as_str(), v.as_str())), expand_kw)
     };
 
     let rarity_ref = card

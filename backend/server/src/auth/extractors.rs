@@ -61,28 +61,7 @@ impl RequestMeta {
         connect_info: OptionalConnectInfo,
     ) -> Self {
         let remote_ip = connect_info.0.map(|addr| addr.ip().to_string());
-        let trust_forwarded = should_trust_forwarded(&cfg.trusted_proxies, remote_ip.as_deref());
-
-        let is_https = if cfg.force_https {
-            true
-        } else if trust_forwarded {
-            let xf_proto = headers
-                .get("x-forwarded-proto")
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or("");
-            let proto_https = xf_proto
-                .split(',')
-                .next()
-                .map(|s| s.trim().eq_ignore_ascii_case("https"))
-                .unwrap_or(false);
-            let xf_ssl = headers
-                .get("x-forwarded-ssl")
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|s| s.trim().eq_ignore_ascii_case("on"));
-            proto_https || xf_ssl
-        } else {
-            false
-        };
+        let is_https = detect_is_https(cfg.force_https, &cfg.trusted_proxies, headers, remote_ip.as_deref());
 
         let raw_host = headers
             .get(header::HOST)
@@ -157,6 +136,33 @@ pub fn should_trust_forwarded(trusted_proxies: &[String], remote_ip: Option<&str
         return false;
     }
     remote_ip.is_some_and(|ip| ip_matches_allowlist(ip, trusted_proxies))
+}
+
+/// Determine whether the incoming request arrived over HTTPS, honoring
+/// `X-Forwarded-Proto` (first hop) and `X-Forwarded-Ssl: on` only when
+/// `remote_ip` matches `trusted_proxies`.
+pub fn detect_is_https(
+    force_https: bool,
+    trusted_proxies: &[String],
+    headers: &HeaderMap,
+    remote_ip: Option<&str>,
+) -> bool {
+    if force_https {
+        return true;
+    }
+    if !should_trust_forwarded(trusted_proxies, remote_ip) {
+        return false;
+    }
+    let proto_https = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .is_some_and(|p| p.trim().eq_ignore_ascii_case("https"));
+    let ssl_on = headers
+        .get("x-forwarded-ssl")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("on"));
+    proto_https || ssl_on
 }
 
 /// Privacy-preserving client IP SHA-256 hex digest (exact port of `auth/_local-helpers.php::localAuthClientIpHash`).
@@ -742,5 +748,31 @@ mod tests {
             OptionalConnectInfo(Some("10.1.2.3:1234".parse().unwrap())),
         );
         assert!(meta_trusted.is_https);
+    }
+
+    #[test]
+    fn detect_is_https_handles_force_proto_list_and_ssl_header() {
+        let proxies = vec!["10.0.0.0/8".to_string()];
+        let empty = HeaderMap::new();
+
+        assert!(detect_is_https(true, &[], &empty, None));
+        assert!(!detect_is_https(false, &proxies, &empty, Some("10.1.2.3")));
+
+        let mut proto_chain = HeaderMap::new();
+        proto_chain.insert(
+            "x-forwarded-proto",
+            HeaderValue::from_static("https, http"),
+        );
+        assert!(detect_is_https(false, &proxies, &proto_chain, Some("10.1.2.3")));
+        assert!(!detect_is_https(false, &proxies, &proto_chain, Some("198.51.100.1")));
+
+        let mut http_first = HeaderMap::new();
+        http_first.insert("x-forwarded-proto", HeaderValue::from_static("http, https"));
+        assert!(!detect_is_https(false, &proxies, &http_first, Some("10.1.2.3")));
+
+        let mut ssl_on = HeaderMap::new();
+        ssl_on.insert("x-forwarded-ssl", HeaderValue::from_static("ON"));
+        assert!(detect_is_https(false, &proxies, &ssl_on, Some("10.1.2.3")));
+        assert!(!detect_is_https(false, &[], &ssl_on, Some("10.1.2.3")));
     }
 }

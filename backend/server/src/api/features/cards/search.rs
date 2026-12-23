@@ -8,15 +8,15 @@ use serde_json::{Value, json};
 
 use crate::api::features::{MultiQuery, authed_service_request};
 use crate::auth::extractors::SessionContext;
-use crate::error::ApiError;
 use crate::state::HostState;
 
 use super::{
     adapt_card_v2, expand_keyword_codes, filter_items_by_cost_relation, filter_items_by_name,
     filter_items_by_numeric, filter_items_by_out_of_faction, filter_items_by_subtypes,
     is_unique_reference, looks_like_card_reference, looks_like_collector_number,
-    normalize_account_item, owned_uniques_wanted, paginate_account_items, parse_cost_relation,
-    parse_out_of_faction, plan_numeric_filter, search_error, stat_filters,
+    normalize_account_item, normalize_short_locale_pairs, owned_uniques_wanted,
+    paginate_account_items, parse_cost_relation, parse_json_array_response, parse_out_of_faction,
+    parse_pagination, plan_numeric_filter, require_service_base, search_error, stat_filters,
     unique_card_v2_as_ownership_item,
 };
 
@@ -123,24 +123,10 @@ fn normalize_localized_field(val: &Value, default_locale: &str, expand_kw: bool)
             map.insert(short_default, Value::String(text));
             Value::Object(map)
         }
-        Value::Object(obj) => {
-            let mut map = serde_json::Map::new();
-            for (k, v) in obj {
-                if let Some(s) = v.as_str()
-                    && !s.is_empty()
-                    && k.len() >= 2
-                {
-                    let short = k[..2].to_ascii_lowercase();
-                    let text = if expand_kw {
-                        expand_keyword_codes(s, &short)
-                    } else {
-                        s.to_string()
-                    };
-                    map.insert(short, Value::String(text));
-                }
-            }
-            Value::Object(map)
-        }
+        Value::Object(obj) => normalize_short_locale_pairs(
+            obj.iter().filter_map(|(k, v)| Some((k.as_str(), v.as_str()?))),
+            expand_kw,
+        ),
         _ => Value::Object(serde_json::Map::new()),
     }
 }
@@ -290,23 +276,11 @@ pub async fn handle_collection_search(
     ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
-    if !state.config.keycloak.is_enabled() {
-        return ApiError::unauthenticated(false).into_response();
-    }
-    let Some(base) = state.config.services.proxy_target("collection") else {
-        return ApiError::service_unavailable("Collection API not configured").into_response();
+    let base = match require_service_base(state, "collection", "Collection API") {
+        Ok(b) => b,
+        Err(err) => return err.into_response(),
     };
-
-    let per_page = query
-        .scalar("itemsPerPage")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(30)
-        .clamp(1, 200);
-    let page = query
-        .scalar("page")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(1)
-        .max(1);
+    let (page, per_page) = parse_pagination(query, 30, 200);
 
     let types = query.values("cardType");
     let variations = query.values("variation");
@@ -351,15 +325,9 @@ pub async fn handle_collection_search(
     };
 
     let res = authed_service_request(state, ctx, Method::GET, &url, None, 15).await;
-    if res.status == 401 {
-        return ApiError::unauthenticated(res.auth_expired).into_response();
-    }
-    let Some(raw) = res.body.filter(|_| !res.unreachable && (200..400).contains(&res.status))
-    else {
-        return ApiError::bad_gateway("Collection API error").into_response();
-    };
-    let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) else {
-        return ApiError::bad_gateway("Collection API error").into_response();
+    let arr = match parse_json_array_response(res, "Collection API error") {
+        Ok(a) => a,
+        Err(err) => return err.into_response(),
     };
 
     let mut items: Vec<Value> = arr.into_iter().map(normalize_account_item).collect();
@@ -386,7 +354,7 @@ pub async fn handle_collection_search(
     items = filter_items_by_name(items, query.scalar("name"));
     items = filter_items_by_out_of_faction(items, parse_out_of_faction(query));
 
-    let payload = paginate_account_items(items, page, per_page);
+    let payload = paginate_account_items(items, page, per_page, false);
     (StatusCode::OK, axum::Json(payload)).into_response()
 }
 
@@ -397,23 +365,11 @@ pub async fn handle_ownership_search(
     ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
-    if !state.config.keycloak.is_enabled() {
-        return ApiError::unauthenticated(false).into_response();
-    }
-    let Some(base) = state.config.services.proxy_target("ownership") else {
-        return ApiError::service_unavailable("Ownership API not configured").into_response();
+    let base = match require_service_base(state, "ownership", "Ownership API") {
+        Ok(b) => b,
+        Err(err) => return err.into_response(),
     };
-
-    let per_page = query
-        .scalar("itemsPerPage")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(30)
-        .clamp(1, 200);
-    let page = query
-        .scalar("page")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(1)
-        .max(1);
+    let (page, per_page) = parse_pagination(query, 30, 200);
 
     let loc = query.scalar("locale").unwrap_or("en");
     let mut parts = vec![format!("locale={}", raw_url_encode(loc))];
@@ -450,17 +406,9 @@ pub async fn handle_ownership_search(
 
     let filtered_res =
         authed_service_request(state, ctx, Method::GET, &filtered_url, None, 15).await;
-    if filtered_res.status == 401 {
-        return ApiError::unauthenticated(filtered_res.auth_expired).into_response();
-    }
-    let Some(raw) = filtered_res
-        .body
-        .filter(|_| !filtered_res.unreachable && (200..400).contains(&filtered_res.status))
-    else {
-        return ApiError::bad_gateway("Ownership API error").into_response();
-    };
-    let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) else {
-        return ApiError::bad_gateway("Ownership API error").into_response();
+    let arr = match parse_json_array_response(filtered_res, "Ownership API error") {
+        Ok(a) => a,
+        Err(err) => return err.into_response(),
     };
 
     let mut items: Vec<Value> = arr.into_iter().map(normalize_account_item).collect();
@@ -541,12 +489,7 @@ pub async fn handle_ownership_search(
     items = filter_items_by_name(items, query.scalar("name"));
     items = filter_items_by_out_of_faction(items, parse_out_of_faction(query));
 
-    let mut payload = paginate_account_items(items, page, per_page);
-    if degraded
-        && let Some(obj) = payload.as_object_mut()
-    {
-        obj.insert("degraded".to_string(), Value::Bool(true));
-    }
+    let payload = paginate_account_items(items, page, per_page, degraded);
     (StatusCode::OK, axum::Json(payload)).into_response()
 }
 
