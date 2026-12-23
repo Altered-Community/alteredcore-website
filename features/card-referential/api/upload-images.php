@@ -29,4 +29,8 @@ if (!$prepared['ok']) {
     crProxyJsonError($prepared['status'], $prepared['error'], $prepared['detail']);
 }
 
-crProxyForwardMultipart('/api/admin/prints/' . rawurlencode($reference) . '/images', $prepared['fields']);
+crProxyForwardMultipart(
+    '/api/admin/prints/' . rawurlencode($reference) . '/images',
+    $prepared['fields'],
+    crProxyCapabilityHeaders(true)
+);
