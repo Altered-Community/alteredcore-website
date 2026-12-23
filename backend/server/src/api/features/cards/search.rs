@@ -12,11 +12,12 @@ use crate::error::ApiError;
 use crate::state::HostState;
 
 use super::{
-    adapt_card_v2, filter_items_by_cost_relation, filter_items_by_name, filter_items_by_numeric,
-    filter_items_by_out_of_faction, filter_items_by_subtypes, is_unique_reference,
-    looks_like_card_reference, looks_like_collector_number, normalize_account_item,
-    owned_uniques_wanted, paginate_account_items, parse_cost_relation, parse_out_of_faction,
-    plan_numeric_filter, search_error, stat_filters, unique_card_v2_as_ownership_item,
+    adapt_card_v2, expand_keyword_codes, filter_items_by_cost_relation, filter_items_by_name,
+    filter_items_by_numeric, filter_items_by_out_of_faction, filter_items_by_subtypes,
+    is_unique_reference, looks_like_card_reference, looks_like_collector_number,
+    normalize_account_item, owned_uniques_wanted, paginate_account_items, parse_cost_relation,
+    parse_out_of_faction, plan_numeric_filter, search_error, stat_filters,
+    unique_card_v2_as_ownership_item,
 };
 
 /// The owned Uniques that match the page's filters. They are applied by SearchApi because the
@@ -106,6 +107,137 @@ fn retain_missing(refs: &mut Vec<String>, found: &[Value]) {
     refs.retain(|r| !found.contains(r));
 }
 
+fn normalize_localized_field(val: &Value, default_locale: &str, expand_kw: bool) -> Value {
+    let short_default = default_locale
+        .get(..2)
+        .unwrap_or("en")
+        .to_ascii_lowercase();
+    match val {
+        Value::String(s) if !s.is_empty() => {
+            let mut map = serde_json::Map::new();
+            let text = if expand_kw {
+                expand_keyword_codes(s, &short_default)
+            } else {
+                s.clone()
+            };
+            map.insert(short_default, Value::String(text));
+            Value::Object(map)
+        }
+        Value::Object(obj) => {
+            let mut map = serde_json::Map::new();
+            for (k, v) in obj {
+                if let Some(s) = v.as_str()
+                    && !s.is_empty()
+                    && k.len() >= 2
+                {
+                    let short = k[..2].to_ascii_lowercase();
+                    let text = if expand_kw {
+                        expand_keyword_codes(s, &short)
+                    } else {
+                        s.to_string()
+                    };
+                    map.insert(short, Value::String(text));
+                }
+            }
+            Value::Object(map)
+        }
+        _ => Value::Object(serde_json::Map::new()),
+    }
+}
+
+/// Normalize a CardApi / legacy CardsApi batch DTO so it matches [`adapt_card_v2`]'s shape
+/// (short-locale maps for `name`/`mainEffect`/`echoEffect`/`cardType.name`/`cardSubTypes[].name`,
+/// `faction`, `set`, `collectorNumberFormatedId`, `artists`).
+pub(super) fn normalize_card_api_dto(mut card: Value, locale: &str) -> Value {
+    let Some(obj) = card.as_object_mut() else {
+        return card;
+    };
+    if let Some(name) = obj.get("name").cloned() {
+        obj.insert(
+            "name".to_string(),
+            normalize_localized_field(&name, locale, false),
+        );
+    }
+    if let Some(main_eff) = obj
+        .get("mainEffect")
+        .or_else(|| obj.get("elements").and_then(|e| e.get("MAIN_EFFECT")))
+        .cloned()
+    {
+        obj.insert(
+            "mainEffect".to_string(),
+            normalize_localized_field(&main_eff, locale, true),
+        );
+    }
+    if let Some(echo_eff) = obj
+        .get("echoEffect")
+        .or_else(|| obj.get("elements").and_then(|e| e.get("ECHO_EFFECT")))
+        .cloned()
+    {
+        obj.insert(
+            "echoEffect".to_string(),
+            normalize_localized_field(&echo_eff, locale, true),
+        );
+    }
+    if !obj.contains_key("faction")
+        && let Some(mf) = obj.get("mainFaction").and_then(Value::as_object)
+    {
+        let code = mf
+            .get("code")
+            .or_else(|| mf.get("reference"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let name = mf
+            .get("name")
+            .and_then(|v| {
+                v.as_str().or_else(|| {
+                    v.as_object()
+                        .and_then(|m| m.get(locale).or_else(|| m.get("en")).and_then(Value::as_str))
+                })
+            })
+            .unwrap_or(code);
+        obj.insert("faction".to_string(), json!({ "code": code, "name": name }));
+    }
+    if !obj.contains_key("set")
+        && let Some(card_set) = obj.get("cardSet").cloned()
+    {
+        obj.insert("set".to_string(), card_set);
+    }
+    if !obj.contains_key("collectorNumberFormatedId")
+        && let Some(cn) = obj
+            .get("collectorNumber")
+            .or_else(|| obj.get("collectorNumberFormatted"))
+            .cloned()
+    {
+        obj.insert("collectorNumberFormatedId".to_string(), cn);
+    }
+    if !obj.contains_key("artists")
+        && let Some(artist) = obj.get("artist").and_then(Value::as_str).filter(|s| !s.is_empty())
+    {
+        obj.insert("artists".to_string(), json!([{ "name": artist }]));
+    }
+    if let Some(Value::Object(ct)) = obj.get_mut("cardType")
+        && let Some(ct_name) = ct.get("name").cloned()
+    {
+        ct.insert(
+            "name".to_string(),
+            normalize_localized_field(&ct_name, locale, false),
+        );
+    }
+    if let Some(Value::Array(subtypes)) = obj.get_mut("cardSubTypes") {
+        for st in subtypes {
+            if let Some(st_obj) = st.as_object_mut()
+                && let Some(st_name) = st_obj.get("name").cloned()
+            {
+                st_obj.insert(
+                    "name".to_string(),
+                    normalize_localized_field(&st_name, locale, false),
+                );
+            }
+        }
+    }
+    card
+}
+
 async fn fetch_cards_from_card_api(
     state: &HostState,
     refs: &[String],
@@ -129,11 +261,19 @@ async fn fetch_cards_from_card_api(
         }
         .await;
         match data {
-            Ok(Value::Array(found)) => cards.extend(found),
+            Ok(Value::Array(found)) => {
+                cards.extend(found.into_iter().map(|c| normalize_card_api_dto(c, locale)));
+            }
             Ok(data) => {
                 let found = data.get("cards").or_else(|| data.get("member"));
                 let found = found.and_then(Value::as_array);
-                cards.extend(found.into_iter().flatten().cloned());
+                cards.extend(
+                    found
+                        .into_iter()
+                        .flatten()
+                        .cloned()
+                        .map(|c| normalize_card_api_dto(c, locale)),
+                );
             }
             Err(err) => {
                 tracing::warn!(error = ?err, "card batch lookup failed");
@@ -147,19 +287,14 @@ async fn fetch_cards_from_card_api(
 /// `GET /api/cards/collection-search` — exact port of `features/cards/api/collection-search.php`.
 pub async fn handle_collection_search(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
     if !state.config.keycloak.is_enabled() {
-        let mut resp = ApiError::unauthenticated(false).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(false).into_response();
     }
     let Some(base) = state.config.services.proxy_target("collection") else {
-        let mut resp =
-            ApiError::service_unavailable("Collection API not configured").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::service_unavailable("Collection API not configured").into_response();
     };
 
     let per_page = query
@@ -215,22 +350,16 @@ pub async fn handle_collection_search(
         format!("{base}/api/collection?{qs}")
     };
 
-    let res = authed_service_request(state, &mut ctx, Method::GET, &url, None, 15).await;
+    let res = authed_service_request(state, ctx, Method::GET, &url, None, 15).await;
     if res.status == 401 {
-        let mut resp = ApiError::unauthenticated(res.auth_expired).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(res.auth_expired).into_response();
     }
     let Some(raw) = res.body.filter(|_| !res.unreachable && (200..400).contains(&res.status))
     else {
-        let mut resp = ApiError::bad_gateway("Collection API error").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_gateway("Collection API error").into_response();
     };
     let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) else {
-        let mut resp = ApiError::bad_gateway("Collection API error").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_gateway("Collection API error").into_response();
     };
 
     let mut items: Vec<Value> = arr.into_iter().map(normalize_account_item).collect();
@@ -258,28 +387,21 @@ pub async fn handle_collection_search(
     items = filter_items_by_out_of_faction(items, parse_out_of_faction(query));
 
     let payload = paginate_account_items(items, page, per_page);
-    let mut resp = (StatusCode::OK, axum::Json(payload)).into_response();
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    (StatusCode::OK, axum::Json(payload)).into_response()
 }
 
 /// `GET /api/cards/ownership-search` — exact port of `features/cards/api/ownership-search.php`,
 /// with the owned Uniques filtered by SearchApi.
 pub async fn handle_ownership_search(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
     if !state.config.keycloak.is_enabled() {
-        let mut resp = ApiError::unauthenticated(false).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(false).into_response();
     }
     let Some(base) = state.config.services.proxy_target("ownership") else {
-        let mut resp =
-            ApiError::service_unavailable("Ownership API not configured").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::service_unavailable("Ownership API not configured").into_response();
     };
 
     let per_page = query
@@ -327,31 +449,26 @@ pub async fn handle_ownership_search(
     let all_url = format!("{base}/api/collection?locale={}", raw_url_encode(loc));
 
     let filtered_res =
-        authed_service_request(state, &mut ctx, Method::GET, &filtered_url, None, 15).await;
+        authed_service_request(state, ctx, Method::GET, &filtered_url, None, 15).await;
     if filtered_res.status == 401 {
-        let mut resp = ApiError::unauthenticated(filtered_res.auth_expired).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(filtered_res.auth_expired).into_response();
     }
     let Some(raw) = filtered_res
         .body
         .filter(|_| !filtered_res.unreachable && (200..400).contains(&filtered_res.status))
     else {
-        let mut resp = ApiError::bad_gateway("Ownership API error").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_gateway("Ownership API error").into_response();
     };
     let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&raw) else {
-        let mut resp = ApiError::bad_gateway("Ownership API error").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_gateway("Ownership API error").into_response();
     };
 
     let mut items: Vec<Value> = arr.into_iter().map(normalize_account_item).collect();
     items = filter_items_by_numeric(items, &num_plan.local_filters);
+    let mut degraded = false;
 
     if need_unfiltered {
-        let all_res = authed_service_request(state, &mut ctx, Method::GET, &all_url, None, 15).await;
+        let all_res = authed_service_request(state, ctx, Method::GET, &all_url, None, 15).await;
         if !all_res.unreachable
             && (200..400).contains(&all_res.status)
             && let Some(all_raw) = all_res.body
@@ -405,10 +522,15 @@ pub async fn handle_ownership_search(
                             items.push(normalize_account_item(u));
                         }
                     }
+                    Err(err) if err.status() == Some(StatusCode::BAD_REQUEST) => {
+                        return search_error(&err).into_response();
+                    }
                     Err(err) => {
-                        let mut resp = search_error(&err).into_response();
-                        ctx.commit(state, resp.headers_mut()).await;
-                        return resp;
+                        tracing::warn!(
+                            error = ?err,
+                            "SearchApi unavailable during ownership-search; returning non-Uniques in degraded mode"
+                        );
+                        degraded = true;
                     }
                 }
             }
@@ -419,10 +541,13 @@ pub async fn handle_ownership_search(
     items = filter_items_by_name(items, query.scalar("name"));
     items = filter_items_by_out_of_faction(items, parse_out_of_faction(query));
 
-    let payload = paginate_account_items(items, page, per_page);
-    let mut resp = (StatusCode::OK, axum::Json(payload)).into_response();
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    let mut payload = paginate_account_items(items, page, per_page);
+    if degraded
+        && let Some(obj) = payload.as_object_mut()
+    {
+        obj.insert("degraded".to_string(), Value::Bool(true));
+    }
+    (StatusCode::OK, axum::Json(payload)).into_response()
 }
 
 #[cfg(test)]
@@ -560,5 +685,37 @@ mod tests {
         let error = fetch_owned_uniques(&state, &owned, &query, "en").await.unwrap_err();
         let response = search_error(&error).into_response();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn normalize_card_api_dto_aligns_shape_with_adapt_card_v2() {
+        let raw = json!({
+            "reference": "ALT_CORE_B_AX_01_C",
+            "name": { "en_US": "Kelon Elemental", "fr_FR": "Élémentaire de Kelon" },
+            "cardSet": { "reference": "CORE", "name": "Beyond the Gates" },
+            "cardType": { "reference": "CHARACTER", "name": { "en_US": "Character" } },
+            "cardSubTypes": [{ "reference": "ELEMENTAL", "name": { "en_US": "Elemental" } }],
+            "rarity": { "reference": "COMMON", "name": "Common" },
+            "mainFaction": { "reference": "AX", "name": { "en": "Axiom" } },
+            "collectorNumberFormatted": "001/291",
+            "artist": "Jane Doe",
+            "elements": {
+                "MAIN_COST": "2",
+                "RECALL_COST": "3",
+                "MAIN_EFFECT": "{J} Gain [ANCHORED]."
+            }
+        });
+
+        let normalized = normalize_card_api_dto(raw, "en");
+        assert_eq!(normalized["name"]["en"], "Kelon Elemental");
+        assert_eq!(normalized["name"]["fr"], "Élémentaire de Kelon");
+        assert_eq!(normalized["set"]["reference"], "CORE");
+        assert_eq!(normalized["faction"]["code"], "AX");
+        assert_eq!(normalized["faction"]["name"], "Axiom");
+        assert_eq!(normalized["cardType"]["name"]["en"], "Character");
+        assert_eq!(normalized["cardSubTypes"][0]["name"]["en"], "Elemental");
+        assert_eq!(normalized["collectorNumberFormatedId"], "001/291");
+        assert_eq!(normalized["artists"], json!([{ "name": "Jane Doe" }]));
+        assert_eq!(normalized["mainEffect"]["en"], "{J} Gain [Anchored].");
     }
 }

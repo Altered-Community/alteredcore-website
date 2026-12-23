@@ -178,7 +178,7 @@ fn parse_gameapi_result(res: ServiceCallResult) -> Result<Value, (u16, bool, Str
 /// `GET /api/tournaments/list` — exact port of `features/tournaments/api/list.php`.
 pub async fn handle_list(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     settings: &HashMap<String, String>,
     query: &MultiQuery,
 ) -> Response {
@@ -199,9 +199,7 @@ pub async fn handle_list(
         .max(1);
 
     if !ctx.is_logged_in() {
-        return commit_json(
-            state,
-            ctx,
+        return private_json(
             StatusCode::OK,
             json!({
                 "loggedIn": false,
@@ -212,17 +210,14 @@ pub async fn handle_list(
                 "page": 1,
                 "error": Value::Null,
             }),
-        )
-        .await;
+        );
     }
 
     let kc_mode = state.config.keycloak.is_enabled();
     let (api_base, pinned_client) = match resolve_game_api_target(state, settings).await {
         Ok(pair) => pair,
         Err(msg) => {
-            return commit_json(
-                state,
-                ctx,
+            return private_json(
                 StatusCode::OK,
                 json!({
                     "loggedIn": true,
@@ -233,8 +228,7 @@ pub async fn handle_list(
                     "page": current_page,
                     "error": localize_tr_error(msg, ui_lang, "Erreur inconnue.", "Unknown error."),
                 }),
-            )
-            .await;
+            );
         }
     };
     let http = pinned_client.as_ref().unwrap_or(&state.http);
@@ -254,18 +248,14 @@ pub async fn handle_list(
     let index_url = format!("{api_base}/api/tournaments?{}", q_parts.join("&"));
 
     let modes_res =
-        authed_service_request_with_client(state, http, &mut ctx, Method::GET, &modes_url, None, 15)
+        authed_service_request_with_client(state, http, ctx, Method::GET, &modes_url, None, 15)
             .await;
     let modes_parsed = parse_gameapi_result(modes_res);
     if let Err((_, true, ref err_msg)) = modes_parsed {
         if kc_mode {
-            let mut resp = ApiError::unauthenticated(true).into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::unauthenticated(true).into_response();
         }
-        return commit_json(
-            state,
-            ctx,
+        return private_json(
             StatusCode::OK,
             json!({
                 "loggedIn": true,
@@ -276,8 +266,7 @@ pub async fn handle_list(
                 "page": current_page,
                 "error": err_msg,
             }),
-        )
-        .await;
+        );
     }
 
     let mut modes: Vec<Value> = Vec::new();
@@ -297,19 +286,15 @@ pub async fn handle_list(
     }
 
     let index_res =
-        authed_service_request_with_client(state, http, &mut ctx, Method::GET, &index_url, None, 15)
+        authed_service_request_with_client(state, http, ctx, Method::GET, &index_url, None, 15)
             .await;
     let index_data = match parse_gameapi_result(index_res) {
         Ok(d) => d,
         Err((_, auth_exp, err_msg)) => {
             if auth_exp && kc_mode {
-                let mut resp = ApiError::unauthenticated(true).into_response();
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
+                return ApiError::unauthenticated(true).into_response();
             }
-            return commit_json(
-                state,
-                ctx,
+            return private_json(
                 StatusCode::OK,
                 json!({
                     "loggedIn": true,
@@ -320,8 +305,7 @@ pub async fn handle_list(
                     "page": current_page,
                     "error": localize_tr_error(&err_msg, ui_lang, "Erreur inconnue.", "Unknown error."),
                 }),
-            )
-            .await;
+            );
         }
     };
 
@@ -357,9 +341,7 @@ pub async fn handle_list(
         }
     }
 
-    commit_json(
-        state,
-        ctx,
+    private_json(
         StatusCode::OK,
         json!({
             "loggedIn": true,
@@ -371,59 +353,48 @@ pub async fn handle_list(
             "error": Value::Null,
         }),
     )
-    .await
 }
 
 /// `GET /api/tournaments/detail?id=...` — exact port of `features/tournaments/api/detail.php`
 /// using `state.deckfmt` (`crates/deckfmt`) to decode GameApi binary Deckfmt blobs.
 pub async fn handle_detail(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     settings: &HashMap<String, String>,
     query: &MultiQuery,
 ) -> Response {
     let ui_lang = ctx.ui_lang();
     let tid = query.scalar("id").map(str::trim).unwrap_or("");
     if tid.is_empty() {
-        let mut resp = ApiError::bad_request("Missing tournament id").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_request("Missing tournament id").into_response();
     }
     if !is_valid_path_id(tid) {
-        let mut resp = ApiError::bad_request("Invalid tournament id").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_request("Invalid tournament id").into_response();
     }
 
     if !ctx.is_logged_in() {
-        return commit_json(
-            state,
-            ctx,
+        return private_json(
             StatusCode::OK,
             json!({
                 "loggedIn": false,
                 "tournamentId": tid,
                 "error": Value::Null,
             }),
-        )
-        .await;
+        );
     }
 
     let kc_mode = state.config.keycloak.is_enabled();
     let (api_base, pinned_client) = match resolve_game_api_target(state, settings).await {
         Ok(pair) => pair,
         Err(msg) => {
-            return commit_json(
-                state,
-                ctx,
+            return private_json(
                 StatusCode::SERVICE_UNAVAILABLE,
                 json!({
                     "loggedIn": true,
                     "tournamentId": tid,
                     "error": localize_tr_error(msg, ui_lang, "Tournoi introuvable.", "Tournament not found."),
                 }),
-            )
-            .await;
+            );
         }
     };
     let http = pinned_client.as_ref().unwrap_or(&state.http);
@@ -431,24 +402,19 @@ pub async fn handle_detail(
     let enc_id = raw_url_encode(tid);
     let idx_url = format!("{api_base}/api/tournaments?tournamentParentId={enc_id}&pageSize=1");
     let idx_res =
-        authed_service_request_with_client(state, http, &mut ctx, Method::GET, &idx_url, None, 15)
+        authed_service_request_with_client(state, http, ctx, Method::GET, &idx_url, None, 15)
             .await;
     let idx_data = match parse_gameapi_result(idx_res) {
         Ok(d) => d,
         Err((status_code, auth_exp, err_msg)) => {
-            return detail_error_response(
-                state,
-                ctx,
-                DetailError {
-                    tid,
-                    kc_mode,
-                    ui_lang,
-                    status_code,
-                    auth_expired: auth_exp,
-                    err_msg: &err_msg,
-                },
-            )
-            .await;
+            return detail_error_response(DetailError {
+                tid,
+                kc_mode,
+                ui_lang,
+                status_code,
+                auth_expired: auth_exp,
+                err_msg: &err_msg,
+            });
         }
     };
 
@@ -458,41 +424,31 @@ pub async fn handle_detail(
         .and_then(|arr| arr.first())
         .cloned()
     else {
-        return detail_error_response(
-            state,
-            ctx,
-            DetailError {
-                tid,
-                kc_mode,
-                ui_lang,
-                status_code: 404,
-                auth_expired: false,
-                err_msg: "",
-            },
-        )
-        .await;
+        return detail_error_response(DetailError {
+            tid,
+            kc_mode,
+            ui_lang,
+            status_code: 404,
+            auth_expired: false,
+            err_msg: "",
+        });
     };
 
     let players_url = format!("{api_base}/api/tournaments/{enc_id}/players");
     let players_res =
-        authed_service_request_with_client(state, http, &mut ctx, Method::GET, &players_url, None, 15)
+        authed_service_request_with_client(state, http, ctx, Method::GET, &players_url, None, 15)
             .await;
     let players_data = match parse_gameapi_result(players_res) {
         Ok(d) => d,
         Err((status_code, auth_exp, err_msg)) => {
-            return detail_error_response(
-                state,
-                ctx,
-                DetailError {
-                    tid,
-                    kc_mode,
-                    ui_lang,
-                    status_code,
-                    auth_expired: auth_exp,
-                    err_msg: &err_msg,
-                },
-            )
-            .await;
+            return detail_error_response(DetailError {
+                tid,
+                kc_mode,
+                ui_lang,
+                status_code,
+                auth_expired: auth_exp,
+                err_msg: &err_msg,
+            });
         }
     };
 
@@ -605,9 +561,7 @@ pub async fn handle_detail(
     }
 
     let raw_mode = entry.get("mode").and_then(Value::as_str);
-    commit_json(
-        state,
-        ctx,
+    private_json(
         StatusCode::OK,
         json!({
             "loggedIn": true,
@@ -623,7 +577,6 @@ pub async fn handle_detail(
             "error": Value::Null,
         }),
     )
-    .await
 }
 
 struct DetailError<'a> {
@@ -635,11 +588,7 @@ struct DetailError<'a> {
     err_msg: &'a str,
 }
 
-async fn detail_error_response(
-    state: &HostState,
-    ctx: SessionContext,
-    err: DetailError<'_>,
-) -> Response {
+fn detail_error_response(err: DetailError<'_>) -> Response {
     let DetailError {
         tid,
         kc_mode,
@@ -654,24 +603,20 @@ async fn detail_error_response(
             "tournamentId": tid,
             "error": if err_msg.is_empty() { "Unauthorized" } else { err_msg },
         });
-        let mut resp = if kc_mode {
+        return if kc_mode {
             ApiError::with_body(StatusCode::UNAUTHORIZED, payload)
                 .with_auth_expired()
                 .into_response()
         } else {
             ApiError::with_body(StatusCode::UNAUTHORIZED, payload).into_response()
         };
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     let http_status = match status_code {
         404 => StatusCode::NOT_FOUND,
         503 => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::BAD_GATEWAY,
     };
-    commit_json(
-        state,
-        ctx,
+    private_json(
         http_status,
         json!({
             "loggedIn": true,
@@ -679,20 +624,13 @@ async fn detail_error_response(
             "error": localize_tr_error(err_msg, ui_lang, "Tournoi introuvable.", "Tournament not found."),
         }),
     )
-    .await
 }
 
-async fn commit_json(
-    state: &HostState,
-    ctx: SessionContext,
-    status: StatusCode,
-    payload: Value,
-) -> Response {
+fn private_json(status: StatusCode, payload: Value) -> Response {
     let mut resp = (status, axum::Json(payload)).into_response();
     resp.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }

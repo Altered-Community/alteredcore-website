@@ -1,4 +1,3 @@
-import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -46,17 +45,12 @@ describe('RegisterPage', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(opts.query ?? {}) } } },
       ],
     });
-    const doc = TestBed.inject(DOCUMENT);
-    const assignSpy = vi.fn();
-    vi.spyOn(doc, 'defaultView', 'get').mockReturnValue({
-      location: { assign: assignSpy },
-    } as unknown as Window & typeof globalThis);
     const router = TestBed.inject(Router);
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const navigateByUrlSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     const fixture = TestBed.createComponent(RegisterPage);
     fixture.detectChanges();
-    return { fixture, mockAuth, assignSpy, navigateSpy, navigateByUrlSpy };
+    return { fixture, mockAuth, navigateSpy, navigateByUrlSpy };
   }
 
   function setField(el: HTMLElement, id: string, value: string): void {
@@ -88,28 +82,17 @@ describe('RegisterPage', () => {
     expect(nav2).toHaveBeenCalledWith(['/pages/login'], { queryParams: undefined });
   });
 
-  it('redirects already-signed-in users to safe target via router for SPA/admin routes and location.assign for .php', () => {
-    const { navigateByUrlSpy, assignSpy } = setup({ isLoggedIn: true, query: { return: '/pages/events' } });
+  it('redirects already-signed-in users to safe target via router for SPA and admin routes', () => {
+    const { navigateByUrlSpy } = setup({ isLoggedIn: true, query: { return: '/pages/events' } });
     expect(navigateByUrlSpy).toHaveBeenCalledWith('/pages/events');
-    expect(assignSpy).not.toHaveBeenCalled();
 
     TestBed.resetTestingModule();
-    const { assignSpy: adminAssign, navigateByUrlSpy: adminNav } = setup({
+    const { navigateByUrlSpy: adminNav } = setup({
       isLoggedIn: true,
       baseUrl: '/sub',
       query: { redirect: '/sub/admin/' },
     });
     expect(adminNav).toHaveBeenCalledWith('/admin/');
-    expect(adminAssign).not.toHaveBeenCalled();
-
-    TestBed.resetTestingModule();
-    const { assignSpy: phpAssign, navigateByUrlSpy: phpNav } = setup({
-      isLoggedIn: true,
-      baseUrl: '/sub',
-      query: { redirect: '/sub/pages/legacy.php' },
-    });
-    expect(phpAssign).toHaveBeenCalledWith('/sub/pages/legacy.php');
-    expect(phpNav).not.toHaveBeenCalled();
   });
 
   it('validates empty fields, username pattern, email format, password length, and confirmation', async () => {

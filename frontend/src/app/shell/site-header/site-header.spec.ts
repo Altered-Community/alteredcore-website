@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -6,6 +7,9 @@ import { Router, provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { initRuntimeBootstrap, resetRuntimeConfigForTests } from '../../core/bootstrap/site-bootstrap.service';
 import { AcSiteHeader } from './site-header';
+
+@Component({ template: '' })
+class DummyRoute {}
 
 describe('AcSiteHeader navigation links', () => {
   afterEach(() => {
@@ -25,7 +29,15 @@ describe('AcSiteHeader navigation links', () => {
 
     TestBed.configureTestingModule({
       imports: [AcSiteHeader],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRoute },
+          { path: 'pages/cards', component: DummyRoute },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+      ],
     });
 
     const fixture = TestBed.createComponent(AcSiteHeader);
@@ -268,7 +280,15 @@ describe('AcSiteHeader navigation links', () => {
 
     TestBed.configureTestingModule({
       imports: [AcSiteHeader],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: DOCUMENT, useValue: document }],
+      providers: [
+        provideRouter([
+          { path: '', component: DummyRoute },
+          { path: 'pages/cards', component: DummyRoute },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: DOCUMENT, useValue: document },
+      ],
     });
 
     const fixture = TestBed.createComponent(AcSiteHeader);
@@ -655,5 +675,26 @@ describe('AcSiteHeader navigation links', () => {
     } finally {
       Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: origMatchMedia });
     }
+  });
+
+  it('keeps #ac-mobile-menu open when initial NavigationEnd settles on the same path, then closes on subsequent navigation', async () => {
+    const el = mountNav([]);
+    const router = TestBed.inject(Router);
+    expect(router.navigated).toBe(false);
+
+    // User clicks burger before initial lazy route navigation completes.
+    el.querySelector<HTMLButtonElement>('.az-burger')!.click();
+    TestBed.flushEffects();
+    expect(el.querySelector('#ac-mobile-menu')).not.toBeNull();
+
+    // Initial navigation settles on '/': menu must stay open.
+    await router.navigateByUrl('/?lang=fr');
+    TestBed.flushEffects();
+    expect(el.querySelector('#ac-mobile-menu')).not.toBeNull();
+
+    // Subsequent navigation to another page must still close the menu.
+    await router.navigateByUrl('/pages/cards');
+    TestBed.flushEffects();
+    expect(el.querySelector('#ac-mobile-menu')).toBeNull();
   });
 });

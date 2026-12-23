@@ -9,7 +9,7 @@ use axum::routing::any;
 use regex::Regex;
 use serde_json::json;
 
-use crate::auth::extractors::{OptionalConnectInfo, SessionContext};
+use crate::auth::extractors::ManagedSession;
 use crate::auth::keycloak;
 use crate::auth::session::unix_now;
 use crate::error::ApiError;
@@ -55,7 +55,7 @@ async fn handle_service_proxy(
     method: Method,
     OriginalUri(uri): OriginalUri,
     headers: HeaderMap,
-    connect_info: OptionalConnectInfo,
+    mut ctx: ManagedSession,
     body: axum::body::Bytes,
 ) -> Response {
     let wrap = |mut resp: Response| -> Response {
@@ -85,47 +85,36 @@ async fn handle_service_proxy(
     };
 
     let settings = state.settings.all().await;
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
     let is_admin = ctx.admin.can_view_admin_panel_effective();
     let policy = state
         .features()
         .evaluate(&settings, is_admin, &state.config.base_url, &ctx.meta.host);
     if !policy.is_service_available(&service) {
-        let mut resp = wrap(ApiError::not_found("feature_disabled").into_response());
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return wrap(ApiError::not_found("feature_disabled").into_response());
     }
 
     if !is_valid_proxy_path(&raw_path) {
-        let mut resp = wrap(ApiError::bad_request("bad_path").into_response());
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return wrap(ApiError::bad_request("bad_path").into_response());
     }
 
     if !matches!(
         method,
         Method::GET | Method::POST | Method::PUT | Method::PATCH | Method::DELETE
     ) {
-        let mut resp = wrap(
+        return wrap(
             ApiError::method_not_allowed("GET, POST, PUT, PATCH, DELETE").into_response(),
         );
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
     }
 
     if is_maintenance_enabled(&settings) && !is_admin {
-        let mut resp = wrap(ApiError::maintenance().into_response());
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return wrap(ApiError::maintenance().into_response());
     }
 
     // CSRF check runs BEFORE auth fail-closed (matches ServiceProxySecurityTest 3b)
     if method != Method::GET {
         let csrf = headers.get("x-csrf-token").and_then(|v| v.to_str().ok());
         if !ctx.data.csrf_valid(csrf) {
-            let mut resp = wrap(ApiError::forbidden("csrf").into_response());
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
+            return wrap(ApiError::forbidden("csrf").into_response());
         }
     }
 
@@ -140,19 +129,17 @@ async fn handle_service_proxy(
         .features()
         .allows_anonymous_proxy_get(&service, method.as_str(), &raw_path);
 
-    // Fail closed BEFORE checking body / calling upstream
+    // Fail closed BEFORE checking body / calling upstream.
+    // Omit `X-Ac-Auth-State: unauthenticated` for an active break-glass Super Admin session
+    // (which has no Keycloak OIDC token) so the SPA does not force-logout or redirect-loop.
     if user_id <= 0 && !allow_anon {
-        let mut resp = wrap(ApiError::unauthenticated(kc_mode).into_response());
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return wrap(ApiError::unauthenticated(kc_mode && !ctx.admin.is_super_admin).into_response());
     }
 
     if method != Method::GET && body.len() > SERVICE_PROXY_MAX_BODY {
-        let mut resp = wrap(
+        return wrap(
             ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "body_too_large").into_response(),
         );
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
     }
 
     // Acquire Keycloak access token if logged in
@@ -163,25 +150,24 @@ async fn handle_service_proxy(
         let global_logout = ctx.meta.cookie("ac_global_logout").map(str::to_string);
         let has_rem = ctx.meta.cookie("kc_remember").is_some();
         let is_https = ctx.meta.is_https;
+        let sess = &mut *ctx;
         bearer = keycloak::get_access_token(
             &state,
             keycloak::AccessTokenRequest {
-                session: &mut ctx.data,
+                session: &mut sess.data,
                 user_id,
                 force_refresh: false,
                 global_logout_cookie: global_logout.as_deref(),
                 has_remember_cookie: has_rem,
                 is_https,
-                pending_cookies: &mut ctx.pending_cookies,
-                dirty: &mut ctx.dirty,
+                pending_cookies: &mut sess.pending_cookies,
+                dirty: &mut sess.dirty,
                 now,
             },
         )
         .await;
         if bearer.is_none() && !allow_anon {
-            let mut resp = wrap(ApiError::unauthenticated(kc_mode).into_response());
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
+            return wrap(ApiError::unauthenticated(kc_mode).into_response());
         }
     }
 
@@ -203,17 +189,18 @@ async fn handle_service_proxy(
             let global_logout = ctx.meta.cookie("ac_global_logout").map(str::to_string);
             let has_rem = ctx.meta.cookie("kc_remember").is_some();
             let is_https = ctx.meta.is_https;
+            let sess = &mut *ctx;
             let renewed = keycloak::get_access_token(
                 &state,
                 keycloak::AccessTokenRequest {
-                    session: &mut ctx.data,
+                    session: &mut sess.data,
                     user_id,
                     force_refresh: true,
                     global_logout_cookie: global_logout.as_deref(),
                     has_remember_cookie: has_rem,
                     is_https,
-                    pending_cookies: &mut ctx.pending_cookies,
-                    dirty: &mut ctx.dirty,
+                    pending_cookies: &mut sess.pending_cookies,
+                    dirty: &mut sess.dirty,
                     now,
                 },
             )
@@ -249,15 +236,13 @@ async fn handle_service_proxy(
     let upstream = match upstream_res {
         Ok(r) => r,
         Err(_) => {
-            let mut resp = wrap(
+            return wrap(
                 ApiError::with_body(
                     StatusCode::BAD_GATEWAY,
                     json!({ "error": "service_unreachable", "service": service }),
                 )
                 .into_response(),
             );
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
         }
     };
 
@@ -282,16 +267,17 @@ async fn handle_service_proxy(
         r
     };
 
-    if upstream.status == StatusCode::UNAUTHORIZED && kc_mode && (!is_logged_in || token_expired) {
+    if upstream.status == StatusCode::UNAUTHORIZED
+        && kc_mode
+        && ((!is_logged_in && !ctx.admin.is_super_admin) || token_expired)
+    {
         resp.headers_mut().insert(
             header::HeaderName::from_static("x-ac-auth-state"),
             HeaderValue::from_static("unauthenticated"),
         );
     }
 
-    let mut resp = wrap(resp);
-    ctx.commit(&state, resp.headers_mut()).await;
-    resp
+    wrap(resp)
 }
 
 struct UpstreamPayload {

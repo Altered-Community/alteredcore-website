@@ -3,9 +3,11 @@ use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
-use axum::extract::{ConnectInfo, FromRequestParts};
+use axum::extract::{ConnectInfo, FromRequestParts, Request};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, header};
+use axum::middleware::Next;
+use axum::response::Response;
 
 /// Infallible Axum extractor yielding `Some(SocketAddr)` when served via
 /// `into_make_service_with_connect_info` and `None` in `tower::ServiceExt::oneshot` tests.
@@ -32,7 +34,7 @@ use crate::auth::keycloak;
 use crate::auth::local;
 use crate::auth::rbac::{self, AdminAccess};
 use crate::auth::session::{
-    SessionData, SessionStore, build_expired_cookie, build_session_set_cookie,
+    SessionData, SessionLoadOutcome, SessionStore, build_expired_cookie, build_session_set_cookie,
     parse_request_cookies, unix_now,
 };
 use crate::config::AppConfig;
@@ -235,12 +237,16 @@ pub struct ResolvedUser {
 }
 
 /// Per-request session + resolved authentication + RBAC handle.
-/// Tracks cookie mutations so handlers commit them cleanly onto any HTTP response.
+/// Tracks cookie mutations and optimistic concurrency baseline so [`session_commit_middleware`]
+/// commits them cleanly onto any HTTP response.
 #[derive(Debug)]
 pub struct SessionContext {
     pub token: String,
     pub had_session_cookie: bool,
     pub data: SessionData,
+    pub base_data: SessionData,
+    pub loaded_version: Option<u64>,
+    pub load_error: bool,
     pub dirty: bool,
     pub destroyed: bool,
     pub pending_cookies: Vec<String>,
@@ -248,6 +254,127 @@ pub struct SessionContext {
     pub resolved_user: Option<ResolvedUser>,
     pub admin: AdminAccess,
     pub lang: String,
+}
+
+/// Request-scoped commit slot installed globally by [`session_commit_middleware`].
+/// Every [`ManagedSession`] returns its [`SessionContext`] to this slot on drop
+/// (including early returns and `Err` rejections) so session writes and `Set-Cookie`
+/// headers are committed once unconditionally.
+type SessionSlotCell = Arc<std::sync::Mutex<Option<(Arc<HostState>, SessionContext)>>>;
+
+#[derive(Clone, Default)]
+pub struct SessionSlot(SessionSlotCell);
+
+impl SessionSlot {
+    pub fn store(&self, state: Arc<HostState>, ctx: SessionContext) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = Some((state, ctx));
+    }
+
+    pub fn take(&self) -> Option<(Arc<HostState>, SessionContext)> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+}
+
+/// Infallible extractor returning the request's [`SessionSlot`] if [`session_commit_middleware`]
+/// is mounted.
+#[derive(Clone, Default)]
+pub struct OptionalSessionSlot(pub Option<SessionSlot>);
+
+impl<S> FromRequestParts<S> for OptionalSessionSlot
+where
+    S: Send + Sync,
+{
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self(parts.extensions.get::<SessionSlot>().cloned()))
+    }
+}
+
+/// Deref wrapper over [`SessionContext`] that hands the session back to [`SessionSlot`] on drop
+/// so handlers can never forget `ctx.commit()` on early returns or `Result::Err` paths.
+pub struct ManagedSession {
+    inner: Option<SessionContext>,
+    slot: Option<SessionSlot>,
+    state: Arc<HostState>,
+}
+
+impl ManagedSession {
+    pub fn new(state: Arc<HostState>, ctx: SessionContext, slot: Option<SessionSlot>) -> Self {
+        Self {
+            inner: Some(ctx),
+            slot,
+            state,
+        }
+    }
+
+    pub async fn load(
+        state: &Arc<HostState>,
+        headers: &HeaderMap,
+        connect_info: OptionalConnectInfo,
+        query_lang: Option<&str>,
+        slot: Option<SessionSlot>,
+    ) -> Self {
+        let ctx = SessionContext::load(state, headers, connect_info, query_lang).await;
+        Self::new(Arc::clone(state), ctx, slot)
+    }
+}
+
+impl std::ops::Deref for ManagedSession {
+    type Target = SessionContext;
+
+    fn deref(&self) -> &Self::Target {
+        self.inner.as_ref().expect("ManagedSession active")
+    }
+}
+
+impl std::ops::DerefMut for ManagedSession {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.inner.as_mut().expect("ManagedSession active")
+    }
+}
+
+impl Drop for ManagedSession {
+    fn drop(&mut self) {
+        if let Some(ctx) = self.inner.take() {
+            if let Some(slot) = self.slot.take() {
+                slot.store(Arc::clone(&self.state), ctx);
+            } else if ctx.dirty || !ctx.pending_cookies.is_empty() {
+                tracing::warn!(
+                    "ManagedSession dropped without SessionSlot; ensure session_commit_middleware is mounted"
+                );
+            }
+        }
+    }
+}
+
+impl FromRequestParts<Arc<HostState>> for ManagedSession {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &Arc<HostState>,
+    ) -> Result<Self, Self::Rejection> {
+        let connect_info = OptionalConnectInfo::from_request_parts(parts, state)
+            .await
+            .unwrap_or_default();
+        let slot = parts.extensions.get::<SessionSlot>().cloned();
+        Ok(Self::load(state, &parts.headers, connect_info, None, slot).await)
+    }
+}
+
+/// Global Axum middleware that installs [`SessionSlot`] on every request and automatically
+/// commits any extracted [`ManagedSession`] (session row CAS save + `Set-Cookie` headers)
+/// onto the outgoing HTTP response, including on early returns and errors.
+pub async fn session_commit_middleware(mut req: Request, next: Next) -> Response {
+    let slot = SessionSlot::default();
+    req.extensions_mut().insert(slot.clone());
+    let mut resp = next.run(req).await;
+    if let Some((state, ctx)) = slot.take() {
+        ctx.commit(&state, resp.headers_mut()).await;
+    }
+    resp
 }
 
 impl SessionContext {
@@ -265,13 +392,43 @@ impl SessionContext {
         let existing_cookie = meta.cookie(&cookie_name).map(str::to_string);
         let had_session_cookie = existing_cookie.is_some();
 
-        let (mut token, mut data, mut dirty) = match existing_cookie {
-            Some(tok) => match state.sessions.load(&tok, now).await {
-                Some(d) => (tok, d, false),
-                None => (SessionStore::generate_token(), SessionData::default(), false),
-            },
-            None => (SessionStore::generate_token(), SessionData::default(), false),
-        };
+        let (mut token, mut data, mut base_data, mut loaded_version, mut load_error, mut dirty) =
+            match existing_cookie {
+                Some(tok) => match state.sessions.load_with_version(&tok, now).await {
+                    SessionLoadOutcome::Found(loaded) => (
+                        tok,
+                        loaded.data.clone(),
+                        loaded.data,
+                        Some(loaded.version),
+                        false,
+                        false,
+                    ),
+                    SessionLoadOutcome::NotFound => (
+                        SessionStore::generate_token(),
+                        SessionData::default(),
+                        SessionData::default(),
+                        None,
+                        false,
+                        false,
+                    ),
+                    SessionLoadOutcome::StorageError(_) => (
+                        tok,
+                        SessionData::default(),
+                        SessionData::default(),
+                        None,
+                        true,
+                        false,
+                    ),
+                },
+                None => (
+                    SessionStore::generate_token(),
+                    SessionData::default(),
+                    SessionData::default(),
+                    None,
+                    false,
+                    false,
+                ),
+            };
 
         let mut pending_cookies: Vec<String> = Vec::new();
         let force_logout = state.settings.get("kc_force_logout_at", "").await;
@@ -309,6 +466,9 @@ impl SessionContext {
         if !was_logged_in && resolved_user.is_some() {
             let _ = state.sessions.delete(&token).await;
             token = SessionStore::generate_token();
+            loaded_version = None;
+            base_data = SessionData::default();
+            load_error = false;
             dirty = true;
         }
 
@@ -369,6 +529,9 @@ impl SessionContext {
             token,
             had_session_cookie,
             data,
+            base_data,
+            loaded_version,
+            load_error,
             dirty,
             destroyed: false,
             pending_cookies,
@@ -404,6 +567,9 @@ impl SessionContext {
     pub async fn regenerate_id(&mut self, state: &HostState) {
         let _ = state.sessions.delete(&self.token).await;
         self.token = SessionStore::generate_token();
+        self.loaded_version = None;
+        self.base_data = SessionData::default();
+        self.load_error = false;
         self.dirty = true;
     }
 
@@ -411,6 +577,9 @@ impl SessionContext {
     pub async fn destroy(&mut self, state: &HostState) {
         let _ = state.sessions.delete(&self.token).await;
         self.data = SessionData::default();
+        self.base_data = SessionData::default();
+        self.loaded_version = None;
+        self.load_error = false;
         self.destroyed = true;
         self.dirty = false;
         self.pending_cookies.push(build_expired_cookie(
@@ -420,25 +589,40 @@ impl SessionContext {
         ));
     }
 
-    /// Persist dirty session data and attach all `Set-Cookie` headers onto `headers`.
+    /// Persist dirty session data with optimistic concurrency (`version` CAS + merge/retry)
+    /// and attach all `Set-Cookie` headers onto `headers`.
     pub async fn commit(self, state: &HostState, headers: &mut HeaderMap) {
         let mut cookies_to_send = self.pending_cookies;
         if !self.destroyed && self.dirty {
-            let expires_at = unix_now() + (state.config.session_lifetime_days as i64) * 86_400;
-            match state
-                .sessions
-                .save(&self.token, &self.data, expires_at)
-                .await
-            {
-                Ok(()) => {
-                    cookies_to_send.push(build_session_set_cookie(
-                        &state.config,
+            if self.load_error && self.loaded_version.is_none() {
+                tracing::warn!(
+                    "skipping session write because initial session load hit a storage error"
+                );
+            } else {
+                let now = unix_now();
+                let expires_at = now + (state.config.session_lifetime_days as i64) * 86_400;
+                match state
+                    .sessions
+                    .save_cas(
                         &self.token,
-                        self.meta.is_https,
-                    ));
-                }
-                Err(err) => {
-                    tracing::warn!(error = %err, "failed to persist session");
+                        &self.base_data,
+                        &self.data,
+                        self.loaded_version,
+                        expires_at,
+                        now,
+                    )
+                    .await
+                {
+                    Ok(()) => {
+                        cookies_to_send.push(build_session_set_cookie(
+                            &state.config,
+                            &self.token,
+                            self.meta.is_https,
+                        ));
+                    }
+                    Err(err) => {
+                        tracing::warn!(error = %err, "failed to persist session");
+                    }
                 }
             }
         }

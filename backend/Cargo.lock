@@ -112,6 +112,7 @@ dependencies = [
  "rand 0.8.8",
  "regex",
  "reqwest",
+ "rsa",
  "safe-http",
  "serde",
  "serde_json",

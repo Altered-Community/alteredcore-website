@@ -13,24 +13,18 @@ use crate::error::ApiError;
 use crate::state::HostState;
 
 /// `GET /api/ownership/boosters-list` — exact port of `features/ownership/api/boosters-list.php`.
-pub async fn handle_boosters_list(state: &Arc<HostState>, mut ctx: SessionContext) -> Response {
+pub async fn handle_boosters_list(state: &Arc<HostState>, ctx: &mut SessionContext) -> Response {
     if !state.config.keycloak.is_enabled() {
-        let mut resp = ApiError::unauthenticated(false).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(false).into_response();
     }
     let Some(base) = state.config.services.proxy_target("ownership") else {
-        let mut resp = ApiError::service_unavailable("Ownership API not configured").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::service_unavailable("Ownership API not configured").into_response();
     };
 
     let url = format!("{base}/api/boosters");
-    let res = authed_service_request(state, &mut ctx, Method::GET, &url, None, 15).await;
+    let res = authed_service_request(state, ctx, Method::GET, &url, None, 15).await;
     if res.status == 401 {
-        let mut resp = ApiError::unauthenticated(res.auth_expired).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(res.auth_expired).into_response();
     }
     if res.status == 204 {
         let mut resp = (StatusCode::OK, axum::Json(json!([]))).into_response();
@@ -38,20 +32,15 @@ pub async fn handle_boosters_list(state: &Arc<HostState>, mut ctx: SessionContex
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
         );
-        ctx.commit(state, resp.headers_mut()).await;
         return resp;
     }
 
     let Some(body) = res.body.filter(|_| !res.unreachable && (200..300).contains(&res.status))
     else {
-        let mut resp = ApiError::bad_gateway("Ownership API error").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_gateway("Ownership API error").into_response();
     };
     let Ok(Value::Array(mut items)) = serde_json::from_str::<Value>(&body) else {
-        let mut resp = ApiError::bad_gateway("Ownership API error").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_gateway("Ownership API error").into_response();
     };
 
     let boosters_dir = state
@@ -91,33 +80,26 @@ pub async fn handle_boosters_list(state: &Arc<HostState>, mut ctx: SessionContex
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }
 
 /// `POST /api/ownership/boosters-open` — exact port of `features/ownership/api/boosters-open.php`.
 pub async fn handle_boosters_open(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     body: &[u8],
 ) -> Response {
     if !state.config.keycloak.is_enabled() {
-        let mut resp = ApiError::unauthenticated(false).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(false).into_response();
     }
     let Some(base) = state.config.services.proxy_target("ownership") else {
-        let mut resp = ApiError::service_unavailable("Ownership API not configured").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::service_unavailable("Ownership API not configured").into_response();
     };
 
     let parsed = match decode_json_body(body, API_JSON_MAX_BODY) {
         Ok(v) => v,
         Err(err) => {
-            let mut resp = err.into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return err.into_response();
         }
     };
 
@@ -127,18 +109,14 @@ pub async fn handle_boosters_open(
         .map(str::trim)
         .unwrap_or("");
     if booster_key.is_empty() {
-        let mut resp = ApiError::bad_request("Missing boosterTypeKey").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_request("Missing boosterTypeKey").into_response();
     }
     if booster_key.len() > 80
         || !booster_key
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
     {
-        let mut resp = ApiError::bad_request("Invalid boosterTypeKey").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_request("Invalid boosterTypeKey").into_response();
     }
 
     let quantity = parsed
@@ -157,8 +135,6 @@ pub async fn handle_boosters_open(
     let url = format!("{base}/api/boosters/{enc_key}/open?locale={enc_loc}");
     let payload = json!({ "quantity": quantity });
 
-    let res = authed_service_request(state, &mut ctx, Method::POST, &url, Some(&payload), 15).await;
-    let mut resp = relay_service_json(res, "Ownership API error");
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    let res = authed_service_request(state, ctx, Method::POST, &url, Some(&payload), 15).await;
+    relay_service_json(res, "Ownership API error")
 }

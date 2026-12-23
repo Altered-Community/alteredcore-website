@@ -17,6 +17,7 @@ use crate::db::Database;
 pub const REMEMBER_TTL_SECS: i64 = 15 * 86_400;
 pub const SESSION_CLEANUP_BATCH_SIZE: u64 = 1000;
 pub const SESSION_CLEANUP_MAX_BATCHES: usize = 100;
+pub const SESSION_CAS_MAX_RETRIES: usize = 6;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FlashMessage {
@@ -28,7 +29,7 @@ pub struct FlashMessage {
 /// Complete per-session payload stored as JSON in `{prefix}sessions.data`.
 /// Mirrors every key used by PHP `$_SESSION` across `includes/auth-session.php`,
 /// `includes/functions.php`, and `auth/*.php`.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionData {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub csrf_token: Option<String>,
@@ -207,6 +208,100 @@ impl SessionData {
     pub fn take_flash(&mut self) -> Option<FlashMessage> {
         self.flash.take()
     }
+
+    /// Merge field-level changes (`base -> desired`) onto a concurrently updated `latest` row
+    /// so parallel requests touching independent session fields (e.g. `lang` vs `csrf_token` vs
+    /// `flash` vs `kc_access_token`) never clobber each other.
+    pub fn merge_diff(base: &SessionData, desired: &SessionData, latest: &SessionData) -> SessionData {
+        macro_rules! pick {
+            ($field:ident) => {
+                if desired.$field != base.$field {
+                    desired.$field.clone()
+                } else {
+                    latest.$field.clone()
+                }
+            };
+        }
+
+        let login_fails = if desired.login_fails != base.login_fails {
+            if desired.login_fails.is_empty() {
+                Vec::new()
+            } else {
+                let mut merged = latest.login_fails.clone();
+                for ts in &desired.login_fails {
+                    if !base.login_fails.contains(ts) && !merged.contains(ts) {
+                        merged.push(*ts);
+                    }
+                }
+                merged
+            }
+        } else {
+            latest.login_fails.clone()
+        };
+
+        let reg_attempts = if desired.reg_attempts != base.reg_attempts {
+            if desired.reg_attempts.is_empty() {
+                Vec::new()
+            } else {
+                let mut merged = latest.reg_attempts.clone();
+                for ts in &desired.reg_attempts {
+                    if !base.reg_attempts.contains(ts) && !merged.contains(ts) {
+                        merged.push(*ts);
+                    }
+                }
+                merged
+            }
+        } else {
+            latest.reg_attempts.clone()
+        };
+
+        let rate_limits = if desired.rate_limits != base.rate_limits {
+            let mut merged = latest.rate_limits.clone();
+            for (k, v) in &desired.rate_limits {
+                if base.rate_limits.get(k) != Some(v) {
+                    merged.insert(k.clone(), *v);
+                }
+            }
+            for k in base.rate_limits.keys() {
+                if !desired.rate_limits.contains_key(k) {
+                    merged.remove(k);
+                }
+            }
+            merged
+        } else {
+            latest.rate_limits.clone()
+        };
+
+        SessionData {
+            csrf_token: pick!(csrf_token),
+            lang: pick!(lang),
+            user_id: pick!(user_id),
+            kc_logged_in: pick!(kc_logged_in),
+            kc_logged_in_at: pick!(kc_logged_in_at),
+            kc_sub: pick!(kc_sub),
+            kc_email: pick!(kc_email),
+            kc_username: pick!(kc_username),
+            kc_id_token: pick!(kc_id_token),
+            kc_access_token: pick!(kc_access_token),
+            kc_access_token_exp: pick!(kc_access_token_exp),
+            kc_state: pick!(kc_state),
+            kc_silent: pick!(kc_silent),
+            kc_return_url: pick!(kc_return_url),
+            local_logged_in: pick!(local_logged_in),
+            local_logged_in_at: pick!(local_logged_in_at),
+            local_email: pick!(local_email),
+            local_username: pick!(local_username),
+            admin_logged_in: pick!(admin_logged_in),
+            admin_logged_in_at: pick!(admin_logged_in_at),
+            admin_username: pick!(admin_username),
+            admin_pw_fp: pick!(admin_pw_fp),
+            sa_preview_group_id: pick!(sa_preview_group_id),
+            flash: pick!(flash),
+            login_fails,
+            reg_attempts,
+            rate_limits,
+        }
+    }
 }
 
 /// Encrypted payload stored inside the `kc_remember` cookie.
@@ -233,10 +328,26 @@ impl KcRememberPayload {
     }
 }
 
+/// Outcome of loading a session row from the store, distinguishing a missing/expired row
+/// from a storage/MySQL failure or corrupted JSON payload.
+#[derive(Debug, Clone)]
+pub struct LoadedSession {
+    pub data: SessionData,
+    pub version: u64,
+}
+
+#[derive(Debug)]
+pub enum SessionLoadOutcome {
+    Found(Box<LoadedSession>),
+    NotFound,
+    StorageError(String),
+}
+
 #[derive(Debug, Clone)]
 pub struct StoredSession {
     data: SessionData,
     expires_at: i64,
+    version: u64,
 }
 
 /// Pluggable session storage: MySQL `{prefix}sessions` in production, in-memory map in tests.
@@ -264,15 +375,16 @@ impl SessionStore {
         random_hex(32)
     }
 
-    pub async fn load(&self, raw_token: &str, now: i64) -> Option<SessionData> {
+    /// Load a session while distinguishing missing/expired rows from storage/decode errors.
+    pub async fn load_with_version(&self, raw_token: &str, now: i64) -> SessionLoadOutcome {
         if raw_token.len() < 16 || raw_token.len() > 128 {
-            return None;
+            return SessionLoadOutcome::NotFound;
         }
         let key = Self::session_key(raw_token);
         match self {
             Self::MySql(db) => {
                 let sql = db.q(
-                    "SELECT data FROM {sessions} WHERE id = ? AND expires_at > ? LIMIT 1",
+                    "SELECT data, version FROM {sessions} WHERE id = ? AND expires_at > ? LIMIT 1",
                 );
                 let row = match sqlx::query(&sql)
                     .bind(&key)
@@ -281,36 +393,49 @@ impl SessionStore {
                     .await
                 {
                     Ok(Some(row)) => row,
-                    Ok(None) => return None,
+                    Ok(None) => return SessionLoadOutcome::NotFound,
                     Err(err) => {
                         warn!(error = %err, "failed to load session row from MySQL");
-                        return None;
+                        return SessionLoadOutcome::StorageError(err.to_string());
                     }
                 };
                 let json: String = match row.try_get(0) {
                     Ok(val) => val,
                     Err(err) => {
                         warn!(error = %err, "failed to decode session data column from MySQL");
-                        return None;
+                        return SessionLoadOutcome::StorageError(err.to_string());
                     }
                 };
+                let version: u64 = row.try_get::<u64, _>(1).unwrap_or(1);
                 match serde_json::from_str(&json) {
-                    Ok(data) => Some(data),
+                    Ok(data) => SessionLoadOutcome::Found(Box::new(LoadedSession { data, version })),
                     Err(err) => {
                         warn!(error = %err, "failed to deserialize session JSON payload");
-                        None
+                        SessionLoadOutcome::StorageError(err.to_string())
                     }
                 }
             }
             Self::Memory(map) => {
                 let guard = map.read().await;
-                let entry = guard.get(&key)?;
+                let Some(entry) = guard.get(&key) else {
+                    return SessionLoadOutcome::NotFound;
+                };
                 if entry.expires_at > now {
-                    Some(entry.data.clone())
+                    SessionLoadOutcome::Found(Box::new(LoadedSession {
+                        data: entry.data.clone(),
+                        version: entry.version,
+                    }))
                 } else {
-                    None
+                    SessionLoadOutcome::NotFound
                 }
             }
+        }
+    }
+
+    pub async fn load(&self, raw_token: &str, now: i64) -> Option<SessionData> {
+        match self.load_with_version(raw_token, now).await {
+            SessionLoadOutcome::Found(loaded) => Some(loaded.data),
+            SessionLoadOutcome::NotFound | SessionLoadOutcome::StorageError(_) => None,
         }
     }
 
@@ -320,8 +445,9 @@ impl SessionStore {
         match self {
             Self::MySql(db) => {
                 let sql = db.q(
-                    "INSERT INTO {sessions} (id, user_id, data, expires_at) VALUES (?, ?, ?, ?) \
-                     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), data = VALUES(data), expires_at = VALUES(expires_at)",
+                    "INSERT INTO {sessions} (id, user_id, data, expires_at, version) VALUES (?, ?, ?, ?, 1) \
+                     ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), data = VALUES(data), \
+                     expires_at = VALUES(expires_at), version = version + 1",
                 );
                 sqlx::query(&sql)
                     .bind(&key)
@@ -335,13 +461,97 @@ impl SessionStore {
             }
             Self::Memory(map) => {
                 let mut guard = map.write().await;
+                let next_ver = guard.get(&key).map_or(1, |s| s.version.saturating_add(1));
                 guard.insert(
                     key,
                     StoredSession {
                         data: data.clone(),
                         expires_at,
+                        version: next_ver,
                     },
                 );
+                Ok(())
+            }
+        }
+    }
+
+    /// Optimistic concurrency save using `version` CAS + bounded merge/retry on conflict.
+    /// Prevents concurrent requests on the same session cookie from silently clobbering
+    /// each other's updates to independent fields.
+    pub async fn save_cas(
+        &self,
+        raw_token: &str,
+        base: &SessionData,
+        desired: &SessionData,
+        expected_version: Option<u64>,
+        expires_at: i64,
+        now: i64,
+    ) -> Result<()> {
+        let Some(mut version) = expected_version else {
+            return self.save(raw_token, desired, expires_at).await;
+        };
+
+        let key = Self::session_key(raw_token);
+        let mut candidate = desired.clone();
+
+        match self {
+            Self::MySql(db) => {
+                let update_sql = db.q(
+                    "UPDATE {sessions} \
+                     SET user_id = ?, data = ?, expires_at = ?, version = version + 1 \
+                     WHERE id = ? AND version = ?",
+                );
+                for attempt in 0..SESSION_CAS_MAX_RETRIES {
+                    let json = serde_json::to_string(&candidate).context("serialize session data")?;
+                    let res = sqlx::query(&update_sql)
+                        .bind(candidate.user_id)
+                        .bind(&json)
+                        .bind(expires_at.max(0) as u64)
+                        .bind(&key)
+                        .bind(version)
+                        .execute(db.pool())
+                        .await
+                        .context("cas update session row")?;
+                    if res.rows_affected() == 1 {
+                        return Ok(());
+                    }
+
+                    // Row was updated concurrently or deleted (e.g. concurrent logout).
+                    match self.load_with_version(raw_token, now).await {
+                        SessionLoadOutcome::Found(latest) => {
+                            candidate = SessionData::merge_diff(base, desired, &latest.data);
+                            version = latest.version;
+                        }
+                        SessionLoadOutcome::NotFound => {
+                            // Do not resurrect a session deleted by a concurrent logout.
+                            tracing::debug!(
+                                attempt,
+                                "session row disappeared during CAS retry; skipping write to avoid resurrecting destroyed session"
+                            );
+                            return Ok(());
+                        }
+                        SessionLoadOutcome::StorageError(msg) => {
+                            anyhow::bail!("session CAS reload failed: {msg}");
+                        }
+                    }
+                }
+                anyhow::bail!(
+                    "session CAS conflict persisted after {SESSION_CAS_MAX_RETRIES} retries"
+                )
+            }
+            Self::Memory(map) => {
+                let mut guard = map.write().await;
+                let Some(entry) = guard.get_mut(&key) else {
+                    // Do not resurrect a destroyed session.
+                    return Ok(());
+                };
+                if entry.version == version {
+                    entry.data = candidate;
+                } else {
+                    entry.data = SessionData::merge_diff(base, desired, &entry.data);
+                }
+                entry.expires_at = expires_at;
+                entry.version = entry.version.saturating_add(1);
                 Ok(())
             }
         }
@@ -682,5 +892,97 @@ mod tests {
         s.set_kc_id_token(&cipher, None);
         assert!(s.kc_access_token.is_none());
         assert!(s.kc_id_token.is_none());
+    }
+
+    #[test]
+    fn merge_diff_preserves_independent_concurrent_mutations() {
+        let mut base = SessionData {
+            lang: Some("en".into()),
+            csrf_token: Some("tok_initial".into()),
+            ..Default::default()
+        };
+        base.rate_limits.insert("projects".into(), 100);
+
+        // Writer A changes lang and records a newsletter cooldown.
+        let mut desired_a = base.clone();
+        desired_a.lang = Some("fr".into());
+        desired_a.rate_limits.insert("newsletter".into(), 200);
+
+        // Writer B concurrently sets a flash message and updates projects cooldown.
+        let mut latest_b = base.clone();
+        latest_b.set_flash("Saved!", "success");
+        latest_b.rate_limits.insert("projects".into(), 150);
+
+        let merged = SessionData::merge_diff(&base, &desired_a, &latest_b);
+        assert_eq!(merged.lang.as_deref(), Some("fr"));
+        assert_eq!(
+            merged.flash.as_ref().map(|f| f.msg.as_str()),
+            Some("Saved!")
+        );
+        assert_eq!(
+            merged.flash.as_ref().map(|f| f.kind.as_str()),
+            Some("success")
+        );
+        assert_eq!(merged.rate_limits.get("projects"), Some(&150));
+        assert_eq!(merged.rate_limits.get("newsletter"), Some(&200));
+    }
+
+    #[tokio::test]
+    async fn save_cas_in_memory_merges_concurrent_updates_and_respects_delete() {
+        let store = SessionStore::in_memory();
+        let tok = SessionStore::generate_token();
+        let initial = SessionData {
+            lang: Some("en".into()),
+            user_id: Some(7),
+            ..Default::default()
+        };
+        store.save(&tok, &initial, 5000).await.unwrap();
+
+        let SessionLoadOutcome::Found(loaded_a) = store.load_with_version(&tok, 1000).await else {
+            panic!("expected session A");
+        };
+        let SessionLoadOutcome::Found(loaded_b) = store.load_with_version(&tok, 1000).await else {
+            panic!("expected session B");
+        };
+        assert_eq!(loaded_a.version, loaded_b.version);
+
+        // A updates lang first (bumps version).
+        let mut desired_a = loaded_a.data.clone();
+        desired_a.lang = Some("fr".into());
+        store
+            .save_cas(&tok, &loaded_a.data, &desired_a, Some(loaded_a.version), 5000, 1000)
+            .await
+            .unwrap();
+
+        // B updates flash from stale version; CAS must merge without clobbering lang="fr".
+        let mut desired_b = loaded_b.data.clone();
+        desired_b.set_flash("Hello", "info");
+        store
+            .save_cas(&tok, &loaded_b.data, &desired_b, Some(loaded_b.version), 5000, 1000)
+            .await
+            .unwrap();
+
+        let SessionLoadOutcome::Found(after) = store.load_with_version(&tok, 1000).await else {
+            panic!("expected merged session");
+        };
+        assert_eq!(after.data.lang.as_deref(), Some("fr"));
+        assert_eq!(
+            after.data.flash.as_ref().map(|f| f.msg.as_str()),
+            Some("Hello")
+        );
+        assert!(after.version > loaded_a.version);
+
+        // Delete session (concurrent logout), then try stale CAS write: must NOT resurrect it.
+        store.delete(&tok).await.unwrap();
+        let mut desired_c = after.data.clone();
+        desired_c.lang = Some("de".into());
+        store
+            .save_cas(&tok, &after.data, &desired_c, Some(after.version), 5000, 1000)
+            .await
+            .unwrap();
+        assert!(matches!(
+            store.load_with_version(&tok, 1000).await,
+            SessionLoadOutcome::NotFound
+        ));
     }
 }

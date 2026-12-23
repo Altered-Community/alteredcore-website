@@ -571,7 +571,7 @@ pub(super) fn render_spa_html(state: &HostState, params: SpaRenderParams<'_>) ->
     <link rel="icon" type="image/png" sizes="96x96" href="{base_esc}/assets/favicon/favicon-96x96.png">
     <link rel="icon" type="image/png" sizes="32x32" href="{base_esc}/assets/favicon/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="{base_esc}/assets/favicon/favicon-16x16.png">
-    <link rel="manifest"      href="{base_esc}/assets/favicon/manifest.php?lang={ui_lang}">
+    <link rel="manifest"      href="{base_esc}/manifest.webmanifest?lang={ui_lang}">
     <link rel="shortcut icon" href="{base_esc}/assets/favicon/favicon.ico">
     <meta name="apple-mobile-web-app-title"            content="{site_esc}">
     <meta name="apple-mobile-web-app-capable"          content="yes">

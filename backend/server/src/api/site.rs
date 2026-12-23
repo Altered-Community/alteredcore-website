@@ -18,7 +18,7 @@ use sqlx::Row;
 use tracing::warn;
 
 use crate::api::{API_JSON_MAX_BODY, decode_json_body};
-use crate::auth::extractors::{OptionalConnectInfo, SessionContext};
+use crate::auth::extractors::{ManagedSession, OptionalConnectInfo, OptionalSessionSlot};
 use crate::auth::keycloak::extract_csrf_from_body_or_header;
 use crate::auth::session::SessionData;
 use crate::db::Database;
@@ -38,48 +38,31 @@ pub fn router() -> Router<Arc<HostState>> {
 /// `GET /api/v1/site/bootstrap` — exact parity with `api/v1/site/bootstrap.php`.
 async fn handle_bootstrap(
     State(state): State<Arc<HostState>>,
-    headers: HeaderMap,
-    connect_info: OptionalConnectInfo,
+    mut ctx: ManagedSession,
 ) -> Response {
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
     let payload = build_site_bootstrap_payload(&state, &mut ctx, false, false).await;
-    let mut resp = (StatusCode::OK, Json(payload)).into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    ctx.commit(&state, resp.headers_mut()).await;
-    resp
+    json_private(StatusCode::OK, payload)
 }
 
 /// `POST /api/v1/site/lang` — exact parity with `api/v1/site/lang.php`.
 async fn handle_lang(
     State(state): State<Arc<HostState>>,
     headers: HeaderMap,
-    connect_info: OptionalConnectInfo,
+    mut ctx: ManagedSession,
     body: axum::body::Bytes,
 ) -> Response {
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
     let csrf = extract_csrf_from_body_or_header(&headers, &body);
     if !ctx.data.csrf_valid(csrf.as_deref()) {
-        let mut resp = ApiError::forbidden("csrf").into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::forbidden("csrf").into_response();
     }
 
     let json_body = match decode_json_body(&body, API_JSON_MAX_BODY) {
         Ok(v) => v,
-        Err(err) => {
-            let mut resp = err.into_response();
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
-        }
+        Err(err) => return err.into_response(),
     };
     let lang = json_body.get("lang").and_then(Value::as_str).unwrap_or("");
     if !matches!(lang, "en" | "fr" | "es" | "it" | "de") {
-        let mut resp = ApiError::bad_request("Unsupported language").into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::bad_request("Unsupported language").into_response();
     }
 
     ctx.data.lang = Some(lang.to_string());
@@ -101,25 +84,19 @@ async fn handle_lang(
         }
     }
 
-    let mut resp = (
+    json_private(
         StatusCode::OK,
-        Json(json!({
+        json!({
             "ok": true,
             "lang": lang,
             "uiLang": ctx.ui_lang(),
-        })),
+        }),
     )
-        .into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    ctx.commit(&state, resp.headers_mut()).await;
-    resp
 }
 
 /// Dispatcher for `/api/v1/site/{endpoint}` enforcing maintenance mode, HTTP method,
 /// CSRF on writes, and auth guards matching `api/v1/site/_router.php`.
+#[allow(clippy::too_many_arguments)]
 async fn handle_site_dispatch(
     State(state): State<Arc<HostState>>,
     Path(endpoint): Path<String>,
@@ -127,6 +104,7 @@ async fn handle_site_dispatch(
     method: Method,
     headers: HeaderMap,
     connect_info: OptionalConnectInfo,
+    slot: OptionalSessionSlot,
     body: axum::body::Bytes,
 ) -> Response {
     struct SiteRouteSpec {
@@ -155,18 +133,17 @@ async fn handle_site_dispatch(
     };
 
     let query = parse_query_map(uri.query());
-    let ctx = SessionContext::load(
+    let mut ctx = ManagedSession::load(
         &state,
         &headers,
         connect_info,
         query.get("lang").map(String::as_str),
+        slot.0,
     )
     .await;
     let settings = state.settings.all().await;
     if is_maintenance_enabled(&settings) && !ctx.admin.can_view_admin_panel_effective() {
-        let mut resp = ApiError::maintenance().into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::maintenance().into_response();
     }
 
     if !spec.methods.contains(&method) {
@@ -176,35 +153,35 @@ async fn handle_site_dispatch(
             .map(Method::as_str)
             .collect::<Vec<_>>()
             .join(", ");
-        let mut resp = ApiError::method_not_allowed(&allow).into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::method_not_allowed(&allow).into_response();
     }
 
     if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
         let csrf = extract_csrf_from_body_or_header(&headers, &body);
         if !ctx.data.csrf_valid(csrf.as_deref()) {
-            let mut resp = ApiError::forbidden("csrf").into_response();
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::forbidden("csrf").into_response();
         }
     }
 
     if spec.requires_user && !ctx.is_logged_in() {
-        let mut resp = ApiError::unauthenticated(true).into_response();
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(!ctx.admin.is_super_admin).into_response();
     }
 
     match endpoint.as_str() {
-        "home" => content::handle_home(&state, ctx, &settings).await,
-        "news" => content::handle_news(&state, ctx, &settings, &query).await,
-        "news-detail" => content::handle_news_detail(&state, ctx, &settings, &query).await,
-        "page" => content::handle_page(&state, ctx, &settings, &query).await,
-        "projects" => community::handle_projects(&state, ctx, &method, &headers, &query, &body).await,
-        "newsletter" => community::handle_newsletter(&state, ctx, &headers, &body).await,
-        "feedback" => community::handle_feedback(&state, ctx, &settings, &method, &headers, &body).await,
-        "account" => community::handle_account(&state, ctx, &method, &headers, &query, &body).await,
+        "home" => content::handle_home(&state, &ctx, &settings).await,
+        "news" => content::handle_news(&state, &ctx, &settings, &query).await,
+        "news-detail" => content::handle_news_detail(&state, &ctx, &settings, &query).await,
+        "page" => content::handle_page(&state, &ctx, &settings, &query).await,
+        "projects" => {
+            community::handle_projects(&state, &mut ctx, &method, &headers, &query, &body).await
+        }
+        "newsletter" => community::handle_newsletter(&state, &mut ctx, &headers, &body).await,
+        "feedback" => {
+            community::handle_feedback(&state, &mut ctx, &settings, &method, &headers, &body).await
+        }
+        "account" => {
+            community::handle_account(&state, &mut ctx, &method, &headers, &query, &body).await
+        }
         _ => ApiError::not_found("Site API endpoint not found").into_response(),
     }
 }
@@ -769,18 +746,12 @@ pub(crate) fn mask_project_submitted_by(value: &str, source: &str) -> String {
     trimmed.to_string()
 }
 
-pub(crate) async fn json_ok_with_session(
-    state: &HostState,
-    ctx: SessionContext,
-    status: StatusCode,
-    payload: Value,
-) -> Response {
+pub(crate) fn json_private(status: StatusCode, payload: Value) -> Response {
     let mut resp = (status, Json(payload)).into_response();
     resp.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(state, resp.headers_mut()).await;
     resp
 }
 

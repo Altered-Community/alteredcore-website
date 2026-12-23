@@ -15,7 +15,7 @@ use sqlx::Row;
 use tracing::warn;
 
 use crate::api::site::{
-    asset_url, cooldown_remaining, is_http_url, json_ok_with_session, mark_cooldown,
+    asset_url, cooldown_remaining, is_http_url, json_private, mark_cooldown,
     mask_email, mask_project_submitted_by, parse_mysql_datetime, read_input_object, site_str,
     site_truthy,
 };
@@ -30,7 +30,7 @@ const NEWSLETTER_COOLDOWN_SECS: i64 = 15;
 /// `GET` & `POST /api/v1/site/projects` — exact port of `api/v1/site/projects.php`.
 pub async fn handle_projects(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     method: &Method,
     headers: &HeaderMap,
     query: &HashMap<String, String>,
@@ -40,21 +40,15 @@ pub async fn handle_projects(
     if *method == Method::POST {
         let input = match read_input_object(headers, body) {
             Ok(m) => m,
-            Err(err) => {
-                let mut resp = err.into_response();
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
-            }
+            Err(err) => return err.into_response(),
         };
         if site_truthy(input.get("_hp")) {
-            return json_ok_with_session(state, ctx, StatusCode::OK, json!({ "ok": true })).await;
+            return json_private(StatusCode::OK, json!({ "ok": true }));
         }
         let now = unix_now();
         let cooldown = cooldown_remaining(&ctx.data, "projects", PROJECTS_COOLDOWN_SECS, now);
         if cooldown > 0 {
-            let mut resp = json_ok_with_session(
-                state,
-                ctx,
+            let mut resp = json_private(
                 StatusCode::TOO_MANY_REQUESTS,
                 json!({
                     "ok": false,
@@ -65,8 +59,7 @@ pub async fn handle_projects(
                     },
                     "waitSecondsLeft": cooldown,
                 }),
-            )
-            .await;
+            );
             if let Ok(v) = HeaderValue::from_str(&cooldown.to_string()) {
                 resp.headers_mut().insert(header::RETRY_AFTER, v);
             }
@@ -132,17 +125,14 @@ pub async fn handle_projects(
         }
 
         if !errors.is_empty() {
-            return json_ok_with_session(
-                state,
-                ctx,
+            return json_private(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 json!({
                     "ok": false,
                     "error": errors[0],
                     "errors": errors,
                 }),
-            )
-            .await;
+            );
         }
 
         if let Some(ref db) = state.db {
@@ -160,18 +150,15 @@ pub async fn handle_projects(
                 .await;
             if let Err(err) = res {
                 warn!(error = %err, "failed to insert submitted project");
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     json!({ "ok": false, "error": "An error occurred. Please try again." }),
-                )
-                .await;
+                );
             }
         }
         mark_cooldown(&mut ctx.data, "projects", now);
         ctx.dirty = true;
-        return json_ok_with_session(state, ctx, StatusCode::CREATED, json!({ "ok": true })).await;
+        return json_private(StatusCode::CREATED, json!({ "ok": true }));
     }
 
     // GET /api/v1/site/projects
@@ -250,9 +237,7 @@ pub async fn handle_projects(
         }
     }
 
-    json_ok_with_session(
-        state,
-        ctx,
+    json_private(
         StatusCode::OK,
         json!({
             "categories": categories,
@@ -260,21 +245,18 @@ pub async fn handle_projects(
             "projects": projects,
         }),
     )
-    .await
 }
 
 /// `POST /api/v1/site/newsletter` — exact port of `api/v1/site/newsletter.php` (incl. WPC-009).
 pub async fn handle_newsletter(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     headers: &HeaderMap,
     body: &[u8],
 ) -> Response {
     let nl_lang = ctx.ui_lang();
     if !state.config.show_newsletter {
-        return json_ok_with_session(
-            state,
-            ctx,
+        return json_private(
             StatusCode::NOT_FOUND,
             json!({
                 "ok": false,
@@ -285,8 +267,7 @@ pub async fn handle_newsletter(
                     "The newsletter is disabled."
                 },
             }),
-        )
-        .await;
+        );
     }
 
     let double_opt_in = state.config.services.listmonk_double_opt_in;
@@ -307,33 +288,24 @@ pub async fn handle_newsletter(
 
     let input = match read_input_object(headers, body) {
         Ok(m) => m,
-        Err(err) => {
-            let mut resp = err.into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
-        }
+        Err(err) => return err.into_response(),
     };
     if site_truthy(input.get("_hp")) {
         let hp_status = if double_opt_in { "pending" } else { "subscribed" };
-        return json_ok_with_session(
-            state,
-            ctx,
+        return json_private(
             StatusCode::OK,
             json!({
                 "ok": true,
                 "status": hp_status,
                 "message": status_msg(hp_status),
             }),
-        )
-        .await;
+        );
     }
 
     let now = unix_now();
     let cooldown = cooldown_remaining(&ctx.data, "newsletter", NEWSLETTER_COOLDOWN_SECS, now);
     if cooldown > 0 {
-        let mut resp = json_ok_with_session(
-            state,
-            ctx,
+        let mut resp = json_private(
             StatusCode::TOO_MANY_REQUESTS,
             json!({
                 "ok": false,
@@ -345,8 +317,7 @@ pub async fn handle_newsletter(
                 },
                 "waitSecondsLeft": cooldown,
             }),
-        )
-        .await;
+        );
         if let Ok(v) = HeaderValue::from_str(&cooldown.to_string()) {
             resp.headers_mut().insert(header::RETRY_AFTER, v);
         }
@@ -367,9 +338,7 @@ pub async fn handle_newsletter(
     };
 
     if nl_email.len() > 254 || !is_valid_email(&nl_email) {
-        return json_ok_with_session(
-            state,
-            ctx,
+        return json_private(
             StatusCode::UNPROCESSABLE_ENTITY,
             json!({
                 "ok": false,
@@ -380,8 +349,7 @@ pub async fn handle_newsletter(
                     "Please enter a valid email address."
                 },
             }),
-        )
-        .await;
+        );
     }
 
     if let Some(ref lm) = state.listmonk {
@@ -433,69 +401,47 @@ pub async fn handle_newsletter(
                 let effective =
                     normalize_public_subscribe_outcome(outcome, double_opt_in, is_own_account);
                 match effective {
-                    SubscribeOutcome::Subscribed => {
-                        json_ok_with_session(
-                            state,
-                            ctx,
-                            StatusCode::OK,
-                            json!({
-                                "ok": true,
-                                "status": "subscribed",
-                                "message": status_msg("subscribed"),
-                            }),
-                        )
-                        .await
-                    }
-                    SubscribeOutcome::Pending => {
-                        json_ok_with_session(
-                            state,
-                            ctx,
-                            StatusCode::OK,
-                            json!({
-                                "ok": true,
-                                "status": "pending",
-                                "message": status_msg("pending"),
-                            }),
-                        )
-                        .await
-                    }
-                    SubscribeOutcome::Already => {
-                        json_ok_with_session(
-                            state,
-                            ctx,
-                            StatusCode::OK,
-                            json!({
-                                "ok": true,
-                                "status": "already",
-                                "message": status_msg("already"),
-                            }),
-                        )
-                        .await
-                    }
-                    SubscribeOutcome::Blocklisted => {
-                        json_ok_with_session(
-                            state,
-                            ctx,
-                            StatusCode::FORBIDDEN,
-                            json!({
-                                "ok": false,
-                                "status": "blocklisted",
-                                "error": if nl_lang == "fr" {
-                                    "Cette adresse ne peut pas être inscrite. Contactez-nous s'il s'agit d'une erreur."
-                                } else {
-                                    "This address cannot be subscribed. Contact us if this is a mistake."
-                                },
-                            }),
-                        )
-                        .await
-                    }
+                    SubscribeOutcome::Subscribed => json_private(
+                        StatusCode::OK,
+                        json!({
+                            "ok": true,
+                            "status": "subscribed",
+                            "message": status_msg("subscribed"),
+                        }),
+                    ),
+                    SubscribeOutcome::Pending => json_private(
+                        StatusCode::OK,
+                        json!({
+                            "ok": true,
+                            "status": "pending",
+                            "message": status_msg("pending"),
+                        }),
+                    ),
+                    SubscribeOutcome::Already => json_private(
+                        StatusCode::OK,
+                        json!({
+                            "ok": true,
+                            "status": "already",
+                            "message": status_msg("already"),
+                        }),
+                    ),
+                    SubscribeOutcome::Blocklisted => json_private(
+                        StatusCode::FORBIDDEN,
+                        json!({
+                            "ok": false,
+                            "status": "blocklisted",
+                            "error": if nl_lang == "fr" {
+                                "Cette adresse ne peut pas être inscrite. Contactez-nous s'il s'agit d'une erreur."
+                            } else {
+                                "This address cannot be subscribed. Contact us if this is a mistake."
+                            },
+                        }),
+                    ),
                 }
             }
             Err(err) => {
                 warn!(error = %err, "Listmonk subscribe failed");
-                json_ok_with_session(
-                    state,
-                    ctx,
+                json_private(
                     StatusCode::BAD_GATEWAY,
                     json!({
                         "ok": false,
@@ -507,7 +453,6 @@ pub async fn handle_newsletter(
                         },
                     }),
                 )
-                .await
             }
         };
     }
@@ -520,17 +465,14 @@ pub async fn handle_newsletter(
             Ok(_) => "already",
             Err(err) => {
                 warn!(error = %err, "newsletter_sub insert failed");
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     json!({
                         "ok": false,
                         "status": "error",
                         "error": "Database error",
                     }),
-                )
-                .await;
+                );
             }
         }
     } else {
@@ -539,9 +481,7 @@ pub async fn handle_newsletter(
 
     mark_cooldown(&mut ctx.data, "newsletter", now);
     ctx.dirty = true;
-    json_ok_with_session(
-        state,
-        ctx,
+    json_private(
         StatusCode::OK,
         json!({
             "ok": true,
@@ -549,13 +489,12 @@ pub async fn handle_newsletter(
             "message": status_msg(status),
         }),
     )
-    .await
 }
 
 /// `GET` & `POST /api/v1/site/feedback` — exact port of `api/v1/site/feedback.php`.
 pub async fn handle_feedback(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &mut SessionContext,
     settings: &HashMap<String, String>,
     method: &Method,
     headers: &HeaderMap,
@@ -648,36 +587,22 @@ pub async fn handle_feedback(
     };
 
     if *method == Method::POST {
-        let mut ctx = ctx;
         let input = match read_input_object(headers, body) {
             Ok(m) => m,
-            Err(err) => {
-                let mut resp = err.into_response();
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
-            }
+            Err(err) => return err.into_response(),
         };
         if site_truthy(input.get("_hp")) {
-            return json_ok_with_session(
-                state,
-                ctx,
-                StatusCode::OK,
-                json!({ "ok": true, "issueUrl": "" }),
-            )
-            .await;
+            return json_private(StatusCode::OK, json!({ "ok": true, "issueUrl": "" }));
         }
         if is_rate_limited {
-            return json_ok_with_session(
-                state,
-                ctx,
+            return json_private(
                 StatusCode::TOO_MANY_REQUESTS,
                 json!({
                     "ok": false,
                     "error": rate_limit_error(),
                     "waitSecondsLeft": wait_seconds_left,
                 }),
-            )
-            .await;
+            );
         }
 
         let site_name = settings
@@ -698,17 +623,14 @@ pub async fn handle_feedback(
 
         let errors = validate_feedback_input(&submission, &type_map, &service_map, ui_lang);
         if !errors.is_empty() {
-            return json_ok_with_session(
-                state,
-                ctx,
+            return json_private(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 json!({
                     "ok": false,
                     "error": errors[0],
                     "errors": errors,
                 }),
-            )
-            .await;
+            );
         }
 
         // Atomically reserve the rate-limit slot before calling GitHub (prevents TOCTOU bypass).
@@ -750,25 +672,20 @@ pub async fn handle_feedback(
                 .map(i64::from)
                 .unwrap_or(now);
                 let rem = (FEEDBACK_RATE_LIMIT_SECS - (now - cur).max(0)).max(1);
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     StatusCode::TOO_MANY_REQUESTS,
                     json!({
                         "ok": false,
                         "error": rate_limit_error(),
                         "waitSecondsLeft": rem,
                     }),
-                )
-                .await;
+                );
             }
         }
 
         let Some(ref gh) = state.github else {
             rollback_feedback_rate_limit(state, &kc_sub, last_at).await;
-            return json_ok_with_session(
-                state,
-                ctx,
+            return json_private(
                 StatusCode::BAD_GATEWAY,
                 json!({
                     "ok": false,
@@ -778,8 +695,7 @@ pub async fn handle_feedback(
                         "An error occurred while submitting your request. Please try again later."
                     },
                 }),
-            )
-            .await;
+            );
         };
 
         let type_meta = &type_map[submission.feedback_type.as_str()];
@@ -790,24 +706,19 @@ pub async fn handle_feedback(
                     mark_cooldown(&mut ctx.data, "feedback", now);
                     ctx.dirty = true;
                 }
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     StatusCode::CREATED,
                     json!({
                         "ok": true,
                         "issueUrl": issue.html_url,
                         "waitSecondsLeft": FEEDBACK_RATE_LIMIT_SECS,
                     }),
-                )
-                .await;
+                );
             }
             Err(err) => {
                 warn!(error = %err, "GitHub feedback issue creation failed");
                 rollback_feedback_rate_limit(state, &kc_sub, last_at).await;
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     StatusCode::BAD_GATEWAY,
                     json!({
                         "ok": false,
@@ -817,16 +728,13 @@ pub async fn handle_feedback(
                             "An error occurred while submitting your request. Please try again later."
                         },
                     }),
-                )
-                .await;
+                );
             }
         }
     }
 
     // GET /api/v1/site/feedback
-    json_ok_with_session(
-        state,
-        ctx,
+    json_private(
         StatusCode::OK,
         json!({
             "isRateLimited": is_rate_limited,
@@ -835,7 +743,6 @@ pub async fn handle_feedback(
             "services": service_order,
         }),
     )
-    .await
 }
 
 async fn rollback_feedback_rate_limit(state: &HostState, kc_sub: &str, prev_last_at: i64) {
@@ -863,7 +770,7 @@ async fn rollback_feedback_rate_limit(state: &HostState, kc_sub: &str, prev_last
 /// `GET` & `POST /api/v1/site/account` — exact port of `api/v1/site/account.php`.
 pub async fn handle_account(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     method: &Method,
     headers: &HeaderMap,
     query: &HashMap<String, String>,
@@ -875,23 +782,16 @@ pub async fn handle_account(
     if *method == Method::POST {
         let input = match read_input_object(headers, body) {
             Ok(m) => m,
-            Err(err) => {
-                let mut resp = err.into_response();
-                ctx.commit(state, resp.headers_mut()).await;
-                return resp;
-            }
+            Err(err) => return err.into_response(),
         };
         let action = site_str(input.get("action"), "save_preferences");
 
         if action == "delete_account" {
             if user_id <= 0 {
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     StatusCode::FORBIDDEN,
                     json!({ "ok": false, "deleted": false, "error": "Account cannot be deleted." }),
-                )
-                .await;
+                );
             }
             let kc_sub = ctx
                 .resolved_user
@@ -904,13 +804,10 @@ pub async fn handle_account(
                     Ok(t) => t,
                     Err(err) => {
                         warn!(error = %err, user_id, "account-delete begin tx failed");
-                        return json_ok_with_session(
-                            state,
-                            ctx,
+                        return json_private(
                             StatusCode::INTERNAL_SERVER_ERROR,
                             json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                        )
-                        .await;
+                        );
                     }
                 };
 
@@ -920,28 +817,22 @@ pub async fn handle_account(
                 match sqlx::query(&del_user).bind(user_id).execute(&mut *tx).await {
                     Ok(res) if res.rows_affected() == 0 => {
                         let _ = tx.rollback().await;
-                        return json_ok_with_session(
-                            state,
-                            ctx,
+                        return json_private(
                             StatusCode::FORBIDDEN,
                             json!({
                                 "ok": false,
                                 "deleted": false,
                                 "error": "Admin-only accounts cannot be self-deleted.",
                             }),
-                        )
-                        .await;
+                        );
                     }
                     Err(err) => {
                         warn!(error = %err, user_id, "account-delete user delete failed");
                         let _ = tx.rollback().await;
-                        return json_ok_with_session(
-                            state,
-                            ctx,
+                        return json_private(
                             StatusCode::INTERNAL_SERVER_ERROR,
                             json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                        )
-                        .await;
+                        );
                     }
                     Ok(_) => {}
                 }
@@ -962,13 +853,10 @@ pub async fn handle_account(
                         if !is_missing_table {
                             warn!(error = %err, table = tbl, user_id, "account-delete cleanup failed");
                             let _ = tx.rollback().await;
-                            return json_ok_with_session(
-                                state,
-                                ctx,
+                            return json_private(
                                 StatusCode::INTERNAL_SERVER_ERROR,
                                 json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                            )
-                            .await;
+                            );
                         }
                     }
                 }
@@ -995,37 +883,24 @@ pub async fn handle_account(
                     if !is_missing_table {
                         warn!(error = %err, user_id, "account-delete feedback_rate_limit failed");
                         let _ = tx.rollback().await;
-                        return json_ok_with_session(
-                            state,
-                            ctx,
+                        return json_private(
                             StatusCode::INTERNAL_SERVER_ERROR,
                             json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                        )
-                        .await;
+                        );
                     }
                 }
 
                 if let Err(err) = tx.commit().await {
                     warn!(error = %err, user_id, "account-delete commit failed");
-                    return json_ok_with_session(
-                        state,
-                        ctx,
+                    return json_private(
                         StatusCode::INTERNAL_SERVER_ERROR,
                         json!({ "ok": false, "deleted": false, "error": "Account deletion failed." }),
-                    )
-                    .await;
+                    );
                 }
             }
 
             ctx.destroy(state).await;
-            let mut resp = (StatusCode::OK, axum::Json(json!({ "ok": true, "deleted": true })))
-                .into_response();
-            resp.headers_mut().insert(
-                header::CACHE_CONTROL,
-                HeaderValue::from_static("private, no-store"),
-            );
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return json_private(StatusCode::OK, json!({ "ok": true, "deleted": true }));
         }
 
         if action == "newsletter_subscribe" || action == "newsletter_unsubscribe" {
@@ -1062,22 +937,16 @@ pub async fn handle_account(
             }
 
             let Some(ref lm) = state.listmonk else {
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     StatusCode::BAD_REQUEST,
                     json!({ "ok": false, "error": "Newsletter unavailable" }),
-                )
-                .await;
+                );
             };
             if !is_valid_email(&account_email) {
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     StatusCode::BAD_REQUEST,
                     json!({ "ok": false, "error": "Newsletter unavailable" }),
-                )
-                .await;
+                );
             }
 
             if action == "newsletter_subscribe" {
@@ -1124,9 +993,7 @@ pub async fn handle_account(
                         } else {
                             StatusCode::FORBIDDEN
                         };
-                        json_ok_with_session(
-                            state,
-                            ctx,
+                        json_private(
                             http_status,
                             json!({
                                 "ok": ok,
@@ -1136,13 +1003,10 @@ pub async fn handle_account(
                                 "error": if ok { Value::Null } else { Value::String("Newsletter address is blocklisted".into()) },
                             }),
                         )
-                        .await
                     }
                     Err(err) => {
                         warn!(error = %err, "account Listmonk subscribe failed");
-                        json_ok_with_session(
-                            state,
-                            ctx,
+                        json_private(
                             StatusCode::BAD_GATEWAY,
                             json!({
                                 "ok": false,
@@ -1152,14 +1016,11 @@ pub async fn handle_account(
                                 "error": "Newsletter service error",
                             }),
                         )
-                        .await
                     }
                 };
             } else {
                 let ok = lm.unsubscribe(&account_email).await.unwrap_or(false);
-                return json_ok_with_session(
-                    state,
-                    ctx,
+                return json_private(
                     if ok {
                         StatusCode::OK
                     } else {
@@ -1171,19 +1032,15 @@ pub async fn handle_account(
                         "pending": false,
                         "error": if ok { Value::Null } else { Value::String("Newsletter service error".into()) },
                     }),
-                )
-                .await;
+                );
             }
         }
 
         if action != "save_preferences" {
-            return json_ok_with_session(
-                state,
-                ctx,
+            return json_private(
                 StatusCode::BAD_REQUEST,
                 json!({ "ok": false, "error": "Unknown action." }),
-            )
-            .await;
+            );
         }
 
         // Save language preference
@@ -1216,9 +1073,7 @@ pub async fn handle_account(
         ctx.dirty = true;
         let new_ui_lang = ctx.ui_lang();
 
-        return json_ok_with_session(
-            state,
-            ctx,
+        return json_private(
             StatusCode::OK,
             json!({
                 "ok": true,
@@ -1226,8 +1081,7 @@ pub async fn handle_account(
                 "lang": new_lang,
                 "uiLang": new_ui_lang,
             }),
-        )
-        .await;
+        );
     }
 
     // GET /api/v1/site/account
@@ -1353,9 +1207,7 @@ pub async fn handle_account(
     let has_kc_sub = !kc_sub_effective.is_empty();
     let show_plus = query.contains_key("plus");
 
-    json_ok_with_session(
-        state,
-        ctx,
+    json_private(
         StatusCode::OK,
         json!({
             "username": username,
@@ -1378,5 +1230,4 @@ pub async fn handle_account(
             },
         }),
     )
-    .await
 }

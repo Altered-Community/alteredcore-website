@@ -14,7 +14,6 @@ use crate::error::ApiError;
 use crate::state::HostState;
 
 use super::search::hydrate_cards;
-use super::search_error;
 
 const MAX_FAV_REF_LEN: usize = 100;
 const MAX_FAV_FACTION_LEN: usize = 8;
@@ -45,7 +44,7 @@ fn normalize_fav_code(raw: &str, max_len: usize) -> String {
 /// `GET /api/cards/favorites-search` — exact port of `features/cards/api/favorites-search.php`.
 pub async fn handle_favorites_search(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     query: &MultiQuery,
 ) -> Response {
     let user_id = ctx.user_id();
@@ -94,13 +93,11 @@ pub async fn handle_favorites_search(
     let has_filter = !factions.is_empty() || !rarities.is_empty() || !sets.is_empty();
 
     let Some(ref db) = state.db else {
-        let mut resp = (
+        return (
             StatusCode::OK,
             axum::Json(json!({ "member": [], "totalItems": 0, "lastPage": 1 })),
         )
             .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
 
     let mut where_sql = String::new();
@@ -127,9 +124,7 @@ pub async fn handle_favorites_search(
     let total = match cq.fetch_one(db.pool()).await {
         Ok(n) => n.max(0) as usize,
         Err(_) => {
-            let mut resp = ApiError::internal("Database error").into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::internal("Database error").into_response();
         }
     };
 
@@ -156,9 +151,7 @@ pub async fn handle_favorites_search(
     let rows = match pq.fetch_all(db.pool()).await {
         Ok(r) => r,
         Err(_) => {
-            let mut resp = ApiError::internal("Database error").into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::internal("Database error").into_response();
         }
     };
 
@@ -177,11 +170,15 @@ pub async fn handle_favorites_search(
     }
 
     let hydrated = hydrate_cards(state, &refs, locale).await;
-    if let Some(err) = hydrated.search_error {
-        let mut resp = search_error(&err).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
-    }
+    let degraded = if let Some(ref err) = hydrated.search_error {
+        tracing::warn!(
+            error = ?err,
+            "SearchApi unavailable during favorites-search; returning hydrated non-Uniques and reference stubs in degraded mode"
+        );
+        true
+    } else {
+        false
+    };
     let mut by_ref: HashMap<String, Value> = HashMap::new();
     for c in hydrated.cards {
         if let Some(r) = c.get("reference").and_then(Value::as_str) {
@@ -241,23 +238,23 @@ pub async fn handle_favorites_search(
         }
     }
 
-    let mut resp = (
-        StatusCode::OK,
-        axum::Json(json!({
-            "member": member,
-            "totalItems": total,
-            "lastPage": last_page,
-        })),
-    )
-        .into_response();
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    let mut payload = json!({
+        "member": member,
+        "totalItems": total,
+        "lastPage": last_page,
+    });
+    if degraded
+        && let Some(obj) = payload.as_object_mut()
+    {
+        obj.insert("degraded".to_string(), Value::Bool(true));
+    }
+    (StatusCode::OK, axum::Json(payload)).into_response()
 }
 
 /// `POST /api/cards/favorites-toggle` — exact port of `features/cards/api/favorites-toggle.php`.
 pub async fn handle_favorites_toggle(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     headers: &HeaderMap,
     body: &[u8],
 ) -> Response {
@@ -265,21 +262,17 @@ pub async fn handle_favorites_toggle(
     let input = match read_input_object(headers, body) {
         Ok(m) => m,
         Err(err) => {
-            let mut resp = err.into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return err.into_response();
         }
     };
     let raw_ref = site_str(input.get("card_ref"), "");
     let norm_ref = normalize_fav_ref(&raw_ref);
     if user_id <= 0 || norm_ref.is_empty() {
-        let mut resp = ApiError::with_body(
+        return ApiError::with_body(
             StatusCode::BAD_REQUEST,
             json!({ "ok": false, "error": "Invalid ref", "code": "FT03" }),
         )
         .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
 
     let faction = normalize_fav_code(&site_str(input.get("faction"), ""), MAX_FAV_FACTION_LEN);
@@ -287,13 +280,11 @@ pub async fn handle_favorites_toggle(
     let card_set = normalize_fav_code(&site_str(input.get("card_set"), ""), MAX_FAV_CODE_LEN);
 
     let Some(ref db) = state.db else {
-        let mut resp = ApiError::with_body(
+        return ApiError::with_body(
             StatusCode::INTERNAL_SERVER_ERROR,
             json!({ "ok": false, "error": "Unable to update favorite", "code": "FT05" }),
         )
         .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     };
 
     let del_sql = db.q("DELETE FROM {plugin_cac_favorites} WHERE user_id = ? AND card_ref = ?");
@@ -321,52 +312,41 @@ pub async fn handle_favorites_toggle(
             {
                 Ok(_) => true,
                 Err(_) => {
-                    let mut resp = ApiError::with_body(
+                    return ApiError::with_body(
                         StatusCode::INTERNAL_SERVER_ERROR,
                         json!({ "ok": false, "error": "Unable to update favorite", "code": "FT05" }),
                     )
                     .into_response();
-                    ctx.commit(state, resp.headers_mut()).await;
-                    return resp;
                 }
             }
         }
         Err(_) => {
-            let mut resp = ApiError::with_body(
+            return ApiError::with_body(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 json!({ "ok": false, "error": "Unable to update favorite", "code": "FT05" }),
             )
             .into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
         }
     };
 
-    let mut resp = (
+    (
         StatusCode::OK,
         axum::Json(json!({ "ok": true, "favorited": favorited, "ref": norm_ref })),
     )
-        .into_response();
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+        .into_response()
 }
 
 /// `GET /api/cards/playset` — exact port of `features/cards/api/playset.php`.
 pub async fn handle_playset(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
     if !state.config.keycloak.is_enabled() {
-        let mut resp = ApiError::unauthenticated(false).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(false).into_response();
     }
     let Some(base) = state.config.services.proxy_target("collection") else {
-        let mut resp =
-            ApiError::service_unavailable("Collection API not configured").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::service_unavailable("Collection API not configured").into_response();
     };
     let loc = query.scalar("locale").unwrap_or("en");
     let mut parts = vec![format!("locale={}", raw_url_encode(loc))];
@@ -376,28 +356,21 @@ pub async fn handle_playset(
         }
     }
     let url = format!("{base}/api/collection/playset?{}", parts.join("&"));
-    let res = authed_service_request(state, &mut ctx, Method::GET, &url, None, 15).await;
-    let mut resp = relay_service_json(res, "Collection API error");
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    let res = authed_service_request(state, ctx, Method::GET, &url, None, 15).await;
+    relay_service_json(res, "Collection API error")
 }
 
 /// `GET /api/cards/playset-cards` — exact port of `features/cards/api/playset-cards.php`.
 pub async fn handle_playset_cards(
     state: &Arc<HostState>,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     query: &MultiQuery,
 ) -> Response {
     if !state.config.keycloak.is_enabled() {
-        let mut resp = ApiError::unauthenticated(false).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::unauthenticated(false).into_response();
     }
     let Some(base) = state.config.services.proxy_target("collection") else {
-        let mut resp =
-            ApiError::service_unavailable("Collection API not configured").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::service_unavailable("Collection API not configured").into_response();
     };
     let loc = query.scalar("locale").unwrap_or("en");
     let page = query
@@ -426,8 +399,6 @@ pub async fn handle_playset_cards(
     }
 
     let url = format!("{base}/api/collection/playset/cards?{}", parts.join("&"));
-    let res = authed_service_request(state, &mut ctx, Method::GET, &url, None, 15).await;
-    let mut resp = relay_service_json(res, "Collection API error");
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    let res = authed_service_request(state, ctx, Method::GET, &url, None, 15).await;
+    relay_service_json(res, "Collection API error")
 }

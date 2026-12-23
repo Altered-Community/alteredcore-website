@@ -631,6 +631,7 @@ export class CardForgeState {
       ]);
       if (this.family()?.id !== familyId || this.destroyRef.destroyed) return;
       this.prints.set(res.prints ?? []);
+      this.familyUniqueCount.set(res.uniqueCount ?? 0);
       this.familyDraftCount.set(draftCount);
     } catch (err) {
       if (!ignoreError) throw err;

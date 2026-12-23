@@ -645,7 +645,7 @@ fn adapt_card_v2(card: &SearchCard) -> Value {
 /// `GET` / `HEAD` / `OPTIONS /api/cards/frontier-format` — exact port of `features/cards/api/frontier-format.php`.
 pub async fn handle_frontier_format(
     _state: &Arc<HostState>,
-    _ctx: SessionContext,
+    _ctx: &SessionContext,
     method: &Method,
     settings: &HashMap<String, String>,
 ) -> Response {
@@ -686,7 +686,7 @@ pub async fn handle_frontier_format(
 /// `GET /api/rebuilder/community-builders` — exact port of `features/cards/api/community-builders.php`.
 pub async fn handle_community_builders(
     state: &Arc<HostState>,
-    ctx: SessionContext,
+    ctx: &SessionContext,
     query: &MultiQuery,
 ) -> Response {
     let lang = match query.scalar("locale") {
@@ -695,9 +695,7 @@ pub async fn handle_community_builders(
         _ => ctx.ui_lang(),
     };
     let Some(ref db) = state.db else {
-        let mut resp = (StatusCode::OK, axum::Json(json!([]))).into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return (StatusCode::OK, axum::Json(json!([]))).into_response();
     };
 
     let sql = db.q(
@@ -708,9 +706,7 @@ pub async fn handle_community_builders(
     let rows = match sqlx::query(&sql).fetch_all(db.pool()).await {
         Ok(r) => r,
         Err(_) => {
-            let mut resp = ApiError::internal("Database error").into_response();
-            ctx.commit(state, resp.headers_mut()).await;
-            return resp;
+            return ApiError::internal("Database error").into_response();
         }
     };
 
@@ -747,54 +743,40 @@ pub async fn handle_community_builders(
         })
         .collect();
 
-    let mut resp = (StatusCode::OK, axum::Json(Value::Array(builders))).into_response();
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    (StatusCode::OK, axum::Json(Value::Array(builders))).into_response()
 }
 
 /// `GET /api/rebuilder/my-deck-ids` — exact port of `features/cards/api/my-deck-ids.php`.
-pub async fn handle_my_deck_ids(state: &Arc<HostState>, mut ctx: SessionContext) -> Response {
+pub async fn handle_my_deck_ids(state: &Arc<HostState>, ctx: &mut SessionContext) -> Response {
     if !state.config.keycloak.is_enabled() {
-        let mut resp =
-            ApiError::with_body(StatusCode::UNAUTHORIZED, json!({ "error": "unauthenticated" }))
-                .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::with_body(StatusCode::UNAUTHORIZED, json!({ "error": "unauthenticated" }))
+            .into_response();
     }
     let Some(base) = state.config.services.proxy_target("decks") else {
-        let mut resp = ApiError::service_unavailable("Decks API not configured").into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::service_unavailable("Decks API not configured").into_response();
     };
 
     let url = format!("{base}/api/decks?page=1&itemsPerPage=1000");
-    let res = authed_service_request(state, &mut ctx, Method::GET, &url, None, 20).await;
+    let res = authed_service_request(state, ctx, Method::GET, &url, None, 20).await;
     if res.unreachable || res.status == 0 {
-        let mut resp = ApiError::with_body(
+        return ApiError::with_body(
             StatusCode::BAD_GATEWAY,
             json!({ "error": "service_unreachable" }),
         )
         .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     if res.status == 401 && res.auth_expired {
-        let mut resp = ApiError::with_body(
+        return ApiError::with_body(
             StatusCode::UNAUTHORIZED,
             json!({ "error": "decks_api", "status": 401 }),
         )
         .with_auth_expired()
         .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
     }
     if !(200..300).contains(&res.status) {
         let st = StatusCode::from_u16(res.status).unwrap_or(StatusCode::BAD_GATEWAY);
-        let mut resp =
-            ApiError::with_body(st, json!({ "error": "decks_api", "status": res.status }))
-                .into_response();
-        ctx.commit(state, resp.headers_mut()).await;
-        return resp;
+        return ApiError::with_body(st, json!({ "error": "decks_api", "status": res.status }))
+            .into_response();
     }
     let parsed = res
         .body
@@ -817,9 +799,7 @@ pub async fn handle_my_deck_ids(state: &Arc<HostState>, mut ctx: SessionContext)
         })
         .unwrap_or_default();
 
-    let mut resp = (StatusCode::OK, axum::Json(json!({ "ids": ids }))).into_response();
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    (StatusCode::OK, axum::Json(json!({ "ids": ids }))).into_response()
 }
 
 #[cfg(test)]

@@ -39,10 +39,11 @@ pub fn build_router(state: Arc<HostState>) -> Router {
         app
     };
 
-    app.layer(middleware::from_fn_with_state(
-        state,
-        web::security::security_headers_middleware,
-    ))
-    .layer(CompressionLayer::new())
-    .layer(TraceLayer::new_for_http())
+    app.layer(middleware::from_fn(auth::extractors::session_commit_middleware))
+        .layer(middleware::from_fn_with_state(
+            state,
+            web::security::security_headers_middleware,
+        ))
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
 }

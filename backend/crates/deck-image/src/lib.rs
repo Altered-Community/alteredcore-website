@@ -152,6 +152,19 @@ impl DeckImageRenderer {
             })
             .cloned()
             .collect();
+        let unique_refs: Vec<String> = refs.iter().filter(|r| is_unique_ref(r)).cloned().collect();
+
+        // Coalesce non-unique image metadata and Unique face hydration into one upstream batch.
+        if let Some(provider) = unique_provider {
+            let mut prefetch_refs = missing_meta_refs.clone();
+            if self.assets.unique_rendering_available() {
+                prefetch_refs.extend(unique_refs.iter().cloned());
+            }
+            if !prefetch_refs.is_empty() {
+                provider.prefetch_cards(&prefetch_refs, lang).await;
+            }
+        }
+
         if !missing_meta_refs.is_empty()
             && let Some(provider) = unique_provider
         {
@@ -234,7 +247,6 @@ impl DeckImageRenderer {
         }
 
         // Unique card faces & tiered artwork fetching (only fetch fallback tiers when primary fails).
-        let unique_refs: Vec<String> = refs.iter().filter(|r| is_unique_ref(r)).cloned().collect();
         let unique_lang = if lang == "fr" { "fr" } else { "en" };
         let mut unique_faces: HashMap<String, UniqueCardData> = HashMap::new();
         let mut unique_art_urls: HashMap<String, Vec<String>> = HashMap::new();

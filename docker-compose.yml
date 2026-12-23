@@ -34,6 +34,10 @@ services:
       AC_INIT_ADMIN_PASSWORD: "${AC_INIT_ADMIN_PASSWORD:-admin}"
     volumes:
       - uploads_data:/data/uploads
+      - app_data:/app/data
+      - cards_data:/app/features/cards/data
+      - events_data:/app/features/events/data
+      - tournaments_data:/app/features/tournaments/data
     depends_on:
       db:
         condition: service_healthy
@@ -77,3 +81,7 @@ services:
 volumes:
   db_data:
   uploads_data:
+  app_data:
+  cards_data:
+  events_data:
+  tournaments_data:

@@ -28,6 +28,12 @@ pub trait ImageLoader: Send + Sync {
 /// Pluggable metadata provider for Unique card faces and community image hydration.
 #[async_trait]
 pub trait UniqueCardProvider: Send + Sync {
+    /// Optionally prefetch all card references needed for a render in a single upstream batch
+    /// before `fetch_card_meta` and `fetch_uniques` are called.
+    async fn prefetch_cards(&self, refs: &[String], lang: &str) {
+        let _ = (refs, lang);
+    }
+
     /// Fetch full Unique card definitions keyed by card reference.
     async fn fetch_uniques(&self, refs: &[String], lang: &str) -> HashMap<String, UniqueCardData>;
 

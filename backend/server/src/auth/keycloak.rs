@@ -11,7 +11,10 @@ use sqlx::Row;
 use tracing::warn;
 
 use crate::auth::cipher::{constant_time_eq, random_hex};
-use crate::auth::extractors::{OptionalConnectInfo, RequestMeta, ResolvedUser, SessionContext};
+use crate::auth::extractors::{
+    ManagedSession, OptionalConnectInfo, OptionalSessionSlot, RequestMeta, ResolvedUser,
+    SessionContext,
+};
 use crate::auth::session::{
     KcRememberPayload, REMEMBER_TTL_SECS, SessionData, build_expired_cookie,
     build_global_logout_cookie, build_http_cookie, parse_timestamp_setting, unix_now,
@@ -825,15 +828,11 @@ pub struct KcLoginQuery {
 /// `GET /auth/keycloak-login` (exact port of `auth/keycloak-login.php`).
 pub async fn handle_login(
     State(state): State<Arc<HostState>>,
-    headers: HeaderMap,
-    connect_info: OptionalConnectInfo,
+    mut ctx: ManagedSession,
     Query(query): Query<KcLoginQuery>,
 ) -> Response {
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
     if !state.config.keycloak.is_enabled() {
-        let mut resp = redirect_302(&format!("{}/pages/login", state.config.base_url));
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&format!("{}/pages/login", state.config.base_url));
     }
 
     let action = query.action.as_deref().unwrap_or("login");
@@ -878,7 +877,6 @@ pub async fn handle_login(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(&state, resp.headers_mut()).await;
     resp
 }
 
@@ -893,11 +891,9 @@ pub struct KcCallbackQuery {
 /// (exact port of `auth/keycloak-callback.php`).
 pub async fn handle_callback(
     State(state): State<Arc<HostState>>,
-    headers: HeaderMap,
-    connect_info: OptionalConnectInfo,
+    mut ctx: ManagedSession,
     Query(query): Query<KcCallbackQuery>,
 ) -> Response {
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
     let silent = ctx.data.kc_silent;
     ctx.data.kc_silent = false;
     ctx.dirty = true;
@@ -923,9 +919,7 @@ pub async fn handle_callback(
         } else {
             format!("{}/pages/login", state.config.base_url)
         };
-        let mut resp = redirect_302(&loc);
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&loc);
     }
 
     // Constant-time anti-CSRF OAuth state validation
@@ -937,18 +931,14 @@ pub async fn handle_callback(
     if !state_ok {
         warn!("Keycloak callback: invalid or missing OAuth state parameter");
         let loc = fail_redirect(&mut ctx, "invalid_state");
-        let mut resp = redirect_302(&loc);
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&loc);
     }
 
     if let Some(ref err) = query.error
         && !err.is_empty()
     {
         let loc = fail_redirect(&mut ctx, err);
-        let mut resp = redirect_302(&loc);
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&loc);
     }
 
     let code = query.code.as_deref().unwrap_or("");
@@ -958,9 +948,7 @@ pub async fn handle_callback(
         } else {
             format!("{}/pages/login", state.config.base_url)
         };
-        let mut resp = redirect_302(&loc);
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&loc);
     }
 
     let redirect_uri = format!(
@@ -988,24 +976,18 @@ pub async fn handle_callback(
             Ok(t) => {
                 warn!(err = ?t.error, "Keycloak callback: missing access token");
                 let loc = fail_redirect(&mut ctx, "token_exchange_failed");
-                let mut resp = redirect_302(&loc);
-                ctx.commit(&state, resp.headers_mut()).await;
-                return resp;
+                return redirect_302(&loc);
             }
             Err(e) => {
                 warn!(error = %e, "Keycloak callback: invalid JSON from token endpoint");
                 let loc = fail_redirect(&mut ctx, "token_exchange_failed");
-                let mut resp = redirect_302(&loc);
-                ctx.commit(&state, resp.headers_mut()).await;
-                return resp;
+                return redirect_302(&loc);
             }
         },
         Err(e) => {
             warn!(error = %e, "Keycloak callback: token exchange transport error");
             let loc = fail_redirect(&mut ctx, "token_exchange_failed");
-            let mut resp = redirect_302(&loc);
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
+            return redirect_302(&loc);
         }
     };
 
@@ -1022,16 +1004,12 @@ pub async fn handle_callback(
             Ok(v) if v.get("sub").and_then(Value::as_str).is_some_and(|s| !s.is_empty()) => v,
             _ => {
                 let loc = fail_redirect(&mut ctx, "userinfo_failed");
-                let mut resp = redirect_302(&loc);
-                ctx.commit(&state, resp.headers_mut()).await;
-                return resp;
+                return redirect_302(&loc);
             }
         },
         _ => {
             let loc = fail_redirect(&mut ctx, "userinfo_failed");
-            let mut resp = redirect_302(&loc);
-            ctx.commit(&state, resp.headers_mut()).await;
-            return resp;
+            return redirect_302(&loc);
         }
     };
 
@@ -1046,9 +1024,7 @@ pub async fn handle_callback(
     // Upsert local user record in MySQL
     let Some(ref db) = state.db else {
         let loc = fail_redirect(&mut ctx, "auth_failed");
-        let mut resp = redirect_302(&loc);
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&loc);
     };
 
     let upsert_res = if state.config.keycloak.store_user_data {
@@ -1069,9 +1045,7 @@ pub async fn handle_callback(
     if let Err(err) = upsert_res {
         warn!(error = %err, "Keycloak callback: user upsert failed");
         let loc = fail_redirect(&mut ctx, "auth_failed");
-        let mut resp = redirect_302(&loc);
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&loc);
     }
 
     let local_user_id: i64 = sqlx::query_scalar::<_, i32>(
@@ -1087,9 +1061,7 @@ pub async fn handle_callback(
 
     if local_user_id <= 0 {
         let loc = fail_redirect(&mut ctx, "auth_failed");
-        let mut resp = redirect_302(&loc);
-        ctx.commit(&state, resp.headers_mut()).await;
-        return resp;
+        return redirect_302(&loc);
     }
 
     let return_url = safe_return_url(ctx.data.kc_return_url.as_deref(), &state.config.base_url);
@@ -1131,7 +1103,6 @@ pub async fn handle_callback(
         header::CACHE_CONTROL,
         HeaderValue::from_static("private, no-store"),
     );
-    ctx.commit(&state, resp.headers_mut()).await;
     resp
 }
 
@@ -1141,6 +1112,7 @@ pub async fn handle_logout(
     method: Method,
     headers: HeaderMap,
     connect_info: OptionalConnectInfo,
+    slot: OptionalSessionSlot,
     body: axum::body::Bytes,
 ) -> Response {
     let wants_json = RequestMeta::wants_json(&headers);
@@ -1159,30 +1131,28 @@ pub async fn handle_logout(
         return resp;
     }
 
-    let mut ctx = SessionContext::load(&state, &headers, connect_info, None).await;
+    let mut ctx = ManagedSession::load(&state, &headers, connect_info, None, slot.0).await;
     if !state.config.keycloak.is_enabled() {
         return auth_fail_response(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::NOT_FOUND,
             "Keycloak authentication is not enabled.",
             "/",
-        )
-        .await;
+        );
     }
 
     let csrf = extract_csrf_from_body_or_header(&headers, &body);
     if !ctx.data.csrf_valid(csrf.as_deref()) {
         return auth_fail_response(
             &state,
-            ctx,
+            &mut ctx,
             wants_json,
             StatusCode::FORBIDDEN,
             "Invalid form token.",
             "/",
-        )
-        .await;
+        );
     }
 
     let now = unix_now();
@@ -1200,10 +1170,11 @@ pub async fn handle_logout(
         recovered_rtf = Some(rtf);
     }
 
+    let is_https = ctx.meta.is_https;
     ctx.pending_cookies
-        .push(build_global_logout_cookie(now, ctx.meta.is_https));
+        .push(build_global_logout_cookie(now, is_https));
     ctx.destroy(&state).await;
-    expire_kc_remember_cookies(&state, ctx.meta.is_https, &mut ctx.pending_cookies);
+    expire_kc_remember_cookies(&state, is_https, &mut ctx.pending_cookies);
 
     if user_id > 0
         && let Some(ref db) = state.db
@@ -1265,7 +1236,6 @@ pub async fn handle_logout(
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    ctx.commit(&state, resp.headers_mut()).await;
     resp
 }
 
@@ -1298,9 +1268,9 @@ pub(crate) fn extract_csrf_from_body_or_header(headers: &HeaderMap, body: &[u8])
     None
 }
 
-async fn auth_fail_response(
+fn auth_fail_response(
     state: &HostState,
-    mut ctx: SessionContext,
+    ctx: &mut SessionContext,
     wants_json: bool,
     status: StatusCode,
     msg: &str,
@@ -1312,14 +1282,11 @@ async fn auth_fail_response(
             header::CACHE_CONTROL,
             HeaderValue::from_static("private, no-store"),
         );
-        ctx.commit(state, resp.headers_mut()).await;
         return resp;
     }
     ctx.data.set_flash(msg, "danger");
     ctx.dirty = true;
-    let mut resp = redirect_302(&format!("{}{redirect_path}", state.config.base_url));
-    ctx.commit(state, resp.headers_mut()).await;
-    resp
+    redirect_302(&format!("{}{redirect_path}", state.config.base_url))
 }
 
 #[cfg(test)]

@@ -27,10 +27,9 @@ pub use crate::api::site::asset_url;
 pub use content_html::validate_svg_upload;
 pub use guards::{
     AdminPanel, AdminPanelCsrf, AdminRead, AdminReadDb, AdminSection, AdminSessionSlot, AdminWrite,
-    AdminWriteDb, ManagedSession, WriteCap, admin_err_resp, admin_error, admin_json,
-    admin_session_middleware, admin_validation_error, cap, clamp_sort_order, db_err,
-    finish_admin_response, group_exceeds_caller, is_safe_http_url, is_safe_url,
-    is_true_super_admin, multipart_error_to_admin, parse_admin_json,
+    AdminWriteDb, ManagedSession, WriteCap, admin_error, admin_session_middleware,
+    admin_validation_error, cap, clamp_sort_order, db_err, group_exceeds_caller, is_safe_http_url,
+    is_safe_url, is_true_super_admin, multipart_error_to_admin, parse_admin_json,
     require_any_section_create_or_edit, require_any_section_read, require_admin_csrf,
     require_admin_panel, require_db, require_section_read, require_section_write,
     require_true_super_admin, row_bool, row_datetime_opt, row_i64, row_opt_i64, section, slugify,
